@@ -141,7 +141,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 
 | ID | Provisional statement | Experiment | If it differs or cannot be answered |
 |---|---|---|---|
-| E1 | Words are 24-bit pointer, 5-bit datatype, 1 flag bit, 2 CDR-code bits | Extract field definitions from the pinned constants file; confirm on three known objects in `LOD2` | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
+| E1 | Words are a 25-bit pointer field (whose top bit is the fixnum sign), a 5-bit datatype and 2 CDR-code bits, as the extracted `word` table states; virtual addresses are 24 bits | Field definitions: extracted from the pinned constants file (`profiles/100/word.json`). Still open: confirm on three known objects in `LOD2`, and the virtual address width, with the band reader (plan S1.3) | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
 | E2 | Instructions are 16 bits: 3-bit destination, 4-bit opcode, 3-bit register, 6-bit offset; branches carry a 9-bit displacement with a long form; miscellaneous instructions carry a 9-bit number | Extract from microcode dispatch and the disassembler; compare our disassembly with the guest's `DISASSEMBLE` on a FEF corpus | The `isa` table is authoritative. Blocks S1. |
 | E3 | The microcode has one identifiable macroinstruction-fetch address at which no macroinstruction is partially executed | Find the label in the 323 symbol table; trace 10^6 instructions and check PC continuity | Use the set of fetch addresses; if a boundary cannot be isolated, trace at call/return/branch events only and compare state there. |
 | E4 | The level-1/level-2 hardware maps are invisible to Lisp; the page hash table and physical-page data are wired guest memory and visible | Inventory guest readers and writers of map state and primitives taking physical addresses | Add the hardware maps to runtime state as tables with the historical encoding; section 4.3's translation table stays the access path. |
@@ -165,13 +165,18 @@ A word is 32 bits and is always stored whole. Access semantics depend on the
 operation, so no load strips fields.
 
 ```
-31 30 | 29 | 28      24 | 23                  0
- CDR  | F  | datatype  | pointer or immediate      (E1)
+31 30 | 29      25 | 24 | 23                  0
+ CDR  | datatype  | S  | pointer or immediate
 ```
+
+The pointer field is bits 24-0; its top bit S is the sign of a fixnum, so a
+fixnum is a 25-bit two's-complement immediate. There is no separate flag
+bit. These positions are the System 100 constants (`profiles/100/word.json`,
+from `qcom.lisp`); E1 still confirms them on objects in `LOD2`.
 
 ```c
 typedef uint32_t lm_q_t;      /* a guest word, all fields present */
-typedef uint32_t lm_vaddr_t;  /* virtual word address, 24 bits */
+typedef uint32_t lm_vaddr_t;  /* virtual word address, 24 bits (provisional, E1) */
 typedef uint32_t lm_paddr_t;  /* physical word address */
 ```
 
