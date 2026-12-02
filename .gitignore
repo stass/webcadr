@@ -1,3 +1,5 @@
 # Scratch downloads and build output; never committed.
 /var/
 /build/
+# Worktrees of delegated agents.
+/.claude/worktrees/
