@@ -1,0 +1,55 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Regenerates the profile tables in this directory from the pinned release
+# sources. The source archive is read from the fetch directory and verified
+# against sources.lock before use; see README.md for the table format.
+#
+#   profiles/100/extract [--sources DIR] [TABLE...]
+#
+# DIR defaults to $LM_SOURCES, else ./var/sources (where tools/fetch puts
+# the artifacts). With no TABLE every table is regenerated.
+
+require "optparse"
+require_relative "../../tools/lib/lm/profile/word"
+require_relative "../../tools/lib/lm/source_archive"
+
+ROOT = File.expand_path("../..", __dir__)
+PROFILE = __dir__
+ARCHIVE = "sys-100-0.tar.gz"
+TABLES = { "word" => LM::Profile::Word }.freeze
+
+def archive(dir)
+  lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
+  artifact = lock.artifacts.find { _1.name == ARCHIVE }
+  raise LM::Sources::LockError, "sources.lock does not pin #{ARCHIVE}" unless artifact
+
+  LM::SourceArchive.open(artifact, dir:)
+end
+
+def extract(name, extractor, archive)
+  file = LM::Profile.read(archive.fetch(extractor::SOURCE))
+  document = LM::Profile.document(table: name, archive:, sections: extractor.extract(file))
+  path = File.join(PROFILE, "#{name}.json")
+  LM::Sources.staged(path) { _1.write(LM::Profile.dump(document)) }
+  puts "wrote #{path}"
+end
+
+begin
+  dir = ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources"))
+  OptionParser.new do |o|
+    o.banner = "usage: profiles/100/extract [--sources DIR] [TABLE...]"
+    o.on("--sources DIR", "directory holding the fetched artifacts") { dir = _1 }
+  end.parse!
+  names = ARGV.empty? ? TABLES.keys : ARGV
+  unknown = names - TABLES.keys
+  raise OptionParser::InvalidArgument, "unknown table #{unknown.join(", ")}" unless unknown.empty?
+
+  source = archive(dir)
+  names.each { extract(_1, TABLES.fetch(_1), source) }
+rescue LM::Error, SystemCallError, OptionParser::ParseError => e
+  warn "extract: #{e.message}"
+  exit 1
+end
