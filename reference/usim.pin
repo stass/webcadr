@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The reference simulator (role: oracle and development tool only; never
+# linked into or shipped with the runtime). It is the project's usim fork,
+# a git repository kept outside this one (see docs/reference.md):
+#
+#   upstream usim   https://tumbleweed.nu/r/usim, fossil trunk
+#                   577e7adeb8ec9be6a0f673f3ce097e3e2a595693, git conversion
+#                   d4711b93cb3f1828255588a4cebab357e8ac216c; BSD-2-Clause
+#                   (COPYING.md, Brad Parker)
+#   chaos snapshot  https://tumbleweed.nu/r/chaos, fossil trunk
+#                   db2953fde68d726a605d1d1699bab6c926ef252b, under chaos/;
+#                   no package license (chlinux/ GPL, chcfg/ini.* BSD-3-Clause,
+#                   the rest unstated)
+#
+# The fork has no public URL yet. reference/build-usim.sh builds exactly
+# this commit of it from $LM_USIM_REPO.
+commit=dcee5949f86fcadb61bc715c8a52275c61f38808

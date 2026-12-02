@@ -54,7 +54,7 @@ release, with every experiment E1-E15 answered or explicitly defaulted.
 | ID | Package | Done when |
 |---|---|---|
 | S0.1 | `tools/fetch`: download release artifacts into scratch storage, verify digests, write `profiles/100/sources.lock` (URL, SHA-256, size, license, role) | A clean machine fetches and verifies with one command; nothing fetched is committed |
-| S0.2 | Build the pinned `usim` from the release package with a script; boot to the Listener; record configuration and the README's known issue | Boot reproduced on a second checkout; `docs/reference.md` gives the commands |
+| S0.2 | Build the pinned `usim` fork (`reference/usim.pin`) with a script; boot to the Listener; record configuration and the README's known issue | Boot reproduced on a second checkout; `docs/reference.md` gives the commands |
 | S0.3 | Source map: locate the constants, microcode, symbol table, error table, disassembler, compiler back end, cold-load, GC, pager, disk and device files in the release | `docs/source-map.md` lists path, digest and role for each |
 | S0.4 | Profile extractors for `word`, `isa`, `misc`, `fef` (E1, E2) | Tables generated with citations; Minitest covers the reader on fixture snippets |
 | S0.5 | Profile extractors for `frame`, `sg`, `layout`, `ucode`, `io`, `disk` (E9, E15) | Same; unknown fields are marked `unverified` with the confirming experiment |

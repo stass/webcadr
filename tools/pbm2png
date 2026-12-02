@@ -1,0 +1,18 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Converts a plain (P1) PBM screenshot, such as the usim.pbm that
+# reference/run-usim.sh leaves in a run directory, to an 8-bit grayscale PNG.
+#
+#   tools/pbm2png IN.pbm OUT.png
+
+require_relative "lib/lm/pbm"
+
+abort "usage: tools/pbm2png IN.pbm OUT.png" unless ARGV.size == 2
+begin
+  File.binwrite(ARGV[1], LM::Pbm.png(LM::Pbm.read(ARGV[0])))
+rescue LM::Pbm::Error, SystemCallError => e
+  abort "pbm2png: #{e.message}"
+end

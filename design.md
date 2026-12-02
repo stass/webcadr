@@ -91,9 +91,10 @@ a FEF to one Wasm function that calls the same operations and inlines guarded
 fast paths. There is no intermediate cached-decode tier: decode is a few
 shifts and masks, and a third tier would be a third thing to keep equivalent.
 
-**Reference.** The oracle is the original microcode in the release's `usim`,
-driven through an out-of-tree trace adapter (section 13). It is a development
-tool and never part of the runtime.
+**Reference.** The oracle is the original microcode running in the
+project's fork of `usim`, a separate repository pinned by
+`reference/usim.pin` (`docs/reference.md`), which carries the trace adapter
+(section 13). It is a development tool and never part of the runtime.
 
 ## 3. Machine profile and evidence
 
@@ -749,7 +750,7 @@ src/image/       disk label, band, boot, state image
 src/dev/         disk, tv, keyboard, mouse, clock, chaos
 src/host/        native host; wasm exports
 profiles/100/    sources.lock, extractors, tables, evidence notes
-reference/       usim trace adapter (patch against the pinned usim; own license)
+reference/       usim fork pin, build and run scripts (the fork is a separate repository)
 tools/           lm CLI, trace compare, fixture builder (Ruby and C)
 tests/           unit, fixture, differential, fuzz, browser
 web/             worker, storage, canvas, input, UI (TypeScript)
@@ -777,8 +778,8 @@ written: `docs/state-contract.md`, `docs/boot-contract.md`,
 
 ### 13.1 Lockstep differential
 
-The adapter is a patch to the pinned `usim`, kept out of tree and applied by
-a fetch-and-build script. At every macroinstruction boundary (E3) it folds
+The adapter is part of the project's `usim` fork, which lives in its own
+repository and is built at the commit `reference/usim.pin` names. At every macroinstruction boundary (E3) it folds
 the PC, the stack pointer, the top of stack and the frame pointer into a
 rolling digest, and logs every externally caused event with its instruction
 count (E14). On request it writes a state image (section 10.3) with the stack
@@ -866,8 +867,8 @@ for everything in it [2]; `muir-sys` and `muir-sim` are AGPLv3-or-later
   and the catalog alone and does not read the release sources, the microcode
   or oracle code. Profile tables and contracts are project-owned, MIT, and
   committed.
-- The `usim` adapter is a patch under `usim`'s license in `reference/` and is
-  never linked with the runtime.
+- The `usim` fork, adapter included, is under `usim`'s license in its own
+  repository and is never linked with the runtime.
 - Bands, disks and sources are data and are not committed. They are fetched
   by an explicit tool step against `profiles/100/sources.lock` (URL, digest,
   license, role).
@@ -921,7 +922,7 @@ entries rest on measurements from the unkernel FreeBSD port [10].
 3. LM-3, [Notes on the Lisp Machine](https://tumbleweed.nu/r/lm-3/uv/lmnotes.html): word layout, macrocode, boot notes; incomplete.
 4. Stallman, Weinreb, Moon, [Lisp Machine Manual](https://tumbleweed.nu/r/lm-3/uv/chinual.html); the Sixth Edition (June 1984) pairs with System 100.
 5. Knight, [Lisp Machine Macro-instruction Set](https://bitsavers.org/pdf/mit/cadr/Knight-LISP_Machine_Macro_Instruction_Set-1979.pdf) (1979): early; explanatory only.
-6. [usim](https://tumbleweed.nu/r/usim/) and the release's `usim-2023-03-24` package: the reference simulator.
+6. [usim](https://tumbleweed.nu/r/usim/): the reference simulator, forked for this project (`docs/reference.md`); the release also ships a `usim-2023-03-24` package.
 7. [muir-sys](https://github.com/metebalci/muir-sys/tree/cadr) and [muir-sim](https://github.com/metebalci/muir-sim): rebuild guide and a second CADR simulator.
 8. Withington et al., [The Symbolics Virtual Lisp Machine](https://www.chai.uni-hamburg.de/~moeller/symbolics-info/literature/VLM.html): precedent for a macro-level implementation of a different ISA.
 9. [WebAssembly JS API](https://webassembly.github.io/spec/js-api/) and the [origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system).

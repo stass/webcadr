@@ -1,0 +1,135 @@
+# Reference simulator
+
+The oracle is the original microcode 323 running in `usim` (design 2,
+13.1). This document says how to build and run it. The simulator is a
+development tool: it is never linked into or shipped with the runtime, and
+the implementation role does not read its sources.
+
+## The usim fork
+
+The project runs its own fork of usim, kept in a separate git repository
+(`lispm-usim`, by default a sibling of this checkout). The fork is a git
+conversion, with history, of the upstream fossil repository
+<https://tumbleweed.nu/r/usim>, trunk check-in `577e7adeb8ec` (git
+`d4711b93cb3f`). On top of it are the fork's own commits:
+
+| Commit | Effect |
+|---|---|
+| Add the chaos tree | A snapshot of <https://tumbleweed.nu/r/chaos> trunk `db2953fde68d`, so the fork builds without a sibling `../chaos` |
+| Use the in-tree chaos directory | `Makefile.usim` points `CHAOSDIR` at it |
+| Remove the Chaosnet FILE and MINI servers | See Host exposure |
+| Join the machine thread before writing state at quit | The state file and screenshot written at exit are taken after the machine's last microinstruction, never during one |
+| Keep a host quit request across guest resets | A guest reset between a quit request and the join cannot restart the machine and hang the quit |
+| Bound guest-controlled Chaosnet lengths | A guest packet cannot overrun usim's buffers |
+| Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
+
+The fork has no public URL yet; `reference/usim.pin` records its upstream
+revisions and licenses.
+
+`reference/usim.pin` names the fork commit the project builds. Changes to
+the oracle are made as commits in the fork and adopted by updating the pin.
+
+usim is BSD-2-Clause (`COPYING.md` in the fork). The release README states
+AGPL-3.0-or-later for the whole release; usim's own license is the more
+specific grant for usim, and `profiles/100/sources.lock` records the
+conflict. The chaos tree has no package license: its Linux driver declares
+GPL, its ini parser is BSD-3-Clause, and the rest, including the NCP
+utilities and host-table code usim links, states none. None of it is
+linked into the runtime.
+
+Upstream fossil's HTTPS endpoint rejects the TLS 1.3 handshake of OpenSSL
+4.x, so cloning it with a fossil built against OpenSSL 4 needs TLS capped at
+1.2, for example with an `OPENSSL_CONF` whose `system_default` section sets
+`MaxProtocol = TLSv1.2`.
+
+## Build and run
+
+```sh
+export LM_SOURCES=/Volumes/Optaine/lispm/sources   # default: ./var/sources
+export LM_REF=/Volumes/Optaine/lispm/ref           # default: ./var/ref
+export LM_USIM_REPO=~/projects/lispm-usim          # default: ../lispm-usim
+
+tools/fetch                                  # download and verify the release
+reference/build-usim.sh                      # build the pinned fork commit
+reference/run-usim.sh "$LM_REF/runs/boot" 90 # boot headless for 90 s
+tools/pbm2png "$LM_REF/runs/boot/usim.pbm" boot.png
+```
+
+`build-usim.sh` exports the pinned commit from the fork repository, builds
+its SDL3 variant (Homebrew `sdl3` and `pkg-config` are needed, but no
+display), and prepares the release files usim runs on: the `sys/` tree from
+`sys-100-0.tar.gz` (PROM, microcode symbol table, hosts table) and the disk
+image from `disk-sys-100-0.img.gz`, both digest-checked against
+`profiles/100/sources.lock`. `$LM_REF` must not contain spaces, because the
+usim Makefile uses `$(PWD)` unquoted.
+
+`run-usim.sh` creates a new run directory, copies the disk into it (usim
+writes to the disk), writes `usim.ini` and runs usim headless. After the
+given wall time it sends SIGTERM: usim stops after its current
+microinstruction, writes `usim.state` and `usim.pbm` (the screen), and
+exits. The script fails if usim exits early or leaves either file missing.
+The run directory also holds `usim.log`.
+
+## Configuration
+
+`run-usim.sh` writes the release's `usim-100-0.ini` settings that matter
+headless, in the fork's configuration format (the fork names disks
+`disk0 =` rather than `disk0_filename =`, and ignores the old name). It
+leaves out the release's keyboard-mapping, keyboard-grab and mouse-tracking
+settings, which only affect a window, and adds headless operation, fixed
+output names and the memory size (the fork's default, which the release
+boots also report):
+
+| Setting | Value |
+|---|---|
+| PROM | `sys/ubin/promh.mcr`, symbols `sys/ubin/promh.sym` |
+| Microcode symbols | `sys/ubin/ucadr.sym` |
+| Memory | 2048K words |
+| Disk | `disk-sys-100-0.img` as unit 0, a Trident T-300 |
+| Keyboard | Space Cadet; headless runs have no keyboard |
+| Monitor | `other`: 768 x 963 |
+| Chaosnet | local backend; the machine is MIT-LISPM-1 (03050), the server MIT-OZ (03060); hosts from `sys/site/hosts.text` |
+| Chaosnet services | The local backend implements STATUS, TIME and UPTIME (see Observed boot for TIME); FILE and MINI are removed |
+
+## Host exposure
+
+Upstream usim's local Chaosnet backend runs FILE and MINI servers in
+process. They resolve guest pathnames against the real host file system,
+accept any login without a password, and offer write, delete and rename,
+so anything the guest runs could read or change any file the host user
+can. The reference never needs them: the boot uses neither, the local file
+system experiment (E11) uses the guest's own disk partition, and
+self-hosting (plan S7) uses the project's own file peer. The fork therefore
+removes both servers rather than confining their paths.
+
+Other paths out of the machine are configuration choices that
+`run-usim.sh` does not make: the `daemon` and `udp` Chaosnet backends
+forward guest traffic to whatever bridge is configured, which may itself
+serve files, and the built-in lashup debugger opens a UDP socket when
+`lashup_target_port` is set (off by default).
+
+## Observed boot
+
+A 90-second headless run reaches `Lisp Listener 1` with the status line
+`Cold-booted`, and stops at the prompt `Please type the date and time:`:
+the fork's usim, like unmodified upstream trunk, sets no date, and no
+Chaosnet traffic appears in its log at notice level. Why the guest's time
+request goes unanswered although the local backend implements TIME is not
+yet known; S0.6 traces it. (The release's own 2023 usim package answered it from the
+host clock, printed the banner "Experimental System 100.0", "Microcode
+323", "2048K physical memory, 16127K virtual memory", and continued.)
+
+Things the lockstep work must account for (plan S0.6, E14):
+
+- The date must be supplied as recorded keyboard input, which also pins
+  the guest clock instead of taking it from the host.
+- usim delivers the 60 Hz TV interrupt from a host interval timer, not by
+  instruction count.
+- Any Chaosnet traffic is an external input.
+
+## Known issues
+
+The release README lists one known bug: the blinker that shows the point
+does not work. It is a System bug, not a simulator one, and it affects what
+the screen shows, so screen comparisons near the cursor must expect it in
+both machines.
