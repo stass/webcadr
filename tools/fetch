@@ -1,0 +1,48 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Downloads the artifacts pinned in profiles/100/sources.lock into a scratch
+# directory and verifies each one's size and SHA-256. With --pin it instead
+# downloads every entry of the lock and rewrites the lock with the digests and
+# sizes it measured; use it only to change what is pinned, and review the diff.
+#
+#   tools/fetch [--dest DIR]          fetch and verify (DIR defaults to
+#                                     $LM_SOURCES, else ./var/sources)
+#   tools/fetch --pin [--dest DIR]    re-pin the lock from the network
+
+require "optparse"
+require_relative "lib/lm/sources"
+
+ROOT = File.expand_path("..", __dir__)
+LOCK = File.join(ROOT, "profiles/100/sources.lock")
+
+def pin_all(lock, dest:, download:)
+  artifacts = lock.artifacts.map do |artifact|
+    pinned = LM::Sources.pin(artifact, dest:, download:)
+    puts "pinned #{pinned.name} #{pinned.sha256} #{pinned.size}"
+    pinned
+  end
+  LM::Sources.staged(LOCK) { _1.write(LM::Sources.dump_lock(lock.with(artifacts:))) }
+end
+
+def fetch_all(lock, dest:, download:)
+  lock.artifacts.each { puts "ok #{LM::Sources.fetch(_1, dest:, download:)}" }
+end
+
+begin
+  options = { dest: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")), pin: false }
+  OptionParser.new do |o|
+    o.banner = "usage: tools/fetch [--pin] [--dest DIR]"
+    o.on("--dest DIR", "directory that receives the artifacts") { options[:dest] = _1 }
+    o.on("--pin", "measure and rewrite the lock's digests") { options[:pin] = true }
+  end.parse!
+
+  lock = LM::Sources.parse_lock(File.read(LOCK), for_pinning: options[:pin])
+  step = options[:pin] ? method(:pin_all) : method(:fetch_all)
+  step.call(lock, dest: options[:dest], download: LM::Sources.method(:http_download))
+rescue LM::Error, SystemCallError, OptionParser::ParseError => e
+  warn "fetch: #{e.message}"
+  exit 1
+end

@@ -1,0 +1,69 @@
+{
+  "comment": "System 100.0 release, https://tumbleweed.nu/system-100-0-release/ ; the release patch/ directory is not pinned (it changes after release).",
+  "artifacts": [
+    {
+      "name": "README",
+      "url": "https://tumbleweed.nu/system-100-0-release/README",
+      "sha256": "53dc494918d43cf2460d15ae9a38bf6b16264a1c02bc13798fdd4bad80c08937",
+      "size": 3025,
+      "license": "AGPL-3.0-or-later",
+      "role": "release notes: microcode 323 requirement, license statement, known bugs"
+    },
+    {
+      "name": "README.usim-2023-03-24",
+      "url": "https://tumbleweed.nu/system-100-0-release/README.usim-2023-03-24",
+      "sha256": "ea572349e2af414df09b31e4f81304748f7aa6e2fa4ac4c8204c0369bee5eb0c",
+      "size": 285,
+      "license": "AGPL-3.0-or-later",
+      "role": "instructions for running the bundled usim"
+    },
+    {
+      "name": "usim-100-0.ini",
+      "url": "https://tumbleweed.nu/system-100-0-release/usim-100-0.ini",
+      "sha256": "a89c36e72673324bf4b3f38e7704fff357ee144fade38d8e1002c54a816a880d",
+      "size": 560,
+      "license": "AGPL-3.0-or-later",
+      "role": "usim configuration for the release (PROM, symbol tables, disk, Chaosnet)"
+    },
+    {
+      "name": "disk-sys-100-0.img.gz",
+      "url": "https://tumbleweed.nu/system-100-0-release/disk-sys-100-0.img.gz",
+      "sha256": "bab08874cc35ab129b40daf1602dbaf28e9fe818a81042148c3deb8d70a465a0",
+      "size": 22548169,
+      "license": "AGPL-3.0-or-later",
+      "role": "release disk: label, microcode and LOD bands; the world the browser ships"
+    },
+    {
+      "name": "LOD1-cold-3-23-23.gz",
+      "url": "https://tumbleweed.nu/system-100-0-release/LOD1-cold-3-23-23.gz",
+      "sha256": "8e66e8ee8384239e1300e059bc410bd9ecfa23c608867e7790ff5ec30abdad83",
+      "size": 7539202,
+      "license": "AGPL-3.0-or-later",
+      "role": "standalone LOD1 cold-load band, input to self-hosting (S7.3)"
+    },
+    {
+      "name": "LOD2-Exp-100-0.gz",
+      "url": "https://tumbleweed.nu/system-100-0-release/LOD2-Exp-100-0.gz",
+      "sha256": "3ddc49ad1dea7b2bf307168b1ced8a3425e19d7c1cdf63203e451520faf4330a",
+      "size": 7565282,
+      "license": "AGPL-3.0-or-later",
+      "role": "standalone LOD2 band, the System 100.0 world"
+    },
+    {
+      "name": "sys-100-0.tar.gz",
+      "url": "https://tumbleweed.nu/system-100-0-release/sys-100-0.tar.gz",
+      "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d",
+      "size": 11191991,
+      "license": "AGPL-3.0-or-later",
+      "role": "System 100.0 sources and microcode: evidence for the specification role only"
+    },
+    {
+      "name": "usim-2023-03-24.tar.gz",
+      "url": "https://tumbleweed.nu/system-100-0-release/usim-2023-03-24.tar.gz",
+      "sha256": "3c236893a8ee58b25c0b254bf71b1914ae0be2a0b7da2f06c4c4b9a17c4d2fa0",
+      "size": 34051138,
+      "license": "usim/: BSD-2-Clause (Brad Parker), usim/ini.c and ini.h BSD-3-Clause (inih); chaos/: no package license, chlinux/ declares GPL, chcfg/ini.* BSD-3-Clause, the rest unstated; sys/, disk-sys-100-0.img and usim-100-0.ini (identical to the separately pinned copies): AGPL-3.0-or-later. The release README claims AGPL for everything, which conflicts with usim/COPYING.md",
+      "role": "reference simulator package (usim, chaos, sys, disk); oracle and development tool only"
+    }
+  ]
+}
