@@ -1,453 +1,792 @@
-# A WebAssembly-native MIT Lisp Machine
+# lispm-unkernel: a WebAssembly-native MIT Lisp Machine
 
-**Design specification · Draft 0.1 · 2026-12-02**
+**Target machine:** MIT CADR, System 100.0, microcode 323 (the LM-3 release).
+**Execution model:** the original 16-bit macrocode, run by a reference
+interpreter and by a Wasm compiler that share one semantic implementation, over
+a native runtime that replaces the microcode.
+**Implementation:** portable C core (native and Wasm32), Ruby tooling,
+TypeScript browser host.
+**Companion:** [implementation plan](plan.md).
 
-**Target:** MIT CADR Lisp Machine, System 100.0 / microcode 323  
-**Execution model:** original Lisp Machine macrocode → Wasm AOT/JIT, with a reference macrocode interpreter and native primitives  
-**Implementation:** portable C17 core, Wasm32, TypeScript browser host; native headless test runner  
-**Companion:** [Implementation plan](plan.md)
+## 1. Summary
 
-## 1. Summary and design decisions
+lispm-unkernel runs the real System 100 world: the original compiler, Zmacs,
+window system, scheduler, file system and applications stay in the guest as
+the compiled function objects (FEFs) the release ships. What changes is the
+layer below them. The CADR is a microprogrammed processor whose microcode
+implements a high-level 16-bit macroinstruction set [1]; that macroinstruction
+set is our guest ISA, and a new C runtime supplies everything the microcode
+supplied: the call protocol, tagged memory, allocation, paging, traps, stack
+groups and device service. No CADR datapath, control store or microinstruction
+is simulated in the shipped engine.
 
-Build a virtual Lisp Machine in the spirit of unkernel: run the real historical operating system and its application binaries, while replacing the lowest-level machine implementation with code executed directly by the host. Do not simulate the CADR datapath, control store, buses, or microinstruction timing in the normal execution path. Do not port Zetalisp to Common Lisp or rewrite the window system.
+Unlike a Unix unkernel there is no kernel/user split to exploit. Operating
+system and applications share one object model and one address space, and the
+runtime is the machine substrate rather than a replacement operating system.
 
-The CADR is a microprogrammable 32-bit processor; its Lisp microcode implements the compiler's much higher-level, 16-bit macroinstruction architecture [1]. The latter is our guest ISA. The original compiler, Zmacs, window system, process scheduler, filesystem code and application code stay in the guest. Their original compiled function objects (FEFs) are translated to Wasm blocks. A new C runtime supplies the semantics previously implemented in microcode, including the call protocol, tagged memory, stack manipulation, allocation/GC cooperation, traps and devices.
+### 1.1 Decisions
 
-Unlike Unix unkernel, there is no clean division into a C kernel and separate machine-code user space. Both OS and applications use the same object model. Both benefit from the same compiler. The runtime is the machine substrate, not a replacement operating system. This is the historical analogue of a managed-language VM with an entire workstation built above it. Symbolics' Virtual Lisp Machine took a related approach for a different, later ISA [8].
-
-### Decisions
-
-| Decision | Rationale |
+| Decision | Why |
 |---|---|
-| System 100.0, microcode 323, original 2023 release | Known restored baseline, source and image together; avoid moving upstream targets [2]. |
-| Macrocode ISA, no required microcode execution | Deliver the requested architecture, not a faster CADR hardware emulator. |
-| Interpret first, compile second; one semantic implementation | Interpreter is executable specification, debugger and fallback; AOT and JIT share the same lowering. |
-| Preserve original 32-bit tagged words, FEFs, stacks, areas, image layout | Required for low-level Zetalisp, original compiler, inspector and debugger. |
-| Single VM thread / one worker | Preserve historical single-machine execution model; simpler precise traps, GC and invalidation. |
-| Wasm32, explicit guest state, no required WasmGC or JSPI | Guest pointers fit in 24 bits; explicit continuations permit debugging, nonlocal control and scheduling. |
-| Native headless C backend before UI | Fast deterministic development, differential tests, sanitizers and fuzzing. |
-| Historical image as data, portable runtime as separate component | Facilitates reproducibility, provenance, licensing and alternate worlds. |
+| One pinned machine: System 100.0, microcode 323, 2023 LM-3 release | Sources, bands and a working reference simulator exist together [2]. Every compatibility claim is relative to this profile. |
+| Guest ISA is macrocode; the microcode is replaced, not translated or interpreted | This is the project's purpose. A faster CADR emulator is a different project. |
+| The T0 interpreter is the executable specification | It is the debugger, the fallback and the only place semantics are written. The compiler emits calls to the same operations and inlines only verified fast paths. |
+| Guest-visible state keeps its historical representation, bit for bit | The original debugger, inspector, compiler, `DISK-SAVE` and error handler read raw words, frames, stack groups and wired tables. |
+| Guest-visible state has exactly one copy, in guest memory | Runtime registers that Lisp can see live at their guest addresses (section 4.4). There are no mirrors to synchronize. |
+| The core is synchronous and single-threaded | Disk transfers complete inside the operation that issues them (section 11.2). No instruction is ever suspended on a host promise, so there are no I/O continuations. |
+| Explicit guest frames; guest calls never nest host frames | Stack groups, nonlocal exits, the debugger and the collector all need every frame in guest memory. |
+| Compiled code is a pure function of FEF contents and the profile | It embeds no guest address and no literal value. A moved or re-created FEF reuses its code; invalidation reduces to dropping an address lookup (section 9.4). |
+| One serialized machine-state format | Oracle exports, test fixtures and host checkpoints are the same file, read by one validating reader (section 10.3). |
+| Boot is the primary bring-up path | The state at the first macroinstruction is the smallest complete machine state and is exactly what direct boot must construct (section 10). |
+| Wasm32, linear memory, no WasmGC, no JSPI | Guest addresses are 24-bit word indices; the guest observes object addresses and representations. |
 
-### Success criteria
+### 1.2 Success criteria
 
-1. A browser boots an unmodified System 100 experimental load band to the original Lisp Listener and window system, with a working keyboard and mouse.
-2. Users can edit a Zetalisp file in Zmacs, compile it with the original compiler, load and invoke it; new FEFs can be JIT-compiled without a host compiler or server.
-3. The original debugger can inspect frames, single-step/deoptimize, handle an error, and resume execution. Nonlocal exits, closures, stack groups, allocation and forced GC work across interpreter and compiled execution.
-4. The original disk/filesystem interfaces work and state survives reload. Guest-native `DISK-SAVE` is a distinct milestone from host checkpoint/resume.
-5. The supported boot/workload suite needs no microinstruction interpreter or full CADR emulator at runtime; unknown operations are reported precisely, not silently substituted.
-6. AOT/JIT results match the interpreter and CADR reference on defined architectural observables. Performance improvements are measured end to end, not assumed.
+1. A browser boots the unmodified System 100 `LOD2` band from the release disk
+   to the Lisp Listener and window system, with working keyboard and mouse.
+2. A user edits a Zetalisp file in Zmacs, compiles it with the original
+   compiler, loads and calls it. The new FEFs are compiled to Wasm in the
+   browser with no server and no host compiler.
+3. The original error handler and debugger inspect frames, handle an error and
+   resume. Nonlocal exits, closures, stack groups and garbage collection work
+   identically under interpreter and compiled execution.
+4. Guest disk state survives a reload. `DISK-SAVE` produces a band that boots.
+5. No supported workload needs microinstruction execution. An unknown or
+   unimplemented operation stops with a precise report.
+6. Interpreter and compiled results agree with each other and with the CADR
+   reference on all defined observables. Performance is reported as measured.
 
-### Non-goals for the first release
+### 1.3 Non-goals
 
-Cycle-accurate CADR simulation; Symbolics Ivory/3600 or LMI Lambda compatibility; arbitrary custom microcode, microcode development/debugging; original peripheral timing or electrical interfaces; SMP; compatibility with all historical system versions; a new Zetalisp compiler; modern web API access from arbitrary guest code; public multi-tenant network service. The reference simulator remains a development tool outside the production execution path.
+Cycle or microinstruction accuracy; other machines (Lambda, 3600, Ivory,
+Explorer) and other system versions; loading or developing custom microcode,
+including microcompiled functions; peripheral timing; SMP; a new Zetalisp
+compiler; guest access to web APIs; a multi-tenant network service.
 
 ## 2. Architecture
 
 ```mermaid
 flowchart TD
-    U[Original System 100 world: Zmacs, Listener, compiler, scheduler, apps]
-    F[Original FEFs / 16-bit macrocode / QFASL loader]
-    D[Decoder and semantic IR]
-    I[Reference macrocode interpreter]
-    C[Shared AOT / JIT Wasm emitter]
-    X[Compiled blocks]
-    R[Native C runtime: tagged memory, calls, traps, GC barriers, stack groups]
-    V[Virtual devices: disk, TV, input, time, Chaosnet]
-    H[Browser worker / native harness]
-    U --> F --> D
-    D --> I --> R
-    D --> C --> X --> R
-    R --> V --> H
+    W[System 100 world: Listener, Zmacs, compiler, scheduler, window system]
+    F[FEFs: original 16-bit macrocode]
+    D[Decoder]
+    I[T0 interpreter]
+    C[T1 Wasm compiler]
+    O[Operations: one C implementation per macroinstruction and primitive]
+    R[Runtime: memory funnel, calls, traps, stack groups, pager, allocator]
+    V[Devices: disk, TV, keyboard, mouse, clock, Chaosnet]
+    H[Host: native harness or browser worker]
+    W --> F --> D
+    D --> I --> O
+    D --> C --> O
+    O --> R --> V --> H
 ```
 
-The core owns the guest heap and all machine state. A translated module imports the core's linear memory and a small ABI of runtime functions; neither JavaScript objects nor native addresses are guest objects. Compiled code uses a common block-call protocol and returns to a dispatcher at control-transfer, safepoint or exceptional boundaries. It never owns irreplaceable guest state.
+The core owns guest memory and all machine state in one linear memory. Hosts
+provide platform services only: a block store, a clock, input events, a
+framebuffer sink and Wasm instantiation. They implement no Lisp semantics.
 
-The browser host performs only platform services (display, storage, input, transport, Wasm instantiation). It does not implement `CAR`, Lisp scheduling, the editor, or the Lisp filesystem. A native build uses the same semantic C runtime with file-backed disk and a deterministic event source. No browser dependency in the machine implementation.
+**Tiers.** T0 decodes and executes one macroinstruction at a time. T1 compiles
+a FEF to one Wasm function that calls the same operations and inlines guarded
+fast paths. There is no intermediate cached-decode tier: decode is a few
+shifts and masks, and a third tier would be a third thing to keep equivalent.
 
-### Execution tiers
+**Reference.** The oracle is the original microcode in the release's `usim`,
+driven through an out-of-tree trace adapter (section 13). It is a development
+tool and never part of the runtime.
 
-- **T0 – interpreter:** decode and step, tracing exact boundaries; mandatory, authoritative implementation.
-- **T1 – cached decoded blocks:** optional lightweight tier for hot code not yet translated. Same operations, no duplicate semantic paths.
-- **T2 – Wasm compiled blocks:** AOT and JIT use identical IR and emitter. Initially compile a block, not an entire Lisp function; use conservative guards and runtime helpers. Later compile multiple blocks of a single FEF into one function and specialize hot operations.
-- **Reference:** `usim` with a trace/export patch, optionally cross-check `muir-sim`. Never claim agreement merely because both our execution tiers use the same erroneous implementation.
+## 3. Machine profile and evidence
 
-## 3. Freeze the historical machine contract
+### 3.1 Profile
 
-The late CADR system is not necessarily identical to early descriptions of macrocode. Use the exact versioned system sources and microcode-323 behavior as authority, with the 1979 macroinstruction specification and the manual as explanations [1–6]. Do not mix constants from different generations or modern QUUX extensions. Historical code conventionally uses octal; convert carefully and keep octal diagnostics.
+`profiles/100/` is the machine-readable contract. Ruby extractors read the
+pinned release sources and write plain data tables; each entry carries the
+source file, line and digest it came from. C tables and documentation are
+generated from the profile and are reproducible. The profile holds facts
+(names, numbers, layouts) and cites their source; it contains no source text.
 
-Generate or transcribe a machine-readable **profile** from the selected release. Store the derivation, source paths, release hashes, observed behavior, and tests next to every definition. Profile fields:
-
-| Category | Required entries |
+| Table | Content |
 |---|---|
-| Word layout | datatype and CDR codes, pointer width, fixnum ranges, tag normalization, special markers, immediate encodings |
-| Macrocode | instruction classes, masks and shifts, destination and addressing selectors, branch extensions/conditions, miscellaneous dispatch indices and arities |
-| Memory | system communication words, area/region metadata, page and map bits, disk/page geometry, memory-mapped I/O locations |
-| Compiled functions | FEF header, code offset and length rules, entry selection, argument description, literals, function/map flags |
-| Execution | stack frame layout, return dispositions, stack group records, binding/cleanup records, saved registers, trap and restart conventions |
-| Microcode entry interface | U-entry dispatch/table layout, microcode variables exposed to Lisp, special registers, internal/physical access primitives, GC and VM hooks |
-| World format | band identification and version, SYS-COM, disk labels/partitions, word order, warm boot procedure and bootstrap entry |
+| `word` | datatype codes, CDR codes, field positions, fixnum range, header and array-header subfields |
+| `isa` | instruction fields, opcode classes, destination and register selectors, branch kinds, non-destination groups |
+| `misc` | miscellaneous-instruction numbers, names, argument counts, handler status |
+| `fef` | header layout, argument-descriptor fields, binding-descriptor (ADL) fields, start-of-code rules |
+| `frame` | call-block words, call/exit/entry state fields, special-PDL record shapes |
+| `sg` | stack-group structure, saved-state fields, state codes |
+| `layout` | fixed areas, system-communication words, scratch-pad words, wired table formats, region bit fields |
+| `ucode` | Lisp-visible microcode variables and their addresses; the microcode-323 symbols and error-table entries the guest depends on |
+| `io` | device address ranges, register layouts, interrupt assignments, display geometry |
+| `disk` | label format, partition table, band header, block geometry |
 
-An operation catalog must include `id`, encoding, operands, stack effects (including conditional effects), state read/write set, possible traps and resumption rules, possible allocation/GC, external effects, native handler, reference source/test, and status. Mark unverified values explicitly. Generate decode tables and documentation; never invent missing opcode numbers. Enumerate *all* 65,536 16-bit encodings, classifying legal, reserved, extension-prefix, and invalid encodings; follow actual extension-word rules. This is a completeness audit, not an assertion that every bit pattern is an independent instruction.
+Source priority: the microcode sources and assembled symbol tables for 323,
+with the system's constant definitions; then the original disassembler and
+compiler back end; then reference traces. The 1979 macroinstruction memo and
+the manuals explain, they do not define [3-5]. Where documentation and System
+100 disagree, the discrepancy is recorded and the selected machine wins.
 
-**Source priorities:** the pinned `ucadr/uc-parameters.lisp`, `ucadr/uc-macrocode.lisp`, associated microcode routines and assembled symbol maps; then `sys2/disass.lisp`, compiler emitter and `man/code.text`; then experimental traces. Locate actual names in the release tarball (paths here are source-tree navigation hints, not a verified per-file checkout). If docs disagree with System 100, record the discrepancy and test the selected machine.
+### 3.2 Operation catalog
 
-## 4. Guest memory and object model
+Every macroinstruction form and every primitive has a catalog row: encoding
+or entry number, operands, stack effect, state read and written, traps and
+their restart rule, whether it can allocate, external effects, handler,
+evidence, test and status. Status is one of `unverified`, `specified`,
+`implemented`, `reference-tested`. The catalog is the coverage report.
 
-A CADR Lisp word contains a 24-bit payload, a 5-bit datatype, a user-control bit, and 2 CDR-code bits [3]. These are architectural data. Preserve the raw 32-bit word including control bits; access semantics depend on the operation, so stripping metadata on every load is wrong. The virtual address space is word-addressed: 2^24 words × 4 bytes = 64 MiB. CADR hardware pages are 256 words (1 KiB), not Wasm's 64 KiB pages [1].
+### 3.3 Evidence register
+
+This design is written ahead of its evidence. Statements below that rest on
+recollection of the CADR rather than on the pinned release are provisional.
+Each names the experiment that closes it and what the design does if the
+answer differs. Experiments are plan stage S0 unless noted.
+
+| ID | Provisional statement | Experiment | If it differs or cannot be answered |
+|---|---|---|---|
+| E1 | Words are 24-bit pointer, 5-bit datatype, 1 flag bit, 2 CDR-code bits | Extract field definitions from the pinned constants file; confirm on three known objects in `LOD2` | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
+| E2 | Instructions are 16 bits: 3-bit destination, 4-bit opcode, 3-bit register, 6-bit offset; branches carry a 9-bit displacement with a long form; miscellaneous instructions carry a 9-bit number | Extract from microcode dispatch and the disassembler; compare our disassembly with the guest's `DISASSEMBLE` on a FEF corpus | The `isa` table is authoritative. Blocks S1. |
+| E3 | The microcode has one identifiable macroinstruction-fetch address at which no macroinstruction is partially executed | Find the label in the 323 symbol table; trace 10^6 instructions and check PC continuity | Use the set of fetch addresses; if a boundary cannot be isolated, trace at call/return/branch events only and compare state there. |
+| E4 | The level-1/level-2 hardware maps are invisible to Lisp; the page hash table and physical-page data are wired guest memory and visible | Inventory guest readers and writers of map state and primitives taking physical addresses | Add the hardware maps to runtime state as tables with the historical encoding; section 4.3's translation table stays the access path. |
+| E5 | Page faults and `%DISK-OP` complete within the macroinstruction that causes them | Read the disk and fault microcode; trace a guest disk transfer | Completion becomes an event delivered at an instruction boundary (section 11.1); the block store stays synchronous. |
+| E6 | Cold boot loads the band through the pager with a defined initial page-table state | Read the boot microcode and PROM; export state at the first macroinstruction | Section 10.2 follows whatever the export shows; the boot contract is defined by that export. |
+| E7 | Traps hand the error handler a microcode address that it looks up in the 323 error table, and stack groups save microcode return addresses | Read the error-handler and stack-group code; trace one type error and one stack-group switch | See section 5.4. If the address vocabulary is unbounded, the runtime tags trap sites one by one from the error table, which is a closed list. |
+| E8 | Garbage collection is off by default; transport and scavenging are microcode, flip policy is Lisp | Read the GC sources; check the flag in the booted world | Only sequencing changes: collector cooperation moves ahead of the Listener gate. |
+| E9 | Lisp reaches microcode variables through value cells forwarded to fixed virtual addresses | Extract the variable list; follow three value cells in `LOD2` | Variables reached another way get explicit read/write primitives over the same storage. |
+| E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Read the number microcode; trace arithmetic on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
+| E11 | `LOD2` contains a usable local file system and the disk has a partition for it | Inspect the label; try the local file system in `usim` | The virtual Chaosnet file server (section 11.4) moves into the first release. |
+| E12 | Keyboard, mouse, clock and Chaosnet interrupts are buffered by microcode into guest-visible structures | Read the interrupt microcode and the Lisp device code | Devices whose registers Lisp reads directly are modelled at register level (section 11.3 describes both shapes). |
+| E13 | A module instantiated in the worker can add functions to the core's function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node and three browsers; measure compile time against module size | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
+| E14 | `usim` replays deterministically given recorded input events | Run the same boot twice under the adapter; compare trace digests | Record additional inputs until it does; fields that cannot be made deterministic are listed and excluded by name. |
+| E15 | The maximum physical memory and the page-hash-table size are configuration values the boot code reads | Read the boot microcode and memory-sizing code | Use the release's default size. |
+
+## 4. Guest memory
+
+### 4.1 Words
+
+A word is 32 bits and is always stored whole. Access semantics depend on the
+operation, so no load strips fields.
 
 ```
-31 30 | 29 | 28         24 | 23                         0
- CDR  | U  |   datatype   |     pointer or immediate
+31 30 | 29 | 28      24 | 23                  0
+ CDR  | F  | datatype  | pointer or immediate      (E1)
 ```
 
 ```c
-/* Proposed portable runtime definitions, not historical source. */
-typedef uint32_t Q;
-typedef uint32_t VAddr;  /* word index; validate against profile */
-#define Q_PAYLOAD  UINT32_C(0x00ffffff)
-#define Q_TYPE     UINT32_C(0x1f000000)
-#define Q_USER     UINT32_C(0x20000000)
-#define Q_CDR      UINT32_C(0xc0000000)
-static inline uint32_t q_type(Q x) { return (x & Q_TYPE) >> 24; }
-static inline uint32_t q_payload(Q x) { return x & Q_PAYLOAD; }
+typedef uint32_t lm_q_t;      /* a guest word, all fields present */
+typedef uint32_t lm_vaddr_t;  /* virtual word address, 24 bits */
+typedef uint32_t lm_paddr_t;  /* physical word address */
 ```
 
-### 4.1 Backing store
+The three types are distinct in every interface. Field positions and datatype
+numbers come from the generated `word` table.
 
-Reserve a 64 MiB canonical virtual word array and an auxiliary per-guest-page table (65,536 entries). Allocate runtime metadata, generated-code buffers and host queues separately within the Wasm memory. Use a fixed heap base/alignment, export it through the ABI, and use checked offset arithmetic. Set a fixed initial memory budget (e.g. 128 MiB including runtime, tune after profiling), rather than relying on `memory.grow`. Host views must still be rebuilt if growth is enabled. Native targets use the same offsets and word order.
+### 4.2 Stores
 
-For first bring-up, normal mapped resident pages have identity backing in this virtual array. This is not equivalent to pretending every page is valid. Maintain logical map validity, read/write permissions, accessed/dirty state, page role, GC transport state, device classification, and mapping epochs. Some guest code may inspect or mutate physical mappings, and disk DMA may use physical addresses. Represent a physical-frame-to-virtual-page mapping, or use a page-indexed backing indirection where aliases are present. An identity fast path is legal only when the mapping contract permits it. Never lose alias coherence. Validate whether System 100 reads or writes map entries directly and preserve the observed encoding. Start with the profile's guest physical-memory budget; increasing residency beyond it is a later change.
+Physical memory is an array of frames of 256 words in the core's linear
+memory, sized at boot from the configured memory size (E15) and never grown.
+Its length is a power of two so that compiled code can mask rather than
+branch. The band and the paging partition live on the virtual disk.
 
-Reserve explicit ranges for memory-mapped device space. An access to an unmapped or special range must invoke a handler or a precise guest trap, never become a host OOB or a read of zero. Guest words and host C pointers are distinct types. Disk, checkpoints, trace records use explicit little-endian encoding chosen by our format; decode historical file byte order using fixtures, not host casts.
+The guest's own wired tables (page hash table, physical-page data, region
+tables) are ordinary guest memory. The runtime maintains them exactly as the
+microcode does, because Lisp reads them and `DISK-SAVE` depends on them.
 
-### 4.2 Memory access taxonomy
+### 4.3 Translation
 
-| Access | Semantics |
+The runtime keeps one derived table, `xlate[65536]`, indexed by virtual page:
+frame number, access permission, and three flags (`device`, `oldspace`,
+`code`). It replaces the CADR's two hardware map levels (E4) and is a cache:
+it can be rebuilt at any time from the guest's wired tables, and nothing
+reads it except the access funnel. A miss runs the pager (section 8.2).
+
+### 4.4 Microcode variables and I/O space
+
+Variables the microcode exposes to Lisp occupy fixed virtual addresses (E9).
+The runtime stores those variables at those addresses and reads them from
+there; `lm_state_t` (section 5.1) holds only state Lisp cannot see. Device
+address ranges are marked `device` in `xlate` and route to device handlers.
+The TV framebuffer is plain memory that the display host reads.
+
+### 4.5 The access funnel
+
+Every access by the interpreter, compiled code, primitives, the pager, disk
+transfers, the debugger interface and host tools goes through one of these:
+
+| Access | Contract |
 |---|---|
-| Raw read/write | Exact representation for low-level primitives; preserve relevant CDR/control bits; still enforce address/device rules and code invalidation. |
-| Typed read / follow | Resolve applicable forwarding cells, external value cells, unbound/trap markers, GC transport and monitoring behavior. |
-| Typed store | Correct tag/CDR handling, GC/write barriers, dirty/accessed state, invalidation; distinguish replacing a value from changing the representation. |
-| Code fetch | Correct halfword order and PC convention; fetch only within valid executable object/entry or documented guest operation; preserve cross-page traps. |
-| Physical/map access | Apply guest-physical mapping and alias semantics; maintain logical tables, cache coherence, and observability. |
-| Device access | Dispatch to virtual device with guest-visible width, ordering, status and interrupt semantics. |
+| Raw read / write | The exact word. Used by low-level primitives. |
+| Typed read | Follows forwarding words, traps on unbound and trap markers, transports old-space pointers (section 8.1). |
+| Typed write | Preserves the CDR code of the destination, follows forwarding. |
+| Code fetch | A 16-bit instruction at a (FEF, halfword index), bounds-checked against the FEF. |
+| Physical | By physical address, for disk transfers and physical-address primitives. |
 
-All paths (interpreter, compiled code, DMA, debugger, host file import) use these contracts. Centralize the slow paths. A compiler may inline only a proven fast path, guarded by appropriate mapping/type/GC/code assumptions, and must branch to the same helper on failure. Low-level raw writes are not a bypass around invalidation.
+All five resolve through `xlate` and end in one store routine. That routine
+is the single point where a write to a `code` page drops compiled-code
+lookups, and where dirty state is recorded. Because every write reaches it by
+construction, no writer has to remember invalidation. An access to an
+unmapped address is a guest fault or a device call, never a host
+out-of-bounds read. Compiled code may inline the hit path of a read or write
+and must call the funnel on any miss.
 
-### 4.3 Objects
+### 4.6 Objects
 
-Keep NIL and T as the original world objects, not host booleans. Implement exact operations on fixnums (signed payload extraction, overflow to the appropriate arithmetic path), bignums/float encodings, symbols, arrays and strings (including displaced/packed cases), lists, locatives, closures, stack closures, instances, select methods, FEFs and forwarders. Exact datatype numbers and user-control-bit meanings are profile data.
+NIL and T are the world's own symbols. Lists are CDR-coded and every list
+operation honours the codes, including `RPLACD` on a compact cell, which
+forwards. Numbers, arrays (all types, displaced and indirect, with leaders),
+strings, locatives, closures, entities, instances, select-methods, stack
+groups and FEFs keep their original layouts. `EQ` is word comparison under
+the profile's rule.
 
-CDR coding is not optional: a list cell's tail may be implicit in the next word, explicit, or NIL. `CAR`, `CDR`, `RPLACA` and `RPLACD` must honor the actual CDR codes and list transformations, including representation changes that require forwarding/transport. Do not convert everything into pairs of host pointers. Respect the distinction between a tagged value and the physical word in which it resides. An observable `EQ` operation uses guest identity semantics, not host pointers or WasmGC references.
+## 5. Machine state, FEFs and calls
 
-## 5. Machine state, FEFs and calling convention
-
-### 5.1 Canonical state
-
-A VM structure in the core's linear memory holds only the architectural state not already in guest memory and runtime bookkeeping. Proposed fields (map to actual microcode variables after source/trace investigation):
+### 5.1 State
 
 ```c
-struct LmState {
-    uint32_t pc_word, pc_half;  /* canonical instruction location */
-    VAddr fef, active_sg;
-    VAddr ap, lp, sp, frame;    /* argument/local/PDL/frame locations */
-    VAddr bind_sp;
-    Q value, indicators;       /* exact representation defined by profile */
-    uint32_t pending_call_id, return_disposition;
-    uint32_t pending_events, irq_mask, gc_epoch, code_epoch;
-    uint32_t budget, status;
-    /* Profile-specific registers, multiple values, binding/cleanup
-       and continuation records are included after the state audit. */
+struct lm_state {
+    lm_vaddr_t fef;        /* running function */
+    uint32_t   pc;         /* halfword index within fef */
+    lm_vaddr_t ap, sp;     /* active frame, stack pointer (regular PDL) */
+    lm_vaddr_t sb;         /* special (binding) PDL pointer */
+    lm_vaddr_t sg;         /* current stack group */
+    uint32_t   pending;    /* event bits awaiting an instruction boundary */
+    uint32_t   budget;     /* instructions left in this slice */
+    uint64_t   icount;     /* instructions executed since boot */
+    lm_stop_t  stop;       /* why the last run returned, with its report */
 };
 ```
 
-The above is an internal design sketch, not the hardware register list or a fixed layout. Guest-visible frame/stack-group contents must match the historical representation exactly; private fields may mirror values but must synchronize at boundaries. Use word+half internally rather than guessing whether a trace's displayed PC is a byte, word or halfword index. Document conversion, validate with original disassembler, and test branches across halfwords and pages.
+This is a sketch. The state contract (`docs/state-contract.md`) fixes the
+real list after the microcode's registers have been classified into three
+sets: Lisp-visible (stored in guest memory, section 4.4), architectural but
+hidden (stored here and saved into the stack group on a switch, in the
+historical format), and microcode-internal scratch (not modelled).
 
-Explicit guest continuations are mandatory. Do not implement normal guest function calls as recursive C calls or irreversible nesting of Wasm frames: a stack group can suspend or be resumed later, nonlocal exits can discard frames, debugger code can inspect and alter locals, and GC can visit live objects. A host-side helper may use its own short-lived stack, but at every allocating/reentrant/suspending boundary guest roots and resumable state must be published.
+The CADR keeps the top of the stack in a hardware buffer. The runtime keeps
+the whole stack in guest memory; the oracle adapter flushes the buffer before
+it exports, so the two views compare word for word.
 
 ### 5.2 FEFs
 
-A compiled function is an original FEF: header, entry metadata, argument information, references/literals, and packed macroinstructions. The symbol function cell can refer to a FEF; function dispatch also has other object types [4,5]. Never replace a FEF with a native function index. Decode and validate the real object boundaries/entry points before compiling. Use only known metadata or executed entry points to discover code; arbitrary words in the constant area may resemble opcodes. Verify whether particular compiled code includes inline data or extension words. Preserve original FEFs for `DISASSEMBLE`, self-inspection and redefinition.
+A FEF is the original object: header, argument and binding descriptors,
+literals and value-cell references, then packed instructions. It is never
+replaced by a host handle. Before a FEF is executed or compiled its header
+is validated: total length, start of code and argument descriptors must be
+consistent and inside the object. Code is found only from a FEF header,
+never by scanning memory.
 
 ### 5.3 Call protocol
 
-`CALL` opens an invocation and establishes the destination for its result; it need not transfer control immediately. `CALLO` is a no-argument invocation. Argument destinations such as `D-NEXT`/`D-LAST` participate in constructing a call and the final argument transfers control. Some operations produce condition/indicator state rather than simply pushing a value. This makes lowering every macroinstruction to a simple one-value stack operation insufficient [5].
+A call is built incrementally on the stack: an opening instruction pushes a
+call block and records where the result goes; argument pushes follow; the
+instruction with the last-argument destination activates the frame. Argument
+evaluation may itself contain complete calls. Results are delivered according
+to the destination recorded in the frame, which includes returning from the
+caller and multiple-value forms.
 
-Implement the call machinery in stages: ordinary fixed-arity FEF, optional/rest/keyword argument behavior where present in the target, dynamic/special bindings, closures, interpreted functions and evaluator dispatch, flavors/instances, U-entry/microcoded functions, multiple values and nonlocal transfer. Preserve return destination and caller PC across error paths and interrupts. Include argument checking, unbound and wrong-type traps, apply/funcall, stack overflow, recursive calls, pending call blocks and nested argument evaluation. The interpreter and compiled blocks both call the same `enter_call`, `deliver_result`, `return_from_frame`, binding and unwind machinery.
-
-A minimal example, using conceptual names (not a real opcode listing):
-
-```
-CALL   FEF|f -> D-PDL     ; create pending call, return on stack
-MOVE   ARG|0 -> D-LAST    ; supply last argument, enter callee
-...                       ; resumption at next guest PC
-```
-
-A compiled block returns to the dispatcher after a call until frame, root and unwind invariants are proven. Cross-function inlining is deferred; no tail-call optimization that erases debugger-visible frames.
-
-## 6. Macroinstruction decoder and reference interpreter
-
-Build a generated dispatch table from the profile, with distinct decode, effective-address, operand acquisition and destination phases. Decode is pure and must not access guest data beyond the code stream. Evaluating an operand can have side effects (stack pop, forwarding, traps) and cannot be reordered indiscriminately. The decoder emits a typed `DecodedOp` with raw instruction(s), normalized class, operand specifiers, immediate values, destination, guest PC and next PC. Preserve exact legacy branch-PC conventions and conditional stack behavior.
-
-Implementation groups:
-
-| Group | Required behavior |
-|---|---|
-| Data movement/list | MOVE, CAR/CDR family, stack/local/argument/FEF references, literal references, mutation |
-| Control | branches and extensions, condition/indicator behavior, call/open/final argument, return |
-| Arithmetic/logic | fixnum arithmetic, comparisons, bit operations, sign/overflow, generic-number fallback |
-| Stack and bindings | pushes/pops, binding stack, unbinding, cleanup, multiple values, nonlocal return |
-| MISC and special dispatch | indexed primitives, arity, destination, direct/indirect U-entry calls; precise unknown handling |
-| System hooks | low-level access, paging/GC, stack groups, device and timing primitives, exception/restart |
-
-The exact set is generated from System 100; this table is a work breakdown, not a replacement for the opcode specification. Build a coverage matrix from actual boot traces as well as static compiler output. The interpreter handles all verified legal cases and emits one structured result: `CONTINUE`, `CALL`, `RETURN`, `TRAP`, `YIELD`, `WAIT`, `HALT`, or `UNIMPLEMENTED`. For operations with partial architectural effects, record an instruction-specific continuation and exact restart point, not a universal retry of the whole instruction. No host exceptions as guest exceptions.
+One implementation serves both tiers:
 
 ```c
-LmExit lm_step(Lm *vm);
-LmExit lm_run(Lm *vm, uint32_t budget);
-LmExit lm_execute_op(Lm *vm, const DecodedOp *op);
+void lm_call_open(lm_t *vm, lm_q_t fn, uint32_t dest);
+void lm_call_activate(lm_t *vm);            /* dispatches on callee type */
+void lm_return(lm_t *vm, lm_q_t value);     /* unwinds one frame, delivers */
 ```
 
-An instruction not supported by the implementation fails with image/version, FEF name/address, raw words, decoded operation, stack/state, and a reference microcode entry when available. This failure is useful to drive coverage. Unsupported privileged operations must not silently succeed or return NIL. Distinguish invalid historical instruction (guest trap) from unimplemented legal instruction (runtime diagnostic).
+Activation dispatches on the function's datatype: FEF (argument checking,
+optional/rest handling and bindings driven by its descriptors), microcode
+entry (a primitive, section 7), interpreted function (transfers to the
+guest's evaluator entry), closure, entity and instance, select-method, array
+called as a function, stack group. Every frame is a guest frame. A primitive
+that must call back into Lisp does so by pushing a frame and a continuation
+(section 5.4) and returning to the dispatcher. No tier removes a frame the
+debugger could see.
 
-## 7. Replacing microcode with native primitives
+### 5.4 Continuations
 
-This is the largest compatibility task. Lisp macrocode does not define all semantics required by the OS; microcode implements both ordinary operations and services called directly by Lisp. Do not assume that translating every 16-bit opcode is sufficient to boot.
+An operation that cannot finish in one step, because it calls Lisp, switches
+stack groups or traps, records where it continues. On the CADR that record is
+a microcode return address on the micro-stack, and it is guest-visible in two
+places (E7): stack groups save it, and the error handler receives the trap's
+microcode address, looks it up in the microcode-323 error table to classify
+the error, and resumes by naming a microcode restart address.
 
-Create a primitive catalog, cross-referenced to the microcode assembler output and guest callers. Include all ways the guest can enter a routine: MISC index, U-entry object, explicit system primitives, trap callback, boot path and special register reads/writes. Group native handlers by the actual semantic contract, not by label alone. Model:
+The runtime therefore uses the same vocabulary. Every continuation and trap
+site in the runtime carries the address its counterpart has in microcode 323,
+taken from the `ucode` table. A saved stack group contains values the
+original tools can interpret, and a restart address written by the error
+handler selects the matching runtime continuation. The set is closed: the
+error table and the handler's restart labels list it. An address outside it
+stops the machine with a report. This is the one place the runtime carries
+microcode addresses, and they are opaque tokens, not executable locations.
 
-- Ordinary Lisp primitives: list and array access, symbol/value cell behavior, numbers, equality, characters, strings, bit fields, allocation.
-- Execution machinery: frame entry/exit, catch/throw, unwind protection, dynamic binding, apply/eval dispatch, multiple values, stack-group switch/resume, traps.
-- Memory machinery: raw and typed word access, forwarding and transport, areas, free pointers, write barriers, map and page operations, GC control and scans.
-- Device/host interface: guest clock/interrupts, device register access, disk I/O and status, display, keyboard/mouse, Chaosnet.
-- Microcode-dependent operations: read/write exposed variables and registers, U-entry references, runtime dispatch table changes; support what normal System 100 workloads require. Control-store editing, microassembling new firmware for execution and physical diagnostics are explicitly out of scope initially.
+## 6. Decoder and interpreter
 
-Define each entry's arguments, live-in roots, state changes, return disposition, traps, reentrancy, ability to allocate, and resumption contract. Derive semantics by running focused original microcode test cases in `usim`, using inputs synthesized by original Lisp functions where possible. Compare tagged output, heap writes, register/stack changes and trap state. Where the guest-visible effect depends on hidden microcode state, preserve that state in the runtime or expose an equivalent profile-specific model.
+Decode is a pure function of one instruction word, plus the following word
+for a long branch. It reads nothing but the code stream.
 
-**No general microcode interpreter in the shipped engine.** If a particularly difficult operation needs a temporary development implementation, isolate it as an experimental oracle adapter; it does not count as a passing compatibility or release gate. A possible later research alternative is offline translation of a *specific* routine into a native helper, but this is not the primary plan and must not impose a CADR datapath on every macroinstruction.
+```c
+typedef struct lm_op {
+    uint16_t raw, ext;
+    uint8_t  cls, dest, reg, len;   /* class, destination, base, halfwords */
+    int32_t  arg;                   /* offset, branch displacement or misc number */
+} lm_op_t;
 
-## 8. Garbage collection, allocation, paging and traps
+lm_op_t  lm_decode(uint16_t word, uint16_t next);
+lm_run_t lm_run(lm_t *vm, uint32_t budget);
+```
 
-### 8.1 Garbage collection
+Execution has three ordered phases: fetch the operand (which may pop, follow
+forwarding or trap), perform the operation, deliver to the destination (which
+may push, set indicators, extend a call or return). The order is observable
+and is never rearranged.
 
-Preserving the historical GC means preserving the behavior of its Lisp code *and* implementing its microcode cooperation. The original collector cannot just be linked in as a standalone C library. Start by documenting System 100 area/region layout, allocation pointers, root and stack-group handling, forwarding object types, transport/read and write barrier conditions, collection modes, and restart behavior. Do not assume later Symbolics/Ivory ephemeral GC semantics are identical.
+All 65,536 encodings are classified as legal, reserved or invalid by an
+exhaustive test, and the classification and disassembly are compared with the
+guest's own disassembler. Field layouts and the miscellaneous-instruction
+table are generated from the profile; there is no generated 64K runtime table.
 
-Use the original Lisp-level allocation/GC policy and native implementations of the required primitives. For initial smoke testing a controlled image with collection disabled and bounded allocation can isolate other failures; it is not a correct production collector. The first usable release must enable the historical collection behavior, prove transport and pointer repair, and pass repeated forced collections. Do not silently replace it with host GC or a conservative scan. If a stop-the-world simplification is considered, treat it as an explicit compatibility mode and prove that the guest's exposed area/forwarding/trap operations agree before enabling it.
+`lm_run` executes until the budget is spent or the machine stops. Stop
+reasons are a closed set:
 
-Roots include all Lisp-visible stack groups (not just the running one), bindings, pending calls, multiple values, trap/unwind continuations and any runtime-held guest references. Every compiled block must publish live references at any potentially allocating operation, trap, yield or call into Lisp. For v1, store all live values to canonical guest slots and use existing historical root conventions; any private root spill area needs an explicit collector contract. No opaque Wasm locals surviving a moving GC. Never pin the entire heap just to make compilation easier.
+| Stop | Meaning |
+|---|---|
+| `BUDGET` | Slice finished; resumable. |
+| `IDLE` | The guest is waiting; the host may sleep until the next event. |
+| `HALT` | The guest halted or requested a boot. |
+| `UNIMPLEMENTED` | A legal operation with no handler. The report names the band, FEF, PC, raw words, decoded form and catalog row. |
+| `FAULT` | A runtime invariant failed or the image is malformed. Not resumable. |
 
-After movement or code-object reclamation, invalidate affected compiled objects, reset mapping/GC epochs and rebuild lookup tables. Conservative initial policy: invalidate all generated code on any moving collection. Reuse based on measured safe identity and code versions later. `WasmGC` is unnecessary and hides object addresses/representations that historical software observes.
+Guest traps are not stops: they enter the guest's error handler (section 8.3)
+and execution continues. An invalid encoding is a guest trap; an unimplemented
+legal one is `UNIMPLEMENTED`. Nothing substitutes NIL for a missing handler.
 
-### 8.2 Paging and faults
+## 7. Primitives: replacing the microcode
 
-Support the logical guest paging contract, including map operations and fault/restart state. Derive reference behavior from the paging microcode, guest pager and `usim`. Guest pages are 1 KiB; host storage may use larger chunks but must not merge observable page state. Initially eagerly populate required image-backed pages and maintain guest mapping state; when the guest requires paging, native disk transfer implements the original semantics, including aliases and dirty/writeback state. Do not confuse eager residency with eliminating guest-visible faults. An asynchronous page read suspends via an explicit continuation; completion resumes once with the correct original fault/PC semantics.
+This is most of the work. The microcode implements the instruction set and
+also several hundred services that Lisp calls directly, plus mechanisms Lisp
+never calls but depends on (paging, transport, interrupts).
+
+The catalog (section 3.2) lists every entry Lisp can reach: miscellaneous
+instructions, microcode-entry function objects, trap entries and the boot
+entry. Handlers are grouped by contract:
+
+- **Data:** list, symbol, array and string access; numbers; byte fields;
+  equality; type dispatch.
+- **Control:** frames, `APPLY`, catch/throw, unwind, dynamic binding, multiple
+  values, stack-group switching.
+- **Storage:** raw and typed access, allocation, forwarding, area and region
+  operations, page and wiring operations, collector cooperation.
+- **Devices:** disk operations, clock and interrupt control, display helpers
+  (bit-block transfer, character and line drawing), keyboard, mouse, Chaosnet.
+
+Rules for every handler:
+
+- It is derived from the microcode routine it replaces, written independently
+  from a prose contract in the catalog. Microcode source is never transcribed
+  into the runtime.
+- It uses only the funnel (section 4.5) for memory.
+- It holds no guest pointer in a C local across anything that can allocate,
+  transport or switch stack groups. Values that must survive are on the guest
+  stack. The catalog marks each handler as allocating or not, and debug builds
+  check the rule by poisoning a handle table at every such point.
+- It leaves the machine in a state the trap and restart rules of section 5.4
+  can describe.
+
+Guest numbers are computed in integer arithmetic. Flonum and small-flonum
+formats, rounding and bignum algorithms follow the microcode (E10); host
+floating point is not used for guest values.
+
+Microcode entries are bound by number at boot from the `misc` table. The
+guest's own tables of microcode addresses are loaded from the band unchanged;
+they are data to the guest and unused by the runtime except as section 5.4
+tokens. Loading different microcode and microcompiled functions is out of
+scope and stops with a report.
+
+A routine that resists specification may be studied under the oracle, but no
+microinstruction interpreter ships and none counts toward a gate.
+
+## 8. Allocation, collection, paging and traps
+
+### 8.1 Allocation and garbage collection
+
+Allocation follows the microcode's algorithm over the guest's area and region
+tables, which are guest memory. Following it exactly makes object addresses
+match the reference, so differential comparison of allocating code stays
+exact rather than structural.
+
+The System 100 collector is a copying collector split between Lisp (policy,
+flip) and microcode (transport on read, scavenging during allocation) (E8).
+The runtime implements the microcode half and runs the original Lisp half.
+The read barrier is the typed read: a pointer into a page whose `oldspace`
+flag is set is transported before use. While no old space exists the flag is
+clear everywhere and the barrier costs one test.
+
+Roots are found the way the microcode finds them, from guest memory. Because
+the runtime and compiled code keep no guest pointers outside guest memory
+across a possible transport (section 7), there is no host root set to
+enumerate. The collector is never replaced by a host collector.
+
+### 8.2 Paging
+
+The pager implements the microcode's page-fault path over the guest's tables:
+find the page's disk address, choose and write back a victim if no frame is
+free, read the page, update the page hash table and physical-page data, and
+fill `xlate`. Disk transfers are synchronous (E5), so a fault completes
+inside the access that caused it and needs no restart state. Physical memory
+is configured at the largest size the boot code accepts (E15), which makes
+steady-state faults rare without changing any guest-visible structure.
+
+The alternative of a flat always-resident virtual array with a synthesized
+page table was rejected: it requires knowing every guest reader of paging
+state, and that list is open-ended. Implementing the pager is closed work
+against one body of microcode.
 
 ### 8.3 Traps
 
-Implement a typed internal trap record: class, guest PC, current FEF/stack group, operand/location and raw value, pending-call/continuation data, restart class and profile-specific fields. Convert it into the original Lisp error/debugger entry convention. Distinguish interrupt boundaries, type and unbound-variable errors, arithmetic overflow, page/protection faults, traps on access, and internal fatal failures. Host Wasm bounds/validation failures indicate a runtime defect or bad image, not a valid guest restart. The debugger must see the state it expects, even if the operation was running in compiled Wasm.
+A guest trap is raised by a handler with a class and a section 5.4 token. The
+runtime saves state into the current stack group in the historical format and
+enters the guest's error-handler stack group as the microcode does. Sequence
+breaks and interrupts are taken only at instruction boundaries and at the
+points the microcode allows. A host-side failure (bounds violation in the
+runtime, malformed image, Wasm trap) is `FAULT`, never a guest error.
 
-## 9. Shared AOT/JIT compiler
+## 9. Compiler
 
-### 9.1 Lowering
+### 9.1 Unit and key
 
-Do not build a source-to-Wasm Zetalisp frontend. The guest compiler and QFASL loader already construct the FEFs. The translator consumes macrocode from live memory or a validated exported world and builds a conservative CFG. Start with single-entry basic blocks and bounded length (suggest 32–64 guest instructions; tune). Terminate at branches, calls/returns, unknown or restartable effects, scheduling/GC/IO boundaries, and code-page edges as needed. Track halfword PCs and branch targets, register/stack effect and possible traps in IR.
+The compile unit is one FEF. The key is a hash of the words that determine
+its code: the header fields that locate and describe the instructions, and
+the instructions themselves, together with the profile and code-ABI versions.
+Compiled code reads the current FEF address, literals, value cells and frame
+slots from machine state at run time. It contains no guest address and no
+literal value, so it is correct for any FEF with the same key wherever that
+FEF lives and whatever its literals hold.
 
-Use an IR with explicit effect kinds, e.g. `READ_TYPED`, `READ_RAW`, `WRITE_TYPED`, `PUSH`, `POP`, `CHECK_TAG`, `PRIM`, `DELIVER`, `BRANCH`, `COMMIT_PC`, `POLL`, `EXIT`. These are proposed internal IR operations. Preserve the original evaluation order and visible writes; initial codegen uses runtime helpers to ensure semantics. Only then introduce i32 arithmetic, tag guards, direct loads and stores, condition checks, constant folding of immutable instruction fields and elimination of redundant checks. Do not constant-fold mutable Lisp literals or function cells solely because they are in an FEF.
-
-Use `i32` for Q words and addresses, `i64`/wider native helpers for overflow and exact arithmetic when needed. Check signed overflow explicitly; no C undefined behavior. Avoid host floating-point shortcuts that change guest number representations or NaN/rounding semantics. Wasm binary emitter writes canonical section/LEB encodings and validates branch depth, types, import signatures and size. Use an off-the-shelf validator in CI; no LLVM/Clang on the browser client.
-
-### 9.2 Compiled block ABI
-
-Uniform signature, e.g. `(param i32 state_offset) (result i32 exit_reason)`. The module imports the **same** core `WebAssembly.Memory`, plus a fixed set of core Wasm exports (not per-operation JS wrappers). Pass offsets, not host object references. Dispatch using an exported/imported function table with uniform signatures or a host-installed slot table; prototype cross-instance `call_indirect` and linker ABI early. AOT modules use the same interface. The core reserves table slots and validates installation; table indices are never guest-visible pointers. The simplest initial prototype may call a generated export from the host once per slice/block, but the final dispatcher stays in Wasm to avoid JS crossing for each instruction.
-
-At block entry validate code identity, profile/ABI version, active debugger mode and relevant epochs. At each potentially trapping/allocating/reentrant boundary materialize PC, all committed stack/indicator/state effects and roots. On exit return a precise next PC or continuation in `LmState`. Budget is decremented in guest instruction units; guard backedges and ensure bounded host return. A block that exits early must account only for committed guest instructions.
-
-```
-block entry: check guard -> else EXIT_REDECODE
-for each decoded op:
-    check budget / needed pending event boundary
-    set precise guest PC and continuation state
-    perform verified fast path or shared runtime helper
-    if exceptional: return reason with canonical state
-    commit next PC and state
-return EXIT_DISPATCH
-```
-
-This initially costs more stores than an optimizing JIT, but makes debugger, GC, and exact restart behavior tractable. Later register-cache stack top values between non-safepoint operations, with a verified spill map at all exits.
-
-### 9.3 AOT
-
-Create a host `lm-aot` tool that consumes the profile, image/checkpoint, and optionally a reference execution trace. AOT is macrocode translation ahead of execution, not a native binary built for one browser's CPU. Discover FEFs via object-aware scanning and/or trace-discovered entry PCs; reject ambiguous objects instead of scanning arbitrary data as executable code. Build a bundle of Wasm modules (batch blocks into modules, not one module per instruction). Include image hash, compiler/runtime ABI version, profile hash, block PC, source code hash, required mapping/GC assumptions, and offsets/relocation rules. No embedded host pointers. Conservative v1 AOT is tied to one exact image, checks code at installation and uses the same invalidation as JIT. AOT uses no speculative persistent binding of movable FEF addresses. Profile-guided AOT of boot and Listener hot blocks is the first useful deployment; lazily translate the rest.
-
-### 9.4 JIT
-
-Hot counters per `(FEF identity, entry PC, generation)` increment at dispatch, not every microinstruction. Initial thresholds (e.g. 128 block visits or 4,096 accumulated guest instructions) are tunable, not performance claims. Snapshot the validated code and relevant assumptions; emit Wasm bytes in C. Submit a bounded compilation queue to the worker host via JS, using asynchronous `WebAssembly.compile`/`instantiate` with the core's memory and helpers [9]. Continue interpreting pending blocks. On resolution, check generation/hash and guards again before installing the block. Drop stale or failed results; interpreter continues. Batch compilation, impose module and cache budgets (initially 32 MiB generated bytes, 1–2 outstanding jobs; tune), and use LRU eviction. Clear table entries and references when evicting; reclaim modules when no live calls remain. Track emitted bytes, compile time, hit rate, guard misses, stale jobs and runtime speed. AOT and JIT have one emitter; AOT code is just an eagerly populated cache.
-
-### 9.5 Code invalidation and deoptimization
-
-Canonical code in guest memory is authoritative. Every write to a page containing compiled code or its required immutable metadata bumps a version and invalidates dependent blocks, including debugger raw writes, disk/DMA, forwarding and alias writes. A write to an active block's assumptions must force exit before the next affected instruction. Track all code/extension pages read; mapping replacement or alias changes invalidate the same dependencies. Simpler initial implementation: global code epoch + per-page dirty generations, and flush all compiled code on any ambiguous write or GC move. No host-side page protections are assumed in browser Wasm.
-
-A function redefinition changing a symbol function cell need not invalidate the old FEF if it remains valid and referenced by existing frames, **provided** the call dispatch rereads the current function cell. If adding direct call caches or inlining later, record and invalidate the symbol/call-site dependency. Never conflate a symbol identity with a compiled object identity. Avoid embedding mutable objects in Wasm code; on a GC epoch change compiled code returns to interpreter at a committed boundary. Single-step, breakpoints, instrumentation and debugger frame mutation use the same deoptimization path. A versioned side table stores host-only cache entries and never pollutes a saved guest image.
-
-## 10. Boot, world images and self-hosted compilation
-
-The selected release provides a source archive, a disk pack, standalone `LOD1-cold` and `LOD2-Exp` bands, an emulator archive/config and a README [2]. It specifies microcode 323 and the Sixth Edition (June 1984) manual. A load band is not a fully initialized running machine snapshot: PROM and microcode set up mappings, machine tables, stacks and the boot sequence before the Lisp top level executes.
-
-### Stage A: reference export (development bring-up)
-
-Boot the reference disk with its matching PROM/microcode using `usim`. Instrument the original macroinstruction dispatch loop at a boundary **before** the next instruction consumes operands. Use assembled microcode symbols and trace to locate it, not a guessed micro-PC. Record a manifest of source/image hashes, machine config, deterministic inputs and guest boundary.
-
-Export the mapped virtual pages, physical frame and page-map information, backing disk identity and dirty blocks, SYS-COM/area/region metadata, flushed PDL stack cache (or a coherent exported copy), current FEF/PC/stack-group, frame and binding state, multiple values and pending call/trap/interrupt state, runtime-exposed microcode variables/table values, device state and event cursor. A VM boundary may still have pending state (e.g. a call already opened); export it or choose a boundary that provably lacks it. Convert internal hardware state to our semantic state format, not a raw C struct dump. Assert no outstanding disk write or pending microinstruction side effect. Validate by importing, running a few hundred then thousands of steps and comparing with the reference.
-
-Choose two fixtures: an early boot dispatch boundary and a later quiescent Lisp Listener checkpoint. A late checkpoint speeds primitive discovery; it does **not** demonstrate cold boot. No dependence on the reference simulator in the deployed browser. If the late snapshot cannot be captured without losing state, first run tiny isolated FEF test worlds and instrument deeper until all state is identified.
-
-### Stage B: direct band boot (release requirement)
-
-Implement a read-only disk label/partition inspector, select the intended LOD, validate size, version, pointer width and byte order, parse the boot metadata and construct the exact logical initial mappings and communication area. Replicate the relevant PROM/microcode initialization at the semantic level: load band, install microcode-exposed tables/constants, initialize guest stack group and runtime values, set the correct first Lisp entry and boot flags. Use reference export to compare pre-first-instruction and first top-level state. Reuse the original Lisp boot and reinitialization code; do not hardcode reaching a post-boot Listener as a substitute. The first full release directly boots LOD2; direct cold LOD1 + QLD from sources is a subsequent self-hosting gate.
-
-### Stage C: original compiler and world saving
-
-Use the original Lisp compiler to load and compile new source. QFASL files are handled by the original guest loader; no separate host QFASL compiler/parser needed in the execution path. New FEFs are discovered automatically when executed; JIT should work for recompiled functions. Support the original `DISK-SAVE` path only after disk, paging and low-level primitives are correct. Validate by rebooting a saved band in our engine and, where compatible, in `usim` (document any paravirtual differences). Modern host-side ZL is useful for bootstrapping tools, not a substitute for the running OS [10]. The muir-sys rebuild guide demonstrates a self-hosted workflow [7].
-
-## 11. Scheduling, host events and I/O
-
-Preserve Lisp processes and stack groups. The core is single-threaded and runs a bounded instruction slice. Guest scheduler/stack-group-switch primitives perform the normal guest context transition; do not schedule each Lisp process independently as a JS worker. Track event arrivals, guest clock tick/sequence-break requests, masks and safe delivery points per the profile. Poll only at legal boundaries; a host frame yield is not a guest interrupt. Native reference mode injects events and clock values from a deterministic log. Interactive mode uses monotonic time plus an explicit clock conversion; host tab throttling should not corrupt guest scheduling.
+### 9.2 Generated code
 
 ```
-worker: drain queued host input/completions
-        run(budget) -> exit, dirty display, IO requests
-        deliver screen updates; submit/complete IO
-        yield to browser event loop or wait for event
+(func (param $vm i32) (param $entry i32) (result i32))
 ```
 
-No blocking main thread, no busy loop while the guest is idle, no reentrant callback into a running core. The host may end a slice early for responsiveness; the guest resumes from the same canonical state. Disk requests have IDs and explicit continuations. A completion is consumed exactly once. If the worker is terminated, restore from a consistent checkpoint or disk journal, not an in-flight host Promise. JSPI is optional; a baseline explicit state machine works without it.
+The function is a `br_table` over the FEF's resume points (function entry,
+branch targets, instructions following a call or any operation that can
+leave) with straight-line code between them. It returns when control leaves
+the FEF or a stop is pending; the dispatcher then continues from machine
+state. Rules:
 
-### 11.1 Devices: preserve the expected interface first
+- Before any operation that can trap, allocate, call or switch, the guest PC
+  and stack pointer in machine state are current. Compiled code keeps no
+  guest value only in a Wasm local across such an operation.
+- Baseline code is a sequence of calls to the same operation functions T0
+  uses. A fast path replaces a call only when it has an interpreter
+  equivalence test and a guard-failure test, and its miss path is that call.
+- Budget is counted per instruction and checked at backward branches and
+  calls, so a slice is bounded.
+- Calls return to the dispatcher. Direct FEF-to-FEF transfers, inline caches
+  and inlining are excluded until measurement justifies the dependency
+  tracking they need.
 
-| Device | Native/guest-facing contract | Browser implementation |
-|---|---|---|
-| Disk | 1 KiB logical blocks, guest controller/primitive requests, status, guest DMA semantics, interrupts | Immutable base image + block overlay, OPFS or IndexedDB fallback; validate ranges |
-| TV | Original monochrome framebuffer geometry, address mapping, bit order, raster ops as observed | Canvas 2D dirty rectangles; optional OffscreenCanvas; render 1bpp with scaling |
-| Keyboard | Historical Space Cadet key codes, modifier state, queue, interrupts | DOM key/pointer events, configurable physical mapping and visible special-key controls |
-| Mouse | Original coordinates, buttons, deltas or device semantics | Pointer capture and coordinate conversion, release on blur |
-| Time/interrupts | Guest tick registers, alarm/sequence-break semantics | Monotonic clock and scheduled event queue |
-| Chaosnet | Guest packet/device interface, receive/transmit/status | In-process switch initially; optional browser tab peers or authenticated WebSocket relay |
-| File services | Original Chaosnet file protocol or guest local-file path, preserving names and versions | Local virtual OZ service, limited import/export; optional host service adapter |
-| Sound | Optional guest device behavior | Web Audio after gesture; defer if not required by boot |
+The emitter is C in the core and writes canonical Wasm binary directly: no
+LLVM, no text format. CI validates emitted modules with an external
+validator. Emitted size per FEF and per module is bounded.
 
-Original display dimensions and exact register layouts are profile data; do not assume a modern desktop resolution. Preserve guest graphics/window code and expose its screen. Start with a headless framebuffer hash test and simple canvas renderer. Browser-reserved shortcuts need alternatives and an on-screen Space Cadet modifier palette. Prevent a guest from swallowing browser escape controls outside focused display.
+### 9.3 Linking and dispatch
 
-### 11.2 Storage and persistence
+A generated module imports the core's memory, the core's function table and
+the operation functions, and its functions are installed in table slots the
+core allocates (E13). The dispatcher calls a compiled FEF with an ordinary
+indirect call from C. Slot numbers are host bookkeeping and never appear in
+guest memory or in a state image.
 
-Use read-only compressed/distributed base disk (verified digest) plus sparse 1 KiB logical-block overlay; coalesce host storage transactions as appropriate. Validate block ranges and overflow. Native file backend and in-memory backend implement the same request API. OPFS synchronous access handles can be useful in a dedicated worker; provide async IndexedDB fallback and a memory-only mode. Respect browser quota, private-mode failure and single writer; do not imply permanent storage on eviction-prone origins. Separate guest-native band saves from host VM checkpoints.
+Lookup is two tables. `code_by_key` maps a key to a slot and lives for the
+session. `code_by_addr` maps a FEF address to a slot and is the fast path.
+In the browser the worker compiles synchronously when a FEF crosses its
+execution-count threshold, so there are no pending jobs and no stale results.
 
-A host checkpoint is a versioned manifest, page image(s), architectural state, device queues/timers, disk overlay generation and hashes, and optional deterministic input cursor. Save only at a quiescent macro boundary with no in-flight requests (or record replayable continuations explicitly later). Commit immutable generation data first, then atomic/logged manifest pointer; retain previous valid generation. Simulate interrupted writes and reject torn snapshots. Exclude Wasm function table indices, compiled modules, C pointers and host handles. Restart rebuilds code cache and revalidates AOT. Provide explicit export/reset and never overwrite original disk bytes.
+A precompiled cache is the same thing produced earlier: `lm compile` runs the
+emitter over the FEFs a recorded boot executed and writes one module plus a
+key list. At startup its keys preload `code_by_key`. There is no separate AOT
+format, manifest or validation path; an entry is used only when a FEF hashes
+to its key.
 
-### 11.3 Networking
+### 9.4 Invalidation
 
-No external network is required for MVP boot to Listener. A local file server is important for a usable development environment; establish a small virtual Chaosnet network with the historical host/site configuration. Use original guest protocol code where possible, implement only server behavior needed for source loading/import/export. Investigate the original Mini/File protocols, filename versioning and binary modes. `ozd` and LM-3 Chaosnet tools are interoperability references [7,11]. Browser networking cannot send arbitrary raw Chaosnet frames; an explicit relay is an optional feature, not a requirement to execute the OS. Cross-tab networking uses origin-local messaging and per-world unique addresses, with bounded queues and separate trust domains. No automatic access to LAN or host filesystem.
+Compiled code cannot become wrong, only unfindable. The store routine clears
+`code_by_addr` entries for a page with the `code` flag when that page is
+written, and a flip or a `DISK-RESTORE` clears the table. The next execution
+of a FEF at that address rehashes it and finds or compiles its code. Function
+redefinition needs nothing: calls read the function cell every time.
 
-## 12. Repository, build and public interfaces
+A compiled function that is running when its own FEF is overwritten returns
+to the dispatcher at its next resume point, because the store routine raises
+a pending stop.
 
-Suggested independent sibling project; reuse unkernel host adapters only where licenses and interfaces fit. No dependency on Linux, FreeBSD, ARM64 JIT or their MMU. Use C17 for the core, TypeScript/ES modules for worker/UI, a small Python generator/test utility where it simplifies data extraction; keep generated artifacts reproducible. Clang/LLVM for C→Wasm32 (freestanding or small explicitly chosen libc); native Clang/GCC with ASan/UBSan. A Makefile or CMake build is sufficient; no runtime LLVM dependency. Node runs browser-style Wasm tests; optionally add a native Wasm engine later. No Docker required.
+Single-stepping, breakpoints and tracing run T0. `--jit=off` runs T0 for
+everything and is a supported configuration at every stage.
 
-```
-include/lm/{word,profile,state,memory,vm,host,codegen}.h
-src/core/        memory, frames, calls, stack groups, traps, GC, pager
-src/isa/         decode, effective-address and destination, interpreter
-src/prim/        arithmetic, objects, system, VM/GC, devices
-src/jit/         IR, wasm emitter, dependencies, dispatch/cache
-src/image/       disk label, load-band boot, checkpoints
-src/dev/         block, TV, keyboard, mouse, timer, chaos
-src/host/        native and wasm ABI adapters
-profiles/100/    sources.lock, word/ISA/primitive/layout tables, evidence
-reference/       separately licensed oracle adapter / trace tools
-web/             worker, JIT host, disk/OPFS, canvas, input, UI
-tools/          fetch/verify, export/inspect, disassemble, AOT, trace-diff
- tests/          unit, golden, differential, fuzz, workload, browser
- docs/           design, plan, source provenance, compatibility matrix
-```
+## 10. Boot and world images
 
-Proposed stable API, not implemented yet:
+### 10.1 What a band is
+
+The release ships a disk image, a standalone `LOD1` cold-load band, a
+standalone `LOD2` band, the system sources and a `usim` build [2]. A band is a
+saved virtual memory image, not a machine snapshot: the PROM and microcode
+read the disk label, size memory, build paging state, initialize registers
+from the system-communication area and enter the world's initial function.
+
+### 10.2 Direct boot
+
+`lm_boot` performs that initialization at the semantic level: read and
+validate the label, select the band, validate its header against the profile,
+initialize physical memory and the wired tables, set the microcode variables,
+establish the initial stack group and enter the initial function (E6).
+
+The boot contract (`docs/boot-contract.md`) is defined by evidence: the
+oracle's exported state at the first macroinstruction. `lm_boot` is correct
+when it produces that state word for word, except for fields the contract
+lists as unobservable. From there the engine runs the original boot and
+reinitialization code in lockstep with the reference (section 13).
+
+A mid-run export, such as an idle Listener, is a test fixture for reaching
+later code quickly. It is never a boot path and satisfies no gate.
+
+### 10.3 State image
+
+One versioned, self-describing, little-endian file holds a machine state:
+physical frames, `lm_state_t`, device state, the instruction count, and the
+identity (digest) of the disk it belongs to. The oracle adapter writes it,
+`lm` reads and writes it, fixtures are small instances of it, and a host
+checkpoint is one taken at a slice boundary. It contains no host pointers,
+table slots or compiled code. The reader validates every length, address and
+count before use and is fuzzed.
+
+### 10.4 Saving and self-hosting
+
+`DISK-SAVE` runs as the guest implements it, over the pager and disk
+primitives. A saved band must boot in this engine and in `usim`. Booting the
+`LOD1` cold load and building a world from sources uses the original MINI
+loader over Chaosnet (section 11.4); it is a later gate than booting `LOD2`.
+
+## 11. Events, devices and hosts
+
+### 11.1 Events and time
+
+The host queues events between slices: key transitions, mouse motion, clock
+ticks, received packets. The core delivers them at instruction boundaries.
+In deterministic mode every event carries the instruction count at which it
+is delivered and every clock read returns a recorded value, so a run is a
+pure function of the disk, the configuration and the event log. In
+interactive mode the host supplies monotonic time; a throttled tab produces
+fewer ticks, not a burst.
+
+### 11.2 Host interface
 
 ```c
-int lm_init(Lm *vm, const LmConfig *cfg, const LmHost *host);
-int lm_boot_band(Lm *vm, LmDisk *disk, const char *partition);
-int lm_restore(Lm *vm, const LmCheckpointReader *r);
-LmExit lm_run(Lm *vm, uint32_t instruction_budget);
-int lm_queue_event(Lm *vm, const LmEvent *event);
-int lm_complete_io(Lm *vm, uint32_t request_id, const LmIoResult *r);
-int lm_checkpoint(Lm *vm, LmCheckpointWriter *w);
-int lm_install_code(Lm *vm, const LmBlockDesc *desc, uint32_t slot);
+struct lm_host {
+    int      (*disk_read)(void *ctx, uint32_t block, uint32_t count, void *dst);
+    int      (*disk_write)(void *ctx, uint32_t block, uint32_t count, const void *src);
+    uint64_t (*time_us)(void *ctx);
+    void     (*net_send)(void *ctx, const void *pkt, uint32_t len);
+};
+
+int      lm_init(lm_t *vm, const lm_config_t *cfg, const lm_host_t *host);
+int      lm_boot(lm_t *vm, const char *band);
+int      lm_load_state(lm_t *vm, lm_reader_t *r);
+int      lm_save_state(lm_t *vm, lm_writer_t *w);
+lm_run_t lm_run(lm_t *vm, uint32_t budget);
+int      lm_post_event(lm_t *vm, const lm_event_t *ev);
 ```
 
-Host-facing pointers and lengths must be validated at every boundary. Use explicit ABI schema version/field offsets; `static_assert` checks native/Wasm layout; no serializing compiler-padded structs. Keep reference patches outside the core, using a subprocess and neutral trace interchange format. Proposed CLI: `lm inspect`, `lm disasm`, `lm run --engine=interp`, `lm trace`, `lm aot`, `lm compare`, `lm checkpoint`, `lm serve` (local static development server only). Browser options: `jit=0`, `aot=0`, trace, safe reset, disk import/export, keyboard help.
+The block store is synchronous. Natively it is a file. In the browser it is
+an immutable base image held in memory plus an overlay written through an
+OPFS synchronous access handle in the worker; when OPFS is unavailable the
+overlay is memory-only and the UI says the session is not persistent. There
+is no asynchronous storage backend, because one would force every disk
+operation in the core to be suspendable.
 
-## 13. Verification and performance
+The host calls `lm_run` in slices and never re-enters a running core. The
+framebuffer is read between slices from the core's memory.
 
-### 13.1 Differential oracle
+### 11.3 Devices
 
-The reference is the original microcode running in `usim`, with `muir-sim` as an independent secondary oracle where useful. Reference trace export samples a consistent macroinstruction boundary. A pre-state includes canonical PC, FEF, current stack group, live register/value state, mapping metadata and pending continuation. After one macroinstruction (or a defined indivisible operation), record result PC, visible stack/binding/indicator changes, ordered semantic memory effects, trap class/restart data and I/O events. Raw reference microcode scratch registers/cycles are diagnostic, not required to match unless Lisp exposes them. Flush/reference-normalize the PDL cache when reading guest state. Replaying two engines with uncontrolled clock or input is not a valid differential test.
+| Device | Guest-facing contract | Host side |
+|---|---|---|
+| Disk | The disk primitive and its request block, status words and physical transfer addresses; controller registers if Lisp reads them (E5) | Block store |
+| TV | Framebuffer memory with the original geometry and bit order; control registers | Canvas blit of changed rows; PNG dump natively |
+| Keyboard | Space Cadet key codes delivered as the microcode or registers present them (E12) | DOM events, a configurable map, an on-screen palette for keys browsers reserve |
+| Mouse | Position and buttons as the microcode tracks them (E12) | Pointer events with capture |
+| Clock | Tick interrupt, microsecond and time-of-day reads | Event queue, host clock |
+| Chaosnet | Packet buffers and lists as the interrupt microcode maintains them (E12) | In-process switch |
 
-For pure deterministic slices compare full architectural state and dirty-page contents bit-for-bit. For allocating/GC or scheduling cases, fix reference state/input and compare exact representation when possible; if allocation/paging policy intentionally differs, define a documented equivalence (reachable object graph, guest-visible addresses where required, observable outcomes) and avoid masking defects with loose comparisons. Trap/retry and nonlocal exit tests compare the precise frame and PC. Store minimized failure reproductions with source/image hashes. Trace file size bound: incremental state deltas and periodic digests; full snapshots only at named checkpoints.
+Where Lisp reads device registers directly, the device is modelled at
+register level; where the microcode buffers for it, the runtime maintains the
+same guest-visible buffer. Register layouts and geometry are profile data.
 
-### 13.2 Test matrix
+### 11.4 Files and network
 
-- Decoder: exhaustive 16-bit classification, extension bounds, halfword order, octal disassembly comparison against original `DISASSEMBLE`.
-- Word semantics: all tag/CDR values; sign boundaries; NIL/identity; forwarding chains; malformed pointers; list mutation and displaced arrays.
-- Calls: nested pending call blocks, zero and many args, recursion, closures, dynamic binding, wrong-arity and type errors, multiple values, throw/unwind, stack-group suspend/resume.
-- Memory/GC: page boundaries, invalid pages and aliases, read/write/transport traps, moving collection while compiled code is active, root liveness, code invalidation on FEF mutation, DMA and raw store.
-- Compiler: interpreter vs AOT vs JIT for valid generated sequences and real FEFs; randomized instruction streams with well-formed state; mutation while compile pending; cache eviction and invalidation; instruction budget/backedge tests; deliberately malformed module and image inputs.
-- System: original Listener arithmetic, source compile/load, Zmacs edit/save, file open/list/read/write, windows and mouse, repeated GC, debugger break/continue, `DISK-SAVE`/reboot, host checkpoint power-loss simulation, multi-tab storage isolation.
-- Security: malformed image/FEF/partition, huge offsets/lengths, invalid tags, guest infinite loops, bounded output/queues, origin storage isolation, rejected unauthorized host requests. Wasm sandbox alone does not protect our runtime's own memory from buggy guest-address arithmetic.
+The first release uses the guest's local file system on the release disk
+(E11). Its state persists with the disk overlay.
 
-Run unit and native differential tests in CI, browser tests in Chromium/Firefox/WebKit as supported (feature-detect Wasm and storage; interpreter fallback if dynamic Wasm compilation is restricted). Fuzz disk/image/FEF and decoder parsers with libFuzzer; use ASan/UBSan and fixed seeds. Run long workload/forced-GC checks periodically; publish known limitations and exact profile versions.
+Getting files in and out, and building a world from sources, use a virtual
+Chaosnet: an in-process switch connecting the machine to a host-side peer
+that answers as the site's file server for the MINI and FILE protocols the
+guest already speaks. The peer is a network endpoint, not Lisp semantics, and
+serves only a directory the user explicitly supplies. No packets leave the
+process; a relay to real Chaosnet is out of scope.
 
-### 13.3 Benchmarks and engineering targets
+### 11.5 Persistence
 
-Measure native reference `usim` (host-compiled emulator), native macrocode interpreter, Wasm interpreter, AOT-only and JIT after warmup, with same workload, image, host and deterministic inputs where applicable. Distinguish cold download, decompression, instantiation, band load, first usable Listener, and warm resume. Report guest macroinstructions/sec, wall time, GC time, peak Wasm memory, compiled code bytes, compilation wall time, cache hit rate and UI p95 event latency. Test original compiler building files, recursive arithmetic, list/array workload, string/regex/editor search, rendering/scroll, filesystem transfer, and GC-heavy workload. Record interpreter instruction count as a consistent denominator; no comparisons of microcycle counts to guest macroinstruction counts.
+The disk overlay is the durable state: a session ends, the next one cold
+boots the same disk, as on the real machine. A host checkpoint (section 10.3)
+is an optional faster resume. It is written as a new generation and becomes
+current by an atomic pointer update; a torn or mismatched checkpoint is
+rejected and the machine cold boots. Original disk bytes are never
+overwritten; reset and export are explicit.
 
-Initial *targets*, not results: 128–192 MiB core memory budget, UI event response p95 under 50 ms while interactive (foreground desktop), host returns every ~5–10 ms or bounded instruction budget, a warm desktop resume under 2 s excluding network, and at least 2× speedup on two hot macrocode-heavy workloads with JIT versus our Wasm interpreter. Gate optimization on measured profiles; initial helper-heavy JIT may not improve all workloads. Report negative results honestly. First correctness gates precede performance targets.
+## 12. Repository and build
 
-## 14. Licensing, provenance and distribution
+```
+include/lm/      public headers
+src/core/        words, memory funnel, pager, allocator, traps, stack groups
+src/isa/         decoder, interpreter, operations
+src/prim/        primitives by contract group
+src/jit/         FEF analysis, Wasm emitter, code tables
+src/image/       disk label, band, boot, state image
+src/dev/         disk, tv, keyboard, mouse, clock, chaos
+src/host/        native host; wasm exports
+profiles/100/    sources.lock, extractors, tables, evidence notes
+reference/       usim trace adapter (patch against the pinned usim; own license)
+tools/           lm CLI, trace compare, fixture builder (Ruby and C)
+tests/           unit, fixture, differential, fuzz, browser
+web/             worker, storage, canvas, input, UI (TypeScript)
+docs/            contracts, compatibility, per-feature designs
+```
 
-The recovered 1980 MIT source snapshot is identified as MIT-licensed by its preservation mirror [12]. The **System 100.0 release README explicitly declares AGPLv3-or-later**, and muir-sys and muir-sim use AGPLv3-or-later [2,7,13]. Do not infer a permissive license for the complete System 100 disk from the earlier snapshot. Review the release's included license and inventory source, binaries, fonts, documentation, original and changed microcode, tools and third-party code. Keep notices and corresponding source. The simplest default proposal is AGPLv3-or-later for the integrated project/distribution (verify dependencies and license compatibility first). If a permissively licensed independent runtime is desired, implement it independently, use oracle via external interface, separate historical guest artifacts, and audit combined distribution/network obligations; separation is not a legal guarantee. Do not copy AGPL implementation code into an incompatible permissive core. The user has not selected a license; treat this as a proposed policy requiring review.
+One Makefile builds the native binary, the sanitizer and fuzz variants and
+the Wasm32 core (Clang, freestanding). Ruby 3.2+ runs extractors, generators
+and test harnesses. Node runs the Wasm core headlessly, which is how T1 is
+tested outside a browser. `wasm-tools` validates emitted modules. The build
+checks that sources are ASCII and that generated files are up to date.
 
-The browser build is a software distribution: ship or link exact corresponding sources and reproducible build instructions, including modifications, for the delivered components as required. Keep a machine-readable manifest and source lock file with URLs, exact revisions/digests and license for each artifact. Start with user-supplied image in developer mode until redistribution audit is complete. Do not bundle Symbolics Genera or proprietary machine images. unkernel has mixed GPL/MIT components; verify individual host files before reuse [14].
+CLI: `lm label`, `lm disasm`, `lm run`, `lm trace`, `lm compare`,
+`lm state`, `lm compile`.
 
-The public page should default to offline execution (after downloading necessary assets), request explicit file imports, and avoid silently exposing guest content to external servers. CSP must permit intended Wasm compilation; test policies and fall back to interpreter where JIT is unavailable. No telemetry by default. Limit disk/image sizes, CPU budgets and generated module sizes. Treat imported worlds as untrusted: bounds-check every decode, mapping, guest DMA and host bridge. The host controls capabilities, not arbitrary guest-supplied URL/path calls.
+Per-feature design documents live in `docs/` and are listed here as they are
+written: `docs/state-contract.md`, `docs/boot-contract.md`,
+`docs/compatibility.md`.
 
-## 15. Risks and open investigations
+## 13. Verification
 
-| Risk | Mitigation / exit gate |
+### 13.1 Lockstep differential
+
+The adapter is a patch to the pinned `usim`, kept out of tree and applied by
+a fetch-and-build script. At every macroinstruction boundary (E3) it folds
+the PC, the stack pointer, the top of stack and the frame pointer into a
+rolling digest, and logs every externally caused event with its instruction
+count (E14). On request it writes a state image (section 10.3) with the stack
+buffer flushed.
+
+`lm run --replay` consumes the event log and computes the same digest.
+`lm compare` checks digests at intervals, bisects to the first differing
+instruction using intermediate state images, and prints both machines' state
+there. Full memory is compared at named checkpoints. Fields excluded from
+comparison are listed by name in the state contract with the reason; there is
+no tolerance-based matching.
+
+Agreement between T0 and T1 is tested separately and proves only that the
+compiler preserves the interpreter.
+
+### 13.2 Tests
+
+- **Decoder:** exhaustive classification; disassembly against the guest's.
+- **Words and objects:** every datatype and CDR code; forwarding chains;
+  CDR-coded mutation; array types; number boundary values.
+- **Calls:** nested open calls, every callee type, argument errors, multiple
+  values, catch/throw/unwind, binding, stack-group switch with open calls.
+- **Storage:** page boundaries, faults and eviction, wiring, physical access,
+  allocation address agreement, transport with compiled code active.
+- **Compiler:** T0/T1 equivalence on the FEF corpus and on generated
+  instruction sequences; every fast path's guard failure; overwrite of a
+  running FEF; flip during compiled execution; budget bounds.
+- **System:** boot to Listener, evaluate, compile and load, Zmacs edit and
+  save, error and resume, forced collections, `DISK-SAVE` and reboot.
+- **Untrusted input:** fuzzed label, band, state image, FEF header and
+  decoder under ASan and UBSan with finite limits.
+
+Fixtures are small state images extracted from the reference with recorded
+provenance. Synthetic cases cover what the reference cannot reach.
+
+### 13.3 Performance
+
+Measured, on the same workloads and event logs: `usim`, native T0, Wasm T0,
+Wasm T1. Reported: macroinstructions per second, time to Listener, compile
+time and bytes, memory, input latency. The CADR executed on the order of a
+million macroinstructions per second, so T0 alone is expected to exceed
+original speed by a wide margin; that expectation is unmeasured. T1 lands
+when it shows at least a 2x gain over Wasm T0 on two macrocode-bound
+workloads. If it does not, the result is reported and T1 stays off by default.
+
+## 14. Security
+
+Disks, bands, state images, FEFs and emitted modules are untrusted. Every
+decoder validates lengths, offsets, counts and termination before use, and
+all emitted bytes are initialized. Guest addresses reach host memory only
+through the funnel, which bounds every index. Compiled code shares linear
+memory with the runtime, so the emitter masks frame indices and never emits a
+store whose address is not derived from `xlate`; emitter bugs are the main
+residual risk and are why emitted modules are validated and size-bounded.
+
+The guest has no host capabilities: no URL, path, LAN or host file access.
+The file peer serves only a user-chosen directory and rejects traversal. No
+telemetry. Disk size, state-image size, slice budget, module size and total
+compiled bytes are limited. The page works offline once loaded and needs a
+content security policy that permits Wasm compilation; without it the machine
+runs T0.
+
+## 15. Licensing and distribution
+
+Project-owned code is MIT. The System 100 release declares AGPLv3-or-later
+for everything in it [2]; `muir-sys` and `muir-sim` are AGPLv3-or-later
+[6,7]. Consequences:
+
+- The runtime is built clean-room, in two roles. The specification role reads
+  the release sources and writes the profile tables and the catalog's prose
+  contracts: facts (names, numbers, layouts, behaviour) with citations, and
+  no source text. The implementation role writes the runtime from the profile
+  and the catalog alone and does not read the release sources, the microcode
+  or oracle code. Profile tables and contracts are project-owned, MIT, and
+  committed.
+- The `usim` adapter is a patch under `usim`'s license in `reference/` and is
+  never linked with the runtime.
+- Bands, disks and sources are data and are not committed. They are fetched
+  by an explicit tool step against `profiles/100/sources.lock` (URL, digest,
+  license, role).
+- The public page ships the release disk as a separately fetched, digest-
+  verified asset, with the AGPL notice and a link to the corresponding
+  source archive from the same release. The MIT runtime and the AGPL world
+  are distributed side by side as separate works. A user-supplied disk is
+  also accepted.
+- unkernel code is reused only file by file after verifying an MIT-compatible
+  license.
+
+## 16. Risks
+
+| Risk | Response |
 |---|---|
-| Macrocode semantics incomplete in written docs | Exact release source plus reference traces; catalog and opcode coverage before boot promises. |
-| Boot relies on hidden microcode state | Export at verified boundary, compare early state, explicit semantic bootstrap; fail closed. |
-| Collector and pager require observable microcode/physical semantics | Implement contract and aliases; force GC/page tests early, not after JIT. |
-| Original debugger/stack groups conflict with native call stack | Explicit guest frames and continuations, spill roots, conservative dispatcher and deopt. |
-| MISC/U-entry surface larger than expected | Instrument boot corpus, group by semantic helpers, prioritize coverage, record unsupported calls. |
-| Generated code observes stale metadata or moved objects | Epoch guards, dependency tracking, raw-store and DMA invalidation, discard pending JIT on stale generation. |
-| Self-modifying microcode needed by common workflows | Inventory actual use; support semantic variable/table updates or clearly exclude unsupported custom microcode. |
-| Host module/table overhead dominates | Batch modules, call core helpers without JS per op, profile before optimizing. |
-| Historical release includes license/provenance ambiguity | Artifact-specific review before public distribution, independent core policy. |
-| World boot and rebuild require network sources | Original disk and local OZ service, pinned source archive, offline fixture. |
+| The primitive surface is larger or more entangled than expected | Catalog and boot-trace frequency drive order; `UNIMPLEMENTED` reports keep gaps visible; gates are behavioural. |
+| The guest depends on microcode addresses in more ways than section 5.4 covers | E7 runs before the interpreter design is fixed. |
+| Boot depends on state the export misses | The first-instruction export is diffed against direct boot; lockstep finds the first divergence. |
+| `usim` cannot be made deterministic or traced at a clean boundary | E3 and E14 have fallbacks; `muir-sim` is a second source. |
+| Paging and collection need more microcode fidelity than planned | They are implemented against the real tables from the start, not approximated. |
+| T1 gains too little | It is gated on measurement and the product does not depend on it. |
+| Shipping the AGPL world beside the MIT runtime is done incorrectly | Separate assets, notices and corresponding source are a release checklist item (plan S7.5). |
 
-**Unresolved prior to implementation:** exact opcode masks/dispatch and complete MISC/U-entry table for microcode 323; actual frame and stack-group layouts; GC/paging routines and exposed microcode state; exact direct load-band initialization sequence; historical disk byte order and display register mapping for the chosen pack; trace export completeness; browser cross-module ABI prototype; licensing of the precise image and components. These are explicit early deliverables in [plan.md](plan.md), not details to guess. This specification does not claim a working port, completed ISA extraction or verified performance. No source build, emulator run or image audit was performed for this draft.
+## 17. References
 
-## 16. Primary references and source map
-
-All links below are research references; pin immutable revisions and hashes during milestone P0. Historical source paths in section 3 should be checked against the release, not the head of an evolving fork.
-
-1. Knight, Moon, Holloway, Steele, [CADR microprocessor documentation (HTML)](https://tumbleweed.nu/r/lm-3/uv/cadr.html), especially overview, memory mapping, interrupts, disk, and I/O. Historical macro/micro distinction and 24-bit virtual memory; page and block geometry.
-2. LM-3, [System 100.0 release archive](https://tumbleweed.nu/system-100-0-release/) and [release README](https://tumbleweed.nu/system-100-0-release/README), [reference configuration](https://tumbleweed.nu/system-100-0-release/usim-100-0.ini). Includes band/disk/source/emulator packages; version 323 and licensing. [LM-3 project index](https://tumbleweed.nu/lm-3/).
-3. LM-3, [Notes on the Lisp Machine](https://tumbleweed.nu/r/lm-3/uv/lmnotes.html), especially macrocode trace, inner system, word layout, boot notes. Several sections are incomplete, so not a standalone ISA specification.
-4. Stallman, Weinreb, Moon, [Lisp Machine Manual](https://tumbleweed.nu/r/lm-3/uv/chinual.html) (HTML preliminary seventh edition, System 99). Use the Sixth Edition from the LM-3 index alongside System 100. Language, stack groups, errors, files, areas, compiler and window system.
-5. [Lisp Machine Macro-instruction Set (1979 scan)](https://bitsavers.org/pdf/mit/cadr/Knight-LISP_Machine_Macro_Instruction_Set-1979.pdf), early architectural reference; not version 323. [System source tree](https://tumbleweed.nu/r/sys/) and [CADR source navigation](https://muir.metebalci.com/cadr/) identify the actual macrocode/disassembler files. The scan and individual Fossil file pages were not fully accessible in this research session; obtain the release tarball before extracting precise fields.
-6. [usim simulator and tools](https://tumbleweed.nu/r/usim/): debug macrocode tracing, diskmaker, lod and disk utilities; use the release-specific version first. [System 100 emulator package](https://tumbleweed.nu/system-100-0-release/usim-2023-03-24.tar.gz).
-7. [muir-sys CADR branch](https://github.com/metebalci/muir-sys/tree/cadr), [build/rebuild guide](https://github.com/metebalci/muir-sys/blob/cadr/docs/building.md), [project overview](https://muir.metebalci.com/system/): reconstructed self-hosted builds and newer system, source navigation. Do not target its QUUX main branch initially.
-8. Withington et al., [The Symbolics Virtual Lisp Machine (1994 extended abstract)](https://www.chai.uni-hamburg.de/~moeller/symbolics-info/literature/VLM.html): high-level ISA implementation, tagged memory, traps and barriers on commodity hardware. Different ISA; design precedent only.
-9. [WebAssembly JS API](https://webassembly.org/getting-started/js-api/), [JS API specification](https://webassembly.github.io/spec/js-api/), [MDN loading/running Wasm](https://developer.mozilla.org/en-US/docs/WebAssembly/Guides/Loading_and_running): dynamic compilation, shared import memory and linking. [OPFS](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system) and [sync access handle](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle) for worker storage.
-10. [ZL: Zeta Lisp for Common Lisp](https://tumbleweed.nu/r/zl/doc/tip/README.md) and [ZETA bootstrap tools](https://tumbleweed.nu/r/zeta/): host-side assembly/cold-load generation, not a full modern Zetalisp implementation.
-11. [ozd associated machine](https://muir.metebalci.com/ozd/) and LM-3 index for Chaosnet and file-service resources. [RFC 1073 NFILE](https://www.rfc-editor.org/rfc/rfc1073.html) is a later protocol reference; determine System 100's actual protocol.
-12. [Authorized MIT source release](https://unlambda.com/mit/index.html), [1980 source mirror](https://github.com/mietek/mit-cadr-system-software) (MIT license per mirror, older than System 100).
-13. [muir-sim](https://github.com/metebalci/muir-sim): secondary CADR oracle, AGPL. [CADR machine overview](https://muir.metebalci.com/cadr/).
-14. [unkernel](https://github.com/pithings/unkernel): kernel-as-Wasm, native guest ISA translation, host devices, and tiered execution. Architectural precedent and possible host adapter reuse; not a requirement to link Linux/ARM64.
+1. Knight, Moon, Holloway, Steele, [CADR](https://tumbleweed.nu/r/lm-3/uv/cadr.html): processor, mapping, interrupts, disk and I/O.
+2. LM-3, [System 100.0 release](https://tumbleweed.nu/system-100-0-release/) and its README: artifacts, microcode 323, license, known issues, site configuration.
+3. LM-3, [Notes on the Lisp Machine](https://tumbleweed.nu/r/lm-3/uv/lmnotes.html): word layout, macrocode, boot notes; incomplete.
+4. Stallman, Weinreb, Moon, [Lisp Machine Manual](https://tumbleweed.nu/r/lm-3/uv/chinual.html); the Sixth Edition (June 1984) pairs with System 100.
+5. Knight, [Lisp Machine Macro-instruction Set](https://bitsavers.org/pdf/mit/cadr/Knight-LISP_Machine_Macro_Instruction_Set-1979.pdf) (1979): early; explanatory only.
+6. [usim](https://tumbleweed.nu/r/usim/) and the release's `usim-2023-03-24` package: the reference simulator.
+7. [muir-sys](https://github.com/metebalci/muir-sys/tree/cadr) and [muir-sim](https://github.com/metebalci/muir-sim): rebuild guide and a second CADR simulator.
+8. Withington et al., [The Symbolics Virtual Lisp Machine](https://www.chai.uni-hamburg.de/~moeller/symbolics-info/literature/VLM.html): precedent for a macro-level implementation of a different ISA.
+9. [WebAssembly JS API](https://webassembly.github.io/spec/js-api/) and [OPFS synchronous access handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle).
+10. [unkernel](https://github.com/pithings/unkernel): architectural precedent.

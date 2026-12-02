@@ -2,8 +2,8 @@
 
 lispm-unkernel is a WebAssembly-native MIT CADR Lisp Machine: it runs the
 original System 100.0 / microcode 323 world by executing its 16-bit
-macrocode directly (reference interpreter, then shared AOT/JIT Wasm
-emitter) over a new native runtime that replaces the microcode. Read the
+macrocode directly (reference interpreter, then a Wasm compiler that
+shares its operations) over a new native runtime that replaces the microcode. Read the
 [design specification](design.md) before changing architecture or
 interfaces; [the implementation plan](plan.md) orders the work.
 
@@ -52,12 +52,20 @@ interfaces; [the implementation plan](plan.md) orders the work.
   reference implementation or test oracle is not automatically suitable for
   inclusion. The System 100 release, `muir-sys` and `muir-sim` are
   AGPLv3-or-later: never copy their code into the MIT runtime; implement
-  independently and reach the oracle only through an external interface. Do
+  independently and reach the oracle only through an external interface.
+  The runtime is built clean-room: a specification role reads the release
+  sources and writes profile tables and prose contracts (facts with
+  citations, no source text); an implementation role works from those alone
+  and does not read the release sources, microcode or oracle code. Agent
+  briefs state the role. Do
   not infer a permissive license for System 100 from the 1980 MIT snapshot.
   unkernel has mixed GPL/MIT components; reuse only files verified as
   MIT-compatible.
-* Historical images and disks are data, not source. Do not commit or bundle
-  unreviewed images; test fixtures are small, provenance-aware extracts.
+* Historical images and disks are data, not source. Never commit
+  them. The public page ships the System 100 release disk as a separate,
+  digest-verified asset with its AGPL notice and corresponding source; no
+  other image is bundled without review. Test fixtures are small,
+  provenance-aware extracts.
   `profiles/100/sources.lock` records URL, revision/hash, license and role
   for every artifact.
 * The machine implementation has no browser dependency and no runtime LLVM
@@ -74,8 +82,9 @@ missing tool.
 
 * Code should be simple and clean, never over-complicate things.
 * **One semantic implementation.** The T0 interpreter is the executable
-  specification. AOT and JIT share one IR and emitter and never bypass the
-  memory or trap contract; an operation is not accelerated until the
+  specification. The Wasm compiler (T1) has one emitter, used both at run
+  time and to build the precompiled cache; it calls the interpreter's
+  operations and never bypasses the memory or trap contract; an operation is not accelerated until the
   interpreter version is verified.
 * **Weigh mechanism against what it buys.** Before adding a concept, state,
   option, limit or rule, name the concrete failure it prevents and how
@@ -302,7 +311,7 @@ fetching pinned sources is a separate, explicit tool step.
 
 [design.md](design.md) is the authoritative design and
 [plan.md](plan.md) the implementation sequencing. Keep open work in
-`TODO.md`; keep the contracts and reports listed in plan.md section 13
+`TODO.md`; keep the contracts and reports listed in plan.md section 7
 (`docs/state-contract.md`, `docs/boot-contract.md`,
 `docs/compatibility.md`, `profiles/100/`) current as the work they describe
 lands.
