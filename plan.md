@@ -78,7 +78,7 @@ before S2 starts.
 | S1.4 | Physical store, `xlate`, the five funnel accesses without pager or transport | Unit tests for hit, miss, device and out-of-range paths; the store routine is the only writer |
 | S1.5 | State image reader and writer in C | Round-trips the S0.7 exports; fuzz target; malformed images rejected |
 | S1.6 | FEF validation and decoder; `lm disasm` | Exhaustive 65,536-encoding classification test; disassembly equals the guest's on a corpus exported in S0 |
-| S1.7 | Linking spike (E13): a hand-emitted module imports core memory and one core function, is installed in the core's table and called from C, in Node and three browsers; synchronous compile time measured against module size | Evidence note written; design 9.3 confirmed or revised. The spike code is not kept |
+| S1.7 | Linking spike (E13): a hand-emitted module imports core memory and one core function, is installed over a reserved stub slot of the core's table and called from C, in Node and three browsers; synchronous compile time, first-call time and memory after eviction measured against module size | Evidence note written; design 9.3 confirmed or revised. The spike code is not kept |
 
 ## 4. S2 to S7
 
@@ -138,13 +138,13 @@ under ASan and UBSan once on the integrated tree.
 | ID | Package | Done when |
 |---|---|---|
 | S5.1 | Wasm exports and a Node host running the G2 replay | Digests equal the native run |
-| S5.2 | Worker loop: slices, event queue, idle sleep, stop reports | No main-thread blocking; idle guest uses no CPU |
-| S5.3 | Canvas display with changed-row transfer | Pixel-exact against native dumps |
+| S5.2 | Worker loop: time- and budget-bounded slices, `MessageChannel` yield, event queue, idle sleep, stop reports; no shared memory | No main-thread blocking; idle guest uses no CPU; page runs from a plain static server |
+| S5.3 | Worker-side `OffscreenCanvas` display, changed rows only | Pixel-exact against native dumps |
 | S5.4 | Keyboard map, on-screen palette, pointer capture, focus handling | Browser test types and clicks through a session |
-| S5.5 | Block store: in-memory base image, OPFS overlay, memory-only fallback, single-writer lock, export and reset | Reload preserves guest files; quota and private-mode failures are reported |
+| S5.5 | Block store (design 11.2): in-memory base image, extent-file overlay with two-slot header, versioned name, Web Lock, persistence request, memory-only fallback, export and reset. Start from unkernel's MIT `opfs-disk.ts` if a per-file licence check and fit review pass | Reload preserves guest files; an interrupted header write recovers; a second tab is refused; quota and private-mode failures are reported |
 | S5.6 | Disk-image supply: the release disk as a digest-verified asset with its AGPL notice and source link; user file as an alternative | Clean origin boots either, offline after the first load |
-| S5.7 | Host checkpoint (design 11.5) | Kill-and-reload resumes; torn checkpoint falls back to cold boot |
-| S5.8 | Browser test suite in Chromium, Firefox and WebKit | G3 workload subset passes in each |
+| S5.7 | Host checkpoint (design 11.5), checkpoint on hide for mobile, shipped Listener checkpoint built headlessly | Kill-and-reload resumes; torn or generation-mismatched checkpoint falls back to cold boot; a failed save leaves the machine running |
+| S5.8 | Browser tests: headless Chromium automated; Firefox and WebKit automated where the runner supports them, otherwise a recorded manual pass. Hidden-tab logic is unit-tested under Node, since runners cannot hide a page | G3 workload subset passes in Chromium; the other two are reported as run or not run |
 
 **Gate G4.**
 
@@ -155,7 +155,7 @@ under ASan and UBSan once on the integrated tree.
 | S6.1 | `docs/design-jit.md`: resume-point analysis, code ABI, key definition, table management, limits | Reviewed; referenced from design 12 |
 | S6.2 | FEF analysis: resume points and key | Tests on the corpus; malformed FEFs rejected |
 | S6.3 | Wasm emitter: module framing, `br_table` skeleton, calls to operations; validated by `wasm-tools` | Every corpus FEF emits a valid module |
-| S6.4 | Dispatcher, `code_by_key` and `code_by_addr`, store-routine invalidation, threshold | Overwrite-while-running and flip tests pass |
+| S6.4 | Dispatcher, stub-slot table with clock reuse and live-module bound, `code_by_key` and `code_by_addr`, store-routine invalidation, threshold, slot reset on state load | Overwrite-while-running and flip tests pass |
 | S6.5 | T0/T1 equivalence harness under Node: state and digest equality at every resume point, on fixtures and generated sequences | Passes for baseline code |
 | S6.6 | Full workload with T1 on, including error handler, collection, compile-and-run of new functions | All G3 behaviour holds |
 | S6.7 | Measurement (design 13.3) and a profile of where time goes | Report committed to the results repository, cited by digest |
@@ -173,7 +173,7 @@ and off by default, and the stage ends with the report.
 | S7.2 | File peer: MINI and the FILE subset the guest uses, over a user-chosen directory | Guest loads a source file from the host; traversal rejected |
 | S7.3 | Boot `LOD1`, build the world from pinned sources, save, boot the result | Rebuilt band passes the G3 suite |
 | S7.4 | File import and export in the browser through the same peer | Browser test |
-| S7.5 | Release: reproducible build, per-component licenses, compatibility and limitation report, benchmark method | A second machine reproduces the build |
+| S7.5 | Release: reproducible build, static deploy with content-hashed names that keeps the previous deploy's files, per-component licenses, compatibility and limitation report, benchmark method | A second machine reproduces the build |
 
 **Gate G6.**
 

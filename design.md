@@ -153,7 +153,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 | E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Read the number microcode; trace arithmetic on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
 | E11 | `LOD2` contains a usable local file system and the disk has a partition for it | Inspect the label; try the local file system in `usim` | The virtual Chaosnet file server (section 11.4) moves into the first release. |
 | E12 | Keyboard, mouse, clock and Chaosnet interrupts are buffered by microcode into guest-visible structures | Read the interrupt microcode and the Lisp device code | Devices whose registers Lisp reads directly are modelled at register level (section 11.3 describes both shapes). |
-| E13 | A module instantiated in the worker can add functions to the core's function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node and three browsers; measure compile time against module size | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
+| E13 | A module instantiated in the worker can be installed in slots the core reserves in its own function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node and three browsers; measure compile and first-call time against module size, and module memory after eviction | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
 | E14 | `usim` replays deterministically given recorded input events | Run the same boot twice under the adapter; compare trace digests | Record additional inputs until it does; fields that cannot be made deterministic are listed and excluded by name. |
 | E15 | The maximum physical memory and the page-hash-table size are configuration values the boot code reads | Read the boot microcode and memory-sizing code | Use the release's default size. |
 
@@ -489,22 +489,38 @@ validator. Emitted size per FEF and per module is bounded.
 
 ### 9.3 Linking and dispatch
 
-A generated module imports the core's memory, the core's function table and
-the operation functions, and its functions are installed in table slots the
-core allocates (E13). The dispatcher calls a compiled FEF with an ordinary
-indirect call from C. Slot numbers are host bookkeeping and never appear in
-guest memory or in a state image.
+The core is linked with a fixed block of stub functions at the end of its
+function table. A generated module imports the core's memory and the
+operation functions, and the host installs its function over one stub
+(E13). The table never grows. An unoccupied slot holds its stub, which
+returns to the dispatcher, so a call through a stale slot is harmless. The
+dispatcher calls a compiled FEF with an ordinary indirect call from C. Slot
+numbers are host bookkeeping and never appear in guest memory or in a state
+image; loading a state image resets every slot.
 
 Lookup is two tables. `code_by_key` maps a key to a slot and lives for the
 session. `code_by_addr` maps a FEF address to a slot and is the fast path.
-In the browser the worker compiles synchronously when a FEF crosses its
-execution-count threshold, so there are no pending jobs and no stale results.
+A FEF is compiled when its execution count crosses a threshold, not on
+first use: most FEFs run a handful of times and compiling them costs more
+than interpreting them. The threshold is provisional until S6.7 measures it.
 
-A precompiled cache is the same thing produced earlier: `lm compile` runs the
-emitter over the FEFs a recorded boot executed and writes one module plus a
-key list. At startup its keys preload `code_by_key`. There is no separate AOT
-format, manifest or validation path; an entry is used only when a FEF hashes
-to its key.
+In the browser the worker compiles synchronously with the `Module` and
+`Instance` constructors, so there are no pending jobs and no stale results.
+Two engine behaviours shape the host code:
+
+- An engine may defer compiling a function until its first call. The host
+  calls each new function once with an entry value that returns
+  immediately, so the cost lands at install time and not inside a slice.
+- Engines free a dropped module only at their next collection and
+  under-count its memory. Slots are reused by a clock, the number of live
+  modules is bounded, and the host refuses to compile, leaving the FEF in
+  T0, while too many dropped modules are still uncollected.
+
+A precompiled cache is the same thing produced earlier: `lm compile` runs
+the emitter over the FEFs a recorded boot executed and writes one module
+plus a key list. At startup its keys preload `code_by_key`. There is no
+separate AOT format, manifest or validation path; an entry is used only
+when a FEF hashes to its key.
 
 ### 9.4 Invalidation
 
@@ -545,13 +561,16 @@ lists as unobservable. From there the engine runs the original boot and
 reinitialization code in lockstep with the reference (section 13).
 
 A mid-run export, such as an idle Listener, is a test fixture for reaching
-later code quickly. It is never a boot path and satisfies no gate.
+later code quickly and, in the browser, a startup shortcut (section 11.5).
+It never replaces direct boot and satisfies no gate.
 
 ### 10.3 State image
 
 One versioned, self-describing, little-endian file holds a machine state:
 physical frames, `lm_state_t`, device state, the instruction count, and the
-identity (digest) of the disk it belongs to. The oracle adapter writes it,
+identity of the disk it belongs to: the base image digest and the overlay's
+identifier and write generation. Free frames and all-zero frames are
+omitted. The oracle adapter writes it,
 `lm` reads and writes it, fixtures are small instances of it, and a host
 checkpoint is one taken at a slice boundary. It contains no host pointers,
 table slots or compiled code. The reader validates every length, address and
@@ -595,21 +614,38 @@ int      lm_post_event(lm_t *vm, const lm_event_t *ev);
 ```
 
 The block store is synchronous. Natively it is a file. In the browser it is
-an immutable base image held in memory plus an overlay written through an
-OPFS synchronous access handle in the worker; when OPFS is unavailable the
-overlay is memory-only and the UI says the session is not persistent. There
-is no asynchronous storage backend, because one would force every disk
-operation in the core to be suspendable.
+an immutable base image held in memory plus an overlay in the origin
+private file system, written through synchronous access handles in the
+worker. When that file system is unavailable the overlay is memory-only and
+the UI says the session is not persistent. There is no asynchronous storage
+backend, because one would force every disk operation in the core to be
+suspendable.
 
-The host calls `lm_run` in slices and never re-enters a running core. The
-framebuffer is read between slices from the core's memory.
+The overlay is a directory of fixed-size extent files created on first
+write, not one sparse file: browsers charge a file's full length against
+quota. A missing extent reads as base-image data. Its header is two
+checksummed slots with a sequence number, updated alternately, so an
+interrupted write leaves the older slot valid. The directory name includes
+the overlay format version, and no code path clears or reseeds an existing
+overlay; reset is a user action. One tab owns an overlay at a time, held by
+a Web Lock. The page requests persistent storage and reports the answer.
+
+The machine runs in one dedicated worker with unshared memory, so the page
+needs no cross-origin isolation headers and can be served by any static
+host. The worker draws to an `OffscreenCanvas` transferred from the page
+and receives input as messages. It calls `lm_run` in slices bounded by
+both the instruction budget and elapsed time, and yields to its event loop
+between slices through a `MessageChannel`, which background tabs do not
+throttle. Operations that do unbounded work for one instruction, such as a
+disk transfer or a block transfer, charge the budget in proportion, so a
+slice stays bounded. The core is never re-entered while it runs.
 
 ### 11.3 Devices
 
 | Device | Guest-facing contract | Host side |
 |---|---|---|
 | Disk | The disk primitive and its request block, status words and physical transfer addresses; controller registers if Lisp reads them (E5) | Block store |
-| TV | Framebuffer memory with the original geometry and bit order; control registers | Canvas blit of changed rows; PNG dump natively |
+| TV | Framebuffer memory with the original geometry and bit order; control registers | Worker-side `OffscreenCanvas`, changed rows only; PNG dump natively |
 | Keyboard | Space Cadet key codes delivered as the microcode or registers present them (E12) | DOM events, a configurable map, an on-screen palette for keys browsers reserve |
 | Mouse | Position and buttons as the microcode tracks them (E12) | Pointer events with capture |
 | Clock | Tick interrupt, microsecond and time-of-day reads | Event queue, host clock |
@@ -634,11 +670,23 @@ process; a relay to real Chaosnet is out of scope.
 ### 11.5 Persistence
 
 The disk overlay is the durable state: a session ends, the next one cold
-boots the same disk, as on the real machine. A host checkpoint (section 10.3)
-is an optional faster resume. It is written as a new generation and becomes
-current by an atomic pointer update; a torn or mismatched checkpoint is
-rejected and the machine cold boots. Original disk bytes are never
+boots the same disk, as on the real machine. Original disk bytes are never
 overwritten; reset and export are explicit.
+
+A host checkpoint (section 10.3) is an optional faster resume. It does not
+copy the disk: it records the overlay's identifier and write generation,
+and loading refuses on any mismatch and cold boots instead. It is written
+as a new generation and becomes current by one atomic record update; the
+machine keeps running if the save fails. Timeouts around a save count time
+the worker was awake, because a frozen background tab otherwise expires
+them. On mobile browsers, which discard hidden tabs, the page checkpoints
+when it is hidden.
+
+The page may ship a checkpoint of the release disk taken at an idle
+Listener, produced by the headless engine at build time and tied to the
+base image digest. It is used only for a disk with no overlay, the guest's
+clock is set on resume, and a cold boot is always offered. It is a startup
+shortcut and satisfies no gate.
 
 ## 12. Repository and build
 
@@ -736,9 +784,14 @@ residual risk and are why emitted modules are validated and size-bounded.
 The guest has no host capabilities: no URL, path, LAN or host file access.
 The file peer serves only a user-chosen directory and rejects traversal. No
 telemetry. Disk size, state-image size, slice budget, module size and total
-compiled bytes are limited. The page works offline once loaded and needs a
-content security policy that permits Wasm compilation; without it the machine
-runs T0.
+compiled bytes are limited. The page needs a content security policy that
+permits Wasm compilation; without it, and in contexts where an engine
+disables run-time compilation, the machine runs T0.
+
+The page is static files with content-hashed names and a manifest of
+digests; a deploy keeps the previous deploy's files so open tabs keep
+working. There is no service worker: a cached shell serves stale pages, and
+the disk asset is already kept locally after its first fetch.
 
 ## 15. Licensing and distribution
 
@@ -778,7 +831,25 @@ for everything in it [2]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 | T1 gains too little | It is gated on measurement and the product does not depend on it. |
 | Shipping the AGPL world beside the MIT runtime is done incorrectly | Separate assets, notices and corresponding source are a release checklist item (plan S7.5). |
 
-## 17. References
+## 17. Rejected alternatives
+
+Recorded so they are not retried without a new reason. The browser-side
+entries rest on measurements from the unkernel FreeBSD port [10].
+
+| Alternative | Why not |
+|---|---|
+| Flat always-resident virtual memory with a synthesized page table | Needs an open-ended list of guest readers of paging state (section 8.2). |
+| A cached-decode tier between T0 and T1 | Decoding a macroinstruction is a few shifts; a third tier is a third thing to keep equivalent. |
+| Asynchronous Wasm compilation | The result arrives only at the next event-loop turn, and the job queue and stale-result checks it needs buy a few percent at best. |
+| Compiling every FEF on first use | Compile cost exceeds the gain for code that runs a few times. |
+| Growing the function table per module | A fixed block of stubs needs no growth path and makes stale slots harmless. |
+| Asyncify or JSPI to suspend the core | The synchronous block store removes the need (section 11.2). |
+| IndexedDB as the block store | Asynchronous and several times slower; migrating off it later is costly. |
+| One sparse overlay file | Quota is charged by file length. |
+| Shared memory between page and worker | Requires cross-origin isolation headers that static hosts do not set; the worker owns the canvas instead. |
+| A service worker for offline use | Serves stale pages after a deploy. |
+
+## 18. References
 
 1. Knight, Moon, Holloway, Steele, [CADR](https://tumbleweed.nu/r/lm-3/uv/cadr.html): processor, mapping, interrupts, disk and I/O.
 2. LM-3, [System 100.0 release](https://tumbleweed.nu/system-100-0-release/) and its README: artifacts, microcode 323, license, known issues, site configuration.
