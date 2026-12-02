@@ -151,7 +151,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 | E8 | Garbage collection is off by default; transport and scavenging are microcode, flip policy is Lisp | Read the GC sources; check the flag in the booted world | Only sequencing changes: collector cooperation moves ahead of the Listener gate. |
 | E9 | Lisp reaches microcode variables through value cells forwarded to fixed virtual addresses | Extract the variable list; follow three value cells in `LOD2` | Variables reached another way get explicit read/write primitives over the same storage. |
 | E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Read the number microcode; trace arithmetic on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
-| E11 | `LOD2` contains a usable local file system and the disk has a partition for it | Inspect the label; try the local file system in `usim` | The virtual Chaosnet file server (section 11.4) moves into the first release. |
+| E11 | `LOD2` contains a usable local file system and the disk has a partition for it; the unpacked disk is small enough (a few hundred MiB) to hold in worker memory | Inspect the label and image size; try the local file system in `usim` | The virtual Chaosnet file server (section 11.4) moves into the first release. A disk too large for memory is read through extent handles opened at startup (section 11.2). |
 | E12 | Keyboard, mouse, clock and Chaosnet interrupts are buffered by microcode into guest-visible structures | Read the interrupt microcode and the Lisp device code | Devices whose registers Lisp reads directly are modelled at register level (section 11.3 describes both shapes). |
 | E13 | A module instantiated in the worker can be installed in slots the core reserves in its own function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node and three browsers; measure compile and first-call time against module size, and module memory after eviction | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
 | E14 | `usim` replays deterministically given recorded input events | Run the same boot twice under the adapter; compare trace digests | Record additional inputs until it does; fields that cannot be made deterministic are listed and excluded by name. |
@@ -388,6 +388,10 @@ Rules for every handler:
   check the rule by poisoning a handle table at every such point.
 - It leaves the machine in a state the trap and restart rules of section 5.4
   can describe.
+- It does not recurse on guest data. Depth that depends on the guest (nested
+  lists, forwarding chains, transport) is iterated or kept on the guest
+  stack, so host stack use is bounded. The Wasm build places the C stack
+  below static data, so an overflow traps instead of overwriting state.
 
 Guest numbers are computed in integer arithmetic. Flonum and small-flonum
 formats, rounding and bignum algorithms follow the microcode (E10); host
@@ -477,22 +481,34 @@ state. Rules:
 - Baseline code is a sequence of calls to the same operation functions T0
   uses. A fast path replaces a call only when it has an interpreter
   equivalence test and a guard-failure test, and its miss path is that call.
-- Budget is counted per instruction and checked at backward branches and
-  calls, so a slice is bounded.
-- Calls return to the dispatcher. Direct FEF-to-FEF transfers, inline caches
-  and inlining are excluded until measurement justifies the dependency
+- Budget is counted per instruction and tested once per resume point and at
+  backward branches, never at each branch site. Raising a pending event
+  zeroes the budget, so one signed comparison covers both "slice over" and
+  "event pending". T0 and T1 retire exactly the same instruction count.
+- Checks that guard a whole function (the FEF still hashes to this code,
+  stepping is off) are made by the dispatcher before entry, not in the code.
+- Calls return to the dispatcher. Zetalisp code is made of small functions,
+  so this round trip is the expected ceiling on T1's gain and the first
+  thing S6.7 measures. Activating a compiled callee without leaving
+  compiled code is the planned next step if it dominates; inline caches and
+  inlining stay excluded until measurement justifies the dependency
   tracking they need.
 
-The emitter is C in the core and writes canonical Wasm binary directly: no
-LLVM, no text format. CI validates emitted modules with an external
-validator. Emitted size per FEF and per module is bounded.
+The emitter is C in the core and writes canonical Wasm binary directly, in
+one pass into a fixed buffer, reserving padded lengths and patching them:
+no LLVM, no text format, no allocation. A FEF whose code does not fit is
+not compiled and stays in T0. CI validates emitted modules with an
+external validator.
 
 ### 9.3 Linking and dispatch
 
 The core is linked with a fixed block of stub functions at the end of its
-function table. A generated module imports the core's memory and the
-operation functions, and the host installs its function over one stub
-(E13). The table never grows. An unoccupied slot holds its stub, which
+function table. A generated module imports only the core's memory and
+function table; it reaches operations by indirect call through fixed table
+indices, which are part of the code ABI version in the key. Every module
+therefore has the same import section. The host installs its function over
+one stub (E13); a build check asserts the stub block's position, since link
+flags can move it. The table never grows. An unoccupied slot holds its stub, which
 returns to the dispatcher, so a call through a stale slot is harmless. The
 dispatcher calls a compiled FEF with an ordinary indirect call from C. Slot
 numbers are host bookkeeping and never appear in guest memory or in a state
@@ -500,8 +516,8 @@ image; loading a state image resets every slot.
 
 Lookup is two tables. `code_by_key` maps a key to a slot and lives for the
 session. `code_by_addr` maps a FEF address to a slot and is the fast path.
-A FEF is compiled when its execution count crosses a threshold, not on
-first use: most FEFs run a handful of times and compiling them costs more
+The address entry also holds a countdown of instructions executed in that
+FEF. A FEF is compiled when the countdown expires, not on first use: most FEFs run a handful of times and compiling them costs more
 than interpreting them. The threshold is provisional until S6.7 measures it.
 
 In the browser the worker compiles synchronously with the `Module` and
@@ -512,8 +528,9 @@ Two engine behaviours shape the host code:
   calls each new function once with an entry value that returns
   immediately, so the cost lands at install time and not inside a slice.
 - Engines free a dropped module only at their next collection and
-  under-count its memory. Slots are reused by a clock, the number of live
-  modules is bounded, and the host refuses to compile, leaving the FEF in
+  under-count its memory. Slots are reused by a clock and only between slices,
+  when no compiled function is running; the number of live modules is
+  bounded, and the host refuses to compile, leaving the FEF in
   T0, while too many dropped modules are still uncollected.
 
 A precompiled cache is the same thing produced earlier: `lm compile` runs
@@ -576,6 +593,12 @@ checkpoint is one taken at a slice boundary. It contains no host pointers,
 table slots or compiled code. The reader validates every length, address and
 count before use and is fuzzed.
 
+A state image is serialized state, not a dump of linear memory. Loading one
+starts from a freshly initialized core and fills it in, so nothing depends on
+the C stack, Wasm globals or table contents of the instance that saved it,
+and a build with a different layout can read it. Images are taken only
+between slices.
+
 ### 10.4 Saving and self-hosting
 
 `DISK-SAVE` runs as the guest implements it, over the pager and disk
@@ -613,40 +636,61 @@ lm_run_t lm_run(lm_t *vm, uint32_t budget);
 int      lm_post_event(lm_t *vm, const lm_event_t *ev);
 ```
 
-The block store is synchronous. Natively it is a file. In the browser it is
-an immutable base image held in memory plus an overlay in the origin
-private file system, written through synchronous access handles in the
-worker. When that file system is unavailable the overlay is memory-only and
-the UI says the session is not persistent. There is no asynchronous storage
-backend, because one would force every disk operation in the core to be
-suspendable.
+The block store is synchronous. Natively it is a file. In the browser the
+worker holds the whole disk in memory (E11): the base image with the saved
+overlay applied at startup. `disk_read` and `disk_write` are copies, and a
+write marks its extent dirty. Persistence is write-behind and happens
+outside the core: between slices, when the guest is idle and when the page
+is hidden, the host writes dirty extents to the origin private file system
+and then advances the overlay generation. A crash loses the writes since
+the last pass and can leave a mix of old and new extents, which is what
+power loss does to a real disk. Because the core never waits on storage,
+no storage API needs to be synchronous and none can stall an instruction.
 
-The overlay is a directory of fixed-size extent files created on first
-write, not one sparse file: browsers charge a file's full length against
-quota. A missing extent reads as base-image data. Its header is two
-checksummed slots with a sequence number, updated alternately, so an
-interrupted write leaves the older slot valid. The directory name includes
-the overlay format version, and no code path clears or reseeds an existing
-overlay; reset is a user action. One tab owns an overlay at a time, held by
-a Web Lock. The page requests persistent storage and reports the answer.
+The overlay is a directory of fixed-size extent files, one per extent that
+differs from the base, not one sparse file: browsers charge a file's full
+length against quota. Its header is two checksummed slots with a sequence
+number, updated alternately, so an interrupted write leaves the older slot
+valid. The directory name includes the overlay format version, and no code
+path clears or reseeds an existing overlay; reset is a user action. One tab
+owns an overlay at a time, held by a Web Lock; a second tab is told and
+offered a non-persistent session. The page requests persistent storage and
+reports the answer. Without the file system or the lock (private modes,
+insecure contexts) the session is memory-only and the UI says so.
+
+Storage code is written against a small directory-and-file interface. Tests
+run it under Node against an in-memory implementation that can fail a
+write, exhaust quota and roll back to the last flushed bytes to simulate a
+crash.
 
 The machine runs in one dedicated worker with unshared memory, so the page
 needs no cross-origin isolation headers and can be served by any static
-host. The worker draws to an `OffscreenCanvas` transferred from the page
-and receives input as messages. It calls `lm_run` in slices bounded by
-both the instruction budget and elapsed time, and yields to its event loop
-between slices through a `MessageChannel`, which background tabs do not
-throttle. Operations that do unbounded work for one instruction, such as a
-disk transfer or a block transfer, charge the budget in proportion, so a
-slice stays bounded. The core is never re-entered while it runs.
+host. The worker contains no DOM or canvas code, which keeps the Node host
+and the browser host the same program. After a slice it posts the changed
+framebuffer rows, one bit per pixel, with at most one frame unacknowledged;
+the page expands them and paints. The whole screen is under 100 KiB, so
+copying is cheaper than any sharing scheme. Input arrives as messages and
+is never coalesced, so a recorded session replays exactly.
+
+The worker calls `lm_run` in slices bounded by both the instruction budget
+and elapsed time, and yields to its event loop between slices through a
+`MessageChannel`, which background tabs do not throttle. Operations that do
+unbounded work for one instruction, such as a disk transfer or a block
+transfer, charge the budget in proportion, so a slice stays bounded. The
+core is never re-entered while it runs.
+
+The page never stays blank: error handlers are installed before any module
+loads, and every failure, in page or worker, ends in one function that
+shows what happened. If run-time compilation is unavailable the page says
+the machine is running T0.
 
 ### 11.3 Devices
 
 | Device | Guest-facing contract | Host side |
 |---|---|---|
 | Disk | The disk primitive and its request block, status words and physical transfer addresses; controller registers if Lisp reads them (E5) | Block store |
-| TV | Framebuffer memory with the original geometry and bit order; control registers | Worker-side `OffscreenCanvas`, changed rows only; PNG dump natively |
-| Keyboard | Space Cadet key codes delivered as the microcode or registers present them (E12) | DOM events, a configurable map, an on-screen palette for keys browsers reserve |
+| TV | Framebuffer memory with the original geometry and bit order; control registers | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
+| Keyboard | Space Cadet key codes delivered as the microcode or registers present them (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
 | Mouse | Position and buttons as the microcode tracks them (E12) | Pointer events with capture |
 | Clock | Tick interrupt, microsecond and time-of-day reads | Event queue, host clock |
 | Chaosnet | Packet buffers and lists as the interrupt microcode maintains them (E12) | In-process switch |
@@ -711,7 +755,11 @@ One Makefile builds the native binary, the sanitizer and fuzz variants and
 the Wasm32 core (Clang, freestanding). Ruby 3.2+ runs extractors, generators
 and test harnesses. Node runs the Wasm core headlessly, which is how T1 is
 tested outside a browser. `wasm-tools` validates emitted modules. The build
-checks that sources are ASCII and that generated files are up to date.
+checks that sources are ASCII, that generated files are up to date, that the
+Wasm core imports exactly the declared host functions (a freestanding build
+otherwise acquires silent compiler-runtime calls), and that two clean builds
+are byte-identical. `docs/build.md` carries a table of which tests to run for
+a change in each area.
 
 CLI: `lm label`, `lm disasm`, `lm run`, `lm trace`, `lm compare`,
 `lm state`, `lm compile`.
@@ -751,8 +799,15 @@ compiler preserves the interpreter.
 - **Storage:** page boundaries, faults and eviction, wiring, physical access,
   allocation address agreement, transport with compiled code active.
 - **Compiler:** T0/T1 equivalence on the FEF corpus and on generated
-  instruction sequences; every fast path's guard failure; overwrite of a
-  running FEF; flip during compiled execution; budget bounds.
+  instruction sequences, comparing state, memory and instruction count; a
+  test fails if the form under test did not actually run as compiled code;
+  lockstep runs with randomized thresholds and forced slot eviction; every
+  fast path's guard failure; overwrite of a running FEF; flip during
+  compiled execution; budget bounds; seeded emitter faults that the suite
+  must catch.
+- **Census:** every instruction word of every FEF in `LOD2` is classified
+  against the catalog, giving a static, diffable list of forms and primitives
+  the world contains and which of them are implemented.
 - **System:** boot to Listener, evaluate, compile and load, Zmacs edit and
   save, error and resume, forced collections, `DISK-SAVE` and reboot.
 - **Untrusted input:** fuzzed label, band, state image, FEF header and
@@ -828,7 +883,7 @@ for everything in it [2]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 | Boot depends on state the export misses | The first-instruction export is diffed against direct boot; lockstep finds the first divergence. |
 | `usim` cannot be made deterministic or traced at a clean boundary | E3 and E14 have fallbacks; `muir-sim` is a second source. |
 | Paging and collection need more microcode fidelity than planned | They are implemented against the real tables from the start, not approximated. |
-| T1 gains too little | It is gated on measurement and the product does not depend on it. |
+| T1 gains too little, most likely because call-heavy code spends its time in the dispatcher round trip | It is gated on measurement, the product does not depend on it, and compiled-to-compiled activation is the identified next step. |
 | Shipping the AGPL world beside the MIT runtime is done incorrectly | Separate assets, notices and corresponding source are a release checklist item (plan S7.5). |
 
 ## 17. Rejected alternatives
@@ -846,7 +901,12 @@ entries rest on measurements from the unkernel FreeBSD port [10].
 | Asyncify or JSPI to suspend the core | The synchronous block store removes the need (section 11.2). |
 | IndexedDB as the block store | Asynchronous and several times slower; migrating off it later is costly. |
 | One sparse overlay file | Quota is charged by file length. |
-| Shared memory between page and worker | Requires cross-origin isolation headers that static hosts do not set; the worker owns the canvas instead. |
+| Synchronous file handles under the block store | Opening a handle is asynchronous, so a first write to a new extent could not complete inside an instruction; an in-memory disk with write-behind has no such case. |
+| A raw memory dump as the checkpoint | Does not capture the C stack pointer, globals or table, and ties the file to one build. |
+| Function imports for operations in generated modules | Indirect calls through fixed table indices keep every module's imports identical. |
+| Budget and event checks at every branch | Measured elsewhere at a large share of module bytes; once per resume point bounds the slice equally. |
+| Shared memory between page and worker | Requires cross-origin isolation headers that static hosts do not set; the framebuffer is small enough to post. |
+| A canvas owned by the worker | Puts drawing on the machine's thread and makes the worker differ from the Node host. |
 | A service worker for offline use | Serves stale pages after a deploy. |
 
 ## 18. References
@@ -859,5 +919,5 @@ entries rest on measurements from the unkernel FreeBSD port [10].
 6. [usim](https://tumbleweed.nu/r/usim/) and the release's `usim-2023-03-24` package: the reference simulator.
 7. [muir-sys](https://github.com/metebalci/muir-sys/tree/cadr) and [muir-sim](https://github.com/metebalci/muir-sim): rebuild guide and a second CADR simulator.
 8. Withington et al., [The Symbolics Virtual Lisp Machine](https://www.chai.uni-hamburg.de/~moeller/symbolics-info/literature/VLM.html): precedent for a macro-level implementation of a different ISA.
-9. [WebAssembly JS API](https://webassembly.github.io/spec/js-api/) and [OPFS synchronous access handles](https://developer.mozilla.org/en-US/docs/Web/API/FileSystemSyncAccessHandle).
+9. [WebAssembly JS API](https://webassembly.github.io/spec/js-api/) and the [origin private file system](https://developer.mozilla.org/en-US/docs/Web/API/File_System_API/Origin_private_file_system).
 10. [unkernel](https://github.com/pithings/unkernel): architectural precedent.
