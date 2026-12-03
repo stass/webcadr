@@ -8,6 +8,11 @@ a native runtime that replaces the microcode.
 TypeScript browser host.
 **Companion:** [implementation plan](plan.md).
 
+**Superseded in part:**
+[`docs/microcode-engine.md`](docs/microcode-engine.md) supersedes the
+macro-interpreter design in this document wherever the two conflict,
+pending the in-place rewrite of this document.
+
 ## 1. Summary
 
 lispm-unkernel runs the real System 100 world: the original compiler, Zmacs,
@@ -1468,7 +1473,9 @@ CLI: `lm label`, `lm disasm`, `lm run`, `lm trace`, `lm compare`,
 
 Per-feature design documents live in `docs/` and are listed here as they are
 written: `docs/state-contract.md`, `docs/boot-contract.md`,
-`docs/compatibility.md`, `docs/fixtures.md`, `docs/lockstep.md`.
+`docs/compatibility.md`, `docs/fixtures.md`, `docs/lockstep.md`,
+[`docs/microcode-engine.md`](docs/microcode-engine.md) (T0 as a CADR
+microinstruction emulator).
 
 ## 13. Verification
 

@@ -1,0 +1,1462 @@
+# Microcode engine: T0 as a CADR microinstruction emulator
+
+T0 is a clean-room emulator of the CADR processor. It executes the boot
+PROM and the microload the release disk carries (partition `MCR1`,
+microcode 323) as data, and the microcode runs System 100. The runtime
+implements no Lisp semantics: no macroinstruction handler, pager,
+allocator, transporter, trap or stack-group code. Faster tiers are
+specialisations of T0's one step function.
+
+Sections 1 to 16 are the design. Appendix A is not: it lists the edits
+this design asks of the tree, the other documents and the plan, and it
+moves to `plan.md` and `TODO.md` with the change that makes them.
+
+Sizes and bit positions are decimal. Addresses and field values are octal
+where marked. A *step* is the execution of one microinstruction. "The
+memo" is AI Memo 528, *CADR* [1].
+
+## 1. Problem and evidence
+
+### 1.1 What is matched
+
+The behaviour to match is System 100.0 as microcode 323 runs it on a CADR.
+Lisp observes that behaviour through raw words, frames, stack groups, wired
+paging tables, meters and microcode addresses. A machine that executes the
+microcode produces those surfaces because the same microinstructions
+compute them.
+
+### 1.2 Evidence
+
+**Speed.** One experiment ran the reference simulator, a plain C
+microinstruction interpreter, over a deterministic boot of the release disk
+from power-on to macroinstruction 200,000,000, past the Listener
+(`/Volumes/Optaine/lispm/exp/ucspeed/REPORT.md`; one host, a Xeon W-3245 at
+3.2 GHz, one thread, Node 26 for Wasm).
+
+| Engine | Microinstructions | Wall time | M uinst/s | M macroinst/s |
+|---|---|---|---|---|
+| usim, native `-O3` | 7,376,377,010 | 184.9 s, 187.0 s | 39.9, 39.5 | 1.08, 1.07 |
+| usim, Wasm32 under V8 | 7,376,377,010 | 205.1 s, 204.3 s | 36.0, 36.1 | 0.98, 0.98 |
+| CADR, 180 ns cycle (upper bound) | | | at most 5.56 | about 0.15 |
+
+The window costs 36.9 microinstructions per macroinstruction, a figure that
+includes the PROM, the cold boot, paging, interrupts and waiting, and is
+specific to this boot and its time rule. Wasm costs 1.10 times native. The
+native run is at least 7 times a CADR and the Wasm run at least 6.4 times.
+The figures are one host and one Wasm engine; section 11.5 repeats them on
+this engine.
+
+**Trap surface.** A survey of what Lisp reads from a trapped stack group
+(`/Volumes/Optaine/lispm/exp/ehsurface/REPORT.md`) found: the trap's
+micro-PC as a key into the 323 error table (344 error entries, 176 of them
+proceedable), the registers that entry names, the saved micro-stack block
+and the restart micro-PCs a proceed pushes onto it, and an opaque copy of
+the stack-group leader. Each is a value the microcode computed. With the
+microcode running they are its values, and a restart micro-PC is an address
+the machine can execute.
+
+**Hardware documentation.** The memo defines the data paths, the four
+microinstruction formats, the functional sources and destinations, the
+transfer types, program modification, the two-level map, the instruction
+stream, the bus interface, interrupts and the disk controller. The
+tumbleweed edition of the CADR manual [2] adds bus address maps and
+errata; the schematics [3] are ground truth where prose is vague; the
+release's `sys/doc` holds `iob.text`, `disk.text`, `paging.text`,
+`nboot.text` and `mcrdoc.text` (the microload file format). Section 4
+lists what these leave open and how each gap is closed.
+
+## 2. The construction
+
+**The machine is the CADR's hardware state and one step function over it.
+The PROM and the microload are data the machine executes, as the band is.**
+
+One structure holds every register and memory the memo gives the
+processor. `lm_step` executes one microinstruction: it reads that
+structure, physical memory and the device registers, and writes them.
+Nothing else in the runtime changes machine state, and nothing in the
+runtime knows what a cons, a frame or a page fault is.
+
+```mermaid
+flowchart TD
+    U[Fetch source: the boot PROM, then microload MCR1]
+    S[lm_step: one microinstruction]
+    R[Processor state: registers, scratchpads, PDL buffer, SPC stack, maps]
+    B[Bus access]
+    M[Physical memory: the System 100 world, paged in from the band]
+    V[Device registers: disk controller, TV, IOB, Chaosnet, bus interface]
+    H[Host: block store, clock, input, framebuffer sink]
+    U --> S
+    S <--> R
+    S --> B
+    B --> M
+    B --> V --> H
+```
+
+### 2.1 What follows from it
+
+| Requirement | How it follows |
+|---|---|
+| Guest-visible behaviour equals the CADR's | The microcode computes it. The runtime's obligation is the hardware the memo describes, which is closed, and not the microcode's behaviour, which is some 500 operations with their traps and restarts |
+| Machine state has one class | It is the structure, effects pending between steps included. The state image is the structure serialised (section 6) |
+| Lockstep compares everything | The reference runs the same microcode over the same hardware state, so every field compares at every macroinstruction boundary (section 7) |
+| Traps, restarts, stack groups, paging tables, meters, allocation addresses | The microcode's own |
+| Devices have one shape | Register level only; the interrupt microcode fills the guest's buffers (section 8) |
+| Host work per slice is bounded | Every step is a bounded amount of host work (section 9) |
+| Boot | Power on and run (section 5) |
+| Faster tiers cannot change semantics | Each is `lm_step` specialised on fetched words and runs only while those words are unchanged (section 11) |
+
+### 2.2 What the project owns under it
+
+The design removes the microcode's behaviour from the runtime's
+obligations. These are the ones it has:
+
+* **The processor model.** Four instruction classes, about 15 functional
+  sources and 20 functional destinations, the ALU and byte paths, the map,
+  the PDL buffer, the SPC stack, the instruction stream, program
+  modification, interrupts, reset.
+* **Devices at register level**, with their interrupts and resets.
+* **Hardware facts with provenance**: a profile table, a machine contract
+  and a register of open points (section 4).
+* **The clean-room hand-off** for diagnosing a divergence (4.4).
+* **The oracle's side**: four changes to the usim fork (7.5).
+* **A microprogram assembler and experiment vectors** (4.3).
+* **AGPL data in tests and assets**: every test above the unit level needs
+  the PROM and the microload, which are committed as fixtures (decision
+  O2); the page ships the PROM, the compiled microload and a Listener
+  checkpoint as assets beside the disk (O4, O8).
+* **The generation protocol** that keeps faster tiers from running stale
+  words (3.6).
+* **Speed**: about 37 host-executed steps for each macroinstruction.
+
+A divergence shows as a wrong word after many steps, not as a named
+unimplemented operation; section 7.3 is the answer to that.
+
+## 3. Machine model
+
+The model is instruction-accurate: it reproduces the machine's state at
+every step. It has no cycle time, clock phases or memory waits; cycle
+accuracy is a non-goal.
+
+### 3.1 State
+
+| Element | Size | Indexed by |
+|---|---|---|
+| Control store (I-memory) | 16,384 words of 48 bits, writable | the 14-bit micro-PC |
+| PROM | at most 1,024 words; it stands in for control-store locations 0 to 1023 while the mode register's PROM-disable bit is clear | the micro-PC |
+| Dispatch memory (D-memory) | 2,048 words of 17 bits: a 14-bit address and the N, P and R bits; writable. A write's parity bit (17) is discarded | an 11-bit dispatch address |
+| A-memory | 1,024 words of 32 bits | instruction bits 41-32 |
+| M-memory | 32 words of 32 bits; a write to M location n also writes A location n | instruction bits 30-26 |
+| PDL buffer | 1,024 words of 32 bits, with a 10-bit pointer and a 10-bit index | pointer or index |
+| SPC stack | 32 words of 19 bits with a 5-bit pointer | the pointer |
+| Level-1 map | 2,048 entries of 5 bits | address bits 23-13 |
+| Level-2 map | 1,024 entries of 24 bits: access, write, 8 software bits, a 14-bit physical page | the level-1 entry and address bits 12-8 |
+| Q, VMA, MD | 32 bits each | |
+| LC | 26 bits, with its need-fetch flag | |
+| Interrupt control | bits 26-29: sequence break, interrupt enable, bus reset, byte mode | |
+| Dispatch constant | 10 bits | |
+| Page-fault latches | two flags | |
+| OPC registers | eight of 14 bits | |
+| Mode register | 8 bits, held by the fetch source (3.6) | |
+| Sequencing | `upc`, the address of the instruction to execute | |
+| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); an instruction-stream advance that is due (3.5); a control-store write due at the end of the next step, its address and word (3.6); the marks of the previous step's PDL-buffer, SPC and map writes (H18). Reset clears the group | |
+| Counts | `icount`, `vtime`, `next_tick`, `timer_due`, `events_delivered` (section 9); `steps` (6.1) | |
+| Physical memory | the configured frames of 256 words | a 22-bit physical address |
+| Devices | each device's registers (section 8) | |
+
+Every index into an internal memory is a bit field exactly as wide as the
+memory is long. No value of any field can address outside its array, so
+these accesses need no bounds check and a hostile microload cannot make
+one. Physical memory and devices are the exception and are reached only
+through the bus access of section 8, which checks every address.
+
+### 3.2 One step
+
+The CADR looks one instruction ahead: while an instruction executes, the
+next one is already fetched, so the instruction after a taken transfer
+runs too, unless the transfer's N bit inhibits it. Two addresses and a
+flag give the same sequence of states:
+
+```
+lm_step:
+    write = the control-store write due in this step (3.6);  clear it
+    word  = fetch(upc) OR oa;   oa = 0
+    this  = upc;  upc = unpc;  unpc = unpc + 1
+    if not inhibit:  read the A and M sources of word
+    make an instruction-stream advance that is due (3.5)
+    if inhibit:  inhibit = false            (the instruction has no effect)
+    else execute word, fetched from address `this`:
+        compute, write the destinations;
+        a taken transfer to T sets unpc = T, and inhibit if its N bit is set;
+        a call pushes upc when N is set and upc + 1 otherwise;
+        a return, or the POPJ bit, sets unpc from the SPC stack;
+        a taken control-store write is a call to T that makes the write
+        due in the next step
+    if write:  store its word at its address;  unpc = pop the SPC stack;
+               inhibit = true               (the cycle with no effect)
+```
+
+A step is counted whether or not it was inhibited. The instruction that
+follows a transfer is whatever `upc` holds. The memo's rule that a call
+with N saves the address of the instruction it inhibits, "which may not be
+identical to PC+1 if a transfer of control is already in progress", is
+then the general case and not a special one. A due advance is made after
+the step has read its sources; that order is provisional with H17.
+
+A control-store write completes at the end of the step after its JUMP,
+after that step has fetched its own word. The store, and with it the
+fetch source's generation (3.6), therefore changes between steps and never
+inside one: the word a step executes and the facts it is judged by come
+from the same control store. The memo's cycle with no effect after the
+write is an inhibited step and needs no state of its own. In the step
+that completes a write, an instruction that is not inhibited and is a JUMP
+or DISPATCH, has the POPJ bit, or names the SPC stack or the OA register
+as a source or destination stops `UNIMPLEMENTED`: the forced return
+conflicts with it, and the memo leaves the combination to the programmer
+(H5).
+
+`lm_step` keeps nothing outside the structure: no static variable and no
+host stack survives a step. Whatever one step must leave for the next is
+therefore a field of the pending group.
+
+### 3.3 Instructions
+
+A microinstruction is 48 bits. Bits 44-43 select ALU, JUMP, DISPATCH or
+BYTE; bit 42 is POPJ; bits 41-32 the A source; bits 31-26 the M source, a
+scratchpad word or a functional source; bits 25-14 the destination of an
+ALU or BYTE instruction, an A-memory address or an M-memory address with a
+functional destination; bits 11-10 the miscellaneous function. The
+profile table `profiles/100/cadr.json` holds every field, the functional
+source and destination numbers, the ALU function table, the byte mask
+rule, the jump conditions and the transfer types, each with its source.
+C tables are generated from it.
+
+T0 implements what the memo defines, including values it calls illegal
+but gives a function. It stops `UNIMPLEMENTED`, naming the address, the
+48-bit word and the field, on:
+
+* a functional source or destination the memo reserves or does not list,
+  and miscellaneous function 1;
+* byte mode of the instruction stream (interrupt-control bit 29), which
+  microcode 323 clears at reset and never sets;
+* an instruction with the statistics bit (46) set;
+* an access to a diagnostic-interface register other than the mode
+  register (3.7), and any Unibus-map access.
+
+The first three are provisional until the microload census shows whether
+the PROM or microcode 323 uses the form (H12); the last until a histogram
+of bus addresses shows what is reached (H19). A form or address in use is
+specified and implemented before the gate that needs it. Parity is not
+modelled: the memories hold no parity bits, no parity error occurs, and
+the hardware's error halt cannot fire. The ILONG bit and the clock speed
+have no effect.
+
+### 3.4 Memory cycles and the map
+
+A functional destination that starts a read or a write maps the VMA
+through the level-1 and level-2 maps. Without access permission, or
+without write permission on a write, the cycle is not performed and the
+matching fault latch is set; the latches hold until the next cycle
+starts. Otherwise the physical address is the entry's page number and VMA
+bits 7-0, and the bus access performs the cycle. JUMP condition 4 is a
+page fault, condition 5 a page fault or a pending interrupt, condition 6
+either of those or the sequence-break flag.
+
+T0 does all of this in the step that starts the cycle, so MD holds a
+read's data at the next step. The memo places the map read in the
+following cycle and starts the transfer at its end. It also makes the
+machine wait when an instruction touches VMA, MD or the map while a cycle
+is in progress, so T0 expects no instruction order to tell the two
+apart; H6a tests that. A map write is
+different: the memo applies it on the following cycle with no pass-around
+and forbids the next instruction to use the map; H18 covers it.
+
+The memo names map bits 23 and 22 as access and write permission, and
+elsewhere describes a fault as "a 1 in bit 23". T0 takes a set bit as
+permission; H6c records the contradiction.
+
+The map is machine state. The microcode loads it on a fault from the
+guest's page hash table and reads it through MD for the map-bit dispatches
+of the transporter. The runtime never reads the page hash table.
+
+### 3.5 Instruction stream, interrupts and sequence breaks
+
+LC holds the byte address of the next macroinstruction halfword.
+Need-fetch is set when the next advance must read a new word: LC points
+at a word's first halfword, or LC was written since the last advance.
+
+The main loop's return address carries bit 14 on the SPC stack. A return
+through such a word ends one macroinstruction and starts the next, in two
+parts:
+
+1. In the return itself, if need-fetch is clear, bit 1 of the return
+   address is forced to one. That skips the two microinstructions that
+   test for a fault and take a fetched word.
+2. In the following step the stream advances: LC goes up by 2, and if a
+   fetch was needed VMA is loaded with the old LC divided by 4 and a read
+   starts. That step's own instruction executes as well; the memo forbids
+   it LC, VMA and MD.
+
+Because part 2 is one step late, the advance is a pending field: a slice
+that ends between the two parts carries it. A DISPATCH with bit 24 set
+advances the stream in its own step and alters no return address.
+Miscellaneous function 3 makes the rotator select the halfword LC names.
+H7 and H17 cover these rules.
+
+The interrupt request is the OR of the bus interface's Xbus and Unibus
+interrupt bits; JUMP sees it while interrupt enable is set. The
+sequence-break flag is interrupt-control bit 26. The microcode decides
+when to test them, so interrupts and sequence breaks are taken exactly
+where the CADR takes them, inside an operation or between two.
+
+### 3.6 The fetch source
+
+The word a step executes comes from the **fetch source**: the control
+store, the PROM and the mode register, whose PROM-disable bit chooses
+between the two for addresses 0 to 1023. One module owns the three. Their
+storage is private to it, so no other code can change what an address
+fetches; a bus access to the mode register's address is a call into the
+module (3.7).
+
+**Invariant.** Every function of that module that changes the control
+store, the PROM or the PROM-disable bit increments the source's
+*generation*, a 64-bit count that never decreases. Anything derived from
+fetched words records the generation it was derived at and is used only
+while the source's generation equals it.
+
+The functions that change the source are the control-store write, a
+mode-register write that changes PROM-disable, reset, power-on and the
+load of a state image. A derived form does not need that list: it
+compares one number. A mutator can be added only in the one file that can
+reach the storage, and a seeded test removes the increment from each in
+turn (section 12). The generation belongs to this host's copy of the
+source. It is not machine state and is not in an image; loading an image
+increments it.
+
+**Facts of one microload.** Some facts hold for one microload only:
+where its macroinstruction boundary is and which registers the boundary
+record reads (7.1), and where it halts (H10). For microcode 323 they are
+one record of the profile's `ucode` table, keyed by the SHA-256 of the
+control-store contents they hold for. Compiled code (11.3, 11.4) carries
+the same kind of key. The fetch-source module gives the one way to reach
+any of them: a *lookup* by the control store's current digest, which
+returns the record and the installed compiled code whose key equals it,
+and nothing while the PROM is enabled. The record's values reach C only
+through the lookup's result, so a fact of one microload cannot be used
+while another runs, and a fact added to the record is governed by the
+same rule without further mechanism.
+
+**The digest** is the SHA-256 of the control store's 16,384 words, the
+digest IDNT records (6.2). The module keeps it with the generation it was
+computed at and recomputes it only when a lookup finds the generation
+changed, charged 16,384 budget units (9.3). The run loop makes a lookup
+before a step only where a fact is needed: when the step's word is a
+DISPATCH through a dispatch address a record names as its boundary, when
+`upc` is an address a record names as a halt, and in deterministic mode
+at the first step of each generation (9.1). Because a write completes
+between steps (3.2), the lookup before a step sees the store the step's
+word came from. A program that rewrites the control store word by word
+and meets none of these points computes no digest.
+
+The control-store write is the JUMP write transfer (R and P both set), and
+it is made only when the JUMP's condition holds. The memo ("The JUMP
+Instruction", and the IWRITED flag of register 766022 under "The
+Diagnostic Interface") gives three cycles. The JUMP acts as a call: it
+pushes its return address and loads the PC with the address to write. In
+the next cycle the instruction after the JUMP executes unless N inhibits
+it, while the word is written where the fetch from that address would
+have been and a return is forced; the memo recommends N for that reason.
+The cycle after that has no effect. The word is A source bits 15-0 over
+M source bits 31-0. 3.2 models the three cycles as three steps; the
+address and word in flight are a pending field (H5).
+
+Dispatch memory has one store routine, reached by miscellaneous function
+2. Every tier reads it at run time for each DISPATCH, so nothing is
+derived from it and it needs no generation.
+
+The OA register is ORed into the next fetched word and cleared. A word so
+modified is executed by T0 and is never cached or compiled.
+
+Loading other microcode, including microcompiled functions, needs no
+support: it is a sequence of control-store writes. It changes the digest,
+so the lookup finds no record and no compiled code, and the machine runs
+on T0 (11.3).
+
+### 3.7 The mode register, reset and the boot signal
+
+The mode register (Unibus 766012) is stored state, all eight bits, held
+once, by the fetch-source module. The bus access passes a read or a write
+of that address to the module, and no device holds the register. The PROM
+writes it during the bootstrap, so a write cannot be a stop.
+
+| Bits | Name | Effect in T0 |
+|---|---|---|
+| 7 | boot | starts the boot signal below |
+| 6 | reset | resets the machine below and stops it: `HALT` |
+| 5 | PROM-disable | part of the fetch source |
+| 4-0 | trap enable, statistics-halt enable, error stop, speed | stored and inert: parity, the statistics counter and clock speed are not modelled |
+
+**Reset** clears the pending group and the mode register, as the memo
+says of the hardware's reset; it also clears two diagnostic control
+registers T0 does not model. Clearing the mode register enables the PROM.
+A bus reset (8.2) is another operation and leaves the mode register
+alone: the memo zeroes the register on a machine reset, and the microcode
+resets the bus with the PROM disabled and goes on running.
+
+**The boot signal** is reset followed by a forced call to location 0, so
+the PROM runs. The signal clears no memory, disk or device register. The
+memo requires the PROM to clear the internal memories and load the
+microcode and main memory from the disk ("Self Bootstrapping"): a cold
+boot. That this PROM does so is checked by H9a's comparison at its exit. The
+signal's sources are power-on, the guest's write of mode bit 7, and the
+host (`lm_boot_signal`). A boot signal sent by Chaosnet packets is not
+modelled.
+
+The memo makes the character typed with the keyboard's boot keys
+"available to the bootstrap for selection of software options". Where the
+hardware holds it, which code reads it and what a boot that keeps the
+running world preserves are not established (H20), so `lm_boot_signal`
+takes no character and gives a cold boot only.
+
+What reset and the forced call leave in the SPC stack and the registers
+is provisional (H9b), as is the source of the instruction that follows a
+write of PROM-disable (H9c).
+
+### 3.8 Language and generated code
+
+The emulator and every faster tier are C, like the rest of the runtime:
+the step function, the bus access, the device registers, the decode cache
+and the dispatcher. The Wasm emitter is C too, and is a build tool: it is
+linked into `lm` and into no core library or deployed module (11.3). No
+Zig and no other language enters the core. Generators and tools are Ruby.
+
+Field positions, source and destination numbers, the ALU table, the jump
+conditions and the device addresses reach C as headers generated from
+`cadr.json` and `io.json`, the way `include/lm/word_table.h` is generated
+from its table. `check-generated` rebuilds them and fails on a difference.
+
+T0's executor is hand-written C that decodes the fields of each word as it
+executes it. It is the specification. If measurement calls for specialised
+handlers, such as one executor per instruction class and operand shape for
+the decode cache, they come from a reproducible generator over the same
+tables and are committed as generated files under the same check. They are
+not written by hand and not produced by C macro expansion. A variant is
+then a function of the tables that anyone can regenerate and diff, a
+correction to a table reaches every variant at once, and each variant is
+tested against the hand-written executor.
+
+## 4. Evidence for the hardware
+
+### 4.1 Provenance and roles
+
+The emulator is project-owned MIT code, written clean-room. No usim code
+is imported.
+
+* **The specification role** reads the memo, the tumbleweed CADR manual,
+  the schematics, the release's `sys/doc` files, the System 100 sources
+  and usim's source (the fork repository). It writes fact tables
+  (`profiles/100/cadr.json`, `io.json`) and prose contracts: field
+  layouts, ALU function and carry behaviour, byte and dispatch edge cases,
+  map and device register semantics, the microload file format. Every
+  fact cites its source: a memo section, a schematic sheet, a release
+  file, or a usim file and line. No usim code text or structure is carried
+  over. It also writes the experiment microprograms of 4.3.
+* **The implementation role** works from those tables and contracts and
+  from the hardware documents, taking the memo from its public copy [1]
+  and not from the release tree. It never reads usim, the System 100
+  sources, or the microcode's source, listings or symbol files. It uses
+  the addresses and names the profile's `ucode` table records (`OPDTB`,
+  `M-AP`, the halt addresses) as cited facts, as it uses `cadr.json`;
+  decision O9's exclusion of symbolic names concerns the divergence report
+  (4.4). It may see microcode words that a run executed, as data, in the
+  form 4.4 gives. It writes the emulator and the assembler `tools/uasm`, whose
+  knowledge of the microload format comes from the profile table.
+* **usim stays the external oracle** for lockstep and for microprogram
+  experiments, reached through its files.
+
+usim's licence, checked in the fork's tree: usim's own source files carry
+no licence headers (the bundled ini parser and SHA-256 files and the
+fork's adapter files carry their own). The only grant is the repository's
+`COPYING.md`, BSD-2-Clause in Brad Parker's name, added in 2020 by a later
+maintainer. Three groups of its files are translations of AGPL material
+(`udiss.c`; `defmic*` and `qcom*`; `unfasl*`) and are not used as fact
+sources beyond what the release sources already permit. `uch11*` depends
+on headers in `chaos/` whose licence is unstated: a fact about the
+Chaosnet interface cites usim's own file and line, a document or an
+experiment, and nothing is taken from `chaos/`.
+
+### 4.2 Priority and discrepancies
+
+A fact is taken from the memo and manual first, then the schematics, then
+usim. Where usim and the documents disagree, the discrepancy is recorded in
+the profile entry and the engine is tested against usim running the real
+microcode, which is the reference. A fact whose only source is usim is
+marked so in the table and listed in `docs/compatibility.md`: T0 agrees
+with the oracle on it by derivation, so that agreement says nothing about
+the CADR, and the entry names the schematic sheet that would confirm it.
+
+### 4.3 Microprogram experiments
+
+A hardware question is put to the oracle as a program. The specification
+role writes a short microprogram and assembles it with `tools/uasm` into
+a microload. A scratch copy of the release disk carries it in one of the
+empty microload partitions (`MCR2` to `MCR8`), which the label then names
+as current; the oracle boots it through the real PROM, and the adapter
+exports the state when the micro-PC reaches the program's end address. The
+program leaves its results in memory, so the exported words are the answer.
+
+That the PROM loads an experiment microload from a relabelled scratch disk
+with no change to the oracle is provisional until it is tried. If it does
+not, the fork gains an option that loads a microload file, and the
+experiments are otherwise the same.
+
+Each experiment is committed as the microprogram's source, its assembled
+words and the result words. They are project-owned: the program is ours and
+the results are facts. The same files are unit fixtures for T0, which must
+produce the same words.
+
+### 4.4 Diagnosing a divergence
+
+When lockstep finds the two machines apart, the cause is a hardware fact
+the contract has wrong or lacks, or code that does not follow a fact the
+contract has right. Telling which usually means reading what the
+microcode does at that address, which the implementation role may not do.
+The work is split in three:
+
+1. **Locating** is mechanical and open to both roles. `lm compare` and
+   the micro record (7.3) give the first differing step: its count, its
+   address, the raw 48-bit word executed, that word's fields as
+   `cadr.json` decodes them, and the state values that differ. The
+   implementation role may see all of these (decision O9): an executed
+   word is data, as a FEF in a fixture is, and its decode is the
+   emulator's own. The report holds numbers only. It carries no microcode
+   source, no listing and no symbolic name.
+2. **Diagnosing** is specification-role work, and only that role's. It
+   reads the microcode source at the address, the documents and usim, and
+   names the cause. Its output is a vector in the form of 4.3 that fails
+   on the engine as it stands: a microprogram, or the step's state
+   before, its word and its state after as the oracle exported them. With
+   the vector comes either a change to `cadr.json` or the machine
+   contract, with the fact's citation, or, when the contract is already
+   right, the clause of it the vector shows.
+3. **Fixing** is implementation-role work, from that output alone. The
+   hand-off does not say what the microcode was doing.
+
+The implementation role does not assemble executed words into a listing
+of the microload or reason about the microcode's intent. A question that
+needs either goes to the specification role.
+
+### 4.5 Register
+
+Every entry is provisional until its experiment runs. The default applies
+if the experiment cannot be run or does not settle the question.
+
+| ID | Provisional statement | Closed by | Default |
+|---|---|---|---|
+| H1 | The oracle counts one microinstruction per step, inhibited steps included | The adapter writes its cumulative count at each boundary; compare over the boot | `steps` is compared between this engine's own tiers only |
+| H2 | ALU results, carry out, the three magnitude conditions of JUMP and the two output-bus shifts are as the memo's table states for all 32 functions and both carry-ins | Vectors from a microprogram over every function, both carries and boundary operands; usim's ALU code as the cited source for what the memo omits | usim's behaviour, marked oracle-only |
+| H3 | The multiply step, divide step, remainder correction and initial divide step, and the Q shifts, are as the memo states | Vectors: products and quotients of boundary operands | usim's behaviour, marked oracle-only |
+| H4 | A byte whose mask index overflows 32 selects no bits; the four MR and SR combinations are as the memo states | Vectors over all 32 x 32 rotation and length pairs | The memo |
+| H5 | Return addresses for calls with and without N, the DISPATCH bit-25 return and POPJ combined with each dispatch transfer type follow 3.2. The control-store write follows 3.2 and 3.6: the instruction after the JUMP executes, unless inhibited, with the old word if it is the one written; then the forced return and one inhibited step. An OA value never meets an inhibited step: JUMP and DISPATCH have no destination, and an OA write in a write's completing step stops | Microprograms that record the SPC stack after each form; one that writes the word after itself, with and without N, and records which instructions execute; one that tries to build the OA case | The memo; a form it leaves undefined stops. OA is cleared in every step |
+| H6a | Performing a cycle in the step that starts it is indistinguishable from the memo's following-cycle map read (3.4) | A microprogram that uses VMA, MD and the map in the step after it starts a cycle | usim's behaviour, marked oracle-only; if they differ, a started cycle becomes a pending field |
+| H6b | A refused cycle leaves MD and memory unchanged | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only |
+| H6c | A set map bit 23 grants access and a set bit 22 grants write; the memo states both polarities | A microprogram that maps a page each way and tests the fault conditions | usim's behaviour, marked oracle-only |
+| H6d | A read of nonexistent memory returns a defined word and sets the Xbus NXM error bit | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only. The microcode sizes memory by probing, so this closes before the cold boot can run |
+| H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo |
+| H8 | JUMP conditions 5 and 6 see the interrupt request only while interrupt enable is set, and the sequence-break flag always | A microprogram with a device raising a request | The memo |
+| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register and enters the microload at control-store address 6; T0 from an all-zero power-on state passes the PROM's self-test | Parse the image; boot T0 and the oracle from power-on and compare at the PROM's exit | The loader of section 5.3 |
+| H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | usim's reset code as the cited source; the comparison at the PROM's exit | usim's behaviour, marked oracle-only |
+| H9c | The instruction after a write that changes PROM-disable is fetched from the new source, although the CADR has fetched it by then | The oracle's micro record across the PROM's exit; the schematic's fetch timing | usim's behaviour, marked oracle-only; if the word is the old source's, it becomes a pending field |
+| H10 | The microcode and the PROM stop the machine at addresses the symbol tables name (the illegal-operation entry, the PROM's failure loops) | Read the mechanism from usim and the symbol tables | T0 stops `HALT` when `upc` reaches a halt address in force. Control-store halts: in the microload record, in force when the lookup returns it (3.6). PROM halts: in force while the PROM is enabled; only the profile's PROM is accepted (10) |
+| H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only |
+| H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field; a T0 counter for forms that arise only after OA modification | A form outside the set stops where it executes |
+| H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | The adapter's count at boundary 1 and a histogram of micro-PCs by phase over the boot | None needed for correctness; it sets section 11's priorities |
+| H14 | OA modification precedes a few per cent of executed instructions; microcode 323 never writes the control store after the PROM's load and writes dispatch memory rarely | T0 counters over the boot and a Listener session | T1 stays correct at any frequency; only its gain changes. If the microcode writes the control store after the load, each digest the boot passes through gets a microload record, and the build emits the control store at the Listener |
+| H15 | For the frequent macroinstructions a few microinstruction paths cover most executions | A per-opcode histogram of path digests from T0 over the boot and a compile workload | T2 is not built |
+| H16 | V8, SpiderMonkey and JavaScriptCore instantiate a module of the shape T1 emits for 16,384 instructions within the worker's start-up allowance, and optimise it | A spike with a synthetic module of that shape and size | T1 splits its functions further, or stays off in that engine |
+| H17 | The instruction-stream advance after a main-loop return happens in the following step, after that step's instruction has read its sources and whether or not the step is inhibited; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | The memo as 3.5 reads it |
+| H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. On the CADR such a read returns the old word, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | T0 writes at once, keeps the previous step's write marks in the pending group, and stops `UNIMPLEMENTED` at the first such read or map use |
+| H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An unlisted address stops where it is reached |
+| H20 | A boot that keeps the running world is chosen by the character typed with the boot keys. Where the hardware holds the character, whether the PROM or the microcode reads it, and what such a boot clears are not established | The specification role reads `iob.text`, `nboot.text`, the I/O board schematic and the boot entry of the microcode; then the oracle and T0 are warm booted from one checkpoint and compared by frame dump at the Listener | `lm_boot_signal` gives a cold boot only, and `docs/compatibility.md` lists warm boot as a limitation |
+
+## 5. Boot
+
+### 5.1 Power on and run
+
+`lm_power_on` zeroes every memory and register, attaches the disk and the
+PROM image, both validated, and raises the boot signal (3.7). `lm_run`
+does the rest. The PROM tests the processor, reads the label, loads the
+current microload from its partition into the control store, dispatch
+memory, A- and M-memory and main memory, disables itself and enters the
+microcode. The microcode sizes memory, reads the label, expands the band
+into the `PAGE` partition, builds the paging tables and enters the initial
+function (`profiles/100/evidence/E6.md` gives the sequence).
+
+There is no direct boot that constructs the state at the first
+macroinstruction: that state is the microcode's output, and the PROM's
+self-test checks the processor model on every boot. The band and the
+microload are parsed by the PROM and the microcode. Attaching the disk
+uses the runtime's label reader for one thing, the drive's geometry, which
+the controller needs to turn a cylinder, head and sector into a block.
+
+Speed does not argue for a shortcut. A direct boot would skip only the
+steps before the first macroinstruction, while the cost of reaching the
+Listener is in the 200,000,000 macroinstructions after it. The fast start
+is a state image taken at an idle Listener, which the page ships as a
+separate asset with the AGPL notice and corresponding source (decision
+O8). It is a startup shortcut that satisfies no gate, and a cold boot is
+always offered.
+
+The PROM is not on the disk, whose partitions are `MCR1` to `MCR8`,
+`PAGE`, `LOD1` to `LOD8` and `FILE`; the reference takes it from the
+release's `sys/ubin/promh.mcr`. It is a digest-verified asset beside the
+release disk, with the same AGPL notice and source link,
+recorded in `profiles/100/sources.lock`.
+
+### 5.2 Booting a running machine
+
+`lm_boot_signal(vm)` raises the boot signal on a machine that has state.
+The PROM runs again and cold boots the current band (3.7). This is how
+the user recovers a machine stuck in a loop. The call is refused on a
+machine stopped `FAULT` (section 10). A warm boot, which keeps the
+running world, is not offered; H20 says what would allow it.
+
+The reference's adapter numbers boundaries from one power-on
+(`docs/reference.md`) and is given no boot signal inside a run. A session
+that contains one is compared in lockstep up to the signal and not after
+it. No reference state exists for the machine after the signal: main
+memory is not cleared and time carries over, so it is not the machine a
+power-on boot gives, and its screen need not match one. The check after
+the signal is functional: the machine reaches the Listener and runs the
+scripted session of S4.6. `docs/compatibility.md` lists this lockstep
+limit.
+
+### 5.3 If the PROM cannot be run
+
+If H9a fails because the PROM depends on hardware behaviour no source
+settles, boot uses a loader instead: C code reads the label, parses the
+current microload's sections, fills the memories and enters the microload
+where the PROM does. The state at the first macroinstruction is then
+compared with the oracle's, and every word that differs because the PROM
+did not run is listed by name. The loader exists only if H9a fails.
+
+## 6. Machine state and the state image
+
+### 6.1 One class of state
+
+Every element of 3.1 is machine state, held once, at its hardware home.
+The top of the stack is in the PDL buffer, the page map in the two map
+memories, the micro-stack in the SPC stack. The Lisp-visible microcode
+variables are A-memory words because the microcode keeps them there.
+
+An image taken after any step loads back to the same machine. This holds
+by construction and not by a list: `lm_step` keeps nothing outside the
+structure (3.2), and the image records every field of it. What is
+provisional is narrower: whether the pending group names every effect the
+CADR delays (H5, H6a, H9c, H17, H18). A missing one is a wrong model, found by
+lockstep, and not an image that fails to round-trip.
+
+`steps` counts steps executed since power-on, inhibited ones included. No
+step reads it. It is in the image so that the micro record, measurements
+and the comparison with the oracle's count (H1) stay absolute across a
+load. `icount` counts macroinstruction boundaries and is the time base of
+section 9.
+
+Not machine state, and not in an image: the fetch source's generation and
+its current digest, the decode cache, an installed module, the slice
+budget, the stop record, and input the host has queued but no device has
+taken.
+
+### 6.2 State image, version 3
+
+The framing is version 2's: the header, tagged sections in a fixed order,
+the closing SHA-256, the same reader rules. The sections:
+
+| Section | Payload |
+|---|---|
+| IDNT | Version 2's identity, and the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
+| CPU | A fixed record: the counts; flags (deterministic time, partial image); `upc`; the pending group; Q, VMA, MD; LC and need-fetch; interrupt control; the dispatch constant; the fault latches; the OPC registers; the mode register; the PDL pointer and index; the SPC pointer and its 32 words; the 32 M-memory words |
+| AMEM | The 1,024 A-memory words |
+| PDLB | The 1,024 PDL buffer words |
+| MAPS | The 2,048 level-1 entries and the 1,024 level-2 entries |
+| IMEM | The 16,384 control-store words, 48 bits each in a 64-bit field |
+| DMEM | The 2,048 dispatch-memory words |
+| PMEM | Physical frames, as version 2 |
+| DISK | Written blocks or the overlay's identifier and generation, as version 2 |
+| DEVS | Every device register of section 8, in one versioned record; required. The mode register is in CPU and not here |
+| END | SHA-256 of everything before it |
+
+A reader rejects:
+
+* every version 2 framing error, and a time field version 2's rules
+  reject;
+* a field with bits set above its register's width;
+* an IMEM or DMEM section whose SHA-256 is not the one IDNT gives;
+* in DEVS, a buffer length or index beyond its buffer. The Chaosnet
+  buffers are not a power of two long, so they are checked and not masked.
+
+It does not reject a map entry whose page lies outside the configured
+memory: the machine can be in that state, and a use of the entry reaches
+the bus access, which decides. It reads version 3 only; no version 2 image
+is converted.
+
+Nothing trusts an IDNT digest in place of contents. The digests identify;
+whatever depends on the control store is keyed on the digest the fetch
+source computes from the words loaded (3.6).
+
+The PROM is not in an image. `lm_load_state` takes the PROM image as an
+input, checks it as `lm_power_on` does, and also refuses one that does
+not hash to IDNT's digest.
+
+A partial image (a fixture) may omit IMEM and DMEM. The caller then
+supplies them, and the loader refuses contents that do not hash to IDNT's
+digests. An unrecorded frame of a partial image is absent, and an engine
+that reaches one stops `FAULT` naming it.
+
+The oracle's export writes the same sections from its own structures and
+does not flush the PDL buffer into memory.
+
+## 7. Lockstep and fixtures
+
+### 7.1 Boundaries and the record
+
+The comparison is at macroinstruction boundaries, defined as the adapter
+defines them: the execution of a DISPATCH whose dispatch address is the
+opcode table `OPDTB`. The microload record (3.6) gives that address
+(D-memory 2300 octal for microcode 323) and the registers the boundary
+record reads. A DISPATCH through it is a boundary only when the lookup
+before its step returns the record; the run loop then stops before it.
+
+The boundary record is computed from registers by the adapter's own
+definitions (`docs/reference.md`): `pc` is LC minus 2, `sp` and `fp` are
+the PDL pointer and `M-AP` turned into virtual addresses with A 431 and
+A 432 (the record's addresses), `tos` is the PDL buffer word at the
+pointer, `inst` the halfword the microcode fetched, and `upc` the
+DISPATCH's address, which is compared. Digests and the three commands
+are as `docs/lockstep.md` defines them.
+
+### 7.2 What is compared
+
+At a checkpoint the whole image is compared bit for bit, device record
+included. The OPC registers are compared: they are a functional source,
+and the memo has trap routines read them, so they are guest-visible.
+`steps` is compared when H1 holds. No other field is left out. A field is
+excluded only by name, with evidence that the oracle does not model that
+hardware.
+
+### 7.3 Narrowing below a boundary
+
+A divergence is first bracketed between two boundaries
+(`docs/lockstep.md`). Inside one macroinstruction it is found with a micro
+record the adapter writes for a window of boundaries: for each step its
+count, address, the 48-bit word executed after OA modification, and the
+value written to the output bus. `lm trace --micro` writes the same
+record, and the first differing line is the divergence. Whether the oracle
+can expose the output bus cheaply is provisional; with addresses alone the
+divergence is located at the first step where control differs, and the
+images at the two boundaries bound the search. Section 4.4 says who reads
+the result.
+
+### 7.4 Fixtures
+
+A fixture is what `docs/fixtures.md` defines: a copy of what the oracle
+wrote for a clean window, restricted to the frames the oracle touched. A
+window is a range of boundaries of the reference's run; its images are
+the fork's version 3 exports, restricted by the builder. The engine
+starts with the oracle's map, PDL buffer and registers, so it touches the
+frames the oracle touched and needs no others. A fixture omits the
+control store or the dispatch memory only when IDNT gives for it the
+digest of the committed `MCR1` contents, which the runner then supplies
+(decision O2); otherwise the fixture includes that section (6.2).
+
+A fixture run executes from the entry image to the exit boundary and
+compares the whole exit image.
+
+### 7.5 The fork's part
+
+Changes to the oracle are commits in the fork, adopted by its pin:
+
+1. the version 3 export;
+2. the cumulative step count on `D` and `I` trace lines;
+3. the micro record for a window;
+4. an export when the micro-PC first reaches a given address, for
+   microprogram experiments and for states before the first boundary.
+
+## 8. Memory, bus and devices
+
+### 8.1 The bus access
+
+The processor reaches everything outside itself through one routine pair,
+a read and a write of a 22-bit physical word address:
+
+| Physical address (octal) | Reaches |
+|---|---|
+| 0 up to the configured memory | the physical store, by index, bounds-checked |
+| from the configured memory to 16777777 | nonexistent memory (H6d) |
+| 17000000-17377777 | Xbus I/O: a device's register, by table |
+| 17400000-17777777 | Unibus: word n of the range is Unibus byte address 2n, 16 bits wide |
+
+An address in an I/O range that no device claims stops `UNIMPLEMENTED`
+naming it (H19). The disk controller's transfers reach the store through
+the same bounded physical accessor, and one store routine is the single
+writer of physical memory.
+
+Virtual addresses exist only in the microcode: translation, forwarding,
+transport, the write test and code fetch are its work, over the map it
+maintains. Tools and reports read a virtual address with `lm_peek`, which
+reads through the map when the page is mapped and otherwise answers
+absent; it runs no microcode and changes nothing. Walking the guest's page
+hash table is tool code over the profile's layout tables.
+
+### 8.2 Devices
+
+Each device is its registers at their bus addresses (`io.json`), an
+interrupt request and a reset.
+
+| Device | Bus address (octal) | Model |
+|---|---|---|
+| Disk controller | Xbus 17377774-17377777 | Four registers. A write of the start register runs the transfer the device contract specifies to completion (a command over a CCW list, every block and CCW bounded, writes into the overlay) and raises the Xbus interrupt when the command asks |
+| TV | Xbus 17000000-17077777, control 17377760 | Memory, the control register, the frame dump |
+| Keyboard | Unibus 764100, 764102, CSR 764112 | The data registers, the ready and interrupt-enable bits, the interrupt. The microcode's handler fills Lisp's buffer |
+| Mouse | Unibus 764104, 764106 | Two registers; the microcode tracks |
+| Clock, beeper | Unibus 764120-764124, 764110 | The microsecond latch, the 60-cycle counter and interval timer, the click |
+| Chaosnet | Unibus 764140-764156 | Registers and the interrupt request |
+| Bus interface | Unibus 766040-766044 | Interrupt status and vector, error status |
+
+The disk is synchronous: a transfer completes inside the step that starts
+it, as the oracle's does, so no step waits on storage and the core needs
+no continuation. The host supplies a read-only base, a write overlay in
+caller-owned memory, `time_us` and `net_send`, as `design.md`'s host
+interface gives them. A base read that fails or an overlay that is full
+stops the run; the engine never fabricates a controller status.
+
+The mode register's address, Unibus 766012, belongs to no device: the bus
+access passes it to the fetch source (3.7).
+
+**Bus reset.** Writing interrupt-control bit 28 as one and then zero
+resets the bus interface and every device, which the microcode does at the
+start of each boot. Each device model has a reset entry that returns it to
+the state its documents give for a reset; which registers survive one is
+part of H11. A bus reset does not reach the mode register.
+
+The device record always holds a value for every register. Input the host
+has queued and no device has taken is not in it: the host keeps its queue
+across a checkpoint, and loses it with the session.
+
+### 8.3 Security
+
+* Guest addresses reach host memory only through the bus access, which
+  checks every physical address against the configured store, and through
+  internal memories whose indexes cannot leave them (3.1).
+* The disk, the microload on it and state images are untrusted. The
+  microload is executed, not parsed: any 48-bit word is a defined step or
+  a stop, so a hostile microload can compute only over the machine's own
+  arrays. A fuzz target runs T0 from arbitrary control-store contents and
+  state under ASan and UBSan.
+* The PROM image is accepted only when its size and SHA-256 are the
+  profile's (`sources.lock`), checked before it is parsed. Its parser
+  therefore reads one known image; it is bounds-checked and has no fuzz
+  target. The loader of 5.3, if H9a calls for it, parses the disk's
+  microload and is fuzzed.
+* The state image reader validates every length, range and device buffer
+  index before use (6.2) and is fuzzed.
+* Disk transfers check every block number against the label's geometry and
+  every CCW against the configured memory.
+* A compiled module has the core's memory, so it is trusted as the core
+  is. The host instantiates one only as the page's own asset, after its
+  bytes match the digest the page pins. A user can supply a disk, never a
+  module. The core then enters it only under the key check of 11.3.
+* The emitter runs at build time. It initialises every byte it emits and
+  refuses a module over its size bound, which fails the build. The host
+  bounds the asset's size before it reads it into memory. T2's limits
+  belong to T2's design.
+* The guest gains no host capability: no path, URL or network access
+  exists below the device registers, and the Chaosnet interface is
+  isolated unless the host attaches a peer.
+* Limits: configured memory, disk size, overlay capacity, state-image
+  size, slice budget, compiled-module size.
+
+## 9. Time, events and the budget
+
+### 9.1 Deterministic time
+
+Deterministic mode uses the reference's rule (`docs/reference.md`): virtual
+time advances one microsecond at each macroinstruction boundary and at
+each read of the microsecond clock; the 60 Hz tick is due at each multiple
+of 16,667 microseconds and is raised at the first boundary that reaches
+it; a logged input is delivered at the boundary its count names, when its
+device can take it. T0 applies the rule where the adapter does: before the
+boundary's DISPATCH executes it advances time, raises what is due in the
+device registers, and continues. The microcode then takes the interrupt
+where it tests for one, and reads the clock register when it wants the
+time.
+
+Deterministic mode needs a microload record, because its rule is stated
+on the record's boundary. With the PROM disabled, the run loop makes the
+lookup (3.6) before the first step of each generation, and stops
+`UNIMPLEMENTED` naming the digest when it returns no record. A
+deterministic machine therefore stops at the first control-store write
+that leaves an unrecorded microload; such a microload runs in interactive
+mode.
+
+### 9.2 Interactive time
+
+The host supplies monotonic time. The clock register reads it, the tick is
+raised from it, and inputs are placed in device registers between slices.
+A slice can end at any step.
+
+The CADR does not halt when Lisp is idle: the scheduler polls. Sleeping an
+idle machine is therefore host policy, not a stop reason. The worker may
+run fewer steps per host second when a number of slices pass with no input,
+no device output and no framebuffer change. In interactive mode that is a
+slower processor, which the guest cannot distinguish from a busy host. The
+policy and its thresholds are provisional until a trace of the idle
+Listener shows what it executes; the default is no throttling.
+
+### 9.3 The budget
+
+`lm_run(vm, budget)` runs until the budget is spent, plus the remainder of
+a compiled block (11.3). The budget is a host counter of work and is
+separate from `steps`, which counts steps only. A step takes one unit. The
+step that starts a disk transfer takes one more unit for each block it
+moves, and a CCW list is at most 65,535 entries. A lookup that computes
+the control store's digest takes 16,384 units (3.6).
+
+Each step is thus a bounded amount of host work, and that is the whole
+mechanism. A microcode loop over guest data, such as a list walk, is a
+sequence of steps the slice cuts like any other. The host stays responsive
+and the loop continues in the next slice, as it would continue on the
+CADR. A macroinstruction that never ends is a guest that is busy; the user
+can boot it (5.2).
+
+## 10. Run loop, concurrency and failure
+
+The core is synchronous and single-threaded. The worker calls `lm_run` in
+slices bounded by the budget and by elapsed time, and posts events and
+reads the framebuffer and the overlay between slices. The core is never
+re-entered while it runs. A state image is taken between slices, after any
+slice.
+
+Stops are a closed set:
+
+| Stop | Meaning |
+|---|---|
+| `BUDGET` | The slice finished; resumable |
+| `HALT` | The machine stopped itself: a reset written to the mode register, or a halt address (H10). The report names the micro-PC |
+| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, a bus address no device claims, a diagnostic register, a read H18 leaves undefined, an instruction that conflicts with a control-store write's forced return (3.2). Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
+| `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
+
+A guest trap is not a stop: it is microcode. There is no idle stop.
+
+Refusals, each with no machine built or changed:
+
+* `lm_power_on`: a PROM image whose size or SHA-256 is not the profile's
+  (`sources.lock`); a disk whose geometry the
+  controller's address fields cannot hold.
+* `lm_load_state`: any reader rejection; a PROM image that `lm_power_on`
+  would refuse or that does not hash to IDNT's digest; a partial image
+  whose control store or dispatch memory the caller did not supply or
+  supplied with other contents; an image for another disk or overlay
+  generation.
+* `lm_boot_signal`: a machine stopped `FAULT`, whose state is not known
+  to be whole. The host powers on or loads an image instead. After any
+  other stop the signal is accepted and the machine runs again.
+* `lm_post_event`: an event for a device that is not attached.
+* `lm compare`: a trace whose header names another record version; an
+  event log that does not belong to the image.
+
+A shipped module that is missing, fails its digest, carries another code
+ABI version or does not match the control store is never entered, and the
+machine runs T0.
+
+## 11. Faster tiers
+
+### 11.1 The rule
+
+Every tier is `lm_step` specialised on fetched words. Two properties make
+that safe, and both hold without a list of cases.
+
+**It never runs stale words.** A tier records the fetch source's
+generation when it is built or bound, and is entered only while the
+generation is the same (3.6). Inside compiled code, every operation call
+returns one status, continue or exit, and the emitter tests it after every
+call. An operation returns exit when the generation has changed, a stop is
+pending, or the next instruction must be interpreted. An exit takes effect
+at the end of the current instruction: the code first completes that
+instruction's remaining effects and its sequencing, so it leaves with the
+state a whole step produces. Compiled code changes the fetch source only
+through operations, so a block cannot run past a control-store write or a
+PROM-disable change it made itself.
+
+**It produces T0's state.** At every point where control can leave it, the
+whole machine state equals what T0 would hold. Equivalence is equality
+with nothing excluded, so no list of dead registers has to be argued.
+
+`--tier=0` runs T0 with nothing installed and is supported at every stage.
+Single-stepping, micro tracing and comparison at an exact step run T0.
+
+### 11.2 The decode cache
+
+Decode is a pure function of a 48-bit word. The cache holds its result for
+each address, with the generation it was decoded at; a step uses an entry
+only if that generation is the current one, and decodes otherwise. An
+OA-modified word is decoded and not cached. There is one decoder, so the
+cache is memoisation and not a second implementation. Executors
+specialised by decoded shape are generated (3.8). The cache lands only if
+it gains at least 1.3 times over decoding at each step (provisional);
+otherwise the tree is simpler without it.
+
+### 11.3 T1: the microload compiled to Wasm
+
+T1 is the release microload's control store compiled to one Wasm module,
+built with the page and shipped as an asset (decision O4). The browser
+contains no microcode compiler: the emitter is not in the core (3.8), and
+the runtime only decides whether to enter the shipped module.
+
+* **Build.** `lm compile` boots T0 from the release disk and the PROM and
+  emits the control store as it stands at the PROM's exit, or at the
+  Listener if the microcode writes it after the load (H14). The
+  module exports its key: the control store's digest (3.6) and the code
+  ABI version. Two builds give the same bytes, and a module over the size
+  bound fails the build. Tests build it the same way and run it under
+  Node.
+* **Distribution.** The module is a translation of the AGPL microload. It
+  is never committed. The page ships it as a separate asset, verified
+  against a pinned digest, with the AGPL notice and the corresponding
+  source: the release's source archive and the emitter at the commit that
+  built it.
+* **Installation.** The host instantiates the verified module and offers
+  it to the core between slices. A module whose ABI version is not the
+  core's is refused. The core binds the module at a boundary whose lookup
+  (3.6) returns it, and enters it while the fetch source's generation is
+  the one it was bound at (11.1). After any change to the control store,
+  compiled code runs again only from the next boundary whose lookup
+  returns the module. Otherwise, and while the PROM is enabled, T0 runs
+  with the decode cache. Nothing is compiled or awaited at run time.
+  Whether each engine instantiates the module within the worker's
+  start-up allowance is H16.
+* **Shape.** Straight-line runs of instructions become code that makes
+  each instruction's state changes in order. The pure data path
+  (scratchpad reads and writes, ALU, byte, jump conditions) is inline;
+  anything with an effect outside the registers is a call to the operation
+  T0 uses. How the control store is cut into functions is for T1's own
+  design document.
+* **Sequencing.** Compiled code keeps the model of 3.2. Where an
+  instruction's successor is static the emitter folds `upc` and `unpc`
+  into the code; a return, a dispatch and any transfer out of a function
+  go back to the dispatcher with the sequencing and pending fields
+  current.
+* **Dispatch memory** is read at run time for every DISPATCH.
+* **Program modification.** An instruction that writes the OA register
+  returns to the dispatcher, and T0 executes the modified instruction. A
+  specialised form for a frequent case is added only on measurement (H14),
+  with a guard that the modification touches only fields the form reads
+  from the register at run time, and T0 as its miss path.
+* **Budget.** Units are counted per block and tested at block ends and
+  backward transfers, so a slice can overrun by the remainder of one
+  block. Nothing guest-visible depends on where a slice ends:
+  deterministic events are delivered at macroinstruction boundaries, where
+  compiled code calls the boundary operation.
+* **Linking.** The module imports the core's memory and function table
+  only and is installed over stub slots between slices. The emitter emits
+  no store unless its address is a masked index into an internal memory
+  other than the fetch source, or an operation call makes it.
+
+### 11.4 T2: macroinstruction paths
+
+Even compiled, the microcode decodes each macroinstruction again: it
+dispatches on the opcode, extracts fields with the instruction-stream
+rotator and tests the same conditions. T2 removes that work for frequent,
+simple macroinstructions and runs the microcode for everything else.
+
+Three rules make it safe whatever its construction:
+
+1. **Exact state.** A path leaves the machine in exactly the state the
+   microcode leaves, scratch registers, VMA, MD, the fault latches and the
+   SPC stack included.
+2. **Guards before effects, or exits at the exact step.** Either every
+   guard is tested before any state changes and a failure runs the
+   microcode for that instruction, or a failed guard leaves to T0 at the
+   step where the paths part, with the state the microcode has there.
+3. **Nothing is folded unguarded.** A path folds fetched words, which the
+   generation covers, and the macroinstruction halfword with its position
+   in the word, which is the path's key and is compared at entry. Every
+   other memory the path depends on, a dispatch-memory word or an A- or
+   M-memory word, is read at run time, and where the path needs it to
+   have a particular value that is a guard.
+
+The construction (decision O5, confirmed once T1 is measured) is
+specialisation of the microcode itself. For a macroinstruction halfword,
+T2 follows the path T0 takes through the microcode from one boundary
+DISPATCH to the next,
+folding the instruction's fields as constants, and emits that path with
+T1's emitter. Each conditional transfer and dispatch on the path becomes a
+guard whose failure exits to T0 at that step. Rule 1 holds because the
+path is the microcode's own operations, and rule 2 because an exit is at a
+step. No second description of a macroinstruction is written by hand. A
+page fault, a PDL-buffer refill, a pending interrupt, a trap or an unusual
+data type is a guard that fails.
+
+The alternative is hand-written C fast paths, each specified from the
+observed microcode path with its guards. It can be faster per instruction
+and carries rule 1 as an obligation on every path, tested differentially.
+
+T2 has its own design document, which sets its limits, and is not started
+before H15 and T1's measurement. Emitted paths are built and shipped as
+T1's module is (O4), under the same key, so they are in force only when
+the lookup (3.6) returns them. A path is keyed by a halfword and not by
+the function that holds it, so a set chosen at build time from H15's
+histogram also serves code compiled during the session.
+
+### 11.5 Targets and measurement
+
+Every figure is a provisional target, not a measurement of this engine.
+
+| Tier | Target in Wasm under V8 | In macroinstructions at 36.9 steps each | Basis | If missed |
+|---|---|---|---|---|
+| T0, no cache | none | | It is the specification | Reported |
+| T0 with decode cache | 36 M steps/s (native 40 M) | about 1.0 M/s | Parity with usim's measured 36.0 and 39.9 | The cache is dropped below 1.3 times; the shortfall is reported |
+| T1 | 150 M steps/s | about 4 M/s | An estimate: fetch, decode and transfer of each step removed | T1 lands at 2 times T0 with the cache on two workloads; below that it stays off and the result is reported |
+| T2 | 10 M macroinstructions/s on macrocode-bound workloads | | An estimate | T2 lands at 2 times T1 on two workloads; below that it is not extended |
+
+For scale, a CADR runs at most 5.56 M steps/s, about 0.15 M
+macroinstructions/s on the boot workload.
+
+Workloads, each a recorded event log over the release disk: the
+deterministic boot to boundary 200,000,000 (7,376,377,010 steps in the
+oracle); a compile of a system file with the original compiler; a session
+with the collector on. Runs are interleaved and medians reported, native
+and Wasm, with usim beside each tier: steps and macroinstructions per
+second, time to the Listener, memory, and for T1 and T2 the build time,
+module size and time to instantiate. Reports go to the results
+repository and are cited by path and commit. A profile of micro-PCs by
+phase (H13) comes first, because a boot that mostly waits on virtual time
+is shortened by a checkpoint, not by a faster tier.
+
+At T0's target the measured boot window takes about 205 s in a browser.
+
+## 12. Tests
+
+Each passing case is paired with a seeded failure: a build or input in
+which one named thing is wrong, under which the same test must fail. A
+seed proves the code under test ran and that the comparison can see the
+difference. `make check-seeded` runs every seed and fails if a test passes
+under its seed.
+
+| Area | Passing case | Seeded failure it must catch |
+|---|---|---|
+| ALU, byte, Q | Every function, carry-in, output-bus control and byte mask against the generated tables and the H2 to H4 vectors | One table entry wrong: a carry-in ignored for ADD, a mask index off by one, the Q shift direction swapped |
+| Sequencing | H5 microprograms: SPC contents and the order of executed addresses for each transfer type, with and without N and POPJ; a JUMP that writes the word after itself: without N the old word executes in the completing step, with N the new word executes after the return, and the step after the write has no effect; a non-inhibited JUMP in a completing step stops | N ignored; POPJ ignored; the call's return address off by one; OA not cleared after one instruction; the write made at the start of the completing step, so the new word executes there; the inhibited step after the write executed |
+| Memory and map | H6 and H7 microprograms: mapped read and write, both faults, map write and read-back, LC stepping across a word | The level-2 index built without the level-1 entry; a faulted write performed; need-fetch never set |
+| Delayed effects | H17 and H18 microprograms: the advance one step after a main-loop return, with and without a fetch; a read that follows a PDL-buffer, SPC or map write | The advance made in the return's own step; the forced bit 1 omitted; the write mark not kept, so the undefined read does not stop |
+| Images complete at every step | A run cut after every step, with a save and a load between, ends in the state of the uncut run, on the vectors and the fixtures | One pending field left out of the writer |
+| Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were | The generation increment removed from each mutator in turn; a bus reset that clears PROM-disable |
+| Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary and halt addresses are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
+| Experiment vectors ran | Each microprogram reaches its end address after the recorded number of steps | A vector with one result word changed; a program cut short, whose run must fail on the step count |
+| Census | Every control-store word of the PROM and `MCR1` has a handler | A microload with one word changed to a reserved functional source is reported at that address |
+| State image | Round trip of oracle exports; every reader rule has a rejected sample; a load given a PROM other than IDNT's is refused; libFuzzer over the reader | One rule's check removed at a time, the PROM check included: the test that expects that rule's sample to be rejected must fail |
+| Devices | Each register's read and write; the disk transfer's bounds; each interrupt reaching JUMP condition 5; bus reset | A register at the wrong address; a CCW bound removed (the test's out-of-range CCW must stop); an interrupt not latched |
+| Fixtures | Each window runs from entry to exit; the whole exit image and every boundary record are equal | An exit image with one register, one map entry and one memory word changed, each caught; a run that executes no steps fails on the boundary count |
+| Boot | From power-on: the image at boundary 1 equals the oracle's; digests agree to the Listener; full images agree at checkpoints; a boot signal on a running machine reaches the Listener again; one on a machine stopped `FAULT` is refused | A seeded wrong step is located to its step by `lm compare` and the micro record; the `FAULT` refusal removed |
+| Decode cache and generated executors | Boot and fixtures give equal state with the cache on and off; the hit counter is nonzero; every generated variant has run at least once, by its own counter | An entry used without its generation check. One table entry changed before generation: the variant built from it must differ from the hand-written executor on its vector |
+| T1 | T0 and T1 state equal at every boundary on the boot, the fixtures and generated microprograms; the test fails unless the steps under test were retired in compiled code; a block that writes the control store ahead of itself, and one that changes PROM-disable, complete that instruction and exit before the changed word; a dispatch-memory write followed by a dispatch; an OA-modified successor; budget overrun bounded by one block. A module offered to a machine whose control store differs in one word, or with another ABI version, retires no step. Two builds give identical bytes | Emitter faults, one per construct: a wrong ALU function, a register not written back before an exit, the status test omitted after one operation call, an exit taken before the instruction's sequencing is complete. A module entered at another generation; the key comparison removed, so the mismatched module retires steps |
+| T2 | For every path, a state that passes its guards and one that fails each guard, both equal to T0's state at the next boundary; a dispatch-memory word changed under an installed path; the path counter proves the path ran | A path with one register write removed; a guard removed |
+| Hostile input | T0 from random control-store contents and state for a bounded number of steps under ASan and UBSan; the emitter over random contents emits a module that validates or refuses | A bus bound removed: the fuzz corpus's out-of-range address must be reported by the sanitizer |
+
+System tests (the error handler, forced collection, `DISK-SAVE` and
+reboot, the window system) exercise microcode, not runtime code. They are
+run in lockstep where the session is deterministic.
+
+## 13. Risks
+
+| Risk | Response |
+|---|---|
+| A hardware detail no document gives makes the PROM or microcode diverge | usim's source is a citable fact source; microprogram experiments confirm; the boot in lockstep with whole-state comparison finds the first wrong step; the loader of 5.3 covers a PROM-only dependency |
+| Facts taken from usim copy its errors, and lockstep cannot see them | Each such fact is marked oracle-only and listed. The selected machine is usim running the real microcode; a workload that fails in both is a reference defect, recorded as one |
+| The model misses an effect the CADR delays | The pending group lists every one the memo documents; H17 and H18 test them; lockstep finds a missing one as a divergence |
+| The clean-room hand-off slows every divergence | Locating is mechanical; the specification role's output is small and testable (4.4) |
+| T0 in Wasm is slower than usim | Reported; a checkpoint start hides boot time; T1 is the response |
+| T1 gains too little, or an engine cannot instantiate or optimise its module | H16 before the emitter is written; the landing rule; the product runs on T0 |
+| A compiled microload is a derived work of AGPL code | Decision O4: it is never committed and ships as a separate asset with the AGPL notice and corresponding source |
+| Tests and the fast start need AGPL data | Decisions O2 and O8: committed fixtures with provenance, and a checkpoint shipped as the disk is |
+| A divergence is harder to read than an unimplemented operation | The micro record with the macroinstruction disassembly beside it; the specification role reads it against the microcode (4.4) |
+| The reference's device behaviour differs from the CADR's (the frame interrupt, `TODO.md`) | Deterministic mode follows the reference and the discrepancy is recorded |
+| An idle machine uses a full core | The host policy of 9.2, measured in the browser |
+| Only V8 is measured | The measurement runs SpiderMonkey and JavaScriptCore; plan on 1.1 to 1.5 times native until then |
+
+## 14. Decisions
+
+The owner has decided each of these. O2, O4, O8 and O9 change the wording
+of rules only the owner edits; appendix A.3 proposes the edits.
+
+| | Decision | Reason |
+|---|---|---|
+| O1 | The macroinstruction interpreter and its tests are deleted after G2, under a git tag naming their last commit. Its eight contracts stay in `docs/microcode-notes/` as notes that specify no code | Agreement between two of our own engines proves nothing about the CADR, and code that is not built stops being true. The contracts are the only prose account of microcode 323 at macroinstruction level |
+| O2 | The PROM and the `MCR1` control-store and dispatch-memory contents (about 137 KB) are committed under `tests/fixtures` as AGPL data with recorded provenance | Without them no fixture or boot test runs from a clean checkout |
+| O3 | Deterministic time advances on macroinstruction boundaries. The choice is looked at again after G3 | It is the reference's rule, so the oracle needs no change and traces, event logs and fixture windows stay indexed by boundary |
+| O4 | The compiled microload ships as a separate digest-verified asset with the AGPL notice and corresponding source. The build makes it reproducibly; it is never committed. The browser has no microcode compiler and runs T0 under any other control store | No compiler, compile limits or asynchronous installation at run time; the licence is met as the disk's is |
+| O5 | T2 paths are specialised from the microcode itself, to be confirmed once T1 is measured. A distributed T2 artefact follows O4 | No second semantics, and exact state by construction |
+| O6 | `design.md`'s success criterion 2 names no mechanism, and criterion 5 is about hardware features; A.3 gives the wording | A new function runs on whatever tier is installed; and the engine executes microinstructions, so a criterion that forbids them cannot stand |
+| O7 | The PROM runs. The loader of 5.3 exists only as H9a's default | It costs the mode register, takes microload parsing out of the boot path, and tests the processor on every boot |
+| O8 | The page ships a Listener checkpoint as a separate asset with the AGPL notice and corresponding source, as it ships the disk | Everything in it derives from the disk and the PROM. Without it every start is a cold boot, about 205 s at T0's target |
+| O9 | The implementation role may see microcode words a run executed, as data: the raw 48-bit word, its `cadr.json` decode, the differing state values, the step and address. It never reads the microcode's source, listings or symbol files, and a divergence report carries no symbolic names; it uses the names the profile tables record as cited facts. Diagnosis stays with the specification role | Locating a divergence needs no knowledge of what the microcode does; naming its cause does |
+
+## 15. Rejected alternatives
+
+| Alternative | Why not |
+|---|---|
+| A C runtime that replaces the microcode | It must reproduce every surface Lisp observes from a written contract: some 500 operations with their traps and restarts, a pager and allocator whose table words must match the CADR's, restart tokens for the error handler. Appendix A.1 gives the size this reached |
+| Shipping usim built for Wasm | It is the oracle: an engine cannot be checked against itself. It was not written for untrusted input, and only part of its tree has a usable licence |
+| A macroinstruction runtime with a microinstruction emulator as its fallback | Control would pass between two machines whose states differ in kind. Converting at every hand-off needs a classification of every register as visible, hidden, derived or dead, argued one by one |
+| Direct boot to the first macroinstruction, building the microarchitectural state | It must derive the map, the PDL buffer and the SPC stack as well as memory, and saves only the steps before the first macroinstruction |
+| A cycle-accurate model | Nothing the guest observes depends on cycle time under virtual time; it would cost speed and a second evidence burden |
+| T2 with a defined set of dead registers left unreproduced | The set is an open-ended list argued register by register |
+| A microcode compiler in the browser | It puts the emitter and its limits in the deployed runtime and makes installation asynchronous: a module that finishes compiling must still be tied to the control store it was compiled from. A module built with the page needs one synchronous comparison (decision O4) |
+| A second emitter producing native code | Two emitters to keep equivalent. Native is the development host; Node runs the Wasm tiers for tests |
+
+## 16. References
+
+1. Knight, Moon, Holloway, Steele, *CADR*, AI Memo 528:
+   [DSpace 1721.1/5718](https://dspace.mit.edu/handle/1721.1/5718). The
+   release carries it as `sys/doc/cadr.text`; that copy has a run of NUL
+   bytes inside the paragraph on reading the OPC registers.
+2. The tumbleweed edition of the
+   [CADR manual](https://tumbleweed.nu/r/lm-3/uv/cadr.html).
+3. [CADR schematics](https://tumbleweed.nu/lm-3/schematics.html).
+4. Release `sys/doc`: `iob.text`, `disk.text`, `paging.text`, `nboot.text`,
+   `mcrdoc.text`.
+5. `/Volumes/Optaine/lispm/exp/ucspeed/REPORT.md` and
+   `/Volumes/Optaine/lispm/exp/ehsurface/REPORT.md`: the two studies of
+   section 1.2. They are on scratch storage; the speed report is cited by
+   path and commit once it is in the results repository.
+6. `profiles/100/evidence/E3.md`, `E5.md`, `E6.md`, `E11.md`: the
+   boundary, disk synchrony, the boot sequence and the disk's partitions.
+
+## Appendix A. Proposed edits to the tree, the documents and the plan
+
+This appendix is not part of the design. It records what the design asks
+of everything else, for the change that rewrites `design.md` in place and
+for `plan.md` and `TODO.md`, where its content moves. None of these edits
+is made by this document.
+
+### A.1 What the design removes
+
+The tree holds a macroinstruction runtime, built to plan stage S3; A.2
+names its files. The design removes from it:
+
+* **Eight contracts**, 14,764 lines: instruction, numbers, callee,
+  nonlocal exit, stack group, allocator, pager, boot. The catalog's 493
+  operation rows stand at 237 implemented, 42 specified and 214
+  unverified.
+* **The state contract's classification** of every register as
+  Lisp-visible, hidden, derived or not modelled, its eight comparison
+  exclusions (X1 to X8) and eight open decisions (D1 to D8); the loader
+  words; `localp_known`; device parts that can be unknown.
+* **The `xlate` cache** and its invalidation invariant; typed accesses
+  and the transport table in the funnel.
+* **The handler rules** of design 7: no guest pointer in a C local across
+  an allocation, no recursion on guest data, a state every trap can
+  describe; one clock-read count for each microcode operation.
+* **The work budget** of instruction contract 3.2: units of work and
+  their opening and closing, the work count and limit L, the service
+  count and limit S, `lm_mem_charge` and `lm_mem_charge_service`, the
+  rule that every guest-sized loop charges, the terminal stop at a limit,
+  and rows listed in `docs/compatibility.md` as limits of the runtime.
+* **Direct boot**: `lm_boot`, the boot contract, the seven page-ins.
+* **Continuation tokens** (design 5.4) and the provisional record shapes
+  of design 5.3.
+* **The FEF compiler** of design 9 and its tables.
+* Evidence items E4 and E6 to E10 as obligations of the runtime.
+
+### A.2 Code
+
+Kept:
+
+* `src/image/disk.c` for the disk attach and `lm label`; `band.c` and
+  `src/isa` as tool code (`lm band`, `census`, `disasm`, the divergence
+  report);
+* `src/dev/disk.c`'s transfer and overlay; TV memory, control register
+  and dump; mouse and clock registers; `src/image/load_disk.c`;
+* `sha256`, `word`; `tools/lm`'s commands and the lockstep loop; the Ruby
+  tools and extractors; the fuzz and seed harnesses.
+
+Rewritten:
+
+* `src/core/mem.c` as the store and the bus access;
+* `src/image/state_image.c`, `load.c`, `save.c` for version 3;
+* `src/dev/devices.c`, `keyboard.c`, `chaos.c` at register level;
+* `src/host/wasm.c`'s exports; `lm boot`, `lm state`, `lm fixture`,
+  `lm compile`; the fixtures.
+
+Removed after G2, under a tag (decision O1): `src/core/interp.c`,
+`op_*.c`, `numbers.c`, `alloc.c`, `pager.c`, `pager_disk.c`, `pht.c`,
+`region.c`, `boot_entry.c`, `a_memory.c`; `src/image/boot.c`; their unit
+tests.
+
+Added: the processor in `src/cadr`; the emitter in `src/jit`, linked into
+`lm` only; `tools/uasm`; under `tests/fixtures`, the PROM and the `MCR1`
+control-store and dispatch-memory contents with their AGPL notice (O2).
+
+### A.3 Documents and rules
+
+**`design.md`** is rewritten in place to this design; until then a marker
+at its head says this document governs wherever the two conflict. The
+rewrite:
+
+* Sections 1 and 2: the execution model and the non-goal on custom
+  microcode. Of the success criteria (decision O6), criterion 2 reads "A
+  user edits a Zetalisp file in Zmacs, compiles it with the original
+  compiler, loads and calls it, at interactive speed, entirely in the
+  browser with no server", and criterion 5 reads "An unknown or
+  unimplemented hardware feature stops with a precise report".
+* Sections 3 to 9: the `cadr` table and this document's register, then
+  this document's sections 3, 6, 8 and 11.
+* Sections 10 and 11: power-on and version 3; the time rule without a
+  clock-read count, no work budget, the device table of 8.2.
+* Section 13.3: "on the order of a million macroinstructions per second"
+  for the CADR is not supported; the bound is about 0.15 M/s.
+* Section 15: the roles of 4.1 and 4.4, the committed fixtures and the
+  page's four assets, as the rule edits below word them.
+* Sections 16 and 17: this document's risks and rejected alternatives.
+
+**Rule edits proposed to the owner.** Agents do not edit `CLAUDE.md`.
+Each item is a proposal; `design.md` 15 follows the same wording.
+
+* **O2.** Licensing, "Historical images and disks are data, not source.
+  Never commit them.":
+  * add the exception that the boot PROM and the `MCR1` control-store and
+    dispatch-memory contents are committed under `tests/fixtures` as AGPL
+    data, with the AGPL notice and their `sources.lock` digests;
+  * `design.md` 15, "Bands, disks and sources are data and are not
+    committed", gains the same exception.
+* **O4.** Design, T1 "has one emitter, used both at run time and to build
+  the precompiled cache":
+  * the emitter runs at build time only and is not in the deployed
+    runtime;
+  * its output is a build product, never committed, shipped under the
+    asset rule below.
+* **O4, O8.** Licensing, the page ships the release disk as a separate,
+  digest-verified asset and "no other image is bundled without review":
+  * name the assets: the release disk, the boot PROM, the compiled
+    microload and the Listener checkpoint, each separate and
+    digest-verified, with the AGPL notice and corresponding source;
+  * nothing else is bundled without review.
+* **O9.** Licensing, the implementation role "does not read the release
+  sources, microcode or oracle code":
+  * it does not read the release sources, oracle code, or the microcode's
+    source, listings or symbol files;
+  * it uses the addresses and names the profile's `ucode` table records as
+    cited facts;
+  * it may see microcode words a run executed, as data: the raw 48-bit
+    word, its `cadr.json` decode, the differing state values, the step and
+    address;
+  * diagnosis stays with the specification role.
+* **4.1.** Licensing, the specification role "reads the release sources":
+  it may also take facts from usim's source, with the exclusions of 4.1.
+* **The design.** The opening paragraph, "One semantic implementation" and
+  the handler test rule describe a runtime that replaces the microcode:
+  the owner rewrites them to this design.
+
+Other documents:
+
+| Document | Change |
+|---|---|
+| `plan.md` | Stages S2 to S6 and the gates become A.4; its document list follows this table |
+| `docs/machine-contract.md` | Written first: the step, each instruction class, memory cycles, the instruction stream, the fetch source, reset, with the facts of `cadr.json` |
+| `docs/state-contract.md` | Becomes the list of 3.1's elements with widths and the version 3 CPU record; the classification, X1 to X8 and D1 to D8 go |
+| `docs/device-contract.md` | Register level throughout, with the device record's layout and each device's reset; `%DISK-OP` (2.5), key delivery (3.2), the tick handler (4), `%BEEP` (5.3), mouse tracking (7.2), the unknown-part rule (8) and the Chaosnet interrupt service (13.4, 13.5) go |
+| `docs/lockstep.md`, `docs/fixtures.md`, `docs/reference.md` | Loading by section 6; the record of 7.1; the micro record; version 3 exports; the fork changes of 7.5; the roles of 4.4 |
+| The eight contracts of A.1 | After G2 they move to `docs/microcode-notes/`, each headed by one line saying it specifies no code (O1) |
+| `docs/compatibility.md` | Oracle-only facts; tested workloads; the lockstep limit of 5.2; no warm boot (H20); T0 only under a control store other than the release's |
+| `docs/build.md` | `check-seeded`; which tests need the microload; the module build and its reproducibility check |
+| `TODO.md` | Items under the removed contracts and code are deleted with the code (O1) |
+
+### A.4 Stages and gates
+
+S0, S1 and S7 keep their packages. The first milestone is G2: System 100
+boots to the Listener in the native build. G2w is the same in Wasm.
+
+| Gate | Observable result |
+|---|---|
+| G1 | T0 reproduces every experiment vector and runs every regenerated fixture window to an equal exit image; the census finds no unhandled form |
+| G2 | Native: the boot of `LOD2` from power-on reaches the Listener and runs a scripted session in lockstep, with whole images equal at checkpoints; ASan and UBSan once on the integrated tree |
+| G2w | The Wasm core under Node runs the G2 replay with equal digests and equal final image |
+| G3 | Native workstation: window system, Zmacs, compiler, error handler, forced collection, local files, `DISK-SAVE` and reboot |
+| G4 | The same in a browser with a persistent disk |
+| G5 | Measured tiers: each lands or stays off by 11.5's rule; all G3 behaviour holds with every landed tier on |
+| G6 | Unchanged |
+
+**S0, added: evidence for the hardware**
+
+| ID | Package | Done when |
+|---|---|---|
+| S0.12 | `profiles/100/cadr.json` and its extractor's tests: fields, sources, destinations, ALU table, conditions, map, bus map, microload format, each fact cited | Reviewed; unverified entries name their experiment |
+| S0.13 | Microload census over the PROM and `MCR1` (H12) | A sorted, diffable report of forms by count |
+| S0.14 | Fork: the four changes of 7.5; the S0.7 images exported again | Two runs give identical output; `tools/state-image` validates version 3 |
+| S0.15 | `tools/uasm`, the scratch-disk builder and experiments H2 to H8, H17 | One evidence note and one vector set for each experiment |
+| S0.16 | H1, H9, H10, H13, H20: counts, PROM and reset facts, halts, boot profile, the boot character; the `MCR1` microload record in the `ucode` table (3.6) | Evidence notes; the register updated in place |
+
+**S2: the processor**
+
+| ID | Package | Done when |
+|---|---|---|
+| S2.1 | `docs/machine-contract.md` | Reviewed against S0.12 to S0.16 |
+| S2.2 | `docs/device-contract.md` at register level, with the device record's layout | Reviewed; every register cites its source |
+| S2.3 | Machine structure; state image version 3 reader and writer; fuzz target | Round-trips the oracle's exports; malformed images rejected; the cut-at-every-step test passes on an empty program |
+| S2.4 | Decode; ALU, BYTE, Q | H2 to H4 vectors pass; seeds caught |
+| S2.5 | Sequencing and the fetch source: JUMP, DISPATCH, SPC, POPJ, OA, control-store and dispatch-memory writes, the mode register, reset, the control-store digest and the lookup of the microload record | H5 vectors and the fetch-source and microload-record tests pass |
+| S2.6 | Store and bus access; map; memory cycles; PDL buffer; instruction stream; interrupt control | H6 to H8 and H17 vectors pass; the H18 check is in place |
+| S2.7 | Run loop, stops, boundary record; `lm run`, `lm trace`, `lm compare`, `lm trace --micro` on version 3; the fuzz target that runs T0 from arbitrary control store and state | A seeded wrong step is located to its step; the fuzz target runs its iteration budget clean |
+| S2.8 | Fixtures regenerated for the committed windows; runner | Every window passes; seeds caught |
+
+**Gate G1.**
+
+**S3: boot to the Listener**
+
+| ID | Package | Done when |
+|---|---|---|
+| S3.1 | Bus interface, interrupts and bus reset | Register tests |
+| S3.2 | Disk controller registers over the transfer | Register tests; the PROM reads the label |
+| S3.3 | IOB (keyboard, mouse, clock, beeper), TV, Chaosnet registers | Register tests |
+| S3.4 | `lm_power_on`, the PROM image reader, `lm_boot_signal`, `lm boot` | The PROM loads `MCR1` and enters it; state equals the oracle's there |
+| S3.5 | *(repeat)* One divergence of the lockstep from power-on, by 4.4: located, diagnosed by the specification role, fixed from its fact and vector | The vector fails before the fix and passes after, and the first divergence is at a later step. The package repeats until G2 |
+| S3.6 | Keyboard replay and the framebuffer dump | A typed form's result appears in the dumped screen |
+| S3.7 | Wasm exports and the Node host running the G2 replay | Digests and final image equal the native run |
+
+**Gates G2 and G2w.**
+
+**S4: whole system.** No engine package is expected; each is a session
+verified in lockstep where deterministic, and each is where H18 and H19
+collect their counts.
+
+| ID | Package | Done when |
+|---|---|---|
+| S4.1 | Error handler: type, unbound-variable and argument errors, inspect and proceed | Session matches the reference |
+| S4.2 | Window-system screens; mouse; interactive time | Frame dumps match; scripted pointer session |
+| S4.3 | Collector on: forced flips during a workload | Images match at checkpoints |
+| S4.4 | Chaosnet peer: time and read-only file service | The boot takes the date; `LOCAL-FILE` loads |
+| S4.5 | Local files: Zmacs edit, save, compile, load | Scripted session passes |
+| S4.6 | `DISK-SAVE`; a boot signal on the running machine | The saved band boots here and in usim; the signalled boot reaches the Listener |
+| S4.7 | Fuzz and sanitizer pass; limits | Each fuzz target completes its fixed iteration budget with no crash or sanitizer report; the full suite passes under ASan and UBSan; every limit of 8.3 has a test that reaches it, and `docs/build.md` lists them |
+| S4.8 | Decision O1: the macro interpreter is tagged and deleted, and its contracts move to `docs/microcode-notes/` | `make check` passes without them |
+
+**Gate G3.**
+
+**S5: browser.** Plan S5.2 to S5.8, with the PROM and Listener-checkpoint
+assets in S5.6 (O8), the idle policy in S5.2 and version 3 checkpoints in
+S5.7. **Gate G4.**
+
+**S6: speed**
+
+| ID | Package | Done when |
+|---|---|---|
+| S6.1 | Measurement harness and the T0 baseline beside usim; H13's profile | Report in the results repository |
+| S6.2 | Decode cache, with its tests | Lands or is dropped by 11.2's rule |
+| S6.3 | H14 and H16; `docs/design-ucode-compiler.md` | Reviewed; referenced from `design.md` |
+| S6.4 | Emitter in `lm compile`; the module build and its size bound | `MCR1` emits within the bound; two builds give identical bytes |
+| S6.5 | Dispatcher, the key check, operation statuses | The fetch-source and microload-record tests pass with T1 on |
+| S6.6 | T0/T1 equivalence harness with seeds | Passes; every seed caught |
+| S6.7 | Measurement; if T1 lands, its module as a page asset with notice and source (O4) | Report; T1 lands or stays off |
+| S6.8 | H15; T2's design document | Reviewed, or T2 closed with the histogram as the reason |
+| S6.9 | *(repeat, measured)* T2 paths | Gain recorded for each |
+
+**Gate G5.**
