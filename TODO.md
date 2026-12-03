@@ -12,17 +12,6 @@ that falls outside or between its packages.
 
 ### Reference simulator (usim fork)
 
-- [High] reference: in the fork's usim the guest never transmits a Chaosnet
-  packet. In a whole boot and session under the E12 watch Lisp queues
-  output and executes `%CHAOS-WAKEUP` ten times, each enabling
-  transmit-done while it is set (CSR octal 260), but no Chaosnet interrupt
-  follows: the transmit buffer is never written and `uch11_xmit_pkt` never
-  reached. So the boot's TIME request is never sent and boot stops at the
-  date prompt (the release's 2023 package set the date), and a login
-  presumably waits in `Chaos buffer` for the same reason (E11 part 3).
-  Suspect, from the code: `uch11_set_csr` sets transmit-done when
-  transmit-enable is written but does not raise vector 270. Confirm and
-  fix in the fork; it blocks every reference run that uses the network.
 - [Medium] usim fork, E4: no run records the addresses the guest reaches
   through the direct-address paths, so whether anything touches the gap
   (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
@@ -48,31 +37,50 @@ that falls outside or between its packages.
 - [Medium] usim fork: in replay the local Chaosnet backend still queues
   answers to the guest's requests that are never polled, so its queue grows
   for the run; give replay a sink instead of a backend.
-- [High] usim fork: in deterministic mode a microcode loop that waits on the
-  microsecond clock never ends, because the clock is the instruction count
-  and no instruction completes inside the loop. `BEEP-WAIT` hangs any beep
-  (seen at a login query, E11 part 3); `INTR-OUTDEV-BUSY-WAIT` would too.
-  Advance the deterministic clock with microcycles inside a macroinstruction
-  as well, or by a fixed step per clock read. Workaround: `(setq beep nil)`
-  in the script before anything that may beep.
-- [High] reference: the TV frame interrupt never occurs. The guest never
-  writes the TV control register in a boot and session (E12), and usim's
-  `tv_assert_interrupt` raises the interrupt only when the enable bit (010)
-  is set, so the 60-cycle handler (`TRACK-MOUSE`, the disk idle count, the
-  sequence-break clock countdown) never runs in the reference. Settle from
-  CADR TV hardware documentation or schematics whether the frame interrupt
-  needs that bit and what sets it; then fix the fork or record the
-  machine's behaviour, and re-run the E12 mouse, clock and Chaosnet
-  observations (the handler also wakes Chaosnet after a transmit abort).
+- [High] reference: the TV frame interrupt never occurs. usim raises it
+  only when the TV control register's bit 3 is set, and nothing in a boot
+  or session sets it (E12), so the 60-cycle handler (`TRACK-MOUSE`, the
+  disk idle count, the sequence-break clock countdown, the Chaosnet wake-up
+  after a transmit abort) never runs in the reference. The release sources
+  do not settle whether the CADR needs that bit or who sets it (E12, TV:
+  nothing in the release writes it; `SI:SETUP-CPT` has no source there).
+  Settle from the CADR TV schematics or hardware documentation, then fix
+  the fork or record the machine's behaviour and re-run the E12 mouse and
+  clock observations.
+- [Medium] usim fork: only the Chaosnet interface holds its interrupt
+  request until the bus interface is free. Every other device
+  (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer
+  274) overwrites the latched vector even while bit 15 is set, so two
+  interrupts at one boundary lose one (in deterministic mode a timer
+  interrupt and a key delivered together lose the timer for good). Give
+  every device a pending request and have one bus-interface function
+  accept the next whenever bit 15 is clear and interrupts are enabled; that
+  also removes the live-mode race in which the SDL keyboard thread's
+  assert falls between the CPU thread's bit-15 test and its Chaosnet
+  assert and the key is lost.
+- [Medium] usim fork, state export (design 10.3 MACH): the next-tick and
+  interval-timer fields are now virtual-time microseconds (the instruction
+  count plus the clock reads), while design.md calls them instruction
+  counts, and the clock-read count itself is not exported, so a consumer
+  resuming from an export starts its clock early by the number of reads.
+  Export the clock-read count (or virtual time), bump the image version,
+  and update design.md and `tools/state-image`.
+- [Medium] usim fork: a replayed script gets no answers from the local
+  Chaosnet backend, because replay does not poll it; scripts carry the
+  TIME answer copied from a record run (docs/reference.md). In
+  deterministic mode the local backend is itself deterministic (TIME from
+  `start_time`, STATUS and UPTIME fixed), so it could run in replay too and
+  its answers need not be logged.
 - [Medium] usim fork: add an adapter record of device register accesses
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
   `profiles/100/evidence/E12.md`), which is slow and not part of the fork.
 - [Medium] reference: E11 part 3 (create, write, read and reboot a local
   file system in `FILE`) needs a file server the guest can reach to load
-  `LOCAL-FILE`: the Chaosnet interrupt fix above and a confined peer
-  serving the release tree as MIT-OZ, not upstream's removed host-wide
-  server.
+  `LOCAL-FILE`: a confined peer serving the release tree as MIT-OZ, not
+  upstream's removed host-wide server. Packets now move (the fork's level
+  Chaosnet interrupt); how far `make-system` gets without a server is in
+  E11 part 3.
 - [Low] usim fork: deterministic mode raises interval-timer vector 274
   16 v instructions after a write of v (v = 0 fires at the next boundary);
   no source or run confirms the hardware semantics. System 100 never
