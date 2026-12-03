@@ -1179,11 +1179,8 @@ that falls outside or between its packages.
   decides whether the boot needs `GET` of an instance or named structure
   (S3.5) before it passes. The one committed `GET` window,
   `s011/body-150026696`, is a `GET` of a `DTP-LOCATIVE` (a plist on the
-  PDL) whose plist leads to PDL page 6342 (octal), which the fixture's
-  partial store lacks, so it stops `FAULT` at the instruction and the
-  lockstep test refuses it as stale. Rebuild it with `tools/fixture-run
-  --rebuild`; if the page is still absent afterwards, the engine walks
-  where the reference did not.
+  PDL); it agrees through the `GET` and stops at `FIND-POSITION-IN-LIST`
+  (`MISC 325`), which has no contract.
 - [Medium] docs/instruction-contract.md 20.2, src/core/op_plist.c
   `named_structure_check`: 20.2 says the four registers the GET rows save
   around the named-structure check hold the row's values, but 20.3 sets

@@ -26,7 +26,7 @@ class TestLmLockstep < Minitest::Test
   OUTCOMES = {
     "s011/body-11518" => :agree,
     "s011/body-14843" => :agree,
-    "s011/body-150026696" => ["FAULT", 150_026_707],
+    "s011/body-150026696" => ["UNIMPLEMENTED", 150_026_718],
     "s011/body-150030546" => :agree,
     "s011/body-15587" => :agree,
     "s011/body-160044678" => :agree,
