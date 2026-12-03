@@ -953,7 +953,9 @@ that falls outside or between its packages.
   `M-K` and `M-E`, where the stop report carries only `M-1`;
   `%STRING-EQUAL`'s `M-J`, `M-Q`, `M-A`; `INTERNAL-CHAR-EQUAL`'s `M-1`;
   the TV rows' `M-A`, `M-C`, `M-T`, `M-I`, `M-J`, and %DRAW-RECTANGLE's
-  `M-E`, `M-B`, `M-C`, `M-K` at TV-ERASE-OFF-SCREEN, 21.9) stay
+  `M-E`, `M-B`, `M-C`, `M-K` at TV-ERASE-OFF-SCREEN, the screen
+  array's displaced-setup registers, %XBUS-WRITE's transported `M-I` at
+  13301 and %XBUS-READ's overflow-cons registers, 21.9) stay
   in host locals, and
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
@@ -1066,20 +1068,11 @@ that falls outside or between its packages.
   the CU8 stop, the FEF-length stop of `fef_word`, a cleared S-V bitmap
   active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
   from `fef`, metering at the return, and more than 77 arguments (CU5).
-- [Medium] docs/instruction-contract.md 21.8, 21.10, 21.11; src/core/op_tv.c
-  `draw_rectangle`: a width `W` with `W + b` of 2^25 or more carries into
-  `z`'s data type and leaves `C` = 0 with `j` <= `b`, one column of no
-  bits, which 21.8 does not define. The runtime stops `UNIMPLEMENTED`
-  there. The specification role should add the case to 21.8 and 21.10
-  and a TQ to 21.11 (experiment: such a rectangle in the reference;
-  default: the stop), and the stop's report should then name it.
-- [Medium] docs/instruction-contract.md 21.10; src/core/op_tv.c: TV (or
-  sheet-array) words a TV row wrote before a funnel stop (a fault, the
-  unchecked read below a %DRAW-RECTANGLE column) stay written, while
-  21.10 says the state is as at the start. Write the exception into
-  21.10. Once the pager (S3.2) resolves faults and resumes, a fault in
-  the middle of a row must resume it, not re-run it: `XOR` and `IOR`
-  applied twice change the picture.
+- [Medium] src/core/op_tv.c `draw_rectangle`: stops `UNIMPLEMENTED`
+  when `W + b` carries out of 25 bits, which instruction contract 21.8
+  step 4 defines ("A width that carries": nothing drawn for `j` = 0,
+  else one column at `e` with an empty mask, rewritten with
+  `f(old, 0)`). A width of -1 with `b` > 0 reaches it.
 
 ### Devices
 
@@ -1294,33 +1287,14 @@ that falls outside or between its packages.
   21 rows; TQ2 decides whether the boot's TV rows need the
   array-sheet path (`SELECT-SHEET-ARRAY`, `BITBLT-DECODE-ARRAY`) before
   it passes.
-- [Medium] docs/instruction-contract.md 21.2-21.4, src/core/op_bus.c,
-  src/core/op_call.c: contract questions the implementation reads one way
-  and no test against the reference settles. (1) 21.4 step 1 says the bus
-  read offset "must be `DTP-FIX` (`TRAP-UNLESS-FIXNUM`)", but 13.3's
-  `TRAP-UNLESS-FIXNUM` also passes `DTP-CHARACTER`; the reads let a
-  character pass, the writes (traps 101, 106, 110) and GET-32-BITS step 1
-  take `DTP-FIX` only, as their text says. Name the check of each of the
-  five sites, or record it under BQ1. (2) GET-32-BITS step 3 checks the
-  header-type field of `h` whatever its data type; numbers.c halts on a
-  word that is not `DTP-HEADER` there (`header_kind`). (3) 21.3 step 4's
-  formula `2n >= s - ap` stops when the lowest ADI word is at `ap + 1`,
-  while its parenthetical says "at or below `ap`" (`2n > s - ap`); the
-  code follows the formula (OQ2). (4) 21.3 says a fexpr block's
-  activation is where section 14 stops, but 14.5 consults LCTYP only for
-  a callee with a rest argument or an ADL: a fast-option callee without
-  one is entered as an ordinary call.
-- [Low] docs/instruction-contract.md 21: review residuals. The drawing
-  limit (21.2) is checked on `h` times the columns before any work, so a
-  huge height on a sheet with `LPL` > 0 stops where the CADR would trap
-  22521 after the buffer's last line; applying it to `min(h, rows before
-  END)` would keep the stop for `LPL` = 0 only (the product needs 64-bit
-  arithmetic). 21.9 omits the `TRANS-TRAP`s of the displaced setup's two
-  reads in `SELECT-SHEET` (uc-array 1073-1079). 21.2 step 2 of integer to
-  32 bits makes no read for a non-number where the CADR starts one at the
-  word's pointer. `INDICATORS-VALUE` would read better as its own
-  subsection, and `c`/`C` are reused for different values in 21.3 and
-  21.8.
+- [Medium] src/core/op_bus.c, src/core/op_tv.c, src/core/op_call.c:
+  follow instruction contract 21.3-21.6 where they differ from the code.
+  (1) Traps 101, 106 and 110 of the bus writes and 22455 and 22457 of
+  `TVXYADR` (`pop_fixnum`) are `TRAP-UNLESS-FIXNUM` sites (uc-cadr 166,
+  175, 179; uc-tv 276, 279): a `DTP-CHARACTER` word passes, as at the
+  bus reads; only GET-32-BITS step 1 takes `DTP-FIX` alone. (2)
+  `%OPEN-CALL-BLOCK`'s ADI bound is `2n > s - ap` (21.3 step 4); the
+  code's `>=` stops a legal ADI whose lowest word is `ap + 1`.
 - [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
   rewind to the instruction's start "unless stop.trap is set", which
   holds only while every stop leaves `trap` NULL. The allocator's
