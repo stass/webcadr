@@ -22,6 +22,7 @@
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
 #include "lm_test.h"
+#include "test_pht.h"
 
 #include "../../src/core/interp_internal.h"
 
@@ -118,13 +119,6 @@ same(const char *a, const char *b)
 }
 
 static void
-map_page(uint32_t page, uint32_t frame)
-{
-	LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, LM_XLATE_READ_WRITE,
-	    0), LM_XLATE_UNHASHED) == LM_MEM_OK);
-}
-
-static void
 setup(void)
 {
 	static const uint32_t pages[] = {
@@ -133,10 +127,9 @@ setup(void)
 	};
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(0, 0, LM_PAGED_LIMIT >> LM_PAGE_BITS) ==
-	    LM_MEM_OK);
+	LM_CHECK(test_pht_declare(FRAMES - 1));
 	for (uint32_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
-		map_page(pages[i], i + 1);
+		LM_CHECK(test_pht_map(pages[i], i + 1, LM_XLATE_READ_WRITE, 0));
 	memset(window, 0, sizeof(window));
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
 	    LM_MEM_OK);
