@@ -226,7 +226,7 @@ module LM
                                 "instruction_fetch" => instruction_fetch(file[LOADER], q_fields),
                                 "limit_pc" => limit_pc(file[LOADER], accessors),
                                 "fast_argument_option" => fast_argument_option(words, fields:, references:),
-                                "adl_location" => adl_location(file[MICROCODE], file[ASSEMBLER], file[DESCRIBER],
+                                "adl_location" => adl_location(file[MICROCODE], file[ASSEMBLER], file[COMPILER], file[DESCRIBER],
                                                                word_fields: fields.fetch("header_word_fields")),
                                 "adl_entry_words" => adl_entry_words(file[DISASSEMBLER], file[DESCRIBER],
                                                                      compilers: [file[ASSEMBLER], file[COMPILER]], adl:),
@@ -767,12 +767,7 @@ module LM
       # conditional), every pseudo-op must be known, each part emitted once
       # and the code last.
       def boxed_layout(file)
-        function = defun(file, LAYOUT_FUNCTION)
-        calls = outf_calls(function, conditional: false, straight: true)
-        stray = calls.find { !_1.fetch(:straight) }&.fetch(:call) ||
-                (calls.size == nodes(function).count { outf?(_1) } ? nil : function)
-        raise ExtractError, "#{file.path}:#{stray.line}: an #{OUTF} is in a loop, quote or reader conditional" if stray
-
+        function, calls = layout_calls(file)
         ops = calls.map { [pseudo_op(file, _1.fetch(:call)), _1.fetch(:conditional), _1.fetch(:call)] }
         unless ops.first in [HEADER_OP, false, _]
           raise ExtractError, "#{file.path}:#{function.line}: #{LAYOUT_FUNCTION} does not start with #{HEADER_OP}"
@@ -798,6 +793,18 @@ module LM
                     "absent when the compiler does not emit it, and any part may be empty; the last part is the " \
                     "unboxed code",
           "parts" => parts, "confirm" => CONFIRM }
+      end
+
+      # LAYOUT_FUNCTION and its OUTF calls in order (outf_calls); refuses an
+      # OUTF outside straight-line or conditional code.
+      def layout_calls(file)
+        function = defun(file, LAYOUT_FUNCTION)
+        calls = outf_calls(function, conditional: false, straight: true)
+        stray = calls.find { !_1.fetch(:straight) }&.fetch(:call) ||
+                (calls.size == nodes(function).count { outf?(_1) } ? nil : function)
+        raise ExtractError, "#{file.path}:#{stray.line}: an #{OUTF} is in a loop, quote or reader conditional" if stray
+
+        [function, calls]
       end
 
       def outf?(node)
@@ -847,7 +854,7 @@ module LM
       # (adl_walk), the compiler that stores both fields (adl_emission) and
       # the guest's DESCRIBE-FEF, which reads the word before the ADL
       # (flavor_name_read).
-      def adl_location(microcode, assembler, describer, word_fields:)
+      def adl_location(microcode, assembler, compiler, describer, word_fields:)
         origin, length = [ADL_ORIGIN, ADL_LENGTH].map { entry_named(word_fields, _1).slice("name", "position", "size") }
         { "status" => "derived", "word_name" => MISC_WORD,
           "origin" => { **origin, "unit" => "words", "from" => "the FEF's first word" },
@@ -855,7 +862,7 @@ module LM
           "rule" => "the ADL's first entry is the word origin words after the FEF's first word; the ADL is length " \
                     "entries, each one word followed by the words adl_entry_words gives, so a walk reads an entry, " \
                     "steps past its name and init words to the next entry and stops after length entries",
-          "derived_from" => [*adl_walk(microcode), *adl_emission(assembler), flavor_name_read(describer)],
+          "derived_from" => [*adl_walk(microcode), *adl_emission(assembler, compiler), flavor_name_read(describer)],
           "confirm" => CONFIRM }
       end
 
@@ -867,44 +874,61 @@ module LM
       # file subtracts one, two items after a read at the entry pointer: the
       # counter counts entry words, and name and init words are stepped over
       # without it.
+      #
+      # Returns the citations: the origin's addition (adl_location's origin
+      # unit), the length read (its length unit) and each count-down step.
       def adl_walk(file)
-        items = Profile.microcode_items(file)
-        reads = items.each_index.select { field_read(items[_1], ADL_LENGTH) }
+        stream = labelled_items(file)
+        reads = stream.select { |_, item| field_read(item, ADL_LENGTH) }
         raise ExtractError, "#{file.path}: #{reads.size} reads of #{ADL_LENGTH}, expected 1" unless reads.size == 1
 
-        at = reads.first
-        start = items[0..at].rindex { _1.is_a?(Sym) }
-        raise ExtractError, "#{file.path}:#{items[at].line}: #{ADL_LENGTH} is read before any label" unless start
+        label, read = reads.first
+        raise ExtractError, "#{file.path}:#{read.line}: #{ADL_LENGTH} is read before any label" unless label
 
-        label = items[start].name
-        block = items[start..at]
-        origin_at = block.index { field_read(_1, ADL_ORIGIN) }
-        raise ExtractError, "#{file.path}: #{label} reads #{ADL_LENGTH} but not #{ADL_ORIGIN}" unless origin_at
+        # The block from the label to the length read.
+        block = stream.filter_map { |l, item| item if l == label }.slice_after { _1.equal?(read) }.first
+        origin_read, adder = block.each_cons(2).find { |item, _| field_read(item, ADL_ORIGIN) }
+        raise ExtractError, "#{file.path}: #{label} reads #{ADL_LENGTH} but not #{ADL_ORIGIN}" unless origin_read
 
-        pointer = entry_pointer(file, block, origin_at:, label:)
-        counter = field_read(items[at], ADL_LENGTH)
-        steps = (at + 1...items.size).select { writes?(items[_1], counter) }
+        before = block.take_while { !_1.equal?(origin_read) }
+        pointer = entry_pointer(file, before:, origin_read:, adder:, label:)
+        counter = field_read(read, ADL_LENGTH)
+        # Each write of the counter after the read, with the item two before it.
+        steps = stream.each_cons(3).drop_while { |_, (_, middle), _| !middle.equal?(read) }
+                      .filter_map { |(_, two_before), _, (l, item)| [l, item, two_before] if writes?(item, counter) }
         raise ExtractError, "#{file.path}: #{counter} is never counted down" if steps.empty?
 
-        steps.reject { entry_step?(items, _1, counter:, pointer:) }.each do
-          raise ExtractError, "#{file.path}:#{items[_1].line}: #{counter} changes other than by one after an entry read"
-        end
+        stray = steps.find { |_, item, two_before| !entry_step?(item, two_before, counter:, pointer:) }
+        raise ExtractError, "#{file.path}:#{stray[1].line}: #{counter} changes other than by one after an entry read" if
+          stray
+
         [{ "name" => ADL_ORIGIN, "label" => label, "role" => "added to the FEF's address: the first entry's address",
-           "citation" => file.cite(block[origin_at + 1]) },
+           "citation" => file.cite(adder) },
          { "name" => ADL_LENGTH, "label" => label, "role" => "loaded as the count of entries left",
-           "citation" => file.cite(items[at]) },
-         *steps.map do |i|
-           { "name" => counter, "label" => items[items[0..i].rindex { _1.is_a?(Sym) }].name,
-             "role" => "counted down by one after reading an entry word", "citation" => file.cite(items[i]) }
+           "citation" => file.cite(read) },
+         *steps.map do |l, item, _|
+           { "name" => counter, "label" => l, "role" => "counted down by one after reading an entry word",
+             "citation" => file.cite(item) }
          end]
       end
 
-      # The register the item after the origin read sets to the origin plus
-      # the register the block read %FEFHI-MISC relative to.
-      def entry_pointer(file, block, origin_at:, label:)
-        offset = field_read(block[origin_at], ADL_ORIGIN)
-        bases = block.take(origin_at).filter_map { header_word_base(_1) }
-        case block[origin_at + 1]
+      # The microcode items of file in order, each as [label, item]: label is
+      # the name of the last label at or before the item (nil before the
+      # first). A label is an item too, labelled by itself.
+      def labelled_items(file)
+        Profile.microcode_items(file).slice_before { _1.is_a?(Sym) }.flat_map do |block|
+          label = block.first.is_a?(Sym) ? block.first.name : nil
+          block.map { [label, _1] }
+        end
+      end
+
+      # The register adder (the item after the origin read) sets to the
+      # origin plus the register an item before the origin read (before)
+      # read %FEFHI-MISC relative to.
+      def entry_pointer(file, before:, origin_read:, adder:, label:)
+        offset = field_read(origin_read, ADL_ORIGIN)
+        bases = before.filter_map { header_word_base(_1) }
+        case adder
         in List[items: [List[items: [Sym[name: pointer]], tail: nil], Sym[name: "ADD"], Sym[name: a], Sym[name: b]],
                 tail: nil] if bases.size == 1 && [a, b].sort == [offset, bases.first].sort
           pointer
@@ -931,13 +955,13 @@ module LM
         item in List[items: [List[items: [*, Sym[name: ^register], *]], *]]
       end
 
-      # Whether items[i] is ((counter) SUB counter (A-CONSTANT 1)) two items
-      # after ((VMA-START-READ) pointer).
-      def entry_step?(items, i, counter:, pointer:)
-        (items[i] in List[items: [List[items: [Sym[name: ^counter]], tail: nil], Sym[name: "SUB"], Sym[name: ^counter],
-                                  List[items: [Sym[name: "A-CONSTANT"], Int[value: 1]], tail: nil]], tail: nil]) &&
-          i >= 2 && (items[i - 2] in List[items: [List[items: [Sym[name: "VMA-START-READ"]], tail: nil],
-                                                  Sym[name: ^pointer]], tail: nil])
+      # Whether item is ((counter) SUB counter (A-CONSTANT 1)) and the item
+      # two before it ((VMA-START-READ) pointer).
+      def entry_step?(item, two_before, counter:, pointer:)
+        (item in List[items: [List[items: [Sym[name: ^counter]], tail: nil], Sym[name: "SUB"], Sym[name: ^counter],
+                              List[items: [Sym[name: "A-CONSTANT"], Int[value: 1]], tail: nil]], tail: nil]) &&
+          (two_before in List[items: [List[items: [Sym[name: "VMA-START-READ"]], tail: nil], Sym[name: ^pointer]],
+                              tail: nil])
       end
 
       # The register a microcode item ((register) (LISP-BYTE field) source)
@@ -951,16 +975,18 @@ module LM
         end
       end
 
-      # The compiler's header emitter stores the origin as the value of a LAP
-      # tag, (QLEVAL 'tag T), and the length as a variable. Its pass 2
-      # (TAG_DEFINER) defines a tag as the halfword address halved: a word
-      # index from the FEF's first word. The variable is set from a counter
+      # The LAP header emitter stores the origin as the value of a tag,
+      # (QLEVAL 'tag T), and the length as a variable. The tag is the one
+      # the compiler emits as (QTAG tag) just before (A-D-L), so it names
+      # the ADL's first word (adl_tag); pass 2's QTAG clause defines such a
+      # tag as its halfword address halved, a word index from the FEF's
+      # first word (qtag_definition). The variable is set from a counter
       # that the ADL emitter steps once per entry (adl_count).
-      def adl_emission(file)
+      def adl_emission(file, compiler)
         emitter = nodes(defun(file, HEADER_EMITTER))
         origin = emitter.find { dpb_of?(_1, ADL_ORIGIN) }
         length = emitter.find { dpb_of?(_1, ADL_LENGTH) }
-        unless (origin in List[items: [_, List[items: [Sym[name: "QLEVAL"], Prefixed[kind: :quote, form: Sym],
+        unless (origin in List[items: [_, List[items: [Sym[name: "QLEVAL"], Prefixed[kind: :quote, form: Sym[name: tag]],
                                                      Prefixed[kind: :quote, form: Sym[name: "T"]]],
                                                tail: nil], *]]) &&
                (length in List[items: [_, Sym[name: variable], *]])
@@ -968,15 +994,53 @@ module LM
                               "variable in #{ADL_LENGTH}"
         end
 
-        tag = nodes(defun(file, TAG_DEFINER)).find do
-          _1 in List[items: [Sym, _, List[items: [Sym[name: "TRUNCATE"], Sym, Int[value: 2]], tail: nil]], tail: nil]
-        end
-        raise ExtractError, "#{file.path}: #{TAG_DEFINER} defines no tag as a halved address" unless tag
-
-        [{ "name" => HEADER_EMITTER, "role" => "stores a LAP tag's value as the origin", "citation" => file.cite(origin) },
-         { "name" => TAG_DEFINER, "role" => "defines a tag as its halfword address halved", "citation" => file.cite(tag) },
+        [{ "name" => HEADER_EMITTER, "role" => "stores the value of tag #{tag} as the origin",
+           "citation" => file.cite(origin) },
+         adl_tag(compiler, tag),
+         qtag_definition(file),
          { "name" => HEADER_EMITTER, "role" => "stores the entry count as the length", "citation" => file.cite(length) },
          adl_count(file, variable)]
+      end
+
+      # LAYOUT_FUNCTION's unconditional (OUTF `(QTAG tag)) whose next OUTF
+      # that places words (NO_WORDS) is (OUTF `(A-D-L)): tag names the
+      # ADL's first word.
+      def adl_tag(file, tag)
+        function, calls = layout_calls(file)
+        ops = calls.map { [pseudo_op(file, _1.fetch(:call)), _1] }
+        marker = ops.find { |op, call| op == "QTAG #{tag}" && !call.fetch(:conditional) }
+        placing = marker && ops.drop(ops.index(marker) + 1).find { |op, _| !NO_WORDS.include?(op.split.first) }
+        unless placing&.first == "A-D-L"
+          raise ExtractError, "#{file.path}:#{function.line}: #{LAYOUT_FUNCTION} does not emit (QTAG #{tag}) " \
+                              "unconditionally with no word placed before (A-D-L)"
+        end
+
+        { "name" => LAYOUT_FUNCTION, "role" => "emits (QTAG #{tag}) with no word placed before the ADL",
+          "citation" => file.cite(marker.last.fetch(:call)) }
+      end
+
+      # The QTAG clause of TAG_DEFINER's dispatch on the pseudo-op, (QTAG
+      # (definer (CADR WD) (TRUNCATE address 2)) ...): it defines the tag of
+      # (QTAG tag) as its halfword address halved. Other clauses and atom
+      # tags (PROGSA, a halfword address) are not it.
+      def qtag_definition(file)
+        definition = nodes(defun(file, TAG_DEFINER)).filter_map do |node|
+          case node
+          in List[items: [Sym[name: "QTAG"],
+                          List[items: [Sym, List[items: [Sym[name: "CADR"], Sym], tail: nil],
+                                       List[items: [Sym[name: "TRUNCATE"], Sym, Int[value: 2]], tail: nil]],
+                               tail: nil] => call, *]]
+            call
+          else nil
+          end
+        end
+        unless definition.size == 1
+          raise ExtractError, "#{file.path}: #{TAG_DEFINER}'s QTAG clause does not define its tag as its address " \
+                              "halved"
+        end
+
+        { "name" => TAG_DEFINER, "role" => "defines the tag of (QTAG tag) as its halfword address halved",
+          "citation" => file.cite(definition.first) }
       end
 
       def dpb_of?(node, field)

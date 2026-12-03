@@ -152,7 +152,7 @@ class TestProfileFef < Minitest::Test
       (PRINT (LIST 'HEADER-TYPE-FEF WD))
       (DPB HOW-MANY %%FEFHI-MS-BIND-DESC-LENGTH (DPB (QLEVAL 'WHERE-IT-STARTS 'T) %%FEFHI-MS-ARG-DESC-ORG 0)))
     (DEFUN QLP2-Q (WD)
-      (DEFINE-IT (CADR WD) (TRUNCATE SPOT 2)))
+      (CASE (CAR WD) (QTAG (DEFINE-IT (CADR WD) (TRUNCATE SPOT 2)))))
     (DEFUN START-PASS ()
       (SETQ HOW-MANY (OR TALLY 0)))
   LISP
@@ -161,7 +161,7 @@ class TestProfileFef < Minitest::Test
     ;;; -*- Mode:LISP; Package:COMPILER; Base:8 -*-
     (DEFUN QCOMPILE0 (X Y)
       (OUTF `(MFEF ,X))
-      (OUTF `(PARAM FOO 3))
+      (OUTF `(QTAG WHERE-IT-STARTS)) (OUTF `(PARAM FOO 3))
       (OUTF `(A-D-L))
       (IF X (OUTF `(SELF-FLAVOR . ,X)))
       (LET ((Z 1))
@@ -525,7 +525,8 @@ class TestProfileFef < Minitest::Test
                  location.values_at("origin", "length").map { _1.values_at("name", "position", "size", "unit") }
     rows = location.fetch("derived_from").map { [*_1.values_at("name", "label"), _1.dig("citation", "line")] }
     assert_equal [["%%FEFHI-MS-ARG-DESC-ORG", "ENTRY-FIVE", 24], ["%%FEFHI-MS-BIND-DESC-LENGTH", "ENTRY-FIVE", 25],
-                  ["M-4", "ENTRY-SIX", 29], ["LAP-MFEF", nil, 8], ["QLP2-Q", nil, 10], ["LAP-MFEF", nil, 8],
+                  ["M-4", "ENTRY-SIX", 29], ["LAP-MFEF", nil, 8], ["QCOMPILE0", nil, 4], ["QLP2-Q", nil, 10],
+                  ["LAP-MFEF", nil, 8],
                   ["QLP-A-D-L", nil, 5], ["DESCRIBE-FEF", nil, 9]], rows
   end
 
@@ -548,7 +549,16 @@ class TestProfileFef < Minitest::Test
 
   def test_missing_compiler_and_guest_adl_witnesses_are_refused
     refuse(/LAP-MFEF does not store a tag's value/, assembler: ASSEMBLER.sub("(QLEVAL 'WHERE-IT-STARTS 'T)", "SOMEWHERE"))
-    refuse(/QLP2-Q defines no tag as a halved address/, assembler: ASSEMBLER.sub("(TRUNCATE SPOT 2)", "SPOT"))
+    refuse(/QLP2-Q's QTAG clause does not define its tag as its address halved/,
+           assembler: ASSEMBLER.sub("(TRUNCATE SPOT 2)", "SPOT"))
+    refuse(/QLP2-Q's QTAG clause does not define its tag as its address halved/,
+           assembler: ASSEMBLER.sub("(QTAG (DEFINE-IT", "(PARAM (DEFINE-IT"))
+    misplaced = /QCOMPILE0 does not emit \(QTAG WHERE-IT-STARTS\) unconditionally with no word placed before \(A-D-L\)/
+    refuse(misplaced, compiler: COMPILER.sub("(QTAG WHERE-IT-STARTS)", "(QTAG ELSEWHERE)"))
+    refuse(misplaced, compiler: COMPILER.sub("(OUTF `(QTAG WHERE-IT-STARTS)) (OUTF `(PARAM FOO 3))\n  (OUTF `(A-D-L))",
+                                             "(OUTF `(A-D-L)) (OUTF `(QTAG WHERE-IT-STARTS))"))
+    refuse(misplaced, compiler: COMPILER.sub("(OUTF `(PARAM FOO 3))", "(OUTF `(S-V-BLOCK))"))
+    refuse(misplaced, compiler: COMPILER.sub("(OUTF `(QTAG WHERE-IT-STARTS))", "(WHEN X (OUTF `(QTAG WHERE-IT-STARTS)))"))
     refuse(/HOW-MANY is not set once from a counter/, assembler: ASSEMBLER.sub("(OR TALLY 0)", "TALLY"))
     refuse(/QLP-A-D-L does not step TALLY/, assembler: ASSEMBLER.sub("(SETQ TALLY (1+ TALLY))", ""))
     refuse(/DESCRIBE-FEF does not read the word before the ADL/, describer: DESCRIBER.sub("(1- ", "(1+ "))

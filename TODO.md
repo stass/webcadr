@@ -453,13 +453,9 @@ that falls outside or between its packages.
 - [Medium] tools/lib/lm/profile/fef.rb: `adl_location`'s checks do not
   test what tells entries from words. `adl_walk` checks that each
   counter step follows an entry read, not that the name and init skips
-  advance the pointer without a step; `adl_count` cites the first
-  counter step in QLP-A-D-L, not that the init-data branch has none; and
-  `adl_emission` accepts any `(QLEVAL 'tag 'T)` and any halving TRUNCATE
-  in QLP2-Q rather than tying the tag to a `(QTAG tag)` the compiler
-  emits and to QLP2-Q's QTAG clause (an atom tag such as PROGSA is a
-  halfword address). `writes?` sees only items whose first element is
-  the destination list.
+  advance the pointer without a step; and `adl_count` cites the first
+  counter step in QLP-A-D-L, not that the init-data branch has none.
+  `writes?` sees only items whose first element is the destination list.
 - [Medium] tools/lib/lm/profile/fef.rb: `fast_fef` names its witnesses
   (two storage dispatch tables, the call microcode's `%%HEADER-TYPE-FIELD`
   reads, quoted names in LAP-MFEF) and misses others: the uc-arith.lisp
@@ -468,9 +464,6 @@ that falls outside or between its packages.
   compile-to-core allocation in qclap.lisp. A name census (no release
   file but the constants file and its patch names a fast-FEF type or
   field) would replace them and hold by construction.
-- [Low] tools/lib/lm/profile/fef.rb: `adl_walk` indexes items
-  (`each_index`, ranges) and looks up the label before an item twice;
-  a `label_before` helper and `find` for the bad step would read better.
 - [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
   disassembler's count, number - 127 (`operations`), while misc.json names
   number 128 `UNBIND-0`; the PDL-POP range agrees with its names

@@ -1519,7 +1519,7 @@
       },
       {
         "name": "LAP-MFEF",
-        "role": "stores a LAP tag's value as the origin",
+        "role": "stores the value of tag DESC-LIST-ORG as the origin",
         "citation": {
           "file": "sys/sys/qclap.lisp",
           "line": 470,
@@ -1527,8 +1527,17 @@
         }
       },
       {
+        "name": "QCOMPILE0",
+        "role": "emits (QTAG DESC-LIST-ORG) with no word placed before the ADL",
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 553,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
         "name": "QLP2-Q",
-        "role": "defines a tag as its halfword address halved",
+        "role": "defines the tag of (QTAG tag) as its halfword address halved",
         "citation": {
           "file": "sys/sys/qclap.lisp",
           "line": 647,
