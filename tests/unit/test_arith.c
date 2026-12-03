@@ -896,3 +896,27 @@ LM_TEST(arith_misc_arguments_below_the_pdl_origin_fault_unchanged)
 	LM_CHECK(run1(misc(M_LDB, D_IGNORE)) == LM_STOP_FAULT);
 	LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
 }
+
+/*
+ * 13.8: LDB classifies the word at sp before it reads the byte specifier,
+ * and DPB checks the new byte before it reads the word, so a trap on the
+ * earlier operand comes first even where the later read would stop: the
+ * specifier below the PDL origin, the word on an unmapped page.
+ */
+LM_TEST(arith_ldb_and_dpb_trap_before_reading_later_operands)
+{
+	setup();
+	poke(SP, NIL_WORD);
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP;
+	LM_CHECK(run1(misc(M_LDB, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("6737 ARGTYP NUMBER PP 1 XLDB") && vm.state.sp == SP);
+
+	setup();
+	vm.pdl_limit = 05777;
+	vm.state.sp = 05400; /* the first word of an unmapped page */
+	poke(05376, NIL_WORD);
+	poke(05377, fix(01404));
+	LM_CHECK(run1(misc(M_DPB, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("7124 ARGTYP FIXNUM (PP -2) 0 XDPB") &&
+	    vm.state.sp == 05400);
+}

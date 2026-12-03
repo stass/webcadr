@@ -28,11 +28,10 @@
 #include "lm/word.h"
 
 /*
- * The running function's code bounds, read by lm_fef_open when it became
- * the running one: its address and the PCs its code runs from and to.
+ * The running function's code bounds, read for the instruction being run
+ * (lm_fef_open_code): its address and the PCs its code runs from and to.
  */
 typedef struct code {
-	bool     open;
 	uint32_t addr;
 	uint32_t start_pc;
 	uint32_t limit_pc;

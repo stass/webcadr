@@ -227,7 +227,7 @@ print_header(const lm_fef_t *fef)
 		printf("fast argument option: min %o max %o\n",
 		    fef->fast_min_args, fef->fast_max_args);
 	printf("local block length: %o\n", fef->local_block_length);
-	if (fef->no_adl)
+	if (!fef->adl_read)
 		return LM_FEF_OK;
 	printf("ADL: origin %o length %o end %" PRIo32 "%s\n", fef->adl_origin,
 	    fef->adl_length, fef->adl_end, fef->unverified ? " ; unverified" : "");

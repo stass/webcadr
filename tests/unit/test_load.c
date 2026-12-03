@@ -157,6 +157,7 @@ set_content(void)
 	a[LM_A_MEM_V_CONSTANTS_AREA] = FIX(0132000);
 	a[LM_A_MEM_V_NIL] = SYMBOL(0);
 	a[LM_A_MEM_V_TRUE] = SYMBOL(5);
+	a[LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS] = LM_PAGED_LIMIT;
 	/* PDL-buffer indexes: M-AP 1020, A-LOCALP two above, wrapped. */
 	a[M_AP] = 1020u;
 	a[LM_A_MEM_LOCALP] = (1020u + LOCAL_ORIGIN) % 1024u;
@@ -282,6 +283,22 @@ LM_TEST(load_refuses_an_image_the_reader_rejects)
 	LM_CHECK(!lm_load(&vm, bytes, size, &loaded));
 	LM_CHECK(refused(lm_state_strerror(LM_STATE_EDIGEST)) &&
 	    !vm.state.stop.has_mem);
+}
+
+/*
+ * The funnel pages below LM_PAGED_LIMIT, the boot's lowest direct
+ * address; an image whose A-LOWEST-DIRECT-VIRTUAL-ADDRESS differs would
+ * page other addresses (design.md 4.3), so it is refused.
+ */
+LM_TEST(load_refuses_a_moved_lowest_direct_address)
+{
+	set_content();
+	content.a_memory[LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS] =
+	    LM_PAGED_LIMIT - LM_PAGE_SIZE;
+	LM_CHECK(!load() && refused(NULL) && !vm.state.stop.has_mem &&
+	    vm.state.stop.address == LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS);
+	set_content();
+	LM_CHECK(load());
 }
 
 LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)

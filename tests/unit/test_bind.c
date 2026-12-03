@@ -266,8 +266,10 @@ LM_TEST(unbind_e3_unbind_1_restores_both_and_requests_the_deferred_break)
 	*a_word(LM_MVAR_MODE_FLAGS) |= DEFERRED;
 	*a_word(ISF) = w(LM_CDR_NIL, LM_DTP_SYMBOL, NIL_AT + 5);
 	vm.state.t = FIX(9);
-	LM_CHECK(run1(misc(M_UNBIND_1, D_IGNORE)) == LM_STOP_BUDGET);
-	LM_CHECK(completed());
+	/* It completes; the boundary after it takes the request (D8) and stops. */
+	LM_CHECK(run1(misc(M_UNBIND_1, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == 1 && vm.state.pc == CODE_PC + 1 &&
+	    strstr(vm.state.stop.what, "sequence break") != NULL);
 	/* The window word loses its CDR code; the cell keeps its own. */
 	LM_CHECK(*a_word(ISF) == NIL_WORD);
 	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 7));

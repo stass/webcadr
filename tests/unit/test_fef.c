@@ -239,6 +239,27 @@ LM_TEST(fef_open_rejects_an_adl_outside_the_boxed_words)
 	LM_CHECK(open_with(im, 01000) == LM_FEF_OK);
 }
 
+/*
+ * Entry by the ADL (instruction contract 14.6) reads the ADL whenever the
+ * fast argument option is off, NO-ADL or not, so the decoder checks it
+ * then; with the fast argument option on nothing reads it.
+ */
+LM_TEST(fef_open_checks_the_adl_entry_reads_despite_no_adl)
+{
+	image_t im = sample();
+
+	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 14,
+	    LM_FEFH_NO_ADL_MASK);
+	im.words[LM_FEF_ADL_WORD] = misc_word(0, 7, 1);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
+	im.words[LM_FEF_ADL_WORD] = misc_word(0, 6, 1);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_OK);
+	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 14,
+	    LM_FEFH_NO_ADL_MASK | LM_FEFH_FAST_ARG_MASK);
+	im.words[LM_FEF_ADL_WORD] = misc_word(0, 0377, 0377);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_OK);
+}
+
 /* ADL entry codes (fef.json adl_arg_syntax, adl_init_options). */
 #define SYNTAX_REQ 0u
 #define SYNTAX_OPT 1u /* FEF-ARG-OPT */
@@ -356,8 +377,9 @@ LM_TEST(fef_adl_walk_reports_an_unreadable_word_and_a_stop)
 	LM_CHECK(lm_fef_walk_adl(&fef, record_adl, &seen) == LM_FEF_ESTOPPED);
 	LM_CHECK(seen.count == 2);
 
-	/* With no ADL the walk visits nothing. */
-	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 24, LM_FEFH_NO_ADL_MASK);
+	/* An ADL no entry reads (NO-ADL and FAST-ARG) is not walked. */
+	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 24,
+	    LM_FEFH_NO_ADL_MASK | LM_FEFH_FAST_ARG_MASK);
 	seen = (adl_seen_t){0};
 	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
 	LM_CHECK(lm_fef_walk_adl(&fef, record_adl, &seen) == LM_FEF_OK && seen.count == 0);

@@ -85,13 +85,17 @@ typedef struct lm_fef {
 	uint8_t  local_block_length; /* %%FEFHI-MS-LOCAL-BLOCK-LENGTH */
 
 	/*
-	 * The ADL (fef.json adl_location), read and walked unless no_adl:
+	 * The ADL (fef.json adl_location), read and walked (adl_read) unless
+	 * both NO-ADL and FAST-ARG are set; entry by the ADL
+	 * (docs/instruction-contract.md 14.6) reads it whenever FAST-ARG is
+	 * clear:
 	 * its origin, in words from the FEF's first word
 	 * (%%FEFHI-MS-ARG-DESC-ORG); its length, in entries
 	 * (%%FEFHI-MS-BIND-DESC-LENGTH); and the word index one past the
-	 * walk's last word, the origin when the ADL is empty. All 0 with
-	 * no_adl.
+	 * walk's last word, the origin when the ADL is empty. All 0 when
+	 * not read.
 	 */
+	bool     adl_read;
 	uint16_t adl_origin;
 	uint16_t adl_length;
 	uint32_t adl_end;
@@ -110,12 +114,20 @@ typedef struct lm_fef {
  * virtual address; the length leaves at least one word after the fixed
  * header and the FEF ends at or below the last virtual address;
  * the start PC lies after the fixed header and below the limit PC; unless
- * the FEF has no ADL, a nonempty ADL starts after the fixed header and its
+ * both NO-ADL and FAST-ARG are set, a nonempty ADL starts after the fixed header and its
  * walk (lm_fef_walk_adl) reads every entry, name and init word before the
  * word holding the start PC. Returns the first check that fails; *fef is
  * set only on LM_FEF_OK.
  */
 lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr,
+    lm_fef_t *fef);
+
+/*
+ * The checks of lm_fef_open through the start PC, and only those: what
+ * running the FEF's code relies on. Fills reader, addr, header, length,
+ * start_pc and limit_pc of *fef, the rest 0, and only on LM_FEF_OK.
+ */
+lm_fef_error_t lm_fef_open_code(lm_word_reader_t reader, uint32_t addr,
     lm_fef_t *fef);
 
 /* One ADL entry and the words after it (fef.json adl_entry_words). */
@@ -138,7 +150,8 @@ typedef int (*lm_fef_adl_t)(void *ctx, const lm_fef_adl_entry_t *entry);
  * entry, then its name word when its name field holds FEF-NM-YES's code,
  * then its init word when its argument syntax and init option are ones
  * adl_entry_words lists, and stops after adl_length entries. Returns
- * LM_FEF_OK after the last entry (at once with no_adl or an empty ADL),
+ * LM_FEF_OK after the last entry (at once when the ADL is empty or was
+ * not read),
  * LM_FEF_ESTOPPED when `visit` stopped it, LM_FEF_EREAD, or
  * LM_FEF_EADL_END when a word to read is at or past the word holding the
  * start PC (possible only when the reader's words changed since

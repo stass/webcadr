@@ -674,6 +674,31 @@ that falls outside or between its packages.
 
 ### Interpreter
 
+- [Medium] tools/lm/fixture_set.c `add_fef`, docs/fixtures.md row T: the
+  frame-set builder models the engine's boundary read of the running FEF
+  as `lm_fef_open` (header, last word and ADL), but the interpreter reads
+  only `lm_fef_open_code` (header, length, last and start-PC words) at
+  each instruction. The builder adds frames no engine reads, and refuses a
+  window whose running FEF's ADL lies in a frame the image lacks. Switch
+  it to `lm_fef_open_code`, update the docs, and rebuild the committed
+  fixtures (a step that needs the reference traces) or confirm they come
+  out byte-identical.
+- [Medium] src/isa/fef.c, src/core/op_call.c: `lm_fef_open` walks the ADL
+  of a FEF with NO-ADL set and FAST-ARG clear, because entry by the ADL
+  (14.6) reads it. A LOD2 FEF of that kind whose ADL fields fail the walk
+  would stop on activation and, as `restore_caller` opens the caller with
+  `lm_fef_open` (14.8 step 9), on every return into it, a read the CADR
+  does not make on return. Re-run `lm census` on LOD2 and update
+  `profiles/100/evidence/S1.8.md` if its counts move; ask the spec role
+  whether 14.8 step 9 should check only the code bounds
+  (`lm_fef_open_code`), which every instruction re-checks anyway.
+- [Low] src/core/interp.c `open_code`: the code bounds are re-read from
+  the FEF for each instruction (four raw reads, one of them the FEF's last
+  word, perhaps on another page). Once a pager is modelled these are
+  memory touches the reference does not make; cache the bounds behind the
+  running-word guard's kind of physical watch if the lockstep shows a
+  difference.
+
 - [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` are a
   cache of the current stack group's PDL bounds (A-QLPDLO, A-QLPDLH) that
   every caller making a stack group current must refresh (boot, state

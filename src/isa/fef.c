@@ -137,7 +137,8 @@ static lm_fef_error_t walk_adl(const lm_fef_t *f, lm_fef_adl_t visit,
 	return LM_FEF_OK;
 }
 
-lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef)
+lm_fef_error_t lm_fef_open_code(lm_word_reader_t reader, uint32_t addr,
+    lm_fef_t *fef)
 {
 	lm_fef_t f = {.reader = reader, .addr = addr};
 	lm_q_t length_word, last, word;
@@ -170,7 +171,18 @@ lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef
 	f.start_pc = LM_FIELD_GET(word, FEF_START_PC);
 	if (f.start_pc < 2u * LM_FEF_HEADER_LENGTH || f.start_pc >= f.limit_pc)
 		return LM_FEF_ESTART_PC;
+	*fef = f;
+	return LM_FEF_OK;
+}
 
+lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef)
+{
+	lm_fef_t f;
+	lm_q_t word;
+	lm_fef_error_t error = lm_fef_open_code(reader, addr, &f);
+
+	if (error != LM_FEF_OK)
+		return error;
 	f.no_adl = LM_FIELD_GET(f.header, FEFH_NO_ADL) != 0;
 	f.fast_arg = LM_FIELD_GET(f.header, FEFH_FAST_ARG) != 0;
 	f.specials_bound = LM_FIELD_GET(f.header, FEFH_SV_BIND) != 0;
@@ -187,7 +199,7 @@ lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef
 	if (read_word(&reader, addr + LM_FEFHI_MISC, &word) != 0)
 		return LM_FEF_EREAD;
 	f.local_block_length = (uint8_t)LM_FIELD_GET(word, FEFHI_MS_LOCAL_BLOCK_LENGTH);
-	if (!f.no_adl) {
+	if (!f.no_adl || !f.fast_arg) {
 		if (read_word(&reader, addr + LM_FEF_ADL_WORD, &word) != 0)
 			return LM_FEF_EREAD;
 		f.adl_origin = (uint16_t)LM_FIELD_GET(word, FEFHI_MS_ARG_DESC_ORG);
@@ -198,6 +210,7 @@ lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef
 		error = walk_adl(&f, NULL, NULL, &f.adl_end);
 		if (error != LM_FEF_OK)
 			return error;
+		f.adl_read = true;
 		f.unverified = LM_FEF_ADL_BOUNDS_UNVERIFIED != 0;
 	}
 	*fef = f;
@@ -208,8 +221,6 @@ lm_fef_error_t lm_fef_walk_adl(const lm_fef_t *fef, lm_fef_adl_t visit, void *ct
 {
 	uint32_t end;
 
-	if (fef->no_adl)
-		return LM_FEF_OK;
 	return walk_adl(fef, visit, ctx, &end);
 }
 

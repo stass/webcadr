@@ -460,6 +460,37 @@ LM_TEST(mem_code_fetch_selects_halves_within_the_bound)
 	LM_CHECK(h == 0xbeef);
 }
 
+/*
+ * The running-word guard refuses every store into the physical word the
+ * last code fetch read, through a virtual alias or by its physical
+ * address, before writing; other words, and every word once it is off or
+ * after a fetch that read none, are written.
+ */
+LM_TEST(mem_guard_refuses_stores_into_the_fetched_word_by_any_path)
+{
+	uint16_t h = 0;
+	lm_q_t q = 0;
+
+	setup_fef();
+	LM_CHECK(lm_xlate_set(6, lm_xlate_entry(0, LM_XLATE_READ_WRITE, 0),
+	    LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(lm_mem_fetch_code(FEF_VA, 0, 20, &h) == LM_MEM_OK);
+	lm_mem_guard_fetched_word(true);
+	LM_CHECK(lm_mem_write(va_of(6, 250), FIX(1)) == LM_MEM_RUNNING_WORD);
+	LM_CHECK(report_is(LM_MEM_RUNNING_WORD, LM_MEM_RAW_WRITE, va_of(6, 250),
+	    pa_of(0, 250)));
+	LM_CHECK(lm_mem_write_phys(pa_of(0, 250), FIX(1)) == LM_MEM_RUNNING_WORD);
+	LM_CHECK(lm_mem_read_phys(pa_of(0, 250), &q) == LM_MEM_OK &&
+	    q == (0x1001u << 16 | 0x1000u));
+	LM_CHECK(lm_mem_write_phys(pa_of(0, 251), FIX(2)) == LM_MEM_OK);
+	lm_mem_guard_fetched_word(false);
+	LM_CHECK(lm_mem_write_phys(pa_of(0, 250), FIX(1)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_fetch_code(FEF_VA, 20, 20, &h) == LM_MEM_CODE_BOUND);
+	lm_mem_guard_fetched_word(true);
+	LM_CHECK(lm_mem_write_phys(pa_of(0, 250), FIX(3)) == LM_MEM_OK);
+	lm_mem_guard_fetched_word(false);
+}
+
 LM_TEST(mem_code_fetch_stops_outside_the_address_space)
 {
 	uint16_t h = 0;

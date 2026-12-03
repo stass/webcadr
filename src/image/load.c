@@ -36,7 +36,8 @@ _Static_assert(LM_A_MEM_V_PAGE_TABLE_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_QLBNDO < LM_STATE_A_WORDS && LM_A_MEM_QLBNDH < LM_STATE_A_WORDS &&
     LM_A_MEM_V_CONSTANTS_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_V_NIL < LM_STATE_A_WORDS && LM_A_MEM_V_TRUE < LM_STATE_A_WORDS &&
-    LM_A_MEM_LOCALP < LM_STATE_A_WORDS,
+    LM_A_MEM_LOCALP < LM_STATE_A_WORDS &&
+    LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS < LM_STATE_A_WORDS,
     "the registers lm_load reads are in the image's A-memory");
 _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
     LM_SYS_COM_WIRED_SIZE < LM_PAGE_SIZE,
@@ -148,6 +149,11 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	if ((e = lm_state_image_read(bytes, size, image,
 	    &lm_state_store_sink)) != LM_STATE_OK)
 		return refuse(vm, lm_state_strerror(e), 0, e == LM_STATE_ESINK);
+	if (lm_q_pointer(a[LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS]) !=
+	    LM_PAGED_LIMIT)
+		return refuse(vm, "A-LOWEST-DIRECT-VIRTUAL-ADDRESS is not the paged "
+		    "space's end, LM_PAGED_LIMIT (design.md 4.3)",
+		    LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS, false);
 	if (!declare_page_table(vm, a))
 		return false;
 	load_state(&vm->state, &image->mach);

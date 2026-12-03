@@ -71,6 +71,8 @@ mem_reason(lm_mem_status_t status)
 	case LM_MEM_NO_DEVICE:       /* a device not modelled yet */
 	case LM_MEM_DEVICE_ERROR:    /* a word no device model holds (state
 	                                contract D4) */
+	case LM_MEM_RUNNING_WORD:    /* the CADR runs the halfword it fetched
+	                                (state contract 1.1) */
 		return LM_STOP_UNIMPLEMENTED;
 	case LM_MEM_OK:
 	case LM_MEM_GAP:             /* addresses no guest code forms */
@@ -712,6 +714,17 @@ read_code_word(void *ctx, uint32_t vaddr, lm_q_t *out)
 	return *status != LM_MEM_OK;
 }
 
+/* The stop for an lm_fef_open or lm_fef_open_code error on the FEF fn. */
+static bool
+fef_stop(lm_t *vm, const insn_t *in, lm_q_t fn, lm_fef_error_t error,
+    lm_mem_status_t status)
+{
+	if (error == LM_FEF_EREAD && status != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status, "reading a FEF stopped");
+	return lm_t0_stop_at(vm, in, LM_STOP_FAULT, lm_fef_strerror(error), NULL,
+	    lm_q_pointer(fn));
+}
+
 bool
 lm_t0_fef_open(lm_t *vm, const insn_t *in, lm_q_t fn, lm_fef_t *fef)
 {
@@ -719,30 +732,31 @@ lm_t0_fef_open(lm_t *vm, const insn_t *in, lm_q_t fn, lm_fef_t *fef)
 	lm_word_reader_t reader = {read_code_word, &status};
 	lm_fef_error_t error = lm_fef_open(reader, lm_q_pointer(fn), fef);
 
-	if (error == LM_FEF_EREAD && status != LM_MEM_OK)
-		return lm_t0_mem_stop(vm, in, status, "reading a FEF stopped");
-	if (error != LM_FEF_OK)
-		return lm_t0_stop_at(vm, in, LM_STOP_FAULT, lm_fef_strerror(error), NULL,
-		    lm_q_pointer(fn));
-	return true;
+	return error == LM_FEF_OK || fef_stop(vm, in, fn, error, status);
 }
 
-/* Opens the running function's FEF unless it is the one already open. */
+/*
+ * The running function's code bounds, read from its FEF for every
+ * instruction (lm_fef_open_code): nothing is cached, so they hold whatever
+ * a store into the FEF or a return did before this instruction, and a run
+ * split anywhere reads the same bounds as one that is not.
+ */
 static bool
 open_code(lm_t *vm, const insn_t *in, code_t *code)
 {
+	lm_mem_status_t status = LM_MEM_OK;
+	lm_word_reader_t reader = {read_code_word, &status};
+	lm_fef_error_t error;
 	lm_fef_t fef;
 
 	if (lm_q_data_type(vm->state.fef) != LM_DTP_FEF_POINTER)
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "the running function is not a FEF pointer", NULL, vm->state.fef);
-	if (code->open && code->addr == lm_q_pointer(vm->state.fef))
-		return true;
-	code->open = false;
-	if (!lm_t0_fef_open(vm, in, vm->state.fef, &fef))
-		return false;
-	*code = (code_t){.open = true, .addr = fef.addr,
-	    .start_pc = fef.start_pc, .limit_pc = fef.limit_pc};
+	error = lm_fef_open_code(reader, lm_q_pointer(vm->state.fef), &fef);
+	if (error != LM_FEF_OK)
+		return fef_stop(vm, in, vm->state.fef, error, status);
+	*code = (code_t){.addr = fef.addr, .start_pc = fef.start_pc,
+	    .limit_pc = fef.limit_pc};
 	return true;
 }
 
@@ -765,22 +779,26 @@ no_handler_reason(const lm_op_t *op)
  * halfword (the CADR's location counter at dispatch, section 2), run the
  * handler. The second halfword of a two-halfword instruction is not
  * fetched here: the microcode never reads an extended address's (4.9),
- * and a long branch reads its own after deciding its test (11.3).
+ * and a long branch reads its own after deciding its test (11.3). While
+ * an instruction from a word's first halfword runs, the funnel refuses a
+ * store into that word (lm_mem_guard_fetched_word).
  */
 static bool
-step(lm_t *vm, code_t *code)
+step(lm_t *vm)
 {
-	insn_t in = {.pc = vm->state.pc, .code = code};
+	code_t code;
+	insn_t in = {.pc = vm->state.pc, .code = &code};
 	const handler_t *h;
 	uint16_t word;
 	lm_mem_status_t status;
+	bool ran;
 
-	if (!open_code(vm, &in, code))
+	if (!open_code(vm, &in, &code))
 		return false;
-	if (in.pc < code->start_pc)
+	if (in.pc < code.start_pc)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT, "pc is before the FEF's code",
 		    NULL, in.pc);
-	if ((status = lm_mem_fetch_code(code->addr, in.pc, code->limit_pc,
+	if ((status = lm_mem_fetch_code(code.addr, in.pc, code.limit_pc,
 	    &word)) != LM_MEM_OK)
 		return lm_t0_mem_stop(vm, &in, status,
 		    "the code fetch stopped");
@@ -790,7 +808,10 @@ step(lm_t *vm, code_t *code)
 		    no_handler_reason(&in.op), NULL, 0);
 	in.row = h->info.row;
 	vm->state.pc = in.pc + 1;
-	return h->run(vm, &in);
+	lm_mem_guard_fetched_word(in.pc % LM_FEF_HALFWORDS_PER_WORD == 0);
+	ran = h->run(vm, &in);
+	lm_mem_guard_fetched_word(false);
+	return ran;
 }
 
 /*
@@ -831,7 +852,11 @@ state_valid(lm_t *vm)
  * and an armed interval timer once it reaches timer_due; a replayed event
  * once icount reaches its count. No device takes any of them yet (plan
  * S3.4), so a due one stops the run naming the boundary. A log is
- * replayed only with deterministic time, which its caller checks.
+ * replayed only with deterministic time, which its caller checks. A
+ * requested sequence break, from a loaded state or an unbind's
+ * reinstatement (instruction contract 15.6), is taken at the boundary
+ * (state contract D8), with or without deterministic time; with no
+ * delivery yet (plan S3.8) it stops the run there.
  */
 static bool
 nothing_due(lm_t *vm)
@@ -841,6 +866,10 @@ nothing_due(lm_t *vm)
 	uint64_t count;
 	const char *what;
 
+	if (s->sb_request)
+		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
+		    "a sequence break is requested and nothing delivers it (S3.8)",
+		    NULL, s->pc);
 	if (s->next_tick == 0)
 		return true;
 	if (s->vtime >= s->next_tick)
@@ -875,15 +904,13 @@ advance_time(lm_t *vm)
 lm_run_t
 lm_run(lm_t *vm, uint32_t budget)
 {
-	code_t code = {.open = false};
-
 	vm->state.budget = budget;
 	vm->state.stop = (lm_stop_t){.reason = LM_STOP_BUDGET};
 	/* A run resumed at a boundary with something due stops again there. */
 	if (!state_valid(vm) || (budget > 0 && !nothing_due(vm)))
 		return vm->state.stop.reason;
 	while (vm->state.budget > 0) {
-		if (!step(vm, &code))
+		if (!step(vm))
 			return vm->state.stop.reason;
 		vm->state.icount++;
 		vm->state.budget--;

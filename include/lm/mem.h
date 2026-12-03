@@ -189,8 +189,11 @@ typedef enum lm_mem_status {
 	LM_MEM_UNIMPLEMENTED,   /* the word's outcome needs state the tables lack */
 	LM_MEM_UNSUPPORTED,     /* an access the funnel's contract does not define */
 	LM_MEM_BAD_ARGUMENT,    /* a setup call's argument is out of range */
-	LM_MEM_BAD_TABLE        /* a page hash table lookup does not end
+	LM_MEM_BAD_TABLE,       /* a page hash table lookup does not end
 	                           (detail: the page) */
+	LM_MEM_RUNNING_WORD     /* a store into the guarded code word
+	                           (lm_mem_guard_fetched_word; detail: the
+	                           physical address) */
 } lm_mem_status_t;
 
 /* Which funnel access, or setup call, a report is about. */
@@ -454,6 +457,20 @@ lm_mem_status_t lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind,
  */
 lm_mem_status_t lm_mem_fetch_code(lm_vaddr_t fef, uint32_t pc,
     uint32_t limit_pc, uint16_t *out);
+
+/*
+ * The running-word guard (docs/state-contract.md 1.1, M-INST-BUFFER). The
+ * CADR runs a word's second halfword from the word it fetched for the
+ * first, so a store into that word by the first halfword's instruction
+ * would run the old halfword there and the new one here. With `on`, the
+ * physical word the last successful code fetch read is guarded: every
+ * store into it, by any access and any virtual alias, stops with
+ * LM_MEM_RUNNING_WORD before writing. With `on` false, or when the last
+ * fetch read no store word, nothing is guarded. The interpreter arms it
+ * for an instruction in a word's first halfword, right after its fetch,
+ * and disarms it when the instruction ends; lm_mem_init and lm_mem_init_partial disarm it.
+ */
+void lm_mem_guard_fetched_word(bool on);
 
 /*
  * A read that changes nothing (docs/lockstep.md 2.1): the word at paged

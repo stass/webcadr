@@ -90,6 +90,15 @@ static uint32_t store_words;
 static uint64_t store_count;
 
 /*
+ * The running-word guard (lm/mem.h, lm_mem_guard_fetched_word): the store
+ * word the last code fetch read, set by load_word(), and the guarded word,
+ * which store_word() refuses to write; NO_WORD for none.
+ */
+#define NO_WORD UINT32_MAX
+static lm_paddr_t fetched_word = NO_WORD;
+static lm_paddr_t guarded_word = NO_WORD;
+
+/*
  * Which frames are absent (lm/mem.h, "Absent frames"). Set only by
  * configure(); cleared only by lm_mem_load_frame(), which writes every
  * word of the frame, so a present frame never shows words it was not
@@ -382,6 +391,8 @@ store_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
 		return stop(LM_MEM_BAD_PADDR, access, address, pa, word);
 	if (frame_absent[pa >> LM_PAGE_BITS])
 		return stop_absent(access, address, pa, word);
+	if (pa == guarded_word)
+		return stop(LM_MEM_RUNNING_WORD, access, address, pa, word);
 	if (in_pht < pht_words) {
 		uint32_t page = pht_page(in_pht / LM_PHT_ENTRY_WORDS);
 
@@ -401,6 +412,8 @@ load_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
 		return stop(LM_MEM_BAD_PADDR, access, address, pa, 0);
 	if (frame_absent[pa >> LM_PAGE_BITS])
 		return stop_absent(access, address, pa, 0);
+	if (access == LM_MEM_CODE_FETCH)
+		fetched_word = pa;
 	*out = store[pa];
 	return LM_MEM_OK;
 }
@@ -815,6 +828,7 @@ lm_mem_strerror(lm_mem_status_t status)
 	case LM_MEM_UNSUPPORTED: return "access not defined by the funnel";
 	case LM_MEM_BAD_ARGUMENT: return "argument out of range";
 	case LM_MEM_BAD_TABLE: return "page hash table lookup does not end";
+	case LM_MEM_RUNNING_WORD: return "store into the word the running instruction came from";
 	}
 	return "unknown memory status";
 }
@@ -847,6 +861,8 @@ configure(uint32_t frames, bool absent)
 	for (uint32_t i = 0; i < LM_DEVICE_SLOTS; i++)
 		devices[i] = (device_t){ NULL, NULL };
 	store_count = 0;
+	fetched_word = NO_WORD;
+	guarded_word = NO_WORD;
 	in_device = false;
 	device_met_absent = false;
 	report = (lm_mem_report_t){ 0 };
@@ -1065,6 +1081,7 @@ lm_mem_fetch_code(lm_vaddr_t fef, uint32_t pc, uint32_t limit_pc,
 	lm_q_t q;
 	lm_mem_status_t status;
 
+	fetched_word = NO_WORD;
 	if (pc >= limit_pc)
 		return stop(LM_MEM_CODE_BOUND, LM_MEM_CODE_FETCH, fef, pc, 0);
 	if (va >= LM_VADDR_LIMIT)
@@ -1075,6 +1092,12 @@ lm_mem_fetch_code(lm_vaddr_t fef, uint32_t pc, uint32_t limit_pc,
 	*out = (uint16_t)(q >> (pc % LM_FEF_HALFWORDS_PER_WORD == 0 ? LM_FEF_EVEN_PC_POS :
 	    LM_FEF_ODD_PC_POS));
 	return LM_MEM_OK;
+}
+
+void
+lm_mem_guard_fetched_word(bool on)
+{
+	guarded_word = on ? fetched_word : NO_WORD;
 }
 
 lm_mem_status_t

@@ -679,16 +679,15 @@ static bool
 enter_adl(lm_t *vm, const insn_t *in, const lm_fef_t *fef, entry_t *e)
 {
 	lm_state_t *s = &vm->state;
-	lm_q_t misc, q;
+	lm_q_t q;
 	lm_vaddr_t v;
-	adl_t a = {.fef = fef, .entry = e, .d = s->ap + LM_LP_FIRST_ARGUMENT,
+	/* The ADL as the decoder read and walked it (lm_fef_t adl_origin). */
+	adl_t a = {.fef = fef, .entry = e, .i = fef->addr + fef->adl_origin,
+	    .n = fef->adl_length, .d = s->ap + LM_LP_FIRST_ARGUMENT,
 	    .left = e->r};
 
-	if (!not_lexpr_call(vm, in) ||
-	    !fef_word(vm, in, fef, LM_FEFHI_MISC, &misc))
+	if (!not_lexpr_call(vm, in))
 		return false;
-	a.i = fef->addr + LM_FIELD_GET(misc, FEFHI_MS_ARG_DESC_ORG);
-	a.n = LM_FIELD_GET(misc, FEFHI_MS_BIND_DESC_LENGTH);
 	while (a.left > 0) {
 		if (a.n == 0) {
 			e->errors |= LM_M_ESUBS_TOO_MANY_ARGS_MASK;

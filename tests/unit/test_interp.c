@@ -1962,3 +1962,65 @@ LM_TEST(interp_absent_frame_is_a_fault_naming_it)
 	    vm.state.stop.mem.address == FEF_AT + 0400 &&
 	    vm.state.stop.mem.detail == absent);
 }
+
+/*
+ * The running FEF's code bounds hold for the instruction they are read
+ * for: a store that shortens the FEF (MOVEM FEF|1, its length word) ends
+ * its code at the next instruction, in the same run or in a new one.
+ */
+LM_TEST(interp_fef_shortened_by_a_store_ends_in_one_run_or_two)
+{
+	lm_run_t one;
+	uint64_t one_icount;
+
+	setup();
+	vm.state.t = FIX(030);
+	code(MOVEM(0, LM_FEFHI_STORAGE_LENGTH), MOVE(D_IGNORE, 5, 0));
+	one = lm_run(&vm, 2);
+	one_icount = vm.state.icount;
+
+	setup();
+	vm.state.t = FIX(030);
+	code(MOVEM(0, LM_FEFHI_STORAGE_LENGTH), MOVE(D_IGNORE, 5, 0));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(lm_run(&vm, 1) == one && vm.state.icount == one_icount);
+	LM_CHECK(one == LM_STOP_FAULT && one_icount == 1);
+}
+
+/*
+ * State contract 1.1 (M-INST-BUFFER): an instruction in a word's first
+ * halfword that stores into that word stops before the store, since the
+ * CADR would run the second halfword it already fetched. The second
+ * halfword makes the word a fixnum, so the store's typed write reaches
+ * it. Past the run the host writes the word freely: the guard is off.
+ */
+LM_TEST(interp_store_into_its_own_word_from_the_first_halfword_stops)
+{
+	const uint16_t second = (uint16_t)(LM_DTP_FIX << (LM_Q_DATA_TYPE_POS - 16));
+	const lm_q_t word = ((lm_q_t)second << 16) | MOVEM(0, CODE_PC / 2);
+
+	setup();
+	vm.state.t = FIX(5);
+	LM_CHECK(lm_q_data_type(word) == LM_DTP_FIX);
+	LM_CHECK(run1(MOVEM(0, CODE_PC / 2), second) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.has_mem &&
+	    vm.state.stop.mem.status == LM_MEM_RUNNING_WORD &&
+	    vm.state.stop.mem.access == LM_MEM_TYPED_WRITE);
+	LM_CHECK(peek(FEF_AT + CODE_PC / 2) == word);
+	poke(FEF_AT + CODE_PC / 2, FIX(6));
+}
+
+/*
+ * A pending sequence break is taken at the next boundary (state contract
+ * D8); with no delivery yet (plan S3.8) the run stops there, before
+ * running anything.
+ */
+LM_TEST(interp_pending_sequence_break_stops_at_the_boundary)
+{
+	setup();
+	vm.state.sb_request = true;
+	LM_CHECK(run1(MOVE(D_IGNORE, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == 0 && vm.state.pc == CODE_PC &&
+	    vm.state.stop.what != NULL &&
+	    strstr(vm.state.stop.what, "sequence break") != NULL);
+}

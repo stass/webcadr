@@ -615,14 +615,16 @@ lm_t0_op_ldb(lm_t *vm, const insn_t *in)
 	int32_t x;
 	numclass_t cls;
 
-	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word) ||
-	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec))
+	/* Each operand is read when its step checks it; a report gives those read. */
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word))
+		return false;
+	if ((cls = numarg_class(word)) == NUM_WRONG)
+		return arith_trap(vm, in, "6737 ARGTYP NUMBER PP 1 XLDB", &word, 1);
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, &word, 1);
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec))
 		return false;
 	const lm_q_t ops[2] = {spec, word};
-	if ((cls = numarg_class(word)) == NUM_WRONG)
-		return arith_trap(vm, in, "6737 ARGTYP NUMBER PP 1 XLDB", ops, 2);
-	if (cls != NUM_FIXNUM)
-		return off_path_stop(vm, in, cls, ops, 2);
 	x = lm_q_fixnum_value(word);
 	s = lm_q_pointer(spec) & BYTE_SIZE_MASK;
 	p = (lm_q_pointer(spec) >> BYTE_POS_SHIFT) & BYTE_POS_MASK;
@@ -652,17 +654,24 @@ lm_t0_op_dpb(lm_t *vm, const insn_t *in)
 	int32_t x;
 	numclass_t cls;
 
-	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word) ||
-	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec) ||
-	    !lm_t0_pdl_read(vm, in, vm->state.sp, -2, &byte))
+	/*
+	 * Each operand is read when its step checks it: the new byte, the word,
+	 * then the specifier. A report gives the operands read so far.
+	 */
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, -2, &byte))
+		return false;
+	if (!fixnum_word(byte))
+		return arith_trap(vm, in, "7124 ARGTYP FIXNUM (PP -2) 0 XDPB", &byte, 1);
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word))
+		return false;
+	const lm_q_t read[2] = {byte, word};
+	if ((cls = numarg_class(word)) == NUM_WRONG)
+		return arith_trap(vm, in, "7126 ARGTYP NUMBER PP T XDPB", read, 2);
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, read, 2);
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec))
 		return false;
 	const lm_q_t ops[3] = {byte, spec, word};
-	if (!fixnum_word(byte))
-		return arith_trap(vm, in, "7124 ARGTYP FIXNUM (PP -2) 0 XDPB", ops, 3);
-	if ((cls = numarg_class(word)) == NUM_WRONG)
-		return arith_trap(vm, in, "7126 ARGTYP NUMBER PP T XDPB", ops, 3);
-	if (cls != NUM_FIXNUM)
-		return off_path_stop(vm, in, cls, ops, 3);
 	x = lm_q_fixnum_value(word);
 	ux = (uint32_t)x;
 	s = lm_q_pointer(spec) & BYTE_SIZE_MASK;
