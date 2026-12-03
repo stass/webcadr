@@ -24,16 +24,16 @@ class TestLmLockstep < Minitest::Test
   # Each fixture's result, by run and name: :agree, or the stop and the
   # boundary it ends at.
   OUTCOMES = {
-    "s011/body-11518" => ["UNIMPLEMENTED", 11_544],
+    "s011/body-11518" => :agree,
     "s011/body-14843" => :agree,
-    "s011/body-150026696" => ["UNIMPLEMENTED", 150_026_707],
+    "s011/body-150026696" => ["FAULT", 150_026_707],
     "s011/body-150030546" => :agree,
     "s011/body-15587" => :agree,
     "s011/body-160044678" => :agree,
     "s011/body-285023865" => :agree,
-    "s011/body-285026339" => ["UNIMPLEMENTED", 285_026_352],
+    "s011/body-285026339" => :agree,
     "s011/body-40979" => :agree,
-    "s011/body-4987" => ["UNIMPLEMENTED", 5013],
+    "s011/body-4987" => :agree,
     "s011/body-52816" => :agree,
     "s011/body-55299" => :agree,
     "s011/body-56610" => ["UNIMPLEMENTED", 56_610],

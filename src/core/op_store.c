@@ -585,8 +585,9 @@ lm_t0_op_stringp(lm_t *vm, const insn_t *in)
  * symbol (the CAR step's read); NIL for anything else. The name of the
  * popped x goes into *name; t is left alone until the row's end.
  */
-static bool
-structure_name(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t *name)
+bool
+lm_t0_named_structure_name(lm_t *vm, const insn_t *in, lm_q_t x,
+    lm_q_t *name)
 {
 	lm_q_t r;
 	lm_vaddr_t slot;
@@ -617,7 +618,8 @@ named_structure_p_body(lm_t *vm, const insn_t *in)
 {
 	lm_q_t x, name;
 
-	if (!pop_typed(vm, in, &x) || !structure_name(vm, in, x, &name))
+	if (!pop_typed(vm, in, &x) ||
+	    !lm_t0_named_structure_name(vm, in, x, &name))
 		return false;
 	vm->state.t = name;
 	return true;

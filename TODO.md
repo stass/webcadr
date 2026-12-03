@@ -890,7 +890,10 @@ that falls outside or between its packages.
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
 - [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c,
-  src/core/op_array.c, src/core/op_arith.c, src/core/op_equal.c: a trap
+  src/core/op_array.c, src/core/op_arith.c, src/core/op_equal.c,
+  src/core/op_plist.c: a trap inside the walks of section 20 (20.8: the
+  step to resume, the rest of the walk, NTH's pending CAR step, `M-A`,
+  `M-B`, `M-D`, `M-E`, `M-S`, `M-1`, `M-I`), a trap
   inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH, MEMQ, %P-CONTENTS-OFFSET, a
   bind's `PDL-OVERFLOW SPECIAL`, an array, leader or instance row, section
   18 part A's `\`, LSH, `*BOOLE` and `%LOGDPB`, `%STRING-EQUAL` or
@@ -1171,15 +1174,35 @@ that falls outside or between its packages.
   `XFLOAT` reads only the word at `sp`; nothing in the traced runs
   executes it. Decide whether to specify it as the microcode runs it or
   leave it stopping.
-- [Medium] src/core: the 10 misc rows of docs/instruction-contract.md
-  section 20 (the `GET` rows and `GETL`, `NTH`, `NTHCDR` and their safe
-  forms, `AP-1`, `TYPEP-STRUCTURE-OR-FLAVOR`) are specified, not
-  implemented. Until they are, the committed fixtures stop on
-  `INTERNAL-GET-2` (`MISC 208`, `s011/body-150026696`), `NTH` (`MISC
-  271`, `s011/body-285026339`) and `NTHCDR` (`MISC 272`,
-  `s011/body-4987`, `-11518`). The experiments of 20.10 (PQ1-PQ5) close
-  the provisional points; PQ1 decides whether the boot needs `GET` of an
-  instance or named structure (S3.5) before it passes.
+- [Medium] docs/instruction-contract.md 20.10, tests/fixtures/100: the
+  experiments PQ1-PQ6 of section 20 close its provisional points; PQ1
+  decides whether the boot needs `GET` of an instance or named structure
+  (S3.5) before it passes. The one committed `GET` window,
+  `s011/body-150026696`, is a `GET` of a `DTP-LOCATIVE` (a plist on the
+  PDL) whose plist leads to PDL page 6342 (octal), which the fixture's
+  partial store lacks, so it stops `FAULT` at the instruction and the
+  lockstep test refuses it as stale. Rebuild it with `tools/fixture-run
+  --rebuild`; if the page is still absent afterwards, the engine walks
+  where the reference did not.
+- [Medium] docs/instruction-contract.md 20.2, src/core/op_plist.c
+  `named_structure_check`: 20.2 says the four registers the GET rows save
+  around the named-structure check hold the row's values, but 20.3 sets
+  `M-B`, `M-D` and `M-E` only, not `M-A`. Until the contract says what
+  `M-A` holds there, a trap inside the check stops in every row, as 20.2
+  already has GETL and GET-LOCATION-OR-NIL do, and nothing is pushed.
+  That stop's report names the check, not the inner trap (10471, a
+  `TRANS-TRAP`); keep the inner trap's name when the stop report can
+  carry two. Without the pushes, an array pointer into the PDL slots the
+  saved words would overwrite (the popped arguments) reads the old words
+  there instead of the saved registers; once the contract defines the
+  four words, push them.
+- [Medium] src/core/op_plist.c, src/core/op_store.c, src/core/op_array.c,
+  src/core/op_list.c, src/core/op_pdl.c: "a stop that is not a guest trap
+  restores the instruction's start" is written out per file (`run_t` and
+  `run_end`, `start_t` and `run_row`, `stop_at_start`, MEMQ's start record,
+  `lm_t0_rewind`), each keyed on `stop.trap == NULL`. Make one shared
+  funnel (record sp, t and the argument words; run a body with a context
+  pointer; rewind on a non-trap stop) and route the misc rows through it.
 - [Medium] docs/instruction-contract.md: `%OPEN-CALL-BLOCK` (`MISC 347`,
   `s011/call-285023226`, `-285023745`, `-285024168`, the instruction
   after `%ASSURE-PDL-ROOM`) has no contract.

@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "385306621603577edd726963e67ebc176b1254b10dd5b9d64e9dbdd288810b94"
+      "sha256": "016976fc5cbfcf6f197b05e23d7c697b2706800db55aa99393ab07389e5d9ff8"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7825,8 +7825,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_internal_get_2 (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_internal_get_finds_the_value_as_the_worked_example, plist_internal_get_of_a_list_or_locative_walks_its_cdr, plist_internal_get_of_an_instance_stops_naming_the_operation, plist_of_an_array_is_nil_unless_it_is_a_named_structure, plist_internal_get_of_a_dotted_plist_traps_in_the_car_step, plist_trap_inside_the_named_structure_check_stops_as_at_the_start, plist_rows_without_t_and_nil_stop; fixture: s011/body-150026696 (reaches it; its locative plist leads to a page the fixture lacks)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7839,7 +7839,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 198,
         "listener": 277
@@ -7893,8 +7893,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_getl (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_getl_gives_the_tail_at_the_first_match_as_the_worked_example, plist_getl_stop_after_its_pushes_restores_the_arguments, plist_of_an_array_is_nil_unless_it_is_a_named_structure; no fixture: the boot runs it on no committed fixture's window",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7907,7 +7907,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 43,
         "listener": 0
@@ -11460,8 +11460,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_nth (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_nth_and_nthcdr_walk_as_the_worked_example, plist_nth_of_a_negative_or_non_fixnum_count_traps_with_n_at_sp; fixture: s011/body-285026339 (agrees)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11474,7 +11474,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 36,
         "listener": 29
@@ -11525,8 +11525,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_nthcdr (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_nth_and_nthcdr_walk_as_the_worked_example; fixtures: s011/body-4987, s011/body-11518 (agree)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11539,7 +11539,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 134,
         "listener": 51
@@ -17563,8 +17563,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ap_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_ap_1_gives_a_locative_to_the_element_as_the_worked_example, array_ap_1_of_a_numeric_array_traps_with_both_popped, array_ap_1_traps_on_its_index_and_stops_on_an_undefined_type; no fixture: the boot runs it on no committed fixture's window",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17577,7 +17577,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 10044,
         "listener": 3361
@@ -21918,8 +21918,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_get_location_or_nil (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_get_location_or_nil_gives_the_value_cell, plist_trap_inside_the_named_structure_check_stops_as_at_the_start; no fixture: the boot runs it on no committed fixture's window",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -21932,7 +21932,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1,
         "listener": 4
@@ -23963,8 +23963,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_typep_structure_or_flavor (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_typep_of_another_type_is_nil, plist_typep_of_an_instance_looks_in_its_component_names, plist_typep_of_a_named_structure_follows_element_13, plist_typep_include_cycle_reaches_the_shared_walk_budget; no fixture: the boot runs it on no committed fixture's window",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -23977,7 +23977,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1624,
         "listener": 480
@@ -24398,8 +24398,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_nthcdr_safe (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_safe_rows_give_nil_for_a_count_of_one_or_more, plist_nth_of_a_negative_or_non_fixnum_count_traps_with_n_at_sp, plist_walk_of_2_to_the_24_links_stops_as_at_the_start; no fixture: neither the boot nor the Listener traces run it (20.10 PQ6)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -24412,7 +24412,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -24462,8 +24462,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_nth_safe (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_safe_rows_give_nil_for_a_count_of_one_or_more; no fixture: neither the boot nor the Listener traces run it (20.10 PQ6)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -24476,7 +24476,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -24911,8 +24911,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_internal_get_3 (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_internal_get_finds_the_value_as_the_worked_example, plist_internal_get_of_a_fixnum_gives_the_default, plist_internal_get_of_an_instance_stops_naming_the_operation; no fixture: the boot runs it on no committed fixture's window",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -24925,7 +24925,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2,
         "listener": 8

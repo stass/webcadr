@@ -6889,7 +6889,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_internal_get_2 (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_internal_get_finds_the_value_as_the_worked_example, plist_internal_get_of_a_list_or_locative_walks_its_cdr, plist_internal_get_of_an_instance_stops_naming_the_operation, plist_of_an_array_is_nil_unless_it_is_a_named_structure, plist_internal_get_of_a_dotted_plist_traps_in_the_car_step, plist_trap_inside_the_named_structure_check_stops_as_at_the_start, plist_rows_without_t_and_nil_stop; fixture: s011/body-150026696 (reaches it; its locative plist leads to a page the fixture lacks)",
+      "status": "implemented"
     },
     "MISC 530": {
       "contract": "docs/instruction-contract.md section 20.3: INTERNAL-GET-3: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; the CAR of the link after the matching indicator, or the default; deliver by section 6.6",
@@ -6921,7 +6923,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_internal_get_3 (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_internal_get_finds_the_value_as_the_worked_example, plist_internal_get_of_a_fixnum_gives_the_default, plist_internal_get_of_an_instance_stops_naming_the_operation; no fixture: the boot runs it on no committed fixture's window",
+      "status": "implemented"
     },
     "MISC 470": {
       "contract": "docs/instruction-contract.md section 20.3: GET-LOCATION-OR-NIL: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; a DTP-LOCATIVE to the link after the matching indicator, or NIL; deliver by section 6.6",
@@ -6954,7 +6958,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_get_location_or_nil (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_get_location_or_nil_gives_the_value_cell, plist_trap_inside_the_named_structure_check_stops_as_at_the_start; no fixture: the boot runs it on no committed fixture's window",
+      "status": "implemented"
     },
     "MISC 209": {
       "contract": "docs/instruction-contract.md section 20.4: GETL: pop the indicator list and the object, take the object's property list, and for each indicator in turn walk the indicator list with EQ; the plist tail at the first match, or NIL; deliver by section 6.6",
@@ -6987,7 +6993,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_getl (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_getl_gives_the_tail_at_the_first_match_as_the_worked_example, plist_getl_stop_after_its_pushes_restores_the_arguments, plist_of_an_array_is_nil_unless_it_is_a_named_structure; no fixture: the boot runs it on no committed fixture's window",
+      "status": "implemented"
     },
     "MISC 272": {
       "contract": "docs/instruction-contract.md section 20.5: NTHCDR: pop the list, check the count is a non-negative fixnum, take the CDR step count times, stopping at NIL; deliver by section 6.6",
@@ -7017,7 +7025,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_nthcdr (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_nth_and_nthcdr_walk_as_the_worked_example; fixtures: s011/body-4987, s011/body-11518 (agree)",
+      "status": "implemented"
     },
     "MISC 271": {
       "contract": "docs/instruction-contract.md section 20.5: NTH: pop the list, check the count is a non-negative fixnum, take the CDR step count times, stopping at NIL, then the CAR step; deliver by section 6.6",
@@ -7047,7 +7057,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_nth (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_nth_and_nthcdr_walk_as_the_worked_example, plist_nth_of_a_negative_or_non_fixnum_count_traps_with_n_at_sp; fixture: s011/body-285026339 (agrees)",
+      "status": "implemented"
     },
     "MISC 520": {
       "contract": "docs/instruction-contract.md section 20.5: NTHCDR-SAFE: pop the list, check the count is a non-negative fixnum; n = 0 returns the object; for n >= 1 the safe CDR overwrites the count register (M-1) with the link's data type, so the walk runs to the end of the list and gives NIL (section 20.10 PQ6); deliver by section 6.6",
@@ -7076,7 +7088,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_nthcdr_safe (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_safe_rows_give_nil_for_a_count_of_one_or_more, plist_nth_of_a_negative_or_non_fixnum_count_traps_with_n_at_sp, plist_walk_of_2_to_the_24_links_stops_as_at_the_start; no fixture: neither the boot nor the Listener traces run it (20.10 PQ6)",
+      "status": "implemented"
     },
     "MISC 521": {
       "contract": "docs/instruction-contract.md section 20.5: NTH-SAFE: pop the list, check the count is a non-negative fixnum; n = 0 returns the object, then the safe CAR; for n >= 1 the safe CDR overwrites the count register (M-1) with the link's data type, so the walk runs to the end of the list and gives NIL (NIL after the safe CAR) (section 20.10 PQ6); deliver by section 6.6",
@@ -7105,7 +7119,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_nth_safe (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_safe_rows_give_nil_for_a_count_of_one_or_more; no fixture: neither the boot nor the Listener traces run it (20.10 PQ6)",
+      "status": "implemented"
     },
     "MISC 385": {
       "contract": "docs/instruction-contract.md section 20.6: AP-1: check the index, pop it and the array, the one-dimensional decode (section 16.7, the indirect walk of 18.B4); t := DTP-LOCATIVE to E + q for a boxed array type; deliver by section 6.6",
@@ -7136,7 +7152,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_ap_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_ap_1_gives_a_locative_to_the_element_as_the_worked_example, array_ap_1_of_a_numeric_array_traps_with_both_popped, array_ap_1_traps_on_its_index_and_stops_on_an_undefined_type; no fixture: the boot runs it on no committed fixture's window",
+      "status": "implemented"
     },
     "MISC 511": {
       "contract": "docs/instruction-contract.md section 20.7: TYPEP-STRUCTURE-OR-FLAVOR: pop the type and the object; a named structure compares its name with the type and follows (CAR (NTH 13 description)) from the DEFSTRUCT-DESCRIPTION property (support vector entry 2); an instance MEMQs the type in word 14 of its instance descriptor; T or NIL; deliver by section 6.6",
@@ -7169,7 +7187,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_typep_structure_or_flavor (src/core/op_plist.c)",
+      "test": "unit: tests/unit/test_plist.c, plist_typep_of_another_type_is_nil, plist_typep_of_an_instance_looks_in_its_component_names, plist_typep_of_a_named_structure_follows_element_13, plist_typep_include_cycle_reaches_the_shared_walk_budget; no fixture: the boot runs it on no committed fixture's window",
+      "status": "implemented"
     }
   }
 }

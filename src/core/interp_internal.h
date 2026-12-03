@@ -468,6 +468,16 @@ bool lm_t0_named_structure_slot(lm_t *vm, const insn_t *in, lm_q_t x,
     bool *named, lm_vaddr_t *slot);
 
 /*
+ * NAMED-STRUCTURE-P's steps (19.5) on x, already popped (op_store.c): the
+ * symbol naming the structure into *name, or NIL; t is not touched. The
+ * property list of an array and TYPEP's structure path share it (20.2,
+ * 20.7). Completes (true) or traps or stops with the report filled
+ * (false).
+ */
+bool lm_t0_named_structure_name(lm_t *vm, const insn_t *in, lm_q_t x,
+    lm_q_t *name);
+
+/*
  * Calls and returns (op_call.c, section 14), the contract's lm_call_open,
  * lm_call_activate and lm_return:
  *
@@ -549,6 +559,22 @@ bool lm_t0_op_arefi_array_leader(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_set_array_leader(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_instance_ref(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ap_1(lm_t *vm, const insn_t *in);
+
+/*
+ * The property-list rows, NTH and its relatives and
+ * TYPEP-STRUCTURE-OR-FLAVOR of section 20 (op_plist.c), one handler per
+ * catalog row.
+ */
+bool lm_t0_op_internal_get_2(lm_t *vm, const insn_t *in);
+bool lm_t0_op_internal_get_3(lm_t *vm, const insn_t *in);
+bool lm_t0_op_get_location_or_nil(lm_t *vm, const insn_t *in);
+bool lm_t0_op_getl(lm_t *vm, const insn_t *in);
+bool lm_t0_op_nthcdr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_nth(lm_t *vm, const insn_t *in);
+bool lm_t0_op_nthcdr_safe(lm_t *vm, const insn_t *in);
+bool lm_t0_op_nth_safe(lm_t *vm, const insn_t *in);
+bool lm_t0_op_typep_structure_or_flavor(lm_t *vm, const insn_t *in);
 
 /*
  * The device models (src/dev, docs/device-contract.md) the interpreter

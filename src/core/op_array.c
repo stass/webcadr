@@ -6,9 +6,10 @@
  * array leader and the instance slot accessors of
  * docs/instruction-contract.md sections 16 and 18 part B, in their MISC,
  * AREFI-NEW and old AREFI misc forms, LENGTH's array case (16.5 step 5),
- * the string operands and element reads of %STRING-EQUAL (17.6), and
- * the header decodes of ARRAY-LENGTH and NAMED-STRUCTURE-P (19.5, 19.6),
- * whose rows are op_store.c's. Section numbers below are the contract's.
+ * the string operands and element reads of %STRING-EQUAL (17.6), the
+ * header decodes of ARRAY-LENGTH and NAMED-STRUCTURE-P (19.5, 19.6),
+ * whose rows are op_store.c's, and AP-1's element locative (20.6).
+ * Section numbers below are the contract's.
  *
  * Every row reads its array through one of three header decodes: the
  * one-dimensional decode (decode_1, 16.7: the rank-1 element rows), the
@@ -104,6 +105,12 @@ static const ar_row_t MISC_AR_N = {
 	.bad_type = "10306 BAD-ARRAY-TYPE M-B",
 	.common_lisp = true,
 };
+/* AP-1 (20.6): its element is never read, so it has no bad-type entry. */
+static const ar_row_t MISC_AP_1 = {
+	.index = "10326 ARGTYP FIXNUM PP 1 XAP-1",
+	.subscript = "10330 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A",
+};
+#define AP_1_NUMERIC "10333 NUMBER-ARRAY-NOT-ALLOWED M-A"
 /* SET-AR-1 (its index entry), SET-AR-2 and SET-AR-3 (18.B3). */
 static const ar_row_t MISC_SET_AR = {
 	.index = "10314 ARGTYP FIXNUM PP 1 XSET-AR-1",
@@ -855,6 +862,63 @@ read_row(lm_t *vm, const insn_t *in, const ar_row_t *row, unsigned rank)
 
 	return pop_and_decode(vm, in, &s, row, rank, &ar) &&
 	    read_element(vm, in, &s, row, &ar) && lm_t0_deliver(vm, in);
+}
+
+/*
+ * AP-1, MISC 385 (20.6): a locative to element q of a rank-1 array, by
+ * the one-dimensional decode with the indirect walk; nothing is read at
+ * the element. By SKIP-IF-NUMERIC-ARRAY on the named array's type: a Q
+ * type gives the locative, a numeric type traps 10333 (ART-COMPLEX
+ * included, its words boxed), and ART-ERROR and the unused types 20-31
+ * reach a TRAP with no error-table entry, which stops (20.10 PQ4).
+ */
+bool
+lm_t0_op_ap_1(lm_t *vm, const insn_t *in)
+{
+	start_t s = start_of(vm);
+	array_t ar;
+	lm_vaddr_t va;
+	lm_q_t a;
+	uint32_t q;
+	unsigned type;
+
+	if (!pop_fixnum_index(vm, in, MISC_AP_1.index, &q) ||
+	    !lm_t0_pop(vm, in, &a))
+		return false;
+	a = typed_pointer(a);
+	if (!decode_1(vm, in, &s, &MISC_AP_1, a, q, &ar))
+		return false;
+	type = LM_FIELD_GET(ar.h, ARRAY_TYPE_FIELD);
+	switch (type) {
+	case LM_ART_Q:
+	case LM_ART_Q_LIST:
+	case LM_ART_STACK_GROUP_HEAD:
+	case LM_ART_SPECIAL_PDL:
+	case LM_ART_REG_PDL:
+		if (!address_at(vm, in, ar.e, ar.q, &va))
+			return false;
+		vm->state.t = lm_q_make(0, LM_DTP_LOCATIVE, va);
+		return lm_t0_deliver(vm, in);
+	case LM_ART_1B:
+	case LM_ART_2B:
+	case LM_ART_4B:
+	case LM_ART_8B:
+	case LM_ART_16B:
+	case LM_ART_32B:
+	case LM_ART_STRING:
+	case LM_ART_HALF_FIX:
+	case LM_ART_FLOAT:
+	case LM_ART_FPS_FLOAT:
+	case LM_ART_FAT_STRING:
+	case LM_ART_COMPLEX_FLOAT:
+	case LM_ART_COMPLEX:
+	case LM_ART_COMPLEX_FPS_FLOAT:
+		return lm_t0_trap(vm, in, AP_1_NUMERIC, a);
+	default:
+		return stop_at_start(vm, in, &s, LM_STOP_UNIMPLEMENTED,
+		    "AP-1 of ART-ERROR or an unused array type reaches a TRAP with no error-table entry (instruction contract 20.6, 20.10 PQ4)",
+		    type);
+	}
 }
 
 /*

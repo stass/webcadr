@@ -55,7 +55,7 @@ enum { M_AR_1 = 330, M_CL_AR_1 = 528, M_LEADER = 280, M_SET_LEADER = 485,
     M_INSTANCE_REF = 336, M_SET_INSTANCE_REF = 486, M_LENGTH = 212,
     M_AR_2 = 331, M_AR_3 = 332, M_SET_AR_1 = 480, M_SET_AR_2 = 481,
     M_SET_AR_3 = 482, M_AS_1 = 333, M_AS_2 = 334, M_AS_3 = 335,
-    M_OLD_AS_1 = 0100 };
+    M_OLD_AS_1 = 0100, M_AP_1 = 385 };
 enum { R_AR_1, R_LEADER, R_INSTANCE_REF, R_CL_AR_1, R_SET_AR_1,
     R_SET_LEADER, R_SET_INSTANCE_REF };
 
@@ -1476,4 +1476,57 @@ LM_TEST(array_indirect_walk_stops_on_a_circular_chain)
 	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
 	LM_CHECK(strstr(vm.state.stop.what, "2^24 links") != NULL);
+}
+
+/* 20.12: AP-1 of an ART-Q array is a locative to the element, unread. */
+LM_TEST(array_ap_1_gives_a_locative_to_the_element_as_the_worked_example)
+{
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 10));
+	poke(ARR + 4, 0xffffffffu);
+	LM_CHECK(misc_ar(M_AP_1, 3) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.sp == SP - 2);
+	LM_CHECK(vm.state.t == w(0, LM_DTP_LOCATIVE, ARR + 4));
+
+	/* A displaced array: the locative points into its data. */
+	setup();
+	poke(ARR, header(LM_ART_Q_LIST, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, fix(DATA));
+	poke(ARR + 2, fix(8));
+	LM_CHECK(misc_ar(M_AP_1, 5) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == w(0, LM_DTP_LOCATIVE, DATA + 5));
+}
+
+/* 20.6: a numeric array traps 10333 with both arguments popped. */
+LM_TEST(array_ap_1_of_a_numeric_array_traps_with_both_popped)
+{
+	setup();
+	poke(ARR, header(LM_ART_8B, 1, 0, 10));
+	LM_CHECK(misc_ar(M_AP_1, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10333 NUMBER-ARRAY-NOT-ALLOWED M-A"));
+	LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == T_AT_START);
+	LM_CHECK(vm.state.stop.address == arr(ARR));
+	setup();
+	poke(ARR, header(LM_ART_COMPLEX, 1, 0, 10));
+	LM_CHECK(misc_ar(M_AP_1, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10333 NUMBER-ARRAY-NOT-ALLOWED M-A"));
+}
+
+/* 20.6: the index and subscript traps; ART-ERROR stops (20.10 PQ4). */
+LM_TEST(array_ap_1_traps_on_its_index_and_stops_on_an_undefined_type)
+{
+	const lm_q_t args[] = {arr(ARR), w(0, LM_DTP_SYMBOL, DATA)};
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 10));
+	LM_CHECK(run_misc(M_AP_1, D_IGNORE, args, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10326 ARGTYP FIXNUM PP 1 XAP-1") && vm.state.sp == SP);
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 10));
+	LM_CHECK(misc_ar(M_AP_1, 10) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10330 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	setup();
+	poke(ARR, header(LM_ART_ERROR, 1, 0, 10));
+	LM_CHECK(misc_ar(M_AP_1, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_at_start_by(LM_STOP_UNIMPLEMENTED, "20.10 PQ4"));
 }
