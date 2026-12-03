@@ -62,14 +62,19 @@ class TestLmLabel < Minitest::Test
     assert_includes result.out, 'band "LOD1" error: band valid size exceeds its partition'
   end
 
-  # Every subcommand ends in main's flush of stdout, so one with a closed
-  # stdout fails instead of reporting success with no output.
+  # Every subcommand ends in main's flush of stdout, so one whose stdout
+  # refuses writes fails instead of reporting success with no output. The
+  # stdout is open read-only rather than closed: a closed descriptor 1 is
+  # taken by the next file the process opens (the sanitizer runtime opens
+  # one), and the writes then succeed.
   def test_fails_when_stdout_cannot_be_written
     Dir.mktmpdir do |dir|
       path = File.join(dir, "disk.img")
       File.binwrite(path, image(partitions: [["A", 1, 2, ""]]))
       err_path = File.join(dir, "err")
-      pid = Process.spawn(ENV.fetch("LM"), "label", path, out: :close, err: err_path)
+      pid = File.open(File::NULL, "r") do |read_only|
+        Process.spawn(ENV.fetch("LM"), "label", path, out: read_only, err: err_path)
+      end
       Process.wait(pid)
       refute $?.success?
       assert_match(/lm: write error on standard output/, File.read(err_path))
