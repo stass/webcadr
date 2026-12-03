@@ -796,6 +796,41 @@ An entry read directly from the source has no `status`. Otherwise:
     allocated. No handler tests I-ARG bit 5. `self_reference` stays
     unverified until the lockstep differential settles it.
 
+## Processor table
+
+`cadr.json` (hand-written, not produced by `extract`) holds the CADR
+processor facts the microinstruction emulator is built from
+(docs/microcode-engine.md 3.3 and 4.1): the 48-bit microinstruction word,
+its four classes and their fields, the M functional sources, the
+functional destinations, the output-bus and Q controls, the ALU and
+conditional-ALU functions, the byte modes and mask rule, the jump
+conditions, the transfer types, dispatch and the dispatch-memory entry,
+sequencing (POPJ, OA modification, pass-around), the SPC stack, the PDL
+buffer, OPC and the instruction-stream rules that affect decoding. The
+map, memory cycles, the bus, devices and the microload format are not in
+it yet.
+
+It differs from the extracted tables in three ways:
+
+* `documents` names every source the entries cite: the release copy of AI
+  Memo 528 (`memo`), the release microassembler and its symbols (`cadrlp`,
+  `cadsym`), each with its archive path and digest, and usim at the commit
+  `reference/usim.pin` pins. Each entry's `sources` lists citations
+  `{"doc", "lines": [first, last]}`, with `section` for the memo and `file`
+  for usim. No source text is copied; values are stated as facts.
+* Codes are decimal; the memo and the assembler write them in octal.
+* `status` is absent when the documents state the fact and usim agrees or
+  is silent; `"unverified"` when sources disagree or none settles it, with
+  `discrepancy` describing the disagreement; `"oracle-only"` when usim is
+  the only source. Both carry `confirm`, the experiment that closes the
+  entry (the register IDs of docs/microcode-engine.md 4.5 where one fits),
+  and `default`, what the engine does until it is closed.
+
+A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not
+overlap unless both name each other in `shares` (a field and its sub-fields,
+or the A source and the dispatch constant). `tests/tools/test_profile_cadr.rb`
+checks these rules, the citations and the status fields.
+
 ## Operation catalog
 
 `catalog/` holds the operation catalog (design.md 3.1). It is not a table

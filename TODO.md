@@ -138,6 +138,14 @@ that falls outside or between its packages.
   before `memmove(..., ret - sizeof header)`; a short datagram to the bound
   UDP port wraps the length and crashes usim or reads out of bounds. Not
   reachable with the local backend that `run-usim.sh` configures.
+- [Medium] usim fork (upstream code, `uexec.c` `writeDest`): an A-memory
+  destination is indexed with instruction bits 24-14 (11 bits) into the
+  1,024-word `amem`, so a microinstruction with bits 25 and 24 set writes
+  past the array, and with bit 25 clear bit 24 turns the functional
+  destination into an unknown code that is dropped. The memo makes bit 24
+  unused (`profiles/100/cadr.json`, `dest_unused_24`). Mask the A index to
+  10 bits and the functional code to 5. A word reaches it when the
+  microload sets the bit or an OA-REG-LOW value ORs it in at run time.
 - [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
   4096-word packets) are far above what a boot needs; tighten them if logs
   grow.
