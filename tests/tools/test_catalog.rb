@@ -111,6 +111,14 @@ class TestCatalogDecoder < Minitest::Test
     isa["operations"]["entries"][1]["when"] = [{"variable" => "OP", "test" => "~", "value" => 9}]
     assert_raises(LM::Catalog::TableError) { LM::Catalog::Decoder.new(isa).decode(word(op: 2)) }
   end
+
+def test_fields_outside_a_32_bit_word_are_refused
+  [{ "position" => -1 }, { "size" => 33 }, { "size" => "4" }, { "position" => 1_000_000_000 }].each do |bad|
+    isa = JSON.parse(JSON.generate(ISA))
+    isa.dig("disassembler_fields", "entries").find { _1["word"] == "WD" && _1["variable"] != "OP" }.merge!(bad)
+    assert_raises(LM::Catalog::TableError) { LM::Catalog::Decoder.new(isa).decode(word(op: 2)) }
+  end
+end
 end
 
 class TestCatalogBuild < Minitest::Test

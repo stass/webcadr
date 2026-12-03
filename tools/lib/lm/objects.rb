@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require_relative "bit_field"
 require_relative "error"
 
 module LM
@@ -20,11 +21,22 @@ module LM
   module Objects
     class ObjectError < Error; end
 
-    # A byte field of a word.
+    # A byte field of a word; from refuses a table entry whose field is not
+    # inside a 32-bit word.
     Field = Data.define(:position, :size) do
-      def self.from(entry) = new(position: entry.fetch("position"), size: entry.fetch("size"))
+      def self.from(entry)
+        position, size = entry.fetch("position"), entry.fetch("size")
+        raise ObjectError, "field #{entry["name"]} (#{position}, #{size}) is not inside a word" unless
+          BitField.valid?(position, size)
+
+        new(position:, size:)
+      end
+
       def of(word) = (word >> position) & ((1 << size) - 1)
     end
+
+    # Characters a string's word packs: one byte each, so at most four.
+    STRING_PACKING = 1..4
 
     # An object a region walk found: its address, size kind (the objects
     # table's, or the header type's name for a header) and words.
@@ -59,6 +71,10 @@ module LM
 
         @list_forward_words = list.fetch("forward_words")
         @string_type, @per_word = objects.fetch("strings").values_at("array_type", "elements_per_q")
+        raise ObjectError, "strings pack #{@per_word.inspect} characters per word" unless
+          @per_word.is_a?(Integer) && STRING_PACKING.cover?(@per_word)
+
+        check_packing(@dispatch.fetch("array_types"))
         @fef_name_word = fef.dig("header_words", "entries").find { _1.fetch("name") == "%FEFHI-FCTN-NAME" }&.fetch("code")
         raise ObjectError, "fef table lacks %FEFHI-FCTN-NAME" unless @fef_name_word
       end
@@ -75,6 +91,18 @@ module LM
         raise ObjectError, "#{section} value #{value} (#{entry["name"]}) is illegal" if entry.fetch("action") == "illegal"
 
         @sizes.fetch([table.fetch("dispatch"), entry["target"]]).merge("name" => entry["name"], "entry" => entry)
+      end
+
+      private
+
+      # Every legal array type packs n > 0 elements per word or n < 0 words
+      # per element; a missing, zero or non-integer value would leave the
+      # size of its arrays undefined.
+      def check_packing(array_types)
+        bad = array_types.fetch("entries").find do
+          _1.fetch("action") != "illegal" && !(_1["elements_per_q"].is_a?(Integer) && _1["elements_per_q"].nonzero?)
+        end
+        raise ObjectError, "array type #{bad["name"]} packs #{bad["elements_per_q"].inspect} per word" if bad
       end
     end
 

@@ -181,4 +181,27 @@ class TestObjects < Minitest::Test
     words[4000 + name_word] = word("DTP-LIST", 4500)
     assert_equal "(GLUE FROB #<#{code("DTP-FIX")} 11>)", O.function_name(memory(words), LAYOUT, fef: 4000)
   end
+  def copy(name) = JSON.parse(JSON.generate(TABLES.fetch(name)))
+
+  def build_layout(objects: TABLES["objects"], word: TABLES["word"]) = O::Layout.new(objects:, word:, fef: TABLES["fef"])
+
+  def test_word_fields_outside_a_32_bit_word_are_refused
+    [{ "size" => 1_000_000_000 }, { "position" => -1 }, { "position" => 30 }, { "size" => "8" }, { "size" => 0 }].each do |bad|
+      word = copy("word").tap { |t| t.dig("q_fields", "entries").find { _1["name"] == "%%Q-POINTER" }.merge!(bad) }
+      error = assert_raises(O::ObjectError) { build_layout(word:) }
+      assert_match(/%%Q-POINTER/, error.message)
+    end
+  end
+
+  def test_packing_values_are_checked_when_the_layout_is_built
+    [0, 5, "4"].each do |bad|
+      objects = copy("objects").tap { _1["strings"]["elements_per_q"] = bad }
+      assert_raises(O::ObjectError) { build_layout(objects:) }
+    end
+    [0, "8", 2.5, nil].each do |bad|
+      objects = copy("objects")
+      objects.dig("array_types", "entries").find { _1.key?("elements_per_q") }["elements_per_q"] = bad
+      assert_raises(O::ObjectError) { build_layout(objects:) }
+    end
+  end
 end

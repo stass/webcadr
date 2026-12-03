@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require_relative "../bit_field"
 require_relative "../error"
 
 module LM
@@ -115,7 +116,14 @@ module LM
         @fields.transform_values { ldb(word, _1) }.merge("WD" => word, "OP" => op)
       end
 
-      def ldb(value, field) = (value >> field.fetch("position")) & ((1 << field.fetch("size")) - 1)
+      # Every field the tables give is read here, so this one check keeps
+      # each shift and mask inside a 32-bit word.
+      def ldb(value, field)
+        position, size = field.fetch("position"), field.fetch("size")
+        raise TableError, "field #{field} is not inside a word" unless BitField.valid?(position, size)
+
+        (value >> position) & ((1 << size) - 1)
+      end
 
       def select(clauses, vars) = clauses.find { |c| c.fetch("when").all? { holds?(_1, vars) } }
 
