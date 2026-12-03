@@ -662,9 +662,9 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 				continue;
 			found = true;
 			LM_CHECK(row->opcode == h->opcode);
-			LM_CHECK(h->sub < 0 ? same(row->kind, "OPCODE") :
+			LM_CHECK(h->sub_or_misc < 0 ? same(row->kind, "OPCODE") :
 			    same(row->kind, h->form == LM_FORM_MISC ? "MISC" : "SUBOP") &&
-			    row->value == (unsigned)h->sub);
+			    row->value == (unsigned)h->sub_or_misc);
 		}
 		LM_CHECK(found);
 	}

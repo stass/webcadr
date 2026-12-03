@@ -642,15 +642,15 @@ that falls outside or between its packages.
   stay in host locals, and the transport trap's two pushed words overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
   With the S3 trap package, make the continuation (row, next step, live
-  values) a required argument of `trap` and `read_typed`, so no trap site
+  values) a required argument of `lm_t0_trap` and `lm_t0_read_typed`, so no trap site
   can omit it (state contract D1, contract U10).
 - [Low] src/core/op_list.c `SYMBOL_PLIST_CELL`: the symbol's
   property-list cell offset (3) comes from the contract's prose (12.4),
   not a generated profile fact; generate it once the objects table
   carries the symbol layout.
-- [Low] src/core/interp.c `deliver`: a misc instruction with D-RETURN or
+- [Low] src/core/interp.c `lm_t0_deliver`: a misc instruction with D-RETURN or
   D-LAST runs its operation (pops, sets `t`) and only then stops
-  UNIMPLEMENTED in `deliver`, so the report has lost the arguments
+  UNIMPLEMENTED in `lm_t0_deliver`, so the report has lost the arguments
   (`(return (1+ x))` is MISC D-RETURN). The microcode dispatches on the
   destination before the operation (instruction contract 6.6); S2.7
   replaces the stop with the return and call activation.

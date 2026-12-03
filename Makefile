@@ -20,6 +20,7 @@ NODE       ?= node
 # libFuzzer ships with Homebrew LLVM, not with Apple clang.
 FUZZ_CC    ?= $(WASM_CC)
 RUBY       ?= ruby
+NM         ?= nm
 
 # Apple's ar and ld record file modification times unless this is set;
 # other toolchains ignore it.
@@ -98,7 +99,8 @@ GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
 
 .PHONY: all native wasm generate clean
-.PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
+.PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
+	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
 .PHONY: check-oracle-state fuzz FORCE
 
@@ -239,7 +241,7 @@ check: check-dev check-asan
 check-dev: check-ascii check-generated check-tools check-native check-wasm
 
 check-native:
-	$(MAKE) VARIANT=native check-unit
+	$(MAKE) VARIANT=native check-unit check-symbols
 
 check-asan:
 	$(MAKE) VARIANT=asan check-unit
@@ -264,6 +266,21 @@ check-wasm: $(WASM_CORE)
 
 check-ascii:
 	$(RUBY) tools/check-ascii
+
+# Every external symbol the core library defines carries the project
+# prefix lm_ (with the leading underscore some platforms add), so the
+# interpreter's internal interface cannot collide with an embedder's names.
+# Run inside check-native's sub-make, which builds the library; not in the
+# asan variant, whose instrumentation adds its own globals. lm_run must be
+# among the names read, so an nm whose output the filter cannot parse
+# fails instead of passing.
+check-symbols: $(CORE_LIB)
+	@$(NM) -g --defined-only $(CORE_LIB) > $(O)/core-symbols.txt \
+		2> $(O)/core-symbols.err || { cat $(O)/core-symbols.err >&2; exit 1; }
+	@bad=`awk 'NF == 3 { sub(/^_/, "", $$3); if ($$3 == "lm_run") seen = 1; \
+		else if ($$3 !~ /^lm_/) print $$3 } END { if (!seen) print "(no lm_run)" }' \
+		$(O)/core-symbols.txt`; test -z "$$bad" || \
+		{ echo "unprefixed core symbols:" $$bad >&2; exit 1; }
 
 check-tools:
 	$(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \

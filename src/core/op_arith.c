@@ -10,7 +10,7 @@
  * Each handler reads its operand words, decides the outcome from them
  * without touching the machine (classify, then compute), and only then
  * changes the state: the result is delivered, or the state is set as the
- * contract gives it at the trap (13.5, 13.8) before trap() stops, or the
+ * contract gives it at the trap (13.5, 13.8) before lm_t0_trap() stops, or the
  * operation stops with the state as it found it (13.9). Values are the
  * 25-bit fixnums sign-extended to int32_t (13.2) and every result is
  * computed in int64_t or uint32_t, where it cannot overflow.
@@ -225,7 +225,7 @@ static bool
 arith_stop(lm_t *vm, const insn_t *in, lm_run_t reason, const char *what,
     const lm_q_t *ops, size_t n)
 {
-	stop_at(vm, in, reason, what, NULL, 0);
+	lm_t0_stop_at(vm, in, reason, what, NULL, 0);
 	return report_operands(vm, ops, n);
 }
 
@@ -244,7 +244,7 @@ static bool
 arith_trap(lm_t *vm, const insn_t *in, const char *entry, const lm_q_t *ops,
     size_t n)
 {
-	trap(vm, in, entry, 0);
+	lm_t0_trap(vm, in, entry, 0);
 	return report_operands(vm, ops, n);
 }
 
@@ -257,18 +257,6 @@ arith_trap_m1(lm_t *vm, const insn_t *in, const char *entry,
 	vm->state.stop.has_m1 = true;
 	vm->state.stop.m1 = m1;
 	return false;
-}
-
-/* T or NIL (13.2), or a stop when the boot contract has not supplied them. */
-static bool
-truth(lm_t *vm, const insn_t *in, bool v, lm_q_t *out)
-{
-	if (!vm->nil_known || !vm->true_known)
-		return stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "T and NIL need A-V-TRUE and A-V-NIL (boot contract, S3.1)",
-		    NULL, 0);
-	*out = typed_pointer(v ? vm->true_value : vm->nil);
-	return true;
 }
 
 /*
@@ -346,9 +334,10 @@ unary(lm_t *vm, const insn_t *in, unop_t op, lm_q_t q, int64_t *r)
 
 /* QIND1 sub-opcode 0: ILLOP after the operand fetch (13.4). */
 bool
-op_nd1_unused(lm_t *vm, const insn_t *in)
+lm_t0_op_nd1_unused(lm_t *vm, const insn_t *in)
 {
-	return fetch_operand(vm, in) && stop_at(vm, in, LM_STOP_HALT,
+	return lm_t0_fetch_operand(vm, in) &&
+	    lm_t0_stop_at(vm, in, LM_STOP_HALT,
 	    "ND1 sub-opcode 0: the microcode halts (ILLOP)", NULL, 0);
 }
 
@@ -370,56 +359,57 @@ nd1(lm_t *vm, const insn_t *in, binop_t op, t_after_t leaves)
 	lm_mem_status_t status;
 	int64_t r;
 
-	if (!fetch_operand(vm, in) || !pdl_read(vm, in, vm->state.sp, 0, &a) ||
+	if (!lm_t0_fetch_operand(vm, in) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, 0, &a) ||
 	    !binary(vm, in, op, vm->state.sp, a, vm->state.t, &r))
 		return false;
 	result = fix_word(LM_DTP_FIX, r);
 	if ((status = lm_mem_write(vm->state.sp,
 	    lm_q_with_cdr_code(result, LM_CDR_NEXT))) != LM_MEM_OK)
-		return mem_stop(vm, in, status, "the push of the result stopped");
+		return lm_t0_mem_stop(vm, in, status, "the push of the result stopped");
 	vm->state.t = leaves == T_PACKED ?
 	    lm_q_with_cdr_code(result, LM_CDR_NEXT) : result;
 	return true;
 }
 
 bool
-op_add(lm_t *vm, const insn_t *in)
+lm_t0_op_add(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_ADD, T_PACKED);
 }
 
 bool
-op_sub(lm_t *vm, const insn_t *in)
+lm_t0_op_sub(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_SUB, T_PACKED);
 }
 
 bool
-op_mul(lm_t *vm, const insn_t *in)
+lm_t0_op_mul(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_MUL, T_PACKED);
 }
 
 bool
-op_div(lm_t *vm, const insn_t *in)
+lm_t0_op_div(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_DIV, T_PACKED);
 }
 
 bool
-op_logand(lm_t *vm, const insn_t *in)
+lm_t0_op_logand(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_AND, T_RESULT);
 }
 
 bool
-op_logxor(lm_t *vm, const insn_t *in)
+lm_t0_op_logxor(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_XOR, T_RESULT);
 }
 
 bool
-op_logior(lm_t *vm, const insn_t *in)
+lm_t0_op_logior(lm_t *vm, const insn_t *in)
 {
 	return nd1(vm, in, OP_IOR, T_RESULT);
 }
@@ -428,32 +418,33 @@ op_logior(lm_t *vm, const insn_t *in)
 static bool
 nd2_compare(lm_t *vm, const insn_t *in, binop_t op)
 {
-	lm_q_t a, answer;
+	lm_q_t a;
 	int64_t r;
 
-	if (!fetch_operand(vm, in) || !pdl_read(vm, in, vm->state.sp, 0, &a) ||
+	if (!lm_t0_fetch_operand(vm, in) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, 0, &a) ||
 	    !binary(vm, in, op, vm->state.sp, a, vm->state.t, &r) ||
-	    !truth(vm, in, r != 0, &answer))
+	    !nil_t_known(vm, in))
 		return false;
 	vm->state.sp--;
-	vm->state.t = answer;
+	vm->state.t = truth(vm, r != 0);
 	return true;
 }
 
 bool
-op_eql(lm_t *vm, const insn_t *in)
+lm_t0_op_eql(lm_t *vm, const insn_t *in)
 {
 	return nd2_compare(vm, in, OP_EQL);
 }
 
 bool
-op_greater(lm_t *vm, const insn_t *in)
+lm_t0_op_greater(lm_t *vm, const insn_t *in)
 {
 	return nd2_compare(vm, in, OP_GRP);
 }
 
 bool
-op_less(lm_t *vm, const insn_t *in)
+lm_t0_op_less(lm_t *vm, const insn_t *in)
 {
 	return nd2_compare(vm, in, OP_LSP);
 }
@@ -469,17 +460,17 @@ sete_step(lm_t *vm, const insn_t *in, unop_t op)
 {
 	int64_t r;
 
-	if (!fetch_operand(vm, in))
+	if (!lm_t0_fetch_operand(vm, in))
 		return false;
 	switch (unary(vm, in, op, vm->state.t, &r)) {
 	case UNARY_DONE:
-		if (!push(vm, in, vm->state.t))
+		if (!lm_t0_push(vm, in, vm->state.t))
 			return false;
 		vm->state.sp--;
 		vm->state.t = fix_word(LM_DTP_FIX, r);
-		return store_operand(vm, in);
+		return lm_t0_store_operand(vm, in);
 	case UNARY_WRONG:
-		return push(vm, in, vm->state.t) &&
+		return lm_t0_push(vm, in, vm->state.t) &&
 		    arith_trap(vm, in, unop_traps[op], &vm->state.t, 1);
 	case UNARY_STOPPED:
 		break;
@@ -488,13 +479,13 @@ sete_step(lm_t *vm, const insn_t *in, unop_t op)
 }
 
 bool
-op_sete_1plus(lm_t *vm, const insn_t *in)
+lm_t0_op_sete_1plus(lm_t *vm, const insn_t *in)
 {
 	return sete_step(vm, in, OP_1PLUS);
 }
 
 bool
-op_sete_1minus(lm_t *vm, const insn_t *in)
+lm_t0_op_sete_1minus(lm_t *vm, const insn_t *in)
 {
 	return sete_step(vm, in, OP_1MINUS);
 }
@@ -506,33 +497,33 @@ op_sete_1minus(lm_t *vm, const insn_t *in)
 static bool
 misc_compare(lm_t *vm, const insn_t *in, binop_t op)
 {
-	lm_q_t a, b, answer;
+	lm_q_t a, b;
 	int64_t r;
 
-	if (!pdl_read(vm, in, vm->state.sp, 0, &b) ||
-	    !pdl_read(vm, in, vm->state.sp, -1, &a) ||
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &b) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &a) ||
 	    !binary(vm, in, op, vm->state.sp - 1, a, b, &r) ||
-	    !truth(vm, in, r != 0, &answer))
+	    !nil_t_known(vm, in))
 		return false;
 	vm->state.sp -= 2;
-	vm->state.t = answer;
-	return deliver(vm, in);
+	vm->state.t = truth(vm, r != 0);
+	return lm_t0_deliver(vm, in);
 }
 
 bool
-op_internal_eql(lm_t *vm, const insn_t *in)
+lm_t0_op_internal_eql(lm_t *vm, const insn_t *in)
 {
 	return misc_compare(vm, in, OP_EQL);
 }
 
 bool
-op_internal_greater(lm_t *vm, const insn_t *in)
+lm_t0_op_internal_greater(lm_t *vm, const insn_t *in)
 {
 	return misc_compare(vm, in, OP_GRP);
 }
 
 bool
-op_internal_less(lm_t *vm, const insn_t *in)
+lm_t0_op_internal_less(lm_t *vm, const insn_t *in)
 {
 	return misc_compare(vm, in, OP_LSP);
 }
@@ -547,7 +538,7 @@ misc_unary(lm_t *vm, const insn_t *in, unop_t op)
 	lm_q_t q, result;
 	int64_t r;
 
-	if (!pdl_read(vm, in, vm->state.sp, 0, &q))
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &q))
 		return false;
 	switch (unary(vm, in, op, q, &r)) {
 	case UNARY_DONE:
@@ -559,39 +550,41 @@ misc_unary(lm_t *vm, const insn_t *in, unop_t op)
 	}
 	if (op == OP_1PLUS || op == OP_1MINUS)
 		result = fix_word(LM_DTP_FIX, r);
-	else if (!truth(vm, in, r != 0, &result))
+	else if (nil_t_known(vm, in))
+		result = truth(vm, r != 0);
+	else
 		return false;
 	vm->state.sp--;
 	vm->state.t = result;
-	return deliver(vm, in);
+	return lm_t0_deliver(vm, in);
 }
 
 bool
-op_1plus(lm_t *vm, const insn_t *in)
+lm_t0_op_1plus(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_1PLUS);
 }
 
 bool
-op_1minus(lm_t *vm, const insn_t *in)
+lm_t0_op_1minus(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_1MINUS);
 }
 
 bool
-op_zerop(lm_t *vm, const insn_t *in)
+lm_t0_op_zerop(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_ZEROP);
 }
 
 bool
-op_plusp(lm_t *vm, const insn_t *in)
+lm_t0_op_plusp(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_PLUSP);
 }
 
 bool
-op_minusp(lm_t *vm, const insn_t *in)
+lm_t0_op_minusp(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_MINUSP);
 }
@@ -615,15 +608,15 @@ shift_right_signed(int32_t x, unsigned n)
  * sign, so the shift is clamped to 31.
  */
 bool
-op_ldb(lm_t *vm, const insn_t *in)
+lm_t0_op_ldb(lm_t *vm, const insn_t *in)
 {
 	lm_q_t spec, word;
 	uint32_t s, p;
 	int32_t x;
 	numclass_t cls;
 
-	if (!pdl_read(vm, in, vm->state.sp, 0, &word) ||
-	    !pdl_read(vm, in, vm->state.sp, -1, &spec))
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec))
 		return false;
 	const lm_q_t ops[2] = {spec, word};
 	if ((cls = numarg_class(word)) == NUM_WRONG)
@@ -642,7 +635,7 @@ op_ldb(lm_t *vm, const insn_t *in)
 	vm->state.sp -= 2;
 	vm->state.t = fix_word(LM_DTP_FIX, s == 0 ? 0 :
 	    shift_right_signed(x, p > 31 ? 31 : p) & ((UINT32_C(1) << s) - 1));
-	return deliver(vm, in);
+	return lm_t0_deliver(vm, in);
 }
 
 /*
@@ -652,16 +645,16 @@ op_ldb(lm_t *vm, const insn_t *in)
  * microcode's bignum paths. A character word gives a character, unchecked.
  */
 bool
-op_dpb(lm_t *vm, const insn_t *in)
+lm_t0_op_dpb(lm_t *vm, const insn_t *in)
 {
 	lm_q_t byte, spec, word;
 	uint32_t s, p, mask, ux, ur;
 	int32_t x;
 	numclass_t cls;
 
-	if (!pdl_read(vm, in, vm->state.sp, 0, &word) ||
-	    !pdl_read(vm, in, vm->state.sp, -1, &spec) ||
-	    !pdl_read(vm, in, vm->state.sp, -2, &byte))
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -2, &byte))
 		return false;
 	const lm_q_t ops[3] = {byte, spec, word};
 	if (!fixnum_word(byte))
@@ -683,7 +676,7 @@ op_dpb(lm_t *vm, const insn_t *in)
 	if (s == 0) {
 		vm->state.sp -= 3;
 		vm->state.t = fix_word(LM_DTP_FIX, x);
-		return deliver(vm, in);
+		return lm_t0_deliver(vm, in);
 	}
 	if (p + s > 32)
 		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED,
@@ -698,5 +691,5 @@ op_dpb(lm_t *vm, const insn_t *in)
 	vm->state.sp -= 3;
 	vm->state.t = fix_word(lm_q_data_type(word) == LM_DTP_CHARACTER ?
 	    LM_DTP_CHARACTER : LM_DTP_FIX, ur);
-	return deliver(vm, in);
+	return lm_t0_deliver(vm, in);
 }

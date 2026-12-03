@@ -76,9 +76,9 @@ lm_run_t lm_run(lm_t *vm, uint32_t budget);
 /*
  * The interpreter's handlers, one per operation catalog row, and the
  * encoding each is dispatched on: the row's form, its opcode as the
- * disassembler reads it (lm_insn_opcode) and, for a form selected by
- * sub-opcode, the sub-opcode, or for MISC the misc number (-1 when the
- * opcode alone selects it).
+ * disassembler reads it (lm_insn_opcode) and `sub_or_misc`: for a form
+ * selected by sub-opcode the sub-opcode, for MISC the misc number, and -1
+ * when the opcode alone selects it.
  * `function` names the handler, as the catalog's `handler` field does.
  * lm_handler_info returns entry i, or NULL past the last.
  */
@@ -87,7 +87,7 @@ typedef struct lm_handler_info {
 	const char *function;
 	uint8_t     form;
 	uint8_t     opcode;
-	int16_t     sub;
+	int16_t     sub_or_misc;
 } lm_handler_info_t;
 
 const lm_handler_info_t *lm_handler_info(size_t i);

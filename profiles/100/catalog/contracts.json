@@ -30,7 +30,7 @@
       ],
       "allocates": "no; D-LAST and D-RETURN hand over to S2.7, whose rows say",
       "external_effects": [],
-      "handler": "op_move (src/core/interp.c)",
+      "handler": "lm_t0_op_move (src/core/interp.c)",
       "test": "unit: tests/unit/test_interp.c, the interp_e1 to interp_e14 tests and the other fetch, delivery, PDL-bound and stop tests; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -56,7 +56,7 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": "op_movem (src/core/interp.c)",
+      "handler": "lm_t0_op_movem (src/core/interp.c)",
       "test": "unit: tests/unit/test_interp.c interp_e16_movem_stores_the_whole_word_without_popping, interp_movem_to_an_argument, interp_store_to_register_4_or_7_stops_after_the_pop; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -83,7 +83,7 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": "op_pop (src/core/interp.c)",
+      "handler": "lm_t0_op_pop (src/core/interp.c)",
       "test": "unit: tests/unit/test_interp.c interp_e17_pop_to_a_special_keeps_the_target_cdr_code, interp_store_to_register_4_or_7_stops_after_the_pop, interp_store_above_sp_stops; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -104,7 +104,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_b1_br_short_forward, interp_b6_br_short_backward, interp_b7_displacement_400_follows_the_microcode, interp_b8_long_branch_taken, interp_b11_taken_target_outside_the_code_stops, interp_branch_to_itself_runs_until_the_budget, interp_long_branch_second_halfword_past_the_limit_stops, interp_branch_target_on_the_next_code_page, interp_b12_second_halfword_page_fault_changes_nothing; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -127,7 +127,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_nil (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_nil (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_b2_br_nil_taken_ignores_the_cdr_code, interp_b3_br_nil_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_nil_test_without_nil_stops; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -150,7 +150,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_not_nil (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_not_nil (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_br_not_nil_is_taken_unless_t_is_nil; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -177,7 +177,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_nil_pop (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_nil_pop (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_b4_br_nil_pop_pops_only_when_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_branch_pop_below_the_pdl_origin_stops, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -204,7 +204,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_not_nil_pop (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_not_nil_pop (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_b5_br_not_nil_pop_pops_only_when_not_taken; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -227,7 +227,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_atom (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_atom (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_b10_br_atom_tests_the_data_type, interp_atom_branches_halt_on_every_type_the_dispatch_does; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -250,7 +250,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_not_atom (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_not_atom (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_atom_branches_halt_on_every_type_the_dispatch_does, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -265,7 +265,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_br_ill_7 (src/core/op_branch.c)",
+      "handler": "lm_t0_op_br_ill_7 (src/core/op_branch.c)",
       "test": "unit: tests/unit/test_interp.c interp_b13_br_ill_7_halts_unchanged, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -299,7 +299,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_car (src/core/op_list.c)",
+      "handler": "lm_t0_op_car (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e18, list_e22 to list_e24, list_car_of_a_symbol_by_the_car_of_symbol_mode and the other list_ step, trap and stop tests; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -335,7 +335,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_cdr (src/core/op_list.c)",
+      "handler": "lm_t0_op_cdr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e19 to list_e25, list_cdr_of_a_symbol_by_the_cdr_of_symbol_mode, list_cdr_of_a_number_by_the_cdr_of_number_mode and the other list_ step tests; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -369,7 +369,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_caar (src/core/op_list.c)",
+      "handler": "lm_t0_op_caar (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -405,7 +405,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_cadr (src/core/op_list.c)",
+      "handler": "lm_t0_op_cadr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order, list_transport_trap_in_a_step_keeps_the_steps_input; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -441,7 +441,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_cdar (src/core/op_list.c)",
+      "handler": "lm_t0_op_cdar (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -477,7 +477,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_cddr (src/core/op_list.c)",
+      "handler": "lm_t0_op_cddr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e20_cddr_then_cdr_nil; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -509,7 +509,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_caddr (src/core/op_list.c)",
+      "handler": "lm_t0_op_caddr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -541,7 +541,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_cadddr (src/core/op_list.c)",
+      "handler": "lm_t0_op_cadddr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -576,7 +576,7 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": "op_sete_cdr (src/core/op_list.c)",
+      "handler": "lm_t0_op_sete_cdr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back, list_sete_cdr_to_a_fef_slot_keeps_its_cdr_code; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -611,7 +611,7 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": "op_sete_cddr (src/core/op_list.c)",
+      "handler": "lm_t0_op_sete_cddr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -636,7 +636,7 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "handler": "op_set_nil (src/core/op_list.c)",
+      "handler": "lm_t0_op_set_nil (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -660,7 +660,7 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "handler": "op_set_zero (src/core/op_list.c)",
+      "handler": "lm_t0_op_set_zero (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -687,7 +687,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_push_e (src/core/op_list.c)",
+      "handler": "lm_t0_op_push_e (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e29_push_e_pushes_a_locative_and_marks_the_frame, list_push_e_of_a_fef_slot_follows_its_forwards_without_trapping, list_push_e_of_registers_4_and_7_traps_without_pushing; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -708,7 +708,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_push_number (src/core/op_list.c)",
+      "handler": "lm_t0_op_push_number (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e28_push_number_pushes_and_sets_t_with_cdr_next; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -742,7 +742,7 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": "op_push_cdr_store_car_if_cons (src/core/op_list.c)",
+      "handler": "lm_t0_op_push_cdr_store_car_if_cons (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_push_cdr_store_car_if_cons; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -770,7 +770,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_eq (src/core/op_list.c)",
+      "handler": "lm_t0_op_eq (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e27_eq_compares_the_operand_with_the_popped_word; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -794,7 +794,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_misc_eq (src/core/op_list.c)",
+      "handler": "lm_t0_op_misc_eq (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -818,7 +818,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_not (src/core/op_list.c)",
+      "handler": "lm_t0_op_not (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -843,7 +843,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_atom (src/core/op_list.c)",
+      "handler": "lm_t0_op_atom (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -878,7 +878,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_memq (src/core/op_list.c)",
+      "handler": "lm_t0_op_memq (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e30 and the other list_memq_ tests, the circular-list bound included; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -907,7 +907,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_p_contents_offset (src/core/op_list.c)",
+      "handler": "lm_t0_op_p_contents_offset (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e32_p_contents_offset_reads_from_the_header; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -931,7 +931,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_p_data_type (src/core/op_list.c)",
+      "handler": "lm_t0_op_p_data_type (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e33_p_data_type_reads_raw; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -958,7 +958,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_poppdl (src/core/op_list.c)",
+      "handler": "lm_t0_op_poppdl (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -985,7 +985,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_poppdl (src/core/op_list.c)",
+      "handler": "lm_t0_op_poppdl (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -1012,7 +1012,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_poppdl (src/core/op_list.c)",
+      "handler": "lm_t0_op_poppdl (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
       "status": "implemented"
     },
@@ -1035,7 +1035,7 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "op_nd1_unused (src/core/op_arith.c)",
+      "handler": "lm_t0_op_nd1_unused (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_nd1_unused_halts_after_the_fetch; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1069,7 +1069,7 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_add (src/core/op_arith.c)",
+      "handler": "lm_t0_op_add (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n1_add_pushes_the_sum_with_cdr_next_in_t, arith_n3_overflow_by_one_stops_with_the_state_after_the_fetch, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_character_operand_is_a_fixnum_and_gives_a_fixnum, arith_n10_wrong_first_operand_traps_with_nothing_popped, arith_n11_wrong_second_operand_traps_with_a_in_m1, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1103,7 +1103,7 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_sub (src/core/op_arith.c)",
+      "handler": "lm_t0_op_sub (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n2_subtract_takes_the_pushed_operand_first, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1137,7 +1137,7 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_mul (src/core/op_arith.c)",
+      "handler": "lm_t0_op_mul (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n5_multiply_is_a_fixnum_exactly_when_bits_24_to_55_agree, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1172,7 +1172,7 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_div (src/core/op_arith.c)",
+      "handler": "lm_t0_op_div (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n6_divide_truncates_toward_zero_for_each_sign_pair, arith_n7_divide_by_zero_traps_with_a_popped, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1205,7 +1205,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_logand (src/core/op_arith.c)",
+      "handler": "lm_t0_op_logand (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1238,7 +1238,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_logxor (src/core/op_arith.c)",
+      "handler": "lm_t0_op_logxor (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1271,7 +1271,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_logior (src/core/op_arith.c)",
+      "handler": "lm_t0_op_logior (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1304,7 +1304,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_eql (src/core/op_arith.c)",
+      "handler": "lm_t0_op_eql (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_comparison_without_t_and_nil_stops_unchanged, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1337,7 +1337,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_greater (src/core/op_arith.c)",
+      "handler": "lm_t0_op_greater (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1370,7 +1370,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_less (src/core/op_arith.c)",
+      "handler": "lm_t0_op_less (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1402,7 +1402,7 @@
       ],
       "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_sete_1plus (src/core/op_arith.c)",
+      "handler": "lm_t0_op_sete_1plus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n14_sete_1plus_stores_with_cdr_code_zero, arith_sete_wrong_type_traps_with_the_copy_pushed, arith_sete_1plus_of_a_character_stores_a_fixnum, arith_sete_1plus_into_a_fef_slot_keeps_its_cdr_code, arith_sete_1plus_to_pdl_pop_reaches_the_register_7_store_stop, arith_sete_push_at_the_pdl_limit_stops; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1434,7 +1434,7 @@
       ],
       "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_sete_1minus (src/core/op_arith.c)",
+      "handler": "lm_t0_op_sete_1minus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_sete_1minus_decrements_and_stops_below_the_range, arith_sete_wrong_type_traps_with_the_copy_pushed; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1463,7 +1463,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_internal_eql (src/core/op_arith.c)",
+      "handler": "lm_t0_op_internal_eql (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1492,7 +1492,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_internal_greater (src/core/op_arith.c)",
+      "handler": "lm_t0_op_internal_greater (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1521,7 +1521,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_internal_less (src/core/op_arith.c)",
+      "handler": "lm_t0_op_internal_less (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1548,7 +1548,7 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_1plus (src/core/op_arith.c)",
+      "handler": "lm_t0_op_1plus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1575,7 +1575,7 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_1minus (src/core/op_arith.c)",
+      "handler": "lm_t0_op_1minus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1602,7 +1602,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_zerop (src/core/op_arith.c)",
+      "handler": "lm_t0_op_zerop (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped, arith_predicate_without_t_and_nil_stops_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1629,7 +1629,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_plusp (src/core/op_arith.c)",
+      "handler": "lm_t0_op_plusp (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n15_plusp_to_d_pdl_pushes_nil, arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1656,7 +1656,7 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_minusp (src/core/op_arith.c)",
+      "handler": "lm_t0_op_minusp (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1685,7 +1685,7 @@
       ],
       "allocates": "no; a number-class word stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_ldb (src/core/op_arith.c)",
+      "handler": "lm_t0_op_ldb (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n17_ldb_examples, arith_ldb_field_edges, arith_ldb_traps_and_stops, arith_ldb_halt_class_word_halts_unchanged, arith_ldb_non_fixnum_byte_specifier_traps_before_size_zero, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },
@@ -1716,7 +1716,7 @@
       ],
       "allocates": "no; the bignum cases stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "op_dpb (src/core/op_arith.c)",
+      "handler": "lm_t0_op_dpb (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n18_dpb_examples, arith_dpb_field_edges, arith_dpb_traps_in_the_microcode_order, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "status": "implemented"
     },

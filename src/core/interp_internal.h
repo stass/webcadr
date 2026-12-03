@@ -6,6 +6,13 @@
  * (op_*.c): the instruction being run, the stop helpers, the PDL bound and
  * the data-type facts more than one operation tests. Section numbers are
  * docs/instruction-contract.md's. Not part of the library's interface.
+ *
+ * Every function declared here with external linkage is named lm_t0_*
+ * (handlers lm_t0_op_*), so the core library exports no unprefixed
+ * symbol (make check-symbols). interp.c's own static handlers use the
+ * same lm_t0_op_* names, so every handler, and the catalog's `handler`
+ * field, reads alike. The inline helpers and types are private
+ * to the interpreter's files and keep short names.
  */
 
 #ifndef LM_INTERP_INTERNAL_H
@@ -49,20 +56,20 @@ typedef struct insn {
 
 /*
  * Stops the run: fills vm->state.stop with the report, naming `in`, and
- * returns false. mem_stop does the same for a funnel status, with the
- * funnel's report attached.
+ * returns false. lm_t0_mem_stop does the same for a funnel status, with
+ * the funnel's report attached.
  */
-bool stop_at(lm_t *vm, const insn_t *in, lm_run_t reason, const char *what,
-    const char *trap, uint32_t address);
-bool mem_stop(lm_t *vm, const insn_t *in, lm_mem_status_t status,
+bool lm_t0_stop_at(lm_t *vm, const insn_t *in, lm_run_t reason,
+    const char *what, const char *trap, uint32_t address);
+bool lm_t0_mem_stop(lm_t *vm, const insn_t *in, lm_mem_status_t status,
     const char *what);
 
 /*
  * The PDL word `index` words from `base` into *va; it must lie from
  * pdl_origin to sp (section 1), else the run stops.
  */
-bool pdl_address(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
-    lm_vaddr_t *va);
+bool lm_t0_pdl_address(lm_t *vm, const insn_t *in, lm_vaddr_t base,
+    int64_t index, lm_vaddr_t *va);
 
 /*
  * A guest trap: the state is left as the contract defines it at the trap,
@@ -70,18 +77,18 @@ bool pdl_address(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
  * LM_STOP_UNIMPLEMENTED naming the error-table entry. `address` is the
  * report's: the trap's argument where it has one, else 0.
  */
-bool trap(lm_t *vm, const insn_t *in, const char *name, uint32_t address);
+bool lm_t0_trap(lm_t *vm, const insn_t *in, const char *name, uint32_t address);
 
 /* base + disp as a 25-bit pointer into *va; a wider sum stops (section 1). */
-bool form_address(lm_t *vm, const insn_t *in, uint32_t base, uint32_t disp,
-    lm_vaddr_t *va);
-/* Raw read of the PDL word pdl_address names. */
-bool pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
-    lm_q_t *out);
+bool lm_t0_form_address(lm_t *vm, const insn_t *in, uint32_t base,
+    uint32_t disp, lm_vaddr_t *va);
+/* Raw read of the PDL word lm_t0_pdl_address names. */
+bool lm_t0_pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base,
+    int64_t index, lm_q_t *out);
 /* The push of 6.3: a raw write at sp + 1, bounded by pdl_limit. */
-bool push(lm_t *vm, const insn_t *in, lm_q_t word);
+bool lm_t0_push(lm_t *vm, const insn_t *in, lm_q_t word);
 /* A raw pop: the whole word at sp, within section 1's bound; sp - 1. */
-bool pop(lm_t *vm, const insn_t *in, lm_q_t *out);
+bool lm_t0_pop(lm_t *vm, const insn_t *in, lm_q_t *out);
 
 /*
  * A typed read of va by `kind`: the word into *q and its location into
@@ -89,26 +96,59 @@ bool pop(lm_t *vm, const insn_t *in, lm_q_t *out);
  * protocol: the trapping word's pointer and data type pushed, t :=
  * t_at_trap, the trap.
  */
-bool read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+bool lm_t0_read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
     lm_access_kind_t kind, lm_q_t t_at_trap, lm_q_t *q, lm_vaddr_t *where);
 
 /* The address mode the microcode runs (4.9 for an extended address). */
-lm_amode_t run_mode(const lm_op_t *op);
+lm_amode_t lm_t0_run_mode(const lm_op_t *op);
 /* The FEF, LOCAL and ARG addresses (4.1, 4.3, 4.4). */
-bool fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
-bool local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
-bool arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+bool lm_t0_fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+bool lm_t0_local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+bool lm_t0_arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
 
 /* The operand fetch (section 4), the store (5) and the delivery (6). */
-bool fetch_operand(lm_t *vm, const insn_t *in);
-bool store_operand(lm_t *vm, const insn_t *in);
-bool deliver(lm_t *vm, const insn_t *in);
+bool lm_t0_fetch_operand(lm_t *vm, const insn_t *in);
+bool lm_t0_store_operand(lm_t *vm, const insn_t *in);
+bool lm_t0_deliver(lm_t *vm, const insn_t *in);
 
 /* The typed pointer: bits 0-29, the CDR code zero (section 1). */
 static inline lm_q_t
 typed_pointer(lm_q_t q)
 {
 	return q & (LM_Q_DATA_TYPE_MASK | LM_Q_POINTER_MASK);
+}
+
+/*
+ * NIL and T come from the boot contract (S3.1); an operation that may
+ * produce or test either stops while they are unknown.
+ */
+static inline bool
+nil_t_known(lm_t *vm, const insn_t *in)
+{
+	if (vm->nil_known && vm->true_known)
+		return true;
+	return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+	    "NIL and T need the boot contract (A-V-NIL, A-V-TRUE; S3.1)", NULL, 0);
+}
+
+/* NIL's typed pointer (12.2), once the boot contract supplies it. */
+static inline lm_q_t
+nil(const lm_t *vm)
+{
+	return typed_pointer(vm->nil);
+}
+
+static inline bool
+is_nil(const lm_t *vm, lm_q_t q)
+{
+	return typed_pointer(q) == nil(vm);
+}
+
+/* T or NIL as a typed pointer (12.2, 13.2), once nil_t_known holds. */
+static inline lm_q_t
+truth(const lm_t *vm, bool value)
+{
+	return value ? typed_pointer(vm->true_value) : nil(vm);
 }
 
 /*
@@ -139,66 +179,66 @@ atom_class(lm_q_t q)
 }
 
 /* The branch handlers (op_branch.c), one per QIBRN catalog row. */
-bool op_br(lm_t *vm, const insn_t *in);
-bool op_br_nil(lm_t *vm, const insn_t *in);
-bool op_br_not_nil(lm_t *vm, const insn_t *in);
-bool op_br_nil_pop(lm_t *vm, const insn_t *in);
-bool op_br_not_nil_pop(lm_t *vm, const insn_t *in);
-bool op_br_atom(lm_t *vm, const insn_t *in);
-bool op_br_not_atom(lm_t *vm, const insn_t *in);
-bool op_br_ill_7(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_nil(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_not_nil(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_nil_pop(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_not_nil_pop(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_atom(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_not_atom(lm_t *vm, const insn_t *in);
+bool lm_t0_op_br_ill_7(lm_t *vm, const insn_t *in);
 
 /* The data movement, list and predicate handlers (op_list.c, 12). */
-bool op_car(lm_t *vm, const insn_t *in);
-bool op_cdr(lm_t *vm, const insn_t *in);
-bool op_caar(lm_t *vm, const insn_t *in);
-bool op_cadr(lm_t *vm, const insn_t *in);
-bool op_cdar(lm_t *vm, const insn_t *in);
-bool op_cddr(lm_t *vm, const insn_t *in);
-bool op_caddr(lm_t *vm, const insn_t *in);
-bool op_cadddr(lm_t *vm, const insn_t *in);
-bool op_sete_cdr(lm_t *vm, const insn_t *in);
-bool op_sete_cddr(lm_t *vm, const insn_t *in);
-bool op_set_nil(lm_t *vm, const insn_t *in);
-bool op_set_zero(lm_t *vm, const insn_t *in);
-bool op_push_e(lm_t *vm, const insn_t *in);
-bool op_push_number(lm_t *vm, const insn_t *in);
-bool op_push_cdr_store_car_if_cons(lm_t *vm, const insn_t *in);
-bool op_eq(lm_t *vm, const insn_t *in);
-bool op_misc_eq(lm_t *vm, const insn_t *in);
-bool op_not(lm_t *vm, const insn_t *in);
-bool op_atom(lm_t *vm, const insn_t *in);
-bool op_memq(lm_t *vm, const insn_t *in);
-bool op_poppdl(lm_t *vm, const insn_t *in);
-bool op_p_contents_offset(lm_t *vm, const insn_t *in);
-bool op_p_data_type(lm_t *vm, const insn_t *in);
+bool lm_t0_op_car(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cdr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_caar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cadr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cdar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cddr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_caddr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cadddr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_sete_cdr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_sete_cddr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_nil(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_zero(lm_t *vm, const insn_t *in);
+bool lm_t0_op_push_e(lm_t *vm, const insn_t *in);
+bool lm_t0_op_push_number(lm_t *vm, const insn_t *in);
+bool lm_t0_op_push_cdr_store_car_if_cons(lm_t *vm, const insn_t *in);
+bool lm_t0_op_eq(lm_t *vm, const insn_t *in);
+bool lm_t0_op_misc_eq(lm_t *vm, const insn_t *in);
+bool lm_t0_op_not(lm_t *vm, const insn_t *in);
+bool lm_t0_op_atom(lm_t *vm, const insn_t *in);
+bool lm_t0_op_memq(lm_t *vm, const insn_t *in);
+bool lm_t0_op_poppdl(lm_t *vm, const insn_t *in);
+bool lm_t0_op_p_contents_offset(lm_t *vm, const insn_t *in);
+bool lm_t0_op_p_data_type(lm_t *vm, const insn_t *in);
 
 /*
  * Fixnum arithmetic, comparison and logic (op_arith.c, section 13), one
  * handler per catalog row.
  */
-bool op_nd1_unused(lm_t *vm, const insn_t *in);
-bool op_add(lm_t *vm, const insn_t *in);
-bool op_sub(lm_t *vm, const insn_t *in);
-bool op_mul(lm_t *vm, const insn_t *in);
-bool op_div(lm_t *vm, const insn_t *in);
-bool op_logand(lm_t *vm, const insn_t *in);
-bool op_logxor(lm_t *vm, const insn_t *in);
-bool op_logior(lm_t *vm, const insn_t *in);
-bool op_eql(lm_t *vm, const insn_t *in);
-bool op_greater(lm_t *vm, const insn_t *in);
-bool op_less(lm_t *vm, const insn_t *in);
-bool op_sete_1plus(lm_t *vm, const insn_t *in);
-bool op_sete_1minus(lm_t *vm, const insn_t *in);
-bool op_internal_eql(lm_t *vm, const insn_t *in);
-bool op_internal_greater(lm_t *vm, const insn_t *in);
-bool op_internal_less(lm_t *vm, const insn_t *in);
-bool op_1plus(lm_t *vm, const insn_t *in);
-bool op_1minus(lm_t *vm, const insn_t *in);
-bool op_zerop(lm_t *vm, const insn_t *in);
-bool op_plusp(lm_t *vm, const insn_t *in);
-bool op_minusp(lm_t *vm, const insn_t *in);
-bool op_ldb(lm_t *vm, const insn_t *in);
-bool op_dpb(lm_t *vm, const insn_t *in);
+bool lm_t0_op_nd1_unused(lm_t *vm, const insn_t *in);
+bool lm_t0_op_add(lm_t *vm, const insn_t *in);
+bool lm_t0_op_sub(lm_t *vm, const insn_t *in);
+bool lm_t0_op_mul(lm_t *vm, const insn_t *in);
+bool lm_t0_op_div(lm_t *vm, const insn_t *in);
+bool lm_t0_op_logand(lm_t *vm, const insn_t *in);
+bool lm_t0_op_logxor(lm_t *vm, const insn_t *in);
+bool lm_t0_op_logior(lm_t *vm, const insn_t *in);
+bool lm_t0_op_eql(lm_t *vm, const insn_t *in);
+bool lm_t0_op_greater(lm_t *vm, const insn_t *in);
+bool lm_t0_op_less(lm_t *vm, const insn_t *in);
+bool lm_t0_op_sete_1plus(lm_t *vm, const insn_t *in);
+bool lm_t0_op_sete_1minus(lm_t *vm, const insn_t *in);
+bool lm_t0_op_internal_eql(lm_t *vm, const insn_t *in);
+bool lm_t0_op_internal_greater(lm_t *vm, const insn_t *in);
+bool lm_t0_op_internal_less(lm_t *vm, const insn_t *in);
+bool lm_t0_op_1plus(lm_t *vm, const insn_t *in);
+bool lm_t0_op_1minus(lm_t *vm, const insn_t *in);
+bool lm_t0_op_zerop(lm_t *vm, const insn_t *in);
+bool lm_t0_op_plusp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_minusp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ldb(lm_t *vm, const insn_t *in);
+bool lm_t0_op_dpb(lm_t *vm, const insn_t *in);
 
 #endif

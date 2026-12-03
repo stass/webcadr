@@ -28,10 +28,10 @@ static bool
 nil_test(lm_t *vm, const insn_t *in, bool *is_nil)
 {
 	if (!vm->nil_known)
-		return stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "the NIL test needs NIL, which the boot contract supplies (S3.1)",
 		    NULL, 0);
-	*is_nil = typed_pointer(vm->state.t) == typed_pointer(vm->nil);
+	*is_nil = typed_pointer(vm->state.t) == nil(vm);
 	return true;
 }
 
@@ -49,7 +49,7 @@ atom_test(lm_t *vm, const insn_t *in, bool *is_atom)
 	case ATOM_HALTS:
 		break;
 	}
-	return stop_at(vm, in, LM_STOP_HALT,
+	return lm_t0_stop_at(vm, in, LM_STOP_HALT,
 	    "the atom test halts the microcode on t's data type (ILLOP)", NULL,
 	    0);
 }
@@ -75,14 +75,15 @@ branch(lm_t *vm, const insn_t *in, bool taken, bool pops)
 	if (in->op.len == 2) {
 		if ((status = lm_mem_fetch_code(in->code->addr, in->pc + 1,
 		    in->code->limit_pc, &next)) != LM_MEM_OK)
-			return mem_stop(vm, in, status,
+			return lm_t0_mem_stop(vm, in, status,
 			    "the fetch of a long branch's second halfword stopped");
 		full.op = lm_decode(in->op.raw, next);
 	}
 	if (!taken) {
 		if (pops) {
 			/* The popped word is discarded unread (11.1). */
-			if (!pdl_address(vm, &full, vm->state.sp, 0, &popped))
+			if (!lm_t0_pdl_address(vm, &full, vm->state.sp, 0,
+			    &popped))
 				return false;
 			vm->state.sp--;
 		}
@@ -92,7 +93,7 @@ branch(lm_t *vm, const insn_t *in, bool taken, bool pops)
 	target = (int64_t)in->pc + full.op.branch_target;
 	if (target < (int64_t)in->code->start_pc ||
 	    target >= (int64_t)in->code->limit_pc)
-		return stop_at(vm, &full, LM_STOP_FAULT,
+		return lm_t0_stop_at(vm, &full, LM_STOP_FAULT,
 		    "a taken branch's target lies outside the function's code",
 		    NULL, target < 0 ? 0 : (uint32_t)target);
 	vm->state.pc = (uint32_t)target;
@@ -101,14 +102,14 @@ branch(lm_t *vm, const insn_t *in, bool taken, bool pops)
 
 /* QIBRN BR: always taken. */
 bool
-op_br(lm_t *vm, const insn_t *in)
+lm_t0_op_br(lm_t *vm, const insn_t *in)
 {
 	return branch(vm, in, true, false);
 }
 
 /* QIBRN BR-NIL: taken when t is NIL. */
 bool
-op_br_nil(lm_t *vm, const insn_t *in)
+lm_t0_op_br_nil(lm_t *vm, const insn_t *in)
 {
 	bool is_nil;
 
@@ -117,7 +118,7 @@ op_br_nil(lm_t *vm, const insn_t *in)
 
 /* QIBRN BR-NOT-NIL: taken when t is not NIL. */
 bool
-op_br_not_nil(lm_t *vm, const insn_t *in)
+lm_t0_op_br_not_nil(lm_t *vm, const insn_t *in)
 {
 	bool is_nil;
 
@@ -126,7 +127,7 @@ op_br_not_nil(lm_t *vm, const insn_t *in)
 
 /* QIBRN BR-NIL-POP: taken when t is NIL; pops 1 when not taken. */
 bool
-op_br_nil_pop(lm_t *vm, const insn_t *in)
+lm_t0_op_br_nil_pop(lm_t *vm, const insn_t *in)
 {
 	bool is_nil;
 
@@ -135,7 +136,7 @@ op_br_nil_pop(lm_t *vm, const insn_t *in)
 
 /* QIBRN BR-NOT-NIL-POP: taken when t is not NIL; pops 1 when not taken. */
 bool
-op_br_not_nil_pop(lm_t *vm, const insn_t *in)
+lm_t0_op_br_not_nil_pop(lm_t *vm, const insn_t *in)
 {
 	bool is_nil;
 
@@ -144,7 +145,7 @@ op_br_not_nil_pop(lm_t *vm, const insn_t *in)
 
 /* QIBRN BR-ATOM: taken when t is an atom. */
 bool
-op_br_atom(lm_t *vm, const insn_t *in)
+lm_t0_op_br_atom(lm_t *vm, const insn_t *in)
 {
 	bool is_atom;
 
@@ -153,7 +154,7 @@ op_br_atom(lm_t *vm, const insn_t *in)
 
 /* QIBRN BR-NOT-ATOM: taken when t is not an atom. */
 bool
-op_br_not_atom(lm_t *vm, const insn_t *in)
+lm_t0_op_br_not_atom(lm_t *vm, const insn_t *in)
 {
 	bool is_atom;
 
@@ -165,9 +166,9 @@ op_br_not_atom(lm_t *vm, const insn_t *in)
  * report names the halfword (stop.op.raw) and P (stop.pc).
  */
 bool
-op_br_ill_7(lm_t *vm, const insn_t *in)
+lm_t0_op_br_ill_7(lm_t *vm, const insn_t *in)
 {
-	return stop_at(vm, in, LM_STOP_HALT,
+	return lm_t0_stop_at(vm, in, LM_STOP_HALT,
 	    "branch kind 7: the microcode's branch dispatch halts (ILLOP)", NULL,
 	    0);
 }
