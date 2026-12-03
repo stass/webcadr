@@ -677,6 +677,26 @@ that falls outside or between its packages.
   zero word as unknown; a microload whose `A-V-NIL` or `A-V-TRUE` is 0
   boots with that 0 as a known fact. Pick one rule for both loaders (the
   boot contract section 7 says only that the three values are set).
+- [Medium] src/image/boot.c phase 3: `lm_boot` takes the microload's
+  `A-LOWEST-DIRECT-VIRTUAL-ADDRESS` and Chaosnet transmit words (A 257,
+  260) without the checks `lm_load` applies (lm/load.h), so `lm boot
+  --state` can write an image that `lm run` refuses. Apply the same
+  checks at boot (boot contract section 2, spec role).
+- [Medium] src/image/save.c `save_a_memory` and src/image/load.c: the
+  A-memory registers lm_load reads facts from and lm_save writes are two
+  hand-kept lists, and tests/unit/test_save.c compares lm_t fields by
+  hand; a fact added to one side round-trips as 0 unnoticed. Put the pair
+  side by side (one register table both walk) and compare whole structs
+  with a named exclusion set.
+- [Low] tools/lm/boot.c `band_blocks`: the overlay sizing (1 + the
+  current band's blocks) restates boot contract B3/B5 and lm_boot's band
+  lookup; have lm/boot.h export the capacity a label needs.
+- [Low] tools/lm/boot.c: `lm boot D --state D` replaces the input disk;
+  refuse an OUT that is DISK (same st_dev and st_ino).
+- [Low] tools/lm/state.c `lm_state_write_file`: a short write skips
+  `close(fd)` and leaks the descriptor.
+- [Low] tests/unit/test_boot.c: the shared builder's `boot_disk_` names
+  left about two dozen lines past 80 columns; reflow them.
 - [Low] src/image/boot.c B4: a page-image band (format word 0) stops
   `LM_STOP_UNIMPLEMENTED`, while `docs/boot-contract.md` P2 refuses only
   an incremental band and `docs/band-format.md` describes the page-image

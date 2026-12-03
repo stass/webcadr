@@ -311,7 +311,8 @@ LM_TEST(load_refused_by_the_reader_removes_an_earlier_window_device)
 /*
  * The loaded machine serves the A-memory window's words from the image's
  * AMEM, M-memory words in the window set included, and writes them
- * whole; a word outside the set (here M-AP and A 300) stops.
+ * whole; a word outside the set (here M-AP and A 300) stops. A 215, a
+ * window word outside the compared set (X2), is served too.
  */
 LM_TEST(load_serves_the_a_memory_window_from_amem)
 {
@@ -322,6 +323,7 @@ LM_TEST(load_serves_the_a_memory_window_from_amem)
 	content.a_memory[026] = FIX(026);
 	content.a_memory[01737] = SYMBOL(1);
 	content.a_memory[0300] = FIX(1);
+	content.a_memory[0215] = FIX(0215);
 	LM_CHECK(load());
 	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK &&
 	    q == FIX(0777));
@@ -329,6 +331,8 @@ LM_TEST(load_serves_the_a_memory_window_from_amem)
 	    q == FIX(026));
 	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 01737, &q) == LM_MEM_OK &&
 	    q == SYMBOL(1));
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 0215, &q) == LM_MEM_OK &&
+	    q == FIX(0215));
 	LM_CHECK(lm_mem_write(LM_WINDOW_BASE + 040, 0xfedcba98u) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK &&
 	    q == 0xfedcba98u);
@@ -336,7 +340,8 @@ LM_TEST(load_serves_the_a_memory_window_from_amem)
 	    lm_mem_report()->address == LM_WINDOW_BASE + 0300);
 	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + LM_M_MEM_AP, &q) ==
 	    LM_MEM_DEVICE_ERROR);
-	/* Only the compared set is copied; the rest is held elsewhere. */
+	/* Only the window and compared sets are copied; the rest is held
+	 * elsewhere. */
 	LM_CHECK(vm.a_memory[0300] == 0 && vm.a_memory[LM_A_MEM_V_NIL] == 0 &&
 	    vm.nil == SYMBOL(0));
 }

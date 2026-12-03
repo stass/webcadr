@@ -99,12 +99,14 @@ typedef struct lm_events {
  *
  * a_memory is the machine's A-memory, indexed by A-memory address, the
  * M-memory words 0-37 at their own indexes (docs/state-contract.md 1).
- * It holds the compared set (lm_state_compared_a of lm/state_layout.h):
- * the window set, whose one home it is and which the A-memory window's
- * device (lm/a_memory.h) reads and writes there, and the device-model
- * words, held as loaded. Every other index is zero: the machine keeps
- * that state elsewhere (lm_state_t, the facts below, the funnel's page
- * table) or not at all. lm_load fills it from a state image's AMEM.
+ * It holds the window set (lm_state_window_a of lm/state_layout.h), whose
+ * one home it is and which the A-memory window's device (lm/a_memory.h)
+ * reads and writes there, and the rest of the compared set
+ * (lm_state_compared_a), the device-model words, held as loaded; A
+ * 215-217 are window words a comparison leaves out (X2). Every other
+ * index is zero: the machine keeps that state elsewhere (lm_state_t, the
+ * facts below, the funnel's page table) or not at all. lm_load fills it
+ * from a state image's AMEM.
  *
  * disk_maximum is A-DISK-MAXIMUM (A 315), the paging partition's size in
  * pages, which bounds the address space a new region may take

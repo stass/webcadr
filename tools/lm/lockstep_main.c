@@ -144,7 +144,6 @@ parse_boundary(const char *s, uint64_t *out)
 	return true;
 }
 
-static void print_stop(FILE *out, const lm_t *vm);
 
 /*
  * Reads and loads IMAGE into m, which must be deterministic, and the log
@@ -161,7 +160,7 @@ load_machine(machine_t *m, const char *path, const char *log_path)
 		return STATUS_REFUSED;
 	if (!lm_load(&m->vm, m->file.bytes, m->file.size, &m->image)) {
 		fprintf(stderr, "lm: %s: the image cannot be loaded\n", path);
-		print_stop(stderr, &m->vm);
+		lm_print_stop(stderr, &m->vm);
 		return STATUS_REFUSED;
 	}
 	if ((m->image.mach.flags & LM_STATE_FLAG_DETERMINISTIC) == 0)
@@ -208,8 +207,8 @@ print_op(FILE *out, const lm_op_t *op, uint32_t pc)
 	fprintf(out, "%s; row %s", text, row_of(op));
 }
 
-static void
-print_stop(FILE *out, const lm_t *vm)
+void
+lm_print_stop(FILE *out, const lm_t *vm)
 {
 	const lm_stop_t *s = &vm->state.stop;
 
@@ -445,7 +444,7 @@ run_or_trace(int argc, char **argv, bool write)
 	if (!write) {
 		printf("boundary %" PRIu64 "\n", last.count);
 		if (end == LOOP_STOPPED)
-			print_stop(stdout, &m.vm);
+			lm_print_stop(stdout, &m.vm);
 		if (t.has_digest)
 			print_digest(stdout, last.count, t.digest);
 		else
@@ -454,7 +453,7 @@ run_or_trace(int argc, char **argv, bool write)
 	} else if (end == LOOP_STOPPED) {
 		fprintf(stderr, "lm: the run stopped at boundary %" PRIu64 "\n",
 		    last.count);
-		print_stop(stderr, &m.vm);
+		lm_print_stop(stderr, &m.vm);
 	}
 	status = end == LOOP_REACHED ? STATUS_OK : STATUS_ENGINE;
 	if (a.dump != NULL && !dump_tv(&m.vm, a.dump) && status == STATUS_OK)
@@ -965,7 +964,7 @@ lm_compare_main(int argc, char **argv)
 		status = c.status;
 	} else if (end == LOOP_STOPPED) {
 		printf("stopped at boundary %" PRIu64 "\n", last.count);
-		print_stop(stdout, &m.vm);
+		lm_print_stop(stdout, &m.vm);
 		status = STATUS_ENGINE;
 	} else if (last.count <= m.n) {
 		status = refuse("%s: the trace's last line is not above the "

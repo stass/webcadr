@@ -651,8 +651,7 @@ bool lm_t0_write_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
 /*
  * The pager's touch (docs/allocator-contract.md section 13, pager
  * contract section 18): makes the page of va present, creating it without
- * a disk read when `create`, as a raw read of va does. pager_stub.c holds
- * it until the pager (S3.2) lands.
+ * a disk read when `create`, as a raw read of va does. pager.c holds it.
  */
 bool lm_pager_touch(lm_t *vm, const insn_t *in, lm_vaddr_t va, bool create);
 

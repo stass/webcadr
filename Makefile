@@ -76,8 +76,10 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 TEST_TOOL_SRCS := tools/lm/fixture_set.c tools/lm/state_records.c \
 	tools/lm/lockstep.c tools/lm/events.c tools/lm/checkpoint.c \
 	tools/lm/tv_dump.c
+# The synthetic disk lm_boot boots, shared by the boot and save tests.
+TEST_HELPER_SRCS := tests/unit/boot_disk.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
-	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
+	$(TEST_HELPER_SRCS:%.c=$(O)/%.o) $(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
 
 CORE_LIB   := $(O)/liblm-core.a
@@ -256,22 +258,25 @@ check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label,
-# lm disasm, lm band, lm census, lm state, lm fixture, lm run, lm trace and
-# lm compare, and the check of
+# lm disasm, lm band, lm census, lm state, lm fixture, lm boot, lm run,
+# lm trace and lm compare, and the check of
 # the committed fixtures, in the current VARIANT. The unit tests load the
 # state-image seeds, which are written fresh for each run, and a committed
-# fixture, by its path from the repository root.
+# fixture, by its path from the repository root, and write the synthetic
+# disk the lm boot test boots (LM_BOOT_DISK).
 check-unit: $(TEST_BIN) $(LM_BIN)
 	rm -rf $(O)/state-image-seeds
 	$(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
-	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds $(TEST_BIN)
+	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds LM_BOOT_DISK=$(O)/boot-disk.img \
+		$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
-	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+	LM=$(LM_BIN) LM_BOOT_DISK=$(O)/boot-disk.img \
+		$(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_state.rb tests/integration/test_lm_fixture.rb \
-		tests/integration/test_lm_lockstep.rb \
+		tests/integration/test_lm_boot.rb tests/integration/test_lm_lockstep.rb \
 		tests/integration/test_state_image_seeds.rb \
 		tests/integration/test_committed_fixtures.rb
 

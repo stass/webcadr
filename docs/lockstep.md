@@ -70,8 +70,8 @@ order:
    the limit must be a whole number of entries and the wired size, in
    words, a whole number of pages. The table's frames need not all be
    present (section 2.1). The translation table starts empty.
-4. Copy the compared AMEM words (state contract 1.2) into the machine's
-   A-memory (`lm_t` `a_memory`), install the A-memory window's device on
+4. Copy the AMEM words of the A-memory window and the compared words
+   (state contract 1.2) into the machine's A-memory (`lm_t` `a_memory`), install the A-memory window's device on
    it (`include/lm/a_memory.h`; state contract 1), and copy the MACH
    fields into `lm_state_t`.
    Keep beside the machine what the image holds that no layer owns yet:
@@ -145,6 +145,39 @@ as they were. A page that is not resident, an absent frame, a device page
 or an address outside the paged space returns a status and no word. The
 record (section 3), the divergence report (section 5.4) and the comparison
 use it; nothing that executes guest code does.
+
+### 2.2 Saving an image
+
+`lm_save` (`include/lm/save.h`) is `lm_load`'s inverse: it writes a
+machine as a complete image that `lm_load` reads back with the same MACH
+fields, facts, A-memory, page hash table declaration and store, reading
+the machine and changing nothing. What an image does not carry stays
+behind (section 2): the disk layer and paging partition, the device
+record and the band's name, so a run from a saved boot stops at its
+first page-in, TV access or `%DISK-OP`.
+`lm boot --state` uses it (section 5.5).
+
+* PMEM records every frame of the store that is not all zero; a store
+  with an absent frame is not saved.
+* DISK records the disk layer's overlay blocks in increasing order, its
+  write generation and a zero overlay identifier: the recorded blocks
+  are every block written since the base image.
+* MACH is `lm_state_t`; flags bit 0 is set when `next_tick` is nonzero,
+  which the reader allows only with deterministic time, and bit 1 is
+  clear.
+* AMEM is the machine's A-memory, which holds the window and compared
+  words and zero elsewhere, with the registers of steps 3 and 5 written
+  from what they describe: the declared page hash table, as fixnums; the
+  PDL bounds, untyped; the constants origin as a fixnum, `NIL` and `T`,
+  each zero while unknown; `M-AP`, `ap`'s offset from `A-QLPDLO` modulo
+  the buffer's 1024 words, and `A-LOCALP`, `M-AP` plus the frame's local
+  block origin while `localp_known`, else `M-AP` plus 0400, which no
+  8-bit origin equals, so the loader reads it back as unknown (state
+  contract D7). The loader uses only the difference of the two, so this
+  choice of `M-AP` is unobservable to it; it gives the S0.7 export's
+  `M-AP` 3 at the first instruction of a boot (`docs/boot-contract.md` section 9). The tags of the page-table
+  registers are unverified against an export, and the loader takes only
+  their pointers.
 
 ## 3. The boundary record and the digest
 
@@ -251,13 +284,15 @@ with and without devices.
 ## 5. The commands
 
 ```
+lm boot    DISK [--state OUT]
 lm run     [--replay LOG] IMAGE M
 lm trace   [--replay LOG] [--full] IMAGE M
 lm compare [--replay LOG] TRACE IMAGE [CHECKPOINT...]
 ```
 
-`IMAGE` is a deterministic version 2 state image, whole or partial. `M`
-is a decimal boundary above the image's. Exit status is 0 for a run that
+`IMAGE` is a deterministic version 2 state image, whole or partial, such
+as the one `lm boot` writes (section 5.5). `M` is a decimal boundary
+above the image's. Exit status is 0 for a run that
 reached M (and, for `lm compare`, agreed everywhere), 1 for an engine
 result (a stop before M, or a divergence), 2 for input the command
 refuses (section 8).
@@ -380,6 +415,28 @@ Two traces from one producer compare with `cmp`; an engine trace against
 a reference trace is this command, since the engine's trace is a function
 of the image, and only this command can show the machine's state at the
 difference.
+
+### 5.5 `lm boot`
+
+Boots `DISK`, a raw disk image, with `lm_boot` (`docs/boot-contract.md`)
+and deterministic time, and prints the image's size, the band and
+microload booted, the boundary the machine stands at and its `fef` and
+`pc`. When the boot stops it prints `boot stopped` and the stop report
+of section 5.1 instead, with status 1. The disk is read only: the boot's
+writes go to an overlay in memory, sized for block 1 and one write per
+block of the current band.
+
+With `--state OUT` it writes the booted machine to `OUT` as a complete
+version 2 state image (section 2.2), readable by its owner only and
+replacing `OUT` only when whole, which `lm run`, `lm trace` and
+`lm compare` load; without a paging partition a run from it stops at
+its first page-in (section 2.2). Its DISK section records every block the
+boot wrote, its IDNT the SHA-256 digests of the image and of the band
+and microload partitions in it. A disk refused as the other disk
+commands refuse one (not a regular file, not whole blocks, larger than
+the largest pack) and a failed write are status 2; a disk `lm_boot`
+refuses is reported as its stop, with status 1. The image holds guest words; like a trace it
+is run data and stays outside the repository.
 
 ## 6. Narrowing a divergence
 

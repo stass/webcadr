@@ -81,17 +81,27 @@ declare_page_table(lm_t *vm, const lm_q_t *a)
 }
 
 /*
- * The machine's A-memory: the image's words of the compared set
- * (lm_state_compared_a), the window set among them; every other index
- * stays zero, its state held elsewhere or not at all (lm/interp.h).
+ * The machine's A-memory: the image's words of the window set
+ * (lm_state_window_a), which the guest reads through the A-memory window
+ * whether compared or not (A 215-217 are not, X2), and of the compared
+ * set (lm_state_compared_a); every other index stays zero, its state held
+ * elsewhere or not at all (lm/interp.h). lm_boot keeps the same words.
  */
+static void
+copy_ranges(lm_t *vm, const lm_q_t *a, const lm_a_range_t *ranges,
+    size_t count)
+{
+	for (size_t r = 0; r < count; r++)
+		for (uint32_t i = ranges[r].first;
+		    i <= ranges[r].last && i < LM_A_MEMORY_WORDS; i++)
+			vm->a_memory[i] = a[i];
+}
+
 static void
 load_a_memory(lm_t *vm, const lm_q_t *a)
 {
-	for (size_t r = 0; r < LM_STATE_COMPARED_A_RANGES; r++)
-		for (uint32_t i = lm_state_compared_a[r].first;
-		    i <= lm_state_compared_a[r].last && i < LM_A_MEMORY_WORDS; i++)
-			vm->a_memory[i] = a[i];
+	copy_ranges(vm, a, lm_state_window_a, LM_STATE_WINDOW_A_RANGES);
+	copy_ranges(vm, a, lm_state_compared_a, LM_STATE_COMPARED_A_RANGES);
 }
 
 static void

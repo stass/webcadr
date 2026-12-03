@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "band.h"
+#include "boot.h"
 #include "census.h"
 #include "disasm.h"
 #include "fixture.h"
@@ -27,6 +28,7 @@ usage(void)
 	    "       lm state IMAGE\n"
 	    "       lm state --rewrite IN OUT\n"
 	    "       lm fixture ENTRY EXIT FRAMES TRACE DIR\n"
+	    "       lm boot DISK [--state OUT]\n"
 	    "       lm run [--replay LOG] IMAGE M\n"
 	    "       lm trace [--replay LOG] [--full] IMAGE M\n"
 	    "       lm compare [--replay LOG] TRACE IMAGE [CHECKPOINT...]\n",
@@ -60,6 +62,8 @@ run(int argc, char **argv)
 	if (argc == 7 && strcmp(argv[1], "fixture") == 0)
 		return lm_fixture_main(argv[2], argv[3], argv[4], argv[5],
 		    argv[6]);
+	if (argc >= 2 && strcmp(argv[1], "boot") == 0)
+		return lm_boot_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "run") == 0)
 		return lm_run_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "trace") == 0)
