@@ -78,7 +78,7 @@ typedef struct lm_events {
  * push at or past pdl_limit stops (state contract D6).
  *
  * special_pdl_origin, special_pdl_limit and special_pdl_end bound its
- * special PDL (docs/instruction-contract.md 15.2). special_pdl_origin
+ * special PDL (docs/microcode-notes/instruction-contract.md 15.2). special_pdl_origin
  * (A-QLBNDO) is the lowest word on it, so an empty special PDL has sb =
  * special_pdl_origin - 1; an unbind that would read below it stops.
  * special_pdl_limit (A-QLBNDH) is the soft limit a bind checks sb

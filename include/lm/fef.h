@@ -87,7 +87,7 @@ typedef struct lm_fef {
 	/*
 	 * The ADL (fef.json adl_location), read and walked (adl_read) unless
 	 * both NO-ADL and FAST-ARG are set; entry by the ADL
-	 * (docs/instruction-contract.md 14.6) reads it whenever FAST-ARG is
+	 * (docs/microcode-notes/instruction-contract.md 14.6) reads it whenever FAST-ARG is
 	 * clear:
 	 * its origin, in words from the FEF's first word
 	 * (%%FEFHI-MS-ARG-DESC-ORG); its length, in entries

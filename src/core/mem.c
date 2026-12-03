@@ -644,7 +644,7 @@ same_name(const char *a, const char *b)
  * The xlate flags of paged page `page` for a typed word's map bit: its
  * entry's, filled on a miss by lookup(); for a page the fill leaves to
  * the pager, the pager's map_bits, which changes no table
- * (docs/pager-contract.md section 13). A stop is recorded as an
+ * (docs/microcode-notes/pager-contract.md section 13). A stop is recorded as an
  * access's.
  */
 static lm_mem_status_t

@@ -8,48 +8,6 @@ items are deleted; git history is the record.
 The plan's stages are tracked in [plan.md](plan.md); this file holds work
 that falls outside or between its packages.
 
-- [High] plan S3.6, docs/nonlocal-contract.md, src/core/op_nonlocal.c:
-  the nonlocal contract is open but for a return's unwind of the blocks
-  open in its frame (8.1), which stops at an unwind-protect it would
-  resume (9.5), multiple values (3.3, 4.3-4.5 but a count of `NIL`,
-  6.1-6.5, 7.1-7.4, 7.5 and 7.6 without a catch, 8.2), and catch
-  openers and normal completion (4.1, 4.2, 5), where a count of `NIL`
-  (4.5) stops. `RETURN-N-KEEP-CONTROL` also stops on a destination
-  other than `D-IGNORE`, which 7.5 step 6 delivers like any misc row
-  (section 2, "The keep-control rows deliver"): deliver `t` by 6.6
-  instead, with a test per destination. Every trap
-  inside an offer (6.2), including a make-list's allocation trap before
-  its datum is rewritten, stops as NU10's (12.1 lists only the traps
-  after the rewrite); 12.1 also does not name the car as live at a trap
-  in the cdr half of `RETURN-LIST`'s first CAR-and-CDR step. Guest words
-  held in C locals across a make-list offer's allocation (`x` in
-  `RETURN-NEXT-VALUE`, `c` in `store_list`, the rest of the list in `t`)
-  are safe only while a list allocation never purges or moves objects
-  (design 7 at 52fa4de). The rest, in parts sized for one change each:
-  (c) throws: `*THROW`, `*UNWIND-STACK` (9.1), the search and its
-  `THROW-TRAP` continuation (9.2), unwinding frames (9.4 steps 2-6),
-  resuming a catch or unwind-protect (9.5, also the unwind-protect a return meets), `THROW-N`,
-  `THROW-SPREAD` (a Lisp function, so tested with every destination,
-  section 2) and a count of `NIL` (4.5, 7.5, 7.6);
-  (d) unwind-protect exits and actions: `POP-OPEN-CALL` (10.2),
-  `%UNWIND-PROTECT-CONTINUE` (10.3), the action call and token 2535
-  (9.6).
-- [High] plan S3.10, profiles/100/catalog/contracts.json, docs/
-  instruction-contract.md 19.4: the resumed System 100 boot (`lm boot
-  DISK --state S`, then `lm run --disk DISK S N` on a scratch copy of the
-  release disk) passes no stop and stops `UNIMPLEMENTED` at boundary 21,
-  fef 04002330000 pc 1007, on `015576 BOUNDP D-IGNORE` (row `MISC 382`).
-  `BOUNDP` is specified in 19.4 beside `FBOUNDP` (catalog status
-  `specified`), with the next unverified symbol, predicate, function and
-  PDL rows of the frequency list (`SYMEVAL`, `FSYMEVAL`,
-  `%EXTERNAL-VALUE-CELL`, `%FUNCTION-INSIDE-SELF`, `%ARGS-INFO`,
-  `ARRAYP`, `INTEGERP`, `CHARACTERP`, `VECTORP`, `POP-M-FROM-UNDER-N`;
-  19.4, 19.5, 19.9). Implementation role: implement `BOUNDP` (it shares
-  `FBOUNDP`'s routine with `k` 1) and the others, then rerun the boot to
-  its next stop. The shared restart at `XBOUNP1` tells the two rows
-  apart only by `M-1` (19.10), so `FBOUNDP`'s handler, which records no
-  `M-1` at its 10155 trap, must carry `k` in the continuation once trap
-  continuations exist.
 
 ## Bugs by subsystem
 
@@ -102,7 +60,7 @@ that falls outside or between its packages.
   assert falls between the CPU thread's bit-15 test and its Chaosnet
   assert and the key is lost.
 - [Medium] usim fork: an adapter watch on guest accesses to the A-memory
-  window outside the window set (Lisp-visible words and 215-217) (docs/state-contract.md 1.2, D4)
+  window outside the window set (Lisp-visible words and 215-217) (docs/state-contract.md 1.2)
   over a boot and Listener session, to confirm the runtime may stop on
   them.
 - [Medium] usim fork: add an adapter record of device register accesses
@@ -195,10 +153,6 @@ that falls outside or between its packages.
   can), and an unreached `export_at` exits before the windows report and
   the final `D` line.
 
-- [Low] tools/lib/lm/fixture_select.rb: a clean window is scanned again
-  for its required rows, O(length) per window; about 7 us per trace line on
-  a flat trace, so the 345 M-line S0.11 trace takes about 40 minutes. Keep
-  per-row running counts in the ring as the spoiler count is kept.
 
 ### Profile extractors
 
@@ -400,27 +354,6 @@ that falls outside or between its packages.
   three (`UAPLY4R+1`, `M-T-TO-STACK`, `QMDDR`). Extract the set
   mechanically from the microcode 323 image into a table the runtime
   binds its continuations to.
-- [Medium] docs/allocator-contract.md section 10, U1; docs/state-contract.md
-  section 4: the CADR copies an extra-PDL pointer out of the regular PDL
-  when its PDL buffer dumps the word (stack deeper than 2000 words) and
-  skips the copy for a store into the buffered part; the runtime has no
-  buffer, so copy-space addresses diverge once an extra-PDL pointer sits
-  deeper than the buffer. Decide whether to keep the buffer's base and
-  dump points as derived state (dump policy from
-  sys/ucadr/uc-page-fault.lisp `P-B-MR`), after the U1 lockstep
-  experiment shows whether real sessions reach it.
-- [Medium] docs/allocator-contract.md section 11 U2, U3, U5, U6: run the
-  lockstep experiments for extra-PDL locatives and arrays, the overflow
-  purge's roots, region creation and the alarms, and a region size that
-  rounds to 0.
-- [Medium] docs/allocator-contract.md section 9: the call entry of the
-  microcode functions `LIST`, `LIST*`, `LIST-IN-AREA`, `LIST*-IN-AREA`
-  (callee contract section 12) is not implemented; their MISC rows stop.
-- [Medium] docs/allocator-contract.md section 7, src/core/mem.c: which
-  raw stores run the write test is a list of CADR call sites each row
-  must remember. Give the funnel two named raw stores, tested and
-  untested, with no default, so every call site chooses by
-  construction.
 - [Low] tools/lib/lm/profile/frame.rb: the microcode's own reads of the
   state fields are not compared with the table: the exit PC is stored by a
   selective deposit with a literal 17-bit field at bit 15, which keeps the
@@ -444,7 +377,7 @@ that falls outside or between its packages.
 - [Low] profiles/100/frame.json: the closure-binding bit of a special PDL
   record is described as set on bindings made "for the function on
   entry", while entry bindings leave it clear
-  (docs/instruction-contract.md 15.2, 15.9). Correct the description in
+  (docs/microcode-notes/instruction-contract.md 15.2, 15.9). Correct the description in
   the extractor's source text and regenerate.
 
 ### Decoder
@@ -552,7 +485,7 @@ that falls outside or between its packages.
   k 62, such as `020776`) counts as two halfwords and takes its register
   and index from the second, so a stop report or a disassembly names it
   AR-1. The microcode runs AREFI-NEW from the first halfword alone
-  (docs/instruction-contract.md 16.1), and the interpreter selects its row
+  (docs/microcode-notes/instruction-contract.md 16.1), and the interpreter selects its row
   from `raw` (`arefi_row`), so it stops as the unused row. Whether the
   guest disassembler reads it as extended is unverified; settle that and
   make the decoder agree.
@@ -601,21 +534,6 @@ that falls outside or between its packages.
 
 ### Guest memory
 
-- [Medium] src/core: `lm_area_number` and `lm_cons` (allocator contract
-  12) and `lm_pager_representation` (pager contract 18) are specified,
-  not implemented; instruction contract 19's rows and the nonlocal
-  contract need them.
-- [Medium] docs/stack-group-contract.md 13, docs/callee-contract.md 17:
-  `lm_array_decode` (`GAHD1`) is named by both but owned by no
-  contract; name it in the instruction contract's array rows.
-- [Low] src/core/interp_internal.h `lm_pager_touch`: the comment says
-  pager_stub.c holds it until the pager lands; the pager has landed and
-  the stub is gone.
-- [Low] tools/lm/fixture_set.c: the page hash table is read at
-  A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
-  `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired
-  pages (design.md 4.3 at 52fa4de). Refuse a table or communication area above the
-  view's wired size (`lm_fixture_view_t` `wired`, lm/wired.h).
 
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
@@ -633,33 +551,6 @@ that falls outside or between its packages.
   lives on virtual `xlate` entries; a physical write would miss the
   invalidation. The pager and compiler need per-frame code and dirty state
   the routine can read.
-- [Medium] src/core/op_page.c `lm_t0_op_physical_address`: stops for
-  every direct address; contract 12.8 stops only for the A-memory window
-  and, for an X-bus or Unibus address, reads the device and returns the
-  address's bits 8-21 as the frame.
-- [Medium] src/core/pager.c, include/lm/mem.h: the funnel has no forced
-  write kind (contract 18, 19), so the transporter's
-  `CHECK-PAGE-WRITE-FORCE` path of `lm_pager_fault` is unreachable; add it
-  with the transporter.
-- [Low] src/core/pager.c, include/lm/pager.h, src/dev/chaos.c
-  `lm_pager_fault_needs_disk`: returns a bool, true on any lookup stop,
-  an absent frame included, so the Chaos delivery stops `FAULT` "needs
-  a disk transfer" without naming the frame, and neither the fixture
-  builder's set E pass nor the lockstep test's absent-frame check sees
-  it. Pager contract 18 makes it a pager operation that begins with the
-  start step and returns the funnel's status, the answer in `&needs`;
-  change it and its callers to propagate the status.
-- [Low] src/core/pager.c `lm_pager_findcore`, `lm_pager_evict`,
-  `lm_pager_create_frame`: their stops name page 0, not the frame or
-  address argument.
-- [Low] src/core/pager.c `findcore`: several emergency ager passes in one
-  scan can make the running FEF's code page flushable and evict it; the
-  refill then stops `LM_MEM_RUNNING_WORD` halfway through the swap-in.
-  Check against the reference when a fixture reaches it.
-- [Low] src/dev/disk.c `lm_t0_op_disk_op` and keyboard delivery: with the
-  pager attached, a fault on a request word now runs the fault path;
-  device contract 10 asks them to stop first where
-  `lm_pager_fault_needs_disk` says the microcode may not swap.
 - [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
   reports only the page and entry, the same as a bad entry.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
@@ -693,22 +584,13 @@ that falls outside or between its packages.
   `map_loads` `reload`). A meta-bit check on a page whose map is not
   loaded reads the region's bits instead (`GET-MAP-BITS`), which equal
   the entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`).
-  The pager contract (docs/pager-contract.md 13) keeps the entry's bits
+  The pager contract (docs/microcode-notes/pager-contract.md 13) keeps the entry's bits
   for a fillable page and the region's for any other; close P2 there
   with a check over both S0.7 exports that every resident entry's meta
   bits 19 and 18 equal its region's map bits.
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
-- [Medium] src/core/mem.c `lm_mem_set_device`, src/core/a_memory.c: a
-  typed write reads through a device whose installer declares its reads
-  pure (`LM_DEVICE_READS_PURE`); the funnel trusts the declaration and
-  does not stop a handler that writes from inside such a read. The one
-  pure device, the A-memory window's, holds an `lm_t` pointer, with the
-  rules that the machine must not move and that `lm_load` detaches it.
-  Serving the A-memory window from storage the funnel owns in
-  src/core/mem.c would remove the pointer, the detach and those rules,
-  and leave the flag only if a second pure device appears.
 
 ### Boot
 
@@ -719,20 +601,6 @@ that falls outside or between its packages.
   earlier, so the reported micro-PC and SPC state differ from the oracle's.
   Choose the instruction rule and drop the address list, or define H10's
   stop as after the JUMP executes.
-- [Medium] docs/boot-contract.md section 2 (spec role): every ILLOP
-  condition is refused with `FAULT`, which src/image/boot.c applies to
-  the pager's H stops during phase 5 too (they reach the run loop as
-  `HALT`). Confirm the contract means the pager's halts as well.
-- [Medium] src/image/boot.c phase 4: `lm_boot` marks `constants_known`,
-  `nil_known` and `true_known` unconditionally, while `lm_load` takes a
-  zero word as unknown; a microload whose `A-V-NIL` or `A-V-TRUE` is 0
-  boots with that 0 as a known fact. Pick one rule for both loaders (the
-  boot contract section 7 says only that the three values are set).
-- [Medium] src/image/boot.c phase 3: `lm_boot` takes the microload's
-  `A-LOWEST-DIRECT-VIRTUAL-ADDRESS` and Chaosnet transmit words (A 257,
-  260) without the checks `lm_load` applies (lm/load.h), so `lm boot
-  --state` can write an image that `lm run` refuses. Apply the same
-  checks at boot (boot contract section 2, spec role).
 - [Medium] src/image/save.c `save_a_memory` and src/image/load.c: the
   A-memory registers lm_load reads facts from and lm_save writes are two
   hand-kept lists, and tests/unit/test_save.c compares lm_t fields by
@@ -746,62 +614,8 @@ that falls outside or between its packages.
   persistent overlay, and the IDNT digest is the release image's, not
   that image with the saved overlay applied (design 11.2); define how
   the host verifies its base and resumes its overlay's write generation.
-- [Low] tools/lm/lockstep_main.c `lm_compare_main`: `lm compare` takes no
-  `--disk`, so a compared run over a complete image stops at its first
-  page-in. The oracle fixtures are partial and record no blocks, so no
-  fixture comparison is affected.
-- [Low] src/dev/disk.c `lm_disk_attach`, src/core/pager.c
-  `lm_pager_attach`: that the paging partition lies inside the disk is
-  checked only when the disk is attached after the declaration (the
-  load's order); `lm_boot` attaches first and relies on the label
-  reader's bound (src/image/disk.c). Check in both orders.
-- [Low] tools/lm/lockstep_main.c `lm_print_stop`: a stop's funnel report
-  prints its status's sentence but not `mem.name`, the sentence a nested
-  stop recorded (src/core/pager_disk.c).
-- [Low] tools/lm/boot.c `band_blocks`: the overlay sizing (1 + the
-  current band's blocks) restates boot contract B3/B5 and lm_boot's band
-  lookup; have lm/boot.h export the capacity a label needs.
-- [Low] tools/lm/boot.c: `lm boot D --state D` replaces the input disk;
-  refuse an OUT that is DISK (same st_dev and st_ino).
 - [Low] tools/lm/state.c `lm_state_write_file`: a short write skips
   `close(fd)` and leaks the descriptor.
-- [Low] tests/unit/test_boot.c: the shared builder's `boot_disk_` names
-  left about two dozen lines past 80 columns; reflow them.
-- [Low] src/image/boot.c B4: a page-image band (format word 0) stops
-  `LM_STOP_UNIMPLEMENTED`, while `docs/boot-contract.md` P2 refuses only
-  an incremental band and `docs/band-format.md` describes the page-image
-  layout. Either expand page-image bands as band-format.md describes, or
-  have the contract (spec role) state the stop.
-- [Low] src/image/boot.c B2: a microload with a second main-memory section
-  is refused; the contract names one section (frames 3-6) and is silent
-  on more. Confirm what the PROM does with a second one.
-- [Low] src/image/boot.c section 5: `A-DISK-RECALIBRATE-COUNT` := 2 is
-  written untyped, as the pager writes the other meters; confirm against
-  a usim export at boundary 1 that the CADR's word is untyped.
-- [Low] src/image/boot.c: the microcode area's frame count (B2) and other
-  fixed-area sizes are derived from the next area's origin rather than
-  from `layout.json`'s area sizes; generate the sizes and use them.
-- [Low] src/core/boot_entry.c B14: the stack-group leader indices
-  (`SG-REGULAR-PDL` 1 to `SG-SPECIAL-PDL-LIMIT` 4) are written by hand
-  from `profiles/100/sg.json`; generate them with the other layouts.
-- [Low] src/image/boot.c B2: the microload walk is bounded by the
-  partition's size only; a large partition of empty sections costs about
-  a third of its words in iterations. Cap the section count.
-- [Low] src/image/boot.c readability: the wired-range test in B8 spells
-  `r < LM_AREA_ORIGIN_REGION_GC_POINTER` as a sum; B5 bounds a region
-  number by `LM_PAGE_SIZE` where the region-table size is meant; section
-  2's overlap test uses `LM_BAND_LOW_PAGES` for "blocks 0-2"; B4 reads the
-  band header twice (decoder, then the raw format word); `copy_ranges`
-  (boot) and `load_a_memory` (load.c) fill `a_memory` from different sets
-  without saying why; and A-memory words have two generated name
-  families (`LM_A_MEM_*` decimal in address_layout.h, `LM_AM_*` octal in
-  state_layout.h). Drop one family; rename
-  `ALLOCATOR_SYS_COM_WORDS` (tools/lib/lm/gen/address_layout.rb), which
-  now holds the boot's words too.
-- [Low] src/core/boot_entry.c B16: the FEF's header word is read for its
-  `%%FEFH-PC` without checking its data type (the contract checks only
-  `A-INITIAL-FEF`'s); a non-header word gives some PC, which the first
-  fetch bounds. Have the contract say whether the CADR checks it.
 
 ### State image
 
@@ -812,10 +626,6 @@ that falls outside or between its packages.
   `-Wframe-larger-than` enforces the last). The TV memory takes any value,
   so it could travel like frames and blocks, through the sink and source,
   leaving about 1 KiB of record in the image and none of those rules.
-- [Low] tools/lm/fixture_set.c `lm_fixture_partial_image`: a fixture cut
-  from an export that carries DEVS keeps the record, 132 KiB of reference
-  TV memory per entry and exit image; decide whether fixtures drop it
-  (docs/fixtures.md) before the usim fork writes DEVS.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.
@@ -826,22 +636,6 @@ that falls outside or between its packages.
   read or write, that touches one stops with `FAULT` naming the block
   (docs/state-contract.md 6.2), as an absent frame does with
   `LM_MEM_ABSENT`.
-- [Medium] src/core/interp.c `fetch_at_boundary`, docs/lockstep.md 11:
-  the boundary fetch is unbounded, as the CADR's is, so code that runs
-  off the end of its FEF onto a page that is not resident stops at the
-  boundary with the fetch's page fault (UNIMPLEMENTED) rather than
-  `step()`'s `CODE_BOUND` (FAULT), and with a pager the page past the FEF
-  is paged in first (a device page is read). Only a broken image or frame
-  gets there (`restore_caller` takes the exit pc unbounded). Decide
-  whether the boundary fetch should refuse a pc past the FEF's limit
-  without opening the FEF, for example from the limit `step()` last read.
-- [Low] docs/state-contract.md 4: check over both S0.7 exports that every
-  page hash table entry with map status 5 (PDL buffer) lies in a region
-  whose region bits hold status 5; the contract's word-for-word
-  comparison of those entries rests on it.
-- [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
-  `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
-  handler updates them; find out whether the reference runs that path.
 - [Low] src/image/load.c `localp_derived`: the derivation takes the
   frame from MACH `ap` and the index from A-memory M-AP without checking
   that they name the same frame; with `A-PDL-BUFFER-VIRTUAL-ADDRESS` and
@@ -849,7 +643,7 @@ that falls outside or between its packages.
   `A-LOCALP` to a virtual address and compare it directly. All 40 s011
   fixture images derive it equal.
 
-### Interpreter
+### Machine description and load
 
 - [Medium] profiles/100/cadr.json, `m_sources` 13 and 22: `MCR1` reads
   reserved functional source 13 at control-store address 8541 and 22 at
@@ -860,71 +654,10 @@ that falls outside or between its packages.
   PROM (15 words) and `MCR1` (addresses 0, 19 `ILLOP` and 112 `XHALT`)
   carry it in JUMP words, so the halt behaviour must be specified with
   H10 before the PROM boot gate (S3.4).
-- [Medium] docs/state-contract.md D7, docs/boot-contract.md 7: the
-  local-block pointer (`A-LOCALP`) is read not only by `LOCAL` operands
-  but, for example, by stack closures (`uc-stack-closure` 328-619), the
-  transporter's `TRANS-SRP-MAP-LEADER` (`uc-transporter` 196),
-  `QMEX1-COPY` (`uc-call-return` 869, 877) and `QVMALCL`
-  (`uc-macrocode` 338); `grep -n A-LOCALP sys/ucadr/*.lisp` lists all. The contracts state the `localp_known`
-  check only for `LOCAL` operands, so each other consumer must remember
-  it. Specify one accessor for the local-block pointer that checks
-  `localp_known` and stops with a report when it is clear, and route
-  every use through it, so the boot's unknown value cannot leak by
-  construction.
-- [Medium] docs/stack-group-contract.md 3, 7.4, 12: pending continuation
-  tokens reach a leave only as an argument every caller must pass
-  (`lm_sg_leave`, `lm_sg_call`), so a caller that forgets one loses a
-  delivery silently. Hold one pending-continuation stack in `lm_t`,
-  mirroring the micro-stack (misc dispatch pushes, every leave saves all
-  of it, entry and return push, the boundary asserts it empty), so the
-  property holds by construction; revise the interfaces before S3.7
-  implementation.
-- [Low] docs/stack-group-contract.md review residue: 5 step 3 should
-  read the saved block by the TRANSPORT-AC typed read (an old-space
-  SG-AC-T or previous group is transported by the CADR); 8.4 step 2 and
-  8.3 step 1 (`r` above 77) are stricter than the CADR and should be
-  labelled divergences; 7.3 should stop on non-empty pending tokens; 7.2
-  wording should allow Lisp-edited top frames (PROCESS :INTERRUPT);
-  section 11 should re-check sp/sb/ap/ipmark against the arrays at leave
-  and check the whole leader range of `g` before any write; section 10
-  should order the boundary vtime advance against lm_sb_take, note that
-  a switch that page-faults advances virtual time, and that a loaded
-  image with sb_request set now waits one instruction (SG1).
-- [Medium] src/image/load.c `localp_derived`, docs/fixtures.md set E:
-  `lm_load` peeks the entry state at `ap - 1` with `lm_mem_peek`, which
-  meets an absent frame without a report and leaves `localp_known` clear.
-  When ap is at a page's first word that page lies below S, so the
-  builder's engine pass ends on the D7 stop of the first LOCAL operand
-  instead of adding the frame. Make the derivation's read name an absent
-  frame (refuse the load with `LM_MEM_ABSENT`) so set E gains it.
-- [Low] tools/lm/fixture_set.c, docs/fixtures.md 3: set E covers what
-  the T rules for instruction N and the running FEF's open, and the entry
-  half of P, add for the engine; decide which stay as refusals with
-  precise messages and delete the rest (with the `add_fef` item below).
-- [Medium] tools/lm/fixture_set.c `add_fef`, docs/fixtures.md row T: the
-  frame-set builder models the engine's boundary read of the running FEF
-  as `lm_fef_open` (header, last word and ADL), but the interpreter reads
-  only `lm_fef_open_code` (header, length, last and start-PC words) at
-  each instruction. The builder adds frames no engine reads, and refuses a
-  window whose running FEF's ADL lies in a frame the image lacks. Switch
-  it to `lm_fef_open_code`, update the docs, and rebuild the committed
-  fixtures (a step that needs the reference traces) or confirm they come
-  out byte-identical.
-- [Low] src/isa/fef.c, src/core/op_call.c: `lm_fef_open` walks the ADL
-  of a FEF with NO-ADL set and FAST-ARG clear, because entry by the ADL
-  (14.6) reads it. A LOD2 FEF of that kind whose ADL fields fail the walk
-  would stop on activation and, as `restore_caller` opens the caller with
-  `lm_fef_open` (14.8 step 9), on every return into it, a read the CADR
-  does not make on return. `lm census` on LOD2 still decodes all 17707
-  FEFs and `check-release-disk` passes, so no System 100 FEF is refused;
-  ask the spec role whether 14.8 step 9 should check only the code bounds
-  (`lm_fef_open_code`), which every instruction re-checks anyway.
-- [Low] src/core/interp.c `open_code`: the code bounds are re-read from
-  the FEF for each instruction (four raw reads, one of them the FEF's last
-  word, perhaps on another page). Once a pager is modelled these are
-  memory touches the reference does not make; cache the bounds behind the
-  running-word guard's kind of physical watch if the lockstep shows a
-  difference.
+- [Medium] src/image/load.c `localp_derived`: `lm_load` peeks the entry
+  state at `ap - 1` with `lm_mem_peek`, which meets an absent frame
+  without a report and leaves `localp_known` clear. Make the derivation's
+  read name an absent frame (refuse the load with `LM_MEM_ABSENT`).
 
 - [Medium] src/image/load.c (`lm_load`): the PDL bounds `A-QLPDLO`,
   `A-QLPDLH`, `A-QLBNDO`, `A-QLBNDH` and `A-QLBNDRH` come from the image's
@@ -932,7 +665,7 @@ that falls outside or between its packages.
   pointers (lm_run's entry check), so a crafted image can set a limit
   past its stack group's array and let pushes and the leave's micro-stack
   block write past it (inside guest memory). Derive them from A 46 as
-  docs/stack-group-contract.md 5 step 2 does (boot_entry.c `pdl_bounds`
+  docs/microcode-notes/stack-group-contract.md 5 step 2 does (boot_entry.c `pdl_bounds`
   already does for B14) and refuse an image whose words disagree,
   accepting `A-QLBNDH` equal to `A-QLBNDRH` (a trap raises it). Open:
   whether the load's reads may fault (no disk is attached at
@@ -942,239 +675,9 @@ that falls outside or between its packages.
   seeds) then needs a stack group. The bound is origin + min(length,
   limit) for both PDLs, the rule of boot contract B14 and stack-group
   contract 5 step 2 (uc-stack-groups 186-188, 200-204).
-- [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` (and the special PDL's three bounds) are a
-  cache of the current stack group's PDL bounds (A-QLPDLO, A-QLPDLH) that
-  every caller making a stack group current must refresh (boot, state
-  restore, stack-group switch, trap entry); a missed refresh gives wrong
-  D6 or Q1 stops. Derive them in one place from `%CURRENT-STACK-GROUP`
-  (`lm_run` at entry and the switch operation) when the stack-group
-  layout is in the core (S3.1, S3.7).
-- [Low] src/core/interp.c: the stop report's `row` is NULL for an
-  instruction with no handler, because the catalog's row table and the
-  matcher are the `lm` tool's (`tools/lm/catalog_rows.h`,
-  `tools/lm/census.c`). Move them into the core so every report names its
-  row, as design 6 at 52fa4de says; until then a host maps `op` to the row (`lm run`
-  and `lm compare` do, through `lm_catalog_row`).
-- [Medium] tests/unit/test_lockstep.c, docs/lockstep.md 10: the synthetic
-  fixture of section 10 is not written, so the X6 (free frame) and X8
-  (word above sp) predicates of `tools/lm/checkpoint.c`, the gate case (a
-  seeded entry word located to its instruction), `lm trace --full` with a
-  seeded entry, a partial fixture missing a frame, the checkpoint-above-M
-  refusal and a tick due through `lm` have no test.
-- [Low] tools/lib/lm/fixture_run.rb `size_problems`: the run's size
-  budget globs `**/*`, which skips dotfiles; count every regular file.
-  Reads stay bounded per file (`read_bounded`, the line-limited trace
-  reader), so this is a budget gap, not a memory one.
-- [Medium] body-56610: SET-NIL FEF|7 stops `UNIMPLEMENTED` with "outcome
-  needs state the tables lack" at 16077114 under `lm compare`; find which
-  table fact the store needs.
-- [Low] src/core/interp.c `read_code_word`: the FEF reader refuses the
-  direct windows but cannot see a device entry inside the paged space
-  (xlate is private to `src/core/mem.c`), so a running function placed on
-  a device page would have its header read through the device handler.
-  Give the funnel a side-effect-free read the FEF reader can use.
-- [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c,
-  src/core/op_array.c, src/core/op_arith.c, src/core/op_equal.c,
-  src/core/op_plist.c: a trap inside the walks of section 20 (20.8: the
-  step to resume, the rest of the walk, NTH's pending CAR step, `M-A`,
-  `M-B`, `M-D`, `M-E`, `M-S`, `M-1`, `M-I`), a trap
-  inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH, MEMQ, %P-CONTENTS-OFFSET, a
-  bind's `PDL-OVERFLOW SPECIAL`, an array, leader or instance row, section
-  18 part A's `\`, LSH, `*BOOLE` and `%LOGDPB`, `%STRING-EQUAL` or
-  `INTERNAL-CHAR-EQUAL` stops without the continuation
-  of docs/instruction-contract.md 12.2, 15.8, 16.12, 17.10 and 18.A9: the live
-  values (`M-A` the argument; `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA`
-  of %P-CONTENTS-OFFSET; a bind's `L`, old word and new value, and entry's
-  S-V pointer and slot; the array rows' `M-A`, `M-B`, `M-E`, `M-Q`, `M-S`,
-  the instance rows' `M-1`, `M-2` and the SET value; `\`'s `M-C`, `M-I`
-  and `M-2`, LSH's `M-K`, `*BOOLE`'s `M-A` and `M-S`, `%LOGDPB`'s `M-2`,
-  `M-K` and `M-E`, where the stop report carries only `M-1`;
-  `%STRING-EQUAL`'s `M-J`, `M-Q`, `M-A`; `INTERNAL-CHAR-EQUAL`'s `M-1`;
-  the TV rows' `M-A`, `M-C`, `M-T`, `M-I`, `M-J`, and %DRAW-RECTANGLE's
-  `M-E`, `M-B`, `M-C`, `M-K` at TV-ERASE-OFF-SCREEN, the screen
-  array's displaced-setup registers, %XBUS-WRITE's transported `M-I` at
-  13301 and %XBUS-READ's overflow-cons registers, 21.9; the
-  higher-context walk's `M-1`, `M-C` and `VMA`, callee contract 4.3) stay
-  in host locals, and
-  in the list rows the transport trap's two pushed words (and in LENGTH
-  the count's push) overwrite
-  the popped argument slots, so they cannot be recovered from the PDL.
-  With the S3 trap package, make the continuation (entry, resume point
-  as tokens of design 5.4 at 52fa4de, kept registers; docs/instruction-contract.md
-  3.1) a required argument of `lm_t0_trap`, `lm_t0_read_typed` and
-  every helper that calls them, so no trap site can omit it: the
-  declarations in src/core/interp_internal.h (`lm_t0_trap`,
-  `lm_t0_read_typed`) take none, so a binding-overflow caller compiles
-  without one; the
-  interpreter's trap sites name no continuation (state contract D1, contract U10). The
-  traps inside EQUAL's routine and `PUSH-CDR-IF-CAR-EQUAL` (17.10, a
-  saved token block) are marked only by their report text, with
-  `stop.trap` set as for a plain trap; their continuation carries their
-  token list.
-- [Low] src/core/op_array.c `lm_t0_op_set_instance_ref`: the
-  `TRANSPORT-WRITE` read of the slot passes the slot locative as `t`;
-  on the CADR `M-T` is the value there (docs/instruction-contract.md
-  16.12), which a stop report on that read (halt or `UNIMPLEMENTED`)
-  shows. The read cannot `TRANS-TRAP`.
-- [Low] src/core/op_bind.c: a bind or unbind of a cell in the IO or
-  Unibus window reads the device (step A's typed read, the unbind's raw
-  read for the CDR code) and writes it by a raw write, which the typed
-  write refuses for a device; a bind that then traps or stops has had
-  the read's side effect. Section 15 states only the A-memory window;
-  settle in the contract whether such a cell binds or stops.
-- [Low] src/core/op_bind.c `push_record`: qbbfl is set before the
-  record's writes (15.4 B2 then B3), so a write-test stop on the lower
-  word (U5) leaves qbbfl set with no record. Revisit with S3's copy.
-- [Low] src/core/op_list.c `SYMBOL_PLIST_CELL`: the symbol's
-  property-list cell offset (3) comes from the contract's prose (12.4),
-  not a generated profile fact; generate it once the objects table
-  carries the symbol layout.
-- [Low] src/core/op_pdl.c `make_stack_list`: a funnel stop on one of
-  the CDR-code rewrites (a PDL word the row has just read) leaves the
-  words before it rewritten, short of 19.11's state at the start. It
-  needs a write to fail where the read succeeded; restore the words if
-  one ever can.
-- [Medium] src/core interpreter: each handler that changes state before
-  a later stop restores its own part of the start state (LENGTH and
-  %SPREAD through `lm_t0_rewind`, SHRINK-PDL-SAVE-TOP also ipmark), so
-  the rule of 13.9 and 19.11 holds only as far as each handler's list
-  goes. Restoring sp, t and ipmark in the run loop on every non-trap
-  stop would make it hold by construction, but POPPDL's stop (12.12)
-  leaves sp lowered; reconcile the two stop rules first.
-- [Medium] docs/callee-contract.md 11: lexpr and fexpr entry through
-  the ADL (`QREW1`, `QBNDL2-NOT-REST`, `QBRA`, uc-call-return
-  2405-2510) stops `UNIMPLEMENTED`; specify it.
-- [Medium] docs/callee-contract.md 12.4, CE10; docs/numbers-contract.md
-  6.5, NU7: `INTERNAL-APPLY`'s traps in its descriptor walk and spread,
-  and `SETE-1+`/`SETE-1-` of an out-kind operand, stop instead of
-  trapping or calling out until the reference experiments named there
-  run; then specify their continuations.
-- [Medium] docs/callee-contract.md 12.3 step 2: the micro leave's 1365
-  `PDL-OVERFLOW SPECIAL` trap has no stated continuation. On the CADR
-  `MLLV` has popped its own return (the dispatch target) into `M-2`
-  before the check, and the block then holds the caller's tokens
-  (`INTERNAL-APPLY`'s `e` and 3116, numbers 6.5's list, EQUAL's and the
-  throw action's); a proceed resumes at key+1 and needs `M-2`. Name the
-  tokens and `M-2` as the kept register (instruction contract 3.1 item
-  3), or stop there as CE10 does.
-- [Low] design.md 5.4 at 52fa4de: "a block word ... the return address of a
-  microinstruction that pushed the micro-stack" and the closed set's
-  third part omit the misc destination targets (444, 665, 1530) and
-  the tokens pushed by name (`M-T-TO-CPDL`, `POP-PP-J`) that
-  `ucode.json` `continuation_tokens` lists; reword the set.
-- [Low] docs/numbers-contract.md 6.5: the `SETE-1+` stop paragraph sits
-  inside the support-vector paragraph; move the vector sentences before
-  it.
-- [Medium] docs/callee-contract.md 4.2: the stack-closure copies
-  (`STACK-CLOSURE-DISCONNECT`, `-UNSHARE`, `-DISCONNECT-FIRST`, the
-  return copy `STACK-CLOSURE-RETURN-TRAP` and `QMEX1-COPY` of 14.8 step
-  5, the same copy at a multiple-value offer, nonlocal contract 6.2 step
-  1, and the typed write's stack-closure check) allocate and are not
-  specified; assign them with the allocator contract. The runtime's
-  stops for the two return copies (src/core/op_call.c, 14.8 step 5;
-  src/core/op_nonlocal.c, 6.2 step 1) name S3.5; name the stack-closure
-  copy instead, as the contracts do.
-- [Medium] src/core/op_callee.c, callee contract 3 step 1: `QME1`
-  compares `u` with the pointer field of `A-AMCENT` and traps
-  `MICRO-CODE-ENTRY-OUT-OF-RANGE` from the count up. The runtime stops
-  where the pointer-field and whole-word readings differ; trap there
-  instead, with a test of a `u` at the count.
-- [Medium] docs/callee-contract.md 12.2, src/core/op_call.c
-  `restore_caller`: a return to `D-MICRO` into a frame whose slot holds
-  no FEF stops, as 12.2 says for every code but `D-RETURN`. A routine run
-  by a microcode entry (EQUAL through its U-entry, 17.7) that calls
-  `lm_ucall` without the `D-RETURN` form is resumed exactly so, and its
-  continuation never reads the macro PC. Specify `D-MICRO` there (resume
-  the tokens, `fef` and `pc` not restored) before such a routine is
-  marked callable; its `run_u_entry` check (ap below s afterwards) also
-  needs the pending activation of `lm_ucall` then.
-- [Medium] src/core/op_call.c `lm_t0_activate`, src/core/op_ucall.c:
-  inside the activation loop a request is deferred, outside it runs at
-  once, so `lm_t0_ucall` from a misc instruction (EQUAL, INTERNAL-APPLY)
-  runs a microcode-entry callee nested in the routine's host frame,
-  where callee contract 12.3 says it runs from the run loop's dispatch;
-  and deferral is sound only while every requester is the last step of
-  its callers (an enumeration). Make a pending activation one more
-  continuation that `step()` drains with the tokens, so
-  `lm_t0_activate` always records and `vm->activating` goes, before the
-  first instruction routine calls `lm_t0_ucall`.
-- [Low] src/core/interp.c `lm_run`: a stop or trap inside an instruction
-  can leave continuations pending (`vm->tokens`, e.g. the micro leave's
-  `PDL-OVERFLOW` trap); a resumed run clears them silently. The trap
-  package saves them as the trap's block (instruction contract 17.14);
-  until then refuse to resume with tokens pending.
-- [Low] src/core/op_ucall.c, tests/unit/test_callee.c: `special_read` and
-  `special_write` also access the regular PDL's call and exit states
-  (rename, pass the message); "no leave" is a bare 0 beside `leave_t`
-  (add `LEAVE_NONE`); untested: a block past 32 words, the pending-list
-  cap, the `lm_t0_ucall` faults, the micro leave with
-  TAIL-RECURSION-FLAG set and after a symbol's cell read, a QMDDR token
-  run, 12.2 with a saved block, section 9 by redispatch. The D-LAST chain
-  test (60 blocks) passes the removed 64-run bound too: one frame's
-  8-bit delta field holds at most 63 four-word blocks.
-- [Medium] docs/instruction-contract.md 14.8 steps 9-10: the step-9
-  micro-stack stop and the code-4 row still say "stop naming S3.5";
-  callee contract 12.3 now restores the block (`QMMPOP`, stack-group
-  contract 5 step 8) and runs the tokens, and the runtime stops only for
-  `D-MICRO` with nothing pending. Align 14.8's text.
-- [Medium] src/core/interp.c `callable_misc`: only eight misc rows are
-  marked callable as microcode-entry functions; audit the remaining
-  handlers row by row (one delivery through `lm_t0_deliver`, no
-  activation, call block, extra push or pc rewind such as MEMQ's
-  unbounded stop, op_list.c) and mark those that qualify.
-- [Medium] src/core/interp.c `lm_t0_misc_apply`: microcode entries whose
-  misc row has no handler or no argument count stop, so `(FUNCALL #'CAR
-  X)` (section 15's first fixture) stops at misc 162 (`CAR`, no catalog
-  row: the compiler emits `QICAR`), and a rest-argument row (`LIST`,
-  `AREF`) stops for want of a count; `*CATCH` (entry 0) is special-cased
-  to exactly two arguments (nonlocal contract 5 pops two), and another
-  count its args-info allows stops. Specify the misc-only CXR rows and
-  how a rest-argument row takes `k` (allocator contract 9 for `LIST`),
-  then implement them and fold `*CATCH` into that rule.
-- [Low] docs/callee-contract.md 11: a lexpr call with `r` = 0 (LCTYP set,
-  no rest list) reaches the fast path with `sp_n` = -1, where the CADR
-  takes the CAR of the function word; state it or stop on it. Also
-  confirm whether any System 100 microcode entry has min < max in its
-  args-info (`lm_misc_apply`'s count, section 3 step 9).
-- [Low] docs/callee-contract.md 4.2: E3 covers only an argument in the
-  closure specification; add a worked example with a local (bit 24).
-- [Low] docs/callee-contract.md 6: the instance-descriptor offsets
-  (`%INSTANCE-DESCRIPTOR-BINDINGS` 3 to `-MAPPING-TABLE-ALIST` 6, qcom
-  1354-1390), the support-vector indexes (uc-parameters 182-191) and
-  `%HASH-TABLE-MODULUS` come from the contract's prose; generate them
-  into a profile table.
-- [Medium] src/core/op_call.c `bind_slot`: a trap from `lm_t0_bind_entry`
-  during a FEF entry (`PDL-OVERFLOW SPECIAL`, or a transport trap, which
-  pushes two words onto the half-built frame) stops as a pending guest
-  trap while `ap` is the callee's, `fef` and `pc` the caller's, the entry
-  state unwritten and the ADL walk's cursors (`i`, `d`, `n`, `l`, `sv`,
-  the error flags) only in host locals; a CALL-TRAP likewise drops the
-  error flags 14.7 says survive it. Until the S3 trap package carries the
-  entry's continuation, treat such a trap as the CU8 stop (no pushes) or
-  extend contract 14.10 and 15.9 to name what the continuation holds.
-- [Low] docs/instruction-contract.md 14.6 `QBOPT3`: src/core/op_call.c
-  `adl_bind_current` reads an absent special optional's current value as
-  one typed read of its S-V slot by TRANSPORT-NO-TRAP (15.9's "through
-  its S-V slot"), the transport following the value cell pointer. The
-  contract does not spell the reads out; the spec role confirms this
-  reading or writes the steps, which differ when the slot holds no EVCP.
-- [Medium] tests/unit/test_call.c: the S2.7 exit criterion (plan.md:
-  recursive and nested calls match the reference trace) is not yet
-  checked; the call windows among the S0.11 fixtures
-  (tests/fixtures/100/s011/call-*) need a fixture run against T0.
-- [Low] tests/unit/test_call.c: no test yet for phase-A OPT entries that
-  skip an init word, too many arguments through FREE or INTERNAL,
-  `FEF-INI-EFF-ADR` registers 4 and 6 and the 8-bit register 0-3 offset,
-  the CU8 stop, the FEF-length stop of `fef_word`, a cleared S-V bitmap
-  active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
-  from `fef`, metering at the return, and more than 77 arguments (CU5).
 
 ### Devices
 
-- [Medium] include/lm/boot.h, src/image/boot.c: design 11.2's (at 52fa4de)
-  `lm_boot_config_t` carries the saved overlay's `write_generation`; the
-  boot attaches the disk with 0, so a browser checkpoint's generation
-  check (design 11.5 at 52fa4de) could match a different session's disk state.
 - [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
   write-behind persistence needs the overlay blocks written since the
   host's last pass (a dirty mark a write sets and the host clears between
@@ -1191,130 +694,45 @@ that falls outside or between its packages.
 - [Low] src/dev/devices.c `AVAR_TV_CLOCK_RATE` is written as
   `LM_WINDOW_BASE + 120` from profiles/100/state.json; have
   tools/gen-interp-layout emit `LM_AVAR_TV_CLOCK_RATE` instead.
-- [Low] docs/device-contract.md 5.3 (specification role): confirm that
-  `%BEEP`'s end test compares the difference from t0, not the raw low
-  32 bits of the clock; with the latter it ends early once vtime's low
-  32 bits cross 2^31.
+
+### Residue of the interpreter removal
+
+- [High] src/image/save.c, src/image/load.c, tools/lm/checkpoint.c,
+  tools/lm/state.c: kept image-parsing and comparison code has no test
+  until S2.3a: `lm_save_describe` and `lm_save_write`, `lm_load_disk`,
+  `lm_checkpoint_compare` with `lm_record_take`, and the detach-on-refusal
+  path in `lm_load`. Their tests booted through `lm_boot` or read the
+  removed fixtures. Write them against the version 3 sections.
+- [Medium] tools/lm/lockstep.c, tools/lm/checkpoint.c: the comparison
+  library has no caller until S2.7c returns `lm compare`.
+- [Low] src/core/mem.c, include/lm/mem.h: the pager hooks
+  (`lm_mem_set_pager`, `lm_mem_stop_pager`, `pager_takes`, `LM_MEM_PAGER`,
+  `lm_xlate_get`) are unreached; S2.6a's rewrite of mem.c removes them,
+  and with them src/core/pht.c, which `lm_load` still reaches through
+  `localp_derived`, `lm_mem_peek` and `lm_pht_search`.
+- [Low] include/lm/interp.h, include/lm/state.h, src/image/save.c,
+  src/dev/disk.c, src/dev/chaos.c, src/dev/devices.c,
+  tests/unit/test_lockstep.c: dead declarations and leftovers:
+  `LM_MICRO_STACK_DEPTH`, the tokens and the activation in interp.h; the
+  enum named `lm_run` and the unused `lm_stop_t` fields in state.h;
+  includes that nothing uses in save.c, disk.c, chaos.c, devices.c and
+  test_lockstep.c; comments that still describe removed behaviour in
+  devices.h, events.h, lockstep.h, pht.h and load.c. Remove them.
 
 ## Security residuals
 
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
   needs the usim fork to be reachable from another machine; it has no
   public URL yet (`reference/usim.pin`).
-- [High] src/core/mem.c, interp.c, interp_internal.h, op_list.c,
-  op_misc.c, op_store.c, op_equal.c, op_array.c, op_plist.c, op_call.c,
-  op_tv.c, numbers.c, pager.c, boot_entry.c, src/dev;
-  docs/instruction-contract.md 3.2: replace the per-routine step
-  counts with the one work budget of 3.2. The funnel keeps two per-unit
-  counts, both set to 0 when the run loop's dispatcher, T1's code or the
-  host interface's wrapper opens a unit (`lm_mem_work_begin`/`_end`):
-  each instruction, `lm_sb_take`, the tick, each event delivery, the
-  Chaosnet service, `lm_boot` and each host call; an access with no unit
-  open returns `LM_MEM_NO_UNIT` and stops `FAULT`. The work count: one
-  per word a virtual access reads or writes, once when it succeeds, and,
-  through a new `lm_mem_charge`, one per CAR, CDR and CAR-and-CDR step,
-  per `%DRAW-CHAR` row (21.7 step 7) and per page `%DISK-OP` moves; past
-  L = 2^24 - 1 a new `LM_MEM_WORK_LIMIT` with no effect. The service
-  count: one per `xlate` fill, charged at the funnel's one fill path, and
-  one per pager operation, charged in the pager's shared start step,
-  through `lm_mem_charge_service`; past S = 2^17 a new
-  `LM_MEM_SERVICE_LIMIT`. Both stops are terminal: `lm_t0_mem_stop` and
-  the boundary steps report them as 3.2 says (the row, `pc` and `sp` at
-  the unit's start, the refused address, charge or service) and leave
-  the state as at the refused access. The stop record marks a limit
-  stop, and the shared rewind of the `op_plist.c ... op_pdl.c` item
-  skips it, so the per-file rewinds keyed on `stop.trap == NULL`
-  (LENGTH, `%SPREAD`, SHRINK-PDL-SAVE-TOP, the stores, EQUAL, the bus
-  and plist rows) must go through that helper first; the state image
-  writer refuses a machine stopped at a limit. The fill charge sits in
-  mem.c's one table lookup (`lookup()`, used by the access fill and
-  `map_flags`); `lm_mem_peek` gets a search that charges nothing.
-  Host inspection and stop reports read through a new `lm_mem_peek`
-  (resident pages only, no pager, no count). T1's inlined hit paths add
-  to the count and leave to the funnel when count + words would pass L.
-  Delete: MEMQ's, LENGTH's and ASSQ's link counts (`LIST_MAX_LINKS`),
-  EQUAL's step count (17.4), the indirect walk's link count (18.B4,
-  `WALK_LINKS`), 20.2's former walk count, the callee contract's
-  activation count, and numbers.c's ahead-of-work check
-  (`8 * (s + i + j + 8)` and its stop reason); the TV rows get no
-  drawing check. Tests: in each formerly counted routine (MEMQ, LENGTH,
-  ASSQ, a 20.2 walk, EQUAL at depth 0 and at the guest-call depth, the
-  17.6 string loop, an indirect-array chain, a circular select-method
-  list, callee contract 4.2's walk, MEMQ down a symbol in
-  cdr-of-symbol mode 2) a circular structure stops with 3.2's report
-  and the state at the refused access (a circular LENGTH keeps its count
-  in the argument slot); a stop after side effects (an EQUAL past a
-  guest call, a nonlocal 7.4 offer loop) leaves the stores; an access
-  at the limit reaches no device handler; a trap whose handler group
-  resumes a continuation keeps the switching instruction's count; a
-  sequence break whose scheduler (A 101 set by the guest) resumes a
-  continuation spinning on a circular list stops with a sequence-break
-  report, and a key delivered at the next boundary after a long
-  instruction is not refused; the count is the same with `xlate` cold
-  and warm and with two store sizes; a loop of many instructions, each
-  below the limit, never stops, in T0 and T1; a unit forced to thrash a
-  small store, and one that rewrites a resident page's table entry and
-  reads the page in turn, stop at S with a resource-limit report; a
-  bignum product whose digit reads pass L stops inside its loop with
-  its block consed; a `%DRAW-CHAR` of 2^24 rows off the sheet with
-  `LPL` = 0 stops at L. src/core/op_tv.c cites 21.8's column loop as
-  step 6; it is step 5.
-- [Medium] docs/instruction-contract.md 3.2, docs/pager-contract.md 3:
-  L and the service limit S are provisional. Run 3.2's experiment
-  (each unit's largest work count by row and boundary step, and its
-  largest service count, fills and pager operations apart, at two store
-  sizes from a cold and a warm `xlate`; the worst-case legitimate
-  instructions; the host time of a 2^24-unit walk and of S services
-  that each scan every frame, in the native and Wasm builds) and set L
-  and S from it as 3.2 says.
 
 ## Planned features
 
-- [High] src/core/op_callee.c, docs/callee-contract.md: plan S3.5, the
-  callee types that are not FEFs, in parts of about 80 agent calls each;
-  each part stops the rows it does not cover `UNIMPLEMENTED` naming its
-  part and section. Part 1 is in src/core/op_callee.c: the dispatch
-  (1.1), finish (1.2), the closure bindings (1.3), the symbol (2),
-  closure and stack closure (4.1), `MAKE-STACK-CLOSURE` (4.2), entity
-  (5) and number (10) rows and the leave from a non-FEF frame (12.1).
-  Part 2 adds the microcode entry (3) and `lm_t0_misc_apply` (17) in
-  src/core/interp.c. Part 3 adds the micro-to-macro call (12.3) in
-  src/core/op_ucall.c with the pending-token loop of stack-group
-  contract 7.4 (the three misc delivery tokens; the others stop naming
-  their package), the one activation loop (`lm_t0_activate`), the
-  interpreted function (9) and the return to a non-FEF frame (12.2).
-  The parts that remain:
-  4. `INTERNAL-APPLY` (12.4, `MISC 284`) with `lm_cont_apply_return`,
-     and the fast-option FEF lexpr entry (11) that replaces 14.5's stop;
-     its token `UAPLY4R+1` joins `lm_t0_run_tokens`.
-  5. Instance (6.1, 6.2), SELF-MAPPING-TABLE at FEF entry (6.3, 6.4,
-     replacing 14.4 step 4's stop) and `%SET-SELF-MAPPING-TABLE` (6.5,
-     `MISC 222`).
-  6. Select-method (7).
-  7. Array called as a function (8): the reference, the named structure
-     and the funcallable hash table (6.2, so after 5).
 
   Activation is bounded by instruction contract 3.2's work budget (1.1,
   CE1): a circular function-cell chain or closure binding list loops in
   the runtime as on the CADR until the funnel's work count (above)
   lands.
-- [Low] src/core/op_callee.c (higher-context rows): a stop or halt
-  leaves the state as far as the row got (`e` popped after step 3,
-  `%STORE`'s arguments popped in its list store), while callee contract
-  4.3 "Stops and halts" gives 19.11's rule, the state as at the
-  instruction's start (`pc` past it). Rewind as the list-store rows do,
-  with a test of a stop in the walk and in the store.
-- [Low] src/core/op_callee.c `lm_t0_callee_dispatch`: the dispatch
-  carries the leave still to run (`QLLV`, `MLLV` or none); parts 5-7
-  need the other fact of callee contract 1.1, the I-ARG `ia`. Pass both
-  as one value then, and consider making the "Leave first" column table
-  data rather than a `leave_once` call in each row.
 
-- [Medium] docs/device-contract.md 7.2: `TRACK-MOUSE` (button buffer,
-  speed scaling, cursor drawing; uc-track-mouse 137-305) is not
-  specified; the runtime stops `UNIMPLEMENTED` there. No System 100
-  session reaches it while the frame interrupt needs TV control bit 3;
-  specify it if the CADR TV evidence shows the interrupt runs without it.
 - [Low] docs/device-contract.md 13.9, src/dev/chaos.c: no Chaosnet medium
   can be attached (`lm_chaos_medium_t`, `lm_chaos_attach_medium`): a
   medium answers through `lm_event_queue_t`, the event package's queue
@@ -1324,173 +742,14 @@ that falls outside or between its packages.
   indexes only, so the kept event of tools/lm/events.c (the same index
   again, a lower index while one is kept) is not fuzzed. Drive the index
   sequence from the fuzz input.
-- [Low] src/core/interp.c `deliver_due`: each boundary action (tick,
-  events, Chaosnet service) checks `resumed` itself, so "no boundary
-  delivers twice" holds only while every new action remembers to. Make
-  lm_run's entry only re-report pending stops and leave deliveries to
-  `advance_time`.
 
-- [Medium] docs/instruction-contract.md 12.13: CAR and CDR of an
-  instance send it a message (`INSTANCE-INVOKE-1`); no plan stage
-  specifies instance invocation yet, so the runtime stops
-  `UNIMPLEMENTED` on them.
 
-- [Medium] src/core/op_equal.c, docs/instruction-contract.md 17.7-17.10:
-  the guest call of EQUAL and EQUALP (depth 10, and arrays through
-  `SVC-EQUALP-ARRAY`) needs `lm_ucall_open`, `lm_ucall` and the
-  `D-MICRO` resume of S3.5, the resume from a token list
-  (`lm_equal_resume`, 17.8) S3.5 and S3.7, and a trap inside the routine
-  or in `PUSH-CDR-IF-CAR-EQUAL`'s CAR-and-CDR step the trap package's
-  token blocks (17.10, 17.14); each stops `UNIMPLEMENTED` with a report
-  naming 17.7 or the block's innermost token. No fixture reaches the
-  guest call, the resume or a trap inside the five rows:
-  `s27/call-1035007651` runs `PUSH-CDR-IF-CAR-EQUAL` (17.9) without a
-  trap.
 
-- [Medium] src/core, docs/instruction-contract.md 18: the rows of parts
-  A and B are implemented; of part B's, only AREFI-NEW SET-AR-1 and an
-  indirect AR-1 are reached by a fixture (s011/call-19862,
-  s011/body-14843). The experiments of
-  18.A12 (FQ1-FQ10) and 18.B9 (BQ1-BQ7) close the provisional points;
-  FQ4 (boot ASH shifts by 7 or more, which stop for S3.11) decides
-  whether the bignum ASH path is needed before the boot passes.
-- [Medium] src/core, docs/instruction-contract.md 16.10, 18.B3, 19.6,
-  19.7: the array and pointer rows specified there for the boot are
-  not implemented and stop `UNIMPLEMENTED`: `STORE-ARRAY-LEADER` (`MISC
-  281` and the old AREFI form), `COPY-ARRAY-CONTENTS`,
-  `COPY-ARRAY-PORTION`, `ARRAY-ACTIVE-LENGTH`, `ARRAY-HAS-LEADER-P`,
-  `ARRAY-RANK`, `ARRAY-LEADER-LENGTH`, `ARRAY-DIMENSION`, `%POINTER`,
-  `%P-POINTER`, `%P-LDB-OFFSET`, `%P-CONTENTS-AS-LOCATIVE` and its
-  OFFSET form, `%STORE-CONDITIONAL`, `%REGION-NUMBER`. The locative
-  rows need the funnel's `lm_mem_old_space` (19.13). No committed
-  fixture runs any of them; 18.B9 BQ8-BQ9 and 19.12 MQ7-MQ8 name the
-  experiments.
-- [Medium] src/core/op_list.c: `FIND-POSITION-IN-LIST` (`MISC 325`,
-  instruction contract 12.11, worked example E34) is specified and not
-  implemented; `s011/body-150026696` reaches it at boundary 150026718
-  (result `FIX 6`). The trap continuations of MEMQ,
-  FIND-POSITION-IN-LIST and PUSH-CDR-STORE-CAR-IF-CONS keep `M-A`, the
-  car, at a trap in the cdr part of the CAR-and-CDR step (12.2).
-- [High] src/core/op_arith.c, src/core/op_equal.c: what remains of
-  docs/numbers-contract.md stops `UNIMPLEMENTED` naming S3.11: the
-  call-out to Lisp for a rational or complex operand (6.5, and EQL of two
-  of them, 8; needs the micro-to-macro call), and EQUAL/EQUALP's generic
-  `=` (instruction contract 17.4 C2 and C5). 17.4's "Numbers in C2 and
-  C5" gives `=`'s entry state (`a` = `y`, `t` = `x`), its own header
-  reads and their stop, so op_equal.c can call the numbers code's
-  comparison with the two words; its call-out for a rational or complex
-  operand waits on the micro-to-macro call (17.13 EQ10).
-- [Medium] src/core/op_arith.c, src/core/numbers.c: where the number
-  paths differ from the contract's settled readings (fix each with a
-  regression test): `%DIV` step 5 pushes the numerator first where
-  7.6 pushes the denominator first (the words left above `sp`
-  differ); EQL of two equal halt-kind headers stops `UNIMPLEMENTED`
-  where section 8 step 3 takes section 11's halt stop; a fixnum minus
-  a one-digit bignum of equal magnitude conses nothing where 5.2
-  conses `n + 1` words and `BCLEANUP` returns them (9.3); 5.4's
-  division temporaries carry the operand's sign where they are
-  positive; `t`'s CDR code after a number path follows 6.1 (a fixnum
-  from `FIXPACK-P` has `CDR-NEXT`, one from a bignum path CDR code
-  0); `HAULONG`, `ODDP`, `EVENP` of a float leave the operand in `t`
-  where 6.3 makes `t` the new flonum; SCALE-FLOAT of a small flonum
-  traps with `t` = `n` where 7.4 has the packed word; MAKE-RATIONAL
-  runs the write barrier where 7.6 stores plainly.
-- [Medium] src/core/op_arith.c, src/core/numbers.c: the number traps
-  report only `M-1` (a fixnum `a`, or a flonum `a`'s high mantissa bits
-  at 14515). The registers numbers contract 10 says the restarts need
-  (`M-Q`, `M-C`, `M-I` and `VMA = M-Q + 1` at 14515; `M-A` and the
-  unpacked pair at the float pack traps) are not recorded; add them with
-  the error handler's saved state.
-- [Medium] docs/numbers-contract.md section 1: the number paths left
-  outside the contract stop `UNIMPLEMENTED`: the remainder `\` and the
-  GCD `INTERNAL-\\` with bignums (`XREM`, `REMAINDER-BIG-BIG`, the
-  bignum GCD in uc-hacks), `%DIV` with a bignum (needs that GCD), `^`
-  (`XUPARROW` and its `SVCEXPT` call-out), `ASH` and the logical rows of
-  a bignum, LDB and DPB of a bignum, DPB's bignum results on a fixnum
-  word (instruction contract 13.8 steps 6-8), `INTERNAL-FLOOR-1` and
-  `INTERNAL-FLOOR-2` (the destination field chooses the rounding),
-  `%FLOAT-DOUBLE`, `%MULTIPLY-FRACTIONS`, `%DIVIDE-DOUBLE`,
-  `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`, `ARRAY-TO-BIGNUM` and
-  `%COMPLEX-CONS`. Specify them in the same contract when a workload
-  needs them; `\` and `INTERNAL-FLOOR-1` run often in the boot.
-- [Medium] docs/numbers-contract.md section 15, docs/callee-contract.md
-  12.3: the support-vector call of 6.5 is `lm_ucall` with `ARITH-OUT`'s
-  micro-stack tokens, which the contract does not yet name with their
-  continuations, or for a `D-RETURN` row (token 1530) `MMJCALL`'s
-  `D-RETURN` form, whose interface the callee contract has not fixed;
-  and `A-ZUNDERFLOW` and `A-NUM-CNSADF`
-  are not yet described in docs/state-contract.md; section 10 lists the
-  registers a restart needs but not per trap entry. Name the tokens
-  and add a per-entry register table.
 - [Low] profiles/100/catalog: `MISC 424 FLOAT` is declared with two
   arguments (`defmic` 308, "exist only for old code") but its routine
   `XFLOAT` reads only the word at `sp`; nothing in the traced runs
   executes it. Decide whether to specify it as the microcode runs it or
   leave it stopping.
-- [Medium] docs/instruction-contract.md 20.10, tests/fixtures/100: the
-  experiments PQ1-PQ6 of section 20 close its provisional points; PQ1
-  decides whether the boot needs `GET` of an instance or named structure
-  (S3.5) before it passes. The one committed `GET` window,
-  `s011/body-150026696`, is a `GET` of a `DTP-LOCATIVE` (a plist on the
-  PDL); it agrees through the `GET` and stops at `FIND-POSITION-IN-LIST`
-  (`MISC 325`, 12.11), which is specified and not implemented.
-- [Medium] src/core/op_plist.c `named_structure_check`: 20.2 defines
-  the five words INTERNAL-GET-2 and -3 push around the named-structure
-  check (`k`, `e`, `k`, `o`, `o`; 20.3 step 2 sets `M-A` := `k`), but
-  a trap inside the check stops in every row and nothing is pushed,
-  so an array pointer into the popped argument slots reads the old
-  words there. Push the words and give the GET rows the check's trap
-  continuation; GETL and GET-LOCATION-OR-NIL keep the stop. The stop
-  report names the check, not the inner trap (10471, a `TRANS-TRAP`);
-  keep the inner trap's name when the stop report can carry two.
-- [Medium] src/core/op_plist.c, src/core/op_store.c, src/core/op_array.c,
-  src/core/op_list.c, src/core/op_pdl.c: "a stop that is not a guest trap
-  restores the instruction's start" is written out per file (`run_t` and
-  `run_end`, `start_t` and `run_row`, `stop_at_start`, MEMQ's start record,
-  `lm_t0_rewind`), each keyed on `stop.trap == NULL`. Make one shared
-  funnel (record sp, t and the argument words; run a body with a context
-  pointer; rewind on a row's own non-trap stop, never on a work or
-  service limit stop, instruction contract 3.2) and route the misc rows
-  through it.
-- [Medium] docs/instruction-contract.md 21.11: the experiments of 21.11
-  (OQ1, OQ2, TQ1-TQ5, BQ1) close the provisional points of the section
-  21 rows; TQ2 decides whether the boot's TV rows need the
-  array-sheet path (`SELECT-SHEET-ARRAY`, `BITBLT-DECODE-ARRAY`) before
-  it passes.
-- [Low] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  comparison rows' `traps` fields still name an S3.11 stop for a
-  number operand, and 16.13 cites "the write tests of S3.3a".
-- [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
-  rewind to the instruction's start "unless stop.trap is set", which
-  holds only while every stop leaves `trap` NULL. The allocator's
-  extra-PDL copy (`alloc_trap` with `transport`, alloc.c) stops with a
-  trap name, so RPLACA, SETCAR, RPLACD or SETCDR storing an extra-PDL
-  number whose copy cannot be allocated keeps its pops instead of
-  rewinding (19.11). Mark guest traps explicitly in `lm_stop_t` (set only
-  by `lm_t0_trap` and a transport trap) and share one rewind helper.
-- [Medium] src/core/op_store.c (RPLACD-CDR-NEXT), alloc.c (`cons`): a
-  stop after `lm_t0_alloc` (a write test that would copy a stack
-  closure) leaves the new cons allocated with neither word written, so
-  the state is not the instruction's start and a later scan reads stale
-  words. Run the side-effect-free `lm_mem_write_test` on both words
-  before allocating.
-- [Low] docs/instruction-contract.md 19.13, allocator and pager
-  contracts: 19.13 names `lm_page_representation`; the code is
-  `lm_pager_representation` (include/lm/pager.h) next to `lm_area_number`
-  (include/lm/region.h). Neither interface is listed in its contract yet.
-  Two readings for the spec role: element 0 of an indirect named
-  structure is taken at E plus the indirect walk's offset (19.5 step 4
-  says "at E"), and a TRANS-TRAP in the cons store's TRANSPORT-CDR read
-  (19.3 step 1, absent from 19.10) keeps the previous `t`.
-- [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
-  (AU2-AU4): the purpose-made run covers the six forms S0.11 left
-  without a fixture, the fixnum boundaries of `*` and `/` (AU2), their
-  sign pairs (session function `ar`, `s27/call-1035007582`) and
-  `SETE-1+` into a local (AU5), but not yet `x / 0` and the wrong-type
-  operands of 13.5 with a fixnum proceed (AU3, AU4). Those trap into the error
-  handler's stack group, and the selector's windows end only at a
-  return, so they need a window shape that ends at the trapping
-  instruction, or a synthetic case.
 - [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find
@@ -1508,18 +767,11 @@ that falls outside or between its packages.
   count, the u-entry index (`M-D`) and `M-T`, whose pointer plus 200
   octal is the misc number for a microcoded entry. Then count them into
   the catalog's `MISC n` rows as a third phase-independent column.
-- [Medium] docs/instruction-contract.md 9 (U1-U4): no SELF, SELF-MAP,
-  undefined register-7, extended-address operand or register-4/7 store
-  ran in the S0.11 trace, so those paths rest on the microcode alone.
-  Build reference fixtures (S2.2) for each: `MOVE D-PDL` with an extended
-  LOCAL address (SELF an instance and not), a mapped instance-variable
-  read, and `MOVEM` to register 4; compare traps and state, and correct
-  the contract where the reference differs.
 - [Low] profiles/100/transport.json `trap_restart`, README transport
   section: the table does not record that `TRANS-REALLY-TRAP` pushes the
   trapping word's pointer and data type as two fixnums before the trap
   and pops them on restart (sys/ucadr/uc-transporter.lisp 143-151;
-  docs/instruction-contract.md 4.1 states it). Extract and check it.
+  docs/microcode-notes/instruction-contract.md 4.1 states it). Extract and check it.
 - [Medium] profiles/100/catalog: design 7 at 52fa4de also lists trap entries and the
   boot entry as catalog rows; the catalog has rows only for
   macroinstruction forms and misc numbers. Add rows for the trap entries

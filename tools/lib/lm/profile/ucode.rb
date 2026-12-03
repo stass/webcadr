@@ -69,11 +69,11 @@ module LM
       # dispatch target makes (uc-macrocode 516-520, 797-799); M-T-TO-CPDL
       # and POP-PP-J are pushed by name (MICRO-STACK-DATA-PUSH, uc-arith).
       Token = Data.define(:label, :offset, :address, :contract)
-      INSTRUCTIONS = "docs/instruction-contract.md"
-      STACK_GROUPS = "docs/stack-group-contract.md"
-      NONLOCAL = "docs/nonlocal-contract.md"
-      CALLEE = "docs/callee-contract.md"
-      NUMBERS = "docs/numbers-contract.md"
+      INSTRUCTIONS = "docs/microcode-notes/instruction-contract.md"
+      STACK_GROUPS = "docs/microcode-notes/stack-group-contract.md"
+      NONLOCAL = "docs/microcode-notes/nonlocal-contract.md"
+      CALLEE = "docs/microcode-notes/callee-contract.md"
+      NUMBERS = "docs/microcode-notes/numbers-contract.md"
       # The one registry of the tokens the contracts name. Each offset is
       # counted from the label in the microcode source: a CALL returns to
       # the instruction after it, a CALL-XCT-NEXT to the one after that,

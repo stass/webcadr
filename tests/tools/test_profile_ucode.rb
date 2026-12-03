@@ -92,9 +92,9 @@ class TestProfileUcode < Minitest::Test
   TEXTS = { U::CONSTANTS => CONSTANTS, U::COLD_LOAD => COLD_LOAD, U::SYMBOLS => SYMBOLS, U::ERRORS => ERRORS,
             U::LOADER => LOADER, U::ASSEMBLER => ASSEMBLER }.freeze
 
-  TOKENS = [U::Token.new(label: "QMLP", offset: 0, address: 0o7, contract: "docs/instruction-contract.md 17.3"),
+  TOKENS = [U::Token.new(label: "QMLP", offset: 0, address: 0o7, contract: "docs/microcode-notes/instruction-contract.md 17.3"),
             U::Token.new(label: "XFIRST", offset: 0o11, address: 0o51,
-                         contract: "docs/instruction-contract.md 17.10")].freeze
+                         contract: "docs/microcode-notes/instruction-contract.md 17.10")].freeze
 
   def table(tokens: TOKENS, **changes)
     texts = TEXTS.merge(changes.transform_keys { U.const_get(_1) })
@@ -122,7 +122,7 @@ class TestProfileUcode < Minitest::Test
   def test_continuation_tokens_are_a_label_plus_an_octal_offset
     tokens = entries("continuation_tokens")
     assert_equal [["QMLP", 0o7], ["XFIRST+11", 0o51]], tokens.map { _1.values_at("name", "value") }
-    assert_equal ["docs/instruction-contract.md 17.10", U::SYMBOLS],
+    assert_equal ["docs/microcode-notes/instruction-contract.md 17.10", U::SYMBOLS],
                  [tokens.last.fetch("contract"), tokens.last.fetch("citation").fetch("file")]
   end
 

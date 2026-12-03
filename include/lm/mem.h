@@ -92,7 +92,7 @@
  * only when the two entries for the word's data type differ in outcome;
  * then a pointer into the paged space whose page is a miss the fill
  * cannot fill takes the bit from the pager's map_bits (its region's,
- * docs/pager-contract.md 13), or without a pager stops with
+ * docs/microcode-notes/pager-contract.md 13), or without a pager stops with
  * LM_MEM_PAGE_FAULT on that page. A pointer whose 24-bit form is at or above LM_PAGED_LIMIT, the
  * lowest direct address (a window, either form, or the 24-bit A-memory
  * alias), has map bit LM_DIRECT_MAP_BIT (transport.json
@@ -124,7 +124,7 @@
  * and stores it, with the destination's CDR code, where the destination
  * led, through the store routine like every other write.
  *
- * The extra-PDL barrier (docs/allocator-contract.md section 7). The write
+ * The extra-PDL barrier (docs/microcode-notes/allocator-contract.md section 7). The write
  * test's extra_pdl_check outcome is rule 1 and the first half of rule 2:
  * the word is an extended number, locative or array pointer into a page
  * whose extra-PDL flag is set. The funnel decides the rest of rule 2
@@ -470,7 +470,7 @@ lm_mem_status_t lm_mem_write(lm_vaddr_t va, lm_q_t word);
  * (LM_KIND_GC_WRITE_TEST) on `word` as a typed write does, then writes
  * the exact word at va as lm_mem_write does. It is the raw write the
  * microcode follows with GC-WRITE-TEST, such as the special PDL's
- * (docs/instruction-contract.md 15.2). The extra-PDL check runs
+ * (docs/microcode-notes/instruction-contract.md 15.2). The extra-PDL check runs
  * `barrier` after the write, as the typed write's does.
  */
 lm_mem_status_t lm_mem_write_tested(lm_vaddr_t va, lm_q_t word,
@@ -489,7 +489,7 @@ lm_mem_status_t lm_mem_write_test(lm_vaddr_t va, lm_q_t word, bool *check);
  * the kind returns, after any forwarding, in *out, and, when `where` is
  * not NULL, its location in *where: the address the word was read from,
  * which after a forward is the last forward's address, not va (the
- * microcode's VMA; docs/instruction-contract.md 12.2). A stop leaves both
+ * microcode's VMA; docs/microcode-notes/instruction-contract.md 12.2). A stop leaves both
  * unchanged. A write-test kind, or a kind that is not one, is
  * LM_MEM_BAD_ARGUMENT.
  */
@@ -555,7 +555,7 @@ lm_mem_status_t lm_mem_read_phys(lm_paddr_t pa, lm_q_t *out);
 lm_mem_status_t lm_mem_write_phys(lm_paddr_t pa, lm_q_t word);
 
 /*
- * The pager (docs/pager-contract.md section 3). Without one installed, a
+ * The pager (docs/microcode-notes/pager-contract.md section 3). Without one installed, a
  * miss the resident-page fill cannot fill stops LM_MEM_PAGE_FAULT and a
  * write to a page mapped read-only LM_MEM_WRITE_FAULT, as above. With
  * one, either result calls `fault` and the translation of the word is

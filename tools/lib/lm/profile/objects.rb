@@ -36,7 +36,7 @@ module LM
     # * numbers: the fields of a bignum header, a flonum's two words and a
     #   small flonum's pointer, and the exponent constants, as the
     #   arithmetic file's DEF-DATA-FIELDs and ASSIGNs give them
-    #   (docs/numbers-contract.md section 2).
+    #   (docs/microcode-notes/numbers-contract.md section 2).
     module Objects
       CONSTANTS = "sys/cold/qcom.lisp"
       PARAMETERS = "sys/ucadr/uc-parameters.lisp"

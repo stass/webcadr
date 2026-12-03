@@ -3746,7 +3746,7 @@
         "label": "M-T-TO-STACK",
         "offset": 0,
         "value": 292,
-        "contract": "docs/stack-group-contract.md 7.4",
+        "contract": "docs/microcode-notes/stack-group-contract.md 7.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 886,
@@ -3758,7 +3758,7 @@
         "label": "QMDDL",
         "offset": 0,
         "value": 437,
-        "contract": "docs/stack-group-contract.md 7.4",
+        "contract": "docs/microcode-notes/stack-group-contract.md 7.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1455,
@@ -3770,7 +3770,7 @@
         "label": "QMDDR",
         "offset": 0,
         "value": 856,
-        "contract": "docs/stack-group-contract.md 7.4",
+        "contract": "docs/microcode-notes/stack-group-contract.md 7.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 986,
@@ -3782,7 +3782,7 @@
         "label": "PUSH-CDR-IF-CAR-EQUAL",
         "offset": 7,
         "value": 413,
-        "contract": "docs/instruction-contract.md 17.10",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.10",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 603,
@@ -3794,7 +3794,7 @@
         "label": "PUSH-CDR-IF-CAR-EQUAL",
         "offset": 11,
         "value": 417,
-        "contract": "docs/instruction-contract.md 17.3",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 603,
@@ -3806,7 +3806,7 @@
         "label": "XUWR1",
         "offset": 1,
         "value": 1373,
-        "contract": "docs/nonlocal-contract.md 9.6",
+        "contract": "docs/microcode-notes/nonlocal-contract.md 9.6",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 2757,
@@ -3818,7 +3818,7 @@
         "label": "UAPLY4R",
         "offset": 1,
         "value": 1614,
-        "contract": "docs/callee-contract.md 12.4",
+        "contract": "docs/microcode-notes/callee-contract.md 12.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1511,
@@ -3830,7 +3830,7 @@
         "label": "XEQUALP-COMMON",
         "offset": 6,
         "value": 3377,
-        "contract": "docs/instruction-contract.md 17.10",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.10",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 2068,
@@ -3842,7 +3842,7 @@
         "label": "XEQUALP-COMMON",
         "offset": 9,
         "value": 3380,
-        "contract": "docs/instruction-contract.md 17.10",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.10",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 2068,
@@ -3854,7 +3854,7 @@
         "label": "XEQUAL-CDR",
         "offset": 0,
         "value": 3382,
-        "contract": "docs/instruction-contract.md 17.3",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 793,
@@ -3866,7 +3866,7 @@
         "label": "XEQUAL-CDR",
         "offset": 3,
         "value": 3385,
-        "contract": "docs/instruction-contract.md 17.10",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.10",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 793,
@@ -3878,7 +3878,7 @@
         "label": "XEQUAL-CDR",
         "offset": 6,
         "value": 3388,
-        "contract": "docs/instruction-contract.md 17.10",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.10",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 793,
@@ -3890,7 +3890,7 @@
         "label": "XEQUAL-SLOW-RECURSE-1",
         "offset": 5,
         "value": 3401,
-        "contract": "docs/instruction-contract.md 17.7",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.7",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 651,
@@ -3902,7 +3902,7 @@
         "label": "XEQUAL-ARRAY-BOTH-BITVEC",
         "offset": 7,
         "value": 3450,
-        "contract": "docs/instruction-contract.md 17.7",
+        "contract": "docs/microcode-notes/instruction-contract.md 17.7",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1219,
@@ -3914,7 +3914,7 @@
         "label": "M-T-TO-CPDL",
         "offset": 0,
         "value": 5902,
-        "contract": "docs/numbers-contract.md 6.5",
+        "contract": "docs/microcode-notes/numbers-contract.md 6.5",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1812,
@@ -3926,7 +3926,7 @@
         "label": "POP-PP-J",
         "offset": 0,
         "value": 5958,
-        "contract": "docs/numbers-contract.md 6.5",
+        "contract": "docs/microcode-notes/numbers-contract.md 6.5",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1648,
@@ -3938,7 +3938,7 @@
         "label": "XSTORE-IN-HIGHER-CONTEXT",
         "offset": 1,
         "value": 8619,
-        "contract": "docs/callee-contract.md 4.3",
+        "contract": "docs/microcode-notes/callee-contract.md 4.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 882,
@@ -3950,7 +3950,7 @@
         "label": "XLOCATE-IN-HIGHER-CONTEXT",
         "offset": 1,
         "value": 8624,
-        "contract": "docs/callee-contract.md 4.3",
+        "contract": "docs/microcode-notes/callee-contract.md 4.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 2054,
@@ -3962,7 +3962,7 @@
         "label": "XLOAD-FROM-HIGHER-CONTEXT-1",
         "offset": 2,
         "value": 8631,
-        "contract": "docs/callee-contract.md 4.3",
+        "contract": "docs/microcode-notes/callee-contract.md 4.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 182,
@@ -3974,7 +3974,7 @@
         "label": "XLOAD-FROM-HIGHER-CONTEXT-2",
         "offset": 2,
         "value": 8637,
-        "contract": "docs/callee-contract.md 4.3",
+        "contract": "docs/microcode-notes/callee-contract.md 4.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 131,
@@ -3986,7 +3986,7 @@
         "label": "XLOAD-FROM-HIGHER-CONTEXT-3",
         "offset": 0,
         "value": 8648,
-        "contract": "docs/callee-contract.md 4.3",
+        "contract": "docs/microcode-notes/callee-contract.md 4.3",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 84,

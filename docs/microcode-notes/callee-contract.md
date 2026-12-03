@@ -1,9 +1,9 @@
 # Callee contract: activating a function that is not a FEF
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract fixes what call activation (`lm_call_activate`, design.md
-section 5.3; docs/instruction-contract.md section 14.4) does for every
+section 5.3; docs/microcode-notes/instruction-contract.md section 14.4) does for every
 callee data type other than `DTP-FEF-POINTER`: the symbol's function
 cell, the microcode entry, the closure and stack closure, the entity, the
 instance and its method lookup, the select-method, the array called as a
@@ -101,7 +101,7 @@ say.
 A closure, entity or instance call binds cells for the callee before it
 is entered; the CADR marks these bindings with
 `%%SPECPDL-CLOSURE-BINDING` (bit 31 of the lower word,
-docs/instruction-contract.md 15.2 and 15.10). They join the callee's
+docs/microcode-notes/instruction-contract.md 15.2 and 15.10). They join the callee's
 binding block, which its return pops (14.8 step 4). Three forms:
 
 * **`bind-cell(c, v)`** (`QBND4-CLOSURE`, uc-macrocode 674-720): 15.4
@@ -215,7 +215,7 @@ pointer: `DTP-CLOSURE` points to one in the heap, `DTP-STACK-CLOSURE` to
 one in a frame's local block (4.2). The leave has run.
 
 1. Finish (1.2).
-2. `(g, l)` := the CAR-and-CDR step (docs/instruction-contract.md 12.5)
+2. `(g, l)` := the CAR-and-CDR step (docs/microcode-notes/instruction-contract.md 12.5)
    of `DTP-LIST pointer(fn)`: one typed read of the first word; the CDR
    by its CDR code. Traps are 12.5's.
 3. The word at `s` := the typed pointer of `g`, CDR code 0.
@@ -284,7 +284,7 @@ on the CADR.
 2. Set `%%LP-ENS-UNSAFE-REST-ARG` (15, 1) in the entry state at `ap - 1`:
    the frame is marked so that tail recursion does not flush it.
 3. Push `DTP-STACK-CLOSURE` pointer `k`, CDR code 0 (the raw push of
-   docs/instruction-contract.md 6.3).
+   docs/microcode-notes/instruction-contract.md 6.3).
 4. If the typed pointer of the word at `k` is not `NIL`, the closure was
    built before: done.
 5. The frame's closure vector `cv` (`MAKE-STACK-CLOSURE-VECTOR`). Let `d`
@@ -595,7 +595,7 @@ error flags are cleared:
    words, which it pops (`XASSQ`, uc-fctns 1909; `lm_misc_apply(vm,
    ASSQ, 2, D-IGNORE)`, which leaves `a` in `t`). If `a` is `NIL`: trap
    `NO-MAPPING-TABLE` (3347), with `sv` still pushed. Pop `sv`. The
-   result is the CDDR of `a` (the CDR step, docs/instruction-contract.md
+   result is the CDDR of `a` (the CDR step, docs/microcode-notes/instruction-contract.md
    12.4, twice).
 
 At 6.3, `sv` is `FIX pointer(h)` and the PDL holds `fn` beneath it, so a
@@ -613,7 +613,7 @@ argument and activating it.
    delivery pushes back and activates.
 3. If the word at `ipmark` is `DTP-SYMBOL`, done. Otherwise set
    `%%LP-CLS-SELF-MAP-PROVIDED` in the call state at `ipmark - 3`.
-4. The destination delivers `t` (docs/instruction-contract.md 6.6).
+4. The destination delivers `t` (docs/microcode-notes/instruction-contract.md 6.6).
    With destination 0, `t` is unchanged.
 
 ## 7. Select-method
@@ -624,7 +624,7 @@ select-method points to an alist whose elements are `(key . function)`,
 further select-method searched as a subroutine; the list may end in a
 non-`NIL` atom called when no key matches. The leave has run; the frame
 is not finished. "Trap-finish" below is finish (1.2) then the trap.
-`CAR`, `CDR` and the CAR-and-CDR step are docs/instruction-contract.md
+`CAR`, `CDR` and the CAR-and-CDR step are docs/microcode-notes/instruction-contract.md
 12.3 to 12.5 (without the sequence-break check the CADR skips here).
 `MSP` is `%METHOD-SUBROUTINE-POINTER` and `MSE` `%METHOD-SEARCH-POINTER`,
 A-memory variables.
@@ -711,7 +711,7 @@ redispatch, and through a symbol that of the dispatch that reached it.
 
 **The ADI case.** On the CADR, `QARYR5` calls `QRAD1` when `c` has
 `%%LP-CLS-ADI-PRESENT` (uc-array 777-778), the routine a return uses
-for its own block's ADI (`docs/nonlocal-contract.md` 8.2). `QRAD1` works
+for its own block's ADI (`docs/microcode-notes/nonlocal-contract.md` 8.2). `QRAD1` works
 on the frame at `M-AP` (uc-call-return 938-948), and at `QARYR5` that
 is the caller's frame, since no frame was entered (`ap` is not `s`).
 `MVR` first traps `STACK-CLOSURE-RETURN-TRAP` when `t` is a stack
@@ -1220,12 +1220,12 @@ the activation's end:
   `NUMBER-CALLED-AS-FUNCTION` (a new function word) and the typed
   read's trap on a function cell (a replacement word, stored and
   redispatched as 2 steps 2 and 3).
-* **Stack groups (docs/stack-group-contract.md, S3.7):** `SG-CALL`
+* **Stack groups (docs/microcode-notes/stack-group-contract.md, S3.7):** `SG-CALL`
   (its 8.3, the `DTP-STACK-GROUP` row of 1.1); the micro-to-macro
   continuation (`D-MICRO`, a saved micro-stack) that a misc routine
   calling Lisp leaves, run by its 7.4, which calls this contract's
   `lm_cont_apply_return(vm, t)` (12.4) for token 3116.
-* **Nonlocal exits (docs/nonlocal-contract.md, S3.6):** ADI on a call
+* **Nonlocal exits (docs/microcode-notes/nonlocal-contract.md, S3.6):** ADI on a call
   block (8 step 6, 14.8 step 6) and `%OPEN-CALL-BLOCK` with ADI.
 
 ## 18. Catalog rows

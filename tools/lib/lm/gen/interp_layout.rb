@@ -27,7 +27,7 @@ module LM
 
       ADDRESS_LIMIT = 1 << 25
       # A token is a micro-stack word: its pointer-field bits 14-24 are clear
-      # (docs/stack-group-contract.md 7.4).
+      # (docs/microcode-notes/stack-group-contract.md 7.4).
       TOKEN_LIMIT = 1 << 14
 
       extend self

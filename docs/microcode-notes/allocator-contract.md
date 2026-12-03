@@ -1,6 +1,6 @@
 # Allocator contract: areas, regions, the extra PDL and its write barrier
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract fixes how the runtime allocates guest storage (design.md
 section 8.1, plan.md S3.3 and S3.3a): the area and region tables it
@@ -725,7 +725,7 @@ a C local (design 7).
 The contracts named here are written alongside this one (plan.md
 S3.2, S3.5, S3.7).
 
-* Pager (`docs/pager-contract.md`):
+* Pager (`docs/microcode-notes/pager-contract.md`):
   `lm_pager_touch(vm, va, create)` (pager contract 18) makes the page
   of `va` present by a raw read (`CONSF` reads, `VMA-START-READ`, uc-sa
   302, 312), creating it without a disk read when `create`, exactly as
@@ -737,16 +737,16 @@ S3.2, S3.5, S3.7).
   and the funnel's per-page
   extra-PDL flag, equal to the CADR's map meta bit 18 after
   `D-GET-MAP-BITS`.
-* Boot (`docs/boot-contract.md`, S3.1): `lm_boot`, or `lm_load` from a
+* Boot (`docs/microcode-notes/boot-contract.md`, S3.1): `lm_boot`, or `lm_load` from a
   state image, declares the paging partition to the pager, whose size
   `A-DISK-MAXIMUM` (`lm_pager_partition`) bounds the space a new region
   may take (section 4); while none is declared a new region stops
   `UNIMPLEMENTED`.
-* Callee contract (`docs/callee-contract.md`, S3.5): entering the
+* Callee contract (`docs/microcode-notes/callee-contract.md`, S3.5): entering the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA` and
   `LIST*-IN-AREA` with their arguments in the frame and the count
   `c`, and returning `t`.
-* Stack groups (`docs/stack-group-contract.md`, S3.7): calls
+* Stack groups (`docs/microcode-notes/stack-group-contract.md`, S3.7): calls
   `lm_alloc_clean_pdl` over the outgoing stack group's regular PDL,
   origin to `sp`, at the point where `SGLV` dumps the PDL buffer, and
   runs `lm_alloc_write_test` on the saved state words the CADR tests

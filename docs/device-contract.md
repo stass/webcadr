@@ -1,6 +1,6 @@
 # Device contract: disk, keyboard, clock, display, mouse and Chaosnet
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de. Plan package S2.2 rewrites it at register level. Its section references, and those of kept code, to sections removed from this document are to the text at the git tag `macro-interpreter`.
 
 This contract fixes what the guest sees of the devices of design.md
 section 11.3 that a boot to the Listener and a typed session need: the
@@ -92,7 +92,7 @@ controller is at the first's address less 4 (disk 479-492, E5).
 | 764102 | 177772041 | keyboard data, high 16 bits | stop | stop | no |
 | 764104 | 177772042 | mouse register 1: Y and buttons (section 7) | the register | stop | no |
 | 764106 | 177772043 | mouse register 2: X | the register | stop | no |
-| 764110 | 177772044 | beeper (section 5.3) | stop | a click, no guest-visible effect | - |
+| 764110 | 177772044 | beeper | stop | a click, no guest-visible effect | - |
 | 764112 | 177772045 | IOB control and status (section 3.1) | stop | 4 or 5 stored, else stop | - |
 | 764120 | 177772050 | microsecond clock, low 16 bits, latches all 32 (section 5.1) | bits 0-15 of `vtime`, which it latches | stop | no |
 | 764122 | 177772051 | microsecond clock, high 16 bits | bits 16-31 of the latch; stop while the latch is unknown (section 8) | stop | no |
@@ -144,7 +144,7 @@ request is the first 8 words at the origin, each holding two halfwords
 
 | Word | Halfwords | Content | Written by |
 |---|---|---|---|
-| 0 | `%DISK-RQ-DONE-FLAG`, `-HIGH` | 0 when entered; completion word (2.5) | Lisp; `%DISK-OP` |
+| 0 | `%DISK-RQ-DONE-FLAG`, `-HIGH` | 0 when entered; completion word | Lisp; `%DISK-OP` |
 | 1 | `%DISK-RQ-COMMAND`, `-HIGH` | command word (2.3) | Lisp |
 | 2 | `%DISK-RQ-CCW-LIST-POINTER-LOW`, `-HIGH` | CLP: physical word address of the CCW list | Lisp (`WIRE-DISK-RQB`, disk 280-312) |
 | 3 | `%DISK-RQ-SURFACE-SECTOR`, `%DISK-RQ-UNIT-CYLINDER` | disk address (2.3) | Lisp (`DISK-RUN`, disk 369-412) |
@@ -275,53 +275,6 @@ four `%DISK-OP`s compares the RQB words and closes it. If it shows them
 set, the runtime keeps a unit-attention flag set by the commands that
 set it in the reference.
 
-### 2.5 `%DISK-OP`
-
-Argument: the RQB, popped. Value: NIL, delivered by the misc
-destination (`docs/instruction-contract.md` section 6). Order:
-
-1. Pop the argument; find the origin as in 2.2. An argument of another
-   data type traps `ARGTYP ARRAY` with the argument in M-A, restartable
-   at `GAHDR` with a replacement (uc-array 790-795; the continuation is
-   the misc contract's). A header word that is not `DTP-ARRAY-HEADER`
-   halts (uc-array 804, `ILLOP`). A transport stop on the header read
-   is the access kind's.
-2. Raw-read words 1, 2 and 3 at the origin: command c, CLP p, disk
-   address a. A page fault on any of them goes to the pager. If
-   resolving it needs any disk transfer (a swap-in, a swap-out to free
-   a frame, prepaging), the run stops with a halt report naming
-   `XDSKOP` before the pager acts: the microcode halts at the end of
-   the operation once any pager transfer ran inside it (uc-disk 399;
-   both pager starts clear `A-DISK-RESERVED-FOR-USER`, uc-disk 63,
-   101). The reference halts later, after the transfer and the RQB
-   writes; both are a halt, and the runtime's is taken first. A fault
-   resolved without a disk transfer (a map reload) continues.
-3. Run the transfer of 2.4 with c, p, a.
-4. Write the run light: a raw write of 0 to the virtual address in
-   the pointer field of `A-DISK-RUN-LIGHT` (Lisp-visible `%DISK-RUN-LIGHT`; uc-disk
-   126-127, 157-158). The microcode writes all ones there before the
-   transfer and 0 after; no boundary sees the ones.
-5. Raw-write words 4, 5, 6 and 7 at the origin: status, memory address,
-   final address, ECC (uc-disk 383-394).
-6. Raw-write word 0: 37777700000, the retry count (0) in bits 0-14
-   with bits 15-31 set (uc-disk 396-398). Lisp tests only that the
-   word is nonzero (disk 477).
-7. Deliver NIL.
-
-Page faults at steps 4, 5 and 6 are handled as at step 2, and so is
-the read of a long array's length word in step 1 (uc-array 819-822). A stop in step
-2 or 3 leaves the RQB unchanged; a stop in steps 5-6 leaves the words
-before it written.
-
-The microcode's other effects are not modelled, as the state contract
-classifies them: the `A-DISK-*` transfer words and
-`A-DISK-IDLE-TIME` (state contract 1.2, rows 313-354), the read-compare
-the microcode issues after a transfer when `%DISK-SWITCHES` asks for
-one with bit 11 set (uc-disk 149-155: it re-reads the blocks just
-moved and, with a store that cannot err, changes none of the results
-above), and the retry and error-log paths, which an error-free store
-never enters.
-
 ### 2.6 The controller registers
 
 For reference only, since no guest access reaches them (section 1.1):
@@ -333,27 +286,6 @@ Completion raises the X-bus interrupt with status bit 3 when bit 11 of
 the command is set (uc-interrupt 328-331). The runtime performs the
 transfer and its completion within the operation that starts it, so it
 has no pending disk interrupt and no busy state.
-
-### 2.7 Worked example
-
-Read the first block of `LOD2` (block 91053 decimal, `lm label`) into
-physical page frame 247 (physical word 123400) with the RQB's data
-origin at virtual 4000000 and its CCW list at physical 2345010:
-
-* geometry 323 blocks per cylinder, 17 per track (decimal): cylinder
-  91053 / 323 = 281 (431 octal) rest 290, head 290 / 17 = 17 (21
-  octal), sector 1; disk address a = 431 x 200000 + 21 x 400 + 1 =
-  106210401.
-* RQB word 1 = 4000 (read, bit 11 set), word 2 = 2345010, word 3 =
-  106210401; physical word 2345010 = 123400 (frame 247, chain bit
-  clear).
-* After `%DISK-OP`: physical words 123400-123777 hold the block's 1024
-  bytes as 400 little-endian words; word 4 = 11, word 5 = 123777, word
-  6 = 106210401, word 7 = 0, word 0 = 37777700000; the write
-  generation is unchanged; NIL is delivered.
-
-With command 4011 (write) instead, the block becomes the page's words,
-the write generation rises by 1 and the image records block 91053.
 
 ## 3. The keyboard
 
@@ -382,164 +314,6 @@ stops `UNIMPLEMENTED`. Bit 2 of the stored value enables keyboard
 delivery. Reads stop (Lisp never reads it, E12). The stored value is
 device state (section 8).
 
-### 3.2 Delivering a key
-
-A keyboard event carries a 32-bit code (`docs/reference.md`, event log
-`key`; a log code is 24 bits, so bits 24-31 are 0). An event is
-deliverable at a boundary when it is due (its count is at most
-`icount`, lockstep.md 4), the stored IOB CSR has bit 2 set, and the
-channel list is set up (`%SYS-COM-UNIBUS-INTERRUPT-LIST` nonzero). An
-event that is due but not deliverable waits, and later events wait
-behind it, as in the reference ("an event waits at or after its count
-until its device can take it").
-
-Delivery does what `INTR` does for System 100's keyboard channel
-(uc-interrupt 56-189), reading and writing the wired channel and buffer words with raw
-virtual accesses of whole words:
-
-1. Find the channel: from the list head, follow `%UNIBUS-CHANNEL-LINK`
-   words (pointer field) until a channel whose
-   `%UNIBUS-CHANNEL-VECTOR-ADDRESS` equals 260. Reaching a link of 0
-   first halts (uc-interrupt 84, `ILLOP`). A walk that visits more
-   than 100 channels stops `FAULT` (a bound on untrusted memory;
-   System 100 has one channel).
-2. Check the channel is the keyboard as System 100 sets it up, else
-   stop `UNIMPLEMENTED` naming the word: the pointer field of
-   `%UNIBUS-CHANNEL-CSR-ADDRESS` is 77772045 (764112) and of
-   `%UNIBUS-CHANNEL-DATA-ADDRESS` 77772040 (764100); the
-   `%UNIBUS-CHANNEL-CSR-BITS` word has bit 5 (keyboard ready, 40) set,
-   and bits 16 (`%%UNIBUS-CSR-OUTPUT`), 20 (`-SET-BITS-P`) and 21
-   (`-CLEAR-BITS-P`) clear. The microcode reads the CSR at the CSR
-   address and walks on when (CSR AND CSR-BITS) is 0 (uc-interrupt
-   88-99), tests output in the CSR-BITS word (118-119), and tests
-   bit 18 (`%%UNIBUS-CSR-TWO-DATA-REGISTERS`) in the data-address word
-   (120-121), which 77772040 has set, so it reads the high register at
-   the data address plus 1 and the low at the data address. The
-   checks stop where another channel layout would take a path this
-   section does not specify (clear and set bits, output, one register,
-   timestamps, uc-interrupt 101-110, 130-135, 162-176): a policy, since
-   the timestamp bit alone is ignored on the two-register path.
-3. Let i be the whole `%UNIBUS-CHANNEL-BUFFER-IN-PTR` word.
-   Raw-write the code, as the exact 32-bit word, at the address in
-   i's pointer field (uc-interrupt 111-137: high register in bits
-   16-31, low in 0-15).
-4. Let e be the `%UNIBUS-CHANNEL-BUFFER-END` word. i' = i + 1, a
-   32-bit sum. If bit
-   19 (`%%UNIBUS-CSR-SB-ENABLE`) of e is set and bit 1 (`M-SBS-UNIBUS`)
-   of `%SEQUENCE-BREAK-SOURCE-ENABLE` (M 34; uc-parameters 544-552) is
-   set, set `sb_request` (uc-interrupt 142-146). Note that the bit is
-   tested in the buffer-end word, not in the CSR bits word where
-   System 100 sets it (cold 560, 565 comments it out), so a key does
-   not request a sequence break in System 100.
-5. Let e' be e's pointer field when step 4 found bit 19 of e set
-   and `M-SBS-UNIBUS` set, and the whole word e otherwise (the
-   microcode masks e only on that path, uc-interrupt 143-145). Unless
-   e' is greater than i' (a signed 32-bit comparison), i' = the whole
-   `%UNIBUS-CHANNEL-BUFFER-START` word (uc-interrupt 148-152).
-6. If i' equals the whole `%UNIBUS-CHANNEL-BUFFER-OUT-PTR` word, the
-   buffer is full: the in-pointer is not changed and the code is lost,
-   as in the reference (uc-interrupt 153-156). Otherwise raw-write i'
-   as the in-pointer word (uc-interrupt 157-160). System 100's channel
-   words have zero tag bits (cold 550-567 stores pointer fields into
-   zeroed words), so these whole-word operations act on the pointers.
-7. Count the event delivered (`events_delivered`).
-
-All reads and writes in 1-6 are raw accesses of the wired channel and
-buffer words. A page fault on one of them that the pager resolves
-without a disk transfer (a map reload) continues; one that needs a
-transfer stops `FAULT` naming the address, as the interrupt microcode
-may not swap (uc-interrupt 43-46). Any other funnel status on one of
-them, the work budget's `LM_MEM_WORK_LIMIT` and the service limit's
-`LM_MEM_SERVICE_LIMIT` of instruction contract 3.2 included, stops the
-delivery: `lm_kbd_deliver` returns `LM_DELIVERY_STOPPED` with the
-stop reported as an event delivery's (3.2), and the words already
-written stay.
-The interrupt-status and clear writes the microcode makes
-(uc-interrupt 177-183) have no runtime counterpart.
-
-Translating key names and text (`N key NAME`, `N type TEXT`) into codes
-is the event source's job, from a project-owned Space Cadet key table;
-the device takes codes only. Whether a `type` line counts as one event
-or one per key is the event source's rule (lockstep.md 4).
-
-Provisional: that the reference takes the keyboard interrupt before
-the first instruction after the boundary at which it delivers the
-code, so that the buffer words at that boundary already hold it. usim
-delivers inputs "just before a macroinstruction is dispatched"
-(`docs/reference.md`) and the interrupt is taken at the dispatch's
-first memory cycle; the lockstep over a replayed `type` log compares
-the buffer and closes it. If the reference takes it later, the runtime
-delivers at the boundary after.
-
-### 3.3 Worked example
-
-Channel at 500, buffer 200-400, in = out = 200, `%SEQUENCE-BREAK-
-SOURCE-ENABLE` = 0, IOB CSR 4. Event `1000 key 15`: at the first
-boundary with `icount` >= 1000, word 200 becomes 15, the in-pointer
-becomes 201, `sb_request` is unchanged, `events_delivered` rises by
-1. With in = 377 and out = 200, the code is written at 377; the next
-in-pointer wraps to 200, which equals out, so the in-pointer stays 377
-and the code is lost.
-
-## 4. Events and the 60 Hz tick
-
-At each boundary, after the instruction is counted and virtual time
-advanced (lockstep.md 4), the runtime delivers in this order: the 60 Hz
-tick, if due; then events from the log, in log order, while the next
-one is due and deliverable, at most one key per boundary (a key or
-`chaos` event that cannot be taken, or a second key, stops the delivery, and later events
-wait behind it; section 13.6); then the Chaosnet interrupt service, if
-its request holds (13.4).
-Each of these steps (the tick, each delivery, the service) is a unit
-of work of instruction contract 3.2: it starts with
-a unit opened, its guest accesses add to its own work count,
-and a funnel status inside it, the work and service limits included,
-stops it with a report naming the step (tick, event delivery,
-Chaosnet service). A stop ends the boundary's work; the steps after it
-do not run.
-Provisional: one per boundary and the order tick before
-key are the runtime's; the reference delivers one input per dispatch
-and the lockstep over a typed session with a tick between keys closes
-both.
-
-**The tick** is due when `vtime` reaches `next_tick` (state contract
-6.1). Several due at one boundary count as one tick (the reference's
-adapter signals the TV once, `docs/reference.md`), and `next_tick`
-becomes the next multiple of 16667 (decimal) above `vtime`. The tick
-raises the frame interrupt only when bit 3 (interrupt enable) of the
-stored TV control register is set, as the reference does (usim `tv.c`
-`tv_assert_interrupt`; E12); while the register is unknown (section 8)
-the tick stops `UNIMPLEMENTED` naming the missing device record. No System 100 code sets bit 3 (shwarm
-51-77 changes bit 2 only), so in a System 100 boot and session the
-tick only advances `next_tick`, and the 60-cycle handler never runs.
-When bit 3 is set, the tick runs the handler (uc-interrupt 307-327) as
-follows; its request bit, which the handler clears, is never seen set
-by the guest:
-
-1. If `A-CHAOS-TRANSMIT-ABORTED`, as a signed 32-bit word, is negative,
-   the handler calls `CHAOS-WAKEUP` and sets it to 1 (uc-interrupt
-   314-317). The word is hidden Chaosnet device state (state
-   contract 1.2), which is 0 by construction (section 13.2: no
-   transmission aborts), so this step does nothing.
-2. `A-DISK-IDLE-TIME` counts up: not modelled (state contract 1.2).
-3. `TRACK-MOUSE` (uc-interrupt 320; section 7.2).
-4. The clock countdown (uc-interrupt 322-327), on full 32-bit words with
-   a signed comparison: if `tv_clock_counter` > 0, decrement it;
-   otherwise set it to `%TV-CLOCK-RATE` - 1 and, if bit 3
-   (`M-SBS-CLOCK`) of `%SEQUENCE-BREAK-SOURCE-ENABLE` is set, set
-   `sb_request`.
-
-Provisional: that the CADR, like the reference, raises no frame
-interrupt without control bit 3 (E12 open; closed by the CADR TV
-schematics or hardware documentation). If it raises it regardless,
-the tick runs the handler whatever bit 3 says, `TRACK-MOUSE` (section
-7.2) needs its contract, and lockstep with the reference ends at the
-first tick.
-
-The interval timer is never written in a boot and session (E12); a
-write to 764124 stops `UNIMPLEMENTED` (design 11.1), so `timer_due`
-stays 0 and is never due.
-
 ## 5. Clock and beeper
 
 ### 5.1 The microsecond clock
@@ -554,7 +328,7 @@ Lisp reads low then high
 (`MICROSECOND-TIME`, `FIXNUM-MICROSECOND-TIME`, time 25-45); so does
 the microcode (`READ-MICROSECOND-CLOCK`, uc-cadr 215-224;
 `READ-USEC-TIME`, 241-251). Every read latches, the microcode's
-included: the swap's two reads, each read of `%BEEP` (5.3) and
+included: the swap's two reads, each read of `%BEEP` and
 `READ-USEC-TIME` set the latch as a read of 764120 does.
 
 The clock device owns the one clock read, `lm_clock_read_us(vm, &us)`
@@ -577,7 +351,7 @@ but no interface supplies a host clock (boot contract 2): the call
 records a stop `UNIMPLEMENTED` naming the missing host clock, changes
 nothing and returns false. The swap must not stop between its reads,
 so the pager checks for deterministic time before it acts (pager
-contract 19), and `%BEEP` makes its check before popping (5.3).
+contract 19), and `%BEEP` makes its check before popping.
 
 Lisp's readers are two `%UNIBUS-READ` instructions, so a boundary, or a
 swap from a page fault, can fall between the low and the high read;
@@ -588,34 +362,12 @@ record (state contract 6.3).
 
 Microcode readers inside an operation advance `vtime` by their reads,
 as the runtime's operation for them does (design 11.1): `%BEEP`
-(section 5.3) and the swap (two reads per swap, the pager contract's).
+the swap (two reads per swap, the pager contract's).
 
 ### 5.2 The 60-cycle counter
 
 Reads of 764124 stop: no observed run reads it (E12), and its width is
 not settled by the sources.
-
-### 5.3 `%BEEP` and the beeper
-
-`%BEEP` (misc 671, decimal 441; uc-hacks 4-28) pops the duration d,
-then the half-wavelength w, each as its pointer field (no type check),
-and returns NIL (`XFALSE`). With t0 the virtual time at the start, its
-reads return t0, t0 + 1, ...; it ends at the read that returns t0 + d
-or later (signed 32-bit comparison of the low 32 bits), after d + 1
-reads for d >= 1 and 2 for d = 0, so it advances `vtime` by d + 1 (2
-for d = 0; design 11.3). The runtime computes that in closed form, not
-by looping, with the effect of that many `lm_clock_read_us` calls: the
-latch ends at the last read's value, t0 + d (t0 + 1 for d = 0, both
-modulo 2^32). The closed form is the clock device's own code (its
-handler `lm_t0_op_beep`, section 9, lives with the clock), so the latch
-and the clock's advance of `vtime` keep that one owner. It charges the slice budget one unit per 2000 (decimal)
-microseconds. Between reads the microcode writes the beeper register
-whenever the read value has passed the next click time (t0 + w, then
-advanced by w per click, uc-hacks 17-28): those writes are clicks with
-no guest-visible effect; a headless run ignores them, and a host that
-sounds them receives one request per `%BEEP` carrying d and w, never
-one per click. Without deterministic time `%BEEP` stops `UNIMPLEMENTED`
-naming the missing host clock before it pops anything (5.1).
 
 ## 6. The TV
 
@@ -697,18 +449,6 @@ has no mouse event, so nothing changes the registers in a replayed
 run; a mouse event, when the event log defines one, sets the counters
 and buttons.
 
-### 7.2 Tracking
-
-`TRACK-MOUSE` (uc-track-mouse 137-305), run by the tick's handler
-(only with TV control bit 3 set, section 4), returns at once when the pointer field of `A-MOUSE-CURSOR-STATE` (Lisp-visible
-`MOUSE-CURSOR-STATE`) is 0. Otherwise it reads both registers, records
-button changes with a timestamp in the buttons buffer (a clock read),
-scales motion by speed into `MOUSE-X`/`MOUSE-Y` and redraws the cursor
-in the framebuffer. That body is not specified here: when the tick
-reaches it with the cursor state nonzero the run stops `UNIMPLEMENTED`
-naming `TRACK-MOUSE`. The reference never runs it (E12), and no
-System 100 session reaches it under section 4.
-
 ## 8. Device state
 
 The device state that outlives an operation is: the TV memory (100000
@@ -725,22 +465,6 @@ the bus interface status in MACH. A run that boots the band (`lm_boot`)
 starts them at zero with the CSR marked unwritten, and a key event
 waits while the CSR is unwritten.
 
-A run from a loaded image whose device record is absent knows none of
-them, since a guest write before the export may have set any of them,
-and the runtime never substitutes a value for one it does not know.
-Each part is unknown until something defines it, and a use of an
-unknown part stops `UNIMPLEMENTED` naming the missing device record:
-
-| Part | Its uses that stop while unknown | Defined by |
-|---|---|---|
-| TV memory | any access through the funnel; `lm_tv_memory` and `lm_tv_dump` answer none | nothing |
-| TV control register | a read of 377760; the tick's test of bit 3 (section 4) | a write of 377760, which stores all four bits (6.2) |
-| IOB CSR and its written mark | a keyboard event that falls due, rather than waiting for ever | a write of the CSR (3.1) |
-| Mouse registers 1 and 2 | a read of 764104 or 764106 | a mouse event, once the event log defines one; nothing else (writes stop, 7.1) |
-| Clock latch | a read of 764122 | any clock read, `lm_clock_read_us` (5.1) |
-
-The Chaosnet interface's part of the record, and the same rule for it,
-are in section 13.8.
 
 ## 9. Interfaces
 
@@ -763,11 +487,7 @@ The runtime exposes (`include/lm/devices.h`; the interpreter's in
 | `lm_disk_attach(config)`, `lm_disk_detach()` | the disk of section 2.4: the label's geometry over a read-only base image and a write overlay in caller-owned memory (`lm_disk_config_t`); a block's content is its overlay copy when it has one; attach refuses an inconsistent geometry, one the disk address fields cannot hold, a base larger than the label, or a disk the declared paging partition (pager contract 18, `lm_pager_partition`) does not lie inside (state contract 6.2) |
 | `lm_disk_record(block, bytes)`, `lm_disk_write_generation()`, `lm_disk_find_overlay(block)` | a state image's DISK section in and out (state contract): record a block in the overlay without counting a write, the write generation, and a block's overlay copy |
 | `lm_disk_transfer(vm, in, command, clp, da, &out)` | section 2.4: checks, moves the pages, records writes, fills status, memory address, final address and ECC in `out`; on a stop changes what 2.4 says, stops the run and returns false |
-| `lm_t0_op_disk_op` | the `%DISK-OP` handler, section 2.5 |
-| `lm_t0_op_beep` | the `%BEEP` handler, section 5.3 |
 | `lm_clock_read_us(vm, &us)` | section 5.1: the one microsecond clock read, for the Unibus handler, `%BEEP` and the pager's swap, on the machine `lm_devices_attach` bound; with deterministic time sets `us` to `vtime` modulo 2^32, sets the clock latch to it, advances `vtime` by one and returns true; without it records a stop naming the missing host clock, changes nothing and returns false |
-| `lm_devices_tick(vm, in)` | section 4: the 60 Hz handler at a boundary where the tick is due; false after a stop |
-| `lm_kbd_deliver(vm, in, code)` | section 3.2: delivers one code and returns `LM_DELIVERY_DONE`; returns `LM_DELIVERY_WAITS`, changing nothing, when the device cannot take it; `LM_DELIVERY_STOPPED` after a stop. `lm_delivery_t` is shared with the Chaosnet receive (13.9) |
 | `lm_devices_charge(vm, n)` | takes up to `n` units from the slice budget for work inside the running instruction (the `%BEEP` wait), leaving the unit the run loop takes when it completes |
 | `lm_tv_dump(vm, out)` | section 6.3, reading the machine only (`const`); native tool side (`tools/lm/tv_dump.c`), false on a write error or when the TV memory is unknown (section 8) |
 
@@ -807,18 +527,9 @@ and none of them carries Lisp semantics.
 |---|---|---|
 | Status bit 3 after a transfer (2.4) | set | lockstep over the boot's first `%DISK-OP`, comparing RQB word 4 |
 | Status attention bits after a transfer (2.4) | clear | lockstep over the boot's four `%DISK-OP`s, comparing RQB words 4-7 |
-| Keyboard interrupt taken before the next instruction (3.2) | delivered at the boundary | lockstep over a replayed `type` log, comparing the buffer |
-| One key per boundary, tick before keys (4) | as stated | lockstep over a session with a tick between keys |
-| Frame interrupt without control bit 3 (4) | not raised, as the reference | CADR TV schematics or hardware documentation |
 | TV control bits 5-7 (6.2) | read 0 | no System 100 reader; none needed |
 | Pixel bit order (6.1) | bit 0 leftmost | PBM dump against the reference's screenshot at one boundary (S4.2) |
 | Mouse register layout (7.1) | usim's | a mouse event replayed in both engines once the event log has one |
-
-## 12. Catalog rows
-
-`profiles/100/catalog/contracts.json` gives `MISC 438` (`%DISK-OP`,
-section 2.5) and `MISC 441` (`%BEEP`, section 5.3) with status
-`specified`; section 13.12 gives the Chaosnet row.
 
 ## 13. Chaosnet
 
@@ -915,7 +626,7 @@ the Lisp-visible meter `A-COUNT-CHAOS-TRANSMIT-ABORTS`
 (`%COUNT-CHAOS-TRANSMIT-ABORTS`, A 164) never changes. The microcode's
 abort handling (the retry and delay of uc-chaos 127-136, the transmit
 disable during an abort delay at 97-98, and the 60-cycle handler's
-wake-up at uc-interrupt 314-317, section 4 step 1) is therefore never
+wake-up at uc-interrupt 314-317) is therefore never
 reached, and the runtime does not implement it: a loaded image whose
 A 260 is not 0 or whose A 257 is not 0 or 3 is refused (13.8).
 
@@ -957,7 +668,7 @@ access below that stops `UNIMPLEMENTED` changes nothing first.
    microcode writes back the value it read.
 
 The request is re-derived after the write and taken at the next
-boundary (13.4). The reference differs in two ways no System 100 path
+boundary. The reference differs in two ways no System 100 path
 observes. usim treats a written bit 7 like bit 8, emptying its transmit
 buffer and clearing abort; at every such write the buffer is already
 empty and abort clear. And usim reads transmit-done as 0 until the
@@ -977,7 +688,7 @@ receiver's 12-bit bit count describes (13.6); provisional (13.11).
 
 **Read-buffer read** (764144): if `rx_next` < `rx_len`, return word
 `rx_next` and advance it; otherwise stop `UNIMPLEMENTED`. The microcode
-reads exactly `rx_len` words (13.4); usim returns 0 past the end and
+reads exactly `rx_len` words; usim returns 0 past the end and
 clears receive-done; the CADR's behaviour is not documented in the
 sources.
 
@@ -997,124 +708,6 @@ transmit-done is set. The read returns `address`, as usim does
 belongs to a cable, and a medium that delivers the packet to another
 machine adds the trailer that machine's receive buffer holds (13.6).
 
-### 13.4 The interrupt service
-
-At a boundary, after the deliveries of section 4 and a due `chaos`
-event (13.6), when the request holds, the runtime performs once what
-`CHAOS-INTR` does (uc-chaos 6-188), reached from `INTR` through vector
-270 (uc-interrupt 70). It acts on the interface's state directly where
-the microcode reads and writes the registers, and its guest memory
-accesses are raw virtual accesses of whole words, as for the keyboard
-(section 3.2): a fault the pager resolves without a disk transfer
-continues, one that needs a transfer stops `FAULT` naming the address
-(`lm_pager_fault_needs_disk`, pager contract 18; a status it returns
-stops the service as any funnel status does), and an address the
-funnel routes to a device window stops `FAULT`, so the service never
-re-enters a device. The interrupt-status writes that end the
-microcode's interrupt (uc-interrupt 177-183) have no counterpart.
-
-Notation. The list heads are words 420, 421 and 422: the free,
-transmit and receive lists, `%SYS-COM-CHAOS-FREE-LIST` (20) to
-`-RECEIVE-LIST` (22) of the system communication area at 400
-(`layout.json`; qcom 183-186). "Word a" is the word at virtual address
-a. `tp(w)` is the typed pointer of w (bits 0-29, instruction contract
-1); `NIL` is `A-V-NIL`. A buffer is an
-`ART-16B` array of 256 elements with five leader words
-(`CREATE-CHAOSNET-BUFFERS`, chsncp 2196-2215), named by a typed pointer
-b to its header; addresses b + k and b - k mean the pointer field of b
-plus or minus k, modulo 2^25 (decimal exponent). Leader word i is at
-b - 2 - i (0 word count, 1 thread,
-2 CSR-1, 3 CSR-2, 4 bit count; qcom 1288-1299, `io.json`
-`chaos_buffer_leader`), and halfword j of the data is bits 0-15 of word
-b + 1 + j/2 (integer division) for even j and bits 16-31 for odd j.
-`fix(x)` is x in the pointer field with tag `DTP-FIX` (5, bits 25-29)
-and zero elsewhere, so `fix(x)` = 1200000000 + x.
-
-`get(L)` (uc-chaos 192-201): h := `tp(word L)`; if h is `NIL`, the
-result is `NIL`; otherwise write `tp(word h - 3)` at L and the result
-is h. `put(L, b)` (205-213): write `tp(word L)` at b - 3, then write b
-at L.
-
-**Receive** (uc-chaos 6-80). Let c1 be the CSR. If receive-done is
-clear, go to transmit. Otherwise:
-
-1. b := `get(420)`. If b is `NIL`, go to transmit: the packet waits
-   in the interface, and the exit leaves receive interrupts disabled
-   while the free list is empty.
-2. Write `fix(c1)` at b - 4 (CSR-1).
-3. Let B be the bit count (16 `rx_len` - 1). Write `fix(B + 1)` at
-   b - 6 (bit count) and `fix(n)` at b - 2 (word count), where n
-   is bits 4-11 of B + 1, which is `rx_len` (1-255).
-4. For k = 1, 2, ... while words remain: read a word from the read
-   buffer as the low half; if another remains, read it as the high
-   half; write low + high times 2^16 (decimal exponent) at b + k, the
-   high half 0 after an odd last word (uc-chaos 35-65). The service
-   reads n words and writes ceiling(n/2) data words.
-5. Let c2 be the CSR. Write `fix(c2)` at b - 5 (CSR-2), then write the
-   CSR with c2 + 10, which empties the receive buffer (step 4 of the
-   CSR write).
-6. `put(422, b)`.
-7. If bit 2 (`M-SBS-CHAOS`) of `%SEQUENCE-BREAK-SOURCE-ENABLE` (M 34;
-   uc-parameters 550) is set, set `sb_request` (uc-chaos 79-80).
-   System 100 enables only the clock source (`SB-ON :CLOCK`, proces
-   1115), so a packet requests no sequence break.
-8. Go to the exit.
-
-**Transmit** (`CHAOS-XMT-INTR`, uc-chaos 117-188). If transmit-done is
-clear, go to the exit. Otherwise:
-
-0. If A 257 is not 0, the transmission it counts has completed (A 260
-   is 0 and transmit-abort reads 0, so uc-chaos 127 and 129 fall
-   through to `CHAOS-XMT-DONE`): h := `get(421)`; if h is not `NIL`,
-   `put(420, h)`; A 257 := 0.
-1. A 260 := 0 (it is already 0). h := `tp(word 421)`, leaving it on the list. If h is
-   `NIL`, go to the exit.
-2. Let n be the pointer field of the word at h - 2 (the word count).
-   If n > 253, stop `UNIMPLEMENTED` naming h and n (the transmit
-   buffer's bound, 13.3). A 257 := 3 (the microcode sets it before
-   reading n, uc-chaos 147-153; the order is unobservable, since the
-   stop ends the run).
-3. Write halfwords 0 to m - 1 of the buffer to the write buffer, in
-   order, where m is n for n >= 1 and 2 for n = 0 (the loop tests for
-   its end only after a first pair, uc-chaos 154-175).
-4. Read start transmit (uc-chaos 177).
-
-The packet stays at the head of the transmit list until the service
-after its completion. Lisp pushes new packets onto the head with
-`%STORE-CONDITIONAL` (chsncp 2007-2020), so a packet queued between a
-start and its completion is the one that completion moves to the free
-list unsent, and the earlier packet is sent again. That is System 100's
-behaviour; the runtime reproduces it by following the lists and has no
-rule of its own for it.
-
-**Exit** (`CHAOS-INTR-EXIT`, uc-chaos 88-112). e := 20 if
-`tp(word 420)` is not `NIL`, else 0; add 40 if A 260 >= 0 (a signed
-32-bit comparison; always true here) and `tp(word 421)` is not `NIL`.
-Write the CSR with its read value whose bits 4-5 are replaced by e,
-which sets `enables` to e and changes nothing else.
-
-A stop inside the service (the bound above, a `FAULT` on a list or
-buffer word, or the work or service limit of instruction contract
-3.2, the service being a unit of its own, section 4) leaves the steps already taken in place, the state as
-instruction contract 3.2 gives it. One service per boundary is the runtime's
-choice: the reference
-re-presents the request after each interrupt ends and may take the
-next before the following boundary (provisional, 13.11).
-
-### 13.5 `%CHAOS-WAKEUP`
-
-`%CHAOS-WAKEUP` (misc 560, decimal 368; defmic 251; uc-chaos 83, the
-entry `CHAOS-WAKEUP` at the exit's first instruction) takes no
-argument, performs the exit of 13.4, and delivers `NIL` (it ends at
-`XFALSE`, uc-chaos 112). Lisp executes it after queuing a packet and
-after returning a buffer to the free list (chsncp 898, 2020), so that
-the enables follow the lists. Its reads of words 420 and 421 are the
-raw reads of an ordinary operation, whose faults the pager resolves
-(pager contract 3). A request it raises is serviced at the next
-boundary. While the interface state is unknown (13.8: an image loaded
-without the device record, before a reset write) it stops
-`UNIMPLEMENTED` naming the missing record.
-
 ### 13.6 Received packets: the `chaos` event
 
 A received packet enters as the event `chaos`, whose payload is the
@@ -1129,7 +722,7 @@ keys (lockstep.md 4, 9).
 The event is deliverable when it is due and the receive buffer is
 empty (`rx_len` = 0), as in the reference ("when the device can take
 them", `adapter-events.c`); otherwise it waits, and later events wait
-behind it: the log is consumed in order (section 4). Delivery copies the words into `rx_words`, sets `rx_len` to
+behind it: the log is consumed in order. Delivery copies the words into `rx_words`, sets `rx_len` to
 their number and `rx_next` to 0, and counts the event delivered
 (`events_delivered`). A `chaos` line of fewer than 1 or more than 255
 words, or with a word above 177777, refuses the log when it is read
@@ -1262,9 +855,7 @@ The runtime exposes, with the `lm_` prefix:
 | `lm_chaos_set_address(address)` | the boot parameter of 13.1: refuses 0 and values above 177777; 3050 after `lm_devices_attach` |
 | `lm_chaos_request(vm)` | whether the interrupt request holds (13.2) |
 | `lm_chaos_a_memory_valid(a_memory)` | whether a loaded A-memory's hidden Chaosnet words hold values the runtime implements (13.2, 13.8): A 260 is 0 and A 257 is 0 or 3; the load refuses an image otherwise |
-| `lm_chaos_service(vm, in)` | 13.4, at a boundary where the request holds; false after a stop |
 | `lm_chaos_receive(vm, in, words, n)` | 13.6: delivers one `chaos` event and returns `LM_DELIVERY_DONE`; returns `LM_DELIVERY_WAITS`, changing nothing, when it is not deliverable; on n outside 1-255 stops `UNIMPLEMENTED` and returns `LM_DELIVERY_STOPPED` (`lm_delivery_t`, section 9) |
-| `lm_t0_op_chaos_wakeup` | the `%CHAOS-WAKEUP` handler, 13.5 |
 
 `lm_chaos_service` and `lm_chaos_receive` are the interpreter's (as the
 keyboard's delivery is, section 3.2): `in` names the boundary their stop
@@ -1290,15 +881,9 @@ boot's configuration (`lm_chaos_set_address`, for `lm_boot`).
 
 | Point | Default | Closed by |
 |---|---|---|
-| One service per boundary, after the tick, key and `chaos` deliveries (13.4) | as stated | lockstep over a record run's boot from its first `%CHAOS-WAKEUP` (97,499 decimal) to the answer's service, comparing words 420-422 and the buffers' leaders at each boundary |
-| A delivered packet is serviced at the boundary it is delivered at (13.4) | yes | the same lockstep, at the `chaos` event's count |
 | Bit count with the buffer empty (13.3) | 7777 | CADR Chaosnet interface documentation; no System 100 path reads it then |
 | Value of the start-transmit read (13.3) | `address` | the same documentation; the microcode discards it |
 | Transmit buffer bound (13.3) | 253 words | the same documentation; a System 100 packet is at most 253 words with its destination (8 header words, 488 data bytes, chsncp 81, 1939) |
 | CSR bit 0: timer interrupt enable (qcom) or transmitter busy (chatst) (13.2) | reads 0, a write of 1 stops | the same documentation; System 100 never sets it |
 | Transmit-done at once (13.2) | set at the start-transmit read, as usim | not a lockstep question: the CADR takes cable time, but no System 100 path waits on the bit outside the interrupt |
 
-### 13.12 Catalog row
-
-`profiles/100/catalog/contracts.json` gives `MISC 368`
-(`%CHAOS-WAKEUP`, 13.5) with status `specified`.

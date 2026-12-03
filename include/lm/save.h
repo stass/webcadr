@@ -49,7 +49,7 @@
  * Each word carries the tag the CADR's does in both S0.7 exports, as the
  * loader-words table of docs/state-contract.md 6.2 lists them; lm_load
  * takes the pointer field of the table registers and A-V-CONSTANTS-AREA.
- * M-AP is 3 at the first instruction of a boot (docs/boot-contract.md 9),
+ * M-AP is 3 at the first instruction of a boot (docs/microcode-notes/boot-contract.md 9),
  * which these rules reproduce; A-LOCALP is derived and not compared (X5).
  * The CADR's M-AP elsewhere is unverified, and lm_load does not see it.
  *

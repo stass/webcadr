@@ -1,6 +1,6 @@
 # Stack-group contract: switching, resuming and sequence breaks
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract fixes what the runtime does when control passes from one
 stack group to another: the stack-group object and the state it holds
@@ -28,7 +28,7 @@ fields are those of `docs/state-contract.md` section 6.1; `A n` (and
 word at A-memory address n of the machine's A-memory (`lm_t`
 `a_memory`; its words 0-37 are the M-memory); word fields are those of
 `profiles/100/word.json`. Steps, traps and stops are given in the order
-the microcode takes them, as in `docs/instruction-contract.md`.
+the microcode takes them, as in `docs/microcode-notes/instruction-contract.md`.
 
 ## 1. Rows and scope
 
@@ -444,7 +444,7 @@ entry:
 | `M-T-TO-STACK` (uc-macrocode 518) | push the typed pointer of `t` with `CDR-NEXT`, the misc `D-PDL` delivery |
 | `QMDDL` (uc-macrocode 799) | the misc `D-LAST` delivery: push with `CDR-NIL` and activate (instruction contract 14.4) |
 | `QMDDR` (uc-call-return 756) | the misc `D-RETURN` delivery: `lm_return(vm, t)` from 14.8 step 1 |
-| any other registry entry | the continuation of the section its `contract` field names: `XUWR1+1` the throw action's return (`docs/nonlocal-contract.md` 9.6), `UAPLY4R+1` `lm_cont_apply_return(vm, t)`, `INTERNAL-APPLY`'s return (callee contract 12.4), `M-T-TO-CPDL` and `POP-PP-J` the numbers call-out's (`docs/numbers-contract.md` 6.5), the EQUAL tokens the routine's resume (instruction contract 17.8) |
+| any other registry entry | the continuation of the section its `contract` field names: `XUWR1+1` the throw action's return (`docs/microcode-notes/nonlocal-contract.md` 9.6), `UAPLY4R+1` `lm_cont_apply_return(vm, t)`, `INTERNAL-APPLY`'s return (callee contract 12.4), `M-T-TO-CPDL` and `POP-PP-J` the numbers call-out's (`docs/microcode-notes/numbers-contract.md` 6.5), the EQUAL tokens the routine's resume (instruction contract 17.8) |
 | an error-table key or a `RESTART` address | trap and restart (design 5.4), by the trap package (Dependencies) |
 | anything else | stop with a report naming the token |
 
@@ -743,7 +743,7 @@ the misc handlers, `lm_sg_call`, `lm_sg_exhaust` and `lm_return` share.
   `%%SG-ST-PROCESSING-ERROR` and writes the `SG-AC-*` words its error
   table names. `lm_trap_restart(vm, token)` runs an error-table key or
   restart address found in a block (7.4).
-* Allocator contract (`docs/allocator-contract.md`, S3.3):
+* Allocator contract (`docs/microcode-notes/allocator-contract.md`, S3.3):
   `lm_alloc_clean_pdl(vm, first, last)`, the write test on each regular
   PDL word from `first` to `last` ascending, never exempt as a store
   into the stack (its section 12), called by 4 step 8; and

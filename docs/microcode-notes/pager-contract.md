@@ -1,6 +1,6 @@
 # Pager contract
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract gives the page-fault path the runtime implements in place of
 the microcode's (design.md 8.2): what a fault reads and writes in the

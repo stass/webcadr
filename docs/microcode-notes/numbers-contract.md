@@ -1,6 +1,6 @@
 # Numbers contract: bignum, flonum and small-flonum arithmetic
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract fixes what the runtime does with numbers that are not
 fixnums: how bignums, flonums and small flonums are laid out, how the
@@ -8,7 +8,7 @@ generic arithmetic dispatches on the types of its operands, what each
 operation computes bit for bit, which results are consed and through
 which interface, and where an operation traps, calls out to Lisp or
 stops (design.md section 7, plan S3.11). It continues
-`docs/instruction-contract.md` section 13 at the points where the
+`docs/microcode-notes/instruction-contract.md` section 13 at the points where the
 fixnum path leaves for "the bignum and flonum paths" (13.3, 13.9, 16.6):
 every `UNIMPLEMENTED` stop those sections name for a number-class
 operand, or for the overflow of `+ - * /`, `1+`, `1-`, `SETE-1+`,
@@ -28,7 +28,7 @@ release file), `uc-parameters` `sys/ucadr/uc-parameters.lisp`,
 the routine. Word fields are those of `profiles/100/word.json`; number
 fields are those of `profiles/100/objects.json` `numbers`. State fields
 are those of `docs/state-contract.md` section 6.1. Error-table entries
-are named as in `docs/instruction-contract.md` section 13: I-memory
+are named as in `docs/microcode-notes/instruction-contract.md` section 13: I-memory
 address in octal, name and arguments as `ucode.json` `error_table`
 gives them. A "unit in the last place" (ulp) is the value of bit 0 of a
 mantissa.
@@ -1153,7 +1153,7 @@ document for their number-class operands and their overflow.
 
 ## 15. Dependencies
 
-From the allocator contract (`docs/allocator-contract.md`, S3.3):
+From the allocator contract (`docs/microcode-notes/allocator-contract.md`, S3.3):
 
 * `lm_alloc(vm, STRUCTURE, spec, words, false, roots, &a)`, `roots`
   the named, register-tagged roots of 9.2 (allocator contract sections
@@ -1169,7 +1169,7 @@ From the allocator contract (`docs/allocator-contract.md`, S3.3):
 From the access funnel (design 4.5): the transporting header read and
 raw word reads and writes, as the other contracts use them.
 
-From the call package (`docs/callee-contract.md` 12.3):
+From the call package (`docs/microcode-notes/callee-contract.md` 12.3):
 
 * `lm_ucall_open(vm)` (`P3ZERO`), then, after pushing the
   support-vector function and `count` argument words,

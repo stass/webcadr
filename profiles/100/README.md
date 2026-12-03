@@ -559,7 +559,7 @@ An entry read directly from the source has no `status`. Otherwise:
     `constants` (`FLONUM-EXPONENT-EXCESS`, `SMALL-FLONUM-EXPONENT-OFFSET`,
     `SMALL-FLONUM-MAX-EXPONENT`), each the arithmetic file's
     `DEF-DATA-FIELD` or `ASSIGN` with its citation
-    (`docs/numbers-contract.md` section 2).
+    (`docs/microcode-notes/numbers-contract.md` section 2).
 
 * The ucode table gives the microcode variables Lisp reaches, the
   microcode's meters, the microcode symbols the profile names and the

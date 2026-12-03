@@ -1,6 +1,6 @@
 # Instruction contract: operand fetch, destination delivery, data operations and branches
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract fixes, for every macroinstruction that carries a source
 address or a destination, what the operand fetch reads and changes, what
@@ -619,7 +619,7 @@ names no mode; it prints the constant (`disass` 175-176).
   not the derived value (state contract D7), so a LOCAL operand before
   the first frame is entered (14.4) or returns (14.8) stops with a
   report; System 100's initial function has none
-  (`docs/boot-contract.md` section 7).
+  (`docs/microcode-notes/boot-contract.md` section 7).
 * Read: raw. The microcode reads the PDL buffer word directly; the
   comment at `QADLOC` says a local cannot be an invisible pointer.
 * `t`: the typed pointer of the slot. Pops: none.
@@ -745,7 +745,7 @@ that points into the extra-PDL area (`extra_pdl_check`), or a
 `DTP-STACK-CLOSURE` (`stack_closure_check`), makes the CADR copy the
 object out first, which allocates (`transport.json` `actions` for
 `GC-WRITE-TEST`). The extra-PDL outcome is
-`lm_alloc_write_test` (`docs/allocator-contract.md` section 7); the
+`lm_alloc_write_test` (`docs/microcode-notes/allocator-contract.md` section 7); the
 stack-closure outcome stops `LM_MEM_UNIMPLEMENTED`, and so does the
 store.
 
@@ -1872,7 +1872,7 @@ numeric comparisons and the increment forms of the ND2 group (opcode
 the traced run. Each runs the microcode's fixnum path exactly. Every
 other number (bignum, flonum, small flonum) and every result that does
 not fit in a fixnum leaves the fixnum path for the bignum and flonum
-paths of `docs/numbers-contract.md` (S3.11); a runtime without those
+paths of `docs/microcode-notes/numbers-contract.md` (S3.11); a runtime without those
 paths stops there `UNIMPLEMENTED`, naming S3.11 (13.9). Operands of a
 non-numeric type take the microcode's argument-type trap (13.5).
 
@@ -1980,7 +1980,7 @@ same way:
 | Class | Data types | What happens |
 |---|---|---|
 | fixnum | `DTP-FIX` (5), `DTP-CHARACTER` (28) | the value of 13.2; the fixnum path continues |
-| number | `DTP-EXTENDED-NUMBER` (6), `DTP-SMALL-FLONUM` (21) | the microcode's bignum and flonum paths (`ARITH-XNM-ANY`, `ARITH-SFL-ANY`, `ARITH-ANY-XNM`, `ARITH-FIX-SFL`, `ARITH-XNM`, `ARITH-SFL`), specified in `docs/numbers-contract.md`; without them the runtime stops `UNIMPLEMENTED` naming S3.11, whatever the other operand is (13.9) |
+| number | `DTP-EXTENDED-NUMBER` (6), `DTP-SMALL-FLONUM` (21) | the microcode's bignum and flonum paths (`ARITH-XNM-ANY`, `ARITH-SFL-ANY`, `ARITH-ANY-XNM`, `ARITH-FIX-SFL`, `ARITH-XNM`, `ARITH-SFL`), specified in `docs/microcode-notes/numbers-contract.md`; without them the runtime stops `UNIMPLEMENTED` naming S3.11, whatever the other operand is (13.9) |
 | wrong type | `DTP-SYMBOL` (3), `DTP-LOCATIVE` (13), `DTP-LIST` (14), `DTP-U-ENTRY` (15), `DTP-FEF-POINTER` (16), `DTP-ARRAY-POINTER` (17), `DTP-STACK-GROUP` (19), `DTP-CLOSURE` (20), `DTP-SELECT-METHOD` (22), `DTP-INSTANCE` (23), `DTP-INSTANCE-HEADER` (24), `DTP-ENTITY` (25), `DTP-STACK-CLOSURE` (26) | `TRAP` with the routine's `ARGTYP` entry (13.5) |
 | halt | `DTP-TRAP` (0), `DTP-NULL` (1), `DTP-FREE` (2), `DTP-SYMBOL-HEADER` (4), `DTP-HEADER` (7), `DTP-GC-FORWARD` (8), `DTP-EXTERNAL-VALUE-CELL-POINTER` (9), `DTP-ONE-Q-FORWARD` (10), `DTP-HEADER-FORWARD` (11), `DTP-BODY-FORWARD` (12), `DTP-ARRAY-HEADER` (18), `DTP-SELF-REF-POINTER` (27), codes 29-31 | `ILLOP`: the CADR halts; the runtime stops with a report (13.9) |
 
@@ -2251,7 +2251,7 @@ instruction's `P` and the reason:
 * **`UNIMPLEMENTED`, S3.11:** an operand of the number class (13.3); an
   overflow of `+`, `-`, `*`, `/`, `1+`, `1-`, `SETE-1+`, `SETE-1-`
   (13.2, 13.4); DPB's bignum cases (13.8, steps 6-8). The report also
-  gives the operands. `docs/numbers-contract.md` replaces the first two
+  gives the operands. `docs/microcode-notes/numbers-contract.md` replaces the first two
   with the bignum and flonum paths; DPB's bignum cases stay stops
   (that contract's section 1).
 * **halt:** an operand of the halt class (13.3); `ND1-UNUSED`.
@@ -2389,7 +2389,7 @@ this section as their contract. The misc rows of the same family that
 are not among them are section 16 (`*MAX`, `*MIN`, `ABS`, `MINUS`) or
 section 18 part A (`\`, `ASH`, `LSH`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`
 and the misc `*LOGAND` to `*LOGIOR`); `*PLUS` to `*QUO` and `%DIV` are
-`docs/numbers-contract.md`.
+`docs/microcode-notes/numbers-contract.md`.
 
 ## 14. Calls and returns (S2.7)
 
@@ -2448,7 +2448,7 @@ With the D-LAST and D-RETURN deliveries of every row (sections 6.4 to
 specified here: `%RETURN-2`, `%RETURN-3`, `%RETURN-N`, `RETURN-LIST`
 and `RETURN-NEXT-VALUE` return multiple values, and the `%CATCH-OPEN`
 and `%CALL-MULT-VALUE` families open blocks with ADI
-(`docs/nonlocal-contract.md`); `%OPEN-CALL-BLOCK`,
+(`docs/microcode-notes/nonlocal-contract.md`); `%OPEN-CALL-BLOCK`,
 `%ACTIVATE-OPEN-CALL-BLOCK` and the `%FEXPR-CALL` family open blocks
 with a call type that this section stops on (14.11, CQ2; section 21.3
 gives the first two). Each reaches
@@ -2471,7 +2471,7 @@ gives the first two). Each reaches
    * Push four words with section 6.3's raw push and its PDL bound
      (the function word whole as given: CALL and CALL0 give the
      fetched typed pointer, CDR code 0; the multiple-value openers of
-     `docs/nonlocal-contract.md` 4.3 and 4.4 give the popped word with
+     `docs/microcode-notes/nonlocal-contract.md` 4.3 and 4.4 give the popped word with
      its CDR code): the call state, `FIX` with `dest` in `%%LP-CLS-DESTINATION`, `do` in
      `%%LP-CLS-DELTA-TO-OPEN-BLOCK`, `da` in
      `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` and every other bit 0; the exit
@@ -2512,7 +2512,7 @@ to that block (14.8 step 7).
      `DTP-STACK-CLOSURE`, `DTP-SELECT-METHOD`, `DTP-INSTANCE`,
      `DTP-ENTITY`, `DTP-FIX`, `DTP-EXTENDED-NUMBER`,
      `DTP-SMALL-FLONUM`, `DTP-CHARACTER`: the target of
-     docs/callee-contract.md section 1.1, which runs this step 3 where
+     docs/microcode-notes/callee-contract.md section 1.1, which runs this step 3 where
      its table says and reaches step 4 when the function word becomes a
      FEF. (The microcode's targets: the function cell
      of a symbol `QMRCL1`, a microcode entry `QME1`, the interpreter
@@ -2759,7 +2759,7 @@ return whose own destination is D-RETURN (step 10).
 1. If `ap` differs from `ipmark`, call blocks are still open in the
    frame (a `*CATCH` block among them), and the CADR unwinds them
    (`QMDDR-THROW`, 1482): `lm_return_open(vm, t)`
-   (`docs/nonlocal-contract.md` 8.1), which runs any unwind-protect
+   (`docs/microcode-notes/nonlocal-contract.md` 8.1), which runs any unwind-protect
    cleanups open in the frame and continues this return at step 2.
 2. `c` := the call state at `ap - 3`, read raw.
 3. If `%%LP-CLS-TRAP-ON-EXIT` is set in `c`: trap `EXIT-TRAP` (error
@@ -2776,7 +2776,7 @@ return whose own destination is D-RETURN (step 10).
    copy (callee contract 4.2, TODO.md).
 6. If `%%LP-CLS-ADI-PRESENT` is set in `c`, the CADR stores the value
    into the multiple-value ADI and flushes the ADI (`QRAD1`, 938):
-   `lm_return_adi(vm)` (`docs/nonlocal-contract.md` 8.2), which leaves
+   `lm_return_adi(vm)` (`docs/microcode-notes/nonlocal-contract.md` 8.2), which leaves
    `sp` below the ADI. Otherwise `sp` := `ap - 4`.
 7. `do` := `%%LP-CLS-DELTA-TO-OPEN-BLOCK` and `da` :=
    `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` of `c`. If `do` = 0 the frame is the
@@ -2818,7 +2818,7 @@ except through a code-3 activation, which sets it as 14.5 or 14.6 says.
 not mask it. The microcode's comment at `QMDDR` asks for the bits above
 the typed pointer to be zero (756), but no step of a return reads them
 as data. Step 5 reads only the data type. The offer to a multiple-value
-receiver in step 6 stores the typed pointer (`docs/nonlocal-contract.md`
+receiver in step 6 stores the typed pointer (`docs/microcode-notes/nonlocal-contract.md`
 6.3 step 4, 6.4). The unwind of step 1 carries `t` unchanged to step 2
 when no unwind-protect is open in the frame (8.1, 9.4 step 1); through a
 cleanup the value comes back as its typed pointer (9.5 step 8, 10.3 step
@@ -2876,21 +2876,21 @@ section stops on every tail call (14.4 step 3).
 
 | Detected at | Condition | Package |
 |---|---|---|
-| 14.4 step 2 | the callee is not a FEF | S3.5 (a halt for the `ILLOP` types); an array called with ADI stops, `docs/callee-contract.md` 8 step 6 |
+| 14.4 step 2 | the callee is not a FEF | S3.5 (a halt for the `ILLOP` types); an array called with ADI stops, `docs/microcode-notes/callee-contract.md` 8 step 6 |
 | 14.4 step 3 | `TAIL-RECURSION-FLAG` not `NIL` | stop; 14.13, CU4 |
 | 14.4 step 4 | a method FEF needs `SELF-MAPPING-TABLE` | S3.5, S2.8 |
 | 14.4 step 4, 14.8 step 8 | function metering enabled | D3 |
 | 14.5, 14.6 | `%%LP-ENS-LCTYP` set (a lexpr or fexpr call, opened by `%OPEN-CALL-BLOCK` or the `%FEXPR-CALL` family) | 14.13, CQ2 |
 | 14.5, 14.6 | a special argument or local | `lm_bind_entry`, section 15.9 (14.10) |
-| 14.8 step 1 | call blocks open at the return | S3.6, `docs/nonlocal-contract.md` 8.1 |
+| 14.8 step 1 | call blocks open at the return | S3.6, `docs/microcode-notes/nonlocal-contract.md` 8.1 |
 | 14.8 step 4 | a binding block to pop | `lm_unbind_block`, section 15.9 (14.10) |
 | 14.8 step 5 | a stack closure returned, or the frame's environment copied | S3.5 |
-| 14.8 step 6 | ADI present | S3.6, `docs/nonlocal-contract.md` 8.2 |
+| 14.8 step 6 | ADI present | S3.6, `docs/microcode-notes/nonlocal-contract.md` 8.2 |
 | 14.8 step 7 | `do` = 0 | S3.7 |
 | 14.8 step 9 | the caller's micro-stack saved | S3.5, S3.7 |
 | 14.8 step 10 | destination 4 | S3.5 |
 
-docs/callee-contract.md specifies the activation (14.4 step 2), the
+docs/microcode-notes/callee-contract.md specifies the activation (14.4 step 2), the
 SELF-MAPPING-TABLE (14.4 step 4) and the fast-option lexpr (14.5) rows
 of this table; the stack-closure copies, the saved micro-stack and
 destination 4 remain stops.
@@ -3040,7 +3040,7 @@ caller; 5, 6 or 7 stops there with a halt report.
   `%OPEN-CALL-BLOCK` with a call type, by the `%FEXPR-CALL` family
   and by `INTERNAL-APPLY` for a callee with a rest argument
   (uc-call-return 1680, 1914-1926, 2079-2080).
-  docs/callee-contract.md section 11 owns lexpr and fexpr entry and
+  docs/microcode-notes/callee-contract.md section 11 owns lexpr and fexpr entry and
   replaces 14.5's stop for the fast option; the ADL path of 14.6 stops
   there too. `INTERNAL-APPLY` is callee contract 12.4.
 
@@ -3506,7 +3506,7 @@ saved.
   is taken; the funnel still bounds every write. `h` is exclusive (state contract section 3). The
   interpreter's entry check bounds `sb` by the special PDL array's end,
   `A-QLBNDRH`, not by `h`, since a trap leaves `sb` above the soft limit
-  (`docs/stack-group-contract.md` section 11); the experiment also looks
+  (`docs/microcode-notes/stack-group-contract.md` section 11); the experiment also looks
   for a loaded image whose `A-QLBNDH` disagrees with its stack group.
 * **U2. The record layout** is `frame.json`'s, status unverified (E7
   reads a special PDL holding a binding). The microcode routines above
@@ -3701,7 +3701,7 @@ code 0.
 
 The operands are classified as in 13.3 (`D-NUMARG`, `D-NUMARG1`,
 `D-FIXNUM-NUMARG2`) and their values are those of 13.2; the number class
-takes the paths of `docs/numbers-contract.md` (bignums 5.5 and 5.6,
+takes the paths of `docs/microcode-notes/numbers-contract.md` (bignums 5.5 and 5.6,
 floats 3.3, 4.4 and 6.3, dispatch 6)
 or, without them, stops `UNIMPLEMENTED` naming S3.11, and the halt class
 halts, as 13.9 says.
@@ -3709,7 +3709,7 @@ halts, as 13.9 says.
 * **MINUS.** Classify the word at `sp`; a wrong type traps 13616
   `ARGTYP NUMBER PP T XMINUS`, nothing popped, restart `XMINUS` (13616).
   Pop it; `r = -x`, packed by `FIXPACK-T` (13.2). `r` overflows only for
-  `x = -2^24`, to the bignum 2^24 of `docs/numbers-contract.md` 5.7;
+  `x = -2^24`, to the bignum 2^24 of `docs/microcode-notes/numbers-contract.md` 5.7;
   without that path the runtime stops as 13.9 says for an overflow.
 * **ABS.** As MINUS with entry 13611 `ARGTYP NUMBER PP T XABS`, restart
   `XABS` (13611); `r = x` when `x >= 0`, else `-x`; overflow only for
@@ -4094,7 +4094,7 @@ does:
 `LSH`, `ASH`, `*BOOLE`, `\`, `%LOGLDB`, `%LOGDPB` and the misc logical
 rows are section 18 part A; the array stores, the multi-dimensional
 rows and indirect arrays are part B; `*PLUS` to `*QUO` and `%DIV` are
-`docs/numbers-contract.md`.
+`docs/microcode-notes/numbers-contract.md`.
 
 ### 16.14 Worked examples
 
@@ -4360,7 +4360,7 @@ comparison at level `n - 1` (17.4, C9).
   here, without reaching `=`.
 
 **Numbers in C2 and C5.** Both hand the comparison to the generic `=`
-of `docs/numbers-contract.md` (6.1, 6.2, 6.4, 6.5) with one state:
+of `docs/microcode-notes/numbers-contract.md` (6.1, 6.2, 6.4, 6.5) with one state:
 `y` (the word in `M-B`) pushed at `sp + 1` as the operand `a`, `x` as
 `t` (the operand `b`), and `M-A` = 4 (`ARITH-2ARG-EQUAL`, uc-arith 536).
 C2 enters at `QMEQL` after dropping its own return into `XEQUALP-0`
@@ -4756,7 +4756,7 @@ not continue. `%STRING-EQUAL` and `INTERNAL-CHAR-EQUAL` stop with the
 state as at the instruction's start, as 13.9 says.
 
 * **The numbers contract's stop reasons** inside `=` (C2, C5): those
-  of `docs/numbers-contract.md` section 11, with this section's state
+  of `docs/microcode-notes/numbers-contract.md` section 11, with this section's state
   rule above rather than that section's instruction start.
 * **Header transport traps** in C5's, C6's and `=`'s header reads (17.4); in
   17.6 the reads of 16.7, with an indirect array, follow 18.B4 and 18.B5,
@@ -4903,7 +4903,7 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
 
 ### 17.14 Dependencies
 
-* **S3.5** (`docs/callee-contract.md` 12.3):
+* **S3.5** (`docs/microcode-notes/callee-contract.md` 12.3):
   * `lm_ucall_open(vm)`: `P3ZERO`; push the call state with destination
     4 and the deltas of 14.2, then `FIX 0` twice, and set `ipmark`.
   * `lm_ucall(vm, nargs, tokens, ntokens)`: `MMJCALL`, as callee
@@ -4920,7 +4920,7 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
     `lm_equal_resume(vm, tokens, ntokens, t)` (17.8) when the innermost
     token is 6511 or 6572, from the run loop and not nested in the
     routine's host frame (17.7 step 5); the callee contract leaves this continuation
-    to S3.7 (`docs/stack-group-contract.md`).
+    to S3.7 (`docs/microcode-notes/stack-group-contract.md`).
 * **The trap package** (design 8.3) and **S3.7** (stack-group switch):
   write a trap site's token list (17.10) as the saved block, and hand a
   proceed's block back through `lm_equal_resume`. Every token this
@@ -4957,7 +4957,7 @@ target and address; citations as in sections 13 and 16, adding
 `uc-transporter` (`sys/ucadr/uc-transporter.lisp`).
 
 **Dependencies.** Part A's bignum and flonum paths belong to
-`docs/numbers-contract.md` (S3.11), which lists those of `\`, `ASH`, the
+`docs/microcode-notes/numbers-contract.md` (S3.11), which lists those of `\`, `ASH`, the
 logical rows and `*BOOLE` among its open items; until they are specified
 the runtime stops there (18.A2). Part B needs `lm_write_tested`
 (allocator contract 12: the raw write followed by the GC write test,
@@ -4987,7 +4987,7 @@ The argument lists are `defmic` 70-71, 103, 105, 109, 150-152 and 330;
 `M-LOGXOR`, `M-LOGIOR` (`defmic` 150-152), the two-argument forms the
 compiler otherwise emits as ND1 (`defmic` 503-505). `*PLUS`, `*DIF`,
 `*TIMES`, `*QUO` (`MISC 273` to `276`) and `%DIV` (`MISC 305`) are
-specified with the other generic arithmetic in `docs/numbers-contract.md`.
+specified with the other generic arithmetic in `docs/microcode-notes/numbers-contract.md`.
 The catalog counts no execution of `MISC 277` to `279` in the traced
 sessions; `\` ran 402773 times in the
 boot, `ASH` 417, `LSH` 346, `%LOGDPB` 187, `%LOGLDB` 28 and `*BOOLE` 7.
@@ -5027,7 +5027,7 @@ ratio or an overflow stops `UNIMPLEMENTED` naming S3.11, with the state
 of 13.9 for a misc instruction: the state at the instruction's start,
 `pc` past it, nothing popped, pushed or stored, nothing allocated.
 The bignum paths of `\`, ASH, `*BOOLE` and the logical rows belong to
-`docs/numbers-contract.md` (S3.11), which lists them among its open
+`docs/microcode-notes/numbers-contract.md` (S3.11), which lists them among its open
 items.
 
 ### 18.A3 `\` (remainder)
@@ -5410,7 +5410,7 @@ these rows and for the rows of section 16. The copy rows (end of
 18.B3) run the element read of 16.8 and the store of 18.B2 in a loop. An array in the function
 position of a call (`QARYR`) reaches the same decode and element read
 through call activation; that path, its traps and its ADI case are
-`docs/callee-contract.md` section 8.
+`docs/microcode-notes/callee-contract.md` section 8.
 
 **The old AREFI misc form** (misc numbers below 128, `AREFI`, uc-array
 131-188). Bits 4-5 of the misc number select the row (0 `AR-1`, 1
@@ -6061,7 +6061,7 @@ neither pops nor sets `t`.
         1234-1244): `FIX` of the area number, or `NIL` when `L` is in no
         region, which `lm_alloc` reads as the default area.
      5. The cons of the allocator's `CONS` row with area spec `ar`
-        (`QCONS`, uc-sa 121-136; `docs/allocator-contract.md` section 9):
+        (`QCONS`, uc-sa 121-136; `docs/microcode-notes/allocator-contract.md` section 9):
         `lm_alloc(LIST, ar, 2)` giving `c`; pop `v`, store its typed
         pointer with `CDR-ERROR` at `c + 1`, write test; pop `w`, store
         its typed pointer with `CDR-NORMAL` at `c`, write test.
@@ -6156,7 +6156,7 @@ cleared, put in `t`. On the data type of `s`:
   the instance header `h` (its data type is not checked); then typed
   read (`TRANSPORT`) at `pointer(h) + 4`, the descriptor's
   `%INSTANCE-DESCRIPTOR-FUNCTION` word (qcom 1372; the offsets of
-  `docs/callee-contract.md` 6.1). `t` := the typed pointer of the word
+  `docs/microcode-notes/callee-contract.md` 6.1). `t` := the typed pointer of the word
   returned.
 * `DTP-CLOSURE` (20), `DTP-ENTITY` (25): typed read (`TRANSPORT`) at
   `pointer(s)`, the closure's function (the read of the CAR step,
@@ -6170,7 +6170,7 @@ a `TRANSPORT` read runs 4.1's. At either, `t` is `s`.
 
 **%ARGS-INFO** (`XARGI`, `XARGI0`, uc-cr 3006-3053; `XARGI-DISPATCH`,
 uc-par 1831-1864). Pop the function into `g` (`M-S`, typed pointer).
-The walk is the one `docs/callee-contract.md` 12.4 step 1 runs for
+The walk is the one `docs/microcode-notes/callee-contract.md` 12.4 step 1 runs for
 `INTERNAL-APPLY`; this row returns the whole descriptor. Repeat, on the
 data type of `g`:
 
@@ -6619,7 +6619,7 @@ As 16.12. The live values each site hands over:
 | RPLACD, SETCDR | 6365, 6366 | the CDR store's dispatch (restart entry 6364, resuming at 6365) | `M-S`, `M-T`, `M-A` |
 | RPLACD, SETCDR | 6375 | none | `VMA` the location word, `M-S`, `M-T`, `M-A` |
 | RPLACD, SETCDR | 6414 | none | `M-S`; `r` and the location word pushed |
-| RPLACD, SETCDR | the allocation of 19.3 step 5 | the allocator's restart, then steps 5-7 | `r`, location word, `w`, `v` on the stack (`docs/allocator-contract.md` section 3's traps) |
+| RPLACD, SETCDR | the allocation of 19.3 step 5 | the allocator's restart, then steps 5-7 | `r`, location word, `w`, `v` on the stack (`docs/microcode-notes/allocator-contract.md` section 3's traps) |
 | VALUE-, PACKAGE-CELL-LOCATION, %EXTERNAL-VALUE-CELL | 7773 | none | the argument at `sp` |
 | BOUNDP, FBOUNDP | 10155 | `XBOUNP1` | the argument at `sp`; `M-1` k (the `TRANSPORT-IVC` read never traps `TRANS-TRAP`) |
 | SYMEVAL, FSYMEVAL | 10007 | `XSYME2` | the argument at `sp`; `M-1` k |
@@ -6762,7 +6762,7 @@ instruction's start, `pc` past it.
 The rows use, from the other contracts:
 
 * `lm_alloc(vm, LIST, spec, 2, false, no roots, &a)` and
-  `lm_alloc_write_test(vm, va, w)` (`docs/allocator-contract.md`
+  `lm_alloc_write_test(vm, va, w)` (`docs/microcode-notes/allocator-contract.md`
   sections 3, 7, 12): the cons of 19.3 step 5.
 * `lm_area_number(vm, va, &area)` (allocator contract 12, which owns the
   address-space map and region tables it reads): `%AREA-NUMBER` (`XARN`, uc-pf 1234-1244), `FIX` of the area
@@ -6791,7 +6791,7 @@ gives and this section does not specify, and their packages:
 
 | Row | Boot executions | Package |
 |---|---|---|
-| `MISC 284 INTERNAL-APPLY` | 3,645,318 | calls: spreads a list into a call and activates it (`docs/callee-contract.md` 12.4) |
+| `MISC 284 INTERNAL-APPLY` | 3,645,318 | calls: spreads a list into a call and activates it (`docs/microcode-notes/callee-contract.md` 12.4) |
 | `MISC 365 %UNIBUS-READ`, `MISC 416 %XBUS-WRITE`, `MISC 415 %XBUS-READ` | 2,427,294; 402,308; 291 | section 21 (21.4), over the device windows of `docs/device-contract.md` |
 | `MISC 238 \`, `MISC 232 LSH`, `MISC 446 ASH` | 402,773; 346; 417 | section 18, part A (second fixnum group) |
 | `MISC 333 AS-1`, `MISC 480 SET-AR-1` | 1,347; 3,993 | section 18, part B (array stores) |
@@ -7306,7 +7306,7 @@ restored `sp` are not machine state (section 1).
 The rows need no interface beyond those of sections 12, 16, 18 and 19.
 The invoke stop and the instance stops of the steps are replaced when
 S3.5 gives instance invocation and calls of named structures
-(`docs/callee-contract.md`): a misc row then calls the object with the
+(`docs/microcode-notes/callee-contract.md`): a misc row then calls the object with the
 operation keyword and the row's arguments and takes the value in `t`,
 as 17.7's guest call does for `EQUAL`.
 
@@ -7506,7 +7506,7 @@ for calls whose argument count is not known when the code is compiled;
 the arguments are then pushed and `%ACTIVATE-OPEN-CALL-BLOCK` activates
 the block. The block is section 14's: the opening is `lm_call_open`
 (14.2) and the activation `lm_call_activate` (14.4) with the callee
-contract (`docs/callee-contract.md`), which this section does not
+contract (`docs/microcode-notes/callee-contract.md`), which this section does not
 restate.
 
 **%OPEN-CALL-BLOCK** (`XOCB`). No operand is type-checked.

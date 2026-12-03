@@ -1,12 +1,12 @@
 # Nonlocal exit contract: catch, throw, unwind-protect and multiple values
 
-Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+Specifies no code: microcode 323 implements what it describes. The design.md references are to design.md at 52fa4de.
 
 This contract gives, at the level of frame words, how System 100 compiled
 code opens a catch, throws to it, runs unwind-protect cleanup handlers,
 unwinds special bindings and call blocks on the way, and returns multiple
 values to the forms that ask for them (plan.md S3.6). It completes the
-return of `docs/instruction-contract.md` section 14.8 at the two points
+return of `docs/microcode-notes/instruction-contract.md` section 14.8 at the two points
 section 14.11 assigns to S3.6 (section 8 here) and specifies the misc
 rows of section 2.
 
@@ -63,7 +63,7 @@ with. A 440 and A 441 are also the stack-group switch's `A-SG-TEM` and
 `A-SG-TEM1`, and a throw to a tag that is not found reads them without
 setting them (9.2), so `catch_count` and `catch_action` are hidden
 state fields that a saved image carries (state contract 1.2 and 6.1;
-`docs/stack-group-contract.md` section 3 and SG4).
+`docs/microcode-notes/stack-group-contract.md` section 3 and SG4).
 
 Call-state fields used here
 (`frame.json` `state_fields`, bit position and size in decimal):
@@ -278,7 +278,7 @@ with `D-LAST` (the block's tag was pushed with `D-NEXT` as its first
 argument), and `lm_call_activate` (14.4) dispatches on `DTP-U-ENTRY`.
 The dispatch runs the leave of 14.4 step 3 (the caller's exit PC and
 `qbbfl` are saved and `qbbfl` cleared), then S3.5's microcode-entry
-activation (`QME1`, `uc-call-return` 716-753; `docs/callee-contract.md`
+activation (`QME1`, `uc-call-return` 716-753; `docs/microcode-notes/callee-contract.md`
 section 3): it checks the entry, sets `ap` := the block, writes the
 entry state `FIX` with the argument count in
 `%%LP-ENS-NUM-ARGS-SUPPLIED` and nothing else, runs misc 466 as a
@@ -902,7 +902,7 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   runs the same steps as a return.
 * **S2.8** (instruction contract 15.9): `lm_unbind_block(vm)` for 9.4
   step 3 and `lm_unbind_to(vm, d)` for 9.5 step 3.
-* **S3.5** (`docs/callee-contract.md` section 3): the activation of a
+* **S3.5** (`docs/microcode-notes/callee-contract.md` section 3): the activation of a
   `DTP-U-ENTRY` function word, which runs the leave of 14.4 step 3,
   `QME1`'s checks, sets `ap` and the entry state, and runs the misc row
   named by the entry's `MICRO-CODE-ENTRY-AREA` word through
@@ -910,17 +910,17 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   t)`. For entry 0 that row is misc 466 (`*CATCH`), whose operation is
   `lm_catch_entry` (5). The action call of 9.6
   uses `lm_ucall_open(vm)` and `lm_ucall(vm, nargs, tokens, ntokens)`
-  (`docs/callee-contract.md` 12.3), whose token list carries the throw's
+  (`docs/microcode-notes/callee-contract.md` 12.3), whose token list carries the throw's
   continuation.
 * **The stack-closure copy** (instruction contract 14.8 step 5, callee
   contract 4.2, TODO.md): the copy of a
   `DTP-STACK-CLOSURE` into the heap with `VMA` = `NIL`, answering the
   `DTP-CLOSURE` of the copy, for 6.2 step 1.
-* **S3.7** (`docs/stack-group-contract.md` 7.4): restores the block when
+* **S3.7** (`docs/microcode-notes/stack-group-contract.md` 7.4): restores the block when
   the action returns and runs its tokens, 2535 among them by its
   `continuation_tokens` entry (9.6), whose continuation this package
   supplies.
-* **S3.3** (`docs/allocator-contract.md`): the operation of its row
+* **S3.3** (`docs/microcode-notes/allocator-contract.md`): the operation of its row
   `MISC 244` `NCONS` (`XNCONS`), `lm_cons(vm, car, NIL)` (allocator
   contract 12):
   a cons with the given car and cdr `NIL` in the default cons area by
@@ -934,7 +934,7 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   typed pointer and keeps its own CDR code, so M5's slot stays
   `CDR-NEXT` (uc-fctns 884, 706-713; NU10's fixture checks it); 6.4 never passes another
   type, since the openers build only these two.
-* **S3.7** (`docs/stack-group-contract.md`): a throw past a stack
+* **S3.7** (`docs/microcode-notes/stack-group-contract.md`): a throw past a stack
   group's first frame (9.4 step 4, `da` = 0) and frames with a saved
   micro-stack (9.4 step 5).
 * **The trap package** (design 8.3): the `THROW-TRAP` continuation of
