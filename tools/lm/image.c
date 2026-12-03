@@ -44,7 +44,8 @@ read_image(void *ctx, uint32_t block, uint32_t count, void *dst)
 }
 
 int
-lm_image_open(const char *tool, const char *path, lm_disk_t *disk, int *fd)
+lm_image_open_quiet(const char *tool, const char *path, lm_disk_t *disk,
+    int *fd)
 {
 	struct stat st;
 
@@ -74,8 +75,16 @@ lm_image_open(const char *tool, const char *path, lm_disk_t *disk, int *fd)
 	disk->read = read_image;
 	disk->ctx = fd;
 	disk->blocks = (uint32_t)(st.st_size / LM_DISK_BLOCK_BYTES);
-	printf("image: %jd bytes, %" PRIu32 " blocks\n", (intmax_t)st.st_size,
-	    disk->blocks);
+	return 0;
+}
+
+int
+lm_image_open(const char *tool, const char *path, lm_disk_t *disk, int *fd)
+{
+	if (lm_image_open_quiet(tool, path, disk, fd) != 0)
+		return -1;
+	printf("image: %" PRIu64 " bytes, %" PRIu32 " blocks\n",
+	    (uint64_t)disk->blocks * LM_DISK_BLOCK_BYTES, disk->blocks);
 	return 0;
 }
 

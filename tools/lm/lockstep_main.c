@@ -32,6 +32,7 @@
 #include "census.h"
 #include "checkpoint.h"
 #include "events.h"
+#include "image.h"
 #include "lm/decode.h"
 #include "lm/devices.h"
 #include "lm/load.h"
@@ -55,7 +56,10 @@ enum { STATUS_OK = 0, STATUS_ENGINE = 1, STATUS_REFUSED = 2 };
 
 /* --- Inputs ---------------------------------------------------------------- */
 
-/* A loaded image: the machine, the image's fixed sections and its bytes. */
+/*
+ * A loaded image: the machine, the image's fixed sections and its bytes,
+ * and with --disk its base disk and the disk layer's memory.
+ */
 typedef struct machine {
 	lm_t vm;
 	lm_state_image_t image;
@@ -64,6 +68,11 @@ typedef struct machine {
 	lm_file_bytes_t log_file;    /* the log's bytes, which log borrows */
 	lm_event_log_t log;
 	bool has_log;
+	lm_disk_t base;              /* read only: writes go to the overlay */
+	int base_fd;                 /* when base_open */
+	bool base_open;
+	uint32_t *slots;
+	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
 } machine_t;
 
 /*
@@ -146,15 +155,64 @@ parse_boundary(const char *s, uint64_t *out)
 
 
 /*
- * Reads and loads IMAGE into m, which must be deterministic, and the log
- * at log_path (or none). Returns STATUS_OK or the status of the refusal,
+ * Attaches the loaded image's disk over the base image at path
+ * (lm_load_disk). The disk layer gets a slot and an overlay block per
+ * block of the image's disk, which the reader bounds by the largest pack,
+ * so no run's writes fill the overlay. The overlay is up to 431 MB; the
+ * native allocators this tool runs on (macOS, glibc) map a calloc that
+ * large lazily, so only the blocks written take memory. Returns STATUS_OK or the status of the refusal, which
+ * it has printed.
+ */
+static int
+attach_disk(machine_t *m, const char *path)
+{
+	uint32_t blocks = m->image.ident.disk_blocks;
+	lm_load_disk_error_t e;
+
+	m->base_fd = -1;
+	if (lm_image_open_quiet("lm", path, &m->base, &m->base_fd) != 0) {
+		m->base_open = m->base_fd >= 0;
+		return STATUS_REFUSED;
+	}
+	m->base_open = true;
+	m->slots = calloc(blocks, sizeof *m->slots);
+	m->overlay = calloc(blocks, sizeof *m->overlay);
+	if (m->slots == NULL || m->overlay == NULL)
+		return refuse("%s: no memory for the disk layer", path);
+	e = lm_load_disk(&m->image, m->file.bytes, m->file.size,
+	    &(lm_load_disk_config_t){.base = &m->base, .slots = m->slots,
+	    .slot_count = blocks, .overlay = m->overlay, .capacity = blocks});
+	if (e != LM_LOAD_DISK_OK)
+		return refuse("%s: %s", path, lm_load_disk_strerror(e));
+	return STATUS_OK;
+}
+
+/* Frees what load_machine took and detaches the disk. */
+static void
+release_machine(machine_t *m)
+{
+	lm_disk_detach();
+	free(m->overlay);
+	free(m->slots);
+	if (m->base_open)
+		close(m->base_fd);
+	free(m->file.bytes);
+	free(m->log_file.bytes);
+}
+
+/*
+ * Reads and loads IMAGE into m, which must be deterministic, with the
+ * image's disk over the base at disk_path (or none) and the log at
+ * log_path (or none). Returns STATUS_OK or the status of the refusal,
  * which it has printed.
  */
 static int
-load_machine(machine_t *m, const char *path, const char *log_path)
+load_machine(machine_t *m, const char *path, const char *disk_path,
+    const char *log_path)
 {
 	uint64_t lineno;
 	const char *rule;
+	int status;
 
 	if (!lm_state_read_file(path, LM_STATE_IMAGE_MAX_BYTES, &m->file))
 		return STATUS_REFUSED;
@@ -166,6 +224,9 @@ load_machine(machine_t *m, const char *path, const char *log_path)
 	if ((m->image.mach.flags & LM_STATE_FLAG_DETERMINISTIC) == 0)
 		return refuse("%s: the image is not deterministic", path);
 	m->n = m->image.mach.icount + 1u;
+	if (disk_path != NULL &&
+	    (status = attach_disk(m, disk_path)) != STATUS_OK)
+		return status;
 	if (log_path == NULL)
 		return STATUS_OK;
 	if (!lm_state_read_file(log_path, LM_EVENTS_MAX_BYTES, &m->log_file))
@@ -365,6 +426,7 @@ trace_at(void *ctx, const lm_t *vm, const lm_record_t *r)
 
 typedef struct run_args {
 	const char *log;
+	const char *disk;    /* the image's base disk, or NULL */
 	const char *dump;    /* lm run: where the TV dump goes, or NULL */
 	const char *image;
 	const char *m;
@@ -381,6 +443,9 @@ parse_run_args(int argc, char **argv, bool allow_full, run_args_t *a)
 		if (strcmp(argv[i], "--replay") == 0 && i + 1 < argc &&
 		    a->log == NULL)
 			a->log = argv[++i];
+		else if (strcmp(argv[i], "--disk") == 0 && i + 1 < argc &&
+		    a->disk == NULL)
+			a->disk = argv[++i];
 		else if (!allow_full && strcmp(argv[i], "--dump") == 0 &&
 		    i + 1 < argc && a->dump == NULL)
 			a->dump = argv[++i];
@@ -409,15 +474,16 @@ run_or_trace(int argc, char **argv, bool write)
 	int status;
 
 	if (!parse_run_args(argc, argv, write, &a)) {
-		fputs(write ? "usage: lm trace [--replay LOG] [--full] IMAGE M\n" :
-		    "usage: lm run [--replay LOG] [--dump FILE] IMAGE M\n",
-		    stderr);
+		fputs(write ? "usage: lm trace [--replay LOG] [--disk DISK] "
+		    "[--full] IMAGE M\n" :
+		    "usage: lm run [--replay LOG] [--disk DISK] [--dump FILE] "
+		    "IMAGE M\n", stderr);
 		return STATUS_REFUSED;
 	}
 	if (!parse_boundary(a.m, &target))
 		return refuse("%s: M is not a decimal boundary", a.m);
 	m = (machine_t){0};
-	if ((status = load_machine(&m, a.image, a.log)) != STATUS_OK)
+	if ((status = load_machine(&m, a.image, a.disk, a.log)) != STATUS_OK)
 		goto done;
 	if (target <= m.n) {
 		status = refuse("%s: M is not above the image's boundary",
@@ -459,8 +525,7 @@ run_or_trace(int argc, char **argv, bool write)
 	if (a.dump != NULL && !dump_tv(&m.vm, a.dump) && status == STATUS_OK)
 		status = STATUS_REFUSED;
 done:
-	free(m.file.bytes);
-	free(m.log_file.bytes);
+	release_machine(&m);
 	return status;
 }
 
@@ -912,7 +977,7 @@ lm_compare_main(int argc, char **argv)
 	c = (comparer_t){.m = &m, .replay = log != NULL,
 	    .entry_records = &entry_records};
 	c.trace.path = argv[i];
-	if ((status = load_machine(&m, argv[i + 1], log)) != STATUS_OK)
+	if ((status = load_machine(&m, argv[i + 1], NULL, log)) != STATUS_OK)
 		goto done;
 	/* The entry's records: the engine's present frames and disk blocks. */
 	if (lm_state_image_read(m.file.bytes, m.file.size, &scratch, &sink) !=
@@ -957,7 +1022,6 @@ done:
 		fclose(c.trace.f);
 	free(c.checkpoints);
 	lm_state_records_free(&entry_records);
-	free(m.file.bytes);
-	free(m.log_file.bytes);
+	release_machine(&m);
 	return status;
 }

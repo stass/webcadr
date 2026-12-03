@@ -7,7 +7,8 @@
  * back the MACH fields, the facts, the A-memory, the page hash table and
  * the store and the paging partition; not what an image does not carry
  * (lm/load.h): the disk layer and band, so a run from it stops at the
- * first page-in or %DISK-OP until a caller attaches the disk. The device record
+ * first page-in or %DISK-OP until the caller attaches the disk with
+ * lm_load_disk (lm/load.h). The device record
  * (DEVS) is written when every part of the device state is known
  * (lm_devices_save, docs/state-contract.md 6.3). It reads the machine, the store of lm/mem.h and
  * the disk layer of lm/devices.h, and changes nothing.

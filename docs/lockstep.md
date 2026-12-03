@@ -288,13 +288,19 @@ with and without devices.
 
 ```
 lm boot    DISK [--state OUT] [--compare REF]
-lm run     [--replay LOG] IMAGE M
-lm trace   [--replay LOG] [--full] IMAGE M
+lm run     [--replay LOG] [--disk DISK] [--dump FILE] IMAGE M
+lm trace   [--replay LOG] [--disk DISK] [--full] IMAGE M
 lm compare [--replay LOG] TRACE IMAGE [CHECKPOINT...]
 ```
 
 `IMAGE` is a deterministic version 2 state image, whole or partial, such
-as the one `lm boot` writes (section 5.5). `M` is a decimal boundary
+as the one `lm boot` writes (section 5.5). `--disk DISK` attaches the
+image's disk over the base image `DISK` (`lm_load_disk`,
+`include/lm/load.h`): `DISK` must be the base IDNT names (its SHA-256 and
+those of the band and microload), the image's DISK section is applied
+over it, and an image naming a persistent overlay is refused; `DISK` is
+only read, and the run's writes stay in memory. Without it no disk is
+attached, and a page-in or `%DISK-OP` stops. `M` is a decimal boundary
 above the image's. Exit status is 0 for a run that
 reached M (and, for `lm compare`, agreed everywhere), 1 for an engine
 result (a stop before M, or a divergence), 2 for input the command

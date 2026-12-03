@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include "lm/disk.h"
+#include "lm/sha256.h"
 
 #define LABEL_BYTES (LM_DISK_LABEL_WORDS * LM_DISK_BYTES_PER_WORD)
 
@@ -383,4 +384,23 @@ lm_band_read_header(const lm_disk_t *disk, const lm_disk_label_t *label,
 	if (header->valid_size_set && header->valid_size > p->size)
 		return LM_DISK_EBAND_VALID_SIZE;
 	return LM_DISK_OK;
+}
+
+bool
+lm_disk_sha256(const lm_disk_t *disk, uint32_t first, uint32_t count,
+    uint8_t digest[LM_SHA256_BYTES])
+{
+	uint8_t block[LM_DISK_BLOCK_BYTES];
+	lm_sha256_t ctx;
+
+	if (first > disk->blocks || count > disk->blocks - first)
+		return false;
+	lm_sha256_init(&ctx);
+	for (uint32_t b = first; b < first + count; b++) {
+		if (disk->read(disk->ctx, b, 1, block) != 0)
+			return false;
+		lm_sha256_update(&ctx, block, sizeof block);
+	}
+	lm_sha256_final(&ctx, digest);
+	return true;
 }

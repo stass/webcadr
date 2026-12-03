@@ -6,8 +6,9 @@
 # (tests/unit/boot_disk.h), which the unit test
 # save_writes_the_disk_the_lm_boot_test_boots writes to LM_BOOT_DISK: the
 # entry it prints, the state image it writes and that `lm state` and
-# `lm run` read, its comparison with a reference image (here its own, as
-# written and with words changed), and its refusals. `make check-unit` runs it with LM and
+# `lm run` read, with and without the disk it was booted from, its
+# comparison with a reference image (here its own, as written and with
+# words changed), and its refusals. `make check-unit` runs it with LM and
 # LM_BOOT_DISK set, after the unit tests.
 #
 #   LM=build/native/lm LM_BOOT_DISK=build/native/boot-disk.img \
@@ -48,13 +49,54 @@ class TestLmBoot < Minitest::Test
       assert_includes summary.out.lines(chomp: true), "flags 1 (deterministic)"
       assert_includes summary.out.lines(chomp: true), "band LOD1 first 40 blocks 16 sha256 #{digest(BAND_START, 16)}"
       assert_includes summary.out.lines(chomp: true), "disk blocks recorded 9 generation 9 overlay #{"0" * 32}"
-      # The image carries the paging partition (lm/save.h) but lm run
-      # attaches no disk (lm/load.h): the first page-in, the FEF's in
-      # PAGE, stops before the swap-in changes anything.
+      # The image carries the paging partition (lm/save.h) but without
+      # --disk lm run attaches no disk (lm/load.h): the first page-in, the
+      # FEF's in PAGE, stops before the swap-in changes anything.
       run = run_lm("run", out, "2")
       assert_equal 1, run.status.exitstatus, run.err
       assert_equal ["boundary 1", "stop UNIMPLEMENTED: reading a FEF stopped"],
                    run.out.lines(chomp: true).first(2)
+    end
+  end
+
+  def test_runs_a_saved_image_on_its_disk_past_the_first_page_in
+    Dir.mktmpdir do |dir|
+      out = File.join(dir, "boot.lmstate")
+      assert run_lm("boot", "--state", out, disk).status.success?
+      before = File.binread(disk)
+      %w[run trace].each do |command|
+        result = run_lm(command, "--disk", disk, out, "2")
+        assert_equal 1, result.status.exitstatus, result.err
+        # The swap-in ran; the synthetic FEF's first instruction then
+        # reads a LOCAL before any frame is entered (state contract D7).
+        text = command == "run" ? result.out : result.err
+        assert_match(/^stop UNIMPLEMENTED: a LOCAL address before the first frame is entered/, text)
+      end
+      # lm trace's standard output is the trace alone: no image size line.
+      assert_equal "# lm trace 2", run_lm("trace", "--disk", disk, out, "2").out.lines(chomp: true).first
+      assert_equal before, File.binread(disk), "the base is never written"
+    end
+  end
+
+  def test_refuses_to_run_on_a_disk_that_is_not_the_images_base
+    Dir.mktmpdir do |dir|
+      out = File.join(dir, "boot.lmstate")
+      other = File.join(dir, "other.img")
+      assert run_lm("boot", "--state", out, disk).status.success?
+      bytes = File.binread(disk)
+      last = bytes.bytesize - 1
+      File.binwrite(other, bytes.byteslice(0, last) + (bytes.getbyte(last) ^ 1).chr.b)
+      result = run_lm("run", "--disk", other, out, "2")
+      assert_equal 2, result.status.exitstatus
+      assert_equal "lm: #{other}: the disk is not the image's base: its SHA-256 differs\n", result.err
+      assert_equal "", result.out
+      absent = File.join(dir, "absent.img")
+      result = run_lm("run", "--disk", absent, out, "2")
+      assert_equal 2, result.status.exitstatus
+      assert_equal "lm: #{absent}: No such file or directory\n", result.err
+      result = run_lm("run", "--disk", disk, "--disk", disk, out, "2")
+      assert_equal 2, result.status.exitstatus
+      assert_match(/\Ausage: lm run /, result.err)
     end
   end
 

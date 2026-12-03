@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include "lm/disk_layout.h"
+#include "lm/sha256.h"
 
 /*
  * Reads `count` blocks of LM_DISK_BLOCK_BYTES from block `block` on into
@@ -144,6 +145,15 @@ const uint8_t *lm_disk_string(const lm_disk_label_t *label,
 /* Compares a string field with a NUL-terminated name. */
 bool lm_disk_string_equals(const lm_disk_label_t *label, lm_disk_string_t s,
     const char *name);
+
+/*
+ * The SHA-256 of blocks [first, first + count) of `disk`, as a state
+ * image's IDNT records the base image's and its partitions'. False when
+ * the range lies past disk->blocks or a block cannot be read, *digest then
+ * unspecified.
+ */
+bool lm_disk_sha256(const lm_disk_t *disk, uint32_t first, uint32_t count,
+    uint8_t digest[LM_SHA256_BYTES]);
 
 /*
  * The system-communication words disk.json band.words lists. `format` is

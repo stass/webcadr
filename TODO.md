@@ -702,12 +702,23 @@ that falls outside or between its packages.
   with a named exclusion set. The same table should give
   tools/lm/checkpoint.c `engine_a` its words: it restates lm_save's
   encoding of `A-DISK-OFFSET` and `A-DISK-MAXIMUM`.
-- [Medium] src/image/load.c, tools/lm/lockstep_main.c: no caller attaches
-  the disk (`lm_disk_attach` with the image's DISK blocks through
-  `lm_disk_record`) after `lm_load`, so a machine resumed from a saved
-  image declares its paging partition but stops UNIMPLEMENTED at its
-  first page-in. Attach the image's disk over its base in `lm run`
-  (the IDNT names the base) and in the browser host.
+- [Medium] tools/lm/lockstep_main.c `run_loop`, docs/lockstep.md 11 (first
+  row): the boundary record peeks `inst` before the instruction's fetch,
+  so with a disk attached (`lm run --disk`) a run stops `FAULT` ("the
+  boundary record cannot peek a word it needs") at the first instruction
+  on a page the fetch would bring in. The System 100 boot's image stops
+  so at boundary 13 (fef 04002330000 pc 1000), while `lm_run` itself runs
+  on to icount 20. Place the fetch in `lm_run` before the boundary, as
+  the provisional row says.
+- [Medium] src/host/: the browser host does not attach a loaded image's
+  disk. `lm_load_disk` (include/lm/load.h) refuses an image naming a
+  persistent overlay, and the IDNT digest is the release image's, not
+  that image with the saved overlay applied (design 11.5); define how
+  the host verifies its base and resumes its overlay's write generation.
+- [Low] tools/lm/lockstep_main.c `lm_compare_main`: `lm compare` takes no
+  `--disk`, so a compared run over a complete image stops at its first
+  page-in. The oracle fixtures are partial and record no blocks, so no
+  fixture comparison is affected.
 - [Low] src/dev/disk.c `lm_disk_attach`, src/core/pager.c
   `lm_pager_attach`: that the paging partition lies inside the disk is
   checked only when the disk is attached after the declaration (the

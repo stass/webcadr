@@ -16,6 +16,11 @@
 int lm_image_open(const char *tool, const char *path, lm_disk_t *disk,
     int *fd);
 
+/* lm_image_open without the size line, for a command whose stdout is a
+ * trace or report of its own. */
+int lm_image_open_quiet(const char *tool, const char *path, lm_disk_t *disk,
+    int *fd);
+
 /*
  * Reads and validates the label of `disk`; on failure prints a message
  * naming `tool` and `path` on stderr and returns -1.

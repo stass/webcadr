@@ -44,26 +44,6 @@ _Static_assert(LM_STATE_BLOCK_BYTES == LM_DISK_BLOCK_BYTES,
 
 /* --- IDNT ---------------------------------------------------------------- */
 
-/* Hashes blocks [first, first + count) of base into digest. */
-static bool
-hash_blocks(const lm_disk_t *base, uint32_t first, uint32_t count,
-    uint8_t digest[LM_SHA256_BYTES])
-{
-	uint8_t block[LM_DISK_BLOCK_BYTES];
-	lm_sha256_t ctx;
-
-	if (first > base->blocks || count > base->blocks - first)
-		return false;
-	lm_sha256_init(&ctx);
-	for (uint32_t b = first; b < first + count; b++) {
-		if (base->read(base->ctx, b, 1, block) != 0)
-			return false;
-		lm_sha256_update(&ctx, block, sizeof block);
-	}
-	lm_sha256_final(&ctx, digest);
-	return true;
-}
-
 /* Partition `index` of the label: its name's first four bytes NUL-padded
  * (the reader checks them), its extent and its digest. */
 static bool
@@ -76,7 +56,7 @@ partition(const lm_disk_t *base, const lm_disk_label_t *label,
 	*out = (lm_state_partition_t){.first = p->start, .blocks = p->size};
 	for (uint32_t i = 0; i < p->name.length && i < LM_STATE_NAME_BYTES; i++)
 		out->name[i] = name[i];
-	return hash_blocks(base, p->start, p->size, out->sha256);
+	return lm_disk_sha256(base, p->start, p->size, out->sha256);
 }
 
 bool
@@ -94,7 +74,7 @@ lm_save_ident(const lm_t *vm, const lm_disk_t *base,
 	};
 	for (size_t i = 0; i + 1 < sizeof profile; i++)
 		ident->profile[i] = (uint8_t)profile[i];
-	return hash_blocks(base, 0, base->blocks, ident->disk_sha256) &&
+	return lm_disk_sha256(base, 0, base->blocks, ident->disk_sha256) &&
 	    partition(base, &info->label, info->band, &ident->band) &&
 	    partition(base, &info->label, info->microload, &ident->microload);
 }
