@@ -153,10 +153,10 @@ answer differs. Experiments are plan stage S0 unless noted.
 | E4 | The level-1/level-2 hardware maps are invisible to Lisp except through `%PHYSICAL-ADDRESS`, the reverse level-1 map in system-communication words 440-477 and three map-reload meters; the page hash table and physical-page data are wired guest memory, read and written by Lisp; the direct windows are routed by the 25-bit pointer, and the gap below them reaches raw physical memory or, through a shared map entry, the frame of the page that differs from it only in bit 24 | Settled from the page-fault microcode, the map operations and their callers, and the S0.7 images (`profiles/100/evidence/E4.md`). Still open: whether any traced reference reaches the gap, which a usim record of the faulting address at the direct-address paths would show | The gap stops with a precise report (section 4.3); if the record shows the guest using it, it is routed to physical memory as the CADR does. |
 | E5 | Page faults and `%DISK-OP` complete within the macroinstruction that causes them, and no guest code depends on a transfer completing later | Settled from the disk, fault and cold-boot microcode, the Lisp disk code and usim's controller, which completes every transfer at once and boots to the Listener (`profiles/100/evidence/E5.md`) | None: the block store is synchronous (section 11.2). |
 | E6 | Cold boot expands the band into the PAGE partition, reads the wired pages into frames of the same number, builds the page hash table and physical-page data, and pages in seven pages through the ordinary fault path before the first macroinstruction | Settled from the PROM and boot microcode and the S0.7 first-macroinstruction image against `LOD2`, the microload and the base disk (`profiles/100/evidence/E6.md`). Still open: whether the runtime's pager reproduces the boot's frame choice and table placement exactly (S3.1) | If the pager cannot reproduce them, the contract compares the page hash table as a set of (virtual page, status) entries and frames by content. |
-| E7 | Traps hand the error handler a microcode address that it looks up in the 323 error table, and stack groups save microcode return addresses | Read the error-handler and stack-group code; trace one type error and one stack-group switch, and read the special PDL and saved micro-stack words of a group before and after a resume switches it out against `frame.json` (`special_pdl_records`, including its swapped bindings, and `micro_stack_fields`) | See section 5.4. If the address vocabulary is unbounded, the runtime tags trap sites one by one from the error table, which is a closed list. |
-| E8 | Garbage collection is off by default; transport and scavenging are microcode, flip policy is Lisp | Read the GC sources; check the flag in the booted world | Only sequencing changes: collector cooperation moves ahead of the Listener gate. |
+| E7 | Traps hand the error handler a microcode address that it looks up in the 323 error table, and stack groups save microcode return addresses | Done (`profiles/100/evidence/E7.md`): read the error-handler and stack-group code; exported state at boot, at the idle Listener, with a `CAR` type error pending and after Abort, and walked every stack group's leader and special PDL with `frame.json` `special_pdl_records`. `SG-TRAP-MICRO-PC` holds the error-table key unchanged (5735, 12732, 17624 seen); saved micro-stack blocks are fixnums with the address in bits 0-13 and no flag bits (3116, 444 and 1530 seen); the band holds blocks; the foothold's copy of the leader holds the same trap key; the leader-name differences are same-index aliases. Still open: a proceed that writes a restart address, a trap nested in a microcode call into Lisp, and the enumeration of the frame-leave continuations | See section 5.4. If the address vocabulary is unbounded, the runtime tags trap sites one by one from the error table, which is a closed list. |
+| E8 | Garbage collection is off by default; transport and scavenging are microcode, flip policy is Lisp | Done (`profiles/100/evidence/E8.md`): read the collector sources; read the collector variables and region tables in state exported at boot, at the idle Listener, with an error pending and after a `SETQ` of numbers. `GC-ON` is NIL, no region is old, the generation is 0, the collector process never runs and scavenging stays inhibited. Numbers are consed in the extra PDL on every boot, and storing one copies it into the band's one copy-space region: that write barrier runs in a plain Listener session. Still open: a session with `GC-ON` (flip, transport, scavenge) | Collector cooperation moves ahead of the Listener gate for the extra-PDL barrier only (section 8.1). |
 | E9 | Lisp reaches microcode variables through value cells forwarded to fixed virtual addresses | Extract the variable list; follow three value cells in `LOD2` | Variables reached another way get explicit read/write primitives over the same storage. |
-| E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Read the number microcode; trace arithmetic on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
+| E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Done (`profiles/100/evidence/E10.md`): read the number microcode and Lisp; evaluated a bignum, flonums, small flonums, rationals and complex numbers in the Listener and decoded them from exported state. Flonums are an 11-bit excess-2000 (octal) exponent and a 32-bit two's-complement fraction over two words; small flonums an 8-bit excess-200 exponent and a 17-bit fraction in the pointer field; bignums sign and magnitude in 31-bit digits; rationals and complex numbers a header and two boxed words. Fixnum, bignum and float arithmetic is microcode; rational and complex arithmetic is Lisp through the support vector. Still open: rounding and overflow on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
 | E11 | `LOD2` contains a usable local file system and the disk has a partition for it; the unpacked disk is small enough (a few hundred MiB) to hold in worker memory | Inspect the label and image size; try the local file system in `usim` | The virtual Chaosnet file server (section 11.4) moves into the first release. A disk too large for memory is read through extent handles opened at startup (section 11.2). |
 | E12 | Keyboard, mouse, clock and Chaosnet interrupts are buffered by microcode into guest-visible structures | Read the interrupt microcode and the Lisp device code | Devices whose registers Lisp reads directly are modelled at register level (section 11.3 describes both shapes). |
 | E13 | A module instantiated in the worker can be installed in slots the core reserves in its own function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node 26 (V8) and Playwright Chromium 159, Firefox 159 and WebKit 27.2 (`profiles/100/evidence/E13.md`): installation over a stub slot and the call from C work in all; a worker compiles 16 MB synchronously in all, and Chromium refuses over 8 MB on the main thread; a synthetic function of up to 16 KB reaches its first call in a median under 1 ms; in V8 and SpiderMonkey a live module adds about 4-9 times its code size plus about 10 KB to process RSS, freed only by a collection; JavaScriptCore reports dropped modules late. Still open: the installed Safari, which needs its remote-automation setting, and whether repeated compilation and eviction keep each engine's process memory under a bound; real FEF sizes (band reader, S6.7); the cost of tier-up after the first call | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
@@ -451,8 +451,11 @@ them unswapped), the lower word holds the group's own value
 (`special_pdl_records`). The ADI and special-PDL record
 shapes are read from the call and binding microcode and are provisional:
 the ADI layout until the lockstep covers multiple values and catch, the
-special-PDL records until E7 reads a stack group's saved special PDL. If
-either differs, the reference wins and the table is corrected.
+contents of a swapped binding until the lockstep switches a stack group
+with bindings (E7 confirms the block shape and the discriminator on the
+band's stack groups and the resident ones of three later exported
+states). If either differs, the reference
+wins and the table is corrected.
 
 One implementation serves both tiers:
 
@@ -512,24 +515,38 @@ entry is not saved: it is rebuilt from the state word's
 instruction-dispatch field. The runtime reads each address in a block as
 a continuation token from the closed set below, like a restart address.
 
-Provisional until the E7 trace:
+What the guest holds (E7, `profiles/100/evidence/E7.md`):
 
-* which addresses occur in blocks;
-* whether the System 100 band holds any;
-* whether the error handler's foothold copies of the saved state carry
-  further addresses.
+* A block word is a fixnum whose low 14 bits are the return address of
+  a microinstruction that pushed the micro-stack. In every word seen the
+  pointer-field bits above them are clear (provisional: the microcode can
+  set a flag there, `%%-PPBSPC`, in its throw path; the lockstep over a
+  throw through such a frame confirms). A word with a flag the runtime
+  does not model stops the machine with a report. The continuations seen
+  are the return in the microcode's apply of a Lisp function, the
+  `D-PDL` continuation of a miscellaneous instruction, and the
+  `D-RETURN` continuation of a trapping instruction.
+* The System 100 band already holds blocks in six stack groups, so the
+  runtime reads blocks before it has written any.
+* `SG-TRAP-MICRO-PC` holds the trap's error-table key unchanged and stays
+  stale until the next trap. The error handler's foothold copies the
+  leader, this word included, as pairs of a pointer field and its tag
+  bits; the copied trap word is the same key.
 
-If E7 cannot settle these, the runtime writes no block of its own. A block
-it meets is then treated as an address outside the closed set, and the
-machine stops with a report.
+The runtime writes a block wherever the microcode would, with the token of
+the continuation it stands for, so the error handler's walk and its
+proceed see the shapes they expect.
 
-The runtime therefore uses the same vocabulary. Every continuation and trap
+The runtime uses the same vocabulary. Every continuation and trap
 site in the runtime carries the address its counterpart has in microcode 323,
 taken from the `ucode` table. A saved stack group contains values the
 original tools can interpret, and a restart address written by the error
-handler selects the matching runtime continuation. The set is closed: the
-error table and the handler's restart labels list it. An address outside it
-stops the machine with a report. This is the one place the runtime carries
+handler selects the matching runtime continuation. The set is closed and
+has three parts: the error table's trap keys, the restart addresses its
+`RESTART` entries name, and the return addresses of the microinstructions
+that push the micro-stack (calls, and dispatches with the push bit), which
+the `ucode` table lists. An address outside it, read where a token is
+expected, stops the machine with a report. This is the one place the runtime carries
 microcode addresses, and they are opaque tokens, not executable locations.
 
 ## 6. Decoder and interpreter
@@ -635,8 +652,12 @@ Rules for every handler:
   below static data, so an overflow traps instead of overwriting state.
 
 Guest numbers are computed in integer arithmetic. Flonum and small-flonum
-formats, rounding and bignum algorithms follow the microcode (E10); host
-floating point is not used for guest values.
+formats, rounding and bignum algorithms follow the microcode (E10,
+`profiles/100/evidence/E10.md`); host floating point is not used for guest
+values. Fixnum, bignum, flonum and small-flonum arithmetic are primitives.
+Rationals and complex numbers are consed by primitives, but arithmetic on
+them is Lisp: as in the microcode, an operation that meets one calls the
+guest's numeric support-vector functions.
 
 Microcode entries are bound by number at boot from the `misc` table. The
 guest's own tables of microcode addresses are loaded from the band unchanged;
@@ -670,6 +691,17 @@ table's old-space dispatch. The table is
 extracted from the sources; that transport outcomes match the reference
 waits on E8 and the lockstep differential (section 13.1). While no old
 space exists the flag is clear everywhere and the barrier costs one test.
+
+In the booted band the collector is off (E8,
+`profiles/100/evidence/E8.md`): no region is old, the collector process
+never runs, and scavenging stays inhibited until the guest calls `GC-ON`.
+One part of the microcode half runs in every session regardless: numbers
+are consed in the extra PDL, and a boxed store of a pointer into it is a
+write barrier that copies the number into a copy-space region with the
+transporter's copy. The runtime implements that
+barrier, with the extra PDL's overflow purge, before the Listener gate;
+the read barrier's transport, the scavenger and the flip are exercised
+only once the guest turns the collector on.
 
 Roots are found the way the microcode finds them, from guest memory. Because
 the runtime and compiled code keep no guest pointers outside guest memory
@@ -1269,7 +1301,7 @@ for everything in it [2]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 | Risk | Response |
 |---|---|
 | The primitive surface is larger or more entangled than expected | Catalog and boot-trace frequency drive order; `UNIMPLEMENTED` reports keep gaps visible; gates are behavioural. |
-| The guest depends on microcode addresses in more ways than section 5.4 covers | E7 runs before the interpreter design is fixed. |
+| The guest depends on microcode addresses in more ways than section 5.4 covers | E7 found addresses in `SG-TRAP-MICRO-PC`, saved micro-stack blocks and the foothold's copy of the leader; the saved accumulators and the regular PDL were not examined. An address outside the closed set stops the machine where the runtime reads it as a token. |
 | Boot depends on state the export misses | The first-instruction export is diffed against direct boot; lockstep finds the first divergence. |
 | `usim` cannot be made deterministic or traced at a clean boundary | E3 and E14 have fallbacks; `muir-sim` is a second source. |
 | Paging and collection need more microcode fidelity than planned | They are implemented against the real tables from the start, not approximated. |

@@ -241,6 +241,14 @@ reference/run-usim.sh "$LM_REF/runs/date" 600 adapter.ini
 
 Two runs with the same disk, configuration and log give the same trace.
 
+The keyboard device takes a character as soon as the guest has moved the
+previous one to its own buffer, so a long `type` line arrives faster than
+the Listener reads it. A 200-character line typed at once reached the
+reader with only its first four bindings (characters were lost, most
+likely in the guest's keyboard buffer), while one word or one
+`key space` every 500000 instructions read completely
+(`profiles/100/evidence/E10.md`). Pace long input.
+
 ### State image export
 
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set

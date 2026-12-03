@@ -25,6 +25,11 @@ that falls outside or between its packages.
   FEF) at `PGF-MM0` and `PGF-SPECIAL-A-MEMORY-REFERENCE`, enabled like
   `trace`, over the S0.11 session would settle both
   (`profiles/100/evidence/E4.md`).
+- [Low] usim fork (`adapter-events.c`): a `type` event delivers its
+  characters as fast as the keyboard device accepts them, and a long line
+  loses characters, most likely by outrunning the guest's keyboard buffer
+  (E10's first run). Scripts pace input by hand (docs/reference.md); a per-character
+  minimum interval in the event would make `type` safe for any length.
 - [Medium] usim fork (`adapter-events.c`): deterministic mode ignores the
   mouse, which the SDL3 backend applies by writing `A-MOUSE-X/Y`,
   `A-MOUSE-WAKEUP` and the IOB mouse registers from the main thread. Record
@@ -87,12 +92,16 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
-- [Medium] profiles/100/sg.json: the constants file and sgdefs disagree on
-  names at the same leader index: word 6 is `SG-UCODE` versus `SG-PLIST`,
-  and each PDL leader word is `*-SG-HEAD-POINTER` versus `*-SG`. Both are
-  marked unverified. `%%SG-ST-MICRO-STACK-SAVED` is in the constants file
-  only, and no microcode uses it. Settle these with E7, or record a
-  same-index name difference as an alias rather than as unverified.
+- [Low] tools/lib/lm/profile/sg.rb, profiles/100/sg.json: the constants
+  file and sgdefs name some leader words differently (word 6 `SG-UCODE`
+  versus `SG-PLIST`; the PDL leader word `REG-PDL-SG-HEAD-POINTER` or
+  `SPECIAL-PDL-SG-HEAD-POINTER` versus `REGULAR-PDL-SG` or
+  `SPECIAL-PDL-SG`), and the table marks them unverified conflicts.
+  E7 (evidence/E7.md, Leader names) shows they are aliases at the same
+  index: the band holds the constants-file names as index constants and
+  the sgdefs names as the accessors. Record them as aliases citing E7.
+  `%%SG-ST-MICRO-STACK-SAVED` is in the constants file only, and no
+  microcode uses it.
 - [Low] tools/lib/lm/profile/sg.rb: `saved_state.micro_stack` cites the
   switch and the call-into-Lisp (MMCAL4) uses of the frame-leave routine,
   but not the one in sys/ucadr/uc-array.lisp (around line 742), which
@@ -269,10 +278,32 @@ that falls outside or between its packages.
   line 3095) puts a field of that name at bit 21 of the call state, a bit
   no constant uses. Settle whether the call state has such a bit (the
   lockstep differential over a downward closure call, design.md 13.1).
-- [Low] profiles/100/frame.json: `%%US-RPC` is 1600 octal (position 14,
-  size 0), which reads no bits; the microcode's micro-stack flags start at
-  bit 14 (`%%-PPBMIR`), and no source states which bits hold the return
-  PC. Settle with E7's saved micro-stack words.
+- [Low] tools/lib/lm/profile/frame.rb, profiles/100/frame.json:
+  `%%US-RPC` is 1600 octal (position 14, size 0), which reads no bits.
+  E7 (evidence/E7.md) finds every saved micro-stack word in four exported
+  states to be a fixnum with the return address in bits 0-13 and no
+  pointer-field bit above them set, and no Lisp source reads the `%%US-` fields. Record the
+  address field as a derived entry citing E7 instead of the unverified
+  constant.
+- [Medium] profiles/100/ucode.json: design 5.4's closed token set has a
+  third part, the return addresses of every microinstruction that pushes
+  the micro-stack (calls, and dispatches with the push bit). E7 observed
+  three (`UAPLY4R+1`, `M-T-TO-STACK`, `QMDDR`). Extract the set
+  mechanically from the microcode 323 image into a table the runtime
+  binds its continuations to.
+- [Medium] design.md 4.5, plan.md: the extra-PDL write barrier runs in
+  every Listener session (evidence/E8.md), so it belongs in the typed
+  write of the access funnel and needs a plan package before the Listener
+  gate; collector work sits only in S4.4. Write its contract from
+  `EXTRA-PDL-TRAP` (sys/ucadr/uc-transporter.lisp around line 452): no
+  copy for a store into the extra PDL itself or into the PDL buffer, the
+  forwarding word left behind, and the copying of the object's boxed
+  contents.
+- [Medium] profiles/100: the bignum, flonum and small-flonum fields
+  (evidence/E10.md) are microcode assembly constants in
+  sys/ucadr/uc-arith.lisp, not in the constants file `word.json` is
+  extracted from. Extract them with citations into a number-format table
+  before the number primitives (plan S3.11).
 - [Low] tools/lib/lm/profile/frame.rb: the microcode's own reads of the
   state fields are not compared with the table: the exit PC is stored by a
   selective deposit with a literal 17-bit field at bit 15, which keeps the
@@ -495,7 +526,9 @@ that falls outside or between its packages.
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find
   each page through the guest's page hash table, which the pager work
-  (design 8.2) defines. It plugs in as an `lm_word_reader_t`.
+  (design 8.2) defines. Wired memory below `%SYS-COM-WIRED-SIZE` (126000
+  octal in the S0.7 images) is not in that table and is read at its
+  virtual address as a physical one (evidence/E8.md, Method). It plugs in as an `lm_word_reader_t`.
 - [Medium] usim fork (`adapter.c`), profiles/100/catalog: the dynamic
   counts (evidence/S0.11.md) cannot say which microcode entries were
   reached by CALL: the trace records macroinstruction boundaries only, and
