@@ -1982,10 +1982,11 @@ word `A-V-NIL` (section 12.2). Error-table entries are `ucode.json`
 With the D-LAST and D-RETURN deliveries of every row (sections 6.4 to
 6.6) these are the entry points of this section. No misc row is
 specified here: `%RETURN-2`, `%RETURN-3`, `%RETURN-N`, `RETURN-LIST`
-and `RETURN-NEXT-VALUE` return multiple values (S3.6), and
-`%OPEN-CALL-BLOCK`, `%ACTIVATE-OPEN-CALL-BLOCK`, `%CATCH-OPEN` and the
-`%FEXPR-CALL` and `%CALL-MULT-VALUE` families open blocks with ADI or a
-call type that this section stops on (14.11). Each reaches
+and `RETURN-NEXT-VALUE` return multiple values, and the `%CATCH-OPEN`
+and `%CALL-MULT-VALUE` families open blocks with ADI
+(`docs/nonlocal-contract.md`); `%OPEN-CALL-BLOCK`,
+`%ACTIVATE-OPEN-CALL-BLOCK` and the `%FEXPR-CALL` family open blocks
+with a call type that this section stops on (14.11, CQ2). Each reaches
 `lm_call_activate` and `lm_return` as given here.
 
 ### 14.2 CALL and CALL0: opening a call block
@@ -2002,11 +2003,14 @@ call type that this section stops on (14.11). Each reaches
    * `do` := `z - ipmark` and `da` := `z - ap`. Each must be below 400,
      since it is stored in an 8-bit field; otherwise the runtime stops
      with a report (14.13, CU3).
-   * Push four words with section 6.3's raw push and its PDL bound: the
-     call state, `FIX` with `dest` in `%%LP-CLS-DESTINATION`, `do` in
+   * Push four words with section 6.3's raw push and its PDL bound
+     (the function word whole as given: CALL and CALL0 give the
+     fetched typed pointer, CDR code 0; the multiple-value openers of
+     `docs/nonlocal-contract.md` 4.3 and 4.4 give the popped word with
+     its CDR code): the call state, `FIX` with `dest` in `%%LP-CLS-DESTINATION`, `do` in
      `%%LP-CLS-DELTA-TO-OPEN-BLOCK`, `da` in
      `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` and every other bit 0; the exit
-     state `FIX 0`; the entry state `FIX 0`; the function `t`, CDR code 0.
+     state `FIX 0`; the entry state `FIX 0`; the function word.
    * `ipmark` := `z`, which is now `sp`.
 3. CALL ends here; `t` keeps the function. CALL0 then activates the
    block with no arguments (14.4): `QICAL0` opens the block and goes
@@ -2285,7 +2289,9 @@ return whose own destination is D-RETURN (step 10).
 
 1. If `ap` differs from `ipmark`, call blocks are still open in the
    frame (a `*CATCH` block among them), and the CADR unwinds them
-   (`QMDDR-THROW`, 1482): stop `UNIMPLEMENTED` naming S3.6.
+   (`QMDDR-THROW`, 1482): `lm_return_open(vm, t)`
+   (`docs/nonlocal-contract.md` 8.1), which runs any unwind-protect
+   cleanups open in the frame and continues this return at step 2.
 2. `c` := the call state at `ap - 3`, read raw.
 3. If `%%LP-CLS-TRAP-ON-EXIT` is set in `c`: trap `EXIT-TRAP` (error
    table 1616, `QMEX1-TRAP`, 842-847) with nothing changed; the proceed
@@ -2298,8 +2304,9 @@ return whose own destination is D-RETURN (step 10).
    the entry state at `ap - 1`, it copies the frame's closure vector
    (`QMEX1-COPY`). Either stops `UNIMPLEMENTED` naming S3.5.
 6. If `%%LP-CLS-ADI-PRESENT` is set in `c`, the CADR stores the value
-   into the multiple-value ADI and flushes the ADI (`QRAD1`, 938): stop
-   `UNIMPLEMENTED` naming S3.6. Otherwise `sp` := `ap - 4`.
+   into the multiple-value ADI and flushes the ADI (`QRAD1`, 938):
+   `lm_return_adi(vm)` (`docs/nonlocal-contract.md` 8.2), which leaves
+   `sp` below the ADI. Otherwise `sp` := `ap - 4`.
 7. `do` := `%%LP-CLS-DELTA-TO-OPEN-BLOCK` and `da` :=
    `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` of `c`. If `do` = 0 the frame is the
    stack group's first (`QMXSG`, 921): stop `UNIMPLEMENTED` naming S3.7.
@@ -2400,10 +2407,10 @@ section stops on every tail call (14.4 step 3).
 | 14.4 step 4, 14.8 step 8 | function metering enabled | D3 |
 | 14.5, 14.6 | `%%LP-ENS-LCTYP` set (a lexpr or fexpr call, opened by `%OPEN-CALL-BLOCK` or the `%FEXPR-CALL` family) | 14.13, CQ2 |
 | 14.5, 14.6 | a special argument or local | `lm_bind_entry`, section 15.9 (14.10) |
-| 14.8 step 1 | call blocks open at the return | S3.6 |
+| 14.8 step 1 | call blocks open at the return | S3.6, `docs/nonlocal-contract.md` 8.1 |
 | 14.8 step 4 | a binding block to pop | `lm_unbind_block`, section 15.9 (14.10) |
 | 14.8 step 5 | a stack closure returned, or the frame's environment copied | S3.5 |
-| 14.8 step 6 | ADI present | S3.6 |
+| 14.8 step 6 | ADI present | S3.6, `docs/nonlocal-contract.md` 8.2 |
 | 14.8 step 7 | `do` = 0 | S3.7 |
 | 14.8 step 9 | the caller's micro-stack saved | S3.5, S3.7 |
 | 14.8 step 10 | destination 4 | S3.5 |

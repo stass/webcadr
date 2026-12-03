@@ -547,6 +547,9 @@ with bindings (E7 confirms the block shape and the discriminator on the
 band's stack groups and the resident ones of three later exported
 states). If either differs, the reference
 wins and the table is corrected.
+Catch frames, throws, unwind-protect cleanup and multiple-value returns,
+with the ADI each uses, follow [the nonlocal exit
+contract](docs/nonlocal-contract.md).
 
 One implementation serves both tiers:
 

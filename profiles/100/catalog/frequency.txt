@@ -31,7 +31,7 @@
   28        3071292     2427294      643998  unverified  MISC 365                         %UNIBUS-READ
   29        2795842     2151622      644220  implemented  QICAL0 CALL0                     CALL0
   30        2271042     1734435      536607  implemented  MISC 267                         INTERNAL-=
-  31        2059786     1625367      434419  unverified  MISC 302                         %CATCH-OPEN
+  31        2059786     1625367      434419  specified   MISC 302                         %CATCH-OPEN
   32        2059392     1625153      434239  implemented  MISC 153                         POPPDL-11
   33        1785301     1405406      379895  implemented  QICALL CALL                      CALL
   34        1543506     1219427      324079  implemented  QIND2 <                          <
@@ -70,7 +70,7 @@
   67           3160        2147        1013  implemented  QIBRN BR-NOT-ATOM                BR-NOT-ATOM
   68           2564        1443        1121  implemented  QIND2 >                          >
   69           2544        1347        1197  unverified  MISC 333                         AS-1
-  70           2300        1353         947  unverified  MISC 254                         %CALL-MULT-VALUE
+  70           2300        1353         947  specified   MISC 254                         %CALL-MULT-VALUE
   71           2293        1835         458  specified   MISC 195                         %DATA-TYPE
   72           2162        1616         546  implemented  MISC 227                         ATOM
   73           2104        1624         480  unverified  MISC 511                         TYPEP-STRUCTURE-OR-FLAVOR
@@ -89,20 +89,20 @@
   86            878         637         241  unverified  MISC 448                         %DRAW-CHAR
   87            818         281         537  implemented  QIND3 BIND-NIL                   BIND-NIL
   88            783         601         182  specified   MISC 423                         FIX
-  89            779         327         452  unverified  MISC 256                         %RETURN-2
+  89            779         327         452  specified   MISC 256                         %RETURN-2
   90            665         417         248  unverified  MISC 446                         ASH
   91            642         416         226  specified   MISC 228                         ODDP
   92            622         535          87  unverified  MISC 241                         VALUE-CELL-LOCATION
   93            587         335         252  unverified  MISC 419                         SHRINK-PDL-SAVE-TOP
   94            582         262         320  implemented  QIBRN BR-ATOM                    BR-ATOM
-  95            537         377         160  unverified  MISC 255                         %CALL0-MULT-VALUE
+  95            537         377         160  specified   MISC 255                         %CALL0-MULT-VALUE
   96            532         374         158  unverified  MISC 468                         SETCAR
   97            525         374         151  unverified  MISC 380                         FBOUNDP
   98            494         361         133  specified   MISC 212                         LENGTH
   99            490         335         155  unverified  MISC 315                         %P-DPB
   100           476         283         193  implemented  MISC 214                         1-
   101           475         198         277  unverified  MISC 208                         INTERNAL-GET-2
-  102           449         329         120  unverified  MISC 257                         %RETURN-3
+  102           449         329         120  specified   MISC 257                         %RETURN-3
   103           434         346          88  unverified  MISC 232                         LSH
   104           404         235         169  unverified  MISC 512                         FIXNUMP
   105           383         291          92  unverified  MISC 415                         %XBUS-READ
@@ -110,11 +110,11 @@
   107           356         276          80  unverified  MISC 510                         NAMED-STRUCTURE-P
   108           346         232         114  unverified  MISC 362                         ARRAY-ACTIVE-LENGTH
   109           333          98         235  unverified  MISC 324                         COPY-ARRAY-PORTION
-  110           300         190         110  unverified  MISC 303                         %CATCH-OPEN-MV
-  111           298         188         110  unverified  MISC 429                         %UNWIND-PROTECT-CONTINUE
+  110           300         190         110  specified   MISC 303                         %CATCH-OPEN-MV
+  111           298         188         110  specified   MISC 429                         %UNWIND-PROTECT-CONTINUE
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
   113           282         187          95  unverified  MISC 204                         %LOGDPB
-  114           277         120         157  unverified  MISC 258                         %RETURN-N
+  114           277         120         157  specified   MISC 258                         %RETURN-N
   115           258         208          50  unverified  MISC 388                         AP-LEADER
   116           231         163          68  unverified  MISC 379                         ARRAYP
   117           230          78         152  unverified  MISC 481                         SET-AR-2
@@ -151,7 +151,7 @@
   148            95          81          14  unverified  MISC 216                         RPLACD
   149            92          83           9  specified   MISC 244                         NCONS
   150            90          53          37  unverified  MISC 504                         VECTORP
-  151            89          14          75  unverified  MISC 312                         *THROW
+  151            89          14          75  specified   MISC 312                         *THROW
   152            87          87           0  specified   MISC 444                         %FINDCORE
   153            87          87           0  specified   MISC 445                         %PAGE-IN
   154            83          74           9  implemented  MISC 129                         UNBIND-1
@@ -215,7 +215,7 @@
   212            18           0          18  specified   MISC 245                         NCONS-IN-AREA
   213            16           0          16  specified   MISC 169                         CAADR
   214            16          16           0  unverified  MISC 311                         %BLT
-  215            15           0          15  unverified  MISC 355                         %CALL-MULT-VALUE-LIST
+  215            15           0          15  specified   MISC 355                         %CALL-MULT-VALUE-LIST
   216            14           0          14  unverified  MISC 283                         ARRAY-PUSH
   217            14           0          14  unverified  MISC 483                         SET-AR-1-FORCE
   218            12           0          12  unverified  MISC 240                         %SXHASH-STRING
@@ -250,7 +250,7 @@
   247             4           4           0  specified   MISC 229                         EVENP
   248             4           0           4  unverified  MISC 352                         AS-2-REVERSE
   249             4           0           4  specified   MISC 397                         %ALLOCATE-AND-INITIALIZE
-  250             4           4           0  unverified  MISC 414                         *UNWIND-STACK
+  250             4           4           0  specified   MISC 414                         *UNWIND-STACK
   251             4           4           0  specified   MISC 438                         %DISK-OP
   252             3           0           3  implemented  MISC 131                         UNBIND-3
   253             3           0           3  unverified  MISC 253                         GET-LEXICAL-VALUE-CELL
@@ -328,8 +328,8 @@
   -               0           0           0  specified   MISC 248                         XCONS
   -               0           0           0  specified   MISC 249                         XCONS-IN-AREA
   -               0           0           0  unverified  MISC 250                         %SPREAD-N
-  -               0           0           0  unverified  MISC 259                         RETURN-NEXT-VALUE
-  -               0           0           0  unverified  MISC 260                         RETURN-LIST
+  -               0           0           0  specified   MISC 259                         RETURN-NEXT-VALUE
+  -               0           0           0  specified   MISC 260                         RETURN-LIST
   -               0           0           0  implemented  MISC 261                         UNBIND-TO-INDEX-UNDER-N
   -               0           0           0  specified   MISC 273                         *PLUS
   -               0           0           0  specified   MISC 274                         *DIF
@@ -345,7 +345,7 @@
   -               0           0           0  specified   MISC 289                         LIST*-IN-AREA
   -               0           0           0  unverified  MISC 291                         %P-CDR-CODE
   -               0           0           0  specified   MISC 294                         %PAGE-TRACE
-  -               0           0           0  unverified  MISC 295                         THROW-N
+  -               0           0           0  specified   MISC 295                         THROW-N
   -               0           0           0  specified   MISC 299                         FLOAT-EXPONENT
   -               0           0           0  specified   MISC 300                         FLOAT-FRACTION
   -               0           0           0  specified   MISC 301                         SCALE-FLOAT
@@ -353,8 +353,8 @@
   -               0           0           0  unverified  MISC 306                         %FEXPR-CALL
   -               0           0           0  unverified  MISC 307                         %FEXPR-CALL-MV
   -               0           0           0  unverified  MISC 308                         %FEXPR-CALL-MV-LIST
-  -               0           0           0  unverified  MISC 309                         %CATCH-OPEN-MV-LIST
-  -               0           0           0  unverified  MISC 310                         *CATCH
+  -               0           0           0  specified   MISC 309                         %CATCH-OPEN-MV-LIST
+  -               0           0           0  specified   MISC 310                         *CATCH
   -               0           0           0  unverified  MISC 313                         %XBUS-WRITE-SYNC
   -               0           0           0  unverified  MISC 317                         %P-MASK-FIELD
   -               0           0           0  unverified  MISC 318                         DEPOSIT-FIELD
@@ -372,11 +372,11 @@
   -               0           0           0  unverified  MISC 348                         %PUSH
   -               0           0           0  specified   MISC 351                         STACK-GROUP-RETURN
   -               0           0           0  unverified  MISC 353                         %MAKE-STACK-LIST
-  -               0           0           0  unverified  MISC 356                         %CALL0-MULT-VALUE-LIST
+  -               0           0           0  specified   MISC 356                         %CALL0-MULT-VALUE-LIST
   -               0           0           0  unverified  MISC 359                         %GC-FREE-REGION
   -               0           0           0  unverified  MISC 360                         %GC-FLIP
   -               0           0           0  specified   MISC 363                         %COMPUTE-PAGE-HASH
-  -               0           0           0  unverified  MISC 364                         THROW-SPREAD
+  -               0           0           0  specified   MISC 364                         THROW-SPREAD
   -               0           0           0  unverified  MISC 367                         %GC-SCAVENGE
   -               0           0           0  unverified  MISC 375                         LISTP
   -               0           0           0  unverified  MISC 378                         NSYMBOLP
@@ -404,7 +404,7 @@
   -               0           0           0  unverified  MISC 430                         %WRITE-INTERNAL-PROCESSOR-MEMORIES
   -               0           0           0  unverified  MISC 433                         %FIND-STRUCTURE-HEADER
   -               0           0           0  specified   MISC 436                         %MAKE-REGION
-  -               0           0           0  unverified  MISC 440                         POP-OPEN-CALL
+  -               0           0           0  specified   MISC 440                         POP-OPEN-CALL
   -               0           0           0  specified   MISC 441                         %BEEP
   -               0           0           0  unverified  MISC 443                         BPT
   -               0           0           0  unverified  MISC 450                         %DRAW-LINE
@@ -434,8 +434,8 @@
   -               0           0           0  unverified  MISC 488                         ARRAY-HAS-FILL-POINTER-P
   -               0           0           0  unverified  MISC 492                         ARRAY-IN-BOUNDS-P
   -               0           0           0  unverified  MISC 493                         ARRAY-ROW-MAJOR-INDEX
-  -               0           0           0  unverified  MISC 494                         RETURN-N-KEEP-CONTROL
-  -               0           0           0  unverified  MISC 495                         RETURN-SPREAD-KEEP-CONTROL
+  -               0           0           0  specified   MISC 494                         RETURN-N-KEEP-CONTROL
+  -               0           0           0  specified   MISC 495                         RETURN-SPREAD-KEEP-CONTROL
   -               0           0           0  unverified  MISC 497                         %NUBUS-READ
   -               0           0           0  unverified  MISC 498                         %NUBUS-WRITE
   -               0           0           0  unverified  MISC 499                         %MICROSECOND-TIME

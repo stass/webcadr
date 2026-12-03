@@ -4794,6 +4794,578 @@
       "handler": null,
       "test": "planned: unit test of the switch over a two-group world; reference fixture from a stack-group return (S3.7)",
       "status": "specified"
+    },
+    "MISC 254": {
+      "contract": "docs/nonlocal-contract.md section 4.3: pop the count and the function, push the value slots and a block receiver pair, open a call block with the instruction's destination and ADI-present",
+      "stack_effect": "pops 2; pushes n slots, 2 ADI words and the 4-word call block; no delivery",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the count and function words",
+        "for T or NIL: the receiver chain (6.1) and, for NIL, the catch search (9.2)"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)",
+        "stop on a count outside 1-77 (NU4)",
+        "THROW-TRAP when the count is NIL and the tag on the stack is not caught (9.2)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 255": {
+      "contract": "docs/nonlocal-contract.md section 4.3: as %CALL-MULT-VALUE, then activate the block with no arguments (instruction contract 14.4)",
+      "stack_effect": "pops 2; pushes n slots, 2 ADI words and the call block, then the callee's frame",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the count and function words",
+        "for T or NIL: the receiver chain and catch search"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)",
+        "frame state through S2.7 (activation)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)",
+        "stop on a count outside 1-77 (NU4)",
+        "THROW-TRAP (count NIL, 9.2)",
+        "the activation's traps and stops (14.4)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 355": {
+      "contract": "docs/nonlocal-contract.md section 4.4: pop the function, push a NIL list slot and a make-list receiver pair, open a call block with ADI-present",
+      "stack_effect": "pops 1; pushes the slot, 2 ADI words and the call block; no delivery",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the function word"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 356": {
+      "contract": "docs/nonlocal-contract.md section 4.4: as %CALL-MULT-VALUE-LIST, then activate the block with no arguments",
+      "stack_effect": "pops 1; pushes the slot, 2 ADI words and the call block, then the callee's frame",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the function word"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)",
+        "frame state through S2.7 (activation)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)",
+        "the activation's traps and stops (14.4)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 302": {
+      "contract": "docs/nonlocal-contract.md section 4.1: pop the restart PC, push the bind-level and restart pairs, open a *CATCH block (DTP-U-ENTRY 0) with the instruction's destination and ADI-present",
+      "stack_effect": "pops 1; pushes 4 ADI words and the call block; no delivery",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "sb",
+        "special PDL origin (A-QLBNDO)"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 303": {
+      "contract": "docs/nonlocal-contract.md section 4.2: pop the count and restart PC, push the value slots or indirect receiver, the bind-level, restart and receiver pairs, open a *CATCH block",
+      "stack_effect": "pops 2; pushes n slots, 6 ADI words and the call block; no delivery",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "sb",
+        "A-QLBNDO",
+        "for T or NIL: the receiver chain and catch search"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)",
+        "stop on a count outside 1-77 (NU4)",
+        "THROW-TRAP (count NIL, 9.2)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 309": {
+      "contract": "docs/nonlocal-contract.md section 4.2: pop the restart PC, push a NIL list slot, the bind-level, restart and make-list pairs, open a *CATCH block",
+      "stack_effect": "pops 1; pushes the slot, 6 ADI words and the call block; no delivery",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "sb",
+        "A-QLBNDO"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "t",
+        "words pushed: value slots, ADI pairs, the call block (4)"
+      ],
+      "traps": [
+        "stop on a push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 310": {
+      "contract": "docs/nonlocal-contract.md section 5: pop the value into t and discard the tag; reached as the *CATCH microcode entry it returns t (14.8 with 8.2), executed directly it delivers t by instruction contract 6.6",
+      "stack_effect": "pops 2; then the return or the delivery",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the catch block's call state and ADI"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)"
+      ],
+      "traps": [
+        "the return's traps and stops (14.8, 8.2)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell for a make-list receiver (%CATCH-OPEN-MV-LIST, S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 256": {
+      "contract": "docs/nonlocal-contract.md section 7.1: offer the second word from the top to the receiver; return the value at which it stops, else the top word",
+      "stack_effect": "pops 0; returns from the frame",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)"
+      ],
+      "traps": [
+        "the return's traps and stops (14.8)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left",
+        "stop on a stack closure offered (S3.5)"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 257": {
+      "contract": "docs/nonlocal-contract.md section 7.1: offer the third and second words from the top to the receiver; return the value at which it stops, else the top word",
+      "stack_effect": "pops 0; returns from the frame",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)"
+      ],
+      "traps": [
+        "the return's traps and stops (14.8)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left",
+        "stop on a stack closure offered (S3.5)"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 258": {
+      "contract": "docs/nonlocal-contract.md section 7.2: pop the count n; offer the first n - 1 values to the receiver, return the value at which it stops or the last; without a receiver return the first",
+      "stack_effect": "pops 1 (and the values when no receiver wants them); returns from the frame",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP NIL (error table 1714) when the count is not a fixnum, nothing popped, no proceed",
+        "stop on n = 0 or values outside the frame (NU3)",
+        "the return's traps and stops (14.8)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 259": {
+      "contract": "docs/nonlocal-contract.md section 7.3: pop a value and offer it to the receiver; if it takes more, deliver it by instruction contract 6.6, else return it",
+      "stack_effect": "pops 1; delivers by 6.6 or returns from the frame",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)",
+        "word at the new sp (D-PDL, D-LAST)"
+      ],
+      "traps": [
+        "the return's traps and stops (14.8)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 260": {
+      "contract": "docs/nonlocal-contract.md section 7.4: pop a list; offer its elements to the receiver, delivering the last or the one at which it stops by instruction contract 6.6 (compiled with D-RETURN); NIL offers no values",
+      "stack_effect": "pops 1; delivers by 6.6",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses",
+        "list cells"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)",
+        "the receiver's list (6.4)"
+      ],
+      "traps": [
+        "the CAR and CAR-and-CDR steps' traps (instruction contract 12.3, 12.5)",
+        "the allocation and RPLACD steps of a make-list receiver (S3.3, section 16)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 295": {
+      "contract": "docs/nonlocal-contract.md section 7.5: find the catch for the tag under the n values, offer the first n - 1 values to its receiver, leave the tag and one value",
+      "stack_effect": "pops n + 1, pushes 1 (receiver present); the no-receiver path stops (NU2)",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses",
+        "catch_tag"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)",
+        "catch_tag"
+      ],
+      "traps": [
+        "THROW-TRAP when the tag is not caught or a trap-on-exit frame would be passed (9.2)",
+        "stop UNIMPLEMENTED when the catch's receiver wants one value (NU2)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 494": {
+      "contract": "docs/nonlocal-contract.md section 7.5: offer the first n - 1 values to the current frame's receiver and leave one value; the frame keeps running",
+      "stack_effect": "pops n + 1, pushes 1 (receiver present); the no-receiver path stops (NU2)",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)"
+      ],
+      "traps": [
+        "stop UNIMPLEMENTED when the receiver wants one value (NU2)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 364": {
+      "contract": "docs/nonlocal-contract.md section 7.6: pop a list; offer all but its last element to the receiver of the catch for the tag on the stack, push the last",
+      "stack_effect": "pops 1, pushes 1",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses",
+        "catch_tag",
+        "list cells"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)",
+        "catch_tag"
+      ],
+      "traps": [
+        "THROW-TRAP (9.2)",
+        "the CAR and CAR-and-CDR steps' traps (12.3, 12.5)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 495": {
+      "contract": "docs/nonlocal-contract.md section 7.6: pop a list; offer all but its last element to the current frame's receiver, push the last",
+      "stack_effect": "pops 1, pushes 1",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call state at ap - 3 and up the D-RETURN chain (6.1)",
+        "ADI words below the receiver's block",
+        "the value slots the ADI addresses",
+        "list cells"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "ADI words and value slots of the receiver (6.3-6.5)",
+        "frame state through S2.7 (the return, 14.8)"
+      ],
+      "traps": [
+        "the CAR and CAR-and-CDR steps' traps (12.3, 12.5)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 312": {
+      "contract": "docs/nonlocal-contract.md section 9: pop value and tag; search for the catch (9.2), unwind frames and skip open blocks (9.3, 9.4), resume the catch or an unwind-protect on the way at its restart PC with bindings restored (9.5)",
+      "stack_effect": "pops 2; then frames and blocks are unwound",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "sb",
+        "qbbfl",
+        "call, exit and entry states of every frame passed",
+        "catch blocks' tags and ADI",
+        "special PDL"
+      ],
+      "state_written": [
+        "catch_tag",
+        "catch_count",
+        "catch_action",
+        "t",
+        "sp",
+        "ap",
+        "ipmark",
+        "fef",
+        "pc",
+        "qbbfl",
+        "sb and the bound cells (unbinding)",
+        "exit state of the catch's frame (restart PC, bit 16)",
+        "the catch's receiver"
+      ],
+      "traps": [
+        "THROW-TRAP (error table 2263) when the tag is not caught or a trap-on-exit frame would be passed; proceed searches again",
+        "stop on metering enabled (D3)",
+        "stop UNIMPLEMENTED on a catch action (9.6), a frame with a saved micro-stack, or passing the stack group's first frame (S3.5, S3.7)",
+        "stop on a binding level above sb",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 414": {
+      "contract": "docs/nonlocal-contract.md section 9.1: pop action and count, then as *THROW; the count resumes by returning from a frame, a non-NIL action is called (stop, 9.6)",
+      "stack_effect": "pops 4; then frames and blocks are unwound",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "sb",
+        "qbbfl",
+        "call, exit and entry states of every frame passed",
+        "catch blocks' tags and ADI",
+        "special PDL"
+      ],
+      "state_written": [
+        "catch_tag",
+        "catch_count",
+        "catch_action",
+        "t",
+        "sp",
+        "ap",
+        "ipmark",
+        "fef",
+        "pc",
+        "qbbfl",
+        "sb and the bound cells (unbinding)",
+        "exit state of the catch's frame (restart PC, bit 16)",
+        "the catch's receiver"
+      ],
+      "traps": [
+        "THROW-TRAP (9.2)",
+        "stop on metering enabled (D3)",
+        "stop UNIMPLEMENTED on a non-NIL action (9.6) and at the stack group's first frame (S3.7)",
+        "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 429": {
+      "contract": "docs/nonlocal-contract.md section 10.3: pop action, count, tag and value; tag NIL delivers the value by 6.6, FIX 1 returns to after a POP-OPEN-CALL, any other tag throws again",
+      "stack_effect": "pops 4; then a delivery, a jump or a throw",
+      "state_read": [
+        "sp",
+        "fef",
+        "the four words",
+        "and, for a throw, as *THROW"
+      ],
+      "state_written": [
+        "t",
+        "pc",
+        "catch_tag",
+        "catch_count",
+        "catch_action",
+        "and, for a throw, as *THROW"
+      ],
+      "traps": [
+        "for a throw, as *THROW",
+        "stop on an odd or invalid return offset (NU8)"
+      ],
+      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 440": {
+      "contract": "docs/nonlocal-contract.md section 10.2: pop the argument, close the open block at ipmark without running it; for an unwind-protect push four words and jump to its restart PC",
+      "stack_effect": "pops 1; pushes 4 for an unwind-protect",
+      "state_read": [
+        "ap",
+        "ipmark",
+        "call state at ipmark - 3",
+        "pc",
+        "fef"
+      ],
+      "state_written": [
+        "ipmark",
+        "t",
+        "pc",
+        "sp",
+        "word at the new sp (D-PDL, D-LAST)"
+      ],
+      "traps": [
+        "ILLEGAL-INSTRUCTION (error table 4021) when no block is open, no restart",
+        "stop when the delta does not move ipmark down to a place at or above ap",
+        "stop on a restart PC outside the code (11.4)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }
