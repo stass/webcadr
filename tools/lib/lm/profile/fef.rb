@@ -6,7 +6,7 @@ require_relative "../profile"
 
 module LM
   module Profile
-    # The fef table: the layout of a compiled function (FEF), from nine
+    # The fef table: the layout of a compiled function (FEF), from ten
     # release files (docs/source-map.md).
     #
     # * The constants file (sys/cold/qcom.lisp):
@@ -51,7 +51,14 @@ module LM
     #     take an init form (VAR-COMPUTE-INIT).
     #   - boxed_layout: the parts after the fixed header, in the order
     #     QCOMPILE0 emits them to LAP.
+    # * The storage microcode (sys/ucadr/uc-storage-allocation.lisp):
+    #   - fast_fef: its dispatches on the header type, with the constants
+    #     file's FAST-FEF header types and fields, the call microcode and
+    #     the compiler's header emitter LAP-MFEF.
     # * Derived from the above:
+    #   - adl_location: the units of the ADL origin and length, from the
+    #     call microcode's ADL walk, the compiler's LAP-MFEF, QLP2-Q and
+    #     QLP-A-D-L, and the guest's DESCRIBE-FEF.
     #   - start_pc: the field FEF-INITIAL-PC reads, and its word count form.
     #   - fast_argument_option: the header word %FEFHI-FAST-ARG-OPT holds an
     #     argument descriptor in the NUMERIC-ARG-DESC-INFO format.
@@ -67,10 +74,12 @@ module LM
       COMPILER = "sys/sys/qcp1.lisp"
       DISASSEMBLER = "sys/sys2/disass.lisp"
       DESCRIBER = "sys/sys2/describe.lisp"
+      STORAGE = "sys/ucadr/uc-storage-allocation.lisp"
       # The microcode assembler reads in base 8 (Isa); the microcode files
       # have no Base attribute.
       SOURCES = { CONSTANTS => {}, ACCESSORS => {}, LOADER => {}, MICROCODE => { base: 8 }, PARAMETERS => { base: 8 },
-                  ASSEMBLER => {}, COMPILER => {}, DISASSEMBLER => {}, DESCRIBER => {} }.freeze
+                  ASSEMBLER => {}, COMPILER => {}, DISASSEMBLER => {}, DESCRIBER => {},
+                  STORAGE => { base: 8 } }.freeze
       FIELD_LISTS = {
         "header_fields" => "FEFH-CONSTANT-VALUES", "header_word_fields" => "FEFHI-VALUES",
         "argument_descriptor" => "NUMERIC-ARG-DESC-INFO", "adl_fields" => "ARG-DESC-FIELD-VALUES"
@@ -83,7 +92,8 @@ module LM
       }.freeze
       ORDER = ["header_words", "header_length", "header_fields", "header_word_fields", "accessors", "start_pc",
                "instruction_fetch", "limit_pc", "argument_descriptor", "fast_argument_option", "adl_fields",
-               *ADL_VALUES.keys, "adl_entry_words", "adl_dispatch", "boxed_layout", "microcode_references"].freeze
+               *ADL_VALUES.keys, "adl_location", "adl_entry_words", "adl_dispatch", "boxed_layout", "fast_fef",
+               "microcode_references"].freeze
       HEADER_WORDS = "FEFHI-INDEXES"
       HEADER_LENGTH = "IFEFOFF"
       HEADER_LENGTH_ALIAS = "%FEF-HEADER-LENGTH"
@@ -165,6 +175,27 @@ module LM
       }.freeze
       # Pseudo-ops that place no word.
       NO_WORDS = %w[CONSTRUCT-MACRO QTAG PARAM ENDLIST BREAKOFFS].freeze
+      # The header word fields that locate the ADL, the functions
+      # adl_location reads them in, and the guest's ADL reader.
+      MISC_WORD = "%FEFHI-MISC"
+      ADL_ORIGIN = "%%FEFHI-MS-ARG-DESC-ORG"
+      ADL_LENGTH = "%%FEFHI-MS-BIND-DESC-LENGTH"
+      HEADER_EMITTER = "LAP-MFEF"
+      TAG_DEFINER = "QLP2-Q"
+      FEF_DESCRIBER = "DESCRIBE-FEF"
+      # The fast-FEF header types: the Q-HEADER-TYPES names containing
+      # FAST_FEF, their header fields, the microcode's dispatches on the
+      # header type, and the header type the compiler's header emitter names.
+      HEADER_TYPES = "Q-HEADER-TYPES"
+      HEADER_TYPE_FIELD = "%%HEADER-TYPE-FIELD"
+      FAST_FEF = "FAST-FEF"
+      FAST_FEF_FIELDS = "FAST-FEFH-CONSTANT-VALUES"
+      HEADER_DISPATCHES = %w[D-FSHSH D-SINFSH].freeze
+      HEADER_TYPE_PREFIX = "HEADER-TYPE-"
+      FEF_HEADER_TYPE = "HEADER-TYPE-FEF"
+      ILLOP = "ILLOP"
+      FAST_FEF_CONFIRM = "S1.8, extended to count the header type of every FEF in the LOD2 band, finds no " \
+                         "fast-FEF type"
 
       Sym = LispReader::Sym
       List = LispReader::List
@@ -195,11 +226,15 @@ module LM
                                 "instruction_fetch" => instruction_fetch(file[LOADER], q_fields),
                                 "limit_pc" => limit_pc(file[LOADER], accessors),
                                 "fast_argument_option" => fast_argument_option(words, fields:, references:),
+                                "adl_location" => adl_location(file[MICROCODE], file[ASSEMBLER], file[DESCRIBER],
+                                                               word_fields: fields.fetch("header_word_fields")),
                                 "adl_entry_words" => adl_entry_words(file[DISASSEMBLER], file[DESCRIBER],
                                                                      compilers: [file[ASSEMBLER], file[COMPILER]], adl:),
                                 "adl_dispatch" => adl_dispatch(file[MICROCODE], file[PARAMETERS],
                                                                adl_fields: fields.fetch("adl_fields"), adl:),
                                 "boxed_layout" => boxed_layout(file[COMPILER]),
+                                "fast_fef" => fast_fef(constants, microcode: file[MICROCODE], storage: file[STORAGE],
+                                                                  assembler: file[ASSEMBLER]),
                                 "microcode_references" => { "entries" => references })
         ORDER.to_h { [_1, sections.fetch(_1)] }
       end
@@ -805,6 +840,254 @@ module LM
       # reader conditional).
       def plain_nodes(form) = Profile.to_enum(:each_node, form).filter_map { |node, plain| node if plain }
 
+      # -- ADL location -----------------------------------------------------
+
+      # The units of the ADL origin and length in header word %FEFHI-MISC,
+      # from three witnesses: the call microcode that walks the ADL
+      # (adl_walk), the compiler that stores both fields (adl_emission) and
+      # the guest's DESCRIBE-FEF, which reads the word before the ADL
+      # (flavor_name_read).
+      def adl_location(microcode, assembler, describer, word_fields:)
+        origin, length = [ADL_ORIGIN, ADL_LENGTH].map { entry_named(word_fields, _1).slice("name", "position", "size") }
+        { "status" => "derived", "word_name" => MISC_WORD,
+          "origin" => { **origin, "unit" => "words", "from" => "the FEF's first word" },
+          "length" => { **length, "unit" => "entries" },
+          "rule" => "the ADL's first entry is the word origin words after the FEF's first word; the ADL is length " \
+                    "entries, each one word followed by the words adl_entry_words gives, so a walk reads an entry, " \
+                    "steps past its name and init words to the next entry and stops after length entries",
+          "derived_from" => [*adl_walk(microcode), *adl_emission(assembler), flavor_name_read(describer)],
+          "confirm" => CONFIRM }
+      end
+
+      # The call microcode's ADL walk. The one item that reads the length
+      # field loads a counter. In the block from the label before it, the
+      # origin field is read into a register that the next item adds to the
+      # register the block read %FEFHI-MISC relative to (the FEF's address),
+      # giving the entry pointer. Every later write of the counter in the
+      # file subtracts one, two items after a read at the entry pointer: the
+      # counter counts entry words, and name and init words are stepped over
+      # without it.
+      def adl_walk(file)
+        items = Profile.microcode_items(file)
+        reads = items.each_index.select { field_read(items[_1], ADL_LENGTH) }
+        raise ExtractError, "#{file.path}: #{reads.size} reads of #{ADL_LENGTH}, expected 1" unless reads.size == 1
+
+        at = reads.first
+        start = items[0..at].rindex { _1.is_a?(Sym) }
+        raise ExtractError, "#{file.path}:#{items[at].line}: #{ADL_LENGTH} is read before any label" unless start
+
+        label = items[start].name
+        block = items[start..at]
+        origin_at = block.index { field_read(_1, ADL_ORIGIN) }
+        raise ExtractError, "#{file.path}: #{label} reads #{ADL_LENGTH} but not #{ADL_ORIGIN}" unless origin_at
+
+        pointer = entry_pointer(file, block, origin_at:, label:)
+        counter = field_read(items[at], ADL_LENGTH)
+        steps = (at + 1...items.size).select { writes?(items[_1], counter) }
+        raise ExtractError, "#{file.path}: #{counter} is never counted down" if steps.empty?
+
+        steps.reject { entry_step?(items, _1, counter:, pointer:) }.each do
+          raise ExtractError, "#{file.path}:#{items[_1].line}: #{counter} changes other than by one after an entry read"
+        end
+        [{ "name" => ADL_ORIGIN, "label" => label, "role" => "added to the FEF's address: the first entry's address",
+           "citation" => file.cite(block[origin_at + 1]) },
+         { "name" => ADL_LENGTH, "label" => label, "role" => "loaded as the count of entries left",
+           "citation" => file.cite(items[at]) },
+         *steps.map do |i|
+           { "name" => counter, "label" => items[items[0..i].rindex { _1.is_a?(Sym) }].name,
+             "role" => "counted down by one after reading an entry word", "citation" => file.cite(items[i]) }
+         end]
+      end
+
+      # The register the item after the origin read sets to the origin plus
+      # the register the block read %FEFHI-MISC relative to.
+      def entry_pointer(file, block, origin_at:, label:)
+        offset = field_read(block[origin_at], ADL_ORIGIN)
+        bases = block.take(origin_at).filter_map { header_word_base(_1) }
+        case block[origin_at + 1]
+        in List[items: [List[items: [Sym[name: pointer]], tail: nil], Sym[name: "ADD"], Sym[name: a], Sym[name: b]],
+                tail: nil] if bases.size == 1 && [a, b].sort == [offset, bases.first].sort
+          pointer
+        else raise ExtractError, "#{file.path}: #{label} does not add #{ADL_ORIGIN} to the address it reads " \
+                                 "#{MISC_WORD} relative to"
+        end
+      end
+
+      # The base register of ((VMA-START-READ) ADD base (A-CONSTANT (EVAL
+      # %FEFHI-MISC))), or nil.
+      def header_word_base(item)
+        case item
+        in List[items: [List[items: [Sym[name: "VMA-START-READ"]], tail: nil], Sym[name: "ADD"], Sym[name: base],
+                        List[items: [Sym[name: "A-CONSTANT"],
+                                     List[items: [Sym[name: "EVAL"], Sym[name: MISC_WORD]], tail: nil]], tail: nil]],
+                tail: nil]
+          base
+        else nil
+        end
+      end
+
+      # Whether a microcode item's destination list names register.
+      def writes?(item, register)
+        item in List[items: [List[items: [*, Sym[name: ^register], *]], *]]
+      end
+
+      # Whether items[i] is ((counter) SUB counter (A-CONSTANT 1)) two items
+      # after ((VMA-START-READ) pointer).
+      def entry_step?(items, i, counter:, pointer:)
+        (items[i] in List[items: [List[items: [Sym[name: ^counter]], tail: nil], Sym[name: "SUB"], Sym[name: ^counter],
+                                  List[items: [Sym[name: "A-CONSTANT"], Int[value: 1]], tail: nil]], tail: nil]) &&
+          i >= 2 && (items[i - 2] in List[items: [List[items: [Sym[name: "VMA-START-READ"]], tail: nil],
+                                                  Sym[name: ^pointer]], tail: nil])
+      end
+
+      # The register a microcode item ((register) (LISP-BYTE field) source)
+      # loads field into, or nil.
+      def field_read(item, field)
+        case item
+        in List[items: [List[items: [Sym[name: register]], tail: nil],
+                        List[items: [Sym[name: "LISP-BYTE"], Sym[name: ^field]], tail: nil], _], tail: nil]
+          register
+        else nil
+        end
+      end
+
+      # The compiler's header emitter stores the origin as the value of a LAP
+      # tag, (QLEVAL 'tag T), and the length as a variable. Its pass 2
+      # (TAG_DEFINER) defines a tag as the halfword address halved: a word
+      # index from the FEF's first word. The variable is set from a counter
+      # that the ADL emitter steps once per entry (adl_count).
+      def adl_emission(file)
+        emitter = nodes(defun(file, HEADER_EMITTER))
+        origin = emitter.find { dpb_of?(_1, ADL_ORIGIN) }
+        length = emitter.find { dpb_of?(_1, ADL_LENGTH) }
+        unless (origin in List[items: [_, List[items: [Sym[name: "QLEVAL"], Prefixed[kind: :quote, form: Sym],
+                                                     Prefixed[kind: :quote, form: Sym[name: "T"]]],
+                                               tail: nil], *]]) &&
+               (length in List[items: [_, Sym[name: variable], *]])
+          raise ExtractError, "#{file.path}: #{HEADER_EMITTER} does not store a tag's value in #{ADL_ORIGIN} and a " \
+                              "variable in #{ADL_LENGTH}"
+        end
+
+        tag = nodes(defun(file, TAG_DEFINER)).find do
+          _1 in List[items: [Sym, _, List[items: [Sym[name: "TRUNCATE"], Sym, Int[value: 2]], tail: nil]], tail: nil]
+        end
+        raise ExtractError, "#{file.path}: #{TAG_DEFINER} defines no tag as a halved address" unless tag
+
+        [{ "name" => HEADER_EMITTER, "role" => "stores a LAP tag's value as the origin", "citation" => file.cite(origin) },
+         { "name" => TAG_DEFINER, "role" => "defines a tag as its halfword address halved", "citation" => file.cite(tag) },
+         { "name" => HEADER_EMITTER, "role" => "stores the entry count as the length", "citation" => file.cite(length) },
+         adl_count(file, variable)]
+      end
+
+      def dpb_of?(node, field)
+        node in List[items: [Sym[name: "DPB"], _, Sym[name: ^field], _], tail: nil]
+      end
+
+      # The one (SETQ variable (OR counter 0)) in the file, and the ADL
+      # emitter's (SETQ counter (1+ counter)).
+      def adl_count(file, variable)
+        counters = file.plain_nodes.filter_map do |node|
+          case node
+          in List[items: [Sym[name: "SETQ"], Sym[name: ^variable],
+                          List[items: [Sym[name: "OR"], Sym[name: counter], Int[value: 0]], tail: nil]], tail: nil]
+            counter
+          else nil
+          end
+        end
+        raise ExtractError, "#{file.path}: #{variable} is not set once from a counter" unless counters.size == 1
+
+        counter = counters.first
+        step = nodes(defun(file, ADL_EMITTER)).find do
+          _1 in List[items: [Sym[name: "SETQ"], Sym[name: ^counter],
+                             List[items: [Sym[name: "1+"], Sym[name: ^counter]], tail: nil]], tail: nil]
+        end
+        raise ExtractError, "#{file.path}: #{ADL_EMITTER} does not step #{counter}" unless step
+
+        { "name" => ADL_EMITTER, "role" => "counts the entries it emits", "citation" => file.cite(step) }
+      end
+
+      # DESCRIBE-FEF's (%P-CONTENTS-OFFSET fef (1- (%P-LDB-OFFSET origin fef
+      # word))): the word before the ADL, read at the origin less one from
+      # the FEF.
+      def flavor_name_read(file)
+        read = nodes(defun(file, FEF_DESCRIBER)).find do
+          _1 in List[items: [Sym[name: "%P-CONTENTS-OFFSET"], Sym[name: fef],
+                             List[items: [Sym[name: "1-"], List[items: [Sym[name: "%P-LDB-OFFSET"], Sym[name: ADL_ORIGIN],
+                                                                        Sym[name: ^fef], _], tail: nil]], tail: nil]],
+                     tail: nil]
+        end
+        raise ExtractError, "#{file.path}: #{FEF_DESCRIBER} does not read the word before the ADL" unless read
+
+        { "name" => FEF_DESCRIBER, "role" => "reads the word before the ADL at the origin less one from the FEF",
+          "citation" => file.cite(read) }
+      end
+
+      # -- Fast FEFs --------------------------------------------------------
+
+      # The header types named FAST-FEF and the fields the constants file
+      # gives them. Their use is none when the HEADER_DISPATCHES tables send
+      # them to ILLOP, the call microcode never reads the
+      # header type, and the compiler's header emitter names no header type
+      # but HEADER-TYPE-FEF; otherwise the sources do not settle their use.
+      def fast_fef(constants, microcode:, storage:, assembler:)
+        types = Profile.enumeration(constants, HEADER_TYPES).fetch("entries").select { _1.fetch("name").include?(FAST_FEF) }
+        raise ExtractError, "#{constants.path}: #{HEADER_TYPES} names no #{FAST_FEF} type" if types.empty?
+
+        codes = types.map { _1.fetch("code") }
+        items = Profile.microcode_items(storage)
+        dispatches = HEADER_DISPATCHES.map { header_dispatch(storage, items, label: _1, codes:) }
+        type_reads = microcode_references(microcode, names: [HEADER_TYPE_FIELD])
+        emitted = emitted_header_types(assembler)
+        unused = dispatches.all? { |table| table.fetch("entries").all? { _1.fetch("entry").last == ILLOP } } &&
+                 type_reads.empty? && emitted.map { _1.fetch("name") }.uniq == [FEF_HEADER_TYPE]
+        { "status" => unused ? "derived" : "unverified", "use" => unused ? "none" : "unknown", "field" => HEADER_TYPE_FIELD,
+          "types" => types.map { _1.slice("name", "code", "citation") },
+          "fields" => Profile.alternating(constants, FAST_FEF_FIELDS).fetch("entries"),
+          "rule" => "a fast-FEF header type is not used: the storage microcode's #{HEADER_DISPATCHES.join(" and ")} " \
+                    "dispatches stop (#{ILLOP}) on one, the call microcode enters a FEF without reading its header " \
+                    "type, and this compiler's header emitter names no header type but #{FEF_HEADER_TYPE}",
+          "header_type_dispatches" => dispatches, "call_microcode_header_type_reads" => type_reads,
+          "compiler_header_types" => emitted, "confirm" => FAST_FEF_CONFIRM }
+      end
+
+      # The entries for codes of the microcode dispatch table label: it
+      # follows a START-DISPATCH, its entries up to the largest code are
+      # lists of symbols (so the i-th is taken for header type i), and an
+      # item dispatches to it on the header type field.
+      def header_dispatch(file, items, label:, codes:)
+        at = Profile.label_index(file, items, label:)
+        unless at.positive? && (items[at - 1] in List[items: [Sym[name: "START-DISPATCH"], *], tail: nil])
+          raise ExtractError, "#{file.path}: #{label} does not follow a START-DISPATCH"
+        end
+
+        entries = items.drop(at + 1).take(codes.max + 1)
+        unless entries.size == codes.max + 1 &&
+               entries.all? { (_1 in List[items: [_, *] => symbols, tail: nil]) && symbols.all?(Sym) }
+          raise ExtractError, "#{file.path}: #{label} does not list an entry per header type up to #{codes.max}"
+        end
+
+        site = items.find do
+          _1 in List[items: [Sym[name: "DISPATCH" | "DISPATCH-XCT-NEXT"],
+                             List[items: [Sym[name: "LISP-BYTE"], Sym[name: HEADER_TYPE_FIELD]], tail: nil], _,
+                             Sym[name: ^label]], tail: nil]
+        end
+        raise ExtractError, "#{file.path}: nothing dispatches on #{HEADER_TYPE_FIELD} to #{label}" unless site
+
+        { "dispatch" => label, "citation" => file.cite(items[at]), "dispatched_at" => file.cite(site),
+          "entries" => codes.map do
+            { "value" => _1, "entry" => entries[_1].items.map(&:name), "citation" => file.cite(entries[_1]) }
+          end }
+      end
+
+      # Every quoted header type name in the compiler's header emitter.
+      def emitted_header_types(file)
+        nodes(defun(file, HEADER_EMITTER)).filter_map do |node|
+          next unless (node in Prefixed[kind: :quote, form: Sym[name:]]) && name.start_with?(HEADER_TYPE_PREFIX)
+
+          { "name" => name, "citation" => file.cite(node) }
+        end
+      end
+
       # -- Microcode --------------------------------------------------------
 
       # Every symbol in names within the microcode items, in order, with the
@@ -833,7 +1116,10 @@ module LM
                            :references_in, :adl_entry_words, :init_word_option, :selected_init_options,
                            :popped_init_options, :option_keys, :name_word, :init_word_syntaxes, :adl_dispatch,
                            :dispatch_handler, :dispatch_sites, :boxed_layout, :outf?, :outf_calls, :pseudo_op, :defun, :nodes,
-                           :plain_nodes, :argp_syntaxes, :init_form_syntaxes, :syntax_entries, :table_coverage
+                           :plain_nodes, :argp_syntaxes, :init_form_syntaxes, :syntax_entries, :table_coverage,
+                           :adl_location, :adl_walk, :field_read, :adl_emission, :adl_count, :flavor_name_read,
+                           :fast_fef, :header_dispatch, :emitted_header_types, :entry_pointer, :header_word_base,
+                           :writes?, :entry_step?, :dpb_of?
     end
   end
 end

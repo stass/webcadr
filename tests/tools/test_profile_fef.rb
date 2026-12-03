@@ -6,7 +6,7 @@ require "digest"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/fef"
 
-# Runs the fef extractor on invented miniatures of the four files it reads:
+# Runs the fef extractor on invented miniatures of the files it reads:
 # the list, function and label names are the ones the extractor looks for or
 # made up, the contents are made up to exercise each rule.
 class TestProfileFef < Minitest::Test
@@ -33,7 +33,8 @@ class TestProfileFef < Minitest::Test
       %FEFHI-TAIL))
     (DEFCONST IFEFOFF (1- (LENGTH FEFHI-INDEXES)))
     (DEFCONST %FEF-HEADER-LENGTH IFEFOFF)
-    (DEFCONST FEFHI-VALUES '(%%FEFHI-FSO-MIN-ARGS 0505 %%FEFHI-FSO-MAX-ARGS 0005 %%FEFHI-MS-OTHER 0010))
+    (DEFCONST FEFHI-VALUES '(%%FEFHI-FSO-MIN-ARGS 0505 %%FEFHI-FSO-MAX-ARGS 0005 %%FEFHI-MS-OTHER 0010
+      %%FEFHI-MS-ARG-DESC-ORG 1006 %%FEFHI-MS-BIND-DESC-LENGTH 1606))
     (DEFCONST NUMERIC-ARG-DESC-INFO '(
       %ARG-DESC-SOME-BIT 4000
       %%ARG-DESC-SOME-BIT 1301
@@ -55,8 +56,11 @@ class TestProfileFef < Minitest::Test
     (DEFCONST FEF-QUOTE-STATUS '(QS-A QS-B))
     (DEFCONST FEF-ARG-SYNTAX '(SYN-A SYN-B SYN-C))
     (DEFCONST FEF-INIT-OPTION '(INI-A FEF-INI-OPT-SA INI-C))
+    (DEFCONST Q-HEADER-TYPES '(HT-NONE HT-FEF %HT-FAST-FEF-ONE %HT-FAST-FEF-TWO))
+    (DEFCONST FAST-FEFH-CONSTANT-VALUES '(%%FEFH-FAST-A 2002 %%FEFH-FAST-B 2201))
     (DEFUN NUMBER-THEM ()
       (SI::ASSIGN-VALUES FEFHI-INDEXES 0)
+      (SI::ASSIGN-VALUES Q-HEADER-TYPES 0)
       (SI::ASSIGN-VALUES FEF-NAME-PRESENT 17)
       (SI::ASSIGN-VALUES FEF-SPECIALNESS 15)
       (SI::ASSIGN-VALUES FEF-FUNCTIONAL 14)
@@ -107,6 +111,16 @@ class TestProfileFef < Minitest::Test
     	(DISPATCH-XCT-NEXT (LISP-BYTE %%FEF-ARG-SYNTAX) M-6 QBDT2)
     	(DISPATCH (LISP-BYTE %%FEF-INIT-OPTION) M-7 QBOPNP)
     	(DISPATCH (LISP-BYTE %%FEF-ARG-SYNTAX) MD QREDT1)
+    ENTRY-FIVE
+    	((VMA-START-READ) ADD M-3 (A-CONSTANT (EVAL %FEFHI-MISC)))
+    	((M-1) (LISP-BYTE %%FEFHI-MS-ARG-DESC-ORG) MD)
+    	((M-2) ADD M-3 M-1)
+    	((M-4) (LISP-BYTE %%FEFHI-MS-BIND-DESC-LENGTH) MD)
+    ENTRY-SIX
+    	((VMA-START-READ) M-2)
+    	(CHECK-PAGE-READ)
+    	((M-4) SUB M-4 (A-CONSTANT 1))
+    	(JUMP ENTRY-SIX)
     ))
   LISP
 
@@ -133,7 +147,14 @@ class TestProfileFef < Minitest::Test
     (DEFUN LAP-ARGP (HOME)
       (MEMQ (VAR-KIND HOME) '(SYN-C SYN-A)))
     (DEFUN QLP-A-D-L (WHERE)
-      (DOLIST (V WHERE) (PRINT (LAP-ARGP V))))
+      (DOLIST (V WHERE) (SETQ TALLY (1+ TALLY)) (PRINT (LAP-ARGP V))))
+    (DEFUN LAP-MFEF (WD)
+      (PRINT (LIST 'HEADER-TYPE-FEF WD))
+      (DPB HOW-MANY %%FEFHI-MS-BIND-DESC-LENGTH (DPB (QLEVAL 'WHERE-IT-STARTS 'T) %%FEFHI-MS-ARG-DESC-ORG 0)))
+    (DEFUN QLP2-Q (WD)
+      (DEFINE-IT (CADR WD) (TRUNCATE SPOT 2)))
+    (DEFUN START-PASS ()
+      (SETQ HOW-MANY (OR TALLY 0)))
   LISP
 
   COMPILER = <<~LISP
@@ -173,15 +194,33 @@ class TestProfileFef < Minitest::Test
         (INI-C (POP OBJ))
         ((INI-A) (PRINT 1))
         (FEF-INI-OPT-SA (PRINT 2) (POP OBJ))))
+    (DEFUN DESCRIBE-FEF (THING)
+      (PRINT (%P-CONTENTS-OFFSET THING (1- (%P-LDB-OFFSET %%FEFHI-MS-ARG-DESC-ORG THING %FEFHI-MISC)))))
+  LISP
+
+  STORAGE = <<~LISP
+    ;-*-Mode:Midas-*-
+    (SETQ UC-MINI-STORAGE '(
+    SIZE-IT
+    	(DISPATCH (LISP-BYTE %%HEADER-TYPE-FIELD) MD D-FSHSH)
+    INFO-IT
+    	(DISPATCH-XCT-NEXT (LISP-BYTE %%HEADER-TYPE-FIELD) MD D-SINFSH)
+    (START-DISPATCH 2 INHIBIT-XCT-NEXT-BIT)
+    D-FSHSH	(P-BIT ILLOP) (SIZE-FEF) (P-BIT ILLOP) (P-BIT ILLOP)
+    (END-DISPATCH)
+    (START-DISPATCH 2)
+    D-SINFSH (P-BIT ILLOP) (INFO-FEF) (P-BIT ILLOP) (P-BIT ILLOP)
+    (END-DISPATCH)
+    ))
   LISP
 
   def member(path, text) = Member.new(path:, bytes: text, sha256: Digest::SHA256.hexdigest(text))
 
   def table(constants: CONSTANTS, accessors: ACCESSORS, loader: LOADER, microcode: MICROCODE, parameters: PARAMETERS,
-            assembler: ASSEMBLER, compiler: COMPILER, disassembler: DISASSEMBLER, describer: DESCRIBER)
+            assembler: ASSEMBLER, compiler: COMPILER, disassembler: DISASSEMBLER, describer: DESCRIBER, storage: STORAGE)
     texts = { F::CONSTANTS => constants, F::ACCESSORS => accessors, F::LOADER => loader, F::MICROCODE => microcode,
               F::PARAMETERS => parameters, F::ASSEMBLER => assembler, F::COMPILER => compiler,
-              F::DISASSEMBLER => disassembler, F::DESCRIBER => describer }
+              F::DISASSEMBLER => disassembler, F::DESCRIBER => describer, F::STORAGE => storage }
     F.extract(*F::SOURCES.map { |path, options| P.read(member(path, texts.fetch(path)), **options) })
   end
 
@@ -228,7 +267,7 @@ class TestProfileFef < Minitest::Test
     assert_equal %w[name value position size citation], named("header_fields", "%%FEFH-PC").keys
     wrong = named("adl_fields", "%FEF-ARG-SYNTAX", constants: CONSTANTS.sub("%FEF-ARG-SYNTAX 70", "%FEF-ARG-SYNTAX 60"))
     assert_equal "unverified", wrong.fetch("status")
-    assert_equal [{ "name" => "%%FEF-ARG-SYNTAX", "line" => 32 }], wrong.fetch("conflicts_with")
+    assert_equal [{ "name" => "%%FEF-ARG-SYNTAX", "line" => 33 }], wrong.fetch("conflicts_with")
     refute wrong.key?("mask_of")
   end
 
@@ -244,7 +283,7 @@ class TestProfileFef < Minitest::Test
   def test_adl_values_shifted_off_their_field_are_unverified
     shifted = table(constants: CONSTANTS.sub("FEF-DES-DT 10)", "FEF-DES-DT 11)")).fetch("adl_data_types")
     assert_equal "unverified", shifted.fetch("status")
-    assert_equal [{ "name" => "%%FEF-DES-DT", "line" => 30 }], shifted.fetch("conflicts_with")
+    assert_equal [{ "name" => "%%FEF-DES-DT", "line" => 31 }], shifted.fetch("conflicts_with")
   end
 
   def test_adl_values_that_do_not_fit_their_field_or_lack_one_are_refused
@@ -422,7 +461,7 @@ class TestProfileFef < Minitest::Test
   def test_an_adl_dispatch_table_narrower_than_its_field_is_unverified_if_it_covers_the_values
     wide = CONSTANTS.sub("%%FEF-INIT-OPTION 0002", "%%FEF-INIT-OPTION 0003")
     narrow = table(constants: wide).dig("adl_dispatch", "tables", 1)
-    assert_equal ["unverified", [{ "name" => "%%FEF-INIT-OPTION", "line" => 33 }]], narrow.values_at("status", "conflicts_with")
+    assert_equal ["unverified", [{ "name" => "%%FEF-INIT-OPTION", "line" => 34 }]], narrow.values_at("status", "conflicts_with")
     assert_match(/QBOPNP has 4 entries for the 3-bit field %%FEF-INIT-OPTION/, narrow.fetch("confirm"))
     refuse(/QBOPNP has 4 entries, which do not cover the values of %%FEF-INIT-OPTION/,
            constants: wide.sub("'(INI-A FEF-INI-OPT-SA INI-C)", "'(INI-A FEF-INI-OPT-SA INI-C INI-D INI-E)"))
@@ -477,5 +516,74 @@ class TestProfileFef < Minitest::Test
            microcode: MICROCODE.sub("((M-1) (LISP-BYTE %%FEFH-PC) M-2)", "((M-1) '(LISP-BYTE %%FEFH-PC) M-2)"))
     refuse(/%%FEFH-PC is under a conditional or quote/,
            microcode: MICROCODE.sub("((M-1) (LISP-BYTE %%FEFH-PC) M-2)", "((M-1) #+CADR (LISP-BYTE %%FEFH-PC) M-2)"))
+  end
+
+  def test_adl_origin_counts_words_from_the_fef_and_length_counts_entries
+    location = table.fetch("adl_location")
+    assert_equal "derived", location.fetch("status")
+    assert_equal [["%%FEFHI-MS-ARG-DESC-ORG", 8, 6, "words"], ["%%FEFHI-MS-BIND-DESC-LENGTH", 14, 6, "entries"]],
+                 location.values_at("origin", "length").map { _1.values_at("name", "position", "size", "unit") }
+    rows = location.fetch("derived_from").map { [*_1.values_at("name", "label"), _1.dig("citation", "line")] }
+    assert_equal [["%%FEFHI-MS-ARG-DESC-ORG", "ENTRY-FIVE", 24], ["%%FEFHI-MS-BIND-DESC-LENGTH", "ENTRY-FIVE", 25],
+                  ["M-4", "ENTRY-SIX", 29], ["LAP-MFEF", nil, 8], ["QLP2-Q", nil, 10], ["LAP-MFEF", nil, 8],
+                  ["QLP-A-D-L", nil, 5], ["DESCRIBE-FEF", nil, 9]], rows
+  end
+
+  def test_an_adl_count_changed_other_than_once_per_entry_read_is_refused
+    refuse(/M-4 changes other than by one after an entry read/,
+           microcode: MICROCODE.sub("((M-4) SUB M-4 (A-CONSTANT 1))", "((M-4) SUB M-4 (A-CONSTANT 2))"))
+    refuse(/M-4 changes other than by one after an entry read/,
+           microcode: MICROCODE.sub("((VMA-START-READ) M-2)", "((VMA-START-READ) M-3)"))
+    refuse(/M-4 is never counted down/, microcode: MICROCODE.sub("((M-4) SUB M-4 (A-CONSTANT 1))", "(NO-OP)"))
+    refuse(/2 reads of %%FEFHI-MS-BIND-DESC-LENGTH/,
+           microcode: MICROCODE.sub("(JUMP ENTRY-SIX)", "((M-4) (LISP-BYTE %%FEFHI-MS-BIND-DESC-LENGTH) MD)"))
+  end
+
+  def test_an_adl_origin_not_added_to_the_fef_address_is_refused
+    refuse(/ENTRY-FIVE does not add %%FEFHI-MS-ARG-DESC-ORG to the address it reads %FEFHI-MISC relative to/,
+           microcode: MICROCODE.sub("((M-2) ADD M-3 M-1)", "((M-2) ADD M-5 M-1)"))
+    refuse(/ENTRY-FIVE reads %%FEFHI-MS-BIND-DESC-LENGTH but not %%FEFHI-MS-ARG-DESC-ORG/,
+           microcode: MICROCODE.sub("((M-1) (LISP-BYTE %%FEFHI-MS-ARG-DESC-ORG) MD)", "(NO-OP)"))
+  end
+
+  def test_missing_compiler_and_guest_adl_witnesses_are_refused
+    refuse(/LAP-MFEF does not store a tag's value/, assembler: ASSEMBLER.sub("(QLEVAL 'WHERE-IT-STARTS 'T)", "SOMEWHERE"))
+    refuse(/QLP2-Q defines no tag as a halved address/, assembler: ASSEMBLER.sub("(TRUNCATE SPOT 2)", "SPOT"))
+    refuse(/HOW-MANY is not set once from a counter/, assembler: ASSEMBLER.sub("(OR TALLY 0)", "TALLY"))
+    refuse(/QLP-A-D-L does not step TALLY/, assembler: ASSEMBLER.sub("(SETQ TALLY (1+ TALLY))", ""))
+    refuse(/DESCRIBE-FEF does not read the word before the ADL/, describer: DESCRIBER.sub("(1- ", "(1+ "))
+  end
+
+  def test_fast_fef_types_are_unused_when_the_microcode_stops_on_them_and_the_compiler_makes_none
+    fast = table.fetch("fast_fef")
+    assert_equal %w[derived none], fast.values_at("status", "use")
+    assert_equal [["%HT-FAST-FEF-ONE", 2], ["%HT-FAST-FEF-TWO", 3]], fast.fetch("types").map { _1.values_at("name", "code") }
+    assert_equal [["%%FEFH-FAST-A", 16, 2], ["%%FEFH-FAST-B", 18, 1]],
+                 fast.fetch("fields").map { _1.values_at("name", "position", "size") }
+    rows = fast.fetch("header_type_dispatches").map do |table|
+      [table.fetch("dispatch"), table.dig("dispatched_at", "line"), table.fetch("entries").map { _1.values_at("value", "entry") }]
+    end
+    illegal = [[2, %w[P-BIT ILLOP]], [3, %w[P-BIT ILLOP]]]
+    assert_equal [["D-FSHSH", 4, illegal], ["D-SINFSH", 6, illegal]], rows
+    assert_empty fast.fetch("call_microcode_header_type_reads")
+    assert_equal [["HEADER-TYPE-FEF", 7]],
+                 fast.fetch("compiler_header_types").map { [_1.fetch("name"), _1.dig("citation", "line")] }
+  end
+
+  def test_fast_fef_types_are_unverified_when_a_source_could_make_or_enter_one
+    handled = STORAGE.sub("(INFO-FEF) (P-BIT ILLOP)", "(INFO-FEF) (INFO-FAST)")
+    read = MICROCODE.sub("(JUMP ENTRY-SIX)", "((M-7) (LISP-BYTE %%HEADER-TYPE-FIELD) MD)")
+    made = ASSEMBLER.sub("(LIST 'HEADER-TYPE-FEF WD)", "(LIST 'HEADER-TYPE-FEF 'HEADER-TYPE-FAST WD)")
+    [{ storage: handled }, { microcode: read }, { assembler: made }].each do
+      assert_equal %w[unverified unknown], table(**_1).fetch("fast_fef").values_at("status", "use")
+    end
+  end
+
+  def test_malformed_header_type_dispatches_are_refused
+    refuse(/D-FSHSH does not follow a START-DISPATCH/, storage: STORAGE.sub("(START-DISPATCH 2 INHIBIT-XCT-NEXT-BIT)", ""))
+    refuse(/D-SINFSH does not list an entry per header type up to 3/,
+           storage: STORAGE.sub("(INFO-FEF) (P-BIT ILLOP) (P-BIT ILLOP)", "(INFO-FEF) (REPEAT 2 (P-BIT ILLOP))"))
+    refuse(/nothing dispatches on %%HEADER-TYPE-FIELD to D-SINFSH/, storage: STORAGE.sub("MD D-SINFSH)", "MD D-OTHER)"))
+    refuse(/Q-HEADER-TYPES names no FAST-FEF type/, constants: CONSTANTS.gsub("%HT-FAST-FEF-", "%HT-SLOW-"))
   end
 end

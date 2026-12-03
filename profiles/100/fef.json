@@ -1449,6 +1449,122 @@
       }
     ]
   },
+  "adl_location": {
+    "status": "derived",
+    "word_name": "%FEFHI-MISC",
+    "origin": {
+      "name": "%%FEFHI-MS-ARG-DESC-ORG",
+      "position": 7,
+      "size": 8,
+      "unit": "words",
+      "from": "the FEF's first word"
+    },
+    "length": {
+      "name": "%%FEFHI-MS-BIND-DESC-LENGTH",
+      "position": 15,
+      "size": 8,
+      "unit": "entries"
+    },
+    "rule": "the ADL's first entry is the word origin words after the FEF's first word; the ADL is length entries, each one word followed by the words adl_entry_words gives, so a walk reads an entry, steps past its name and init words to the next entry and stops after length entries",
+    "derived_from": [
+      {
+        "name": "%%FEFHI-MS-ARG-DESC-ORG",
+        "label": "QRENT",
+        "role": "added to the FEF's address: the first entry's address",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2398,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-BIND-DESC-LENGTH",
+        "label": "QRENT",
+        "role": "loaded as the count of entries left",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2399,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "M-E",
+        "label": "QBINDL",
+        "role": "counted down by one after reading an entry word",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2410,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "M-E",
+        "label": "QREW1",
+        "role": "counted down by one after reading an entry word",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2419,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "M-E",
+        "label": "QBD1",
+        "role": "counted down by one after reading an entry word",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2494,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "LAP-MFEF",
+        "role": "stores a LAP tag's value as the origin",
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 470,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "name": "QLP2-Q",
+        "role": "defines a tag as its halfword address halved",
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 647,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "name": "LAP-MFEF",
+        "role": "stores the entry count as the length",
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 469,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "name": "QLP-A-D-L",
+        "role": "counts the entries it emits",
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 765,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "name": "DESCRIBE-FEF",
+        "role": "reads the word before the ADL at the origin less one from the FEF",
+        "citation": {
+          "file": "sys/sys2/describe.lisp",
+          "line": 237,
+          "sha256": "d7623e17f325bb4611e37ffe7324d14eab2dad66bb5e3695660c8eab1243628e"
+        }
+      }
+    ],
+    "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
   "adl_entry_words": {
     "status": "derived",
     "order": [
@@ -2169,6 +2285,291 @@
       }
     ],
     "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
+  "fast_fef": {
+    "status": "derived",
+    "use": "none",
+    "field": "%%HEADER-TYPE-FIELD",
+    "types": [
+      {
+        "name": "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-NO-LOCALS",
+        "code": 8,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 349,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%HEADER-TYPE-FAST-FEF-VAR-ARGS-NO-LOCALS",
+        "code": 9,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 350,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-WITH-LOCALS",
+        "code": 10,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 351,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%HEADER-TYPE-FAST-FEF-VAR-ARGS-WITH-LOCALS",
+        "code": 11,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 352,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "fields": [
+      {
+        "name": "%%FEFH-ARGS-FOR-FANL",
+        "value": 964,
+        "position": 15,
+        "size": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 746,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-MIN-ARGS-FOR-VANL",
+        "value": 1922,
+        "position": 30,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 747,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-MAX-ARGS-FOR-VANL",
+        "value": 964,
+        "position": 15,
+        "size": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 748,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-ARGS-FOR-FAWL",
+        "value": 1922,
+        "position": 30,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 749,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-LOCALS-FOR-FAWL",
+        "value": 964,
+        "position": 15,
+        "size": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 750,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-MIN-ARGS-FOR-VAWL",
+        "value": 1922,
+        "position": 30,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 751,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-MAX-ARGS-FOR-VAWL",
+        "value": 962,
+        "position": 15,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 752,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-LOCALS-FOR-VAWL",
+        "value": 1090,
+        "position": 17,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 753,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFSL-NO-ADL",
+        "value": 1985,
+        "position": 31,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 754,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "rule": "a fast-FEF header type is not used: the storage microcode's D-FSHSH and D-SINFSH dispatches stop (ILLOP) on one, the call microcode enters a FEF without reading its header type, and this compiler's header emitter names no header type but HEADER-TYPE-FEF",
+    "header_type_dispatches": [
+      {
+        "dispatch": "D-FSHSH",
+        "citation": {
+          "file": "sys/ucadr/uc-storage-allocation.lisp",
+          "line": 1107,
+          "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+        },
+        "dispatched_at": {
+          "file": "sys/ucadr/uc-storage-allocation.lisp",
+          "line": 1168,
+          "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+        },
+        "entries": [
+          {
+            "value": 8,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1115,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          },
+          {
+            "value": 9,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1116,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          },
+          {
+            "value": 10,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1117,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          },
+          {
+            "value": 11,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1118,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          }
+        ]
+      },
+      {
+        "dispatch": "D-SINFSH",
+        "citation": {
+          "file": "sys/ucadr/uc-storage-allocation.lisp",
+          "line": 1355,
+          "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+        },
+        "dispatched_at": {
+          "file": "sys/ucadr/uc-storage-allocation.lisp",
+          "line": 1351,
+          "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+        },
+        "entries": [
+          {
+            "value": 8,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1363,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          },
+          {
+            "value": 9,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1364,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          },
+          {
+            "value": 10,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1365,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          },
+          {
+            "value": 11,
+            "entry": [
+              "P-BIT",
+              "ILLOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-storage-allocation.lisp",
+              "line": 1366,
+              "sha256": "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31"
+            }
+          }
+        ]
+      }
+    ],
+    "call_microcode_header_type_reads": [],
+    "compiler_header_types": [
+      {
+        "name": "HEADER-TYPE-FEF",
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 452,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      }
+    ],
+    "confirm": "S1.8, extended to count the header type of every FEF in the LOD2 band, finds no fast-FEF type"
   },
   "microcode_references": {
     "entries": [

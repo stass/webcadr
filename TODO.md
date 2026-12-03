@@ -287,18 +287,39 @@ that falls outside or between its packages.
 
 ### Decoder
 
-- [Medium] profiles/100/fef.json, src/isa/fef.c: the table does not give
-  the unit of the ADL origin and length (%%FEFHI-MS-ARG-DESC-ORG,
-  %%FEFHI-MS-BIND-DESC-LENGTH). `lm_fef_open` takes the origin as a word
-  index and checks that the ADL lies between the fixed header and the
-  code, a check that holds whether the length counts words or entries;
-  it does not walk the ADL (`adl_entry_words`), which needs the unit. A
-  specification-role addition of the units (from the call microcode and
-  the compiler), confirmed by the E2/S1.6 FEF corpus, closes it.
-- [Medium] profiles/100/fef.json: the four fast-FEF header types of
-  Q-HEADER-TYPES have no layout in the table, so `lm_fef_open` refuses
-  them (`LM_FEF_EFAST_FEF`). The table should say whether System 100
-  makes such FEFs and, if it does, their layout.
+- [Medium] src/isa/fef.c: `lm_fef_open` checks that origin plus length
+  lies between the fixed header and the code, a lower bound on the ADL's
+  extent since the length counts entries, but does not walk the ADL. The
+  walk (design.md 5.2) starts at `adl_location`'s origin, a word index
+  from the FEF's first word, reads `length` entries, each stepped past
+  its name and init words by `adl_entry_words`, and must end before the
+  code. The comments at include/lm/fef.h (ADL fields; fast FEFs) and
+  src/isa/fef.c (fast-FEF refusal) still say the table gives no ADL unit
+  and no fast-FEF layout; point them at `adl_location` and `fast_fef`.
+- [Medium] tools/lib/lm/profile/fef.rb: `adl_location`'s checks do not
+  test what tells entries from words. `adl_walk` checks that each
+  counter step follows an entry read, not that the name and init skips
+  advance the pointer without a step; `adl_count` cites the first
+  counter step in QLP-A-D-L, not that the init-data branch has none; and
+  `adl_emission` accepts any `(QLEVAL 'tag 'T)` and any halving TRUNCATE
+  in QLP2-Q rather than tying the tag to a `(QTAG tag)` the compiler
+  emits and to QLP2-Q's QTAG clause (an atom tag such as PROGSA is a
+  halfword address). `writes?` sees only items whose first element is
+  the destination list.
+- [Medium] tools/lib/lm/profile/fef.rb: `fast_fef` names its witnesses
+  (two storage dispatch tables, the call microcode's `%%HEADER-TYPE-FIELD`
+  reads, quoted names in LAP-MFEF) and misses others: the uc-arith.lisp
+  header-type dispatches, reads under the data-field name
+  `HEADER-TYPE-FIELD`, LAP-MFEF's unquoted QFASL header type and the
+  compile-to-core allocation in qclap.lisp. A name census (no release
+  file but the constants file and its patch names a fast-FEF type or
+  field) would replace them and hold by construction.
+- [Low] plan.md S1.8: the census counts instruction words; `fast_fef` and
+  design.md 5.2 confirm with it extended to count each FEF's header
+  type. Add that to S1.8's deliverable.
+- [Low] tools/lib/lm/profile/fef.rb: `adl_walk` indexes items
+  (`each_index`, ranges) and looks up the label before an item twice;
+  a `label_before` helper and `find` for the bad step would read better.
 - [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
   disassembler's count, number - 127 (`operations`), while misc.json names
   number 128 `UNBIND-0`; the PDL-POP range agrees with its names

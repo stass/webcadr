@@ -320,15 +320,41 @@ the debugging information when present (any part may be empty); then the packed 
 instructions. The decoder does not rely on the compiler's order: it finds
 the ADL and the code from the header alone.
 
-Each ADL entry is one word, followed by a name word when its name field is
-set and, for an optional argument or auxiliary variable, by an
+The ADL origin counts words from the FEF's first word and the ADL length
+counts entries, not words (`adl_location`): the call microcode adds the
+origin to the FEF's address to reach the first entry and counts the
+length down once per entry word it reads; the compiler stores as the
+origin a LAP tag's word index and as the length the number of entries it
+emits; the guest's DESCRIBE reads the self-flavor name at the origin less
+one. Each ADL entry is one word, followed by a name word when its name
+field is set and, for an optional argument or auxiliary variable, by an
 initialization word when its init option carries data: a value, a
 locative, an operand address, or for an optional argument with an
 alternate start the PC entry continues at when that argument is supplied
-(`adl_entry_words`). The decoder steps through the ADL by that rule, which
-comes from the compiler and the guest's ADL walkers and agrees with where
-the call microcode's tables (`adl_dispatch`) read an init option (a hand check; the extractor does not compare the two); it is
-provisional until the same E2/S1.6 comparison.
+(`adl_entry_words`). The decoder walks the ADL from the origin: it reads
+an entry, steps past the words that follow it to the next entry, and
+stops after length entries; the whole walk must lie between the fixed
+header and the code. The step rule comes from the compiler and the
+guest's ADL walkers and agrees with where the call microcode's tables
+(`adl_dispatch`) read an init option (a hand check; the extractor does
+not compare the two). The units and the step rule are provisional until
+the E2/S1.6 comparison below, which must compare the length with the
+number of entries in the guest's ADL list, since the guest's walkers
+follow the list rather than the length; if a FEF disagrees, the guest's
+reading wins, and until then the walk refuses a FEF whose entries do
+not fit before the code.
+
+The four fast-FEF header types of the header-type enumeration, and the
+header fields the constants file defines for them, are unused in System
+100 (`fast_fef`): the storage microcode's dispatches on the header type
+stop (ILLOP) on them, the call microcode enters a FEF without reading its
+header type, and the release's compiler only makes ordinary FEF
+headers. The
+decoder refuses a FEF whose header has a fast-FEF type with a precise
+report. This is provisional until the S1.8 census, extended to count
+the header type of every FEF in the LOD2 band, confirms it; refusal stays the behaviour if the census cannot run,
+since the original microcode stops when its storage routines meet such a
+header.
 
 Instructions run from the start PC up to the limit PC, both in halfwords
 from the FEF's first word, two to a word with the even PC in the low half

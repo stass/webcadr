@@ -202,6 +202,16 @@ An entry read directly from the source has no `status`. Otherwise:
   the isa table reads microcode, with the last microcode `label` before it
   (`null` before the first). A name with no entry has no symbolic
   reference there; a use written as a number is not found.
+  `adl_location` gives the units of the two fields of `word_name` that
+  locate the ADL: `origin` counts words from the FEF's first word and
+  `length` counts entries, not words; `rule` says how a walk steps.
+  `derived_from` gives each witness with its `role`: the call microcode
+  adds the origin to the FEF's address and counts the length down once
+  per entry word it reads (checked: every later write of that counter
+  in the file is such a step); the compiler stores a LAP tag's value, which its pass 2
+  defines as a halved halfword address, as the origin and the count of
+  entries it emits as the length; DESCRIBE-FEF reads the word before the
+  ADL at the origin less one.
   `adl_entry_words` gives the words after each ADL entry, in `order`: the
   name word when `name_word.field` holds `code`, then the init word when
   the entry's syntax is one of `init_word.syntaxes` and its init option
@@ -224,7 +234,17 @@ An entry read directly from the source has no `status`. Otherwise:
   parts placing words after the fixed header: the LAP `pseudo_op` that
   emits each, what it holds (`contents`, and `words` when fixed), and
   whether the compiler emits it only under a condition; any part may be
-  empty, and the last part is the unboxed code. Some fields are prose
+  empty, and the last part is the unboxed code. `fast_fef` gives the
+  header types whose names contain FAST-FEF (`types`, codes in `field`)
+  and the header fields the constants file defines for them (`fields`).
+  Its `use` is `none` (status `derived`) when the storage microcode's
+  dispatches D-FSHSH and D-SINFSH on the header type
+  (`header_type_dispatches`, each with the item that `dispatched_at` it
+  and its entries for those codes) go to ILLOP, the call microcode never
+  reads the header type (`call_microcode_header_type_reads` is empty) and
+  the compiler's header emitter names only HEADER-TYPE-FEF
+  (`compiler_header_types`); otherwise it is `unknown` (status
+  `unverified`). Some fields are prose
   written from the cited lines rather than read by the extractor:
   `init_word.options[].holds`, each `adl_dispatch` table's `when`, and each
   `boxed_layout` part's `part`, `contents` and `words`.
@@ -521,7 +541,7 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | Table | Source | Content |
 |---|---|---|
 | `disk.json` | `sys/cold/qcom.lisp`, `sys/io/disk.lisp`, `sys/io/dledit.lisp`, `sys/ucadr/uc-cold-disk.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-page-fault.lisp` | block size, label word encoding and character order (derived), pack geometry, label blocks, check word, validity tests and PROM bound, label fields, partition descriptor layout, band header block, system-communication words and band formats, page-number rule, valid-size floor; band data layout: format dispatch, low pages, region tables and walk, incremental-band blocks |
-| `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, words after each ADL entry, ADL dispatch tables, boxed-part order, call-microcode references |
+| `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp`, `sys/ucadr/uc-storage-allocation.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, ADL origin and length units (derived), words after each ADL entry, ADL dispatch tables, boxed-part order, fast-FEF header types (unused), call-microcode references |
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |

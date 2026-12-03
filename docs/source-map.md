@@ -35,7 +35,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-array.lisp` | `8c5eb08d4855259a` | Array references and array-header decode |
 | `sys/ucadr/uc-array-cache.lisp` | `65fbeb1dad8b8408` | Array cache |
 | `sys/ucadr/uc-string.lisp` | `322e463019a7b513` | String primitives |
-| `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support; GET-AREA-ORIGINS, the fixed area origins from the REGION-ORIGIN table (E8, disk) |
+| `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support; GET-AREA-ORIGINS, the fixed area origins from the REGION-ORIGIN table (E8, disk); the header-type dispatches D-FSHSH and D-SINFSH (fef) |
 | `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks (E8) |
 | `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data; virtual address fields (layout, disk, E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |
