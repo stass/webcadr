@@ -768,15 +768,6 @@ that falls outside or between its packages.
   CADR's PDL-buffer dump does, so every stack-group leave with a stack
   closure on its stack would stop. Skip the word; regression test: a
   clean over a stack closure completes and leaves it unchanged.
-- [Medium] design.md 10.3: disagrees with docs/state-contract.md 6.2
-  and 6.3. It gives the section count as 6 with no DEVS section, and says
-  a reader takes from AMEM only the Lisp-visible and device-model words
-  and that a runtime-written image holds zero in every other word, while
-  the state contract adds the optional DEVS section (count 7 with it) and
-  the loader words a runtime-written image carries so that it loads back
-  to the same machine. Edit 10.3 to match: the count, a DEVS row, the
-  loader words in the AMEM paragraph, and the bus status sentence (MACH
-  carries it raw; no "until the device state is defined").
 - [Low] tools/lib/lm/gen/state_layout.rb `x3_block`: emits
   `LM_STATE_X3_FIRST`/`LAST` from the first X3 entry of `state.json` and
   ignores any other, which tools/lm/checkpoint.c's one-range predicate

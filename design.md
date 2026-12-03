@@ -1085,9 +1085,10 @@ it carries or references. The guest's tables, being guest memory, travel
 in the frames.
 
 **Layout (version 2).** All integers are little-endian. A 32-byte header
-holds the magic `LMSTATE\0`, u32 version 2, u32 section count 6, u64 file
-size and u64 zero. Six sections follow, each exactly once and in this order:
-IDNT, MACH, AMEM, PMEM, DISK, END. A section is a 4-byte ASCII tag
+holds the magic `LMSTATE\0`, u32 version 2, u32 section count (6, or 7
+with DEVS), u64 file size and u64 zero. The sections follow, each at most
+once and in this order: IDNT, MACH, AMEM, PMEM, DISK, the optional DEVS,
+END; every section but DEVS is required. A section is a 4-byte ASCII tag
 (NUL-padded), u32 zero, u64 payload length, the payload and zero bytes to
 the next multiple of 8. END's payload is the SHA-256 of every byte before
 END's section header, and nothing follows it. A reader rejects any other
@@ -1102,6 +1103,7 @@ after END; it checks the digest before it interprets the sections.
 | AMEM | u32 A-memory window address, u32 A-memory words (1024), u32 zero, u32 zero, then the words |
 | PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count. In a complete image an unrecorded frame is all zero and an all-zero frame is not recorded; in a partial image an unrecorded frame is absent, an engine that reaches one stops with `FAULT` naming it, and the writer records every present frame, all-zero ones included |
 | DISK | u32 bytes per block, u32 blocks recorded, u64 write generation (block writes since the base image, counting each write), a 16-byte overlay identifier, then per recorded block: u32 block number, u32 zero, the bytes. Block numbers increase strictly and are below the disk's block count. An all-zero identifier means the recorded blocks are every block written since the base image, as they are now (oracle exports); in a partial image (fixtures) the identifier is zero and an unrecorded block is absent (state contract, section 6.2); otherwise it names the host's persistent overlay (section 11.5) at that write generation and no blocks are recorded |
+| DEVS (optional) | the device record (state contract section 6.3): TV control, the IOB CSR, the mouse registers, the Chaosnet interface, the microsecond clock latch and TV memory, in a versioned fixed-size record; an image without it loads the device state the device contract gives for an image with no record |
 
 The reader also checks that IDNT names the profile it reads with, and the
 recorded geometry against that profile: words per frame (`layout.json` `address_space`), bytes per block
@@ -1114,15 +1116,19 @@ all-zero frame in a complete image; a partial image with a nonzero overlay
 identifier; and with a zero overlay identifier a write generation below the
 blocks recorded. Configured memory is bounded by the
 runtime's store and the disk by the largest pack, as resource limits.
-AMEM holds the whole A-memory window. A reader takes from it only the
-Lisp-visible words and the device-model words (the Chaosnet transmit,
-display selected-sheet and mouse tracking state) that the state contract
-lists; `lm_state_t` comes
-from MACH alone, although an oracle image also holds the microcode's
-A-memory copies of its fields. An image the runtime writes holds zero in
-every other AMEM word. The bus interface status is the one register the
-contract leaves unclassified, and MACH carries it raw until the device
-state is defined (section 11).
+AMEM holds the whole A-memory window. A reader takes as machine state
+from it the Lisp-visible words, the device-model words (the Chaosnet
+transmit, display selected-sheet and mouse tracking state) and the two
+catch fields at A 440-441 that the state contract lists, and takes the
+loader words (the page-table registers, the PDL bounds, the constants
+area, `NIL` and `T`, the paging partition and the local-block pointer)
+as `lm_t`'s declarations and facts; `lm_state_t` otherwise comes from
+MACH alone, although an oracle image also holds the microcode's A-memory
+copies of its fields. An image the runtime writes holds each of those
+words as the state contract's section 6.2 table gives it, so that it
+loads back to the same machine, and zero in every other AMEM word. MACH
+carries the bus interface status raw; the contract leaves it
+unclassified.
 
 **The oracle's export.** The adapter writes an image at a chosen
 macroinstruction boundary, before that instruction runs and after the
