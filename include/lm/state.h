@@ -50,6 +50,10 @@ typedef enum lm_run {
  * is about: a trap's argument (BAD-CDR-CODE's VMA) or the object an
  * operation could not take (a typed pointer). When a memory access
  * stopped, `has_mem` is set and `mem` is the funnel's report of it.
+ * An arithmetic row (docs/instruction-contract.md 13.9) gives its
+ * operand words in `operands`, in argument order, `noperands` of them;
+ * where its trap leaves an operand's value in the microcode register M-1
+ * (13.5, 13.8), `has_m1` is set and `m1` is that value.
  * The state is as far as the instruction got: a trap's stop leaves it as
  * at the trap's entry (docs/instruction-contract.md), any other stop as
  * the instruction left it when it stopped.
@@ -66,6 +70,10 @@ typedef struct lm_stop {
 	uint32_t        address;
 	bool            has_mem;
 	lm_mem_report_t mem;
+	uint8_t         noperands;
+	lm_q_t          operands[3];
+	bool            has_m1;
+	int32_t         m1;
 } lm_stop_t;
 
 /* The machine state; the field list is docs/state-contract.md 6.1. */

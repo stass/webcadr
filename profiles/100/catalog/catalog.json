@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "a703594edd9e3361db0e86b36fdc110869a21aefbeb01c7648e8826032bad788"
+      "sha256": "a46f1230f83c16cdcc5d7e6314f15edbb193fc219593236efedc9b0c9b953056"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -534,8 +534,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_nd1_unused (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_nd1_unused_halts_after_the_fetch; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -543,7 +543,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -595,8 +595,8 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_add (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n1_add_pushes_the_sum_with_cdr_next_in_t, arith_n3_overflow_by_one_stops_with_the_state_after_the_fetch, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_character_operand_is_a_fixnum_and_gives_a_fixnum, arith_n10_wrong_first_operand_traps_with_nothing_popped, arith_n11_wrong_second_operand_traps_with_a_in_m1, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -604,7 +604,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1214159,
         "listener": 326751
@@ -656,8 +656,8 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_sub (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n2_subtract_takes_the_pushed_operand_first, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -665,7 +665,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 218012,
         "listener": 66284
@@ -717,8 +717,8 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_mul (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n5_multiply_is_a_fixnum_exactly_when_bits_24_to_55_agree, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -726,7 +726,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 974,
         "listener": 542
@@ -779,8 +779,8 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_div (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n6_divide_truncates_toward_zero_for_each_sign_pair, arith_n7_divide_by_zero_traps_with_a_popped, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -788,7 +788,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 11,
         "listener": 0
@@ -839,8 +839,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_logand (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -848,7 +848,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 636,
         "listener": 1244
@@ -899,8 +899,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_logxor (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -908,7 +908,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2,
         "listener": 0
@@ -959,8 +959,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_logior (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -968,7 +968,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 37,
         "listener": 152
@@ -1019,8 +1019,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_eql (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_comparison_without_t_and_nil_stops_unchanged, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1028,7 +1028,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 4875408,
         "listener": 1509652
@@ -1079,8 +1079,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_greater (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1088,7 +1088,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1443,
         "listener": 1121
@@ -1139,8 +1139,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_less (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1148,7 +1148,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1219427,
         "listener": 324079
@@ -1377,8 +1377,8 @@
       ],
       "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_sete_1plus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n14_sete_1plus_stores_with_cdr_code_zero, arith_sete_wrong_type_traps_with_the_copy_pushed, arith_sete_1plus_of_a_character_stores_a_fixnum, arith_sete_1plus_into_a_fef_slot_keeps_its_cdr_code, arith_sete_1plus_to_pdl_pop_reaches_the_register_7_store_stop, arith_sete_push_at_the_pdl_limit_stops; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1386,7 +1386,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3850,
         "listener": 1239
@@ -1436,8 +1436,8 @@
       ],
       "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_sete_1minus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_sete_1minus_decrements_and_stops_below_the_range, arith_sete_wrong_type_traps_with_the_copy_pushed; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1445,7 +1445,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 19724,
         "listener": 6563
@@ -7185,8 +7185,8 @@
       ],
       "allocates": "no; a number-class word stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_ldb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n17_ldb_examples, arith_ldb_field_edges, arith_ldb_traps_and_stops, arith_ldb_halt_class_word_halts_unchanged, arith_ldb_non_fixnum_byte_specifier_traps_before_size_zero, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7199,7 +7199,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 5012899,
         "listener": 1334920
@@ -7249,8 +7249,8 @@
       ],
       "allocates": "no; the bignum cases stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_dpb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n18_dpb_examples, arith_dpb_field_edges, arith_dpb_traps_in_the_microcode_order, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7263,7 +7263,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2427405,
         "listener": 644056
@@ -7579,8 +7579,8 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_1plus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7593,7 +7593,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3066,
         "listener": 1896
@@ -7639,8 +7639,8 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_1minus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7653,7 +7653,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 283,
         "listener": 193
@@ -7789,8 +7789,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_zerop (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped, arith_predicate_without_t_and_nil_stops_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7803,7 +7803,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 345740,
         "listener": 106624
@@ -8702,8 +8702,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_plusp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n15_plusp_to_d_pdl_pushes_nil, arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -8716,7 +8716,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 414989,
         "listener": 111639
@@ -8762,8 +8762,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_minusp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -8776,7 +8776,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 18706,
         "listener": 5828
@@ -10081,8 +10081,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_internal_less (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10095,7 +10095,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 698652,
         "listener": 321676
@@ -10143,8 +10143,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_internal_greater (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10157,7 +10157,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 401898,
         "listener": 107218
@@ -10205,8 +10205,8 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_internal_eql (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10219,7 +10219,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1734435,
         "listener": 536607

@@ -173,4 +173,32 @@ bool op_poppdl(lm_t *vm, const insn_t *in);
 bool op_p_contents_offset(lm_t *vm, const insn_t *in);
 bool op_p_data_type(lm_t *vm, const insn_t *in);
 
+/*
+ * Fixnum arithmetic, comparison and logic (op_arith.c, section 13), one
+ * handler per catalog row.
+ */
+bool op_nd1_unused(lm_t *vm, const insn_t *in);
+bool op_add(lm_t *vm, const insn_t *in);
+bool op_sub(lm_t *vm, const insn_t *in);
+bool op_mul(lm_t *vm, const insn_t *in);
+bool op_div(lm_t *vm, const insn_t *in);
+bool op_logand(lm_t *vm, const insn_t *in);
+bool op_logxor(lm_t *vm, const insn_t *in);
+bool op_logior(lm_t *vm, const insn_t *in);
+bool op_eql(lm_t *vm, const insn_t *in);
+bool op_greater(lm_t *vm, const insn_t *in);
+bool op_less(lm_t *vm, const insn_t *in);
+bool op_sete_1plus(lm_t *vm, const insn_t *in);
+bool op_sete_1minus(lm_t *vm, const insn_t *in);
+bool op_internal_eql(lm_t *vm, const insn_t *in);
+bool op_internal_greater(lm_t *vm, const insn_t *in);
+bool op_internal_less(lm_t *vm, const insn_t *in);
+bool op_1plus(lm_t *vm, const insn_t *in);
+bool op_1minus(lm_t *vm, const insn_t *in);
+bool op_zerop(lm_t *vm, const insn_t *in);
+bool op_plusp(lm_t *vm, const insn_t *in);
+bool op_minusp(lm_t *vm, const insn_t *in);
+bool op_ldb(lm_t *vm, const insn_t *in);
+bool op_dpb(lm_t *vm, const insn_t *in);
+
 #endif

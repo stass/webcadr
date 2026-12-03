@@ -648,6 +648,12 @@ that falls outside or between its packages.
   property-list cell offset (3) comes from the contract's prose (12.4),
   not a generated profile fact; generate it once the objects table
   carries the symbol layout.
+- [Low] src/core/interp.c `deliver`: a misc instruction with D-RETURN or
+  D-LAST runs its operation (pops, sets `t`) and only then stops
+  UNIMPLEMENTED in `deliver`, so the report has lost the arguments
+  (`(return (1+ x))` is MISC D-RETURN). The microcode dispatches on the
+  destination before the operation (instruction contract 6.6); S2.7
+  replaces the stop with the return and call activation.
 
 ## Security residuals
 

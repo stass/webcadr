@@ -1038,7 +1038,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_nd1_unused (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_nd1_unused_halts_after_the_fetch; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 +": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a + b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1070,7 +1072,9 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_add (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n1_add_pushes_the_sum_with_cdr_next_in_t, arith_n3_overflow_by_one_stops_with_the_state_after_the_fetch, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_character_operand_is_a_fixnum_and_gives_a_fixnum, arith_n10_wrong_first_operand_traps_with_nothing_popped, arith_n11_wrong_second_operand_traps_with_a_in_m1, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 -": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a - b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1102,7 +1106,9 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_sub (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n2_subtract_takes_the_pushed_operand_first, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 *": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a * b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1134,7 +1140,9 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_mul (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n5_multiply_is_a_fixnum_exactly_when_bits_24_to_55_agree, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 /": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a / b truncated toward zero packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1167,7 +1175,9 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_div (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n6_divide_truncates_toward_zero_for_each_sign_pair, arith_n7_divide_by_zero_traps_with_a_popped, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 LOGAND": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a AND b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
@@ -1198,7 +1208,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_logand (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 LOGXOR": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a XOR b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
@@ -1229,7 +1241,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_logxor (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND1 LOGIOR": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a OR b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
@@ -1260,7 +1274,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_logior (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND2 =": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a = b (signed fixnum values) else NIL; nothing pushed",
@@ -1291,7 +1307,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_eql (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_comparison_without_t_and_nil_stops_unchanged, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND2 >": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a > b (signed fixnum values) else NIL; nothing pushed",
@@ -1322,7 +1340,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_greater (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND2 <": {
       "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a < b (signed fixnum values) else NIL; nothing pushed",
@@ -1353,7 +1373,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_less (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND2 SETE-1+": {
       "contract": "docs/instruction-contract.md sections 4, 5 and 13.6: fetch the operand into t, t := operand + 1 packed as a fixnum, store t to the same address by section 5",
@@ -1383,7 +1405,9 @@
       ],
       "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_sete_1plus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n14_sete_1plus_stores_with_cdr_code_zero, arith_sete_wrong_type_traps_with_the_copy_pushed, arith_sete_1plus_of_a_character_stores_a_fixnum, arith_sete_1plus_into_a_fef_slot_keeps_its_cdr_code, arith_sete_1plus_to_pdl_pop_reaches_the_register_7_store_stop, arith_sete_push_at_the_pdl_limit_stops; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND2 SETE-1-": {
       "contract": "docs/instruction-contract.md sections 4, 5 and 13.6: fetch the operand into t, t := operand - 1 packed as a fixnum, store t to the same address by section 5",
@@ -1413,7 +1437,9 @@
       ],
       "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_sete_1minus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_sete_1minus_decrements_and_stops_below_the_range, arith_sete_wrong_type_traps_with_the_copy_pushed; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 267": {
       "contract": "docs/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a = b (signed fixnum values) else NIL; deliver t by section 6.6",
@@ -1440,7 +1466,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_internal_eql (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 266": {
       "contract": "docs/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a > b (signed fixnum values) else NIL; deliver t by section 6.6",
@@ -1467,7 +1495,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_internal_greater (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 265": {
       "contract": "docs/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a < b (signed fixnum values) else NIL; deliver t by section 6.6",
@@ -1494,7 +1524,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_internal_less (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 213": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := value + 1 packed as a fixnum; deliver t by section 6.6",
@@ -1519,7 +1551,9 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_1plus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 214": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := value - 1 packed as a fixnum; deliver t by section 6.6",
@@ -1544,7 +1578,9 @@
       ],
       "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_1minus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 217": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is 0 else NIL; deliver t by section 6.6",
@@ -1569,7 +1605,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_zerop (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped, arith_predicate_without_t_and_nil_stops_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 236": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is above 0 else NIL; deliver t by section 6.6",
@@ -1594,7 +1632,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_plusp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n15_plusp_to_d_pdl_pushes_nil, arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 237": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is below 0 else NIL; deliver t by section 6.6",
@@ -1619,7 +1659,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_minusp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 205": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.8: pop the word and the byte specifier, t := FIX of the byte (size bits 0-5, position bits 6-23) of the word's value, sign extended without limit; deliver t by section 6.6",
@@ -1646,7 +1688,9 @@
       ],
       "allocates": "no; a number-class word stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_ldb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n17_ldb_examples, arith_ldb_field_edges, arith_ldb_traps_and_stops, arith_ldb_halt_class_word_halts_unchanged, arith_ldb_non_fixnum_byte_specifier_traps_before_size_zero, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "MISC 206": {
       "contract": "docs/instruction-contract.md sections 6.6 and 13.8: pop the word, the byte specifier and the new byte, t := the word's value with the byte replaced, as FIX (CHARACTER for a character word); deliver t by section 6.6",
@@ -1675,7 +1719,9 @@
       ],
       "allocates": "no; the bignum cases stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_dpb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c arith_n18_dpb_examples, arith_dpb_field_edges, arith_dpb_traps_in_the_microcode_order, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
+      "status": "implemented"
     },
     "QIND3 BIND-OBSOLETE?": {
       "contract": "docs/instruction-contract.md sections 15.4 and 15.5: locate the cell by QADCM6, read it by TRANSPORT-NO-EVCP-READ-WRITE, push a special PDL binding of its old value; the cell and t are unchanged",

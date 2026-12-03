@@ -550,12 +550,12 @@ LM_TEST(interp_store_above_sp_stops)
 LM_TEST(interp_operation_without_handler_stops_unchanged)
 {
 	setup();
-	/* + LOCAL|1 (ND1). */
-	LM_CHECK(run1((1u << 13) | (9u << 9) | (5u << 6) | 1u, 0) ==
-	    LM_STOP_UNIMPLEMENTED);
+	/* CALL D-IGNORE LOCAL|1 (S2.7). */
+	LM_CHECK(run1(main_op(0, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.pc == CODE_PC);
 	LM_CHECK(vm.state.stop.row == NULL && vm.state.stop.trap == NULL);
-	LM_CHECK(vm.state.stop.op.len == 1 && same(vm.state.stop.op.name, "+"));
+	LM_CHECK(vm.state.stop.op.len == 1 &&
+	    same(vm.state.stop.op.name, "CALL"));
 	LM_CHECK(vm.state.t == FIX(1) && vm.state.sp == SP);
 }
 
@@ -668,7 +668,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 36);
+	LM_CHECK(n == 59);
 }
 
 /*

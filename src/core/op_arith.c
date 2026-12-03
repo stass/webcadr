@@ -1,0 +1,702 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * Fixnum arithmetic, comparison and logic: the ND1 group, the ND2
+ * comparisons and SETE-1+/SETE-1-, and the misc rows INTERNAL-= > <, 1+,
+ * 1-, ZEROP, PLUSP, MINUSP, LDB and DPB (docs/instruction-contract.md
+ * section 13; section numbers below are the contract's).
+ *
+ * Each handler reads its operand words, decides the outcome from them
+ * without touching the machine (classify, then compute), and only then
+ * changes the state: the result is delivered, or the state is set as the
+ * contract gives it at the trap (13.5, 13.8) before trap() stops, or the
+ * operation stops with the state as it found it (13.9). Values are the
+ * 25-bit fixnums sign-extended to int32_t (13.2) and every result is
+ * computed in int64_t or uint32_t, where it cannot overflow.
+ */
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "lm/interp.h"
+#include "lm/word.h"
+
+#include "interp_internal.h"
+
+/* How a numeric routine's dispatch treats an operand's data type (13.3). */
+typedef enum numclass {
+	NUM_FIXNUM, /* DTP-FIX or DTP-CHARACTER: the fixnum path */
+	NUM_NUMBER, /* a bignum or flonum: the number path (S3.11) */
+	NUM_WRONG,  /* the routine's ARGTYP trap */
+	NUM_HALT,   /* ILLOP: the CADR halts */
+} numclass_t;
+
+/* The two-operand operations (13.4). */
+typedef enum binop {
+	OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_AND, OP_XOR, OP_IOR,
+	OP_EQL, OP_GRP, OP_LSP,
+} binop_t;
+
+/* The one-operand operations (13.6, 13.7). */
+typedef enum unop {
+	OP_1PLUS, OP_1MINUS, OP_ZEROP, OP_PLUSP, OP_MINUSP,
+} unop_t;
+
+/* The outcome of a computation on fixnum values. */
+typedef enum fixres {
+	FIX_DONE,
+	FIX_OVERFLOW,       /* outside the fixnum range: a bignum (S3.11) */
+	FIX_DIVIDE_BY_ZERO, /* the DIVIDE-BY-ZERO trap (13.5) */
+} fixres_t;
+
+/* The ARGTYP entries of a two-operand operation (13.5). */
+typedef struct argtyp2 {
+	const char *a_wrong; /* argument 0, `a`, the pushed operand */
+	const char *b_wrong; /* argument 1, `b`, in t */
+} argtyp2_t;
+
+static const argtyp2_t binop_traps[] = {
+	[OP_ADD] = {"13717 ARGTYP NUMBER PP 0 QIADD",
+	    "13721 ARGTYP NUMBER M-T 1 QIADD0"},
+	[OP_SUB] = {"13726 ARGTYP NUMBER PP 0 QISUB",
+	    "13730 ARGTYP NUMBER M-T 1 QISUB0"},
+	[OP_MUL] = {"13735 ARGTYP NUMBER PP 0 QIMUL",
+	    "13737 ARGTYP NUMBER M-T 1 QIMUL0"},
+	[OP_DIV] = {"13752 ARGTYP NUMBER PP 0 QIDIV",
+	    "13754 ARGTYP NUMBER M-T 1 QIDIV0"},
+	[OP_AND] = {"12337 ARGTYP (FIXNUM BIGNUM) PP 0 QIAND0",
+	    "12341 ARGTYP (FIXNUM BIGNUM) M-T 1 QIAND1"},
+	[OP_XOR] = {"12361 ARGTYP (FIXNUM BIGNUM) PP 0 QIXOR0",
+	    "12363 ARGTYP (FIXNUM BIGNUM) M-T 1 QIXOR1"},
+	[OP_IOR] = {"12350 ARGTYP (FIXNUM BIGNUM) PP 0 QIIOR0",
+	    "12352 ARGTYP (FIXNUM BIGNUM) M-T 1 QIIOR1"},
+	[OP_EQL] = {"14174 ARGTYP NUMBER PP 0 QIEQL",
+	    "14176 ARGTYP NUMBER M-T 1 QIEQL0"},
+	[OP_GRP] = {"14203 ARGTYP NUMBER PP 0 QIGRP",
+	    "14205 ARGTYP NUMBER M-T 1 QIGRP0"},
+	[OP_LSP] = {"14212 ARGTYP NUMBER PP 0 QILSP",
+	    "14214 ARGTYP NUMBER M-T 1 QILSP0"},
+};
+
+/* The ARGTYP entry of a one-operand operation (13.5). */
+static const char *const unop_traps[] = {
+	[OP_1PLUS]  = "13653 ARGTYP NUMBER PP T X1PLS",
+	[OP_1MINUS] = "13657 ARGTYP NUMBER PP T X1MNS",
+	[OP_ZEROP]  = "13622 ARGTYP NUMBER PP T XZEROP",
+	[OP_PLUSP]  = "13627 ARGTYP NUMBER PP T XPLUSP",
+	[OP_MINUSP] = "13634 ARGTYP NUMBER PP T XMINUSP",
+};
+
+static const char DIVIDE_BY_ZERO[] = "12732 DIVIDE-BY-ZERO";
+
+static const char NUMBER_PATH[] =
+    "a bignum or flonum operand: the microcode's number path (S3.11)";
+static const char OVERFLOW[] =
+    "a result outside the fixnum range: the microcode makes a bignum (S3.11)";
+static const char HALT_TYPE[] =
+    "an operand of a data type on which the microcode halts (ILLOP)";
+
+/* The byte specifier's fields (13.8). */
+#define BYTE_SIZE_MASK  077u
+#define BYTE_POS_SHIFT  6
+#define BYTE_POS_MASK   0777777u
+#define BYTE_SIZE_LIMIT 24u
+
+static numclass_t
+numarg_class(lm_q_t q)
+{
+	switch (lm_q_data_type(q)) {
+	case LM_DTP_FIX:
+	case LM_DTP_CHARACTER:
+		return NUM_FIXNUM;
+	case LM_DTP_EXTENDED_NUMBER:
+	case LM_DTP_SMALL_FLONUM:
+		return NUM_NUMBER;
+	case LM_DTP_SYMBOL:
+	case LM_DTP_LOCATIVE:
+	case LM_DTP_LIST:
+	case LM_DTP_U_ENTRY:
+	case LM_DTP_FEF_POINTER:
+	case LM_DTP_ARRAY_POINTER:
+	case LM_DTP_STACK_GROUP:
+	case LM_DTP_CLOSURE:
+	case LM_DTP_SELECT_METHOD:
+	case LM_DTP_INSTANCE:
+	case LM_DTP_INSTANCE_HEADER:
+	case LM_DTP_ENTITY:
+	case LM_DTP_STACK_CLOSURE:
+		return NUM_WRONG;
+	default:
+		return NUM_HALT;
+	}
+}
+
+/* TRAP-UNLESS-FIXNUM (13.3): a fixnum or a character passes. */
+static bool
+fixnum_word(lm_q_t q)
+{
+	return numarg_class(q) == NUM_FIXNUM;
+}
+
+/* The fixnum word with the low 25 bits of r, CDR code 0. */
+static lm_q_t
+fix_word(uint32_t type, int64_t r)
+{
+	return lm_q_make(LM_CDR_NORMAL, type, (uint32_t)r & LM_Q_POINTER_MASK);
+}
+
+/* The low 25 bits of u read as a fixnum value (13.2). */
+static int32_t
+fixnum_of_bits(uint32_t u)
+{
+	return lm_q_fixnum_value(lm_q_make(0, LM_DTP_FIX, u & LM_Q_POINTER_MASK));
+}
+
+/* u read as a 32-bit two's-complement number. */
+static int64_t
+signed32(uint32_t u)
+{
+	return u & UINT32_C(0x80000000) ? (int64_t)u - (INT64_C(1) << 32) :
+	    (int64_t)u;
+}
+
+/*
+ * The operations of 13.4 on the values x and y. The full product of two
+ * 25-bit values fits in 49 bits, so "bits 24-55 of the 64-bit product
+ * all equal" is the fixnum range test. C division truncates toward zero,
+ * the rule of 13.4, and -2^24 / -1 = 2^24 is computed without overflow.
+ * The logical rows act on the 32-bit values; sign-extended operands give
+ * a sign-extended result, so they never leave the range.
+ */
+static fixres_t
+binop_value(binop_t op, int32_t x, int32_t y, int64_t *r)
+{
+	const uint32_t ux = (uint32_t)x, uy = (uint32_t)y;
+
+	switch (op) {
+	case OP_ADD: *r = (int64_t)x + y; break;
+	case OP_SUB: *r = (int64_t)x - y; break;
+	case OP_MUL: *r = (int64_t)x * y; break;
+	case OP_DIV:
+		if (y == 0)
+			return FIX_DIVIDE_BY_ZERO;
+		*r = (int64_t)x / y;
+		break;
+	case OP_AND: *r = fixnum_of_bits(ux & uy); break;
+	case OP_XOR: *r = fixnum_of_bits(ux ^ uy); break;
+	case OP_IOR: *r = fixnum_of_bits(ux | uy); break;
+	case OP_EQL: *r = x == y; break;
+	case OP_GRP: *r = x > y; break;
+	case OP_LSP: *r = x < y; break;
+	}
+	return lm_fixnum_in_range(*r) ? FIX_DONE : FIX_OVERFLOW;
+}
+
+static fixres_t
+unop_value(unop_t op, int32_t x, int64_t *r)
+{
+	switch (op) {
+	case OP_1PLUS:  *r = (int64_t)x + 1; break;
+	case OP_1MINUS: *r = (int64_t)x - 1; break;
+	case OP_ZEROP:  *r = x == 0; break;
+	case OP_PLUSP:  *r = x > 0; break;
+	case OP_MINUSP: *r = x < 0; break;
+	}
+	return lm_fixnum_in_range(*r) ? FIX_DONE : FIX_OVERFLOW;
+}
+
+/* Adds the operand words, in argument order, to the stop report. */
+static bool
+report_operands(lm_t *vm, const lm_q_t *ops, size_t n)
+{
+	lm_stop_t *s = &vm->state.stop;
+
+	const size_t room = sizeof(s->operands) / sizeof(s->operands[0]);
+
+	for (size_t i = 0; i < n && s->noperands < room; i++)
+		s->operands[s->noperands++] = ops[i];
+	return false;
+}
+
+/* A stop of 13.9: the state is as the operation found it. */
+static bool
+arith_stop(lm_t *vm, const insn_t *in, lm_run_t reason, const char *what,
+    const lm_q_t *ops, size_t n)
+{
+	stop_at(vm, in, reason, what, NULL, 0);
+	return report_operands(vm, ops, n);
+}
+
+/* The stop for an operand that leaves the fixnum path without a trap. */
+static bool
+off_path_stop(lm_t *vm, const insn_t *in, numclass_t cls, const lm_q_t *ops,
+    size_t n)
+{
+	return cls == NUM_NUMBER ?
+	    arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, NUMBER_PATH, ops, n) :
+	    arith_stop(vm, in, LM_STOP_HALT, HALT_TYPE, ops, n);
+}
+
+/* A trap of 13.5 or 13.8; the caller has set the state at the trap. */
+static bool
+arith_trap(lm_t *vm, const insn_t *in, const char *entry, const lm_q_t *ops,
+    size_t n)
+{
+	trap(vm, in, entry, 0);
+	return report_operands(vm, ops, n);
+}
+
+/* The same, with the value the trap leaves in M-1. */
+static bool
+arith_trap_m1(lm_t *vm, const insn_t *in, const char *entry,
+    const lm_q_t *ops, size_t n, int32_t m1)
+{
+	arith_trap(vm, in, entry, ops, n);
+	vm->state.stop.has_m1 = true;
+	vm->state.stop.m1 = m1;
+	return false;
+}
+
+/* T or NIL (13.2), or a stop when the boot contract has not supplied them. */
+static bool
+truth(lm_t *vm, const insn_t *in, bool v, lm_q_t *out)
+{
+	if (!vm->nil_known || !vm->true_known)
+		return stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "T and NIL need A-V-TRUE and A-V-NIL (boot contract, S3.1)",
+		    NULL, 0);
+	*out = typed_pointer(v ? vm->true_value : vm->nil);
+	return true;
+}
+
+/*
+ * 13.4 steps 2-4: a is the word at a_sp and b the second operand, which
+ * is t at a trap. Classifies a, then b, and computes; returns true with
+ * the result in *r and the machine unchanged. Otherwise it has trapped,
+ * with t = b and sp = a_sp (a wrong) or a_sp - 1 (a popped: b wrong, or
+ * division by zero), and M-1 = a's value at a b-wrong trap; or it has
+ * stopped with the machine unchanged (13.9).
+ */
+static bool
+binary(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp, lm_q_t a,
+    lm_q_t b, int64_t *r)
+{
+	const lm_q_t ops[2] = {a, b};
+	const int32_t x = lm_q_fixnum_value(a);
+	numclass_t cls;
+
+	if ((cls = numarg_class(a)) == NUM_WRONG) {
+		vm->state.sp = a_sp;
+		vm->state.t = typed_pointer(b);
+		return arith_trap(vm, in, binop_traps[op].a_wrong, ops, 2);
+	}
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, ops, 2);
+	if ((cls = numarg_class(b)) == NUM_WRONG) {
+		vm->state.sp = a_sp - 1;
+		vm->state.t = typed_pointer(b);
+		return arith_trap_m1(vm, in, binop_traps[op].b_wrong, ops, 2, x);
+	}
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, ops, 2);
+	switch (binop_value(op, x, lm_q_fixnum_value(b), r)) {
+	case FIX_DONE:
+		return true;
+	case FIX_OVERFLOW:
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW, ops, 2);
+	case FIX_DIVIDE_BY_ZERO:
+		vm->state.sp = a_sp - 1;
+		vm->state.t = typed_pointer(b);
+		return arith_trap(vm, in, DIVIDE_BY_ZERO, ops, 2);
+	}
+	return false;
+}
+
+/* How a one-operand routine ended (unary). */
+typedef enum unary_end {
+	UNARY_DONE,    /* the result is in *r; the machine is unchanged */
+	UNARY_WRONG,   /* a wrong type: the caller traps with unop_traps[op] */
+	UNARY_STOPPED, /* stopped with the machine unchanged (13.9) */
+} unary_end_t;
+
+/*
+ * The one-operand routines X1PLS to XMINUSP (13.7) on the word q at sp.
+ * The trap of a wrong type is left to the caller, since SETE-1+ and
+ * SETE-1- push their operand before it (13.6).
+ */
+static unary_end_t
+unary(lm_t *vm, const insn_t *in, unop_t op, lm_q_t q, int64_t *r)
+{
+	numclass_t cls = numarg_class(q);
+
+	if (cls == NUM_WRONG)
+		return UNARY_WRONG;
+	if (cls != NUM_FIXNUM) {
+		off_path_stop(vm, in, cls, &q, 1);
+		return UNARY_STOPPED;
+	}
+	if (unop_value(op, lm_q_fixnum_value(q), r) != FIX_DONE) {
+		arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW, &q, 1);
+		return UNARY_STOPPED;
+	}
+	return UNARY_DONE;
+}
+
+/* QIND1 sub-opcode 0: ILLOP after the operand fetch (13.4). */
+bool
+op_nd1_unused(lm_t *vm, const insn_t *in)
+{
+	return fetch_operand(vm, in) && stop_at(vm, in, LM_STOP_HALT,
+	    "ND1 sub-opcode 0: the microcode halts (ILLOP)", NULL, 0);
+}
+
+/* How an ND1 row leaves t (13.4 step 5). */
+typedef enum t_after {
+	T_PACKED, /* FIXPACK-P: the pushed word, CDR-NEXT (+ - * /) */
+	T_RESULT, /* the result, CDR code 0; M-T-TO-CPDL pushes it (logic) */
+} t_after_t;
+
+/*
+ * The ND1 rows (13.4): b is fetched into t, a is the word at sp. Popping
+ * a and pushing the result replaces the word at sp, with CDR code
+ * CDR-NEXT.
+ */
+static bool
+nd1(lm_t *vm, const insn_t *in, binop_t op, t_after_t leaves)
+{
+	lm_q_t a, result;
+	lm_mem_status_t status;
+	int64_t r;
+
+	if (!fetch_operand(vm, in) || !pdl_read(vm, in, vm->state.sp, 0, &a) ||
+	    !binary(vm, in, op, vm->state.sp, a, vm->state.t, &r))
+		return false;
+	result = fix_word(LM_DTP_FIX, r);
+	if ((status = lm_mem_write(vm->state.sp,
+	    lm_q_with_cdr_code(result, LM_CDR_NEXT))) != LM_MEM_OK)
+		return mem_stop(vm, in, status, "the push of the result stopped");
+	vm->state.t = leaves == T_PACKED ?
+	    lm_q_with_cdr_code(result, LM_CDR_NEXT) : result;
+	return true;
+}
+
+bool
+op_add(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_ADD, T_PACKED);
+}
+
+bool
+op_sub(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_SUB, T_PACKED);
+}
+
+bool
+op_mul(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_MUL, T_PACKED);
+}
+
+bool
+op_div(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_DIV, T_PACKED);
+}
+
+bool
+op_logand(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_AND, T_RESULT);
+}
+
+bool
+op_logxor(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_XOR, T_RESULT);
+}
+
+bool
+op_logior(lm_t *vm, const insn_t *in)
+{
+	return nd1(vm, in, OP_IOR, T_RESULT);
+}
+
+/* The ND2 comparisons (13.4): pops a; t is T or NIL; nothing is pushed. */
+static bool
+nd2_compare(lm_t *vm, const insn_t *in, binop_t op)
+{
+	lm_q_t a, answer;
+	int64_t r;
+
+	if (!fetch_operand(vm, in) || !pdl_read(vm, in, vm->state.sp, 0, &a) ||
+	    !binary(vm, in, op, vm->state.sp, a, vm->state.t, &r) ||
+	    !truth(vm, in, r != 0, &answer))
+		return false;
+	vm->state.sp--;
+	vm->state.t = answer;
+	return true;
+}
+
+bool
+op_eql(lm_t *vm, const insn_t *in)
+{
+	return nd2_compare(vm, in, OP_EQL);
+}
+
+bool
+op_greater(lm_t *vm, const insn_t *in)
+{
+	return nd2_compare(vm, in, OP_GRP);
+}
+
+bool
+op_less(lm_t *vm, const insn_t *in)
+{
+	return nd2_compare(vm, in, OP_LSP);
+}
+
+/*
+ * SETE-1+ and SETE-1- (13.6): the fetched operand is pushed, X1PLS or
+ * X1MNS pops it and leaves the result in t, which is stored to the
+ * instruction's address. A wrong type traps with the copy pushed; a stop
+ * comes before the push.
+ */
+static bool
+sete_step(lm_t *vm, const insn_t *in, unop_t op)
+{
+	int64_t r;
+
+	if (!fetch_operand(vm, in))
+		return false;
+	switch (unary(vm, in, op, vm->state.t, &r)) {
+	case UNARY_DONE:
+		if (!push(vm, in, vm->state.t))
+			return false;
+		vm->state.sp--;
+		vm->state.t = fix_word(LM_DTP_FIX, r);
+		return store_operand(vm, in);
+	case UNARY_WRONG:
+		return push(vm, in, vm->state.t) &&
+		    arith_trap(vm, in, unop_traps[op], &vm->state.t, 1);
+	case UNARY_STOPPED:
+		break;
+	}
+	return false;
+}
+
+bool
+op_sete_1plus(lm_t *vm, const insn_t *in)
+{
+	return sete_step(vm, in, OP_1PLUS);
+}
+
+bool
+op_sete_1minus(lm_t *vm, const insn_t *in)
+{
+	return sete_step(vm, in, OP_1MINUS);
+}
+
+/*
+ * INTERNAL-= > < (13.7): b is the word at sp, a the word below it. The
+ * entry pops b into t; then the ND2 routine pops a and compares.
+ */
+static bool
+misc_compare(lm_t *vm, const insn_t *in, binop_t op)
+{
+	lm_q_t a, b, answer;
+	int64_t r;
+
+	if (!pdl_read(vm, in, vm->state.sp, 0, &b) ||
+	    !pdl_read(vm, in, vm->state.sp, -1, &a) ||
+	    !binary(vm, in, op, vm->state.sp - 1, a, b, &r) ||
+	    !truth(vm, in, r != 0, &answer))
+		return false;
+	vm->state.sp -= 2;
+	vm->state.t = answer;
+	return deliver(vm, in);
+}
+
+bool
+op_internal_eql(lm_t *vm, const insn_t *in)
+{
+	return misc_compare(vm, in, OP_EQL);
+}
+
+bool
+op_internal_greater(lm_t *vm, const insn_t *in)
+{
+	return misc_compare(vm, in, OP_GRP);
+}
+
+bool
+op_internal_less(lm_t *vm, const insn_t *in)
+{
+	return misc_compare(vm, in, OP_LSP);
+}
+
+/*
+ * 1+, 1-, ZEROP, PLUSP, MINUSP (13.7): pop the word at sp, deliver t: the
+ * number for 1+ and 1-, T or NIL for the predicates.
+ */
+static bool
+misc_unary(lm_t *vm, const insn_t *in, unop_t op)
+{
+	lm_q_t q, result;
+	int64_t r;
+
+	if (!pdl_read(vm, in, vm->state.sp, 0, &q))
+		return false;
+	switch (unary(vm, in, op, q, &r)) {
+	case UNARY_DONE:
+		break;
+	case UNARY_WRONG:
+		return arith_trap(vm, in, unop_traps[op], &q, 1);
+	case UNARY_STOPPED:
+		return false;
+	}
+	if (op == OP_1PLUS || op == OP_1MINUS)
+		result = fix_word(LM_DTP_FIX, r);
+	else if (!truth(vm, in, r != 0, &result))
+		return false;
+	vm->state.sp--;
+	vm->state.t = result;
+	return deliver(vm, in);
+}
+
+bool
+op_1plus(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_1PLUS);
+}
+
+bool
+op_1minus(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_1MINUS);
+}
+
+bool
+op_zerop(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_ZEROP);
+}
+
+bool
+op_plusp(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_PLUSP);
+}
+
+bool
+op_minusp(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_MINUSP);
+}
+
+/*
+ * x shifted right n bits (n at most 31), its sign copied into the vacated
+ * bits, as a bit pattern; a shift of a negative number is not left to the
+ * C implementation.
+ */
+static uint32_t
+shift_right_signed(int32_t x, unsigned n)
+{
+	const uint32_t u = (uint32_t)x >> n;
+
+	return x < 0 ? u | ~(UINT32_MAX >> n) : u;
+}
+
+/*
+ * LDB (13.8): the word at sp, the byte specifier below it. The byte is
+ * floor(x / 2^p) mod 2^s; a position of 32 or more gives s copies of the
+ * sign, so the shift is clamped to 31.
+ */
+bool
+op_ldb(lm_t *vm, const insn_t *in)
+{
+	lm_q_t spec, word;
+	uint32_t s, p;
+	int32_t x;
+	numclass_t cls;
+
+	if (!pdl_read(vm, in, vm->state.sp, 0, &word) ||
+	    !pdl_read(vm, in, vm->state.sp, -1, &spec))
+		return false;
+	const lm_q_t ops[2] = {spec, word};
+	if ((cls = numarg_class(word)) == NUM_WRONG)
+		return arith_trap(vm, in, "6737 ARGTYP NUMBER PP 1 XLDB", ops, 2);
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, ops, 2);
+	x = lm_q_fixnum_value(word);
+	s = lm_q_pointer(spec) & BYTE_SIZE_MASK;
+	p = (lm_q_pointer(spec) >> BYTE_POS_SHIFT) & BYTE_POS_MASK;
+	if (!fixnum_word(spec) || s > BYTE_SIZE_LIMIT) {
+		vm->state.sp--;
+		return arith_trap_m1(vm, in, fixnum_word(spec) ?
+		    "6744 ARGTYP FIXNUM-FIELD PP 0 XLDB0" :
+		    "6741 ARGTYP FIXNUM PP 0 XLDB0", ops, 2, x);
+	}
+	vm->state.sp -= 2;
+	vm->state.t = fix_word(LM_DTP_FIX, s == 0 ? 0 :
+	    shift_right_signed(x, p > 31 ? 31 : p) & ((UINT32_C(1) << s) - 1));
+	return deliver(vm, in);
+}
+
+/*
+ * DPB (13.8): the word at sp, the byte specifier at sp - 1, the new byte
+ * at sp - 2. r is x with bits p to p + s - 1 replaced, in 32 bits; a byte
+ * past bit 31, a change of sign and a fixnum result out of range are the
+ * microcode's bignum paths. A character word gives a character, unchecked.
+ */
+bool
+op_dpb(lm_t *vm, const insn_t *in)
+{
+	lm_q_t byte, spec, word;
+	uint32_t s, p, mask, ux, ur;
+	int32_t x;
+	numclass_t cls;
+
+	if (!pdl_read(vm, in, vm->state.sp, 0, &word) ||
+	    !pdl_read(vm, in, vm->state.sp, -1, &spec) ||
+	    !pdl_read(vm, in, vm->state.sp, -2, &byte))
+		return false;
+	const lm_q_t ops[3] = {byte, spec, word};
+	if (!fixnum_word(byte))
+		return arith_trap(vm, in, "7124 ARGTYP FIXNUM (PP -2) 0 XDPB", ops, 3);
+	if ((cls = numarg_class(word)) == NUM_WRONG)
+		return arith_trap(vm, in, "7126 ARGTYP NUMBER PP T XDPB", ops, 3);
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, ops, 3);
+	x = lm_q_fixnum_value(word);
+	ux = (uint32_t)x;
+	s = lm_q_pointer(spec) & BYTE_SIZE_MASK;
+	p = (lm_q_pointer(spec) >> BYTE_POS_SHIFT) & BYTE_POS_MASK;
+	if (!fixnum_word(spec) || s > BYTE_SIZE_LIMIT) {
+		vm->state.sp--;
+		return arith_trap_m1(vm, in, fixnum_word(spec) ?
+		    "7133 ARGTYP FIXNUM-FIELD PP 0 XDPB0" :
+		    "7130 ARGTYP FIXNUM PP 1 XDPB0", ops, 3, x);
+	}
+	if (s == 0) {
+		vm->state.sp -= 3;
+		vm->state.t = fix_word(LM_DTP_FIX, x);
+		return deliver(vm, in);
+	}
+	if (p + s > 32)
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a byte past bit 31: DPB's bignum path (S3.11)", ops, 3);
+	mask = ((UINT32_C(1) << s) - 1) << p;
+	ur = (ux & ~mask) | ((lm_q_pointer(byte) << p) & mask);
+	if ((ur ^ ux) & UINT32_C(0x80000000))
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW, ops, 3);
+	if (lm_q_data_type(word) != LM_DTP_CHARACTER &&
+	    !lm_fixnum_in_range(signed32(ur)))
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW, ops, 3);
+	vm->state.sp -= 3;
+	vm->state.t = fix_word(lm_q_data_type(word) == LM_DTP_CHARACTER ?
+	    LM_DTP_CHARACTER : LM_DTP_FIX, ur);
+	return deliver(vm, in);
+}
