@@ -11,8 +11,9 @@
  * each live region's extent (lm_band_region_extent_valid) and its pages
  * fit the page field, no page is placed twice, and for a regionwise band
  * the walk (blocks within the partition, table pages on the blocks they
- * were read from, the header's valid size and highest page). The emit pass then reads the carried blocks and hands them to the
- * sink. Both passes of a regionwise band go through one walk function, so
+ * were read from, the header's valid size and highest page). The emit
+ * pass then reads the carried blocks and hands them to the sink. Both
+ * passes of a regionwise band go through one walk function, so
  * they place every page alike.
  *
  * Bounds: a table entry is read only after its table was found inside the
@@ -326,6 +327,20 @@ claim(band_t *b, uint32_t page)
 	return LM_DISK_OK;
 }
 
+/* A page image's live region: the image holds its used pages, and no
+ * other region claimed one of them. */
+static lm_disk_error_t
+claim_image_pages(band_t *b, const region_t *region)
+{
+	if (region->first_page + region->pages > b->image_pages)
+		return LM_DISK_EBAND_UNCARRIED;
+	for (uint32_t i = 0; i < region->pages; i++) {
+		if (claim(b, region->first_page + i) != LM_DISK_OK)
+			return LM_DISK_EBAND_OVERLAP;
+	}
+	return LM_DISK_OK;
+}
+
 /*
  * Checks every live region and totals the summary: live regions, pages
  * per space type, the highest page. A page image must hold each live
@@ -340,6 +355,7 @@ static lm_disk_error_t
 plan_regions(band_t *b, lm_band_layout_t layout)
 {
 	lm_band_info_t *info = b->info;
+	lm_disk_error_t error;
 
 	for (uint32_t r = 0; r < info->regions; r++) {
 		region_t region;
@@ -351,17 +367,9 @@ plan_regions(band_t *b, lm_band_layout_t layout)
 			return LM_DISK_EBAND_REGION;
 		}
 		if (layout == LM_BAND_PAGE_IMAGE &&
-		    region.first_page + region.pages > b->image_pages) {
+		    (error = claim_image_pages(b, &region)) != LM_DISK_OK) {
 			info->bad_region = r;
-			return LM_DISK_EBAND_UNCARRIED;
-		}
-		if (layout == LM_BAND_PAGE_IMAGE) {
-			for (uint32_t i = 0; i < region.pages; i++) {
-				if (claim(b, region.first_page + i) != LM_DISK_OK) {
-					info->bad_region = r;
-					return LM_DISK_EBAND_OVERLAP;
-				}
-			}
+			return error;
 		}
 		info->live_regions++;
 		info->pages_by_space_type[region.space_type] += region.pages;

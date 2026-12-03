@@ -91,7 +91,7 @@ static const char *const error_text[] = {
 	[LM_DISK_EBAND_ORIGIN] =
 	    "REGION-ORIGIN entry of a fixed area is not its address",
 	[LM_DISK_EBAND_REGION] =
-	    "region uses more than its length or runs past the address space",
+	    "region uses more than its length or lies past the band's pages",
 	[LM_DISK_EBAND_UNCARRIED] =
 	    "region pages lie past the end of the page image",
 	[LM_DISK_EBAND_PAST_END] =

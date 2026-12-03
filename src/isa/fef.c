@@ -24,7 +24,8 @@ _Static_assert(LM_FEF_START_PC_WORD < LM_FEF_HEADER_LENGTH &&
     LM_FEFHI_MISC < LM_FEF_HEADER_LENGTH,
     "a header fact is read from outside the fixed header");
 
-/* The start PC and flags are in the header word's rest field. */
+/* The flags, and the start PC when LM_FEF_START_PC_WORD is the header
+ * word (as in profile 100), lie in the header word's rest field. */
 _Static_assert(((LM_FEF_START_PC_MASK | LM_FEFH_NO_ADL_MASK |
     LM_FEFH_FAST_ARG_MASK | LM_FEFH_SV_BIND_MASK |
     LM_FEFH_GET_SELF_MAPPING_TABLE_MASK) & ~LM_HEADER_REST_FIELD_MASK) == 0,

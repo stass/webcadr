@@ -427,6 +427,9 @@ that falls outside or between its packages.
   `lm_band_region_extent_valid`.)
 - [Low] tools/lib/lm/gen/fef_layout.rb: `adl_walk_block` does not check
   that the name code and init codes fit their fields.
+- [Low] tools/lib/lm/decode_tables.rb: the private helpers `name` and
+  `fetch` shadow `Module#name` and `Object#fetch` on the module (`extend
+  self`); rename them (for example `entry_name`, `fetch_path`).
 - [Low] tools/lm/census.c: the census decodes each counted halfword alone,
   as the catalog does, so an AREFI word with an extended address is
   counted under register 0's row (the decoder takes its register from the

@@ -332,7 +332,6 @@ lm_census_main(const char *image, const char *band)
 	lm_obj_tables_t tables;
 	lm_obj_error_t error;
 	census_t *c;
-	int status = 1;
 
 	if (pages == NULL)
 		return 1;
@@ -351,8 +350,7 @@ lm_census_main(const char *image, const char *band)
 		printf("region chain stopped: %s\n", lm_obj_strerror(error));
 	match_rows(c);
 	print_report(c);
-	status = 0;
 	free(c);
 	lm_pages_free(pages);
-	return status;
+	return 0;
 }

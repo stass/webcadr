@@ -139,10 +139,9 @@ the restore does instead:
   length passes the virtual address space (2^25 words). The restore reads
   only the free pointer and the origin; the object walker accepts a region
   by the same rule (`lm_band_region_extent_valid`), so a band the decoder
-  accepts has regions the walker can read. Provisional: E11 part 2 did not
-  test this item or the page-image half of the next; `make
-  check-release-disk` on the release disk confirms both, and if a release
-  band fails either, the rule is relaxed to what that band holds.
+  accepts has regions the walker can read. E11 part 2 predates this item
+  and the page-image half of the next; `make check-release-disk` checks
+  both on the release disk, whose `LOD1` and `LOD2` satisfy them.
 * Two regions place one virtual page: in a regionwise band two pages of
   the walk, in a page image the used pages of two live regions. The
   restore does not test; in a regionwise band each block is written to its
