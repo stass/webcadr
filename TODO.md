@@ -58,12 +58,20 @@ that falls outside or between its packages.
   also removes the live-mode race in which the SDL keyboard thread's
   assert falls between the CPU thread's bit-15 test and its Chaosnet
   assert and the key is lost.
-- [Medium] usim fork, state export (design 10.3 MACH): the export carries
-  the next-tick and interval-timer deadlines in virtual microseconds but
-  not the clock-read count, so a consumer resuming from an export starts
-  its clock early by the number of reads. Export the clock-read count (or
-  virtual time) in MACH, bump the state image version for the new field,
-  and update design.md and `tools/state-image`.
+- [Medium] usim fork, state export (docs/state-contract.md 6.2): write
+  state image version 2. MACH v2 adds virtual time (the clock-read count
+  is `vtime - icount`, so a resumed run no longer starts its clock early),
+  `fef` with `pc` as a halfword index (refuse a byte address outside that
+  FEF), `ipmark` converted from `A-IPMARK`, `t`, `trap_ap_level`,
+  `sb_request`, the cons caches, pager scans, scavenger words,
+  and `tv_clock_counter`, and drops the PDL buffer
+  fields, LC and interrupt control; AMEM drops the M words. Refuse an
+  export with interrupt control bit 27 clear, bit 29 set or `A-DISK-BUSY`
+  nonzero (contract 1.2, 1.3).
+- [Medium] usim fork: an adapter watch on guest accesses to the A-memory
+  window outside the Lisp-visible set (docs/state-contract.md 1.2, D4)
+  over a boot and Listener session, to confirm the runtime may stop on
+  them.
 - [Medium] usim fork: add an adapter record of device register accesses
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
@@ -118,10 +126,11 @@ that falls outside or between its packages.
 - [Low] usim fork (`dump.c`): `save_state` creates `usim.state`, a full
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
-- [Low] usim fork (`adapter-export.c`): the state image omits device and
-  microcode registers outside MACH (TV memory, keyboard, mouse, disk
-  controller, Chaosnet buffers, VMA/MD, the micro-PC stack); the state
-  contract decides which an import needs (design 10.3).
+- [Low] usim fork (`adapter-export.c`): the state image omits device
+  registers (TV memory, keyboard, mouse, disk controller, Chaosnet
+  buffers); the state contract classifies the processor and leaves the
+  bus interface status raw in MACH until the device-state record (design
+  11) defines what an import needs.
 - [Low] usim fork (`adapter-export.c`): a stack page swapped out while its
   words are still in the PDL buffer stops the export; writing those words
   into the disk copy would remove the limit if a run ever meets one.
@@ -138,6 +147,12 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [Medium] profiles/100: the A-memory and M-memory classification of
+  docs/state-contract.md 1.1-1.2 (address, name, set, `lm_state_t` field
+  or exclusion) is a table in prose; `lm compare` (S2.9) needs it as data.
+  Add a `state` profile table generated from `ucadr.sym`, `ucode.json` and
+  a hand-kept classification with citations, and make the contract point
+  at it.
 - [Low] tools/lib/lm/profile/sg.rb, profiles/100/sg.json: the constants
   file and sgdefs name some leader words differently (word 6 `SG-UCODE`
   versus `SG-PLIST`; the PDL leader word `REG-PDL-SG-HEAD-POINTER` or
@@ -580,6 +595,27 @@ that falls outside or between its packages.
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
+
+### State image
+
+- [Medium] src/image, tools/state-image: read and write state image
+  version 2 (docs/state-contract.md 6.2): the MACH v2 record and its
+  reader rules, AMEM without M words, and the partial-image flag (an absent disk block faults too; an
+  unrecorded frame is absent and faults when reached; an all-zero frame
+  may be recorded). S2.2 fixtures need the partial flag.
+- [Low] docs/state-contract.md 4: check over both S0.7 exports that every
+  page hash table entry with map status 5 (PDL buffer) lies in a region
+  whose region bits hold status 5; the contract's word-for-word
+  comparison of those entries rests on it.
+- [Low] profiles/100/layout.json: `A-V-PAGE-TABLE-AREA`, `A-PHT-INDEX-MASK`
+  and `A-PHT-INDEX-LIMIT` appear by name only; extract their A-memory
+  addresses (376, 305, 306) from `ucadr.sym` as `ucode.json` does, so the
+  state contract (1.2) and the pager cite one table.
+- [Low] docs/reference.md, State image export: says the image holds all of
+  A- and M-memory; update it when the version 2 export lands (no M words).
+- [Low] docs/state-contract.md D5: `A-DISK-IDLE-TIME` and
+  `A-TV-CLOCK-COUNTER` are zero in both S0.7 exports although the 60 Hz
+  handler counts them; find out whether the reference runs that path.
 
 ## Security residuals
 

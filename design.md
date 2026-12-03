@@ -375,25 +375,47 @@ lists; the scavenger and any tool that walks a band use those sizes.
 
 ### 5.1 State
 
+The state contract ([docs/state-contract.md](docs/state-contract.md))
+classifies every microcode register that holds a value across a
+macroinstruction boundary into three sets: Lisp-visible (stored in guest
+memory at its A-memory window address, section 4.4, and compared there),
+hidden (a field of `lm_state_t` or of a device model; a stack-group switch
+saves the ones the historical leader has slots for) and not modelled
+(scratch, constants, derived caches and the state of hardware the runtime
+does not have). It fixes the fields:
+
 ```c
 struct lm_state {
-    lm_vaddr_t fef;        /* running function */
-    uint32_t   pc;         /* halfword index within fef */
-    lm_vaddr_t ap, sp;     /* active frame, stack pointer (regular PDL) */
-    lm_vaddr_t sb;         /* special (binding) PDL pointer */
-    lm_vaddr_t sg;         /* current stack group */
-    uint32_t   pending;    /* event bits awaiting an instruction boundary */
-    uint32_t   budget;     /* instructions left in this slice */
-    uint64_t   icount;     /* instructions executed since boot */
-    lm_stop_t  stop;       /* why the last run returned, with its report */
+    uint64_t   icount;            /* macroinstructions completed */
+    uint64_t   vtime;             /* virtual microseconds (11.1) */
+    uint64_t   next_tick;         /* virtual time of the next 60 Hz tick */
+    uint64_t   timer_due;         /* interval timer expiry, 0 if not armed */
+    uint64_t   events_delivered;  /* replayed events delivered */
+    lm_q_t     fef;               /* running function */
+    uint32_t   pc;                /* halfword index within fef */
+    lm_vaddr_t ap;                /* current frame (M-AP) */
+    lm_vaddr_t ipmark;            /* newest open call block (A-IPMARK) */
+    lm_vaddr_t sp;                /* top of the regular PDL */
+    lm_vaddr_t sb;                /* top of the special PDL (A-QLBNDP) */
+    lm_q_t     t;                 /* last value, tested by branches (M-T) */
+    lm_q_t     trap_ap_level;     /* debug-loop stop level */
+    bool       sb_request;        /* sequence break requested */
+    uint32_t   scons_cache[5];    /* structure cons cache, A 273-277 */
+    uint32_t   lcons_cache[5];    /* list cons cache, A 300-304 */
+    uint32_t   findcore_scan;     /* pager: next frame for replacement */
+    uint32_t   aging_scan;        /* pager: next frame for aging */
+    uint32_t   scav[6];           /* scavenger position, A 262-267 */
+    uint32_t   tv_clock_counter;  /* ticks to the next clock break */
+    uint32_t   budget;            /* instructions left in this slice */
+    lm_stop_t  stop;              /* why the last run returned */
 };
 ```
 
-This is a sketch. The state contract (`docs/state-contract.md`) fixes the
-real list after the microcode's registers have been classified into three
-sets: Lisp-visible (stored in guest memory, section 4.4), architectural but
-hidden (stored here and saved into the stack group on a switch, in the
-historical format), and microcode-internal scratch (not modelled).
+The contract gives each field's width, meaning and source register, the
+fields excluded from comparison and why, and MACH version 2 of the state
+image (section 10.3). The current stack group is not a field: it is the
+Lisp-visible `%CURRENT-STACK-GROUP`. The byte address the trace digest
+uses is derived from `fef` and `pc`.
 
 The CADR keeps the top of the stack in a hardware buffer. The runtime keeps
 the whole stack in guest memory; the oracle adapter flushes the buffer before
@@ -401,9 +423,9 @@ it exports, so the two views compare word for word.
 
 `ap` is the frame pointer from which `frame.json` indexes a frame's words
 (section 5.3). M-FLAGS, whose binding-block-open bit each frame's exit
-state saves, is one of the registers the state contract classifies; Lisp
-reads and writes it as `%MODE-FLAGS`, and its fields (`m_flags_fields`)
-agree with the microcode's own definition.
+state saves, is Lisp-visible: Lisp reads and writes it as `%MODE-FLAGS`,
+and its fields (`m_flags_fields`) agree with the microcode's own
+definition.
 
 ### 5.2 FEFs
 
@@ -1012,8 +1034,8 @@ paging partition of the disk, which the image identifies and whose written block
 it carries or references. The guest's tables, being guest memory, travel
 in the frames.
 
-**Layout (version 1).** All integers are little-endian. A 32-byte header
-holds the magic `LMSTATE\0`, u32 version 1, u32 section count 6, u64 file
+**Layout (version 2).** All integers are little-endian. A 32-byte header
+holds the magic `LMSTATE\0`, u32 version 2, u32 section count 6, u64 file
 size and u64 zero. Six sections follow, each exactly once and in this order:
 IDNT, MACH, AMEM, PMEM, DISK, END. A section is a 4-byte ASCII tag
 (NUL-padded), u32 zero, u64 payload length, the payload and zero bytes to
@@ -1026,9 +1048,9 @@ after END; it checks the digest before it interprets the sections.
 | Section | Payload |
 |---|---|
 | IDNT (160 bytes) | profile name (16 bytes, NUL-padded printable ASCII); the microcode version word (`%MICROCODE-VERSION-NUMBER`, the microcode's `A-VERSION`); u32 bytes per disk block; u32 disk blocks; u32 zero; SHA-256 of the base disk image; then for the current band and the current microload the disk label names: name (4 bytes), u32 first block, u32 blocks, u32 zero, SHA-256 of the partition in the base image |
-| MACH (88 bytes) | u64 instructions completed; u32 each: pc (virtual byte address of the instruction about to be dispatched), fef (the word at the frame pointer), ap and sp (virtual addresses), sb and sg (the A-memory words of the special PDL pointer and the current stack group), PDL buffer base address and live word count, LC, interrupt control register, bus interrupt status, flags (bit 0: deterministic time); u64 each: virtual time (11.1, in microseconds) of the next 60 Hz tick and of the interval timer's expiry (0 when not armed), replayed events delivered; u32 each: PDL buffer pointer and head. |
-| AMEM | u32 A-memory window address, u32 A-memory words (1024), u32 M-memory words (32), u32 zero, then the words |
-| PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count; an all-zero frame is not recorded |
+| MACH (160 bytes) | the `lm_state_t` fields of section 5.1 except `budget` and `stop`, flags (bit 0: deterministic time; bit 1: partial image) and the bus interface status word, laid out as the state contract (`docs/state-contract.md`, section 6.2) gives |
+| AMEM | u32 A-memory window address, u32 A-memory words (1024), u32 zero, u32 zero, then the words |
+| PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count. In a complete image an unrecorded frame is all zero and an all-zero frame is not recorded; in a partial image an unrecorded frame is absent, an engine that reaches one stops with `FAULT` naming it, and a recorded frame may be all zero |
 | DISK | u32 bytes per block, u32 blocks recorded, u64 write generation (block writes since the base image, counting each write), a 16-byte overlay identifier, then per recorded block: u32 block number, u32 zero, the bytes. Block numbers increase strictly and are below the disk's block count. An all-zero identifier means the recorded blocks are every block written since the base image, as they are now (oracle exports, fixtures); otherwise it names the host's persistent overlay (section 11.5) at that write generation and no blocks are recorded |
 
 The reader also checks that IDNT names the profile it reads with, and the
@@ -1036,23 +1058,19 @@ recorded geometry against that profile: words per frame (`layout.json` `address_
 (`disk.json` `block`) and the A-memory window address (`address_windows`).
 It rejects a record that breaks the content's own consistency: a partition
 outside the disk or with a name that is not non-empty, NUL-padded printable ASCII; a
-MACH flag bit other than bit 0, or replayed events without deterministic
-time; PDL buffer fields that disagree (head and pointer below 1024, live
-words from head to pointer inclusive, sp the 24-bit address of the word at
-pointer, so at least one word is live: provisional, since both S0.7 exports
-hold live words and an export at a boundary with an empty buffer, if the
-microcode reaches one, would decide it; until then such an image is
-rejected); an all-zero frame; and with a zero overlay identifier a write
+MACH record the state contract's version 2 rules reject (flag bits, time
+fields without deterministic time, stack pointers out of order); an
+all-zero frame in a complete image; and with a zero overlay identifier a write
 generation below the blocks recorded. Configured memory is bounded by the
 runtime's store and the disk by the largest pack, as resource limits.
-AMEM holds all of A-memory because the window exposes all of it to Lisp;
-which words a comparison uses is the state contract's choice.
-
-MACH is the oracle's view and is provisional: its fields are what the
-microcode's registers give (the PDL buffer, LC, the interrupt registers),
-and the state contract (`docs/state-contract.md`) replaces them with the
-`lm_state_t` list and a new version once it has classified the registers.
-If the contract cannot classify a register, the image keeps it in MACH.
+AMEM holds the whole A-memory window. A reader takes from it only the
+Lisp-visible words and the device-model words (the Chaosnet transmit and
+mouse tracking state) that the state contract lists; `lm_state_t` comes
+from MACH alone, although an oracle image also holds the microcode's
+A-memory copies of its fields. An image the runtime writes holds zero in
+every other AMEM word. The bus interface status is the one register the
+contract leaves unclassified, and MACH carries it raw until the device
+state is defined (section 11).
 
 **The oracle's export.** The adapter writes an image at a chosen
 macroinstruction boundary, before that instruction runs and after the
@@ -1065,10 +1083,11 @@ complete. It flushes the PDL buffer into
 its copy of memory, not into the machine: each live buffer word, from
 `A-PDL-BUFFER-HEAD` to `PDL-BUFFER-POINTER`, goes to the frame that the
 page hash table names for its virtual address. Page hash table entries and
-the map are left as the microcode set them, so the stack's pages keep the
-PDL-buffer map status in the image's tables; an engine without a PDL buffer
-holds those pages under another status, and the state contract defines that
-equivalence (provisional until an engine imports an export and the state contract compares the two). The microcode can
+the map are left as the microcode set them. The stack's pages keep the
+PDL-buffer map status in the image's tables; that status comes from the
+PDL area's region bits, not from what the buffer holds, so the runtime
+keeps it too and the entries compare word for word (state contract,
+section 4). The microcode can
 swap a stack page out while its words are still in the buffer; an export
 that meets one stops with a report instead of writing the words to the disk
 copy. The oracle records non-zero free frames, because it does not decode

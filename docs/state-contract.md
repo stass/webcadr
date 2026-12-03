@@ -1,0 +1,417 @@
+# Machine state contract
+
+This contract fixes what the machine state is at a macroinstruction
+boundary (`docs/reference.md`, Trace adapter, Boundary; E3): which
+microcode registers carry state from one macroinstruction to the next,
+where each lives in the runtime, how the program counter and the stacks
+are expressed, which fields a comparison leaves out, the `lm_state_t`
+field list (design 5.1) and the MACH section of state image version 2
+(design 10.3).
+
+All addresses and register numbers are octal. Symbol addresses are from
+`sys/ubin/ucadr.sym` (`9071decf16fa8f11`); `uc-parameters` means
+`sys/ucadr/uc-parameters.lisp` of the System 100 release, cited by line.
+The two oracle exports the contract was checked against are the S0.7
+images (`profiles/100/evidence/S0.7.md`): `s07-first` (boundary 1) and
+`s07-listener` (boundary 250000000).
+
+## 1. Register classification
+
+Every register of the microcode that can hold a value across a boundary
+belongs to exactly one set:
+
+* **Lisp-visible.** The guest names it, through a forwarded value cell, a
+  meter index or an array displaced into A-memory. It lives in guest
+  memory at its A-memory window address (design 4.4) and is compared
+  there. The runtime reads and writes that word; `lm_state_t` holds no
+  copy.
+* **Hidden.** The guest does not name it, but a later macroinstruction or
+  event depends on its value. It is a field of `lm_state_t`, or of a
+  device model's record for device driver state, and is compared as a
+  field. A stack-group switch saves the processor fields the historical
+  leader has slots for (`sg.json` `saved_state`).
+* **Not modelled.** Either scratch that no path reads at a boundary
+  before writing it, a constant of the microcode or of the boot, a cache
+  the runtime derives from guest memory, or the state of hardware the
+  runtime does not have (the PDL buffer, the virtual-memory map, the
+  micro-stack, the instruction prefetch). Each entry says why its value
+  cannot reach the guest, or which comparison exclusion (section 5)
+  covers the trace it leaves.
+
+A-memory locations 0-37 shadow M-memory: a write to an M location writes
+both, and the M location is primary (uc-parameters 561-566). Both S0.7
+exports hold equal M words and A words 0-37. The M registers are
+classified once, under their M names.
+
+### 1.1 M-memory
+
+| M | Register | Set | Where, and why |
+|---|---|---|---|
+| 0 | `M-GARBAGE` | not modelled | Write sink for function destinations (uc-parameters 375) |
+| 1 | `M-PGF-TEM` | not modelled | Page-fault handler temporary (uc-parameters 378) |
+| 2, 3 | `M-ZERO`, `M-MINUS-ONE` | not modelled | Microcode constants 0 and -1 (uc-parameters 380-381) |
+| 4-11, 13-20 | `M-ZR`, `M-A` to `M-E`, `M-R`, `M-Q`, `M-I`, `M-J`, `M-S`, `M-K` | not modelled, provisional | Working registers of each operation; a stack-group switch saves them (`SG-AC-*`) because a switch can happen inside an operation. Dead at a boundary is provisional until the lockstep differential (design 13.1) runs the instruction classes of S2.3-S2.8 with the runtime not modelling them; a divergence traced to one makes it a hidden field. Their leader slots are section 5's exclusion X4 |
+| 12 | `M-T` | hidden: `t` | The last value: the conditional branches test it (`QBRNL`, `QBRNNL`, `QBRAT`, `QBRNAT`, `QBRNLP`, `QBRNNP`, `sys/ucadr/uc-macrocode.lisp` 567-594), so it carries from the previous instruction. Saved as `SG-AC-T` |
+| 21 | `M-AP` | hidden: `ap` | Current frame, a PDL-buffer index (uc-parameters 409-413); `lm_state_t` holds the virtual address. Saved as `SG-AP` |
+| 22-25 | `M-1` to `M-4` | not modelled, provisional | As `M-A`. `M-1` and `M-2` are saved as `SG-AC-1`, `SG-AC-2` and the tag word; `M-4` carries `SG-PDL-PHASE` during the save (`sg.json` `saved_state`) |
+| 26 | `M-FLAGS` | Lisp-visible: `%MODE-FLAGS` (A 26) | `ucode.json` `m_memory_variables`; fields `frame.json` `m_flags_fields`. Bit 0 (`M-QBBFL`) is the current frame's binding-block-open bit, saved into its exit state on a call. Bit 13 (`M-PGF-WRITE`) is exclusion X1 |
+| 27 | `M-PDL-BUFFER-ACTIVE-QS` | not modelled | PDL-buffer dump and refill bookkeeping (uc-parameters 502) |
+| 30 | `M-ERROR-SUBSTATUS` | not modelled, provisional | Function-entry error bits, set and consumed within an activation (uc-parameters 505-515) |
+| 31 | `M-INST-BUFFER` | not modelled | The instruction word being dispatched, read at `QMLP` (`uc-macrocode.lisp` 10). The runtime fetches each halfword from memory at `pc`; the CADR runs a word's second halfword from the word it already fetched, so a store into that word by its own first instruction differs. No compiled code does that; the runtime's behaviour is the defined one |
+| 32 | `M-LAST-MICRO-ENTRY` | not modelled, provisional | Address of the last microcode entry jumped to (uc-parameters 541). Default not modelled; the lockstep (D1) shows a read of it as a divergence and makes it a field |
+| 33 | `M-TEM` | not modelled | "Clobbered by page faults", used over a few instructions (uc-parameters 543) |
+| 34 | `M-SB-SOURCE-ENABLE` | Lisp-visible: `%SEQUENCE-BREAK-SOURCE-ENABLE` | `ucode.json` `m_memory_variables` |
+| 35 | `M-METER-ENABLES` | Lisp-visible: `%METER-MICRO-ENABLES` | `ucode.json` `m_memory_variables` |
+| 36, 37 | M constants | not modelled | `M-CONSTANT-LIST` in the symbol file header (30 and 40) |
+
+### 1.2 A-memory
+
+A-memory variables run from 40 to 566 (`A-MEM-LOC 567` in the symbol file
+header); 567-1175 is the A-constant pool (`A-CONSTANT-BASE`,
+`A-CONSTANT-LOC`), 1600-1737 holds the mouse arrays, and the rest is
+unused (zero in both S0.7 exports).
+
+| A | Variables | Set | Where, and why |
+|---|---|---|---|
+| 40-141 | The 66 forwarded variables, `A-VERSION` to `A-AR-1-ARRAY-POINTER-2`, among them `A-QCSTKG`, `A-SG-STATE`, `A-TRAP-MICRO-PC`, `A-QLARYH`, `A-QLARYL`, `A-SELF`, `A-LEXICAL-ENVIRONMENT` | Lisp-visible | `ucode.json` `a_memory_variables`. The current stack group is `A-QCSTKG` here, so it is not an `lm_state_t` field. The instruction-dispatch mode (main, debug, single step) is the `%%SG-ST-INST-DISP` field of `A-SG-STATE` |
+| 142-145 | `A-V-NIL`, `A-V-TRUE`, `A-FLOATING-ZERO`, `A-END-Q-POINTERS` | not modelled | Constants of the booted world (uc-parameters 788 on); the boot contract supplies them |
+| 146-214 | 39 meters, `A-FIRST-LEVEL-MAP-RELOADS` to `A-TIMESTAMPED-OUTPUT-COUNT-2` | Lisp-visible | `ucode.json` `meters`. Six count hardware the runtime lacks: exclusion X2 |
+| 215-217 | `A-TEM1`-`3` | not modelled (Lisp-named) | The counter-block list names them `%COUNT-ILLOP-DEBUG`, `%COUNT-MICRO-FAULTS` and `%INITIAL-WATCHDOG` (`sys/cold/qcom.lisp` 1096-1101, `ucode.json` `meters`), but the microcode uses them as temporaries clobbered by page faults and interrupts (uc-parameters 863). The runtime keeps them as guest words it never writes; exclusion X2 |
+| 220-256 | `A-TRANS-TEM`, `A-TRANS-MD`, `A-TRANS-VMA`, `A-GC-TEM`, `A-INTR-*`, `A-PGF-*`, `A-PDLB-TEM`, `A-FARY-TEM`, `A-CONS-TEM`, `A-CONS-NEW-*`, `A-TRANS-SAVE-*` | not modelled | Temporaries and register saves of the transporter, interrupt, page-fault, PDL-buffer and cons routines (uc-parameters 863-900), each written on the routine's entry. `A-INTR-LOCAL-UNIBUS-MODE` (880) is a constant of the configuration |
+| 257, 260 | `A-CHAOS-TRANSMIT-RETRY-COUNT`, `A-CHAOS-TRANSMIT-ABORTED` | hidden: Chaosnet device record | Transmit state that outlives an instruction (uc-parameters 903) |
+| 261 | `A-LCTYP` | not modelled | Call type during one `QLENTR` (uc-parameters 906) |
+| 262-267 | `A-SCAV-PTR`, `-COUNT`, `-SKIP`, `-REGION`, `-REGION-ORIGIN`, `-PDL-BASE` | hidden: `scav` | The scavenger's position between allocations (uc-parameters 910-915). Zero in both exports: the collector is off (E8) |
+| 270-272 | `A-SCAV-SAVE-A`, `-B`, `-T` | not modelled | Register saves inside the scavenger (uc-parameters 916-918) |
+| 273-277 | `A-SCONS-CACHE-AREA`, `-REGION`, `-FREE-POINTER`, `-FREE-LIMIT`, `-REGION-ORIGIN` | hidden: `scons_cache` | The structure cons cache (uc-parameters 920-949): a hit allocates in the cached region without searching the area's region list, so which region an object lands in depends on it (`sys/ucadr/uc-storage-allocation.lisp` 203-210). Cleared by the boot and by region operations (same file 506-530, 1559) |
+| 300-304 | `A-LCONS-CACHE-*` | hidden: `lcons_cache` | The list cons cache, as above (same file 245-252) |
+| 305, 306 | `A-PHT-INDEX-MASK`, `A-PHT-INDEX-LIMIT` | not modelled | Derived from the page hash table's size at boot (uc-parameters 952-953) |
+| 307, 310 | `A-FINDCORE-SCAN-POINTER`, `A-AGING-SCAN-POINTER` | hidden: `findcore_scan`, `aging_scan` | Next frame the replacement and aging scans look at (uc-parameters 954-955): they decide which frame a page lands in |
+| 311, 312 | `A-V-PHYSICAL-PAGE-DATA-END`, `A-PAGE-IN-PHT1` | not modelled | A boot constant, and an argument passed within page-in (uc-parameters 956-958) |
+| 313-354 | `A-DISK-*` | not modelled, provisional | The disk driver's registers base and geometry (boot constants) and the state of one transfer: command, addresses, retries, swap-in and swap-out arguments, saved page-fault registers (uc-parameters 960-1015). Dead at a boundary while `A-DISK-BUSY` is zero, as in both exports; the runtime completes every transfer within the operation that starts it. `A-DISK-IDLE-TIME` (331) is not modelled either: the 60 Hz handler counts it up while the disk is idle and transfers reset it (`sys/ucadr/uc-interrupt.lisp` 318-319, `sys/ucadr/uc-disk.lisp` 10, 358), but nothing reads it and Lisp does not name it |
+| 355-362 | `A-TV-SCREEN-*`, `A-TV-SCREEN-WIDTH` | not modelled, provisional | Parameters of the sheet a microcode drawing operation works on, loaded from the sheet by that operation (uc-parameters 1021-1028). Default not modelled; the lockstep over the drawing primitives (S3) confirms each loads them first, and one that does not makes them fields |
+| 363 | `A-TV-CLOCK-COUNTER` | hidden: `tv_clock_counter` | Countdown of 60 Hz ticks to the next clock sequence break (`uc-interrupt.lisp` 321-327) |
+| 364 | `A-TV-REGS-BASE` | not modelled | Configuration constant |
+| 365 | `A-LAST-USEC-TIME` | not modelled, provisional | The last microsecond clock value read (`sys/ucadr/uc-cadr.lisp` 240-250); its readers read the clock first. Default not modelled; the lockstep over a timestamped input confirms it |
+| 366-427 | `A-V-*` area origins, `A-V-MISC-BASE` | not modelled | Constants of the booted world (uc-parameters 1043 on); the boot contract supplies them |
+| 430 | `A-IPMARK` | hidden: `ipmark` | The last open call block, equal to `M-AP` when none is open; a PDL-buffer index (uc-parameters 1094-1095). Saved as `SG-IPMARK` |
+| 431, 432 | `A-PDL-BUFFER-VIRTUAL-ADDRESS`, `A-PDL-BUFFER-HEAD` | not modelled | The PDL buffer's mapping (uc-parameters 1096-1103); section 4 |
+| 433 | `A-LOCALP` | not modelled, provisional | Derived: the current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry and recomputed on return (`sys/ucadr/uc-call-return.lisp` 702, 795, 2173, 2240). At boundary 1 it is 0 while `M-AP` is 3 (`s07-first`), which no setter produces; local references read it directly (`uc-macrocode.lisp` 239, 328). Open decision D7 |
+| 434, 435 | `A-SINF-PAD`, `A-SINF-PDL-BASE` | not modelled | Return values of one structure-info call (uc-parameters 1108-1109) |
+| 436 | `A-LAST-STACK-GROUP` | not modelled, provisional | Written on every switch, read only by the stack-group meter event (`sys/ucadr/uc-meter.lisp` 197); see section 7, decision D3 |
+| 437-441 | `A-CATCH-*`, `A-ARGS-LEFT`, `A-SG-TEM*`, `A-COPY-BAND-TEM*` | not modelled | Temporaries of throw, argument and switch routines (uc-parameters 1119-1128) |
+| 442-446 | `A-PAGE-TRACE-*` | not modelled | Page-fault tracing, off while `A-PAGE-TRACE-PTR` is 0 (uc-parameters 1132); it records micro-PCs of faults the runtime does not take. See D3 |
+| 447-452 | `A-METER-LENGTH`, `-EVENT`, `-LOCK`, `-START-TIME` | not modelled | Microcode metering, off in both exports. See D3 |
+| 453-455 | `A-PDL-BUFFER-HIGH-WARNING`, `A-PDL-FINAL-VMA`, `A-PDL-LOOP-COUNT` | not modelled | PDL buffer (uc-parameters 1145-1152) |
+| 456 | `A-QLBNDP` | hidden: `sb` | The special PDL pointer, the virtual address of the highest valid word, an untyped number (uc-parameters 1155-1156). Saved as `SG-SPECIAL-PDL-POINTER` |
+| 457-463 | `A-QLBNDO`, `A-QLBNDH`, `A-QLBNDRH`, `A-QLPDLO`, `A-QLPDLH` | not modelled, provisional | PDL limits of the current stack group, loaded from it on entry (`sg.json` `saved_block`, `SG-LOAD-STATIC-STATE`). The trap and sequence-break paths raise `A-QLBNDH` to `A-QLBNDRH` (`uc-interrupt.lisp` 21, `uc-page-fault.lisp` 113); derived is provisional until the lockstep covers a trap, and a boundary at which the limit differs from the stack group's makes it a field |
+| 464-471 | `A-AR-1-ARRAY-ADDRESS-1`, `-HEADER-1`, `-LENGTH-1` and `-2` | not modelled | Decoded copies of the arrays named by the Lisp-visible `A-AR-1-ARRAY-POINTER-1` and `-2` (uc-parameters 1164-1172) |
+| 472-532 | `A-ALUF`, `A-BITBLT-*`, `A-TRI-*`, `A-DRAW-LINE-*`, `A-BOOLE-CARRY-*`, `A-BIDIV-*`, `A-TRANS-COPY-FWD-DTP` | not modelled | Temporaries of one drawing, arithmetic or transport operation (uc-parameters 1175-1217) |
+| 533-536 | `A-MAIN-DISPATCH`, `A-DEBUG-DISPATCH`, `A-SINGLE-STEP-DISPATCH`, `A-SINGLE-STEP-TRAP` | not modelled | Micro-stack return addresses, microcode constants (uc-parameters 1220) |
+| 537 | `A-TRAP-AP-LEVEL` | hidden: `trap_ap_level` | The frame level at which the debug dispatch loop stops (`uc-macrocode.lisp` 31-35). Saved as `SG-TRAP-AP-LEVEL` |
+| 540, 541 | `A-SECOND-LEVEL-MAP-REUSE-POINTER`, `-INIT` | not modelled | Hardware map (uc-parameters 1229-1231) |
+| 542-566 | `A-MOUSE-INTERNAL-*`, `A-MOUSE-PREVIOUS-INTERNAL-*`, `A-MOUSE-*-FRACTION`, `A-MOUSE-CURSOR-X`, `-Y`, `A-MOUSE-LAST-H1`, `-H2`, `A-MOUSE-SCREEN*` | hidden: mouse device record | The microcode's mouse tracking between ticks (uc-parameters 1242-1262). `A-MOUSE-HARDWARE-ADDRESS` (554) is a constant; `A-MOUSE-SAVE-*` (564-566) are temporaries, not modelled |
+| 567-1175 | A-constant pool | not modelled | Loaded with the microcode |
+| 1600-1737 | Mouse cursor pattern, buttons buffer, X and Y scale arrays | Lisp-visible | Arrays at fixed A-memory addresses (uc-parameters 1265-1268) that `sys/window/mouse.lisp` displaces into |
+
+A guest access to an A-memory window word outside the Lisp-visible set
+has no defined value in the runtime and stops with a report. That the
+System 100 world makes none is provisional: an adapter watch on window
+accesses outside the set over a boot and Listener session confirms it.
+
+### 1.3 Hardware registers
+
+| Register | Set | Where, and why |
+|---|---|---|
+| `LOCATION-COUNTER` (LC) | hidden: `fef`, `pc` | Section 2. Bits 26-29 mirror the interrupt control flags |
+| Interrupt control bit 26, the sequence-break request | hidden: `sb_request` | Set by the 60 Hz handler and the Chaosnet and Unibus paths (`uc-interrupt.lisp` 146, 326, `sys/ucadr/uc-chaos.lisp` 80) and by `SB-REINSTATE` (`uc-call-return.lisp` 2758); taken at the next memory cycle that tests it, which may be inside an operation (`sys/ucadr/uc-page-fault.lisp` 101-110). Clear in both exports. Where the runtime takes it is open decision D8 |
+| Interrupt control bit 27, interrupts enabled | not modelled | Set by the reset (`sys/ucadr/uc-cold-disk.lisp` 12-13) and written by nothing else; an oracle export refuses a value other than 1 |
+| Interrupt control bit 28, bus reset; bit 31, need fetch | not modelled | A reset pulse, and the instruction prefetch |
+| Interrupt control bit 29, byte mode | not modelled | Cleared by the reset (halfword mode) and written by nothing else; an export refuses a value other than 0 |
+| `PDL-BUFFER-POINTER` | hidden: `sp` | The top of the regular PDL, converted to a virtual address (section 3) |
+| `PDL-BUFFER-INDEX`, the PDL buffer | not modelled | Section 4 |
+| VMA, MD | not modelled, provisional | At a boundary they hold the instruction fetch; a stack-group switch saves VMA as `SG-SAVED-VMA` (exclusion X4) |
+| Micro-stack | not modelled | Its base entry is rebuilt from the dispatch mode; entries above it at a switch become saved blocks on the special PDL, written as continuation tokens (design 5.4) |
+| Bus interface status | unclassified: MACH `bus_status` | Device state of the bus interface (interrupt pending and vector). The device-state record (design 11) classifies it; until then MACH carries the raw word |
+| Map, OA registers, Q, the shifter | not modelled | Hardware the runtime does not have, or dead between microinstructions |
+
+## 2. Program counter
+
+`lm_state_t` holds the PC as **`fef` and `pc`**: `fef` is the word naming
+the function whose code runs, `pc` the halfword index of the instruction
+about to be dispatched, counted from the FEF's first word. This is the
+form a frame's exit state saves (`frame.json` `state_fields`, the saved
+PC in halfwords from the FEF) and the form instruction fetch checks
+(design 4.5, code fetch).
+
+The **byte address** is derived: `4 * pointer(fef) + 2 * pc`, which is
+`LOCATION-COUNTER` minus 2 on the CADR. The trace digest uses the byte
+address (`docs/reference.md`, State and digest), so an engine computes
+it from the two fields. In both S0.7 exports the derivation holds: at
+boundary 1, `fef` points at 2327735 and the byte address 11537654 is
+word 2327753, halfword index 34; at the Listener, 12330075 and word
+12330250, halfword index 326.
+
+At a boundary `fef` equals the word at `ap` (`%LP-FEF`, `frame.json`
+`call_block`); the field exists because the CADR keeps running the code
+LC points into even if that word is changed, and the runtime does the
+same. The oracle export computes `pc` from LC and the word at `M-AP`,
+and refuses a boundary at which the byte address is not inside that
+FEF.
+
+## 3. Frames and the special PDL
+
+The regular PDL grows upward. `sp` is the virtual address of its top
+valid word (the word `PDL-BUFFER-POINTER` addresses). `ap` is the
+virtual address of the current frame's `%LP-FEF` word, from which
+`frame.json` indexes the call block (-3 to 0) and the arguments (from
+1). `ipmark` is the virtual address of the `%LP-FEF` word of the newest
+open call block, `ap` when none is open, so `ap <= ipmark <= sp`; the
+call-state deltas chain the older open blocks (`frame.json`
+`state_fields`). Both exports agree: at boundary 1 `ap`, `ipmark` and
+`sp` are the same word; at the Listener `ipmark` is 50 words above `ap`
+and one below `sp`. The local block is derived from `ap` and the entry
+state word, not held.
+
+The special PDL also grows upward; `sb` is the virtual address of its
+highest valid word. Its records are `frame.json` `special_pdl_records`
+(bindings and saved micro-stack blocks); a stack group's PDL arrays,
+limits and saved levels are `sg.json` `regular_pdl_structure`,
+`special_pdl_structure` and `saved_state`, the levels saved as fixnum
+indexes from the array bases.
+
+What the tables lack, and this contract supplies: the open-block chain's
+head (`ipmark`, `sg.json` names only its leader slot); the direction of
+growth and the inclusive meaning of `sp` and `sb`; that the local block
+pointer is derived; and that the current stack group and the dispatch
+mode are guest words (section 1.2), not processor state.
+
+## 4. The PDL buffer
+
+The runtime has no PDL buffer: the whole regular PDL is guest memory,
+and an oracle export flushes the buffer's live words into the frames
+before writing them (design 10.3).
+
+Pages of the regular PDL carry map status `%PHT-MAP-STATUS-PDL-BUFFER`
+(5, `sys/cold/qcom.lisp` 830) in their page hash table entries. That
+status is not a mark of what the buffer holds now: the linear PDL area's
+region bits carry it, and the page takes it from them like any other map
+status, so references to such a page trap to the PDL-buffer fault
+handler, which performs the cycle (`uc-page-fault.lisp` 226-236). The
+runtime keeps the status in the table as the microcode does; the entry
+compares equal word for word. For the runtime the status means
+read/write. Since modification is not tracked
+for such pages, the pager writes them to disk on every swap-out, as the
+microcode does (same lines). That every status-5 entry of an export
+belongs to a region whose region bits hold status 5 is provisional
+until a check over both S0.7 exports confirms it; until then a
+mismatching entry is a reported divergence, not an exclusion.
+
+The other page hash table words the microcode updates follow the same
+rule: the runtime makes each update at the access at which the CADR
+makes it, so the words compare bit for bit. The CADR makes them on a map
+fault, and sets up the map so that the access an update belongs to
+faults: a write to a page whose map status is
+`%PHT-MAP-STATUS-READ-WRITE-FIRST` (3) sets status 4 and
+`%%PHT1-MODIFIED-BIT`, and the first access to a page the ager left in
+`%PHT-SWAP-STATUS-AGE-TRAP` (4) returns it to normal and clears
+`%%PHT1-AGE` (`sys/cold/qcom.lisp` 804-830, `uc-page-fault.lisp` 60-76).
+A fault the CADR takes only because its map lost an entry (a map reload)
+changes no page hash table word. That equivalence is provisional until
+the lockstep compares the table across a paging workload; a field it
+shows to depend on map history is added to section 5 by name, and until
+then a difference is a reported divergence.
+
+## 5. Excluded from comparison
+
+A comparison (design 13.1) compares guest memory, the Lisp-visible
+words and every `lm_state_t` field bit for bit, except:
+
+| | Excluded | Reason |
+|---|---|---|
+| X1 | Bit 13 of `%MODE-FLAGS` (`M-PGF-WRITE`) | Set by write and cleared by read map faults and never otherwise (`uc-page-fault.lisp` 133, 162); it records the CADR's last hardware map fault, which the runtime does not take |
+| X2 | Meters `A-FIRST-LEVEL-MAP-RELOADS` (146), `A-SECOND-LEVEL-MAP-RELOADS` (147), `A-META-BITS-MAP-RELOADS` (163), `A-PDL-BUFFER-READ-FAULTS` (150), `A-PDL-BUFFER-WRITE-FAULTS` (151), `A-PDL-BUFFER-MEMORY-FAULTS` (152); `%COUNT-ILLOP-DEBUG`, `%COUNT-MICRO-FAULTS`, `%INITIAL-WATCHDOG` (215-217) | The first six count the hardware map and the PDL buffer, which the runtime does not have, and stay as loaded (design 4.4); the last three are microcode temporaries (section 1.2) |
+| X3 | System-communication words 440-477 | The reverse level-1 map, which the runtime does not maintain (design 4.4) |
+| X4 | Stack-group leader words `SG-AC-K`, `SG-AC-S`, `SG-AC-J`, `SG-AC-I`, `SG-AC-Q`, `SG-AC-R`, `SG-AC-T`, `SG-AC-E`, `SG-AC-D`, `SG-AC-C`, `SG-AC-B`, `SG-AC-A`, `SG-AC-ZR`, `SG-AC-2`, `SG-AC-1`, `SG-VMA-M1-M2-TAGS`, `SG-SAVED-VMA`, `SG-PDL-PHASE`, and the copies the error handler's `SG-SAVE-STATE` makes of them in a foothold frame (`sys/eh/eh.lisp` 261-270) | The microcode's working registers and the PDL-buffer pointer at the switch (`sg.json` `saved_state`). `SG-PDL-PHASE` depends on the PDL buffer's history and Lisp also computes new values of it (`sys/sys2/proces.lisp` 283, `sys/eh/eh.lisp` 310, `sys/sys/sgfctn.lisp` 95); the runtime ignores it on resume. In the others the runtime writes `t` in `SG-AC-T` and the values the trap's error-table entry names (design 5.4), which the error handler reads; the exclusion is provisional (D2) |
+| X5 | AMEM words outside the Lisp-visible and device-model words (sections 1.2, 6.1) | Not machine state; the `lm_state_t` fields among them are compared as MACH fields |
+| X6 | Contents of free frames | Not machine state (design 10.3) |
+| X7 | `budget`, `stop` | Run control of one slice, not machine state; not serialized |
+| X8 | Regular-PDL words above `sp`, and above the saved regular-PDL level of each stack group that is not running | Not state: the export flushes only the live buffer words, so the oracle image holds there whatever an earlier dump wrote, while an engine without a buffer leaves popped values in memory |
+
+Nothing else is excluded (frames and blocks a partial image does not record are absent, section 6.2), and no field is compared with a tolerance.
+
+## 6. `lm_state_t` and MACH version 2
+
+### 6.1 Fields
+
+Widths are of the serialized value. A "word" is a 32-bit guest word as
+the microcode holds it, tag bits included; an address is a virtual word
+address in the low 24 bits, the rest zero.
+
+| Field | Width | Meaning | Source on the CADR |
+|---|---|---|---|
+| `icount` | u64 | Macroinstructions completed | Adapter count |
+| `vtime` | u64 | Virtual time in microseconds at this boundary: `icount` plus the clock reads so far (design 11.1) | Adapter `now + clock_reads` |
+| `next_tick` | u64 | Virtual time of the next 60 Hz tick, a multiple of 16667 | Adapter |
+| `timer_due` | u64 | Virtual time the interval timer fires, 0 when not armed | Adapter |
+| `events_delivered` | u64 | Replayed events delivered | Adapter |
+| `fef` | word | The running function | Word at `M-AP` |
+| `pc` | u32 | Halfword index within `fef` (section 2) | LC |
+| `ap` | address | Current frame | `M-AP` (M 21), converted |
+| `ipmark` | address | Newest open call block | `A-IPMARK` (A 430), converted |
+| `sp` | address | Top of the regular PDL | `PDL-BUFFER-POINTER`, converted |
+| `sb` | address | Top of the special PDL | `A-QLBNDP` (A 456) |
+| `t` | word | Last value | `M-T` (M 12) |
+| `trap_ap_level` | word | Debug-loop stop level | `A-TRAP-AP-LEVEL` (A 537) |
+| `sb_request` | 1 bit | Sequence break requested | Interrupt control bit 26 |
+| `scons_cache` | 5 words | Area, region, free pointer, free limit, region origin | A 273-277 |
+| `lcons_cache` | 5 words | As `scons_cache` | A 300-304 |
+| `findcore_scan` | word | Next frame for replacement | A 307 |
+| `aging_scan` | word | Next frame for aging | A 310 |
+| `scav` | 6 words | Scavenger pointer, count, skip, region, region origin, PDL base | A 262-267 |
+| `tv_clock_counter` | word | Ticks to the next clock sequence break | A 363 |
+| `budget` | u32 | Instructions left in this slice | Runtime only, not serialized |
+| `stop` | `lm_stop_t` | Why the last run returned, with its report | Runtime only, not serialized |
+
+"Converted" is the microcode's `CONVERT-PDL-BUFFER-ADDRESS`, as
+`docs/reference.md` defines `sp` and `fp`. The words copied from
+A-memory keep the microcode's representation, so the runtime's
+allocator, pager, scavenger and clock handler operate on the same
+values as the microcode. Without deterministic time, `vtime`,
+`next_tick`, `timer_due` and `events_delivered` are zero and the host
+supplies time (design 11.1).
+
+The Chaosnet transmit words and the mouse tracking words of section 1.2
+are hidden state of device models (design 11), carried in AMEM at their
+microcode addresses until the device-state record exists.
+
+The design 5.1 sketch's `sg` is the Lisp-visible `A-QCSTKG`, and its
+`pending` is the device models' pending requests plus `sb_request`.
+
+### 6.2 MACH, version 2
+
+State image version 2 is version 1 (design 10.3) with these changes.
+
+MACH is 160 bytes, little-endian:
+
+| Offset | Field |
+|---|---|
+| 0 | u64 `icount` |
+| 8 | u64 `vtime` |
+| 16 | u64 `next_tick` |
+| 24 | u64 `timer_due` |
+| 32 | u64 `events_delivered` |
+| 40 | u32 flags: bit 0 deterministic time, bit 1 partial image |
+| 44 | u32 `fef` |
+| 48 | u32 `pc` |
+| 52 | u32 `ap` |
+| 56 | u32 `ipmark` |
+| 60 | u32 `sp` |
+| 64 | u32 `sb` |
+| 68 | u32 `t` |
+| 72 | u32 `trap_ap_level` |
+| 76 | u32 processor flags: bit 0 `sb_request` |
+| 80 | 5 x u32 `scons_cache` |
+| 100 | 5 x u32 `lcons_cache` |
+| 120 | u32 `findcore_scan` |
+| 124 | u32 `aging_scan` |
+| 128 | 6 x u32 `scav` |
+| 152 | u32 `tv_clock_counter` |
+| 156 | u32 `bus_status`, unclassified device state (section 1.3) |
+
+AMEM holds the A-memory window only: u32 window address, u32 A-memory
+words (1024), u32 zero, u32 zero, then the words. M-memory is not
+recorded; it equals A 0-37 (section 1). A reader takes from AMEM the
+Lisp-visible words and the device-model words of section 6.1; an image
+the runtime writes holds zero in every other word, and an oracle image
+holds what the microcode left there.
+
+Version 1's PDL buffer fields, LC and interrupt control word are gone:
+the PDL buffer and LC are not modelled, and interrupt control's bits
+are `sb_request` or constants the export checks (section 1.3).
+
+A version 2 reader rejects, besides version 1's checks:
+
+* a flags bit other than 0 and 1, a processor flags bit other than 0, or
+  a nonzero reserved word;
+* without bit 0, a nonzero `vtime`, `next_tick`, `timer_due` or
+  `events_delivered`; with bit 0, `vtime` below `icount`, a `next_tick`
+  that is not a positive multiple of 16667 above `vtime`, or a nonzero
+  `timer_due` not above `vtime` (the boundary's delivery has run, so
+  anything due has fired);
+* an `ap`, `ipmark`, `sp` or `sb` with bits above the 24-bit pointer, or
+  `ap <= ipmark <= sp` false;
+* a `fef` whose data type is not `DTP-FEF-POINTER` (`word.json`), or a
+  `pc` of 2^25 or more, so the derived byte address cannot wrap; that
+  `pc` lies inside the FEF is the fetch check (design 4.5);
+* with bit 0, a `next_tick` more than 16667 above `vtime`;
+* a `findcore_scan` or `aging_scan` at or above the configured frame
+  count.
+
+The cons caches and scavenger words are checked where they are used:
+the allocator and scavenger validate a region number, origin and
+pointers against the region tables before use and stop with `FAULT` on
+a bad one. `events_delivered` is checked by replay against the event
+log it consumes.
+
+**Partial images.** Flags bit 1 marks a partial image, such as an S2.2
+fixture that records only the frames the reference touched in a window
+and the page hash table. Without bit 1 an unrecorded frame is all zero
+and an all-zero frame record is rejected, as in version 1. With bit 1 an
+unrecorded frame is absent: it has no contents, and an engine that
+reaches one, by any access including the pager's, stops with `FAULT`
+naming the frame; a recorded frame may be all zero, because a touched frame is recorded whatever it holds. Frame
+numbers still increase strictly and stay below the configured count. The
+reader does not check which frames a partial image holds; reaching a
+missing one is the engine's stop.
+
+In a partial image the DISK section is partial too: a block it does not
+record is absent rather than the base image's, and an engine that reads
+one stops with `FAULT` naming it. An image written from a state loaded
+from a partial image keeps flag bit 1. A comparison against a partial
+image covers the frames and blocks it records.
+
+## 7. Decisions open
+
+* D1. `M-A` to `M-K` (except `M-T`), `M-1` to `M-4`, `M-ERROR-SUBSTATUS`
+  and VMA dead at a boundary: provisional, closed by the lockstep
+  differential (S2.9) over the S2.3-S2.8 fixtures; the default is not
+  modelled, and one shown live becomes an `lm_state_t` field and a MACH
+  word.
+* D2. The stack-group leader words of X4 other than `SG-PDL-PHASE`:
+  excluded until the lockstep over switches and traps says which are
+  functions of machine state.
+* D3. Metering, page tracing and `A-LAST-STACK-GROUP`: not modelled. A
+  run that turns metering or page tracing on (`%METER-MICRO-ENABLES`,
+  `A-METER-GLOBAL-ENABLE`, `A-PAGE-TRACE-PTR` nonzero) stops with a
+  report at the first event it would record; no observed run does.
+* D4. The A-memory window outside the Lisp-visible set: an access stops
+  with a report (section 1.2), until the adapter watch shows the world
+  needs a word.
+* D5. `A-DISK-IDLE-TIME` and `A-TV-CLOCK-COUNTER` are zero in both S0.7
+  exports, although the 60 Hz path counts the first up while the disk
+  is idle and the second down every tick; `A-DISK-WAIT-TIME` and
+  `A-LAST-USEC-TIME` are zero at the Listener after 2155 page reads,
+  although each swap adds a clock difference. Why is not known; the
+  classification as hidden holds either way, and the lockstep over
+  10^6 instructions past a tick shows whether the reference runs that
+  path.
+* D6. Regular-PDL overflow. The CADR raises `PDL-OVERFLOW REGULAR` from
+  the PDL-buffer dump (`uc-page-fault.lisp` 1429-1430), which runs when
+  the buffer's active words reach `A-PDL-BUFFER-HIGH-WARNING` on a frame
+  push (`uc-call-return.lisp` 99, 737, 2148), so the instruction at
+  which it fires depends on the buffer's history. The runtime has no
+  buffer. Default: the runtime stops with a report where a push would
+  pass `A-QLPDLH` instead of raising the trap, until a policy with an
+  explicit equivalence is chosen and the lockstep over deep recursion
+  tests it.
+* D7. `A-LOCALP` at the first macroinstruction of a boot is 0, not the
+  derived value. Default: the boot contract (S3.1) gives the first
+  frame's value; until then a local reference before the first frame
+  returns stops with a report. A trace of local references before the
+  first return settles whether it matters.
+* D8. Where a sequence break is taken. The CADR takes a request at the
+  next memory cycle that tests it, possibly inside an operation; the
+  runtime takes it at the next boundary. Equal at boundaries is
+  provisional until the lockstep covers a clock sequence break; if the
+  reference switches inside an operation, the runtime does so at the
+  same continuation (design 5.4).
