@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "e662dc6acc7be86bf8e7eae31b2823856d201275950c97ad365ef926f7928277"
+      "sha256": "385306621603577edd726963e67ebc176b1254b10dd5b9d64e9dbdd288810b94"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7958,8 +7958,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_assq (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_assq_finds_the_first_element_with_the_key, store_assq_of_a_circular_alist_stops_as_at_its_start; reference fixtures s011/body-4987 and s011/body-11518 reach the row (their partial stores lack the alist's frame)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7972,7 +7972,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 498,
         "listener": 1125
@@ -8253,8 +8253,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_rplaca (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -8267,7 +8267,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 176,
         "listener": 37
@@ -8321,8 +8321,8 @@
       ],
       "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_rplacd (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_rplacd_of_a_full_cons, store_rplacd_of_a_symbol_stores_its_property_cell_in_mode_3, store_rplacd_traps_on_another_type_and_a_cdr_error_cell, store_rplacd_of_a_cdr_nil_cell_with_nil_stores_nothing, store_rplacd_after_the_forward_follows_it, store_rplacd_of_a_cell_on_a_structure_page_traps_6414, store_rplacd_forwarding_without_pdl_room_stops_as_at_its_start, store_rplacd_of_a_cell_in_no_region_conses_in_the_default_area, store_lm_rplacd_neither_pops_nor_sets_t, store_rplacd_conses_in_the_area_of_the_cell; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -8335,7 +8335,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 81,
         "listener": 14
@@ -9346,8 +9346,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_numberp (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_numberp_and_fixnump_over_every_data_type; reference fixture s011/body-285023865 (agrees)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9360,7 +9360,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 627,
         "listener": 476
@@ -9689,8 +9689,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_value_cell_location (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_cell_locations_give_locatives_and_trap_unpopped; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9703,7 +9703,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 535,
         "listener": 87
@@ -13928,8 +13928,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_p_ldb (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_p_ldb, store_p_ldb_and_p_dpb_at_their_bounds; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13942,7 +13942,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 804555,
         "listener": 215555
@@ -13990,8 +13990,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_p_dpb (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_p_dpb_replaces_the_byte_by_a_raw_write, store_p_ldb_and_p_dpb_at_their_bounds; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -14004,7 +14004,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 335,
         "listener": 155
@@ -16382,8 +16382,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_array_length (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_array_length_ignores_the_fill_pointer, store_array_length_of_a_non_header_halts_as_at_its_start; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16401,7 +16401,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 770,
         "listener": 857
@@ -17297,8 +17297,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_fboundp (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_fboundp_tests_the_function_cell_for_null; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17311,7 +17311,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 374,
         "listener": 151
@@ -17356,8 +17356,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_stringp (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_stringp_reads_rank_and_type; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17370,7 +17370,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 792,
         "listener": 205
@@ -18746,8 +18746,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_pointer_difference (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_pointer_difference_wraps_in_25_bits; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -18760,7 +18760,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1221240,
         "listener": 321995
@@ -21782,8 +21782,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_setcar (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -21796,7 +21796,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 374,
         "listener": 158
@@ -21850,8 +21850,8 @@
       ],
       "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_setcdr (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_setcdr_of_a_locative, store_rplacd_of_a_cdr_next_cell_forwards_it_to_a_new_cons, store_rplacd_traps_on_another_type_and_a_cdr_error_cell; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -21864,7 +21864,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 38,
         "listener": 40
@@ -23890,8 +23890,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_named_structure_p (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_named_structure_p_reads_the_leader_or_element_0, store_named_structure_p_of_a_closure_or_another_type; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -23909,7 +23909,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 276,
         "listener": 80
@@ -24019,8 +24019,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_fixnump (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_numberp_and_fixnump_over_every_data_type, store_rows_without_nil_and_t_stop; no reference fixture runs the row (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -24033,7 +24033,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 235,
         "listener": 169
@@ -25194,8 +25194,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_package_cell_location (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_cell_locations_give_locatives_and_trap_unpopped; reference fixture s011/body-15587 runs the row (its partial store then lacks the page the next instruction reads)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -25208,7 +25208,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 63,
         "listener": 16

@@ -48,3 +48,34 @@ lm_region_bits(lm_t *vm, uint32_t region, lm_q_t *bits)
 		    "region number past the region tables");
 	return lm_mem_read(LM_AREA_ORIGIN_REGION_BITS + region, bits);
 }
+
+lm_mem_status_t
+lm_area_number(lm_t *vm, lm_vaddr_t va, uint32_t *area)
+{
+	uint32_t region;
+	lm_q_t next;
+	lm_mem_status_t status = lm_region_number(vm, va, &region);
+
+	if (status != LM_MEM_OK)
+		return status;
+	if (region == LM_REGION_NONE) {
+		*area = LM_REGION_NONE;
+		return LM_MEM_OK;
+	}
+	for (uint32_t links = 0; links < LM_REGIONS; links++) {
+		status = lm_mem_read(LM_AREA_ORIGIN_REGION_LIST_THREAD + region,
+		    &next);
+		if (status != LM_MEM_OK)
+			return status;
+		if (next & LM_Q_BOXED_SIGN_BIT_MASK) {
+			*area = lm_q_pointer(next) & ~LM_Q_BOXED_SIGN_BIT_MASK;
+			return LM_MEM_OK;
+		}
+		region = lm_q_pointer(next);
+		if (region >= LM_REGIONS)
+			return lm_mem_stop_pager(LM_MEM_BAD_TABLE, va, region,
+			    "a region list thread names a region past the region tables");
+	}
+	return lm_mem_stop_pager(LM_MEM_BAD_TABLE, va, region,
+	    "a region list thread does not end");
+}

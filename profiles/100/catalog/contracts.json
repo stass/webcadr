@@ -6293,7 +6293,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_rplaca (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 216": {
       "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := x, deliver by section 6.6",
@@ -6326,7 +6328,9 @@
       ],
       "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_rplacd (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_rplacd_of_a_full_cons, store_rplacd_of_a_symbol_stores_its_property_cell_in_mode_3, store_rplacd_traps_on_another_type_and_a_cdr_error_cell, store_rplacd_of_a_cdr_nil_cell_with_nil_stores_nothing, store_rplacd_after_the_forward_follows_it, store_rplacd_of_a_cell_on_a_structure_page_traps_6414, store_rplacd_forwarding_without_pdl_room_stops_as_at_its_start, store_rplacd_of_a_cell_in_no_region_conses_in_the_default_area, store_lm_rplacd_neither_pops_nor_sets_t, store_rplacd_conses_in_the_area_of_the_cell; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 468": {
       "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CAR store (QRAR4: typed TRANSPORT-WRITE store at pointer(x) keeping the cell's CDR code, write test) for a list or locative x, t := v, deliver by section 6.6",
@@ -6354,7 +6358,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_setcar (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 469": {
       "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := v, deliver by section 6.6",
@@ -6387,7 +6393,9 @@
       ],
       "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_setcdr (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_setcdr_of_a_locative, store_rplacd_of_a_cdr_next_cell_forwards_it_to_a_new_cons, store_rplacd_traps_on_another_type_and_a_cdr_error_cell; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 241": {
       "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, t := DTP-LOCATIVE pointer(symbol) + 1 (the value cell), nothing read; deliver by section 6.6",
@@ -6410,7 +6418,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_value_cell_location (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_cell_locations_give_locatives_and_trap_unpopped; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 536": {
       "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, t := DTP-LOCATIVE pointer(symbol) + 4 (the package cell), nothing read; deliver by section 6.6",
@@ -6433,7 +6443,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_package_cell_location (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_cell_locations_give_locatives_and_trap_unpopped; reference fixture s011/body-15587 runs the row (its partial store then lacks the page the next instruction reads)",
+      "status": "implemented"
     },
     "MISC 380": {
       "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT-IVC read of its function cell, t := NIL if DTP-NULL else T; deliver by section 6.6",
@@ -6457,7 +6469,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_fboundp (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_fboundp_tests_the_function_cell_for_null; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 235": {
       "contract": "docs/instruction-contract.md section 19.5: pop x, T for DTP-FIX, DTP-EXTENDED-NUMBER and DTP-SMALL-FLONUM, NIL for other types; deliver by section 6.6",
@@ -6479,7 +6493,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_numberp (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_numberp_and_fixnump_over_every_data_type; reference fixture s011/body-285023865 (agrees)",
+      "status": "implemented"
     },
     "MISC 512": {
       "contract": "docs/instruction-contract.md section 19.5: pop x, T if DTP-FIX else NIL; deliver by section 6.6",
@@ -6500,7 +6516,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_fixnump (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_numberp_and_fixnump_over_every_data_type, store_rows_without_nil_and_t_stop; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 381": {
       "contract": "docs/instruction-contract.md section 19.5: pop x; an array pointer whose header has rank 1 and type ART-STRING or ART-FAT-STRING gives T, anything else NIL; deliver by section 6.6",
@@ -6524,7 +6542,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_stringp (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_stringp_reads_rank_and_type; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 361": {
       "contract": "docs/instruction-contract.md section 19.6: pop the array, GAHDR (section 16.7), t := FIX S, or for a displaced array FIX of the length word at E + 1; deliver by section 6.6",
@@ -6550,7 +6570,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_array_length (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_array_length_ignores_the_fill_pointer, store_array_length_of_a_non_header_halts_as_at_its_start; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 510": {
       "contract": "docs/instruction-contract.md section 19.5: pop x; for a named-structure array, the symbol in leader element 1 (leader) or element 0 (no leader), or a closure's symbol function; else NIL; deliver by section 6.6",
@@ -6577,7 +6599,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_named_structure_p (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_named_structure_p_reads_the_leader_or_element_0, store_named_structure_p_of_a_closure_or_another_type; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 210": {
       "contract": "docs/instruction-contract.md section 19.8: pop alist and key; walk the alist by the CAR-and-CDR step (section 12.5), comparing each element's CAR (section 12.3) with the key; t := the first matching element or NIL; deliver by section 6.6",
@@ -6607,7 +6631,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_assq (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_assq_finds_the_first_element_with_the_key, store_assq_of_a_circular_alist_stops_as_at_its_start; reference fixtures s011/body-4987 and s011/body-11518 reach the row (their partial stores lack the alist's frame)",
+      "status": "implemented"
     },
     "MISC 408": {
       "contract": "docs/instruction-contract.md section 19.7: pop p2 and p1, t := FIX (pointer(p1) - pointer(p2)) mod 2^25; deliver by section 6.6",
@@ -6628,7 +6654,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_pointer_difference (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_pointer_difference_wraps_in_25_bits; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 314": {
       "contract": "docs/instruction-contract.md section 19.7: pop the pointer, raw read of the whole 32-bit word there, then extract the ppss byte (size 0-25, position 0-32) from it, t := FIX of the byte; deliver by section 6.6",
@@ -6655,7 +6683,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_p_ldb (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_p_ldb, store_p_ldb_and_p_dpb_at_their_bounds; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 315": {
       "contract": "docs/instruction-contract.md section 19.7: pop the pointer, raw read; ppss size 0 gives FIX of the word's pointer and writes nothing; otherwise pop ppss and value, raw write of the word with the byte replaced, t := NIL; deliver by section 6.6",
@@ -6682,7 +6712,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_p_dpb (src/core/op_store.c)",
+      "test": "unit: tests/unit/test_store.c, store_p_dpb_replaces_the_byte_by_a_raw_write, store_p_ldb_and_p_dpb_at_their_bounds; no reference fixture runs the row (S2.2)",
+      "status": "implemented"
     },
     "MISC 350": {
       "contract": "docs/instruction-contract.md section 19.9: pop n; trap when the frame size (sp - ap - 1) mod 1024 plus n's pointer exceeds 248; t unchanged; deliver by section 6.6",

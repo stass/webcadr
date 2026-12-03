@@ -39,4 +39,13 @@ lm_mem_status_t lm_region_number(lm_t *vm, lm_vaddr_t va, uint32_t *region);
 /* The REGION-BITS word of `region` (below LM_REGIONS), read raw. */
 lm_mem_status_t lm_region_bits(lm_t *vm, uint32_t region, lm_q_t *bits);
 
+/*
+ * %AREA-NUMBER (docs/allocator-contract.md section 1, REGION-TO-AREA):
+ * the area holding paged address va in *area, or LM_REGION_NONE when no
+ * region holds it. REGION-LIST-THREAD is followed from va's region to the
+ * end marker, whose bits 0-23 are the area. A thread naming a region past
+ * the tables, or not ending within LM_REGIONS links, is LM_MEM_BAD_TABLE.
+ */
+lm_mem_status_t lm_area_number(lm_t *vm, lm_vaddr_t va, uint32_t *area);
+
 #endif

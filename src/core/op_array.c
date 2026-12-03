@@ -6,8 +6,9 @@
  * array leader and the instance slot accessors of
  * docs/instruction-contract.md sections 16 and 18 part B, in their MISC,
  * AREFI-NEW and old AREFI misc forms, LENGTH's array case (16.5 step 5),
- * and the string operands and element reads of %STRING-EQUAL (17.6).
- * Section numbers below are the contract's.
+ * the string operands and element reads of %STRING-EQUAL (17.6), and
+ * the header decodes of ARRAY-LENGTH and NAMED-STRUCTURE-P (19.5, 19.6),
+ * whose rows are op_store.c's. Section numbers below are the contract's.
  *
  * Every row reads its array through one of three header decodes: the
  * one-dimensional decode (decode_1, 16.7: the rank-1 element rows), the
@@ -1184,10 +1185,30 @@ lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in)
 }
 
 /*
+ * The index length of the array GAHDR read (ARRAY-LENGTH, 19.6): S, or
+ * for a displaced array the length word at E + 1, read raw, into *out as
+ * a fixnum.
+ */
+static bool
+index_length(lm_t *vm, const insn_t *in, const array_t *ar, lm_q_t *out)
+{
+	lm_vaddr_t va;
+	lm_q_t q;
+
+	if (!(ar->h & LM_ARRAY_DISPLACED_BIT_MASK)) {
+		*out = lm_q_make(0, LM_DTP_FIX, ar->s);
+		return true;
+	}
+	if (!address_at(vm, in, ar->e, 1, &va) || !raw_read(vm, in, va, &q))
+		return false;
+	*out = lm_q_make(0, LM_DTP_FIX, lm_q_pointer(q));
+	return true;
+}
+
+/*
  * The active length of the array GAHDR read (16.5 step 5, ARRAY-ACTIVE-
  * LENGTH): the fill pointer when the leader's word 0 is a fixnum, else
- * the index length, or the displaced length for a displaced array, into
- * *out as a fixnum.
+ * the index length, into *out as a fixnum.
  */
 static bool
 active_length(lm_t *vm, const insn_t *in, const array_t *ar, lm_q_t *out)
@@ -1203,14 +1224,7 @@ active_length(lm_t *vm, const insn_t *in, const array_t *ar, lm_q_t *out)
 			return true;
 		}
 	}
-	if (!(ar->h & LM_ARRAY_DISPLACED_BIT_MASK)) {
-		*out = lm_q_make(0, LM_DTP_FIX, ar->s);
-		return true;
-	}
-	if (!address_at(vm, in, ar->e, 1, &va) || !raw_read(vm, in, va, &q))
-		return false;
-	*out = lm_q_make(0, LM_DTP_FIX, lm_q_pointer(q));
-	return true;
+	return index_length(vm, in, ar, out);
 }
 
 /*
@@ -1277,4 +1291,86 @@ lm_t0_string_element(lm_t *vm, const insn_t *in, const string_operand_t *str,
 	*out = vm->state.t;
 	vm->state.t = s.t;
 	return true;
+}
+
+/* ARRAY-LENGTH (19.6): GAHDR on `word` and its index length into *out. */
+bool
+lm_t0_array_index_length(lm_t *vm, const insn_t *in, lm_q_t word,
+    lm_q_t *out)
+{
+	start_t s = start_of(vm);
+	array_t ar;
+
+	return gahdr(vm, in, &s, typed_pointer(word), &ar) &&
+	    index_length(vm, in, &ar, out);
+}
+
+/*
+ * Element 0 of the array whose header h is at l, by the one-dimensional
+ * decode entered at its step 2 with the rank forced to 1
+ * (ARRAY-DECODE-1-FORCE-A-Q, 19.5 step 4): E past the dimension words,
+ * then 16.7 step 3 on h with its rank field 1, without a subscript check.
+ * *e is element 0's address (an indirect walk, 18.B4, moves it by its
+ * offset), and *present false when the index length is 0.
+ */
+static bool
+element_0(lm_t *vm, const insn_t *in, const start_t *s, lm_q_t h,
+    lm_vaddr_t l, bool *present, lm_vaddr_t *e)
+{
+	unsigned rank = LM_FIELD_GET(h, ARRAY_NUMBER_DIMENSIONS);
+	lm_q_t m = ((h & ~LM_ARRAY_NUMBER_DIMENSIONS_MASK) |
+	    (1u << LM_ARRAY_NUMBER_DIMENSIONS_POS)) & DECODE_MASK;
+	array_t ar = {.h = h, .l = l, .q = 0};
+	lm_vaddr_t va;
+	lm_q_t len;
+
+	if (!address_at(vm, in, l, rank == 0 ? 1 : rank, &ar.e))
+		return false;
+	if (m == RANK_1_HEADER) {
+		ar.s = LM_FIELD_GET(h, ARRAY_INDEX_LENGTH_IF_SHORT);
+	} else if (m == (RANK_1_HEADER | LM_ARRAY_LONG_LENGTH_FLAG_MASK)) {
+		if (!address_at(vm, in, l, 1, &va) || !raw_read(vm, in, va, &len) ||
+		    !address_at(vm, in, ar.e, 1, &ar.e))
+			return false;
+		ar.s = lm_q_pointer(len);
+	} else if (lm_q_data_type(h) != LM_DTP_ARRAY_HEADER) {
+		return lm_t0_trap(vm, in, "10471 DATA-TYPE-SCREWUP ARRAY",
+		    typed_pointer(h));
+	} else if (!displaced_setup(vm, in, s, &ar)) {
+		return false;
+	}
+	*present = ar.s != 0;
+	return address_at(vm, in, ar.e, ar.q, e);
+}
+
+/*
+ * Steps 2 to 4 of NAMED-STRUCTURE-P (19.5) on the array pointer x: the
+ * address of the slot naming the structure into *slot, *named false when
+ * the array is not a named structure or has no such slot. Leader element 1
+ * when the array has a leader with at least two elements, else element 0.
+ * The leader length is read raw; the header by TRANSPORT-HEADER, again
+ * for element 0, as the CADR does.
+ */
+bool
+lm_t0_named_structure_slot(lm_t *vm, const insn_t *in, lm_q_t x,
+    bool *named, lm_vaddr_t *slot)
+{
+	start_t s = start_of(vm);
+	lm_vaddr_t l, va;
+	lm_q_t h, q;
+
+	*named = false;
+	if (!structure_read(vm, in, lm_q_pointer(x), LM_KIND_TRANSPORT_HEADER,
+	    &h, &l))
+		return false;
+	if (!(h & LM_ARRAY_NAMED_STRUCTURE_FLAG_MASK))
+		return true;
+	if (h & LM_ARRAY_LEADER_BIT_MASK) {
+		if (!address_at(vm, in, l, -1, &va) || !raw_read(vm, in, va, &q))
+			return false;
+		*named = lm_q_pointer(q) > 1;
+		return !*named || address_at(vm, in, l, -3, slot);
+	}
+	return structure_read(vm, in, lm_q_pointer(x), LM_KIND_TRANSPORT_HEADER,
+	    &h, &l) && element_0(vm, in, &s, h, l, named, slot);
 }

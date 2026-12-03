@@ -456,6 +456,18 @@ bool lm_t0_op_spread(lm_t *vm, const insn_t *in);
 bool lm_t0_op_shrink_pdl_save_top(lm_t *vm, const insn_t *in);
 
 /*
+ * The array group's parts of section 19, which fail as lm_t0_array_length
+ * does: ARRAY-LENGTH's GAHDR and index length (19.6), and steps 2 to 4 of
+ * NAMED-STRUCTURE-P (19.5) on the array pointer x, the address of the
+ * slot naming the structure into *slot with *named true, or *named false
+ * when there is none.
+ */
+bool lm_t0_array_index_length(lm_t *vm, const insn_t *in, lm_q_t word,
+    lm_q_t *out);
+bool lm_t0_named_structure_slot(lm_t *vm, const insn_t *in, lm_q_t x,
+    bool *named, lm_vaddr_t *slot);
+
+/*
  * Calls and returns (op_call.c, section 14), the contract's lm_call_open,
  * lm_call_activate and lm_return:
  *
@@ -731,6 +743,40 @@ bool lm_t0_arith_stop(lm_t *vm, const insn_t *in, lm_run_t reason,
     const char *what, const lm_q_t *ops, size_t n);
 bool lm_t0_arith_trap(lm_t *vm, const insn_t *in, const char *entry,
     const lm_q_t *ops, size_t n);
+
+/*
+ * The CDR store of RPLACD (instruction contract 19.3), the contract's
+ * lm_rplacd: the cdr of x := v for a list (by its cell's CDR code), a
+ * locative (its cell, keeping the cell's CDR code) or a symbol in
+ * cdr-of-symbol mode 3 (its property cell), with 19.3's traps and stops.
+ * It neither pops nor sets t; the CDR-NEXT path pushes x and three more
+ * words and pops them again, and allocates (lm_t0_alloc), so no guest
+ * pointer is held in a C local across it. Completes (true) or traps or
+ * stops with the report filled (false). It does not undo its work: after
+ * a trap or stop in the CDR-NEXT path, up to four words stay pushed and
+ * the new cons may be allocated, which a caller that must leave the state
+ * as it found it restores (sp) or accepts (the cons).
+ */
+bool lm_t0_rplacd(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t v);
+
+/* The list stores, symbol cells, predicates and pointer subprimitives of
+ * section 19 (op_store.c), one handler per catalog row. */
+bool lm_t0_op_rplaca(lm_t *vm, const insn_t *in);
+bool lm_t0_op_rplacd(lm_t *vm, const insn_t *in);
+bool lm_t0_op_setcar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_setcdr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_value_cell_location(lm_t *vm, const insn_t *in);
+bool lm_t0_op_package_cell_location(lm_t *vm, const insn_t *in);
+bool lm_t0_op_fboundp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_numberp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_fixnump(lm_t *vm, const insn_t *in);
+bool lm_t0_op_stringp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_named_structure_p(lm_t *vm, const insn_t *in);
+bool lm_t0_op_array_length(lm_t *vm, const insn_t *in);
+bool lm_t0_op_assq(lm_t *vm, const insn_t *in);
+bool lm_t0_op_pointer_difference(lm_t *vm, const insn_t *in);
+bool lm_t0_op_p_ldb(lm_t *vm, const insn_t *in);
+bool lm_t0_op_p_dpb(lm_t *vm, const insn_t *in);
 
 /* The allocating and pointer-making misc handlers (alloc.c, section 9). */
 bool lm_t0_op_ncons(lm_t *vm, const insn_t *in);

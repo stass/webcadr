@@ -125,6 +125,15 @@ lm_mem_status_t lm_pager_page_status(lm_t *vm, lm_q_t a, bool *found,
     uint32_t *status);
 
 /*
+ * The representation type of the page holding va (instruction contract
+ * 19.13): PHT2's meta bits 16-17, %%REGION-REPRESENTATION-TYPE (LIST 0,
+ * STRUCTURE 1). A page the table lacks is LM_MEM_BAD_TABLE: the caller
+ * has just read va, so its page is known.
+ */
+lm_mem_status_t lm_pager_representation(lm_t *vm, lm_vaddr_t va,
+    uint32_t *rep);
+
+/*
  * Section 12.2: for the page of address word a, PHT1's swap status :=
  * bits 0-2 of `swap` unless swap is NULL, then PHT2's bits 14-23 := bits
  * 0-9 of `bits` unless bits is NULL; `forget` first clears the modified

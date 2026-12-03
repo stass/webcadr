@@ -1147,14 +1147,6 @@ that falls outside or between its packages.
   `XFLOAT` reads only the word at `sp`; nothing in the traced runs
   executes it. Decide whether to specify it as the microcode runs it or
   leave it stopping.
-- [Medium] src/core: the 16 misc rows of docs/instruction-contract.md
-  section 19 other than the PDL rows (list stores and `lm_rplacd`, symbol
-  cells, type predicates, `ARRAY-LENGTH`, `ASSQ` and the pointer
-  subprimitives) are specified, not implemented. Until they are, the
-  committed fixtures stop on `PACKAGE-CELL-LOCATION` (`MISC 536`,
-  `s011/body-15587`), `NUMBERP` (`MISC 235`, `s011/body-285023865`) and
-  `ASSQ` (`MISC 210`, `s011/body-4987`). The rows of the boot's top 30
-  left to other packages are listed in 19.13.
 - [Medium] src/core: the 10 misc rows of docs/instruction-contract.md
   section 20 (the `GET` rows and `GETL`, `NTH`, `NTHCDR` and their safe
   forms, `AP-1`, `TYPEP-STRUCTURE-OR-FLAVOR`) are specified, not
@@ -1166,6 +1158,34 @@ that falls outside or between its packages.
 - [Medium] docs/instruction-contract.md: `%OPEN-CALL-BLOCK` (`MISC 347`,
   `s011/call-285023226`, `-285023745`, `-285024168`, the instruction
   after `%ASSURE-PDL-ROOM`) has no contract.
+- [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
+  rewind to the instruction's start "unless stop.trap is set", which
+  holds only while every stop leaves `trap` NULL. The allocator's
+  extra-PDL copy (`alloc_trap` with `transport`, alloc.c) stops with a
+  trap name, so RPLACA, SETCAR, RPLACD or SETCDR storing an extra-PDL
+  number whose copy cannot be allocated keeps its pops instead of
+  rewinding (19.11). Mark guest traps explicitly in `lm_stop_t` (set only
+  by `lm_t0_trap` and a transport trap) and share one rewind helper.
+- [Medium] src/core/op_store.c (RPLACD-CDR-NEXT), alloc.c (`cons`): a
+  stop after `lm_t0_alloc` (a write test that would copy a stack
+  closure) leaves the new cons allocated with neither word written, so
+  the state is not the instruction's start and a later scan reads stale
+  words. Run the side-effect-free `lm_mem_write_test` on both words
+  before allocating.
+- [Low] docs/instruction-contract.md 19.13, allocator and pager
+  contracts: 19.13 names `lm_page_representation`; the code is
+  `lm_pager_representation` (include/lm/pager.h) next to `lm_area_number`
+  (include/lm/region.h). Neither interface is listed in its contract yet.
+  Two readings for the spec role: element 0 of an indirect named
+  structure is taken at E plus the indirect walk's offset (19.5 step 4
+  says "at E"), and a TRANS-TRAP in the cons store's TRANSPORT-CDR read
+  (19.3 step 1, absent from 19.10) keeps the previous `t`.
+- [Medium] tests/fixtures/100/s011: `body-4987` and `body-11518` (at
+  `ASSQ`) and `body-15587` (at the `CAR` after `PACKAGE-CELL-LOCATION`)
+  stop `FAULT` on a frame their partial stores lack: set E holds the
+  frames the engine read when the fixtures were built, before the
+  section 19 rows ran. Rebuild them with set E against the current
+  engine.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2), their

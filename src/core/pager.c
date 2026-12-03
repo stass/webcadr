@@ -51,6 +51,14 @@
 #define POINTER_MASK   0177777777u  /* bits 0-24 */
 #define TYPED_MASK     07777777777u /* bits 0-29, Q-TYPED-POINTER */
 #define QUANTUM_MASK   037u         /* %%REGION-SWAPIN-QUANTUM, bits 0-4 */
+/* The representation type in PHT2's meta bits (14-19): bits 16-17, where
+ * the region bits the meta bits are copied from hold it. */
+#define PHT2_REPRESENTATION_POS  (LM_PHT_META_BITS_POS + 2)
+#define PHT2_REPRESENTATION_MASK 03u
+_Static_assert(PHT2_REPRESENTATION_POS == LM_REGION_REPRESENTATION_TYPE_POS &&
+    PHT2_REPRESENTATION_MASK ==
+    (1u << LM_REGION_REPRESENTATION_TYPE_SIZE) - 1u,
+    "PHT2's meta bits hold the region bits' representation type");
 
 enum swap_status {
 	SWAP_NONE, SWAP_NORMAL, SWAP_FLUSHABLE, SWAP_PREPAGED, SWAP_AGE_TRAP,
@@ -971,6 +979,26 @@ lm_pager_page_status(lm_t *vm, lm_q_t a, bool *found, uint32_t *status)
 	*status = e & PHT1_STATUS;
 	if (!modified(e) && map_of(e2) >= MAP_READ_WRITE)
 		*status |= MODIFIED;
+	return LM_MEM_OK;
+}
+
+lm_mem_status_t
+lm_pager_representation(lm_t *vm, lm_vaddr_t va, uint32_t *rep)
+{
+	pg_t g;
+	lm_q_t e2;
+	uint32_t x;
+	bool found;
+
+	if (va >= LM_PAGED_LIMIT)
+		return lm_mem_stop_pager(LM_MEM_BAD_ARGUMENT, va,
+		    va >> LM_PAGE_BITS,
+		    "the representation type of an address outside the paged space");
+	TRY(find_page(&g, vm, va, &found, &x));
+	if (!found)
+		return broken(&g, "the page has no page hash table entry");
+	TRY(pht_read(&g, x + 1u, &e2));
+	*rep = (e2 >> PHT2_REPRESENTATION_POS) & PHT2_REPRESENTATION_MASK;
 	return LM_MEM_OK;
 }
 
