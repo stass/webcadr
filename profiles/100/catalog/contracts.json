@@ -952,6 +952,664 @@
       "allocates": "no",
       "external_effects": [],
       "status": "specified"
+    },
+    "QIND1 ND1-UNUSED": {
+      "contract": "docs/instruction-contract.md section 13.4: the operand fetch of section 4 runs, then the dispatch halts (ILLOP); the runtime stops with a report",
+      "stack_effect": "none defined (stop)",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory"
+      ],
+      "state_written": [],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "halt (ILLOP): stop with a report naming the halfword and P"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 +": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a + b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "13717 ARGTYP NUMBER PP 0 QIADD (a wrong type; nothing popped)",
+        "13721 ARGTYP NUMBER M-T 1 QIADD0 (b wrong type; a popped, its value in M-1)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 -": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a - b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "13726 ARGTYP NUMBER PP 0 QISUB (a wrong type; nothing popped)",
+        "13730 ARGTYP NUMBER M-T 1 QISUB0 (b wrong type; a popped, its value in M-1)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 *": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a * b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "13735 ARGTYP NUMBER PP 0 QIMUL (a wrong type; nothing popped)",
+        "13737 ARGTYP NUMBER M-T 1 QIMUL0 (b wrong type; a popped, its value in M-1)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 /": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a / b truncated toward zero packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "13752 ARGTYP NUMBER PP 0 QIDIV (a wrong type; nothing popped)",
+        "13754 ARGTYP NUMBER M-T 1 QIDIV0 (b wrong type; a popped, its value in M-1)",
+        "12732 DIVIDE-BY-ZERO when b is 0 (a popped; no restart)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 LOGAND": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a AND b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "12337 ARGTYP (FIXNUM BIGNUM) PP 0 QIAND0 (a wrong type; nothing popped)",
+        "12341 ARGTYP (FIXNUM BIGNUM) M-T 1 QIAND1 (b wrong type; a popped, its value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 LOGXOR": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a XOR b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "12361 ARGTYP (FIXNUM BIGNUM) PP 0 QIXOR0 (a wrong type; nothing popped)",
+        "12363 ARGTYP (FIXNUM BIGNUM) M-T 1 QIXOR1 (b wrong type; a popped, its value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND1 LOGIOR": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a OR b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
+      "stack_effect": "pops a and pushes the result: 0, or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (result)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "12350 ARGTYP (FIXNUM BIGNUM) PP 0 QIIOR0 (a wrong type; nothing popped)",
+        "12352 ARGTYP (FIXNUM BIGNUM) M-T 1 QIIOR1 (b wrong type; a popped, its value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND2 =": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a = b (signed fixnum values) else NIL; nothing pushed",
+      "stack_effect": "pops a: -1, or -2 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "14174 ARGTYP NUMBER PP 0 QIEQL (a wrong type; nothing popped)",
+        "14176 ARGTYP NUMBER M-T 1 QIEQL0 (b wrong type; a popped, its value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND2 >": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a > b (signed fixnum values) else NIL; nothing pushed",
+      "stack_effect": "pops a: -1, or -2 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "14203 ARGTYP NUMBER PP 0 QIGRP (a wrong type; nothing popped)",
+        "14205 ARGTYP NUMBER M-T 1 QIGRP0 (b wrong type; a popped, its value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND2 <": {
+      "contract": "docs/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a < b (signed fixnum values) else NIL; nothing pushed",
+      "stack_effect": "pops a: -1, or -2 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory",
+        "word at sp (a)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "14212 ARGTYP NUMBER PP 0 QILSP (a wrong type; nothing popped)",
+        "14214 ARGTYP NUMBER M-T 1 QILSP0 (b wrong type; a popped, its value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND2 SETE-1+": {
+      "contract": "docs/instruction-contract.md sections 4, 5 and 13.6: fetch the operand into t, t := operand + 1 packed as a fixnum, store t to the same address by section 5",
+      "stack_effect": "0 (pushes the operand and pops it again), or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the addressed word (FEF slot through forwards with its CDR code kept, local or argument slot with CDR code 0)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "13653 ARGTYP NUMBER PP T X1PLS (operand wrong type; the operand copy pushed at sp)",
+        "store traps and stops of section 5 (register 4 or 7 stops UNIMPLEMENTED)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND2 SETE-1-": {
+      "contract": "docs/instruction-contract.md sections 4, 5 and 13.6: fetch the operand into t, t := operand - 1 packed as a fixnum, store t to the same address by section 5",
+      "stack_effect": "0 (pushes the operand and pops it again), or -1 with a PDL-POP address",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the addressed word (FEF slot through forwards with its CDR code kept, local or argument slot with CDR code 0)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "13657 ARGTYP NUMBER PP T X1MNS (operand wrong type; the operand copy pushed at sp)",
+        "store traps and stops of section 5 (register 4 or 7 stops UNIMPLEMENTED)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 267": {
+      "contract": "docs/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a = b (signed fixnum values) else NIL; deliver t by section 6.6",
+      "stack_effect": "pops 2; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "14174 ARGTYP NUMBER PP 0 QIEQL (a wrong type; b popped into t)",
+        "14176 ARGTYP NUMBER M-T 1 QIEQL0 (b wrong type; a and b popped, a's value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 266": {
+      "contract": "docs/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a > b (signed fixnum values) else NIL; deliver t by section 6.6",
+      "stack_effect": "pops 2; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "14203 ARGTYP NUMBER PP 0 QIGRP (a wrong type; b popped into t)",
+        "14205 ARGTYP NUMBER M-T 1 QIGRP0 (b wrong type; a and b popped, a's value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 265": {
+      "contract": "docs/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a < b (signed fixnum values) else NIL; deliver t by section 6.6",
+      "stack_effect": "pops 2; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 at a second-operand trap (section 13.5)"
+      ],
+      "traps": [
+        "14212 ARGTYP NUMBER PP 0 QILSP (a wrong type; b popped into t)",
+        "14214 ARGTYP NUMBER M-T 1 QILSP0 (b wrong type; a and b popped, a's value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 213": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := value + 1 packed as a fixnum; deliver t by section 6.6",
+      "stack_effect": "pops 1; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "13653 ARGTYP NUMBER PP T X1PLS (wrong type; nothing popped)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 214": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := value - 1 packed as a fixnum; deliver t by section 6.6",
+      "stack_effect": "pops 1; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "13657 ARGTYP NUMBER PP T X1MNS (wrong type; nothing popped)",
+        "overflow: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 217": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is 0 else NIL; deliver t by section 6.6",
+      "stack_effect": "pops 1; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "13622 ARGTYP NUMBER PP T XZEROP (wrong type; nothing popped)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 236": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is above 0 else NIL; deliver t by section 6.6",
+      "stack_effect": "pops 1; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "13627 ARGTYP NUMBER PP T XPLUSP (wrong type; nothing popped)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 237": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is below 0 else NIL; deliver t by section 6.6",
+      "stack_effect": "pops 1; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)",
+        "A-V-TRUE and A-V-NIL (constants of the booted world)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "13634 ARGTYP NUMBER PP T XMINUSP (wrong type; nothing popped)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 205": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.8: pop the word and the byte specifier, t := FIX of the byte (size bits 0-5, position bits 6-23) of the word's value, sign extended without limit; deliver t by section 6.6",
+      "stack_effect": "pops 2; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 at a byte-specifier trap (section 13.8)"
+      ],
+      "traps": [
+        "6737 ARGTYP NUMBER PP 1 XLDB (word wrong type; nothing popped)",
+        "6741 ARGTYP FIXNUM PP 0 XLDB0 (byte specifier not a fixnum or character; word popped, value in M-1)",
+        "6744 ARGTYP FIXNUM-FIELD PP 0 XLDB0 (size above 24; word popped, value in M-1)",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; a number-class word stops UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 206": {
+      "contract": "docs/instruction-contract.md sections 6.6 and 13.8: pop the word, the byte specifier and the new byte, t := the word's value with the byte replaced, as FIX (CHARACTER for a character word); deliver t by section 6.6",
+      "stack_effect": "pops 3; then the destination's (section 6.6)",
+      "state_read": [
+        "sp",
+        "the argument words on the stack",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 at a byte-specifier trap (section 13.8)"
+      ],
+      "traps": [
+        "7124 ARGTYP FIXNUM (PP -2) 0 XDPB (new byte not a fixnum or character; nothing popped)",
+        "7126 ARGTYP NUMBER PP T XDPB (word wrong type; nothing popped)",
+        "7130 ARGTYP FIXNUM PP 1 XDPB0 (byte specifier not a fixnum or character; word popped, value in M-1)",
+        "7133 ARGTYP FIXNUM-FIELD PP 0 XDPB0 (size above 24; word popped, value in M-1)",
+        "position plus size above 32, a sign change, or a fixnum result out of range: stop UNIMPLEMENTED naming S3.11",
+        "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
+        "halt class operand (section 13.3): stop with a report"
+      ],
+      "allocates": "no; the bignum cases stop UNIMPLEMENTED (S3.11)",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }

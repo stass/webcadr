@@ -660,6 +660,16 @@ that falls outside or between its packages.
   instance invocation or `EQUAL` yet, so the runtime stops
   `UNIMPLEMENTED` on them. Assign them to a stage and specify them.
 
+- [Medium] profiles/100/catalog, docs/instruction-contract.md 13: the
+  remaining fixnum misc rows (`*MAX`, `*MIN`, `\`, `ASH`, `LSH`, `ABS`,
+  `MINUS`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`, and the never-executed `*PLUS`
+  to `*QUO` and `%DIV`) have no contract. Their routines follow the
+  pattern of 13.3-13.5 (uc-arith, uc-logical, uc-fctns); `*MAX` ranks 47
+  and `*MIN` 59 in frequency.txt.
+- [Medium] docs/instruction-contract.md 13.11 (AU2-AU6): reference fixtures
+  for `/` and `*` on each sign pair and at the fixnum boundaries, `x / 0`,
+  one wrong-type operand per row of 13.5 (proceeding with a fixnum, to
+  check the saved `M-1`), and `SETE-1+` into a local (the slot's CDR code).
 - [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find

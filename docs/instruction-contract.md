@@ -4,11 +4,13 @@ This contract fixes, for every macroinstruction that carries a source
 address or a destination, what the operand fetch reads and changes, what
 delivery to each destination changes, and the order of the phases
 (design.md section 6); for the data movement, list and predicate
-operations, what they do between fetch and delivery (section 12); and
-for the branches, which carry neither, what they test and where they go
-(section 11). It is written for the implementer of the T0 interpreter,
-who works from it and the profile tables alone; every statement cites
-the System 100 microcode or compiler it comes from.
+operations, what they do between fetch and delivery (section 12); for
+fixnum arithmetic, comparison and logic, what they compute and where
+they stop (section 13); and for the branches, which carry neither, what
+they test and where they go (section 11). It is written for the
+implementer of the T0 interpreter, who works from it and the profile
+tables alone; every statement cites the System 100 microcode or compiler
+it comes from.
 
 Citations name files of the System 100 release by path and line:
 `uc-macrocode` is `sys/ucadr/uc-macrocode.lisp`, `uc-parameters`
@@ -24,10 +26,11 @@ decimal. State fields are those of `docs/state-contract.md` section 6.1
 The contract covers the address modes of `isa.json` `address_modes`
 (one-word and extended), the store side of the same addresses, the four
 destination codes, and what `t` means to the conditional branches.
-Section 11 gives the branches themselves (S2.6) and section 12 the data
-movement, list and predicate operations (S2.4). The other operations
-(arithmetic, calls, binding) are later packages; where a destination
-hands over to the call and return package, the contract stops at that interface and says "S2.7".
+Section 11 gives the branches themselves (S2.6), section 12 the data
+movement, list and predicate operations (S2.4) and section 13 the fixnum
+arithmetic, comparison and logic (S2.5). The other operations (calls,
+binding) are later packages; where a destination hands over to the call
+and return package, the contract stops at that interface and says "S2.7".
 
 ## 1. Words and the typed pointer
 
@@ -592,8 +595,8 @@ code, the value's typed pointer); `t` = `FIX 7`.
 `profiles/100/catalog/contracts.json` gives the rows whose whole effect
 is the data movement above: `QIMOVE MOVE` (sections 3, 4, 6), `QIND3
 MOVEM` and `QIND3 POP` (sections 4 and 5). It also gives the eight
-`QIBRN` rows, `BR` to `BR-ILL-7` (section 11), and the rows of section
-12.1 (section 12). The other rows that fetch by section 4, deliver by
+`QIBRN` rows, `BR` to `BR-ILL-7` (section 11), the rows of section
+12.1 (section 12) and the fixnum rows of section 13. The other rows that fetch by section 4, deliver by
 section 6 or store by section 5 get their rows with their operations.
 
 Two ND3 address paths are not section 4: `PUSH-E` (section 12.9)
@@ -1399,3 +1402,524 @@ traps.
   bits 6.4 requires to be zero. The compiler is not known to emit that
   sequence. S2.7 decides whether `lm_return` masks them; until then the
   runtime stops with a report there.
+
+## 13. Fixnum arithmetic, comparison and logic
+
+This section gives the operations of the ND1 group (opcode 11), the
+numeric comparisons and the increment forms of the ND2 group (opcode
+12), and the misc instructions of the same kind that ran most often in
+the traced run. Each runs the microcode's fixnum path exactly. Every
+other number (bignum, flonum, small flonum) and every result that does
+not fit in a fixnum leaves the fixnum path; the runtime stops there
+`UNIMPLEMENTED`, naming S3.11 (13.9). Operands of a non-numeric type
+take the microcode's argument-type trap (13.5).
+
+Citations in this section add `uc-arith` (`sys/ucadr/uc-arith.lisp`),
+`uc-logical` (`sys/ucadr/uc-logical.lisp`), `uc-fctns`
+(`sys/ucadr/uc-fctns.lisp`) and `ehf` (`sys/eh/ehf.lisp`). Error-table
+entries are named by their I-memory address in octal, their name and
+their arguments as `ucode.json` `error_table` gives them. Misc numbers
+are the catalog's (decimal), with the octal `DEFMIC` number after them.
+
+### 13.1 Rows
+
+| Row | Routine | Operation | Result to |
+|---|---|---|---|
+| `QIND1 ND1-UNUSED` | `ILLOP` (uc-parameters 2177) | none: halts (13.4) | |
+| `QIND1 +` | `QIADD` (uc-arith 1022-1031) | `a + b` | pushed, and `t` |
+| `QIND1 -` | `QISUB` (1038-1047) | `a - b` | pushed, and `t` |
+| `QIND1 *` | `QIMUL` (1054-1070) | `a * b` | pushed, and `t` |
+| `QIND1 /` | `QIDIV` (1080-1090) | `a / b`, truncated | pushed, and `t` |
+| `QIND1 LOGAND` | `QIAND` (uc-logical 115-132) | `a AND b` | pushed, and `t` |
+| `QIND1 LOGXOR` | `QIXOR` (153-170) | `a XOR b` | pushed, and `t` |
+| `QIND1 LOGIOR` | `QIIOR` (134-151) | `a OR b` | pushed, and `t` |
+| `QIND2 =` | `QIEQL` (uc-arith 1354-1366) | T if `a = b` | `t` |
+| `QIND2 >` | `QIGRP` (1372-1383) | T if `a > b` | `t` |
+| `QIND2 <` | `QILSP` (1389-1400) | T if `a < b` | `t` |
+| `QIND2 SETE-1+` | `QISP1` (uc-macrocode 628-630), `X1PLS` | `b + 1` | the address, and `t` |
+| `QIND2 SETE-1-` | `QISM1` (624-626), `X1MNS` | `b - 1` | the address, and `t` |
+| `MISC 267` (413) `INTERNAL-=` | `XMEQL` (uc-arith 1351-1352), then `QIEQL` | T if `a = b` | destination |
+| `MISC 266` (412) `INTERNAL->` | `XMGRTH` (1369-1370), then `QIGRP` | T if `a > b` | destination |
+| `MISC 265` (411) `INTERNAL-<` | `XMLESS` (1386-1387), then `QILSP` | T if `a < b` | destination |
+| `MISC 213` (325) `1+` | `X1PLS` (952-959) | `a + 1` | destination |
+| `MISC 214` (326) `1-` | `X1MNS` (961-968) | `a - 1` | destination |
+| `MISC 217` (331) `ZEROP` | `XZEROP` (904-912) | T if `a = 0` | destination |
+| `MISC 236` (354) `PLUSP` | `XPLUSP` (914-922) | T if `a > 0` | destination |
+| `MISC 237` (355) `MINUSP` | `XMINUSP` (924-932) | T if `a < 0` | destination |
+| `MISC 205` (315) `LDB` | `XLDB` (uc-fctns 1233-1265, 1330-1334) | byte of a number (13.8) | destination |
+| `MISC 206` (316) `DPB` | `XDPB` (uc-fctns 1426-1475, 1551-1555) | number with a byte replaced (13.8) | destination |
+
+The dispatch tables are `D-ND1` and `D-ND2` (uc-parameters 2177-2199):
+ND1 sub-opcodes 1-7 are `+ - * / LOGAND LOGXOR LOGIOR`, ND2 sub-opcodes
+0-2 and 6-7 are `= > <` and `SETE-1+ SETE-1-` (`disass` 72-75; the
+compiler's `*PLUS` to `*LOGIOR`, `INTERNAL-=` to `INTERNAL-<` and `SETE
+1+`, `SETE 1-`, `defmic` 499-515). ND2 sub-opcodes 3-5 (`EQ`, `SETE-CDR`,
+`SETE-CDDR`) belong to S2.4. The misc names and argument lists are
+`defmic` 72-73, 81-82, 85, 107-108 and 138-140. Every misc row above also
+has a call entry (catalog `call_entry`): a CALL of the function reaches
+the same routine through S2.7.
+
+### 13.2 Fixnums and their values
+
+A fixnum is a word of data type `DTP-FIX` whose 25-bit pointer field is
+a two's-complement integer (`word.json` `fixnum`: 25 bits, from
+-16777216 to 16777215 decimal, -100000000 to 77777777 octal; its top bit
+is `%%Q-BOXED-SIGN-BIT`). `word.json` derives the width and marks it for
+confirmation by E1 (13.11, AU1).
+
+The **value** of an operand on the fixnum path is its pointer field
+sign-extended from bit 24 to a 32-bit integer (`FXUNPK-P-1` and
+`FXUNPK-T-2`, uc-arith 611-620: bits 25-31 are filled with bit 24). The
+microcode computes in these 32-bit registers.
+
+**A character is a fixnum here.** Every numeric dispatch below sends
+`DTP-CHARACTER` down the fixnum path with `DTP-FIX` (13.3), and the byte
+specifier check of 13.8 accepts it too. So `(+ #\A 1)` is the fixnum
+102 octal, and a `DTP-CHARACTER` word compares `=` to the fixnum with
+the same pointer. Only DPB returns a character (13.8); every other row
+returns `DTP-FIX`.
+
+**Packing a result.** A result value `r` is returned as the word
+`DTP-FIX` with pointer `r mod 2^25` (bits 0-24 of `r`) when `r` lies in
+the fixnum range. `FIXPACK-T` leaves that word in `t` with CDR code 0.
+`FIXPACK-P` writes one word to both the new top of stack and `t`, with
+CDR code `CDR-NEXT` (uc-arith 642-647): after `+ - * /` `t` carries CDR
+code 3, which the branches ignore (section 11). The microcode checks the range in one of
+two ways, both exact for the operations that use them:
+
+* `FIXPACK-T` and `FIXPACK-P` (uc-arith 635-655) dispatch on bits 24 and
+  25 of `r` (`D-FXOVCK`, 656-663): equal, the result is packed; unequal,
+  it is an overflow (`FIX-OVERFLOW`, 667). Two sign-extended 25-bit
+  values sum to at most 26 significant bits, so for `+`, `-`, `1+` and
+  `1-` the test is exactly "r outside -2^24 to 2^24 - 1".
+* `RETURN-M-1` (629-633) compares `r` with `NEGATIVE-SETZ` and
+  `POSITIVE-SETZ` (-2^24 and 2^24, uc-parameters 127-128) before it
+  enters `FIXPACK-T`; DPB uses it.
+
+An overflow makes a bignum (`FIX-OVERFLOW-1`, `FIX-2-WORD-OVERFLOW`,
+`OVERFLOW-BIGNUM-CREATE`, uc-arith 670-710), which allocates; the runtime
+stops instead (13.9).
+
+**T and NIL.** A comparison or predicate leaves in `t` either the word
+`A-V-TRUE` (the symbol T) or `A-V-NIL` (the symbol NIL), both constants
+of the booted world that the boot contract supplies
+(`docs/state-contract.md` section 1.2, A 142-145; uc-parameters 788-789).
+They carry CDR code 0.
+
+### 13.3 Operand classes
+
+The numeric routines dispatch on the data type of each operand, CDR
+code ignored: `D-NUMARG` for a one-operand routine and for the word
+operand of LDB and DPB, `D-NUMARG1` for the first of two and `D-FIXNUM-NUMARG2` for
+the second when the first was a fixnum (uc-arith 1439-1543). The three
+tables sort the data types (`word.json` `data_types`, codes decimal) the
+same way:
+
+| Class | Data types | What happens |
+|---|---|---|
+| fixnum | `DTP-FIX` (5), `DTP-CHARACTER` (28) | the value of 13.2; the fixnum path continues |
+| number | `DTP-EXTENDED-NUMBER` (6), `DTP-SMALL-FLONUM` (21) | the microcode's bignum and flonum paths (`ARITH-XNM-ANY`, `ARITH-SFL-ANY`, `ARITH-ANY-XNM`, `ARITH-FIX-SFL`, `ARITH-XNM`, `ARITH-SFL`); the runtime stops `UNIMPLEMENTED` naming S3.11, whatever the other operand is (13.9) |
+| wrong type | `DTP-SYMBOL` (3), `DTP-LOCATIVE` (13), `DTP-LIST` (14), `DTP-U-ENTRY` (15), `DTP-FEF-POINTER` (16), `DTP-ARRAY-POINTER` (17), `DTP-STACK-GROUP` (19), `DTP-CLOSURE` (20), `DTP-SELECT-METHOD` (22), `DTP-INSTANCE` (23), `DTP-INSTANCE-HEADER` (24), `DTP-ENTITY` (25), `DTP-STACK-CLOSURE` (26) | `TRAP` with the routine's `ARGTYP` entry (13.5) |
+| halt | `DTP-TRAP` (0), `DTP-NULL` (1), `DTP-FREE` (2), `DTP-SYMBOL-HEADER` (4), `DTP-HEADER` (7), `DTP-GC-FORWARD` (8), `DTP-EXTERNAL-VALUE-CELL-POINTER` (9), `DTP-ONE-Q-FORWARD` (10), `DTP-HEADER-FORWARD` (11), `DTP-BODY-FORWARD` (12), `DTP-ARRAY-HEADER` (18), `DTP-SELF-REF-POINTER` (27), codes 29-31 | `ILLOP`: the CADR halts; the runtime stops with a report (13.9) |
+
+The operands are classified in the microcode's order and the first one
+that leaves the fixnum path decides: for two operands, the first (`a`)
+before the second (`b`).
+
+The byte specifier of LDB and DPB and the new byte of DPB go through
+`TRAP-UNLESS-FIXNUM` instead (uc-parameters 1510-1543): `DTP-FIX` and
+`DTP-CHARACTER` pass, and every other data type, the halt and number
+classes above included, traps with the routine's `ARGTYP` entry.
+
+### 13.4 Two-operand instructions (ND1 and ND2)
+
+`QIND1` and `QIND2` (uc-macrocode 409-414) run the operand fetch of
+section 4 (through `QADCM5`) before they dispatch on the sub-opcode, so
+the address's operand is in `t`, and a PDL-POP address has popped it,
+when the operation starts. Then:
+
+1. **Operands.** `b` is `t`, the fetched operand. `a` is the word at
+   `sp` after the fetch: the value pushed before the instruction (the
+   compiler pushes the first argument and addresses the second). The
+   routines name them so: `a` is "PP", argument 0, and `b` is "M-T",
+   argument 1, in their error-table entries (13.5).
+2. **Classify** `a`, then `b` (13.3).
+3. **Pop `a`.** `sp` decreases by 1 (`FXUNPK-P-1`). This happens when
+   `a` is a fixnum, before `b` is classified.
+4. **Compute** on the values (13.2), as below.
+5. **Deliver.** ND1 pushes the packed result with CDR code `CDR-NEXT`
+   and leaves it in `t`: for `+ - * /` through `FIXPACK-P` (uc-arith
+   642-647), so `t` has CDR code `CDR-NEXT` as well; for the logical
+   rows `t` is set with CDR code 0 and `M-T-TO-CPDL` (679-683) pushes it
+   with `CDR-NEXT`. ND2 leaves T
+   or NIL in `t` and pushes nothing. The groups have no destination
+   field; nothing else is delivered.
+
+So a two-operand instruction moves `sp` by: ND1 0 (pop `a`, push the
+result), or -1 with a PDL-POP address; ND2 -1, or -2 with PDL-POP. The
+push is bounded as section 6.3 says.
+
+The operations, with `x` the value of `a` and `y` that of `b`:
+
+* **`+`, `-`.** `r = x + y`, `r = x - y` (`QIADD` 1031, `QISUB` 1047).
+  Packed by `FIXPACK-P`; out of range is an overflow (13.9).
+* **`*`.** The full product `x * y` (`MPY`, uc-arith 33-39, 64 bits:
+  `QIMUL` puts `y` in Q and multiplies by `x`). It is a fixnum exactly
+  when bits 24-55 of the 64-bit product are all equal, that is when the
+  product lies in -2^24 to 2^24 - 1 (`QIMUL` 1064-1070 tests the
+  discarded bits and the sign together); otherwise it is an overflow
+  (`FIX-2-WORD-OVERFLOW`). The packed result is the product's low 25
+  bits.
+* **`/`.** Integer division truncated toward zero (`DIV`, uc-arith
+  45-60): the magnitude of `x` is divided by `y`, and the quotient is
+  negated when `x` and `y` differ in sign; the remainder is discarded.
+  So 7/-2 = -3, -7/2 = -3, -7/-2 = 3 (13.11, AU2). The quotient is
+  packed by `FIXPACK-P`; the only quotient out of range is `-2^24 / -1
+  = 2^24`, an overflow (the routine's own comment, 1090). A zero `y`
+  traps `DIVIDE-BY-ZERO` (13.5) after `a` has been popped.
+* **`LOGAND`, `LOGXOR`, `LOGIOR`.** The bitwise operation on the two
+  32-bit values; the result's low 25 bits are the pointer (`QIAND0`
+  uc-logical 131-132 and the like). Two sign-extended values give a
+  sign-extended result, so the logical rows never overflow.
+* **`=`, `>`, `<`.** Signed comparison of the 32-bit values: `t` = T
+  when `x = y`, `x > y`, `x < y` respectively, else NIL (`QIEQL`
+  1365-1366, `QIGRP` 1382-1383, `QILSP` 1399-1400). The first operand is
+  on the left: `> ` asks whether the pushed operand exceeds the
+  addressed one.
+
+**`ND1-UNUSED`** (sub-opcode 0) dispatches to `ILLOP` (uc-parameters
+2177) and halts; the runtime stops with a report naming the halfword and
+`P`. The operand fetch has run before the dispatch, so a trap of the
+fetch (section 4) comes first.
+
+### 13.5 Traps
+
+Every trap below is the microcode's `TRAP` (`sys/ucadr/uc-interrupt.lisp`
+9-28) with the error-table entry at the trapping instruction; the trap
+entry, the guest's error handler and the restart are the trap package's
+(design 8.3). This contract gives what the trap package needs: the
+entry, the restart tag, and the state at the trap.
+
+**Argument-type traps.** An `ARGTYP` entry's arguments are the expected
+type, where the offending operand is (`PP`, the word at `sp`, or `M-T`,
+which is `t`), its argument number (`T` for the only argument), and the
+restart tag (`ehf` 1509-1520). The error handler reads the operand from
+that place, and a proceed stores a replacement there and restarts at the
+tag. Each `ARGTYP` entry has an `ARG-POPPED` entry at the same address,
+which the System 100 error handler records but does not read
+(`sys/eh/eh.lisp` 2311-2317); both are in `ucode.json`. The registers an
+entry does not name (for example `M-1` at an `a`-wrong trap or at
+`DIVIDE-BY-ZERO`) have no defined value; the trap package writes a
+deterministic value there (`docs/state-contract.md` X4, D2).
+
+**Continuation after a restart.** The restart re-enters the routine
+only; what follows it is the instruction's own remaining work, which the
+runtime runs after the restarted routine returns: an ND1 row pushes its
+result as 13.4 step 5 says (for the logical rows the push is
+`M-T-TO-CPDL`, which `QIAND`, `QIXOR` and `QIIOR` call after the
+routine, uc-logical 115-116, 134-135, 153-154); an ND2 row ends; a misc
+row delivers `t` to its destination (section 6.6); `SETE-1+` and
+`SETE-1-` store `t` to their address (13.6 step 3, `STOCYC`).
+
+| Row | `a` wrong (argument 0) | `b` wrong (argument 1) |
+|---|---|---|
+| `+` | 13717 `ARGTYP NUMBER PP 0 QIADD` | 13721 `ARGTYP NUMBER M-T 1 QIADD0` |
+| `-` | 13726 `ARGTYP NUMBER PP 0 QISUB` | 13730 `ARGTYP NUMBER M-T 1 QISUB0` |
+| `*` | 13735 `ARGTYP NUMBER PP 0 QIMUL` | 13737 `ARGTYP NUMBER M-T 1 QIMUL0` |
+| `/` | 13752 `ARGTYP NUMBER PP 0 QIDIV` | 13754 `ARGTYP NUMBER M-T 1 QIDIV0` |
+| `LOGAND` | 12337 `ARGTYP (FIXNUM BIGNUM) PP 0 QIAND0` | 12341 `ARGTYP (FIXNUM BIGNUM) M-T 1 QIAND1` |
+| `LOGXOR` | 12361 `ARGTYP (FIXNUM BIGNUM) PP 0 QIXOR0` | 12363 `ARGTYP (FIXNUM BIGNUM) M-T 1 QIXOR1` |
+| `LOGIOR` | 12350 `ARGTYP (FIXNUM BIGNUM) PP 0 QIIOR0` | 12352 `ARGTYP (FIXNUM BIGNUM) M-T 1 QIIOR1` |
+| `=`, `INTERNAL-=` | 14174 `ARGTYP NUMBER PP 0 QIEQL` | 14176 `ARGTYP NUMBER M-T 1 QIEQL0` |
+| `>`, `INTERNAL->` | 14203 `ARGTYP NUMBER PP 0 QIGRP` | 14205 `ARGTYP NUMBER M-T 1 QIGRP0` |
+| `<`, `INTERNAL-<` | 14212 `ARGTYP NUMBER PP 0 QILSP` | 14214 `ARGTYP NUMBER M-T 1 QILSP0` |
+
+State at the trap, for these rows:
+
+* **`a` wrong.** Nothing has been popped beyond the fetch: `a` is the
+  word at `sp`, `t` is `b`. The restart tag (`QIADD` and so on) is the
+  routine's entry: the operation runs again from step 2 of 13.4 with the
+  word at `sp` and `t` as they are after the proceed.
+* **`b` wrong.** `a` has been popped (`sp` is one lower) and its value
+  (13.2), a 32-bit integer, is in the microcode register `M-1`; `t` is
+  `b`. The restart tag (`QIADD0` and so on) continues with the
+  classification of `t`, `M-1` still holding `a`'s value. The trap
+  package saves `M-1` as the stack group's `SG-AC-1`
+  (`docs/state-contract.md` X4), so the runtime must hand it `a`'s value
+  there (13.11, AU4).
+
+For the misc comparisons `INTERNAL-=`, `INTERNAL->` and `INTERNAL-<`
+the misc entry first pops the second argument into `t` (typed pointer,
+uc-arith 1352, 1370, 1387); from there they run the ND2 routine and its
+entries, so the state at the trap is the same with `b` the popped
+second argument.
+
+The one-operand routines:
+
+| Row | Entry | State at the trap |
+|---|---|---|
+| `1+`, `SETE-1+` | 13653 `ARGTYP NUMBER PP T X1PLS` | the operand at `sp`, not popped (for `SETE-1+` it is the copy pushed at the fetch's `sp + 1`, 13.6) |
+| `1-`, `SETE-1-` | 13657 `ARGTYP NUMBER PP T X1MNS` | the same |
+| `ZEROP` | 13622 `ARGTYP NUMBER PP T XZEROP` | the same |
+| `PLUSP` | 13627 `ARGTYP NUMBER PP T XPLUSP` | the same |
+| `MINUSP` | 13634 `ARGTYP NUMBER PP T XMINUSP` | the same |
+
+The restart tag is the routine's entry; it classifies the word at `sp`
+again. LDB's and DPB's entries are in 13.8.
+
+**Division by zero.** `DIV1A` (uc-arith 49-50) traps when the divide's
+first step overflows, which happens when `y` is 0, with the entry at
+12732 `DIVIDE-BY-ZERO` and no arguments. The entry has no restart: the
+error handler reports the error and cannot proceed (`ehf` 1829-1849). At
+the trap `a` has been popped (`sp` one lower) and `t` is `b`, the zero
+(a `DTP-FIX` or `DTP-CHARACTER` word with pointer 0).
+
+### 13.6 `SETE-1+` and `SETE-1-`
+
+`QISP1` and `QISM1` (uc-macrocode 624-630): after the operand fetch of
+section 4,
+
+1. push `t` (the fetched operand, CDR code 0) at `sp + 1`;
+2. run `X1PLS` (`SETE-1+`) or `X1MNS` (`SETE-1-`) on it, as the misc
+   `1+` and `1-` of 13.7 do: classify the word at `sp`, pop it, compute
+   `r = x + 1` or `r = x - 1`, and pack `r` into `t` with `FIXPACK-T`
+   (overflow: 13.9);
+3. store `t` to the instruction's address through the store path of
+   section 5 (`STOCYC`, uc-macrocode 307-308, the path `MOVEM` uses
+   after it has set `t`).
+
+The store follows section 5's table with `t` the packed result, CDR code
+0: a FEF slot gets the result with the target's CDR code; a LOCAL or ARG
+slot gets the whole word, so its CDR code becomes 0 (13.11, AU5); an
+address in register 4 or 7 stops as section 5 says. `sp` ends where the
+fetch left it. A PDL-POP address (register 7, offset 77) is fetched and
+popped and then reaches the register-7 store stop; the compiler does not
+emit it.
+
+### 13.7 Misc instructions
+
+A misc instruction finds its arguments on the stack, the last argument
+at `sp` (section 6.6 for its destination). The routines below pop their
+arguments and leave the result in `t`; the misc dispatch then delivers
+`t` to the destination as section 6.6 says.
+
+* **`INTERNAL-=`, `INTERNAL->`, `INTERNAL-<`** (two arguments). `b` is
+  the word at `sp` and `a` the word below it. The entry pops `b` into `t`
+  (its typed pointer) and runs 13.4 steps 2-4 for `=`, `>`, `<`: classify
+  `a` then `b`, pop `a`, compare. Two pops; the result is T or NIL.
+* **`1+`, `1-`** (one argument). Classify the word at `sp` (`D-NUMARG`),
+  pop it, `r = x + 1` or `r = x - 1`, packed by `FIXPACK-T` (13.2;
+  overflow 13.9).
+* **`ZEROP`, `PLUSP`, `MINUSP`** (one argument). Classify the word at
+  `sp`, pop it, and set `t` to T when `x = 0`, `x > 0`, `x < 0`
+  respectively, else NIL (`XZEROP` 909-912, `XPLUSP` 919-922, `XMINUSP`
+  929-932).
+
+### 13.8 LDB and DPB
+
+A **byte specifier** is a fixnum (or character, 13.3) whose pointer bits
+0-5 are the byte's size `s` and bits 6-23 its position `p`, the number
+of bits below the byte; bit 24 is not read (uc-fctns 1244, 1252). The
+microcode handles sizes 0 to 24 (decimal); a size above 24 traps with a
+`FIXNUM-FIELD` entry. The byte is taken from, or put into, the number's
+value of 13.2 as though its sign extended without limit.
+
+**LDB** (`(LDB PPSS WORD)`, `defmic` 72; uc-fctns 1233-1265, 1330-1334).
+The word is at `sp`, the byte specifier below it.
+
+1. Classify the word at `sp` by `D-NUMARG` (13.3); a wrong type traps
+   6737 `ARGTYP NUMBER PP 1 XLDB`, nothing popped. Pop it; `x` is its
+   value.
+2. The byte specifier, now at `sp`, must pass `TRAP-UNLESS-FIXNUM`,
+   else 6741 `ARGTYP FIXNUM PP 0 XLDB0`, with the word popped and `x` in
+   `M-1` (the `ARG-POPPED` entry names `(FIXPACK M-1)`).
+3. `s` = 0: pop the byte specifier; `t` = `FIX 0` (`XLDB-ZERO`).
+4. `s` above 24: trap 6744 `ARGTYP FIXNUM-FIELD PP 0 XLDB0`, state as in
+   step 2.
+5. Otherwise pop the byte specifier; `t` is `DTP-FIX` with pointer
+   `floor(x / 2^p) mod 2^s`: bits `p` to `p + s - 1` of `x`, with `x`'s
+   sign bit copied above bit 31. The microcode shifts `x` right
+   arithmetically, one bit at a time, until the byte lies within 32 bits
+   (`XLDB2`, `XLDB3`), then extracts it, so a position of 32 or more
+   gives `s` copies of the sign. The runtime computes the closed form
+directly, with the shift count clamped to 31 (a C shift by 32 or more is
+undefined), and does not loop per bit. The result is never negative and always
+   fits (`s` is at most 24).
+
+Two pops in every completed case; LDB never overflows or allocates on
+the fixnum path.
+
+**DPB** (`(DPB VALUE PPSS WORD)`, `defmic` 73; uc-fctns 1426-1475,
+1551-1555). The word is at `sp`, the byte specifier at `sp - 1`, the new
+byte (`VALUE`) at `sp - 2`.
+
+1. The new byte, at `sp - 2`, must pass `TRAP-UNLESS-FIXNUM`, else 7124
+   `ARGTYP FIXNUM (PP -2) 0 XDPB`, nothing popped.
+2. Note the word's data type. Classify the word by `D-NUMARG`; a wrong
+   type traps 7126 `ARGTYP NUMBER PP T XDPB`, nothing popped. Pop it;
+   `x` is its value.
+3. The byte specifier must pass `TRAP-UNLESS-FIXNUM`, else 7130
+   `ARGTYP FIXNUM PP 1 XDPB0`, with the word popped and `x` in `M-1`.
+4. `s` = 0: pop the byte specifier and the new byte; `t` is `DTP-FIX`
+   with pointer bits 0-24 of `x`, a character word included
+   (`XDPB-ZERO`).
+5. `s` above 24: trap 7133 `ARGTYP FIXNUM-FIELD PP 0 XDPB0`, state as in
+   step 3.
+6. Pop the byte specifier. `p + s` above 32: the microcode takes its
+   bignum path (`XDPB2A`, uc-fctns 1479); the runtime stops (13.9).
+7. Pop the new byte. `r` is `x` with bits `p` to `p + s - 1` replaced by
+   the new byte's pointer bits 0 to `s - 1`, in 32 bits (`ASHDPB`,
+   1449-1475). If the sign of `r` (bit 31) differs from the sign of `x`,
+   the microcode builds a bignum; the runtime stops (13.9). This happens
+   only when the byte reaches bit 31.
+8. If the word was a `DTP-CHARACTER`, `t` is `DTP-CHARACTER` with
+   pointer bits 0-24 of `r`, with no range check (`XDPB1`, 1462-1464).
+   Otherwise `r` goes through `RETURN-M-1`: in the fixnum range, `t` is
+   `DTP-FIX` with pointer bits 0-24 of `r`; outside it, the runtime
+   stops (13.9).
+
+Three pops in every completed case.
+
+### 13.9 Stops
+
+Where the microcode leaves the fixnum path for a bignum or a flonum, or
+halts, the runtime stops with a report. The report names the row, the
+instruction's `P` and the reason:
+
+* **`UNIMPLEMENTED`, S3.11:** an operand of the number class (13.3); an
+  overflow of `+`, `-`, `*`, `/`, `1+`, `1-`, `SETE-1+`, `SETE-1-`
+  (13.2, 13.4); DPB's bignum cases (13.8, steps 6-8). The report also
+  gives the operands.
+* **halt:** an operand of the halt class (13.3); `ND1-UNUSED`.
+
+Neither is a guest-visible event, so the runtime chooses the state it
+reports and leaves: the state as it was when the operation began, that
+is after the operand fetch of section 4 for an ND1 or ND2 instruction
+(the fetch's pop done, `t` the fetched operand, `pc` past the
+instruction) and the state at the
+instruction's start, `pc` past it, for a misc instruction. Nothing the
+operation would pop has been popped, and nothing has been pushed or
+stored. A bignum overflow allocates on the CADR; the runtime allocates
+nothing on these rows.
+
+### 13.10 Worked examples
+
+The values are invented; numbers and words are written as in section 8,
+and a negative fixnum also with its value, so `FIX 177777776` (-2). The
+most positive fixnum is `FIX 77777777` (2^24 - 1), the most negative
+`FIX 100000000` (-2^24). NIL is `SYMBOL 400000` and T `SYMBOL 400005`.
+Unless an example says otherwise, `sp` = 5010 before the instruction and
+the local at 5003 (`LOCAL|0`) is the addressed operand; a misc
+instruction has destination D-IGNORE.
+
+* **N1. `+`.** The word at 5010 is `FIX 5/NEXT`, the local `FIX 3`.
+  Fetch: `t` = `FIX 3`. Pop `a` (`sp` 5007); 5 + 3 = 10. Push: the word
+  at 5010 = `FIX 10/NEXT`, `sp` = 5010, `t` = `FIX 10/NEXT`.
+* **N2. Operand order.** `-` with `FIX 3` at 5010 and the local `FIX
+  5`: 3 - 5 = -2, so `t` = `FIX 177777776/NEXT` (-2), pushed.
+* **N3. Overflow by one.** `+` with `FIX 77777777` at 5010 and the local
+  `FIX 1`: the sum is 2^24. Stop `UNIMPLEMENTED` (S3.11) with `sp` =
+  5010, the word at 5010 still `FIX 77777777/NEXT`, `t` = `FIX 1`.
+* **N4. Most negative.** `+` with `FIX 100000000` (-2^24) at 5010 and
+  the local `FIX 1`: `t` = `FIX 100000001` (-2^24 + 1). With the local
+  `FIX 177777777` (-1) instead, the sum is -2^24 - 1: stop as N3. `-`
+  with `FIX 100000000` and `FIX 177777777`: -2^24 + 1, `FIX 100000001`.
+* **N5. `*`.** `FIX 4000` times `FIX 10000` = 2^23, `FIX 40000000`.
+  `FIX 10000` times `FIX 10000` = 2^24: stop. `FIX 100000000` (-2^24)
+  times `FIX 1` = `FIX 100000000`; times `FIX 177777777` (-1) = 2^24:
+  stop.
+* **N6. `/`.** `FIX 7` by `FIX 177777776` (-2): `FIX 177777775` (-3).
+  `FIX 177777771` (-7) by `FIX 2`: -3. `FIX 177777771` by `FIX
+  177777776`: `FIX 3`. `FIX 100000000` by `FIX 177777777`: 2^24, stop.
+* **N7. Division by zero.** `FIX 5` at 5010 by the local `FIX 0`: trap
+  `DIVIDE-BY-ZERO` (12732) with `sp` = 5007, `t` = `FIX 0`.
+* **N8. Logic.** `LOGAND` of `FIX 177777770` (-10 octal) and `FIX 17`:
+  `FIX 10`. `LOGXOR` of `FIX 177777777` and `FIX 1`: `FIX 177777776`.
+  `LOGIOR` of `FIX 100000000` and `FIX 77777777`: `FIX 177777777` (-1).
+* **N9. Comparison.** `<` with `FIX 100000000` at 5010 and the local
+  `FIX 77777777`: `t` = T (`SYMBOL 400005`), `sp` = 5007, nothing
+  pushed. `>` with the same operands: `t` = NIL. `=` with `CHARACTER
+  101` at 5010 and the local `FIX 101`: `t` = T.
+* **N10. Wrong type, first operand.** `+` with `SYMBOL 400000` at 5010
+  and the local `FIX 3`: trap 13717 `ARGTYP NUMBER PP 0 QIADD`; `sp` =
+  5010, `t` = `FIX 3`.
+* **N11. Wrong type, second operand.** `+` with `FIX 5` at 5010 and the
+  local `LIST 123456`: trap 13721 `ARGTYP NUMBER M-T 1 QIADD0`; `sp` =
+  5007, `M-1` = 5, `t` = `LIST 123456`. If the error handler proceeds
+  with `FIX 2` in `t`, the routine continues at `QIADD0`: `t` = `FIX
+  7/NEXT`, pushed at 5010.
+* **N12. Flonum.** `+` with `FIX 5` at 5010 and the local `SMALL-FLONUM
+  ...` (any pointer): stop `UNIMPLEMENTED` (S3.11), state as N3.
+* **N13. Halt.** `+` with `NULL 300077` at 5010: stop (halt class);
+  state as N3.
+* **N14. `SETE-1+`.** `SETE-1+ LOCAL|0` with the local `FIX
+  77777776/NEXT`: fetch `t` = `FIX 77777776`; push it (5011), pop it,
+  `t` = `FIX 77777777`; store: the word at 5003 = `FIX 77777777` (CDR
+  code 0); `sp` = 5010. Run again: 2^24, stop with the local unchanged.
+* **N15. `PLUSP`, D-PDL.** The word at 5010 is `FIX 0/NEXT`: pop it,
+  `t` = NIL, push: the word at 5010 = `SYMBOL 400000/NEXT`, `sp` = 5010.
+* **N16. `INTERNAL-<`, D-IGNORE.** The word at 5007 is `FIX 3`, at 5010
+  `FIX 4`: `t` = T, `sp` = 5006.
+* **N17. LDB.** The byte specifier `FIX 1404` (`p` = 14 octal, `s` = 4)
+  at 5007, the word `FIX 123456` at 5010: bits 12-15 decimal of 123456
+  octal, `t` = `FIX 12`, `sp` = 5006. With the word `FIX 177777770`
+  (-10 octal) and the byte specifier `FIX 777704` (`p` = 7777 octal):
+  `t` = `FIX 17`. With the byte specifier `FIX 3030` (`p` = 30, `s` =
+  30, both octal) and the word `FIX 177777777`: `t` = `FIX 77777777`.
+  With `FIX 0031` (`s` = 31 octal, 25 decimal): trap 6744 with `sp` =
+  5007.
+* **N18. DPB.** The new byte `FIX 5` at 5006, the byte specifier `FIX
+  0303` (`p` = 3, `s` = 3) at 5007, the word `FIX 0` at 5010: `t` = `FIX
+  50`, `sp` = 5005. With the word `CHARACTER 101` and the byte specifier
+  `FIX 0003`, the new byte `FIX 7`: `t` = `CHARACTER 107`. With the byte
+  specifier `FIX 3001` (`p` = 30 octal, `s` = 1), the new byte `FIX 1`
+  and the word `FIX 0`: `r` = 2^24, stop.
+
+### 13.11 Unverified points
+
+* **AU1. Fixnum width.** `word.json` derives 25 bits and marks the value
+  for E1 (`MOST-POSITIVE-FIXNUM` and `MOST-NEGATIVE-FIXNUM` in the booted
+  world). Every range in this section follows it. If E1 disagrees, the
+  table changes and the rules here follow it unchanged.
+* **AU2. Division with negative operands.** The truncation rule rests on
+  reading `DIV` and the comment at its end: the divide steps run on the
+  dividend's magnitude and the divisor as it is, and the quotient is
+  negated when the signs differ. The CADR's divide-step hardware is not
+  in the release's Lisp sources. Experiment: a fixture FEF with `/` on
+  each sign pair, `-2^24 / -1` and `x / 0` run in the reference, the
+  results compared bit for bit. Default: truncation toward zero. The
+  product of `*` rests the same way on the multiply-step hardware
+  (`MPY` states only that it leaves the correct high half); the same
+  fixture runs `*` on each sign pair and at the -2^24 and 2^24 - 1
+  boundaries. Default: the exact signed product.
+* **AU3. The divide-by-zero condition.** The trap fires when the
+  hardware's first divide step overflows; with a dividend below 2^25 in
+  magnitude that is read as `y` = 0 only. The fixture of AU2 checks it
+  with the largest dividends and divisors of both signs. Default: trap
+  exactly when `y` = 0.
+* **AU4. The registers at a second-operand trap.** The restarts at
+  `QIADD0` and the like need `M-1` to hold the first operand's value
+  after the error handler has run; the state contract leaves `M-1`
+  provisional (`docs/state-contract.md` M 22-25, X4, D2). Experiment: a
+  reference fixture with `+` on `FIX 5` and a symbol, proceeding with a
+  fixnum; compare the result and the saved `SG-AC-1`. Default: the
+  runtime saves the value as 13.5 says.
+* **AU5. `SETE-1+` into a local.** Section 5 stores the whole word `t`
+  into a LOCAL or ARG slot, so the slot's CDR code becomes 0 (13.6). The
+  lockstep compares the slot after the S0.11 run's `SETE-1+` and
+  `SETE-1-` instructions (5089 and 26287 decimal executions); if the
+  reference keeps the CDR code, section 5's LOCAL store changes, not
+  this section.
+* **AU6. Traps and stops not exercised.** The S0.11 trace has no
+  argument-type trap, a division by zero, an overflow or a character
+  operand of these rows; these paths rest on the microcode. The boundary
+  fixtures of S3.11 cover the overflows; a fixture with one wrong-type
+  operand per row in 13.5 covers the traps.
+
+### 13.12 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 23 rows of 13.1 with
+this section as their contract. The misc rows of the same family that
+are not among them (`*MAX`, `*MIN`, `\`, `ASH`, `LSH`, `ABS`, `MINUS`,
+`%LOGLDB`, `%LOGDPB`, `*BOOLE` and the never-executed `*PLUS` to `*QUO`,
+`%DIV`) are outside this section (`TODO.md`).
