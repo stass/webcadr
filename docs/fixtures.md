@@ -265,8 +265,14 @@ and costs nothing else.
 tests/fixtures/README.md          licence and provenance notice
 tests/fixtures/100/RUN/run.json   the run record
 tests/fixtures/100/RUN/events.txt the replayed event script
+tests/fixtures/100/RUN/required.txt the required rows the choice covers
 tests/fixtures/100/RUN/NAME/      entry.lmstate, trace.txt, exit.lmstate
 ```
+
+`tools/fixture-run --stop-at COUNT WINDOWS WORKDIR RUNDIR` reads
+`events.txt` and `required.txt` from RUNDIR, runs the reference and the
+builds in WORKDIR (outside the repository), and copies the chosen
+fixtures and `run.json` into RUNDIR.
 
 `100` is the profile; RUN names one reference run; NAME is the window's
 name, which the selector forms from the shape and N (`body-265001234`).

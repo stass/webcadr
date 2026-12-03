@@ -1,0 +1,164 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Runs the window pass of a fixture run (docs/fixtures.md sections 5 to 7;
+# tools/lib/lm/fixture_run.rb):
+#
+#   tools/fixture-run --stop-at COUNT WINDOWS WORKDIR RUNDIR
+#
+# WINDOWS is tools/fixture-select's output for the same session. RUNDIR is
+# the committed run directory, tests/fixtures/PROFILE/RUN, already holding
+# the hand-written event script events.txt and the required rows
+# required.txt. WORKDIR, which must not exist, receives the reference run
+# (reference/run-usim.sh replaying events.txt with the windows, stopped
+# at COUNT) and one `lm fixture` build per window. The fixtures that
+# built are chosen greedily to cover the required rows; the chosen ones
+# are copied into RUNDIR with its run.json. Refusals, the choice and the
+# rows left uncovered are reported on standard error.
+#
+# $LM_REF is the reference build (reference/build-usim.sh), $LM the lm
+# binary (default build/native/lm).
+
+require "digest"
+require "fileutils"
+require "json"
+require "open3"
+require_relative "lib/lm/catalog/build"
+require_relative "lib/lm/fixture_run"
+
+ROOT = File.expand_path("..", __dir__)
+FR = LM::FixtureRun
+# The window pass runs untraced but for its windows and ends at
+# --stop-at; this bounds a run that would not.
+SECONDS = 7200
+TRACE_INTERVAL = 1_000_000
+DISK = "disk-sys-100-0.img"
+
+def usage = abort("usage: tools/fixture-run --stop-at COUNT WINDOWS WORKDIR RUNDIR")
+
+def adapter_ini(work, stop_at) = <<~INI
+  [adapter]
+  trace = trace.txt
+  trace_interval = #{TRACE_INTERVAL}
+  trace_full = 0
+  stop_at = #{stop_at}
+  replay = #{work}/events.txt
+  record = events.log
+  windows = #{work}/windows.txt
+INI
+
+def run_reference(work, stop_at)
+  File.write(File.join(work, "adapter.ini"), adapter_ini(work, stop_at))
+  ok = system(File.join(ROOT, "reference/run-usim.sh"), File.join(work, "usim"), SECONDS.to_s,
+              File.join(work, "adapter.ini"))
+  raise LM::Error, "the reference run failed; see #{work}/usim/usim.log" unless ok
+end
+
+# A Built, or the refusal's message.
+def build(window, work, lm, word_rows)
+  usim = File.join(work, "usim")
+  out = File.join(work, "built", window.name)
+  inputs = [".entry.lmstate", ".exit.lmstate", ".frames"].map { File.join(usim, window.name + _1) }
+  _, err, status = Open3.capture3(lm, "fixture", *inputs, File.join(usim, "trace.txt"), out)
+  unless status.success?
+    why = err.lines.last.to_s.chomp
+    return why.empty? ? "lm fixture: #{status}" : why
+  end
+
+  records = File.open(File.join(out, "trace.txt"), "rb") { FR.read_records(_1) }
+  FR::Built.new(window:, rows: FR.executed_rows(records, word_rows:))
+end
+
+# The run's final digest line, which must be at stop_at: a run cut short
+# by the wall-clock limit would otherwise be recorded as complete.
+def last_digest(trace, stop_at)
+  line = File.open(trace, "rb") { |io| LM::Trace.each(io).grep(LM::Trace::Digest).last }
+  raise LM::Error, "#{trace} ends before count #{stop_at}" unless line&.count == stop_at
+
+  format("D %d %s", line.count, line.digest)
+end
+
+def disk_entry(profile_dir)
+  lock = JSON.parse(File.read(File.join(profile_dir, "sources.lock")))
+  lock.fetch("artifacts").find { _1["name"] == "#{DISK}.gz" } || raise(LM::Error, "#{DISK}.gz is not in the lock")
+end
+
+def directory_bytes(dirs) = dirs.sum { |d| Dir.children(d).sum { File.size(File.join(d, _1)) } }
+
+# Each refusal, then their count by kind (the message with its numbers
+# masked), then the coverage.
+def report(refused, choice, required)
+  refused.each { |name, why| warn "fixture-run: #{name} refused: #{why}" }
+  refused.values.map { _1.gsub(/\d+/, "N") }.tally.sort_by { -_2 }.each { warn "fixture-run: #{_2} refused: #{_1}" }
+  warn "fixture-run: chose #{choice.chosen.size} fixtures covering #{(required - choice.uncovered).size} " \
+       "of #{required.size} required rows"
+  choice.uncovered.each { warn "fixture-run: required row #{_1} is in no fixture" }
+end
+
+usage unless ARGV.size == 5 && ARGV[0] == "--stop-at" && ARGV[1].match?(/\A[1-9][0-9]{0,11}\z/)
+stop_at = Integer(ARGV[1], 10)
+windows_path, work, run_dir = ARGV[2..].map { File.expand_path(_1) }
+begin
+  profile_dir = File.join(ROOT, "profiles", File.basename(File.dirname(run_dir)))
+  raise LM::Error, "#{run_dir}: no profile #{profile_dir}" unless File.directory?(profile_dir)
+  raise LM::Error, "#{run_dir}: run name is not [a-z0-9-]" unless FR::NAME.match?(File.basename(run_dir))
+  stray = Dir.children(run_dir) - %w[events.txt required.txt]
+  raise LM::Error, "#{run_dir} holds more than events.txt and required.txt" unless stray.empty?
+  # Run data never goes into the working tree, except its ignored var/.
+  inside = [work, ROOT].map { File.join(_1, "") }.then { |w, r| w.start_with?(r) && !w.start_with?(File.join(r, "var/")) }
+  raise LM::Error, "#{work}: WORKDIR must be outside the repository or under var/" if inside
+  raise LM::Error, "WORKDIR must not contain a newline" if work.include?("\n")
+
+  tables = %w[isa misc].to_h { [_1.to_sym, JSON.parse(File.read(File.join(profile_dir, "#{_1}.json")))] }
+  word_rows = LM::Catalog::Build.word_ids(**tables)
+  required = LM::FixtureSelect.read_rows(File.join(run_dir, "required.txt"), known: word_rows.grep(String).uniq)
+  windows_text = File.read(windows_path)
+  windows = FR.parse_windows(windows_text)
+  lm = ENV.fetch("LM", File.join(ROOT, "build/native/lm"))
+  ref = File.expand_path(ENV.fetch("LM_REF", File.join(ROOT, "var/ref")))
+
+  Dir.mkdir(work)
+  File.write(File.join(work, "windows.txt"), windows_text)
+  FileUtils.cp(File.join(run_dir, "events.txt"), File.join(work, "events.txt"))
+  run_reference(work, stop_at)
+  Dir.mkdir(File.join(work, "built"))
+
+  results = windows.to_h { [_1, build(_1, work, lm, word_rows)] }
+  built = results.values.grep(FR::Built)
+  refused = results.reject { _2.is_a?(FR::Built) }.transform_keys(&:name)
+  choice = FR.choose(built, required:)
+  report(refused, choice, required)
+  raise LM::Error, "no fixture built" if choice.chosen.empty?
+
+  sources = choice.chosen.map { File.join(work, "built", _1.window.name) }
+  size = directory_bytes(sources) + FR::RUN_FILES.sum { File.size?(File.join(run_dir, _1)) || 0 }
+  raise LM::Error, "the chosen fixtures take #{size} bytes, over #{FR::RUN_BYTES_LIMIT}" if size > FR::RUN_BYTES_LIMIT
+
+  geometry = LM::StateImage.geometry(profile_dir)
+  sample = LM::StateImage.parse(File.binread(File.join(sources.first, "entry.lmstate")), geometry:)
+  booted = Digest::SHA256.file(File.join(ref, DISK)).hexdigest
+  raise LM::Error, "the images name disk #{sample.identity.disk_sha256}, not #{booted}" if
+    sample.identity.disk_sha256 != booted
+
+  record = FR.record(
+    disk: {"artifact" => disk_entry(profile_dir).fetch("name"), "image" => DISK, "sha256" => booted},
+    fork_commit: File.read(File.join(ROOT, "reference/usim.pin"))[/^commit=(\h{40})$/, 1] ||
+                 raise(LM::Error, "reference/usim.pin names no commit"),
+    memory_frames: sample.memory.total,
+    adapter: {"trace_interval" => TRACE_INTERVAL, "trace_full" => 0, "stop_at" => stop_at, "replay" => "events.txt"},
+    events_sha256: Digest::SHA256.file(File.join(run_dir, "events.txt")).hexdigest,
+    last_digest: last_digest(File.join(work, "usim/trace.txt"), stop_at),
+    windows: choice.chosen.map(&:window)
+  )
+  sources.each do |source|
+    target = File.join(run_dir, File.basename(source))
+    Dir.mkdir(target)
+    FR::FILES.each { FileUtils.install(File.join(source, _1), target, mode: 0o644) }
+  end
+  File.write(File.join(run_dir, "run.json"), FR.record_text(record))
+  warn "fixture-run: #{run_dir}: #{size} bytes"
+rescue LM::Error, JSON::ParserError, SystemCallError, KeyError => e
+  abort "fixture-run: #{e.message}"
+end
