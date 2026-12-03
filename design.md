@@ -216,7 +216,11 @@ it can be rebuilt at any time from the guest's wired tables and the wired
 size, and nothing reads it except the access funnel. A page below
 `%SYS-COM-WIRED-SIZE` is in the frame of the same number and has no page
 hash table entry (its physical-page data word is 177777 octal); every other
-resident page is in the frame its table entry names. A miss runs the pager
+resident page is in the frame its table entry names. A table lookup starts
+at the page's hash, steps one entry at a time with wrap-around, and ends at
+the page's entry or at the first invalid entry, which means the page is
+absent; deletion moves later entries back so that no hole splits a probe
+chain (`layout.json` `page_hash_table` `end`). A miss runs the pager
 (section 8.2). Lisp never reads the hardware maps (E4); what it sees of them
 is `%PHYSICAL-ADDRESS`, whose answer for a paged address is that frame, so
 the runtime computes it from the table and the wired size; for the X-bus

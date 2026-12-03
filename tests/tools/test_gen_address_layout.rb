@@ -55,6 +55,7 @@ module MiniAddressLayout
                       lowest_direct: a_register("A-LOWEST-DIRECT", 10).merge(initial: 3584, initial_form: "INTERNAL-LOWEST-A-MEMORY",
                                                                               initial_citation: citation(6))},
     page_hash_table: {status: "derived", entry_words: 2, probe_stride: {value: 2, citation: citation(10)},
+                      end: {value: "first-invalid", citation: citation(14)},
                       hash: {block: "HASH", citation: citation(11),
                              byte_fields: [{position: 6, size: 6, citation: citation(12)},
                                            {position: 2, size: {name: "Q-POINTER-WIDTH", minus: 2}, citation: citation(13)}],
@@ -246,11 +247,16 @@ class TestGenAddressLayout < Minitest::Test
      "#define LM_PHT_HASH_LOW_SIZE 11", "#define LM_PHT_HASH_CLEAR 3u", "#define LM_PHT_PROBE_STRIDE 2u",
      "#define LM_PHT_VALID_WORD 0u", "#define LM_PHT_VALID_POS 3", "#define LM_PHT_FRAME_WORD 1u",
      "#define LM_PHT_FRAME_POS 0", "#define LM_PHT_FRAME_SIZE 10"].each { assert_includes header, _1 }
-    assert_match(/Confirm: E15: compare the hash/, header)
+    comments = header.gsub("\n *", "")
+    assert_match(/Confirm: E15: compare the hash/, comments)
+    assert_match(%r{first entry whose valid bit is clear, where the page is absent \(cold/mini.lisp:14\)}, comments)
   end
 
   def test_page_hashes_of_another_shape_are_rejected
     assert_rejected(/probe_stride is 3, not 2/, with_pht(probe_stride: {value: 3}))
+    assert_rejected(/end: "one-pass" is not "first-invalid"/, with_pht(end: {value: "one-pass", citation: citation(14)}))
+    assert_rejected(/end: nil is not "first-invalid"/, with_pht(end: {citation: citation(14)}))
+    assert_rejected(/page_hash_table end: not an object/, with_pht(end: nil))
     assert_rejected(/byte_fields: not a list of 2/, with_pht(hash: hash_with(byte_fields: [{position: 1, size: 1}])))
     assert_rejected(/constants: not a list of 1/, with_pht(hash: hash_with(constants: [])))
     assert_rejected(/size "8" is not a width/,

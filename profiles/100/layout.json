@@ -2433,6 +2433,23 @@
         "A-PHT-INDEX-LIMIT"
       ]
     },
+    "end": {
+      "value": "first-invalid",
+      "citation": {
+        "file": "sys/ucadr/uc-page-fault.lisp",
+        "line": 669,
+        "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+      },
+      "delete": {
+        "name": "PHTDEL3",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 988,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
+      },
+      "rule": "a lookup reads entries from the hash on and ends at the entry whose virtual page matches (found) or at the first entry whose PHT1-VALID-BIT is clear (absent; an insert takes that hole); it has no pass limit, so a table with no hole never ends. Deletion scans from the hole to the next invalid entry and moves into the hole each entry whose hash does not lie cyclically after the hole, making its place the new hole, so no hole splits a probe chain. A valid entry whose virtual page is all ones is a dummy naming no page (it holds a free frame) and always moves into the hole. The delete half is cited, not checked"
+    },
     "rule": "an entry has a word for each PHTn field prefix; the hash is the first byte field of the address XOR the second with the constant's bits cleared, ANDed with A-PHT-INDEX-MASK and less A-PHT-INDEX-LIMIT when not below it; a probe moves by probe_stride and wraps at A-PHT-INDEX-LIMIT; both registers are set at boot. Unverified when the stride differs from entry_words or the hash block lacks this shape (two byte fields, one constant, both registers); its ALU operations are not read",
     "derived_from": [
       {

@@ -48,7 +48,7 @@ module LM
       Field = Data.define(:name, :word, :position, :size, :citation)
       # The page hash: byte field `high` of an address XOR byte field `low`
       # with the bits of `clear` cleared. A probe steps `stride` words.
-      PageHash = Data.define(:high, :low, :clear, :stride, :citation, :status, :confirm)
+      PageHash = Data.define(:high, :low, :clear, :stride, :citation, :end_citation, :status, :confirm)
       ByteField = Data.define(:position, :size)
 
       MAX_POINTER_BITS = 31
@@ -61,6 +61,8 @@ module LM
       VALID_FIELD = "%%PHT1-VALID-BIT"
       FRAME_FIELD = "%%PHT2-PHYSICAL-PAGE-NUMBER"
       POINTER_WIDTH = "Q-POINTER-WIDTH"
+      # The only end of a page hash table lookup the pager implements.
+      SEARCH_END = "first-invalid"
       A_REGISTER = /\AA-[A-Z0-9]+(?:-[A-Z0-9]+)*\z/
       WINDOW_NAME = /\A[a-z][a-z0-9_]*\z/
       PROFILE_NAME = /\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/
@@ -242,9 +244,10 @@ module LM
       end
 
       # The page hash of the page_hash_table rule: two byte fields of the
-      # address and one constant, the probe stepping one entry. The rule is
-      # unverified in any other shape, so another shape is refused. A field
-      # size given as Q-POINTER-WIDTH less n is the pointer width less n.
+      # address and one constant, the probe stepping one entry, a lookup
+      # ending at the first invalid entry. The rule is unverified in any
+      # other shape, so another shape is refused. A field size given as
+      # Q-POINTER-WIDTH less n is the pointer width less n.
       def pht_hash(layout, space:, entry_words:)
         table = json_object(layout[:page_hash_table], "page_hash_table")
         hash = json_object(table[:hash], "page_hash_table hash")
@@ -253,8 +256,13 @@ module LM
         fields = list(hash[:byte_fields], "page_hash_table hash byte_fields", size: 2)
         clear = int(list(hash[:constants], "page_hash_table hash constants", size: 1).first, :value, within: 0...(1 << WORD_BITS))
         check_hash_registers(hash[:registers], pht_registers(layout))
+        ending = json_object(table[:end], "page_hash_table end")
+        unless ending[:value] == SEARCH_END
+          raise LM::Error, "page_hash_table end: #{ending[:value].inspect} is not #{SEARCH_END.inspect}"
+        end
         PageHash.new(high: byte_field(fields[0], space), low: byte_field(fields[1], space), clear:, stride:,
                      citation: citation(hash[:citation], "page_hash_table hash"),
+                     end_citation: citation(ending[:citation], "page_hash_table end"),
                      status: text(table[:status], "page_hash_table status"),
                      confirm: text(table[:confirm], "page_hash_table confirm"))
       end
@@ -502,7 +510,9 @@ module LM
                    "LM_PHT_HASH_LOW_SIZE-bit field at LM_PHT_HASH_LOW_POS with the bits of LM_PHT_HASH_CLEAR " \
                    "cleared, ANDed with the index mask register and less the index limit register when not " \
                    "below it: the word index of the first entry a lookup reads. A probe moves by " \
-                   "LM_PHT_PROBE_STRIDE words and wraps at the limit. Confirm: #{pht_hash.confirm}"),
+                   "LM_PHT_PROBE_STRIDE words and wraps at the limit. A lookup ends at the entry naming the page or " \
+                   "at the first entry whose valid bit is clear, where the page is absent (#{pht_hash.end_citation}); " \
+                   "it has no pass limit. Confirm: #{pht_hash.confirm}"),
           define("LM_PHT_HASH_HIGH_POS", pht_hash.high.position),
           define("LM_PHT_HASH_HIGH_SIZE", pht_hash.high.size),
           define("LM_PHT_HASH_LOW_POS", pht_hash.low.position),

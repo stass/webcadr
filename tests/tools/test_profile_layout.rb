@@ -78,6 +78,8 @@ class TestProfileLayout < Minitest::Test
     (DEF-DATA-FIELD PHT2-EXTRA 2 11)
     (DEF-DATA-FIELD OTHER-FIELD 3 0)
     SPHT1 ((M-T) ADD M-T (A-CONSTANT 2))
+    SPHT2 (POPJ-IF-BIT-CLEAR PHT1-VALID-BIT READ-MEMORY-DATA)
+      (CALL-NOT-EQUAL M-B A-ZERO SPHT1)
     COMPUTE-PAGE-HASH
       ((A-TEM1) (BYTE-FIELD 5 11) M-T)
       ((M-T) (BYTE-FIELD (DIFFERENCE Q-POINTER-WIDTH 3) 3) M-T)
@@ -88,6 +90,8 @@ class TestProfileLayout < Minitest::Test
       ((M-B) ADD M-B (A-CONSTANT 1))
       ((M-TEM) (BYTE-FIELD 12 0) READ-MEMORY-DATA)
       (JUMP-EQUAL M-TEM (A-CONSTANT 1777) FINDCORE1)
+    PHTDEL3 (ILLOP-IF-PAGE-FAULT)
+      (JUMP-IF-BIT-CLEAR PHT1-VALID-BIT READ-MEMORY-DATA DONE)
     PHTDEL6 ((WRITE-MEMORY-DATA) SELECTIVE-DEPOSIT READ-MEMORY-DATA (BYTE-FIELD 14 12) A-TEM)
     DONE (POPJ)
     ))
@@ -253,6 +257,16 @@ class TestProfileLayout < Minitest::Test
     odd = table(edit(L::PAGE_FAULT, "ADD M-T (A-CONSTANT 2)", "ADD M-T (A-CONSTANT 3)")).fetch("page_hash_table")
     assert_equal ["unverified", [3]], [odd.fetch("status"), odd.fetch("conflicts_with").map { _1.fetch("value") }]
     refuse(edit(L::PAGE_FAULT, "(BYTE-FIELD 5 11)", "(BYTE-FIELD FOO 11)"), /malformed BYTE-FIELD/)
+  end
+
+  def test_page_hash_lookup_ends_at_the_first_invalid_entry
+    ending = table.dig("page_hash_table", "end")
+    assert_equal ["first-invalid", "PHTDEL3"], [ending.fetch("value"), ending.dig("delete", "name")]
+    assert_equal [9, 22], [ending.dig("citation", "line"), ending.dig("delete", "citation", "line")]
+    refuse(edit(L::PAGE_FAULT, "SPHT2 (POPJ-IF-BIT-CLEAR", "SPHT2 (POPJ-IF-BIT-SET"), /SPHT2 and PHTDEL3 do not both stop/)
+    refuse(edit(L::PAGE_FAULT, "(JUMP-IF-BIT-CLEAR PHT1-VALID-BIT", "(JUMP-IF-BIT-CLEAR OTHER-FIELD"),
+           /do not both stop at an entry whose PHT1-VALID-BIT is clear/)
+    refuse(edit(L::PAGE_FAULT, "SPHT2 (POPJ-IF", "SPHT2 (NO-OP) (POPJ-IF"), /do not both stop/)
   end
 
   def test_physical_page_data_fields_come_from_the_findcore_and_delete_blocks

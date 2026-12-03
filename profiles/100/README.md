@@ -403,7 +403,31 @@ An entry read directly from the source has no `status`. Otherwise:
   the byte fields (a size may be `{"name", "minus"}`, the named assembler
   value less `minus`), constants and `A-PHT-` registers of
   `COMPUTE-PAGE-HASH`, combined as its `rule` says (unverified when the
-  block lacks that shape). Its `registers` are the A-memory registers
+  block lacks that shape). Its `end` (`value` `first-invalid`, the only
+  rule the extractor accepts) says where a lookup ends: `SPHT2` first
+  returns "page not in PHT" when the entry just read has `PHT1-VALID-BIT`
+  clear (its `citation`), so the search stops at the page's entry or at the
+  first invalid entry from the hash on, the hole an insert takes, with no
+  pass limit; `delete` cites the stop of the delete scan `PHTDEL3`, which
+  moves back each later entry that the hole would cut off from its hash
+  (Knuth's deletion for linear probing), so no hole splits a probe chain;
+  the extractor checks only that this scan stops at the same hole. A
+  valid entry whose virtual page is all ones is a dummy that names no page
+  but holds a free frame (`%CREATE-PHYSICAL-PAGE`, which places it at the
+  first hole from index 0, and `DEALLOCATE-PAGES` in `sys/sys2/gc.lisp`);
+  a lookup steps over it and deletion always moves it into the hole. No
+  check keeps a hole: `COLD-SWAP-IN` sizes the table
+  at four words (two entries) per page of main memory, capped by the space
+  from `PAGE-TABLE-AREA` to `PHYSICAL-PAGE-DATA`
+  (`sys/ucadr/uc-cold-disk.lisp` lines 584-597; the cold load leaves room
+  for 16384 entries against physical-page data for 8192 frames), and a
+  frame has at most one entry (its physical-page data word holds one
+  index), so the table is at most half full at boot. The size is set only
+  at boot; `SET-MEMORY-SIZE` bounds new memory by 4/9 of the words of the
+  `PAGE-TABLE-AREA` region, not of the live table (`sys/sys/qmisc.lisp`
+  line 33), so memory added after a small boot can take the last hole,
+  after which the next lookup of an absent page loops (the hole scan of
+  `%CREATE-PHYSICAL-PAGE` halts at the table's end). Its `registers` are the A-memory registers
   that locate and size the table, `A-V-PAGE-TABLE-AREA` (the table's virtual
   address) and the two hash registers, each a `ucadr.sym` symbol as
   `ucode.json` `symbols` records one: `memory` `A-MEM` and `value` its

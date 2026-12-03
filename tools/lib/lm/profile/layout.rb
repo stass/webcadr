@@ -84,6 +84,11 @@ module LM
       PROBE_BLOCK = "SPHT1"
       FINDCORE_BLOCK = "FINDCORE1"
       PHT_DELETE_BLOCK = "PHTDEL6"
+      # The lookup's not-found exit and the delete scan's stop, each a test
+      # of the valid bit on the entry just read.
+      SEARCH_END_BLOCK = "SPHT2"
+      DELETE_SCAN_BLOCK = "PHTDEL3"
+      VALID_FIELD = "PHT1-VALID-BIT"
       VPN_FIELD = "PHT1-VIRTUAL-PAGE-NUMBER"
       HASH_REGISTERS = %w[A-PHT-INDEX-MASK A-PHT-INDEX-LIMIT].freeze
       # The A-memory registers that locate and size the page hash table: the
@@ -433,6 +438,7 @@ module LM
           "probe_stride" => stride.first, "cold_load_pages" => pages, "cold_load_entries" => size / words.size,
           "hash" => { "block" => HASH_BLOCK, "citation" => hash.fetch(:citation), "byte_fields" => hash.fetch(:byte_fields),
                       "constants" => hash.fetch(:constants), "registers" => hash.fetch(:registers).grep(/\AA-PHT-/) },
+          "end" => search_end(file, items),
           "rule" => "an entry has a word for each PHTn field prefix; the hash is the first byte field of the " \
                     "address XOR the second with the constant's bits cleared, ANDed with A-PHT-INDEX-MASK and " \
                     "less A-PHT-INDEX-LIMIT when not below it; a probe moves by probe_stride and wraps at " \
@@ -443,6 +449,40 @@ module LM
                              { "name" => HASH_BLOCK, "citation" => hash.fetch(:citation) }],
           **(agrees ? {} : { "conflicts_with" => [stride.first] }),
           "confirm" => PHT_CONFIRM }
+      end
+
+      # Where a lookup ends. SPHT2 first returns "page not in PHT" when the
+      # entry just read has its valid bit clear, so the first invalid entry
+      # from the hash on ends the search (an insert takes that hole); there
+      # is no pass count. The delete scan (PHTDEL3) stops at the same hole
+      # after moving back each later entry the deleted hole would cut off
+      # from its hash, which keeps the rule sound. Another shape is refused:
+      # no other end rule is known.
+      def search_end(file, items)
+        stop = instructions(items, label: SEARCH_END_BLOCK, file:).first
+        scan = instructions(items, label: DELETE_SCAN_BLOCK, file:).find { valid_test?(_1, "JUMP-IF-BIT-CLEAR") }
+        unless stop && valid_test?(stop, "POPJ-IF-BIT-CLEAR") && scan
+          raise ExtractError, "#{file.path}: #{SEARCH_END_BLOCK} and #{DELETE_SCAN_BLOCK} do not both stop at an " \
+                              "entry whose #{VALID_FIELD} is clear"
+        end
+
+        { "value" => "first-invalid", "citation" => file.cite(stop),
+          "delete" => { "name" => DELETE_SCAN_BLOCK, "citation" => file.cite(scan) },
+          "rule" => "a lookup reads entries from the hash on and ends at the entry whose virtual page matches " \
+                    "(found) or at the first entry whose #{VALID_FIELD} is clear (absent; an insert takes that " \
+                    "hole); it has no pass limit, so a table with no hole never ends. Deletion scans from the " \
+                    "hole to the next invalid entry and moves into the hole each entry whose hash does not lie " \
+                    "cyclically after the hole, making its place the new hole, so no hole splits a probe chain. " \
+                    "A valid entry whose virtual page is all ones is a dummy naming no page (it holds a free " \
+                    "frame) and always moves into the hole. The delete half is cited, not checked" }
+      end
+
+      def instructions(items, label:, file:) =
+        items.drop(Profile.label_index(file, items, label:) + 1).take_while { !_1.is_a?(LispReader::Sym) }
+
+      def valid_test?(node, operation)
+        node in LispReader::List[items: [LispReader::Sym[name: ^operation], LispReader::Sym[name: VALID_FIELD],
+                                         LispReader::Sym[name: "READ-MEMORY-DATA"], *]]
       end
 
       def hash_shape?(hash) =
@@ -496,8 +536,7 @@ module LM
       # registers it names, in order of appearance.
       def block(file, items, label:)
         at = Profile.label_index(file, items, label:)
-        body = items.drop(at + 1).take_while { !_1.is_a?(LispReader::Sym) }
-        nodes = body.flat_map { |item| Profile.to_enum(:each_node, item).map { |node, _plain| node } }
+        nodes = instructions(items, label:, file:).flat_map { |item| Profile.to_enum(:each_node, item).map { |node, _plain| node } }
         { citation: file.cite(items[at]),
           byte_fields: nodes.filter_map { byte_field(file, _1) },
           constants: nodes.filter_map do |node|
@@ -588,8 +627,8 @@ module LM
       private_class_method :integer_constant, :feature_choice, :address_space, :log2, :areas, :sizes_citation,
                            :symbol, :area_values, :area_set, :last_fixed_area, :area_layout, :system_communication_origin,
                            :system_communication, :scratch_pad, :words, :page_hash_fields, :data_fields,
-                           :page_hash_table, :hash_shape?, :physical_page_data, :overlap?, :single, :cold_load_pages, :block,
-                           :byte_field, :address_windows, :lowest_direct_address, :window_constant
+                           :page_hash_table, :search_end, :instructions, :valid_test?, :hash_shape?, :physical_page_data,
+                           :overlap?, :single, :cold_load_pages, :block, :byte_field, :address_windows, :lowest_direct_address, :window_constant
     end
   end
 end

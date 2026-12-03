@@ -530,12 +530,17 @@ that falls outside or between its packages.
 
 ### Guest memory
 
-- [Medium] profiles/100/layout.json `page_hash_table`: the rule gives
-  where a lookup starts and how it steps, not when the guest's search
-  gives up. `lm_pht_search` (src/core/pht.c) steps past invalid entries
-  and stops after one pass, marked unverified in include/lm/pht.h. The
-  specification role records the not-found condition (with E15) and the
-  generator emits it; the pager and `lm fixture` then follow it.
+- [Medium] src/core/pht.c `lm_pht_search`: stop at the first invalid
+  entry (page absent), as `layout.json` `page_hash_table` `end`
+  (`first-invalid`, SPHT2 and the PHTDEL3 delete scan) and the
+  include/lm/address_layout.h comment state, instead of stepping past it;
+  keep the one-pass bound as a FAULT for a table with no hole (the
+  microcode would loop; reachable after `SET-MEMORY-SIZE` grows memory
+  past a small boot's table); drop the unverified mark in
+  include/lm/pht.h. Valid entries with an all-ones virtual page are
+  dummies holding free frames, not pages. Update tools/lm/fixture_set.c's
+  probe check (an absent page's probe reads up to and including the hole,
+  whose frames join F) and the tests.
 - [Low] tools/lm/fixture_set.c: the page hash table is read at
   A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
   `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired

@@ -136,9 +136,12 @@
  * LM_PHT_HASH_LOW_POS with the bits of LM_PHT_HASH_CLEAR cleared, ANDed
  * with the index mask register and less the index limit register when not
  * below it: the word index of the first entry a lookup reads. A probe
- * moves by LM_PHT_PROBE_STRIDE words and wraps at the limit. Confirm: E15:
- * read A-PHT-INDEX-MASK, A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE
- * after boot and compare %COMPUTE-PAGE-HASH with the rule
+ * moves by LM_PHT_PROBE_STRIDE words and wraps at the limit. A lookup ends
+ * at the entry naming the page or at the first entry whose valid bit is
+ * clear, where the page is absent (sys/ucadr/uc-page-fault.lisp:669); it
+ * has no pass limit. Confirm: E15: read A-PHT-INDEX-MASK,
+ * A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE after boot and compare
+ * %COMPUTE-PAGE-HASH with the rule
  */
 #define LM_PHT_HASH_HIGH_POS 14
 #define LM_PHT_HASH_HIGH_SIZE 10
