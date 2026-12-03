@@ -389,8 +389,12 @@ on T0 (11.3).
 ### 3.7 The mode register, reset and the boot signal
 
 The mode register (Unibus 766012) is stored state, all eight bits, held
-once, by the fetch-source module. The bus access passes a read or a write
-of that address to the module, and no device holds the register. The PROM
+once, by the fetch-source module. The bus access passes a write of that
+address to the module, and no device holds the register. The register is
+write-only: a read of 766012 is the diagnostic PC register (`cadr.json`
+`spy_registers`), which stops `UNIMPLEMENTED` like the other diagnostic
+registers.
+The PROM
 writes it during the bootstrap, so a write cannot be a stop.
 
 | Bits | Name | Effect in T0 |
@@ -840,7 +844,7 @@ interface gives them. A base read that fails or an overlay that is full
 stops the run; the engine never fabricates a controller status.
 
 The mode register's address, Unibus 766012, belongs to no device: the bus
-access passes it to the fetch source (3.7).
+access passes a write of it to the fetch source (3.7).
 
 **Bus reset.** Writing interrupt-control bit 28 as one and then zero
 resets the bus interface and every device, which the microcode does at the

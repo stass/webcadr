@@ -255,7 +255,9 @@ address fetches ([engine](docs/microcode-engine.md) 3.6).
 ### 4.3 The mode register, reset and the boot signal
 
 The mode register (Unibus 766012) is stored state held by the fetch
-source; the bus access passes its reads and writes to that module. Bit 7
+source; the bus access passes its writes to that module. It is
+write-only: a read of 766012 is the diagnostic PC register, which stops
+like the other diagnostic registers. Bit 7
 raises the boot signal, bit 6 resets the machine and stops it `HALT`, bit 5
 is PROM-disable, and the rest are stored and inert. **Reset** clears the
 pending group and the mode register, which enables the PROM. A bus reset

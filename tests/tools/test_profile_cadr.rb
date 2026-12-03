@@ -87,18 +87,83 @@ class TestProfileCadr < Minitest::Test
     assert_equal pin, TABLE["documents"]["usim"]["commit"]
   end
 
-  def test_every_citation_names_a_known_document_and_a_line_range
+  # A text document is cited by 1-based lines, a binary one by 0-based
+  # byte offsets.
+  def test_every_citation_names_a_known_document_and_a_range
     documents = TABLE["documents"]
     entries.each do |where, entry|
       entry["sources"].each do |citation|
         assert documents.key?(citation["doc"]), "#{where}: #{citation}"
-        assert_match(/\A\[\d+, \d+\]\z/, citation["lines"].to_s, "#{where}: #{citation}")
-        first, last = citation["lines"]
-        assert first.positive? && first <= last, "#{where}: #{citation}"
+        unit = documents.dig(citation["doc"], "binary") ? "bytes" : "lines"
+        assert_match(/\A\[\d+, \d+\]\z/, citation[unit].to_s, "#{where}: #{citation}")
+        first, last = citation[unit]
+        assert (unit == "bytes" || first.positive?) && first <= last, "#{where}: #{citation}"
         assert citation["file"], "#{where}: usim citation needs a file" if citation["doc"] == "usim"
         assert citation["section"], "#{where}: memo citation needs a section" if citation["doc"] == "memo"
       end
     end
+  end
+
+  def test_every_document_but_usim_names_a_release_file_and_digest
+    TABLE["documents"].reject { |name, _| name == "usim" }.each do |name, doc|
+      assert doc["file"].start_with?("sys/"), name
+      assert_match(/\A\h{64}\z/, doc["sha256"], name)
+    end
+  end
+
+  def test_names_are_unique_within_each_section
+    entries.group_by { |where, _| where[/\A[^\[]+/] }.each do |section, members|
+      names = members.filter_map { |_, entry| entry["name"] }
+      assert_equal names.uniq, names, section
+    end
+  end
+
+  def test_register_bit_fields_tile_the_register_width
+    # The word's own width is the 48-bit microinstruction, laid out in fields.
+    registers = entries.select { |where, entry| entry.key?("width") && where != "word" }
+    registers.each { |where, entry| assert entry.key?("bit_fields"), where }
+    entries.select { |_, entry| entry.key?("bit_fields") }.each do |where, entry|
+      field_names = entry.fetch("bit_fields").map { _1["name"] }
+      bits = entry["bit_fields"].flat_map { |f| (f["bits"][1]..f["bits"][0]).to_a }
+
+      assert_equal field_names.uniq, field_names, where
+      assert_equal (0...entry.fetch("width")).to_a, bits.sort, where
+    end
+  end
+
+  def test_the_bus_address_space_tiles_the_22_bit_word_addresses
+    ranges = TABLE["bus_address_space"].map { range(_1) }
+
+    assert_equal 0, ranges.first.first
+    assert_equal (1 << 22) - 1, ranges.last.last
+    ranges.each_cons(2) { |a, b| assert_equal a.last + 1, b.first, "#{a} then #{b}" }
+  end
+
+  def test_device_ranges_lie_in_their_window_and_do_not_overlap
+    { "xbus_io_devices" => window("xbus_io"), "unibus_addresses" => (0..0o777777) }.each do |section, outer|
+      ranges = TABLE[section].map { range(_1) }
+      ranges.each { assert outer.cover?(_1.first) && outer.cover?(_1.last), "#{section}: #{_1}" }
+      ranges.sort_by(&:first).each_cons(2) { |a, b| assert_operator a.last, :<, b.first, "#{section}: #{a} #{b}" }
+    end
+  end
+
+  def test_spy_registers_are_unique_and_inside_the_diagnostic_interface
+    keys = TABLE["spy_registers"].map { [_1["address"], _1["access"]] }
+    spy = range(TABLE["unibus_addresses"].find { _1["name"] == "diagnostic_interface" })
+
+    assert_equal keys.uniq, keys
+    keys.each do |address, access|
+      assert_includes %w[read write], access
+      assert spy.cover?(octal(address)) && octal(address).even?, address
+    end
+  end
+
+  def test_bus_interface_registers_are_inside_the_bus_interface
+    bus = range(TABLE["unibus_addresses"].find { _1["name"] == "bus_interface" })
+    addresses = TABLE["bus_interface_registers"].map { octal(_1["address"]) }
+
+    assert_equal addresses.uniq, addresses
+    addresses.each { assert bus.cover?(_1) && _1.even?, _1.to_s(8) }
   end
 
   def test_every_unproven_entry_names_its_experiment_and_default
@@ -124,6 +189,21 @@ class TestProfileCadr < Minitest::Test
   def shares(field) = field.fetch("shares", [])
 
   def overlap?(a, b) = a["bits"][1] <= b["bits"][0] && b["bits"][1] <= a["bits"][0]
+
+  # An entry's "octal" pair of address strings as an Integer range.
+  def range(entry)
+    entry.fetch("octal").each { assert_match(/\A[0-7]+\z/, _1, entry["name"]) }
+    first, last = entry["octal"].map { Integer(_1, 8) }
+    assert_operator first, :<=, last, entry["name"]
+    first..last
+  end
+
+  def octal(string)
+    assert_match(/\A[0-7]+\z/, string)
+    Integer(string, 8)
+  end
+
+  def window(name) = range(TABLE["bus_address_space"].find { _1["name"] == name })
 
   # Every list section's members and every top-level object with sources,
   # each with a label for failure messages.

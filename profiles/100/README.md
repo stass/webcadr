@@ -806,9 +806,21 @@ functional destinations, the output-bus and Q controls, the ALU and
 conditional-ALU functions, the byte modes and mask rule, the jump
 conditions, the transfer types, dispatch and the dispatch-memory entry,
 sequencing (POPJ, OA modification, pass-around), the SPC stack, the PDL
-buffer, OPC and the instruction-stream rules that affect decoding. The
-map, memory cycles, the bus, devices and the microload format are not in
-it yet.
+buffer, OPC and the instruction-stream rules that affect decoding; the
+memory interface (VMA, MD, cycle timing, page faults) and the two-level
+map; the physical bus address space, the Unibus map, the bus-interface
+registers and the diagnostic (spy) registers; the interrupt-control
+register, interrupts, bus reset, machine reset and boot; and the
+microload (MCR) and PROM image formats as the PROM reads them.
+
+Devices appear only as address ranges (`xbus_io_devices`,
+`unibus_addresses`). Their register semantics belong to a separate
+hand-written device table in this table's conventions, written with H11.
+`io.json` is not that table: `extract` derives it from the microcode and
+Lisp sources, and it records what the guest software expects (virtual
+device addresses, windows, channel words, CSR bits). Each address the
+device table and `cadr.json` give must agree with `io.json`'s derived
+placement.
 
 It differs from the extracted tables in three ways:
 
@@ -817,8 +829,12 @@ It differs from the extracted tables in three ways:
   `cadsym`), each with its archive path and digest, and usim at the commit
   `reference/usim.pin` pins. Each entry's `sources` lists citations
   `{"doc", "lines": [first, last]}`, with `section` for the memo and `file`
-  for usim. No source text is copied; values are stated as facts.
-* Codes are decimal; the memo and the assembler write them in octal.
+  for usim. A document marked `binary` (the PROM image) is cited by
+  0-based byte offsets, `"bytes": [first, last]`, instead of lines. No
+  source text is copied; values are stated as facts.
+* Codes are decimal; the memo and the assembler write them in octal. Bus
+  addresses are octal strings, as the memo writes them: `"octal": [first,
+  last]` for a range, `"address"` for one register.
 * `status` is absent when the documents state the fact and usim agrees or
   is silent; `"unverified"` when sources disagree or none settles it, with
   `discrepancy` describing the disagreement; `"oracle-only"` when usim is
@@ -833,8 +849,12 @@ It differs from the extracted tables in three ways:
 
 A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not
 overlap unless both name each other in `shares` (a field and its sub-fields,
-or the A source and the dispatch constant). `tests/tools/test_profile_cadr.rb`
-checks these rules, the citations and the status fields.
+or the A source and the dispatch constant). A register entry with `width`
+lists every bit in `bit_fields`, unused ones included, so its fields tile
+the register. The ranges of `bus_address_space` tile the 22-bit physical
+word addresses; device ranges lie inside their window and do not overlap.
+`tests/tools/test_profile_cadr.rb` checks these rules, the citations and
+the status fields.
 
 ## Operation catalog
 
