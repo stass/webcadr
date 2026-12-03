@@ -34,7 +34,7 @@ static void
 init_wired(uint32_t frames)
 {
 	LM_CHECK(lm_mem_init(frames) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(0, 0, PAGED_PAGES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(0, 0, 0, PAGED_PAGES) == LM_MEM_OK);
 }
 
 /* A fresh store of FRAMES frames with `page` mapped to `frame`. */
@@ -147,21 +147,35 @@ LM_TEST(mem_raw_access_hits_the_mapped_frame)
 	LM_CHECK(lm_mem_read(va_of(7, 9), &q) == LM_MEM_OK && q == FIX(9));
 }
 
+/*
+ * Pages 0-7 wired, no page hash table: a miss above the wired size is a
+ * page fault, one below it is filled from the wired size.
+ */
 LM_TEST(mem_unmapped_page_is_a_page_fault)
 {
 	lm_q_t q = 123;
 
-	setup(7, 3, LM_XLATE_READ_WRITE);
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(0, 0, 0, 8) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(7, lm_xlate_entry(3, LM_XLATE_READ_WRITE, 0),
+	    LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(8, 1), &q) == LM_MEM_PAGE_FAULT);
 	LM_CHECK(q == 123);
 	LM_CHECK(report_is(LM_MEM_PAGE_FAULT, LM_MEM_RAW_READ, va_of(8, 1), 8));
-	LM_CHECK(lm_mem_write(va_of(6, 255), FIX(1)) == LM_MEM_PAGE_FAULT);
-	LM_CHECK(report_is(LM_MEM_PAGE_FAULT, LM_MEM_RAW_WRITE, va_of(6, 255),
-	    6));
+	LM_CHECK(lm_mem_write(va_of(9, 255), FIX(1)) == LM_MEM_PAGE_FAULT);
+	LM_CHECK(report_is(LM_MEM_PAGE_FAULT, LM_MEM_RAW_WRITE, va_of(9, 255),
+	    9));
 	LM_CHECK(lm_mem_report()->word == FIX(1));
 	LM_CHECK(lm_mem_store_count() == 0);
+	/* A wired page's miss reads the frame of its own number... */
+	LM_CHECK(lm_mem_write_phys(pa_of(2, 5), FIX(25)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read(va_of(2, 5), &q) == LM_MEM_OK && q == FIX(25));
+	LM_CHECK(lm_mem_write(va_of(2, 6), FIX(26)) == LM_MEM_OK);
+	/* ...and a wired page past the store stops on the frame. */
 	LM_CHECK(lm_xlate_set(7, 0, LM_XLATE_UNHASHED) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read(va_of(7, 0), &q) == LM_MEM_PAGE_FAULT);
+	LM_CHECK(lm_mem_read(va_of(7, 0), &q) == LM_MEM_BAD_PADDR);
+	LM_CHECK(report_is(LM_MEM_BAD_PADDR, LM_MEM_RAW_READ, va_of(7, 0),
+	    pa_of(7, 0)));
 }
 
 LM_TEST(mem_read_only_page_refuses_writes)
@@ -454,8 +468,9 @@ LM_TEST(mem_code_fetch_stops_outside_the_address_space)
 	/* Within the bound, but the word lies past the mapped pages. */
 	LM_CHECK(lm_mem_fetch_code(FEF_VA, 20, 40, &h) == LM_MEM_OK);
 	LM_CHECK(lm_mem_fetch_code(FEF_VA, 2 * 262, 1000, &h) ==
-	    LM_MEM_PAGE_FAULT);
-	LM_CHECK(report_is(LM_MEM_PAGE_FAULT, LM_MEM_CODE_FETCH, va_of(6, 0), 6));
+	    LM_MEM_BAD_PADDR);
+	LM_CHECK(report_is(LM_MEM_BAD_PADDR, LM_MEM_CODE_FETCH, va_of(6, 0),
+	    pa_of(6, 0)));
 	LM_CHECK(lm_mem_fetch_code(LM_VADDR_LIMIT - 1, 2, UINT32_MAX, &h) ==
 	    LM_MEM_BAD_VADDR);
 	LM_CHECK(report_is(LM_MEM_BAD_VADDR, LM_MEM_CODE_FETCH,
@@ -492,7 +507,7 @@ LM_TEST(mem_every_write_path_ends_in_the_store_routine)
 	LM_CHECK(lm_mem_read_typed(va_of(1, 0), LM_KIND_TRANSPORT,
 	    &q, NULL) == LM_MEM_OK);
 	LM_CHECK(lm_mem_fetch_code(va_of(1, 0), 0, 1, &h) == LM_MEM_OK);
-	LM_CHECK(lm_mem_write(va_of(5, 0), 0) == LM_MEM_PAGE_FAULT);
+	LM_CHECK(lm_mem_write(va_of(5, 0), 0) == LM_MEM_BAD_PADDR);
 	LM_CHECK(lm_mem_write_phys(FRAMES * LM_PAGE_SIZE, 0) == LM_MEM_BAD_PADDR);
 	LM_CHECK(lm_mem_store_count() == 4);
 }
@@ -633,7 +648,7 @@ static void
 setup_pht(void)
 {
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(pa_of(PHT_FRAME, 0), PHT_ENTRIES,
+	LM_CHECK(lm_mem_set_page_table(pa_of(PHT_FRAME, 0), PHT_ENTRIES, 0,
 	    WIRED) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(PHT_FRAME, RW(PHT_FRAME), LM_XLATE_UNHASHED) ==
 	    LM_MEM_OK);
@@ -732,7 +747,7 @@ LM_TEST(mem_page_table_backed_page_needs_an_entry_naming_it)
 	lm_q_t q = 0;
 	LM_CHECK(lm_mem_read(va_of(15, 0), &q) == LM_MEM_NO_DEVICE);
 	/* With no table, every backed page is refused; wired ones are not. */
-	LM_CHECK(lm_mem_set_page_table(0, 0, WIRED) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(0, 0, 0, WIRED) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(11, RW(2), 0) == LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(lm_xlate_set(WIRED - 1u, RW(2), LM_XLATE_UNHASHED) ==
 	    LM_MEM_OK);
@@ -785,17 +800,17 @@ LM_TEST(mem_page_table_declaration_is_checked_and_drops_old_entries)
 	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	/* Past the store, a start past it, or a wired size past the paged
 	 * space. */
-	LM_CHECK(lm_mem_set_page_table(0, UINT32_MAX, WIRED) ==
+	LM_CHECK(lm_mem_set_page_table(0, UINT32_MAX, 0, WIRED) ==
 	    LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0, UINT32_MAX));
 	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES - 1, 0),
-	    LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS + 1u, WIRED) ==
+	    LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS + 1u, 0, WIRED) ==
 	    LM_MEM_BAD_ARGUMENT);
-	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES, 1), 0, WIRED) ==
+	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES, 1), 0, 0, WIRED) ==
 	    LM_MEM_BAD_ARGUMENT);
-	LM_CHECK(lm_mem_set_page_table(UINT32_MAX, 1, WIRED) ==
+	LM_CHECK(lm_mem_set_page_table(UINT32_MAX, 1, 0, WIRED) ==
 	    LM_MEM_BAD_ARGUMENT);
-	LM_CHECK(lm_mem_set_page_table(0, 0, PAGED_PAGES + 1u) ==
+	LM_CHECK(lm_mem_set_page_table(0, 0, 0, PAGED_PAGES + 1u) ==
 	    LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0,
 	    PAGED_PAGES + 1u));
@@ -805,15 +820,17 @@ LM_TEST(mem_page_table_declaration_is_checked_and_drops_old_entries)
 	LM_CHECK(!mapped(10) && mapped(11));
 	/* Declaring a table, even the same one, drops every entry but device
 	 * entries. */
-	LM_CHECK(lm_mem_set_page_table(pa_of(PHT_FRAME, 0), PHT_ENTRIES,
+	LM_CHECK(lm_mem_set_page_table(pa_of(PHT_FRAME, 0), PHT_ENTRIES, 0,
 	    WIRED) == LM_MEM_OK);
-	LM_CHECK(!mapped(11) && !mapped(1) && !mapped(PHT_FRAME));
+	LM_CHECK(!mapped(11));
+	/* A wired page is filled again from the wired size. */
+	LM_CHECK(mapped(1) && mapped(PHT_FRAME));
 	lm_q_t q = 0;
 	LM_CHECK(lm_mem_read(va_of(15, 0), &q) == LM_MEM_NO_DEVICE);
 	/* A table filling the store to its last word, and every paged page
 	 * wired, are accepted. */
 	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES - 1, 0),
-	    LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS, PAGED_PAGES) == LM_MEM_OK);
+	    LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS, 0, PAGED_PAGES) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(PAGED_PAGES - 1u, RW(1), LM_XLATE_UNHASHED) ==
 	    LM_MEM_OK);
 }
@@ -834,7 +851,7 @@ setup_partial(void)
 		words[i] = FIX(i);
 	LM_CHECK(lm_mem_init_partial(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_mem_load_frame(PRESENT, words) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(0, 0, PAGED_PAGES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(0, 0, 0, PAGED_PAGES) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(3, lm_xlate_entry(PRESENT, LM_XLATE_READ_WRITE,
 	    0), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(4, lm_xlate_entry(ABSENT, LM_XLATE_READ_WRITE,
@@ -1013,19 +1030,19 @@ LM_TEST(mem_partial_store_page_table_must_lie_in_present_frames)
 
 	setup_partial();
 	/* One entry past the end of PRESENT reaches ABSENT. */
-	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame + 1, 0) ==
+	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame + 1, 0, 0) ==
 	    LM_MEM_ABSENT);
 	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_SETUP, pa_of(PRESENT, 0),
 	    ABSENT));
 	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, LM_PHT_ENTRY_WORDS),
-	    per_frame, 0) == LM_MEM_ABSENT);
-	LM_CHECK(lm_mem_set_page_table(0, 1, 0) == LM_MEM_ABSENT);
+	    per_frame, 0, 0) == LM_MEM_ABSENT);
+	LM_CHECK(lm_mem_set_page_table(0, 1, 0, 0) == LM_MEM_ABSENT);
 	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_SETUP, 0, 0));
 	/* Refused, so the earlier declaration and its xlate entries stand. */
 	LM_CHECK(lm_mem_read(va_of(3, 0), &(lm_q_t){ 0 }) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame, 0) ==
+	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame, 0, 0) ==
 	    LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(pa_of(ABSENT, 0), 0, 0) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(pa_of(ABSENT, 0), 0, 0, 0) == LM_MEM_OK);
 }
 
 LM_TEST(mem_load_frame_is_checked_and_goes_through_the_store_routine)

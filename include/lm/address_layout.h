@@ -130,6 +130,45 @@
 #define LM_PHT_FRAME_SIZE 14
 
 /*
+ * The swap status, map status and map meta bits of an entry, which decide
+ * whether a miss on a resident page fills its translation from the table
+ * (design.md 8.2): each the LM_PHT_<field>_SIZE-bit field at bit
+ * LM_PHT_<field>_POS of word LM_PHT_<field>_WORD. %%PHT1-SWAP-STATUS-CODE
+ * (sys/cold/qcom.lisp:807), %%PHT2-MAP-STATUS-CODE
+ * (sys/cold/qcom.lisp:824), %%PHT2-META-BITS (sys/cold/qcom.lisp:823).
+ */
+#define LM_PHT_SWAP_STATUS_WORD 0u
+#define LM_PHT_SWAP_STATUS_POS 0
+#define LM_PHT_SWAP_STATUS_SIZE 3
+#define LM_PHT_MAP_STATUS_WORD 1u
+#define LM_PHT_MAP_STATUS_POS 20
+#define LM_PHT_MAP_STATUS_SIZE 3
+#define LM_PHT_META_BITS_WORD 1u
+#define LM_PHT_META_BITS_POS 14
+#define LM_PHT_META_BITS_SIZE 6
+/*
+ * The status codes the fill reads (page_hash_fields).
+ */
+/* %PHT-SWAP-STATUS-NORMAL sys/cold/qcom.lisp:808 */
+#define LM_PHT_SWAP_NORMAL 1u
+/* %PHT-SWAP-STATUS-WIRED sys/cold/qcom.lisp:813 */
+#define LM_PHT_SWAP_WIRED 5u
+/* %PHT-MAP-STATUS-READ-ONLY sys/cold/qcom.lisp:827 */
+#define LM_PHT_MAP_READ_ONLY 2u
+/* %PHT-MAP-STATUS-READ-WRITE-FIRST sys/cold/qcom.lisp:828 */
+#define LM_PHT_MAP_READ_WRITE_FIRST 3u
+/* %PHT-MAP-STATUS-READ-WRITE sys/cold/qcom.lisp:829 */
+#define LM_PHT_MAP_READ_WRITE 4u
+/* %PHT-MAP-STATUS-PDL-BUFFER sys/cold/qcom.lisp:830 */
+#define LM_PHT_MAP_PDL_BUFFER 5u
+
+/*
+ * %SYS-COM-WIRED-SIZE (sys/cold/qcom.lisp:178): the word of the system
+ * communication area that holds the wired size, in words.
+ */
+#define LM_SYS_COM_WIRED_SIZE 15u
+
+/*
  * page_hash_table hash (derived, sys/ucadr/uc-page-fault.lisp:681): the
  * hash of a virtual address is its LM_PHT_HASH_HIGH_SIZE-bit field at
  * LM_PHT_HASH_HIGH_POS XOR its LM_PHT_HASH_LOW_SIZE-bit field at

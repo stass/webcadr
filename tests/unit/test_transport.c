@@ -14,6 +14,7 @@
 
 #include "lm/mem.h"
 #include "lm_test.h"
+#include "test_pht.h"
 
 #define FRAMES 8u
 
@@ -45,17 +46,18 @@ map(uint32_t page, lm_xlate_access_t access, uint32_t flags)
 {
 	uint32_t frame = (flags & LM_XLATE_DEVICE) ? 0 : page;
 
-	LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, access, flags),
-	    LM_XLATE_UNHASHED) == LM_MEM_OK);
+	if (flags & LM_XLATE_DEVICE)
+		LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, access, flags),
+		    LM_XLATE_UNHASHED) == LM_MEM_OK);
+	else
+		LM_CHECK(test_pht_map(page, frame, access, flags));
 }
 
 static void
 setup(void)
 {
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	/* No page hash table: every paged page is wired. */
-	LM_CHECK(lm_mem_set_page_table(0, 0, LM_PAGED_LIMIT >> LM_PAGE_BITS) ==
-	    LM_MEM_OK);
+	LM_CHECK(test_pht_declare(FRAMES - 1));
 	map(PLAIN, LM_XLATE_READ_WRITE, 0);
 	map(TARGET, LM_XLATE_READ_WRITE, 0);
 	map(3, LM_XLATE_READ_WRITE, 0);

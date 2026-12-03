@@ -84,6 +84,7 @@ mem_reason(lm_mem_status_t status)
 	case LM_MEM_CODE_BOUND:      /* code run past its FEF */
 	case LM_MEM_FORWARD_LIMIT:   /* a resource limit of the runtime */
 	case LM_MEM_BAD_ARGUMENT:    /* a runtime bug */
+	case LM_MEM_BAD_TABLE:       /* a broken page hash table */
 		break;
 	}
 	return LM_STOP_FAULT;

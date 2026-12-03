@@ -60,6 +60,20 @@ module LM
       PHT_FIELD = /\A%%PHT([1-9])-/
       VALID_FIELD = "%%PHT1-VALID-BIT"
       FRAME_FIELD = "%%PHT2-PHYSICAL-PAGE-NUMBER"
+      # The entry fields that decide whether a miss on a resident page fills
+      # its translation from the table (design.md 8.2), by C name.
+      STATUS_FIELDS = {"SWAP_STATUS" => "%%PHT1-SWAP-STATUS-CODE", "MAP_STATUS" => "%%PHT2-MAP-STATUS-CODE",
+                       "META_BITS" => "%%PHT2-META-BITS"}.freeze
+      # The status codes the fill reads, by C name, each with its field.
+      STATUS_CODES = {
+        "LM_PHT_SWAP_NORMAL" => ["%PHT-SWAP-STATUS-NORMAL", "SWAP_STATUS"],
+        "LM_PHT_SWAP_WIRED" => ["%PHT-SWAP-STATUS-WIRED", "SWAP_STATUS"],
+        "LM_PHT_MAP_READ_ONLY" => ["%PHT-MAP-STATUS-READ-ONLY", "MAP_STATUS"],
+        "LM_PHT_MAP_READ_WRITE_FIRST" => ["%PHT-MAP-STATUS-READ-WRITE-FIRST", "MAP_STATUS"],
+        "LM_PHT_MAP_READ_WRITE" => ["%PHT-MAP-STATUS-READ-WRITE", "MAP_STATUS"],
+        "LM_PHT_MAP_PDL_BUFFER" => ["%PHT-MAP-STATUS-PDL-BUFFER", "MAP_STATUS"]
+      }.freeze
+      WIRED_SIZE_WORD = "%SYS-COM-WIRED-SIZE"
       POINTER_WIDTH = "Q-POINTER-WIDTH"
       # The only end of a page hash table lookup the pager implements.
       SEARCH_END = "first-invalid"
@@ -93,6 +107,8 @@ module LM
                pht_virtual_page: pht_virtual_page(layout, space:, entry_words: pht_entry_words(layout)),
                pht_valid: named_pht_field(layout, VALID_FIELD, entry_words: pht_entry_words(layout), size: 1),
                pht_frame: named_pht_field(layout, FRAME_FIELD, entry_words: pht_entry_words(layout)),
+               pht_status: pht_status(layout, entry_words: pht_entry_words(layout)),
+               wired_size: system_communication_word(layout, WIRED_SIZE_WORD, page_size: space.page_size),
                pht_hash: pht_hash(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
 
@@ -219,6 +235,33 @@ module LM
         raise LM::Error, "page_hash_fields: #{found.size} #{name} fields, not 1" unless found.size == 1
 
         pht_field(found.first, entry_words:, size:)
+      end
+
+      # The status fields by C name, and the codes of STATUS_CODES as
+      # Constants named in C, each a value its field can hold.
+      def pht_status(layout, entry_words:)
+        fields = STATUS_FIELDS.transform_values { named_pht_field(layout, _1, entry_words:) }
+        codes = STATUS_CODES.map do |c_name, (name, field)|
+          found = pht_entries(layout).select { _1[:name] == name }
+          raise LM::Error, "page_hash_fields: #{found.size} #{name} codes, not 1" unless found.size == 1
+
+          value = int(found.first, :value, within: 0...(1 << fields.fetch(field).size))
+          Constant.new(name: c_name, value:, citation: "#{name} #{citation(found.first[:citation], name)}")
+        end
+        {fields:, codes:}
+      end
+
+      # A named word of the system communication area: its index, inside
+      # the area's first page.
+      def system_communication_word(layout, name, page_size:)
+        entries = json_object(layout[:system_communication], "system_communication")[:entries]
+        raise LM::Error, "system_communication: entries is not a list" unless entries.is_a?(Array)
+
+        found = entries.select { _1.is_a?(Hash) && _1[:name] == name }
+        raise LM::Error, "system_communication: #{found.size} #{name} words, not 1" unless found.size == 1
+
+        Constant.new(name:, value: int(found.first, :value, within: 0...page_size),
+                     citation: citation(found.first[:citation], name))
       end
 
       def pht_entries(layout)
@@ -425,7 +468,8 @@ module LM
       def define(name, value) = "#define #{name} #{value}"
 
       def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, lowest_direct_initial:, a_registers:,
-                 pht_entry_words:, pht_virtual_page:, pht_valid:, pht_frame:, pht_hash:, fetch:)
+                 pht_entry_words:, pht_virtual_page:, pht_valid:, pht_frame:, pht_status:, wired_size:,
+                 pht_hash:, fetch:)
         unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
@@ -504,6 +548,21 @@ module LM
           define("LM_PHT_FRAME_WORD", "#{pht_frame.word}u"),
           define("LM_PHT_FRAME_POS", pht_frame.position),
           define("LM_PHT_FRAME_SIZE", pht_frame.size),
+          "",
+          *comment("The swap status, map status and map meta bits of an entry, which decide whether a miss on " \
+                   "a resident page fills its translation from the table (design.md 8.2): each the " \
+                   "LM_PHT_<field>_SIZE-bit field at bit LM_PHT_<field>_POS of word LM_PHT_<field>_WORD. " \
+                   "#{pht_status[:fields].values.map { "#{_1.name} (#{_1.citation})" }.join(", ")}."),
+          *pht_status[:fields].flat_map { |c_name, f|
+            [define("LM_PHT_#{c_name}_WORD", "#{f.word}u"), define("LM_PHT_#{c_name}_POS", f.position),
+             define("LM_PHT_#{c_name}_SIZE", f.size)]
+          },
+          *comment("The status codes the fill reads (page_hash_fields)."),
+          *pht_status[:codes].flat_map { ["/* #{_1.citation} */", define(_1.name, "#{_1.value}u")] },
+          "",
+          *comment("#{wired_size.name} (#{wired_size.citation}): the word of the system communication area " \
+                   "that holds the wired size, in words."),
+          define("LM_SYS_COM_WIRED_SIZE", "#{wired_size.value}u"),
           "",
           *comment("page_hash_table hash (#{pht_hash.status}, #{pht_hash.citation}): the hash of a virtual " \
                    "address is its LM_PHT_HASH_HIGH_SIZE-bit field at LM_PHT_HASH_HIGH_POS XOR its " \

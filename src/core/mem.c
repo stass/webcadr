@@ -6,8 +6,8 @@
  *
  * Every access takes the same steps, each relying only on the ones before:
  *   1. resolve(): route the virtual address (paged space, window, either
- *      form, or gap) and, in the paged space, look up xlate and check the
- *      permission; the result is a target, a physical address or a device
+ *      form, or gap) and, in the paged space, look up xlate (translate()
+ *      fills a miss on a resident page) and check the permission; the result is a target, a physical address or a device
  *      slot with the address its handler sees;
  *   2. load() or put() on the target: a device call, or load_word() or
  *      store_word(), which bound-check the physical address and stop on
@@ -67,6 +67,22 @@ _Static_assert(LM_PAGED_LIMIT <= (uint32_t)1 << LM_TRANSPORT_INDEX_POS,
 _Static_assert(LM_MAP_OLDSPACE_META_BIT != LM_MAP_EXTRA_PDL_META_BIT,
     "meta_flag() tells the two map bits apart");
 _Static_assert(LM_DIRECT_MAP_BIT == 1, "dispatch() gives a direct address map bit set");
+_Static_assert((LM_PHT_ENTRY_WORDS & (LM_PHT_ENTRY_WORDS - 1u)) == 0,
+    "a mask that is a multiple of the entry size ANDs a hash to an entry");
+_Static_assert(LM_PHT_PROBE_STRIDE == LM_PHT_ENTRY_WORDS,
+    "a lookup that starts at an entry visits only whole entries");
+_Static_assert(LM_PHT_SWAP_STATUS_WORD < LM_PHT_ENTRY_WORDS &&
+    LM_PHT_MAP_STATUS_WORD < LM_PHT_ENTRY_WORDS &&
+    LM_PHT_META_BITS_WORD < LM_PHT_ENTRY_WORDS,
+    "lookup() reads the status fields inside the entry it found");
+_Static_assert(LM_MAP_OLDSPACE_META_BIT >= LM_PHT_META_BITS_POS &&
+    LM_MAP_OLDSPACE_META_BIT < LM_PHT_META_BITS_POS + LM_PHT_META_BITS_SIZE &&
+    LM_MAP_EXTRA_PDL_META_BIT >= LM_PHT_META_BITS_POS &&
+    LM_MAP_EXTRA_PDL_META_BIT < LM_PHT_META_BITS_POS + LM_PHT_META_BITS_SIZE,
+    "the map meta bits the typed accesses read are an entry's meta bits, "
+    "at their map bit numbers (layout.json region_bits)");
+_Static_assert(LM_PHT_FRAME_SIZE + LM_PAGE_BITS <= 32,
+    "a frame an entry names has a 32-bit store index");
 
 /* The physical store: past configure()'s reset, only store_word() writes it. */
 static lm_q_t store[LM_STORE_MAX_FRAMES * LM_PAGE_SIZE];
@@ -82,17 +98,19 @@ static uint64_t store_count;
 static bool frame_absent[LM_STORE_MAX_FRAMES];
 
 /*
- * Set by lm_xlate_set(); cleared by store_word() and
+ * Set by lm_xlate_set() and translate(); cleared by store_word() and
  * lm_mem_set_page_table().
  */
 static lm_xlate_t xlate[LM_VIRTUAL_PAGES];
 
 /*
- * The page hash table, pht_words words from store index pht_first, and
- * the wired size: pages below wired_pages have no table entry.
+ * The page hash table, pht_words words from store index pht_first, whose
+ * lookups start at hashes ANDed with pht_mask, and the wired size: pages
+ * below wired_pages have no table entry.
  */
 static lm_paddr_t pht_first;
 static uint32_t pht_words;
+static uint32_t pht_mask;
 static uint32_t wired_pages;
 
 typedef struct device {
@@ -190,6 +208,126 @@ source_ok(uint32_t page, lm_xlate_t entry, uint32_t pht_entry)
 		return pht_entry == LM_XLATE_UNHASHED;
 	return pht_entry < pht_words / LM_PHT_ENTRY_WORDS &&
 	    pht_page(pht_entry) == page;
+}
+
+/* The declared table's word `index` (below pht_words), for lm_pht_search(). */
+static lm_q_t
+pht_word(void *ctx, uint32_t index)
+{
+	(void)ctx;
+	return store[pht_first + index];
+}
+
+/* The access permission an entry's map status gives (lm/mem.h, "Resident
+ * pages"); LM_XLATE_NONE for a status the fill leaves to the pager. */
+static lm_xlate_access_t
+map_access(uint32_t map_status)
+{
+	switch (map_status) {
+	case LM_PHT_MAP_READ_ONLY:
+	case LM_PHT_MAP_READ_WRITE_FIRST:
+		return LM_XLATE_READ_ONLY;
+	case LM_PHT_MAP_READ_WRITE:
+	case LM_PHT_MAP_PDL_BUFFER:
+		return LM_XLATE_READ_WRITE;
+	default:
+		return LM_XLATE_NONE;
+	}
+}
+
+/*
+ * The xlate entry the guest's tables give paged page `page` (lm/mem.h,
+ * "Resident pages"), and in *slot the table entry it comes from
+ * (LM_XLATE_UNHASHED for a wired page). Changes nothing: on a stop the
+ * status is returned with the report's detail in *detail, and the caller
+ * decides whether to record it.
+ */
+static lm_mem_status_t
+lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
+{
+	const lm_pht_t table = {
+		.mask = pht_mask, .limit = pht_words, .word = pht_word,
+	};
+	uint32_t frames = store_words >> LM_PAGE_BITS;
+	uint32_t index, probes, frame, flags = 0;
+	lm_q_t swap_word, map_word, frame_word, meta_word;
+	lm_xlate_access_t access;
+
+	*detail = page;
+	if (page < wired_pages) {
+		if (page >= frames) {
+			*detail = page << LM_PAGE_BITS;
+			return LM_MEM_BAD_PADDR;
+		}
+		*entry = lm_xlate_entry(page, LM_XLATE_READ_WRITE, 0);
+		*slot = LM_XLATE_UNHASHED;
+		return LM_MEM_OK;
+	}
+	if (pht_words == 0)
+		return LM_MEM_PAGE_FAULT;
+	switch (lm_pht_search(&table, page, &index, &probes)) {
+	case LM_PHT_FOUND:
+		break;
+	case LM_PHT_ABSENT:
+		return LM_MEM_PAGE_FAULT;
+	case LM_PHT_NO_HOLE:
+	case LM_PHT_PAST_LIMIT:
+	default:
+		return LM_MEM_BAD_TABLE;
+	}
+	swap_word = store[pht_first + index + LM_PHT_SWAP_STATUS_WORD];
+	map_word = store[pht_first + index + LM_PHT_MAP_STATUS_WORD];
+	frame_word = store[pht_first + index + LM_PHT_FRAME_WORD];
+	meta_word = store[pht_first + index + LM_PHT_META_BITS_WORD];
+	switch (LM_PHT_FIELD(swap_word, LM_PHT_SWAP_STATUS_POS,
+	    LM_PHT_SWAP_STATUS_SIZE)) {
+	case LM_PHT_SWAP_NORMAL:
+	case LM_PHT_SWAP_WIRED:
+		break;
+	default:
+		return LM_MEM_PAGE_FAULT; /* the pager's status update */
+	}
+	access = map_access(LM_PHT_FIELD(map_word, LM_PHT_MAP_STATUS_POS,
+	    LM_PHT_MAP_STATUS_SIZE));
+	if (access == LM_XLATE_NONE)
+		return LM_MEM_PAGE_FAULT;
+	frame = lm_pht_entry_frame(frame_word);
+	if (frame >= frames) {
+		*detail = frame << LM_PAGE_BITS;
+		return LM_MEM_BAD_PADDR;
+	}
+	/* Provisional, as the wired access and flags above (TODO.md). */
+	if (((meta_word >> LM_MAP_OLDSPACE_META_BIT) & 1u) == 0)
+		flags |= LM_XLATE_OLDSPACE;
+	if (((meta_word >> LM_MAP_EXTRA_PDL_META_BIT) & 1u) == 0)
+		flags |= LM_XLATE_EXTRA_PDL;
+	*entry = lm_xlate_entry(frame, access, flags);
+	*slot = index / LM_PHT_ENTRY_WORDS;
+	return LM_MEM_OK;
+}
+
+/*
+ * The xlate entry of paged page `page`, filled on a miss from lookup(),
+ * which leaves it as lm_xlate_set() would accept it: a backed page's from
+ * the declared table entry that names the page now. A lookup that stops
+ * is recorded as a stop of the access (va, word as stop() takes them).
+ */
+static lm_mem_status_t
+translate(lm_mem_access_t access, lm_vaddr_t va, uint32_t page, lm_q_t word,
+    lm_xlate_t *out)
+{
+	lm_xlate_t e = xlate[page];
+	uint32_t slot, detail;
+	lm_mem_status_t status;
+
+	if (e == 0) {
+		status = lookup(page, &e, &slot, &detail);
+		if (status != LM_MEM_OK)
+			return stop(status, access, va, detail, word);
+		xlate[page] = e;
+	}
+	*out = e;
+	return LM_MEM_OK;
 }
 
 /*
@@ -303,12 +441,14 @@ resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
 	}
 
 	uint32_t page = va >> LM_PAGE_BITS;
-	lm_xlate_t e = xlate[page];
-	uint32_t perm = (e & LM_XLATE_ACCESS_MASK) >> LM_XLATE_ACCESS_POS;
-	uint32_t frame = e & LM_XLATE_FRAME_MASK;
+	lm_xlate_t e = 0;
+	lm_mem_status_t status = translate(access, va, page, word, &e);
+	uint32_t perm, frame;
 
-	if (perm == LM_XLATE_NONE)
-		return stop(LM_MEM_PAGE_FAULT, access, va, page, word);
+	if (status != LM_MEM_OK)
+		return status;
+	perm = (e & LM_XLATE_ACCESS_MASK) >> LM_XLATE_ACCESS_POS;
+	frame = e & LM_XLATE_FRAME_MASK;
 	if (write && perm != LM_XLATE_READ_WRITE)
 		return stop(LM_MEM_WRITE_FAULT, access, va, page, word);
 	if (e & LM_XLATE_DEVICE)
@@ -430,7 +570,8 @@ dispatch(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 	    &lm_transport_actions[kind][lm_q_data_type(q) * 2];
 	const lm_transport_entry_t *set = clear + 1;
 	lm_vaddr_t to = lm_vaddr_of(q);
-	lm_xlate_t e;
+	lm_xlate_t e = 0;
+	lm_mem_status_t status;
 
 	if (clear->action == set->action && same_name(clear->error, set->error)) {
 		*out = set;
@@ -447,11 +588,11 @@ dispatch(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 		*out = set;
 		return LM_MEM_OK;
 	}
-	e = xlate[to >> LM_PAGE_BITS];
-	if ((e & LM_XLATE_ACCESS_MASK) == 0) {
-		stop(LM_MEM_PAGE_FAULT, access, va, to >> LM_PAGE_BITS, q);
-		report.kind = kind;
-		return LM_MEM_PAGE_FAULT;
+	status = translate(access, va, to >> LM_PAGE_BITS, q, &e);
+	if (status != LM_MEM_OK) {
+		if (status == LM_MEM_PAGE_FAULT)
+			report.kind = kind;
+		return status;
 	}
 	*out = (e & meta_flag(lm_access_kinds[kind].map_bit)) ? clear : set;
 	return LM_MEM_OK;
@@ -635,6 +776,7 @@ lm_mem_strerror(lm_mem_status_t status)
 	case LM_MEM_UNIMPLEMENTED: return "outcome needs state the tables lack";
 	case LM_MEM_UNSUPPORTED: return "access not defined by the funnel";
 	case LM_MEM_BAD_ARGUMENT: return "argument out of range";
+	case LM_MEM_BAD_TABLE: return "page hash table lookup does not end";
 	}
 	return "unknown memory status";
 }
@@ -662,6 +804,7 @@ configure(uint32_t frames, bool absent)
 		xlate[i] = 0;
 	pht_first = 0;
 	pht_words = 0;
+	pht_mask = 0;
 	wired_pages = 0;
 	for (uint32_t i = 0; i < LM_DEVICE_SLOTS; i++)
 		devices[i] = (device_t){ NULL, NULL };
@@ -716,10 +859,13 @@ lm_mem_store_count(void)
 }
 
 lm_mem_status_t
-lm_mem_set_page_table(lm_paddr_t first, uint32_t entries, uint32_t wired)
+lm_mem_set_page_table(lm_paddr_t first, uint32_t entries, uint32_t mask,
+    uint32_t wired)
 {
 	if (wired > PAGED_PAGES)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, wired, 0);
+	if (mask % LM_PHT_ENTRY_WORDS != 0)
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, mask, 0);
 	if (entries > store_words / LM_PHT_ENTRY_WORDS ||
 	    first > store_words - entries * LM_PHT_ENTRY_WORDS)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, entries, 0);
@@ -735,7 +881,36 @@ lm_mem_set_page_table(lm_paddr_t first, uint32_t entries, uint32_t wired)
 	}
 	pht_first = first;
 	pht_words = entries * LM_PHT_ENTRY_WORDS;
+	pht_mask = mask;
 	wired_pages = wired;
+	return LM_MEM_OK;
+}
+
+lm_mem_status_t
+lm_mem_peek(lm_vaddr_t va, lm_q_t *out)
+{
+	target_t t;
+	lm_xlate_t e;
+	lm_paddr_t pa;
+	uint32_t slot, detail;
+	lm_mem_status_t status;
+
+	if (va >= LM_VADDR_LIMIT)
+		return LM_MEM_BAD_VADDR;
+	if (va >= LM_PAGED_LIMIT)
+		return route_direct(va, &t) ? LM_MEM_UNSUPPORTED : LM_MEM_GAP;
+	e = xlate[va >> LM_PAGE_BITS];
+	if (e == 0 && (status = lookup(va >> LM_PAGE_BITS, &e, &slot,
+	    &detail)) != LM_MEM_OK)
+		return status;
+	if (e & LM_XLATE_DEVICE)
+		return LM_MEM_UNSUPPORTED;
+	pa = ((e & LM_XLATE_FRAME_MASK) << LM_PAGE_BITS) | (va & FRAME_OFFSET_MASK);
+	if (pa >= store_words)
+		return LM_MEM_BAD_PADDR;
+	if (frame_absent[pa >> LM_PAGE_BITS])
+		return LM_MEM_ABSENT;
+	*out = store[pa];
 	return LM_MEM_OK;
 }
 

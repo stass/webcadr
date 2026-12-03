@@ -20,6 +20,7 @@
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
 #include "lm_test.h"
+#include "test_pht.h"
 
 #include "../../tools/lm/catalog_rows.h"
 
@@ -116,11 +117,9 @@ static const uint32_t pages[] = {
 static void
 setup_store(void)
 {
-	LM_CHECK(lm_mem_set_page_table(0, 0, LM_PAGED_LIMIT >> LM_PAGE_BITS) ==
-	    LM_MEM_OK);
+	LM_CHECK(test_pht_declare(FRAMES - 1));
 	for (uint32_t i = 0; i < SETUP_PAGES; i++)
-		LM_CHECK(lm_xlate_set(pages[i], lm_xlate_entry(i + 1,
-		    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+		LM_CHECK(test_pht_map(pages[i], i + 1, LM_XLATE_READ_WRITE, 0));
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
 	    LM_MEM_OK);
 	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, NULL) ==
@@ -714,8 +713,7 @@ half(uint32_t pc, uint16_t hw)
 static void
 big_fef(void)
 {
-	LM_CHECK(lm_xlate_set(NEXT_PAGE, lm_xlate_entry(9, LM_XLATE_READ_WRITE, 0),
-	    LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(test_pht_map(NEXT_PAGE, 9, LM_XLATE_READ_WRITE, 0));
 	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(BIG_WORDS));
 	poke(FEF_AT + BIG_WORDS - 1, 0xffffffffu);
 }
@@ -1049,8 +1047,7 @@ LM_TEST(interp_b12_second_halfword_page_fault_changes_nothing)
 {
 	setup();
 	/* Three pages long; the last, which lm_fef_open reads, resident. */
-	LM_CHECK(lm_xlate_set(NEXT_PAGE + 1, lm_xlate_entry(10,
-	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(test_pht_map(NEXT_PAGE + 1, 10, LM_XLATE_READ_WRITE, 0));
 	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(3 * BIG_WORDS / 2));
 	poke(FEF_AT + 3 * BIG_WORDS / 2 - 1, 0xffffffffu);
 	half(0777, br(BR, 0777));
@@ -1060,8 +1057,7 @@ LM_TEST(interp_b12_second_halfword_page_fault_changes_nothing)
 	LM_CHECK(vm.state.stop.has_mem &&
 	    vm.state.stop.mem.status == LM_MEM_PAGE_FAULT);
 	/* The pager brings the page in; the branch runs again from its PC. */
-	LM_CHECK(lm_xlate_set(NEXT_PAGE, lm_xlate_entry(9, LM_XLATE_READ_WRITE,
-	    0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(test_pht_map(NEXT_PAGE, 9, LM_XLATE_READ_WRITE, 0));
 	half(01000, (uint16_t)(0100 - 0777 - 2));
 	vm.state.pc = 0777;
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
@@ -1825,12 +1821,11 @@ LM_TEST(interp_absent_frame_is_a_fault_naming_it)
 	for (uint32_t f = 0; f < absent; f++)
 		LM_CHECK(lm_mem_load_frame(f, zero) == LM_MEM_OK);
 	LM_CHECK(lm_mem_load_frame(absent + 1, zero) == LM_MEM_OK);
+	LM_CHECK(lm_mem_load_frame(FRAMES - 1, zero) == LM_MEM_OK); /* table */
 	setup_store();
-	LM_CHECK(lm_xlate_set(NEXT_PAGE, lm_xlate_entry(absent,
-	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(test_pht_map(NEXT_PAGE, absent, LM_XLATE_READ_WRITE, 0));
 	/* Three pages long; the last, which lm_fef_open reads, present. */
-	LM_CHECK(lm_xlate_set(NEXT_PAGE + 1, lm_xlate_entry(absent + 1,
-	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(test_pht_map(NEXT_PAGE + 1, absent + 1, LM_XLATE_READ_WRITE, 0));
 	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(3 * BIG_WORDS / 2));
 	poke(FEF_AT + 3 * BIG_WORDS / 2 - 1, 0xffffffffu);
 	half(0777, br(BR, 0777));

@@ -142,6 +142,16 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [High] profiles/100, docs/lockstep.md 2 step 5: `lm_load` takes the
+  facts of `lm_t` from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
+  `A-V-CONSTANTS-AREA`, `A-V-NIL`, `A-V-TRUE` and `A-LOCALP` (and the
+  special PDL bounds `A-QLBNDO`, `A-QLBNDH`), but no profile table holds
+  their A-memory addresses: docs/state-contract.md 1.2 gives them only as
+  octal ranges in prose (`A-V-CONSTANTS-AREA` only inside the 366-427
+  block of area origins). A specification role adds them, cited from
+  `sys/ubin/ucadr.sym`, to the A-memory registers a generator emits
+  (`LM_A_MEM_*` in include/lm/address_layout.h), before `lm_load` is
+  written.
 - [Medium] profiles/100: the A-memory and M-memory classification of
   docs/state-contract.md 1.1-1.2 (address, name, set, `lm_state_t` field
   or exclusion) is a table in prose; `lm compare` (S2.9) needs it as data.
@@ -540,8 +550,8 @@ that falls outside or between its packages.
   A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
   `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired
   pages (design.md 4.3). Read `%SYS-COM-WIRED-SIZE` from the image and
-  refuse a table or communication area above it, once the profile
-  generates the system communication word offsets.
+  refuse a table or communication area above it (the word's index is
+  `LM_SYS_COM_WIRED_SIZE`).
 
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
@@ -560,8 +570,9 @@ that falls outside or between its packages.
   invalidation. The pager and compiler need per-frame code and dirty state
   the routine can read.
 - [Medium] src/core/mem.c `dispatch`: when the map bit decides a word's
-  outcome and the page it points to is an xlate miss, the typed access
-  stops with `LM_MEM_PAGE_FAULT` on that page. On the CADR a map miss
+  outcome and the page it points to is an xlate miss the resident-page
+  fill cannot fill (not resident, or a status left to the pager), the
+  typed access stops with `LM_MEM_PAGE_FAULT` on that page. On the CADR a map miss
   reads the meta bits clear (`transport.json` `direct_addresses`,
   `invalid`, for a level-1 reload) and the map-bit-clear handlers validate
   them through `GET-MAP-BITS`, which reads the region's bits without
@@ -590,10 +601,25 @@ that falls outside or between its packages.
   `TRANS-SRP`, README transport `handlers`), `stack_closure_check`
   (every typed store of a `DTP-STACK-CLOSURE`) and `extra_pdl_check` (a
   stored pointer into an extra-PDL page). Old-space pointers stop with
-  `LM_MEM_NEEDS_TRANSPORT` until the collector exists. Nothing sets
-  `LM_XLATE_OLDSPACE` or `LM_XLATE_EXTRA_PDL` yet: the pager (section 8.2)
-  fills both from the guest's region and area tables (plan S4.4). The lockstep
+  `LM_MEM_NEEDS_TRANSPORT` until the collector exists. The lockstep
   differential and E8 close the outcomes.
+- [Medium] src/core/mem.c `lookup`: the resident-page fill takes the
+  oldspace and extra-PDL flags from the page hash table entry's
+  `%%PHT2-META-BITS` (bits 19 and 18, the positions of
+  `%%REGION-OLDSPACE-META-BIT` and `%%REGION-EXTRA-PDL-META-BIT`), and
+  gives a wired page read/write with neither flag. Both are provisional:
+  no evidence yet says the CADR's map reload takes a resident page's meta
+  bits from its table entry rather than its region's bits (`GET-MAP-BITS`),
+  or what access and meta bits a wired page's map gets. Close with a check
+  over both S0.7 exports that every resident entry's meta bits 19 and 18
+  equal its region's map bits, a citation of the wired map reload (E6), or
+  the lockstep differential; until then a difference is a reported
+  divergence. The pager (plan S4.4) fills the flags of non-resident pages
+  from the region and area tables.
+- [Low] src/core/mem.c `lookup`: a read/write-first page is filled
+  read-only, so its first write stops `LM_MEM_WRITE_FAULT`, the status of a
+  guest write to a read-only page; the pager (S3.2), which makes the
+  status-4 update, re-runs the lookup to tell the two apart.
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.

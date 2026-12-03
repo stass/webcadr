@@ -37,9 +37,18 @@ module MiniAddressLayout
     {name:, value: (position << 6) | size, position:, size:, citation: citation(7),
      microcode: {name: name.delete("%"), position:, size:, citation: citation(8)}}
 
+  # The status fields and codes the resident-page fill reads.
+  PHT_STATUS = [{name: "%%PHT1-SWAP-STATUS-CODE", value: 2, position: 0, size: 2, citation: citation(17)},
+                {name: "%%PHT2-MAP-STATUS-CODE", value: (12 << 6) | 3, position: 12, size: 3, citation: citation(18)},
+                {name: "%%PHT2-META-BITS", value: (10 << 6) | 2, position: 10, size: 2, citation: citation(19)},
+                *{"%PHT-SWAP-STATUS-NORMAL" => 1, "%PHT-SWAP-STATUS-WIRED" => 3, "%PHT-MAP-STATUS-READ-ONLY" => 2,
+                  "%PHT-MAP-STATUS-READ-WRITE-FIRST" => 3, "%PHT-MAP-STATUS-READ-WRITE" => 4,
+                  "%PHT-MAP-STATUS-PDL-BUFFER" => 5}.map { |name, value| {name:, value:, citation: citation(20)} }].freeze
+
   # The valid bit and the frame field the fixture builder's probe reads.
   PHT_OTHER = [{name: "%%PHT1-VALID-BIT", value: (3 << 6) | 1, position: 3, size: 1, citation: citation(15)},
-               {name: "%%PHT2-PHYSICAL-PAGE-NUMBER", value: 10, position: 0, size: 10, citation: citation(16)}].freeze
+               {name: "%%PHT2-PHYSICAL-PAGE-NUMBER", value: 10, position: 0, size: 10, citation: citation(16)},
+               *PHT_STATUS].freeze
 
   LAYOUT = {
     table: "layout",
@@ -62,7 +71,9 @@ module MiniAddressLayout
                              constants: [{value: 3, citation: citation(14)}], registers: %w[A-PHT-MASK A-PHT-LIMIT]},
                       confirm: "E15: compare the hash",
                       registers: [a_register("A-PHT-MASK", 20), a_register("A-PHT-LIMIT", 21)]},
-    page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage, *PHT_OTHER]}
+    page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage, *PHT_OTHER]},
+    system_communication: {list: "SYSTEM-COMMUNICATION-AREA-QS",
+                           entries: [{name: "%SYS-COM-WIRED-SIZE", code: 5, value: 5, citation: citation(21)}]}
   }.freeze
 
   # The io table's aliases: io and bus with bit 12 clear.
@@ -316,5 +327,30 @@ class TestGenAddressLayout < Minitest::Test
                     with_registers(a_register("A-PHT-MASK", 20), a_register("A-PHT-MASK", 21)))
     assert_rejected(/value 10 appears twice/, with_registers(a_register("A-PHT-MASK", 10)))
     assert_rejected(/registers is not a list/, with(LAYOUT, :page_hash_table, registers: nil))
+  end
+
+  def test_status_fields_codes_and_wired_size_word_are_defined
+    header = generate
+    ["#define LM_PHT_SWAP_STATUS_WORD 0u", "#define LM_PHT_SWAP_STATUS_POS 0", "#define LM_PHT_SWAP_STATUS_SIZE 2",
+     "#define LM_PHT_MAP_STATUS_WORD 1u", "#define LM_PHT_MAP_STATUS_POS 12", "#define LM_PHT_MAP_STATUS_SIZE 3",
+     "#define LM_PHT_META_BITS_WORD 1u", "#define LM_PHT_META_BITS_POS 10", "#define LM_PHT_META_BITS_SIZE 2",
+     "#define LM_PHT_SWAP_NORMAL 1u", "#define LM_PHT_SWAP_WIRED 3u", "#define LM_PHT_MAP_READ_ONLY 2u",
+     "#define LM_PHT_MAP_READ_WRITE_FIRST 3u", "#define LM_PHT_MAP_READ_WRITE 4u", "#define LM_PHT_MAP_PDL_BUFFER 5u",
+     "#define LM_SYS_COM_WIRED_SIZE 5u"].each { assert_includes header, _1 }
+  end
+
+  def with_status(name, **changes) =
+    with(LAYOUT, :page_hash_fields,
+         entries: LAYOUT[:page_hash_fields][:entries].map { _1[:name] == name ? _1.merge(changes) : _1 })
+
+  def test_status_codes_and_wired_size_words_the_fill_cannot_use_are_rejected
+    assert_rejected(/value: 4 is not an integer in 0\.\.\.4/,
+                    with_status("%PHT-SWAP-STATUS-WIRED", value: 4))
+    assert_rejected(/0 %PHT-MAP-STATUS-PDL-BUFFER codes, not 1/,
+                    with_status("%PHT-MAP-STATUS-PDL-BUFFER", name: "%PHT-MAP-STATUS-OTHER"))
+    assert_rejected(/0 %%PHT2-META-BITS fields, not 1/, with_status("%%PHT2-META-BITS", name: "%%PHT2-OTHER"))
+    assert_rejected(/value: 16 is not an integer in 0\.\.\.16/, with(LAYOUT, :system_communication,
+                                     entries: [{name: "%SYS-COM-WIRED-SIZE", value: 16, citation: citation(21)}]))
+    assert_rejected(/0 %SYS-COM-WIRED-SIZE words, not 1/, with(LAYOUT, :system_communication, entries: []))
   end
 end
