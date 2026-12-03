@@ -704,9 +704,9 @@ before it changes `pc` (11.4).
 
 ### 11.3 The second halfword
 
-The interpreter fetches the second halfword of a long branch together
-with the first, before it changes any state (the decoder takes it as
-`ext`). Both paths of the microcode read it: the taken path in `QBRLZ1`,
+The interpreter fetches the second halfword of a long branch after it
+has decided the branch's kind and test and before it changes any state
+(the decoder then takes it as `ext`). Both paths of the microcode read it: the taken path in `QBRLZ1`,
 the not-taken path in `QBRNOT` (uc-macrocode 571-573, and 577-579 for
 `BR-NOT-NIL`), which advances past it whenever `M-B` is 1776 or above.
 So a not-taken long branch leaves `pc` = `P + 2`, and a not-taken long
@@ -720,8 +720,8 @@ When several stops apply they are reported in the microcode's order,
 which decides the kind and its test before it touches the second
 halfword: first `BR-ILL-7` (11.6), then the atom dispatch's halt (11.1),
 then a second halfword past the limit PC, then a pop below the PDL
-origin or a target outside the code (11.4). The decoder fills `ext` for a
-`BR-ILL-7` with `D` = 777; the stop does not use it.
+origin or a target outside the code (11.4). A `BR-ILL-7` stops before
+any second halfword is read, so its report carries no `ext`.
 
 ### 11.4 Target outside the code
 
