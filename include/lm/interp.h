@@ -37,6 +37,13 @@
  * current sets them. A read or store of a PDL word must address a word
  * from pdl_origin to sp; a push past pdl_limit stops (state contract D6).
  *
+ * special_pdl_origin and special_pdl_limit bound its special PDL
+ * (docs/instruction-contract.md 15.2): the lowest word on it, so an empty
+ * special PDL has sb = special_pdl_origin - 1, and the limit a bind
+ * checks sb against (A-QLBNDO and A-QLBNDH; the limit's derivation is
+ * provisional, 15.12 U1). Whoever makes a stack group current sets them
+ * too. An unbind that would read below the origin stops.
+ *
  * constants_origin is the origin of CONSTANTS-AREA (A-V-CONSTANTS-AREA),
  * and localp_known says that the local block pointer the microcode keeps
  * (A-LOCALP) equals the one derived from the frame (state contract D7).
@@ -53,6 +60,8 @@ typedef struct lm {
 	lm_state_t  state;
 	lm_vaddr_t  pdl_origin;
 	lm_vaddr_t  pdl_limit;
+	lm_vaddr_t  special_pdl_origin;
+	lm_vaddr_t  special_pdl_limit;
 	bool        constants_known;
 	lm_vaddr_t  constants_origin;
 	bool        localp_known;
@@ -68,7 +77,9 @@ typedef struct lm {
  * report is vm->state.stop. icount counts completed instructions and
  * budget the ones left. It first checks the PDL bounds and frame pointers
  * (pdl_origin <= ap <= ipmark <= sp <= pdl_limit, below LM_PAGED_LIMIT,
- * pdl_origin above 0) and stops LM_STOP_FAULT when they fail; otherwise a
+ * pdl_origin above 0) and the special PDL's (special_pdl_origin above 0,
+ * special_pdl_origin - 1 <= sb, sb below LM_PAGED_LIMIT and
+ * special_pdl_limit at most LM_PAGED_LIMIT) and stops LM_STOP_FAULT when they fail; otherwise a
  * budget of 0 returns LM_STOP_BUDGET at once.
  */
 lm_run_t lm_run(lm_t *vm, uint32_t budget);

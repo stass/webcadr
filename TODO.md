@@ -654,15 +654,26 @@ that falls outside or between its packages.
   (xlate is private to `src/core/mem.c`), so a running function placed on
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
-- [Medium] src/core/op_list.c: a trap inside CADDR, CADDDR, MEMQ or
-  %P-CONTENTS-OFFSET stops without the continuation of
-  docs/instruction-contract.md 12.2: the live values (`M-A` the argument;
-  `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA` of %P-CONTENTS-OFFSET)
-  stay in host locals, and the transport trap's two pushed words overwrite
+- [Medium] src/core/op_list.c, src/core/op_bind.c: a trap inside CADDR,
+  CADDDR, MEMQ, %P-CONTENTS-OFFSET or a bind's `PDL-OVERFLOW SPECIAL`
+  stops without the continuation of docs/instruction-contract.md 12.2
+  and 15.8: the live values (`M-A` the argument; `M-B`, `M-C`, `M-D` of
+  MEMQ; `M-B` and `VMA` of %P-CONTENTS-OFFSET; a bind's `L`, old word and
+  new value, and entry's S-V pointer and slot) stay in host locals, and
+  in the op_list.c rows the transport trap's two pushed words overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
   With the S3 trap package, make the continuation (row, next step, live
   values) a required argument of `lm_t0_trap` and `lm_t0_read_typed`, so no trap site
   can omit it (state contract D1, contract U10).
+- [Low] src/core/op_bind.c: a bind or unbind of a cell in the IO or
+  Unibus window reads the device (step A's typed read, the unbind's raw
+  read for the CDR code) and writes it by a raw write, which the typed
+  write refuses for a device; a bind that then traps or stops has had
+  the read's side effect. Section 15 states only the A-memory window;
+  settle in the contract whether such a cell binds or stops.
+- [Low] src/core/op_bind.c `push_record`: qbbfl is set before the
+  record's writes (15.4 B2 then B3), so a write-test stop on the lower
+  word (U5) leaves qbbfl set with no record. Revisit with S3's copy.
 - [Low] src/core/op_list.c `SYMBOL_PLIST_CELL`: the symbol's
   property-list cell offset (3) comes from the contract's prose (12.4),
   not a generated profile fact; generate it once the objects table

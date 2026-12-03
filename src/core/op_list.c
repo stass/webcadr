@@ -396,9 +396,8 @@ lm_t0_op_set_zero(lm_t *vm, const insn_t *in)
 bool
 lm_t0_op_push_e(lm_t *vm, const insn_t *in)
 {
-	lm_vaddr_t va, at, entry_at;
-	lm_q_t q, entry;
-	lm_mem_status_t status;
+	lm_vaddr_t va, at;
+	lm_q_t q;
 
 	switch (lm_t0_run_mode(&in->op)) {
 	case LM_AMODE_FEF:
@@ -427,16 +426,8 @@ lm_t0_op_push_e(lm_t *vm, const insn_t *in)
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "PUSH-E with no address mode", NULL, 0);
 	}
-	if (!lm_t0_push(vm, in, lm_q_make(LM_CDR_NEXT, LM_DTP_LOCATIVE, va)) ||
-	    !lm_t0_pdl_address(vm, in, vm->state.ap, LM_LP_ENTRY_STATE,
-	    &entry_at))
-		return false;
-	if ((status = lm_mem_read(entry_at, &entry)) != LM_MEM_OK ||
-	    (status = lm_mem_write(entry_at,
-	    entry | LM_LP_ENS_UNSAFE_REST_ARG_MASK)) != LM_MEM_OK)
-		return lm_t0_mem_stop(vm, in, status,
-		    "the entry state's update stopped");
-	return true;
+	return lm_t0_push(vm, in, lm_q_make(LM_CDR_NEXT, LM_DTP_LOCATIVE, va)) &&
+	    lm_t0_mark_slot_located(vm, in);
 }
 
 /* PUSH-NUMBER (12.10): push FIX n/NEXT, n the low 9 bits; t := it too. */

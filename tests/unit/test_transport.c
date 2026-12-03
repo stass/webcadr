@@ -653,6 +653,34 @@ LM_TEST(transport_write_runs_the_write_test_on_the_stored_word)
 	LM_CHECK(lm_mem_store_count() == stores + 2);
 }
 
+LM_TEST(transport_tested_raw_write_stores_the_exact_word_after_the_test)
+{
+	lm_q_t closure = word(LM_DTP_STACK_CLOSURE, at(TARGET, 0));
+	lm_q_t into_pdl = word(LM_DTP_LOCATIVE, at(PDL, 0));
+	lm_q_t flagged = lm_q_make(LM_CDR_NIL, LM_DTP_LOCATIVE, at(TARGET, 0));
+	uint64_t stores;
+
+	setup();
+	poke(at(PLAIN, 0), word(LM_DTP_ONE_Q_FORWARD, at(TARGET, 1)));
+	stores = lm_mem_store_count();
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), closure) ==
+	    LM_MEM_UNIMPLEMENTED);
+	LM_CHECK(stopped_on(LM_MEM_UNIMPLEMENTED, LM_MEM_RAW_WRITE,
+	    at(PLAIN, 0), LM_KIND_GC_WRITE_TEST, closure,
+	    "STACK-CLOSURE-TRAP", true));
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), into_pdl) ==
+	    LM_MEM_UNIMPLEMENTED);
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), word(LM_DTP_LOCATIVE,
+	    at(MISS, 0))) == LM_MEM_PAGE_FAULT);
+	LM_CHECK(lm_mem_store_count() == stores);
+	/* A word that passes is written exactly: no forward followed, its
+	 * own CDR code kept. */
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), flagged) == LM_MEM_OK);
+	LM_CHECK(peek(at(PLAIN, 0)) == flagged);
+	LM_CHECK(lm_mem_write_tested(at(RO, 0), FIX(1)) == LM_MEM_WRITE_FAULT);
+	LM_CHECK(lm_mem_store_count() == stores + 1);
+}
+
 LM_TEST(transport_table_records_kinds_and_classes)
 {
 	const lm_access_kind_info_t *write = &lm_access_kinds[LM_KIND_TRANSPORT_WRITE];

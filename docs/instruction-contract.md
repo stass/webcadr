@@ -2859,6 +2859,7 @@ the grown stack group on resume.
 S2.7 uses these operations; each returns as the
 interpreter's other operation steps do (completed, trapped with a
 continuation, or stopped with a report).
+The interpreter names them `lm_t0_bind_entry`, `lm_t0_unbind_block` and `lm_t0_unbind_to` (`src/core/interp_internal.h`), each also taking the instruction its reports name, beside `lm_t0_qbbfl` and `lm_t0_set_qbbfl` for `qbbfl`.
 
 **`lm_bind_entry(vm, s, v)`**: bind a special argument or local on
 entry (`QBSPCL`, uc-call-return 2636-2670). `s` is the address of an S-V

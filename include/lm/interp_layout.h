@@ -135,6 +135,14 @@
 #define LM_M_FLAGS_TRAP_ON_CALL_SIZE 1
 #define LM_M_FLAGS_TRAP_ON_CALL_MASK 0x00100000u
 
+/* SPECPDL-FIELD-VALUES (sys/cold/qcom.lisp:388). */
+#define LM_SPECPDL_BLOCK_START_FLAG_POS 30
+#define LM_SPECPDL_BLOCK_START_FLAG_SIZE 1
+#define LM_SPECPDL_BLOCK_START_FLAG_MASK 0x40000000u
+#define LM_SPECPDL_CLOSURE_BINDING_POS 31
+#define LM_SPECPDL_CLOSURE_BINDING_SIZE 1
+#define LM_SPECPDL_CLOSURE_BINDING_MASK 0x80000000u
+
 /* Virtual word addresses of the Lisp-visible A-memory variables, A-MEMORY-LOCATION-NAMES (sys/cold/qcom.lisp:967). */
 /* derived: a_memory = first + position in the list; virtual_address = base + a_memory; confirm: E9: in the booted LOD2 world follow the value cells of three listed variables and check each holds the forward to the virtual address given */
 #define LM_AVAR_MICROCODE_VERSION_NUMBER 33291296u

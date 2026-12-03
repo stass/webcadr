@@ -281,6 +281,29 @@ lm_t0_arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
 }
 
 /*
+ * Sets bit 15 of the frame's entry state (%%LP-ENS-UNSAFE-REST-ARG), as
+ * the microcode does when it makes a locative to a LOCAL or ARG slot
+ * (QVMALCL, QVMAARG; 12.9, 15.5).
+ */
+bool
+lm_t0_mark_slot_located(lm_t *vm, const insn_t *in)
+{
+	lm_vaddr_t entry_at;
+	lm_q_t entry;
+	lm_mem_status_t status;
+
+	if (!lm_t0_pdl_address(vm, in, vm->state.ap, LM_LP_ENTRY_STATE,
+	    &entry_at))
+		return false;
+	if ((status = lm_mem_read(entry_at, &entry)) != LM_MEM_OK ||
+	    (status = lm_mem_write(entry_at,
+	    entry | LM_LP_ENS_UNSAFE_REST_ARG_MASK)) != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status,
+		    "the entry state's update stopped");
+	return true;
+}
+
+/*
  * Reads SELF and checks that bits 25-31 are DTP-INSTANCE with CDR code
  * 0; otherwise traps SELF-NOT-INSTANCE with t the word SELF with its
  * pointer zero (4.6, step 2).
@@ -577,6 +600,33 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 292", lm_t0_op_p_data_type, LM_FORM_MISC, 13, 292),
 	HANDLER("MISC 343", lm_t0_op_p_contents_offset, LM_FORM_MISC, 13, 343),
 	HANDLER("MISC 411", lm_t0_op_misc_eq, LM_FORM_MISC, 13, 411),
+	HANDLER("QIND3 BIND-OBSOLETE?", lm_t0_op_bind_obsolete,
+	    LM_FORM_ND3, 11, 0),
+	HANDLER("QIND3 BIND-NIL", lm_t0_op_bind_nil, LM_FORM_ND3, 11, 1),
+	HANDLER("QIND3 BIND-POP", lm_t0_op_bind_pop, LM_FORM_ND3, 11, 2),
+	HANDLER("MISC 128", lm_t0_op_unbind, LM_FORM_MISC, 13, 128),
+	HANDLER("MISC 129", lm_t0_op_unbind, LM_FORM_MISC, 13, 129),
+	HANDLER("MISC 130", lm_t0_op_unbind, LM_FORM_MISC, 13, 130),
+	HANDLER("MISC 131", lm_t0_op_unbind, LM_FORM_MISC, 13, 131),
+	HANDLER("MISC 132", lm_t0_op_unbind, LM_FORM_MISC, 13, 132),
+	HANDLER("MISC 133", lm_t0_op_unbind, LM_FORM_MISC, 13, 133),
+	HANDLER("MISC 134", lm_t0_op_unbind, LM_FORM_MISC, 13, 134),
+	HANDLER("MISC 135", lm_t0_op_unbind, LM_FORM_MISC, 13, 135),
+	HANDLER("MISC 136", lm_t0_op_unbind, LM_FORM_MISC, 13, 136),
+	HANDLER("MISC 137", lm_t0_op_unbind, LM_FORM_MISC, 13, 137),
+	HANDLER("MISC 138", lm_t0_op_unbind, LM_FORM_MISC, 13, 138),
+	HANDLER("MISC 139", lm_t0_op_unbind, LM_FORM_MISC, 13, 139),
+	HANDLER("MISC 140", lm_t0_op_unbind, LM_FORM_MISC, 13, 140),
+	HANDLER("MISC 141", lm_t0_op_unbind, LM_FORM_MISC, 13, 141),
+	HANDLER("MISC 142", lm_t0_op_unbind, LM_FORM_MISC, 13, 142),
+	HANDLER("MISC 143", lm_t0_op_unbind, LM_FORM_MISC, 13, 143),
+	HANDLER("MISC 261", lm_t0_op_unbind_to_index_under_n,
+	    LM_FORM_MISC, 13, 261),
+	HANDLER("MISC 262", lm_t0_op_misc_bind, LM_FORM_MISC, 13, 262),
+	HANDLER("MISC 420", lm_t0_op_special_pdl_index, LM_FORM_MISC, 13, 420),
+	HANDLER("MISC 421", lm_t0_op_unbind_to_index, LM_FORM_MISC, 13, 421),
+	HANDLER("MISC 422", lm_t0_op_unbind_to_index_move,
+	    LM_FORM_MISC, 13, 422),
 	HANDLER("QIND1 ND1-UNUSED", lm_t0_op_nd1_unused, LM_FORM_ND1, 9, 0),
 	HANDLER("QIND1 +", lm_t0_op_add, LM_FORM_ND1, 9, 1),
 	HANDLER("QIND1 -", lm_t0_op_sub, LM_FORM_ND1, 9, 2),
@@ -742,7 +792,11 @@ step(lm_t *vm, code_t *code)
  * space (stack addresses are 24-bit, docs/state-contract.md 6.1) and
  * above 0 (its data follows its array header), and the frame pointers in
  * order, pdl_origin <= ap <= ipmark <= sp <= pdl_limit (section 3 of that
- * contract).
+ * contract). The special PDL likewise: its origin above 0, sb from one
+ * below the origin (empty) up, and sb and the limit in the paged space,
+ * so a bind, which writes below the limit, and an unbind, which reads
+ * from the origin up, address only the paged space (instruction contract
+ * 15.2).
  */
 static bool
 state_valid(lm_t *vm)
@@ -756,6 +810,11 @@ state_valid(lm_t *vm)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT,
 		    "the PDL bounds or frame pointers are out of range or order",
 		    NULL, s->sp);
+	if (vm->special_pdl_origin == 0 || s->sb < vm->special_pdl_origin - 1 ||
+	    s->sb >= LM_PAGED_LIMIT || vm->special_pdl_limit > LM_PAGED_LIMIT)
+		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT,
+		    "the special PDL's bounds or sb are out of range or order",
+		    NULL, s->sb);
 	return true;
 }
 

@@ -22,6 +22,9 @@ class TestGenInterpLayout < Minitest::Test
     ]},
     m_flags_fields: {list: "MINI-FLAGS", citation: CITATION, entries: [
       {name: "%%M-FLAGS-CAR-SYM-MODE", value: 66, position: 1, size: 2, citation: CITATION}
+    ]},
+    specpdl_fields: {list: "MINI-SPECPDL", citation: CITATION, entries: [
+      {name: "%%SPECPDL-CLOSURE-BINDING", value: 1985, position: 31, size: 1, citation: CITATION}
     ]}
   }.freeze
 
@@ -67,6 +70,15 @@ class TestGenInterpLayout < Minitest::Test
   def test_mode_flags_fields_give_position_size_and_mask
     assert_includes generate, "#define LM_M_FLAGS_CAR_SYM_MODE_POS 1\n#define LM_M_FLAGS_CAR_SYM_MODE_SIZE 2\n" \
                               "#define LM_M_FLAGS_CAR_SYM_MODE_MASK 0x00000006u\n"
+  end
+
+  def test_specpdl_fields_give_position_size_and_mask
+    assert_includes generate, "#define LM_SPECPDL_CLOSURE_BINDING_POS 31\n#define LM_SPECPDL_CLOSURE_BINDING_SIZE 1\n" \
+                              "#define LM_SPECPDL_CLOSURE_BINDING_MASK 0x80000000u\n"
+  end
+
+  def test_a_missing_specpdl_section_is_refused
+    assert_rejected(/missing section specpdl_fields/, frame: FRAME.except(:specpdl_fields))
   end
 
   def test_m_memory_variables_give_their_virtual_addresses

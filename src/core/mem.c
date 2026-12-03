@@ -788,6 +788,21 @@ lm_mem_write(lm_vaddr_t va, lm_q_t word)
 }
 
 lm_mem_status_t
+lm_mem_write_tested(lm_vaddr_t va, lm_q_t word)
+{
+	const lm_transport_entry_t *test;
+	lm_mem_status_t status = dispatch(LM_MEM_RAW_WRITE, va,
+	    LM_KIND_GC_WRITE_TEST, word, &test);
+
+	if (status != LM_MEM_OK)
+		return status;
+	if (test->action != LM_ACTION_RETURN)
+		return stop_on(LM_MEM_RAW_WRITE, va, LM_KIND_GC_WRITE_TEST, word,
+		    test);
+	return lm_mem_write(va, word);
+}
+
+lm_mem_status_t
 lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t *out,
     lm_vaddr_t *where)
 {

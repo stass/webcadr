@@ -151,6 +151,8 @@ setup_store(void)
 			.ap = AP, .ipmark = AP, .sp = SP, .t = FIX(1),
 		},
 		.pdl_origin = 04700, .pdl_limit = 05377,
+		/* An empty special PDL from word 1 (sb = 0). */
+		.special_pdl_origin = 1,
 		.constants_known = true, .constants_origin = CONSTS,
 		.localp_known = true, .nil_known = true, .nil = NIL,
 		.true_known = true, .true_value = T_SYM,
@@ -677,7 +679,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 59);
+	LM_CHECK(n == 83);
 }
 
 /*

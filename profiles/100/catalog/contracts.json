@@ -1749,7 +1749,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_bind_obsolete (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, bind_obsolete_saves_the_value_and_changes_neither_cell_nor_t; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 BIND-NIL": {
       "contract": "docs/instruction-contract.md sections 15.4 and 15.5: locate the cell by QADCM6, push a special PDL binding of its old value, store NIL with the cell's CDR code; t := the stored word",
@@ -1782,7 +1784,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_bind_nil (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, bind_nil_stores_nil_with_the_cells_cdr_code; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 BIND-POP": {
       "contract": "docs/instruction-contract.md sections 15.4 and 15.5: locate the cell by QADCM6, push a special PDL binding of its old value, pop the new value and store it with the cell's CDR code; t := the stored word",
@@ -1817,7 +1821,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_bind_pop (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, bind_e1_bind_pop_through_the_fef; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 262": {
       "contract": "docs/instruction-contract.md section 15.5: pop the value into t, check and pop the locative, bind its cell as BIND-POP does; t := the stored word, delivered by section 6.6",
@@ -1849,7 +1855,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_misc_bind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, misc_bind_binds_the_located_cell_and_delivers_the_stored_word; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 420": {
       "contract": "docs/instruction-contract.md section 15.7: t := DTP-LOCATIVE with pointer sb, CDR code 0, delivered by section 6.6",
@@ -1866,7 +1874,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_special_pdl_index (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, special_pdl_index_pushes_a_locative_to_sb; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 128": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-0 undoes 1 binding, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -1898,7 +1908,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 129": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-1 undoes 2 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -1930,7 +1942,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_e3_unbind_1_restores_both_and_requests_the_deferred_break; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 130": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-2 undoes 3 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -1962,7 +1976,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_e3_a_third_unbind_halts_on_qbbfl_clear; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 131": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-3 undoes 4 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -1994,7 +2010,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 132": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-4 undoes 5 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2026,7 +2044,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 133": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-5 undoes 6 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2058,7 +2078,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 134": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-6 undoes 7 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2090,7 +2112,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 135": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-7 undoes 8 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2122,7 +2146,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 136": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-10 undoes 9 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2154,7 +2180,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 137": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-11 undoes 10 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2186,7 +2214,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 138": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-12 undoes 11 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2218,7 +2248,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 139": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-13 undoes 12 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2250,7 +2282,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 140": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-14 undoes 13 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2282,7 +2316,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 141": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-15 undoes 14 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2314,7 +2350,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 142": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-16 undoes 15 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2346,7 +2384,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 143": {
       "contract": "docs/instruction-contract.md sections 15.6 and 15.7: UNBIND-17 undoes 16 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2378,7 +2418,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_17_undoes_sixteen_bindings; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 421": {
       "contract": "docs/instruction-contract.md section 15.7: pop the index d, then while pointer(d) < sb unbind one binding after the qbbfl check; t unchanged, delivered by section 6.6",
@@ -2413,7 +2455,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind_to_index (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_to_index_unbinds_to_an_earlier_index; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 422": {
       "contract": "docs/instruction-contract.md section 15.7: pop the value into t (typed pointer), then as UNBIND-TO-INDEX; t delivered by section 6.6",
@@ -2449,7 +2493,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind_to_index_move (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_to_index_move_moves_the_value_into_t; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 261": {
       "contract": "docs/instruction-contract.md section 15.7: pop the count m, remove the index word at sp - m by moving the m words above it down one, then unbind to its pointer as UNBIND-TO-INDEX; t unchanged, delivered by section 6.6",
@@ -2487,7 +2533,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_unbind_to_index_under_n (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_to_index_under_n_removes_the_index_under_the_values; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICALL CALL": {
       "contract": "docs/instruction-contract.md sections 14.2 and 14.3: fetch the function into t by section 4, push the call state (destination and deltas to the previous open and active blocks), FIX 0 exit and entry states and the function; ipmark := the address of the function word. The destination is delivered by the callee's return (14.8)",

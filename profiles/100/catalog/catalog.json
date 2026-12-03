@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "ccc6f8e6564040e9d1483162a63d7fb48dd795b0b689b30dca9cb6f8b4bb4862"
+      "sha256": "ef8b77c1c8fd97d40eb93251b90b9889beb45366d8639b41eff990d7673dd8d2"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -1538,8 +1538,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_bind_obsolete (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, bind_obsolete_saves_the_value_and_changes_neither_cell_nor_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1547,7 +1547,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -1600,8 +1600,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_bind_nil (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, bind_nil_stores_nil_with_the_cells_cdr_code; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1609,7 +1609,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 281,
         "listener": 537
@@ -1664,8 +1664,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_bind_pop (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, bind_e1_bind_pop_through_the_fef; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1673,7 +1673,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 4877314,
         "listener": 1510229
@@ -3401,8 +3401,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3415,7 +3415,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3656308,
         "listener": 1185384
@@ -3468,8 +3468,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_e3_unbind_1_restores_both_and_requests_the_deferred_break; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3482,7 +3482,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 74,
         "listener": 9
@@ -3535,8 +3535,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_e3_a_third_unbind_halts_on_qbbfl_clear; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3549,7 +3549,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 25,
         "listener": 1
@@ -3602,8 +3602,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3616,7 +3616,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 3
@@ -3669,8 +3669,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3683,7 +3683,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -3736,8 +3736,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3750,7 +3750,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -3803,8 +3803,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3817,7 +3817,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -3870,8 +3870,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3884,7 +3884,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -3937,8 +3937,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3951,7 +3951,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 1
@@ -4004,8 +4004,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4018,7 +4018,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -4071,8 +4071,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4085,7 +4085,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -4138,8 +4138,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4152,7 +4152,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -4205,8 +4205,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4219,7 +4219,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -4272,8 +4272,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4286,7 +4286,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -4339,8 +4339,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4353,7 +4353,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -4406,8 +4406,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_17_undoes_sixteen_bindings; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4420,7 +4420,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -9899,8 +9899,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind_to_index_under_n (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_to_index_under_n_removes_the_index_under_the_values; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9913,7 +9913,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -9967,8 +9967,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_misc_bind (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, misc_bind_binds_the_located_cell_and_delivers_the_stored_word; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9986,7 +9986,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 17,
         "listener": 62
@@ -17150,8 +17150,8 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_special_pdl_index (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, special_pdl_index_pushes_a_locative_to_sb; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17164,7 +17164,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 187,
         "listener": 3
@@ -17220,8 +17220,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind_to_index (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_to_index_unbinds_to_an_earlier_index; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17234,7 +17234,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 27,
         "listener": 1
@@ -17291,8 +17291,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_unbind_to_index_move (src/core/op_bind.c)",
+      "test": "unit: tests/unit/test_bind.c, unbind_to_index_move_moves_the_value_into_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17305,7 +17305,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 1

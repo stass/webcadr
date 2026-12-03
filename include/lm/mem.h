@@ -377,6 +377,16 @@ lm_mem_status_t lm_mem_read(lm_vaddr_t va, lm_q_t *out);
 lm_mem_status_t lm_mem_write(lm_vaddr_t va, lm_q_t word);
 
 /*
+ * Raw write after the write test: runs the write test
+ * (LM_KIND_GC_WRITE_TEST) on `word` as a typed write does, then writes
+ * the exact word at va as lm_mem_write does. It is the raw write the
+ * microcode follows with GC-WRITE-TEST, such as the special PDL's
+ * (docs/instruction-contract.md 15.2). A test outcome that would copy
+ * the word's object stops as the typed write's does, before any write.
+ */
+lm_mem_status_t lm_mem_write_tested(lm_vaddr_t va, lm_q_t word);
+
+/*
  * Typed read by access kind `kind` (see "Typed accesses" above): the word
  * the kind returns, after any forwarding, in *out, and, when `where` is
  * not NULL, its location in *where: the address the word was read from,

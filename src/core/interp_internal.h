@@ -105,6 +105,8 @@ lm_amode_t lm_t0_run_mode(const lm_op_t *op);
 bool lm_t0_fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
 bool lm_t0_local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
 bool lm_t0_arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+/* Sets the entry state's bit 15 after a LOCAL or ARG slot is located. */
+bool lm_t0_mark_slot_located(lm_t *vm, const insn_t *in);
 
 /* The operand fetch (section 4), the store (5) and the delivery (6). */
 bool lm_t0_fetch_operand(lm_t *vm, const insn_t *in);
@@ -240,5 +242,39 @@ bool lm_t0_op_plusp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_minusp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_ldb(lm_t *vm, const insn_t *in);
 bool lm_t0_op_dpb(lm_t *vm, const insn_t *in);
+
+/*
+ * Special binding (op_bind.c, section 15). The call package (S2.7) keeps
+ * qbbfl, bit 0 of %MODE-FLAGS (15.3), through lm_t0_qbbfl and
+ * lm_t0_set_qbbfl, and binds and unbinds through the three operations of
+ * 15.9:
+ *
+ * lm_t0_bind_entry binds the special argument or local whose S-V slot in
+ *   the callee's FEF is at s to v, the word in its argument or local slot;
+ * lm_t0_unbind_block undoes the bindings of the current frame's block,
+ *   which must be open (qbbfl set);
+ * lm_t0_unbind_to undoes bindings while d < sb, halting when qbbfl is
+ *   clear before one (an unbind past the frame's block) and running the
+ *   sequence-break reinstatement after each (15.6, 15.7).
+ *
+ * Each completes (true) or traps or stops with the report filled (false),
+ * as the handlers do; `in` is the instruction the report names.
+ */
+bool lm_t0_qbbfl(lm_t *vm, const insn_t *in, bool *set);
+bool lm_t0_set_qbbfl(lm_t *vm, const insn_t *in, bool set);
+bool lm_t0_bind_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, lm_q_t v);
+bool lm_t0_unbind_block(lm_t *vm, const insn_t *in);
+bool lm_t0_unbind_to(lm_t *vm, const insn_t *in, lm_vaddr_t d);
+
+/* The binding handlers, one per catalog row (UNBIND-n shares one). */
+bool lm_t0_op_bind_obsolete(lm_t *vm, const insn_t *in);
+bool lm_t0_op_bind_nil(lm_t *vm, const insn_t *in);
+bool lm_t0_op_bind_pop(lm_t *vm, const insn_t *in);
+bool lm_t0_op_unbind(lm_t *vm, const insn_t *in);
+bool lm_t0_op_misc_bind(lm_t *vm, const insn_t *in);
+bool lm_t0_op_special_pdl_index(lm_t *vm, const insn_t *in);
+bool lm_t0_op_unbind_to_index(lm_t *vm, const insn_t *in);
+bool lm_t0_op_unbind_to_index_move(lm_t *vm, const insn_t *in);
+bool lm_t0_op_unbind_to_index_under_n(lm_t *vm, const insn_t *in);
 
 #endif
