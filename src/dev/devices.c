@@ -13,7 +13,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "../core/interp_internal.h"
+#include "lm/interp.h"
 #include "dev_internal.h"
 #include "lm/address_layout.h"
 #include "lm/interp_layout.h"
@@ -44,21 +44,8 @@ LM_WINDOWS(WINDOW_FIRST)
 #define UB_CHAOS_FIRST 0764140u
 #define UB_CHAOS_LAST  0764156u
 
-/* The TV control register's stored bits and its interrupt enable (6.2). */
+/* The TV control register's stored bits (6.2). */
 #define TV_CONTROL_BITS 017u
-#define TV_CONTROL_INTERRUPT_ENABLE 010u
-
-/* Virtual microseconds between 60 Hz ticks, decimal (section 4). */
-#define TICK_US 16667u
-
-/*
- * A-TV-CLOCK-RATE, A-memory address 120 decimal (profiles/100/state.json;
- * uc-parameters 820): its virtual address in the A-memory window.
- */
-#define AVAR_TV_CLOCK_RATE (LM_WINDOW_BASE + 120u)
-
-/* Bit 3 (M-SBS-CLOCK) of %SEQUENCE-BREAK-SOURCE-ENABLE (section 4). */
-#define SBS_CLOCK (1u << 3)
 
 typedef enum csr_state {
 	CSR_UNKNOWN,   /* a loaded machine without a device record */
@@ -373,111 +360,3 @@ lm_tv_memory(void)
 	return is_known(KNOWN_TV_MEMORY) ? dev.tv : NULL;
 }
 
-/* --- Internal state for the keyboard (dev_internal.h) ---------------------- */
-
-lm_dev_csr_t
-lm_dev_keyboard_csr(void)
-{
-	if (dev.csr_state == CSR_UNKNOWN)
-		return LM_DEV_CSR_UNKNOWN;
-	return dev.csr_state == CSR_WRITTEN && (dev.iob_csr & 4u) != 0 ?
-	    LM_DEV_CSR_ENABLED : LM_DEV_CSR_DISABLED;
-}
-
-/* --- Time ------------------------------------------------------------------ */
-
-void
-lm_devices_charge(lm_t *vm, uint64_t n)
-{
-	uint32_t room = vm->state.budget > 0 ? vm->state.budget - 1u : 0;
-
-	vm->state.budget -= n < room ? (uint32_t)n : room;
-}
-
-static bool
-read_word(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t *q)
-{
-	lm_mem_status_t st = lm_mem_read(va, q);
-
-	return st == LM_MEM_OK ||
-	    lm_t0_mem_stop(vm, in, st, "the 60 Hz tick's read stopped");
-}
-
-/*
- * The tick (section 4): next_tick to the next multiple of 16667 above
- * vtime, and with the TV's frame interrupt enabled the handler of
- * uc-interrupt 307-327. Its Chaosnet step does nothing while
- * A-CHAOS-TRANSMIT-ABORTED is held 0, and A-DISK-IDLE-TIME is not modelled.
- * The handler runs first and changes nothing before its last stop can
- * happen, and next_tick moves only when it has run, so a tick whose
- * handling stopped is still due and a resumed run stops on it again.
- */
-static bool
-tick_handler(lm_t *vm, const insn_t *in)
-{
-	lm_state_t *s = &vm->state;
-	lm_q_t cursor, rate, enable;
-
-	if (!is_known(KNOWN_TV_CONTROL))
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    NO_RECORD("the TV control register (the 60 Hz tick's test of "
-		    "bit 3)"), NULL, 0);
-	if ((dev.tv_control & TV_CONTROL_INTERRUPT_ENABLE) == 0)
-		return true;
-	if (!read_word(vm, in, LM_AVAR_MOUSE_CURSOR_STATE, &cursor))
-		return false;
-	if (lm_q_pointer(cursor) != 0)
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "the 60 Hz tick reaches TRACK-MOUSE with the cursor state set "
-		    "(device contract 7.2)", NULL, lm_q_pointer(cursor));
-	if ((int32_t)s->tv_clock_counter > 0) {
-		s->tv_clock_counter--;
-		return true;
-	}
-	if (!read_word(vm, in, AVAR_TV_CLOCK_RATE, &rate) ||
-	    !read_word(vm, in, LM_MVAR_SEQUENCE_BREAK_SOURCE_ENABLE, &enable))
-		return false;
-	s->tv_clock_counter = rate - 1u;
-	if ((enable & SBS_CLOCK) != 0)
-		s->sb_request = true;
-	return true;
-}
-
-bool
-lm_devices_tick(lm_t *vm, const insn_t *in)
-{
-	if (!tick_handler(vm, in))
-		return false;
-	vm->state.next_tick = (vm->state.vtime / TICK_US + 1u) * TICK_US;
-	return true;
-}
-
-/*
- * %BEEP, MISC 441 (5.3): pops the duration d, then the half-wavelength w,
- * each as its pointer field, and returns NIL. Its d + 1 clock reads (2 for
- * d = 0) take place in closed form, with the effect of that many
- * lm_clock_read_us() calls: vtime advances by their number and the latch
- * holds the last one's value. The clicks between them have no
- * guest-visible effect, so w is not used. Without deterministic time it
- * stops before popping, as its first clock read would.
- */
-bool
-lm_t0_op_beep(lm_t *vm, const insn_t *in)
-{
-	lm_q_t dq, wq;
-	uint64_t reads;
-
-	if (vm->state.next_tick == 0)
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED, NO_HOST_CLOCK,
-		    NULL, 0);
-	if (!nil_t_known(vm, in) || !lm_t0_pop(vm, in, &dq) ||
-	    !lm_t0_pop(vm, in, &wq))
-		return false;
-	reads = lm_q_pointer(dq) == 0 ? 2u : (uint64_t)lm_q_pointer(dq) + 1u;
-	dev.clock_latch = (uint32_t)(vm->state.vtime + reads - 1u);
-	dev.known |= KNOWN_LATCH;
-	vm->state.vtime += reads;
-	lm_devices_charge(vm, reads / 2000u);
-	vm->state.t = nil(vm);
-	return lm_t0_deliver(vm, in);
-}

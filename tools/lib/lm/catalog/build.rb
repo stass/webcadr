@@ -53,15 +53,6 @@ module LM
         }
       end
 
-      # Each 16-bit word's row id, or the Undefined that says why it has
-      # none: the classification the catalog's rows and counts are made
-      # of, for tools that name the rows of instruction words
-      # (tools/fixture-select). isa, misc: parsed tables (string keys).
-      def self.word_ids(isa:, misc:)
-        by_number = misc_by_number(misc)
-        decode_words(isa).map { identify(_1, by_number) }
-      end
-
       def self.decode_words(isa) = Decoder.new(isa).then { |decoder| Array.new(WORDS) { decoder.decode(_1) } }
 
       # A word's row id, or Undefined.

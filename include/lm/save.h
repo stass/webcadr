@@ -6,8 +6,7 @@
  * 6.2): the inverse of lm_load (lm/load.h). lm_load of the image gives
  * back the MACH fields, the facts, the A-memory, the page hash table and
  * the store and the paging partition; not what an image does not carry
- * (lm/load.h): the disk layer and band, so a run from it stops at the
- * first page-in or %DISK-OP until the caller attaches the disk with
+ * (lm/load.h): the disk layer and band, which the caller attaches with
  * lm_load_disk (lm/load.h). The device record
  * (DEVS) is written when every part of the device state is known
  * (lm_devices_save, docs/state-contract.md 6.3). It reads the machine, the store of lm/mem.h and
@@ -35,12 +34,10 @@
  *   - A-V-CONSTANTS-AREA, a fixnum of the constants origin, and A-V-NIL
  *     and A-V-TRUE, each zero while its fact is unknown, which lm_load
  *     reads back as unknown;
- *   - A-DISK-OFFSET and A-DISK-MAXIMUM, the paging partition the pager
- *     holds (lm_pager_partition), untyped, or 0 and 0 when none is
+ *   - A-DISK-OFFSET and A-DISK-MAXIMUM, the paging partition
+ *     (lm_disk_paging), untyped, or 0 and 0 when none is
  *     declared, which lm_load reads back as none. The values fit the
- *     pointer field: the boot takes them from a label whose partitions
- *     lie on a disk of at most LM_DISK_MAX_BLOCKS blocks, the load from
- *     pointer fields;
+ *     pointer field: the load takes them from pointer fields;
  *   - A-CATCH-COUNT and A-CATCH-ACTION, the catch fields, whole words;
  *   - M-AP and A-LOCALP, PDL-buffer indexes, of which lm_load uses only
  *     the difference (docs/state-contract.md D7). M-AP is ap's offset from
@@ -67,22 +64,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "lm/boot.h"
 #include "lm/disk.h"
 #include "lm/interp.h"
 #include "lm/state_image.h"
-
-/*
- * IDNT of a machine lm_boot booted from `base` with *info: the profile,
- * the microcode version A-VERSION from vm->a_memory, the label's block
- * count (the disk the disk layer models, so every block it can write lies
- * below it), the SHA-256 of the base image's `base->blocks` blocks, and the
- * label's current band and microload with the SHA-256 of their blocks in
- * the base image. Returns false when the base image cannot read a block
- * that names, *ident then unspecified.
- */
-bool lm_save_ident(const lm_t *vm, const lm_disk_t *base,
-    const lm_boot_info_t *info, lm_state_ident_t *ident);
 
 /*
  * Fills *image, the fixed sections and record counts of vm's image, with

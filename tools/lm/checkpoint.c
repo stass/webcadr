@@ -19,7 +19,6 @@
 #include "lm/address_layout.h"
 #include "lm/devices.h"
 #include "lm/disk_layout.h"
-#include "lm/pager.h"
 #include "lm/pht.h"
 #include "lm/state_layout.h"
 #include "lm/wired.h"
@@ -194,7 +193,7 @@ claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
 /*
  * The exclusion that claims memory word paddr, or -1. X8's upper bound is
  * the engine's regular-PDL limit, which lm_load took from the entry and
- * lm_run checks, not a checkpoint word no comparison checks.
+ * lm_load checks, not a checkpoint word no comparison checks.
  */
 static int
 claim_mem(const ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
@@ -292,7 +291,7 @@ compare_mach(const lm_t *vm, const lm_state_mach_t *entry,
 static lm_q_t
 engine_a(const lm_t *vm, const lm_state_image_t *entry, uint32_t i)
 {
-	const lm_pager_disk_t *partition = lm_pager_partition();
+	const lm_paging_partition_t *partition = lm_disk_paging();
 
 	if (i == LM_AM_A_CATCH_COUNT)
 		return vm->state.catch_count;

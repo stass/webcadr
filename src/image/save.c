@@ -17,7 +17,6 @@
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
-#include "lm/pager.h"
 #include "lm/sha256.h"
 #include "lm/state_layout.h"
 #include "lm/word.h"
@@ -41,43 +40,6 @@ _Static_assert(LM_M_MEM_AP < LM_STATE_A_WORDS &&
 
 _Static_assert(LM_STATE_BLOCK_BYTES == LM_DISK_BLOCK_BYTES,
     "a recorded block is a disk block");
-
-/* --- IDNT ---------------------------------------------------------------- */
-
-/* Partition `index` of the label: its name's first four bytes NUL-padded
- * (the reader checks them), its extent and its digest. */
-static bool
-partition(const lm_disk_t *base, const lm_disk_label_t *label,
-    uint32_t index, lm_state_partition_t *out)
-{
-	const lm_disk_partition_t *p = &label->partitions[index];
-	const uint8_t *name = lm_disk_string(label, p->name);
-
-	*out = (lm_state_partition_t){.first = p->start, .blocks = p->size};
-	for (uint32_t i = 0; i < p->name.length && i < LM_STATE_NAME_BYTES; i++)
-		out->name[i] = name[i];
-	return lm_disk_sha256(base, p->start, p->size, out->sha256);
-}
-
-bool
-lm_save_ident(const lm_t *vm, const lm_disk_t *base,
-    const lm_boot_info_t *info, lm_state_ident_t *ident)
-{
-	static const char profile[] = LM_PROFILE_NAME;
-
-	_Static_assert(sizeof profile <= LM_STATE_PROFILE_BYTES,
-	    "the profile name fits IDNT");
-	*ident = (lm_state_ident_t){
-		.microcode_version = vm->a_memory[LM_AM_A_VERSION],
-		.block_bytes = LM_DISK_BLOCK_BYTES,
-		.disk_blocks = info->label.blocks,
-	};
-	for (size_t i = 0; i + 1 < sizeof profile; i++)
-		ident->profile[i] = (uint8_t)profile[i];
-	return lm_disk_sha256(base, 0, base->blocks, ident->disk_sha256) &&
-	    partition(base, &info->label, info->band, &ident->band) &&
-	    partition(base, &info->label, info->microload, &ident->microload);
-}
 
 /* --- MACH and AMEM ------------------------------------------------------- */
 
@@ -134,7 +96,7 @@ static void
 save_a_memory(const lm_t *vm, lm_q_t *a)
 {
 	lm_mem_page_table_t t = lm_mem_page_table();
-	const lm_pager_disk_t *partition = lm_pager_partition();
+	const lm_paging_partition_t *partition = lm_disk_paging();
 
 	for (size_t i = 0; i < LM_STATE_A_WORDS; i++)
 		a[i] = vm->a_memory[i];

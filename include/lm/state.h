@@ -112,7 +112,5 @@ typedef struct lm_state {
 	lm_stop_t  stop;             /* why the last run returned */
 } lm_state_t;
 
-/* A stop reason's name ("BUDGET" ...), or "?" for a value outside the set. */
-const char *lm_run_name(lm_run_t reason);
 
 #endif

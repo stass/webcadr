@@ -247,27 +247,6 @@ LM_TEST(load_leaves_zero_facts_and_a_disagreeing_localp_unknown)
 	LM_CHECK(load() && !vm.localp_known);
 }
 
-LM_TEST(load_declares_the_page_table_and_the_wired_pages)
-{
-	lm_q_t q = 0;
-
-	set_content();
-	LM_CHECK(load());
-	/* A wired page is its frame; the system communication word reads. */
-	LM_CHECK(lm_mem_peek(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS +
-	    LM_SYS_COM_WIRED_SIZE, &q) == LM_MEM_OK && q == FIX(WIRED_WORDS));
-	/* The PDL page is filled from the table. */
-	LM_CHECK(lm_mem_peek(vm.state.sp, &q) == LM_MEM_OK &&
-	    q == FIX(vm.state.sp & (LM_PAGE_SIZE - 1u)));
-	LM_CHECK(lm_mem_read(vm.state.sp, &q) == LM_MEM_OK);
-	/* Page 2 is above the wired size and not in the table: the fault is
-	 * the attached pager's, which stops as this small world's wired size
-	 * does not cover its tables. */
-	LM_CHECK(lm_mem_read(2u << LM_PAGE_BITS, &q) == LM_MEM_BAD_TABLE);
-	LM_CHECK(lm_mem_report()->access == LM_MEM_PAGER);
-	LM_CHECK(lm_run(&vm, 0) == LM_STOP_BUDGET);
-}
-
 LM_TEST(load_keeps_a_partial_images_unrecorded_frames_absent)
 {
 	lm_q_t q = 0;
@@ -289,63 +268,6 @@ LM_TEST(load_refuses_an_image_the_reader_rejects)
 	LM_CHECK(!lm_load(&vm, bytes, size, &loaded));
 	LM_CHECK(refused(lm_state_strerror(LM_STATE_EDIGEST)) &&
 	    !vm.state.stop.has_mem);
-}
-
-/*
- * A refused load leaves no A-memory window device behind: the device an
- * earlier load installed for another machine is gone, though the reader
- * refused the image before the store was reset.
- */
-LM_TEST(load_refused_by_the_reader_removes_an_earlier_window_device)
-{
-	static lm_t other;
-	lm_q_t q = 0;
-
-	set_content();
-	LM_CHECK(load());
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK);
-	bytes[size - 1u] ^= 1u;
-	LM_CHECK(!lm_load(&other, bytes, size, &loaded));
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_NO_DEVICE);
-	LM_CHECK(lm_mem_read(LM_MVAR_MODE_FLAGS, &q) == LM_MEM_NO_DEVICE);
-}
-
-/*
- * The loaded machine serves the A-memory window's words from the image's
- * AMEM, M-memory words in the window set included, and writes them
- * whole; a word outside the set (here M-AP and A 300) stops. A 215, a
- * window word outside the compared set (X2), is served too.
- */
-LM_TEST(load_serves_the_a_memory_window_from_amem)
-{
-	lm_q_t q = 0;
-
-	set_content();
-	content.a_memory[040] = FIX(0777);
-	content.a_memory[026] = FIX(026);
-	content.a_memory[01737] = SYMBOL(1);
-	content.a_memory[0300] = FIX(1);
-	content.a_memory[0215] = FIX(0215);
-	LM_CHECK(load());
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK &&
-	    q == FIX(0777));
-	LM_CHECK(lm_mem_read(LM_MVAR_MODE_FLAGS, &q) == LM_MEM_OK &&
-	    q == FIX(026));
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 01737, &q) == LM_MEM_OK &&
-	    q == SYMBOL(1));
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 0215, &q) == LM_MEM_OK &&
-	    q == FIX(0215));
-	LM_CHECK(lm_mem_write(LM_WINDOW_BASE + 040, 0xfedcba98u) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK &&
-	    q == 0xfedcba98u);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 0300, &q) == LM_MEM_DEVICE_ERROR &&
-	    lm_mem_report()->address == LM_WINDOW_BASE + 0300);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + LM_M_MEM_AP, &q) ==
-	    LM_MEM_DEVICE_ERROR);
-	/* Only the window and compared sets are copied; the rest is held
-	 * elsewhere. */
-	LM_CHECK(vm.a_memory[0300] == 0 && vm.a_memory[LM_A_MEM_V_NIL] == 0 &&
-	    vm.nil == SYMBOL(0));
 }
 
 /*
@@ -379,46 +301,6 @@ LM_TEST(load_refuses_chaosnet_transmit_words_it_does_not_implement)
 	set_content();
 	content.a_memory[0257] = 3;
 	LM_CHECK(load());
-}
-
-LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)
-{
-	lm_q_t q = 0;
-
-	set_content();
-	content.a_memory[LM_A_MEM_QLPDLO] = AP + 1u;
-	LM_CHECK(!load() && refused(NULL));
-	/* The entry check refuses after the device was installed for vm. */
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_NO_DEVICE);
-	set_content();
-	content.a_memory[LM_A_MEM_QLPDLH] = AP + 1u;
-	LM_CHECK(!load() && refused(NULL));
-	/* A-QLPDLH is exclusive: sp must be below it. */
-	set_content();
-	content.a_memory[LM_A_MEM_QLPDLH] = content.mach.sp;
-	LM_CHECK(!load() && refused(NULL));
-	set_content();
-	content.a_memory[LM_A_MEM_QLPDLO] = 0;
-	content.a_memory[LM_A_MEM_QLPDLH] = 0;
-	LM_CHECK(!load() && refused(NULL));
-	set_content();
-	content.a_memory[LM_A_MEM_QLBNDO] = content.mach.sb + 2u;
-	LM_CHECK(!load() && refused(NULL));
-	set_content();
-	content.a_memory[LM_A_MEM_QLBNDH] = UINT32_MAX;
-	LM_CHECK(!load() && refused(NULL));
-	/* sb must be below A-QLBNDRH, the array's end, which it may reach
-	 * above the soft A-QLBNDH after a trap. */
-	set_content();
-	content.a_memory[LM_AM_A_QLBNDRH] = content.mach.sb;
-	LM_CHECK(!load() && refused(NULL));
-	set_content();
-	content.a_memory[LM_A_MEM_QLBNDO] = content.mach.sb - 0x100u;
-	content.a_memory[LM_A_MEM_QLBNDH] = content.mach.sb - 1u;
-	LM_CHECK(load() && vm.state.sb > vm.special_pdl_limit);
-	set_content();
-	content.a_memory[LM_AM_A_QLBNDRH] = LM_PAGED_LIMIT + 1u;
-	LM_CHECK(!load() && refused(NULL));
 }
 
 LM_TEST(load_refuses_a_page_table_outside_memory)
@@ -524,30 +406,3 @@ LM_TEST(load_accepts_every_state_image_seed)
 	LM_CHECK(n == 6);
 }
 
-/*
- * A committed fixture's entry image: the state equals what `lm state`
- * prints for it (octal), and the oracle's registers give every fact.
- */
-LM_TEST(load_reads_a_committed_fixture_entry_image)
-{
-	lm_q_t q = 0;
-
-	LM_CHECK(read_file("tests/fixtures/100/s011/body-14843/entry.lmstate"));
-	LM_CHECK(lm_load(&vm, bytes, size, &loaded));
-	LM_CHECK(vm.state.icount == 14842 && vm.state.vtime == 15331 &&
-	    vm.state.next_tick == 16667 && vm.state.timer_due == 0);
-	LM_CHECK(vm.state.fef == 04012224062u && vm.state.pc == 022 &&
-	    vm.state.ap == 0634222u && vm.state.ipmark == 0634222u &&
-	    vm.state.sp == 0634224u && vm.state.sb == 0674014u &&
-	    vm.state.t == 0 && vm.state.trap_ap_level == 03200000000u &&
-	    !vm.state.sb_request);
-	LM_CHECK(vm.state.findcore_scan == 0675 && vm.state.aging_scan == 0675);
-	LM_CHECK(vm.nil_known && vm.nil == SYMBOL(0) &&
-	    vm.true_known && vm.true_value == SYMBOL(5) &&
-	    vm.constants_known && vm.constants_origin == 0132000u);
-	LM_CHECK(vm.pdl_origin <= vm.state.ap && vm.state.sp <= vm.pdl_limit);
-	/* The record's two peeks (docs/lockstep.md 3) find their words. */
-	LM_CHECK(lm_mem_peek(vm.state.sp, &q) == LM_MEM_OK);
-	LM_CHECK(lm_mem_peek(lm_q_pointer(vm.state.fef) + (vm.state.pc >> 1),
-	    &q) == LM_MEM_OK);
-}

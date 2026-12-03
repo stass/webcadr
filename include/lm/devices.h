@@ -160,13 +160,27 @@ typedef struct lm_disk_config {
  * at most LM_DISK_MAX_BLOCKS) or does not fit the disk address fields
  * (at most 10000 cylinders, 400 heads and 400 blocks per track, octal),
  * or the base image is larger than the label, or the paging partition
- * the pager holds (lm/pager.h lm_pager_partition) does not lie inside
- * the label's blocks (docs/state-contract.md 6.2, A 314-315).
+ * (lm_disk_paging) does not lie inside the label's blocks (docs/state-contract.md 6.2, A 314-315).
  * The config's memory must outlive the attachment.
  */
 bool lm_disk_attach(const lm_disk_config_t *config);
 
-/* Detaches the disk: %DISK-OP then stops FAULT. */
+/*
+ * The paging partition (A-DISK-OFFSET and A-DISK-MAXIMUM, from a state
+ * image's loader words; docs/state-contract.md 6.2): its first block and
+ * its size in pages, one block each. lm_disk_set_paging declares it,
+ * or none for NULL or a size of 0; lm_disk_paging returns it, or NULL
+ * when none is declared. Attaching or detaching the disk leaves it.
+ */
+typedef struct lm_paging_partition {
+	uint32_t offset;
+	uint32_t pages;
+} lm_paging_partition_t;
+
+void lm_disk_set_paging(const lm_paging_partition_t *partition);
+const lm_paging_partition_t *lm_disk_paging(void);
+
+/* Detaches the disk. The paging partition stays. */
 void lm_disk_detach(void);
 
 /* Whether a disk is attached. */

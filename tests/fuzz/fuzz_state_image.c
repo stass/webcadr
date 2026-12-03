@@ -14,7 +14,7 @@
  * are collected as `lm state --rewrite` collects them
  * (tools/lm/state_records.h). An accepted image is then loaded
  * (lm/load.h): a load either refuses with a FAULT report or leaves a
- * machine that passes lm_run's entry check.
+ * machine whose regular PDL brackets its frame pointers.
  */
 
 #include <stddef.h>
@@ -69,7 +69,7 @@ load(const uint8_t *data, size_t size)
 		if (image.has_devices && (!lm_devices_save(&saved) ||
 		    memcmp(&saved, &image.devices, sizeof saved) != 0))
 			abort();
-		if (lm_run(&vm, 0) != LM_STOP_BUDGET)
+		if (!(vm.pdl_origin <= vm.state.ap && vm.state.sp < vm.pdl_limit))
 			abort();
 	} else if (vm.state.stop.reason != LM_STOP_FAULT ||
 	    vm.state.stop.what == NULL) {

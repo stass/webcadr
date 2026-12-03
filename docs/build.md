@@ -23,7 +23,7 @@ make check-repro
 | `check` | `check-dev` and `check-asan` |
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
-| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band`, `lm census`, `lm state`, `lm fixture` and `lm boot` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`, `test_lm_state.rb`, `test_lm_fixture.rb`, `test_lm_boot.rb`, which boots the synthetic disk of `tests/unit/boot_disk.h` that the unit tests write to `LM_BOOT_DISK`), and the check that `lm state` accepts and rewrites every state image seed (`test_state_image_seeds.rb`) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band`, `lm census` and `lm state` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`, `test_lm_state.rb`), and the check that `lm state` accepts and rewrites every state image seed (`test_state_image_seeds.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
@@ -38,8 +38,7 @@ make check-repro
 
 Run a subset of unit tests by name with
 `build/native/lm-tests TEST...`; with no arguments it runs them all. Run
-it from the repository root (the `load_` tests read a committed fixture
-by its path) with `LM_STATE_IMAGE_SEEDS` naming a directory of
+it with `LM_STATE_IMAGE_SEEDS` naming a directory of
 state-image seeds (`tests/fuzz/state-image-seeds DIR`); `make check-unit`
 does both.
 
@@ -192,8 +191,7 @@ fails rather than write output from a malformed one. The set:
 * `include/lm/interp_layout.h`, which `tools/gen-interp-layout`
   (`tools/lib/lm/gen/interp_layout.rb`) writes from
   `profiles/100/frame.json` and `ucode.json`: the call block indexes, the
-  first argument's index and the frame state fields the interpreter
-  (`src/core/interp.c`) reads, and the virtual address of every
+  first argument's index and the frame state fields, and the virtual address of every
   Lisp-visible A-memory variable (`LM_AVAR_SELF` ...). It refuses a
   malformed entry, an address outside the 25-bit pointer and names that
   collide in C.
@@ -231,7 +229,7 @@ fails rather than write output from a malformed one. The set:
   PDL buffer's size (`LM_PDL_BUFFER_WORDS`), and the A-memory sets of
   `docs/state-contract.md` sections 1.1-1.2 and 5 as range tables: the
   words the A-memory window serves (`lm_state_window_a`), the words
-  `lm compare` compares (`lm_state_compared_a`), the X2 words, X1's word
+  a checkpoint compares (`lm_state_compared_a`), the X2 words, X1's word
   and bit and X3's physical words. It refuses a table whose words do not
   cover A-memory once each, an unknown set or exclusion, an X5 on a
   compared word or none on another, and an X1 bit outside a Lisp-visible
@@ -347,7 +345,7 @@ lands.
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
 | `src/image/state_image.c`, `src/core/sha256.c`, `tools/lm/state.c`, `tools/lm/state_records.c` | `lm-tests state_image_... sha256_...`, `LM=build/native/lm ruby tests/integration/test_lm_state.rb`, `make check-oracle-state` | `make check`, a `fuzz-state-image` run |
-| `src/image/load.c` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests load_...` (DIR from `tests/fuzz/state-image-seeds DIR`), run from the repository root | `make check`, a `fuzz-state-image` run |
+| `src/image/load.c` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests load_...` (DIR from `tests/fuzz/state-image-seeds DIR`) | `make check`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |

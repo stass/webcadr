@@ -9,8 +9,7 @@ module LM
   module Gen
     # Turns a profile's frame table (profiles/*/frame.json) and microcode
     # table (profiles/*/ucode.json), parsed with symbolized keys, into the C
-    # header include/lm/interp_layout.h: the frame facts the interpreter
-    # reads (src/core/interp.c), the fields of %MODE-FLAGS and of a special
+    # header include/lm/interp_layout.h: the frame facts, the fields of %MODE-FLAGS and of a special
     # PDL binding's lower word (SPECPDL-FIELD-VALUES) and of
     # M-ERROR-SUBSTATUS (a FEF entry's argument-count flags), the fields and
     # kinds of an ADI word (ADI-FIELD-VALUES, ADI-KINDS), and the virtual

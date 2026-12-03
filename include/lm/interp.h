@@ -2,18 +2,9 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The T0 interpreter (design.md section 6): the executable specification
- * of the macroinstruction set. lm_run decodes the instruction at the
- * state's fef and pc through the access funnel's code fetch, runs its
- * handler, and repeats until the budget is spent or the machine stops.
- * An instruction with no handler stops LM_STOP_UNIMPLEMENTED with a
- * report; nothing is substituted for it.
- *
- * Operand fetch, stores and destination delivery follow
- * docs/instruction-contract.md. Every guest word read or written goes
- * through the funnel (lm/mem.h); every address the interpreter forms is
- * checked to fit the 25-bit pointer before it is used, and every PDL
- * address against the regular PDL's bounds below.
+ * The machine a state image loads into and saves from (lm/load.h,
+ * lm/save.h): its state, its A-memory and the facts read from it, and the
+ * replayed event types of docs/lockstep.md 4.
  */
 
 #ifndef LM_INTERP_H
@@ -112,9 +103,7 @@ typedef struct lm_events {
  *
  * a_memory is the machine's A-memory, indexed by A-memory address, the
  * M-memory words 0-37 at their own indexes (docs/state-contract.md 1).
- * It holds the window set (lm_state_window_a of lm/state_layout.h), whose
- * one home it is and which the A-memory window's device (lm/a_memory.h)
- * reads and writes there, and the rest of the compared set
+ * It holds the window set (lm_state_window_a of lm/state_layout.h), and the rest of the compared set
  * (lm_state_compared_a), the device-model words, held as loaded; A
  * 215-217 are window words a comparison leaves out (X2). Every other
  * index is zero: the machine keeps that state elsewhere (lm_state_t, the
@@ -154,69 +143,5 @@ typedef struct lm {
 	unsigned    activation;
 	lm_q_t      a_memory[LM_A_MEMORY_WORDS];
 } lm_t;
-
-/*
- * Runs at most `budget` instructions and returns why it stopped; the
- * report is vm->state.stop. icount counts completed instructions and
- * budget the ones left. It first checks the PDL bounds and frame pointers
- * (pdl_origin <= ap <= ipmark <= sp < pdl_limit <= LM_PAGED_LIMIT,
- * pdl_origin above 0) and the special PDL's (special_pdl_origin above 0,
- * special_pdl_origin <= special_pdl_limit <= special_pdl_end <=
- * LM_PAGED_LIMIT, special_pdl_origin - 1 <= sb < special_pdl_end) and
- * stops LM_STOP_FAULT when they fail; otherwise a budget of 0 returns
- * LM_STOP_BUDGET at once.
- *
- * Time (docs/lockstep.md 4). With deterministic time (next_tick
- * nonzero), each completed instruction advances vtime by one
- * microsecond. At each boundary, and when a run starts, what is due is
- * delivered (docs/device-contract.md section 4): the 60 Hz tick when vtime
- * reaches next_tick, then the replayed events whose count is at most
- * icount, in order while each is deliverable and at most one key: a key
- * event to the keyboard and a chaos event to the Chaosnet interface
- * (either may make it wait) and any other event stopping
- * LM_STOP_UNIMPLEMENTED there, the instruction counted. An armed interval
- * timer, which no device arms, stops the same way when vtime reaches
- * timer_due. Then, with or without deterministic time, the Chaosnet
- * interrupt service runs once if its request holds (13.4). A requested
- * sequence break then stops
- * the run, as nothing delivers one (plan S3.8). A state at a boundary is
- * after that boundary's deliveries, so a run started there delivers
- * nothing first; it stops again on a tick, timer or event no device takes
- * that is still due, or on a requested sequence break. The devices are those
- * lm_devices_attach() installed (lm/devices.h).
- *
- * The fetch (docs/lockstep.md 3). A boundary follows the fetch of its
- * instruction, as on the CADR: after an instruction and its boundary's
- * deliveries, lm_run reads the word holding the next instruction through
- * the funnel, so a page that word misses is brought in by the pager
- * before lm_run returns there. That read checks no FEF bound; the
- * instruction's own fetch checks them and reads the word again. A read
- * that stops stops the run at that boundary, the instruction before it
- * counted, the report naming its fef and pc (nothing is decoded). The
- * boundary a run starts at, and one whose deliveries stop the run,
- * follow no such read.
- */
-lm_run_t lm_run(lm_t *vm, uint32_t budget);
-
-/*
- * The interpreter's handlers, one per operation catalog row, and the
- * encoding each is dispatched on: the row's form, its opcode as the
- * disassembler reads it (lm_insn_opcode) and `sub_or_misc`: for a form
- * selected by sub-opcode the sub-opcode; for MISC the misc number, or,
- * for an old AREFI misc form (misc numbers below 128), the misc number's
- * bits 4-6, always below 128; for AREFI-NEW the register field; and -1
- * when the opcode alone selects it.
- * `function` names the handler, as the catalog's `handler` field does.
- * lm_handler_info returns entry i, or NULL past the last.
- */
-typedef struct lm_handler_info {
-	const char *row;
-	const char *function;
-	uint8_t     form;
-	uint8_t     opcode;
-	int16_t     sub_or_misc;
-} lm_handler_info_t;
-
-const lm_handler_info_t *lm_handler_info(size_t i);
 
 #endif

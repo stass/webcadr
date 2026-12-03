@@ -17,16 +17,15 @@
  *     %SYS-COM-WIRED-SIZE of the system communication area read through
  *     the physical funnel (in words, a whole number of pages); the pointer
  *     field of each word is taken;
- *   - vm->a_memory from AMEM's window and compared words (lm/interp.h),
- *     with the A-memory window's device installed for vm
- *     (lm/a_memory.h), and the pager for vm (lm/pager.h) with the paging
- *     partition of the pointer fields of A-DISK-OFFSET and A-DISK-MAXIMUM,
- *     none when the size is 0, so vm must stay where it is while it runs;
+ *   - vm->a_memory from AMEM's window and compared words (lm/interp.h);
+ *   - the paging partition (lm_disk_set_paging, lm/devices.h) of the
+ *     pointer fields of A-DISK-OFFSET and A-DISK-MAXIMUM, none when the
+ *     size is 0;
  *   - the device models (lm/devices.h) installed for vm by
  *     lm_devices_attach, with the image's device record (DEVS) restored
  *     by lm_devices_restore, or the no-record state without one, and no
- *     disk attached, so %DISK-OP and a page-in stop until the caller
- *     attaches the image's disk with lm_load_disk (below);
+ *     disk attached until the caller attaches the image's disk with
+ *     lm_load_disk (below);
  *   - vm->state from MACH;
  *   - the facts of lm_t from A-memory (profiles/100/README.md,
  *     state_registers): the regular PDL's bounds A-QLPDLO and A-QLPDLH and
@@ -35,20 +34,18 @@
  *     past its words (docs/state-contract.md section 3);
  *     the constants origin, the pointer field of A-V-CONSTANTS-AREA; NIL
  *     and T, the words A-V-NIL and A-V-TRUE. A fact whose word (for the
- *     constants origin, its pointer) is zero stays unknown, and the
- *     interpreter stops UNIMPLEMENTED where it needs it. localp_known is
- *     set when A-LOCALP equals the local block the interpreter derives
- *     from the frame at ap (docs/state-contract.md D7), compared as
+ *     constants origin, its pointer) is zero stays unknown. localp_known
+ *     is set when A-LOCALP equals the local block derived from the frame
+ *     at ap (docs/state-contract.md D7), compared as
  *     PDL-buffer indexes, relative to M-AP; when the frame's entry state
  *     cannot be peeked it stays unknown.
  *
- * The image is untrusted: every register is bounded before use. The
- * loaded machine must pass lm_run's entry check (lm/interp.h), so a PDL
- * whose bounds do not bracket ap, ipmark and sp (sp below A-QLPDLH), or a
- * special PDL whose bounds do not bracket sb (origin - 1 <= sb <
- * A-QLBNDRH) or whose limits are out of order or past the paged space,
- * refuses the image. So does an A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
- * LM_PAGED_LIMIT, where the funnel's paged space ends (design.md 4.3),
+ * The image is untrusted: every register is bounded before use. A regular PDL
+ * whose bounds do not satisfy 0 < A-QLPDLO <= ap <= ipmark <= sp <
+ * A-QLPDLH <= LM_PAGED_LIMIT refuses the image (the checkpoint comparison
+ * bounds an exclusion by A-QLPDLH); the special PDL's bounds are copied
+ * unchecked. An A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
+ * LM_PAGED_LIMIT refuses the image, where the funnel's paged space ends (design.md 4.3),
  * and Chaosnet transmit words the runtime does not implement
  * (lm_chaos_a_memory_valid, docs/device-contract.md 13.8).
  *
@@ -57,15 +54,14 @@
  * MACH words lm_state_t has no field for and the disk section
  * (docs/lockstep.md 5.3). vm->band is left NULL.
  *
- * Returns true when the machine is ready to run. On a refusal it returns
- * false, vm->state.stop is an LM_STOP_FAULT report and the machine must
- * not be run. `what` says what was refused; the reader's refusal is
+ * Returns true when the machine is loaded. On a refusal it returns
+ * false, and vm->state.stop is an LM_STOP_FAULT report. `what` says what was refused; the reader's refusal is
  * lm_state_strerror() of its error. When the funnel refused, `has_mem` is
  * set and `mem` is its report. Otherwise `address` names what was
- * refused, as `what` says: the A-memory address of a register, the
- * wired size, or (from lm_run's entry check) sp or sb. The store is then
- * unspecified, but the A-memory window's device is installed for no
- * machine, so a refused vm may be freed or moved.
+ * refused, as `what` says: the A-memory address of a register or the
+ * wired size. The store is then unspecified, but the device models, the
+ * disk and the paging partition are detached, so a refused vm may be
+ * freed or moved.
  */
 
 #ifndef LM_LOAD_H

@@ -16,19 +16,6 @@
 #include "lm/mem.h"
 
 /*
- * The keyboard's view of the stored IOB CSR (docs/device-contract.md
- * 3.1, 8): unknown in a loaded machine without a device record, enabled
- * once a write has set bit 2, else disabled (unwritten, or bit 2 clear).
- */
-typedef enum lm_dev_csr {
-	LM_DEV_CSR_UNKNOWN,
-	LM_DEV_CSR_DISABLED,
-	LM_DEV_CSR_ENABLED
-} lm_dev_csr_t;
-
-lm_dev_csr_t lm_dev_keyboard_csr(void);
-
-/*
  * The Chaosnet interface (chaos.c; docs/device-contract.md 13). The
  * Unibus handler passes it an access to one of its registers, `offset`
  * bytes above 764140, with a write's bits 0-15 in *word; it returns NULL,

@@ -16,12 +16,10 @@
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
-#include "lm/pager.h"
 #include "lm/state_image.h"
 #include "lm/state_layout.h"
 #include "lm/wired.h"
 #include "lm/word.h"
-#include "machine.h"
 
 /*
  * M-AP, the current frame as a PDL-buffer index, is an M-memory word
@@ -50,11 +48,31 @@ _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
     LM_SYS_COM_WIRED_SIZE < LM_PAGE_SIZE,
     "the wired size word is in the system communication area's first page");
 
-/* Refuses the image: an LM_STOP_FAULT report, detached (machine.h). */
+/* Removes the device models, the disk and the paging partition. */
+static void
+detach(void)
+{
+	lm_devices_detach();
+	lm_disk_detach();
+	lm_disk_set_paging(NULL);
+}
+
+/*
+ * Refuses the image: an LM_STOP_FAULT report with `what` and `address`,
+ * and the funnel's report when `has_mem`. Detaches, so a refused vm may
+ * be freed or moved.
+ */
 static bool
 refuse(lm_t *vm, const char *what, uint32_t address, bool has_mem)
 {
-	return lm_machine_stop(vm, LM_STOP_FAULT, what, address, has_mem);
+	detach();
+	vm->state.stop = (lm_stop_t){
+		.reason = LM_STOP_FAULT, .what = what, .address = address,
+		.has_mem = has_mem,
+	};
+	if (has_mem)
+		vm->state.stop.mem = *lm_mem_report();
+	return false;
 }
 
 /*
@@ -80,8 +98,14 @@ declare_page_table(lm_t *vm, const lm_q_t *a)
 	if (!lm_wired_pages(q, &wired_pages))
 		return refuse(vm, "the wired size is not a whole number of pages "
 		    "inside the paged space", lm_q_pointer(q), false);
-	return lm_machine_declare_table(vm, first, limit, mask, wired_pages,
-	    LM_A_MEM_PHT_INDEX_LIMIT);
+	if (limit == 0 || limit % LM_PHT_ENTRY_WORDS != 0)
+		return refuse(vm, "A-PHT-INDEX-LIMIT is not a whole number of page "
+		    "hash table entries", LM_A_MEM_PHT_INDEX_LIMIT, false);
+	if (lm_mem_set_page_table(first, limit / LM_PHT_ENTRY_WORDS, mask,
+	    wired_pages) != LM_MEM_OK)
+		return refuse(vm, "the page hash table registers or the wired size "
+		    "do not fit the store", 0, true);
+	return true;
 }
 
 /*
@@ -89,7 +113,7 @@ declare_page_table(lm_t *vm, const lm_q_t *a)
  * (lm_state_window_a), which the guest reads through the A-memory window
  * whether compared or not (A 215-217 are not, X2), and of the compared
  * set (lm_state_compared_a); every other index stays zero, its state held
- * elsewhere or not at all (lm/interp.h). lm_boot keeps the same words.
+ * elsewhere or not at all (lm/interp.h).
  */
 static void
 copy_ranges(lm_t *vm, const lm_q_t *a, const lm_a_range_t *ranges,
@@ -164,7 +188,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	const lm_q_t *a = image->a_memory;
 	lm_state_error_t e;
 
-	lm_machine_detach();
+	detach();
 	*vm = (lm_t){.state.stop = {.reason = LM_STOP_BUDGET}};
 	if ((e = lm_state_image_read(bytes, size, image,
 	    &lm_state_store_sink)) != LM_STATE_OK)
@@ -181,8 +205,8 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	if (!declare_page_table(vm, a))
 		return false;
 	load_a_memory(vm, a);
-	if (!lm_machine_attach(vm) || !lm_machine_attach_devices(vm))
-		return false;
+	if (lm_devices_attach(vm) != LM_MEM_OK)
+		return refuse(vm, "the device models cannot be installed", 0, true);
 	/* Without DEVS the attach left the no-record state (state contract 6.3). */
 	if (image->has_devices && !lm_devices_restore(&image->devices))
 		return refuse(vm, "the device record is invalid (state contract "
@@ -190,7 +214,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	/* The paging partition: the pointer fields of A-DISK-OFFSET and
 	 * A-DISK-MAXIMUM, none when the size is 0 (state contract 6.2). A
 	 * disk attached later refuses one outside it (lm/devices.h). */
-	lm_pager_attach(vm, &(lm_pager_disk_t){
+	lm_disk_set_paging(&(lm_paging_partition_t){
 		.offset = lm_q_pointer(a[LM_AM_A_DISK_OFFSET]),
 		.pages = lm_q_pointer(a[LM_AM_A_DISK_MAXIMUM]),
 	});
@@ -209,9 +233,14 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	vm->nil_known = vm->nil != 0;
 	vm->true_value = a[LM_A_MEM_V_TRUE];
 	vm->true_known = vm->true_value != 0;
-	/* lm_run's entry check, with no instruction run, bounds the PDLs. */
-	if (!lm_machine_finish(vm))
-		return false;
+	/* The checkpoint comparison bounds an exclusion by the PDL limit. */
+	if (!(0 < vm->pdl_origin && vm->pdl_origin <= vm->state.ap &&
+	    vm->state.ap <= vm->state.ipmark &&
+	    vm->state.ipmark <= vm->state.sp &&
+	    vm->state.sp < vm->pdl_limit && vm->pdl_limit <= LM_PAGED_LIMIT))
+		return refuse(vm, "the regular PDL's bounds do not bracket ap, "
+		    "ipmark and sp inside the paged space (state contract 3)",
+		    LM_A_MEM_QLPDLH, false);
 	vm->localp_known = localp_derived(vm, a);
 	return true;
 }
