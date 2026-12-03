@@ -817,10 +817,6 @@ that falls outside or between its packages.
 
 ### Interpreter
 
-- [Medium] docs/callee-contract.md: the stack-group contract (13) needs
-  `lm_cont_apply_return(vm, t)`, the continuation of token 3116 (the
-  microcode apply's return), and instruction contract 19.13 leaves
-  `INTERNAL-APPLY` to the callee contract; it specifies neither.
 - [Medium] docs/state-contract.md D7, docs/boot-contract.md 7: the
   local-block pointer (`A-LOCALP`) is read not only by `LOCAL` operands
   but, for example, by stack closures (`uc-stack-closure` 328-619), the
@@ -959,10 +955,11 @@ that falls outside or between its packages.
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
-  With the S3 trap package, make the continuation (entry, resume point,
-  kept registers; docs/instruction-contract.md 3.1) a required argument
-  of `lm_t0_trap`, `lm_t0_read_typed` and every helper that calls them,
-  so no trap site can omit it (state contract D1, contract U10). The
+  With the S3 trap package, make the continuation (entry, resume point
+  as design 5.4 tokens, kept registers; docs/instruction-contract.md
+  3.1) a required argument of `lm_t0_trap`, `lm_t0_read_typed` and
+  every helper that calls them, so no trap site can omit it; the
+  interpreter's trap sites name no continuation (state contract D1, contract U10). The
   traps inside EQUAL's routine and `PUSH-CDR-IF-CAR-EQUAL` (17.10, a
   saved token block) are marked only by their report text, with
   `stop.trap` set as for a plain trap; their continuation carries their
@@ -997,11 +994,30 @@ that falls outside or between its packages.
   goes. Restoring sp, t and ipmark in the run loop on every non-trap
   stop would make it hold by construction, but POPPDL's stop (12.12)
   leaves sp lowered; reconcile the two stop rules first.
-- [Medium] docs/callee-contract.md 11 (CQ2): owner to confirm that S3.5
-  owns lexpr and fexpr entry (`INTERNAL-APPLY` sets `%%LP-ENS-LCTYP` for
-  every callee with a rest argument, and runs in boot). The ADL path
-  (`QREW1`, `QBNDL2-NOT-REST`, `QBRA`, uc-call-return 2405-2510) is not
-  yet specified and stops; specify it.
+- [Medium] docs/callee-contract.md 11: lexpr and fexpr entry through
+  the ADL (`QREW1`, `QBNDL2-NOT-REST`, `QBRA`, uc-call-return
+  2405-2510) stops `UNIMPLEMENTED`; specify it.
+- [Medium] docs/callee-contract.md 12.4, CE10; docs/numbers-contract.md
+  6.5, NU7: `INTERNAL-APPLY`'s traps in its descriptor walk and spread,
+  and `SETE-1+`/`SETE-1-` of an out-kind operand, stop instead of
+  trapping or calling out until the reference experiments named there
+  run; then specify their continuations.
+- [Medium] docs/callee-contract.md 12.3 step 2: the micro leave's 1365
+  `PDL-OVERFLOW SPECIAL` trap has no stated continuation. On the CADR
+  `MLLV` has popped its own return (the dispatch target) into `M-2`
+  before the check, and the block then holds the caller's tokens
+  (`INTERNAL-APPLY`'s `e` and 3116, numbers 6.5's list, EQUAL's and the
+  throw action's); a proceed resumes at key+1 and needs `M-2`. Name the
+  tokens and `M-2` as the kept register (instruction contract 3.1 item
+  3), or stop there as CE10 does.
+- [Low] design.md 5.4: "a block word ... the return address of a
+  microinstruction that pushed the micro-stack" and the closed set's
+  third part omit the misc destination targets (444, 665, 1530) and
+  the tokens pushed by name (`M-T-TO-CPDL`, `POP-PP-J`) that
+  `ucode.json` `continuation_tokens` lists; reword the set.
+- [Low] docs/numbers-contract.md 6.5: the `SETE-1+` stop paragraph sits
+  inside the support-vector paragraph; move the vector sentences before
+  it.
 - [Medium] docs/callee-contract.md 4.2: the stack-closure copies
   (`STACK-CLOSURE-DISCONNECT`, `-UNSHARE`, `-DISCONNECT-FIRST`, the
   return copy `STACK-CLOSURE-RETURN-TRAP` and `QMEX1-COPY` of 14.8 step

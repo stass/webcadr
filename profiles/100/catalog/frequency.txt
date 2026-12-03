@@ -20,7 +20,7 @@
   17        6347819     5012899     1334920  implemented  MISC 205                         LDB
   18        5072469     3833606     1238863  implemented  AREFI-NEW SET-%INSTANCE-REF      SET-%INSTANCE-REF
   19        4841692     3656308     1185384  implemented  MISC 128                         UNBIND-0
-  20        4824855     3645318     1179537  unverified  MISC 284                         INTERNAL-APPLY
+  20        4824855     3645318     1179537  specified   MISC 284                         INTERNAL-APPLY
   21        4818066     3638241     1179825  implemented  QICADR CADR                      CADR
   22        4817604     3638076     1179528  implemented  MISC 171                         CADDR
   23        4557243     3266818     1290425  implemented  MISC 226                         NOT

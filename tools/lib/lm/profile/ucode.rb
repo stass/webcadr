@@ -66,11 +66,14 @@ module LM
       # state for it (octal) and the contract file and section that name
       # its continuation. The misc destination tokens M-T-TO-STACK, QMDDL
       # and QMDDR are the returns of the CALL 0 that each destination's
-      # dispatch target makes (uc-macrocode 516-520, 797-799).
+      # dispatch target makes (uc-macrocode 516-520, 797-799); M-T-TO-CPDL
+      # and POP-PP-J are pushed by name (MICRO-STACK-DATA-PUSH, uc-arith).
       Token = Data.define(:label, :offset, :address, :contract)
       INSTRUCTIONS = "docs/instruction-contract.md"
       STACK_GROUPS = "docs/stack-group-contract.md"
       NONLOCAL = "docs/nonlocal-contract.md"
+      CALLEE = "docs/callee-contract.md"
+      NUMBERS = "docs/numbers-contract.md"
       # The one registry of the tokens the contracts name. Each offset is
       # counted from the label in the microcode source: a CALL returns to
       # the instruction after it, a CALL-XCT-NEXT to the one after that.
@@ -82,14 +85,16 @@ module LM
         Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o7, address: 0o635, contract: "#{INSTRUCTIONS} 17.10"),
         Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o13, address: 0o641, contract: "#{INSTRUCTIONS} 17.3"),
         Token.new(label: "XUWR1", offset: 1, address: 0o2535, contract: "#{NONLOCAL} 9.6"),
-        Token.new(label: "UAPLY4R", offset: 1, address: 0o3116, contract: "#{STACK_GROUPS} 13"),
+        Token.new(label: "UAPLY4R", offset: 1, address: 0o3116, contract: "#{CALLEE} 12.4"),
         Token.new(label: "XEQUALP-COMMON", offset: 0o6, address: 0o6461, contract: "#{INSTRUCTIONS} 17.10"),
         Token.new(label: "XEQUALP-COMMON", offset: 0o11, address: 0o6464, contract: "#{INSTRUCTIONS} 17.10"),
         Token.new(label: "XEQUAL-CDR", offset: 0, address: 0o6466, contract: "#{INSTRUCTIONS} 17.3"),
         Token.new(label: "XEQUAL-CDR", offset: 0o3, address: 0o6471, contract: "#{INSTRUCTIONS} 17.10"),
         Token.new(label: "XEQUAL-CDR", offset: 0o6, address: 0o6474, contract: "#{INSTRUCTIONS} 17.10"),
         Token.new(label: "XEQUAL-SLOW-RECURSE-1", offset: 0o5, address: 0o6511, contract: "#{INSTRUCTIONS} 17.7"),
-        Token.new(label: "XEQUAL-ARRAY-BOTH-BITVEC", offset: 0o7, address: 0o6572, contract: "#{INSTRUCTIONS} 17.7")
+        Token.new(label: "XEQUAL-ARRAY-BOTH-BITVEC", offset: 0o7, address: 0o6572, contract: "#{INSTRUCTIONS} 17.7"),
+        Token.new(label: "M-T-TO-CPDL", offset: 0, address: 0o13416, contract: "#{NUMBERS} 6.5"),
+        Token.new(label: "POP-PP-J", offset: 0, address: 0o13506, contract: "#{NUMBERS} 6.5")
       ].freeze
       # A virtual address fits the pointer field (word.json %%Q-POINTER).
       POINTER_BITS = 25

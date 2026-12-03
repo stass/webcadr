@@ -610,8 +610,10 @@ An entry read directly from the source has no `status`. Otherwise:
     a label is listed with the label's address, not the restart's.
   - `continuation_tokens`: the one registry of the micro-stack return
     addresses the contracts resume from or name (design 5.4): the misc
-    destination tokens, `XUWR1+1` and `UAPLY4R+1` of the stack-group and
-    nonlocal contracts, and the EQUAL tokens of instruction contract 17.
+    destination tokens, `XUWR1+1` of the nonlocal contract, `UAPLY4R+1`
+    of the callee contract (12.4), `M-T-TO-CPDL` and `POP-PP-J` of the
+    numbers contract (6.5, pushed by name rather than by a call), and the
+    EQUAL tokens of instruction contract 17.
     Each is an I-memory label plus an offset in microinstructions, named
     `LABEL` or `LABEL+offset` (octal). The labels, offsets, stated
     addresses and contract sections are kept in

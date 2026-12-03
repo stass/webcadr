@@ -729,7 +729,7 @@ and none of them carries Lisp semantics.
   instruction contract):
   the `ARGTYP` trap whose continuation restarts at `GAHDR`
   (`lm_trap(vm, key, continuation)`, the trap package of design 8.3),
-  and the `%UNIBUS-READ`,
+  and, in its section 21.4, which owns them, the `%UNIBUS-READ`,
   `%UNIBUS-WRITE`, `%XBUS-READ`, `%XBUS-WRITE` rows that reach the
   handlers of section 1.
 * The Chaosnet interface's own dependencies are in section 13.10.
@@ -1216,8 +1216,8 @@ boot's configuration (`lm_chaos_set_address`, for `lm_boot`).
 * Plan S4.4a, the in-process peer: an `lm_chaos_medium_t` that answers
   by queuing `chaos` events with the trailer of 13.6, and the rule for
   the count at which an answer falls due.
-* Misc-primitive contract: the `%UNIBUS-READ` and `%UNIBUS-WRITE` rows
-  that reach 13.3's registers (section 10).
+* Instruction contract section 21.4: the `%UNIBUS-READ` and
+  `%UNIBUS-WRITE` rows that reach 13.3's registers (section 10).
 
 ### 13.11 Unverified points
 

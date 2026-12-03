@@ -600,11 +600,55 @@ the transporting read, with arguments:
 
 The call is the micro-to-macro call of the call package (Dependencies):
 the arguments of the instruction have been consumed as the routine's
-own pops say (two-operand rows: `a` popped, `b` taken from `t`), and
-when the Lisp function returns, its value finishes the instruction as
-the routine's result would have: for `+ - * /` and `%DIV` it is pushed
-with `CDR-NEXT` and is `t` (the misc forms then pop it), for the other
-rows it is `t` and goes to the destination. The vector holds the
+own pops say (two-operand rows: `a` popped, `b` taken from `t`).
+`lm_ucall_open(vm)`; push the function word read from the vector, then
+the arguments above; `lm_ucall(vm, n, tokens, ntokens)` with `n` 2
+(one operand, `ARITH-OUT` 1643) or 3 (two, `I-ARG 3` at 2011 and
+2084). `tokens` is the micro-stack the CADR holds at that point
+(`ucode.json` `continuation_tokens`, octal addresses), outermost first:
+
+1. the row's entry continuation: for a MISC row the token its
+   destination pushes (none for `D-IGNORE`, 444 `M-T-TO-STACK` for
+   `D-PDL`, 1530 `QMDDR` for `D-RETURN`, 665 `QMDDL` for `D-LAST`;
+   instruction contract 17.3's table); nothing for the `QIND1` and
+   `QIND2` rows, which the instruction loop enters with only its base
+   entry;
+2. for `*PLUS`, `*DIF`, `*TIMES`, `*QUO` and `%DIV`: 13506 `POP-PP-J`,
+   which `XTCADD`, `XTCSUB`, `XTCMUL`, `XTCDIV` and `XDIV` push by name
+   (uc-arith 1021, 1037, 1053, 1078, 1227);
+3. for the operation codes `ADD`, `SUB`, `MUL`, `IDIV` and `DIV`: 13416
+   `M-T-TO-CPDL`, pushed in the delay slot of the `D-ARITH-OUT-RETURN`
+   dispatch (2011-2012, 2084-2085), whose other entries (`=`, `>`, `<`,
+   `MIN`, `MAX`, `BOOLE`, `EQL`) inhibit it (1981-1993); no row of
+   this contract calls out with `BOOLE`. The one-operand
+   `ARITH-OUT` pushes nothing.
+
+When the Lisp function returns to `D-MICRO`, the tokens run innermost
+first with its value as `t` (stack-group contract 7.4):
+
+* 13416 `M-T-TO-CPDL` (uc-arith 679-682): push the typed pointer of `t`
+  with `CDR-NEXT`; `t` unchanged.
+* 13506 `POP-PP-J` (777-779): pop one word and discard it; `t`
+  unchanged.
+* the entry tokens as instruction contract 17.3 says; with none left
+  the instruction ends with `t`.
+
+So the value finishes the instruction as the routine's result would
+have: for the `QIND1` rows it is pushed with `CDR-NEXT` and is `t`, for
+`*PLUS` to `*QUO` and `%DIV` it is `t` and goes to the destination
+after the pushed copy is popped again, and for the other rows it is `t`
+and goes to the destination. A row whose innermost token is 1530 (a
+comparison, `*MAX`, `*MIN`, `EQL` or a one-operand row, with `D-RETURN`)
+takes `MMJCALL`'s `D-RETURN` form (callee contract 12.3): the Lisp
+function returns from the frame that ran the row, with all its values.
+
+`SETE-1+` and `SETE-1-` with an out-kind operand stop `UNIMPLEMENTED`
+naming the row before the call is opened. On the CADR their routine
+returns to `STOCYC` (`QISP1`, `QISM1`, uc-macrocode 623-630), which
+computes the store address from the macroinstruction register, and the
+Lisp function's own instructions have replaced that register by then
+(the source says a call-out clobbers `M-INST-DEST` and every M register,
+uc-arith 1112): the address stored to is not the row's (NU7). The vector holds the
 symbols `NUMERIC-ONE-ARGUMENT` and `NUMERIC-TWO-ARGUMENTS`
 (`SUPPORT-VECTOR-CONTENTS`, `sys/cold/qdefs.lisp` 292-301; the
 functions are `rat` 223 and 297); the word read is pushed as the
@@ -1032,6 +1076,15 @@ mantissas E10 decoded (E10 records no packed second word).
   traps, the call-out of 6.5 or a bignum division. Each is covered by
   the S3.11 fixture: one row per trap entry of section 10 and one
   rational operand per two-operand row.
+* **NU7. `SETE-1+` of a rational.** 6.5 reads from the source that the
+  CADR stores the Lisp function's value through whatever
+  macroinstruction last ran, so the runtime stops instead. Experiment:
+  in the reference, `SETE-1+` on a local holding the rational `1\2`,
+  then read the local and the word the last instruction of
+  `NUMERIC-ONE-ARGUMENT` addresses. The local unchanged and a stray
+  write confirm the stop; the local holding `3\2` means the CADR
+  restores the register, and the row then returns to a `STOCYC` token
+  that stores `t` by 13.6 step 3. Default: the stop.
 
 ## 14. Catalog rows
 
@@ -1069,12 +1122,10 @@ From the call package (`docs/callee-contract.md` 12.3):
 * `lm_ucall_open(vm)` (`P3ZERO`), then, after pushing the
   support-vector function and `count` argument words,
   `lm_ucall(vm, count, tokens, ntokens)` (`MMJCALL`, callee contract
-  12.3: for a row whose destination is `D-RETURN`, return token 1530,
-  the `D-RETURN` form instead, which saves no block) with the routine's
-  micro-stack tokens, whose continuation at the `D-MICRO` return
-  finishes the instruction as 6.5 says (push with `CDR-NEXT` and set
-  `t`, or set `t` and deliver to the instruction's destination). The
-  tokens and their continuations are not yet named.
+  12.3: when the innermost token is 1530 it takes the `D-RETURN` form,
+  which saves no block) with the tokens 6.5 lists; the stack-group
+  package runs them at the `D-MICRO` return (stack-group contract 7.4),
+  with the continuations of 13416 and 13506 that 6.5 gives.
 
 From the trap package (design 8.3): `TRAP` with an error-table entry
 and the saved registers of section 10, as instruction contract 13.5

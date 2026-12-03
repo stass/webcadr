@@ -3818,7 +3818,7 @@
         "label": "UAPLY4R",
         "offset": 1,
         "value": 1614,
-        "contract": "docs/stack-group-contract.md 13",
+        "contract": "docs/callee-contract.md 12.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1511,
@@ -3906,6 +3906,30 @@
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1219,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "M-T-TO-CPDL",
+        "label": "M-T-TO-CPDL",
+        "offset": 0,
+        "value": 5902,
+        "contract": "docs/numbers-contract.md 6.5",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1812,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "POP-PP-J",
+        "label": "POP-PP-J",
+        "offset": 0,
+        "value": 5958,
+        "contract": "docs/numbers-contract.md 6.5",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1648,
           "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
         }
       }

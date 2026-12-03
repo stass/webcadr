@@ -435,7 +435,7 @@ entry:
 | `M-T-TO-STACK` (uc-macrocode 518) | push the typed pointer of `t` with `CDR-NEXT`, the misc `D-PDL` delivery |
 | `QMDDL` (uc-macrocode 799) | the misc `D-LAST` delivery: push with `CDR-NIL` and activate (instruction contract 14.4) |
 | `QMDDR` (uc-call-return 756) | the misc `D-RETURN` delivery: `lm_return(vm, t)` from 14.8 step 1 |
-| any other registry entry | the continuation of the section its `contract` field names: `XUWR1+1` the throw action's return (`docs/nonlocal-contract.md` 9.6), `UAPLY4R+1` the microcode apply's return (S3.5, section 13), the EQUAL tokens the routine's resume (instruction contract 17.8) |
+| any other registry entry | the continuation of the section its `contract` field names: `XUWR1+1` the throw action's return (`docs/nonlocal-contract.md` 9.6), `UAPLY4R+1` `lm_cont_apply_return(vm, t)`, `INTERNAL-APPLY`'s return (callee contract 12.4), `M-T-TO-CPDL` and `POP-PP-J` the numbers call-out's (`docs/numbers-contract.md` 6.5), the EQUAL tokens the routine's resume (instruction contract 17.8) |
 | an error-table key or a `RESTART` address | trap and restart (design 5.4), by the trap package (Dependencies) |
 | anything else | stop with a report naming the token |
 
@@ -516,8 +516,10 @@ at `s`.
    (`AWAITING-RETURN`); swap its bindings if `SWAP-SV-ON-CALL-OUT`
    (bit 21) of A 50 is set or `SWAP-SV-OF-SG-THAT-CALLS-ME` (bit 20) of
    `m`'s state word is; otherwise not. `lm_sg_leave(vm, 3, swap,
-   tokens)`, `tokens` those pending at the activation (empty from an
-   instruction; S3.5 passes its own when its apply calls a stack group).
+   tokens)`, `tokens` those pending at the activation: none, because
+   an instruction has none and `lm_ucall`'s leave (callee contract
+   12.3 step 2, `MLLV`) has already saved a micro-to-macro caller's
+   tokens, `INTERNAL-APPLY`'s among them, as the left frame's block.
 6. **Enter** (`SG-ENTER`, 430-437): A 437 := A 46; `lm_sg_enter(vm,
    m)`; A 51 := A 437, the caller. Then section 7 with this `r`.
 
@@ -696,10 +698,10 @@ the misc handlers, `lm_sg_call`, `lm_sg_exhaust` and `lm_return` share.
   calls `lm_sg_exhaust` when `do` = 0; 14.8 step 9 returns the caller's
   popped tokens (5 step 8's pop) instead of stopping, and the return's
   caller runs them (7.4).
-* Callee contract (S3.5): `lm_cont_apply_return(vm, t)`, the
-  continuation of token 3116, the microcode apply's return into the
-  routine that called it; and its apply passes its pending tokens to
-  `lm_sg_call` when the applied function is a stack group.
+* Callee contract (S3.5): `lm_cont_apply_return(vm, t)` (its 12.4),
+  the continuation of token 3116, `INTERNAL-APPLY`'s return; and
+  `lm_ucall` (its 12.3), whose leave saves the caller's tokens before
+  a stack-group function reaches 8.3.
 * Trap package (design 8.3): `lm_trap(vm, key, continuation)` enters
   the error handler through `lm_sg_leave(vm, 6, true, tokens)` and the
   enter of 8.3 step 6 with A 45; it sets `A-TRAP-MICRO-PC` and

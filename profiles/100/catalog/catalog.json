@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "bfa6993c9674cf7a484b16043e565b7667ddc1a10315b729f72f13614dc8027b"
+      "sha256": "d3f3f38b807fd8acd5fb4d43655cd204d93ef8ca0d84192685db30e77afeabf0"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -12205,13 +12205,29 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/callee-contract.md section 12.4: walk the function to its argument descriptor; open a micro-to-macro call; push the function and either the argument list with %%LP-ENS-LCTYP set (a rest argument) or its elements; lm_ucall with the entry token and 3116, or the D-RETURN form; token 3116 drops the two arguments and runs the entry token with the value",
+      "stack_effect": "pushes a call block, the function and the arguments, and activates it; the return pops the 2 arguments, then the destination's delivery; with D-RETURN the callee returns from the caller's frame",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the function's descriptor words (function cells, closure cars, FEF fast-option word, microcode entry areas)",
+        "the argument list's conses"
+      ],
+      "state_written": [
+        "the regular PDL (call block, function, arguments)",
+        "sp",
+        "ipmark",
+        "the left frame's exit state and micro-stack block",
+        "t (on the return)"
+      ],
+      "traps": [
+        "1365 PDL-OVERFLOW SPECIAL (lm_ucall's leave)",
+        "stop on a halting data type, a push past the PDL limit, the activation budget, or a trap in the walk or spread (CE10)",
+        "the activation's own traps"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -12226,7 +12242,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 3645318,
         "listener": 1179537

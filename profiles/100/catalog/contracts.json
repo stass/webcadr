@@ -4619,6 +4619,32 @@
       "external_effects": [],
       "status": "specified"
     },
+    "MISC 284": {
+      "contract": "docs/callee-contract.md section 12.4: walk the function to its argument descriptor; open a micro-to-macro call; push the function and either the argument list with %%LP-ENS-LCTYP set (a rest argument) or its elements; lm_ucall with the entry token and 3116, or the D-RETURN form; token 3116 drops the two arguments and runs the entry token with the value",
+      "stack_effect": "pushes a call block, the function and the arguments, and activates it; the return pops the 2 arguments, then the destination's delivery; with D-RETURN the callee returns from the caller's frame",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the function's descriptor words (function cells, closure cars, FEF fast-option word, microcode entry areas)",
+        "the argument list's conses"
+      ],
+      "state_written": [
+        "the regular PDL (call block, function, arguments)",
+        "sp",
+        "ipmark",
+        "the left frame's exit state and micro-stack block",
+        "t (on the return)"
+      ],
+      "traps": [
+        "1365 PDL-OVERFLOW SPECIAL (lm_ucall's leave)",
+        "stop on a halting data type, a push past the PDL limit, the activation budget, or a trap in the walk or spread (CE10)",
+        "the activation's own traps"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
     "MISC 431": {
       "contract": "docs/pager-contract.md section 12.1: search the page hash table for the argument's page; NIL if absent, else PHT1 as a fixnum with the modified bit forced on when PHT2's map status is 4 or more",
       "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",

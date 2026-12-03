@@ -148,30 +148,42 @@ survive. The transport trap pushes the trapping word (4.1) because the
 location may change before the restart rereads it (uc-transporter
 143-145).
 
-The runtime holds the same rule by construction: **every operation
-that can raise a guest trap takes the instruction's continuation as a
-required, typed argument**: the trap entry `lm_t0_trap`, the typed read
-`lm_t0_read_typed` (inside which 4.1's `TRANS-TRAP` is raised), and
-every helper that calls either (the bind operations, `lm_ucall`'s
-special-PDL check). A trap site that names no continuation does not
-compile, and no value the rest of the instruction needs is kept in a
-host local across the trap. The continuation is data:
+In the runtime's design the same rule holds by construction: **every
+operation that can raise a guest trap takes the instruction's
+continuation as a required, typed argument**: the trap entry, the
+typed read (inside which 4.1's `TRANS-TRAP` is raised), and every
+helper that calls either (the bind operations, `lm_ucall`'s special-PDL
+check), so a trap site that names no continuation does not compile. No
+value the rest of the instruction needs is kept in a host local across
+the trap. The continuation is data:
 
 1. **The entry**: the error-table entry the trap names (its microcode
    address and the restart it gives, if any; `ucode.json`
    `error_table`). An entry with no restart has no resume point; the
    other two parts are still given for the error handler's message.
 2. **The resume point**: the row and the step that runs after a
-   restart, as each section's continuation table names it. Where a
-   section gives the micro-stack tokens the CADR holds at the trap
-   (17.10, `ucode.json` `continuation_tokens`), the resume point is that
-   token list; elsewhere it is the row and step. Which tokens a saved
-   stack group shows for such a site (the routine's and the
-   transporter's return addresses, for example in `QCAR4`) is
-   provisional: experiment, export a stack group at a `TRANS-TRAP` in
-   CAR and read the block; default, the runtime keeps the row and step
-   and a block from the band holding an unlisted token stops with a
-   report (stack-group contract 7.4's last row).
+   restart, as each section's continuation table names it. It is held
+   only as design 5.4 tokens, the form the stack-group contract saves
+   (its section 3: the frame's micro-stack block and
+   `SG-TRAP-MICRO-PC`): the trap writes its error-table key to
+   `SG-TRAP-MICRO-PC` (A 54) and the tokens the CADR holds under the
+   trap (the callers' return addresses: 17.10, `ucode.json`
+   `continuation_tokens`) as the trapping frame's block, and a proceed
+   adds the restart address or the key's successor on top of that
+   block (`SG-PROCEED-MICRO-PC`, `sys/eh/ehf.lisp` 1480-1505; without
+   it, the resume returns to the innermost caller token). The row and
+   step are the runtime's fixed binding of those tokens, never saved
+   beside them: each restart address and trap key names one row and
+   step, and a key several rows share (a trap inside a routine they all
+   call) is told apart by the caller tokens below it. Which caller
+   tokens a saved stack group shows for a site no section lists (the
+   routine's and the transporter's return addresses, for example in
+   `QCAR4`) is provisional: experiment, export a stack group at a
+   `TRANS-TRAP` in CAR and read the block. Default: the runtime writes
+   the key and the tokens its section lists; a block it reads that
+   holds an unlisted token, or a shared key without the caller tokens
+   that tell its rows apart, stops with a report (stack-group contract
+   7.4's last row).
 3. **The kept registers**: each value the remaining steps read that is
    not in `lm_state_t`, memory or the guest PDL, under the name of the
    CADR register that holds it at the trap, drawn from the closed set
@@ -2675,9 +2687,9 @@ caller; 5, 6 or 7 stops there with a halt report.
   `%OPEN-CALL-BLOCK` with a call type, by the `%FEXPR-CALL` family
   and by `INTERNAL-APPLY` for a callee with a rest argument
   (uc-call-return 1680, 1914-1926, 2079-2080).
-  docs/callee-contract.md section 11 proposes that S3.5 owns them and
-  specifies the fast-option entry; this section stops on them (14.5,
-  14.6).
+  docs/callee-contract.md section 11 owns lexpr and fexpr entry and
+  replaces 14.5's stop for the fast option; the ADL path of 14.6 stops
+  there too. `INTERNAL-APPLY` is callee contract 12.4.
 
 ### 14.14 Catalog rows
 
@@ -4455,11 +4467,12 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
 * **S3.5** (`docs/callee-contract.md` 12.3):
   * `lm_ucall_open(vm)`: `P3ZERO`; push the call state with destination
     4 and the deltas of 14.2, then `FIX 0` twice, and set `ipmark`.
-  * `lm_ucall(vm, nargs, tokens, ntokens)`: `MMCALL`; leave the current
-    frame with the token list saved as a micro-stack block (`MLLV`, its
-    special-PDL check and trap 1365) and activate the open block,
-    whatever the function word is (a symbol through its function cell, a
-    `DTP-U-ENTRY`, a FEF).
+  * `lm_ucall(vm, nargs, tokens, ntokens)`: `MMJCALL`, as callee
+    contract 12.3 states it: the `D-RETURN` form when the innermost
+    token is 1530, then activation of the open block whatever the
+    function word is, its leave the micro leave `MLLV` that saves the
+    token list as a micro-stack block (its special-PDL check and trap
+    1365).
   * The U-entry callee (callee-contract section 3 step 9, `lm_misc_apply`) runs
     the routine with `d0` = 1 and token 1530, as a MISC with `D-RETURN`.
   * A `D-MICRO` return restores the block and calls
@@ -5795,7 +5808,7 @@ gives and this section does not specify, and their packages:
 
 | Row | Boot executions | Package |
 |---|---|---|
-| `MISC 284 INTERNAL-APPLY` | 3,645,318 | calls: spreads a list into a call and activates it (S2.7, `docs/callee-contract.md`) |
+| `MISC 284 INTERNAL-APPLY` | 3,645,318 | calls: spreads a list into a call and activates it (`docs/callee-contract.md` 12.4) |
 | `MISC 365 %UNIBUS-READ`, `MISC 416 %XBUS-WRITE`, `MISC 415 %XBUS-READ` | 2,427,294; 402,308; 291 | section 21 (21.4), over the device windows of `docs/device-contract.md` |
 | `MISC 238 \`, `MISC 232 LSH`, `MISC 446 ASH` | 402,773; 346; 417 | section 18, part A (second fixnum group) |
 | `MISC 333 AS-1`, `MISC 480 SET-AR-1` | 1,347; 3,993 | section 18, part B (array stores) |

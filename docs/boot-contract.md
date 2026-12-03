@@ -96,7 +96,7 @@ read is in place before them. `lm_boot` runs in five phases:
   frees frames inside the wired range while B6 has filled them with
   wired pages, and its map clearing (`BEGCM2`-`BEGCM3`, `uc-cold-disk`
   703-708) depends on the hardware map the runtime does not have, so
-  the state it leaves is not yet modelled.
+  the runtime does not model the state it leaves.
 * Deterministic time (design 11.1): required. The page-ins of section 4
   read the microsecond clock (`uc-disk` 18-25), which without
   deterministic time is the host's (device contract 5.1), and the runtime

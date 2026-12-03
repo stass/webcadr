@@ -46,7 +46,7 @@ halting types keep 14.4's rows.
 | `DTP-ARRAY-POINTER` | no | `QARYR` | 8 |
 | `DTP-LIST`, `DTP-LOCATIVE` | yes | `INTP1` | 9 |
 | `DTP-FIX`, `DTP-EXTENDED-NUMBER`, `DTP-SMALL-FLONUM`, `DTP-CHARACTER` | yes | `NUMBER-CALLED-AS-FUNCTION` | 10 |
-| `DTP-STACK-GROUP` | yes | `SG-CALL` | stop `UNIMPLEMENTED` naming S3.7, before the leave (docs/stack-group-contract.md) |
+| `DTP-STACK-GROUP` | yes | `SG-CALL` | stack-group contract 8.3 (`lm_sg_call`) |
 
 **The leave** is 14.4 step 3, with one amendment (section 12.1).
 
@@ -488,8 +488,9 @@ redispatch, and through a symbol that of the dispatch that reached it.
    forwarded array) the runtime stops with a report (CE3).
 2. If `%%ARRAY-NAMED-STRUCTURE-FLAG` (10, 1) is set in the header:
    * If `ia` = 0, the leave without the tail-recursion test (the CADR's
-     `MLLV`, which goes to `QLLV-NOT-TAIL-REC` and saves no micro-stack
-     here; 14.4 step 3 less its first item).
+     `MLLV`, which goes to `QLLV-NOT-TAIL-REC`; 14.4 step 3 less its
+     first item, saving `lm_ucall`'s tokens as 12.3 step 2 says when the
+     call came through it).
    * If `%%ARRAY-LEADER-BIT` (17, 1) of the header is set and
      `%%ARRAY-LEADER-FUNCALL-AS-HASH-TABLE` (18, 1) of the raw word at
      `pointer(fn) - 1` is set: finish (1.2) and look the operation up
@@ -588,25 +589,23 @@ The leave has run.
    continues with a function word `g` it supplies (the trap package,
    design 8.3): replace the slot with `g` and redispatch.
 
-## 11. Lexpr and fexpr calls (CQ2)
+## 11. Lexpr and fexpr calls
 
 A call block whose entry state has `%%LP-ENS-LCTYP` set passes its last
 argument as a list of further arguments rather than one argument. Three
 sources set the bit: `%OPEN-CALL-BLOCK` when its ADI has an
 `ADI-FEXPR-CALL` entry (uc-call-return 1662-1684), the `%FEXPR-CALL`
 family (1909-1926), and `INTERNAL-APPLY`, the microcode's `APPLY`
-(`UAPLY`, `UAPFX`, 2044-2084), for every callee whose `%ARGS-INFO` has a
-rest bit: it pushes the whole argument list as one argument and sets the
-bit. The S0.11 run executes `INTERNAL-APPLY` (catalog row `MISC 284`)
-in boot, the `%FEXPR-CALL` family never, and `%OPEN-CALL-BLOCK` 207
-decimal times.
+(12.4), for every callee whose `%ARGS-INFO` has a rest bit: it pushes
+the whole argument list as one argument and sets the bit. The S0.11 run
+executes `INTERNAL-APPLY` (catalog row `MISC 284`) in boot, the
+`%FEXPR-CALL` family never, and `%OPEN-CALL-BLOCK` 207 decimal times.
 
-**Resolution proposed for CQ2.** Lexpr and fexpr entry belongs to this
-contract, the callee side of activation, since `APPLY` reaches it for
-ordinary compiled functions with a rest argument and no other stage owns
-it; how the bit is set stays with the rows that set it (`INTERNAL-APPLY`
-in section 16 of the instruction contract, `%OPEN-CALL-BLOCK` with ADI
-in S3.6). The owner confirms (TODO.md). By callee type:
+Lexpr and fexpr entry belongs to this contract, the callee side of
+activation, since `APPLY` reaches it for ordinary compiled functions
+with a rest argument. The rows that set the bit own how they set it:
+`INTERNAL-APPLY` in 12.4, `%OPEN-CALL-BLOCK` in the instruction
+contract's section 21. By callee type:
 
 * **FEF, fast option with a rest argument** (`QLFRA1`, `QLFRA3`,
   `SPREAD-REST-ARG-ONCE`, `QLFOA5`, uc-call-return 2224-2290). This
@@ -627,8 +626,8 @@ in S3.6). The owner confirms (TODO.md). By callee type:
      first local), every other bit 0 (bit 16 cleared). Then push `nloc - 1` NILs and bind as 14.5's rest case
      steps 4 and 5.
 * **FEF through the ADL** (`QREW1`, `QBNDL2-NOT-REST`, `QBRA`, 2405-2510).
-  Not specified by this revision: activation stops `UNIMPLEMENTED` as
-  14.6 does (open part; TODO.md).
+  Activation stops `UNIMPLEMENTED` naming the path, as 14.6 does
+  (TODO.md).
 * **Microcode entry:** no check; the list is one argument (3, step 4).
 * **Interpreted function:** section 9, step 2.
 * **Closure, entity, instance, select-method, symbol:** the bit is kept
@@ -669,12 +668,36 @@ states their steps):
 * `lm_ucall_open(vm)`: `P3ZERO` (uc-call-return 10-28), as 9 step 3
   opens its block: a call state with destination 4 (`D-MICRO`) and the
   deltas of 14.2, `FIX 0` twice, and `ipmark` set.
-* `lm_ucall(vm, nargs, tokens, ntokens)`: `MMCALL`; after the caller
-  has pushed the function word and `nargs` arguments, leave the current
-  frame with the token list (the routine's micro-stack) saved as a
-  micro-stack block, and activate the open block by 14.4 whatever its
-  function word is. A return to `D-MICRO` restores the block and runs
-  the innermost token's continuation (stack-group contract 7.4).
+* `lm_ucall(vm, nargs, tokens, ntokens)`: `MMJCALL` (uc-call-return
+  2107-2129). The caller has pushed the function word and `nargs`
+  arguments above the open block; `tokens` is the micro-stack the CADR
+  holds at the call, outermost first, its innermost entry the
+  routine's own return token.
+  1. **The `D-RETURN` form** (`MMJCALR`, 2107-2121). If the innermost
+     token is 1530 (`QMDDR`: a MISC with `D-RETURN`, instruction
+     contract 17.3, or a U-entry called as a function), drop it, and
+     subtract 2 (`D-MICRO` - `D-RETURN`) from the
+     `%%LP-CLS-DESTINATION` field of the open block's call state
+     (`frame.json` `%LP-CALL-STATE` from `ipmark`), making it 2, so the
+     callee's return returns again from the frame that called, with
+     all its values (14.8 step 10, as 9 steps 5-6 do).
+  2. **Activate** (`MMCALL`, `MMCAL4`, 2122-2129): activate the open
+     block by instruction contract 14.4 from its step 1, whatever its
+     function word is, with `nargs` arguments, except that 14.4 step
+     3's leave is replaced by the micro leave `MLLV` (uc-call-return
+     556-581, in the delay slot of `MMCAL4`'s `D-QMRCL` dispatch). The
+     micro leave runs where 1.1's "Leave first" column puts it: at the
+     dispatch for the types marked yes, after the function-cell read
+     for a symbol (section 2's redispatch reaches the same dispatch),
+     and not at all on the array path (section 8 step 2 runs it there
+     for `ia` = 0). It saves the remaining tokens as the left frame's
+     micro-stack block, first checking the special PDL and trapping
+     1365 `PDL-OVERFLOW SPECIAL` (instruction contract 17.14); with no
+     tokens left (the `D-RETURN` form's case for every caller the
+     contracts name) it saves no block and makes no check. It never
+     makes 14.4 step 3's tail-recursion test (`QLLV-NOT-TAIL-REC`), and
+     it runs once per activation.
+
   `lm_ucall` returns to the run loop's dispatch instead of running the
   callee nested in the calling routine's host frame, and the callee (a
   U-entry's misc routine run inline by 3 step 9 included) and the
@@ -683,15 +706,108 @@ states their steps):
   sequence-break check runs there, and a per-instruction count such as
   instruction contract 17.4's is kept (17.7 step 5).
 
-`MMJCALL` (uc-call-return 2104-2122) is `MMCALL` except when the
-routine's return token is 1530 (`QMDDR`): a MISC with `D-RETURN`
-(instruction contract 17.3) or a U-entry called as a function. Then it
-pops that token, makes the destination `D-RETURN` (`MMJCALR`) and saves
-no block, as 9 steps 5-6 do. Otherwise, as for the numbers contract's
-support-vector call (its 6.5, `ARITH-OUT`) from any other destination,
-it is `lm_ucall` with the routine's tokens, whose continuation finishes
-the instruction. The `D-RETURN` form's interface is not yet fixed
-(TODO.md).
+  A return to `D-MICRO` restores the block and runs its tokens from the
+  innermost, each with `t` (stack-group contract 7.4).
+
+`MMCALL` (2122) is the same without step 1. A routine the CADR reaches
+through `CALL MMCALL` passes its call's return address as the innermost
+token, which is never 1530, so `lm_ucall` serves it unchanged; the
+runtime has no separate `MMCALL` interface. The numbers contract's
+support-vector call (its 6.5) and `INTERNAL-APPLY` (12.4) are its
+`MMJCALL` callers.
+
+### 12.4 INTERNAL-APPLY (MISC 284)
+
+`INTERNAL-APPLY` (`UAPLY`, `UAPFX`, `UAPLY4`, `UAPLY4R`, uc-call-return
+2044-2101; `defmic` arguments `(FUNCTION ARGLIST)`) calls `FUNCTION`
+with the elements of `ARGLIST` as its arguments, or, for a function
+that takes a rest argument, with `ARGLIST` itself as a lexpr call
+(section 11). It runs 3,645,318 times in the S0.11 boot. The MISC
+dispatch has pushed the row's entry token (instruction contract 17.3:
+none for `D-IGNORE`, 444, 1530 or 665); `e` names that list.
+
+`f` := the typed pointer of the word at `sp - 1`, `L` := the typed
+pointer of the word at `sp`. The routine pops neither.
+
+1. **Arguments descriptor** (`XARGI0`, uc-call-return 3009-3053;
+   `XARGI-DISPATCH`, uc-parameters 1831-1864). `g` := `f`; dispatch on
+   the data type of `g`:
+   * `DTP-SYMBOL`: `g` := the typed pointer of the word at `g + 2` (the
+     function cell), read by the transporting read (`TRANSPORT`;
+     instruction contract 4.1); repeat.
+   * `DTP-CLOSURE`, `DTP-ENTITY`, `DTP-STACK-CLOSURE`: `g` := CAR of
+     `g` taken as a `DTP-LIST` pointer (instruction contract 12.3);
+     repeat.
+   * `DTP-U-ENTRY`: read the word at `A-V-MICRO-CODE-ENTRY-AREA` + the
+     pointer of `g` (raw). If it is not a `DTP-FIX`, `g` := its typed
+     pointer after the transporting read, and repeat; otherwise `ai` :=
+     the word at `A-V-MICRO-CODE-ENTRY-ARGS-INFO-AREA` + the pointer of
+     `g`, by the transporting read (section 3 step 4 reads the same
+     word raw).
+   * `DTP-FEF-POINTER`: `ai` := the word at `g` + `%FEFHI-FAST-ARG-OPT`
+     (`fef.json`), by the transporting read.
+   * `DTP-ARRAY-POINTER`, `DTP-STACK-GROUP`, `DTP-NULL`, `DTP-FIX`,
+     `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE`, `DTP-LIST`,
+     `DTP-SMALL-FLONUM`, `DTP-SELECT-METHOD`, `DTP-INSTANCE`,
+     `DTP-CHARACTER`: neither rest bit is set (the array row reads the
+     array header by the `TRANSPORT-HEADER` read and keeps only its
+     rank; the others return a constant). For the array, the read is
+     made, and a trap there stops as "Traps and stops" says.
+   * Any other data type: the CADR halts (`ILLOP`); stop with a report
+     naming the type.
+
+   The walk's reads start the count of 1.1's activation budget (CE1),
+   which the activation of step 5 continues.
+   `rest` := bit 21 (`%%ARG-DESC-QUOTED-REST`) or bit 20
+   (`%%ARG-DESC-EVALED-REST`) of `ai` (`fef.json`); no other bit of `ai`
+   is used.
+2. **Open the block.** `lm_ucall_open(vm)`.
+3. **Lexpr call** (`UAPFX`, 2079-2085), when `rest`: the entry state
+   word just pushed := `DTP-FIX` with `%%LP-ENS-LCTYP` (bit 16,
+   `frame.json`) set and every other bit 0; push `f` (CDR code 0); push
+   `L` (CDR code 0); `r` := 1.
+4. **Spread** (`UAPLY1`-`UAPLY6`, 2057-2077), when not `rest`: push `f`
+   (CDR code 0); `r` := 0; `x` := `L`. While `x` is a `DTP-LIST`: push
+   the typed pointer of CAR of `x` (instruction contract 12.3) with `CDR-NEXT`;
+   `y` := CDR of `x` (instruction contract 12.4); `r` := `r + 1`; if `y` is not a `DTP-LIST`, set the CDR
+   code of the word at `sp` to `CDR-NIL` (the rest of the word kept) and
+   leave the loop; otherwise `x` := `y`. A final atom other than a list
+   is ignored, and an `L` that is not a list gives `r` = 0. A data type
+   the CADR's `SKIP-IF-LIST` dispatch halts on (uc-parameters 1428-1458:
+   the forwarding types, `DTP-SELF-REF-POINTER` and the unused codes)
+   in `L` or in a CDR stops with a report. Each push follows instruction
+   contract section 1's bound (a push past the regular PDL's limit
+   stops, state contract D6), which also ends a circular list. The
+   CADR checks no room here, so a long spread may differ (CE11).
+5. **Call** (`UAPLY4`, 2086-2097). If the innermost token of `e` is
+   1530: `lm_ucall(vm, r, e)`, which takes the `D-RETURN` form of 12.3
+   step 1. Otherwise `lm_ucall` with `r` and the tokens `e` followed by
+   3116 (`CALL MMCAL4` at `UAPLY4R`, 2098, so its return address
+   `UAPLY4R+1` is the innermost token; `ucode.json`
+   `continuation_tokens`).
+
+**The return** (`UAPLY4R+1`, 2099-2101): the continuation of token
+3116, `lm_cont_apply_return(vm, t)`, runs when the called function
+returns to `D-MICRO`. The return has set `sp` to the word below the
+call block, which is `L`'s word. `sp` := `sp - 2`, removing `L` and `f`;
+`t` is the value. The tokens of `e` then run with `t` (stack-group
+contract 7.4): the instruction's destination receives the value. In the
+`D-RETURN` form no token runs: the callee's return returns from the
+frame that ran `INTERNAL-APPLY`, and `f` and `L` go with that frame.
+
+**Traps and stops.** On the CADR the transporting reads of step 1 and
+the CAR and CDR steps of step 4 trap as instruction contract 4.1, 12.3
+and 12.4 say (a function cell or list cell holding `DTP-NULL` or
+`DTP-TRAP`, for example), with the micro-stack holding `e`, the
+routine's own return points (`XARGI0`'s, `QCAR`'s or `QCDR`'s) and the
+transporter's. Which of those a saved stack group shows is instruction
+contract 3.1 item 2's provisional point, so until CE10 closes the
+runtime stops at such a trap with a report naming the row, the step
+and the trap's error-table entry instead of raising it. `lm_ucall`'s
+special-PDL check traps as 12.3 says. The activation then traps, stops
+or proceeds by its callee's section; a stack-group function goes to
+the stack-group contract's 8.3 with the frame already left by step 2 of
+12.3.
 
 ## 13. Errors
 
@@ -834,9 +950,29 @@ the activation's end:
   6); if the reference shows a path that leaves a consistent stack, the
   runtime follows it instead.
 
+* **CE10. A trap inside INTERNAL-APPLY.** 12.4 stops where the CADR
+  traps in its descriptor walk or its spread, because the tokens a
+  saved stack group shows there are unproven. Experiment: in the
+  reference, `(APPLY 'F '(1 2))` with `F`'s function cell `DTP-NULL`,
+  and `(APPLY #'LIST L)` with a car of `L` holding `DTP-NULL`; export
+  the trapping stack group and read its top frame's block and
+  `SG-TRAP-MICRO-PC`. The tokens found become the sites' continuation
+  (instruction contract 3.1) and are added to `ucode.json`
+  `continuation_tokens`. Default: the stop.
+
+* **CE11. A long spread.** `UAPLY5` pushes with no room check
+  (uc-call-return 2062-2073), and the PDL buffer's headroom is 400
+  octal words (uc-parameters 301-306), so a longer spread may overwrite
+  live buffer words on the CADR before frame entry checks. Experiment:
+  in the reference, `APPLY` of an interpreted `&REST` function (no
+  rest bit, so spread) to a 400-element list, then compare the PDL.
+  Default: the runtime spreads up to the regular PDL's limit and stops
+  there (state contract D6); a differential fixture keeps spreads
+  within the headroom.
+
 ## 17. Dependencies
 
-* **Misc primitives (the misc-primitive section 16 of the instruction contract, being written):**
+* **Misc primitives (instruction contract section 16):**
   `lm_misc_apply(vm, n, k)`: run misc `n` on the `k` words on top of
   the PDL, which it pops as the MISC instruction does (a misc with a
   rest argument receives `k` as its argument count; one that cannot
@@ -850,16 +986,19 @@ the activation's end:
   `NUMBER-CALLED-AS-FUNCTION` (a new function word) and the typed
   read's trap on a function cell (a replacement word, stored and
   redispatched as 2 steps 2 and 3).
-* **Stack groups (docs/stack-group-contract.md, S3.7):** `SG-CALL`; the
-  micro-to-macro continuation (`D-MICRO`, a saved micro-stack) that a
-  misc routine calling Lisp leaves.
+* **Stack groups (docs/stack-group-contract.md, S3.7):** `SG-CALL`
+  (its 8.3, the `DTP-STACK-GROUP` row of 1.1); the micro-to-macro
+  continuation (`D-MICRO`, a saved micro-stack) that a misc routine
+  calling Lisp leaves, run by its 7.4, which calls this contract's
+  `lm_cont_apply_return(vm, t)` (12.4) for token 3116.
 * **Nonlocal exits (docs/nonlocal-contract.md, S3.6):** ADI on a call
   block (8 step 6, 14.8 step 6) and `%OPEN-CALL-BLOCK` with ADI.
 
 ## 18. Catalog rows
 
 `profiles/100/catalog/contracts.json` gives `QIND4 MAKE-STACK-CLOSURE`
-(4.2) and `MISC 222` `%SET-SELF-MAPPING-TABLE` (6.5) with this contract.
+(4.2), `MISC 222` `%SET-SELF-MAPPING-TABLE` (6.5) and `MISC 284`
+`INTERNAL-APPLY` (12.4) with this contract.
 The activation paths of sections 2 to 11 have no row of their own: they
 are reached from `QICALL CALL`, `QICAL0 CALL0` and every D-LAST
 delivery.

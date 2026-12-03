@@ -114,8 +114,9 @@ emits the first five with `D-IGNORE` (qcp2 804, 780) and
 `%UNWIND-PROTECT-CONTINUE` with the form's destination (901).
 
 Out of scope: `%OPEN-CALL-BLOCK` and `%ACTIVATE-OPEN-CALL-BLOCK` with
-lexpr or fexpr ADI and the `%FEXPR-CALL` family stay with instruction
-contract 14.13 CQ2; `STACK-GROUP-RETURN` and returning out of a stack
+lexpr or fexpr ADI and the `%FEXPR-CALL` family are instruction
+contract section 21's and 14.13 CQ2's, and the entry they lead to is
+callee contract section 11; `STACK-GROUP-RETURN` and returning out of a stack
 group's first frame are S3.7's.
 
 ## 3. Additional information (ADI)
