@@ -823,6 +823,8 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 385", lm_t0_op_ap_1, LM_FORM_MISC, 13, 385),
 	HANDLER("MISC 511", lm_t0_op_typep_structure_or_flavor,
 	    LM_FORM_MISC, 13, 511),
+	HANDLER("MISC 448", lm_t0_op_draw_char, LM_FORM_MISC, 13, 448),
+	HANDLER("MISC 449", lm_t0_op_draw_rectangle, LM_FORM_MISC, 13, 449),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))

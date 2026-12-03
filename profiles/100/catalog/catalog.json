@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "3df05f5974a05865f7568fa98a321c12b5315df2837c4a60811be5d4ae7c802f"
+      "sha256": "5435519d733b8b29e7f5fd58a0a860ca7f27765a599e770d0eac42d74cc75df1"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -21032,8 +21032,8 @@
       "external_effects": [
         "TV memory writes"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_draw_char (src/core/op_tv.c)",
+      "test": "unit: tests/unit/test_tv.c, tv_draw_char_draws_the_worked_example; fixtures: none (no fixture executes the row; 21.11 BQ1)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -21046,7 +21046,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 637,
         "listener": 241
@@ -21105,8 +21105,8 @@
       "external_effects": [
         "TV memory writes"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_draw_rectangle (src/core/op_tv.c)",
+      "test": "unit: tests/unit/test_tv.c, tv_rectangle_draws_the_worked_example_and_loads_the_sheet; fixtures: none (no fixture executes the row; 21.11 BQ1)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -21119,7 +21119,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1385,
         "listener": 441

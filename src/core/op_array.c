@@ -453,21 +453,37 @@ indirect_walk(lm_t *vm, const insn_t *in, const start_t *s, array_t *ar,
 }
 
 /*
- * The displaced setup (16.7): the length at E + 1 and the displacement
- * word at E, both by TRANSPORT (a TRANS-TRAP in either is 18.B5's); an
- * array pointer there makes the array indirect (18.B4).
+ * The displaced setup's reads (16.7): the length at E + 1 into ar->s and
+ * the displacement word at E into *w, found at *where, both by TRANSPORT
+ * (a TRANS-TRAP in either is 18.B5's).
+ */
+static bool
+displaced_words(lm_t *vm, const insn_t *in, array_t *ar, lm_q_t *w,
+    lm_vaddr_t *where)
+{
+	lm_vaddr_t va;
+	lm_q_t len;
+
+	if (!address_at(vm, in, ar->e, 1, &va) ||
+	    !structure_read(vm, in, va, LM_KIND_TRANSPORT, &len, NULL) ||
+	    !structure_read(vm, in, ar->e, LM_KIND_TRANSPORT, w, where))
+		return false;
+	ar->s = lm_q_pointer(len);
+	return true;
+}
+
+/*
+ * The displaced setup (16.7): the data begin where the displacement word
+ * points; an array pointer there makes the array indirect (18.B4).
  */
 static bool
 displaced_setup(lm_t *vm, const insn_t *in, const start_t *s, array_t *ar)
 {
-	lm_vaddr_t va, where;
-	lm_q_t len, w;
+	lm_vaddr_t where;
+	lm_q_t w;
 
-	if (!address_at(vm, in, ar->e, 1, &va) ||
-	    !structure_read(vm, in, va, LM_KIND_TRANSPORT, &len, NULL) ||
-	    !structure_read(vm, in, ar->e, LM_KIND_TRANSPORT, &w, &where))
+	if (!displaced_words(vm, in, ar, &w, &where))
 		return false;
-	ar->s = lm_q_pointer(len);
 	if (lm_q_data_type(w) == LM_DTP_ARRAY_POINTER)
 		return indirect_walk(vm, in, s, ar, w, where);
 	ar->e = lm_q_pointer(w);
@@ -1367,6 +1383,36 @@ lm_t0_array_index_length(lm_t *vm, const insn_t *in, lm_q_t word,
 
 	return gahdr(vm, in, &s, typed_pointer(word), &ar) &&
 	    index_length(vm, in, &ar, out);
+}
+
+/*
+ * GAHDR (16.7) on the array word a for the rows of other files, and, with
+ * `displaced` and the header's displaced bit set, the displaced setup
+ * without the indirect walk: an indirect array leaves out->indirect set
+ * and out->e at its displacement words, for the caller to refuse.
+ */
+bool
+lm_t0_gahdr(lm_t *vm, const insn_t *in, lm_q_t a, bool displaced,
+    array_header_t *out)
+{
+	start_t s = start_of(vm);
+	array_t ar = {0};
+	lm_vaddr_t where;
+	lm_q_t w;
+
+	if (!gahdr(vm, in, &s, typed_pointer(a), &ar))
+		return false;
+	*out = (array_header_t){.h = ar.h, .l = ar.l, .e = ar.e, .s = ar.s};
+	if (!displaced || !(ar.h & LM_ARRAY_DISPLACED_BIT_MASK))
+		return true;
+	if (!displaced_words(vm, in, &ar, &w, &where))
+		return false;
+	out->s = ar.s;
+	if (lm_q_data_type(w) == LM_DTP_ARRAY_POINTER)
+		out->indirect = true;
+	else
+		out->e = lm_q_pointer(w);
+	return true;
 }
 
 /*

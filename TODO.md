@@ -929,7 +929,9 @@ that falls outside or between its packages.
   the instance rows' `M-1`, `M-2` and the SET value; `\`'s `M-C`, `M-I`
   and `M-2`, LSH's `M-K`, `*BOOLE`'s `M-A` and `M-S`, `%LOGDPB`'s `M-2`,
   `M-K` and `M-E`, where the stop report carries only `M-1`;
-  `%STRING-EQUAL`'s `M-J`, `M-Q`, `M-A`; `INTERNAL-CHAR-EQUAL`'s `M-1`) stay
+  `%STRING-EQUAL`'s `M-J`, `M-Q`, `M-A`; `INTERNAL-CHAR-EQUAL`'s `M-1`;
+  the TV rows' `M-A`, `M-C`, `M-T`, `M-I`, `M-J`, and %DRAW-RECTANGLE's
+  `M-E`, `M-B`, `M-C`, `M-K` at TV-ERASE-OFF-SCREEN, 21.9) stay
   in host locals, and
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
@@ -1039,6 +1041,20 @@ that falls outside or between its packages.
   the CU8 stop, the FEF-length stop of `fef_word`, a cleared S-V bitmap
   active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
   from `fef`, metering at the return, and more than 77 arguments (CU5).
+- [Medium] docs/instruction-contract.md 21.8, 21.10, 21.11; src/core/op_tv.c
+  `draw_rectangle`: a width `W` with `W + b` of 2^25 or more carries into
+  `z`'s data type and leaves `C` = 0 with `j` <= `b`, one column of no
+  bits, which 21.8 does not define. The runtime stops `UNIMPLEMENTED`
+  there. The specification role should add the case to 21.8 and 21.10
+  and a TQ to 21.11 (experiment: such a rectangle in the reference;
+  default: the stop), and the stop's report should then name it.
+- [Medium] docs/instruction-contract.md 21.10; src/core/op_tv.c: TV (or
+  sheet-array) words a TV row wrote before a funnel stop (a fault, the
+  unchecked read below a %DRAW-RECTANGLE column) stay written, while
+  21.10 says the state is as at the start. Write the exception into
+  21.10. Once the pager (S3.2) resolves faults and resumes, a fault in
+  the middle of a row must resume it, not re-run it: `XOR` and `IOR`
+  applied twice change the picture.
 
 ### Devices
 

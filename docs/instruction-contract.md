@@ -6897,7 +6897,7 @@ Words a row pushed above the restored `sp` are not machine state.
   through the funnel only; its TV memory (section 6).
 * The overflow bignum of numbers contract 5.7, consed by its 9.2.
 * The sheet parameters and `A-CURRENTLY-PREPARED-SHEET` as state words
-  (state contract section 1, A 76, 102 and 355-362).
+  (state contract section 1, A 102, 114 and 355-362).
 
 Rows that share code with this section and are not specified here:
 

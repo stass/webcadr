@@ -75,7 +75,7 @@
   72           2162        1616         546  implemented  MISC 227                         ATOM
   73           2104        1624         480  implemented  MISC 511                         TYPEP-STRUCTURE-OR-FLAVOR
   74           1880         636        1244  implemented  QIND1 LOGAND                     LOGAND
-  75           1826        1385         441  specified   MISC 449                         %DRAW-RECTANGLE
+  75           1826        1385         441  implemented  MISC 449                         %DRAW-RECTANGLE
   76           1767         531        1236  implemented  AREFI-NEW SET-ARRAY-LEADER       SET-ARRAY-LEADER
   77           1627         770         857  implemented  MISC 361                         ARRAY-LENGTH
   78           1623         498        1125  implemented  MISC 210                         ASSQ
@@ -86,7 +86,7 @@
   83           1140         194         946  implemented  MISC 331                         AR-2
   84           1103         627         476  implemented  MISC 235                         NUMBERP
   85            997         792         205  implemented  MISC 381                         STRINGP
-  86            878         637         241  specified   MISC 448                         %DRAW-CHAR
+  86            878         637         241  implemented  MISC 448                         %DRAW-CHAR
   87            818         281         537  implemented  QIND3 BIND-NIL                   BIND-NIL
   88            783         601         182  implemented  MISC 423                         FIX
   89            779         327         452  specified   MISC 256                         %RETURN-2

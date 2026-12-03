@@ -484,6 +484,31 @@ bool lm_t0_named_structure_slot(lm_t *vm, const insn_t *in, lm_q_t x,
     bool *named, lm_vaddr_t *slot);
 
 /*
+ * What GAHDR (16.7) gives a row outside op_array.c: the header, its
+ * location L, the data origin E and the index length S, and whether the
+ * displaced setup found an indirect array (18.B4).
+ */
+typedef struct array_header {
+	lm_q_t     h;
+	lm_vaddr_t l;
+	lm_vaddr_t e;
+	uint32_t   s;
+	bool       indirect;
+} array_header_t;
+
+/*
+ * lm_t0_gahdr runs GAHDR on the array word a (trap 10767, the
+ * TRANSPORT-HEADER read, the halt on a non-header word, which restores sp
+ * and t to their values at the call); with `displaced`, a displaced
+ * array's E and S come from 16.7's displaced setup, except that an
+ * indirect array is not walked: it sets out->indirect and leaves E at its
+ * displacement words. Completes (true) or traps or stops with the report
+ * filled (false).
+ */
+bool lm_t0_gahdr(lm_t *vm, const insn_t *in, lm_q_t a, bool displaced,
+    array_header_t *out);
+
+/*
  * NAMED-STRUCTURE-P's steps (19.5) on x, already popped (op_store.c): the
  * symbol naming the structure into *name, or NIL; t is not touched. The
  * property list of an array and TYPEP's structure path share it (20.2,
@@ -591,6 +616,10 @@ bool lm_t0_op_nth(lm_t *vm, const insn_t *in);
 bool lm_t0_op_nthcdr_safe(lm_t *vm, const insn_t *in);
 bool lm_t0_op_nth_safe(lm_t *vm, const insn_t *in);
 bool lm_t0_op_typep_structure_or_flavor(lm_t *vm, const insn_t *in);
+
+/* The TV rows of section 21.6-21.8 (op_tv.c), one handler per catalog row. */
+bool lm_t0_op_draw_char(lm_t *vm, const insn_t *in);
+bool lm_t0_op_draw_rectangle(lm_t *vm, const insn_t *in);
 
 /*
  * The device models (src/dev, docs/device-contract.md) the interpreter
