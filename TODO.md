@@ -252,6 +252,32 @@ that falls outside or between its packages.
   them are refused), so a name moved to the wrong list still passes. Look
   each name up in the list it belongs to if the lists grow.
 
+### Decoder
+
+- [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
+  disassembler's count, number - 127 (`operations`), while misc.json names
+  number 128 `UNBIND-0`; the PDL-POP range agrees with its names
+  (`POPPDL-0` at 144, count number - 144). Settle the UNBIND count with E2
+  (the guest's DISASSEMBLE of an UNBIND) and the microcode trace.
+- [Low] src/isa/decode.c: the decoder takes legality from the tables'
+  names, so ND1 sub-opcode 0 (`ND1-UNUSED`), ND3 0 (`BIND-OBSOLETE?`),
+  misc array references `UNUSED-AREFI-3`/`-7` and AREFI register 7
+  (`UNUSED-AREFI`) decode legal, and the zero halfword decodes undefined
+  although the microcode dispatches it as CALL. Confirm each against the
+  microcode's dispatch in E2 and mark the ones that trap.
+- [Low] tools/lib/lm/decode_tables.rb: SELF-MAP is marked unverified by
+  a generator rule (a register-7 mode that rebases its index), not by a
+  table status. Have the isa extractor mark the address_modes run
+  unverified with a `confirm` (see the mapped-index item above) and copy
+  that status instead.
+- [Low] src/isa/decode.c: `lm_insn_format` differs from the guest's
+  DISASSEMBLE text by design (register 4 shown as `QAQT|n` instead of the
+  constant, `(none)`, the ` ; ` status marks, `#` misc numbers); E2's
+  comparison must normalise these.
+- [Low] src/isa/decode.c: `required_destinations` (isa.json) is not
+  applied: a misc instruction with a destination its entry does not allow
+  decodes legal. Decide in S2 whether the interpreter checks it.
+
 ### Build
 
 - [Low] .github/workflows/ci.yml: `cargo install` compiles wasm-tools from

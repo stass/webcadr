@@ -156,6 +156,10 @@ fails rather than write output from a malformed one. The set:
   partition-descriptor layout and band-header words the label reader
   (`src/image/disk.c`) uses. The generator also checks the table's own
   consistency and refuses a layout the reader does not implement.
+* `src/isa/decode_tables.h`, which `tools/gen-decode-tables`
+  (`tools/lib/lm/decode_tables.rb`) writes from `profiles/100/isa.json` and
+  `misc.json`: the instruction decoder's field layout, names, address-mode
+  runs and misc table.
 
 Tables generated from the profile join the same list.
 
@@ -199,7 +203,7 @@ lands.
 | `tools/lm/` | `make check-unit` | `make check` |
 | `src/image/disk.c`, `tools/lm/label.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
-| `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb` or `test_gen_*.rb` | `make check` |
+| `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |
 | `Makefile`, `.github/`, compiler flags | `make check` | `make check`, `make check-repro` |
 | Markdown only | nothing | nothing |

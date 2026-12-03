@@ -63,7 +63,7 @@ WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
-CORE_SRCS := $(wildcard src/core/*.c src/image/*.c)
+CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
@@ -81,7 +81,8 @@ WASM_CORE  := $(W)/lm-core.wasm
 # Committed files produced by a generator. Each has a rule below that
 # writes it under $(BUILD)/gen; `make generate` copies the results into the
 # tree and `make check-generated` fails while any committed copy differs.
-GENERATED := src/core/profile_id.h include/lm/word_table.h include/lm/disk_layout.h
+GENERATED := src/core/profile_id.h include/lm/word_table.h include/lm/disk_layout.h \
+             src/isa/decode_tables.h
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
@@ -154,6 +155,11 @@ $(BUILD)/gen/include/lm/word_table.h: FORCE
 $(BUILD)/gen/include/lm/disk_layout.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-disk-layout profiles/100/disk.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/src/isa/decode_tables.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)

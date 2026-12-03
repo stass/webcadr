@@ -469,23 +469,40 @@ for a long branch or an extended operand address (the `isa` table's
 `instruction_length`). It reads nothing but the code stream.
 
 ```c
-typedef struct lm_op {
-    uint16_t raw, ext;
-    uint8_t  cls, dest, reg, len;   /* class, destination, base, halfwords */
-    int32_t  arg;                   /* offset, branch displacement or misc number */
+typedef struct lm_op {          /* include/lm/decode.h has every field */
+    uint16_t raw, ext;          /* the halfwords; ext only when len is 2 */
+    uint8_t  len, status, form; /* halfwords; legal/undefined/invalid; form */
+    uint8_t  opcode, sub, dest; /* opcode, sub-opcode, destination fields */
+    uint8_t  mode, reg;         /* address mode and register */
+    uint16_t offset, index;     /* address offset and the mode's index */
+    uint16_t misc, operand;     /* misc number; count or array index */
+    int32_t  branch_disp, branch_target;
+    bool     unverified;        /* used a fact the tables mark unverified */
+    const char *name;           /* operation name from the tables */
 } lm_op_t;
 
 lm_op_t  lm_decode(uint16_t word, uint16_t next);
 lm_run_t lm_run(lm_t *vm, uint32_t budget);
 ```
 
+The form is one per clause of the guest disassembler's operations table;
+the generator (`tools/gen-decode-tables`) refuses a table whose clauses
+have another shape, generates the opcode-to-form map, and the decoder
+statically asserts each table's size against the field that indexes it,
+so the decoder's fixed control flow and the generated tables cannot drift
+apart unnoticed. A decode that used a fact the tables mark
+unverified (the branch-sign bound, a conflicting misc number, a register-7
+mode whose index the microcode comparison does not cover) says so in
+`unverified`, and the disassembly prints it.
+
 Execution has three ordered phases: fetch the operand (which may pop, follow
 forwarding or trap), perform the operation, deliver to the destination (which
 may push, set indicators, extend a call or return). The order is observable
 and is never rearranged.
 
-All 65,536 encodings are classified as legal, reserved or invalid by an
-exhaustive test, and the classification and disassembly are compared with the
+All 65,536 encodings are classified as legal, undefined (the tables give
+no operation or operand mode) or invalid (the microcode's dispatch traps)
+by an exhaustive test, and the classification and disassembly are compared with the
 guest's own disassembler. Field layouts and the miscellaneous-instruction
 table are generated from the profile; there is no generated 64K runtime table.
 The decoder's other tables come from the `isa` table too, as read from the

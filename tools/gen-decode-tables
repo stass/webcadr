@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the instruction decoder's tables, read from the
+# profile's isa and misc tables (tools/lib/lm/decode_tables.rb).
+#
+#   tools/gen-decode-tables profiles/100 > src/isa/decode_tables.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/decode_tables"
+
+abort "usage: tools/gen-decode-tables PROFILE-DIR" unless ARGV.size == 1
+dir = ARGV.first
+begin
+  read = ->(table) { JSON.parse(File.read(File.join(dir, "#{table}.json")), symbolize_names: true) }
+  print LM::DecodeTables.call(isa: read.("isa"), misc: read.("misc"), profile: File.basename(dir))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-decode-tables: #{e.message}"
+end
