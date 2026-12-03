@@ -28,7 +28,7 @@ typedef struct world {
 	lm_fixture_view_t view;
 } world_t;
 
-static world_t world;
+static world_t world, exit_world;
 
 static void
 world_init(void)
@@ -51,6 +51,19 @@ world_view(void)
 	lm_fixture_message_t why;
 
 	return lm_fixture_view(&world.view, &world.image, &world.records, &why);
+}
+
+/* A view of a copy of the world, for an exit image whose table differs. */
+static bool
+exit_world_view(void)
+{
+	lm_fixture_message_t why;
+
+	exit_world = world;
+	exit_world.records.frame_numbers = exit_world.numbers;
+	exit_world.records.words = exit_world.words;
+	return lm_fixture_view(&exit_world.view, &exit_world.image,
+	    &exit_world.records, &why);
 }
 
 /* A valid entry at table word index `index` naming page in frame. */
@@ -108,7 +121,7 @@ LM_TEST(pht_hash_follows_the_profile_rule)
 	LM_CHECK(lm_pht_next(&t, 4) == 6);
 }
 
-LM_TEST(pht_search_steps_past_other_and_invalid_entries_and_wraps)
+LM_TEST(pht_search_steps_past_other_pages_and_wraps)
 {
 	uint32_t page, other, entry = 0, probes = 0;
 
@@ -117,13 +130,74 @@ LM_TEST(pht_search_steps_past_other_and_invalid_entries_and_wraps)
 	page = page_hashing_to(LIMIT - 2, 0);
 	other = page_hashing_to(LIMIT - 2, page + 1);
 	put_entry(LIMIT - 2, other, 20, true);
+	put_entry(0, page, 22, true);
+	LM_CHECK(lm_pht_search(&world.view.pht, page, &entry, &probes) ==
+	    LM_PHT_FOUND && entry == 0 && probes == 2);
+	LM_CHECK(lm_pht_search(&world.view.pht, other, &entry, &probes) ==
+	    LM_PHT_FOUND && entry == LIMIT - 2 && probes == 1);
+}
+
+LM_TEST(pht_search_ends_at_the_first_invalid_entry)
+{
+	uint32_t page, other, entry = 0, probes = 0;
+
+	world_init();
+	LM_CHECK(world_view());
+	page = page_hashing_to(LIMIT - 2, 0);
+	other = page_hashing_to(LIMIT - 2, page + 1);
+	put_entry(LIMIT - 2, other, 20, true);
+	/* A hole between the hash and a valid entry naming the page. */
 	put_entry(0, page, 21, false);
 	put_entry(2, page, 22, true);
-	LM_CHECK(lm_pht_search(&world.view.pht, page, &entry, &probes) && entry == 2 &&
-	    probes == 3);
-	LM_CHECK(lm_pht_search(&world.view.pht, other, &entry, &probes) &&
-	    entry == LIMIT - 2);
-	LM_CHECK(!lm_pht_search(&world.view.pht, page + 1000, &entry, &probes));
+	LM_CHECK(lm_pht_search(&world.view.pht, page, &entry, &probes) ==
+	    LM_PHT_ABSENT && entry == 0 && probes == 2);
+}
+
+LM_TEST(pht_search_steps_over_dummy_entries)
+{
+	lm_pht_t *t = &world.view.pht;
+	uint32_t page, at, entry = 0, probes = 0;
+
+	world_init();
+	LM_CHECK(world_view());
+	page = page_hashing_to(0100, 0);
+	at = lm_pht_hash(t, LM_PHT_DUMMY_PAGE);
+	/* A dummy between the hash and the page's entry. */
+	put_entry(0100, LM_PHT_DUMMY_PAGE, 30, true);
+	put_entry(0102, page, 31, true);
+	LM_CHECK(lm_pht_search(t, page, &entry, &probes) == LM_PHT_FOUND &&
+	    entry == 0102 && probes == 2);
+	/* A dummy names no page, not even the all-ones one. */
+	world_init();
+	LM_CHECK(world_view());
+	put_entry(at, LM_PHT_DUMMY_PAGE, 32, true);
+	LM_CHECK(lm_pht_search(t, LM_PHT_DUMMY_PAGE, &entry, &probes) ==
+	    LM_PHT_ABSENT && entry == lm_pht_next(t, at) && probes == 2);
+}
+
+LM_TEST(pht_search_gives_up_on_a_table_with_no_hole)
+{
+	uint32_t page = page_hashing_to(0100, 0), entry, probes;
+
+	world_init();
+	LM_CHECK(world_view());
+	for (uint32_t i = 0; i < LIMIT; i += LM_PHT_ENTRY_WORDS)
+		put_entry(i, page + 1, 40, true);
+	LM_CHECK(lm_pht_search(&world.view.pht, page, &entry, &probes) ==
+	    LM_PHT_NO_HOLE);
+}
+
+LM_TEST(pht_search_refuses_an_entry_past_the_limit)
+{
+	lm_pht_t t;
+	uint32_t entry, probes;
+
+	world_init();
+	LM_CHECK(world_view());
+	t = world.view.pht;
+	t.limit = LIMIT - 1;
+	LM_CHECK(lm_pht_search(&t, page_hashing_to(LIMIT - 2, 0), &entry,
+	    &probes) == LM_PHT_PAST_LIMIT);
 }
 
 /*
@@ -152,6 +226,97 @@ LM_TEST(frame_set_is_touched_stack_probe_paths_and_communication_area)
 	LM_CHECK(world_view());
 	LM_CHECK(frame_set(&w, &set, &why));
 	LM_CHECK(set_is(&set, want, 6));
+}
+
+/*
+ * Page `page` (frame 7) is in the exit table at its hash, the table's last
+ * entry, and absent from the entry table, where another page holds that
+ * entry and the next, the first, is the hole. The entry image's lookup of
+ * the page reads both table frames, so both join F.
+ */
+LM_TEST(frame_set_includes_an_absent_page_probe_up_to_its_hole)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 4, 5, 7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	uint32_t page = page_hashing_to(LIMIT - 2, 0);
+
+	world_init();
+	put_entry(LIMIT - 2, page, 7, true);
+	LM_CHECK(exit_world_view());
+	memset(&world.words[TABLE + LIMIT - 2], 0,
+	    LM_PHT_ENTRY_WORDS * sizeof world.words[0]);
+	put_entry(LIMIT - 2, page_hashing_to(LIMIT - 2, page + 1), 30, true);
+	LM_CHECK(world_view());
+	LM_CHECK(lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
+	    &world.view, &exit_world.view}, &w, &set, &why));
+	LM_CHECK(set_is(&set, want, 4));
+}
+
+/*
+ * Page `page` (frame 7) is at its hash, the table's last entry, in the
+ * exit table; the entry table holds another page there and `page` at the
+ * first entry, in frame 31 outside T. The entry image's lookup of the
+ * page reads both table frames to its entry, so both join F.
+ */
+LM_TEST(frame_set_includes_the_other_image_path_to_its_entry)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 4, 5, 7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	uint32_t page = page_hashing_to(LIMIT - 2, 0);
+
+	world_init();
+	put_entry(LIMIT - 2, page, 7, true);
+	LM_CHECK(exit_world_view());
+	memset(&world.words[TABLE + LIMIT - 2], 0,
+	    LM_PHT_ENTRY_WORDS * sizeof world.words[0]);
+	put_entry(LIMIT - 2, page_hashing_to(LIMIT - 2, page + 1), 30, true);
+	put_entry(0, page, 31, true);
+	LM_CHECK(world_view());
+	LM_CHECK(lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
+	    &world.view, &exit_world.view}, &w, &set, &why));
+	LM_CHECK(set_is(&set, want, 4));
+}
+
+LM_TEST(frame_set_refuses_a_table_without_a_hole)
+{
+	static const uint32_t touched[] = {7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
+
+	world_init();
+	put_entry(lm_pht_hash(&t, 0300), 0300, 7, true);
+	LM_CHECK(exit_world_view());
+	for (uint32_t i = 0; i < LIMIT; i += LM_PHT_ENTRY_WORDS)
+		put_entry(i, 0301, 40, true);
+	LM_CHECK(world_view());
+	LM_CHECK(!lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
+	    &world.view, &exit_world.view}, &w, &set, &why));
+	LM_CHECK(strstr(why.text, "entry image's probe for page 300 finds "
+	    "neither its entry nor a hole") != NULL);
+}
+
+LM_TEST(frame_set_refuses_a_hole_before_the_scanned_entry)
+{
+	static const uint32_t touched[] = {7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
+
+	world_init();
+	put_entry(lm_pht_hash(&t, 0300), 0300, 30, false);
+	put_entry(lm_pht_hash(&t, 0300) + 2, 0300, 7, true);
+	LM_CHECK(world_view());
+	LM_CHECK(!frame_set(&w, &set, &why));
+	LM_CHECK(strstr(why.text, "probe for page 300 does not reach") != NULL);
 }
 
 LM_TEST(frame_set_refuses_a_probe_that_misses_the_scanned_entry)

@@ -36,25 +36,32 @@ lm_pht_next(const lm_pht_t *t, uint32_t index)
 	return next < t->limit ? next : next - t->limit;
 }
 
-bool
+lm_pht_end_t
 lm_pht_search(const lm_pht_t *t, uint32_t page, uint32_t *entry,
     uint32_t *probes)
 {
 	uint32_t index = lm_pht_hash(t, page);
 	uint32_t most = t->limit / LM_PHT_PROBE_STRIDE;
 
+	/*
+	 * The guest has no pass limit. With an even limit and hash, `most`
+	 * probes read every entry once; otherwise they still end.
+	 */
 	for (uint32_t n = 0; n < most; n++) {
+		uint32_t named;
+
 		if (index >= t->limit || t->limit - index < LM_PHT_ENTRY_WORDS)
-			return false;
-		if (lm_pht_entry_valid(t->word(t->ctx,
-		    index + LM_PHT_VALID_WORD)) &&
-		    lm_pht_entry_page(t->word(t->ctx,
-		    index + LM_PHT_VIRTUAL_PAGE_WORD)) == page) {
-			*entry = index;
-			*probes = n + 1;
-			return true;
-		}
+			return LM_PHT_PAST_LIMIT;
+		*entry = index;
+		*probes = n + 1;
+		if (!lm_pht_entry_valid(t->word(t->ctx,
+		    index + LM_PHT_VALID_WORD)))
+			return LM_PHT_ABSENT;
+		named = lm_pht_entry_page(t->word(t->ctx,
+		    index + LM_PHT_VIRTUAL_PAGE_WORD));
+		if (named == page && named != LM_PHT_DUMMY_PAGE)
+			return LM_PHT_FOUND;
 		index = lm_pht_next(t, index);
 	}
-	return false;
+	return LM_PHT_NO_HOLE;
 }

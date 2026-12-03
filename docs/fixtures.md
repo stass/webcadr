@@ -97,7 +97,7 @@ report:
 |---|---|
 | T | those the reference read or wrote between boundaries N and M (the touch report) |
 | S | those of the stack pages the window uses: every page from the lowest frame pointer (`fp`) up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into the frames the page hash table names (design.md 10.3) |
-| P | for every virtual page that the entry or exit image's page hash table maps to a frame of T or S: the frames holding the table words a lookup of that page reads, from the hash's first slot to the page's entry. An engine starts with an empty translation table (design.md 4.3) and looks up each page on first reference, where the microcode mostly hit its hardware map |
+| P | for every virtual page that the entry or exit image's page hash table maps to a frame of T or S: the frames holding the table words a lookup of that page reads in each image's table, from the hash's first slot to where the lookup ends (`layout.json` `page_hash_table` `end`): the page's entry, or the first invalid entry, the hole, when that image lacks the page. A table in which the lookup reaches neither is refused, since an engine stops there with `FAULT`. An engine starts with an empty translation table (design.md 4.3) and looks up each page on first reference, where the microcode mostly hit its hardware map |
 | L | those an engine reads while loading an image: the system communication area, for the wired size (`layout.json` `system_communication`) |
 
 The builder finds a page's entry twice: by scanning the table for the
@@ -242,7 +242,7 @@ It validates before it writes, and refuses with the first problem found:
 | the trace from `I N` to `I M` is those records in order with no `X` line between them (`D` lines are skipped), each line at most 128 bytes with every field in range | the `X` line's kind, the gap or the bad field |
 | record N equals the entry image's pc, sp and frame pointer, and its `tos` the word at sp in the image; likewise record M and the exit image | the field that differs |
 | every touch-report frame is below the configured frame count, strictly increasing | the frame |
-| the page table registers describe a table inside memory; every stack page of S has a frame; each probe reaches its scanned entry within the table's length | the register, page or entry |
+| the page table registers describe a table inside memory; every stack page of S has a frame; each probe reaches its scanned entry, and every lookup of P ends at an entry or a hole, within the table's length | the register, page or entry |
 | F has at most 64 frames | the count |
 
 Then it writes each image with the fixed sections copied unchanged but for

@@ -124,7 +124,7 @@ page_frame(const lm_fixture_view_t *v, uint32_t page, uint32_t *frame)
 	uint32_t entry, probes;
 
 	if (page >= PAGED_PAGES ||
-	    !lm_pht_search(&v->pht, page, &entry, &probes))
+	    lm_pht_search(&v->pht, page, &entry, &probes) != LM_PHT_FOUND)
 		return false;
 	*frame = lm_pht_entry_frame(lm_fixture_word(v,
 	    v->table + entry + LM_PHT_FRAME_WORD));
@@ -196,50 +196,85 @@ count(const uint8_t *set, uint32_t frames)
 	return n;
 }
 
+static const char *const image_names[2] = {"entry", "exit"};
+
 /*
- * P for one table: every valid entry naming a paged page in a frame of
- * T u S is found again by a probe from the page's hash, and the frames of
- * the table words that probe read join F. Pages at or above the paged
- * limit are never looked up; among them is %PHT-DUMMY-VIRTUAL-ADDRESS,
- * under which the table holds free frames. In a consistent table each
- * frame has one entry, so at most `most` entries match; more are refused,
- * which bounds the searches on an adversarial table.
+ * Adds to `set` the frames of the table words a lookup of `page` in the
+ * `which` image's view v reads, from the hash's first entry to the one
+ * where the lookup ends: the page's entry or, when v lacks the page, the
+ * hole. When `scanned` is not NULL it is the entry the scan found for the
+ * page in v, and the lookup must end there. A table in which the lookup
+ * finds no hole, or runs past the limit, is refused: an engine stops
+ * there with FAULT.
  */
 static bool
-add_probes(const lm_fixture_view_t *v, const char *which, const uint8_t *ts,
+add_lookup(const lm_fixture_view_t *v, const char *which, uint32_t page,
+    const uint32_t *scanned, uint8_t *set, lm_fixture_message_t *why)
+{
+	uint32_t end = 0, probes = 0;
+	lm_pht_end_t r = lm_pht_search(&v->pht, page, &end, &probes);
+
+	if (r == LM_PHT_NO_HOLE) {
+		refuse(why, "the %s image's probe for page %" PRIo32 " finds "
+		    "neither its entry nor a hole", which, page);
+		return false;
+	}
+	if (r == LM_PHT_PAST_LIMIT) {
+		refuse(why, "the %s image's probe for page %" PRIo32 " runs "
+		    "past the table's limit", which, page);
+		return false;
+	}
+	if (scanned != NULL && (r != LM_PHT_FOUND || end != *scanned)) {
+		refuse(why, "the %s image's probe for page %" PRIo32 " does "
+		    "not reach its entry at %" PRIu32, which, page, *scanned);
+		return false;
+	}
+	for (uint32_t k = lm_pht_hash(&v->pht, page); probes > 0;
+	    k = lm_pht_next(&v->pht, k), probes--)
+		for (uint32_t word = 0; word < LM_PHT_ENTRY_WORDS; word++)
+			add(set, (v->table + k + word) >> LM_PAGE_BITS);
+	return true;
+}
+
+/*
+ * P from views[i]'s table: every valid entry naming a paged page in a
+ * frame of T u S is found again by a probe from the page's hash. The
+ * frames of the table words that probe reads join F, and so do those a
+ * lookup of the page reads in the other image's table, which ends at the
+ * page's entry there or, when that image lacks the page, at the hole.
+ * Pages at or above the paged limit are never looked up; among them is
+ * %PHT-DUMMY-VIRTUAL-ADDRESS, under which the table holds free frames. In
+ * a consistent table each frame has one entry, so at most `most` entries
+ * match; more are refused, which bounds the searches on an adversarial
+ * table.
+ */
+static bool
+add_probes(const lm_fixture_view_t *const views[2], int i, const uint8_t *ts,
     uint32_t most, uint8_t *set, lm_fixture_message_t *why)
 {
+	const lm_fixture_view_t *v = views[i];
 	uint32_t matched = 0;
 
-	for (uint32_t i = 0; i < v->pht.limit; i += LM_PHT_ENTRY_WORDS) {
-		lm_q_t page_word = lm_fixture_word(v,
-		    v->table + i + LM_PHT_VIRTUAL_PAGE_WORD);
-		uint32_t page = lm_pht_entry_page(page_word);
+	for (uint32_t e = 0; e < v->pht.limit; e += LM_PHT_ENTRY_WORDS) {
+		uint32_t page = lm_pht_entry_page(lm_fixture_word(v,
+		    v->table + e + LM_PHT_VIRTUAL_PAGE_WORD));
 		uint32_t frame = lm_pht_entry_frame(lm_fixture_word(v,
-		    v->table + i + LM_PHT_FRAME_WORD));
-		uint32_t found, probes;
+		    v->table + e + LM_PHT_FRAME_WORD));
 
 		if (!lm_pht_entry_valid(lm_fixture_word(v,
-		    v->table + i + LM_PHT_VALID_WORD)) || page >= PAGED_PAGES ||
+		    v->table + e + LM_PHT_VALID_WORD)) || page >= PAGED_PAGES ||
 		    frame >= v->image->configured_frames || !has(ts, frame))
 			continue;
 		if (++matched > most) {
 			refuse(why, "the %s image's table has more entries for "
 			    "the %" PRIu32 " frames touched or on the stack than "
-			    "frames", which, most);
+			    "frames", image_names[i], most);
 			return false;
 		}
-		if (!lm_pht_search(&v->pht, page, &found, &probes) ||
-		    found != i) {
-			refuse(why, "the %s image's probe for page %" PRIo32
-			    " does not reach its entry at %" PRIu32, which, page,
-			    i);
+		if (!add_lookup(v, image_names[i], page, &e, set, why) ||
+		    !add_lookup(views[1 - i], image_names[1 - i], page, NULL,
+		    set, why))
 			return false;
-		}
-		for (uint32_t k = lm_pht_hash(&v->pht, page); probes > 0;
-		    k = lm_pht_next(&v->pht, k), probes--)
-			for (uint32_t word = 0; word < LM_PHT_ENTRY_WORDS; word++)
-				add(set, (v->table + k + word) >> LM_PAGE_BITS);
 	}
 	return true;
 }
@@ -270,8 +305,8 @@ lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
 		goto done;
 	}
 	memcpy(set, ts, bytes);
-	if (!add_probes(views[0], "entry", ts, n, set, why) ||
-	    !add_probes(views[1], "exit", ts, n, set, why))
+	if (!add_probes(views, 0, ts, n, set, why) ||
+	    !add_probes(views, 1, ts, n, set, why))
 		goto done;
 	if (SYSTEM_COMMUNICATION_FRAME < frames)
 		add(set, SYSTEM_COMMUNICATION_FRAME);

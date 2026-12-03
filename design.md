@@ -220,7 +220,9 @@ resident page is in the frame its table entry names. A table lookup starts
 at the page's hash, steps one entry at a time with wrap-around, and ends at
 the page's entry or at the first invalid entry, which means the page is
 absent; deletion moves later entries back so that no hole splits a probe
-chain (`layout.json` `page_hash_table` `end`). A miss runs the pager
+chain (`layout.json` `page_hash_table` `end`). The guest's lookup has no
+pass limit and never ends on a table with no hole; the runtime's stops
+after one pass over the table and reports `FAULT`. A miss runs the pager
 (section 8.2). Lisp never reads the hardware maps (E4); what it sees of them
 is `%PHYSICAL-ADDRESS`, whose answer for a paged address is that frame, so
 the runtime computes it from the table and the wired size; for the X-bus

@@ -81,8 +81,9 @@ typedef struct lm_fixture_set {
  * Computes F = T u S u P u L over the entry and exit views (which have the
  * same configured memory). Refuses, naming the page, entry or count, when
  * a stack page has no frame in either table, when a probe does not arrive
- * at the entry the scan found, or when F has more than
- * LM_FIXTURE_MAX_FRAMES frames.
+ * at the entry the scan found, when a lookup in either table finds neither
+ * its entry nor a hole or runs past the table's limit, or when F has more
+ * than LM_FIXTURE_MAX_FRAMES frames.
  */
 bool lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
     const lm_fixture_window_t *w, lm_fixture_set_t *out,

@@ -6,7 +6,8 @@
  * layout.json page_hash_table): entries of LM_PHT_ENTRY_WORDS words, the
  * first at word index 0, in a table of `limit` words. A lookup of a page
  * starts at the page's hash and moves LM_PHT_PROBE_STRIDE words at a time,
- * wrapping at the limit, until it reaches a valid entry naming the page.
+ * wrapping at the limit, until it reaches a valid entry naming the page
+ * or an invalid entry (the page is absent).
  * The hash and the field layout are derived (address_layout.h); the
  * fixture builder checks them against every pair of exports it cuts
  * (docs/fixtures.md section 3).
@@ -76,19 +77,37 @@ uint32_t lm_pht_hash(const lm_pht_t *t, uint32_t page);
 uint32_t lm_pht_next(const lm_pht_t *t, uint32_t index);
 
 /*
- * Searches for a valid entry naming `page` and sets *entry to the word
- * index of its first word and *probes to the entries it read, the hash's
- * first and *entry included: the search read the `*probes` entries from
- * lm_pht_hash() on, stepped by lm_pht_next(). Fails when the hash or a
- * probe lands where an entry would run past the limit, or when
- * t->limit / LM_PHT_PROBE_STRIDE probes find none.
- * Unverified: when the guest's search gives up. The profile states where
- * a lookup starts and how it steps, not its not-found condition; this one
- * steps past invalid entries and stops after one pass over the table. A
- * search that stopped at the first invalid entry finds a subset of what
- * this one finds. Confirm with E15.
+ * A virtual page field of all ones marks a dummy entry: valid, holding a
+ * free frame, naming no page (layout.json page_hash_table end). A lookup
+ * steps over it as it does over another page's entry; the dummy page lies
+ * past the paged limit, so no caller looks it up, and the search does not
+ * match it even then.
  */
-bool lm_pht_search(const lm_pht_t *t, uint32_t page, uint32_t *entry,
+#define LM_PHT_DUMMY_PAGE ((UINT32_C(1) << LM_PHT_VIRTUAL_PAGE_SIZE) - 1u)
+
+/* Where a lookup ended. */
+typedef enum lm_pht_end {
+	LM_PHT_FOUND,		/* at the valid entry naming the page */
+	LM_PHT_ABSENT,		/* at the first invalid entry: the page is absent */
+	LM_PHT_NO_HOLE,		/* a pass over the table read neither */
+	LM_PHT_PAST_LIMIT,	/* an entry it would read runs past the limit */
+} lm_pht_end_t;
+
+/*
+ * Looks up `page` as the guest does (layout.json page_hash_table end):
+ * reads entries from lm_pht_hash() on, stepped by lm_pht_next(), and ends
+ * at the first valid entry naming the page (LM_PHT_FOUND) or at the first
+ * entry whose valid bit is clear (LM_PHT_ABSENT, the hole an insert would
+ * take); dummy entries name no page and are stepped over. On those two
+ * results *entry is the word index of the entry it ended at and *probes
+ * the entries it read, the hash's first and *entry included.
+ * The guest has no pass limit, so on a table with no hole it never ends;
+ * this lookup stops after t->limit / LM_PHT_PROBE_STRIDE probes with
+ * LM_PHT_NO_HOLE. LM_PHT_PAST_LIMIT means the hash or a probe landed where
+ * an entry would run past the limit (inconsistent registers). Callers
+ * treat both as a broken table and stop with FAULT.
+ */
+lm_pht_end_t lm_pht_search(const lm_pht_t *t, uint32_t page, uint32_t *entry,
     uint32_t *probes);
 
 #endif
