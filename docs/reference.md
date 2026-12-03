@@ -24,6 +24,8 @@ conversion, with history, of the upstream fossil repository
 | Add a macroinstruction trace | The trace adapter below (`adapter.c`), off unless configured |
 | Record and replay inputs | Deterministic mode below (`adapter-events.c`), off unless configured |
 | Add a state image export | State image export below (`adapter-export.c`, `sha256.c`), off unless configured |
+| Raise the Chaosnet interrupt as a level | See Chaosnet interrupt below |
+| Let deterministic time pass at clock reads; deterministic TIME | Deterministic mode below: clock reads advance virtual time, the local TIME server answers `start_time`, TIME and UPTIME answers are 4 bytes |
 | Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
@@ -92,7 +94,7 @@ boots also report):
 | Keyboard | Space Cadet; headless runs have no keyboard |
 | Monitor | `other`: 768 x 963 |
 | Chaosnet | local backend; the machine is MIT-LISPM-1 (03050), the server MIT-OZ (03060); hosts from `sys/site/hosts.text` |
-| Chaosnet services | The local backend implements STATUS, TIME and UPTIME (see Observed boot for TIME); FILE and MINI are removed |
+| Chaosnet services | The local backend implements STATUS, TIME (the host clock; in deterministic mode `start_time`, below) and UPTIME (always 0); FILE and MINI are removed |
 
 ## Host exposure
 
@@ -112,21 +114,38 @@ forward guest traffic to whatever bridge is configured, which may itself
 serve files, and the built-in lashup debugger opens a UDP socket when
 `lashup_target_port` is set (off by default).
 
+## Chaosnet interrupt
+
+The Chaosnet interface requests its Unibus interrupt (vector 270) for as
+long as receive-done and receive-enable, or transmit-done and
+transmit-enable, are both set. The microcode depends on this: Lisp queues
+a packet and executes `%CHAOS-WAKEUP`, which only recomputes the two
+enables from the transmit and free lists, and the interrupt that follows,
+with transmit-done already set, sends the packet; the interrupt exit stops
+a request by clearing an enable (`sys/ucadr/uc-chaos.lisp`, `CHAOS-WAKEUP`,
+`CHAOS-INTR-EXIT`, `CHAOS-XMT-INTR`; `sys/network/chaos/chsncp.lisp`, the
+callers of `%CHAOS-WAKEUP`). Upstream usim set transmit-done when
+transmit-enable was written but raised nothing, so no packet ever left
+the machine. The fork presents the request whenever the bus interface
+holds no accepted Unibus interrupt: after every CSR write, on receive and
+transmit completion, and after the microcode's writes to 766040 and 766042
+that free the bus interface at the end of every Unibus interrupt
+(`uc-interrupt.lisp`, `UB-INTR-RET-0`). Other devices still raise their
+interrupts as single events that overwrite the latched vector (`TODO.md`).
+
 ## Observed boot
 
 A 90-second headless run reaches `Lisp Listener 1` with the status line
-`Cold-booted`, and stops at the prompt `Please type the date and time:`:
-the fork's usim, like unmodified upstream trunk, sets no date, and no
-Chaosnet traffic appears in its log at notice level. The time request is
-never sent: in the fork the guest's Chaosnet interrupt is never delivered
-and no packet leaves the machine (`profiles/100/evidence/E12.md`,
-`TODO.md`). (The release's own 2023 usim package answered it from the
-host clock, printed the banner "Experimental System 100.0", "Microcode
-323", "2048K physical memory, 16127K virtual memory", and continued.)
+`Cold-booted`. The boot's TIME request reaches the local backend, which
+answers from the host clock, so the machine sets its date without asking
+and prints the banner ("MIT System, band 2 of MIT-LISPM-1", "Experimental
+System 100.0", "Microcode 323", "2048K physical memory, 16127K virtual
+memory", "MIT Lisp Machine One, with associated machine OZ").
 
-In deterministic mode (above) the date comes from recorded keyboard
-input, the 60 Hz interrupt from the instruction count, and Chaosnet
-traffic from the event log.
+In deterministic mode (below) the date comes from `start_time` through the
+same TIME request, or, without `start_time`, from recorded keyboard input
+at the prompt `Please type the date and time:`; the 60 Hz interrupt comes
+from virtual time and Chaosnet traffic from the event log.
 
 ## Trace adapter
 
@@ -191,11 +210,30 @@ without `trace`) puts usim in deterministic mode, which makes a run a
 function of the disk, the configuration and the event log
 (`profiles/100/evidence/E14.md` lists every input and how it is held):
 
-- **Time is the instruction count.** One microsecond per macroinstruction:
-  the IOB microsecond clock reads the count, the 60 Hz TV interrupt and
-  60-cycle counter tick at every multiple of 16667, and the interval timer
-  interrupt (vector 274) comes 16 v instructions after the guest writes v.
-  No host timer runs, and idling is off.
+- **Time is virtual.** Virtual time advances one microsecond at each
+  macroinstruction boundary and one microsecond at each read of the IOB
+  microsecond clock (its low word, 764120, which latches the high one).
+  The reads let time pass inside a macroinstruction, so a microcode loop
+  that waits on the clock (`BEEP-WAIT` in `%BEEP`,
+  `INTR-OUTDEV-BUSY-WAIT`) ends, after a time that depends only on what it
+  waits for: `%BEEP` with duration d advances the clock by d + 1 however
+  many microinstructions its loop costs. The clock reads virtual time; the
+  60 Hz TV interrupt and 60-cycle counter tick at each multiple of 16667
+  us, at the first boundary that reaches it (several ticks due at one
+  boundary advance the counter several times but raise one TV interrupt);
+  the interval timer interrupt (vector 274) comes 16 v microseconds after
+  the guest writes v. No host timer runs, and idling is off. At exit the
+  log says `adapter: virtual time T us at count N, R clock reads`.
+- **Time of day is configured.** `start_time = YYYY-MM-DD HH:MM:SS` (GMT,
+  1900-2035) in the `[adapter]` section is the time the local TIME server
+  reports at virtual time 0; it answers `start_time` plus the virtual
+  seconds since. Without `start_time` it does not answer and the boot asks
+  for the date. The host clock never reaches the machine. The answer is a
+  received packet and goes into the record like any other, so a replay
+  needs no `start_time`. Replay does not poll the local backend, so a replayed
+  script gets no TIME answer: copy the `chaos` line of the answer from a
+  record run into the script (the boot's request and its connection index
+  are the same in every run).
 - **Inputs arrive at boundaries.** Keyboard codes and received Chaosnet
   packets are delivered just before a macroinstruction is dispatched,
   when the device can take them (keyboard buffer or receive buffer empty).
@@ -223,7 +261,8 @@ decimal and do not decrease:
 An event waits at or after its count until its device can take it, and
 later events wait behind it. A recorded log therefore replays each event at
 exactly its count; a script only needs counts late enough. To boot to the
-Listener with a fixed date (the prompt is up by instruction 150000000):
+Listener with a date typed at the prompt (no `start_time`; the prompt is up
+by instruction 150000000):
 
 ```sh
 cat >date.txt <<'EOF'
@@ -241,7 +280,14 @@ EOF
 reference/run-usim.sh "$LM_REF/runs/date" 600 adapter.ini
 ```
 
+With `start_time = 2026-12-03 00:00:00` instead of the typed date, the
+same boot reaches the Listener by instruction 200000000 with the status
+line clock at `12/02/26 19:03:19` (the site's time zone is US Eastern).
+
 Two runs with the same disk, configuration and log give the same trace.
+The record's first line names the time rule (`# usim adapter events 2:`);
+replay refuses a log recorded under the earlier rule (`events 1`, one
+microsecond per macroinstruction only), which must be recorded again.
 
 The keyboard device takes a character as soon as the guest has moved the
 previous one to its own buffer, so a long `type` line arrives faster than
