@@ -1,0 +1,366 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The checkpoint comparison (checkpoint.h). The checkpoint is untrusted:
+ * the page hash table the exclusions consult is bounded against the
+ * checkpoint's memory, and a table word the checkpoint does not record
+ * makes a predicate claim nothing.
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#include "checkpoint.h"
+#include "lm/address_layout.h"
+#include "lm/disk_layout.h"
+#include "lm/pht.h"
+#include "lm/word.h"
+
+/* The exclusions, numbered as in docs/state-contract.md section 5. */
+enum { X1, X2, X3, X4, X5, X6, X7, X8 };
+
+/* A-memory indexes and ranges below are octal, as the contract writes them. */
+
+/* X1: bit 13 (M-PGF-WRITE) of %MODE-FLAGS, M 26. */
+#define MODE_FLAGS 026u
+#define PGF_WRITE (UINT32_C(1) << 13)
+
+/*
+ * docs/state-contract.md 1.1 and 1.2: the Lisp-visible M and A words and
+ * the device-model (hidden device record) A words. Every other A-memory
+ * word is X5's; the lm_state_t fields among them are compared as MACH
+ * fields.
+ */
+static const struct { uint16_t first, last; } compared_a[] = {
+	{026, 026},       /* %MODE-FLAGS */
+	{034, 035},       /* %SEQUENCE-BREAK-SOURCE-ENABLE, %METER-MICRO-ENABLES */
+	{040, 0141},      /* the forwarded variables */
+	{0146, 0214},     /* the meters */
+	{0257, 0260},     /* Chaosnet device record */
+	{0355, 0362},     /* display device record */
+	{0542, 0553},     /* mouse device record, less A-MOUSE-HARDWARE-ADDRESS */
+	{0555, 0563},     /* and the A-MOUSE-SAVE temporaries */
+	{01600, 01737},   /* mouse arrays */
+};
+
+/* X2: the hardware meters and the microcode temporaries 215-217. */
+static const uint16_t x2_words[] = {0146, 0147, 0150, 0151, 0152, 0163,
+    0215, 0216, 0217};
+
+/* X3: system-communication words 440-477, the reverse level-1 map. */
+#define X3_FIRST 0440u
+#define X3_LAST 0477u
+
+/* A virtual page field of all ones names no page: a dummy entry. */
+#define DUMMY_PAGE LM_PHT_DUMMY_PAGE
+
+/* The reference image, as the predicates read it. */
+typedef struct ref {
+	const lm_state_image_t *image;
+	const lm_state_records_t *records;
+	/* The last frame the predicates looked up, and what they found. */
+	bool memo;
+	uint32_t memo_frame;
+	bool memo_free;          /* a dummy entry holds it (X6) */
+	bool memo_mapped;        /* its virtual page is known */
+	uint32_t memo_vpage;
+} ref_t;
+
+static bool
+recorded_index(const lm_state_records_t *r, uint32_t frame, uint32_t *at)
+{
+	uint32_t lo = 0, hi = r->frames;
+
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2u;
+
+		if (r->frame_numbers[mid] < frame)
+			lo = mid + 1u;
+		else
+			hi = mid;
+	}
+	*at = lo;
+	return lo < r->frames && r->frame_numbers[lo] == frame;
+}
+
+/* The reference's word at paddr; false when the image does not hold it. */
+static bool
+ref_word(const ref_t *f, uint64_t paddr, lm_q_t *out)
+{
+	uint64_t frame = paddr >> LM_PAGE_BITS;
+	uint32_t at;
+
+	if (frame >= f->image->configured_frames)
+		return false;
+	if (recorded_index(f->records, (uint32_t)frame, &at)) {
+		*out = f->records->words[(uint64_t)at * LM_STATE_FRAME_WORDS +
+		    (paddr & (LM_PAGE_SIZE - 1u))];
+		return true;
+	}
+	*out = 0;
+	return !lm_state_image_partial(f->image);
+}
+
+/*
+ * What the reference's page hash table says of `frame`: whether a dummy
+ * entry holds it, and the virtual page of a wired frame (where a virtual
+ * address is the physical one) or of the valid entry that maps it.
+ */
+static void
+look_up_frame(ref_t *f, uint32_t frame)
+{
+	const lm_q_t *a = f->image->a_memory;
+	uint64_t first = lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]);
+	uint64_t limit = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT]);
+	uint64_t memory = (uint64_t)f->image->configured_frames * LM_PAGE_SIZE;
+	lm_q_t wired;
+
+	if (f->memo && f->memo_frame == frame)
+		return;
+	f->memo = true;
+	f->memo_frame = frame;
+	f->memo_free = false;
+	f->memo_mapped = false;
+	if (ref_word(f, LM_BAND_SYSTEM_COMMUNICATION_ADDRESS +
+	    LM_SYS_COM_WIRED_SIZE, &wired) &&
+	    (uint64_t)frame * LM_PAGE_SIZE < lm_q_pointer(wired)) {
+		f->memo_mapped = true;
+		f->memo_vpage = frame;
+		return;
+	}
+	if (first + limit > memory)
+		return;
+	for (uint64_t e = 0; e + LM_PHT_ENTRY_WORDS <= limit;
+	    e += LM_PHT_ENTRY_WORDS) {
+		lm_q_t w0, w1;
+
+		if (!ref_word(f, first + e + LM_PHT_VALID_WORD, &w0) ||
+		    !ref_word(f, first + e + LM_PHT_FRAME_WORD, &w1) ||
+		    !lm_pht_entry_valid(w0) || lm_pht_entry_frame(w1) != frame)
+			continue;
+		if (lm_pht_entry_page(w0) == DUMMY_PAGE) {
+			f->memo_free = true;
+		} else if (!f->memo_mapped) {
+			f->memo_mapped = true;
+			f->memo_vpage = lm_pht_entry_page(w0);
+		}
+	}
+}
+
+/* The exclusion that claims A-memory word i, or -1. */
+static int
+claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
+{
+	bool compared = false;
+
+	if (i == MODE_FLAGS && (ref ^ engine) == PGF_WRITE)
+		return X1;
+	for (size_t k = 0; k < sizeof x2_words / sizeof x2_words[0]; k++)
+		if (i == x2_words[k])
+			return X2;
+	for (size_t k = 0; k < sizeof compared_a / sizeof compared_a[0]; k++)
+		compared = compared || (i >= compared_a[k].first &&
+		    i <= compared_a[k].last);
+	return compared ? -1 : X5;
+}
+
+/*
+ * The exclusion that claims memory word paddr, or -1. X8's upper bound is
+ * the engine's regular-PDL limit, which lm_load took from the entry and
+ * lm_run checks, not a checkpoint word no comparison checks.
+ */
+static int
+claim_mem(ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
+{
+	uint32_t va;
+
+	if (paddr >= X3_FIRST && paddr <= X3_LAST)
+		return X3;
+	look_up_frame(f, paddr >> LM_PAGE_BITS);
+	if (f->memo_free)
+		return X6;
+	if (!f->memo_mapped)
+		return -1;
+	va = f->memo_vpage << LM_PAGE_BITS | (paddr & (LM_PAGE_SIZE - 1u));
+	/* X8, the running stack group: regular-PDL words above sp. */
+	if (va > f->image->mach.sp && va <= pdl_limit)
+		return X8;
+	return -1;
+}
+
+static void
+differ(lm_checkpoint_result_t *out, int claimed, lm_diff_t d)
+{
+	if (claimed >= 0) {
+		out->absorbed[claimed]++;
+		return;
+	}
+	if (out->shown_count < LM_CHECKPOINT_SHOWN)
+		out->shown[out->shown_count++] = d;
+	out->differences++;
+}
+
+static void
+mach_field(lm_checkpoint_result_t *out, const char *name, uint64_t ref,
+    uint64_t engine)
+{
+	if (ref != engine)
+		differ(out, -1, (lm_diff_t){LM_DIFF_MACH, name, 0, ref, engine});
+}
+
+static void
+compare_mach(const lm_t *vm, const lm_state_mach_t *entry,
+    const lm_state_mach_t *m, lm_checkpoint_result_t *out)
+{
+	const lm_state_t *s = &vm->state;
+
+	mach_field(out, "icount", m->icount, s->icount);
+	mach_field(out, "vtime", m->vtime, s->vtime);
+	mach_field(out, "next_tick", m->next_tick, s->next_tick);
+	mach_field(out, "timer_due", m->timer_due, s->timer_due);
+	mach_field(out, "events_delivered", m->events_delivered,
+	    s->events_delivered);
+	mach_field(out, "flags", m->flags, entry->flags);
+	mach_field(out, "fef", m->fef, s->fef);
+	mach_field(out, "pc", m->pc, s->pc);
+	mach_field(out, "ap", m->ap, s->ap);
+	mach_field(out, "ipmark", m->ipmark, s->ipmark);
+	mach_field(out, "sp", m->sp, s->sp);
+	mach_field(out, "sb", m->sb, s->sb);
+	mach_field(out, "t", m->t, s->t);
+	mach_field(out, "trap_ap_level", m->trap_ap_level, s->trap_ap_level);
+	mach_field(out, "processor_flags", m->processor_flags,
+	    s->sb_request ? LM_STATE_PROCESSOR_SB_REQUEST : 0u);
+	for (uint32_t i = 0; i < LM_STATE_CONS_CACHE_WORDS; i++)
+		mach_field(out, "scons_cache", m->scons_cache[i],
+		    s->scons_cache[i]);
+	for (uint32_t i = 0; i < LM_STATE_CONS_CACHE_WORDS; i++)
+		mach_field(out, "lcons_cache", m->lcons_cache[i],
+		    s->lcons_cache[i]);
+	mach_field(out, "findcore_scan", m->findcore_scan, s->findcore_scan);
+	mach_field(out, "aging_scan", m->aging_scan, s->aging_scan);
+	for (uint32_t i = 0; i < LM_STATE_SCAV_WORDS; i++)
+		mach_field(out, "scav", m->scav[i], s->scav[i]);
+	mach_field(out, "tv_clock_counter", m->tv_clock_counter,
+	    s->tv_clock_counter);
+	mach_field(out, "bus_status", m->bus_status, entry->bus_status);
+}
+
+/* The engine's A-memory is the entry's: no layer owns it yet. */
+static void
+compare_a(const lm_state_image_t *entry, const lm_state_image_t *ck,
+    lm_checkpoint_result_t *out)
+{
+	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++) {
+		lm_q_t r = ck->a_memory[i], e = entry->a_memory[i];
+
+		if (r != e)
+			differ(out, claim_a(i, r, e),
+			    (lm_diff_t){LM_DIFF_AMEM, NULL, i, r, e});
+	}
+}
+
+/*
+ * The present frames of an image: all of them for a complete image, else
+ * the recorded ones. The two sets are equal when their sizes are, and,
+ * when both are partial, their (increasing) members.
+ */
+static bool
+same_presence(const lm_state_image_t *a, const lm_state_records_t *ar,
+    const lm_state_image_t *b, const lm_state_records_t *br)
+{
+	uint32_t na = lm_state_image_partial(a) ? ar->frames :
+	    a->configured_frames;
+	uint32_t nb = lm_state_image_partial(b) ? br->frames :
+	    b->configured_frames;
+
+	if (a->configured_frames != b->configured_frames || na != nb)
+		return false;
+	return !lm_state_image_partial(a) || !lm_state_image_partial(b) ||
+	    memcmp(ar->frame_numbers, br->frame_numbers,
+	    (size_t)na * sizeof ar->frame_numbers[0]) == 0;
+}
+
+static bool
+compare_memory(ref_t *f, lm_vaddr_t pdl_limit, lm_checkpoint_result_t *out)
+{
+	const lm_state_image_t *ck = f->image;
+	const lm_state_records_t *r = f->records;
+	bool partial = lm_state_image_partial(ck);
+	uint32_t frames = partial ? r->frames : ck->configured_frames;
+	uint32_t next = 0;
+
+	for (uint32_t i = 0; i < frames; i++) {
+		uint32_t frame = partial ? r->frame_numbers[i] : i;
+		const lm_q_t *words = NULL;
+
+		if (next < r->frames && r->frame_numbers[next] == frame)
+			words = &r->words[(uint64_t)next++ * LM_STATE_FRAME_WORDS];
+		for (uint32_t w = 0; w < LM_PAGE_SIZE; w++) {
+			uint32_t pa = frame << LM_PAGE_BITS | w;
+			lm_q_t ref = words != NULL ? words[w] : 0, engine;
+
+			if (lm_mem_read_phys(pa, &engine) != LM_MEM_OK) {
+				out->refused = "the engine cannot read a frame "
+				    "the checkpoint holds";
+				return false;
+			}
+			if (ref != engine)
+				differ(out, claim_mem(f, pa, pdl_limit),
+				    (lm_diff_t){LM_DIFF_MEM, NULL, pa, ref, engine});
+		}
+	}
+	return true;
+}
+
+/* The engine's disk is the entry's: no transfer happens in these runs. */
+static void
+compare_disk(const lm_state_image_t *entry, const lm_state_records_t *er,
+    const lm_state_image_t *ck, const lm_state_records_t *cr,
+    lm_checkpoint_result_t *out)
+{
+	if (ck->write_generation != entry->write_generation)
+		differ(out, -1, (lm_diff_t){LM_DIFF_DISK, "write generation", 0,
+		    ck->write_generation, entry->write_generation});
+	if (memcmp(ck->overlay, entry->overlay, sizeof ck->overlay) != 0)
+		differ(out, -1, (lm_diff_t){LM_DIFF_DISK, "overlay", 0, 0, 0});
+	if (cr->blocks != er->blocks) {
+		differ(out, -1, (lm_diff_t){LM_DIFF_DISK, "blocks recorded", 0,
+		    cr->blocks, er->blocks});
+		return;
+	}
+	for (uint32_t i = 0; i < cr->blocks; i++) {
+		const uint8_t *rb = &cr->bytes[(uint64_t)i * LM_STATE_BLOCK_BYTES];
+		const uint8_t *eb = &er->bytes[(uint64_t)i * LM_STATE_BLOCK_BYTES];
+
+		if (cr->block_numbers[i] != er->block_numbers[i])
+			differ(out, -1, (lm_diff_t){LM_DIFF_DISK, "block number",
+			    i, cr->block_numbers[i], er->block_numbers[i]});
+		else if (memcmp(rb, eb, LM_STATE_BLOCK_BYTES) != 0)
+			differ(out, -1, (lm_diff_t){LM_DIFF_DISK, "block",
+			    cr->block_numbers[i], 0, 0});
+	}
+}
+
+void
+lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
+    const lm_state_records_t *entry_records, const lm_state_image_t *ck,
+    const lm_state_records_t *ck_records, lm_checkpoint_result_t *out)
+{
+	ref_t f = {.image = ck, .records = ck_records};
+
+	out->refused = NULL;
+	out->differences = 0;
+	out->shown_count = 0;
+	if (!same_presence(entry, entry_records, ck, ck_records)) {
+		out->refused = "its present frames differ from the engine's";
+		return;
+	}
+	compare_mach(vm, &entry->mach, &ck->mach, out);
+	compare_a(entry, ck, out);
+	if (!compare_memory(&f, vm->pdl_limit, out))
+		return;
+	compare_disk(entry, entry_records, ck, ck_records, out);
+}

@@ -27,6 +27,18 @@
 #include "lm/state.h"
 
 /*
+ * An event source (docs/lockstep.md 4): a reader of a replayed event log
+ * that yields its undelivered events in order. next sets *count to the
+ * boundary count of the next undelivered event and *what to a static
+ * description of what is due, and returns true; it returns false when no
+ * event remains. It is asked at each boundary and changes nothing.
+ */
+typedef struct lm_events {
+	bool (*next)(void *ctx, uint64_t *count, const char **what);
+	void *ctx;
+} lm_events_t;
+
+/*
  * A machine: its state and the facts the interpreter needs that are not
  * machine state. The memory is the funnel's, one per process (lm/mem.h).
  *
@@ -57,6 +69,7 @@
  * localp_known itself when a frame is entered (14.4) or returns (14.8).
  *
  * band names the band the world came from, for reports; it may be NULL.
+ * events is the run's event source, NULL for a run with no log.
  */
 typedef struct lm {
 	lm_state_t  state;
@@ -72,6 +85,7 @@ typedef struct lm {
 	bool        true_known;
 	lm_q_t      true_value;
 	const char *band;
+	const lm_events_t *events;
 } lm_t;
 
 /*
@@ -87,8 +101,9 @@ typedef struct lm {
  * Time (docs/lockstep.md 4). With deterministic time (next_tick
  * nonzero), each completed instruction advances vtime by one
  * microsecond. A tick is due when vtime reaches next_tick, and an armed
- * interval timer when it reaches timer_due. No device takes either yet:
- * when one is due after an instruction, the run stops
+ * interval timer when it reaches timer_due, and a replayed event when its
+ * count is at most icount. No device takes any of them yet: when one is
+ * due after an instruction, the run stops
  * LM_STOP_UNIMPLEMENTED at that boundary, the instruction counted and no
  * time field adjusted; a run started with one due stops before running
  * anything.

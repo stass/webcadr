@@ -618,6 +618,51 @@ LM_TEST(interp_deterministic_time_advances_one_microsecond_per_instruction)
 	LM_CHECK(lm_run(&vm, 2) == LM_STOP_BUDGET && vm.state.vtime == 0);
 }
 
+/* An event source with one event, due once icount reaches `at`. */
+static uint64_t event_at;
+
+static bool
+one_event(void *ctx, uint64_t *count, const char **what)
+{
+	(void)ctx;
+	*count = event_at;
+	*what = "a replayed key event is due and no keyboard device takes it";
+	return true;
+}
+
+static const lm_events_t one_event_source = {.next = one_event};
+
+/*
+ * A replayed event due at a boundary (its count at most icount) has no
+ * device to take it either: the run stops UNIMPLEMENTED there, naming the
+ * event, after the instruction that reached the boundary is counted, and
+ * a run started with one due runs nothing.
+ */
+LM_TEST(interp_a_due_replayed_event_stops_at_its_boundary)
+{
+	setup();
+	vm.state.vtime = 100;
+	vm.state.next_tick = 200;
+	vm.events = &one_event_source;
+	event_at = vm.state.icount + 1;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == event_at && vm.state.pc == CODE_PC + 1);
+	LM_CHECK(vm.state.stop.what != NULL &&
+	    strstr(vm.state.stop.what, "key event") != NULL);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED &&
+	    vm.state.icount == event_at);
+	/* An event not yet due lets the run go on. */
+	setup();
+	vm.state.next_tick = 200;
+	vm.events = &one_event_source;
+	event_at = vm.state.icount + 5;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_BUDGET);
+}
+
 /*
  * A tick or the interval timer due at the new boundary has no device to
  * take it: the run stops UNIMPLEMENTED after the instruction is counted,

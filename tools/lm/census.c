@@ -237,6 +237,21 @@ row_matches(const row_t *row, const lm_op_t *op)
 	return 0;
 }
 
+const char *
+lm_catalog_row(const lm_op_t *op)
+{
+	const char *found = NULL;
+
+	for (size_t r = 0; r < ROW_COUNT; r++) {
+		if (!row_matches(&rows[r], op))
+			continue;
+		if (found != NULL)
+			return NULL;
+		found = rows[r].id;
+	}
+	return found;
+}
+
 /* Counts the instructions by catalog row, and records each counted
  * halfword's number of matching rows. */
 static void

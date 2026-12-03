@@ -144,10 +144,11 @@ that falls outside or between its packages.
 
 - [Medium] profiles/100: the A-memory and M-memory classification of
   docs/state-contract.md 1.1-1.2 (address, name, set, `lm_state_t` field
-  or exclusion) is a table in prose; `lm compare` (S2.9) needs it as data.
+  or exclusion) is a table in prose; `lm compare` copies its ranges by
+  hand (`tools/lm/checkpoint.c` `compared_a`, `x2_words`, `X3_FIRST`).
   Add a `state` profile table generated from `ucadr.sym`, `ucode.json` and
-  a hand-kept classification with citations, and make the contract point
-  at it.
+  a hand-kept classification with citations, make the contract point at
+  it, and generate the comparison's ranges from it.
 - [Low] tools/lib/lm/profile/sg.rb, profiles/100/sg.json: the constants
   file and sgdefs name some leader words differently (word 6 `SG-UCODE`
   versus `SG-PLIST`; the PDL leader word `REG-PDL-SG-HEAD-POINTER` or
@@ -671,7 +672,45 @@ that falls outside or between its packages.
   instruction with no handler, because the catalog's row table and the
   matcher are the `lm` tool's (`tools/lm/catalog_rows.h`,
   `tools/lm/census.c`). Move them into the core so every report names its
-  row, as design 6 says; until then a host maps `op` to the row.
+  row, as design 6 says; until then a host maps `op` to the row (`lm run`
+  and `lm compare` do, through `lm_catalog_row`).
+- [High] src/image/load.c, docs/lockstep.md 2 step 4: `lm_load` keeps an
+  image's A-memory words beside the machine, but no device serves the
+  A-memory window, so an instruction that reads an A-memory variable stops
+  `UNIMPLEMENTED` ("no device handler" at 176776026, 176776063,
+  176776105, 176776107). Six committed fixtures stop there under
+  `lm compare` (body-11518, body-15587, body-4987, body-40979,
+  call-19862, call-42938; pinned in tests/integration/test_lm_lockstep.rb).
+  Decide which layer owns those words before S3.4 and serve the window
+  from the loaded image.
+- [High] docs/fixtures.md 3, src/core/interp.c FEF reader: four committed
+  fixtures (call-285023226, call-285023745, call-285024168, call-54349)
+  stop `FAULT` under `lm compare` because the interpreter's FEF read
+  reaches a frame the partial image does not record (frames 2717 and
+  1215): the fixture frame set holds the frames the microcode touched, and
+  the T0 FEF reader reads FEF words the microcode did not. Either the
+  frame set adds the running FEF's frames or the reader reads less.
+- [Medium] tests/unit/test_lockstep.c, docs/lockstep.md 10: the synthetic
+  fixture of section 10 is not written, so the X6 (free frame) and X8
+  (word above sp) predicates of `tools/lm/checkpoint.c`, the gate case (a
+  seeded entry word located to its instruction), `lm trace --full` with a
+  seeded entry, a partial fixture missing a frame, the checkpoint-above-M
+  refusal and a tick due through `lm` have no test.
+- [Low] tools/lm/checkpoint.c `look_up_frame`: a crafted complete
+  checkpoint whose frames all differ costs a page-table scan per frame
+  (about 2^35 probes at the limits). Build a frame-to-(free, page) table
+  once per checkpoint instead of the last-frame memo.
+- [Low] tools/lm/checkpoint.c `compare_a`: the engine's A-memory is the
+  entry image's array; when a handler serves the A-memory window it must
+  write that same array, or the comparison reads stale words. Name the
+  owner in checkpoint.h or pass the engine's A-memory in.
+- [Low] tools/lm/lockstep_main.c: a record fault after a counted stop
+  replaces that stop's report; the located instruction prints branch
+  targets from the absolute halfword address where the stop report uses
+  the FEF-relative pc.
+- [Medium] body-56610: SET-NIL FEF|7 stops `UNIMPLEMENTED` with "outcome
+  needs state the tables lack" at 16077114 under `lm compare`; find which
+  table fact the store needs.
 - [Low] src/core/interp.c `read_code_word`: the FEF reader refuses the
   direct windows but cannot see a device entry inside the paged space
   (xlate is private to `src/core/mem.c`), so a running function placed on

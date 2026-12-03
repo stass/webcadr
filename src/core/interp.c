@@ -828,15 +828,18 @@ state_valid(lm_t *vm)
  * Whether nothing is due at the current boundary (docs/lockstep.md 4).
  * With deterministic time (next_tick nonzero exactly then, the state
  * image reader's rule) a 60 Hz tick is due once vtime reaches next_tick,
- * and an armed interval timer once it reaches timer_due. No device takes
- * either yet, so a due one stops the run naming the boundary; replayed
- * events are the device stages' (plan S3.4).
+ * and an armed interval timer once it reaches timer_due; a replayed event
+ * once icount reaches its count. No device takes any of them yet (plan
+ * S3.4), so a due one stops the run naming the boundary. A log is
+ * replayed only with deterministic time, which its caller checks.
  */
 static bool
 nothing_due(lm_t *vm)
 {
 	const insn_t in = {.pc = vm->state.pc};
 	const lm_state_t *s = &vm->state;
+	uint64_t count;
+	const char *what;
 
 	if (s->next_tick == 0)
 		return true;
@@ -848,6 +851,11 @@ nothing_due(lm_t *vm)
 		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
 		    "the interval timer is due and no timer device takes it",
 		    NULL, s->pc);
+	if (vm->events != NULL &&
+	    vm->events->next(vm->events->ctx, &count, &what) &&
+	    count <= s->icount)
+		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED, what, NULL,
+		    s->pc);
 	return true;
 }
 
