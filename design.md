@@ -1117,32 +1117,49 @@ the machine is running T0.
 | Device | Guest-facing contract | Host side |
 |---|---|---|
 | Disk | The disk primitive and its request block, status words and physical transfer addresses. Lisp touches controller registers only for a second controller (units 8-15), which is not modelled: a reference stops with a precise report (E5) | Block store |
-| TV | Framebuffer memory in the Xbus I/O window with the original geometry and bit order; the control register, whose interrupt flag is the frame clock | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
-| Keyboard | Space Cadet key codes stored, as the interrupt microcode stores them, in the buffer of the keyboard's wired Unibus channel; the keyboard CSR Lisp writes (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
-| Mouse | Position, speed and the buttons buffer in A-memory, updated on each frame-clock interrupt as the microcode tracks the mouse registers; the button bits of the mouse register, which Lisp also reads (E12) | Pointer events with capture |
-| Clock | The frame-clock interrupt that drives sequence breaks; the microsecond counter registers Lisp reads; the interval timer for timed Unibus output. Time of day is not a device register: Lisp gets it from the network or the user (provisional, E12) | Event queue, host clock |
-| Chaosnet | Packet buffers and lists as the interrupt microcode maintains them; the CSR and host-number registers Lisp reads and writes (E12) | In-process switch |
+| TV | Framebuffer memory at the start of the Xbus I/O window (virtual octal 177000000): 768 x 963 one-bit pixels, 24 words per line, the main screen the top 939 lines and the who-line the rest as the window system lays them out, in the original bit order; the control register, whose interrupt-request bit is the frame clock (provisional: the reference never raises it, E12) | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
+| Keyboard | Space Cadet key codes stored, as the interrupt microcode stores them, in the buffer of the keyboard's wired Unibus channel; the IOB CSR Lisp writes once at boot. Lisp never reads the keyboard registers (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
+| Mouse | Position, speed and the buttons buffer in A-memory, updated on each frame-clock interrupt as the microcode tracks the mouse registers (provisional, E12); the button bits of mouse register 1, which Lisp reads directly when the buttons buffer is empty (E12) | Pointer events with capture |
+| Clock | The frame-clock interrupt that drives sequence breaks (provisional, E12); the microsecond counter, which Lisp reads directly, low word then high, and the microcode reads too; the interval timer, which System 100 never writes in a boot and session, stops with a report if written. Time of day is not a device register: Lisp asks the network time server and, failing that, prompts the user at boot (E12) | Event queue, host clock |
+| Chaosnet | Packet buffers and lists as the interrupt microcode maintains them, output started by `%CHAOS-WAKEUP` (provisional, E12); the CSR, which Lisp writes at boot (E12), and the host-number register Lisp reads (derived) | In-process switch |
 
 Where Lisp reads device registers directly, the device is modelled at
 register level; where the microcode buffers for it, the runtime maintains the
 same guest-visible buffer; several devices are both. Register layouts,
 interrupt assignments and geometry are profile data (`io.json`), and its
-`e12` section records each device's path. The Lisp-side register uses of the
-mouse, clock and Chaosnet, the speed variables of the mouse and the source of
-the time of day are provisional until E12 traces them; if E12 cannot settle
-one, the register is modelled as well as the buffer, and the time of day is
-supplied as the host's clock through the path Lisp is seen to use.
+`e12` section records each device's path. E12 observed which registers Lisp
+itself touches (the IOB and Chaosnet CSRs, mouse register 1, the microsecond
+counter) and the source of the time of day. The microcode's mouse tracking
+and Chaosnet buffer paths are provisional: the reference never delivers the
+frame interrupt and never delivers a Chaosnet interrupt, so neither runs
+there. Until they are observed, the registers and the buffers are both
+modelled as the sources describe them, and the runtime raises the frame
+interrupt at 60 Hz whatever the control register's enable bit says, as the
+microcode's handler expects; lockstep comparison with the reference then
+ends at the first frame interrupt. The time of day reaches the guest as the host's clock through
+the network time service of section 11.4; the boot prompt is the fallback
+the guest already has. The beeper's operation, whose microcode spins on the
+microsecond counter, waits for its duration without reading the counter, so
+it ends in deterministic mode too.
 
 ### 11.4 Files and network
 
-The first release uses the guest's local file system on the release disk
-(E11). Its state persists with the disk overlay.
+The release band does not contain the local file system, and the release
+loads it only through a Chaosnet file server (E11). The first release
+therefore includes a virtual Chaosnet: an in-process switch connecting the
+machine to a host-side peer that answers as the site's file server for the
+MINI and FILE protocols the guest already speaks, and as its time server.
+Through it the guest loads `LOCAL-FILE`, initializes the disk's `FILE`
+partition once and keeps its files there, so they persist with the disk
+overlay; a band saved with the file system loaded, in a free `LOD`
+partition, avoids loading it at each cold boot. That the loaded file system
+works in `FILE` is provisional until E11 part 3 creates one in the reference;
+if it does not, files live only on the peer.
 
-Getting files in and out, and building a world from sources, use a virtual
-Chaosnet: an in-process switch connecting the machine to a host-side peer
-that answers as the site's file server for the MINI and FILE protocols the
-guest already speaks. The peer is a network endpoint, not Lisp semantics, and
-serves only a directory the user explicitly supplies. No packets leave the
+Getting files in and out, and building a world from sources, use the same
+peer. It is a network endpoint, not Lisp semantics. It serves the release
+tree read-only as the system host and otherwise only a directory the user
+explicitly supplies. No packets leave the
 process; a relay to real Chaosnet is out of scope.
 
 ### 11.5 Persistence

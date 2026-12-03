@@ -100,9 +100,10 @@ Upstream usim's local Chaosnet backend runs FILE and MINI servers in
 process. They resolve guest pathnames against the real host file system,
 accept any login without a password, and offer write, delete and rename,
 so anything the guest runs could read or change any file the host user
-can. The reference never needs them: the boot uses neither, the local file
-system experiment (E11) uses the guest's own disk partition, and
-self-hosting (plan S7) uses the project's own file peer. The fork therefore
+can. The reference never needs them: the boot uses neither, and the local
+file system experiment (E11, which must load the file system from a file
+server) and self-hosting (plan S7) use a confined peer serving only the
+release tree or the project's own files. The fork therefore
 removes both servers rather than confining their paths.
 
 Other paths out of the machine are configuration choices that
@@ -116,9 +117,10 @@ serve files, and the built-in lashup debugger opens a UDP socket when
 A 90-second headless run reaches `Lisp Listener 1` with the status line
 `Cold-booted`, and stops at the prompt `Please type the date and time:`:
 the fork's usim, like unmodified upstream trunk, sets no date, and no
-Chaosnet traffic appears in its log at notice level. Why the guest's time
-request goes unanswered although the local backend implements TIME is not
-yet known; S0.6 traces it. (The release's own 2023 usim package answered it from the
+Chaosnet traffic appears in its log at notice level. The time request is
+never sent: in the fork the guest's Chaosnet interrupt is never delivered
+and no packet leaves the machine (`profiles/100/evidence/E12.md`,
+`TODO.md`). (The release's own 2023 usim package answered it from the
 host clock, printed the banner "Experimental System 100.0", "Microcode
 323", "2048K physical memory, 16127K virtual memory", and continued.)
 

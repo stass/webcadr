@@ -12,11 +12,17 @@ that falls outside or between its packages.
 
 ### Reference simulator (usim fork)
 
-- [Medium] reference: the fork's usim, like upstream trunk, never answers the
-  guest's Chaosnet TIME request on the release disk, so boot stops at the
-  date prompt, while the release's 2023 package set the date. Deterministic
-  runs type the date from the event log (docs/reference.md); why TIME goes
-  unanswered is still unknown.
+- [High] reference: in the fork's usim the guest never transmits a Chaosnet
+  packet. In a whole boot and session under the E12 watch Lisp queues
+  output and executes `%CHAOS-WAKEUP` ten times, each enabling
+  transmit-done while it is set (CSR octal 260), but no Chaosnet interrupt
+  follows: the transmit buffer is never written and `uch11_xmit_pkt` never
+  reached. So the boot's TIME request is never sent and boot stops at the
+  date prompt (the release's 2023 package set the date), and a login
+  presumably waits in `Chaos buffer` for the same reason (E11 part 3).
+  Suspect, from the code: `uch11_set_csr` sets transmit-done when
+  transmit-enable is written but does not raise vector 270. Confirm and
+  fix in the fork; it blocks every reference run that uses the network.
 - [Medium] usim fork, E4: no run records the addresses the guest reaches
   through the direct-address paths, so whether anything touches the gap
   (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
@@ -42,11 +48,36 @@ that falls outside or between its packages.
 - [Medium] usim fork: in replay the local Chaosnet backend still queues
   answers to the guest's requests that are never polled, so its queue grows
   for the run; give replay a sink instead of a backend.
-- [Medium] usim fork: deterministic mode raises interval-timer vector 274
+- [High] usim fork: in deterministic mode a microcode loop that waits on the
+  microsecond clock never ends, because the clock is the instruction count
+  and no instruction completes inside the loop. `BEEP-WAIT` hangs any beep
+  (seen at a login query, E11 part 3); `INTR-OUTDEV-BUSY-WAIT` would too.
+  Advance the deterministic clock with microcycles inside a macroinstruction
+  as well, or by a fixed step per clock read. Workaround: `(setq beep nil)`
+  in the script before anything that may beep.
+- [High] reference: the TV frame interrupt never occurs. The guest never
+  writes the TV control register in a boot and session (E12), and usim's
+  `tv_assert_interrupt` raises the interrupt only when the enable bit (010)
+  is set, so the 60-cycle handler (`TRACK-MOUSE`, the disk idle count, the
+  sequence-break clock countdown) never runs in the reference. Settle from
+  CADR TV hardware documentation or schematics whether the frame interrupt
+  needs that bit and what sets it; then fix the fork or record the
+  machine's behaviour, and re-run the E12 mouse, clock and Chaosnet
+  observations (the handler also wakes Chaosnet after a transmit abort).
+- [Medium] usim fork: add an adapter record of device register accesses
+  (register, value, microinstruction address, instruction count) to the
+  trace. E12 observed them with `lldb` breakpoints (method in
+  `profiles/100/evidence/E12.md`), which is slow and not part of the fork.
+- [Medium] reference: E11 part 3 (create, write, read and reboot a local
+  file system in `FILE`) needs a file server the guest can reach to load
+  `LOCAL-FILE`: the Chaosnet interrupt fix above and a confined peer
+  serving the release tree as MIT-OZ, not upstream's removed host-wide
+  server.
+- [Low] usim fork: deterministic mode raises interval-timer vector 274
   16 v instructions after a write of v (v = 0 fires at the next boundary);
-  neither the CADR documentation nor a run has confirmed the hardware
-  semantics or that System 100 uses the timer. Log writes of 764124 in a
-  boot to find out.
+  no source or run confirms the hardware semantics. System 100 never
+  writes the timer in a boot and session (E12), so this matters only for a
+  workload that does.
 - [Low] usim fork: in live usim a guest write of the interval timer
   (`iob.c`) re-arms the 60 Hz `ITIMER_REAL` as a one-shot running the 60 Hz
   handler, so the tick stops and vector 274 is never raised. Give the
@@ -117,6 +148,10 @@ that falls outside or between its packages.
   opaque reader nodes (`NumberText`, `Prefixed` `:read_eval`), which the
   extractor must refuse or decide explicitly. Extract them, and reword
   the io.rb reasons that say the profile reader does not read these files.
+  Then set the `e12` statuses from `profiles/100/evidence/E12.md`: the
+  keyboard path and the Lisp reads of the clock and mouse register 1 are
+  observed, the TV frame buffer address and geometry are observed, and the
+  microcode mouse and Chaosnet buffer paths are still unobserved.
 - [Medium] tools/lib/lm/profile/io.rb `keyboard_channel`: a top-level
   `%P-DPB` into the channel whose value is neither an integer nor
   `(VIRTUAL-UNIBUS-ADDRESS n)` is skipped instead of refused; every store
@@ -555,6 +590,11 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [High] plan.md: the local file system needs the virtual Chaosnet file and
+  time peer (E11 part 3, design 11.4), which the plan schedules at S7.1,
+  after the local-file workload S4.5 and gate G3 that rely on it. Move the
+  peer (or the part of it that serves the release tree and the time)
+  ahead of S4.5.
 - [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find
