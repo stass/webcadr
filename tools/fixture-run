@@ -10,8 +10,9 @@
 #     WINDOWS WORKDIR RUNDIR
 #
 # WINDOWS is tools/fixture-select's output for the same session; --pc
-# names the range it was given, which run.json records as select_pc so
-# the selection can be repeated without reading the range from the
+# names the range it was given (a built fixture whose instruction N lies
+# outside it is refused), which run.json records as select_pc so the
+# selection can be repeated without reading the range from the
 # session past COUNT (give it again with --reuse or --rebuild: run.json
 # is written afresh). RUNDIR is the committed run directory,
 # tests/fixtures/PROFILE/RUN, already holding the hand-written event
@@ -86,7 +87,7 @@ def build(window, work, lm, word_rows)
   end
 
   records = File.open(File.join(out, "trace.txt"), "rb") { FR.read_records(_1) }
-  FR::Built.new(window:, rows: FR.executed_rows(records, word_rows:))
+  FR.built(window, records, word_rows:)
 end
 
 # The Built of an earlier run's build, or why there is none.
@@ -95,7 +96,7 @@ def earlier_build(window, work, word_rows)
   return "no build in WORKDIR" unless FR::FILES.all? { regular?(File.join(out, _1)) }
 
   records = File.open(File.join(out, "trace.txt"), "rb") { FR.read_records(_1) }
-  FR::Built.new(window:, rows: FR.executed_rows(records, word_rows:))
+  FR.built(window, records, word_rows:)
 end
 
 # A symbolic link would copy a file from elsewhere into RUNDIR.
@@ -217,6 +218,10 @@ begin
   results = windows.to_h { [_1, reuse ? earlier_build(_1, work, word_rows) : build(_1, work, lm, word_rows)] }
   built = results.values.grep(FR::Built)
   refused = results.reject { _2.is_a?(FR::Built) }.transform_keys(&:name)
+  # A windows file selected with another range than --pc names.
+  outside = FR.outside_pcs(built, select_pc)
+  raise LM::Error, outside.join("; ") unless outside.empty?
+
   choice = FR.choose(built, required:)
   report(refused, choice, required)
   raise LM::Error, "no fixture built" if choice.chosen.empty?

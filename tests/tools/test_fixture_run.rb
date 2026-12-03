@@ -14,7 +14,7 @@ class TestFixtureRun < Minitest::Test
   FR = LM::FixtureRun
 
   def window(name, first, last) = FR::Window.new(name:, first:, last:)
-  def built(name, first, last, rows) = FR::Built.new(window: window(name, first, last), rows:)
+  def built(name, first, last, rows, pc: 0) = FR::Built.new(window: window(name, first, last), rows:, pc:)
 
   def test_windows_file_lines_become_windows_in_order
     windows = FR.parse_windows("10 20 body-10\n21 40 call-21\n")
@@ -99,6 +99,16 @@ class TestFixtureRun < Minitest::Test
     records = FR.read_records(StringIO.new(trace))
     assert_equal [7, 8, 9, 10], records.map(&:count)
     assert_equal %w[A B], FR.executed_rows(records, word_rows:)
+    fixture = FR.built(window("body-8", 8, 10), records.drop(1), word_rows:)
+    assert_equal [%w[B], 0o102], [fixture.rows, fixture.pc]
+  end
+
+  def test_built_fixtures_whose_instruction_n_is_outside_the_pc_range_are_named
+    fixtures = [built("call-10", 10, 20, [], pc: 0o20), built("call-30", 30, 40, [], pc: 0o40),
+                built("call-50", 50, 60, [], pc: nil)]
+    assert_equal ["call-30: instruction N at pc 40 is outside select_pc 10-20"],
+                 FR.outside_pcs(fixtures, 0o10..0o20)
+    assert_empty FR.outside_pcs(fixtures, nil)
   end
 
   def test_records_of_an_overlong_trace_are_refused

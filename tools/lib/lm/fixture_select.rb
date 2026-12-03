@@ -32,9 +32,8 @@ module LM
   # before, up to MAX_WINDOWS. A session that calls the functions under
   # test from one driver function names the driver's code and gets a call
   # window for each of its calls; the required rows are then only
-  # reported. Only the POOL candidates of lowest N are held (the longer
-  # first on a tie), so the windows kept are the first ones of the choice
-  # over every candidate; the candidates dropped are counted.
+  # reported. The choice is made as the trace is read, over every
+  # candidate (RangeChoice).
   module FixtureSelect
     # A trace or row list the selector refuses.
     class FormatError < Error; end
@@ -67,9 +66,8 @@ module LM
 
     # windows: the kept windows in increasing order; shortfall: each
     # required row that fewer than PER_ROW kept windows hold, with the
-    # number that do; dropped: with a pc range, the candidates past the
-    # POOL of lowest N, which the choice never saw (0 without one).
-    Result = Data.define(:windows, :shortfall, :dropped)
+    # number that do.
+    Result = Data.define(:windows, :shortfall)
 
     # Reads the trace on io. word_rows: each 16-bit word's catalog row id
     # (LM::Catalog::Build.word_ids; a non-String for a word in no row).
@@ -94,7 +92,7 @@ module LM
       end
       raise FormatError, "the trace does not begin with #{VERSION_LINE.inspect}" unless versioned
 
-      pcs ? choose_in_range(scan.in_range, required, dropped: scan.dropped) : choose(scan.pools, required)
+      pcs ? result(scan.chosen, required) : choose(scan.pools, required)
     end
 
     # The pc range written `FIRST-LAST`, octal virtual byte addresses,
@@ -151,20 +149,66 @@ module LM
       result(kept, required)
     end
 
-    # Keeps every candidate, given in increasing N (the longer first on a
-    # tie), that overlaps none kept before, until MAX_WINDOWS are kept.
-    def self.choose_in_range(candidates, required, dropped:)
-      kept = candidates.each_with_object([]) do |window, taken|
-        taken << window unless taken.size == MAX_WINDOWS || taken.any? { _1.overlap?(window) }
-      end
-      result(kept, required, dropped:)
-    end
-
-    def self.result(kept, required, dropped: 0)
+    def self.result(kept, required)
       held = required.to_h { |row| [row, kept.count { _1.rows.include?(row) }] }
-      Result.new(windows: kept.sort_by(&:first), shortfall: held.select { _2 < PER_ROW }, dropped:)
+      Result.new(windows: kept.sort_by(&:first), shortfall: held.select { _2 < PER_ROW })
     end
-    private_class_method :parse_rows, :choose, :choose_in_range, :result
+    private_class_method :parse_rows, :choose, :result
+
+    # The choice with a pc range, made as the scan reads the trace: the
+    # candidates are decided in increasing N (the longer first on a tie),
+    # each kept unless it overlaps one kept before or MAX_WINDOWS are
+    # kept.
+    #
+    # A candidate starting at N is offered by the record counted N +
+    # MAX_LENGTH + 1 at the latest: a body window ends the record before
+    # the return that closes it and runs at most MAX_LENGTH instructions,
+    # and a call window is offered at its own M, sooner. So once the
+    # record counted C is handled, every candidate with N < C -
+    # MAX_LENGTH has been offered, and every later one starts at C -
+    # MAX_LENGTH or after: those candidates are decided then, in the order
+    # the choice over all candidates would decide them. At most two
+    # candidates are offered per record, so fewer than 2 * (MAX_LENGTH +
+    # 2) wait at a time.
+    #
+    # The windows kept are disjoint and in increasing N, so a candidate
+    # overlaps one of them exactly when its N is at most the last one's M.
+    class RangeChoice
+      def initialize
+        @waiting = []
+        @kept = []
+      end
+
+      def offer(window)
+        key = order(window)
+        at = @waiting.bsearch_index { (order(_1) <=> key) >= 0 } || @waiting.size
+        @waiting.insert(at, window)
+      end
+
+      # Once the record counted count is handled, decides the waiting
+      # candidates that start before any a later record can offer.
+      def settle(count)
+        decide(@waiting.shift) while @waiting.any? && @waiting.first.first < count - MAX_LENGTH
+      end
+
+      # Decides the rest, at the end of the trace, and returns the windows
+      # kept.
+      def finish
+        decide(@waiting.shift) while @waiting.any?
+        @kept
+      end
+
+      private
+
+      def order(window) = [window.first, -window.last]
+
+      def decide(window)
+        return if @kept.size == MAX_WINDOWS || (@kept.any? && window.first <= @kept[-1].last)
+
+        @kept << window
+      end
+    end
+    private_constant :RangeChoice
 
     # The streaming pass. It keeps the open activations, each required
     # row's pool, and for the last RING records their words and the
@@ -172,8 +216,7 @@ module LM
     # allowed set. A window N..M is clean and allowed exactly when no
     # spoiler was counted between record N's line and record M's, so it
     # costs one subtraction to judge. With a pc range, the candidates whose
-    # instruction N lies in it are collected in in_range instead of the
-    # pools.
+    # instruction N lies in it go to the RangeChoice instead of the pools.
     class Scan
       RING = MAX_LENGTH + 2
 
@@ -184,7 +227,7 @@ module LM
       # of it.
       Activation = Data.define(:caller_fp, :called, :opened, :nested)
 
-      attr_reader :pools, :in_range, :dropped
+      attr_reader :pools
 
       def initialize(word_rows:, allowed:, required:, pcs:)
         allowed = allowed.to_h { [_1, true] }
@@ -192,8 +235,7 @@ module LM
         @required_row = word_rows.map { _1 if required.include?(_1) }
         @pools = required.to_h { [_1, []] }
         @pcs = pcs
-        @in_range = []
-        @dropped = 0
+        @choice = RangeChoice.new
         @words = Array.new(RING, 0)
         @pc_at = Array.new(RING, 0)
         @spoilers_before = Array.new(RING, 0)
@@ -211,6 +253,9 @@ module LM
         end
       end
 
+      # The windows the RangeChoice keeps, once the trace is read.
+      def chosen = @choice.finish
+
       private
 
       # A gap in the counts (a windows run's trace) ends every activation
@@ -226,6 +271,7 @@ module LM
         @spoilers_before[count % RING] = @spoilers
         @spoilers += 1 unless @allowed_word[inst]
         closed_windows(fp, count).each { offer(_1) }
+        @choice.settle(count) if @pcs
         prune(count)
         @fp = fp
       end
@@ -285,7 +331,7 @@ module LM
       end
 
       # Adds window to the pool of each required row it executes, or with
-      # a pc range to in_range, when it is a candidate.
+      # a pc range to the RangeChoice, when it is a candidate.
       def offer(window)
         return unless (1..MAX_LENGTH).cover?(window.length)
         return unless @spoilers_before[window.first % RING] == @spoilers_before[window.last % RING]
@@ -295,20 +341,19 @@ module LM
         rows = (window.first...window.last).filter_map { @required_row[@words[_1 % RING]] }.uniq.freeze
         candidate = window.with(rows:)
         if @pcs
-          @dropped += 1 if insert(@in_range, candidate) { [_1.first, -_1.last] }
+          @choice.offer(candidate)
         else
-          rows.each { |row| insert(@pools.fetch(row), candidate) { [_1.length, _1.first] } }
+          rows.each { |row| insert(@pools.fetch(row), candidate) }
         end
       end
 
-      # Inserts window into pool, kept as the POOL windows of least key
-      # (the block), in increasing key. Returns the window that falls out,
-      # if one does.
-      def insert(pool, window, &key)
-        mine = key.call(window)
-        return window if pool.size == POOL && (mine <=> key.call(pool[-1])) >= 0
+      # Inserts window into pool, kept as the POOL windows shortest first
+      # (the lower N on a tie).
+      def insert(pool, window)
+        mine = [window.length, window.first]
+        return if pool.size == POOL && (mine <=> [pool[-1].length, pool[-1].first]) >= 0
 
-        at = pool.bsearch_index { (key.call(_1) <=> mine) >= 0 } || pool.size
+        at = pool.bsearch_index { ([_1.length, _1.first] <=> mine) >= 0 } || pool.size
         pool.insert(at, window)
         pool.pop if pool.size > POOL
       end

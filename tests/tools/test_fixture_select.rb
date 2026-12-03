@@ -123,20 +123,25 @@ class TestFixtureSelect < Minitest::Test
 
   # Each group is a chain of calls DEPTH deep from fp 100, all at pc 20:
   # DEPTH nested call windows, the outer one overlapping the rest, so the
-  # full choice keeps one window per group. Only the POOL candidates of
-  # lowest N are held, so the choice is the full one's first windows, and
-  # the candidates dropped are counted.
-  def test_a_pc_range_holds_only_the_candidates_of_lowest_n
+  # choice keeps one window per group, for every group however many
+  # candidates come before it (1200 here).
+  def test_a_pc_range_chooses_over_every_candidate
     depth = 10
     groups = 120
     chain = [*(1..depth), *(0...depth).reverse_each].map { [1, 100 * (_1 + 1), 0o20] }
     steps = Array.new(groups) { [[1, 100, 0o20], *chain, [1, 100, 0o20]] }.flatten(1)
     result = select(steps, required: %w[A], pcs: 0o20..0o20)
-    assert_equal (FS::POOL + depth - 1) / depth, result.windows.size
-    assert_equal groups * depth - FS::POOL, result.dropped
+    assert_equal groups, result.windows.size
     assert(result.windows.all? { _1.shape == "call" && _1.length == 2 * depth })
-    assert_equal 0, select(DRIVER, required: %w[B], pcs: 0o20..0o20).dropped
-    assert_equal 0, select(NESTED, required: %w[B]).dropped
+  end
+
+  # A call window of MAX_LENGTH instructions closes after the windows
+  # nested in it, which start later; it is kept and they are not.
+  def test_a_pc_range_keeps_a_window_of_the_longest_length_over_those_inside_it
+    inside = (2..FS::MAX_LENGTH).map { [1, _1.even? ? 200 : 300, 0o20] }
+    after = [[1, 100], [1, 200], [1, 100], [1, 100], [1, 200], [1, 200], [1, 100]].map { [*_1, 0o20] }
+    result = select([[1, 100, 0o20], *inside, *after], required: %w[A], pcs: 0o20..0o20)
+    assert_equal ["1 1001 call-1", "1004 1007 call-1004"], lines(result)
   end
 
   def test_a_pc_range_is_first_last_in_octal

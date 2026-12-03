@@ -46,8 +46,9 @@ module LM
       def length = last - first
     end
 
-    # A fixture that built, with the catalog rows its trace executes.
-    Built = Data.define(:window, :rows)
+    # A fixture that built, with the catalog rows its trace executes and
+    # the pc of its instruction N (nil when the trace has no record N).
+    Built = Data.define(:window, :rows, :pc)
 
     # chosen: in the order picked; uncovered: required rows none holds.
     Choice = Data.define(:chosen, :uncovered)
@@ -104,6 +105,15 @@ module LM
     # The catalog rows of the instructions a fixture's records execute:
     # the inst of every record but the last, which is not run.
     def executed_rows(records, word_rows:) = records[0...-1].map { word_rows[_1.inst] }.grep(String).uniq
+
+    # The Built of window from its fixture's records.
+    def built(window, records, word_rows:) =
+      Built.new(window:, rows: executed_rows(records, word_rows:), pc: instruction_pc(records, window))
+
+    # The problems of the built fixtures whose instruction N lies outside
+    # the pc range pcs (nil: none given), each named; the audit applies the
+    # same rule to a committed run.
+    def outside_pcs(built, pcs) = built.flat_map { |b| pc_problems(b.pc, pcs).map { "#{b.window.name}: #{_1}" } }
 
     # Section 5's final choice: repeatedly the fixture that adds the most
     # required rows not yet covered, the shorter on a tie, then the lower
@@ -266,7 +276,7 @@ module LM
       end
       records = File.open(File.join(path, "trace.txt"), "rb") { read_records(_1) }
       problems = image_problems(entry, exit_image, window, record) + trace_problems(records, window) +
-                 pc_problems(records, window, pcs)
+                 pc_problems(instruction_pc(records, window), pcs)
       [problems, executed_rows(records, word_rows:)]
     rescue StateImage::ImageError, Trace::FormatError, FormatError, SystemCallError => e
       [[e.message], []]
@@ -291,10 +301,12 @@ module LM
       [("trace records are not #{window.first} to #{window.last}" unless consecutive)].compact
     end
 
-    # The selector keeps only windows whose instruction N lies in the
-    # recorded pc range.
-    def pc_problems(records, window, pcs)
-      pc = records.find { _1.count == window.first }&.pc
+    # The pc of record N, or nil when records lack it.
+    def instruction_pc(records, window) = records.find { _1.count == window.first }&.pc
+
+    # The selector keeps only windows whose instruction N, at pc, lies in
+    # the pc range pcs. A missing record N is trace_problems' to report.
+    def pc_problems(pc, pcs)
       return [] if pcs.nil? || pc.nil? || pcs.cover?(pc)
 
       ["instruction N at pc #{pc.to_s(8)} is outside select_pc #{FixtureSelect.format_pcs(pcs)}"]

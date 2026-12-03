@@ -248,9 +248,12 @@ A purpose-made session targets code rather than rows: given `--pc
 FIRST-LAST` (octal virtual byte addresses), the selector keeps every
 candidate whose instruction N lies in that range, in increasing N, but
 for one overlapping a window kept before, and reports the required rows
-as above. It holds only the 1024 candidates of lowest N (the longer
-first on a tie), so the windows it keeps are the first ones of the choice
-over every candidate, and it reports how many it dropped. A session that
+as above. Candidates are taken in increasing N, the longer first on a
+tie. The selector makes this choice as it reads the trace, over every
+candidate: a candidate starting at N closes by record N + 1001 at the
+latest (a body window of 1000 instructions, closed by the return after
+its M), so once that record is read no later candidate can start at or
+before N, and the candidates up to N are decided. A session that
 calls the functions under test from one driver function names the
 driver's code and gets a call window for each of its calls. The address
 of the driver's FEF and its size are read from the session's own
@@ -326,7 +329,9 @@ A WORKDIR without `producer.json` is refused unless `--current-pin`
 follows the option; the tool then records the current pin and
 configuration and says so. When the windows were selected by a pc range,
 `--pc FIRST-LAST` after COUNT names it, and `run.json` records it as
-`select_pc`.
+`select_pc`. The tool refuses, before writing anything to RUNDIR, a
+fixture it built whose instruction N lies outside that range, the
+audit's rule.
 
 `uncovered.txt` lists, with the reason in comments, the required rows
 that the run executes but no clean window of it holds; another run
