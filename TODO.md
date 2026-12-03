@@ -768,13 +768,6 @@ that falls outside or between its packages.
   CADR's PDL-buffer dump does, so every stack-group leave with a stack
   closure on its stack would stop. Skip the word; regression test: a
   clean over a stack closure completes and leaves it unchanged.
-- [Low] tools/lib/lm/gen/state_layout.rb `x3_block`: emits
-  `LM_STATE_X3_FIRST`/`LAST` from the first X3 entry of `state.json` and
-  ignores any other, which tools/lm/checkpoint.c's one-range predicate
-  then never excludes. The profile holds one range (440-477;
-  docs/state-contract.md section 5), so the header is right; have the
-  generator refuse a table with more than one X3 entry so a second range
-  cannot be dropped silently.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.

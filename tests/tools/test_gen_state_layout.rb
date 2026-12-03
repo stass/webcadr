@@ -23,6 +23,9 @@ class TestGenStateLayout < Minitest::Test
     assert_match message, error.message
   end
 
+  # STATE with memory_exclusions holding entries.
+  def with_exclusions(entries) = STATE.merge(memory_exclusions: STATE[:memory_exclusions].merge(entries:))
+
   # STATE with the a_memory (or m_memory) entry at address changed.
   def with_word(address, memory: :a_memory, **changes)
     entries = STATE[memory][:entries].map { _1[:address] == address ? _1.merge(changes) : _1 }
@@ -49,6 +52,17 @@ class TestGenStateLayout < Minitest::Test
     out = generate
     assert_includes out, "#define LM_STATE_X1_WORD 03\n#define LM_STATE_X1_MASK 0x00002000u\n"
     assert_includes out, "#define LM_STATE_X3_FIRST 0440\n#define LM_STATE_X3_LAST 0477\n"
+  end
+
+  def test_rejects_a_second_x3_range
+    x3 = STATE[:memory_exclusions][:entries].first
+    assert_rejected(/more than one X3 range/, with_exclusions([x3, x3.merge(first: 0o700, last: 0o777)]))
+  end
+
+  def test_rejects_a_missing_or_malformed_x3
+    x3 = STATE[:memory_exclusions][:entries].first
+    assert_rejected(/no well-formed X3/, with_exclusions([x3.merge(exclusion: "X9")]))
+    assert_rejected(/no well-formed X3/, with_exclusions([x3.merge(last: 1 << 24)]))
   end
 
   def test_window_holds_lisp_visible_and_lisp_named_words

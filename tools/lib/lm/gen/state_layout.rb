@@ -145,8 +145,12 @@ module LM
                           Define.new(name: "LM_STATE_X1_MASK", value: format("0x%08xu", 1 << position), note: nil)])
       end
 
+      # X3 is one range of physical words; a table with another X3 entry
+      # is refused, since the header and the comparison hold one range.
       def x3_block(exclusions)
-        x3 = Emit.entries(exclusions, :memory_exclusions).find { _1[:exclusion] == "X3" }
+        x3, *more = Emit.entries(exclusions, :memory_exclusions).select { _1[:exclusion] == "X3" }
+        raise LM::Error, "memory_exclusions: more than one X3 range" unless more.empty?
+
         first, last = case x3
                       in {first: Integer => first, last: Integer => last, what: String} if
                         first <= last && (0...PHYSICAL_LIMIT).cover?(first) && last < PHYSICAL_LIMIT
