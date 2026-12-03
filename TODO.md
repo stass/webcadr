@@ -871,19 +871,22 @@ that falls outside or between its packages.
   calls the guest's `EQUAL` (`SVC-EQUAL`), and the S2.7 call from the
   microcode. The `s27/call-1035007651` fixture stops on it.
 
+- [Medium] src/core, docs/instruction-contract.md 18: the 9 rows of part
+  A and the 10 rows of part B are `specified`; they need handlers, unit
+  tests and fixtures, together with the section-16 rows' indirect walk
+  (18.B4) and header `TRANS-TRAP` restart (18.B5). The experiments of
+  18.A12 (FQ1-FQ10) and 18.B9 (BQ1-BQ7) close the provisional points;
+  FQ4 (boot ASH shifts by 7 or more, which stop for S3.11) decides
+  whether the bignum ASH path is needed before the boot passes.
 - [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  second fixnum group (`\`, `ASH`, `LSH`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`)
-  has no contract; `*PLUS` to `*QUO` and `%DIV` are in
-  docs/numbers-contract.md.
-  LSH and the byte rows build byte instructions at run time
-  (`OA-REG-LOW`); ASH, `*BOOLE` and `\` have bignum paths
-  (uc-logical, uc-arith, uc-fctns).
-- [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  second S3.10 array group: indirect arrays (`QDACMP`), the array store
-  rows (`SET-AR-1`, `MISC 480` with 3993 boot executions, and its
-  AREFI-NEW form, `ARRAY-TYPE-STORE-DISPATCH`), the multi-dimensional
-  rows, and the restart of a `TRANS-TRAP` in an array or instance header
-  read. The runtime stops `UNIMPLEMENTED` on each meanwhile.
+  array rows the boot runs that sections 16 and 18 do not cover have no
+  contract and stop `UNIMPLEMENTED`: `AP-1` (`MISC 385`, 10044 boot
+  executions), `ARRAY-LENGTH` (`MISC 361`, 770), `ARRAY-ACTIVE-LENGTH`
+  (`MISC 362`, 232), `STORE-ARRAY-LEADER` (`MISC 281`, 80),
+  `ARRAY-HAS-LEADER-P` (`MISC 323`, 42), `ARRAY-RANK` (`MISC 490`, 22),
+  `ARRAY-LEADER-LENGTH` (`MISC 489`, 8), `ARRAY-DIMENSION` (`MISC 491`,
+  5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
+  `XSALDR-AREFI`); counts from `profiles/100/catalog/frequency.txt`.
 - [Medium] src/core, docs/instruction-contract.md 16.5, 16.7-16.11: the
   12 array and instance rows of section 16 are `specified`, and LENGTH of
   an array (`lm_t0_array_length`, src/core/op_misc.c) stops

@@ -10,7 +10,9 @@ they stop (section 13); for calls and returns, how a call block is
 opened, a FEF entered and a value returned (section 14); for special
 binding, what binding and unbinding read and write (section 15); for
 the first group of misc primitives (list, type, length, array and
-instance accessors), what they read, write and trap on (section 16); and
+instance accessors), what they read, write and trap on (section 16),
+and the same for the second group (shifts, remainder and raw byte rows;
+array stores, multi-dimensional and indirect arrays; section 18); and
 for the branches, which carry neither, what they test and where they
 go (section 11). It is written for the
 implementer of the T0 interpreter, who works from it and the profile
@@ -1925,9 +1927,9 @@ instruction has destination D-IGNORE.
 `profiles/100/catalog/contracts.json` gives the 23 rows of 13.1 with
 this section as their contract. The misc rows of the same family that
 are not among them are section 16 (`*MAX`, `*MIN`, `ABS`, `MINUS`) or
-the second fixnum group it names (`\`, `ASH`, `LSH`, `%LOGLDB`,
-`%LOGDPB`, `*BOOLE` and the never-executed `*PLUS` to `*QUO`, `%DIV`;
-16.13, `TODO.md`).
+section 18 part A (`\`, `ASH`, `LSH`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`
+and the misc `*LOGAND` to `*LOGIOR`); `*PLUS` to `*QUO` and `%DIV` are
+`docs/numbers-contract.md`.
 
 ## 14. Calls and returns (S2.7)
 
@@ -3143,8 +3145,8 @@ its forwards, halts and stops are section 1's. A `TRANS-TRAP` outcome of
 a `TRANSPORT` read of a value (a Q-array element, a leader slot, an
 instance slot, a list cell) runs the protocol of section 4.1 with the
 continuation 16.12 names. A `TRANS-TRAP` outcome of a `TRANSPORT-HEADER`
-read or of a displaced array's descriptor read stops `UNIMPLEMENTED`
-(16.13). A "raw read" is the funnel's raw read; the microcode makes it
+read or of a displaced array's descriptor read runs the same protocol
+with the continuation of 18.B5. A "raw read" is the funnel's raw read; the microcode makes it
 with `CHECK-PAGE-READ` and no transport dispatch.
 
 **Addresses.** An address formed by adding to or subtracting from a
@@ -3305,8 +3307,7 @@ the continuations of 16.12 name them.
 not `DTP-ARRAY-POINTER`, `E` := pointer(`w`): the data begins at that
 address, whatever `w`'s data type (a fixnum or a locative, an A-memory
 or video-buffer address included). If `w` is an array pointer, the
-array is **indirect** (`QDACMP`, 1093-1140: index offsets, chains and
-the stack pushes it makes); the runtime stops `UNIMPLEMENTED` (16.13).
+array is **indirect**: the walk of 18.B4 gives `E`, `S` and `q`.
 
 **The general header read** (`GAHDR`, uc-array 794-821), used by the
 leader rows and LENGTH, with the array in `A`:
@@ -3502,6 +3503,7 @@ left them. The live values each site hands over:
 | instance rows | 4074 | the restart 4073 | `M-1` the index (MISC); the value as `M-A` (MISC SET) or `M-J` (AREFI-NEW SET) |
 | instance rows | 4107 | the check, the read or store, the delivery | `M-1`, `M-2`, `M-T`; the value as above |
 | instance rows | `TRANS-TRAP` of the slot read or of the store's destination read | the read or store, the delivery | the slot locative (`M-T` for a read, `M-S` for the MISC store); the value as above |
+| AR-1, leader and instance rows | `TRANS-TRAP` of a header or descriptor read | 18.B5 | as 18.B6 |
 
 A proceed of 10410 stops (16.11). The trap package also receives the
 entries that annotate the same addresses or the calls around them, which
@@ -3525,16 +3527,8 @@ Neither a stop nor a halt is guest-visible; the runtime reports the
 row, the instruction's `pc` and the reason, with the state as at the
 instruction's start (`pc` past it), as 13.9 says.
 
-* **Indirect arrays** (a displaced array whose displacement word is an
-  array pointer, `QDACMP`): stop `UNIMPLEMENTED`, naming the second S3.10
-  array group, which also takes the array store rows `SET-AR-1` (`MISC
-  480` and `AREFI-NEW SET-AR-1`, `ARRAY-TYPE-STORE-DISPATCH`) and the
-  multi-dimensional and other array rows.
-* **A `TRANS-TRAP` outcome of a `TRANSPORT-HEADER` read** (array or
-  instance header) or of a displaced array's descriptor read: stop
-  `UNIMPLEMENTED`. A header slot holding a trap or unbound marker is a
-  damaged object; the second array group defines the restart if a
-  fixture shows one.
+* **The indirect walk's own stops** (18.B4): an index or length of
+  2^25 or more, a circular chain, a trap inside the walk.
 * **Float and complex array elements** (16.8): stop `UNIMPLEMENTED`,
   S3.11.
 * **The number class and the overflows of 16.6**: stop `UNIMPLEMENTED`,
@@ -3560,14 +3554,16 @@ does:
 * **`QIND4 MAKE-STACK-CLOSURE`** and the other stack-closure rows of ND4
   make a stack closure in the frame: S3.5 (the closure callee type),
   with the extra-PDL and stack-closure write tests of S3.3a.
-* **`LSH`, `ASH`, `*BOOLE`, `\`, `%LOGLDB`, `%LOGDPB`** and the
-  never-executed `*PLUS` to `*QUO` and `%DIV`: the second fixnum group
-  (`TODO.md`). Their routines use byte instructions built at run time
-  (`OA-REG-LOW`) and, for ASH, `*BOOLE` and `\`, the bignum paths, whose
-  fixnum results need their own reading.
-* **The old AREFI misc forms** (`MISC AR-1`, `MISC ARRAY-LEADER`, `MISC
-  %INSTANCE-REF`: misc numbers below 128 decimal, `AREFI`, uc-array
-  131-188) never ran in the traced sessions; they stay `unverified`.
+* **The old AREFI misc forms** (misc numbers below 128 decimal,
+  `AREFI`, uc-array 131-188): the read forms (`MISC AR-1`, `MISC
+  ARRAY-LEADER`, `MISC %INSTANCE-REF`) never ran in the traced sessions;
+  `MISC AS-1` (12 boot executions) is 18.B3; `MISC STORE-ARRAY-LEADER`
+  (11) and the rest stay `unverified`.
+
+`LSH`, `ASH`, `*BOOLE`, `\`, `%LOGLDB`, `%LOGDPB` and the misc logical
+rows are section 18 part A; the array stores, the multi-dimensional
+rows and indirect arrays are part B; `*PLUS` to `*QUO` and `%DIV` are
+`docs/numbers-contract.md`.
 
 ### 16.14 Worked examples
 
@@ -3626,7 +3622,7 @@ unchanged.
   exercised it, and the world holds arrays displaced into A-memory and
   the video buffer (`docs/state-contract.md`). Experiment: a fixture
   over a displaced `ART-1B` or `ART-32B` array compares the element
-  read; the lockstep reports the first indirect array. Default: as
+  read; a fixture over an indirect array checks 18.B4. Default: as
   specified.
 * **AQ3. The addresses of the subscript traps.** The entries 10277,
   10305, 10431 and 10436 are those placed after the call that checks the
@@ -3655,3 +3651,824 @@ unchanged.
 
 `profiles/100/catalog/contracts.json` gives the 26 rows of 16.1 with
 this section as their contract and status `specified`.
+
+## 18. Misc primitives (S3.10, second group)
+
+This section gives the second group of misc primitives the lockstep
+boot needs after section 16, in two parts. Part A is the second fixnum
+group: the remainder `\`, the shifts `LSH` and `ASH`, `*BOOLE`, the raw
+byte rows `%LOGLDB` and `%LOGDPB`, and the misc forms of the logical
+rows. Part B is the second array group: the element stores (`SET-AR-1`
+and its AREFI-NEW form, `AS-1`), the two- and three-dimensional reads
+and stores, indirect arrays, and the restart of a `TRANS-TRAP` in an
+array or instance header read, which section 16 left as stops. Part B
+uses 16.7's header decode and 16.8's element read by reference and adds
+the element store table.
+
+Conventions are those of section 16: misc numbers are the catalog's
+(decimal) with the octal `DEFMIC` number after them; error-table entries
+are named by their I-memory address in octal, their name and their
+arguments as `ucode.json` `error_table` gives them; restarts by their
+target and address; citations as in sections 13 and 16, adding
+`uc-transporter` (`sys/ucadr/uc-transporter.lisp`).
+
+**Dependencies.** Part A's bignum and flonum paths belong to
+`docs/numbers-contract.md` (S3.11), which lists those of `\`, `ASH`, the
+logical rows and `*BOOLE` among its open items; until they are specified
+the runtime stops there (18.A2). Part B needs `lm_mem_write_tested`
+(design 4.5, S3.3a: the raw write after the GC write test, stopping
+where the test would copy) and `lm_mem_write` (the raw write with no
+test), and the trap package (design 8.3) saving and restoring `VMA`
+(`SG-SAVED-VMA`) across a `TRANS-TRAP`, so a header read resumes at the
+address it read (`docs/state-contract.md` D1). Every trap of both parts
+needs the trap package to keep the registers its continuation names
+(18.A9, 18.B6) across the error handler.
+
+### 18.A1 Rows
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 238` (356) `\` | `XREM` (uc-arith 247-256), `GET-FIX-OR-BIGNUM` (328-379), `ASSURE-BIGNUM` (383-393), `DIV` (42-60) | a, b | the remainder of `a / b`, sign of `a` (18.A3) |
+| `MISC 277` (425) `*LOGAND` | `XMAND` (uc-logical 118-132) | a, b | `a AND b` |
+| `MISC 278` (426) `*LOGXOR` | `XMXOR` (156-170) | a, b | `a XOR b` |
+| `MISC 279` (427) `*LOGIOR` | `XMIOR` (137-151) | a, b | `a OR b` |
+| `MISC 232` (350) `LSH` | `XLSH` (uc-logical 36-63), `XLSH-ZERO` (uc-fctns 1329-1334) | n, nbits | logical shift of the 25-bit pointer (18.A5) |
+| `MISC 446` (676) `ASH` | `XASH` (uc-logical 321-370), `ASHDPB` (uc-fctns 1449-1475) | n, nbits | arithmetic shift (18.A6) |
+| `MISC 234` (352) `*BOOLE` | `XBOOLE` (uc-logical 174-195) | fn, a, b | the boolean function `fn` of a and b (18.A7) |
+| `MISC 203` (313) `%LOGLDB` | `XLLDB`, `XLLDB1` (uc-fctns 1198-1221) | ppss, word | a byte of the word's pointer, up to 25 bits (18.A8) |
+| `MISC 204` (314) `%LOGDPB` | `XLDPB` (uc-fctns 1391-1403), `I-DPB` (1364-1380) | value, ppss, word | the word with a byte of its pointer replaced (18.A8) |
+
+The argument lists are `defmic` 70-71, 103, 105, 109, 150-152 and 330;
+`*LOGAND` to `*LOGIOR` are the `DEFMIC` names `M-LOGAND`,
+`M-LOGXOR`, `M-LOGIOR` (`defmic` 150-152), the two-argument forms the
+compiler otherwise emits as ND1 (`defmic` 503-505). `*PLUS`, `*DIF`,
+`*TIMES`, `*QUO` (`MISC 273` to `276`) and `%DIV` (`MISC 305`) are
+specified with the other generic arithmetic in `docs/numbers-contract.md`.
+The catalog counts no execution of `MISC 277` to `279` in the traced
+sessions; `\` ran 402773 times in the
+boot, `ASH` 417, `LSH` 346, `%LOGDPB` 187, `%LOGLDB` 28 and `*BOOLE` 7.
+
+### 18.A2 Shared definitions
+
+Delivery, pops and continuations are as 16.2: every row is a MISC row
+and delivers `t` by section 6.6. Values, packing (`FIXPACK-T`,
+`FIXPACK-P`, `RETURN-M-1`), the operand classes (`D-NUMARG`,
+`D-NUMARG1`, `D-FIXNUM-NUMARG2`, `TRAP-UNLESS-FIXNUM`), the `ARGTYP`
+entries and their `ARG-POPPED` companions, `DIVIDE-BY-ZERO` (12732) and
+the stops are 13.2, 13.3, 13.5 and 13.9; this section uses them by name.
+"Pointer of" a word means its bits 0-24 as an unsigned number `u`, 0 to
+2^25 - 1; "value of" means 13.2's sign-extended value `x`. Every result
+here is a `DTP-FIX` word with CDR code 0 unless a step says otherwise.
+
+**Run-time byte instructions.** LSH, ASH, `*BOOLE`, `%LOGLDB` and
+`%LOGDPB` build part of their next microinstruction from data
+(`OA-REG-LOW`, uc-logical 4-33): a byte length and rotation for LDB and
+DPB, an ALU function for `*BOOLE`. The runtime builds no instruction; it
+computes the closed forms given below, which are what those instructions
+produce for every operand the steps let through. Where an operand would
+put bits outside the fields the routine means to set, the result is not
+defined by the sources and the runtime stops (18.A8, 18.A12 FQ2). The
+closed forms are written for 32-bit two's-complement words; a C
+implementation clamps every shift count below 32 as each subsection
+says and makes right shifts of negative values explicit (a C right shift
+of a negative signed value is implementation-defined, and a shift by 32
+or more is undefined). Every closed form, and the products and sums of
+18.B3, is computed in unsigned 32-bit arithmetic, which is exact modulo
+2^25 because 2^25 divides 2^32 (`MPY` keeps the same low 32 bits for
+signed and unsigned operands); a left shift of a negative value is
+written as a multiplication.
+
+**The S3.11 exits.** Each row below that reaches a bignum, a flonum, a
+ratio or an overflow stops `UNIMPLEMENTED` naming S3.11, with the state
+of 13.9 for a misc instruction: the state at the instruction's start,
+`pc` past it, nothing popped, pushed or stored, nothing allocated.
+The bignum paths of `\`, ASH, `*BOOLE` and the logical rows belong to
+`docs/numbers-contract.md` (S3.11), which lists them among its open
+items.
+
+### 18.A3 `\` (remainder)
+
+`XREM` (`(\ a b)`; b at `sp`, a below it):
+
+1. Pop b into `M-T` and a into `M-C`, each the whole word, CDR code kept
+   (`GET-FIX-OR-BIGNUM`, uc-arith 328-333); both pops happen before any check. `sp` is two lower.
+2. Classify b, then a, each by its data type alone, CDR code ignored:
+   * `DTP-FIX` (5) or `DTP-CHARACTER` (28): the value of 13.2 (b's to
+     `M-2`, a's to `M-1`; uc-arith 334-345).
+   * `DTP-EXTENDED-NUMBER` (6): the microcode reads the object's header
+     (`TRANSPORT-HEADER`) and takes the bignum remainder routines, or traps
+     13301 for a non-bignum header (a flonum, a ratio). The runtime stops
+     `UNIMPLEMENTED` naming S3.11, state as 18.A2 says.
+   * Any other data type, the halt types of 13.3 and `DTP-SMALL-FLONUM`
+     (21) included: trap 13273 `ARGTYP (FIXNUM BIGNUM) M-I NIL`
+     (`ASSURE-BIGNUM`, uc-arith 383-386) with the offending argument in
+     `M-I`. The entry names no restart; the error handler reports it and
+     cannot proceed. Both arguments are popped; the `ARG-POPPED` entry of
+     the call site (13257 for b, 13251 for a; both `0 M-C M-T`) tells the
+     error handler where they are: a in `M-C`, b in `M-T`.
+   b is checked first: a wrong a is reported only when b passed.
+3. Both fixnum class: divide (`REMAINDER-FIX-FIX`, `DIV`, uc-arith
+   42-60). A zero `y` (b's value) traps 12732 `DIVIDE-BY-ZERO` (13.5),
+   both arguments popped, `t` = b. Otherwise the remainder `r` has the
+   magnitude of `|x| mod |y|` and the sign of `x` (`DIV` 53-55: "negative
+   dividend => negative remainder"): `r = x - y * trunc(x / y)`, which is
+   C99's `x % y` on 32-bit integers. `|r| < |y|`, so `r` always fits.
+4. `t` := `DTP-FIX` with pointer bits 0-24 of `r` (`XREM1`, 254-256), CDR
+   code 0. No range check is made or needed.
+
+Stack effect: pops 2 in every case that completes or traps, then the
+delivery's. `-2^24 \ -1` is 0; the quotient's overflow (13.4) does not
+arise because the quotient is discarded.
+
+### 18.A4 *LOGAND, *LOGXOR and *LOGIOR
+
+These are the misc forms of 13.4's logical ND1 rows. Each entry pops b
+into `t` (its typed pointer, CDR code 0; uc-logical 119, 138, 157) and
+falls into the same routine as the ND1 row (`QIAND0`, `QIXOR0`,
+`QIIOR0`): classify a (the word now at `sp`) by `D-NUMARG1`, pop it
+(the fixnum case pops before the next check), classify `t` by
+`D-FIXNUM-NUMARG2`, and leave the bitwise result in `t` with CDR
+code 0 (13.3, 13.4 steps 2-4). The entries and restarts are those of
+13.5's table for `LOGAND`, `LOGXOR` and `LOGIOR`. At an `a`-wrong trap b
+is popped and in `t`, a at `sp`; at a `b`-wrong trap both are popped and
+a's value is in `M-1`. The routine pushes nothing: the push of 13.4 step
+5 is `QIAND`'s (`M-T-TO-CPDL`), which the misc entry does not run.
+Deliver `t` by 6.6. The number class (the bignum boolean routine) stops
+`UNIMPLEMENTED` naming S3.11; the halt class halts. Stack effect: pops
+2, then the delivery's.
+
+### 18.A5 LSH
+
+`XLSH` (`(LSH n nbits)`; nbits at `sp`, n below it):
+
+1. nbits must pass `TRAP-UNLESS-FIXNUM` (13.3), else trap 12272 `ARGTYP
+   FIXNUM PP 1 XLSH`, nothing popped; restart `XLSH` (12272).
+2. Pop nbits; `k` := its pointer (unsigned, 0 to 2^25 - 1), kept in
+   `M-K`.
+3. n, now at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 12274
+   `ARGTYP FIXNUM PP 0 XLSH0`, nbits popped and `k` in `M-K`; restart
+   `XLSH0` (12274), which checks the replacement at `sp` and goes on with
+   `M-K`.
+4. Pop n; `u` := its pointer. With `k` read as a 25-bit signed count
+   (bit 24, `%%Q-BOXED-SIGN-BIT`, set means a right shift of `m = 2^25 -
+   k` places):
+   * `0 <= k <= 24`: `t` := `FIX ((u << k) mod 2^25)` (`LSH-LEFT`, 48-54:
+     a DPB of n's low `25 - k` bits at position `k` into `DTP-FIX`).
+   * `1 <= m <= 24`: `t` := `FIX (u >> m)`, a logical shift of the 25-bit
+     pointer, zero-filled from bit 24 (`XLSH1`, 56-63: an LDB of `25 - m`
+     bits at position `m`).
+   * Otherwise (`k` from 25 to 2^24 - 1, or `m` above 24): `t` := `FIX 0`
+     (`XLSH-ZERO`).
+
+The shift counts in the closed form are at most 24. LSH has no number
+class and no bignum exit: a word of any other type traps at step 1 or 3,
+and the result always fits. Stack effect: pops 2, then the delivery's.
+
+### 18.A6 ASH
+
+`XASH` (`(ASH n nbits)`; nbits at `sp`, n below it):
+
+1. nbits must pass `TRAP-UNLESS-FIXNUM`, else trap 12535 `ARGTYP FIXNUM
+   PP 1 XASH`, nothing popped; restart `XASH` (12535).
+2. Pop nbits; `c` := its value (13.2), kept in `M-1` and `M-2`.
+3. Classify n, now at `sp`, by `D-NUMARG` (13.3): a wrong type traps
+   12540 `ARGTYP NUMBER PP 0 XASH1`, nbits popped, `c` in `M-2`; restart
+   address 12540 (error-table restart `XASH1`, distinct from the code
+   label `XASH1` of step 5), which classifies the replacement at
+   `sp` and goes on with `M-2`. The number class (a bignum shift,
+   `BIGASH`, or a flonum) stops `UNIMPLEMENTED` naming S3.11; the halt
+   class halts.
+4. Pop n; `x` := its value.
+5. `c <= 0` (right shift; uc-logical 334-344): `r`
+   := `x` shifted right arithmetically by `min(-c, 31)` places, the sign
+   copied in from the left: `floor(x / 2^min(-c, 31))`. So `c <= -25`
+   gives 0 for `x >= 0` and -1 for `x < 0`, and `c` = 0 gives `x`. `t` :=
+   `FIX r` (`FIXPACK-T`; `r` always fits).
+6. `1 <= c <= 6` (`XASH2`, then `ASHDPB`, uc-fctns 1449-1475): `r` := `x *
+   2^c`, exact in 32 bits. If `r` lies in the fixnum range, `t` := `FIX
+   r` (`XDPB1`, `RETURN-M-1`); otherwise the microcode makes a bignum:
+   stop `UNIMPLEMENTED` naming S3.11. (The microcode pushes n back as a
+   fixnum and DPBs its low 24 bits at position `c` into a background of
+   sign bits; that equals `x * 2^c`.)
+7. `c >= 7`: the microcode takes the bignum DPB path (`XASH2`'s branch to
+   `ASHDPB1`, `ASHDPB2`, `BIGNUM-DPB-CLEANUP`), which allocates a bignum
+   whatever `x` is, even when the result would fit (`(ASH 1 7)`, `(ASH 0
+   10)`): stop `UNIMPLEMENTED` naming S3.11 (18.A12 FQ4).
+
+Stack effect: pops 2, then the delivery's.
+
+### 18.A7 *BOOLE
+
+`XBOOLE` (`(*BOOLE fn a b)`; b at `sp`, a below it, fn below a):
+
+1. Pop b into `M-T` and a into `M-A` (typed pointers, CDR code 0).
+2. fn, now at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 12370
+   `ARGTYP FIXNUM PP 0 XBOOLE` with a in `M-A`, b in `M-T`; restart
+   `XBOOLE` (12370), which checks the replacement at `sp` and goes on.
+3. Pop fn; `f` := its pointer bits 0-3 (`DPB M-B OAL-ALUF`: the ALU
+   function field is 4 bits, `OAL-ALUF`, uc-parameters 275), kept in
+   `M-S` as the field value `f << 3`. Push a back (raw push of `M-A`, CDR
+   code 0).
+4. Classify a, at `sp`, by `D-NUMARG1`: a wrong type traps 12374 `ARGTYP
+   (FIXNUM BIGNUM) PP 1 XBOOLE1`, with fn popped, a pushed back, b in `t`
+   and `M-S` set; restart `XBOOLE1` (12374). Pop a; `x` := its value
+   (`M-1`).
+5. Classify b, in `t`, by `D-FIXNUM-NUMARG2`: a wrong type traps 12376
+   `ARGTYP (FIXNUM BIGNUM) M-T 2 XBOOLE2`, a popped and `x` in `M-1`;
+   restart `XBOOLE2` (12376). `y` := b's value (`M-2`).
+   The number class of step 4 or 5 (the bignum routine `BBOOLE`, or a
+   flonum) stops `UNIMPLEMENTED` naming S3.11; the halt class halts.
+6. `r` := the CADR ALU's boolean function `f` with the A operand `x` and
+   the M operand `y` (uc-logical 193-195; function codes `sys/cadsym.lisp`
+   264-279, meanings `doc/cons.text` 1600-1620). Bit by bit, `f`'s bit 0
+   selects `x AND y`, bit 1 `(NOT x) AND y`, bit 2 `x AND (NOT y)`, bit 3
+   `(NOT x) AND (NOT y)`; `r` is the OR of the selected terms:
+
+   | `f` | CADR name | `r` |
+   |---|---|---|
+   | 0 | `SETZ` | 0 |
+   | 1 | `AND` | `x AND y` |
+   | 2 | `ANDCA` | `(NOT x) AND y` |
+   | 3 | `SETM` | `y` |
+   | 4 | `ANDCM` | `x AND (NOT y)` |
+   | 5 | `SETA` | `x` |
+   | 6 | `XOR` | `x XOR y` |
+   | 7 | `IOR` | `x OR y` |
+   | 8 | `ANDCB` | `(NOT x) AND (NOT y)` |
+   | 9 | `EQV` | `NOT (x XOR y)` |
+   | 10 | `SETCA` | `NOT x` |
+   | 11 | `ORCA` | `(NOT x) OR y` |
+   | 12 | `SETCM` | `NOT y` |
+   | 13 | `ORCM` | `x OR (NOT y)` |
+   | 14 | `ORCB` | `(NOT x) OR (NOT y)` |
+   | 15 | `SETO` | -1 |
+
+   fn's bits 4-24 are ignored: fn 16 acts as 0, fn -1 as 15.
+7. `t` := `FIX` with `r`'s bits 0-24, CDR code 0. Two sign-extended
+   operands give a sign-extended `r`, so the result always fits.
+
+Stack effect: pops 3 (fn popped, a pushed back and popped again), then
+the delivery's.
+
+### 18.A8 %LOGLDB and %LOGDPB
+
+Unlike LDB and DPB (13.8) these take the word's pointer as 25 raw bits,
+do not check the word's type, and can produce a negative fixnum or set
+bit 24. `defmic` 70-71 says the result is always a fixnum; `%LOGDPB`
+keeps the word's data type (`Q-TYPED-POINTER`, uc-fctns 1392), and this
+section follows the microcode (18.A12 FQ10). The byte specifier's size `s` is its bits 0-5
+and its position `p` its bits 6-11, both 6-bit fields (uc-fctns 1214,
+1218, 1393-1394).
+
+**%LOGLDB** (`(%LOGLDB ppss word)`; word at `sp`, ppss below it):
+
+1. Pop the word; `u` := its pointer (bits 0-24, zero-extended; any data
+   type), kept in `M-1`.
+2. ppss, at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 6726
+   `ARGTYP FIXNUM PP 0` (no restart; the error handler reports it and
+   cannot proceed), with the word popped.
+3. `s` = 0: pop ppss; `t` := `FIX 0` (`XLDB-ZERO`).
+4. `s` above 25: trap 6731 `ARGTYP FIXNUM-FIELD PP 0` (no restart), state
+   as in step 2.
+5. Pop ppss. `p` above 32: the routine's rotation field (`32 - p`) is
+   negative and its high bits would reach other fields of the built
+   instruction; the runtime stops `UNIMPLEMENTED` with a report naming
+   the row and `p` (18.A12 FQ2). Otherwise `t` := `FIX` with pointer
+   `rotr32(u, p mod 32) AND (2^s - 1)`: the 32-bit word `u` rotated right
+   by `p` places, its low `s` bits (`XLLDB1`, 1209-1221; a C
+   implementation rotates only when `p mod 32` is not 0). Bits above
+   24 of `u` are 0, so a byte reaching past bit 24 reads zeros there and,
+   past bit 31, wraps to `u`'s low bits.
+
+Stack effect: pops 2, then the delivery's. The entries 6726 and 6731
+are shared with `%P-LDB` and `%P-LDB-OFFSET`; `DEFAULT-ARG-LOCATIONS`
+6720 (`%LOGLDB PP M-1`) tells the error handler the word is in `M-1`.
+
+**%LOGDPB** (`(%LOGDPB value ppss word)`; word at `sp`, ppss, value
+below):
+
+1. Pop the word; `w` := its typed pointer (data type kept, CDR code 0;
+   no type check), in `M-2`.
+2. `s` := bits 0-5 and `p` := bits 6-11 of the word now at `sp` (ppss),
+   whatever its data type (no check), in `M-K` and `M-E`; pop it.
+3. value, now at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 7101
+   `ARGTYP FIXNUM PP 0` (no restart), with the word and ppss popped and
+   `M-2`, `M-K`, `M-E` set (`DEFAULT-ARG-LOCATIONS` 7075 names `M-1`,
+   `(+ (LSH M-E 6) M-K)` and `M-2`).
+4. Pop value; `v` := its whole word (`M-1`).
+5. `I-DPB` with the width 25 (`M-ZR`): let `e` := `min(p + s, 25)`. If
+   `s` = 0 or `p >= 25`, `w` is unchanged. Otherwise bits `p` to `e - 1`
+   of `w`'s pointer are replaced by `v`'s bits 0 to `e - p - 1`
+   (uc-fctns 1364-1380: a whole byte when `p + s <= 25`, else only its
+   `25 - p` low bits). The data type of `w` is kept.
+6. `t` := `w`.
+
+The result has the word's data type, which need not be `DTP-FIX`: a
+symbol or locative word gives a symbol or locative with a new pointer,
+as `%MAKE-POINTER` would. Such a word is checked by the funnel when it
+is used as an address (section 1). Stack effect: pops 3, then the
+delivery's. `%LOGDPB` never traps on the word or ppss and never
+allocates.
+
+### 18.A9 Traps and continuations
+
+As 16.12: `pc` is past the instruction, and `sp` and memory are as the
+steps so far have left them.
+
+| Row | Trap site | Resumes with | Live values |
+|---|---|---|---|
+| `\` | 13273, 13301, 12732 | none: no restart | a in `M-C`, b in `M-T`; the offending argument in `M-I` (13273); `M-1`, `M-2` the values (12732) |
+| `*LOGAND` to `*LOGIOR` | `a` wrong | the routine's entry, the delivery | `t` = b; a at `sp` |
+| the same | `b` wrong | the classification of `t`, the rest | `t` = b; `M-1` = a's value |
+| `LSH` | 12272 | `XLSH`, from step 1 | none beyond the stack |
+| `LSH` | 12274 | `XLSH0`, from step 3 | `M-K` = `k` |
+| `ASH` | 12535 | `XASH`, from step 1 | none beyond the stack |
+| `ASH` | 12540 | the classification of step 3 | `M-1` = `M-2` = `c` |
+| `*BOOLE` | 12370 | step 2 | `M-A` = a, `M-T` = b |
+| `*BOOLE` | 12374 | step 4 | `M-T` = b, `M-S` = `f << 3` |
+| `*BOOLE` | 12376 | step 5 | `M-T` = b, `M-1` = `x`, `M-S` |
+| `%LOGLDB` | 6726, 6731 | none | `M-1` = `u` |
+| `%LOGDPB` | 7101 | none | `M-2` = `w`, `M-K` = `s`, `M-E` = `p` |
+
+The trap
+package also receives the `ARG-POPPED` entries at the same addresses
+(13257, 13251 for `\`; 13301 and 13267 are not reached, since the
+runtime stops on any `DTP-EXTENDED-NUMBER` first; 12272, 12370, 12374, 12376, 12535, 12540
+and those of 13.5), as 13.5 says.
+
+### 18.A10 Stops
+
+As 13.9 and 16.13, with the state at the instruction's start:
+
+* **`UNIMPLEMENTED`, S3.11:** an operand of the number class (`\`: any
+  `DTP-EXTENDED-NUMBER`); the bignum operands of `*BOOLE` and
+  `*LOGAND` to `*LOGIOR`; ASH's left shifts that leave the fixnum range (`1 <= c <=
+  6`) and every ASH left shift by 7 or more.
+* **`UNIMPLEMENTED`, unverified:** `%LOGLDB` with a position above 32
+  (18.A8, FQ2).
+* **halt:** the halt class of 13.3 under `D-NUMARG` (ASH's n),
+  `D-NUMARG1` and `D-FIXNUM-NUMARG2` (`*BOOLE`, `*LOGAND` to
+  `*LOGIOR`). `\`, LSH, `%LOGLDB` and `%LOGDPB` never halt: every other type
+  traps, or is not checked.
+
+### 18.A11 Worked examples
+
+Numbers and words are written as in 13.10 (`FIX 177777777` is -1). Each
+example has the arguments on the stack, the last at `sp` = 5010, and
+destination D-IGNORE unless it says otherwise.
+
+* **X1. `\`.** a `FIX 177777771` (-7) at 5007, b `FIX 2` at 5010: `r` =
+  -1, `t` = `FIX 177777777`, `sp` = 5006. a `FIX 7`, b `FIX 177777776`
+  (-2): `t` = `FIX 1`. a `FIX 100000000` (-2^24), b `FIX 177777777`: `t`
+  = `FIX 0`. a `CHARACTER 101`, b `FIX 10`: `t` = `FIX 1`. b `FIX 0`:
+  trap 12732 with `sp` = 5006, `t` = `FIX 0` with b's CDR code. a `SYMBOL 400000`, b `FIX
+  3`: trap 13273, `M-I` = `SYMBOL 400000`, `sp` = 5006.
+* **X2. `*LOGXOR`, D-PDL.** a `FIX 177777777` at 5007, b `FIX 1` at
+  5010: `t` := `FIX 1`, `sp` 5007; pop a, `sp` 5006; `t` = `FIX
+  177777776`, CDR code 0. D-PDL pushes it at 5007.
+* **X3. LSH.** n `FIX 177777777`, nbits `FIX 1`: `t` = `FIX 177777776`.
+  nbits `FIX 177777777` (-1): `t` = `FIX 77777777`. nbits `FIX 30` (24):
+  n `FIX 1` gives `FIX 100000000`. nbits `FIX 31` (25): `FIX 0`.
+* **X4. ASH.** n `FIX 177777771` (-7), nbits `FIX 177777777`: `t` = `FIX
+  177777774` (-4). nbits `FIX 177777700` (-64): `t` = `FIX 177777777`.
+  n `FIX 3`, nbits `FIX 6`: `t` = `FIX 300`. nbits `FIX 7`: stop (S3.11).
+  n `FIX 1000000` (2^18), nbits `FIX 6`: 2^24, stop (S3.11).
+* **X5. `*BOOLE`** (words octal, `f` decimal as in the table). fn `FIX 6` at 5006, a `FIX 14` at 5007, b `FIX 12`
+  at 5010: `t` = `FIX 6`, `sp` = 5005. fn `FIX 2`: `FIX 2`. fn `FIX 4`:
+  `FIX 4`. fn `FIX 21` (17, acts as 1): `FIX 10`. fn `FIX 12` (`f` 10,
+  `SETCA`), a `FIX 0`: `FIX 177777777`.
+* **X6. `%LOGLDB`.** ppss `FIX 3001` (`p` 24, `s` 1), word `FIX
+  100000000`: `t` = `FIX 1`. ppss `FIX 0031` (`s` 25), the same word: `t`
+  = `FIX 100000000` (negative). ppss `FIX 0032` (`s` 26): trap 6731 with
+  `sp` = 5007.
+* **X7. `%LOGDPB`.** value `FIX 1` at 5006, ppss `FIX 3001` at 5007, word
+  `FIX 0` at 5010: `t` = `FIX 100000000`, `sp` = 5005. ppss `FIX 2702`
+  (`p` 23, `s` 2), value `FIX 3`: `FIX 140000000`. ppss `FIX 3002` (`p`
+  24, `s` 2), value `FIX 3`: only bit 24 is written, `FIX 100000000`.
+  ppss `FIX 3101` (`p` 25): `t` = the word unchanged.
+
+### 18.A12 Unverified points
+
+* **FQ1. `*BOOLE`'s function codes.** The table rests on the CADR's ALU
+  names (`cadsym` 264-279, `cons.text` 1600-1620) and on the built field
+  holding only `f`: `M-S` is `fn` deposited into `OAL-ALUF` with no other
+  bits, ORed into a `SETZ` instruction whose own ALU field is 0.
+  Experiment: a fixture with each `f` from 0 to 15 on a = `FIX 14`, b =
+  `FIX 12`, run in the reference, compared bit for bit. Default: as
+  specified.
+* **FQ2. `%LOGLDB` positions above 32.** The rotation `32 - p` is
+  negative and its high bits would modify the built instruction's other
+  fields; the sources do not say what the CADR does. Experiment: the
+  same fixture with `p` from 33 to 63. Default: the stop.
+* **FQ3. ASH's left-shift data type.** `XDPB1` returns a character when
+  `M-TEM` holds `DTP-CHARACTER`; on ASH's path nothing sets `M-TEM`, so
+  the CADR's result type depends on a stale register. The runtime
+  returns `DTP-FIX`. Experiment: the lockstep compares every ASH result
+  of the boot (417 executions). Default: `DTP-FIX`.
+* **FQ4. ASH by 7 or more.** Every left shift of 7 places or more stops
+  for S3.11, even when the result is a fixnum. Experiment: count, in the
+  lockstep, the boot's ASH executions with `c >= 7`; if any, S3.11's
+  bignum package carries them. Default: the stop.
+* **FQ5. `\`'s started read.** `GET-ANY-BIG` and `GET-BIG-FIX` start a
+  memory read at a non-fixnum argument's pointer before `ASSURE-BIGNUM`
+  checks its type; for a wrong type the read is abandoned by the trap.
+  The runtime makes no read. Experiment: a fixture with `(\ 'a 3)` in
+  the reference, comparing the saved `VMA` and any page fault. Default:
+  no read.
+* **FQ6. The never-executed rows.** `*LOGAND` to `*LOGIOR` rest on the
+  microcode alone. Experiment: a fixture FEF with each MISC form on
+  fixnum operands and a wrong type in each place, run in the reference.
+  Default: as specified.
+* **FQ7. The run-time byte instructions of LSH and `%LOGLDB`.** The
+  closed forms read the modified byte instruction as an LDB or DPB of
+  the given length and rotation, with the outside bits from the A
+  operand. Experiment: a fixture with LSH by -25 to 25 and `%LOGLDB` at
+  each `p` from 0 to 32 with `s` 1 and 25. Default: the closed forms.
+* **FQ8. Remainder signs.** `\` rests on `DIV` as 13.11 AU2 does; the AU2
+  fixture adds `\` on each sign pair and `-2^24 \ -1`. Default: the sign
+  of the dividend.
+* **FQ9. Traps not exercised.** No fixture has a trap in these rows; they
+  rest on the microcode, as 13.11 AU6 says.
+* **FQ10. `%LOGDPB`'s data type.** The comment at `defmic` 71 and the
+  routine disagree (18.A8). Experiment: `%LOGDPB` on a symbol word in
+  the reference. Default: the microcode, data type kept.
+
+### 18.A13 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 9 rows of 18.A1 with
+this part as their contract and status `specified`.
+
+### 18.B1 Rows
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 480` (740) `SET-AR-1` | `XSET-AR-1`, `XSET-AR-1-X` (uc-array 83-96) | array, index, value | value, stored |
+| `MISC 333` (515) `AS-1` | `XAS-1`, `XAS-1-X` (uc-array 98-110) | value, array, index | value, stored |
+| `MISC 331` (513) `AR-2` | `XAR-2` (uc-array 491-493), `ARRAY-DECODE-2` (501-548), `XCOMMON-LISP-AR-1-X` | array, i, j | element, strings as characters |
+| `MISC 332` (514) `AR-3` | `XAR-3` (552-554), `ARRAY-DECODE-3` (575-619), `XCOMMON-LISP-AR-1-X` | array, i, j, k | element, strings as characters |
+| `MISC 481` (741) `SET-AR-2` | `XSET-AR-2` (472-474), `ARRAY-DECODE-2`, `XSET-AR-1-X` | array, i, j, value | value, stored |
+| `MISC 482` (742) `SET-AR-3` | `XSET-AR-3` (556-559), `ARRAY-DECODE-3`, `XSET-AR-1-X` | array, i, j, k, value | value, stored |
+| `MISC 334` (516) `AS-2` | `XAS-2` (477-478), `ARRAY-DECODE-2`, `XAS-1-X` | value, array, i, j | value, stored |
+| `MISC 335` (517) `AS-3` | `XAS-3` (561-563), `ARRAY-DECODE-3`, `XAS-1-X` | value, array, i, j, k | value, stored |
+| `AREFI-NEW SET-AR-1` | `AREFI-SET-ARRAY-NEW` (uc-array 243-251), `XSET-AR-1-X` | array, value | value, stored at element `k` |
+| `MISC AS-1` (old AREFI form, misc 64-79) | `AREFI`, `AREFI-ARRAY`, `AREFI-ASET` (uc-array 131-188) | value, array | value, stored at element `k` |
+
+The argument lists are `defmic` 212-216 and 370-372. The rows share
+three pieces with section 16 and add three: the one-dimensional decode
+and the header read of 16.7, the element read of 16.8 (AR-2 and AR-3 read
+through its COMMON-LISP column), and the subscript recheck of 16.9 are
+used as they stand; the element store (18.B2), the multi-dimensional
+decode (18.B3) and the indirect-array walk (18.B4) are new here. 18.B5
+gives the restart of a `TRANS-TRAP` in a header or descriptor read, for
+these rows and for the rows of section 16.
+
+**The old AREFI misc form** (misc numbers below 128, `AREFI`, uc-array
+131-188). Bits 4-5 of the misc number select the row (0 `AR-1`, 1
+`ARRAY-LEADER`, 2 `%INSTANCE-REF`, 3 unused), bit 6 marks the store
+form, and bits 0-3 are the immediate index `k`, 0 to 15. Only `MISC
+AS-1` (bits 4-6 = 4; 12 executions in the boot) is specified here;
+`MISC STORE-ARRAY-LEADER` (bits 4-6 = 5; 11 executions), the read forms
+and the instance forms stay `unverified` (16.13).
+
+### 18.B2 Element store by array type
+
+With `E` and `q` from the decode and the type `y` = bits 19-23 of the
+header `h` (`ARRAY-TYPE-STORE-DISPATCH`, uc-parameters 1597-1620;
+routines uc-array 1440-1600), store the value `v` (a typed pointer, CDR
+code 0) as element `q`. For the byte types, `n` elements per word of `b`
+bits, the word is `E + floor(q / n)` and the element is at bit `(q mod
+n) * b`, the first element of a word in its low bits, as in 16.8:
+
+| `y` | Type | Store | Value check |
+|---|---|---|---|
+| 1 | `ART-1B` | byte store, `n` 32, `b` 1 (`QS1RY`) | fixnum |
+| 2 | `ART-2B` | byte store, `n` 16, `b` 2 (`QS2RY`) | fixnum |
+| 3 | `ART-4B` | byte store, `n` 8, `b` 4 (`QS4RY`) | fixnum |
+| 4, 9 | `ART-8B`, `ART-STRING` | byte store, `n` 4, `b` 8 (`QSBARY`) | fixnum |
+| 5, 12, 16 | `ART-16B`, `ART-HALF-FIX`, `ART-FAT-STRING` | byte store, `n` 2, `b` 16 (`QS16RY`) | fixnum |
+| 6 | `ART-32B` | raw write of `v`, the whole word, at `E + q` (`QS32RY`); no read, no write test | none |
+| 7, 10, 11, 13 | `ART-Q`, `ART-STACK-GROUP-HEAD`, `ART-SPECIAL-PDL`, `ART-REG-PDL` | raw write of `v`, the whole word, at `E + q` after the write test (`QSQARY`) | none |
+| 8 | `ART-Q-LIST` | raw read at `E + q`; write the word with bits 0-29 from `v` and bits 30-31 (the CDR code) from the word read, after the write test (`QSLQRY`) | none |
+| 14, 15, 17, 18, 19 | the float and complex types | none: the microcode makes or reads a flonum (`QSFARY`, `QSFFARY`, `QSCFARY`, `QSCARY`, `QSCFFARY`); the runtime stops `UNIMPLEMENTED` naming S3.11 | |
+| 0, 20-31 | `ART-ERROR` and the unused codes | none: trap `BAD-ARRAY-TYPE M-B` (18.B6) | |
+
+**The byte store** (`QSANUM`, uc-array 1446-1477):
+
+1. Raw read of the word `w` at `E + floor(q / n)` (the microcode's
+   `CHECK-PAGE-READ`, no transport: "just touched header").
+2. `v` must pass `TRAP-UNLESS-FIXNUM` (13.3: `DTP-FIX` or
+   `DTP-CHARACTER`), else trap 11640 `ARGTYP FIXNUM M-T 0`, which names
+   no restart. The read of step 1 has been made.
+3. Write, by the funnel's raw write (`lm_mem_write`, no write test), `w`
+   with bits `(q mod n) * b` to `(q mod n) * b + b - 1` replaced by bits
+   0 to `b - 1` of `v`'s pointer; every other bit of `w`, its data type
+   and CDR code included, is kept. A character stored into a string
+   leaves its code's low 8 (or 16) bits; the higher bits of `v` are
+   dropped without a check.
+
+**The Q stores** write with CDR code 0 (`ART-Q` and the three types
+stored like it) or keep the slot's CDR code (`ART-Q-LIST`); neither
+follows a forward in the slot, which is overwritten (the microcode reads
+without a transport, uc-array 1491-1492). The write test is
+`lm_mem_write_tested` as in 16.10 (`GC-WRITE-TEST` after
+`WRITE-MEMORY-DATA-START-WRITE`, uc-array 1484-1496). An `ART-32B` store
+writes `v` whole with no check and no write test, so a later AR-1 reads
+back `FIX` of its 25-bit pointer (16.8). The store is the instruction's
+last memory access before the delivery, and `t` is `v` after it.
+
+The store dispatch executes the instruction after it (`DISPATCH-XCT-NEXT`,
+uc-array 92-96, 106-110) except on the bad-type entries (`P-BIT
+INHIBIT-XCT-NEXT-BIT TRAP`, uc-parameters 1600, 1619): for the AS rows
+that instruction pops the value, so `v` is popped just before the store
+and is still on the stack at the bad-type trap.
+
+### 18.B3 The rows
+
+**MISC SET-AR-1** (`XSET-AR-1`):
+
+1. Pop the value into `t` (typed pointer); `v` := `t`.
+2. The index, at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 10314
+   `ARGTYP FIXNUM PP 1 XSET-AR-1`; the restart `XSET-AR-1` (10314)
+   repeats this check, the value staying popped in `t`.
+3. Pop the index; `q` := its pointer. Pop the array `A`. The
+   one-dimensional decode (16.7) on `A` and `q`; its subscript trap is
+   10316 (16.9's trap, restart `XAREF-RECHECK-INDEX`).
+4. The store of 18.B2. Deliver `t` by 6.6. Pops 3.
+
+**MISC AS-1** (`XAS-1`): the index at `sp`, the array below it, the
+value below that.
+
+1. The index must pass `TRAP-UNLESS-FIXNUM`, else trap 10321 `ARGTYP
+   FIXNUM PP 1 XAS-1`, nothing popped; restart `XAS-1` (10321).
+2. Pop the index (`q`), pop the array, the one-dimensional decode; its
+   subscript trap is 10323, with the value still on the stack.
+3. On a store type, pop the value into `t`; the store. On a bad type,
+   trap 10324 `BAD-ARRAY-TYPE M-B` with the value not popped. Deliver
+   by 6.6. Pops 3.
+
+**AREFI-NEW SET-AR-1** (`reg` 4; `AREFI-SET-ARRAY-NEW`). Pop the value
+into `t`; pop the array; `q` := `k`; the one-dimensional decode (its
+subscript trap is 10431, as for AREFI-NEW AR-1); the store; deliver
+through `QMDTBD` (16.2). The bad-type trap is 10317. Pops 2.
+
+**MISC AS-1, old AREFI form** (`AREFI`, `AREFI-ARRAY`, `AREFI-ASET`).
+Pop the array (`AREFI`, uc-array 136); `q` := `k`, bits 0-3 of the misc
+number; the one-dimensional decode (its subscript trap is 10364); then
+as MISC AS-1 step 3, with the bad-type trap 10324; deliver through
+`QMDTBD` (`AREFI-RETURN`, uc-array 181-184). Pops 2.
+
+**The multi-dimensional decode** (`ARRAY-DECODE-2`, `ARRAY-DECODE-3`).
+The order is the world's: the A-memory variable `A-ARRAY-INDEX-ORDER`
+(`ARRAY-INDEX-ORDER`, state.json A 94; uc-parameters 774) is read whole
+and compared with `A-V-NIL`. Not `NIL` (row-major, the last subscript
+varying fastest; `NEW-ARRAY-INDEX-ORDER` is `T`, qcom 217-218): the
+subscripts are taken last first. `NIL` (column-major,
+`ARRAY-DECODE-2-REVERSE`, `-3-REVERSE`): first first. With the
+subscripts `s1 .. sr` as the row's arguments name them (`s1` deepest):
+
+1. Pop the subscripts, the one at `sp` first, into the registers
+   below, then pop the array `A` (`GAHDRA`); each pop takes the whole word,
+   CDR code kept:
+
+   | Rank, order | `M-Q` | `M-J` | `M-I` |
+   |---|---|---|---|
+   | 2, row-major | `s2` | `s1` | |
+   | 2, column-major | `s1` | `s2` | |
+   | 3, row-major | `s3` | `s2` | `s1` |
+   | 3, column-major | `s1` | `s2` | `s3` |
+
+   Each holds the subscript's typed pointer.
+2. `GAHDR` (16.7) on `A`: `h` in `M-B` (bits 0-24), `L`, the rank `D`,
+   `E`, `S`; its trap 10767 and halt are 16.7's.
+3. If `D` is not the row's rank, trap 10562 (rank 2) or 10625 (rank 3)
+   `ARRAY-NUMBER-DIMENSIONS M-D r M-A`, the rank in `M-D`; the restart
+   `ARRAY-DECODE-2-NEW-ARRAY-RESTART` (10555) or
+   `ARRAY-DECODE-3-NEW-ARRAY-RESTART` (10617) runs `GAHDR` on the
+   replacement in `M-A` and this step again, the subscripts kept.
+4. `M-Q`, then `M-J`, then `M-I` must pass `TRAP-UNLESS-FIXNUM`, else
+   trap 10563, 10564 (rank 2) or 10626, 10627, 10630 (rank 3) `ARGTYP
+   FIXNUM M-Q 1` (`M-J 2`, `M-I 3`) with the restart
+   `ARRAY-DECODE-2-ERROR-RESTART` (10563) or
+   `ARRAY-DECODE-3-ERROR-RESTART` (10626), which repeats this step on
+   the registers. The argument numbers are fixed in the entries: in the
+   row-major order `M-Q` holds the last subscript, not argument 1
+   (18.B9 BQ3).
+5. The combined index, with `p(x)` a word's pointer (bits 0-24) and
+   `w1`, `w2` the pointers of the words at `E - 1` and `E - 2` (raw
+   reads, "no transport since just touched header", uc-array 538, 611,
+   617):
+   * rank 2: `q` = `(p(M-J) * w1 + p(M-Q)) mod 2^25`;
+   * rank 3: `u` = `(p(M-I) * w1 + p(M-J)) mod 2^25`, then `q` = `(u *
+     w2 + p(M-Q)) mod 2^25`.
+   The microcode multiplies the whole words (`MPY`, 13.4) and adds the
+   typed subscript, then keeps the pointer field (uc-array 540-545,
+   613-619); the data-type bits contribute only multiples of 2^25, so
+   the result is exactly the formula (it rests on `MPY`'s low half,
+   13.11 AU2). The words at `E - 1` and `E - 2` are the multipliers the
+   array was made with; the decode does not know which dimension they
+   are and checks no subscript against its own dimension: only `q`
+   against `S` is checked, so `(AR-2 A 0 5)` of a 3 by 4 array reads the
+   element `(1 1)`.
+6. If bit 16 of `h` (displaced) is set, the displaced setup of 16.7 with
+   `E` as `GAHDR` left it and `q` (18.B4 when the displacement word is
+   an array pointer).
+7. If `q >= S`, the subscript trap of the row the decode returns into
+   (18.B6), with `M-A`, `M-B`, `M-E`, `M-Q`, `M-S` as 16.9 says.
+
+**MISC AR-2, AR-3.** The decode; the element read of 16.8's
+COMMON-LISP column (`XCOMMON-LISP-AR-1-X`, so an `ART-STRING` element is
+a `DTP-CHARACTER` word, unlike AR-1); deliver by 6.6. Pops 3 (AR-2) or
+4 (AR-3). The subscript trap is 10305 and the bad-type trap 10306.
+
+**MISC SET-AR-2, SET-AR-3.** Pop the value into `t`, then as AR-2 and
+AR-3 up to the decode, then the store of 18.B2 (`XSET-AR-1-X`), deliver
+by 6.6. Pops 4 or 5. Subscript trap 10316, bad type 10317.
+
+**MISC AS-2, AS-3.** The decode (the value stays below the subscripts
+and the array), then MISC AS-1 step 3 (`XAS-1-X`). Pops 4 or 5.
+Subscript trap 10323, bad type 10324.
+
+### 18.B4 Indirect arrays
+
+A displaced array whose displacement word (at `E`, 16.7) is a
+`DTP-ARRAY-POINTER` is **indirect**: its elements are those of the
+array it points to, read or stored by the indirect array's own type. Its
+header's short index length is 2 or 3, the number of descriptor words:
+`E` the array pointer, `E + 1` the indirect array's length and, when the
+length is 3 (bit 0 of `h` set), `E + 2` an index offset
+(`QDACMP` commentary, uc-array 1083-1102).
+
+The walk (`QDACMP`, `QDACM2` to `QDACM6`, uc-array 1093-1141) starts
+from the displaced setup of 16.7 with `S` the length just read at `E +
+1`, `q` the index, `x` := the array pointer read at `E`, `hb` := `h` and
+`Eb` := the location the read of `x` returned (`E`, or the target of a
+forward it followed: the typed read with location of section 1); `o` is the type of the array the instruction named (bits
+19-23 of its `h`):
+
+1. If bit 0 of `hb` is set: `TRANSPORT` read at `Eb + 2`; the word must
+   pass `TRAP-UNLESS-FIXNUM`, else trap 11313 `DATA-TYPE-SCREWUP ARRAY`
+   (no restart). `d` := its pointer; if `d` is 2^24 or more (a negative
+   offset) the runtime stops `UNIMPLEMENTED` (18.B9 BQ5); `S` := `S + d`, `q` := `q + d`.
+2. `Dl` := `S`. The header read of `GAHDR` from its step 2 (16.7;
+   `GAHD1`) at `pointer(x)`: `h'` at `L'`, `E'`, `S'` (a non-header
+   halts). If `h'` is displaced, `S'` := the pointer of the word at `E' +
+   1` (raw read).
+3. If bits 19-23 of `h'` equal `o`: `S` := `S'` when `Dl >= S'`, else
+   `Dl` (the smaller). Otherwise `S` := `Dl`: the named array's length
+   controls when the types differ.
+4. If `h'` is not displaced: `E` := `E'`; end. If it is: `TRANSPORT`
+   read at `E'`; if that word is an array pointer, `x` := it, `hb` :=
+   `h'`, `Eb` := the location that read returned, and go to step 1; otherwise `E` := its pointer;
+   end.
+
+At the end `M-A`, `M-B` and `M-D` are those the walk began with (the
+microcode saves them and the type `o` on the stack above `sp` and pops
+them again, uc-array 1093-1098, 1129-1133): the element is read or
+stored at `E + q` (or its word, 16.8 and 18.B2) by the type in `M-B`,
+the named array's, and `q` is compared with `S` by the decode's own
+check. A word the walk pushes is above `sp` when the instruction ends
+and is not machine state (section 1); the runtime does not write them.
+
+**Bounds.** `q` and `S` after an offset are below 2^26; if either is
+2^25 or more, or the walk reaches 2^24 links (a chain longer than that
+is circular: each array takes at least three words), the runtime stops
+`UNIMPLEMENTED` naming the row and the array, state as at the
+instruction's start. The link bound also bounds the instruction's work;
+the CADR would loop. With mismatched types (step 3) `E + q` can run
+past the target array, and a byte or `ART-32B` store then raw-writes
+without a write test into whatever words follow, headers included; the
+CADR does the same, and the address funnel (section 1) is the only
+bound, so no runtime code may assume boxed words change only through the
+write test. A trap or `TRANS-TRAP` inside the walk (11313, or
+a `TRANS-TRAP` of steps 1, 2 or 4) is taken by the CADR with the saved
+words (four, five during step 2) on the stack, one of them `M-D`, which the rank-1 decode
+does not set; the runtime stops `UNIMPLEMENTED` there with a report (a
+damaged indirect array; 18.B9 BQ5). The halts of step 2 are halts.
+
+### 18.B5 TRANS-TRAP in a header or descriptor read
+
+The `TRANSPORT-HEADER` read of an array or instance header (16.7 decode
+step 2, `GAHDR` step 2, 16.11 locative step 1) traps `TRANS-TRAP` on
+`DTP-TRAP` and `DTP-FREE`, and on `DTP-NULL` with the map bit set
+(`transport.json`, access `TRANSPORT-HEADER`); the descriptor reads of
+the displaced setup (16.7, at `E + 1` and `E`) are `TRANSPORT` reads
+with section 1's outcomes. Each runs the protocol of section 4.1
+(`TRANS-REALLY-TRAP`, uc-transporter 143-151): push the two words, trap,
+and at the restart pop the replacement and the two words. The
+replacement becomes the word read, not dispatched again, and the routine
+goes on from the read with the address it read (`VMA`, which the trap
+saves as `SG-SAVED-VMA` and the resume restores; uc-transporter
+130-131): for a header read it is `h` at that address, so a replacement
+that is not a header takes the decode's next check (10471, or the halt
+of `GAHDR`, or 4101). The continuation and live values are 18.B6's.
+Reads inside the indirect walk are 18.B4's stops.
+
+### 18.B6 Traps and continuations
+
+| Row | Trap site | Resumes with | Live values |
+|---|---|---|---|
+| `SET-AR-1` | 10314 | the index check, the decode, the store, the delivery | `t` the value |
+| `AS-1` | 10321 | `XAS-1` | none beyond the stack |
+| SET and AS rows, rank 1 | 10456, 10473, `SUBSCRIPT-OOB` | as 16.12 for AR-1 | as 16.12, and `t` the value (SET rows) |
+| rank 2 and 3 rows | 10767 | `GAHDR`, the decode, the access, the delivery | `M-A`, the subscript registers; `t` the value (SET rows) |
+| rank 2 and 3 rows | 10562, 10625 | the restart of 18.B3 step 3 | `M-A`, `M-D` the rank, the subscript registers, `t` (SET rows) |
+| rank 2 and 3 rows | 10563, 10564, 10626, 10627, 10630 | step 4 | `M-A`, `M-B`, `M-D`, `M-E`, `M-S`, the subscript registers, `t` (SET rows) |
+| rank 2 and 3 rows | `SUBSCRIPT-OOB` 10305, 10316, 10323 | `XAREF-RECHECK-INDEX` (10311), the access, the delivery | `M-A`, `M-B`, `M-E`, `M-Q`, `M-S`; `t` (SET rows) |
+| store rows | `BAD-ARRAY-TYPE` 10317, 10324 | none (no restart) | `M-B` |
+| store rows | 11640 | none (no restart) | `t` the value |
+| any row of 16 or 18.B | `TRANS-TRAP` of a header or descriptor read (18.B5) | the read's next step, the rest, the delivery | the decode's registers so far, `VMA` the address read; `t` the value (SET rows) |
+
+The trap package also receives the annotations at these addresses
+(`ucode.json`): `CALLS-SUB AX-3` at 10624, `CALLS-SUB ARRAY-INDIRECT`
+at 11320. `BAD-ARRAY-TYPE`, 11640 and 11313 cannot be proceeded. A
+subscript trap is found by the return address of the call that checks
+the bound, as 16.15 AQ3 says: the decode's check returns into the row
+(`XCOMMON-LISP-AR-1-X`, `XSET-AR-1-X`, `XAS-1-X`), so the entry is the
+one placed before that label.
+
+### 18.B7 Stops
+
+As 16.13, the state reported is that at the instruction's start:
+
+* **Float and complex store types** (18.B2): `UNIMPLEMENTED`, S3.11.
+* **A write test that would copy** (`ART-Q`, `ART-Q-LIST` and the types
+  stored like `ART-Q`): stops as the typed write's does (design 4.5),
+  S3.3a.
+* **The indirect walk**: an index or length of 2^25 or more, 2^24
+  links, a trap or `TRANS-TRAP` inside it (18.B4).
+* **Halts**: a non-header word under `GAHDR` or in the walk.
+
+### 18.B8 Worked examples
+
+Words are written as in 13.10 (octal), `P` the array's header address.
+
+**MISC SET-AR-1 on an `ART-8B` array.** Header at `P`: `(18 << 25) |
+(4 << 19) | (1 << 12) | 10` (10 elements; shifts and lengths decimal). Stack: the array,
+`FIX 5`, `FIX 172` (the value at `sp`). Pop `FIX 172` into `t`; the
+index passes; pop it (`q` = 5) and the array. Short rank-1 header: `S` =
+10, `E` = `P + 1`; 5 < 10. Type 4: the word is `E + 1` = `P + 2`, bit
+`8 * 1` = 8. Raw read: `w` = 10420641101 octal (bytes 101, 102, 103,
+104 octal from the low end). The value passes; write `w`
+with bits 8-15 = 172: 10420675101. `t` = `FIX 172`. Pops 3.
+
+**MISC AR-2, row-major.** A 3 by 4 `ART-Q` array: header at `P`
+`(18 << 25) | (7 << 19) | (2 << 12) | 12` (12 elements, decimal), the word at
+`P + 1` `FIX 4`; `E` = `P + 2`. Stack: the array, `FIX 2`, `FIX 3`.
+`A-ARRAY-INDEX-ORDER` is T: `M-Q` = `FIX 3`, `M-J` = `FIX 2`. `q` = 2 *
+4 + 3 = 11 (octal 13) < 12: `TRANSPORT` read at `P + 15` (octal). With
+the order `NIL` the same stack gives `q` = 3 * 4 + 2 = 14 >= 12: trap
+`SUBSCRIPT-OOB` 10305 with `M-Q` = 16 (octal) and `M-S` = 14 (octal).
+
+**Indirect with an offset** (numbers decimal). `B` is `ART-8B`, displaced, header
+`(18 << 25) | (4 << 19) | (1 << 16) | (1 << 12) | 3`; its descriptor at
+`E` = `PB + 1`: an array pointer to `C`, `FIX 6`, `FIX 4`. `C` is
+`ART-8B` of length 24, not displaced, data at `PC + 1`.
+`(AR-1 B 2)`: the decode takes the displaced path, `S` = 6; the walk:
+bit 0 of `B`'s header set, `d` = 4, `S` = 10, `q` = 6; `C`'s `S'` = 24;
+same type, 10 < 24, so `S` = 10; `E` = `PC + 1`. 6 < 10: byte 6 of `C`,
+bits 16-23 of the word at `PC + 2`. `(AR-1 B 6)` gives `q` = 10: the
+subscript trap 10277 with `M-Q` = 10 and `M-S` = 10.
+
+**`ART-Q-LIST` store keeps the CDR code.** Element 0 of an
+`ART-Q-LIST` array holds `SYMBOL 1234` with CDR code `CDR-NEXT`.
+SET-AR-1 with the value `FIX 7`: the word becomes `FIX 7` with CDR code
+`CDR-NEXT`; on an `ART-Q` array it would become `FIX 7` with CDR code 0.
+
+### 18.B9 Unverified points
+
+* **BQ1. The stores.** The byte merge, the CDR codes kept or cleared
+  and the absent write test of `ART-32B` rest on reading the store
+  routines. The lockstep compares the words after the boot's SET-AR-1
+  and AS-1 executions (3993 and 1347). Default: as specified.
+* **BQ2. The index order.** The decode follows the word in
+  `A-ARRAY-INDEX-ORDER`, so no default is needed; the booted world is
+  expected to hold `T` (qcom 217-218). Experiment: read A 94 in the
+  S0.7 export and run AR-2 on a 2 by 3 array in the reference.
+* **BQ3. The argument numbers of 10563-10630.** In the row-major order
+  the entries name `M-Q` argument 1 although it holds the last
+  subscript; the error handler would report the wrong argument. The
+  runtime gives the entries as they are. Experiment: AR-2 with a symbol
+  as the last subscript in the reference, comparing the message.
+* **BQ4. The subscript trap addresses of the rank-2 and rank-3 rows**
+  (10305, 10316, 10323) rest on the return-address rule of 16.15 AQ3,
+  with the same experiment.
+* **BQ5. Traps inside the indirect walk.** The runtime stops where the
+  CADR traps with its saved registers on the stack, and where a negative
+  offset (18.B4 step 1) would wrap the index. Experiment: an
+  indirect array with a non-fixnum offset in the reference, to see
+  what the error handler shows and leaves. Default: the stop.
+* **BQ6. The header `TRANS-TRAP` restart.** 18.B5 rests on the
+  transport trap's protocol and on `VMA` being restored by the resume
+  (`docs/state-contract.md`, VMA provisional, D1). Experiment: a fixture
+  whose array header slot holds `DTP-NULL` in old space, proceeded with
+  a header in the reference. Default: as specified.
+* **BQ7. Not exercised.** No fixture has a multi-dimensional, indirect
+  or displaced access or any trap of these rows; AR-3 ran 12 times,
+  SET-AR-2 78, AS-2, AS-3 and SET-AR-3 never.
+
+### 18.B10 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 10 rows of 18.B1 with
+this section as their contract and status `specified`, and the rows of
+section 16 that stopped on an indirect array or a header `TRANS-TRAP`
+point to 18.B4 and 18.B5.

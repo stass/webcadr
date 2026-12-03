@@ -41,7 +41,7 @@
   38        1020110      804555      215555  unverified  MISC 314                         %P-LDB
   39        1000226      677980      322246  implemented  MISC 411                         EQ
   40         526628      414989      111639  implemented  MISC 236                         PLUSP
-  41         511097      402773      108324  unverified  MISC 238                         \
+  41         511097      402773      108324  specified   MISC 238                         \
   42         509683      402308      107375  unverified  MISC 416                         %XBUS-WRITE
   43         509239      401949      107290  implemented  MISC 343                         %P-CONTENTS-OFFSET
   44         509116      401898      107218  implemented  MISC 266                         INTERNAL->
@@ -64,12 +64,12 @@
   61           7796        7697          99  specified   AREFI-NEW AR-1                   AR-1
   62           6612        5033        1579  unverified  MISC 201                         %SPREAD
   63           6458        4973        1485  specified   MISC 222                         %SET-SELF-MAPPING-TABLE
-  64           5187        3993        1194  unverified  MISC 480                         SET-AR-1
+  64           5187        3993        1194  specified   MISC 480                         SET-AR-1
   65           5089        3850        1239  implemented  QIND2 SETE-1+                    SETE-1+
   66           4962        3066        1896  implemented  MISC 213                         1+
   67           3160        2147        1013  implemented  QIBRN BR-NOT-ATOM                BR-NOT-ATOM
   68           2564        1443        1121  implemented  QIND2 >                          >
-  69           2544        1347        1197  unverified  MISC 333                         AS-1
+  69           2544        1347        1197  specified   MISC 333                         AS-1
   70           2300        1353         947  specified   MISC 254                         %CALL-MULT-VALUE
   71           2293        1835         458  implemented  MISC 195                         %DATA-TYPE
   72           2162        1616         546  implemented  MISC 227                         ATOM
@@ -83,14 +83,14 @@
   80           1493         863         630  implemented  QICDR CDR                        CDR
   81           1477        1009         468  implemented  MISC 377                         SYMBOLP
   82           1148         857         291  specified   MISC 528                         COMMON-LISP-AR-1
-  83           1140         194         946  unverified  MISC 331                         AR-2
+  83           1140         194         946  specified   MISC 331                         AR-2
   84           1103         627         476  unverified  MISC 235                         NUMBERP
   85            997         792         205  unverified  MISC 381                         STRINGP
   86            878         637         241  unverified  MISC 448                         %DRAW-CHAR
   87            818         281         537  implemented  QIND3 BIND-NIL                   BIND-NIL
   88            783         601         182  specified   MISC 423                         FIX
   89            779         327         452  specified   MISC 256                         %RETURN-2
-  90            665         417         248  unverified  MISC 446                         ASH
+  90            665         417         248  specified   MISC 446                         ASH
   91            642         416         226  specified   MISC 228                         ODDP
   92            622         535          87  unverified  MISC 241                         VALUE-CELL-LOCATION
   93            587         335         252  unverified  MISC 419                         SHRINK-PDL-SAVE-TOP
@@ -103,7 +103,7 @@
   100           476         283         193  implemented  MISC 214                         1-
   101           475         198         277  unverified  MISC 208                         INTERNAL-GET-2
   102           449         329         120  specified   MISC 257                         %RETURN-3
-  103           434         346          88  unverified  MISC 232                         LSH
+  103           434         346          88  specified   MISC 232                         LSH
   104           404         235         169  unverified  MISC 512                         FIXNUMP
   105           383         291          92  unverified  MISC 415                         %XBUS-READ
   106           377         127         250  unverified  MISC 322                         %FUNCTION-INSIDE-SELF
@@ -113,11 +113,11 @@
   110           300         190         110  specified   MISC 303                         %CATCH-OPEN-MV
   111           298         188         110  specified   MISC 429                         %UNWIND-PROTECT-CONTINUE
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
-  113           282         187          95  unverified  MISC 204                         %LOGDPB
+  113           282         187          95  specified   MISC 204                         %LOGDPB
   114           277         120         157  specified   MISC 258                         %RETURN-N
   115           258         208          50  unverified  MISC 388                         AP-LEADER
   116           231         163          68  unverified  MISC 379                         ARRAYP
-  117           230          78         152  unverified  MISC 481                         SET-AR-2
+  117           230          78         152  specified   MISC 481                         SET-AR-2
   118           213         176          37  unverified  MISC 215                         RPLACA
   119           207         181          26  unverified  MISC 347                         %OPEN-CALL-BLOCK
   120           196         144          52  unverified  MISC 219                         INTEGERP
@@ -155,7 +155,7 @@
   152            87          87           0  specified   MISC 444                         %FINDCORE
   153            87          87           0  specified   MISC 445                         %PAGE-IN
   154            83          74           9  implemented  MISC 129                         UNBIND-1
-  155            81          63          18  unverified  AREFI-NEW SET-AR-1               SET-AR-1
+  155            81          63          18  specified   AREFI-NEW SET-AR-1               SET-AR-1
   156            80          80           0  unverified  MISC 281                         STORE-ARRAY-LEADER
   157            79          17          62  implemented  MISC 262                         %BIND
   158            79          65          14  unverified  MISC 346                         %ARGS-INFO
@@ -198,7 +198,7 @@
   195            32           5          27  specified   MISC 285                         %MAKE-LIST
   196            31          30           1  unverified  MISC 325                         FIND-POSITION-IN-LIST
   197            31          18          13  unverified  MISC 358                         %P-STORE-CONTENTS-OFFSET
-  198            28          28           0  unverified  MISC 203                         %LOGLDB
+  198            28          28           0  specified   MISC 203                         %LOGLDB
   199            28          27           1  implemented  MISC 421                         UNBIND-TO-INDEX
   200            28           0          28  unverified  MISC 434                         %STRUCTURE-BOXED-SIZE
   201            26          25           1  implemented  MISC 130                         UNBIND-2
@@ -220,11 +220,11 @@
   217            14           0          14  unverified  MISC 483                         SET-AR-1-FORCE
   218            12           0          12  unverified  MISC 240                         %SXHASH-STRING
   219            12           4           8  unverified  MISC 242                         FUNCTION-CELL-LOCATION
-  220            12          12           0  unverified  MISC 332                         AR-3
+  220            12          12           0  specified   MISC 332                         AR-3
   221            12           3           9  unverified  MISC 442                         %FIND-STRUCTURE-LEADER
-  222            12          12           0  unverified  MISC AS-1                        AS-1
+  222            12          12           0  specified   MISC AS-1                        AS-1
   223            11           8           3  unverified  MISC 191                         CDDDDR
-  224            11           7           4  unverified  MISC 234                         *BOOLE
+  224            11           7           4  specified   MISC 234                         *BOOLE
   225            11          11           0  unverified  MISC STORE-ARRAY-LEADER          STORE-ARRAY-LEADER
   226            11          11           0  implemented  QIND1 /                          /
   227            10           6           4  specified   MISC 342                         %GC-CONS-WORK
@@ -335,9 +335,9 @@
   -               0           0           0  specified   MISC 274                         *DIF
   -               0           0           0  specified   MISC 275                         *TIMES
   -               0           0           0  specified   MISC 276                         *QUO
-  -               0           0           0  unverified  MISC 277                         *LOGAND
-  -               0           0           0  unverified  MISC 278                         *LOGXOR
-  -               0           0           0  unverified  MISC 279                         *LOGIOR
+  -               0           0           0  specified   MISC 277                         *LOGAND
+  -               0           0           0  specified   MISC 278                         *LOGXOR
+  -               0           0           0  specified   MISC 279                         *LOGIOR
   -               0           0           0  unverified  MISC 282                         GET-LIST-POINTER-INTO-ARRAY
   -               0           0           0  specified   MISC 286                         LIST
   -               0           0           0  specified   MISC 287                         LIST*
@@ -362,8 +362,8 @@
   -               0           0           0  unverified  MISC 321                         COPY-ARRAY-CONTENTS-AND-LEADER
   -               0           0           0  unverified  MISC 326                         %GET-SELF-MAPPING-TABLE
   -               0           0           0  specified   MISC 329                         EQL
-  -               0           0           0  unverified  MISC 334                         AS-2
-  -               0           0           0  unverified  MISC 335                         AS-3
+  -               0           0           0  specified   MISC 334                         AS-2
+  -               0           0           0  specified   MISC 335                         AS-3
   -               0           0           0  specified   MISC 336                         %INSTANCE-REF
   -               0           0           0  unverified  MISC 338                         %INSTANCE-SET
   -               0           0           0  unverified  MISC 339                         %BINDING-INSTANCES
@@ -428,7 +428,7 @@
   -               0           0           0  unverified  MISC 477                         %MULTIBUS-WRITE-8
   -               0           0           0  unverified  MISC 478                         %MULTIBUS-READ-32
   -               0           0           0  unverified  MISC 479                         %MULTIBUS-WRITE-32
-  -               0           0           0  unverified  MISC 482                         SET-AR-3
+  -               0           0           0  specified   MISC 482                         SET-AR-3
   -               0           0           0  unverified  MISC 484                         SET-AREF
   -               0           0           0  specified   MISC 486                         SET-%INSTANCE-REF
   -               0           0           0  unverified  MISC 488                         ARRAY-HAS-FILL-POINTER-P

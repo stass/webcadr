@@ -3021,7 +3021,7 @@
         "the CDR step's traps (section 12.4), with the count at sp",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
         "halt on the halt types of SKIP-IF-LIST (section 12.5) and on a non-header word under GAHDR (section 16.7)",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the array header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "stop UNIMPLEMENTED on a walk of 2^24 links (circular list, section 12.11)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
@@ -3506,7 +3506,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "stop UNIMPLEMENTED on an indirect array, a TRANS-TRAP in a header or displacement read, or a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3538,7 +3538,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "stop UNIMPLEMENTED on an indirect array, a TRANS-TRAP in a header or displacement read, or a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3570,7 +3570,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "stop UNIMPLEMENTED on an indirect array, a TRANS-TRAP in a header or displacement read, or a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3602,7 +3602,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "stop UNIMPLEMENTED on an indirect array, a TRANS-TRAP in a header or displacement read, or a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3633,7 +3633,7 @@
         "halt on a non-header word under GAHDR (section 16.7)",
         "ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART (12121)",
         "SUBSCRIPT-OOB M-Q RMD XFLAD1-A (12125) when the index is not below the leader length",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3665,7 +3665,7 @@
         "halt on a non-header word under GAHDR (section 16.7)",
         "ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART (12121)",
         "SUBSCRIPT-OOB M-Q RMD XFLAD1-A (12125) when the index is not below the leader length",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3695,7 +3695,7 @@
         "halt on a non-header word under GAHDR (section 16.7)",
         "ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART (12121)",
         "SUBSCRIPT-OOB M-Q RMD XFLAD1-A (12125) when the index is not below the leader length",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3726,7 +3726,7 @@
         "halt on a non-header word under GAHDR (section 16.7)",
         "ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART (12121)",
         "SUBSCRIPT-OOB M-Q RMD XFLAD1-A (12125) when the index is not below the leader length",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3756,7 +3756,7 @@
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
         "DATA-TYPE-SCREWUP DTP-INSTANCE-HEADER (4101) on a non-instance-header, no restart",
         "SUBSCRIPT-OOB M-1 M-2 XINSTANCE-LOC-RESTART M-T (4107) when the slot is not below the size",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3788,7 +3788,7 @@
         "a write test that would copy (extra-PDL number, stack closure) stops as the typed write's does, S3.3a",
         "DATA-TYPE-SCREWUP DTP-INSTANCE-HEADER (4101) on a non-instance-header, no restart",
         "SUBSCRIPT-OOB M-1 M-2 XINSTANCE-LOC-RESTART M-T (4107) when the slot is not below the size",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3817,7 +3817,7 @@
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
         "DATA-TYPE-SCREWUP DTP-INSTANCE-HEADER (4101) on a non-instance-header, no restart",
         "SUBSCRIPT-OOB M-1 M-2 XINSTANCE-LOC-RESTART M-T (4107) when the slot is not below the size",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3847,7 +3847,7 @@
         "a write test that would copy (extra-PDL number, stack closure) stops as the typed write's does, S3.3a",
         "DATA-TYPE-SCREWUP DTP-INSTANCE-HEADER (4101) on a non-instance-header, no restart",
         "SUBSCRIPT-OOB M-1 M-2 XINSTANCE-LOC-RESTART M-T (4107) when the slot is not below the size",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in the header read (section 16.13)",
+        "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -5392,6 +5392,566 @@
         "stop on a restart PC outside the code (11.4)"
       ],
       "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 238": {
+      "contract": "docs/instruction-contract.md section 18.A3: pop b and a, classify b then a, divide the fixnum values, t := FIX of the remainder with the sign of a (C99 x % y), deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-C, M-T, M-I, M-1, M-2 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP (FIXNUM BIGNUM) M-I NIL (13273) on a non-number argument, both popped, no restart",
+        "DIVIDE-BY-ZERO (12732) when b is zero, both popped, no restart",
+        "stop UNIMPLEMENTED (S3.11) on a DTP-EXTENDED-NUMBER argument",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a bignum argument stops (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 277": {
+      "contract": "docs/instruction-contract.md section 18.A4: pop b into t, run the QIAND0 (LOGAND) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP (FIXNUM BIGNUM) PP 0 (12337) on a wrong first operand, b popped; restart at the entry",
+        "ARGTYP (FIXNUM BIGNUM) M-T 1 (12341) on a wrong second operand, a popped, its value in M-1",
+        "stop UNIMPLEMENTED (S3.11) on a bignum or flonum operand; halt on the halt class of section 13.3",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a bignum operand stops (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 278": {
+      "contract": "docs/instruction-contract.md section 18.A4: pop b into t, run the QIXOR0 (LOGXOR) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP (FIXNUM BIGNUM) PP 0 (12361) on a wrong first operand, b popped; restart at the entry",
+        "ARGTYP (FIXNUM BIGNUM) M-T 1 (12363) on a wrong second operand, a popped, its value in M-1",
+        "stop UNIMPLEMENTED (S3.11) on a bignum or flonum operand; halt on the halt class of section 13.3",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a bignum operand stops (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 279": {
+      "contract": "docs/instruction-contract.md section 18.A4: pop b into t, run the QIIOR0 (LOGIOR) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP (FIXNUM BIGNUM) PP 0 (12350) on a wrong first operand, b popped; restart at the entry",
+        "ARGTYP (FIXNUM BIGNUM) M-T 1 (12352) on a wrong second operand, a popped, its value in M-1",
+        "stop UNIMPLEMENTED (S3.11) on a bignum or flonum operand; halt on the halt class of section 13.3",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a bignum operand stops (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 232": {
+      "contract": "docs/instruction-contract.md section 18.A5: check and pop nbits and n (fixnum or character), shift n's 25-bit pointer left by k (0-24) or logically right by m (1-24), else 0; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-K (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 XLSH (12272) on a non-fixnum count, nothing popped",
+        "ARGTYP FIXNUM PP 0 XLSH0 (12274) on a non-fixnum n, the count popped and in M-K",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 446": {
+      "contract": "docs/instruction-contract.md section 18.A6: check and pop the count, classify and pop n, shift arithmetically: right by min(-c, 31), left by c from 1 to 6 within the fixnum range; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1, M-2 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 XASH (12535) on a non-fixnum count, nothing popped",
+        "ARGTYP NUMBER PP 0 XASH1 (12540) on a wrong n, the count popped and in M-2",
+        "stop UNIMPLEMENTED (S3.11) on a bignum or flonum n, a left shift by 7 or more, or a left shift out of the fixnum range",
+        "halt on the halt class of section 13.3",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; the bignum cases stop (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 234": {
+      "contract": "docs/instruction-contract.md section 18.A7: pop b and a, check and pop fn, push a back, classify and pop a, classify b, t := FIX of the CADR ALU boolean function fn mod 16 of a (A) and b (M); deliver by section 6.6",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-T, M-S, M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 XBOOLE (12370) on a non-fixnum fn, a and b popped",
+        "ARGTYP (FIXNUM BIGNUM) PP 1 XBOOLE1 (12374) on a wrong a, fn popped and a pushed back",
+        "ARGTYP (FIXNUM BIGNUM) M-T 2 XBOOLE2 (12376) on a wrong b, a popped and its value in M-1",
+        "stop UNIMPLEMENTED (S3.11) on a bignum or flonum operand; halt on the halt class of section 13.3",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a bignum operand stops (S3.11)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 203": {
+      "contract": "docs/instruction-contract.md section 18.A8: pop the word (any type, its 25-bit pointer), check and pop ppss, t := FIX of s bits (s 1-25) of the pointer rotated right by p (p 0-32); deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 (6726) on a non-fixnum ppss, the word popped, no restart",
+        "ARGTYP FIXNUM-FIELD PP 0 (6731) on a size above 25, no restart",
+        "stop UNIMPLEMENTED on a position above 32 (unverified, section 18.A12 FQ2)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 204": {
+      "contract": "docs/instruction-contract.md section 18.A8: pop the word (any type) and ppss (unchecked), check and pop value, replace bits p to min(p+s, 25)-1 of the word's pointer with value's low bits, keeping the word's data type; deliver by section 6.6",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-2, M-K, M-E (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 (7101) on a non-fixnum value, the word and ppss popped, no restart",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 480": {
+      "contract": "docs/instruction-contract.md sections 18.B2-18.B3: pop the value into t, check the index is a fixnum, pop the index and the array, decode the one-dimensional array (section 16.7), store the element by section 18.B2, deliver by section 6.6",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, length, descriptor and element words)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-E, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 XSET-AR-1 (10314) on a non-fixnum index, the value popped, restart XSET-AR-1 (10314)",
+        "ARGTYP ARRAY M-A 0 FALL-THROUGH AREF (10456) on a non-array, rechecked after the proceed",
+        "DATA-TYPE-SCREWUP ARRAY (10471) on a non-header, no restart",
+        "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10316) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 333": {
+      "contract": "docs/instruction-contract.md sections 18.B2-18.B3: check the index is a fixnum, pop the index and the array, decode the one-dimensional array (section 16.7), pop the value into t, store the element by section 18.B2, deliver by section 6.6",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, length, descriptor and element words)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-E, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 XAS-1 (10321) on a non-fixnum index, nothing popped, restart XAS-1 (10321)",
+        "ARGTYP ARRAY M-A 0 FALL-THROUGH AREF (10456) on a non-array, rechecked after the proceed",
+        "DATA-TYPE-SCREWUP ARRAY (10471) on a non-header, no restart",
+        "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10323) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart, the value not popped",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "AREFI-NEW SET-AR-1": {
+      "contract": "docs/instruction-contract.md sections 18.B2-18.B3: pop the value into t, pop the array, decode the one-dimensional array with the immediate index k (section 16.7), store the element by section 18.B2, deliver through QMDTBD",
+      "stack_effect": "pops 2; deliver through QMDTBD: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, length, descriptor and element words)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-E, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A 0 FALL-THROUGH AREF (10456) on a non-array, rechecked after the proceed",
+        "DATA-TYPE-SCREWUP ARRAY (10471) on a non-header, no restart",
+        "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10431) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC AS-1": {
+      "contract": "docs/instruction-contract.md section 18.B3 (old AREFI form): pop the array, decode the one-dimensional array with the immediate index k (bits 0-3 of the misc number), pop the value into t, store the element by section 18.B2, deliver through QMDTBD",
+      "stack_effect": "pops 2; deliver through QMDTBD: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, length, descriptor and element words)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-E, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A 0 FALL-THROUGH AREF (10456) on a non-array, rechecked after the proceed",
+        "DATA-TYPE-SCREWUP ARRAY (10471) on a non-header, no restart",
+        "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10364) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart, the value not popped",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 331": {
+      "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, read the element by the COMMON-LISP column of section 16.8, deliver by section 6.6",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, dimension, descriptor and element words; A-ARRAY-INDEX-ORDER)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D, M-E, M-J, M-Q, M-S (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 2 M-A (10562) on another rank, restart ARRAY-DECODE-2-NEW-ARRAY-RESTART (10555)",
+        "ARGTYP FIXNUM on a non-fixnum subscript (10563, 10564), restart ARRAY-DECODE-2-ERROR-RESTART",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10305) when the index is not below the length; BAD-ARRAY-TYPE M-B (10306) on array type 0 or 20-31, no restart",
+        "stop UNIMPLEMENTED on a float or complex element type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 332": {
+      "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, read the element by the COMMON-LISP column of section 16.8, deliver by section 6.6",
+      "stack_effect": "pops 4; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, dimension, descriptor and element words; A-ARRAY-INDEX-ORDER)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D, M-E, M-I, M-J, M-Q, M-S (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 3 M-A (10625) on another rank, restart ARRAY-DECODE-3-NEW-ARRAY-RESTART (10617)",
+        "ARGTYP FIXNUM on a non-fixnum subscript (10626, 10627, 10630), restart ARRAY-DECODE-3-ERROR-RESTART",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10305) when the index is not below the length; BAD-ARRAY-TYPE M-B (10306) on array type 0 or 20-31, no restart",
+        "stop UNIMPLEMENTED on a float or complex element type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 481": {
+      "contract": "docs/instruction-contract.md section 18.B3: pop the value into t, pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, store the element by section 18.B2, deliver by section 6.6",
+      "stack_effect": "pops 4; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, dimension, descriptor and element words; A-ARRAY-INDEX-ORDER)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D, M-E, M-J, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 2 M-A (10562) on another rank, restart ARRAY-DECODE-2-NEW-ARRAY-RESTART (10555)",
+        "ARGTYP FIXNUM on a non-fixnum subscript (10563, 10564), restart ARRAY-DECODE-2-ERROR-RESTART",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10316) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 482": {
+      "contract": "docs/instruction-contract.md section 18.B3: pop the value into t, pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, store the element by section 18.B2, deliver by section 6.6",
+      "stack_effect": "pops 5; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, dimension, descriptor and element words; A-ARRAY-INDEX-ORDER)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D, M-E, M-I, M-J, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 3 M-A (10625) on another rank, restart ARRAY-DECODE-3-NEW-ARRAY-RESTART (10617)",
+        "ARGTYP FIXNUM on a non-fixnum subscript (10626, 10627, 10630), restart ARRAY-DECODE-3-ERROR-RESTART",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10316) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 334": {
+      "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, pop the value into t, store the element by section 18.B2, deliver by section 6.6",
+      "stack_effect": "pops 4; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, dimension, descriptor and element words; A-ARRAY-INDEX-ORDER)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D, M-E, M-J, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 2 M-A (10562) on another rank, restart ARRAY-DECODE-2-NEW-ARRAY-RESTART (10555)",
+        "ARGTYP FIXNUM on a non-fixnum subscript (10563, 10564), restart ARRAY-DECODE-2-ERROR-RESTART",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10323) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 335": {
+      "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, pop the value into t, store the element by section 18.B2, deliver by section 6.6",
+      "stack_effect": "pops 5; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (header, dimension, descriptor and element words; A-ARRAY-INDEX-ORDER)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D, M-E, M-I, M-J, M-Q, M-S (in the continuation at a trap)",
+        "the array element's word"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 3 M-A (10625) on another rank, restart ARRAY-DECODE-3-NEW-ARRAY-RESTART (10617)",
+        "ARGTYP FIXNUM on a non-fixnum subscript (10626, 10627, 10630), restart ARRAY-DECODE-3-ERROR-RESTART",
+        "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10323) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart",
+        "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
+        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
+        "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
       "status": "specified"
     }
