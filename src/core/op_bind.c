@@ -123,9 +123,7 @@ static bool
 tested_write(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t word,
     const char *what)
 {
-	lm_mem_status_t status = lm_mem_write_tested(va, word);
-
-	return status == LM_MEM_OK || lm_t0_mem_stop(vm, in, status, what);
+	return lm_t0_write_tested(vm, in, va, word, what);
 }
 
 /* The cell's own CDR-code bits with the typed pointer of v (15.4 B4). */

@@ -4002,7 +4002,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_ncons (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 245": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): pops the area, pushes NIL as the CDR; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4038,7 +4040,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_ncons_in_area (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 246": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4074,7 +4078,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_cons (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_worked_example_cons_of_a_flonum_copies_the_car; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 247": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): pops the area first; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4110,7 +4116,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_cons_in_area (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_makes_a_new_region_and_links_it_first; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 248": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): exchanges the two arguments, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4146,7 +4154,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_xcons (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 249": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): pops the area, exchanges the two arguments; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4182,7 +4192,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_xcons_in_area (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 285": {
       "contract": "docs/allocator-contract.md section 9 (%MAKE-LIST): check LENGTH, pop LENGTH and AREA, NIL for 0, else lm_alloc(LIST, AREA, n) and fill with the initial value (CDR-NEXT, last CDR-NIL), no write test",
@@ -4217,7 +4229,9 @@
       ],
       "allocates": "yes: n list words",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_list (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_worked_example_make_list_walks_and_refills_the_cache; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 286": {
       "contract": "docs/allocator-contract.md section 9: as a MISC instruction it stops UNIMPLEMENTED (no argument count); as a microcode function (S3.5 entry) LIST: c = 0 gives NIL; else lm_alloc(LIST, NIL, c), arguments stored last first, CDR-NIL then CDR-NEXT, a write test after each",
@@ -4404,7 +4418,9 @@
       ],
       "allocates": "yes: NQS structure words",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_allocate_and_initialize (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_allocate_and_initialize_makes_a_flonum; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 398": {
       "contract": "docs/allocator-contract.md section 9 (%ALLOCATE-AND-INITIALIZE-ARRAY): XALLB, pop LEADER-LENGTH, INDEX-LENGTH and HEADER, leader header and length when the leader bit is set, array header, zero fill for numeric types (fixnum 0 for ART-COMPLEX), long length word, t = DTP-ARRAY-POINTER to the header; no write test",
@@ -4441,7 +4457,9 @@
       ],
       "allocates": "yes: NQS structure words",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_allocate_and_initialize_array (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_allocate_and_initialize_array_with_a_leader; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 200": {
       "contract": "docs/allocator-contract.md section 9 (%MAKE-POINTER): pop ADDRESS and DTP; t = ADDRESS's typed pointer with bits 25-29 from bits 0-4 of DTP, CDR 0",
@@ -4458,7 +4476,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_pointer (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 399": {
       "contract": "docs/allocator-contract.md section 9 (%MAKE-POINTER-OFFSET): pop OFFSET (typed pointer o) and POINTER (whole word w); t = (w + o mod 2^32) with bits 25-29 from bits 0-4 of NEW-DTP",
@@ -4475,7 +4495,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_pointer_offset (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 342": {
       "contract": "docs/allocator-contract.md section 9 (%GC-CONS-WORK): A-CONS-WORK-DONE += (NQS sign-extended from bit 24, bits 0-29) shifted left 2; t = NIL",
@@ -4493,7 +4515,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_gc_cons_work (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 357": {
       "contract": "docs/allocator-contract.md section 9 (%GC-SCAV-RESET): both cons caches' area words become 0; if REGION is the scavenger's region its count becomes 0 and t = T, else t = NIL",
@@ -4512,7 +4536,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_gc_scav_reset (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "MISC 436": {
       "contract": "docs/allocator-contract.md section 9 (%MAKE-REGION): pop SIZE and BITS, MAKE-REGION (section 4) without linking it into an area; t = fixnum region number",
@@ -4536,7 +4562,9 @@
       ],
       "allocates": "yes: a region",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_region (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_make_region_row_links_nothing; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
+      "status": "implemented"
     },
     "QIND4 MAKE-STACK-CLOSURE": {
       "contract": "docs/callee-contract.md section 4.2: pop the function, mark the frame unsafe, push DTP-STACK-CLOSURE to local slot k = localp + index; unless built before, build the frame's closure vector from the FEF's specification and fill the four slots (function, list head, vector, LEXICAL-ENVIRONMENT)",

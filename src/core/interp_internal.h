@@ -449,4 +449,83 @@ void lm_devices_charge(lm_t *vm, uint64_t n);
 bool lm_t0_op_disk_op(lm_t *vm, const insn_t *in);
 bool lm_t0_op_beep(lm_t *vm, const insn_t *in);
 
+/*
+ * The allocator (alloc.c, docs/allocator-contract.md), the contract's
+ * lm_alloc, lm_alloc_write_test, lm_alloc_clean_pdl and lm_alloc_uncons.
+ * Each completes (true) or traps or stops with the report filled (false),
+ * and each may allocate, so no guest pointer is held in a C local across
+ * a call (design 7).
+ *
+ * lm_t0_alloc allocates n words of representation rep in the area spec
+ *   `spec` (NIL: A-CNSADF) and returns the first address in *a, the words
+ *   unwritten (section 3, with 4 and 6). `transport` is the extra-PDL
+ *   copy's allocation. `roots` names the live pointer operands the
+ *   extra-PDL overflow purge visits and rewrites (NULL: none).
+ * lm_t0_alloc_write_test runs section 7's test on the word w just stored
+ *   at va, which may copy an extra-PDL object and rewrite va.
+ * lm_t0_alloc_clean_pdl runs it on each regular PDL word from first to
+ *   last, ascending, without the PDL exemption (rule 3).
+ * lm_t0_alloc_uncons gives back the k words at a (section 8).
+ * lm_t0_write_tested and lm_t0_write_typed are the funnel's tested raw
+ *   and typed writes with the allocator's barrier: every interpreter
+ *   store the CADR follows with GC-WRITE-TEST goes through one of them.
+ *   lm_t0_write_tested_status is the tested write returning the funnel's
+ *   status, for a caller that handles some stops itself; it passes any
+ *   other to lm_t0_mem_stop, which keeps the barrier's own report.
+ */
+typedef enum {
+	ALLOC_LIST = LM_REGION_REPRESENTATION_TYPE_LIST,
+	ALLOC_STRUCTURE = LM_REGION_REPRESENTATION_TYPE_STRUCTURE
+} alloc_rep_t;
+
+/* The CADR registers a purge root can live in, in the purge's order. */
+enum { ROOT_M_ZR, ROOT_M_A, ROOT_M_B, ROOT_M_C, ROOT_M_D, ROOT_M_E,
+    ROOT_M_T, ROOT_M_R, ROOT_M_Q, ROOT_M_I, ROOT_M_J, ROOT_REGS };
+
+/* The words a primitive holds across a number-cons allocation, by register
+ * (NULL: none there); the purge reads and rewrites each (section 6). */
+typedef struct alloc_roots {
+	lm_q_t *reg[ROOT_REGS];
+} alloc_roots_t;
+
+bool lm_t0_alloc(lm_t *vm, const insn_t *in, alloc_rep_t rep, lm_q_t spec,
+    uint32_t n, bool transport, alloc_roots_t *roots, lm_vaddr_t *a);
+bool lm_t0_alloc_write_test(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+    lm_q_t w);
+bool lm_t0_alloc_clean_pdl(lm_t *vm, const insn_t *in, lm_vaddr_t first,
+    lm_vaddr_t last);
+bool lm_t0_alloc_uncons(lm_t *vm, const insn_t *in, lm_vaddr_t a,
+    uint32_t k);
+bool lm_t0_write_tested(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+    lm_q_t word, const char *what);
+lm_mem_status_t lm_t0_write_tested_status(lm_t *vm, const insn_t *in,
+    lm_vaddr_t va, lm_q_t word);
+bool lm_t0_write_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+    lm_access_kind_t kind, lm_q_t word, const char *what);
+
+/*
+ * The pager's touch (docs/allocator-contract.md section 13, pager
+ * contract section 18): makes the page of va present, creating it without
+ * a disk read when `create`, as a raw read of va does. pager_stub.c holds
+ * it until the pager (S3.2) lands.
+ */
+bool lm_pager_touch(lm_t *vm, const insn_t *in, lm_vaddr_t va, bool create);
+
+/* The allocating and pointer-making misc handlers (alloc.c, section 9). */
+bool lm_t0_op_ncons(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ncons_in_area(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cons(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cons_in_area(lm_t *vm, const insn_t *in);
+bool lm_t0_op_xcons(lm_t *vm, const insn_t *in);
+bool lm_t0_op_xcons_in_area(lm_t *vm, const insn_t *in);
+bool lm_t0_op_make_list(lm_t *vm, const insn_t *in);
+bool lm_t0_op_list_function(lm_t *vm, const insn_t *in);
+bool lm_t0_op_allocate_and_initialize(lm_t *vm, const insn_t *in);
+bool lm_t0_op_allocate_and_initialize_array(lm_t *vm, const insn_t *in);
+bool lm_t0_op_make_pointer(lm_t *vm, const insn_t *in);
+bool lm_t0_op_make_pointer_offset(lm_t *vm, const insn_t *in);
+bool lm_t0_op_gc_cons_work(lm_t *vm, const insn_t *in);
+bool lm_t0_op_gc_scav_reset(lm_t *vm, const insn_t *in);
+bool lm_t0_op_make_region(lm_t *vm, const insn_t *in);
+
 #endif

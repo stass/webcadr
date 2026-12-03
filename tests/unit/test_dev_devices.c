@@ -90,7 +90,7 @@ LM_TEST(dev_tv_memory_stores_exact_words_in_either_address_form)
 	LM_CHECK(refused(lm_mem_read(XBUS + 0100000, &q), LM_WINDOW_IO_SPACE));
 	/* Reads are pure, so a typed write reaches the TV memory. */
 	LM_CHECK(lm_mem_write_typed(XBUS + 1, LM_KIND_TRANSPORT_WRITE,
-	    lm_q_make(0, LM_DTP_FIX, 7)) == LM_MEM_OK);
+	    lm_q_make(0, LM_DTP_FIX, 7), NULL) == LM_MEM_OK);
 	LM_CHECK(lm_q_pointer(peek(XBUS + 1)) == 7);
 }
 
@@ -136,7 +136,8 @@ LM_TEST(dev_clock_reads_latch_and_advance_virtual_time)
 LM_TEST(dev_unibus_reads_may_act_so_a_typed_write_is_unsupported)
 {
 	setup();
-	LM_CHECK(lm_mem_write_typed(UB(0764120), LM_KIND_TRANSPORT_WRITE, 0) ==
+	LM_CHECK(lm_mem_write_typed(UB(0764120), LM_KIND_TRANSPORT_WRITE, 0,
+	    NULL) ==
 	    LM_MEM_UNSUPPORTED && vm.state.vtime == 01000);
 }
 

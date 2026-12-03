@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "137049b8784ab160b2eff16bec8f6b3cceb4a2ce77949381af5485dcfcb5044d"
+      "sha256": "459a346c7c24e88e97326a2d93ad10dc79057ce722cf478ce2fc00eff6e15412"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7356,8 +7356,8 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_make_pointer (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7370,7 +7370,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 108,
         "listener": 74
@@ -9696,8 +9696,8 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ncons (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9710,7 +9710,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 83,
         "listener": 9
@@ -9767,8 +9767,8 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ncons_in_area (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9781,7 +9781,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 18
@@ -9838,8 +9838,8 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cons (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_worked_example_cons_of_a_flonum_copies_the_car; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9852,7 +9852,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 89,
         "listener": 49
@@ -9909,8 +9909,8 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cons_in_area (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_makes_a_new_region_and_links_it_first; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9923,7 +9923,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 2
@@ -9980,8 +9980,8 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_xcons (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9994,7 +9994,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -10051,8 +10051,8 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_xcons_in_area (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10065,7 +10065,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -12088,8 +12088,8 @@
       ],
       "allocates": "yes: n list words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_make_list (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_worked_example_make_list_walks_and_refills_the_cache; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -12102,7 +12102,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 5,
         "listener": 27
@@ -15162,8 +15162,8 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_gc_cons_work (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -15176,7 +15176,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 6,
         "listener": 4
@@ -15939,8 +15939,8 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_gc_scav_reset (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -15953,7 +15953,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 6,
         "listener": 4
@@ -17837,8 +17837,8 @@
       ],
       "allocates": "yes: NQS structure words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_allocate_and_initialize (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_allocate_and_initialize_makes_a_flonum; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17851,7 +17851,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 4
@@ -17909,8 +17909,8 @@
       ],
       "allocates": "yes: NQS structure words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_allocate_and_initialize_array (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_allocate_and_initialize_array_with_a_leader; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17923,7 +17923,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 62,
         "listener": 9
@@ -17961,8 +17961,8 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_make_pointer_offset (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -17975,7 +17975,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 10394,
         "listener": 3521
@@ -19857,8 +19857,8 @@
       ],
       "allocates": "yes: a region",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_make_region (src/core/alloc.c)",
+      "test": "unit: tests/unit/test_alloc.c, alloc_make_region_row_links_nothing; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/allocator-contract.md section 14 are unit tests)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -19871,7 +19871,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0

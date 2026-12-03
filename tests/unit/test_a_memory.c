@@ -155,7 +155,7 @@ LM_TEST(a_memory_typed_write_through_a_forwarded_value_cell_stores_there)
 	    LM_WINDOW_BASE + i)) == LM_MEM_OK);
 	vm.a_memory[i] = lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 7);
 	LM_CHECK(lm_mem_write_typed(5, LM_KIND_TRANSPORT_WRITE,
-	    lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, 42)) == LM_MEM_OK);
+	    lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, 42), NULL) == LM_MEM_OK);
 	LM_CHECK(vm.a_memory[i] == lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 42));
 	LM_CHECK(lm_mem_read(5, &q) == LM_MEM_OK &&
 	    q == lm_q_make(LM_CDR_NEXT, LM_DTP_ONE_Q_FORWARD,

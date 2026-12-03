@@ -36,8 +36,8 @@
  * lm_mem_write_phys(). lm_mem_store_count() counts the words written.
  *
  * Results. Every access returns an lm_mem_status_t. Anything but LM_MEM_OK
- * is a defined stop: the access had no effect, and lm_mem_report()
- * describes it. A miss the funnel cannot fill (below) is
+ * is a defined stop: the access had no effect (but LM_MEM_BARRIER, which
+ * follows a completed store), and lm_mem_report() describes it. A miss the funnel cannot fill (below) is
  * LM_MEM_PAGE_FAULT, the pager's case (section 8.2); no access ever reads
  * or writes host memory outside the store.
  *
@@ -123,6 +123,17 @@
  * and stores it, with the destination's CDR code, where the destination
  * led, through the store routine like every other write.
  *
+ * The extra-PDL barrier (docs/allocator-contract.md section 7). The write
+ * test's extra_pdl_check outcome is rule 1 and the first half of rule 2:
+ * the word is an extended number, locative or array pointer into a page
+ * whose extra-PDL flag is set. The funnel decides the rest of rule 2
+ * itself: a destination page with the flag set (or a device) needs
+ * nothing. Otherwise a tested write given a barrier stores the word, then
+ * calls the barrier with the stored word and the address it went to; the
+ * barrier runs rules 3-7, which may copy the object and rewrite that
+ * address. Given no barrier (NULL), such a write stops
+ * LM_MEM_UNIMPLEMENTED before writing.
+ *
  * State. The memory is one per process (one per Wasm instance), held in
  * module state that lm_mem_init() resets. The functions are not reentrant
  * across threads.
@@ -191,9 +202,11 @@ typedef enum lm_mem_status {
 	LM_MEM_BAD_ARGUMENT,    /* a setup call's argument is out of range */
 	LM_MEM_BAD_TABLE,       /* a page hash table lookup does not end
 	                           (detail: the page) */
-	LM_MEM_RUNNING_WORD     /* a store into the guarded code word
+	LM_MEM_RUNNING_WORD,    /* a store into the guarded code word
 	                           (lm_mem_guard_fetched_word; detail: the
 	                           physical address) */
+	LM_MEM_BARRIER          /* the extra-PDL barrier stopped after the
+	                           store; its report is the barrier owner's */
 } lm_mem_status_t;
 
 /* Which funnel access, or setup call, a report is about. */
@@ -425,6 +438,17 @@ lm_mem_status_t lm_mem_set_device(uint32_t slot, lm_device_fn_t fn, void *ctx,
     lm_device_reads_t reads);
 
 /*
+ * The extra-PDL barrier a tested write calls (see above): fn(ctx, va, w)
+ * for the word w just stored at va. It returns false when it stopped,
+ * having recorded its own report; the write is then LM_MEM_BARRIER, the
+ * word stored and the funnel's report naming va and w.
+ */
+typedef struct lm_mem_barrier {
+	bool (*fn)(void *ctx, lm_vaddr_t va, lm_q_t word);
+	void *ctx;
+} lm_mem_barrier_t;
+
+/*
  * The five funnel accesses (design.md 4.5). On a stop *out is unchanged
  * unless the function says otherwise.
  */
@@ -438,10 +462,19 @@ lm_mem_status_t lm_mem_write(lm_vaddr_t va, lm_q_t word);
  * (LM_KIND_GC_WRITE_TEST) on `word` as a typed write does, then writes
  * the exact word at va as lm_mem_write does. It is the raw write the
  * microcode follows with GC-WRITE-TEST, such as the special PDL's
- * (docs/instruction-contract.md 15.2). A test outcome that would copy
- * the word's object stops as the typed write's does, before any write.
+ * (docs/instruction-contract.md 15.2). The extra-PDL check runs
+ * `barrier` after the write, as the typed write's does.
  */
-lm_mem_status_t lm_mem_write_tested(lm_vaddr_t va, lm_q_t word);
+lm_mem_status_t lm_mem_write_tested(lm_vaddr_t va, lm_q_t word,
+    const lm_mem_barrier_t *barrier);
+
+/*
+ * The write test alone, storing nothing: whether `word`, stored at va,
+ * needs the extra-PDL barrier (*check), decided as a tested write decides
+ * it. Another outcome that is not a plain return stops as the write's
+ * does; translating va may stop as a read of va does.
+ */
+lm_mem_status_t lm_mem_write_test(lm_vaddr_t va, lm_q_t word, bool *check);
 
 /*
  * Typed read by access kind `kind` (see "Typed accesses" above): the word
@@ -469,7 +502,7 @@ lm_mem_status_t lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind,
  * until the lockstep differential (design.md 13.1) compares it.
  */
 lm_mem_status_t lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind,
-    lm_q_t word);
+    lm_q_t word, const lm_mem_barrier_t *barrier);
 
 /*
  * Code fetch: the 16-bit halfword at `pc` of the FEF at `fef`, when pc is

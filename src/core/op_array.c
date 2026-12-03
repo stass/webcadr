@@ -161,15 +161,16 @@ structure_read(lm_t *vm, const insn_t *in, lm_vaddr_t va,
 }
 
 /*
- * The raw write after the write test of the SET forms (16.10, 16.11). A
- * write test that would copy (LM_MEM_UNIMPLEMENTED) is a stop of 16.13;
- * any other status is section 1's.
+ * The raw write after the write test of the SET forms (16.10, 16.11),
+ * with the allocator's extra-PDL barrier. A write test the funnel leaves
+ * open (LM_MEM_UNIMPLEMENTED, a stack closure) is a stop of 16.13; any
+ * other status is section 1's.
  */
 static bool
 tested_store(lm_t *vm, const insn_t *in, const start_t *s, lm_vaddr_t va,
     lm_q_t word)
 {
-	lm_mem_status_t status = lm_mem_write_tested(va, word);
+	lm_mem_status_t status = lm_t0_write_tested_status(vm, in, va, word);
 
 	if (status == LM_MEM_OK)
 		return true;

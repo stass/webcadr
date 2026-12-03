@@ -84,6 +84,8 @@ mem_reason(lm_mem_status_t status)
 	case LM_MEM_FORWARD_LIMIT:   /* a resource limit of the runtime */
 	case LM_MEM_BAD_ARGUMENT:    /* a runtime bug */
 	case LM_MEM_BAD_TABLE:       /* a broken page hash table */
+	case LM_MEM_BARRIER:         /* a barrier that failed without its own
+	                                report (lm_t0_mem_stop keeps one) */
 		break;
 	}
 	return LM_STOP_FAULT;
@@ -95,6 +97,8 @@ lm_t0_mem_stop(lm_t *vm, const insn_t *in, lm_mem_status_t status,
 {
 	const lm_mem_report_t *r = lm_mem_report();
 
+	if (status == LM_MEM_BARRIER && vm->state.stop.what != NULL)
+		return false; /* the barrier filled the stop (lm_t0_write_tested) */
 	lm_t0_stop_at(vm, in, mem_reason(status), what,
 	    status == LM_MEM_TRAP ? r->name : NULL, r->address);
 	vm->state.stop.has_mem = true;
@@ -458,10 +462,9 @@ lm_t0_store_operand(lm_t *vm, const insn_t *in)
 	case LM_AMODE_FEF:
 		if (!lm_t0_fef_address(vm, in, &va))
 			return false;
-		if ((status = lm_mem_write_typed(va, LM_KIND_TRANSPORT_WRITE,
-		    vm->state.t)) != LM_MEM_OK)
-			return lm_t0_mem_stop(vm, in, status,
-			    "a FEF store stopped");
+		if (!lm_t0_write_typed(vm, in, va, LM_KIND_TRANSPORT_WRITE,
+		    vm->state.t, "a FEF store stopped"))
+			return false;
 		vm->state.t = typed_pointer(vm->state.t);
 		return true;
 	case LM_AMODE_LOCAL:
@@ -603,6 +606,27 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 411", lm_t0_op_misc_eq, LM_FORM_MISC, 13, 411),
 	HANDLER("MISC 438", lm_t0_op_disk_op, LM_FORM_MISC, 13, 438),
 	HANDLER("MISC 441", lm_t0_op_beep, LM_FORM_MISC, 13, 441),
+	HANDLER("MISC 200", lm_t0_op_make_pointer, LM_FORM_MISC, 13, 200),
+	HANDLER("MISC 244", lm_t0_op_ncons, LM_FORM_MISC, 13, 244),
+	HANDLER("MISC 245", lm_t0_op_ncons_in_area, LM_FORM_MISC, 13, 245),
+	HANDLER("MISC 246", lm_t0_op_cons, LM_FORM_MISC, 13, 246),
+	HANDLER("MISC 247", lm_t0_op_cons_in_area, LM_FORM_MISC, 13, 247),
+	HANDLER("MISC 248", lm_t0_op_xcons, LM_FORM_MISC, 13, 248),
+	HANDLER("MISC 249", lm_t0_op_xcons_in_area, LM_FORM_MISC, 13, 249),
+	HANDLER("MISC 285", lm_t0_op_make_list, LM_FORM_MISC, 13, 285),
+	HANDLER("MISC 286", lm_t0_op_list_function, LM_FORM_MISC, 13, 286),
+	HANDLER("MISC 287", lm_t0_op_list_function, LM_FORM_MISC, 13, 287),
+	HANDLER("MISC 288", lm_t0_op_list_function, LM_FORM_MISC, 13, 288),
+	HANDLER("MISC 289", lm_t0_op_list_function, LM_FORM_MISC, 13, 289),
+	HANDLER("MISC 342", lm_t0_op_gc_cons_work, LM_FORM_MISC, 13, 342),
+	HANDLER("MISC 357", lm_t0_op_gc_scav_reset, LM_FORM_MISC, 13, 357),
+	HANDLER("MISC 397", lm_t0_op_allocate_and_initialize,
+	    LM_FORM_MISC, 13, 397),
+	HANDLER("MISC 398", lm_t0_op_allocate_and_initialize_array,
+	    LM_FORM_MISC, 13, 398),
+	HANDLER("MISC 399", lm_t0_op_make_pointer_offset,
+	    LM_FORM_MISC, 13, 399),
+	HANDLER("MISC 436", lm_t0_op_make_region, LM_FORM_MISC, 13, 436),
 	HANDLER("QIND3 BIND-OBSOLETE?", lm_t0_op_bind_obsolete,
 	    LM_FORM_ND3, 11, 0),
 	HANDLER("QIND3 BIND-NIL", lm_t0_op_bind_nil, LM_FORM_ND3, 11, 1),

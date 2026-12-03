@@ -353,6 +353,25 @@ that falls outside or between its packages.
   lockstep experiments for extra-PDL locatives and arrays, the overflow
   purge's roots, region creation and the alarms, and a region size that
   rounds to 0.
+- [High] src/core/pager_stub.c: a stand-in `lm_pager_touch` that reads a
+  resident page and stops on any other; replace it with the pager's
+  (docs/pager-contract.md section 18, S3.2), reconciling the name with
+  that contract's `lm_pager_fault` with the fresh modifier, and provide
+  `lm_region_number` (pager contract section 19) from alloc.c's
+  `region_at`.
+- [Medium] docs/allocator-contract.md sections 6 and 7 (spec role):
+  state what src/core/alloc.c does where the contract is silent: the
+  extra-PDL copy's own allocation never purges (it stops, as a
+  background area of 24 would recurse), nested rational or complex copies
+  stop past `COPY_DEPTH_LIMIT` (16) rather than at the PDL limit, and
+  whether `EXTRA-PDL-PURGE` stores every purged word into
+  `%SYS-COM-TEMPORARY` or only a copied or forwarded one (the runtime
+  writes it only then; uc-sa 604-612 settles it).
+- [Medium] include/lm/interp.h `disk_known`, `disk_maximum`: the boot
+  contract (S3.1) must set A-DISK-MAXIMUM; until then a new region stops.
+- [Medium] docs/allocator-contract.md section 9: the call entry of the
+  microcode functions `LIST`, `LIST*`, `LIST-IN-AREA`, `LIST*-IN-AREA`
+  (callee contract section 12) is not implemented; their MISC rows stop.
 - [Medium] docs/allocator-contract.md section 7, src/core/mem.c: which
   raw stores run the write test is a list of CADR call sites each row
   must remember. Give the funnel two named raw stores, tested and

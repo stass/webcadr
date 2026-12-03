@@ -692,6 +692,59 @@ stop_on(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 }
 
 /*
+ * The write test on `word`, to be stored at va (lm/mem.h, "The extra-PDL
+ * barrier"): LM_MEM_OK when the outcome is a plain return, or the
+ * extra-PDL check and the caller has a barrier to run it (*check set); any other
+ * outcome stops before the write.
+ */
+static lm_mem_status_t
+write_test(lm_mem_access_t access, lm_vaddr_t va, lm_q_t word,
+    bool barrier, bool *check)
+{
+	const lm_transport_entry_t *test;
+	lm_mem_status_t status = dispatch(access, va, LM_KIND_GC_WRITE_TEST,
+	    word, &test);
+
+	*check = false;
+	if (status != LM_MEM_OK || test->action == LM_ACTION_RETURN)
+		return status;
+	if (test->action == LM_ACTION_EXTRA_PDL_CHECK && barrier) {
+		*check = true;
+		return LM_MEM_OK;
+	}
+	return stop_on(access, va, LM_KIND_GC_WRITE_TEST, word, test);
+}
+
+/*
+ * Whether the resolved destination va is itself extra PDL (the second
+ * half of rule 2): its page's extra-PDL flag. A device has none.
+ */
+static bool
+extra_pdl_destination(lm_vaddr_t va, const target_t *t)
+{
+	return !t->device && va < LM_PAGED_LIMIT &&
+	    (xlate[va >> LM_PAGE_BITS] & LM_XLATE_EXTRA_PDL) != 0;
+}
+
+/*
+ * Stores a tested write's word, then runs `barrier` on it unless the
+ * destination is extra PDL; NULL runs nothing. The flag is read before
+ * the store, which may drop the page's translation (a page table word).
+ */
+static lm_mem_status_t
+put_tested(lm_mem_access_t access, lm_vaddr_t va, const target_t *t,
+    lm_q_t word, const lm_mem_barrier_t *barrier)
+{
+	bool run = barrier != NULL && !t->device &&
+	    !extra_pdl_destination(va, t);
+	lm_mem_status_t status = put(access, va, t, word);
+
+	if (status != LM_MEM_OK || !run || barrier->fn(barrier->ctx, va, word))
+		return status;
+	return stop(LM_MEM_BARRIER, access, va, 0, word);
+}
+
+/*
  * Reads the word at va for a typed access. A typed write stops at a device
  * on its way unless the device's reads are declared pure: another device's
  * read can have side effects, and the write has not yet decided to happen.
@@ -836,6 +889,7 @@ lm_mem_strerror(lm_mem_status_t status)
 	case LM_MEM_BAD_ARGUMENT: return "argument out of range";
 	case LM_MEM_BAD_TABLE: return "page hash table lookup does not end";
 	case LM_MEM_RUNNING_WORD: return "store into the word the running instruction came from";
+	case LM_MEM_BARRIER:      return "the extra-PDL barrier stopped after the store";
 	}
 	return "unknown memory status";
 }
@@ -1024,18 +1078,36 @@ lm_mem_write(lm_vaddr_t va, lm_q_t word)
 }
 
 lm_mem_status_t
-lm_mem_write_tested(lm_vaddr_t va, lm_q_t word)
+lm_mem_write_tested(lm_vaddr_t va, lm_q_t word,
+    const lm_mem_barrier_t *barrier)
 {
-	const lm_transport_entry_t *test;
-	lm_mem_status_t status = dispatch(LM_MEM_RAW_WRITE, va,
-	    LM_KIND_GC_WRITE_TEST, word, &test);
+	bool check;
+	target_t t;
+	lm_mem_status_t status = write_test(LM_MEM_RAW_WRITE, va, word,
+	    barrier != NULL, &check);
 
+	if (status == LM_MEM_OK)
+		status = resolve(LM_MEM_RAW_WRITE, va, true, word, &t);
 	if (status != LM_MEM_OK)
 		return status;
-	if (test->action != LM_ACTION_RETURN)
-		return stop_on(LM_MEM_RAW_WRITE, va, LM_KIND_GC_WRITE_TEST, word,
-		    test);
-	return lm_mem_write(va, word);
+	return put_tested(LM_MEM_RAW_WRITE, va, &t, word,
+	    check ? barrier : NULL);
+}
+
+lm_mem_status_t
+lm_mem_write_test(lm_vaddr_t va, lm_q_t word, bool *check)
+{
+	target_t t;
+	bool needed;
+	lm_mem_status_t status = write_test(LM_MEM_RAW_WRITE, va, word, true,
+	    &needed);
+
+	if (status == LM_MEM_OK && needed)
+		status = resolve(LM_MEM_RAW_WRITE, va, false, word, &t);
+	if (status != LM_MEM_OK)
+		return status;
+	*check = needed && !t.device && !extra_pdl_destination(va, &t);
+	return LM_MEM_OK;
 }
 
 lm_mem_status_t
@@ -1058,9 +1130,10 @@ lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t *out,
 }
 
 lm_mem_status_t
-lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t word)
+lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t word,
+    const lm_mem_barrier_t *barrier)
 {
-	const lm_transport_entry_t *test;
+	bool check = false;
 	target_t t;
 	lm_q_t dest;
 	lm_mem_status_t status;
@@ -1070,18 +1143,15 @@ lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t word)
 		    (uint32_t)kind, word);
 	status = follow(LM_MEM_TYPED_WRITE, kind, &va, &dest);
 	if (status == LM_MEM_OK)
-		status = dispatch(LM_MEM_TYPED_WRITE, va, LM_KIND_GC_WRITE_TEST,
-		    word, &test);
+		status = write_test(LM_MEM_TYPED_WRITE, va, word,
+		    barrier != NULL, &check);
+	if (status == LM_MEM_OK)
+		status = resolve(LM_MEM_TYPED_WRITE, va, true, word, &t);
 	if (status != LM_MEM_OK)
 		return status;
-	if (test->action != LM_ACTION_RETURN)
-		return stop_on(LM_MEM_TYPED_WRITE, va, LM_KIND_GC_WRITE_TEST,
-		    word, test);
-	status = resolve(LM_MEM_TYPED_WRITE, va, true, word, &t);
-	if (status != LM_MEM_OK)
-		return status;
-	return put(LM_MEM_TYPED_WRITE, va, &t,
-	    lm_q_with_cdr_code(word, lm_q_cdr_code(dest)));
+	return put_tested(LM_MEM_TYPED_WRITE, va, &t,
+	    lm_q_with_cdr_code(word, lm_q_cdr_code(dest)),
+	    check ? barrier : NULL);
 }
 
 lm_mem_status_t

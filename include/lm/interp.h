@@ -98,6 +98,12 @@ typedef struct lm_events {
  * that state elsewhere (lm_state_t, the facts below, the funnel's page
  * table) or not at all. lm_load fills it from a state image's AMEM.
  *
+ * disk_maximum is A-DISK-MAXIMUM (A 315), the paging partition's size in
+ * pages, which bounds the address space a new region may take
+ * (docs/allocator-contract.md section 4); the boot contract (S3.1) sets
+ * it and disk_known, and a new region stops LM_STOP_UNIMPLEMENTED until
+ * then.
+ *
  * band names the band the world came from, for reports; it may be NULL.
  * events is the run's event source, NULL for a run with no log.
  */
@@ -114,6 +120,8 @@ typedef struct lm {
 	lm_q_t      nil;
 	bool        true_known;
 	lm_q_t      true_value;
+	bool        disk_known;
+	uint32_t    disk_maximum;
 	const char *band;
 	const lm_events_t *events;
 	lm_q_t      a_memory[LM_A_MEMORY_WORDS];

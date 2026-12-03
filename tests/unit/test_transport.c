@@ -333,7 +333,7 @@ took_map_bit_set(uint32_t k, uint32_t type, lm_vaddr_t to)
 	if (lm_access_kinds[k].written) {
 		/* The write test runs on the word a plain store would store. */
 		status = lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-		    q);
+		    q, NULL);
 		if (set->action == LM_ACTION_RETURN)
 			return status == LM_MEM_OK && peek(at(PLAIN, 0)) == q;
 		return status == stop_status(set->action) &&
@@ -601,7 +601,7 @@ LM_TEST(transport_read_refuses_write_test_and_unknown_kinds)
 	read_by(at(PLAIN, 0), (lm_access_kind_t)LM_ACCESS_KIND_COUNT,
 	    LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_GC_WRITE_TEST,
-	    FIX(2)) == LM_MEM_BAD_ARGUMENT);
+	    FIX(2), NULL) == LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(peek(at(PLAIN, 0)) == FIX(1));
 }
 
@@ -613,12 +613,12 @@ LM_TEST(transport_write_follows_the_destination_and_keeps_its_cdr_code)
 	poke(at(PLAIN, 0), lm_q_with_cdr_code(oqf, LM_CDR_NIL));
 	poke(at(TARGET, 0), lm_q_make(LM_CDR_NEXT, LM_DTP_FIX, 1));
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-	    lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, 9)) == LM_MEM_OK);
+	    lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, 9), NULL) == LM_MEM_OK);
 	LM_CHECK(peek(at(TARGET, 0)) == lm_q_make(LM_CDR_NEXT, LM_DTP_FIX, 9));
 	LM_CHECK(peek(at(PLAIN, 0)) == lm_q_with_cdr_code(oqf, LM_CDR_NIL));
 	/* TRANSPORT-CDR returns the forward: the store replaces it. */
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_CDR,
-	    FIX(4)) == LM_MEM_OK);
+	    FIX(4), NULL) == LM_MEM_OK);
 	LM_CHECK(peek(at(PLAIN, 0)) ==
 	    lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 4));
 }
@@ -645,17 +645,17 @@ LM_TEST(transport_write_stops_where_the_destination_kind_stops)
 	stores = lm_mem_store_count();
 	/* A plain store overwrites an unbound cell; TRANSPORT traps on it. */
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT,
-	    FIX(1)) == LM_MEM_TRAP);
+	    FIX(1), NULL) == LM_MEM_TRAP);
 	LM_CHECK(stopped_on(LM_MEM_TRAP, LM_MEM_TYPED_WRITE, at(PLAIN, 0),
 	    LM_KIND_TRANSPORT, unbound, "TRANS-TRAP", false));
 	LM_CHECK(lm_mem_store_count() == stores && peek(at(PLAIN, 0)) == unbound);
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-	    FIX(1)) == LM_MEM_OK);
+	    FIX(1), NULL) == LM_MEM_OK);
 	LM_CHECK(peek(at(PLAIN, 0)) == FIX(1));
 	/* A forward to a read-only page faults at the page it leads to. */
 	poke(at(PLAIN, 1), word(LM_DTP_ONE_Q_FORWARD, at(RO, 2)));
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
-	    FIX(1)) == LM_MEM_WRITE_FAULT);
+	    FIX(1), NULL) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(lm_mem_report()->address == at(RO, 2));
 	/*
 	 * A forward to a device whose reads may act is not read for a write;
@@ -663,11 +663,11 @@ LM_TEST(transport_write_stops_where_the_destination_kind_stops)
 	 */
 	poke(at(PLAIN, 1), word(LM_DTP_ONE_Q_FORWARD, at(DEVICE, 2)));
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
-	    FIX(1)) == LM_MEM_NO_DEVICE);
+	    FIX(1), NULL) == LM_MEM_NO_DEVICE);
 	LM_CHECK(lm_mem_set_device(0, count_calls, &calls,
 	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
-	    FIX(1)) == LM_MEM_UNSUPPORTED);
+	    FIX(1), NULL) == LM_MEM_UNSUPPORTED);
 	LM_CHECK(lm_mem_report()->address == at(DEVICE, 2) && calls == 0);
 	LM_CHECK(lm_mem_set_device(0, NULL, NULL, LM_DEVICE_READS_MAY_ACT) ==
 	    LM_MEM_OK);
@@ -683,23 +683,23 @@ LM_TEST(transport_write_runs_the_write_test_on_the_stored_word)
 	poke(at(PLAIN, 0), FIX(0));
 	stores = lm_mem_store_count();
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-	    closure) == LM_MEM_UNIMPLEMENTED);
+	    closure, NULL) == LM_MEM_UNIMPLEMENTED);
 	LM_CHECK(stopped_on(LM_MEM_UNIMPLEMENTED, LM_MEM_TYPED_WRITE,
 	    at(PLAIN, 0), LM_KIND_GC_WRITE_TEST, closure,
 	    "STACK-CLOSURE-TRAP", true));
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-	    into_pdl) == LM_MEM_UNIMPLEMENTED);
+	    into_pdl, NULL) == LM_MEM_UNIMPLEMENTED);
 	LM_CHECK(stopped_on(LM_MEM_UNIMPLEMENTED, LM_MEM_TYPED_WRITE,
 	    at(PLAIN, 0), LM_KIND_GC_WRITE_TEST, into_pdl, "EXTRA-PDL-TRAP",
 	    true));
 	LM_CHECK(lm_mem_store_count() == stores);
 	/* The write test reads map bit 18, not the old-space bit 19. */
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-	    word(LM_DTP_LOCATIVE, at(OLD, 0))) == LM_MEM_OK);
+	    word(LM_DTP_LOCATIVE, at(OLD, 0)), NULL) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
-	    word(LM_DTP_LOCATIVE, at(TARGET, 0))) == LM_MEM_OK);
+	    word(LM_DTP_LOCATIVE, at(TARGET, 0)), NULL) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
-	    word(LM_DTP_LOCATIVE, at(MISS, 0))) == LM_MEM_PAGE_FAULT);
+	    word(LM_DTP_LOCATIVE, at(MISS, 0)), NULL) == LM_MEM_PAGE_FAULT);
 	LM_CHECK(lm_mem_report()->detail == MISS);
 	LM_CHECK(lm_mem_store_count() == stores + 2);
 }
@@ -714,22 +714,73 @@ LM_TEST(transport_tested_raw_write_stores_the_exact_word_after_the_test)
 	setup();
 	poke(at(PLAIN, 0), word(LM_DTP_ONE_Q_FORWARD, at(TARGET, 1)));
 	stores = lm_mem_store_count();
-	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), closure) ==
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), closure, NULL) ==
 	    LM_MEM_UNIMPLEMENTED);
 	LM_CHECK(stopped_on(LM_MEM_UNIMPLEMENTED, LM_MEM_RAW_WRITE,
 	    at(PLAIN, 0), LM_KIND_GC_WRITE_TEST, closure,
 	    "STACK-CLOSURE-TRAP", true));
-	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), into_pdl) ==
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), into_pdl, NULL) ==
 	    LM_MEM_UNIMPLEMENTED);
 	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), word(LM_DTP_LOCATIVE,
-	    at(MISS, 0))) == LM_MEM_PAGE_FAULT);
+	    at(MISS, 0)), NULL) == LM_MEM_PAGE_FAULT);
 	LM_CHECK(lm_mem_store_count() == stores);
 	/* A word that passes is written exactly: no forward followed, its
 	 * own CDR code kept. */
-	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), flagged) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 0), flagged, NULL) == LM_MEM_OK);
 	LM_CHECK(peek(at(PLAIN, 0)) == flagged);
-	LM_CHECK(lm_mem_write_tested(at(RO, 0), FIX(1)) == LM_MEM_WRITE_FAULT);
+	LM_CHECK(lm_mem_write_tested(at(RO, 0), FIX(1), NULL) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(lm_mem_store_count() == stores + 1);
+}
+
+/* A barrier that records its call and answers `ok`. */
+typedef struct seen {
+	unsigned calls;
+	lm_vaddr_t va;
+	lm_q_t word;
+	lm_q_t stored; /* the word at va when the barrier ran */
+	bool ok;
+} seen_t;
+
+static bool
+record_barrier(void *ctx, lm_vaddr_t va, lm_q_t w)
+{
+	seen_t *s = ctx;
+
+	s->calls++;
+	s->va = va;
+	s->word = w;
+	s->stored = peek(va);
+	return s->ok;
+}
+
+LM_TEST(transport_extra_pdl_check_runs_the_barrier_after_the_store)
+{
+	lm_q_t into_pdl = word(LM_DTP_LOCATIVE, at(PDL, 0));
+	seen_t s = { .ok = true };
+	const lm_mem_barrier_t b = { record_barrier, &s };
+	bool check = false;
+
+	setup();
+	poke(at(PLAIN, 0), lm_q_make(LM_CDR_NEXT, LM_DTP_FIX, 0));
+	LM_CHECK(lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
+	    into_pdl, &b) == LM_MEM_OK);
+	LM_CHECK(s.calls == 1 && s.va == at(PLAIN, 0));
+	LM_CHECK(s.word == lm_q_with_cdr_code(into_pdl, LM_CDR_NEXT) &&
+	    s.stored == s.word);
+	/* A destination in the extra PDL needs nothing (rule 2). */
+	LM_CHECK(lm_mem_write_tested(at(PDL, 1), into_pdl, &b) == LM_MEM_OK);
+	LM_CHECK(s.calls == 1 && peek(at(PDL, 1)) == into_pdl);
+	LM_CHECK(lm_mem_write_test(at(PDL, 1), into_pdl, &check) == LM_MEM_OK &&
+	    !check);
+	LM_CHECK(lm_mem_write_test(at(PLAIN, 1), into_pdl, &check) ==
+	    LM_MEM_OK && check);
+	LM_CHECK(lm_mem_write_test(at(PLAIN, 1), FIX(1), &check) == LM_MEM_OK &&
+	    !check);
+	/* A barrier that stops: the word is stored, the write LM_MEM_BARRIER. */
+	s.ok = false;
+	LM_CHECK(lm_mem_write_tested(at(PLAIN, 1), into_pdl, &b) ==
+	    LM_MEM_BARRIER);
+	LM_CHECK(s.calls == 2 && peek(at(PLAIN, 1)) == into_pdl);
 }
 
 LM_TEST(transport_table_records_kinds_and_classes)

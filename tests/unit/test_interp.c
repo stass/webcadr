@@ -781,7 +781,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 113);
+	LM_CHECK(n == 131);
 }
 
 /*
