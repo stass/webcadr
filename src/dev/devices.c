@@ -255,6 +255,66 @@ lm_devices_power_on(void)
 	reset(dev.vm, true);
 }
 
+static bool
+buffer_tail_zero(const uint16_t *words, uint32_t len)
+{
+	for (uint32_t i = len; i < LM_DEVICE_RECORD_BUFFER_SLOTS; i++)
+		if (words[i] != 0)
+			return false;
+	return true;
+}
+
+bool
+lm_device_record_valid(const lm_device_record_t *r)
+{
+	uint32_t en = r->chaos_enables;
+
+	return r->tv_control <= TV_CONTROL_BITS &&
+	    (r->iob_csr == 0 || r->iob_csr == 4u || r->iob_csr == 5u) &&
+	    r->mouse[0] <= 0177777u && r->mouse[1] <= 0177777u &&
+	    r->chaos_address != 0 && r->chaos_address <= 0177777u &&
+	    (en == 0 || en == 020u || en == 040u || en == 060u) &&
+	    r->rx_len <= LM_CHAOS_RX_MAX_WORDS && r->rx_next <= r->rx_len &&
+	    r->tx_len <= LM_CHAOS_TX_MAX_WORDS &&
+	    buffer_tail_zero(r->rx_words, r->rx_len) &&
+	    buffer_tail_zero(r->tx_words, r->tx_len);
+}
+
+bool
+lm_devices_restore(const lm_device_record_t *r)
+{
+	if (!lm_device_record_valid(r))
+		return false;
+	dev.tv_known = true;
+	for (size_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
+		dev.tv[i] = r->tv[i];
+	dev.tv_control = r->tv_control & TV_CONTROL_BITS;
+	/* A write stores only 4 or 5 (3.1), so 0 is the unwritten mark. */
+	dev.csr_state = r->iob_csr == 0 ? CSR_UNWRITTEN : CSR_WRITTEN;
+	dev.iob_csr = r->iob_csr;
+	dev.mouse[0] = r->mouse[0];
+	dev.mouse[1] = r->mouse[1];
+	dev.clock_latch = r->clock_latch;
+	lm_dev_chaos_restore(r);
+	return true;
+}
+
+bool
+lm_devices_save(lm_device_record_t *r)
+{
+	if (!dev.tv_known || dev.csr_state == CSR_UNKNOWN ||
+	    !lm_dev_chaos_save(r))
+		return false;
+	for (size_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
+		r->tv[i] = dev.tv[i];
+	r->tv_control = dev.tv_control;
+	r->iob_csr = dev.csr_state == CSR_WRITTEN ? dev.iob_csr : 0;
+	r->mouse[0] = dev.mouse[0];
+	r->mouse[1] = dev.mouse[1];
+	r->clock_latch = dev.clock_latch;
+	return true;
+}
+
 const char *
 lm_devices_refusal(void)
 {

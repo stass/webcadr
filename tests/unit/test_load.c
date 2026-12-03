@@ -43,7 +43,7 @@
 #define FIX(n) lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, (n))
 #define SYMBOL(n) lm_q_make(LM_CDR_NORMAL, LM_DTP_SYMBOL, (n))
 #define MAX_FRAMES 3u
-#define IMAGE_CAPACITY (64u * 1024u)
+#define IMAGE_CAPACITY (64u * 1024u + LM_DEVICE_RECORD_BYTES)
 
 static lm_state_image_t content;
 static uint32_t frame_numbers[MAX_FRAMES];
@@ -521,7 +521,7 @@ LM_TEST(load_accepts_every_state_image_seed)
 		n++;
 	}
 	closedir(d);
-	LM_CHECK(n == 4);
+	LM_CHECK(n == 6);
 }
 
 /*

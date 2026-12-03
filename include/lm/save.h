@@ -6,9 +6,10 @@
  * 6.2): the inverse of lm_load (lm/load.h). lm_load of the image gives
  * back the MACH fields, the facts, the A-memory, the page hash table and
  * the store; not what an image does not carry (lm/load.h): the disk layer
- * and paging partition, disk_known and disk_maximum, the device record
- * and band, so a run from it stops at the first page-in, TV access or
- * %DISK-OP. It reads the machine, the store of lm/mem.h and
+ * and paging partition, disk_known and disk_maximum, and band, so a run
+ * from it stops at the first page-in or %DISK-OP. The device record
+ * (DEVS) is written when every part of the device state is known
+ * (lm_devices_save, docs/state-contract.md 6.3). It reads the machine, the store of lm/mem.h and
  * the disk layer of lm/devices.h, and changes nothing.
  *
  * The image is complete: the store's frames that are not all zero, every

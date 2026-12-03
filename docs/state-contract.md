@@ -366,8 +366,9 @@ word travels in the device record (section 6.3). `catch_count` and
 `catch_action` are `lm_state_t` fields carried in AMEM at A 440 and 441
 rather than in MACH: the oracle export already writes the microcode's
 A-memory there, so they need no MACH offset and no change to the
-export. The boot leaves them at the microload's 0 (uc-parameters 1124,
-1128). `tv_clock_counter` is an `lm_state_t` field
+export. The boot sets `catch_count` to the block just past the band
+partition and leaves `catch_action` at the microload's 0
+(`docs/boot-contract.md` section 5). `tv_clock_counter` is an `lm_state_t` field
 instead, although the microcode keeps it next to the display words: it
 times the clock sequence break, which is processor state (section 1),
 not the state of a device.

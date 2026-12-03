@@ -111,7 +111,9 @@ states_equal(const lm_state_t *a, const lm_state_t *b)
 	    a->aging_scan == b->aging_scan &&
 	    memcmp(a->scav, b->scav, sizeof a->scav) == 0 &&
 	    a->tv_clock_counter == b->tv_clock_counter &&
-	    a->bus_status == b->bus_status;
+	    a->bus_status == b->bus_status &&
+	    a->catch_count == b->catch_count &&
+	    a->catch_action == b->catch_action;
 }
 
 /* The facts of lm_t an image carries (lm/load.h). */
@@ -332,4 +334,102 @@ LM_TEST(save_writes_the_disk_the_lm_boot_test_boots)
 	boot_disk_build();
 	LM_CHECK(fwrite(boot_disk, sizeof boot_disk, 1, f) == 1);
 	LM_CHECK(fclose(f) == 0);
+}
+
+/* --- Catch fields and the device record (state contract 6.1, 6.3) ------- */
+
+LM_TEST(boot_sets_catch_count_past_the_band_partition)
+{
+	const lm_disk_partition_t *band;
+
+	LM_CHECK(boot());
+	band = &info.label.partitions[info.band];
+	LM_CHECK(vm.state.catch_count == band->start + band->size);
+	LM_CHECK(vm.state.catch_action == 0);
+}
+
+LM_TEST(save_carries_the_catch_fields_through_lm_load)
+{
+	const lm_q_t count = lm_q_make(0, LM_DTP_FIX, 3);
+	const lm_q_t action = lm_q_make(LM_CDR_NIL, LM_DTP_LIST, 01234567);
+
+	LM_CHECK(boot());
+	vm.state.catch_count = count;
+	vm.state.catch_action = action;
+	LM_CHECK(lm_save_ident(&vm, &boot_disk_base, &info, &ident));
+	LM_CHECK(lm_save_describe(&vm, &ident, &image));
+	/* Whole words at A 440 and 441 (state contract 6.2). */
+	LM_CHECK(image.a_memory[LM_AM_A_CATCH_COUNT] == count &&
+	    image.a_memory[LM_AM_A_CATCH_ACTION] == action);
+	LM_CHECK(lm_save_write(&image, bytes, sizeof bytes, &size) ==
+	    LM_STATE_OK);
+	LM_CHECK(lm_load(&loaded, bytes, size, &read_back));
+	LM_CHECK(loaded.state.catch_count == count &&
+	    loaded.state.catch_action == action);
+	/* Fields, not A-memory: the machine's A 440 stays unheld. */
+	LM_CHECK(loaded.a_memory[LM_AM_A_CATCH_COUNT] == 0);
+}
+
+/* A device state away from a booted machine's, as a valid record. */
+static void
+set_record(lm_device_record_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->tv_control = 010;
+	r->iob_csr = 5;
+	r->mouse[0] = 0700;
+	r->mouse[1] = 01234;
+	r->chaos_address = 0401;
+	r->chaos_enables = 040;
+	r->rx_len = 2;
+	r->rx_next = 1;
+	r->rx_words[0] = 0123;
+	r->rx_words[1] = 0177777;
+	r->tx_len = 1;
+	r->tx_words[0] = 0456;
+	r->clock_latch = 0765432;
+	r->tv[0] = 1;
+	r->tv[LM_TV_MEMORY_WORDS - 1] = 0xffffffffu;
+}
+
+LM_TEST(save_writes_devs_and_lm_load_restores_it)
+{
+	static lm_device_record_t want, got;
+
+	LM_CHECK(boot());
+	/* A booted machine's device state is known: zero, the CSR unwritten. */
+	LM_CHECK(lm_devices_save(&got) && got.iob_csr == 0 &&
+	    got.tv_control == 0 && got.rx_len == 0);
+	set_record(&want);
+	lm_devices_restore(&want);
+	LM_CHECK(lm_save_ident(&vm, &boot_disk_base, &info, &ident));
+	LM_CHECK(lm_save_describe(&vm, &ident, &image));
+	LM_CHECK(image.has_devices &&
+	    memcmp(&image.devices, &want, sizeof want) == 0);
+	LM_CHECK(lm_save_write(&image, bytes, sizeof bytes, &size) ==
+	    LM_STATE_OK);
+	LM_CHECK(lm_load(&loaded, bytes, size, &read_back));
+	LM_CHECK(read_back.has_devices);
+	memset(&got, 0, sizeof got);
+	LM_CHECK(lm_devices_save(&got));
+	LM_CHECK(memcmp(&got, &want, sizeof want) == 0);
+	LM_CHECK(lm_tv_memory() != NULL && lm_tv_memory()[0] == 1);
+}
+
+LM_TEST(load_without_devs_saves_no_device_record)
+{
+	static lm_device_record_t got;
+
+	LM_CHECK(boot());
+	LM_CHECK(lm_save_ident(&vm, &boot_disk_base, &info, &ident));
+	LM_CHECK(lm_save_describe(&vm, &ident, &image));
+	image.has_devices = false;
+	LM_CHECK(lm_save_write(&image, bytes, sizeof bytes, &size) ==
+	    LM_STATE_OK);
+	LM_CHECK(lm_load(&loaded, bytes, size, &read_back));
+	LM_CHECK(!read_back.has_devices);
+	/* The no-record state: unknown parts, so no DEVS is written. */
+	LM_CHECK(!lm_devices_save(&got) && lm_tv_memory() == NULL);
+	LM_CHECK(lm_save_describe(&loaded, &ident, &image));
+	LM_CHECK(!image.has_devices);
 }

@@ -13,16 +13,18 @@
 
 #include "../core/profile_id.h"
 
-enum { IDNT, MACH, AMEM, PMEM, DISK, END };
+/* The sections in file order; DEVS is optional (state contract 6.3). */
+enum { IDNT, MACH, AMEM, PMEM, DISK, DEVS, END };
 
 static const uint8_t magic[8] = {'L', 'M', 'S', 'T', 'A', 'T', 'E', 0};
 
-static const uint8_t tags[LM_STATE_IMAGE_SECTIONS][4] = {
+static const uint8_t tags[LM_STATE_IMAGE_SECTIONS_DEVS][4] = {
 	[IDNT] = {'I', 'D', 'N', 'T'},
 	[MACH] = {'M', 'A', 'C', 'H'},
 	[AMEM] = {'A', 'M', 'E', 'M'},
 	[PMEM] = {'P', 'M', 'E', 'M'},
 	[DISK] = {'D', 'I', 'S', 'K'},
+	[DEVS] = {'D', 'E', 'V', 'S'},
 	[END] = {'E', 'N', 'D', 0},
 };
 
@@ -44,6 +46,16 @@ _Static_assert(A_WINDOW_LIMIT - A_WINDOW_LOWEST == LM_STATE_A_WORDS,
 #define FRAME_RECORD (8u + 4u * LM_STATE_FRAME_WORDS)
 #define DISK_HEAD 32u
 #define BLOCK_RECORD (8u + LM_STATE_BLOCK_BYTES)
+
+/* DEVS's payload offsets, decimal (state contract 6.3). */
+#define DEVS_RX_WORDS 48u
+#define DEVS_TX_WORDS 560u
+#define DEVS_TV 1072u
+_Static_assert(DEVS_TX_WORDS == DEVS_RX_WORDS +
+    2u * LM_DEVICE_RECORD_BUFFER_SLOTS &&
+    DEVS_TV == DEVS_TX_WORDS + 2u * LM_DEVICE_RECORD_BUFFER_SLOTS &&
+    LM_DEVICE_RECORD_BYTES == DEVS_TV + 4u * LM_TV_MEMORY_WORDS,
+    "the DEVS layout is the contract's");
 
 /* A located section payload. */
 typedef struct span {
@@ -131,6 +143,7 @@ lm_state_strerror(lm_state_error_t error)
 	case LM_STATE_EBOUNDS: return "record number out of range";
 	case LM_STATE_EZERO_FRAME: return "all-zero frame recorded in a complete image";
 	case LM_STATE_EOVERLAY: return "overlay identifier disagrees with records";
+	case LM_STATE_EDEVICES: return "device record version or field out of range";
 	case LM_STATE_EPARTIAL: return "partial image for a sink that needs a complete one";
 	case LM_STATE_ESINK: return "the sink refused a record";
 	case LM_STATE_ESOURCE: return "the source failed to supply a record";
@@ -140,14 +153,16 @@ lm_state_strerror(lm_state_error_t error)
 }
 
 /*
- * Locates the six section payloads from the framing alone: header fields,
- * tags in order, lengths inside the file, zero reserved fields and
- * padding, and END as the last byte.
+ * Locates the section payloads from the framing alone: header fields, the
+ * count (6, or 7 with DEVS), tags in order, lengths inside the file, zero
+ * reserved fields and padding, and END as the last byte. An absent DEVS
+ * is left an empty span and *has_devs false.
  */
 static lm_state_error_t
-frame_sections(const uint8_t *b, size_t size, span_t spans[])
+frame_sections(const uint8_t *b, size_t size, span_t spans[], bool *has_devs)
 {
 	size_t at = LM_STATE_IMAGE_HEADER_BYTES;
+	uint32_t count;
 
 	if (size < LM_STATE_IMAGE_HEADER_BYTES)
 		return LM_STATE_ESIZE;
@@ -155,16 +170,22 @@ frame_sections(const uint8_t *b, size_t size, span_t spans[])
 		return LM_STATE_EMAGIC;
 	if (get32(b + 8) != LM_STATE_IMAGE_VERSION)
 		return LM_STATE_EVERSION;
-	if (get32(b + 12) != LM_STATE_IMAGE_SECTIONS)
+	count = get32(b + 12);
+	if (count != LM_STATE_IMAGE_SECTIONS &&
+	    count != LM_STATE_IMAGE_SECTIONS_DEVS)
 		return LM_STATE_ECOUNT;
+	*has_devs = count == LM_STATE_IMAGE_SECTIONS_DEVS;
+	spans[DEVS] = (span_t){0, 0};
 	if (get64(b + 16) != (uint64_t)size)
 		return LM_STATE_ESIZE;
 	if (get64(b + 24) != 0)
 		return LM_STATE_ERESERVED;
-	for (unsigned i = 0; i < LM_STATE_IMAGE_SECTIONS; i++) {
+	for (unsigned i = 0; i < LM_STATE_IMAGE_SECTIONS_DEVS; i++) {
 		uint64_t length, padded;
 		size_t room;
 
+		if (i == DEVS && !*has_devs)
+			continue;
 		if (size - at < LM_STATE_SECTION_HEADER_BYTES)
 			return LM_STATE_ETRUNCATED;
 		if (!bytes_equal(b + at, tags[i], 4))
@@ -424,6 +445,55 @@ decode_disk(const uint8_t *p, size_t length, uint32_t disk_blocks,
 	return LM_STATE_OK;
 }
 
+/* Zeroes a record in place: it is too large for a compound literal on a
+ * small stack. */
+static void
+clear_devices(lm_device_record_t *r)
+{
+	uint8_t *p = (uint8_t *)r;
+
+	for (size_t i = 0; i < sizeof *r; i++)
+		p[i] = 0;
+}
+
+static void
+get_buffer(const uint8_t *p, uint16_t *out)
+{
+	for (uint32_t i = 0; i < LM_DEVICE_RECORD_BUFFER_SLOTS; i++)
+		out[i] = (uint16_t)(p[2 * i] | p[2 * i + 1] << 8);
+}
+
+/*
+ * DEVS, record version 1, decoded and then checked against the contract's
+ * table (lm_device_record_valid), which also wants each buffer zero from
+ * its length on, so that a device state has one encoding. A later record
+ * version has its own length, so the version is checked first.
+ */
+static lm_state_error_t
+decode_devs(const uint8_t *p, size_t length, lm_device_record_t *out)
+{
+	if (length < 4 || get32(p) != LM_DEVICE_RECORD_VERSION)
+		return LM_STATE_EDEVICES;
+	if (length != LM_DEVICE_RECORD_BYTES)
+		return LM_STATE_ELENGTH;
+	if (get32(p + 44) != 0)
+		return LM_STATE_ERESERVED;
+	out->tv_control = get32(p + 4);
+	out->iob_csr = get32(p + 8);
+	out->mouse[0] = get32(p + 12);
+	out->mouse[1] = get32(p + 16);
+	out->chaos_address = get32(p + 20);
+	out->chaos_enables = get32(p + 24);
+	out->rx_len = get32(p + 28);
+	out->rx_next = get32(p + 32);
+	out->tx_len = get32(p + 36);
+	out->clock_latch = get32(p + 40);
+	get_buffer(p + DEVS_RX_WORDS, out->rx_words);
+	get_buffer(p + DEVS_TX_WORDS, out->tx_words);
+	get_words(p + DEVS_TV, out->tv, LM_TV_MEMORY_WORDS);
+	return lm_device_record_valid(out) ? LM_STATE_OK : LM_STATE_EDEVICES;
+}
+
 /* Hands the validated records to the sink. */
 static lm_state_error_t
 deliver(const uint8_t *b, const span_t spans[], const lm_state_image_t *image,
@@ -455,11 +525,12 @@ lm_state_error_t
 lm_state_image_read(const uint8_t *bytes, size_t size, lm_state_image_t *image,
     const lm_state_sink_t *sink)
 {
-	span_t spans[LM_STATE_IMAGE_SECTIONS];
+	span_t spans[LM_STATE_IMAGE_SECTIONS_DEVS];
 	uint8_t digest[LM_SHA256_BYTES];
 	lm_state_error_t e;
+	bool has_devs;
 
-	if ((e = frame_sections(bytes, size, spans)) != LM_STATE_OK)
+	if ((e = frame_sections(bytes, size, spans, &has_devs)) != LM_STATE_OK)
 		return e;
 	if (spans[END].length != LM_SHA256_BYTES)
 		return LM_STATE_ELENGTH;
@@ -478,6 +549,11 @@ lm_state_image_read(const uint8_t *bytes, size_t size, lm_state_image_t *image,
 	    (e = decode_disk(bytes + spans[DISK].at, spans[DISK].length,
 	    image->ident.disk_blocks, lm_state_image_partial(image),
 	    image)) != LM_STATE_OK)
+		return e;
+	image->has_devices = has_devs;
+	clear_devices(&image->devices);
+	if (has_devs && (e = decode_devs(bytes + spans[DEVS].at,
+	    spans[DEVS].length, &image->devices)) != LM_STATE_OK)
 		return e;
 	/*
 	 * A scan may equal the frame count: the replacement scan stores the
@@ -523,6 +599,8 @@ lm_state_image_size(const lm_state_image_t *image)
 	    LM_STATE_IDNT_BYTES + LM_STATE_MACH_BYTES + AMEM_BYTES +
 	    PMEM_HEAD + (uint64_t)image->frames_recorded * FRAME_RECORD +
 	    DISK_HEAD + (uint64_t)image->blocks_recorded * BLOCK_RECORD +
+	    (image->has_devices ?
+	    LM_STATE_SECTION_HEADER_BYTES + LM_DEVICE_RECORD_BYTES : 0u) +
 	    LM_SHA256_BYTES;
 }
 
@@ -532,7 +610,8 @@ lm_state_image_size(const lm_state_image_t *image)
  */
 _Static_assert(LM_STATE_IDNT_BYTES % 8 == 0 && LM_STATE_MACH_BYTES % 8 == 0 &&
     AMEM_BYTES % 8 == 0 && PMEM_HEAD % 8 == 0 && FRAME_RECORD % 8 == 0 &&
-    DISK_HEAD % 8 == 0 && BLOCK_RECORD % 8 == 0 && LM_SHA256_BYTES % 8 == 0,
+    DISK_HEAD % 8 == 0 && BLOCK_RECORD % 8 == 0 &&
+	    LM_DEVICE_RECORD_BYTES % 8 == 0 && LM_SHA256_BYTES % 8 == 0,
     "the payloads need no padding");
 
 /* Writes a section header at p and returns the payload's address. */
@@ -665,13 +744,46 @@ put_disk(uint8_t *p, const lm_state_image_t *image,
 	return p;
 }
 
+static void
+put_buffer(uint8_t *p, const uint16_t *words)
+{
+	for (uint32_t i = 0; i < LM_DEVICE_RECORD_BUFFER_SLOTS; i++) {
+		p[2 * i] = (uint8_t)words[i];
+		p[2 * i + 1] = (uint8_t)(words[i] >> 8);
+	}
+}
+
+static uint8_t *
+put_devs(uint8_t *p, const lm_device_record_t *r)
+{
+	p = put_section(p, DEVS, LM_DEVICE_RECORD_BYTES);
+	put32(p, LM_DEVICE_RECORD_VERSION);
+	put32(p + 4, r->tv_control);
+	put32(p + 8, r->iob_csr);
+	put32(p + 12, r->mouse[0]);
+	put32(p + 16, r->mouse[1]);
+	put32(p + 20, r->chaos_address);
+	put32(p + 24, r->chaos_enables);
+	put32(p + 28, r->rx_len);
+	put32(p + 32, r->rx_next);
+	put32(p + 36, r->tx_len);
+	put32(p + 40, r->clock_latch);
+	put32(p + 44, 0);
+	put_buffer(p + DEVS_RX_WORDS, r->rx_words);
+	put_buffer(p + DEVS_TX_WORDS, r->tx_words);
+	put_words(p + DEVS_TV, r->tv, LM_TV_MEMORY_WORDS);
+	return p + LM_DEVICE_RECORD_BYTES;
+}
+
 lm_state_error_t
 lm_state_image_write(const lm_state_image_t *image,
     const lm_state_source_t *source, uint8_t *out, size_t capacity,
     size_t *size)
 {
 	uint64_t total = lm_state_image_size(image);
-	lm_state_image_t check;
+	/* The read-back's decoded image is too large for a small stack, so
+	 * it is static: the writer is not reentrant. */
+	static lm_state_image_t check;
 	lm_state_error_t e;
 	uint8_t *p = out;
 
@@ -679,7 +791,8 @@ lm_state_image_write(const lm_state_image_t *image,
 		return LM_STATE_ECAPACITY;
 	copy_bytes(p, magic, sizeof magic);
 	put32(p + 8, LM_STATE_IMAGE_VERSION);
-	put32(p + 12, LM_STATE_IMAGE_SECTIONS);
+	put32(p + 12, image->has_devices ? LM_STATE_IMAGE_SECTIONS_DEVS :
+	    LM_STATE_IMAGE_SECTIONS);
 	put64(p + 16, total);
 	put64(p + 24, 0);
 	p = put_ident(p + LM_STATE_IMAGE_HEADER_BYTES, &image->ident);
@@ -688,6 +801,8 @@ lm_state_image_write(const lm_state_image_t *image,
 	if ((p = put_pmem(p, image, source)) == NULL ||
 	    (p = put_disk(p, image, source)) == NULL)
 		return LM_STATE_ESOURCE;
+	if (image->has_devices)
+		p = put_devs(p, &image->devices);
 	/* END's digest covers every byte before its section header. */
 	lm_sha256(out, (size_t)(p - out),
 	    put_section(p, END, LM_SHA256_BYTES));

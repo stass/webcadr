@@ -5,8 +5,9 @@
  * The state image reader and writer (design.md section 10.3, version 2;
  * MACH is docs/state-contract.md section 6.2). Only version 2 is read.
  * An image is a little-endian byte string: a 32-byte header, then the
- * sections IDNT, MACH, AMEM, PMEM, DISK and END, each a 16-byte section
- * header, its payload and zero padding to a multiple of 8. END holds the
+ * sections IDNT, MACH, AMEM, PMEM, DISK, the optional device record DEVS
+ * (docs/state-contract.md 6.3) and END, each a 16-byte section header,
+ * its payload and zero padding to a multiple of 8. END holds the
  * SHA-256 of every byte before its section header.
  *
  * The reader takes the whole image in memory and treats it as untrusted.
@@ -36,13 +37,15 @@
 #include <stdint.h>
 
 #include "lm/address_layout.h"
+#include "lm/device_record.h"
 #include "lm/disk_layout.h"
 #include "lm/mem.h"
 #include "lm/sha256.h"
 #include "lm/word.h"
 
 #define LM_STATE_IMAGE_VERSION 2u
-#define LM_STATE_IMAGE_SECTIONS 6u
+#define LM_STATE_IMAGE_SECTIONS 6u        /* without DEVS */
+#define LM_STATE_IMAGE_SECTIONS_DEVS 7u   /* with DEVS */
 #define LM_STATE_IMAGE_HEADER_BYTES 32u
 #define LM_STATE_SECTION_HEADER_BYTES 16u
 #define LM_STATE_IDNT_BYTES 160u
@@ -92,11 +95,13 @@
 #define LM_STATE_MAX_DISK_BLOCKS LM_DISK_MAX_BLOCKS
 #define LM_STATE_IMAGE_MAX_BYTES \
 	((uint64_t)LM_STATE_IMAGE_HEADER_BYTES + \
-	    6u * LM_STATE_SECTION_HEADER_BYTES + LM_STATE_IDNT_BYTES + \
+	    LM_STATE_IMAGE_SECTIONS_DEVS * LM_STATE_SECTION_HEADER_BYTES + \
+	    LM_STATE_IDNT_BYTES + \
 	    LM_STATE_MACH_BYTES + \
 	    16u + 4u * LM_STATE_A_WORDS + \
 	    16u + (uint64_t)LM_STATE_MAX_FRAMES * (8u + 4u * LM_STATE_FRAME_WORDS) + \
 	    32u + (uint64_t)LM_STATE_MAX_DISK_BLOCKS * (8u + LM_STATE_BLOCK_BYTES) + \
+	    LM_DEVICE_RECORD_BYTES + \
 	    LM_SHA256_BYTES)
 
 /* A partition IDNT names: the current band or the current microload. */
@@ -150,7 +155,9 @@ typedef struct lm_state_mach {
 
 /*
  * Everything in an image but its frame and block records: the fixed
- * sections whole, and the record headers of PMEM and DISK.
+ * sections whole, the record headers of PMEM and DISK, and the device
+ * record when the image has DEVS. With the record's TV memory this is
+ * about 136 KiB: keep it off a small (Wasm) stack.
  */
 typedef struct lm_state_image {
 	lm_state_ident_t ident;
@@ -161,6 +168,8 @@ typedef struct lm_state_image {
 	uint64_t write_generation;    /* DISK: block writes since the base */
 	uint8_t overlay[LM_STATE_OVERLAY_BYTES]; /* all zero: blocks recorded */
 	uint32_t blocks_recorded;
+	bool has_devices;             /* DEVS present; else devices is zero */
+	lm_device_record_t devices;   /* DEVS, record version 1 */
 } lm_state_image_t;
 
 /* The first rule an image breaks. */
@@ -170,7 +179,7 @@ typedef enum lm_state_error {
 	LM_STATE_ESIZE,          /* shorter than a header, or size field differs */
 	LM_STATE_EMAGIC,         /* the magic is not LMSTATE\0 */
 	LM_STATE_EVERSION,       /* the version is not 2 */
-	LM_STATE_ECOUNT,         /* the section count is not 6 */
+	LM_STATE_ECOUNT,         /* the section count is not 6 or 7 */
 	LM_STATE_ETAG,           /* a section tag is out of place */
 	LM_STATE_ETRUNCATED,     /* a section runs past the end of the file */
 	LM_STATE_ERESERVED,      /* a reserved field or padding is nonzero */
@@ -192,6 +201,8 @@ typedef enum lm_state_error {
 	LM_STATE_EZERO_FRAME,    /* an all-zero frame in a complete image */
 	LM_STATE_EOVERLAY,       /* overlay identifier disagrees with the
 	                            records, or names one in a partial image */
+	LM_STATE_EDEVICES,       /* DEVS's record version or a field out of
+	                            range (docs/state-contract.md 6.3) */
 	/* The caller's side. */
 	LM_STATE_EPARTIAL,       /* a partial image for a sink without absence */
 	LM_STATE_ESINK,          /* a sink callback refused */

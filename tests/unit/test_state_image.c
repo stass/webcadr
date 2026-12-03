@@ -42,7 +42,7 @@ static const uint32_t block_numbers[BLOCKS] = {1, 700};
 
 static lm_state_image_t content;
 /* Room for one record more than the valid image holds. */
-static uint8_t image[IMAGE_BYTES + FRAME_RECORD];
+static uint8_t image[IMAGE_BYTES + FRAME_RECORD + SECTION + LM_DEVICE_RECORD_BYTES];
 static size_t image_size;
 
 static lm_q_t
@@ -946,10 +946,169 @@ LM_TEST(state_image_writer_zeroes_what_the_source_skips)
 			LM_CHECK(image[BLOCK_AT(i) + 8 + b] == 0);
 }
 
-LM_TEST(state_image_max_bytes_is_the_size_at_the_limits)
+LM_TEST(state_image_max_bytes_counts_the_device_record)
 {
 	set_content();
 	content.frames_recorded = LM_STATE_MAX_FRAMES;
 	content.blocks_recorded = LM_STATE_MAX_DISK_BLOCKS;
+	content.has_devices = true;
 	LM_CHECK(lm_state_image_size(&content) == LM_STATE_IMAGE_MAX_BYTES);
+}
+
+/* --- DEVS (docs/state-contract.md 6.3) ----------------------------------- */
+
+/* The DEVS payload of the image devs_image() writes: where END was. */
+#define DEVS_AT END_AT
+#define DEVS_IMAGE_BYTES (IMAGE_BYTES + SECTION + LM_DEVICE_RECORD_BYTES)
+
+/* A record with every field away from zero and both buffers part full. */
+static void
+set_devices(lm_device_record_t *r)
+{
+	memset(r, 0, sizeof *r);
+	r->tv_control = 011;
+	r->iob_csr = 5;
+	r->mouse[0] = 0123456;
+	r->mouse[1] = 0177777;
+	r->chaos_address = 03050;
+	r->chaos_enables = 060;
+	r->rx_len = 3;
+	r->rx_next = 1;
+	r->tx_len = 2;
+	r->clock_latch = 0xdeadbeefu;
+	r->rx_words[0] = 0111;
+	r->rx_words[2] = 0177777;
+	r->tx_words[1] = 0222;
+	for (uint32_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
+		r->tv[i] = i * 2654435761u;
+}
+
+/* Writes the valid image with a device record. */
+static void
+devs_image(void)
+{
+	set_content();
+	content.has_devices = true;
+	set_devices(&content.devices);
+	LM_CHECK(write_image() == LM_STATE_OK);
+	LM_CHECK(image_size == DEVS_IMAGE_BYTES);
+}
+
+LM_TEST(state_image_round_trips_a_device_record)
+{
+	static lm_state_image_t out;
+	static uint8_t again[DEVS_IMAGE_BYTES];
+	size_t size = 0;
+
+	devs_image();
+	LM_CHECK(image[12] == LM_STATE_IMAGE_SECTIONS_DEVS);
+	LM_CHECK(memcmp(image + DEVS_AT - SECTION, "DEVS", 4) == 0);
+	LM_CHECK(lm_state_image_read(image, image_size, &out, NULL) ==
+	    LM_STATE_OK);
+	LM_CHECK(out.has_devices);
+	LM_CHECK(memcmp(&out.devices, &content.devices,
+	    sizeof out.devices) == 0);
+	/* Read and written again, the image is byte-identical. */
+	LM_CHECK(lm_state_image_write(&out, &source, again, sizeof again,
+	    &size) == LM_STATE_OK);
+	LM_CHECK(size == image_size && memcmp(again, image, size) == 0);
+}
+
+LM_TEST(state_image_without_devs_reads_no_device_record)
+{
+	static lm_state_image_t out;
+
+	valid_image();
+	LM_CHECK(image[12] == LM_STATE_IMAGE_SECTIONS);
+	memset(&out.devices, 0xff, sizeof out.devices);
+	LM_CHECK(lm_state_image_read(image, image_size, &out, NULL) ==
+	    LM_STATE_OK);
+	LM_CHECK(!out.has_devices);
+	LM_CHECK(out.devices.chaos_address == 0 && out.devices.tv[0] == 0 &&
+	    out.devices.tv[LM_TV_MEMORY_WORDS - 1] == 0);
+}
+
+LM_TEST(state_image_refuses_a_count_that_disagrees_with_devs)
+{
+	devs_image();
+	set32(12, LM_STATE_IMAGE_SECTIONS);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_ETAG);
+
+	valid_image();
+	set32(12, LM_STATE_IMAGE_SECTIONS_DEVS);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_ETAG);
+
+	valid_image();
+	set32(12, 8);
+	LM_CHECK(read_image() == LM_STATE_ECOUNT);
+}
+
+LM_TEST(state_image_refuses_a_devs_payload_of_another_length)
+{
+	devs_image();
+	shorten_section(DEVS_AT, LM_DEVICE_RECORD_BYTES,
+	    LM_DEVICE_RECORD_BYTES - 8);
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+}
+
+/* One DEVS field changed, END recomputed, and the error expected. */
+static void
+check_devs_patches(const patch_t *patches, size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		devs_image();
+		set32(DEVS_AT + patches[i].at, patches[i].value);
+		redigest();
+		LM_CHECK(read_image() == patches[i].want);
+	}
+}
+
+LM_TEST(state_image_refuses_device_record_fields_out_of_range)
+{
+	static const patch_t patches[] = {
+		{0, 2, LM_STATE_EDEVICES},            /* record version */
+		{0, 0, LM_STATE_EDEVICES},
+		{4, 020, LM_STATE_EDEVICES},          /* TV control bit 4 */
+		{8, 1, LM_STATE_EDEVICES},            /* IOB CSR */
+		{8, 6, LM_STATE_EDEVICES},
+		{12, 0200000, LM_STATE_EDEVICES},     /* mouse register 1 */
+		{16, 0x80000000u, LM_STATE_EDEVICES}, /* mouse register 2 */
+		{20, 0, LM_STATE_EDEVICES},           /* Chaosnet address */
+		{20, 0200000, LM_STATE_EDEVICES},
+		{24, 010, LM_STATE_EDEVICES},         /* enables */
+		{24, 0160, LM_STATE_EDEVICES},
+		{28, 256, LM_STATE_EDEVICES},         /* rx_len */
+		{28, 0, LM_STATE_EDEVICES},           /* rx_next 1 above it */
+		{32, 4, LM_STATE_EDEVICES},           /* rx_next above rx_len 3 */
+		{36, 254, LM_STATE_EDEVICES},         /* tx_len */
+		{36, 1, LM_STATE_EDEVICES},           /* slot 1 then past it */
+		{44, 1, LM_STATE_ERESERVED},          /* the zero word */
+		{48 + 2 * 4, 1, LM_STATE_EDEVICES},   /* rx slot 4, past rx_len */
+		{560 + 2 * 254, 1, LM_STATE_EDEVICES},/* tx slot 254 */
+		/* Accepted: the edges of each range, and any latch. */
+		{4, 017, LM_STATE_OK},
+		{8, 0, LM_STATE_OK},
+		{8, 4, LM_STATE_OK},
+		{20, 0177777, LM_STATE_OK},
+		{24, 0, LM_STATE_OK},
+		{32, 3, LM_STATE_OK},
+		{36, 253, LM_STATE_OK},
+		{40, 0, LM_STATE_OK},
+	};
+
+	check_devs_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+LM_TEST(state_image_write_refuses_an_invalid_device_record)
+{
+	set_content();
+	content.has_devices = true;
+	set_devices(&content.devices);
+	content.devices.rx_len = 300;
+	LM_CHECK(write_image() == LM_STATE_EDEVICES);
+	set_devices(&content.devices);
+	content.devices.tx_words[2] = 1;  /* past tx_len 2 */
+	LM_CHECK(write_image() == LM_STATE_EDEVICES);
 }

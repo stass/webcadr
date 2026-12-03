@@ -776,6 +776,15 @@ phase4(boot_t *b)
 	s->trap_ap_level = b->am[LM_AM_A_TRAP_AP_LEVEL];
 	s->tv_clock_counter = b->am[LM_AM_A_TV_CLOCK_COUNTER];
 	s->bus_status = BOOT_BUS_STATUS;
+	/*
+	 * Boot contract 5, Hidden: A 440 is also A-COPY-BAND-TEM, where the
+	 * band restore leaves the block just past the band partition, as an
+	 * untyped word; A 441 keeps the microload's 0. The label (B1) bounds
+	 * the partition inside the disk, so the sum cannot wrap.
+	 */
+	s->catch_count = b->info->label.partitions[b->info->band].start +
+	    b->info->label.partitions[b->info->band].size;
+	s->catch_action = 0;
 	vm->constants_origin = LM_AREA_ORIGIN_CONSTANTS_AREA;
 	vm->constants_known = true;
 	vm->nil = b->am[LM_AM_A_V_NIL];

@@ -113,6 +113,29 @@ print_flags(uint32_t flags)
 	putchar('\n');
 }
 
+/* DEVS (docs/state-contract.md 6.3): its fields, and the TV memory's
+ * nonzero words counted. */
+static void
+print_devices(const lm_state_image_t *img)
+{
+	const lm_device_record_t *d = &img->devices;
+	uint32_t nonzero = 0;
+
+	if (!img->has_devices) {
+		printf("devices none\n");
+		return;
+	}
+	for (uint32_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
+		nonzero += d->tv[i] != 0;
+	printf("devices tv-control %" PRIo32 " iob-csr %" PRIo32 " mouse %"
+	    PRIo32 " %" PRIo32 " clock-latch %" PRIo32 "\n", d->tv_control,
+	    d->iob_csr, d->mouse[0], d->mouse[1], d->clock_latch);
+	printf("chaos address %" PRIo32 " enables %" PRIo32 " rx-len %" PRIu32
+	    " rx-next %" PRIu32 " tx-len %" PRIu32 "\n", d->chaos_address,
+	    d->chaos_enables, d->rx_len, d->rx_next, d->tx_len);
+	printf("tv-memory nonzero words %" PRIu32 "\n", nonzero);
+}
+
 /*
  * Numbers that count (sizes, instructions, microseconds) print in decimal;
  * words, addresses and the halfword index print in octal, as the guest's
@@ -162,6 +185,7 @@ print_summary(const lm_state_image_t *img, size_t size)
 	    " overlay ", img->blocks_recorded, img->write_generation);
 	print_hex(img->overlay, LM_STATE_OVERLAY_BYTES);
 	putchar('\n');
+	print_devices(img);
 }
 
 bool

@@ -47,8 +47,8 @@ enum {
 #define CSR_RECEIVE_DONE   0100000u  /* bit 15 */
 #define CSR_UNSUPPORTED    0407u     /* bits 0, 1, 2 and 8 */
 
-#define RX_MAX_WORDS 255u  /* decimal */
-#define TX_MAX_WORDS 253u  /* decimal; provisional (13.11) */
+#define RX_MAX_WORDS LM_CHAOS_RX_MAX_WORDS  /* 255 decimal */
+#define TX_MAX_WORDS LM_CHAOS_TX_MAX_WORDS  /* 253 decimal; provisional (13.11) */
 #define BIT_COUNT_EMPTY 07777u
 #define DEFAULT_ADDRESS 03050u  /* MIT-LISPM-1 (13.1) */
 
@@ -148,7 +148,7 @@ start_transmit(lm_q_t *word)
 static const char *
 write_buffer(uint32_t v)
 {
-	if (chaos.tx_len == TX_MAX_WORDS)
+	if (chaos.tx_len >= TX_MAX_WORDS)
 		return "a Chaosnet write-buffer write past 253 words (decimal; "
 		    "device contract 13.3)";
 	chaos.tx_words[chaos.tx_len++] = (uint16_t)v;
@@ -215,6 +215,38 @@ lm_dev_chaos_power_on(const lm_t *vm)
 
 	chaos = (struct chaos){.vm = vm, .known = true, .address = address,
 	    .configured_address = address};
+}
+
+void
+lm_dev_chaos_restore(const lm_device_record_t *r)
+{
+	chaos = (struct chaos){.vm = chaos.vm, .known = true,
+	    .enables = r->chaos_enables, .rx_len = r->rx_len,
+	    .rx_next = r->rx_next, .tx_len = r->tx_len,
+	    .address = r->chaos_address,
+	    .configured_address = chaos.configured_address};
+	for (uint32_t i = 0; i < r->rx_len && i < RX_MAX_WORDS; i++)
+		chaos.rx_words[i] = r->rx_words[i];
+	for (uint32_t i = 0; i < r->tx_len && i < TX_MAX_WORDS; i++)
+		chaos.tx_words[i] = r->tx_words[i];
+}
+
+/* The words past each length are zero in the record (state contract 6.3). */
+bool
+lm_dev_chaos_save(lm_device_record_t *r)
+{
+	if (!chaos.known)
+		return false;
+	r->chaos_address = chaos.address;
+	r->chaos_enables = chaos.enables;
+	r->rx_len = chaos.rx_len;
+	r->rx_next = chaos.rx_next;
+	r->tx_len = chaos.tx_len;
+	for (uint32_t i = 0; i < LM_DEVICE_RECORD_BUFFER_SLOTS; i++) {
+		r->rx_words[i] = i < chaos.rx_len ? chaos.rx_words[i] : 0;
+		r->tx_words[i] = i < chaos.tx_len ? chaos.tx_words[i] : 0;
+	}
+	return true;
 }
 
 /* Whether vm's interface state is known: the devices are attached to vm. */

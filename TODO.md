@@ -756,25 +756,17 @@ that falls outside or between its packages.
 
 ### State image
 
-- [Medium] include/lm/state.h, src/image/state_image.c, src/image/load.c
-  (`load_a_memory`), src/image/boot.c, tools/lib/lm/state_image.rb,
-  tools/lm/checkpoint.c: A 440 and A 441 are the hidden fields
-  `catch_count` and `catch_action` (`state.json`; docs/state-contract.md
-  1.2 and 6.1), carried in AMEM at their addresses, but `lm_state_t`
-  (include/lm/state.h) has no such fields, include/lm/interp.h's
-  `a_memory` comment says every index outside the window and compared
-  sets is zero, the image writer zeroes the two words, the loader
-  drops them and the comparison excludes them (X5). Add the fields
-  (boot values: A 440 the block just past the band partition, 341116 octal for
-  the release disk, and A 441 0; docs/boot-contract.md section 5), write and read them at AMEM 440-441 as whole words
-  (docs/state-contract.md 6.2, loader-words table), and compare them
-  as fields, so an image saved after a throw gives a later break the
-  CADR's A 52 and a throw to an unseen tag the CADR's condition
-  (docs/stack-group-contract.md SG4). At boundary 1 the `s07v2-first`
-  export holds 341116 in A 440 and 0 in A 441, while `lm_boot` leaves
-  both 0 (`lm boot --compare`, docs/compatibility.md): the boot
-  contract (sections 5 and 6) has to give `catch_count`'s boot value
-  and its origin before the field is compared.
+- [Medium] include/lm/state_image.h, src/image/state_image.c: `lm_state_image_t`
+  embeds the whole DEVS record, TV memory included (about 136 KiB), so the
+  writer's read-back image is a non-reentrant static, the image is zeroed
+  in place, and every holder keeps it off a small stack (the Wasm build's
+  `-Wframe-larger-than` enforces the last). The TV memory takes any value,
+  so it could travel like frames and blocks, through the sink and source,
+  leaving about 1 KiB of record in the image and none of those rules.
+- [Low] tools/lm/fixture_set.c `lm_fixture_partial_image`: a fixture cut
+  from an export that carries DEVS keeps the record, 132 KiB of reference
+  TV memory per entry and exit image; decide whether fixtures drop it
+  (docs/fixtures.md) before the usim fork writes DEVS.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.
@@ -1078,24 +1070,6 @@ that falls outside or between its packages.
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer
   have one. Specify and add it with the browser host.
-- [Medium] src/dev, src/image (state_image.c, load.c): the device record
-  of docs/state-contract.md 6.3 (the optional DEVS section, record
-  version 1) is not implemented: the reader refuses a seventh section
-  (include/lm/state_image.h fixes `LM_STATE_IMAGE_SECTIONS` at 6 and
-  declares no DEVS record type), include/lm/devices.h declares no
-  `lm_devices_restore`/`lm_devices_save` (docs/device-contract.md 9) and
-  its header comment says the state image has no section for a device
-  record, and `lm_load` always installs the no-record state. So a loaded machine stops at every TV memory access,
-  `lm run --dump` cannot dump, `%DISK-OP` with a disk attached stops at
-  its run-light write (default 177051763, in TV memory) after the
-  transfer has already changed the disk, an image loaded after the
-  boot's IOB CSR write takes no keyboard events, and one taken after the
-  boot's Chaosnet reset stops at its first Chaosnet access. Implement
-  DEVS in the reader and writer (including `LM_STATE_IMAGE_MAX_BYTES`,
-  which counts six sections, and `lm state --rewrite`, which must carry
-  DEVS through), the two device calls, the clock latch in the record,
-  their use in `lm_load`, the image writer and the checkpoint comparison
-  (tools/lm/checkpoint.c).
 - [Medium] src/dev/devices.c (`reset`, the X-bus and Unibus handlers,
   `tick_handler`), include/lm/devices.h: a machine loaded without a
   device record gets TV control 0, mouse registers 0 and latch 0

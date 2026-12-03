@@ -8,7 +8,8 @@ require_relative "error"
 
 module LM
   # Reads and validates a state image of version 2 (design 10.3, state
-  # contract 6.2): the header, the six sections in their fixed order, every
+  # contract 6.2): the header, the six sections in their fixed order (seven
+  # with the optional device record DEVS, state contract 6.3), every
   # count, length, address and reserved field, the MACH rules, the order of
   # frame and block records, and the closing SHA-256. The image is untrusted: every length is checked against the
   # bytes that remain before anything is read or allocated, and the whole
@@ -26,7 +27,8 @@ module LM
     VERSION = 2
     HEADER_BYTES = 32
     SECTION_HEADER_BYTES = 16
-    TAGS = %w[IDNT MACH AMEM PMEM DISK END].freeze
+    TAGS = %w[IDNT MACH AMEM PMEM DISK DEVS END].freeze
+    OPTIONAL_TAG = "DEVS"
     IDNT_BYTES = 160
     MACH_BYTES = 160
     A_WORDS = 1024 # M-memory is not recorded: it equals A-memory 0-37 octal
@@ -61,7 +63,17 @@ module LM
     # blocks: block number => bytes; generation: block writes since the base
     # image; identifier: the host overlay's (hex), nil when the blocks are here.
     Overlay = Data.define(:block_bytes, :generation, :identifier, :blocks)
-    Image = Data.define(:identity, :machine, :a_memory, :memory, :overlay, :sha256)
+    # The device record of state contract 6.3, record version 1: rx and tx
+    # are the Chaosnet buffers' words up to their lengths, tv the TV memory.
+    Devices = Data.define(:tv_control, :iob_csr, :mouse, :chaos_address, :chaos_enables, :rx_next,
+                          :clock_latch, :rx, :tx, :tv)
+    DEVS_BYTES = 132_144 # decimal
+    DEVS_SLOTS = 256
+    TV_WORDS = 0o100000
+    RX_MAX = 255
+    TX_MAX = 253
+    # devices: a Devices, or nil when the image has no DEVS.
+    Image = Data.define(:identity, :machine, :a_memory, :memory, :overlay, :devices, :sha256)
 
     module_function
 
@@ -71,8 +83,8 @@ module LM
 
       bytes = bytes.b
       cursor = Cursor.new(bytes)
-      header(cursor, size: bytes.bytesize)
-      sections = TAGS.to_h { [_1, section(cursor, _1)] }
+      tags = header(cursor, size: bytes.bytesize)
+      sections = tags.to_h { [_1, section(cursor, _1)] }
       cursor.finish("image after END")
       sha256 = digest(sections.fetch("END"), bytes:)
       identity = identity(sections.fetch("IDNT"), geometry:)
@@ -80,8 +92,9 @@ module LM
       a_memory = a_memory(sections.fetch("AMEM"), geometry:)
       memory = memory(sections.fetch("PMEM"), geometry:, partial: machine.partial)
       overlay = overlay(sections.fetch("DISK"), identity:, partial: machine.partial)
+      devices = sections["DEVS"]&.then { devices(_1) }
       check_scans(machine, memory)
-      Image.new(identity:, machine:, a_memory:, memory:, overlay:, sha256:)
+      Image.new(identity:, machine:, a_memory:, memory:, overlay:, devices:, sha256:)
     end
 
     # The Geometry the profile tables in DIR (profiles/100, profile "100") give.
@@ -152,12 +165,15 @@ module LM
       raise ImageError, "unsupported version #{version}" unless version == VERSION
 
       count = cursor.u32("section count")
-      raise ImageError, "section count #{count}, expected #{TAGS.size}" unless count == TAGS.size
+      tags = { TAGS.size - 1 => TAGS - [OPTIONAL_TAG], TAGS.size => TAGS }.fetch(count) do
+        raise ImageError, "section count #{count}, expected #{TAGS.size - 1} or #{TAGS.size}"
+      end
 
       recorded = cursor.u64("file size")
       raise ImageError, "header says #{recorded} bytes, the image has #{size}" unless recorded == size
 
       cursor.zero(8, "header reserved field")
+      tags
     end
 
     # The payload of the next section, which must be TAG; skips its padding.
@@ -336,6 +352,35 @@ module LM
       actual.unpack1("H*")
     end
 
+    # DEVS: every field within the contract's range, each buffer zero from
+    # its length on.
+    def devices(cursor)
+      exact(cursor, DEVS_BYTES, "DEVS")
+      expect(cursor.u32("DEVS record version"), 1, "DEVS record version")
+      tv_control, iob_csr, mouse1, mouse2, address, enables, rx_len, rx_next, tx_len, clock_latch =
+        Array.new(10) { cursor.u32("DEVS field") }
+      cursor.zero(4, "DEVS zero word")
+      within(tv_control, 0..0o17, "TV control")
+      raise ImageError, "IOB CSR #{iob_csr} is not 0, 4 or 5" unless [0, 4, 5].include?(iob_csr)
+      [mouse1, mouse2].each { within(_1, 0..0o177777, "mouse register") }
+      within(address, 1..0o177777, "Chaosnet address")
+      raise ImageError, "Chaosnet enables #{enables} is not 0, 20, 40 or 60" unless [0, 0o20, 0o40, 0o60].include?(enables)
+      within(rx_len, 0..RX_MAX, "rx_len")
+      within(rx_next, 0..rx_len, "rx_next")
+      within(tx_len, 0..TX_MAX, "tx_len")
+      rx = buffer(cursor, rx_len, "rx_words")
+      tx = buffer(cursor, tx_len, "tx_words")
+      Devices.new(tv_control:, iob_csr:, mouse: [mouse1, mouse2], chaos_address: address, chaos_enables: enables,
+                  rx_next:, clock_latch:, rx:, tx:, tv: cursor.words(TV_WORDS, "TV memory"))
+    end
+
+    def buffer(cursor, length, what)
+      slots = cursor.take(2 * DEVS_SLOTS, what).unpack("S<*")
+      raise ImageError, "#{what} nonzero from slot #{length} on" unless slots.drop(length).all?(&:zero?)
+
+      slots.take(length)
+    end
+
     def exact(cursor, bytes, what)
       raise ImageError, "#{what} is #{cursor.remaining} bytes, expected #{bytes}" unless cursor.remaining == bytes
     end
@@ -358,6 +403,7 @@ module LM
 
     private_class_method :header, :section, :identity, :partition, :machine, :check_time, :check_stack,
                          :check_pc, :check_scans, :a_memory, :memory, :frame_contents, :overlay, :records,
+                         :devices, :buffer,
                          :digest, :exact, :within, :expect, :text, :data_type_field
   end
 end

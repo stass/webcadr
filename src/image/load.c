@@ -40,6 +40,8 @@ _Static_assert(LM_A_MEM_V_PAGE_TABLE_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_V_CONSTANTS_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_V_NIL < LM_STATE_A_WORDS && LM_A_MEM_V_TRUE < LM_STATE_A_WORDS &&
     LM_A_MEM_LOCALP < LM_STATE_A_WORDS &&
+    LM_AM_A_CATCH_COUNT < LM_STATE_A_WORDS &&
+    LM_AM_A_CATCH_ACTION < LM_STATE_A_WORDS &&
     LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS < LM_STATE_A_WORDS,
     "the registers lm_load reads are in the image's A-memory");
 _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
@@ -179,8 +181,15 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	load_a_memory(vm, a);
 	if (!lm_machine_attach(vm) || !lm_machine_attach_devices(vm))
 		return false;
+	/* Without DEVS the attach left the no-record state (state contract 6.3). */
+	if (image->has_devices && !lm_devices_restore(&image->devices))
+		return refuse(vm, "the device record is invalid (state contract "
+		    "6.3)", 0, false);
 	lm_pager_attach(vm, NULL);
 	load_state(&vm->state, &image->mach);
+	/* Hidden fields carried in AMEM as whole words (state contract 6.1). */
+	vm->state.catch_count = a[LM_AM_A_CATCH_COUNT];
+	vm->state.catch_action = a[LM_AM_A_CATCH_ACTION];
 	vm->pdl_origin = a[LM_A_MEM_QLPDLO];
 	vm->pdl_limit = a[LM_A_MEM_QLPDLH];
 	vm->special_pdl_origin = a[LM_A_MEM_QLBNDO];

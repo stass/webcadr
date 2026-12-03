@@ -42,6 +42,7 @@ typedef enum lm_diff_where {
 	LM_DIFF_AMEM,   /* address: the A-memory index */
 	LM_DIFF_MEM,    /* address: the physical word address */
 	LM_DIFF_DISK,   /* name: the item; address: the block, if one */
+	LM_DIFF_DEVS,   /* name: the device record field; address: its index */
 } lm_diff_where_t;
 
 typedef struct lm_diff {
@@ -66,7 +67,9 @@ typedef struct lm_checkpoint_result {
  * differences to *out's counts. The checkpoint must carry the entry's
  * IDNT and stand at the engine's boundary (the caller checks both). A
  * checkpoint with other configured memory or other present frames than
- * the engine's sets `refused`.
+ * the engine's sets `refused`, and so does a checkpoint holding a device
+ * record (DEVS) when a part of the engine's device state is unknown; one
+ * without DEVS compares no device state (docs/state-contract.md 6.3).
  */
 void lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
     const lm_state_records_t *entry_records, const lm_state_image_t *ck,

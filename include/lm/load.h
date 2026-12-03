@@ -23,7 +23,8 @@
  *     partition, which the image does not record, so vm must stay where
  *     it is while it runs;
  *   - the device models (lm/devices.h) installed for vm by
- *     lm_devices_attach, as for a state with no device record, and no
+ *     lm_devices_attach, with the image's device record (DEVS) restored
+ *     by lm_devices_restore, or the no-record state without one, and no
  *     disk attached, so %DISK-OP stops until a caller attaches one
  *     (lm_disk_attach, recording the image's blocks with lm_disk_record);
  *   - vm->state from MACH;

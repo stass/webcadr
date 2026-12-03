@@ -27,7 +27,9 @@ class TestStateImageSeeds < Minitest::Test
       refute_empty paths
       paths.each { assert_reads_and_rewrites(_1, File.join(dir, "rewritten")) }
       geometry = LM::StateImage.geometry(File.expand_path("../../profiles/100", __dir__))
-      paths.each { LM::StateImage.parse(File.binread(_1), geometry:) }
+      images = paths.to_h { [File.basename(_1), LM::StateImage.parse(File.binread(_1), geometry:)] }
+      assert_nil images.fetch("empty").devices
+      assert_equal [0o123, 0o177777, 7], images.fetch("devices").devices.rx
     end
   end
 

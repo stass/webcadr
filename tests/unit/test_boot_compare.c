@@ -172,6 +172,12 @@ static void seed_flags(lm_state_image_t *c, lm_state_records_t *r)
 { (void)r; c->mach.flags ^= UINT32_C(1) << 31; }
 static void seed_visible(lm_state_image_t *c, lm_state_records_t *r)
 { (void)r; c->a_memory[040]++; }
+/* The catch fields are lm_state_t's, compared, not X5's. */
+static void seed_catch(lm_state_image_t *c, lm_state_records_t *r)
+{ (void)r; c->a_memory[LM_AM_A_CATCH_COUNT]++; }
+/* A booted machine's device state is known, so its image holds DEVS. */
+static void seed_devs(lm_state_image_t *c, lm_state_records_t *r)
+{ (void)r; LM_CHECK(c->has_devices); c->devices.tv[5]++; }
 static void seed_x1(lm_state_image_t *c, lm_state_records_t *r)
 { (void)r; c->a_memory[LM_STATE_X1_WORD] ^= LM_STATE_X1_MASK; }
 static void seed_x2(lm_state_image_t *c, lm_state_records_t *r)
@@ -214,6 +220,14 @@ LM_TEST(boot_compare_counts_a_difference_in_each_compared_class)
 	res = compare_seeded(NULL, seed_visible);
 	d = one_difference(&res);
 	LM_CHECK(d->where == LM_DIFF_AMEM && d->address == 040);
+	res = compare_seeded(NULL, seed_catch);
+	d = one_difference(&res);
+	LM_CHECK(d->where == LM_DIFF_AMEM && d->address == LM_AM_A_CATCH_COUNT &&
+	    d->engine == vm.state.catch_count);
+	res = compare_seeded(NULL, seed_devs);
+	d = one_difference(&res);
+	LM_CHECK(d->where == LM_DIFF_DEVS && strcmp(d->name, "tv") == 0 &&
+	    d->address == 5);
 	/*
 	 * Frame 1 around X3, the disk command lists among it (word 740 holds
 	 * the last page-in's command), and the last frame the boot took.

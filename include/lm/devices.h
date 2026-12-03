@@ -15,12 +15,12 @@
  *
  * Device state (contract section 8): the TV memory, the TV control
  * register's bits 0-3, the IOB CSR and whether it has been written, the
- * two mouse registers, the Chaosnet interface (13.2). A machine loaded
- * from a state image has no device record (the state image has no section
- * for one): its IOB CSR is unknown, so a keyboard event that falls due
- * stops, and every TV memory access stops; its Chaosnet interface is
- * unknown until a CSR write with the reset bit (13.8). Every other
- * register starts at 0. lm_devices_power_on() gives the state a booted
+ * two mouse registers, the Chaosnet interface (13.2) and the clock latch
+ * (5.1): the device record of lm/device_record.h. A machine loaded from a
+ * state image without a device record (state contract 6.3) has its IOB
+ * CSR unknown, so a keyboard event that falls due stops, and every TV
+ * memory access stops; its Chaosnet interface is unknown until a CSR
+ * write with the reset bit (13.8). Every other register starts at 0. lm_devices_power_on() gives the state a booted
  * machine starts from: all zero, the CSR unwritten, the Chaosnet
  * interface reset (CSR 200) with its configured address.
  */
@@ -31,12 +31,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/device_record.h"
 #include "lm/disk.h"
 #include "lm/interp.h"
 #include "lm/mem.h"
 
-/* The TV memory (contract 1.1, 6.1): words, framebuffer words, geometry. */
-#define LM_TV_MEMORY_WORDS 0100000u
+/* The TV framebuffer (contract 6.1): geometry and words. */
 #define LM_TV_WIDTH 768u          /* pixels per line, decimal */
 #define LM_TV_HEIGHT 963u         /* lines, decimal */
 #define LM_TV_LINE_WORDS 24u      /* words per line, decimal */
@@ -61,6 +61,22 @@ void lm_devices_detach(void);
  * lm_devices_attach() bound; call it after the attach.
  */
 void lm_devices_power_on(void);
+
+/*
+ * Installs a device record (state contract 6.3) as the device state,
+ * every part known, and returns true; call it after the attach. Returns
+ * false, changing nothing, for a record lm_device_record_valid()
+ * refuses. The configured Chaosnet address is kept for a later reset
+ * write; the interface's address is the record's.
+ */
+bool lm_devices_restore(const lm_device_record_t *record);
+
+/*
+ * Fills *record from the device state and returns true; returns false,
+ * filling nothing, when a part is unknown (contract 8, 13.8), so an image
+ * is written without DEVS.
+ */
+bool lm_devices_save(lm_device_record_t *record);
 
 /*
  * The Chaosnet interface's address, a boot parameter (contract 13.1):

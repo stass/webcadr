@@ -17,6 +17,7 @@
 
 #include "checkpoint.h"
 #include "lm/address_layout.h"
+#include "lm/devices.h"
 #include "lm/disk_layout.h"
 #include "lm/pht.h"
 #include "lm/state_layout.h"
@@ -165,8 +166,8 @@ compared_a(uint32_t i)
  * The exclusion that claims A-memory word i, or -1: X1 (M-PGF-WRITE of
  * M-FLAGS), X2, or X5 for a word outside the compared set
  * (docs/state-contract.md 1.1 and 1.2); the lm_state_t fields among the
- * X5 words are compared as MACH fields. The page hash table's registers
- * are never claimed.
+ * X5 words are compared as MACH fields, and the catch fields (6.1) as
+ * their AMEM words. The page hash table's registers are never claimed.
  */
 static int
 claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
@@ -176,6 +177,9 @@ claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
 	/* The engine's table registers: a checkpoint that moves them differs. */
 	if (i == LM_A_MEM_V_PAGE_TABLE_AREA || i == LM_A_MEM_PHT_INDEX_LIMIT ||
 	    i == LM_A_MEM_PHT_INDEX_MASK)
+		return -1;
+	/* The catch fields, lm_state_t's (engine_a), are compared. */
+	if (i == LM_AM_A_CATCH_COUNT || i == LM_AM_A_CATCH_ACTION)
 		return -1;
 	for (size_t k = 0; k < LM_STATE_X2_COUNT; k++)
 		if (i == lm_state_x2_words[k])
@@ -275,18 +279,28 @@ compare_mach(const lm_t *vm, const lm_state_mach_t *entry,
 }
 
 /*
- * The engine's A-memory against the checkpoint's: a compared word is the
- * machine's (lm_t's a_memory), any other the entry image's, which the
- * engine holds elsewhere (lm_state_t, lm_t's facts, the funnel's table)
- * or not at all.
+ * The engine's A-memory word i: the catch fields are lm_state_t's, a
+ * compared word is the machine's (lm_t's a_memory), any other the entry
+ * image's, which the engine holds elsewhere (lm_state_t, lm_t's facts,
+ * the funnel's table) or not at all.
  */
+static lm_q_t
+engine_a(const lm_t *vm, const lm_state_image_t *entry, uint32_t i)
+{
+	if (i == LM_AM_A_CATCH_COUNT)
+		return vm->state.catch_count;
+	if (i == LM_AM_A_CATCH_ACTION)
+		return vm->state.catch_action;
+	return compared_a(i) ? vm->a_memory[i] : entry->a_memory[i];
+}
+
 static void
 compare_a(const lm_t *vm, const lm_state_image_t *entry,
     const lm_state_image_t *ck, lm_checkpoint_result_t *out)
 {
 	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++) {
 		lm_q_t r = ck->a_memory[i];
-		lm_q_t e = compared_a(i) ? vm->a_memory[i] : entry->a_memory[i];
+		lm_q_t e = engine_a(vm, entry, i);
 
 		if (r != e)
 			differ(out, claim_a(i, r, e),
@@ -379,6 +393,48 @@ compare_disk(const lm_state_image_t *entry, const lm_state_records_t *er,
 	}
 }
 
+static void
+devs_field(lm_checkpoint_result_t *out, const char *name, uint32_t index,
+    uint64_t ref, uint64_t engine)
+{
+	if (ref != engine)
+		differ(out, -1, (lm_diff_t){LM_DIFF_DEVS, name, index, ref, engine});
+}
+
+/*
+ * The checkpoint's device record against the engine's device state, field
+ * by field (state contract 6.3); false, refusing, when a part of the
+ * engine's is unknown. The record is static: it holds the TV memory.
+ */
+static bool
+compare_devs(const lm_device_record_t *r, lm_checkpoint_result_t *out)
+{
+	static lm_device_record_t e;
+
+	if (!lm_devices_save(&e)) {
+		out->refused = "it holds a device record and a part of the "
+		    "engine's device state is unknown";
+		return false;
+	}
+	devs_field(out, "tv_control", 0, r->tv_control, e.tv_control);
+	devs_field(out, "iob_csr", 0, r->iob_csr, e.iob_csr);
+	devs_field(out, "mouse", 0, r->mouse[0], e.mouse[0]);
+	devs_field(out, "mouse", 1, r->mouse[1], e.mouse[1]);
+	devs_field(out, "chaos_address", 0, r->chaos_address, e.chaos_address);
+	devs_field(out, "chaos_enables", 0, r->chaos_enables, e.chaos_enables);
+	devs_field(out, "rx_len", 0, r->rx_len, e.rx_len);
+	devs_field(out, "rx_next", 0, r->rx_next, e.rx_next);
+	devs_field(out, "tx_len", 0, r->tx_len, e.tx_len);
+	devs_field(out, "clock_latch", 0, r->clock_latch, e.clock_latch);
+	for (uint32_t i = 0; i < LM_DEVICE_RECORD_BUFFER_SLOTS; i++) {
+		devs_field(out, "rx_words", i, r->rx_words[i], e.rx_words[i]);
+		devs_field(out, "tx_words", i, r->tx_words[i], e.tx_words[i]);
+	}
+	for (uint32_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
+		devs_field(out, "tv", i, r->tv[i], e.tv[i]);
+	return true;
+}
+
 void
 lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
     const lm_state_records_t *entry_records, const lm_state_image_t *ck,
@@ -404,6 +460,9 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 	}
 	compare_mach(vm, &entry->mach, &ck->mach, out);
 	compare_a(vm, entry, ck, out);
+	/* A checkpoint without DEVS does not compare device state (6.3). */
+	if (ck->has_devices && !compare_devs(&ck->devices, out))
+		return;
 	if (!map_frames(&f)) {
 		out->refused = "out of memory";
 		return;
@@ -433,6 +492,11 @@ lm_checkpoint_print_diff(FILE *out, const lm_diff_t *d)
 		break;
 	case LM_DIFF_DISK:
 		fprintf(out, "  disk %s %" PRIo32 ": reference %" PRIo64
+		    ", engine %" PRIo64 "\n", d->name, d->address, d->ref,
+		    d->engine);
+		break;
+	case LM_DIFF_DEVS:
+		fprintf(out, "  DEVS %s %" PRIo32 ": reference %" PRIo64
 		    ", engine %" PRIo64 "\n", d->name, d->address, d->ref,
 		    d->engine);
 		break;

@@ -22,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "lm/devices.h"
 #include "lm/load.h"
 #include "lm/state_image.h"
 #include "state_records.h"
@@ -60,9 +61,14 @@ static void
 load(const uint8_t *data, size_t size)
 {
 	static lm_state_image_t image;
+	static lm_device_record_t saved;
 	static lm_t vm;
 
 	if (lm_load(&vm, data, size, &image)) {
+		/* The loaded device state is the record, every part known. */
+		if (image.has_devices && (!lm_devices_save(&saved) ||
+		    memcmp(&saved, &image.devices, sizeof saved) != 0))
+			abort();
 		if (lm_run(&vm, 0) != LM_STOP_BUDGET)
 			abort();
 	} else if (vm.state.stop.reason != LM_STOP_FAULT ||

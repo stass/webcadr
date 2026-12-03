@@ -102,7 +102,8 @@ class TestStateImage < Minitest::Test
   def test_header_fields_are_checked
     assert_rejected(/bad magic/, build(magic: "LMSTATX\0".b))
     assert_rejected(/unsupported version 1/, build(version: 1))
-    assert_rejected(/section count 7/, build(sections: 7))
+    assert_rejected(/section count 8/, build(sections: 8))
+    assert_rejected(/where DEVS belongs/, build(sections: 7))
     assert_rejected(/header reserved/, build(reserved: 1))
   end
 

@@ -40,8 +40,17 @@ module StateImageSeeds
   Mach = Data.define(:icount, :vtime, :next_tick, :timer_due, :events_delivered, :flags, :fef, :pc,
                      :ap, :ipmark, :sp, :sb, :t, :trap_ap_level, :processor_flags, :scons_cache,
                      :lcons_cache, :findcore_scan, :aging_scan, :scav, :tv_clock_counter, :bus_status)
-  # zero_frames: recorded frames whose words are all zero (partial only).
-  Seed = Data.define(:name, :mach, :configured, :frames, :zero_frames, :generation, :overlay, :blocks)
+  # The device record of docs/state-contract.md 6.3, the scalar fields in
+  # their order; rx and tx are the buffers' words, tv the nonzero TV words
+  # as {index => word}.
+  Devices = Data.define(:tv_control, :iob_csr, :mouse1, :mouse2, :address, :enables, :rx_next,
+                        :clock_latch, :rx, :tx, :tv)
+  # zero_frames: recorded frames whose words are all zero (partial only);
+  # devices: a Devices for DEVS, or nil for none.
+  Seed = Data.define(:name, :mach, :configured, :frames, :zero_frames, :generation, :overlay, :blocks,
+                     :devices)
+  DEVS_SLOTS = 256        # buffer slots of the record
+  TV_WORDS = 0o100000     # LM_TV_MEMORY_WORDS
 
   DISK_BLOCKS = 1000
   BAND = Partition.new(name: "LOD2", first: 500, blocks: 100, fill: "\xa5".b)
@@ -95,11 +104,20 @@ module StateImageSeeds
     [[BLOCK_BYTES, seed.blocks.size, seed.generation].pack("VVQ<"), pad(seed.overlay, 16),
      *seed.blocks.map { |n| [n, 0].pack("V2") + ((n & 0xff).chr * BLOCK_BYTES) }].join
 
+  def devs(d) =
+    [[1, d.tv_control, d.iob_csr, d.mouse1, d.mouse2, d.address, d.enables, d.rx.size, d.rx_next,
+      d.tx.size, d.clock_latch, 0].pack("V12"),
+     (d.rx + [0] * (DEVS_SLOTS - d.rx.size)).pack("v*"),
+     (d.tx + [0] * (DEVS_SLOTS - d.tx.size)).pack("v*"),
+     Array.new(TV_WORDS) { d.tv.fetch(_1, 0) }.pack("V*")].join
+
   def image(seed)
-    body = [section("IDNT", idnt), section("MACH", mach(seed.mach)), section("AMEM", amem),
-            section("PMEM", pmem(seed)), section("DISK", disk(seed))].join
+    sections = [section("IDNT", idnt), section("MACH", mach(seed.mach)), section("AMEM", amem),
+                section("PMEM", pmem(seed)), section("DISK", disk(seed)),
+                *(seed.devices && [section("DEVS", devs(seed.devices))])]
+    body = sections.join
     size = 32 + body.bytesize + 16 + 32
-    before_end = [pad("LMSTATE", 8), [2, 6, size, 0].pack("VVQ<Q<"), body].join
+    before_end = [pad("LMSTATE", 8), [2, sections.size + 1, size, 0].pack("VVQ<Q<"), body].join
     before_end + section("END", Digest::SHA256.digest(before_end))
   end
 
@@ -117,14 +135,21 @@ module StateImageSeeds
   # "frames-and-blocks"; changing that seed changes what it expects.
   def seeds
     empty = Seed.new(name: "empty", mach: RUNNING, configured: 16, frames: [], zero_frames: [],
-                     generation: 0, overlay: "", blocks: [])
+                     generation: 0, overlay: "", blocks: [], devices: nil)
+    record = Devices.new(tv_control: 0o11, iob_csr: 5, mouse1: 0o700, mouse2: 0o1234, address: 0o3050,
+                         enables: 0o60, rx_next: 1, clock_latch: 0o765432, rx: [0o123, 0o177777, 7],
+                         tx: [0o456], tv: {0 => 1, 0o77777 => 0xffff_ffff})
     [empty,
      empty.with(name: "frames-and-blocks", frames: [3, 9], generation: 5, blocks: [1, 700]),
      empty.with(name: "overlay", overlay: "overlay-0001", generation: 40,
                 mach: RUNNING.with(flags: 0, icount: 99_000, vtime: 0, next_tick: 0, events_delivered: 0,
                                    processor_flags: 1)),
      empty.with(name: "partial", frames: [1, 3, 9], zero_frames: [1, 9],
-                mach: RUNNING.with(flags: DETERMINISTIC | PARTIAL, timer_due: 16_000))]
+                mach: RUNNING.with(flags: DETERMINISTIC | PARTIAL, timer_due: 16_000)),
+     empty.with(name: "devices", frames: [3], devices: record),
+     empty.with(name: "devices-booted", devices: record.with(tv_control: 0, iob_csr: 0, mouse1: 0, mouse2: 0,
+                                                             enables: 0, rx_next: 0, clock_latch: 0, rx: [],
+                                                             tx: [], tv: {}))]
   end
 
   def call(dir)

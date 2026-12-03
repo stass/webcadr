@@ -8,8 +8,10 @@
 #ifndef LM_DEV_INTERNAL_H
 #define LM_DEV_INTERNAL_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/device_record.h"
 #include "lm/interp.h"
 #include "lm/mem.h"
 
@@ -40,5 +42,15 @@ const char *lm_dev_chaos_access(lm_device_op_t op, uint32_t offset,
     lm_q_t *word);
 void lm_dev_chaos_unknown(const lm_t *vm);
 void lm_dev_chaos_power_on(const lm_t *vm);
+
+/*
+ * The interface's part of the device record (lm/device_record.h):
+ * lm_dev_chaos_restore installs a valid one (lm_device_record_valid),
+ * known, for the bound machine, keeping
+ * the configured address; lm_dev_chaos_save fills it and returns true, or
+ * returns false, filling nothing, while the state is unknown.
+ */
+void lm_dev_chaos_restore(const lm_device_record_t *record);
+bool lm_dev_chaos_save(lm_device_record_t *record);
 
 #endif

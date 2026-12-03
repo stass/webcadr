@@ -168,6 +168,8 @@ save_a_memory(const lm_t *vm, lm_q_t *a)
 	a[LM_A_MEM_V_TRUE] = vm->true_known ? vm->true_value : 0;
 	a[LM_M_MEM_AP] = (vm->state.ap - vm->pdl_origin) % LM_PDL_BUFFER_WORDS;
 	a[LM_A_MEM_LOCALP] = localp(vm, a[LM_M_MEM_AP]);
+	a[LM_AM_A_CATCH_COUNT] = vm->state.catch_count;
+	a[LM_AM_A_CATCH_ACTION] = vm->state.catch_action;
 }
 
 /* --- Records ------------------------------------------------------------- */
@@ -197,21 +199,27 @@ lm_save_describe(const lm_t *vm, const lm_state_ident_t *ident,
     lm_state_image_t *image)
 {
 	lm_q_t words[LM_STATE_FRAME_WORDS];
+	lm_state_ident_t id = *ident;
+	uint8_t *bytes = (uint8_t *)image;
 
-	*image = (lm_state_image_t){
-		.ident = *ident,
-		.configured_frames = lm_mem_store_words() / LM_STATE_FRAME_WORDS,
-		.write_generation = lm_disk_write_generation(),
-	};
+	/* Zeroed in place: with its device record the image is too large for
+	 * a compound literal's temporary on a small stack. */
+	for (size_t i = 0; i < sizeof *image; i++)
+		bytes[i] = 0;
+	image->ident = id;
+	image->configured_frames = lm_mem_store_words() / LM_STATE_FRAME_WORDS;
+	image->write_generation = lm_disk_write_generation();
 	save_mach(&vm->state, &image->mach);
 	save_a_memory(vm, image->a_memory);
+	/* DEVS when every part of the device state is known (contract 6.3). */
+	image->has_devices = lm_devices_save(&image->devices);
 	for (uint32_t f = 0; f < image->configured_frames; f++) {
 		if (!read_frame(f, words))
 			return false;
 		if (!all_zero(words))
 			image->frames_recorded++;
 	}
-	for (uint32_t b = 0; b < ident->disk_blocks; b++)
+	for (uint32_t b = 0; b < image->ident.disk_blocks; b++)
 		if (lm_disk_find_overlay(b) != NULL)
 			image->blocks_recorded++;
 	return true;

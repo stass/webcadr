@@ -60,7 +60,9 @@ WASM_FEATURES := -mcpu=mvp -mbulk-memory -msign-ext -mmutable-globals \
 	-mnontrapping-fptoint
 WASM_VALIDATE_FEATURES := \
 	wasm1,bulk-memory,sign-extension,mutable-global,saturating-float-to-int
+# A frame past 16 KiB would crowd the 64 KiB stack (WASM_LDFLAGS).
 WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
+	-Wframe-larger-than=16384 \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
