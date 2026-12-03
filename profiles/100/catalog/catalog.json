@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "947aad03d5147bea235fda706b639915146bf3fa0422b39b8d08f84d26d7d806"
+      "sha256": "4f3f53ba919af2ace1e49e7322896733fcb9c1f12dc3d88e0744a9bebeefed4f"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7269,13 +7269,20 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%MAKE-POINTER): pop ADDRESS and DTP; t = ADDRESS's typed pointer with bits 25-29 from bits 0-4 of DTP, CDR 0",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)"
+      ],
+      "traps": [],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -7290,7 +7297,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 108,
         "listener": 74
@@ -9485,13 +9492,39 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (the cons rows): pushes NIL as the CDR, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL"
+      ],
+      "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -9506,7 +9539,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 83,
         "listener": 9
@@ -9530,13 +9563,39 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (the cons rows): pops the area, pushes NIL as the CDR; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL"
+      ],
+      "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -9551,7 +9610,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 18
@@ -9575,13 +9634,39 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (the cons rows): area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL"
+      ],
+      "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -9596,7 +9681,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 89,
         "listener": 49
@@ -9620,13 +9705,39 @@
       "arguments": 3,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (the cons rows): pops the area first; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL"
+      ],
+      "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -9641,7 +9752,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 2
@@ -9665,13 +9776,39 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (the cons rows): exchanges the two arguments, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL"
+      ],
+      "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -9686,7 +9823,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -9710,13 +9847,39 @@
       "arguments": 3,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (the cons rows): pops the area, exchanges the two arguments; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL"
+      ],
+      "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -9731,7 +9894,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11519,13 +11682,38 @@
       "arguments": 3,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%MAKE-LIST): check LENGTH, pop LENGTH and AREA, NIL for 0, else lm_alloc(LIST, AREA, n) and fill with the initial value (CDR-NEXT, last CDR-NIL), no write test",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 2 XNMKLS and ARGTYP NONNEGATIVE-FIXNUM PP 2 XNMKLS (4230), restart the row",
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10"
+      ],
+      "allocates": "yes: n list words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -11540,7 +11728,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 5,
         "listener": 27
@@ -11564,13 +11752,41 @@
       "arguments": 0,
       "rest_arguments": 1,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9: as a MISC instruction it stops UNIMPLEMENTED (no argument count); as a microcode function (S3.5 entry) LIST: c = 0 gives NIL; else lm_alloc(LIST, NIL, c), arguments stored last first, CDR-NIL then CDR-NEXT, a write test after each",
+      "stack_effect": "pops the list arguments; returns through the callee's exit (S3.5)",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "the call's argument count c (S3.5)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL",
+        "stop UNIMPLEMENTED when executed as a MISC instruction"
+      ],
+      "allocates": "yes: c (or c-1) list words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -11585,7 +11801,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11609,13 +11825,41 @@
       "arguments": 1,
       "rest_arguments": 1,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9: as a MISC instruction it stops UNIMPLEMENTED (no argument count); as a microcode function (S3.5 entry) LIST*: c = 1 gives the argument; else lm_alloc(LIST, NIL, c), last argument CDR-ERROR, the one before CDR-NORMAL, the rest CDR-NEXT, a write test after each",
+      "stack_effect": "pops the list arguments (not the area); returns through the callee's exit (S3.5)",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "the call's argument count c (S3.5)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL",
+        "stop UNIMPLEMENTED when executed as a MISC instruction"
+      ],
+      "allocates": "yes: c (or c-1) list words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -11630,7 +11874,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11654,13 +11898,41 @@
       "arguments": 1,
       "rest_arguments": 1,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9: as a MISC instruction it stops UNIMPLEMENTED (no argument count); as a microcode function (S3.5 entry) LIST-IN-AREA: the area at ap+1 is read, not popped; c = 1 gives NIL; else as LIST over c-1 arguments in that area",
+      "stack_effect": "pops the list arguments (not the area); returns through the callee's exit (S3.5)",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "the call's argument count c (S3.5)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL",
+        "stop UNIMPLEMENTED when executed as a MISC instruction"
+      ],
+      "allocates": "yes: c (or c-1) list words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -11675,7 +11947,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11699,13 +11971,41 @@
       "arguments": 2,
       "rest_arguments": 1,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9: as a MISC instruction it stops UNIMPLEMENTED (no argument count); as a microcode function (S3.5 entry) LIST*-IN-AREA: the area at ap+1 is read, not popped; c = 2 gives the top argument; else as LIST* over c-1 arguments in that area",
+      "stack_effect": "pops the list arguments (not the area); returns through the callee's exit (S3.5)",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "the call's argument count c (S3.5)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "copy space and the extra PDL (write test)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "write test after each store (section 7): may copy an extra-PDL object into A-BACKGROUND-CONS-AREA; stops on a locative or array pointer into the extra PDL",
+        "stop UNIMPLEMENTED when executed as a MISC instruction"
+      ],
+      "allocates": "yes: c (or c-1) list words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -11720,7 +12020,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -14255,13 +14555,21 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%GC-CONS-WORK): A-CONS-WORK-DONE += (NQS sign-extended from bit 24, bits 0-29) shifted left 2; t = NIL",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "A-CONS-WORK-DONE (A 166)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "A-CONS-WORK-DONE (A 166)"
+      ],
+      "traps": [],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -14276,7 +14584,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 6,
         "listener": 4
@@ -14947,13 +15255,22 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%GC-SCAV-RESET): both cons caches' area words become 0; if REGION is the scavenger's region its count becomes 0 and t = T, else t = NIL",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "scav (A-SCAV-REGION)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "scons_cache[0], lcons_cache[0]",
+        "scav (A-SCAV-COUNT)"
+      ],
+      "traps": [],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -14968,7 +15285,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 6,
         "listener": 4
@@ -16784,13 +17101,38 @@
       "arguments": 6,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%ALLOCATE-AND-INITIALIZE): check NQS, XALLB (pop NQS and AREA, lm_alloc(STRUCTURE, AREA, n), fill with NIL), WORD2 raw at a+1, HEADER with bits 25-31 from HEADER-DTP at a, t = a with bits 25-31 from RETURN-DTP",
+      "stack_effect": "pops 6; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM-GREATER-THAN-1 PP 5 (5166, 5170) on a non-fixnum or NQS below 2; ARGTYP POSITIVE-FIXNUM M-B NIL (5241) on a negative NQS; no restart",
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10"
+      ],
+      "allocates": "yes: NQS structure words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16805,7 +17147,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 4
@@ -16829,13 +17171,40 @@
       "arguments": 5,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%ALLOCATE-AND-INITIALIZE-ARRAY): XALLB, pop LEADER-LENGTH, INDEX-LENGTH and HEADER, leader header and length when the leader bit is set, array header, zero fill for numeric types (fixnum 0 for ART-COMPLEX), long length word, t = DTP-ARRAY-POINTER to the header; no write test",
+      "stack_effect": "pops 5; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "guest memory: area and region tables, address-space map",
+        "scons_cache or lcons_cache",
+        "A-CNSADF (A 42) when the area is NIL",
+        "A-INHIBIT-SCAVENGING-FLAG, A-CONS-WORK-DONE, A-SCAV-WORK-DONE (A 64, 166, 167)",
+        "A-BACKGROUND-CONS-AREA (A 133) when the write test copies",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM, %SYS-COM-FREE-REGION/#-LIST when a region is made"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new words",
+        "REGION-FREE-POINTER of the region used",
+        "lcons_cache or scons_cache",
+        "A-CONS-WORK-DONE (A 166)",
+        "pages touched or created through the pager",
+        "word at the new sp (D-PDL, D-LAST)",
+        "leader and long-length words where the CADR writes them, possibly past the block",
+        "when a region is made: AREA-REGION-LIST, REGION-LIST-THREAD, REGION-ORIGIN, -LENGTH, -BITS, -GC-POINTER, address-space map bytes, %SYS-COM-FREE-REGION/#-LIST, A-REGION-CONS-ALARM and A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "ARGTYP POSITIVE-FIXNUM PP NIL (5237) and M-B NIL (5241) on NQS; CONS-ZERO-SIZE (4315) on NQS 0; no restart",
+        "ARGTYP AREA M-S (4303, restart inside the allocation, section 9) on a non-fixnum area spec; stop on a fixnum spec above 377 (no error-table entry)",
+        "trap or stop of a new region (section 4): AREA-OVERFLOW, RCONS-FIXED, VIRTUAL-MEMORY-OVERFLOW, REGION-TABLE-OVERFLOW (no restart); halt on a FREE, OLD or COPY area region type",
+        "stop: region pointer above 377 or region list longer than 400",
+        "stop: scavenging needed (A-CONS-WORK-DONE not below A-SCAV-WORK-DONE and A-INHIBIT-SCAVENGING-FLAG NIL), section 10",
+        "stop: array type ART-ERROR or undefined (no error-table entry), header already written"
+      ],
+      "allocates": "yes: NQS structure words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16850,7 +17219,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 62,
         "listener": 9
@@ -16874,13 +17243,20 @@
       "arguments": 3,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%MAKE-POINTER-OFFSET): pop OFFSET (typed pointer o) and POINTER (whole word w); t = (w + o mod 2^32) with bits 25-29 from bits 0-4 of NEW-DTP",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)"
+      ],
+      "traps": [],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16895,7 +17271,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 10394,
         "listener": 3521
@@ -18713,13 +19089,27 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/allocator-contract.md section 9 (%MAKE-REGION): pop SIZE and BITS, MAKE-REGION (section 4) without linking it into an area; t = fixnum region number",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "region tables, address-space map, %SYS-COM-FREE-REGION/#-LIST",
+        "A-LOWEST-DIRECT-VIRTUAL-ADDRESS, A-DISK-MAXIMUM"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the new region's table words and map bytes",
+        "%SYS-COM-FREE-REGION/#-LIST",
+        "A-REGION-CONS-ALARM, A-PAGE-CONS-ALARM (A 71, 72)"
+      ],
+      "traps": [
+        "VIRTUAL-MEMORY-OVERFLOW (5022), REGION-TABLE-OVERFLOW (5033), no restart",
+        "stop: a free region number above 377"
+      ],
+      "allocates": "yes: a region",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -18734,7 +19124,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0

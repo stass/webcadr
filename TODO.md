@@ -340,13 +340,24 @@ that falls outside or between its packages.
   three (`UAPLY4R+1`, `M-T-TO-STACK`, `QMDDR`). Extract the set
   mechanically from the microcode 323 image into a table the runtime
   binds its continuations to.
-- [Medium] design.md 4.5, plan.md S3.3a: the extra-PDL write barrier runs
-  in every Listener session (evidence/E8.md) and belongs in the typed
-  write of the access funnel. Write its contract from
-  `EXTRA-PDL-TRAP` (sys/ucadr/uc-transporter.lisp around line 452): no
-  copy for a store into the extra PDL itself or into the PDL buffer, the
-  forwarding word left behind, and the copying of the object's boxed
-  contents.
+- [Medium] docs/allocator-contract.md section 10, U1; docs/state-contract.md
+  section 4: the CADR copies an extra-PDL pointer out of the regular PDL
+  when its PDL buffer dumps the word (stack deeper than 2000 words) and
+  skips the copy for a store into the buffered part; the runtime has no
+  buffer, so copy-space addresses diverge once an extra-PDL pointer sits
+  deeper than the buffer. Decide whether to keep the buffer's base and
+  dump points as derived state (dump policy from
+  sys/ucadr/uc-page-fault.lisp `P-B-MR`), after the U1 lockstep
+  experiment shows whether real sessions reach it.
+- [Medium] docs/allocator-contract.md section 11 U2, U3, U5, U6: run the
+  lockstep experiments for extra-PDL locatives and arrays, the overflow
+  purge's roots, region creation and the alarms, and a region size that
+  rounds to 0.
+- [Medium] docs/allocator-contract.md section 7, src/core/mem.c: which
+  raw stores run the write test is a list of CADR call sites each row
+  must remember. Give the funnel two named raw stores, tested and
+  untested, with no default, so every call site chooses by
+  construction.
 - [Low] tools/lib/lm/profile/frame.rb: the microcode's own reads of the
   state fields are not compared with the table: the exit PC is stored by a
   selective deposit with a literal 17-bit field at bit 15, which keeps the

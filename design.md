@@ -803,7 +803,10 @@ write barrier that copies the number into a copy-space region with the
 transporter's copy. The runtime implements that
 barrier, with the extra PDL's overflow purge, before the Listener gate;
 the read barrier's transport, the scavenger and the flip are exercised
-only once the guest turns the collector on.
+only once the guest turns the collector on. The allocator contract
+([docs/allocator-contract.md](docs/allocator-contract.md)) gives the
+allocation algorithm, the cons caches, region creation, the extra PDL
+and its write barrier and copy.
 
 Roots are found the way the microcode finds them, from guest memory. Because
 the runtime and compiled code keep no guest pointers outside guest memory

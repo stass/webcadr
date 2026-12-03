@@ -354,8 +354,10 @@ storing a `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or `DTP-ARRAY-POINTER`
 that points into the extra-PDL area (`extra_pdl_check`), or a
 `DTP-STACK-CLOSURE` (`stack_closure_check`), makes the CADR copy the
 object out first, which allocates (`transport.json` `actions` for
-`GC-WRITE-TEST`). The funnel stops `LM_MEM_UNIMPLEMENTED` on them, and
-so does the store, until the allocator work (S3) defines the copy.
+`GC-WRITE-TEST`). The extra-PDL outcome is
+`lm_alloc_write_test` (`docs/allocator-contract.md` section 7); the
+stack-closure outcome stops `LM_MEM_UNIMPLEMENTED`, and so does the
+store.
 
 The `TRANSPORT-WRITE` outcomes differ from `TRANSPORT`: a `DTP-NULL`,
 `DTP-TRAP` or `DTP-FREE` word in the target is overwritten, not
