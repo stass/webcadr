@@ -26,7 +26,11 @@ module LM
   #   below the base are digits too.
   # * "#o", "#x", "#b" read the next integer in base 8, 16, 2. "#/c" and
   #   "#\c" are the character c; a letter followed by more token characters
-  #   is a character name, returned as the name. "#'" marks a function.
+  #   is a character name, returned as the name. "#" then byte 0x1a (the
+  #   release's #^Z, XR-#^Z-MACRO in sys/io/read.lisp) skips the next
+  #   character, usually "/", and reads a character the same way; the
+  #   release makes a character object of it rather than a number, which
+  #   these nodes do not distinguish. "#'" marks a function.
   #   "#+" and "#-" are feature conditionals, returned as nodes rather
   #   than decided.
   #   "#|...|#" is a nestable comment.
@@ -256,6 +260,9 @@ module LM
         case char
         when "'" then Prefixed.new(kind: :function, form: read_form, line:)
         when "/", "\\" then read_character(line)
+        when "\x1a"
+          take_or_fail(line, "end of file after #^Z")
+          read_character(line)
         when "o", "O" then read_radix(8, line)
         when "x", "X" then read_radix(16, line)
         when "b", "B" then read_radix(2, line)

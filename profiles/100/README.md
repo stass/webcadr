@@ -108,6 +108,16 @@ An entry read directly from the source has no `status`. Otherwise:
   destination's `codes` are the destination field values of its
   destinations. A `destination_field` that disagrees with the microcode's
   `M-INST-DEST` lists that field, with its citation, in `conflicts_with`.
+  `microcode_tests` lists the conditional transfers in the named microcode
+  blocks (a block runs from its label to the next label): the transfer and
+  its operands, registers and targets by name, `{"constant": n}` for an
+  A-CONSTANT and `{"position", "size"}` for a byte field.
+  `branch_displacement` gives where a one-word branch displacement turns
+  negative for the microcode (the bit its branch handler tests in the
+  register the branch dispatch loads, mapped back through that
+  register's field to a displacement bit) and for the disassembler (its
+  sign extension of a displacement-sized value); it is unverified when the
+  two differ.
 
 * In the fef table, PCs count halfwords from a FEF's first word.
   `header_words` gives each fixed header word's index; `header_length` is
@@ -137,6 +147,6 @@ An entry read directly from the source has no `status`. Otherwise:
 | Table | Source | Content |
 |---|---|---|
 | `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, call-microcode references |
-| `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, misc-number encoding (derived), misc-instruction required destinations |
+| `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

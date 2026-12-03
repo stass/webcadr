@@ -149,6 +149,12 @@ class TestLispReader < Minitest::Test
     assert_equal ["x", "(", " ", "Q"], read("#/x #/( #/  #\\Q").map(&:char)
   end
 
+  def test_sharp_control_z_skips_one_character_then_reads_a_character
+    assert_equal [R::Char.new(char: "&", line: 2), R::CharName.new(name: "SPACE", line: 2)],
+                 read("#\x1a/& #\x1a/space")
+    refuse("#\x1a", /end of file after #\^Z/)
+  end
+
   def test_named_characters_are_kept_as_names
     assert_equal [R::CharName.new(name: "SPACE", line: 2), R::Char.new(char: "x", line: 2)], read("#/space #/x")
     assert_equal R::List.new(items: [sym("F"), R::CharName.new(name: "C-Q", line: 2)], tail: nil, line: 2),

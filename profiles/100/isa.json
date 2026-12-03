@@ -809,6 +809,153 @@
       }
     ]
   },
+  "microcode_tests": {
+    "blocks": [
+      "QBRALW",
+      "QBRLZ1",
+      "QADPDL1",
+      "QADPDLT",
+      "QADPDLT-MAPPED"
+    ],
+    "entries": [
+      {
+        "label": "QBRALW",
+        "instruction": "CALL-IF-BIT-SET",
+        "operands": [
+          {
+            "position": 9,
+            "size": 1
+          },
+          "M-B",
+          "QBRLZ1"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 549,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QBRLZ1",
+        "instruction": "POPJ-LESS-THAN-XCT-NEXT",
+        "operands": [
+          "M-B",
+          {
+            "constant": 1022
+          }
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 555,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QBRLZ1",
+        "instruction": "POPJ-IF-BIT-CLEAR",
+        "operands": [
+          {
+            "position": 16,
+            "size": 1
+          },
+          "M-B"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 562,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QADPDL1",
+        "instruction": "CALL-NOT-EQUAL",
+        "operands": [
+          "M-1",
+          {
+            "constant": 63
+          },
+          "QADPDLT"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 259,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QADPDLT",
+        "instruction": "CALL-NOT-EQUAL",
+        "operands": [
+          "M-T",
+          {
+            "constant": {
+              "form": "BYTE-VALUE",
+              "args": [
+                "Q-DATA-TYPE",
+                "DTP-INSTANCE"
+              ]
+            }
+          },
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 267,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QADPDLT",
+        "instruction": "JUMP-IF-BIT-SET",
+        "operands": [
+          {
+            "position": 5,
+            "size": 1
+          },
+          "M-1",
+          "QADPDLT-MAPPED"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 272,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QADPDLT-MAPPED",
+        "instruction": "CALL-GREATER-OR-EQUAL",
+        "operands": [
+          "M-1",
+          {
+            "constant": 56
+          },
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 278,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "label": "QADPDLT-MAPPED",
+        "instruction": "JUMP-IF-BIT-CLEAR",
+        "operands": [
+          {
+            "position": 0,
+            "size": 1
+          },
+          "M-1",
+          "QADPDLT-MAPPED-EVEN"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 284,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      }
+    ]
+  },
   "instruction_length": {
     "function": "FEF-INSTRUCTION-LENGTH",
     "entries": [
@@ -2032,6 +2179,42 @@
         }
       }
     ]
+  },
+  "branch_displacement": {
+    "status": "unverified",
+    "field": "M-INST-ADR",
+    "rule": "a displacement is negative from negative_from up; microcode: 2**displacement_bit, the displacement bit that the bit test at label reads in register (loaded from loaded_from); disassembler: the first value its sign extension's test accepts",
+    "microcode": {
+      "negative_from": 256,
+      "displacement_bit": 8,
+      "label": "QBRALW",
+      "register": "M-B",
+      "bit": 9,
+      "loaded_from": "M-INST-ADR-*2+X",
+      "load_citation": {
+        "file": "sys/ucadr/uc-macrocode.lisp",
+        "line": 530,
+        "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+      },
+      "citation": {
+        "file": "sys/ucadr/uc-macrocode.lisp",
+        "line": 549,
+        "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+      }
+    },
+    "disassembler": {
+      "negative_from": 257,
+      "variable": "DISP",
+      "test": ">",
+      "threshold": 256,
+      "or_mask": -256,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 85,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "confirm": "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF corpus in the booted LOD2 world"
   },
   "misc_encoding": {
     "status": "derived",

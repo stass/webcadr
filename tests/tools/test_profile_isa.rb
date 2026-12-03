@@ -46,6 +46,7 @@ class TestProfileIsa < Minitest::Test
      (DEF-BIT-FIELD-IN-REG M-INST-ADR 10 0 M-INST-BUFFER)
      (DEF-BIT-FIELD-IN-REG M-INST-REGISTER 2 6 M-INST-BUFFER)
      (DEF-BIT-FIELD-IN-REG M-INST-WIDE 7 36 M-INST-BUFFER)
+     (DEF-BIT-FIELD-IN-REG M-INST-TWICE 11 37 M-INST-BUFFER)
     #-cadr (end-comment)
     #-lambda (begin-comment)
      (DEF-BIT-FIELD-IN-REG M-INST-OP 3 10 M-INST-BUFFER)
@@ -70,6 +71,16 @@ class TestProfileIsa < Minitest::Test
     (START-DISPATCH 2 0)
     BRDTAB (B0) (B1) (B2) (P-BIT TRAP)
     (END-DISPATCH)
+    JUMPER (DISPATCH-XCT-NEXT M-INST-KIND BRDTAB)
+     ((M-JOT) M-INST-TWICE)
+    QBRALW (CALL-IF-BIT-SET (BYTE-FIELD 1 10) M-JOT QBRLZ1)
+     ((M-JOT) ADD M-JOT A-TITTLE)
+    QBRLZ1 (POPJ-LESS-THAN M-JOT (A-CONSTANT 776))
+     (POPJ-AFTER-NEXT POPJ-IF-BIT-CLEAR (BYTE-FIELD 1 20) M-JOT)
+    QADPDL1 (CALL-EQUAL M-DOT (A-CONSTANT (BYTE-VALUE Q-FAKE 7)) QADPDLT)
+    QADPDLT (JUMP-IF-BIT-SET (BYTE-FIELD 1 2) M-DOT QADPDLT-MAPPED)
+    QADPDLT-MAPPED (NO-OP)
+    ELSEWHERE (JUMP-EQUAL M-DOT (A-CONSTANT 3) QADPDLT)
     (BEGIN-COMMENT)
     OPDTB
     (END-COMMENT)
@@ -124,7 +135,7 @@ class TestProfileIsa < Minitest::Test
   def test_fields_are_the_cadr_definitions_of_the_instruction_buffer
     fields = entries("fields")
     assert_equal [["M-INST-DEST", 12, 2], ["M-INST-SUB-OPCODE", 14, 2], ["M-INST-OP", 8, 4], ["M-INST-ADR", 0, 8],
-                  ["M-INST-REGISTER", 6, 2], ["M-INST-WIDE", 30, 7]],
+                  ["M-INST-REGISTER", 6, 2], ["M-INST-WIDE", 30, 7], ["M-INST-TWICE", 31, 9]],
                  fields.map { _1.values_at("name", "position", "size") }
     assert_equal({ "file" => I::PARAMETERS, "line" => 5, "sha256" => Digest::SHA256.hexdigest(PARAMETERS) },
                  fields.first.fetch("citation"))
@@ -196,6 +207,41 @@ class TestProfileIsa < Minitest::Test
   def test_sign_extensions_record_the_test_threshold_and_mask
     assert_equal [["OFFSET", ">", 0o200, -0o200], ["OFFSET", ">=", 0o40000, -0o40000]],
                  entries("sign_extensions").map { _1.values_at("variable", "test", "threshold", "or_mask") }
+  end
+
+  def test_microcode_tests_are_the_conditional_transfers_of_the_named_blocks
+    tests = entries("microcode_tests")
+    assert_equal [["QBRALW", "CALL-IF-BIT-SET", [{ "position" => 8, "size" => 1 }, "M-JOT", "QBRLZ1"]],
+                  ["QBRLZ1", "POPJ-LESS-THAN", ["M-JOT", { "constant" => 0o776 }]],
+                  ["QBRLZ1", "POPJ-IF-BIT-CLEAR", [{ "position" => 16, "size" => 1 }, "M-JOT"]],
+                  ["QADPDL1", "CALL-EQUAL", ["M-DOT", { "constant" => { "form" => "BYTE-VALUE", "args" => ["Q-FAKE", 7] } },
+                                             "QADPDLT"]],
+                  ["QADPDLT", "JUMP-IF-BIT-SET", [{ "position" => 2, "size" => 1 }, "M-DOT", "QADPDLT-MAPPED"]]],
+                 tests.map { _1.values_at("label", "instruction", "operands") }
+    refuse(/0 labels QADPDLT-MAPPED, expected 1/, **edit(I::MACROCODE, "QADPDLT-MAPPED (NO-OP)", ""))
+    refuse(/BYTE-FIELD is not \(BYTE-FIELD size position\)/, **edit(I::MACROCODE, "(BYTE-FIELD 1 2)", "(BYTE-FIELD 1 40)"))
+  end
+
+  def test_branch_displacement_compares_the_microcode_bit_with_the_disassembler_extension
+    branch = table.fetch("branch_displacement")
+    assert_equal ["unverified", 128, 129],
+                 [branch.fetch("status"), *branch.values_at("microcode", "disassembler").map { _1.fetch("negative_from") }]
+    assert_equal [7, 8, "M-JOT", "M-INST-TWICE"],
+                 branch.fetch("microcode").values_at("displacement_bit", "bit", "register", "loaded_from")
+    agreed = table(**edit(I::DISASSEMBLER, "(> OFFSET 200)", "(\x1d OFFSET 200)")).fetch("branch_displacement")
+    assert_equal ["derived", 128], [agreed.fetch("status"), agreed.dig("disassembler", "negative_from")]
+  end
+
+  def test_branch_displacement_is_refused_unless_the_microcode_tests_the_top_bit
+    refuse(/QBRALW tests bit 7 of M-INST-TWICE, not the top bit of M-INST-ADR/,
+           **edit(I::MACROCODE, "(BYTE-FIELD 1 10) M-JOT QBRLZ1", "(BYTE-FIELD 1 7) M-JOT QBRLZ1"))
+    refuse(/first test in QBRALW is not a bit test of M-JOT within M-INST-TWICE/,
+           **edit(I::MACROCODE, "M-JOT QBRLZ1", "M-OTHER QBRLZ1"))
+    refuse(/first test in QBRALW is not a bit test of M-JOT within M-INST-TWICE/,
+           **edit(I::MACROCODE, "(BYTE-FIELD 1 10) M-JOT QBRLZ1", "(BYTE-FIELD 1 11) M-JOT QBRLZ1"))
+    refuse(/2 dispatches on BRDTAB, expected 1/,
+           **edit(I::MACROCODE, "ELSEWHERE", "(DISPATCH-XCT-NEXT M-INST-KIND BRDTAB) ELSEWHERE"))
+    refuse(/0 sign extensions by -128, expected 1/, **edit(I::DISASSEMBLER, "(LOGIOR -200 OFFSET)", "(LOGIOR -100 OFFSET)"))
   end
 
   def test_misc_encoding_is_derived_from_the_bases_their_opcodes_and_the_extension

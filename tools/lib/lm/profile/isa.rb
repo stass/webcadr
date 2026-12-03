@@ -55,6 +55,17 @@ module LM
     #     number extension))) in DISASSEMBLE-INSTRUCTION.
     # * instruction (derived): the instruction width, the end of the
     #   highest field the disassembler reads from an instruction word.
+    # * microcode_tests: the conditional transfers in the microcode blocks
+    #   of TESTED_BLOCKS, a block being the items from its label to the
+    #   next label.
+    # * branch_displacement (derived): where a one-word branch displacement
+    #   (a value of M-INST-ADR) turns negative, read twice. Microcode: the
+    #   one dispatch on BRDTAB executes the next item, ((register) field),
+    #   and QBRALW's first conditional transfer tests one bit of that
+    #   register; the field's extraction rotates the buffer, so register
+    #   bit b is buffer bit (field position + b) mod 32, which must be the
+    #   displacement's top bit. Disassembler: the sign extension whose mask
+    #   sets every bit above the displacement. Unverified when they differ.
     #
     # Symbols are matched by name whatever their package.
     module Isa
@@ -79,6 +90,16 @@ module LM
       DISASSEMBLE = "DISASSEMBLE-INSTRUCTION"
       LENGTH = "FEF-INSTRUCTION-LENGTH"
       BRANCH_ASSEMBLER = "QB2"
+      BRANCH_DISPATCH = "BRDTAB"
+      BRANCH_HANDLER = "QBRALW"
+      # The blocks whose tests microcode_tests records: the taken branch
+      # and its negative and long displacement block, then the register 7
+      # operand handler and its instance-variable blocks.
+      TESTED_BLOCKS = %w[QBRALW QBRLZ1 QADPDL1 QADPDLT QADPDLT-MAPPED].freeze
+      # A microcode conditional transfer: jump, call or return on a bit
+      # test or a comparison.
+      CONDITIONAL = /\A(?:CALL|JUMP|POPJ)(?:-XCT-NEXT)?-(?:IF-BIT-SET|IF-BIT-CLEAR|EQUAL|NOT-EQUAL|LESS-THAN|
+                     GREATER-THAN|LESS-OR-EQUAL|GREATER-OR-EQUAL)(?:-XCT-NEXT)?\z/x
       # The disassembler's variable holding the instruction word.
       INSTRUCTION_WORD = "WD"
       # The microcode handlers of the two misc opcodes, named like their
@@ -107,17 +128,21 @@ module LM
         items = Profile.microcode_items(file[MACROCODE])
         opcodes = dispatch(file[MACROCODE], items, "OPDTB", field: field(fields, OPCODE_FIELD))
         lap = lap_symbols(file[DEFMIC], decoder)
+        tests = microcode_tests(file[MACROCODE], items)
+        extensions = sign_extensions(file[DISASSEMBLER])
         { "instruction" => instruction,
           "fields" => { "form" => "DEF-BIT-FIELD-IN-REG", "register" => INSTRUCTION_BUFFER, "entries" => fields },
           "destination_field" => destination_field(file[DEFMIC], field(fields, DEST_FIELD)),
           "disassembler_fields" => { "form" => "LDB", "entries" => reads },
           "opcodes" => opcodes,
           "registers" => dispatch(file[MACROCODE], items, "QADCM1", field: field(fields, REGISTER_FIELD)),
-          "branches" => dispatch(file[MACROCODE], items, "BRDTAB", field: field(fields, SUB_OPCODE_FIELD)),
+          "branches" => dispatch(file[MACROCODE], items, BRANCH_DISPATCH, field: field(fields, SUB_OPCODE_FIELD)),
+          "microcode_tests" => { "blocks" => TESTED_BLOCKS, "entries" => tests },
           "instruction_length" => instruction_length(file[LOADER]),
           "lap_symbols" => { "form" => "DEFPROP QLVAL", "entries" => lap },
           "branch_conditions" => branch_conditions(file[ASSEMBLER], decoder, sub_opcode: field(fields, SUB_OPCODE_FIELD)),
-          "sign_extensions" => sign_extensions(file[DISASSEMBLER]),
+          "sign_extensions" => extensions,
+          "branch_displacement" => branch_displacement(file[MACROCODE], items, tests:, extensions:, fields:),
           "misc_encoding" => misc_encoding(file[DISASSEMBLER], lap:, opcodes:, adr: field(fields, ADR_FIELD), decoder:),
           "required_destinations" => required_destinations(file[DEFMIC], lap:, dest: field(fields, DEST_FIELD)) }
       end
@@ -357,6 +382,119 @@ module LM
         { "function" => DISASSEMBLE, "entries" => entries }
       end
 
+      # Each conditional transfer in the TESTED_BLOCKS: the block's label,
+      # the transfer, and the operands after it (registers and targets by
+      # name, {"constant"} for an A-CONSTANT, {"position", "size"} for a
+      # BYTE-FIELD).
+      def microcode_tests(file, items)
+        TESTED_BLOCKS.flat_map do |label|
+          at = items.each_index.select { items[_1] in LispReader::Sym[name: ^label] }
+          raise ExtractError, "#{file.path}: #{at.size} labels #{label}, expected 1" unless at.size == 1
+
+          block = items.drop(at.first + 1).take_while { !_1.is_a?(LispReader::Sym) }
+          block.filter_map do |item|
+            parts = item.is_a?(LispReader::List) ? item.items : []
+            transfer = parts.index { _1 in LispReader::Sym[name: CONDITIONAL] }
+            next unless transfer
+
+            { "label" => label, "instruction" => parts[transfer].name,
+              "operands" => parts.drop(transfer + 1).map { microcode_operand(file, _1) }, "citation" => file.cite(item) }
+          end
+        end
+      end
+
+      def microcode_operand(file, node)
+        case node
+        in LispReader::Int[value:] then value
+        in LispReader::Sym[name:] then name
+        in LispReader::List[items: [LispReader::Sym[name: "A-CONSTANT"], value], tail: nil]
+          { "constant" => microcode_operand(file, value) }
+        in LispReader::List[items: [LispReader::Sym[name: "BYTE-FIELD"], *]]
+          byte_field(file, node)
+        in LispReader::List[items: [LispReader::Sym[name:], *args], tail: nil]
+          { "form" => name, "args" => args.map { microcode_operand(file, _1) } }
+        else raise ExtractError, "#{file.path}:#{node.line}: microcode operand is not a symbol, integer or form"
+        end
+      end
+
+      def byte_field(file, node)
+        case node
+        in LispReader::List[items: [_, LispReader::Int[value: ^(1..MAX_WORD_BITS) => size],
+                                    LispReader::Int[value: ^(0...MAX_WORD_BITS) => position]], tail: nil]
+          { "position" => position, "size" => size }
+        else
+          raise ExtractError, "#{file.path}:#{node.line}: BYTE-FIELD is not (BYTE-FIELD size position) " \
+                              "with size 1..#{MAX_WORD_BITS} and position 0..#{MAX_WORD_BITS - 1}"
+        end
+      end
+
+      def branch_displacement(file, items, tests:, extensions:, fields:)
+        adr = field(fields, ADR_FIELD)
+        microcode = branch_sign_test(file, items, tests:, fields:, adr:)
+        disassembler = displacement_extension(extensions, adr:)
+        agree = microcode.fetch("negative_from") == disassembler.fetch("negative_from")
+        { "status" => agree ? "derived" : "unverified", "field" => ADR_FIELD,
+          "rule" => "a displacement is negative from negative_from up; microcode: 2**displacement_bit, the " \
+                    "displacement bit that the bit test at label reads in register (loaded from loaded_from); " \
+                    "disassembler: the first value its sign extension's test accepts",
+          "microcode" => microcode, "disassembler" => disassembler, "confirm" => CONFIRM }
+      end
+
+      def branch_sign_test(file, items, tests:, fields:, adr:)
+        source, register, load = branch_register(file, items, fields)
+        test = tests.find { _1.fetch("label") == BRANCH_HANDLER }
+        byte, tested = test&.fetch("operands")
+        is_bit_test = test&.fetch("instruction") == "CALL-IF-BIT-SET" && byte.is_a?(Hash) && byte.fetch("size") == 1
+        unless is_bit_test && tested == register && byte.fetch("position") < source.fetch("size")
+          raise ExtractError, "#{file.path}: the first test in #{BRANCH_HANDLER} is not a bit test of #{register} " \
+                              "within #{source.fetch("name")}"
+        end
+
+        bit = byte.fetch("position")
+        # Bit b of the register is buffer bit (position + b) mod 32.
+        displacement_bit = ((source.fetch("position") + bit) % MAX_WORD_BITS) - adr.fetch("position")
+        unless displacement_bit == adr.fetch("size") - 1
+          raise ExtractError, "#{file.path}: #{BRANCH_HANDLER} tests bit #{bit} of #{source.fetch("name")}, " \
+                              "not the top bit of #{ADR_FIELD}"
+        end
+
+        { "negative_from" => 1 << displacement_bit, "displacement_bit" => displacement_bit, "label" => BRANCH_HANDLER,
+          "register" => register, "bit" => bit, "loaded_from" => source.fetch("name"),
+          "load_citation" => file.cite(load), "citation" => test.fetch("citation") }
+      end
+
+      # The instruction field, register and item of the one load that the
+      # dispatch on BRDTAB executes with it.
+      def branch_register(file, items, fields)
+        at = items.each_index.select do
+          items[_1] in LispReader::List[items: [LispReader::Sym[name: "DISPATCH-XCT-NEXT"], _,
+                                                LispReader::Sym[name: BRANCH_DISPATCH]], tail: nil]
+        end
+        raise ExtractError, "#{file.path}: #{at.size} dispatches on #{BRANCH_DISPATCH}, expected 1" unless at.size == 1
+
+        load = items[at.first + 1]
+        case load
+        in LispReader::List[items: [LispReader::List[items: [LispReader::Sym[name: register]], tail: nil],
+                                    LispReader::Sym[name: source]], tail: nil]
+          [field(fields, source), register, load]
+        else
+          raise ExtractError, "#{file.path}: the #{BRANCH_DISPATCH} dispatch does not load a register from an " \
+                              "instruction field"
+        end
+      end
+
+      # The one sign extension whose mask sets every bit above the
+      # displacement, with the first value its test accepts.
+      def displacement_extension(extensions, adr:)
+        mask = -(1 << (adr.fetch("size") - 1))
+        found = extensions.fetch("entries").select { _1.fetch("or_mask") == mask && %w[> >=].include?(_1.fetch("test")) }
+        raise ExtractError, "#{DISASSEMBLER}: #{found.size} sign extensions by #{mask}, expected 1" unless found.size == 1
+
+        entry = found.first
+        threshold = entry.fetch("threshold")
+        { "negative_from" => entry.fetch("test") == ">" ? threshold + 1 : threshold, **entry }
+      end
+
       # How misc numbers are encoded: MISC + n below the extension, MISC1 + n
       # from it up, each checked against the OPDTB entry its opcode reaches.
       def misc_encoding(file, lap:, opcodes:, adr:, decoder:)
@@ -458,7 +596,9 @@ module LM
       private_class_method :field, :fields, :dispatch, :dispatch_entry,
                            :lap_symbols, :destination_field, :branch_conditions, :required_destinations,
                            :disassembler_fields, :instruction, :instruction_length, :sign_extensions, :misc_encoding,
-                           :misc_extension, :comparison, :defun, :nodes, :head?, :symbol_list?, :mark_repeated
+                           :misc_extension, :comparison, :defun, :nodes, :head?, :symbol_list?, :mark_repeated,
+                           :microcode_tests, :microcode_operand, :byte_field, :branch_displacement,
+                           :branch_sign_test, :branch_register, :displacement_extension
     end
   end
 end
