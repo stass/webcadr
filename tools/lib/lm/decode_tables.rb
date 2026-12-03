@@ -34,6 +34,11 @@ module LM
 
     CITATION_KEYS = %i[citation citations advance_citation load_citation].freeze
 
+    # A branch's pc_advance and addend: decode_branch adds both to a
+    # displacement of at most 16 bits in int32_t, so each is held to a
+    # halfword offset and the sum cannot overflow.
+    HALFWORD_OFFSETS = (-(1 << 15)...(1 << 15))
+
     Field = Data.define(:position, :size) do
       def mask = (1 << size) - 1
     end
@@ -412,6 +417,12 @@ module LM
           long_target: {pc_advance: Integer => long_advance, addend: Integer => long_addend}}
         raise Error, "long_branch: marker differs from instruction_length" unless marker == length[:long_marker]
         raise Error, "branch_displacement: bound outside the displacement" unless micro.between?(1, fields[:disp].mask + 1)
+        raise Error, "long_branch: negative_from outside the second word" unless long_negative.between?(1, 1 << 16)
+
+        { "short_target pc_advance" => short_advance, "short_target addend" => short_addend,
+          "long_target pc_advance" => long_advance, "long_target addend" => long_addend }.each do |name, value|
+          raise Error, "long_branch: #{name} #{value} outside a halfword offset" unless HALFWORD_OFFSETS.cover?(value)
+        end
 
         macros(LM_ISA_BRANCH_NEGATIVE_FROM: micro, LM_ISA_BRANCH_UNVERIFIED_FROM: low,
                LM_ISA_BRANCH_UNVERIFIED_BELOW: high, LM_ISA_LONG_NEGATIVE_FROM: long_negative,

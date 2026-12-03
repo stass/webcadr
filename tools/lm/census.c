@@ -351,10 +351,7 @@ lm_census_main(const char *image, const char *band)
 		printf("region chain stopped: %s\n", lm_obj_strerror(error));
 	match_rows(c);
 	print_report(c);
-	if (fflush(stdout) != 0 || ferror(stdout))
-		fprintf(stderr, "lm census: write error\n");
-	else
-		status = 0;
+	status = 0;
 	free(c);
 	lm_pages_free(pages);
 	return status;

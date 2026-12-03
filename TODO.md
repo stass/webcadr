@@ -424,11 +424,8 @@ that falls outside or between its packages.
   itself (table addresses, pointer, space-type and representation fields)
   beside src/image/band.c, which validates the same tables. Have both read
   one region-table accessor, so the census walks only regions the decoder
-  vouched for. The decoder also accepts overlapping live regions in a
-  page-image band; it should refuse them.
-- [Low] Makefile: `catalog_rows.h` is generated from the committed
-  catalog.json, so one `make generate` after a catalog change leaves it
-  stale (`check-generated` catches it); read the `$(BUILD)/gen` copy.
+  vouched for. (Both already accept a region's extent by one rule,
+  `lm_band_region_extent_valid`.)
 - [Low] tools/lib/lm/gen/fef_layout.rb: `adl_walk_block` does not check
   that the name code and init codes fit their fields; tools/lib/lm/gen/
   catalog_rows.rb exposes its helpers through `module_function` rather
@@ -586,9 +583,6 @@ that falls outside or between its packages.
   a `check-unit` test that writes a synthetic image (from
   `lm_state_image_write`) and checks the CLI's exit status, messages, the
   rejection of a corrupted copy and of a directory, and the 0600 output.
-- [Medium] tests/fuzz/fuzz_state_image.c: no seed corpus. A valid image
-  needs about 4.7 KB of exact framing, so random inputs rarely reach the
-  section decoders; ship a small seed written by `lm_state_image_write`.
 - [Low] tests/unit/test_state_image.c: no test reaches `ELENGTH` for the
   MACH, AMEM or DISK payload sizes, or a refusal from
   `lm_state_store_sink`'s frame callback.

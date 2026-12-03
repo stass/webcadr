@@ -19,6 +19,7 @@
 #include "lm/objects.h"
 
 #include "lm/address_layout.h"
+#include "lm/band.h"
 #include "lm/disk_layout.h"
 #include "lm/objects_table.h"
 
@@ -87,8 +88,7 @@ lm_obj_region(const lm_obj_tables_t *t, uint32_t number, lm_obj_region_t *out)
 	out->used = field(free_pointer, LM_BAND_POINTER_FIELD_POSITION, LM_BAND_POINTER_FIELD_SIZE);
 	out->space_type = field(bits, LM_BAND_SPACE_TYPE_POSITION, LM_BAND_SPACE_TYPE_SIZE);
 	out->representation = field(bits, LM_OBJ_REPRESENTATION_POS, LM_OBJ_REPRESENTATION_SIZE);
-	if (out->used > out->length ||
-	    (uint64_t)out->origin + out->length > LM_VADDR_LIMIT)
+	if (!lm_band_region_extent_valid(out->origin, out->length, out->used))
 		return LM_OBJ_EREGION_EXTENT;
 	return LM_OBJ_OK;
 }
@@ -334,7 +334,8 @@ structure_size(lm_word_reader_t reader, uint32_t addr, uint32_t end, uint32_t *s
 			return error;
 		if (lm_q_data_type(word) != LM_DTP_HEADER_FORWARD)
 			return LM_OBJ_EFORWARD;
-		error = forwarded_size(reader, target, end, &n);
+		if ((error = forwarded_size(reader, target, end, &n)) != LM_OBJ_OK)
+			return error;
 		n += target - addr;
 		break;
 	case LM_OBJ_INSTANCE:

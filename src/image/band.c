@@ -8,10 +8,10 @@
  * A decode runs in two passes. The plan pass reads the header block and
  * the table window, and checks the tables and every region against them
  * alone: the tables lie in the window, the fixed REGION-ORIGIN entries,
- * each region's pages fit the page field, and for a regionwise band the
- * walk (blocks within the partition, no page placed twice, table pages on
- * the blocks they were read from, the header's valid size and highest
- * page). The emit pass then reads the carried blocks and hands them to the
+ * each live region's extent (lm_band_region_extent_valid) and its pages
+ * fit the page field, no page is placed twice, and for a regionwise band
+ * the walk (blocks within the partition, table pages on the blocks they
+ * were read from, the header's valid size and highest page). The emit pass then reads the carried blocks and hands them to the
  * sink. Both passes of a regionwise band go through one walk function, so
  * they place every page alike.
  *
@@ -73,7 +73,8 @@ typedef struct band {
 	uint16_t placed_table_pages;
 
 	uint8_t window[WINDOW_PAGES * LM_DISK_BLOCK_BYTES];
-	uint8_t placed[PAGE_LIMIT / 8]; /* pages the walk placed, a bitmap */
+	/* Pages placed, a bitmap: by the walk, or a page image's regions. */
+	uint8_t placed[PAGE_LIMIT / 8];
 	uint8_t block[LM_DISK_BLOCK_BYTES];
 	uint32_t words[PAGE_WORDS];
 } band_t;
@@ -285,9 +286,10 @@ is_free(const band_t *b, uint32_t r)
 
 /*
  * Region `r`'s pages (regionwise step 4): it uses P = page_field(free
- * pointer + page_round) pages from page_field(origin). page_field takes 16
- * bits of each; a region whose first page or page count would lose bits
- * there, or whose pages run past the last page, is refused instead of
+ * pointer + page_round) pages from page_field(origin). A region whose
+ * extent breaks lm_band_region_extent_valid is refused. page_field takes
+ * 16 bits of each; a region whose first page or page count would lose
+ * bits there, or whose pages run past the last page, is refused instead of
  * wrapped.
  */
 static lm_disk_error_t
@@ -297,6 +299,8 @@ region_at(const band_t *b, uint32_t r, region_t *region)
 	uint32_t length = pointer(entry(b, LENGTH_TABLE, r));
 	uint32_t free_pointer = pointer(entry(b, FREE_POINTER_TABLE, r));
 
+	if (!lm_band_region_extent_valid(origin, length, free_pointer))
+		return LM_DISK_EBAND_REGION;
 	region->space_type = bit_field(entry(b, BITS_TABLE, r),
 	    LM_BAND_SPACE_TYPE_POSITION, LM_BAND_SPACE_TYPE_SIZE);
 	region->first_page = origin >> LM_BAND_PAGE_FIELD_POSITION;
@@ -310,10 +314,24 @@ region_at(const band_t *b, uint32_t r, region_t *region)
 	return LM_DISK_OK;
 }
 
+/* Marks `page` placed; refuses a page placed before. */
+static lm_disk_error_t
+claim(band_t *b, uint32_t page)
+{
+	uint8_t bit = (uint8_t)(1u << (page % 8));
+
+	if (b->placed[page / 8] & bit)
+		return LM_DISK_EBAND_OVERLAP;
+	b->placed[page / 8] |= bit;
+	return LM_DISK_OK;
+}
+
 /*
  * Checks every live region and totals the summary: live regions, pages
  * per space type, the highest page. A page image must hold each live
- * region's used pages. This runs from region 0, not LM_BAND_FIRST_REGION:
+ * region's used pages, and no two of them share a page (in a regionwise
+ * band the walk refuses that as it places them). This runs from region 0,
+ * not LM_BAND_FIRST_REGION:
  * regions 0-2 are the low pages, so their pages count under their space
  * type (E11 counts them among the fixed pages), and the highest page
  * covers every region.
@@ -336,6 +354,14 @@ plan_regions(band_t *b, lm_band_layout_t layout)
 		    region.first_page + region.pages > b->image_pages) {
 			info->bad_region = r;
 			return LM_DISK_EBAND_UNCARRIED;
+		}
+		if (layout == LM_BAND_PAGE_IMAGE) {
+			for (uint32_t i = 0; i < region.pages; i++) {
+				if (claim(b, region.first_page + i) != LM_DISK_OK) {
+					info->bad_region = r;
+					return LM_DISK_EBAND_OVERLAP;
+				}
+			}
 		}
 		info->live_regions++;
 		info->pages_by_space_type[region.space_type] += region.pages;
@@ -402,11 +428,8 @@ walk(band_t *b, walk_step_t step, uint32_t *consumed)
 static lm_disk_error_t
 place(band_t *b, uint32_t page, uint32_t block)
 {
-	uint8_t bit = (uint8_t)(1u << (page % 8));
-
-	if (b->placed[page / 8] & bit)
+	if (claim(b, page) != LM_DISK_OK)
 		return LM_DISK_EBAND_OVERLAP;
-	b->placed[page / 8] |= bit;
 	if (page >= LM_BAND_TABLE_WINDOW_FIRST_PAGE &&
 	    page < LM_BAND_TABLE_WINDOW_END_PAGE) {
 		uint32_t p = page - LM_BAND_TABLE_WINDOW_FIRST_PAGE;

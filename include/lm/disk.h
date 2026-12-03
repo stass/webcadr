@@ -59,7 +59,7 @@ typedef enum lm_disk_error {
 	LM_DISK_EBAND_WINDOW,      /* band ends before its region-table window */
 	LM_DISK_EBAND_TABLES,      /* a region table lies outside the window */
 	LM_DISK_EBAND_ORIGIN,      /* a fixed REGION-ORIGIN entry is wrong */
-	LM_DISK_EBAND_REGION,      /* a region's pages overflow the page field */
+	LM_DISK_EBAND_REGION,      /* a region's extent or pages are malformed */
 	LM_DISK_EBAND_UNCARRIED,   /* a region's pages lie past a page image */
 	LM_DISK_EBAND_PAST_END,    /* the walk reaches the partition's last block */
 	LM_DISK_EBAND_OVERLAP,     /* two regions place the same page */

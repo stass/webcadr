@@ -164,7 +164,9 @@ lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef
 	if (read_word(&reader, addr + f.length - 1, &last) != 0)
 		return LM_FEF_EREAD;
 	f.limit_pc = limit_pc(f.length, last);
-	f.start_pc = LM_FIELD_GET(f.header, FEF_START_PC);
+	if (read_word(&reader, addr + LM_FEF_START_PC_WORD, &word) != 0)
+		return LM_FEF_EREAD;
+	f.start_pc = LM_FIELD_GET(word, FEF_START_PC);
 	if (f.start_pc < 2u * LM_FEF_HEADER_LENGTH || f.start_pc >= f.limit_pc)
 		return LM_FEF_ESTART_PC;
 

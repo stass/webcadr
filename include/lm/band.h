@@ -13,16 +13,33 @@
  * the band does not carry (a region's pages past its free pointer, pages
  * of no region, and the microcode area, virtual pages 3-6) never reach the
  * sink. What a loader puts in them is the loader's business: design.md
- * section 10.1 gives zero, provisionally (E6), for all but the microcode
- * area, whose contents the boot contract defines.
+ * section 10.1 leaves them holding what the PAGE partition holds, never
+ * zero-filled (E6), and the boot contract defines the microcode area.
  */
 
 #ifndef LM_BAND_H
 #define LM_BAND_H
 
+#include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/address_layout.h"
 #include "lm/disk.h"
+
+/*
+ * The one rule both readers of the region tables accept a region's extent
+ * by, the band decoder for each live region and the object walker
+ * (lm_obj_region) for each region it reads: its used words (the free
+ * pointer) lie within its length, and its origin plus length within the
+ * virtual address space. Each argument is a table entry's pointer field.
+ */
+static inline bool
+lm_band_region_extent_valid(uint32_t origin, uint32_t length,
+    uint32_t free_pointer)
+{
+	return free_pointer <= length &&
+	    (uint64_t)origin + length <= LM_VADDR_LIMIT;
+}
 
 /*
  * Receives virtual page `page` (below 2^LM_BAND_PAGE_FIELD_SIZE) and its

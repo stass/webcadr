@@ -12,6 +12,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "lm/address_layout.h"
 #include "lm/band.h"
 #include "lm_test.h"
 
@@ -457,6 +458,48 @@ LM_TEST(band_region_pages_must_fit_the_page_field)
 	LM_CHECK(sink_log.count == REGIONWISE_BLOCKS);
 }
 
+LM_TEST(band_region_used_words_must_fit_its_length)
+{
+	lm_band_info_t info;
+
+	/* Region 8 uses four pages of a one-page length. */
+	regionwise_band(PART_SIZE);
+	set_entry(REGIONWISE_WINDOW, 1, 8, PAGE_ADDRESS(1));
+	LM_CHECK(decode(&info) == LM_DISK_EBAND_REGION);
+	LM_CHECK(info.bad_region == 8);
+	/* Used words equal to the length are fine. */
+	regionwise_band(PART_SIZE);
+	set_entry(REGIONWISE_WINDOW, 1, 8, 3 * 256 + 5);
+	LM_CHECK(decode(&info) == LM_DISK_OK);
+	LM_CHECK(sink_log.count == REGIONWISE_BLOCKS);
+}
+
+LM_TEST(band_region_must_end_in_the_address_space)
+{
+	static const test_region_t regions[] = {
+		{ 0, 1, FIXED, 10 }, { 1, 1, FIXED, 27 }, { 2, 1, FIXED, 26 },
+		{ 3, 4, FIXED, 0 }, { 7, 1, FIXED, 256 }, { 8, 1, FIXED, 256 },
+		{ 9, 1, FIXED, 256 }, { 10, 1, FIXED, 256 },
+		{ 12, 4, NEW, 4 * 256 },
+	};
+	lm_band_info_t info;
+
+	/* A page image compares no highest page, so only the extent rule
+	 * refuses a length running past the last virtual address. */
+	reset(40);
+	set_header(0, 20, 0);
+	write_tables(LM_BAND_TABLE_WINDOW_FIRST_PAGE, regions,
+	    sizeof(regions) / sizeof(regions[0]));
+	LM_CHECK(decode(&info) == LM_DISK_OK);
+	set_entry(LM_BAND_TABLE_WINDOW_FIRST_PAGE, 1, 8,
+	    LM_VADDR_LIMIT - PAGE_ADDRESS(12) + 1);
+	LM_CHECK(decode(&info) == LM_DISK_EBAND_REGION);
+	LM_CHECK(info.bad_region == 8);
+	set_entry(LM_BAND_TABLE_WINDOW_FIRST_PAGE, 1, 8,
+	    LM_VADDR_LIMIT - PAGE_ADDRESS(12));
+	LM_CHECK(decode(&info) == LM_DISK_OK);
+}
+
 LM_TEST(band_header_counts_must_match_the_walk)
 {
 	lm_band_info_t info;
@@ -490,6 +533,34 @@ LM_TEST(band_no_page_is_placed_twice)
 	set_entry(REGIONWISE_WINDOW, 0, 11, PAGE_ADDRESS(1));
 	LM_CHECK(decode(&info) == LM_DISK_EBAND_OVERLAP);
 	LM_CHECK(sink_log.count == 0);
+}
+
+LM_TEST(band_page_image_regions_place_no_page_twice)
+{
+	static const test_region_t regions[] = {
+		{ 0, 1, FIXED, 10 }, { 1, 1, FIXED, 27 }, { 2, 1, FIXED, 26 },
+		{ 3, 4, FIXED, 0 }, { 7, 1, FIXED, 256 }, { 8, 1, FIXED, 256 },
+		{ 9, 1, FIXED, 256 }, { 10, 1, FIXED, 256 },
+		{ 12, 4, NEW, 4 * 256 }, { 16, 2, STATIC, 2 * 256 },
+	};
+	lm_band_info_t info;
+
+	reset(40);
+	set_header(0, 20, 0);
+	write_tables(LM_BAND_TABLE_WINDOW_FIRST_PAGE, regions,
+	    sizeof(regions) / sizeof(regions[0]));
+	LM_CHECK(decode(&info) == LM_DISK_OK);
+	/* Region 9 moved onto region 8's last page: refused before any
+	 * page reaches the sink. */
+	set_entry(LM_BAND_TABLE_WINDOW_FIRST_PAGE, 0, 9, PAGE_ADDRESS(15));
+	sink_log.count = 0;
+	LM_CHECK(decode(&info) == LM_DISK_EBAND_OVERLAP);
+	LM_CHECK(info.bad_region == 9);
+	LM_CHECK(sink_log.count == 0);
+	/* Over a region-table page. */
+	set_entry(LM_BAND_TABLE_WINDOW_FIRST_PAGE, 0, 9, PAGE_ADDRESS(10));
+	LM_CHECK(decode(&info) == LM_DISK_EBAND_OVERLAP);
+	LM_CHECK(info.bad_region == 9);
 }
 
 LM_TEST(band_table_pages_must_be_placed_where_they_were_read)

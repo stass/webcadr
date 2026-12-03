@@ -202,9 +202,11 @@ $(BUILD)/gen/profiles/100/catalog/frequency.txt: FORCE
 	$(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/tools/lm/catalog_rows.h: FORCE
+# The rows come from the catalog this run generates, not the committed
+# one, so one `make generate` leaves the two consistent.
+$(BUILD)/gen/tools/lm/catalog_rows.h: $(BUILD)/gen/profiles/100/catalog/catalog.json
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-catalog-rows profiles/100/catalog/catalog.json > $@.tmp
+	$(RUBY) tools/gen-catalog-rows $< > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)

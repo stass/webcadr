@@ -22,14 +22,16 @@
 #define AREA_TABLE 0x1a0u
 #define CODE 0x400u /* a structure region's words */
 
-/* Words 0 to WORDS - 1; any other address cannot be read. */
+/* Words 0 to WORDS - 1, but for `unreadable`; any other address cannot
+ * be read. */
 static lm_q_t memory[WORDS];
+static uint32_t unreadable = WORDS;
 
 static int
 read_memory(void *ctx, uint32_t vaddr, lm_q_t *out)
 {
 	(void)ctx;
-	if (vaddr >= WORDS)
+	if (vaddr >= WORDS || vaddr == unreadable)
 		return -1;
 	*out = memory[vaddr];
 	return 0;
@@ -87,6 +89,7 @@ static void
 reset(void)
 {
 	memset(memory, 0, sizeof(memory));
+	unreadable = WORDS;
 	for (uint32_t role = LM_BAND_ORIGIN_REGION; role <= LM_BAND_FREE_POINTER_REGION; role++)
 		set_region(role, REGION_TABLE(role), REGIONS, REGIONS, 1);
 	set_region(LM_OBJ_THREAD_TABLE_AREA, THREAD_TABLE, REGIONS, REGIONS, 0);
@@ -284,6 +287,25 @@ LM_TEST(objects_forwarded_structures_run_over_their_body_forwards)
 	LM_CHECK(error_at(&structure, 0x20) == LM_OBJ_EFORWARD);
 	memory[CODE + 0x20] = q(LM_DTP_BODY_FORWARD, CODE + 0x21);
 	LM_CHECK(error_at(&structure, 0x20) == LM_OBJ_EFORWARD);
+}
+
+LM_TEST(objects_forwarded_structures_refuse_an_unreadable_body)
+{
+	uint32_t size = 0x55;
+
+	reset();
+	/* A header-forward, then a word that cannot be read. */
+	memory[CODE] = q(LM_DTP_HEADER_FORWARD, 0x900);
+	unreadable = CODE + 1;
+	LM_CHECK(lm_obj_size(reader, &structure, CODE, &size) == LM_OBJ_EREAD);
+	LM_CHECK(size == 0x55);
+	/* A body-forward to a readable header-forward, then the same. */
+	memory[CODE] = q(LM_DTP_BODY_FORWARD, CODE + 2);
+	memory[CODE + 1] = q(LM_DTP_BODY_FORWARD, CODE + 2);
+	memory[CODE + 2] = q(LM_DTP_HEADER_FORWARD, 0x900);
+	unreadable = CODE + 3;
+	LM_CHECK(lm_obj_size(reader, &structure, CODE, &size) == LM_OBJ_EREAD);
+	LM_CHECK(size == 0x55);
 }
 
 LM_TEST(objects_refuses_what_the_table_does_not_size)

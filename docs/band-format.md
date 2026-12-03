@@ -135,9 +135,19 @@ the restore does instead:
   tables need (regions 0-7). The restore ends its walk at the count
   origin(REGION-LENGTH) - T (412-415) without a minimum; a smaller count
   leaves no entry for the tables themselves.
-* Two regions place one virtual page. The restore does not test; each
-  block is written to its page's PAGE block, so the later region
-  overwrites the earlier.
+* A live region's free pointer exceeds its length, or its origin plus
+  length passes the virtual address space (2^25 words). The restore reads
+  only the free pointer and the origin; the object walker accepts a region
+  by the same rule (`lm_band_region_extent_valid`), so a band the decoder
+  accepts has regions the walker can read. Provisional: E11 part 2 did not
+  test this item or the page-image half of the next; `make
+  check-release-disk` on the release disk confirms both, and if a release
+  band fails either, the rule is relaxed to what that band holds.
+* Two regions place one virtual page: in a regionwise band two pages of
+  the walk, in a page image the used pages of two live regions. The
+  restore does not test; in a regionwise band each block is written to its
+  page's PAGE block, so the later region overwrites the earlier, and in a
+  page image the regions' tables would claim one page for both.
 * A page of the region tables is never placed (the same reason as step
   6): the PAGE partition would keep what it held for that page.
 * In a regionwise band, the header's valid size differs from the blocks

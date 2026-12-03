@@ -27,8 +27,8 @@ usage(void)
 	return 2;
 }
 
-int
-main(int argc, char **argv)
+static int
+run(int argc, char **argv)
 {
 	if (argc == 2 && strcmp(argv[1], "--version") == 0) {
 		puts(lm_version());
@@ -51,4 +51,21 @@ main(int argc, char **argv)
 	    strcmp(argv[2], "--rewrite") == 0)
 		return lm_state_rewrite_main(argv[3], argv[4]);
 	return usage();
+}
+
+/*
+ * Every subcommand's report reaches stdout through this one exit: a write
+ * that failed (a closed or full stdout) fails the command, whatever the
+ * subcommand returned.
+ */
+int
+main(int argc, char **argv)
+{
+	int status = run(argc, argv);
+
+	if (fflush(stdout) != 0 || ferror(stdout)) {
+		fputs("lm: write error on standard output\n", stderr);
+		return 1;
+	}
+	return status;
 }

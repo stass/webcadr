@@ -188,6 +188,12 @@ class TestDecodeTables < Minitest::Test
     assert_refused(/missing instruction_length/, isa: changed { _1.delete(:instruction_length) })
   end
 
+  def test_rejects_branch_arithmetic_outside_its_bounds
+    assert_refused(/long_branch: short_target addend/, isa: changed { _1[:long_branch][:short_target][:addend] = 2_147_483_647 })
+    assert_refused(/long_branch: long_target pc_advance/, isa: changed { _1[:long_branch][:long_target][:pc_advance] = -40_000 })
+    assert_refused(/long_branch: negative_from/, isa: changed { _1[:long_branch][:second_word][:negative_from] = 70_000 })
+  end
+
   def test_rejects_bad_names
     assert_refused(/bad name/, isa: changed { _1[:operations][:entries][2][:names][0][:names][0] = "A B" })
     assert_refused(/bad name/, misc: changed(MISC) { _1[:instructions][:entries][5][:instruction] = "caf\u00e9" })

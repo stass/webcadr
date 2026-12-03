@@ -1,0 +1,108 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the seed corpus of build/fuzz/fuzz-state-image into DIR: state
+# images of version 1 laid out as design.md section 10.3 gives them, which
+# the reader accepts. The contents are invented, not taken from an export:
+# a profile "100" image of no frames and no blocks (the smallest, 4,696
+# bytes), one with two frames, two disk blocks and a PDL buffer that wraps,
+# and one naming an overlay, with no blocks and no deterministic time. The
+# geometry is that of include/lm/state_image.h and
+# include/lm/address_layout.h. The largest seed is 8,824 bytes, so a run
+# needs -max_len above libFuzzer's default of 4096 (docs/build.md).
+#
+#   tests/fuzz/state-image-seeds DIR
+
+require "digest"
+require "fileutils"
+
+module StateImageSeeds
+  FRAME_WORDS = 256       # LM_STATE_FRAME_WORDS
+  BLOCK_BYTES = 1024      # LM_STATE_BLOCK_BYTES
+  A_WORDS = 1024          # LM_STATE_A_WORDS
+  M_WORDS = 32            # LM_STATE_M_WORDS
+  A_WINDOW = 33_291_264   # the a_memory window's base
+  DETERMINISTIC = 1       # MACH flag bit 0
+  DTP_FIX = 5
+  FIX_323 = (DTP_FIX << 25) | 323 # the microcode version word
+
+  Partition = Data.define(:name, :first, :blocks, :fill)
+  Mach = Data.define(:instructions, :pc, :fef, :ap, :sp, :sb, :sg, :pdl_base, :pdl_live, :lc,
+                     :interrupt_control, :bus_interrupt_status, :flags, :next_tick, :timer, :events,
+                     :pdl_pointer, :pdl_head)
+  Seed = Data.define(:name, :mach, :configured, :frames, :generation, :overlay, :blocks)
+
+  DISK_BLOCKS = 1000
+  BAND = Partition.new(name: "LOD2", first: 500, blocks: 100, fill: "\xa5".b)
+  MICROLOAD = Partition.new(name: "MCR1", first: 17, blocks: 148, fill: "\x5a".b)
+
+  module_function
+
+  def pad(bytes, size) = bytes.b.ljust(size, "\0")
+
+  def section(tag, payload) =
+    [pad(tag, 4), [0, payload.bytesize].pack("VQ<"), payload, pad("", -payload.bytesize % 8)].join
+
+  def partition(part) =
+    [pad(part.name, 4), [part.first, part.blocks, 0].pack("V3"), part.fill * 32].join
+
+  def idnt =
+    [pad("100", 16), [FIX_323, BLOCK_BYTES, DISK_BLOCKS, 0].pack("V4"), "\x3c".b * 32,
+     partition(BAND), partition(MICROLOAD)].join
+
+  def mach(m) =
+    [[m.instructions].pack("Q<"),
+     [m.pc, m.fef, m.ap, m.sp, m.sb, m.sg, m.pdl_base, m.pdl_live, m.lc, m.interrupt_control,
+      m.bus_interrupt_status, m.flags].pack("V12"),
+     [m.next_tick, m.timer, m.events].pack("Q<3"),
+     [m.pdl_pointer, m.pdl_head].pack("V2")].join
+
+  def amem =
+    [[A_WINDOW, A_WORDS, M_WORDS, 0].pack("V4"),
+     (0...A_WORDS).map { (_1 * 3) & 0xffff_ffff }.pack("V*"),
+     (0...M_WORDS).map { ~_1 & 0xffff_ffff }.pack("V*")].join
+
+  # Each recorded frame holds words that name it, so none is all zero.
+  def pmem(seed) =
+    [[FRAME_WORDS, seed.configured, seed.frames.size, 0].pack("V4"),
+     *seed.frames.map { |n| [n, 0].pack("V2") + (0...FRAME_WORDS).map { (n << 16) | _1 }.pack("V*") }].join
+
+  def disk(seed) =
+    [[BLOCK_BYTES, seed.blocks.size, seed.generation].pack("VVQ<"), pad(seed.overlay, 16),
+     *seed.blocks.map { |n| [n, 0].pack("V2") + ((n & 0xff).chr * BLOCK_BYTES) }].join
+
+  def image(seed)
+    body = [section("IDNT", idnt), section("MACH", mach(seed.mach)), section("AMEM", amem),
+            section("PMEM", pmem(seed)), section("DISK", disk(seed))].join
+    size = 32 + body.bytesize + 16 + 32
+    before_end = [pad("LMSTATE", 8), [1, 6, size, 0].pack("VVQ<Q<"), body].join
+    before_end + section("END", Digest::SHA256.digest(before_end))
+  end
+
+  # The PDL buffer runs from head to pointer inclusive, wrapping at 1024
+  # words; sp is the address of the word at pointer.
+  WRAPPED = Mach.new(instructions: 12_345, pc: 0o1000, fef: 0x1234_5678, ap: 0x1005, sp: 0x1007, sb: 0,
+                     sg: 0, pdl_base: 0x1000, pdl_live: 8, lc: 0, interrupt_control: 0,
+                     bus_interrupt_status: 0, flags: DETERMINISTIC, next_tick: 16_667, timer: 0, events: 2,
+                     pdl_pointer: 3, pdl_head: 1020)
+
+  def seeds
+    empty = Seed.new(name: "empty", mach: WRAPPED, configured: 16, frames: [], generation: 0,
+                     overlay: "", blocks: [])
+    [empty,
+     empty.with(name: "frames-and-blocks", frames: [3, 9], generation: 5, blocks: [1, 700]),
+     empty.with(name: "overlay", overlay: "overlay-0001", generation: 40,
+                mach: WRAPPED.with(flags: 0, events: 0, timer: 99_000, pdl_head: 4, pdl_pointer: 4,
+                                   pdl_live: 1, sp: 0x1000))]
+  end
+
+  def call(dir)
+    FileUtils.mkdir_p(dir)
+    seeds.each { File.binwrite(File.join(dir, _1.name), image(_1)) }
+  end
+end
+
+abort "usage: #{$PROGRAM_NAME} DIR" unless ARGV.size == 1
+StateImageSeeds.call(ARGV.fetch(0))
