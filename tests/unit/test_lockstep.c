@@ -211,11 +211,13 @@ LM_TEST(lockstep_event_log_is_checked_whole_and_yields_each_event)
 static const char *
 chaos_line(char *buf, size_t n)
 {
-	size_t at = (size_t)sprintf(buf, "7 chaos");
+	char *at = buf;
 
-	for (size_t i = 0; i < n; i++)
-		at += (size_t)sprintf(buf + at, " 177777");
-	sprintf(buf + at, "\n");
+	memcpy(at, "7 chaos", 7);
+	at += 7;
+	for (size_t i = 0; i < n; i++, at += 7)
+		memcpy(at, " 177777", 7);
+	memcpy(at, "\n", 2);
 	return buf;
 }
 

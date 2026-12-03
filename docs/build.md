@@ -289,7 +289,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-disk-label` | a disk size, then label and partition blocks (`tests/fuzz/fuzz_disk_label.c`); dictionary `tests/fuzz/disk_label.dict` |
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
-| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer and either load or be refused with a `FAULT` report (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid version 2 images of 4,640 to 8,768 bytes, so a run needs `-max_len=16384` |
+| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer and either load or be refused with a `FAULT` report (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid version 2 images of 4,640 to about 138,000 bytes (the largest carry a DEVS record), so a run needs `-max_len=262144` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
 
 Run a target with finite limits, for example
@@ -301,7 +301,7 @@ its seeds, for example `tests/fuzz/objects-seeds CORPUS_DIR`, then
 largest seed, or libFuzzer truncates it: the smallest valid state image is
 4,640 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
 CORPUS_DIR`, then `build/fuzz/fuzz-state-image -max_total_time=600
--max_len=16384 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
+-max_len=262144 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
 
 ## Reproducibility
 
