@@ -19,6 +19,9 @@ module LM
     LINE_LIMIT = 256
     RECORD = /\AI (\d{1,20}) [0-7]+ [0-7]+ ([0-7]{1,6}) [0-7]+ [0-7]+ [0-7]+\n\z/
     DIGEST = /\AD (\d{1,20}) \h{16}\n\z/
+    # An event line (trace version 2), one of the kinds the adapter writes:
+    # counted by nothing here.
+    EVENT = /\AX \d{1,20} (?:disk|device|tick|timer|input|pending)\n\z/
 
     # Reads every line of io and returns the histogram text. listener_from
     # is the first count of the Listener phase. The records must count 1,
@@ -44,6 +47,7 @@ module LM
           count = n
           (n < listener_from ? boot : listener)[word] += 1
         when DIGEST then digest = line
+        when EVENT then nil
         when /\A#/ then nil
         else raise FormatError, "bad trace line #{line.chomp.inspect}"
         end

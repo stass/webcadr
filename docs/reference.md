@@ -213,8 +213,17 @@ addresses so that an engine without a PDL buffer can compute it.
 `D count digest` (decimal, 16 hex digits) is written every `trace_interval`
 instructions and at exit; `I count upc pc inst sp tos fp` (decimal count,
 the rest octal; `upc` is the dispatch's microinstruction address, `inst`
-the 16-bit instruction) for each of the first `trace_full` instructions.
-Traces are run data: keep them outside the repository
+the 16-bit instruction) for each of the first `trace_full` instructions
+and for every instruction of a fixture window. The header's first line is
+`# usim adapter trace 2`. Wherever the next record is full, an externally
+caused event is written as `X count kind`, `count` being the boundaries
+dispatched so far: `disk` (a block read or write), `device` (a bus access
+outside main memory), `tick` (one per 60 Hz tick delivered), `timer` (the
+interval timer's interrupt), `input` (a key or Chaosnet packet delivered),
+and `pending` (an interrupt request is pending after the boundary just
+dispatched). An `X` line belongs to the gap between records it sits in,
+not to its count: events of the instruction before `I N` sit just before
+`I N` with count N - 1. The lines are complete only in deterministic mode. Traces are run data: keep them outside the repository
 (`/Volumes/Optaine/lispm/traces` on the development machine).
 
 ### Deterministic mode: record and replay
@@ -362,6 +371,29 @@ tools/state-image "$LM_REF/runs/first/first.lmstate"
 length, count and reserved field, record order, geometry against the
 profile, the closing SHA-256) and prints a summary; a malformed image exits
 1 with the first problem found.
+
+### Fixture windows
+
+`windows = FILE` in the `[adapter]` section names the fixture windows of
+`docs/fixtures.md` and needs record or replay and a `trace` file. FILE
+is relative to the run directory (with `run-usim.sh`, give an absolute
+path), and the outputs are written there. Each line of FILE is
+`N M NAME`: decimal boundaries with 1 <= N < M, each window after the last
+one's M, at most 256 windows, NAME of 1 to 40 characters from `a-z`, `0-9`
+and `-`, used once; single spaces, LF line ends, nothing else. A malformed
+file stops usim at start, naming the line where one is at fault. For each window the adapter
+writes full records for boundaries N to M, `NAME.entry.lmstate` at N,
+`NAME.exit.lmstate` at M (both taken after the boundary's deliveries, like
+`export_at`), and `NAME.frames`: the header `# usim adapter frames 1`, a
+line `window N M`, then the decimal number of every physical frame
+`main_memory_read` or `main_memory_write` reached from N to M, increasing.
+Disk transfers and the export's own copy do not mark frames; a window with
+a disk transfer is not clean anyway. Files are written owner-only under a
+`.tmp` name and renamed when complete. A window the run does not finish is
+reported at exit, which then has status 1. Each window writes two whole
+exports of 22.7 to 23.6 MB (the DISK section grows with the blocks
+written), so 256 windows take about 12 GB until `lm fixture` cuts them
+down.
 
 ## Known issues
 

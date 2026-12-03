@@ -126,6 +126,16 @@ that falls outside or between its packages.
   words are still in the PDL buffer stops the export; writing those words
   into the disk copy would remove the limit if a run ever meets one.
 
+- [Medium] usim fork (`adapter-windows.c`): window output names
+  (`NAME.entry.lmstate`, `NAME.exit.lmstate`, `NAME.frames`) are not
+  checked against the `trace`, `export_file` and `record` paths, so
+  `trace = w.frames` with a window `w` replaces the trace. Write window
+  files into a dedicated directory, or refuse a collision at start.
+- [Low] usim fork (`adapter-windows.c`, `adapter.c` `adapter_quit`): two
+  runs sharing a directory can race on a `.tmp` name (as the single export
+  can), and an unreached `export_at` exits before the windows report and
+  the final `D` line.
+
 ### Profile extractors
 
 - [Low] tools/lib/lm/profile/sg.rb, profiles/100/sg.json: the constants

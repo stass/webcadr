@@ -15,7 +15,9 @@
 # a header of `#` lines (the last digest line seen and the totals) and one
 # line per word executed, `word boot listener` (word in octal, six digits;
 # counts decimal), sorted by word. The records must count 1, 2, 3, ... with
-# no gap, so a truncated or partial trace is refused.
+# no gap, so a truncated or partial trace is refused, and so is a trace
+# from a run with fixture windows, whose window records follow a gap.
+# Event lines (`X count kind`) are skipped.
 
 require_relative "lib/lm/trace_histogram"
 

@@ -201,6 +201,17 @@ class TestCatalogHistogram < Minitest::Test
     assert_equal [3, "D 3 00000000000000ff"], [parsed.listener_from, parsed.digest]
   end
 
+  def test_trace_histogram_skips_event_lines
+    trace = "# h\nX 0 tick\nI 1 166 0 1 0 0 0\nX 1 disk\nI 2 166 0 1 0 0 0\nD 2 00000000000000ff\n"
+    text = LM::TraceHistogram.call(StringIO.new(trace), listener_from: 3)
+    assert_equal ["000001 2 0"], text.lines.grep_v(/\A#/).map(&:chomp)
+  end
+
+  def test_malformed_event_line_is_refused
+    refused?("I 1 166 0 1 0 0 0\nX 1 DISK\nD 1 0000000000000000\n")
+    refused?("I 1 166 0 1 0 0 0\nX 1 paging\nD 1 0000000000000000\n")
+  end
+
   def refused?(trace) =
     assert_raises(LM::TraceHistogram::FormatError) { LM::TraceHistogram.call(StringIO.new(trace), listener_from: 2) }
 
