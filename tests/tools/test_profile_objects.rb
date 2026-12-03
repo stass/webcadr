@@ -47,6 +47,8 @@ class TestProfileObjects < Minitest::Test
     (DEF-DATA-FIELD BOXED-SIGN-BIT 1 21)
     (FAKE-ASSIGN SOMETHING 12)
     (DEF-DATA-FIELD Q-POINTER 36 0)
+    (ASSIGN-EVAL FILL-TYPES (EVAL (- 10 (LENGTH Q-DATA-TYPES))))
+    (ASSIGN-EVAL FILL-HEADERS (EVAL (- 10 (LENGTH Q-HEADER-TYPES))))
     ))
   LISP
 
@@ -59,7 +61,8 @@ class TestProfileObjects < Minitest::Test
 
   # Labels and tables in an invented order; two size dispatches fill
   # their unused codes with REPEAT.
-  def allocation(array_dispatch: ARRAY_DISPATCH, symbol_words: 7, header_entries: "(SINF-BRAT)")
+  def allocation(array_dispatch: ARRAY_DISPATCH, symbol_words: 7, header_entries: "(SINF-BRAT)",
+                 type_fill: "FILL-TYPES", header_fill: "FILL-HEADERS")
     <<~LISP
       (SETQ FAKE-STORAGE '(
       (START-DISPATCH 3 0)
@@ -68,7 +71,7 @@ class TestProfileObjects < Minitest::Test
         (SINFSA INHIBIT-XCT-NEXT-BIT)
         (R-BIT)
         (SINFSH INHIBIT-XCT-NEXT-BIT)
-        (REPEAT FILL-UP (INHIBIT-XCT-NEXT-BIT P-BIT ILLOP))
+        (REPEAT #{type_fill} (INHIBIT-XCT-NEXT-BIT P-BIT ILLOP))
       (END-DISPATCH)
       SINFS (FAKE-OP (M-3) (A-CONSTANT #{symbol_words}))
       SINF-BIG (FAKE-OP (M-4) ADD M-4 (A-CONSTANT 2))
@@ -96,7 +99,7 @@ class TestProfileObjects < Minitest::Test
       SINFSA (FAKE)
       (START-DISPATCH 3 0)
       D-SINFSH (SINF-AL) #{header_entries} (ILLOP P-BIT) (SINF-FEF) (SINF-BIG) (SINF-FLO)
-        (REPEAT FILL-UP (ILLOP P-BIT))
+        (REPEAT #{header_fill} (ILLOP P-BIT))
       (END-DISPATCH)
       (START-DISPATCH 2 0)
       D-SINFSA #{array_dispatch}
@@ -202,6 +205,21 @@ class TestProfileObjects < Minitest::Test
   def test_repeat_after_more_entries_than_named_codes_is_refused
     assert_raises(P::ExtractError) { extract(allocation(header_entries: "(SINF-BRAT) (ILLOP P-BIT)")) }
   end
+
+def test_repeat_count_is_resolved_from_its_assign_eval
+  assert_equal 8, extract.dig("header_types", "entries").size
+  assert_equal 8, extract(allocation(header_fill: "2")).dig("header_types", "entries").size
+end
+
+def test_repeat_count_without_an_assign_eval_is_refused
+  error = assert_raises(P::ExtractError) { extract(allocation(type_fill: "FILL-ELSEWHERE")) }
+  assert_match(/FILL-ELSEWHERE/, error.message)
+end
+
+def test_repeat_count_other_than_the_unnamed_codes_is_refused
+  error = assert_raises(P::ExtractError) { extract(allocation(header_fill: "FILL-TYPES")) }
+  assert_match(/D-SINFSH's REPEAT count is 3, not the 2 codes past/, error.message)
+end
 
   def test_types_sharing_a_target_with_different_counts_are_refused
     dispatch = "(SINFSA-8B INHIBIT-XCT-NEXT-BIT) (R-BIT) (ILLOP INHIBIT-XCT-NEXT-BIT P-BIT) " \

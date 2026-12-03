@@ -404,9 +404,8 @@ that falls outside or between its packages.
   M-3 or M-4, of the target's block), and that each target's packing
   agrees with `ARRAY-ELEMENTS-PER-Q` (check the rounding constant and
   shift). The extractor also does not compare each dispatch's width with
-  its field, refuse a `P-BIT` target (a call), refuse an array entry with
-  a target but no type name, or read the `REPEAT` count's `ASSIGN-EVAL`
-  (uc-parameters.lisp) instead of filling to the width. Its `values` mixes
+  its field, refuse a `P-BIT` target (a call), or refuse an array entry
+  with a target but no type name. Its `values` mixes
   checks and reads in one `case`, and the array targets are listed in
   three places (`KINDS`, `UNBOXED_ARRAYS`, `BOXED_ARRAY_TARGETS`).
 - [Medium] profiles/100/objects.json: `array_types[].elements_per_q` and

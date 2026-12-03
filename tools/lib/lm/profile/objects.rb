@@ -128,9 +128,10 @@ module LM
       def extract(constants, parameters, allocation, functions, arithmetic, builder)
         items = { PARAMETERS => Profile.microcode_items(parameters), ALLOCATION => Profile.microcode_items(allocation),
                   FUNCTIONS => Profile.microcode_items(functions), ARITHMETIC => Profile.microcode_items(arithmetic) }
+        count_of = ->(count) { repeat_count(count, constants:, parameters:, items: items[PARAMETERS]) }
         dispatches = DISPATCHES.to_h do |section, (label, list)|
           names = list ? codes(constants, list) : representations(constants)
-          [section, dispatch(allocation, items[ALLOCATION], label:, names:)]
+          [section, dispatch(allocation, items[ALLOCATION], label:, names:, count_of:)]
         end
         sizes = sizes(dispatches, constants:, allocation:, items: items[ALLOCATION],
                                   arithmetic: [arithmetic, items[ARITHMETIC]])
@@ -169,8 +170,8 @@ module LM
 
       # The dispatch table labelled label, each entry named from names (nil
       # for a code past them) and given its action.
-      def dispatch(file, items, label:, names:)
-        found = Profile.dispatch(file, repeated(file, items, label:, named: names.size), label:)
+      def dispatch(file, items, label:, names:, count_of:)
+        found = Profile.dispatch(file, repeated(file, items, label:, named: names.size, count_of:), label:)
         default = found.fetch("default")
         entries = found.fetch("entries").map do |entry|
           value = entry.fetch("value")
@@ -183,8 +184,9 @@ module LM
       # items with the one (REPEAT count item) of label's table, if any,
       # replaced by copies of item filling the table to 2**bits entries, as
       # the assembler does with the count of codes past the named ones; the
-      # entries before it must be exactly the named codes.
-      def repeated(file, items, label:, named:)
+      # entries before it must be exactly the named codes, and its count
+      # (count_of resolves it) the number of codes past them.
+      def repeated(file, items, label:, named:, count_of:)
         at = Profile.label_index(file, items, label:)
         stop = items.drop(at).index { _1 in List[items: [Sym[name: "END-DISPATCH"], *]] }
         raise ExtractError, "#{file.path}: #{label} has no (END-DISPATCH)" unless stop
@@ -198,9 +200,46 @@ module LM
                 else 0
                 end
         case [repeats, body[repeats.first]]
-        in [[^named], List[items: [_, Sym, copied], tail: nil]] if repeats.first == body.size - 1 && named < width
-          items.take(at + 1) + body.take(named) + ([copied] * (width - named)) + items.drop(at + stop)
+        in [[^named], List[items: [_, count, copied], tail: nil]] if repeats.first == body.size - 1 && named < width
+          fill = count_of.call(count)
+          unless fill == width - named
+            raise ExtractError, "#{file.path}:#{count.line}: #{label}'s REPEAT count is #{fill}, not the " \
+                                "#{width - named} codes past its #{named} named ones"
+          end
+
+          items.take(at + 1) + body.take(named) + ([copied] * fill) + items.drop(at + stop)
         else raise ExtractError, "#{file.path}: #{label}'s REPEAT does not fill the codes past its #{named} named ones"
+        end
+      end
+
+      # A REPEAT count: a number, or a symbol the parameters assign once as
+      # (ASSIGN-EVAL symbol (EVAL (- n (LENGTH list)))) with list a DEFCONST
+      # list of the constants; the symbol's value is n less the list's length.
+      def repeat_count(count, constants:, parameters:, items:)
+        case count
+        in Int[value:] then value
+        in Sym[name:]
+          found = items.select { _1 in List[items: [Sym[name: "ASSIGN-EVAL"], Sym[name: ^name], *]] }
+          case found
+          in [List[items: [_, _, List[items: [Sym[name: "EVAL"], formula], tail: nil]], tail: nil]]
+            value = unused_codes(formula, constants:)
+            raise ExtractError, "#{parameters.path}: #{name}'s ASSIGN-EVAL is not (- n (LENGTH list))" unless value
+
+            value
+          else raise ExtractError, "#{parameters.path}: REPEAT count #{name} has #{found.size} ASSIGN-EVALs, expected 1"
+          end
+        else raise ExtractError, "line #{count.line}: a REPEAT count is neither a number nor a symbol"
+        end
+      end
+
+      # The value of (- n (LENGTH list)), list a DEFCONST list of the
+      # constants, or nil for another form.
+      def unused_codes(formula, constants:)
+        case formula
+        in List[items: [Sym[name: "-"], Int[value: total], List[items: [Sym[name: "LENGTH"], Sym[name: list]], tail: nil]],
+                tail: nil]
+          total - Profile.defconst_list(constants, list).items.size
+        else nil
         end
       end
 
