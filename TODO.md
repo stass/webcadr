@@ -365,6 +365,12 @@ that falls outside or between its packages.
 
 ### Decoder
 
+- [Low] tests/fuzz/fuzz_fef.c: the input repeats to fill a FEF of up to
+  `MAX_WORDS` (4096) words, so every accepted FEF is disassembled over
+  thousands of lines, each formatted twice: about 430 executions a second
+  against 34-170 million a run for the other targets, with coverage flat
+  after the first minutes. A smaller repeat window (or a header field
+  choosing the FEF length) would raise throughput; keep one long-FEF seed.
 - [Low] profiles/100/objects.json: "a header-forward word in a list counts
   `forward_words`" does not say whether that holds only for the word an
   object starts at. src/core/objects.c applies it there and measures a
