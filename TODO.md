@@ -384,6 +384,12 @@ that falls outside or between its packages.
   the symbol-file reader out of the ucode extractor into a shared module
   that both tables use.
 
+- [Low] profiles/100/frame.json: the closure-binding bit of a special PDL
+  record is described as set on bindings made "for the function on
+  entry", while entry bindings leave it clear
+  (docs/instruction-contract.md 15.2, 15.9). Correct the description in
+  the extractor's source text and regenerate.
+
 ### Decoder
 
 - [Low] tests/fuzz/fuzz_fef.c: the input repeats to fill a FEF of up to
