@@ -207,6 +207,15 @@ frame number, access permission, and three flags (`device`, `oldspace`,
 it can be rebuilt at any time from the guest's wired tables, and nothing
 reads it except the access funnel. A miss runs the pager (section 8.2).
 
+One function, `lm_vaddr_of(q)`, turns a pointer field into a virtual
+address, and the funnel routes on it before any table lookup: an address
+at or above the lowest direct address (section 4.4) goes to the window
+handlers, and only the paged space below it indexes `xlate`, so the table
+keeps 2^16 entries and never sees bit 24 (provisional, E4). If E4 shows a
+24-bit alias of a window reaching something other than the physical map,
+that alias is routed in the same function; if E4 cannot answer, an access
+between the paged space and the windows stops with a precise report.
+
 ### 4.4 Microcode variables and I/O space
 
 Variables the microcode exposes to Lisp occupy fixed virtual addresses (E9).
