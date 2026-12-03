@@ -410,6 +410,7 @@ class TestProfileDisk < Minitest::Test
     [[band(regions: REGIONS.merge(7 => [1280, 192, 2, 400])), /run past the band/],
      [band(regions: REGIONS.merge(9 => [1344, 64, 1, 64])), /virtual page 21 is placed twice/],
      [band(regions: REGIONS.merge(9 => [65_472, 64, 1, 128])), /pass the address space/],
+     [band(regions: REGIONS.merge(9 => [768, 64, 1, 65_535])), /1024 pages is wider than the page field/],
      [band(origin_table: 64 * 9), /not in the band's pages/],
      [band(regions: REGIONS.merge(3 => [200, 64, 1, 64])), /does not point at its own table/],
      [band(regions: REGIONS.merge(4 => [192 + 4000, 64, 1, 64])), /regions is outside/],

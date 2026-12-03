@@ -178,10 +178,16 @@ module LM
       type = layout.space_type(word.call("bits"))
       return nil if type == layout.free_space
 
-      origin = word.call("origin")
-      Region.new(number:, space_type: type, origin_page: layout.page(origin),
-                 pages: layout.page((word.call("free_pointer") + layout.page_round) & WORD_MASK),
-                 end_page: (layout.pointer(origin) + layout.pointer(word.call("length")) + layout.page_round) >> layout.page_position)
+      origin = layout.pointer(word.call("origin"))
+      origin_page = origin >> layout.page_position
+      pages = (layout.pointer(word.call("free_pointer")) + layout.page_round) >> layout.page_position
+      # The restore keeps only page_field bits of each; refuse rather than wrap.
+      unless origin_page < layout.page_limit && pages < layout.page_limit
+        raise BandError, "region #{number}: origin page #{origin_page} or #{pages} pages is wider than the page field"
+      end
+
+      Region.new(number:, space_type: type, origin_page:, pages:,
+                 end_page: (origin + layout.pointer(word.call("length")) + layout.page_round) >> layout.page_position)
     end
 
     # A virtual address's word through page_blocks; an address the map
@@ -245,7 +251,6 @@ module LM
       def layout_of(format) = @formats.fetch(format, "page_image")
       def region_of(role) = @regions.fetch(role)
       def pointer(word) = (word >> @pointer_position) & ((1 << @pointer_size) - 1)
-      def page(word) = (word >> @page_position) & (@page_limit - 1)
       def word_in_page(address) = address & ((1 << @page_position) - 1)
       def space_type(word) = (word >> @space_position) & ((1 << @space_size) - 1)
       # The tables must hold every fixed region the layout names, and fit
