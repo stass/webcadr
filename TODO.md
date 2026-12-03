@@ -59,7 +59,7 @@ that falls outside or between its packages.
   assert falls between the CPU thread's bit-15 test and its Chaosnet
   assert and the key is lost.
 - [Medium] usim fork: an adapter watch on guest accesses to the A-memory
-  window outside the Lisp-visible set (docs/state-contract.md 1.2, D4)
+  window outside the window set (Lisp-visible words and 215-217) (docs/state-contract.md 1.2, D4)
   over a boot and Listener session, to confirm the runtime may stop on
   them.
 - [Medium] usim fork: add an adapter record of device register accesses
@@ -142,13 +142,11 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
-- [Medium] profiles/100: the A-memory and M-memory classification of
-  docs/state-contract.md 1.1-1.2 (address, name, set, `lm_state_t` field
-  or exclusion) is a table in prose; `lm compare` copies its ranges by
-  hand (`tools/lm/checkpoint.c` `compared_a`, `x2_words`, `X3_FIRST`).
-  Add a `state` profile table generated from `ucadr.sym`, `ucode.json` and
-  a hand-kept classification with citations, make the contract point at
-  it, and generate the comparison's ranges from it.
+- [Medium] tools/lm/checkpoint.c: `lm compare` still copies the state
+  table by hand (`MODE_FLAGS`, `PGF_WRITE`, `compared_a`, `x2_words`,
+  `X3_FIRST`, `X3_LAST`); use `LM_STATE_X1_WORD`, `LM_STATE_X1_MASK`,
+  `lm_state_compared_a`, `lm_state_x2_words` and `LM_STATE_X3_FIRST`,
+  `LM_STATE_X3_LAST` from the generated `include/lm/state_layout.h`.
 - [Low] tools/lib/lm/profile/sg.rb, profiles/100/sg.json: the constants
   file and sgdefs name some leader words differently (word 6 `SG-UCODE`
   versus `SG-PLIST`; the PDL leader word `REG-PDL-SG-HEAD-POINTER` or
@@ -657,11 +655,10 @@ that falls outside or between its packages.
 - [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
-- [Medium] src/image/load.c `localp_derived`: M-AP's M-memory index (21
-  octal, docs/state-contract.md 1.1) and the PDL buffer's 1024 words
-  (docs/reference.md, State and digest) are typed in C, not generated
-  from a profile table; a specification pass should add them to
-  layout.json (`state_registers` or beside it) with citations. The
+- [Medium] src/image/load.c `localp_derived`: M-AP's M-memory index and
+  the PDL buffer's 1024 words are typed in C (`M_AP`, `PDL_BUFFER_WORDS`);
+  use `LM_M_MEM_AP` and `LM_PDL_BUFFER_WORDS` from the generated
+  `include/lm/state_layout.h` (profiles/100/state.json `registers`). The
   derivation also takes the frame from MACH `ap` and the index from
   A-memory M-AP without checking that they name the same frame; with
   `A-PDL-BUFFER-VIRTUAL-ADDRESS` and `A-PDL-BUFFER-HEAD` (A 431, 432) in

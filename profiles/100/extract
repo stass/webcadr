@@ -12,6 +12,7 @@
 # DIR defaults to $LM_SOURCES, else ./var/sources (where tools/fetch puts
 # the artifacts). With no TABLE every table is regenerated.
 
+require "json"
 require "optparse"
 require_relative "../../tools/lib/lm/profile/disk"
 require_relative "../../tools/lib/lm/profile/fef"
@@ -22,6 +23,7 @@ require_relative "../../tools/lib/lm/profile/layout"
 require_relative "../../tools/lib/lm/profile/misc"
 require_relative "../../tools/lib/lm/profile/objects"
 require_relative "../../tools/lib/lm/profile/sg"
+require_relative "../../tools/lib/lm/profile/state"
 require_relative "../../tools/lib/lm/profile/transport"
 require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
@@ -34,7 +36,7 @@ TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM:
            "fef" => LM::Profile::Fef, "frame" => LM::Profile::Frame,
            "disk" => LM::Profile::Disk, "sg" => LM::Profile::Sg, "io" => LM::Profile::Io,
            "layout" => LM::Profile::Layout, "ucode" => LM::Profile::Ucode, "transport" => LM::Profile::Transport,
-           "objects" => LM::Profile::Objects }.freeze
+           "objects" => LM::Profile::Objects, "state" => LM::Profile::State }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -44,9 +46,26 @@ def archive(dir)
   LM::SourceArchive.open(artifact, dir:)
 end
 
+# A table already written, which must name itself and come from archive.
+def read_table(name, archive)
+  table = JSON.parse(File.read(File.join(PROFILE, "#{name}.json")))
+  return table if table["table"] == name && table.dig("archive", "sha256") == archive.sha256
+
+  raise LM::Error, "#{name}.json is not the #{name} table of #{archive.name} #{archive.sha256}; extract it first"
+end
+
+# The profile tables an extractor reads besides its sources (its
+# PROFILE_TABLES), as keyword arguments.
+def profile_tables(extractor, archive)
+  return {} unless extractor.const_defined?(:PROFILE_TABLES, false)
+
+  extractor::PROFILE_TABLES.to_h { [_1.to_sym, read_table(_1, archive)] }
+end
+
 def extract(name, extractor, archive)
   files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
-  document = LM::Profile.document(table: name, archive:, sections: extractor.extract(*files))
+  tables = profile_tables(extractor, archive)
+  document = LM::Profile.document(table: name, archive:, sections: extractor.extract(*files, **tables))
   path = File.join(PROFILE, "#{name}.json")
   LM::Sources.staged(path) { _1.write(LM::Profile.dump(document)) }
   puts "wrote #{path}"
@@ -58,13 +77,13 @@ begin
     o.banner = "usage: profiles/100/extract [--sources DIR] [TABLE...]"
     o.on("--sources DIR", "directory holding the fetched artifacts") { dir = _1 }
   end.parse!
-  names = ARGV.empty? ? TABLES.keys : ARGV
-  unknown = names - TABLES.keys
+  names = ARGV.empty? ? TABLES.keys : TABLES.keys & ARGV
+  unknown = ARGV - TABLES.keys
   raise OptionParser::InvalidArgument, "unknown table #{unknown.join(", ")}" unless unknown.empty?
 
   source = archive(dir)
   names.each { extract(_1, TABLES.fetch(_1), source) }
-rescue LM::Error, SystemCallError, OptionParser::ParseError => e
+rescue LM::Error, SystemCallError, JSON::ParserError, OptionParser::ParseError => e
   warn "extract: #{e.message}"
   exit 1
 end

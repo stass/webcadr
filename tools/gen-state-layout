@@ -1,0 +1,24 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the C header of the register classification
+# and A-memory exclusions (tools/lib/lm/gen/state_layout.rb).
+#
+#   tools/gen-state-layout profiles/100/state.json > include/lm/state_layout.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/gen/state_layout"
+
+abort "usage: tools/gen-state-layout STATE-JSON" unless ARGV.size == 1
+path = ARGV.first
+begin
+  state = JSON.parse(File.read(path), symbolize_names: true)
+  print LM::Gen::StateLayout.call(state:, profile: File.basename(File.dirname(path)))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-state-layout: #{e.message}"
+end

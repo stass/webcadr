@@ -56,6 +56,8 @@ module LM
         raise ExtractError, "#{PATH}: #{name} is not a symbol in #{memory}"
       end
 
+      # The hardware size constant name's value for the CADR (the state
+      # table reads the PDL buffer's).
       def hardware_size(file, name)
         call = Profile.single_call(file, heads: ["DEFCONST"], name:, top_level: true)
         case call.items.drop(2).filter_map { for_cadr(_1, file:) }
@@ -86,7 +88,7 @@ module LM
         MicrocodeSymbol.new(name: name.name, memory: memory.name, value: value.value, citation: file.cite(name))
       end
 
-      private_class_method :hardware_size, :for_cadr, :microcode_symbol
+      private_class_method :for_cadr, :microcode_symbol
     end
   end
 end

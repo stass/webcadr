@@ -520,7 +520,7 @@ target already covers the images. Committed fixtures run through
 
 1. **Where `lm_t`'s facts come from before the boot contract exists.**
    Recommended: the image's A-memory words, as section 2 says. It reads
-   A-memory words the state contract calls not modelled (the seven facts,
+   A-memory words the state contract calls not modelled or derived (the seven facts,
    `A-LOCALP` and `M-AP`), from oracle images only, and stops precisely when they are missing. The alternative, a
    file of facts beside each fixture, adds a format and a way for it to
    disagree with the image.

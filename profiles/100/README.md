@@ -613,6 +613,46 @@ An entry read directly from the source has no `status`. Otherwise:
     `RESTART`, `restart_address`, the address its first argument names
     (the entry's address plus one).
 
+* The state table is the register classification of
+  `docs/state-contract.md` sections 1.1-1.2 and the A-memory exclusions
+  of its section 5, and is authoritative for them. The classification
+  (which set each word is in, the `lm_state_t` field or device model of a
+  hidden word, the X2 words, the provisional rows) is kept by hand in
+  `tools/lib/lm/profile/state.rb` as rows of consecutive words named by
+  their first and last microcode symbol; the contract gives each row's
+  rationale. Addresses, names and citations come from the sources, and
+  the extractor refuses rows that do not cover each named word exactly
+  once. It also reads `ucode.json` and `layout.json` (extracted before
+  it): a word is Lisp-visible, or marked `lisp_named`, exactly when the
+  ucode table names it (`lisp_name`), and each A-memory array's location
+  in `layout.json` must equal its `ASSIGN` in `uc-parameters.lisp`.
+  - `contract` and `sets`: the contract sections the table settles, and
+    each set: `lisp_visible`, `hidden`, `device_model`, `derived` (not
+    held by the runtime, computed from state it holds) and
+    `not_modelled`.
+  - `registers`: `m_ap`, M-AP's M-memory index (the symbol file);
+    `pdl_buffer_words`, `SIZE-OF-HARDWARE-PDL-BUFFER`; `x1`, the M-memory
+    word and the bit (`%%M-FLAGS-PGF-WRITE` of `M-FLAGS-FIELDS-VALUES`)
+    exclusion X1 leaves out.
+  - `m_memory` and `a_memory`: `size` (the constants file) and `entries`
+    in address order. A named word has `address`, its symbols (`names`,
+    aliases included), `definition` (the line of `uc-parameters.lisp`
+    that defines it, `NAME (value)`), `lisp_name`, `set`, `field` (with
+    `field_index` within a field of several words) or `device`,
+    `lisp_named`, `exclusion` and `reason`; a provisional row's words are
+    `unverified` with the experiment in `confirm`. An unnamed block
+    (`first`, `last`, `what`) is the M constants, the A-constant pool
+    (from the symbol file's assembler state, cited in `header`), an
+    A-memory array (length from the comment on its `ASSIGN`, kept with
+    the classification) or unused. `exclusion` is `X2` where the
+    classification says so, otherwise `X5` for every word that is neither
+    Lisp-visible nor device-model, and absent on the rest. A-memory
+    words below the M-memory size are the M words (`shadow`); `a_memory`
+    lists the words from there on.
+  - `memory_exclusions`: X3, the physical system-communication words
+    holding the reverse level-1 map, cited from the comment that says so
+    in the constants file.
+
 * The transport table reads the transporter's dispatches the way the
   microcode assembler does (base 8, `#+CADR`): a `(REPEAT count item...)`
   inside a dispatch table stands for count copies of its items
@@ -807,6 +847,7 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `objects.json` | `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
+| `state.json` | `sys/ubin/ucadr.sym`, `sys/ucadr/uc-parameters.lisp`, `sys/cold/qcom.lisp`; `ucode.json`, `layout.json`; the classification in `tools/lib/lm/profile/state.rb` | every M-memory and A-memory word: address, microcode names, definition, set, `lm_state_t` field or device model, comparison exclusion; M-AP's index, the PDL buffer's size, X1's bit, X3's words |
 | `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, forward addresses, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived), direct-address outcome (derived) |
 | `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp` | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, error-table entries with restart addresses |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

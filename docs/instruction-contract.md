@@ -2774,7 +2774,7 @@ at an upper word:
      no read; write bits 0-29 of `w` with CDR code 0 (`BBLKP-PG-FAULT`,
      2761-2770: the A-memory word's CDR code is not kept).
    Both writes go through the funnel, which stops on a window word
-   outside the Lisp-visible set (`docs/state-contract.md` D4).
+   outside the window set (`docs/state-contract.md` D4).
 7. If bit 30 of `w` is set, `qbbfl` := 0.
 
 **Unbind a block** (`BBLKP`, 2721-2722). Repeat "unbind one" until it

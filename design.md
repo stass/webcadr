@@ -383,11 +383,11 @@ lists; the scavenger and any tool that walks a band use those sizes.
 
 The state contract ([docs/state-contract.md](docs/state-contract.md))
 classifies every microcode register that holds a value across a
-macroinstruction boundary into three sets: Lisp-visible (stored in guest
+macroinstruction boundary into four sets: Lisp-visible (stored in guest
 memory at its A-memory window address, section 4.4, and compared there),
 hidden (a field of `lm_state_t` or of a device model; a stack-group switch
-saves the ones the historical leader has slots for) and not modelled
-(scratch, constants, derived caches and the state of hardware the runtime
+saves the ones the historical leader has slots for), derived (computed from state the runtime holds, such as `A-LOCALP`) and not modelled
+(scratch, constants and the state of hardware the runtime
 does not have). It fixes the fields:
 
 ```c

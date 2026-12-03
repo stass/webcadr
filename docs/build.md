@@ -223,6 +223,17 @@ fails rather than write output from a malformed one. The set:
   walker does not implement, a dispatch that reaches another dispatch's
   kind or does not cover its field, a symbol layout that differs from its
   size rule, and a string packing other than a byte a character.
+* `include/lm/state_layout.h`, which `tools/gen-state-layout`
+  (`tools/lib/lm/gen/state_layout.rb`) writes from
+  `profiles/100/state.json`: M-AP's M-memory index (`LM_M_MEM_AP`), the
+  PDL buffer's size (`LM_PDL_BUFFER_WORDS`), and the A-memory sets of
+  `docs/state-contract.md` sections 1.1-1.2 and 5 as range tables: the
+  words the A-memory window serves (`lm_state_window_a`), the words
+  `lm compare` compares (`lm_state_compared_a`), the X2 words, X1's word
+  and bit and X3's physical words. It refuses a table whose words do not
+  cover A-memory once each, an unknown set or exclusion, an X5 on a
+  compared word or none on another, and an X1 bit outside a Lisp-visible
+  word.
 
 Tables generated from the profile join the same list.
 

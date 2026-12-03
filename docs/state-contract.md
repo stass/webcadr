@@ -20,7 +20,13 @@ images exported by the pinned fork (`profiles/100/evidence/S0.7.md`, Fork
 
 Every register of the microcode that can hold a value across a boundary
 belongs to exactly one set, except the bus interface status, which the
-device-state record classifies (section 1.3):
+device-state record classifies (section 1.3). For M-memory and A-memory
+the profile table `profiles/100/state.json` is authoritative: it gives
+every word's address, microcode names, set, `lm_state_t` field or device
+model and comparison exclusion (section 5), and
+`include/lm/state_layout.h` is generated from it. Sections 1.1 and 1.2
+give the rationale for each row; the table's extractor holds the
+classification and refuses one that leaves a word out.
 
 * **Lisp-visible.** The guest names it, through a forwarded value cell, a
   meter index or an array displaced into A-memory. It lives in guest
@@ -38,10 +44,15 @@ device-state record classifies (section 1.3):
   11, and the operations that use it, drawing primitives and the tick's
   mouse tracking included, reach it through that model; processor,
   allocator, pager and sequence-break timing state is `lm_state_t`.
+* **Derived.** The runtime does not hold it, but computes it when needed
+  from state it does hold (`lm_state_t` fields, guest memory, the boot's
+  constants), as the loader derives `A-LOCALP` from `ap` and the frame's
+  entry state. A comparison leaves it out (X5): what it is derived from
+  is compared.
 * **Not modelled.** Either scratch that no path reads at a boundary
-  before writing it, a constant of the microcode or of the boot, a cache
-  the runtime derives from guest memory, or the state of hardware the
-  runtime does not have (the PDL buffer, the virtual-memory map, the
+  before writing it, a constant of the microcode or of the boot, or the
+  state of hardware the runtime does not have (the PDL buffer, the
+  virtual-memory map, the
   micro-stack, the instruction prefetch). Each entry says why its value
   cannot reach the guest, or which comparison exclusion (section 5)
   covers the trace it leaves.
@@ -93,7 +104,7 @@ unused (zero in both S0.7 exports).
 | 270-272 | `A-SCAV-SAVE-A`, `-B`, `-T` | not modelled | Register saves inside the scavenger (uc-parameters 916-918) |
 | 273-277 | `A-SCONS-CACHE-AREA`, `-REGION`, `-FREE-POINTER`, `-FREE-LIMIT`, `-REGION-ORIGIN` | hidden: `scons_cache` | The structure cons cache (uc-parameters 920-949): a hit allocates in the cached region without searching the area's region list, so which region an object lands in depends on it (`sys/ucadr/uc-storage-allocation.lisp` 203-210). Cleared by the boot and by region operations (same file 506-530, 1559) |
 | 300-304 | `A-LCONS-CACHE-*` | hidden: `lcons_cache` | The list cons cache, as above (same file 245-252) |
-| 305, 306 | `A-PHT-INDEX-MASK`, `A-PHT-INDEX-LIMIT` | not modelled | Derived from the page hash table's size at boot (uc-parameters 952-953); addresses from `layout.json` `page_hash_table` `registers` |
+| 305, 306 | `A-PHT-INDEX-MASK`, `A-PHT-INDEX-LIMIT` | derived | From the page hash table's size at boot (uc-parameters 952-953); addresses from `layout.json` `page_hash_table` `registers` |
 | 307, 310 | `A-FINDCORE-SCAN-POINTER`, `A-AGING-SCAN-POINTER` | hidden: `findcore_scan`, `aging_scan` | Next frame the replacement and aging scans look at (uc-parameters 954-955): they decide which frame a page lands in |
 | 311, 312 | `A-V-PHYSICAL-PAGE-DATA-END`, `A-PAGE-IN-PHT1` | not modelled | A boot constant, and an argument passed within page-in (uc-parameters 956-958) |
 | 313-354 | `A-DISK-*` | not modelled, provisional | The disk driver's registers base and geometry (boot constants) and the state of one transfer: command, addresses, retries, swap-in and swap-out arguments, saved page-fault registers (uc-parameters 960-1015). Dead at a boundary while `A-DISK-BUSY` is zero, as in both exports; the runtime completes every transfer within the operation that starts it. Default not modelled; the lockstep over a paging workload shows a boundary with `A-DISK-BUSY` nonzero as a divergence, which makes the transfer words fields. `A-DISK-IDLE-TIME` (331) is not modelled either: the 60 Hz handler counts it up while the disk is idle and transfers reset it (`sys/ucadr/uc-interrupt.lisp` 318-319, `sys/ucadr/uc-disk.lisp` 10, 358), but nothing reads it and Lisp does not name it |
@@ -104,7 +115,7 @@ unused (zero in both S0.7 exports).
 | 366-427 | `A-V-*` area origins, `A-V-MISC-BASE` | not modelled | Constants of the booted world (uc-parameters 1043 on); the boot contract supplies them |
 | 430 | `A-IPMARK` | hidden: `ipmark` | The last open call block, equal to `M-AP` when none is open; a PDL-buffer index (uc-parameters 1094-1095). Saved as `SG-IPMARK` |
 | 431, 432 | `A-PDL-BUFFER-VIRTUAL-ADDRESS`, `A-PDL-BUFFER-HEAD` | not modelled | The PDL buffer's mapping (uc-parameters 1096-1103); section 4 |
-| 433 | `A-LOCALP` | not modelled, provisional | Derived: the current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry and recomputed on return (`sys/ucadr/uc-call-return.lisp` 702, 795, 2173, 2240). At boundary 1 it is 0 while `M-AP` is 3 (`s07-first`), which no setter produces; local references read it directly (`uc-macrocode.lisp` 239, 328). Open decision D7 |
+| 433 | `A-LOCALP` | derived, provisional | The current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry and recomputed on return (`sys/ucadr/uc-call-return.lisp` 702, 795, 2173, 2240). At boundary 1 it is 0 while `M-AP` is 3 (`s07-first`), which no setter produces; local references read it directly (`uc-macrocode.lisp` 239, 328). Open decision D7 |
 | 434, 435 | `A-SINF-PAD`, `A-SINF-PDL-BASE` | not modelled | Return values of one structure-info call (uc-parameters 1108-1109) |
 | 436 | `A-LAST-STACK-GROUP` | not modelled, provisional | Written on every switch, read only by the stack-group meter event (`sys/ucadr/uc-meter.lisp` 197); see section 7, decision D3 |
 | 437-441 | `A-CATCH-*`, `A-ARGS-LEFT`, `A-SG-TEM*`, `A-COPY-BAND-TEM*` | not modelled | Temporaries of throw, argument and switch routines (uc-parameters 1119-1128) |
@@ -112,8 +123,8 @@ unused (zero in both S0.7 exports).
 | 447-452 | `A-METER-LENGTH`, `-EVENT`, `-LOCK`, `-START-TIME` | not modelled | Microcode metering, off in both exports. See D3 |
 | 453-455 | `A-PDL-BUFFER-HIGH-WARNING`, `A-PDL-FINAL-VMA`, `A-PDL-LOOP-COUNT` | not modelled | PDL buffer (uc-parameters 1145-1152) |
 | 456 | `A-QLBNDP` | hidden: `sb` | The special PDL pointer, the virtual address of the highest valid word, an untyped number (uc-parameters 1155-1156). Saved as `SG-SPECIAL-PDL-POINTER` |
-| 457-463 | `A-QLBNDO`, `A-QLBNDH`, `A-QLBNDRH`, `A-QLPDLO`, `A-QLPDLH` | not modelled, provisional | PDL limits of the current stack group, loaded from it on entry (`sg.json` `saved_block`, `SG-LOAD-STATIC-STATE`). The trap and sequence-break paths raise `A-QLBNDH` to `A-QLBNDRH` (`uc-interrupt.lisp` 21, `uc-page-fault.lisp` 113); derived is provisional until the lockstep covers a trap, and a boundary at which the limit differs from the stack group's makes it a field |
-| 464-471 | `A-AR-1-ARRAY-ADDRESS-1`, `-HEADER-1`, `-LENGTH-1` and `-2` | not modelled | Decoded copies of the arrays named by the Lisp-visible `A-AR-1-ARRAY-POINTER-1` and `-2` (uc-parameters 1164-1172) |
+| 457-463 | `A-QLBNDO`, `A-QLBNDH`, `A-QLBNDRH`, `A-QLPDLO`, `A-QLPDLH` | derived, provisional | PDL limits of the current stack group, loaded from it on entry (`sg.json` `saved_block`, `SG-LOAD-STATIC-STATE`). The trap and sequence-break paths raise `A-QLBNDH` to `A-QLBNDRH` (`uc-interrupt.lisp` 21, `uc-page-fault.lisp` 113); derived is provisional until the lockstep covers a trap, and a boundary at which the limit differs from the stack group's makes it a field |
+| 464-471 | `A-AR-1-ARRAY-ADDRESS-1`, `-HEADER-1`, `-LENGTH-1` and `-2` | derived | Decoded copies of the arrays named by the Lisp-visible `A-AR-1-ARRAY-POINTER-1` and `-2` (uc-parameters 1164-1172) |
 | 472-532 | `A-ALUF`, `A-BITBLT-*`, `A-TRI-*`, `A-DRAW-LINE-*`, `A-BOOLE-CARRY-*`, `A-BIDIV-*`, `A-TRANS-COPY-FWD-DTP` | not modelled | Temporaries of one drawing, arithmetic or transport operation (uc-parameters 1175-1217) |
 | 533-536 | `A-MAIN-DISPATCH`, `A-DEBUG-DISPATCH`, `A-SINGLE-STEP-DISPATCH`, `A-SINGLE-STEP-TRAP` | not modelled | Micro-stack return addresses, microcode constants (uc-parameters 1220) |
 | 537 | `A-TRAP-AP-LEVEL` | hidden: `trap_ap_level` | The frame level at which the debug dispatch loop stops (`uc-macrocode.lisp` 31-35). Saved as `SG-TRAP-AP-LEVEL` |
@@ -122,8 +133,10 @@ unused (zero in both S0.7 exports).
 | 567-1175 | A-constant pool | not modelled | Loaded with the microcode |
 | 1600-1737 | Mouse cursor pattern, buttons buffer, X and Y scale arrays | Lisp-visible | Arrays at fixed A-memory addresses (uc-parameters 1265-1268) that `sys/window/mouse.lisp` displaces into |
 
-A guest access to an A-memory window word outside the Lisp-visible set
-has no defined value in the runtime and stops with a report. That the
+The A-memory window serves the Lisp-visible words and the Lisp-named
+temporaries 215-217, which the runtime keeps as guest words it never
+writes (`lm_state_window_a`). A guest access to a window word outside
+that set has no defined value in the runtime and stops with a report. That the
 System 100 world makes none is provisional: an adapter watch on window
 accesses outside the set over a boot and Listener session confirms it.
 
@@ -457,7 +470,7 @@ table cell to state.
   run that turns metering or page tracing on (`%METER-MICRO-ENABLES`,
   `A-METER-GLOBAL-ENABLE`, `A-PAGE-TRACE-PTR` nonzero) stops with a
   report at the first event it would record; no observed run does.
-* D4. The A-memory window outside the Lisp-visible set: an access stops
+* D4. The A-memory window outside the window set (section 1.2: the Lisp-visible words and 215-217): an access stops
   with a report (section 1.2), until the adapter watch shows the world
   needs a word.
 * D5. The 60 Hz path in the reference. `A-TV-CLOCK-COUNTER` (hidden)
