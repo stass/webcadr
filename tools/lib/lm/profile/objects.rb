@@ -33,6 +33,10 @@ module LM
     #   as the cell-location entries of the functions file add it, and the
     #   print-name reading of GET-PNAME; strings: an ART-STRING's packing,
     #   as the cold-load builder's STORE-STRING writes it.
+    # * numbers: the fields of a bignum header, a flonum's two words and a
+    #   small flonum's pointer, and the exponent constants, as the
+    #   arithmetic file's DEF-DATA-FIELDs and ASSIGNs give them
+    #   (docs/numbers-contract.md section 2).
     module Objects
       CONSTANTS = "sys/cold/qcom.lisp"
       PARAMETERS = "sys/ucadr/uc-parameters.lisp"
@@ -121,6 +125,10 @@ module LM
                    "header, an ART-STRING"
       PACKING = "characters fill a word from its least significant byte: character i of the string is byte " \
                 "i mod elements_per_q of data word i div elements_per_q"
+      NUMBER_FIELDS = %w[BIGNUM-HEADER-SIGN BIGNUM-HEADER-LENGTH HEADER-FLONUM-EXPONENT HEADER-FLONUM-HIGH-MANTISSA
+                         FLONUM-HEADER-HIGH-MANTISSA FLONUM-HEADER-LOW-MANTISSA SMALL-FLONUM-EXPONENT
+                         FLONUM-SMALL-MANTISSA-FIELD].freeze
+      NUMBER_CONSTANTS = %w[FLONUM-EXPONENT-EXCESS SMALL-FLONUM-EXPONENT-OFFSET SMALL-FLONUM-MAX-EXPONENT].freeze
       CONFIRM = "S1.8: walk LOD2's regions with these sizes; every structure region must end at its free pointer"
 
       module_function
@@ -141,7 +149,8 @@ module LM
           **dispatches.merge("array_types" => arrays(dispatches.fetch("array_types"), constants)),
           "sizes" => { "confirm" => CONFIRM, "entries" => sizes },
           "symbol" => symbol(constants, functions, items[FUNCTIONS], builder),
-          "strings" => strings(constants, builder)
+          "strings" => strings(constants, builder),
+          "numbers" => numbers(arithmetic, items[ARITHMETIC])
         }
       end
 
@@ -407,6 +416,22 @@ module LM
         in [List[items: [_, _, Int[value: 1..32 => size], Int[value: 0..31 => position]], tail: nil] => item]
           { "name" => name, "position" => position, "size" => size, "citation" => file.cite(item) }
         else raise ExtractError, "#{file.path}: #{found.size} (DEF-DATA-FIELD #{name} size position), expected 1"
+        end
+      end
+
+      # -- Numbers -----------------------------------------------------------
+
+      def numbers(file, items) =
+        { "fields" => NUMBER_FIELDS.map { data_field(file, items, name: _1) },
+          "constants" => NUMBER_CONSTANTS.map { assigned(file, items, name: _1) } }
+
+      # The one (ASSIGN name value) among items, a non-negative integer.
+      def assigned(file, items, name:)
+        found = items.select { _1 in List[items: [Sym[name: "ASSIGN"], Sym[name: ^name], *]] }
+        case found
+        in [List[items: [_, _, Int[value: Integer => value]], tail: nil] => item] if value >= 0
+          { "name" => name, "value" => value, "citation" => file.cite(item) }
+        else raise ExtractError, "#{file.path}: #{found.size} (ASSIGN #{name} value), expected 1 with a non-negative integer"
         end
       end
 

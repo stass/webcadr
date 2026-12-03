@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "9c1923111da98eada13eb0924e72bf1b47ef526bf7358f58cfbcd3720b788880"
+      "sha256": "9a34244258ab87c93a224aef8c5dff817d8b22a96587db71c7b4d30c9e68a3bf"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7189,13 +7189,30 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: the operand as a new flonum",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13666 ARGTYP NUMBER PP T XFLOAT (wrong type, nothing popped)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: lm_alloc_number, 2 words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -7210,7 +7227,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -8634,13 +8651,29 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: T if odd",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13641 ARGTYP NUMBER PP T XODDP (wrong type, nothing popped)",
+        "13714 ARGTYP INTEGER PP T (float operand)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: a float operand is repacked as a flonum before its trap",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -8655,7 +8688,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 416,
         "listener": 226
@@ -8679,13 +8712,29 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: T if even",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13646 ARGTYP NUMBER PP T XEVENP (wrong type, nothing popped)",
+        "13714 ARGTYP INTEGER PP T (float operand)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: a float operand is repacked as a flonum before its trap",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -8700,7 +8749,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 4,
         "listener": 0
@@ -10801,13 +10850,32 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a + b, any kinds of section 6.1, result in t",
+      "stack_effect": "pops a and b; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (a)",
+        "word at sp (b)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "A-V-TRUE, A-V-NIL"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13717/13721 as QIADD (wrong-type a, b; section 6.4)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10822,7 +10890,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -10846,13 +10914,32 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a - b, result in t",
+      "stack_effect": "pops a and b; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (a)",
+        "word at sp (b)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "A-V-TRUE, A-V-NIL"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13726/13730 as QISUB (wrong-type a, b; section 6.4)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10867,7 +10954,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -10891,13 +10978,32 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a * b, result in t",
+      "stack_effect": "pops a and b; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (a)",
+        "word at sp (b)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "A-V-TRUE, A-V-NIL"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13735/13737 as QIMUL (wrong-type a, b; section 6.4)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10912,7 +11018,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -10936,13 +11042,33 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a / b, integers truncated, floats by FDIV; result in t",
+      "stack_effect": "pops a and b; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (a)",
+        "word at sp (b)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "A-V-TRUE, A-V-NIL"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13752/13754 as QIDIV (wrong-type a, b; section 6.4)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)",
+        "*QUO: DIVIDE-BY-ZERO (sections 4.3, 5.4)"
+      ],
+      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10957,7 +11083,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -12004,13 +12130,28 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md section 7.4: the exponent less 2000, a fixnum",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13552 ARGTYP NUMBER PP T GET-FLONUM (wrong type, nothing popped)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -12025,7 +12166,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -12049,13 +12190,30 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md section 7.4: the fraction with exponent 2000, a flonum",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13552 ARGTYP NUMBER PP T GET-FLONUM (wrong type, nothing popped)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: lm_alloc_number, 2 words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -12070,7 +12228,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -12094,13 +12252,31 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md section 7.4: x * 2^n in x's float format (a flonum for an integer x)",
+      "stack_effect": "pops 2; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "word at sp - 1 (x)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13600 ARGTYP FIXNUM M-T 2 (n not a fixnum)",
+        "13552 ARGTYP NUMBER PP T GET-FLONUM",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)"
+      ],
+      "allocates": "yes for a flonum result: lm_alloc_number, 2 words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -12115,7 +12291,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -12278,13 +12454,36 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md section 7.6: a / b as a rational in lowest terms, an integer when exact; floats by FDIV",
+      "stack_effect": "pops a and b; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (a)",
+        "word at sp (b)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "A-V-TRUE, A-V-NIL"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "14065 ARGTYP NUMBER PP 0 QDIV",
+        "14067 ARGTYP NUMBER M-T 1 QDIV0",
+        "12732 DIVIDE-BY-ZERO",
+        "14670 DIVIDE-BY-ZERO (float)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)",
+        "bignum operand: stop UNIMPLEMENTED (bignum GCD, TODO.md)"
+      ],
+      "allocates": "yes: lm_alloc_number, 3 words for a rational, 2 for a flonum",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -12299,7 +12498,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13374,13 +13573,29 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md section 8: NIL for different data types, EQ for non-extended words, FEQL or BEQL for extended numbers with equal headers",
+      "stack_effect": "pops a and b; T or NIL in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (a)",
+        "word at sp (b)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF",
+        "A-V-TRUE, A-V-NIL"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc"
+      ],
+      "traps": [
+        "14166 ARGTYP NUMBER PP 0 XEQL",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex pair: call out (6.5)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -13395,7 +13610,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -16462,13 +16677,29 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: significant bits of the magnitude",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13702 ARGTYP NUMBER PP T XHAUL (wrong type, nothing popped)",
+        "13714 ARGTYP INTEGER PP T (float operand)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: a float operand is repacked as a flonum before its trap",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16483,7 +16714,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -17762,13 +17993,28 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: the floor of a float (7.3), an integer itself",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13663 ARGTYP NUMBER PP T XFIX (wrong type, nothing popped)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "yes: a bignum for a float of 25 or more integer bits",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -17783,7 +18029,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 601,
         "listener": 182
@@ -17852,13 +18098,30 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: the operand as a small flonum (rounded)",
+      "stack_effect": "pops 1; the result in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp (the operand)",
+        "guest memory (extended-number headers and digits)",
+        "A-ZUNDERFLOW",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [
+        "13674 ARGTYP NUMBER PP T XSMALL-FLOAT (wrong type, nothing popped)",
+        "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
+        "halt class or halt-kind operand: stop with a report (section 11)",
+        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -17873,7 +18136,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -23139,13 +23402,23 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/numbers-contract.md section 7.6: cons a rational from the two argument words, unchecked",
+      "stack_effect": "pops 2; the rational in t, to the destination",
+      "state_read": [
+        "sp",
+        "word at sp - 1 (numerator)",
+        "word at sp (denominator)",
+        "A-NUM-CNSADF"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "guest memory (consed results)"
+      ],
+      "traps": [],
+      "allocates": "yes: lm_alloc_number, 3 words",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -23160,7 +23433,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0

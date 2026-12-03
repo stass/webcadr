@@ -56,6 +56,16 @@ class TestProfileObjects < Minitest::Test
     (SETQ FAKE-ARITHMETIC '(
     (FAKE-ASSIGN OTHER 3)
     (DEF-DATA-FIELD BIGNUM-HEADER-LENGTH 15 3)
+    (DEF-DATA-FIELD BIGNUM-HEADER-SIGN 1 22)
+    (DEF-DATA-FIELD HEADER-FLONUM-EXPONENT 13 10)
+    (DEF-DATA-FIELD HEADER-FLONUM-HIGH-MANTISSA 10 0)
+    (DEF-DATA-FIELD FLONUM-HEADER-HIGH-MANTISSA 10 30)
+    (DEF-DATA-FIELD FLONUM-HEADER-LOW-MANTISSA 30 0)
+    (DEF-DATA-FIELD SMALL-FLONUM-EXPONENT 10 21)
+    (DEF-DATA-FIELD FLONUM-SMALL-MANTISSA-FIELD 21 16)
+    (ASSIGN FLONUM-EXPONENT-EXCESS 2000)
+    (ASSIGN SMALL-FLONUM-EXPONENT-OFFSET 1600)
+    (ASSIGN SMALL-FLONUM-MAX-EXPONENT 377)
     ))
   LISP
 
@@ -177,6 +187,25 @@ class TestProfileObjects < Minitest::Test
     assert_equal 1, found.fetch(%w[D-SINFS SINFSI]).dig("size_word", "word")
     assert_equal 12, found.fetch(%w[D-SINFSH SINF-AL]).dig("length_field", "size")
     assert_equal "end", found.fetch(["D-SINFL", nil]).fetch("kind")
+  end
+
+  def test_numbers_read_their_fields_and_constants_from_the_arithmetic_file
+    numbers = extract.fetch("numbers")
+    fields = numbers.fetch("fields").to_h { [_1.fetch("name"), _1.values_at("position", "size")] }
+    assert_equal [[18, 1], [8, 11], [14, 17]],
+                 fields.values_at("BIGNUM-HEADER-SIGN", "HEADER-FLONUM-EXPONENT", "FLONUM-SMALL-MANTISSA-FIELD")
+    assert_equal [1024, 896, 255], numbers.fetch("constants").map { _1.fetch("value") }
+  end
+
+  def test_number_constant_defined_twice_is_refused
+    once = "(ASSIGN SMALL-FLONUM-MAX-EXPONENT 377)"
+    text = ARITHMETIC.sub(once, "#{once} (ASSIGN SMALL-FLONUM-MAX-EXPONENT 1)")
+    error = assert_raises(P::ExtractError) do
+      X.extract(file(X::CONSTANTS, CONSTANTS), file(X::PARAMETERS, PARAMETERS, base: 8),
+                file(X::ALLOCATION, allocation, base: 8), file(X::FUNCTIONS, FUNCTIONS, base: 8),
+                file(X::ARITHMETIC, text, base: 8), file(X::BUILDER, BUILDER))
+    end
+    assert_match(/2 \(ASSIGN SMALL-FLONUM-MAX-EXPONENT/, error.message)
   end
 
   def test_array_types_carry_their_word_kind_and_elements_per_q

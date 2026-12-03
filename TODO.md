@@ -347,11 +347,6 @@ that falls outside or between its packages.
   copy for a store into the extra PDL itself or into the PDL buffer, the
   forwarding word left behind, and the copying of the object's boxed
   contents.
-- [Medium] profiles/100: the bignum, flonum and small-flonum fields
-  (evidence/E10.md) are microcode assembly constants in
-  sys/ucadr/uc-arith.lisp, not in the constants file `word.json` is
-  extracted from. Extract them with citations into a number-format table
-  before the number primitives (plan S3.11).
 - [Low] tools/lib/lm/profile/frame.rb: the microcode's own reads of the
   state fields are not compared with the table: the exit PC is stored by a
   selective deposit with a literal 17-bit field at bit 15, which keeps the
@@ -799,8 +794,9 @@ that falls outside or between its packages.
   microcode. The `s27/call-1035007651` fixture stops on it.
 
 - [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  second fixnum group (`\`, `ASH`, `LSH`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`,
-  and the never-executed `*PLUS` to `*QUO` and `%DIV`) has no contract.
+  second fixnum group (`\`, `ASH`, `LSH`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`)
+  has no contract; `*PLUS` to `*QUO` and `%DIV` are in
+  docs/numbers-contract.md.
   LSH and the byte rows build byte instructions at run time
   (`OA-REG-LOW`); ASH, `*BOOLE` and `\` have bignum paths
   (uc-logical, uc-arith, uc-fctns).
@@ -819,6 +815,33 @@ that falls outside or between its packages.
   `-1035007647`) to run past them. `s27/call-1035007658` stops on
   `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
   S3.3a.
+- [Medium] docs/numbers-contract.md section 1: the number paths left
+  outside the contract stop `UNIMPLEMENTED`: the remainder `\` and the
+  GCD `INTERNAL-\\` with bignums (`XREM`, `REMAINDER-BIG-BIG`, the
+  bignum GCD in uc-hacks), `%DIV` with a bignum (needs that GCD), `^`
+  (`XUPARROW` and its `SVCEXPT` call-out), `ASH` and the logical rows of
+  a bignum, LDB and DPB of a bignum, `INTERNAL-FLOOR-1` and
+  `INTERNAL-FLOOR-2` (the destination field chooses the rounding),
+  `%FLOAT-DOUBLE`, `%MULTIPLY-FRACTIONS`, `%DIVIDE-DOUBLE`,
+  `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`, `ARRAY-TO-BIGNUM` and
+  `%COMPLEX-CONS`. Specify them in the same contract when a workload
+  needs them; `\` and `INTERNAL-FLOOR-1` run often in the boot.
+- [Medium] docs/numbers-contract.md section 15: the interfaces it
+  depends on (`lm_alloc_number`, `lm_alloc_unalloc`, `lm_call_micro`)
+  are forward references to the allocator and callee contracts, and
+  `A-ZUNDERFLOW` and `A-NUM-CNSADF` are not yet described in
+  docs/state-contract.md; section 10 lists the registers a restart needs
+  but not per trap entry. Reconcile the names and add a per-entry
+  register table when those contracts land.
+- [Medium] docs/numbers-contract.md section 11: a bignum multiply or
+  divide of two long operands can run about 2^36 digit steps inside one
+  instruction. Define how such work is counted against the run's CPU
+  budget (or made preemptible) before the bignum primitives land.
+- [Low] profiles/100/catalog: `MISC 424 FLOAT` is declared with two
+  arguments (`defmic` 308, "exist only for old code") but its routine
+  `XFLOAT` reads only the word at `sp`; nothing in the traced runs
+  executes it. Decide whether to specify it as the microcode runs it or
+  leave it stopping.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2) and

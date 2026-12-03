@@ -88,10 +88,10 @@
   85            997         792         205  unverified  MISC 381                         STRINGP
   86            878         637         241  unverified  MISC 448                         %DRAW-CHAR
   87            818         281         537  implemented  QIND3 BIND-NIL                   BIND-NIL
-  88            783         601         182  unverified  MISC 423                         FIX
+  88            783         601         182  specified   MISC 423                         FIX
   89            779         327         452  unverified  MISC 256                         %RETURN-2
   90            665         417         248  unverified  MISC 446                         ASH
-  91            642         416         226  unverified  MISC 228                         ODDP
+  91            642         416         226  specified   MISC 228                         ODDP
   92            622         535          87  unverified  MISC 241                         VALUE-CELL-LOCATION
   93            587         335         252  unverified  MISC 419                         SHRINK-PDL-SAVE-TOP
   94            582         262         320  implemented  QIBRN BR-ATOM                    BR-ATOM
@@ -247,7 +247,7 @@
   244             5           1           4  unverified  MISC 470                         GET-LOCATION-OR-NIL
   245             5           5           0  unverified  MISC 491                         ARRAY-DIMENSION
   246             4           4           0  unverified  MISC 179                         CAADDR
-  247             4           4           0  unverified  MISC 229                         EVENP
+  247             4           4           0  specified   MISC 229                         EVENP
   248             4           0           4  unverified  MISC 352                         AS-2-REVERSE
   249             4           0           4  unverified  MISC 397                         %ALLOCATE-AND-INITIALIZE
   250             4           4           0  unverified  MISC 414                         *UNWIND-STACK
@@ -318,7 +318,7 @@
   -               0           0           0  unverified  MISC 193                         %LOCATE-IN-HIGHER-CONTEXT
   -               0           0           0  unverified  MISC 197                         %MAKE-REST-ARG-SAFE
   -               0           0           0  unverified  MISC 198                         %PERMIT-TAIL-RECURSION
-  -               0           0           0  unverified  MISC 199                         INTERNAL-FLOAT
+  -               0           0           0  specified   MISC 199                         INTERNAL-FLOAT
   -               0           0           0  unverified  MISC 207                         %P-STORE-TAG-AND-POINTER
   -               0           0           0  unverified  MISC 220                         FLOATP
   -               0           0           0  unverified  MISC 223                         PDL-WORD
@@ -331,10 +331,10 @@
   -               0           0           0  unverified  MISC 259                         RETURN-NEXT-VALUE
   -               0           0           0  unverified  MISC 260                         RETURN-LIST
   -               0           0           0  implemented  MISC 261                         UNBIND-TO-INDEX-UNDER-N
-  -               0           0           0  unverified  MISC 273                         *PLUS
-  -               0           0           0  unverified  MISC 274                         *DIF
-  -               0           0           0  unverified  MISC 275                         *TIMES
-  -               0           0           0  unverified  MISC 276                         *QUO
+  -               0           0           0  specified   MISC 273                         *PLUS
+  -               0           0           0  specified   MISC 274                         *DIF
+  -               0           0           0  specified   MISC 275                         *TIMES
+  -               0           0           0  specified   MISC 276                         *QUO
   -               0           0           0  unverified  MISC 277                         *LOGAND
   -               0           0           0  unverified  MISC 278                         *LOGXOR
   -               0           0           0  unverified  MISC 279                         *LOGIOR
@@ -346,10 +346,10 @@
   -               0           0           0  unverified  MISC 291                         %P-CDR-CODE
   -               0           0           0  unverified  MISC 294                         %PAGE-TRACE
   -               0           0           0  unverified  MISC 295                         THROW-N
-  -               0           0           0  unverified  MISC 299                         FLOAT-EXPONENT
-  -               0           0           0  unverified  MISC 300                         FLOAT-FRACTION
-  -               0           0           0  unverified  MISC 301                         SCALE-FLOAT
-  -               0           0           0  unverified  MISC 305                         %DIV
+  -               0           0           0  specified   MISC 299                         FLOAT-EXPONENT
+  -               0           0           0  specified   MISC 300                         FLOAT-FRACTION
+  -               0           0           0  specified   MISC 301                         SCALE-FLOAT
+  -               0           0           0  specified   MISC 305                         %DIV
   -               0           0           0  unverified  MISC 306                         %FEXPR-CALL
   -               0           0           0  unverified  MISC 307                         %FEXPR-CALL-MV
   -               0           0           0  unverified  MISC 308                         %FEXPR-CALL-MV-LIST
@@ -361,7 +361,7 @@
   -               0           0           0  unverified  MISC 319                         %P-DEPOSIT-FIELD
   -               0           0           0  unverified  MISC 321                         COPY-ARRAY-CONTENTS-AND-LEADER
   -               0           0           0  unverified  MISC 326                         %GET-SELF-MAPPING-TABLE
-  -               0           0           0  unverified  MISC 329                         EQL
+  -               0           0           0  specified   MISC 329                         EQL
   -               0           0           0  unverified  MISC 334                         AS-2
   -               0           0           0  unverified  MISC 335                         AS-3
   -               0           0           0  specified   MISC 336                         %INSTANCE-REF
@@ -388,7 +388,7 @@
   -               0           0           0  unverified  MISC 393                         %MULTIPLY-FRACTIONS
   -               0           0           0  unverified  MISC 394                         %DIVIDE-DOUBLE
   -               0           0           0  unverified  MISC 395                         %REMAINDER-DOUBLE
-  -               0           0           0  unverified  MISC 396                         HAULONG
+  -               0           0           0  specified   MISC 396                         HAULONG
   -               0           0           0  unverified  MISC 402                         %CREATE-PHYSICAL-PAGE
   -               0           0           0  unverified  MISC 403                         %DELETE-PHYSICAL-PAGE
   -               0           0           0  unverified  MISC 404                         %24-BIT-PLUS
@@ -397,7 +397,7 @@
   -               0           0           0  unverified  MISC 417                         ELT
   -               0           0           0  unverified  MISC 418                         MOVE-PDL-TOP
   -               0           0           0  unverified  MISC 424                         FLOAT
-  -               0           0           0  unverified  MISC 425                         SMALL-FLOAT
+  -               0           0           0  specified   MISC 425                         SMALL-FLOAT
   -               0           0           0  unverified  MISC 426                         %FLOAT-DOUBLE
   -               0           0           0  unverified  MISC 427                         BIGNUM-TO-ARRAY
   -               0           0           0  unverified  MISC 428                         ARRAY-TO-BIGNUM
@@ -465,7 +465,7 @@
   -               0           0           0  unverified  MISC 535                         ALPHANUMERICP
   -               0           0           0  unverified  MISC 538                         RATIONALP
   -               0           0           0  unverified  MISC 539                         RATIOP
-  -               0           0           0  unverified  MISC 541                         %RATIO-CONS
+  -               0           0           0  specified   MISC 541                         %RATIO-CONS
   -               0           0           0  unverified  MISC 542                         %COMPLEX-CONS
   -               0           0           0  unverified  MISC 543                         BOTH-CASE-P
   -               0           0           0  unverified  MISC 545                         CHAR-DOWNCASE

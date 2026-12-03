@@ -750,7 +750,9 @@ formats, rounding and bignum algorithms follow the microcode (E10,
 values. Fixnum, bignum, flonum and small-flonum arithmetic are primitives.
 Rationals and complex numbers are consed by primitives, but arithmetic on
 them is Lisp: as in the microcode, an operation that meets one calls the
-guest's numeric support-vector functions.
+guest's numeric support-vector functions. The representations, the
+generic dispatch and every operation's bits are in
+[docs/numbers-contract.md](docs/numbers-contract.md).
 
 Microcode entries are bound by number at boot from the `misc` table. The
 guest's own tables of microcode addresses are loaded from the band unchanged;

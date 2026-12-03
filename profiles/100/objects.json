@@ -1719,5 +1719,118 @@
       "sha256": "7f5d92f5423f3292ba2a9e858f9848d3fecf79294324be75ab4dc928da06d204"
     },
     "confirm": "S1.8: the print names of LOD2's FEF names read as symbol names"
+  },
+  "numbers": {
+    "fields": [
+      {
+        "name": "BIGNUM-HEADER-SIGN",
+        "position": 18,
+        "size": 1,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 2451,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "BIGNUM-HEADER-LENGTH",
+        "position": 0,
+        "size": 18,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 2452,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "HEADER-FLONUM-EXPONENT",
+        "position": 8,
+        "size": 11,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 563,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "HEADER-FLONUM-HIGH-MANTISSA",
+        "position": 0,
+        "size": 8,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 564,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "FLONUM-HEADER-HIGH-MANTISSA",
+        "position": 24,
+        "size": 8,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 565,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "FLONUM-HEADER-LOW-MANTISSA",
+        "position": 0,
+        "size": 24,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 566,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "SMALL-FLONUM-EXPONENT",
+        "position": 17,
+        "size": 8,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 575,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "FLONUM-SMALL-MANTISSA-FIELD",
+        "position": 14,
+        "size": 17,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 578,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      }
+    ],
+    "constants": [
+      {
+        "name": "FLONUM-EXPONENT-EXCESS",
+        "value": 1024,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 604,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "SMALL-FLONUM-EXPONENT-OFFSET",
+        "value": 896,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 576,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      },
+      {
+        "name": "SMALL-FLONUM-MAX-EXPONENT",
+        "value": 255,
+        "citation": {
+          "file": "sys/ucadr/uc-arith.lisp",
+          "line": 577,
+          "sha256": "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae"
+        }
+      }
+    ]
   }
 }
