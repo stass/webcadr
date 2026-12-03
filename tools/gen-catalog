@@ -1,0 +1,44 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output a profile's operation catalog (design.md 3.2),
+# or with --frequency its rows ordered by dynamic count
+# (tools/lib/lm/catalog/build.rb). It reads, in the profile directory:
+#
+#   isa.json, misc.json          the tables the rows are decoded from
+#   catalog/contracts.json       the hand-written fields of each row
+#   evidence/S0.11-histogram.txt the instruction words of a traced run
+#                                (tools/trace-histogram)
+#
+#   tools/gen-catalog profiles/100 > profiles/100/catalog/catalog.json
+#   tools/gen-catalog --frequency profiles/100 > profiles/100/catalog/frequency.txt
+#
+# Both outputs are committed; `make generate` rewrites them and
+# `make check-generated` fails while either differs from this script's
+# output.
+
+require "json"
+require "digest"
+require_relative "lib/lm/catalog/build"
+
+INPUTS = {
+  "isa" => "isa.json", "misc" => "misc.json", "contracts" => "catalog/contracts.json",
+  "histogram" => "evidence/S0.11-histogram.txt"
+}.freeze
+
+frequency = ARGV.first == "--frequency"
+args = frequency ? ARGV.drop(1) : ARGV
+abort "usage: tools/gen-catalog [--frequency] PROFILE-DIR" unless args.size == 1
+begin
+  bytes = INPUTS.transform_values { File.binread(File.join(args.first, _1)) }
+  json = %w[isa misc contracts].to_h { [_1.to_sym, JSON.parse(bytes.fetch(_1))] }
+  catalog = LM::Catalog::Build.call(
+    **json, histogram: LM::Catalog::Histogram.parse(bytes.fetch("histogram")),
+    digests: INPUTS.to_h { |name, file| [file, Digest::SHA256.hexdigest(bytes.fetch(name))] }
+  )
+  print frequency ? LM::Catalog::Frequency.call(catalog) : "#{LM::Catalog::JsonText.call(catalog)}\n"
+rescue LM::Error, JSON::ParserError, SystemCallError, KeyError => e
+  abort "gen-catalog: #{e.message}"
+end

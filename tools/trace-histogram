@@ -1,0 +1,28 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Counts the instruction words of a reference trace (docs/reference.md,
+# Trace adapter) and writes the histogram the catalog generator reads
+# (tools/gen-catalog). Reads the trace on standard input, so a long run can
+# stream it through a FIFO instead of storing it:
+#
+#   tools/trace-histogram --listener-from N < trace.txt > counts.txt
+#
+# Each `I` record counts its 16-bit instruction word in the boot phase when
+# its count is below N and in the Listener phase from N on. The output is
+# a header of `#` lines (the last digest line seen and the totals) and one
+# line per word executed, `word boot listener` (word in octal, six digits;
+# counts decimal), sorted by word. The records must count 1, 2, 3, ... with
+# no gap, so a truncated or partial trace is refused.
+
+require_relative "lib/lm/trace_histogram"
+
+usage = "usage: tools/trace-histogram --listener-from COUNT < TRACE"
+abort usage unless ARGV.size == 2 && ARGV.first == "--listener-from" && ARGV.last.match?(/\A[0-9]+\z/)
+begin
+  print LM::TraceHistogram.call($stdin, listener_from: Integer(ARGV.last, 10))
+rescue LM::Error, SystemCallError => e
+  abort "trace-histogram: #{e.message}"
+end

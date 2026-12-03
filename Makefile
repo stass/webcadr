@@ -87,6 +87,8 @@ GENERATED += include/lm/disk_layout.h
 GENERATED += src/isa/decode_tables.h
 GENERATED += include/lm/address_layout.h
 GENERATED += include/lm/fef_layout.h
+GENERATED += profiles/100/catalog/catalog.json
+GENERATED += profiles/100/catalog/frequency.txt
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
@@ -174,6 +176,16 @@ $(BUILD)/gen/include/lm/address_layout.h: FORCE
 $(BUILD)/gen/include/lm/fef_layout.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-fef-layout profiles/100/fef.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/profiles/100/catalog/catalog.json: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-catalog profiles/100 > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/profiles/100/catalog/frequency.txt: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)

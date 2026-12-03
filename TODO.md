@@ -366,6 +366,53 @@ that falls outside or between its packages.
   band page-format table (the band-page item below); state-image input waits for the
   state-image reader (plan.md S1.5). Both plug in as an
   `lm_word_reader_t`.
+- [Medium] usim fork (`adapter.c`), profiles/100/catalog: the dynamic
+  counts (evidence/S0.11.md) cannot say which microcode entries were
+  reached by CALL: the trace records macroinstruction boundaries only, and
+  a CALL's callee is a memory word the trace does not hold. Add an adapter
+  record at the execution of microcode label `QME1A`
+  (sys/ucadr/uc-call-return.lisp, the u-entry activation after `QME1`
+  has read the entry's `MICRO-CODE-ENTRY-AREA` word into `M-T`): the
+  count, the u-entry index (`M-D`) and `M-T`, whose pointer plus 200
+  octal is the misc number for a microcoded entry. Then count them into
+  the catalog's `MISC n` rows as a third phase-independent column.
+- [Medium] profiles/100/catalog: design 7 also lists trap entries and the
+  boot entry as catalog rows; the catalog has rows only for
+  macroinstruction forms and misc numbers. Add rows for the trap entries
+  (from the ucode table's error table) and the boot entry when S3.1 and
+  the trap work need them.
+- [Low] tools/trace-histogram, profiles/100/catalog: the S0.11 counts
+  weight the scheduler's idle loop, which runs most of both phases
+  (evidence/S0.11.md). Count by PC as well as by word, or mark the idle
+  loop's PC range, so the frequency list can rank the work apart from
+  the waiting.
+- [Low] tools/lib/lm/catalog/decoder.rb: rows the disassembler names but
+  whose microcode is a trap or unused (`QIBRN BR-ILL-7`, whose branch
+  dispatch entry is `ILLOP`; `QIND1 ND1-UNUSED`, `QIND3 BIND-OBSOLETE?`,
+  the `UNUSED-AREFI` forms) are ordinary rows. Read the sub-opcode
+  dispatch tables (`branches` and the non-destination groups') into the
+  rows so such a row says what the microcode does. None ran in S0.11.
+- [Low] tools/lib/lm/catalog/decoder.rb: the four AREFI-NEW words with
+  displacement 776 octal (020776, 060776, 120776, 160776) are extended
+  instructions whose register, and so whose name in the disassembler,
+  comes from the second halfword; the decoder reads the first halfword
+  only and names them `UNUSED-AREFI`. What the microcode does with them
+  is not established; check it before the decoder (or S2.3) gives them
+  a meaning.
+- [Low] tools/lib/lm/profile.rb (`dump`): the profile tables are written
+  with the json gem's `pretty_generate`, whose layout of empty arrays
+  differs between gem versions (Ruby 3.2 and 4.0); `extract` is
+  reproducible only on one version. `tools/lib/lm/sources.rb`
+  (`dump_lock`) has the same dependence, latent while `sources.lock` has
+  no empty containers. Use a fixed layout as `LM::Catalog::JsonText` does.
+- [Low] tools/lib/lm/catalog: `Build.order` reads each selecting
+  condition's `value`, so a future `in` condition in a row's `when` would
+  make the sort fail; and `Histogram.parse` does not check the digest
+  line's shape or that its count equals the totals.
+- [Low] tools/lib/lm/catalog/build.rb: `catalog/contracts.json` field
+  values are not type-checked (for example `allocates` should be a
+  boolean); add per-field checks when the first contracts are written.
+
 - [Medium] src/image/disk.c, profiles/100/disk.json: band pages in the
   compressed (512) and incremental (513) formats are not decoded;
   `lm_band_check_page_format` reports them as unsupported. `LOD2` is

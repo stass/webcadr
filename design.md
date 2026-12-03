@@ -132,6 +132,10 @@ or entry number, operands, stack effect, state read and written, traps and
 their restart rule, whether it can allocate, external effects, handler,
 evidence, test and status. Status is one of `unverified`, `specified`,
 `implemented`, `reference-tested`. The catalog is the coverage report.
+It lives in `profiles/100/catalog/`: a generator builds the rows from the
+`isa` and `misc` tables and merges the hand-written contract fields, kept
+in a file of their own, and the dynamic counts of a traced reference run
+(`profiles/100/README.md`).
 
 ### 3.3 Evidence register
 
