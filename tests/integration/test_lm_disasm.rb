@@ -22,7 +22,7 @@ class TestLmDisasm < Minitest::Test
     assert result.status.success?, result.err
     assert_equal <<~OUT, result.out
       FEF at 1000: length 14, start PC 16, limit PC 27
-      name: dtp 3 pointer 1234
+      name: dtp 3 pointer 1234 (print name: a word that was needed could not be read)
       flags: none
       local block length: 2
       ADL: origin 6 length 1 end 7 ; unverified

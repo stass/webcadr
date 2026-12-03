@@ -1,0 +1,26 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the C header of a profile's objects table: the
+# size dispatches as rule arrays, each size kind's values, the region-list
+# encoding, REGION-BITS' representation type, the area numbers, and the
+# symbol and string layout (tools/lib/lm/gen/objects_table.rb).
+#
+#   tools/gen-objects-table profiles/100/objects.json profiles/100/layout.json > include/lm/objects_table.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/gen/objects_table"
+
+abort "usage: tools/gen-objects-table OBJECTS-JSON LAYOUT-JSON" unless ARGV.size == 2
+objects_path, layout_path = ARGV
+begin
+  objects, layout = [objects_path, layout_path].map { JSON.parse(File.read(_1), symbolize_names: true) }
+  print LM::Gen::ObjectsTable.call(objects, layout, profile: File.basename(File.dirname(objects_path)))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-objects-table: #{e.message}"
+end

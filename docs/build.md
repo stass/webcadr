@@ -195,6 +195,16 @@ fails rather than write output from a malformed one. The set:
   map bit, whose dispatches or action lists miss or repeat an entry, or
   that names an outcome, kind, dispatch or map bit the funnel does not
   implement.
+* `include/lm/objects_table.h`, which `tools/gen-objects-table`
+  (`tools/lib/lm/gen/objects_table.rb`) writes from
+  `profiles/100/objects.json` and `layout.json`: the size dispatches of
+  STRUCTURE-INFO as rule arrays with each size kind's values, the
+  region-list encoding, REGION-BITS' representation type, the area
+  numbers, and the symbol and string layout that the object walker
+  (`src/core/objects.c`) reads. The generator refuses a size kind the
+  walker does not implement, a dispatch that reaches another dispatch's
+  kind or does not cover its field, a symbol layout that differs from its
+  size rule, and a string packing other than a byte a character.
 
 Tables generated from the profile join the same list.
 
@@ -214,7 +224,10 @@ is a test input, not a guest format.
 partition `BAND` of disk image `IMAGE` carries instead (`tools/lm/pages.h`);
 a word on a page the band does not carry cannot be read.
 
-All numbers `lm disasm` prints are octal. After the header facts come the
+All numbers `lm disasm` prints are octal. The header's `name:` line is the
+function name: a symbol's print name, each byte outside printable ASCII
+and each backslash written `\ooo` (three octal digits); any other name
+word, such as a list, as `dtp D pointer P` (`tools/lm/names.h`). After the header facts come the
 ADL's origin, length and end word, then one line per entry: its number,
 word index, the entry word, its argument syntax and init option, and the
 name and init words that follow it. A code line is the PC, the
@@ -225,13 +238,17 @@ branch target outside the code.
 ## The census
 
 `lm census IMAGE BAND` decodes a band and prints the S1.8 FEF census as
-`name: count` lines in a fixed order, the same for the same band: regions and words
-scanned, header words by header type, FEF candidates, accepted FEFs and
-their words and ADL entries, refusals by `lm_fef_open` error, instructions
-by status, instruction words by catalog row (`row ID: N`), misc numbers
-(`misc N: N`), and every undefined or invalid instruction word. Counts are
-decimal, addresses and words octal. `tools/lm/census.c` says how FEFs are
-found; `profiles/100/evidence/S1.8.md` records the release band's census.
+`name: count` lines in a fixed order, the same for the same band: one line
+per region of MACRO-COMPILED-PROGRAM in chain order (origin, words used,
+representation, objects walked, and where and why a walk stopped), then
+regions and words walked, list and structure objects, structure objects
+by header type, fast-FEF objects, the FEFs with the first one's address
+and name, their words and ADL entries, refusals by `lm_fef_open` error,
+instructions by status, instruction words by catalog row (`row ID: N`),
+misc numbers (`misc N: N`), and every undefined or invalid instruction
+word. Counts and region numbers are decimal, addresses and words octal.
+`tools/lm/census.c` says how FEFs are found;
+`profiles/100/evidence/S1.8.md` records the release band's census.
 
 ## Fuzzing
 

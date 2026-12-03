@@ -3,9 +3,9 @@
 
 /*
  * `lm disasm WORDS ADDRESS` and `lm disasm --band IMAGE BAND ADDRESS`:
- * print the header facts, the ADL and the disassembly of the FEF at
- * ADDRESS. The file I/O is here; reading and checking the FEF are the
- * core's (lm/fef.h).
+ * print the header facts (with the function name, names.h), the ADL and
+ * the disassembly of the FEF at ADDRESS. The file I/O is here; reading
+ * and checking the FEF are the core's (lm/fef.h).
  *
  * WORDS is a word file, a text file of guest words (docs/build.md, "The
  * word file"): one "ADDRESS WORD" pair per line in octal, blank lines and
@@ -27,6 +27,7 @@
 #include "disasm.h"
 #include "lm/fef.h"
 #include "lm/fef_layout.h"
+#include "names.h"
 #include "pages.h"
 
 /* The most words a word file may hold, and the longest line. */
@@ -213,8 +214,9 @@ print_header(const lm_fef_t *fef)
 	printf("FEF at %" PRIo32 ": length %" PRIo32 ", start PC %" PRIo32
 	    ", limit PC %" PRIo32 "\n", fef->addr, fef->length, fef->start_pc,
 	    fef->limit_pc);
-	printf("name: dtp %" PRIo32 " pointer %" PRIo32 "\n",
-	    lm_q_data_type(fef->name), lm_q_pointer(fef->name));
+	printf("name: ");
+	lm_print_name(stdout, fef->reader, fef->name);
+	printf("\n");
 	printf("flags:%s%s%s%s%s\n", fef->no_adl ? " no-adl" : "",
 	    fef->fast_arg ? " fast-arg" : "",
 	    fef->specials_bound ? " specials-bound" : "",

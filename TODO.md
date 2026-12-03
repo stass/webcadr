@@ -360,14 +360,38 @@ that falls outside or between its packages.
 
 ### Decoder
 
-- [Medium] tools/lm/census.c: `lm census` scans every live region's used
-  words for FEF headers, so its header-type counts include unboxed words
-  that look like headers. The objects table (profiles/100/objects.json)
-  gives an area's region list and each object's size, and
-  `tools/object-walk` walks MACRO-COMPILED-PROGRAM with them (17,707
-  FEFs, no fast-FEF object; evidence/S1.8.md). Have the census walk the
-  area object by object from a generated form of that table
-  (implementation role) and count header types per object.
+- [Low] profiles/100/objects.json: "a header-forward word in a list counts
+  `forward_words`" does not say whether that holds only for the word an
+  object starts at. src/core/objects.c applies it there and measures a
+  header-forward met inside a CDR-coded run by its CDR code like any
+  other word. LOD2's list region gives the spec-role walk's 19,508
+  objects either way; state the rule from STRUCTURE-INFO's list loop
+  (spec role).
+- [Medium] tests/fuzz: no libFuzzer target covers the object walker
+  (src/core/objects.c: `lm_obj_area_regions`, `lm_obj_size`,
+  `lm_obj_print_name`) on hostile memory. Add `fuzz_objects.c` (word
+  array as memory, region-table and chain words, an address, a symbol).
+- [Low] src/core/objects.c: hardening beyond the stated rules. The
+  body-forward rule skips the words below its header-forward unchecked,
+  so a far-pointing body-forward swallows objects (require each skipped
+  word to be a DTP-BODY-FORWARD to the same target). A first-word array
+  header with ARRAY-LEADER-BIT set means a misaligned walk. The area table
+  is bounded by its length, not its used words.
+- [Low] src/core/objects.c, tools/lm/census.c: the census repeats
+  `lm_obj_size`'s representation dispatch to tell list from structure
+  (give `lm_obj_region_t` the kind); `LM_BAND_*_REGION` and the area
+  numbers of the region tables are not tied by a static assert;
+  `lm_obj_rule_t.boxed` has no C reader; the kinds share the `LM_OBJ_`
+  prefix with the errors (`LM_OBJ_KIND_*` would read better).
+- [Low] tools/lib/lm/gen/objects_table.rb: the region-list area numbers
+  are not range-checked or checked against layout.json; a missing
+  `strings.array_type` is refused only because the first array type is
+  illegal; helpers take positional parameters and are public through
+  `module_function`. Tests lack refusals of `elements_per_q` 0, a missing
+  or duplicate size entry, a wide end bit and bad constants, and unit
+  cases for a leader before a long-length array and a body-forward to
+  itself; no integration test prints a truncated or unreadable print
+  name.
 - [Medium] tools/lib/lm/profile/objects.rb: three `objects` values are
   asserted from the cited microcode, not checked: `forward_words`, each
   array target's boxed or unboxed `words` (read the destination register,
@@ -395,17 +419,12 @@ that falls outside or between its packages.
   header-type names. Tests lack an empty leader, a leader not followed by
   an array header, an instance of size 0, a long-length print name and a
   CDR-NORMAL tail that is no list.
-- [Medium] tools/lm/census.c: the census reads the region tables itself
-  (table addresses, pointer and space-type fields, free test) beside
-  src/image/band.c, which validates the same tables. Have
-  `lm_band_decode` hand each live region (origin, used words, space type)
-  to the caller, so the census scans exactly what the decoder vouched
-  for. The decoder also accepts overlapping live regions in a page-image
-  band; the census scans each word once, but the decoder should refuse
-  them.
-- [Low] tools/lm/census.c: `print_report` also matches halfwords to rows,
-  in a function-level static array; move the matching into its own step
-  with the counts in `census_t`.
+- [Medium] src/core/objects.c: `lm_obj_region` reads the region tables
+  itself (table addresses, pointer, space-type and representation fields)
+  beside src/image/band.c, which validates the same tables. Have both read
+  one region-table accessor, so the census walks only regions the decoder
+  vouched for. The decoder also accepts overlapping live regions in a
+  page-image band; it should refuse them.
 - [Low] Makefile: `catalog_rows.h` is generated from the committed
   catalog.json, so one `make generate` after a catalog change leaves it
   stale (`check-generated` catches it); read the `$(BUILD)/gen` copy.
