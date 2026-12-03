@@ -26,9 +26,11 @@
  * so xlate never sees it.
  *
  * Single writer. The store's words are private to src/core/mem.c, and
- * apart from lm_mem_init()'s reset one routine there writes them: every
- * raw, typed and physical write that reaches the store ends in it. It
- * bounds-checks the physical address itself, and drops the xlate entry
+ * apart from the reset of lm_mem_init() and lm_mem_init_partial() one
+ * routine there writes them: every raw, typed and physical write that
+ * reaches the store ends in it, lm_mem_load_frame()'s too. It
+ * bounds-checks the physical address and stops on an absent frame itself,
+ * and drops the xlate entry
  * built from a page hash table entry it writes. A write to a device goes to
  * its handler, which reaches the store, if at all, through
  * lm_mem_write_phys(). lm_mem_store_count() counts the words written.
@@ -37,6 +39,19 @@
  * is a defined stop: the access had no effect, and lm_mem_report()
  * describes it. A miss is LM_MEM_PAGE_FAULT, the pager's case (section
  * 8.2); no access ever reads or writes host memory outside the store.
+ *
+ * Absent frames (docs/state-contract.md 6.2). A store configured by
+ * lm_mem_init() has every frame present. One configured by
+ * lm_mem_init_partial(), for a partial state image, starts with every
+ * frame absent, and lm_mem_load_frame() makes a frame present with all
+ * its words; nothing makes a frame absent again but a new configuration.
+ * An absent frame has no contents: every access that reaches one, read
+ * or write, raw, typed, code fetch or physical (a device handler's or the
+ * pager's included), stops with LM_MEM_ABSENT naming the frame. A device
+ * handler that refuses after such a stop passes it on, so the report
+ * names the frame rather than the device. The page hash table lies in
+ * present frames (lm_mem_set_page_table() checks), so the funnel's own
+ * reads of it never meet an absent one.
  *
  * Typed accesses (design.md 4.5, 8.1). A typed read names one of the
  * microcode's access kinds (lm/transport_table.h, generated from
@@ -133,6 +148,7 @@ typedef enum lm_mem_status {
 	LM_MEM_GAP,             /* between the paged space and the windows */
 	LM_MEM_BAD_VADDR,       /* at or above LM_VADDR_LIMIT */
 	LM_MEM_BAD_PADDR,       /* outside the configured store */
+	LM_MEM_ABSENT,          /* in a frame a partial store does not hold */
 	LM_MEM_NO_DEVICE,       /* a device page or window with no handler */
 	LM_MEM_DEVICE_ERROR,    /* the device handler refused the access */
 	LM_MEM_CODE_BOUND,      /* a code fetch at or past the FEF's bound */
@@ -165,11 +181,12 @@ typedef enum lm_mem_access {
  * for a typed access, the address of the word that stopped it, which
  * after forwarding is not the one the caller named. `detail` depends on
  * the status: the virtual page for a fault (for a map bit, the page the
- * word points to), the store index for LM_MEM_BAD_PADDR, the slot for a
+ * word points to), the store index for LM_MEM_BAD_PADDR, the frame for
+ * LM_MEM_ABSENT (whatever the access, setup calls included), the slot for a
  * device stop or a typed write to a device, the data type for a stop on
  * a typed word, the PC for a code fetch that stopped before reading, and
- * for a setup call or a typed access's bad kind the frame count, entry,
- * entry count, wired size, slot or kind it was given. `word` is the word
+ * for a setup call or a typed access's bad kind the frame count, frame,
+ * entry, entry count, wired size, slot or kind it was given. `word` is the word
  * that stopped a typed access on its outcome or map bit (the word to be
  * stored for the write test; for a body forward whose header is not a
  * header-forward, the header word), 0 when a typed access stopped while
@@ -199,7 +216,7 @@ typedef struct lm_mem_report {
 /* A short NUL-terminated description of a status. */
 const char *lm_mem_strerror(lm_mem_status_t status);
 
-/* The last stopped access; all zero after lm_mem_init(). */
+/* The last stopped access; all zero after either initialization. */
 const lm_mem_report_t *lm_mem_report(void);
 
 /*
@@ -211,6 +228,22 @@ const lm_mem_report_t *lm_mem_report(void);
  * but the report.
  */
 lm_mem_status_t lm_mem_init(uint32_t frames);
+
+/*
+ * Configures the store as lm_mem_init() does, but with every frame absent
+ * (see "Absent frames" above) until lm_mem_load_frame() loads it.
+ */
+lm_mem_status_t lm_mem_init_partial(uint32_t frames);
+
+/*
+ * Makes `frame` present with exactly the LM_PAGE_SIZE `words`, written
+ * through the store routine as physical writes would be. It loads a
+ * state image's recorded frame into either kind of store. A frame outside
+ * the store is LM_MEM_BAD_ARGUMENT (detail: the frame) and changes nothing
+ * but the report.
+ */
+lm_mem_status_t lm_mem_load_frame(uint32_t frame,
+    const lm_q_t words[LM_PAGE_SIZE]);
 
 /* The store's size in words, 0 before lm_mem_init(). */
 uint32_t lm_mem_store_words(void);
@@ -284,7 +317,9 @@ lm_xlate_entry(uint32_t frame, lm_xlate_access_t access, uint32_t flags)
  * device entries; it is declared again whenever the guest moves or
  * resizes the table or changes the wired size. A table that does not fit
  * in the store, or a wired size past the paged space, is
- * LM_MEM_BAD_ARGUMENT and changes nothing but the report.
+ * LM_MEM_BAD_ARGUMENT, and a table with a word in an absent frame is
+ * LM_MEM_ABSENT naming the lowest such frame; either changes nothing but
+ * the report.
  */
 lm_mem_status_t lm_mem_set_page_table(lm_paddr_t first, uint32_t entries,
     uint32_t wired);
@@ -308,7 +343,9 @@ lm_mem_status_t lm_xlate_set(uint32_t page, lm_xlate_t entry,
 /*
  * A device handler. It reads the word at `vaddr` into *word
  * (LM_DEVICE_READ) or writes *word there (LM_DEVICE_WRITE), and returns
- * false to refuse the access (LM_MEM_DEVICE_ERROR). For a window, vaddr is
+ * false to refuse the access (LM_MEM_DEVICE_ERROR, or LM_MEM_ABSENT with
+ * the report naming the frame when the handler's last stopped physical
+ * access met an absent frame). For a window, vaddr is
  * the window's 25-bit address even when the access named its 24-bit form;
  * for a device page, it is the address accessed. A handler reaches the
  * store only through lm_mem_read_phys() and lm_mem_write_phys(); a

@@ -497,25 +497,22 @@ static bool
 store_begin(void *ctx, const lm_state_image_t *image)
 {
 	(void)ctx;
+	if (lm_state_image_partial(image))
+		return lm_mem_init_partial(image->configured_frames) == LM_MEM_OK;
 	return lm_mem_init(image->configured_frames) == LM_MEM_OK;
 }
 
 static bool
 store_frame(void *ctx, uint32_t frame, const lm_q_t words[LM_STATE_FRAME_WORDS])
 {
-	/* frame < LM_STATE_MAX_FRAMES, so the address cannot wrap. */
-	lm_paddr_t base = frame * LM_STATE_FRAME_WORDS;
-
 	(void)ctx;
-	for (uint32_t i = 0; i < LM_STATE_FRAME_WORDS; i++)
-		if (lm_mem_write_phys(base + i, words[i]) != LM_MEM_OK)
-			return false;
-	return true;
+	return lm_mem_load_frame(frame, words) == LM_MEM_OK;
 }
 
 const lm_state_sink_t lm_state_store_sink = {
 	.begin = store_begin,
 	.frame = store_frame,
+	.partial = true,
 };
 
 uint64_t

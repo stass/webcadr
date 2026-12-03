@@ -603,11 +603,13 @@ that falls outside or between its packages.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.
-- [Medium] src/core/mem.c: absent frames for partial state images. The
-  store has no absent state, so `lm_state_store_sink` refuses a partial
-  image; S2.2 fixtures load only once the store (or the layer above it)
-  marks the frames the reader did not deliver absent and stops with
-  `FAULT` on reaching one, and the disk layer does the same for blocks.
+- [Medium] src/image/state_image.c, disk layer: absent disk blocks of a
+  partial state image. `lm_state_store_sink` loads frames only; the
+  runtime has no disk layer to take the DISK section's blocks. When it
+  lands, a partial image's unrecorded blocks are absent and a transfer,
+  read or write, that touches one stops with `FAULT` naming the block
+  (docs/state-contract.md 6.2), as an absent frame does with
+  `LM_MEM_ABSENT`.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word

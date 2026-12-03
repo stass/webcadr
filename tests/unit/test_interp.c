@@ -105,18 +105,20 @@ code(uint16_t first, uint16_t second)
 	poke(FEF_AT + CODE_PC / 2, ((lm_q_t)second << 16) | first);
 }
 
-static void
-setup(void)
-{
-	static const uint32_t pages[] = {
-		2, 9, 10, FEF_AT >> 8, EVCP_AT >> 8, SYMBOL_AT >> 8, INST_AT >> 8,
-		MAP_AT >> 8, LIST_AT >> 8, NODE_AT >> 8, ONEQ_AT >> 8,
-	};
+/* The examples' pages, mapped to frames 1 to SETUP_PAGES. */
+static const uint32_t pages[] = {
+	2, 9, 10, FEF_AT >> 8, EVCP_AT >> 8, SYMBOL_AT >> 8, INST_AT >> 8,
+	MAP_AT >> 8, LIST_AT >> 8, NODE_AT >> 8, ONEQ_AT >> 8,
+};
+#define SETUP_PAGES (sizeof(pages) / sizeof(pages[0]))
 
-	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+/* The rest of setup(), on a store the caller has already configured. */
+static void
+setup_store(void)
+{
 	LM_CHECK(lm_mem_set_page_table(0, 0, LM_PAGED_LIMIT >> LM_PAGE_BITS) ==
 	    LM_MEM_OK);
-	for (uint32_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
+	for (uint32_t i = 0; i < SETUP_PAGES; i++)
 		LM_CHECK(lm_xlate_set(pages[i], lm_xlate_entry(i + 1,
 		    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
@@ -154,6 +156,13 @@ setup(void)
 		.true_known = true, .true_value = T_SYM,
 		.band = "LOD9",
 	};
+}
+
+static void
+setup(void)
+{
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	setup_store();
 }
 
 /* Runs one instruction; returns why it stopped. */
@@ -1798,4 +1807,37 @@ LM_TEST(list_misc_rows_leave_d_return_and_d_last_to_s2_7)
 	arg(NIL);
 	LM_CHECK(again(misc(MISC_NOT, D_LAST)) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.t == T_SYM && vm.state.sp == SP);
+}
+
+/*
+ * A frame a partial image does not hold stops the instruction with FAULT
+ * naming the frame (docs/state-contract.md 6.2): here the second halfword
+ * of a branch, on a page in such a frame.
+ */
+LM_TEST(interp_absent_frame_is_a_fault_naming_it)
+{
+	static const lm_q_t zero[LM_PAGE_SIZE];
+	uint32_t absent = SETUP_PAGES + 1;
+
+	LM_CHECK(lm_mem_init_partial(FRAMES) == LM_MEM_OK);
+	for (uint32_t f = 0; f < absent; f++)
+		LM_CHECK(lm_mem_load_frame(f, zero) == LM_MEM_OK);
+	LM_CHECK(lm_mem_load_frame(absent + 1, zero) == LM_MEM_OK);
+	setup_store();
+	LM_CHECK(lm_xlate_set(NEXT_PAGE, lm_xlate_entry(absent,
+	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	/* Three pages long; the last, which lm_fef_open reads, present. */
+	LM_CHECK(lm_xlate_set(NEXT_PAGE + 1, lm_xlate_entry(absent + 1,
+	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(3 * BIG_WORDS / 2));
+	poke(FEF_AT + 3 * BIG_WORDS / 2 - 1, 0xffffffffu);
+	half(0777, br(BR, 0777));
+	vm.state.pc = 0777;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	LM_CHECK(stopped_at(0777, LM_STOP_FAULT, FIX(1)));
+	LM_CHECK(vm.state.stop.has_mem &&
+	    vm.state.stop.mem.status == LM_MEM_ABSENT &&
+	    vm.state.stop.mem.access == LM_MEM_CODE_FETCH &&
+	    vm.state.stop.mem.address == FEF_AT + 0400 &&
+	    vm.state.stop.mem.detail == absent);
 }

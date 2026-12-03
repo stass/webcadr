@@ -662,8 +662,8 @@ LM_TEST(state_image_partial_image_rejects_an_overlay_identifier)
 }
 
 /*
- * A partial image reaches only a sink that tracks absence; the store has no
- * absent frames, so it is refused before begin and the store is untouched.
+ * A partial image reaches only a sink that tracks absence; one that does
+ * not is refused before begin.
  */
 LM_TEST(state_image_partial_image_needs_a_sink_that_tracks_absence)
 {
@@ -682,10 +682,6 @@ LM_TEST(state_image_partial_image_needs_a_sink_that_tracks_absence)
 	LM_CHECK(lm_state_image_read(image, size, &out, &complete_only) ==
 	    LM_STATE_EPARTIAL);
 	LM_CHECK(t.begins == 0 && t.frames == 0);
-	LM_CHECK(lm_mem_init(4) == LM_MEM_OK);
-	LM_CHECK(lm_state_image_read(image, size, &out, &lm_state_store_sink) ==
-	    LM_STATE_EPARTIAL);
-	LM_CHECK(lm_mem_store_words() == 4 * LM_PAGE_SIZE);
 	LM_CHECK(lm_state_image_read(image, size, &out, &tracking) ==
 	    LM_STATE_OK);
 	LM_CHECK(t.begins == 1 && t.frames == FRAMES && t.blocks == BLOCKS);
@@ -741,6 +737,56 @@ LM_TEST(state_image_loads_frames_into_the_store)
 	LM_CHECK(lm_mem_read_phys(0, &q) == LM_MEM_OK && q == 0);
 }
 
+/*
+ * The store loads a partial image's recorded frames, and every other frame
+ * of configured memory is absent (docs/state-contract.md 6.2).
+ */
+LM_TEST(state_image_store_loads_a_partial_image_with_absent_frames)
+{
+	lm_state_image_t out;
+	lm_q_t q = 0;
+	size_t size;
+	bool same = true;
+
+	set_content();
+	content.mach.flags |= LM_STATE_FLAG_PARTIAL;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+	LM_CHECK(lm_state_store_sink.partial);
+	LM_CHECK(lm_state_image_read(image, size, &out, &lm_state_store_sink) ==
+	    LM_STATE_OK);
+	LM_CHECK(lm_mem_store_words() == CONFIGURED * LM_PAGE_SIZE);
+	for (uint32_t f = 0, i = 0; f < CONFIGURED; f++) {
+		lm_paddr_t pa = f * LM_PAGE_SIZE + 5;
+		bool recorded = i < FRAMES && frame_numbers[i] == f;
+		lm_mem_status_t status = lm_mem_read_phys(pa, &q);
+
+		if (recorded) {
+			same = same && status == LM_MEM_OK && q == frame_word(i, 5);
+			i++;
+		} else
+			same = same && status == LM_MEM_ABSENT &&
+			    lm_mem_report()->detail == f;
+	}
+	LM_CHECK(same);
+}
+
+/* A complete image leaves every frame of configured memory present. */
+LM_TEST(state_image_store_complete_image_has_every_frame_present)
+{
+	lm_state_image_t out;
+	lm_q_t q = 0;
+	bool present = true;
+
+	valid_image();
+	LM_CHECK(lm_state_image_read(image, image_size, &out,
+	    &lm_state_store_sink) == LM_STATE_OK);
+	for (uint32_t f = 0; f < CONFIGURED; f++)
+		present = present &&
+		    lm_mem_read_phys(f * LM_PAGE_SIZE, &q) == LM_MEM_OK;
+	LM_CHECK(present);
+}
+
 /* Configures a store of 8 frames, too few for the image's frame 9. */
 static bool
 small_store_begin(void *ctx, const lm_state_image_t *img)
@@ -760,9 +806,9 @@ LM_TEST(state_image_store_refuses_a_frame_past_its_store)
 	valid_image();
 	LM_CHECK(lm_state_image_read(image, image_size, &out, &sink) ==
 	    LM_STATE_ESINK);
-	LM_CHECK(lm_mem_report()->status == LM_MEM_BAD_PADDR);
-	LM_CHECK(lm_mem_report()->access == LM_MEM_PHYS_WRITE);
-	LM_CHECK(lm_mem_report()->address == frame_numbers[1] * LM_PAGE_SIZE);
+	LM_CHECK(lm_mem_report()->status == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_report()->access == LM_MEM_SETUP);
+	LM_CHECK(lm_mem_report()->detail == frame_numbers[1]);
 	/* Frame 3, delivered first, was stored. */
 	LM_CHECK(lm_mem_read_phys(frame_numbers[0] * LM_PAGE_SIZE, &q) ==
 	    LM_MEM_OK && q == frame_word(0, 0));

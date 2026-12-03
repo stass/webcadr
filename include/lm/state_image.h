@@ -249,13 +249,16 @@ lm_state_error_t lm_state_image_read(const uint8_t *bytes, size_t size,
 
 /*
  * A sink that loads the frames into the store of lm/mem.h: begin
- * configures a store of image->configured_frames frames with lm_mem_init()
- * (which wants a power of two, and also empties every xlate entry and
- * device slot), frame writes each word with lm_mem_write_phys(). Disk
- * blocks are not delivered anywhere; lm_mem_report() says why a refused
- * callback refused. It does not accept a partial image (LM_STATE_EPARTIAL):
- * the store has no absent frames, so an unrecorded frame would read as
- * zero instead of faulting. ctx is unused.
+ * configures a store of image->configured_frames frames with lm_mem_init(),
+ * or for a partial image lm_mem_init_partial(), which leaves every frame
+ * absent (both want a power of two, and also empty every xlate entry and
+ * device slot); frame loads each recorded frame with lm_mem_load_frame().
+ * So in a partial image's store exactly the recorded frames are present,
+ * and an access to any other stops with LM_MEM_ABSENT naming it. Disk
+ * blocks are not delivered anywhere: the runtime has no disk yet, so no
+ * block, absent or not, can be reached; a disk layer must keep a partial
+ * image's unrecorded blocks absent. lm_mem_report() says why a refused
+ * callback refused. ctx is unused.
  */
 extern const lm_state_sink_t lm_state_store_sink;
 

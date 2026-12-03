@@ -817,3 +817,238 @@ LM_TEST(mem_page_table_declaration_is_checked_and_drops_old_entries)
 	LM_CHECK(lm_xlate_set(PAGED_PAGES - 1u, RW(1), LM_XLATE_UNHASHED) ==
 	    LM_MEM_OK);
 }
+
+/*
+ * Absent frames (lm_mem_init_partial). PRESENT is loaded, ABSENT is not;
+ * page 3 maps PRESENT and page 4 ABSENT.
+ */
+#define PRESENT 1u
+#define ABSENT  2u
+
+static void
+setup_partial(void)
+{
+	static lm_q_t words[LM_PAGE_SIZE];
+
+	for (uint32_t i = 0; i < LM_PAGE_SIZE; i++)
+		words[i] = FIX(i);
+	LM_CHECK(lm_mem_init_partial(FRAMES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_load_frame(PRESENT, words) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(0, 0, PAGED_PAGES) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(3, lm_xlate_entry(PRESENT, LM_XLATE_READ_WRITE,
+	    0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(4, lm_xlate_entry(ABSENT, LM_XLATE_READ_WRITE,
+	    0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+}
+
+LM_TEST(mem_complete_store_has_every_frame_present)
+{
+	lm_q_t q = 9;
+
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	for (uint32_t f = 0; f < FRAMES; f++) {
+		LM_CHECK(lm_mem_read_phys(pa_of(f, 7), &q) == LM_MEM_OK && q == 0);
+		LM_CHECK(lm_mem_write_phys(pa_of(f, 7), FIX(f)) == LM_MEM_OK);
+	}
+	/* lm_mem_init() makes the frames of a partial store present again. */
+	setup_partial();
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_phys(pa_of(ABSENT, 0), &q) == LM_MEM_OK && q == 0);
+}
+
+LM_TEST(mem_partial_store_loads_frames_and_reads_them)
+{
+	lm_q_t q = 0;
+
+	setup_partial();
+	LM_CHECK(lm_mem_store_count() == LM_PAGE_SIZE);
+	LM_CHECK(lm_mem_read_phys(pa_of(PRESENT, 5), &q) == LM_MEM_OK &&
+	    q == FIX(5));
+	LM_CHECK(lm_mem_read(va_of(3, 6), &q) == LM_MEM_OK && q == FIX(6));
+	LM_CHECK(lm_mem_write(va_of(3, 6), FIX(60)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_typed(va_of(3, 6), LM_KIND_TRANSPORT, &q, NULL) ==
+	    LM_MEM_OK && q == FIX(60));
+	LM_CHECK(lm_mem_write_typed(va_of(3, 6), LM_KIND_TRANSPORT_WRITE,
+	    FIX(61)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_phys(pa_of(PRESENT, 6), FIX(62)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_phys(pa_of(PRESENT, 6), &q) == LM_MEM_OK &&
+	    q == FIX(62));
+}
+
+LM_TEST(mem_partial_store_physical_access_to_absent_frame_stops)
+{
+	lm_q_t q = 9;
+	uint64_t count;
+
+	setup_partial();
+	count = lm_mem_store_count();
+	LM_CHECK(lm_mem_read_phys(pa_of(ABSENT, 3), &q) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_PHYS_READ, pa_of(ABSENT, 3),
+	    ABSENT) && lm_mem_report()->word == 0);
+	LM_CHECK(lm_mem_write_phys(pa_of(ABSENT, 3), FIX(1)) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_PHYS_WRITE, pa_of(ABSENT, 3),
+	    ABSENT) && lm_mem_report()->word == FIX(1));
+	/* Frame 0 was never loaded either. */
+	LM_CHECK(lm_mem_read_phys(0, &q) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_PHYS_READ, 0, 0));
+	LM_CHECK(q == 9 && lm_mem_store_count() == count);
+}
+
+LM_TEST(mem_partial_store_virtual_access_to_absent_frame_stops)
+{
+	lm_q_t q = 9;
+	lm_vaddr_t where = 5;
+	uint16_t hw = 9;
+
+	setup_partial();
+	LM_CHECK(lm_mem_read(va_of(4, 1), &q) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_RAW_READ, va_of(4, 1),
+	    ABSENT));
+	LM_CHECK(lm_mem_write(va_of(4, 1), FIX(2)) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_RAW_WRITE, va_of(4, 1),
+	    ABSENT) && lm_mem_report()->word == FIX(2));
+	LM_CHECK(lm_mem_read_typed(va_of(4, 1), LM_KIND_TRANSPORT, &q,
+	    &where) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_TYPED_READ, va_of(4, 1),
+	    ABSENT));
+	LM_CHECK(lm_mem_write_typed(va_of(4, 1), LM_KIND_TRANSPORT_WRITE,
+	    FIX(3)) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_TYPED_WRITE, va_of(4, 1),
+	    ABSENT));
+	LM_CHECK(lm_mem_fetch_code(va_of(4, 0), 3, 10, &hw) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_CODE_FETCH, va_of(4, 1),
+	    ABSENT));
+	LM_CHECK(q == 9 && where == 5 && hw == 9);
+}
+
+LM_TEST(mem_partial_store_forward_into_absent_frame_stops_there)
+{
+	lm_q_t q = 9;
+
+	setup_partial();
+	LM_CHECK(lm_mem_write(va_of(3, 0), lm_q_make(LM_CDR_NORMAL,
+	    LM_DTP_ONE_Q_FORWARD, va_of(4, 8))) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_typed(va_of(3, 0), LM_KIND_TRANSPORT, &q, NULL) ==
+	    LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_TYPED_READ, va_of(4, 8),
+	    ABSENT) && q == 9);
+	LM_CHECK(lm_mem_write_typed(va_of(3, 0), LM_KIND_TRANSPORT_WRITE,
+	    FIX(1)) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_TYPED_WRITE, va_of(4, 8),
+	    ABSENT));
+}
+
+/*
+ * A handler reaches the store physically and meets the same stop, which
+ * its refusal passes on, naming the frame.
+ */
+LM_TEST(mem_partial_store_device_handler_meets_absent_frame)
+{
+	recorder_t rec = { .reg = FIX(4), .write_store = true };
+
+	setup_partial();
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_mem_write(A_MEMORY_VA, FIX(4)) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_PHYS_WRITE, 0, 0));
+	LM_CHECK(rec.calls == 1);
+	/* A handler that refuses on its own is still a device error. */
+	rec.write_store = false;
+	rec.refuse = true;
+	LM_CHECK(lm_mem_write(A_MEMORY_VA, FIX(4)) == LM_MEM_DEVICE_ERROR);
+}
+
+/* A handler that stops on an absent frame, then on another stop. */
+static bool
+absent_then_bad(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
+{
+	lm_q_t q;
+	const bool *succeed = ctx;
+
+	(void)op;
+	(void)vaddr;
+	(void)word;
+	if (lm_mem_read_phys(pa_of(ABSENT, 0), &q) != LM_MEM_ABSENT)
+		return false;
+	if (*succeed)
+		return true;
+	(void)lm_mem_read_phys(FRAMES * LM_PAGE_SIZE, &q);
+	return false;
+}
+
+/* A refusal passes on an absent frame only when it is the last stop. */
+LM_TEST(mem_partial_store_device_passes_on_only_its_last_stop)
+{
+	bool succeed = false;
+	lm_q_t q = 9;
+
+	setup_partial();
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, absent_then_bad,
+	    &succeed) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_DEVICE_ERROR);
+	LM_CHECK(report_is(LM_MEM_DEVICE_ERROR, LM_MEM_RAW_READ, A_MEMORY_VA,
+	    LM_WINDOW_A_MEMORY));
+	/* A handler that meets an absent frame and recovers succeeds. */
+	succeed = true;
+	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_OK);
+}
+
+/* A body forward whose old header lies in an absent frame stops there. */
+LM_TEST(mem_partial_store_body_forward_header_in_absent_frame_stops)
+{
+	lm_q_t q = 9;
+
+	setup_partial();
+	LM_CHECK(lm_mem_write(va_of(3, 2), lm_q_make(LM_CDR_NORMAL,
+	    LM_DTP_BODY_FORWARD, va_of(4, 10))) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_typed(va_of(3, 2), LM_KIND_TRANSPORT, &q, NULL) ==
+	    LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_TYPED_READ, va_of(4, 10),
+	    ABSENT) && q == 9);
+}
+
+LM_TEST(mem_partial_store_page_table_must_lie_in_present_frames)
+{
+	uint32_t per_frame = LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS;
+
+	setup_partial();
+	/* One entry past the end of PRESENT reaches ABSENT. */
+	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame + 1, 0) ==
+	    LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_SETUP, pa_of(PRESENT, 0),
+	    ABSENT));
+	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, LM_PHT_ENTRY_WORDS),
+	    per_frame, 0) == LM_MEM_ABSENT);
+	LM_CHECK(lm_mem_set_page_table(0, 1, 0) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_SETUP, 0, 0));
+	/* Refused, so the earlier declaration and its xlate entries stand. */
+	LM_CHECK(lm_mem_read(va_of(3, 0), &(lm_q_t){ 0 }) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame, 0) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(pa_of(ABSENT, 0), 0, 0) == LM_MEM_OK);
+}
+
+LM_TEST(mem_load_frame_is_checked_and_goes_through_the_store_routine)
+{
+	static lm_q_t words[LM_PAGE_SIZE];
+	lm_q_t q = 0;
+
+	words[2] = FIX(2);
+	LM_CHECK(lm_mem_init_partial(3) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0, 3));
+	LM_CHECK(lm_mem_init_partial(0) == LM_MEM_BAD_ARGUMENT);
+	setup_partial();
+	LM_CHECK(lm_mem_load_frame(FRAMES, words) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0, FRAMES));
+	LM_CHECK(lm_mem_load_frame(UINT32_MAX, words) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_read_phys(pa_of(ABSENT, 2), &q) == LM_MEM_ABSENT);
+	/* Loading a present frame replaces its words; in a complete store too. */
+	LM_CHECK(lm_mem_load_frame(PRESENT, words) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_phys(pa_of(PRESENT, 2), &q) == LM_MEM_OK &&
+	    q == FIX(2));
+	LM_CHECK(lm_mem_read_phys(pa_of(PRESENT, 3), &q) == LM_MEM_OK &&
+	    q == 0);
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_load_frame(ABSENT, words) == LM_MEM_OK);
+	LM_CHECK(lm_mem_store_count() == LM_PAGE_SIZE);
+}

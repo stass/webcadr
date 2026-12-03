@@ -10,9 +10,11 @@
  *      permission; the result is a target, a physical address or a device
  *      slot with the address its handler sees;
  *   2. load() or put() on the target: a device call, or load_word() or
- *      store_word(), which bound-check the physical address themselves.
- * Physical accesses enter at step 2. store_word() is the only code that
- * writes `store`, and `store` is visible nowhere else.
+ *      store_word(), which bound-check the physical address and stop on
+ *      an absent frame themselves.
+ * Physical accesses enter at step 2. Apart from configure()'s reset,
+ * store_word() is the only code that writes `store`, and `store` is
+ * visible nowhere else.
  *
  * xlate and the page hash table (design.md 4.3). A page is backed when
  * its xlate entry must come from the table: it is paged, at or above the
@@ -66,10 +68,18 @@ _Static_assert(LM_MAP_OLDSPACE_META_BIT != LM_MAP_EXTRA_PDL_META_BIT,
     "meta_flag() tells the two map bits apart");
 _Static_assert(LM_DIRECT_MAP_BIT == 1, "dispatch() gives a direct address map bit set");
 
-/* The physical store: its words are written only by store_word(). */
+/* The physical store: past configure()'s reset, only store_word() writes it. */
 static lm_q_t store[LM_STORE_MAX_FRAMES * LM_PAGE_SIZE];
 static uint32_t store_words;
 static uint64_t store_count;
+
+/*
+ * Which frames are absent (lm/mem.h, "Absent frames"). Set only by
+ * configure(); cleared only by lm_mem_load_frame(), which writes every
+ * word of the frame, so a present frame never shows words it was not
+ * given.
+ */
+static bool frame_absent[LM_STORE_MAX_FRAMES];
 
 /*
  * Set by lm_xlate_set(); cleared by store_word() and
@@ -95,6 +105,13 @@ static device_t devices[LM_DEVICE_SLOTS];
 /* Set while a device handler runs: it may make physical accesses only. */
 static bool in_device;
 
+/*
+ * Whether the last stop while a device handler runs is an absent frame:
+ * then the report names that frame, and call_device() passes the stop on
+ * if the handler refuses.
+ */
+static bool device_met_absent;
+
 static lm_mem_report_t report;
 
 /* Each window's lowest address, indexed by its slot. */
@@ -117,6 +134,7 @@ static lm_mem_status_t
 stop(lm_mem_status_t status, lm_mem_access_t access, uint32_t address,
     uint32_t detail, lm_q_t word)
 {
+	device_met_absent = in_device && status == LM_MEM_ABSENT;
 	report = (lm_mem_report_t){
 		.status = status,
 		.access = access,
@@ -125,6 +143,14 @@ stop(lm_mem_status_t status, lm_mem_access_t access, uint32_t address,
 		.word = word,
 	};
 	return status;
+}
+
+/* The stop for an access to the absent frame holding pa. */
+static lm_mem_status_t
+stop_absent(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
+    lm_q_t word)
+{
+	return stop(LM_MEM_ABSENT, access, address, pa >> LM_PAGE_BITS, word);
 }
 
 /*
@@ -178,6 +204,8 @@ store_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
 
 	if (pa >= store_words)
 		return stop(LM_MEM_BAD_PADDR, access, address, pa, word);
+	if (frame_absent[pa >> LM_PAGE_BITS])
+		return stop_absent(access, address, pa, word);
 	if (in_pht < pht_words) {
 		uint32_t page = pht_page(in_pht / LM_PHT_ENTRY_WORDS);
 
@@ -195,6 +223,8 @@ load_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
 {
 	if (pa >= store_words)
 		return stop(LM_MEM_BAD_PADDR, access, address, pa, 0);
+	if (frame_absent[pa >> LM_PAGE_BITS])
+		return stop_absent(access, address, pa, 0);
 	*out = store[pa];
 	return LM_MEM_OK;
 }
@@ -300,8 +330,11 @@ call_device(lm_mem_access_t access, lm_vaddr_t va, const target_t *t,
 	if (d->fn == NULL)
 		return stop(LM_MEM_NO_DEVICE, access, va, t->slot, given);
 	in_device = true;
+	device_met_absent = false;
 	done = d->fn(d->ctx, op, t->vaddr, word);
 	in_device = false;
+	if (!done && device_met_absent)
+		return LM_MEM_ABSENT; /* the report names the frame */
 	if (!done)
 		return stop(LM_MEM_DEVICE_ERROR, access, va, t->slot, given);
 	return LM_MEM_OK;
@@ -591,6 +624,7 @@ lm_mem_strerror(lm_mem_status_t status)
 	case LM_MEM_GAP: return "address between the paged space and the windows";
 	case LM_MEM_BAD_VADDR: return "virtual address outside the pointer field";
 	case LM_MEM_BAD_PADDR: return "physical address outside the store";
+	case LM_MEM_ABSENT: return "frame absent from a partial store";
 	case LM_MEM_NO_DEVICE: return "no device handler";
 	case LM_MEM_DEVICE_ERROR: return "device handler refused the access";
 	case LM_MEM_CODE_BOUND: return "code fetch outside the FEF";
@@ -611,8 +645,9 @@ lm_mem_report(void)
 	return &report;
 }
 
-lm_mem_status_t
-lm_mem_init(uint32_t frames)
+/* lm_mem_init() and lm_mem_init_partial(): every frame absent or none. */
+static lm_mem_status_t
+configure(uint32_t frames, bool absent)
 {
 	if (frames == 0 || frames > LM_STORE_MAX_FRAMES ||
 	    (frames & (frames - 1u)) != 0)
@@ -621,6 +656,8 @@ lm_mem_init(uint32_t frames)
 	store_words = frames * LM_PAGE_SIZE;
 	for (uint32_t i = 0; i < store_words; i++)
 		store[i] = 0;
+	for (uint32_t i = 0; i < LM_STORE_MAX_FRAMES; i++)
+		frame_absent[i] = absent && i < frames;
 	for (uint32_t i = 0; i < LM_VIRTUAL_PAGES; i++)
 		xlate[i] = 0;
 	pht_first = 0;
@@ -630,7 +667,39 @@ lm_mem_init(uint32_t frames)
 		devices[i] = (device_t){ NULL, NULL };
 	store_count = 0;
 	in_device = false;
+	device_met_absent = false;
 	report = (lm_mem_report_t){ 0 };
+	return LM_MEM_OK;
+}
+
+lm_mem_status_t
+lm_mem_init(uint32_t frames)
+{
+	return configure(frames, false);
+}
+
+lm_mem_status_t
+lm_mem_init_partial(uint32_t frames)
+{
+	return configure(frames, true);
+}
+
+lm_mem_status_t
+lm_mem_load_frame(uint32_t frame, const lm_q_t words[LM_PAGE_SIZE])
+{
+	lm_paddr_t base;
+
+	if (frame >= store_words >> LM_PAGE_BITS)
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0, frame, 0);
+	base = frame << LM_PAGE_BITS;
+	frame_absent[frame] = false;
+	for (uint32_t i = 0; i < LM_PAGE_SIZE; i++) {
+		lm_mem_status_t status = store_word(LM_MEM_PHYS_WRITE, base + i,
+		    base + i, words[i]);
+
+		if (status != LM_MEM_OK)
+			return status;
+	}
 	return LM_MEM_OK;
 }
 
@@ -654,6 +723,12 @@ lm_mem_set_page_table(lm_paddr_t first, uint32_t entries, uint32_t wired)
 	if (entries > store_words / LM_PHT_ENTRY_WORDS ||
 	    first > store_words - entries * LM_PHT_ENTRY_WORDS)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, entries, 0);
+	for (uint32_t pa = first; pa - first < entries * LM_PHT_ENTRY_WORDS;
+	    pa = (pa | FRAME_OFFSET_MASK) + 1u) {
+		if (frame_absent[pa >> LM_PAGE_BITS])
+			return stop(LM_MEM_ABSENT, LM_MEM_SETUP, first,
+			    pa >> LM_PAGE_BITS, 0);
+	}
 	for (uint32_t page = 0; page < PAGED_PAGES; page++) {
 		if ((xlate[page] & LM_XLATE_DEVICE) == 0)
 			xlate[page] = 0;

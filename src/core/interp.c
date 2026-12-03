@@ -79,6 +79,8 @@ mem_reason(lm_mem_status_t status)
 	case LM_MEM_GAP:             /* addresses no guest code forms */
 	case LM_MEM_BAD_VADDR:
 	case LM_MEM_BAD_PADDR:
+	case LM_MEM_ABSENT:          /* a frame a partial image lacks; the
+	                                report names it */
 	case LM_MEM_CODE_BOUND:      /* code run past its FEF */
 	case LM_MEM_FORWARD_LIMIT:   /* a resource limit of the runtime */
 	case LM_MEM_BAD_ARGUMENT:    /* a runtime bug */
