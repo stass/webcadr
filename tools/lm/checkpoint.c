@@ -211,7 +211,7 @@ claim_mem(const ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
 		return -1;
 	va = m->vpage << LM_PAGE_BITS | (paddr & (LM_PAGE_SIZE - 1u));
 	/* X8, the running stack group: regular-PDL words above sp. */
-	if (va > f->image->mach.sp && va <= pdl_limit)
+	if (va > f->image->mach.sp && va < pdl_limit)
 		return X8;
 	return -1;
 }

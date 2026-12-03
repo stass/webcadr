@@ -119,7 +119,7 @@ setup(void)
 		},
 		.pdl_origin = 04700, .pdl_limit = 05377,
 		/* An empty special PDL from word 1 (sb = 0) with no room. */
-		.special_pdl_origin = 1, .special_pdl_limit = 1,
+		.special_pdl_origin = 1, .special_pdl_limit = 1, .special_pdl_end = 1,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};
@@ -829,7 +829,7 @@ LM_TEST(arith_sete_1plus_to_pdl_pop_reaches_the_register_7_store_stop)
 LM_TEST(arith_sete_push_at_the_pdl_limit_stops)
 {
 	setup();
-	vm.pdl_limit = SP;
+	vm.pdl_limit = SP + 1;
 	poke(LOCAL0, fix(1));
 	LM_CHECK(run1(nd(ND2, SUB_SETE_1PLUS, REG_LOCAL, 0)) ==
 	    LM_STOP_UNIMPLEMENTED);

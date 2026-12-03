@@ -28,7 +28,8 @@
  *   - A-V-PAGE-TABLE-AREA, A-PHT-INDEX-MASK and A-PHT-INDEX-LIMIT, the
  *     funnel's page hash table (lm_mem_page_table): the origin a fixnum,
  *     the mask and limit untyped;
- *   - A-QLPDLO, A-QLPDLH, A-QLBNDO and A-QLBNDH, the PDL bounds, untyped;
+ *   - A-QLPDLO, A-QLPDLH, A-QLBNDO, A-QLBNDH and A-QLBNDRH, the PDL
+ *     bounds, untyped;
  *   - A-V-CONSTANTS-AREA, a fixnum of the constants origin, and A-V-NIL
  *     and A-V-TRUE, each zero while its fact is unknown, which lm_load
  *     reads back as unknown;

@@ -185,6 +185,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	vm->pdl_limit = a[LM_A_MEM_QLPDLH];
 	vm->special_pdl_origin = a[LM_A_MEM_QLBNDO];
 	vm->special_pdl_limit = a[LM_A_MEM_QLBNDH];
+	vm->special_pdl_end = a[LM_AM_A_QLBNDRH];
 	vm->constants_origin = lm_q_pointer(a[LM_A_MEM_V_CONSTANTS_AREA]);
 	vm->constants_known = vm->constants_origin != 0;
 	vm->nil = a[LM_A_MEM_V_NIL];

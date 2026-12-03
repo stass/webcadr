@@ -865,27 +865,21 @@ that falls outside or between its packages.
   running-word guard's kind of physical watch if the lockstep shows a
   difference.
 
-- [Medium] include/lm/interp.h, src/core/interp.c, src/core/boot_entry.c,
-  src/core/alloc.c: `pdl_limit` is `A-QLPDLH`, the first address past the
-  regular PDL (docs/state-contract.md section 3), but the code treats it
-  as the last usable word: the push stops only when `sp + 1 >
-  pdl_limit` (interp.c `push`, and the two-word room test), the load
-  check and the `lm_t` invariant allow `sp == pdl_limit`, the boot
-  frame fits when its last word is `pdl_limit`, and the extra-PDL purge
-  and `lm_alloc_clean_pdl` accept `pdl_limit` as a word. With a limit
-  equal to the array length each lets one word past the array be
-  written. Make each test exclusive (`>=`, `<`); regression test: a push
-  at `pdl_limit` stops. The load check's `sb <= special_pdl_limit` is
-  inclusive and against the wrong limit: the bound is the special array's end, `sb` <
-  `A-QLBNDRH`, since a trap leaves `sb` above the soft `A-QLBNDH`
-  (docs/stack-group-contract.md section 11), and `lm_t` does not hold
-  that end yet. The loader also takes `A-QLPDLH` and `A-QLBNDH` from the
-  image unchecked (src/image/load.c 175-177), so a crafted image can set
-  a limit past its stack group's array and let pushes and the leave's
-  micro-stack block write past it (inside guest memory); derive them
-  from A 46 as docs/stack-group-contract.md 5 step 2 does and refuse an
-  image whose words disagree.
-- [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` are a
+- [Medium] src/image/load.c (`lm_load`): the PDL bounds `A-QLPDLO`,
+  `A-QLPDLH`, `A-QLBNDO`, `A-QLBNDH` and `A-QLBNDRH` come from the image's
+  A-memory, checked only for order, the paged space and the frame
+  pointers (lm_run's entry check), so a crafted image can set a limit
+  past its stack group's array and let pushes and the leave's micro-stack
+  block write past it (inside guest memory). Derive them from A 46 as
+  docs/stack-group-contract.md 5 step 2 does (boot_entry.c `pdl_bounds`
+  already does for B14) and refuse an image whose words disagree,
+  accepting `A-QLBNDH` equal to `A-QLBNDRH` (a trap raises it). Open:
+  whether the load's reads may fault (no paging partition is attached at
+  load) or must peek, and whether an image whose stack-group pages are
+  not resident is refused or loaded unverified; every synthetic test
+  image (test_load.c, test_save.c, test_lm_fixture.rb, the state-image
+  seeds) then needs a stack group.
+- [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` (and the special PDL's three bounds) are a
   cache of the current stack group's PDL bounds (A-QLPDLO, A-QLPDLH) that
   every caller making a stack group current must refresh (boot, state
   restore, stack-group switch, trap entry); a missed refresh gives wrong

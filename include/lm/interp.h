@@ -72,18 +72,23 @@ typedef struct lm_events {
  * machine state. The memory is the funnel's, one per process (lm/mem.h).
  *
  * pdl_origin and pdl_limit bound the current stack group's regular PDL:
- * the lowest word on it, and the highest word a push may write (the
- * microcode's A-QLPDLO and A-QLPDLH, which it derives from the stack group
- * on entry; docs/state-contract.md 1.2). Whoever makes a stack group
- * current sets them. A read or store of a PDL word must address a word
- * from pdl_origin to sp; a push past pdl_limit stops (state contract D6).
+ * the lowest word on it, and the first address past the words a push may
+ * write (the microcode's A-QLPDLO and A-QLPDLH, which it derives from the
+ * stack group on entry; docs/state-contract.md 1.2, and section 3 for the
+ * exclusive limit). Whoever makes a stack group current sets them. A read
+ * or store of a PDL word must address a word from pdl_origin to sp; a
+ * push at or past pdl_limit stops (state contract D6).
  *
- * special_pdl_origin and special_pdl_limit bound its special PDL
- * (docs/instruction-contract.md 15.2): the lowest word on it, so an empty
- * special PDL has sb = special_pdl_origin - 1, and the limit a bind
- * checks sb against (A-QLBNDO and A-QLBNDH; the limit's derivation is
- * provisional, 15.12 U1). Whoever makes a stack group current sets them
- * too. An unbind that would read below the origin stops.
+ * special_pdl_origin, special_pdl_limit and special_pdl_end bound its
+ * special PDL (docs/instruction-contract.md 15.2): the lowest word on it,
+ * so an empty special PDL has sb = special_pdl_origin - 1; the soft limit
+ * a bind checks sb against; and the end of the special PDL's array, which
+ * the soft limit never exceeds and sb stays below even when a trap has
+ * let it pass the soft limit (A-QLBNDO, A-QLBNDH and A-QLBNDRH; each high
+ * limit is the first address past the words it allows, state contract 3;
+ * the soft limit's derivation is provisional, 15.12 U1). Whoever makes a
+ * stack group current sets them too. An unbind that would read below the
+ * origin stops.
  *
  * constants_origin is the origin of CONSTANTS-AREA (A-V-CONSTANTS-AREA),
  * and localp_known says that the local block pointer the microcode keeps
@@ -123,6 +128,7 @@ typedef struct lm {
 	lm_vaddr_t  pdl_limit;
 	lm_vaddr_t  special_pdl_origin;
 	lm_vaddr_t  special_pdl_limit;
+	lm_vaddr_t  special_pdl_end;
 	bool        constants_known;
 	lm_vaddr_t  constants_origin;
 	bool        localp_known;
@@ -141,11 +147,10 @@ typedef struct lm {
  * Runs at most `budget` instructions and returns why it stopped; the
  * report is vm->state.stop. icount counts completed instructions and
  * budget the ones left. It first checks the PDL bounds and frame pointers
- * (pdl_origin <= ap <= ipmark <= sp <= pdl_limit, below LM_PAGED_LIMIT,
+ * (pdl_origin <= ap <= ipmark <= sp < pdl_limit <= LM_PAGED_LIMIT,
  * pdl_origin above 0) and the special PDL's (special_pdl_origin above 0,
- * special_pdl_origin - 1 <= sb <= special_pdl_limit, sb below
- * LM_PAGED_LIMIT, special_pdl_origin <= special_pdl_limit and
- * special_pdl_limit at most LM_PAGED_LIMIT) and
+ * special_pdl_origin <= special_pdl_limit <= special_pdl_end <=
+ * LM_PAGED_LIMIT, special_pdl_origin - 1 <= sb < special_pdl_end) and
  * stops LM_STOP_FAULT when they fail; otherwise a budget of 0 returns
  * LM_STOP_BUDGET at once.
  *

@@ -134,7 +134,7 @@ setup_store(void)
 		},
 		.pdl_origin = 04700, .pdl_limit = 05377,
 		/* An empty special PDL from word 1 (sb = 0) with no room. */
-		.special_pdl_origin = 1, .special_pdl_limit = 1,
+		.special_pdl_origin = 1, .special_pdl_limit = 1, .special_pdl_end = 1,
 		.constants_known = true, .constants_origin = CONSTS,
 		.localp_known = true, .nil_known = true, .nil = NIL,
 		.true_known = true, .true_value = T_SYM,
@@ -354,15 +354,20 @@ LM_TEST(interp_pop_of_an_empty_pdl_stops)
 	LM_CHECK(vm.state.t == FIX(7));
 }
 
+/* The limit is exclusive: the two words need sp + 2 below it. */
 LM_TEST(interp_transport_trap_without_room_for_its_words_stops_before_pushing)
 {
-	setup();
-	vm.pdl_limit = SP + 1;
-	poke(FEF_AT + 012, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, EVCP_AT));
-	poke(EVCP_AT, w(0, LM_DTP_NULL, 0300077));
-	LM_CHECK(run1(MOVE(D_IGNORE, 0, 012), 0) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
-	LM_CHECK(vm.state.sp == SP && vm.state.t == FIX(1));
+	for (uint32_t room = 1; room <= 2; room++) {
+		setup();
+		vm.pdl_limit = SP + room;
+		poke(FEF_AT + 012, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER,
+		    EVCP_AT));
+		poke(EVCP_AT, w(0, LM_DTP_NULL, 0300077));
+		LM_CHECK(run1(MOVE(D_IGNORE, 0, 012), 0) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) &&
+		    vm.state.stop.trap == NULL);
+		LM_CHECK(vm.state.sp == SP && vm.state.t == FIX(1));
+	}
 }
 
 LM_TEST(interp_extended_address_in_the_last_halfword_traps)
@@ -384,10 +389,11 @@ LM_TEST(interp_one_word_store_to_register_7_stops)
 	LM_CHECK(vm.state.sp == SP && vm.state.t == w(LM_CDR_NEXT, LM_DTP_FIX, 7));
 }
 
-LM_TEST(interp_push_past_the_pdl_limit_stops)
+/* pdl_limit is A-QLPDLH, the first address past the PDL (state contract 3). */
+LM_TEST(interp_push_at_the_pdl_limit_stops)
 {
 	setup();
-	vm.pdl_limit = SP;
+	vm.pdl_limit = SP + 1;
 	LM_CHECK(run1(MOVE(D_PDL, 6, 0), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.sp == SP);
 	LM_CHECK(vm.state.stop.address == SP + 1);
@@ -713,6 +719,9 @@ LM_TEST(interp_state_out_of_range_faults)
 {
 	setup();
 	vm.state.sp = vm.pdl_limit + 1;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT && vm.state.icount == 0);
+	setup();
+	vm.state.sp = vm.pdl_limit;
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT && vm.state.icount == 0);
 	setup();
 	vm.pdl_origin = 0;

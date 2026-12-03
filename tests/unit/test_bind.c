@@ -146,6 +146,7 @@ setup(void)
 		},
 		.pdl_origin = PDL_AT, .pdl_limit = PDL_AT + 0377,
 		.special_pdl_origin = SPDL_O, .special_pdl_limit = SPDL_H,
+		.special_pdl_end = SPDL_H,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};
@@ -686,11 +687,36 @@ LM_TEST(run_refuses_special_pdl_bounds_out_of_order)
 	vm.state.sb = SPDL_O - 1;
 	vm.special_pdl_limit = SPDL_O - 1;
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
-	/* sb at the limit, both at the end of the paged space. */
+	/* sb at the end, both at the end of the paged space. */
 	setup();
 	vm.state.sb = LM_PAGED_LIMIT;
-	vm.special_pdl_limit = LM_PAGED_LIMIT;
+	vm.special_pdl_limit = vm.special_pdl_end = LM_PAGED_LIMIT;
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	/* The end is exclusive, at most LM_PAGED_LIMIT, and the soft limit
+	 * never exceeds it. */
+	setup();
+	vm.state.sb = SPDL_H;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	setup();
+	vm.special_pdl_end = LM_PAGED_LIMIT + 1;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	setup();
+	vm.special_pdl_end = SPDL_H - 1;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+}
+
+/* A trap lets sb pass the soft limit; the entry check bounds it by the
+ * array's end (stack-group contract 11). */
+LM_TEST(run_accepts_sb_above_the_soft_limit_below_the_end)
+{
+	setup();
+	vm.special_pdl_end = SPDL_H + 010;
+	vm.state.sb = SPDL_H + 1;
+	LM_CHECK(lm_run(&vm, 0) == LM_STOP_BUDGET);
+	vm.state.sb = SPDL_H + 007;
+	LM_CHECK(lm_run(&vm, 0) == LM_STOP_BUDGET);
+	vm.state.sb = SPDL_H + 010;
+	LM_CHECK(lm_run(&vm, 0) == LM_STOP_FAULT);
 }
 
 LM_TEST(unbind_block_tests_the_deferred_break_once_after_the_block)

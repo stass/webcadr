@@ -543,7 +543,7 @@ purge(const alloc_t *c)
 			return false;
 	}
 	for (lm_vaddr_t va = vm->pdl_origin; va <= vm->state.sp &&
-	    va <= vm->pdl_limit; va++) {
+	    va < vm->pdl_limit; va++) {
 		if (!rd(vm, c->in, va, &w) || !purge_word(vm, c->in, &w) ||
 		    !wr(vm, c->in, va, w))
 			return false;
@@ -885,7 +885,7 @@ lm_t0_alloc_clean_pdl(lm_t *vm, const insn_t *in, lm_vaddr_t first,
 {
 	lm_q_t w;
 
-	if (first < vm->pdl_origin || last > vm->pdl_limit)
+	if (first < vm->pdl_origin || last >= vm->pdl_limit)
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "a PDL clean outside the regular PDL", NULL, first);
 	for (lm_vaddr_t va = first; va <= last && va >= first; va++) {

@@ -121,6 +121,7 @@ facts_equal(const lm_t *a, const lm_t *b)
 	return a->pdl_origin == b->pdl_origin && a->pdl_limit == b->pdl_limit &&
 	    a->special_pdl_origin == b->special_pdl_origin &&
 	    a->special_pdl_limit == b->special_pdl_limit &&
+	    a->special_pdl_end == b->special_pdl_end &&
 	    a->constants_known == b->constants_known &&
 	    a->constants_origin == b->constants_origin &&
 	    a->localp_known == b->localp_known &&
@@ -261,7 +262,8 @@ LM_TEST(save_writes_mach_and_the_registers_lm_load_reads)
 	LM_CHECK(a[LM_A_MEM_QLPDLO] == vm.pdl_origin &&
 	    a[LM_A_MEM_QLPDLH] == vm.pdl_limit &&
 	    a[LM_A_MEM_QLBNDO] == vm.special_pdl_origin &&
-	    a[LM_A_MEM_QLBNDH] == vm.special_pdl_limit);
+	    a[LM_A_MEM_QLBNDH] == vm.special_pdl_limit &&
+	    a[LM_AM_A_QLBNDRH] == vm.special_pdl_end);
 	LM_CHECK(a[LM_A_MEM_V_CONSTANTS_AREA] ==
 	    FIX(LM_AREA_ORIGIN_CONSTANTS_AREA));
 	LM_CHECK(a[LM_A_MEM_V_NIL] == NIL && a[LM_A_MEM_V_TRUE] == TRUE_WORD);

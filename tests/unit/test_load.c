@@ -155,6 +155,7 @@ set_content(void)
 	a[LM_A_MEM_QLPDLH] = 0x10ffu;
 	a[LM_A_MEM_QLBNDO] = 0x2001u;
 	a[LM_A_MEM_QLBNDH] = 0x20ffu;
+	a[LM_AM_A_QLBNDRH] = 0x2100u;
 	a[LM_A_MEM_V_CONSTANTS_AREA] = FIX(0132000);
 	a[LM_A_MEM_V_NIL] = SYMBOL(0);
 	a[LM_A_MEM_V_TRUE] = SYMBOL(5);
@@ -219,7 +220,8 @@ LM_TEST(load_sets_the_facts_from_a_memory)
 	set_content();
 	LM_CHECK(load());
 	LM_CHECK(vm.pdl_origin == 0x1000u && vm.pdl_limit == 0x10ffu &&
-	    vm.special_pdl_origin == 0x2001u && vm.special_pdl_limit == 0x20ffu);
+	    vm.special_pdl_origin == 0x2001u && vm.special_pdl_limit == 0x20ffu &&
+	    vm.special_pdl_end == 0x2100u);
 	LM_CHECK(vm.constants_known && vm.constants_origin == 0132000u);
 	LM_CHECK(vm.nil_known && vm.nil == SYMBOL(0));
 	LM_CHECK(vm.true_known && vm.true_value == SYMBOL(5));
@@ -391,6 +393,10 @@ LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)
 	set_content();
 	content.a_memory[LM_A_MEM_QLPDLH] = AP + 1u;
 	LM_CHECK(!load() && refused(NULL));
+	/* A-QLPDLH is exclusive: sp must be below it. */
+	set_content();
+	content.a_memory[LM_A_MEM_QLPDLH] = content.mach.sp;
+	LM_CHECK(!load() && refused(NULL));
 	set_content();
 	content.a_memory[LM_A_MEM_QLPDLO] = 0;
 	content.a_memory[LM_A_MEM_QLPDLH] = 0;
@@ -400,6 +406,18 @@ LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)
 	LM_CHECK(!load() && refused(NULL));
 	set_content();
 	content.a_memory[LM_A_MEM_QLBNDH] = UINT32_MAX;
+	LM_CHECK(!load() && refused(NULL));
+	/* sb must be below A-QLBNDRH, the array's end, which it may reach
+	 * above the soft A-QLBNDH after a trap. */
+	set_content();
+	content.a_memory[LM_AM_A_QLBNDRH] = content.mach.sb;
+	LM_CHECK(!load() && refused(NULL));
+	set_content();
+	content.a_memory[LM_A_MEM_QLBNDO] = content.mach.sb - 0x100u;
+	content.a_memory[LM_A_MEM_QLBNDH] = content.mach.sb;
+	LM_CHECK(load());
+	set_content();
+	content.a_memory[LM_AM_A_QLBNDRH] = LM_PAGED_LIMIT + 1u;
 	LM_CHECK(!load() && refused(NULL));
 }
 

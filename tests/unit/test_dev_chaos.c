@@ -128,7 +128,7 @@ setup_loaded(void)
 			.vtime = 100, .next_tick = 16667,
 		},
 		.pdl_origin = 04700, .pdl_limit = 05377,
-		.special_pdl_origin = 1, .special_pdl_limit = 1,
+		.special_pdl_origin = 1, .special_pdl_limit = 1, .special_pdl_end = 1,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD,
 	};

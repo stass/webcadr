@@ -187,7 +187,7 @@ setup_without(uint32_t unmapped)
 			    fix(02001000), 02000000 },
 		},
 		.pdl_origin = AP - 0100, .pdl_limit = AP + 0377,
-		.special_pdl_origin = 1, .special_pdl_limit = 1,
+		.special_pdl_origin = 1, .special_pdl_limit = 1, .special_pdl_end = 1,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 		.disk_known = true, .disk_maximum = 0100000,
@@ -552,6 +552,9 @@ LM_TEST(alloc_write_test_exemptions_and_refusals)
 	LM_CHECK(peek(SP) == ext(0171634) && free_pointer(056) == fix(06455));
 	/* The stack group's clean: no PDL exemption. */
 	LM_CHECK(lm_t0_alloc_clean_pdl(&vm, &ins, vm.pdl_origin, SP));
+	/* pdl_limit is the first address past the PDL. */
+	LM_CHECK(!lm_t0_alloc_clean_pdl(&vm, &ins, vm.pdl_limit, vm.pdl_limit));
+	LM_CHECK(vm.state.stop.reason == LM_STOP_FAULT);
 	LM_CHECK(peek(SP) == ext(04746455));
 	/* U2: a locative into the extra PDL stops, the word stored. */
 	LM_CHECK(!lm_t0_write_tested(&vm, &ins, CELL,

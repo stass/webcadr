@@ -201,7 +201,7 @@ setup(void)
 			    fix(02001000), 02000000 },
 		},
 		.pdl_origin = AP - 0100, .pdl_limit = AP + 0377,
-		.special_pdl_origin = 1, .special_pdl_limit = 1,
+		.special_pdl_origin = 1, .special_pdl_limit = 1, .special_pdl_end = 1,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};

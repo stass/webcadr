@@ -230,8 +230,8 @@ and micro-stack checks pass only when `sb` + n - `A-QLBNDH` is negative
 (`uc-call-return.lisp` 131-133, 559-561). So `A-QLPDLO` <= `sp` <
 `A-QLPDLH`, `A-QLBNDO` - 1 <= `sb` < `A-QLBNDRH`, and a push whose
 address `sp + 1` is not below `A-QLPDLH` is the overflow of D6. The
-`lm_t` bounds `pdl_limit` and `special_pdl_limit` hold `A-QLPDLH` and
-`A-QLBNDH` with this meaning, and every contract that bounds a PDL
+`lm_t` bounds `pdl_limit`, `special_pdl_limit` and `special_pdl_end`
+hold `A-QLPDLH`, `A-QLBNDH` and `A-QLBNDRH` with this meaning, and every contract that bounds a PDL
 uses it. Its records are `frame.json` `special_pdl_records`
 (bindings and saved micro-stack blocks); a stack group's PDL arrays,
 limits and saved levels are `sg.json` `regular_pdl_structure`,

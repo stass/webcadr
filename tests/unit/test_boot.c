@@ -244,6 +244,10 @@ LM_TEST(boot_refuses_pdls_that_do_not_hold_the_first_frame)
 	boot_disk_build();
 	boot_disk_put_page(SG_ADDR - 4u, FIX(2));   /* the regular PDL's limit */
 	expect_phase5_refusal("B16: the first frame does not fit");
+	/* The limit is exclusive: the frame's last word must be below it. */
+	boot_disk_build();
+	boot_disk_put_page(SG_ADDR - 4u, FIX(3));
+	expect_phase5_refusal("B16: the first frame does not fit");
 	boot_disk_build();
 	boot_disk_put_page(SG_ADDR - 6u, FIX(LM_PAGED_LIMIT));
 	boot_disk_put_page(SPDL_HEADER, lm_q_make(LM_CDR_NORMAL, LM_DTP_ARRAY_HEADER,
@@ -285,10 +289,12 @@ LM_TEST(boot_phase5_enters_the_initial_function)
 	LM_CHECK(a[LM_AM_A_SG_STATE] == FIX(0));
 	/* B14: the long regular PDL's origin is its header + 2, the short
 	 * special PDL's its header + 1; each limit is the origin plus the
-	 * smaller of length and leader limit. */
+	 * smaller of length and leader limit, the special end the origin
+	 * plus the length. */
 	LM_CHECK(vm.pdl_origin == o && vm.pdl_limit == o + RPDL_LIMIT);
 	LM_CHECK(vm.special_pdl_origin == so &&
-	    vm.special_pdl_limit == so + SPDL_LENGTH);
+	    vm.special_pdl_limit == so + SPDL_LENGTH &&
+	    vm.special_pdl_end == so + SPDL_LENGTH);
 	LM_CHECK(s->sb == so - 1u);
 	/* B15: two words at region 32's free pointer, as the contract's
 	 * A-FLOATING-ZERO words. */

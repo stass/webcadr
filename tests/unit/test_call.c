@@ -215,6 +215,7 @@ setup(void)
 		},
 		.pdl_origin = 04700, .pdl_limit = 05777,
 		.special_pdl_origin = SPDL_O, .special_pdl_limit = SPDL_H,
+		.special_pdl_end = SPDL_H,
 		.constants_known = true, .constants_origin = 0,
 		.localp_known = true, .nil_known = true, .nil = NIL,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
@@ -658,13 +659,13 @@ LM_TEST(call_block_deltas_must_fit_eight_bits)
 LM_TEST(call_pushes_stop_at_the_pdl_limit)
 {
 	setup();
-	vm.pdl_limit = SP + 3;
+	vm.pdl_limit = SP + 4;
 	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "D6") && vm.state.ipmark == AP);
 	/* G's local does not fit. */
 	setup();
-	vm.pdl_limit = SP + 4;
+	vm.pdl_limit = SP + 5;
 	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "D6") && vm.state.sp == SP + 4);

@@ -72,10 +72,11 @@ class TestLmFixture < Minitest::Test
     "LM_A_MEM_V_PAGE_TABLE_AREA" => TABLE, "LM_A_MEM_PHT_INDEX_MASK" => MASK,
     "LM_A_MEM_PHT_INDEX_LIMIT" => LIMIT,
     "LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS" => define("LM_PAGED_LIMIT"),
-    "LM_A_MEM_QLPDLO" => 0o400 << 8, "LM_A_MEM_QLPDLH" => (0o402 << 8) - 1,
+    "LM_A_MEM_QLPDLO" => 0o400 << 8, "LM_A_MEM_QLPDLH" => 0o402 << 8,
     "LM_A_MEM_QLBNDO" => 0o1000001, "LM_A_MEM_QLBNDH" => 0o1000100,
     "LM_A_MEM_V_NIL" => (SYMBOL << DATA_TYPE_POS) | 0o1000, "LM_A_MEM_V_TRUE" => (SYMBOL << DATA_TYPE_POS) | 0o1005
-  }.to_h { [define(_1), _2] }.freeze
+  }.to_h { [define(_1), _2] }
+    .merge(define("LM_AM_A_QLBNDRH", layout("state_layout.h")) => 0o1000100).freeze
 
   N = 100
   M = 103

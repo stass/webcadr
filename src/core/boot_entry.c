@@ -146,14 +146,14 @@ array_bounds(lm_t *vm, const insn_t *in, lm_q_t array, uint32_t *o,
 /*
  * B14: a PDL from its leader words: the array word read through the
  * transporter, its header decoded, then the limit word, a plain read.
- * *o is the origin and *lim the origin plus the smaller of the length
- * and the limit (A-QLBNDRH, the origin plus the length, is derived and
- * not held: contract section 5). A leader below address 0 wraps to an
- * address the funnel refuses.
+ * *o is the origin, *lim the origin plus the smaller of the length and
+ * the limit, and *end the origin plus the length (A-QLBNDRH for the
+ * special PDL); both are first addresses past (state contract section
+ * 3). A leader below address 0 wraps to an address the funnel refuses.
  */
 static bool
 pdl_bounds(lm_t *vm, const insn_t *in, lm_vaddr_t g, uint32_t array_index,
-    uint32_t limit_index, uint32_t *o, uint32_t *lim)
+    uint32_t limit_index, uint32_t *o, uint32_t *lim, uint64_t *end)
 {
 	lm_q_t array, limit;
 	uint32_t s, m;
@@ -165,6 +165,7 @@ pdl_bounds(lm_t *vm, const insn_t *in, lm_vaddr_t g, uint32_t array_index,
 		return false;
 	m = lm_q_pointer(limit);
 	*lim = *o + (s < m ? s : m);
+	*end = (uint64_t)*o + s;
 	return true;
 }
 
@@ -176,25 +177,27 @@ stack_group(lm_t *vm)
 	lm_q_t sg = vm->a_memory[LM_AM_A_QISTKG];
 	lm_vaddr_t g = lm_q_pointer(sg);
 	uint32_t o, lim, bo, blim;
+	uint64_t end, bend; /* end: the regular array's, not held */
 
 	vm->a_memory[LM_AM_A_QCSTKG] = sg;
 	if (lm_q_data_type(sg) != LM_DTP_STACK_GROUP)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT, "B14: A-QISTKG is "
 		    "not a DTP-STACK-GROUP (ILLOP)", NULL, sg);
 	if (!pdl_bounds(vm, &in, g, SG_REGULAR_PDL, SG_REGULAR_PDL_LIMIT, &o,
-	    &lim) ||
+	    &lim, &end) ||
 	    !pdl_bounds(vm, &in, g, SG_SPECIAL_PDL, SG_SPECIAL_PDL_LIMIT, &bo,
-	    &blim))
+	    &blim, &bend))
 		return false;
 	/* lm_run's entry check refuses these too (state_valid); refused here
 	 * so B16 never writes past the paged space. */
-	if (lim >= LM_PAGED_LIMIT || blim > LM_PAGED_LIMIT)
+	if (lim > LM_PAGED_LIMIT || bend > LM_PAGED_LIMIT)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT, "B14: a PDL runs "
-		    "past the paged space", NULL, lim >= LM_PAGED_LIMIT ? lim : blim);
+		    "past the paged space", NULL, lim > LM_PAGED_LIMIT ? lim : bo);
 	vm->pdl_origin = o;
 	vm->pdl_limit = lim;
 	vm->special_pdl_origin = bo;
 	vm->special_pdl_limit = blim;
+	vm->special_pdl_end = (lm_vaddr_t)bend;
 	vm->state.sb = bo - 1u;
 	return true;
 }
@@ -224,7 +227,7 @@ first_frame(lm_t *vm)
 	lm_q_t fef = vm->a_memory[LM_AM_A_INITIAL_FEF], header;
 	lm_vaddr_t p = vm->pdl_origin;
 
-	if ((uint64_t)p + FRAME_WORDS - 1u > vm->pdl_limit)
+	if ((uint64_t)p + FRAME_WORDS > vm->pdl_limit)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT, "B16: the first "
 		    "frame does not fit the regular PDL", NULL, vm->pdl_limit);
 	for (uint32_t i = 0; i < FRAME_WORDS - 1u; i++)

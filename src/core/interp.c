@@ -166,14 +166,17 @@ lm_t0_pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
 	return true;
 }
 
-/* The push of section 6.3: a raw write at sp + 1, bounded by pdl_limit. */
+/*
+ * The push of section 6.3: a raw write at sp + 1, which must be below
+ * pdl_limit, the first address past the PDL.
+ */
 bool
 lm_t0_push(lm_t *vm, const insn_t *in, lm_q_t word)
 {
 	lm_vaddr_t va = vm->state.sp + 1;
 	lm_mem_status_t status;
 
-	if (va > vm->pdl_limit)
+	if (va >= vm->pdl_limit)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "a push would pass the regular PDL's limit (state contract D6)",
 		    NULL, va);
@@ -204,7 +207,7 @@ lm_t0_read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
 		return true;
 	if (status != LM_MEM_TRAP)
 		return lm_t0_mem_stop(vm, in, status, "a typed read stopped");
-	if (vm->pdl_limit - vm->state.sp < 2)
+	if ((uint64_t)vm->state.sp + 2u >= vm->pdl_limit)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "the transport trap's two words would pass the regular PDL's limit (state contract D6)",
 		    NULL, vm->state.sp + 1);
@@ -983,15 +986,17 @@ step(lm_t *vm)
 }
 
 /*
- * What every PDL address relies on: the regular PDL inside the paged
- * space (stack addresses are 24-bit, docs/state-contract.md 6.1) and
- * above 0 (its data follows its array header), and the frame pointers in
- * order, pdl_origin <= ap <= ipmark <= sp <= pdl_limit (section 3 of that
- * contract). The special PDL likewise: its origin above 0 and at most
- * its limit, sb from one below the origin (empty) to the limit and below
- * LM_PAGED_LIMIT, and the limit at most LM_PAGED_LIMIT, so a bind, which
- * writes below the limit, and an unbind, which reads from the origin up,
- * address only the paged space (instruction contract 15.2).
+ * What every PDL address relies on, with the exclusive high limits of
+ * docs/state-contract.md section 3: the regular PDL inside the paged
+ * space (stack addresses are 24-bit, that contract's 6.1) and above 0
+ * (its data follows its array header), and the frame pointers in order,
+ * pdl_origin <= ap <= ipmark <= sp < pdl_limit. The special PDL likewise:
+ * its origin above 0, origin <= soft limit <= array end <= LM_PAGED_LIMIT,
+ * and sb from one below the origin (empty) to below the array's end, not
+ * the soft limit, which a trap lets sb pass (stack-group contract 11); so
+ * a bind, which writes below the soft limit, and an unbind, which reads
+ * from the origin up, address only the paged space (instruction contract
+ * 15.2).
  */
 static bool
 state_valid(lm_t *vm)
@@ -999,16 +1004,17 @@ state_valid(lm_t *vm)
 	const insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc};
 	const lm_state_t *s = &vm->state;
 
-	if (vm->pdl_origin == 0 || vm->pdl_limit >= LM_PAGED_LIMIT ||
+	if (vm->pdl_origin == 0 || vm->pdl_limit > LM_PAGED_LIMIT ||
 	    s->ap < vm->pdl_origin || s->ap > s->ipmark || s->ipmark > s->sp ||
-	    s->sp > vm->pdl_limit)
+	    s->sp >= vm->pdl_limit)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT,
 		    "the PDL bounds or frame pointers are out of range or order",
 		    NULL, s->sp);
-	if (vm->special_pdl_origin == 0 || s->sb < vm->special_pdl_origin - 1 ||
-	    s->sb > vm->special_pdl_limit || s->sb >= LM_PAGED_LIMIT ||
+	if (vm->special_pdl_origin == 0 ||
 	    vm->special_pdl_origin > vm->special_pdl_limit ||
-	    vm->special_pdl_limit > LM_PAGED_LIMIT)
+	    vm->special_pdl_limit > vm->special_pdl_end ||
+	    vm->special_pdl_end > LM_PAGED_LIMIT ||
+	    s->sb < vm->special_pdl_origin - 1 || s->sb >= vm->special_pdl_end)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT,
 		    "the special PDL's bounds or sb are out of range or order",
 		    NULL, s->sb);

@@ -29,7 +29,9 @@
  *   - vm->state from MACH;
  *   - the facts of lm_t from A-memory (profiles/100/README.md,
  *     state_registers): the regular PDL's bounds A-QLPDLO and A-QLPDLH and
- *     the special PDL's A-QLBNDO and A-QLBNDH, untyped words taken whole;
+ *     the special PDL's A-QLBNDO, A-QLBNDH and A-QLBNDRH (its array's
+ *     end), untyped words taken whole, each high limit the first address
+ *     past its words (docs/state-contract.md section 3);
  *     the constants origin, the pointer field of A-V-CONSTANTS-AREA; NIL
  *     and T, the words A-V-NIL and A-V-TRUE. A fact whose word (for the
  *     constants origin, its pointer) is zero stays unknown, and the
@@ -41,9 +43,10 @@
  *
  * The image is untrusted: every register is bounded before use. The
  * loaded machine must pass lm_run's entry check (lm/interp.h), so a PDL
- * whose bounds do not bracket ap, ipmark and sp, or a special PDL whose
- * bounds do not bracket sb (origin - 1 <= sb <= limit) or whose limit is
- * past the paged space, refuses the image. So does an A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
+ * whose bounds do not bracket ap, ipmark and sp (sp below A-QLPDLH), or a
+ * special PDL whose bounds do not bracket sb (origin - 1 <= sb <
+ * A-QLBNDRH) or whose limits are out of order or past the paged space,
+ * refuses the image. So does an A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
  * LM_PAGED_LIMIT, where the funnel's paged space ends (design.md 4.3),
  * and Chaosnet transmit words the runtime does not implement
  * (lm_chaos_a_memory_valid, docs/device-contract.md 13.8).

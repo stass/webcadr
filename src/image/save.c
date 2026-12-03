@@ -161,6 +161,7 @@ save_a_memory(const lm_t *vm, lm_q_t *a)
 	a[LM_A_MEM_QLPDLH] = vm->pdl_limit;
 	a[LM_A_MEM_QLBNDO] = vm->special_pdl_origin;
 	a[LM_A_MEM_QLBNDH] = vm->special_pdl_limit;
+	a[LM_AM_A_QLBNDRH] = vm->special_pdl_end;
 	a[LM_A_MEM_V_CONSTANTS_AREA] = vm->constants_known ?
 	    fixnum(vm->constants_origin) : 0;
 	a[LM_A_MEM_V_NIL] = vm->nil_known ? vm->nil : 0;
