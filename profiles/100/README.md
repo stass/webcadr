@@ -798,7 +798,7 @@ An entry read directly from the source has no `status`. Otherwise:
 
 ## Operation catalog
 
-`catalog/` holds the operation catalog (design.md 3.2). It is not a table
+`catalog/` holds the operation catalog (design.md 3.1). It is not a table
 of facts read from the release but the coverage report built from the
 tables, so it lives apart from them:
 

@@ -1,7 +1,7 @@
 # Band format (System 100.0, microcode 323)
 
 A band is a LOD partition holding a saved virtual memory (design.md
-section 10.1). This contract states how its blocks map to virtual pages,
+section 5.3). This contract states how its blocks map to virtual pages,
 so that a loader can rebuild the virtual memory image from the partition
 alone. The numbers are in the `band` section of `profiles/100/disk.json`,
 each with its citation; this document names them by their keys and cites

@@ -334,7 +334,7 @@ likely in the guest's keyboard buffer), while one word or one
 ### State image export
 
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set
-together) write a state image, version 2 (design 10.3,
+together) write a state image, version 2 (design 6.2,
 `docs/state-contract.md` section 6.2), at boundary N: the Nth
 macroinstruction is about to be dispatched and N - 1 have completed, so
 `export_at = 1` is the first macroinstruction of the boot. The run

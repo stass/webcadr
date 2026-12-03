@@ -3,7 +3,7 @@
 A fixture is a short stretch of the reference's run, cut out so that an
 engine can replay it alone: the machine state before one macroinstruction
 boundary, the boundary records up to a later one, and the state there. The
-T0 interpreter (design.md section 6) is tested against fixtures from plan
+T0 interpreter (design.md section 4) is tested against fixtures from plan
 S2.3 on; design.md 13.2 names them. This document defines the files, the
 changes the `usim` fork needs to produce their inputs, the two tools that
 select and build them, and how a test runs one.
@@ -98,7 +98,7 @@ report, the last by running the engine over the window:
 | Set | Frames |
 |---|---|
 | T | those the reference read or wrote between boundaries N and M (the touch report), and those holding instruction N: the entry image's halfword at pc (word `pointer(fef) + pc / 2` of the function) and, when that halfword makes the instruction two halfwords long, the next one, each page's frame found in the entry image as an engine finds it (below). The reference fetched instruction N before boundary N, where the touch report starts (section 4), so the report holds its frame only when a later fetch reads the same page; an engine reads it at boundary N. A page of the instruction the image gives no frame is refused. T also holds the frames of the words an engine reads to open the running function's FEF at boundary N, when the `fef` register is a FEF pointer (its header words, its last word and its ADL), which the reference need not read at a boundary inside the function. The builder finds them by running the engine's FEF reader, `lm_fef_open` (`include/lm/fef.h`), over the entry image with a word reader that records each word's frame, so the set follows the reader; a FEF the reader rejects contributes the words read up to the rejection. A word of the FEF on a page the image gives no frame is refused |
-| S | those of the stack pages the window uses: every page from the lowest frame pointer (`fp`) up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into their frames, found as an engine finds them (below; design.md 10.3) |
+| S | those of the stack pages the window uses: every page from the lowest frame pointer (`fp`) up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into their frames, found as an engine finds them (below; design.md 6.2) |
 | P | for every virtual page above the wired size that the entry or exit image's page hash table maps to a frame of T or S: the frames holding the table words a lookup of that page reads in each image's table, from the hash's first slot to where the lookup ends (`layout.json` `page_hash_table` `end`): the page's entry, or the first invalid entry, the hole, when that image lacks the page. A table in which the lookup reaches neither is refused, since an engine stops there with `FAULT`. An engine starts with an empty translation table (design.md 4.3) and looks up each page on first reference, where the microcode mostly hit its hardware map |
 | L | those an engine reads while loading an image: the system communication area, for the wired size (`layout.json` `system_communication`) |
 | E | those the engine reads or writes running the window: the builder loads the entry fixture image holding T, S, P, L and E so far, exactly as `lm compare` loads it (`lm_load`), and runs it with `lm_run` for M - N instructions. A load or run that stops on a frame the image lacks (`LM_MEM_ABSENT`, which names the frame) adds that frame, and the window is loaded and run again from the start; the run is deterministic and each round adds a frame, so the rounds end within the frame cap. The pass ends when the run reaches boundary M or stops for another reason: an operation the engine does not implement yet, or a trap. E then holds what the engine read up to that stop, which is what `lm compare` reads before it stops at the same place, but for its record of each boundary: `lm compare` also peeks the word at sp and the instruction at pc there (docs/lockstep.md 3), which lie in S and in pages the run fetches from. A load the engine refuses for another reason is refused |
@@ -283,7 +283,7 @@ Seven instruction forms were never executed in the S0.11 run (`ND1-UNUSED`,
 ## 6. The builder
 
 `lm fixture ENTRY EXIT FRAMES TRACE DIR` (C, in `tools/lm`) builds one
-fixture. It is in `lm` because design 10.3 gives `lm` the one validating
+fixture. It is in `lm` because design 6.2 gives `lm` the one validating
 reader and the one writer of state images; the Ruby library only reads.
 It reads exports, a touch report and a trace, and nothing from the release
 sources.
@@ -431,7 +431,7 @@ Fixtures require four things of the state contract
   buffer words, so a frame's words above sp hold what memory last held,
   while an engine without a buffer leaves its popped values there.
 - **Paging words have a defined equivalence.** The microcode updates page
-  hash table words and map status as it reloads its map (design.md 10.3
+  hash table words and map status as it reloads its map (design.md 6.2
   marks the PDL-buffer status provisional); the contract says which of
   those words compare.
 

@@ -6,7 +6,7 @@ microcode registers carry state from one macroinstruction to the next,
 where each lives in the runtime, how the program counter and the stacks
 are expressed, which fields a comparison leaves out, the `lm_state_t`
 field list (design 5.1) and the MACH section of state image version 2
-(design 10.3).
+(design 6.2).
 
 All addresses and register numbers are octal. Symbol addresses are from
 `sys/ubin/ucadr.sym` (`9071decf16fa8f11`); `uc-parameters` means
@@ -257,7 +257,7 @@ mode are guest words (section 1.2), not processor state.
 
 The runtime has no PDL buffer: the whole regular PDL is guest memory,
 and an oracle export flushes the buffer's live words into the frames
-before writing them (design 10.3).
+before writing them (design 6.2).
 
 Pages of the regular PDL carry map status `%PHT-MAP-STATUS-PDL-BUFFER`
 (5, `sys/cold/qcom.lisp` 830) in their page hash table entries. That
@@ -315,7 +315,7 @@ words and every `lm_state_t` field bit for bit, except:
 | X3 | System-communication words 440-477 | The reverse level-1 map, which the runtime does not maintain (design 4.4; `sys/cold/qcom.lisp` 128). The disk command lists at 700-777 (same file 131, 141-147) are not excluded: the pager writes its swap-out list from 700 and its swap-in list from 740 as the microcode does (`docs/pager-contract.md` sections 5, 7, 11), and the rest of the range keeps what the band brought, so every word is compared (pager contract 14.1). At boundary 1 word 740 holds the seventh page-in's command (`docs/boot-contract.md` section 8) |
 | X4 | Stack-group leader words `SG-AC-K`, `SG-AC-S`, `SG-AC-J`, `SG-AC-I`, `SG-AC-Q`, `SG-AC-R`, `SG-AC-T`, `SG-AC-E`, `SG-AC-D`, `SG-AC-C`, `SG-AC-B`, `SG-AC-A`, `SG-AC-ZR`, `SG-AC-2`, `SG-AC-1`, `SG-VMA-M1-M2-TAGS`, `SG-SAVED-VMA`, `SG-PDL-PHASE`, and the copies the error handler's `SG-SAVE-STATE` makes of them in a foothold frame (`sys/eh/eh.lisp` 261-270) | The microcode's working registers and the PDL-buffer pointer at the switch (`sg.json` `saved_state`). `SG-PDL-PHASE` depends on the PDL buffer's history and Lisp also computes new values of it (`sys/sys2/proces.lisp` 283, `sys/eh/eh.lisp` 310, `sys/sys/sgfctn.lisp` 95); the runtime ignores it on resume. `SG-AC-T` is excluded as a memory word although the processor's `t` is compared: the runtime writes its `t` there, the CADR the `M-T` of the moment it switched, possibly inside an operation, and the resumed stack group's `t` is compared as a field once it runs again. Of the others, the runtime writes the words of the registers the trap's error-table entry names, with the values that entry gives (design 5.4), because the error handler reads them; the rest have no defined value. The exclusion is provisional (D2) |
 | X5 | AMEM words outside the Lisp-visible and device-model words (sections 1.2, 6.1) | Not machine state; the `lm_state_t` fields among them are compared as fields, each where section 6.1 carries it (MACH, or AMEM for `catch_count` and `catch_action`), and `A-DISK-OFFSET` and `A-DISK-MAXIMUM` against the paging partition the pager holds (section 6.2) |
-| X6 | Contents of free frames | Not machine state (design 10.3) |
+| X6 | Contents of free frames | Not machine state (design 6.2) |
 | X7 | `budget`, `stop` | Run control of one slice, not machine state; not serialized |
 | X8 | Regular-PDL words above `sp`, and above the saved regular-PDL level of each stack group that is not running | Not state: the export flushes only the live buffer words, so the oracle image holds there whatever an earlier dump wrote, while an engine without a buffer leaves popped values in memory |
 
@@ -334,7 +334,7 @@ address in the low 24 bits, the rest zero.
 | Field | Width | Meaning | Source on the CADR |
 |---|---|---|---|
 | `icount` | u64 | Macroinstructions completed | Adapter count |
-| `vtime` | u64 | Virtual time in microseconds at this boundary: `icount` plus the clock reads so far (design 11.1) | Adapter `now + clock_reads` |
+| `vtime` | u64 | Virtual time in microseconds at this boundary: `icount` plus the clock reads so far (design 8.1) | Adapter `now + clock_reads` |
 | `next_tick` | u64 | Virtual time of the next 60 Hz tick, a multiple of 16667 | Adapter |
 | `timer_due` | u64 | Virtual time the interval timer fires, 0 when not armed | Adapter |
 | `events_delivered` | u64 | Replayed events delivered | Adapter |
@@ -364,7 +364,7 @@ A-memory keep the microcode's representation, so the runtime's
 allocator, pager, scavenger and clock handler operate on the same
 values as the microcode. Without deterministic time, `vtime`,
 `next_tick`, `timer_due` and `events_delivered` are zero and the host
-supplies time (design 11.1).
+supplies time (design 8.1).
 
 The Chaosnet transmit words, the display's selected-sheet words and the
 mouse tracking words of section 1.2 are hidden state of device models
@@ -386,7 +386,7 @@ The design 5.1 sketch's `sg` is the Lisp-visible `A-QCSTKG`, and its
 
 ### 6.2 MACH, version 2
 
-State image version 2 is version 1 (design 10.3) with these changes.
+State image version 2 is version 1 (design 6.2) with these changes.
 
 MACH is 160 bytes, little-endian:
 
