@@ -27,14 +27,32 @@
 #include "lm/state.h"
 
 /*
- * An event source (docs/lockstep.md 4): a reader of a replayed event log
- * that yields its undelivered events in order. next sets *count to the
- * boundary count of the next undelivered event and *what to a static
- * description of what is due, and returns true; it returns false when no
- * event remains. It is asked at each boundary and changes nothing.
+ * A replayed event (docs/lockstep.md 4): the boundary count it is due at
+ * and what it is. A key event carries its key code for the keyboard
+ * (docs/device-contract.md 3.2); any other event, which no device takes,
+ * carries in `what` a static sentence saying so.
+ */
+typedef enum lm_event_kind {
+	LM_EVENT_KEY,
+	LM_EVENT_OTHER
+} lm_event_kind_t;
+
+typedef struct lm_event {
+	uint64_t count;
+	lm_event_kind_t kind;
+	uint32_t code;     /* LM_EVENT_KEY: the key code */
+	const char *what;  /* LM_EVENT_OTHER: why it cannot be delivered */
+} lm_event_t;
+
+/*
+ * An event source: a reader of a replayed event log. next fills *event
+ * with the log's event number `index` (from 0) and returns true, or
+ * returns false when the log has no such event. The run asks for event
+ * events_delivered, the first not yet delivered, at each boundary; next
+ * changes nothing the machine can see.
  */
 typedef struct lm_events {
-	bool (*next)(void *ctx, uint64_t *count, const char **what);
+	bool (*next)(void *ctx, uint64_t index, lm_event_t *event);
 	void *ctx;
 } lm_events_t;
 
@@ -115,13 +133,18 @@ typedef struct lm {
  *
  * Time (docs/lockstep.md 4). With deterministic time (next_tick
  * nonzero), each completed instruction advances vtime by one
- * microsecond. A tick is due when vtime reaches next_tick, and an armed
- * interval timer when it reaches timer_due, and a replayed event when its
- * count is at most icount. No device takes any of them yet: when one is
- * due after an instruction, the run stops
- * LM_STOP_UNIMPLEMENTED at that boundary, the instruction counted and no
- * time field adjusted; a run started with one due stops before running
- * anything.
+ * microsecond. At each boundary, and when a run starts, what is due is
+ * delivered (docs/device-contract.md section 4): the 60 Hz tick when vtime
+ * reaches next_tick, then the next replayed event when its count is at
+ * most icount, a key event to the keyboard (which may make it wait) and
+ * any other event stopping LM_STOP_UNIMPLEMENTED there, the instruction
+ * counted. An armed interval timer, which no device arms, stops the same
+ * way when vtime reaches timer_due. A requested sequence break then stops
+ * the run, as nothing delivers one (plan S3.8). A state at a boundary is
+ * after that boundary's deliveries, so a run started there delivers
+ * nothing first; it stops again on a tick, timer or event no device takes
+ * that is still due, or on a requested sequence break. The devices are those
+ * lm_devices_attach() installed (lm/devices.h).
  */
 lm_run_t lm_run(lm_t *vm, uint32_t budget);
 

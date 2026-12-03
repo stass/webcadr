@@ -20,6 +20,10 @@
  *   - vm->a_memory from AMEM's compared words (lm/interp.h), with the
  *     A-memory window's device installed for vm (lm/a_memory.h), so vm
  *     must stay where it is while it runs;
+ *   - the device models (lm/devices.h) installed for vm by
+ *     lm_devices_attach, as for a state with no device record, and no
+ *     disk attached, so %DISK-OP stops until a caller attaches one
+ *     (lm_disk_attach, recording the image's blocks with lm_disk_record);
  *   - vm->state from MACH;
  *   - the facts of lm_t from A-memory (profiles/100/README.md,
  *     state_registers): the regular PDL's bounds A-QLPDLO and A-QLPDLH and

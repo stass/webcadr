@@ -412,4 +412,41 @@ bool lm_t0_op_arefi_set_array_leader(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_instance_ref(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in);
 
+/*
+ * The device models (src/dev, docs/device-contract.md) the interpreter
+ * calls. Each returns false, or LM_KBD_STOPPED, after stopping the run
+ * with the report naming `in`.
+ *
+ * lm_disk_transfer runs one controller command (contract 2.4), for
+ * %DISK-OP and the pager's swap, and fills *out with the four read
+ * registers. lm_devices_tick runs the 60 Hz tick at a boundary where it is
+ * due (section 4). lm_kbd_deliver delivers one key code at a boundary
+ * (3.2), or returns LM_KBD_WAITS, changing nothing, when the device cannot
+ * take it. lm_devices_charge takes up to n units from the slice budget for
+ * work inside the running instruction, leaving the unit the run loop
+ * takes when the instruction completes.
+ */
+typedef struct lm_disk_result {
+	uint32_t status;
+	uint32_t memory_address;
+	uint32_t final_address;
+	uint32_t ecc;
+} lm_disk_result_t;
+
+typedef enum lm_kbd {
+	LM_KBD_DELIVERED,
+	LM_KBD_WAITS,
+	LM_KBD_STOPPED
+} lm_kbd_t;
+
+bool lm_disk_transfer(lm_t *vm, const insn_t *in, uint32_t command,
+    uint32_t clp, uint32_t da, lm_disk_result_t *out);
+bool lm_devices_tick(lm_t *vm, const insn_t *in);
+lm_kbd_t lm_kbd_deliver(lm_t *vm, const insn_t *in, uint32_t code);
+void lm_devices_charge(lm_t *vm, uint64_t n);
+
+/* The device primitives (contract 2.5, 5.3). */
+bool lm_t0_op_disk_op(lm_t *vm, const insn_t *in);
+bool lm_t0_op_beep(lm_t *vm, const insn_t *in);
+
 #endif

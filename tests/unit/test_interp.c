@@ -17,6 +17,7 @@
 #include <string.h>
 
 #include "lm/a_memory.h"
+#include "lm/devices.h"
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
@@ -607,21 +608,22 @@ LM_TEST(interp_deterministic_time_advances_one_microsecond_per_instruction)
 static uint64_t event_at;
 
 static bool
-one_event(void *ctx, uint64_t *count, const char **what)
+one_event(void *ctx, uint64_t index, lm_event_t *ev)
 {
 	(void)ctx;
-	*count = event_at;
-	*what = "a replayed key event is due and no keyboard device takes it";
-	return true;
+	*ev = (lm_event_t){.count = event_at, .kind = LM_EVENT_OTHER,
+	    .what = "a replayed key event names a key, and no key table "
+	    "translates names to codes (S3.4)"};
+	return index == 0;
 }
 
 static const lm_events_t one_event_source = {.next = one_event};
 
 /*
- * A replayed event due at a boundary (its count at most icount) has no
- * device to take it either: the run stops UNIMPLEMENTED there, naming the
- * event, after the instruction that reached the boundary is counted, and
- * a run started with one due runs nothing.
+ * A replayed event no device takes, due at a boundary (its count at most
+ * icount): the run stops UNIMPLEMENTED there, naming the event, after the
+ * instruction that reached the boundary is counted, and a run started
+ * with one due runs nothing.
  */
 LM_TEST(interp_a_due_replayed_event_stops_at_its_boundary)
 {
@@ -649,27 +651,25 @@ LM_TEST(interp_a_due_replayed_event_stops_at_its_boundary)
 }
 
 /*
- * A tick or the interval timer due at the new boundary has no device to
- * take it: the run stops UNIMPLEMENTED after the instruction is counted,
+ * A tick due at the new boundary is delivered there (device contract
+ * section 4): with the TV's frame interrupt disabled it only moves
+ * next_tick to the next multiple of 16667 above vtime, and the run goes
+ * on. The interval timer due at the new boundary has no device to take
+ * it: the run stops UNIMPLEMENTED after the instruction is counted,
  * naming the boundary's pc, and no time field is adjusted.
  */
-LM_TEST(interp_a_due_tick_or_timer_stops_after_the_instruction)
+LM_TEST(interp_a_due_tick_is_delivered_and_a_due_timer_stops)
 {
 	setup();
+	LM_CHECK(lm_devices_attach(&vm) == LM_MEM_OK);
 	vm.state.vtime = 199;
 	vm.state.next_tick = 200;
 	poke(AP + 1, FIX(3));
 	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
-	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(vm.state.icount == 1 && vm.state.vtime == 200 &&
-	    vm.state.next_tick == 200 && vm.state.pc == CODE_PC + 1);
-	LM_CHECK(vm.state.stop.pc == CODE_PC + 1 && vm.state.stop.op.len == 0);
-	LM_CHECK(vm.state.stop.what != NULL &&
-	    strstr(vm.state.stop.what, "tick") != NULL);
-	/* Run again, the tick is still due: nothing more runs. */
-	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(vm.state.icount == 1 && vm.state.vtime == 200 &&
-	    vm.state.pc == CODE_PC + 1);
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.icount == 2 && vm.state.vtime == 201 &&
+	    vm.state.next_tick == 16667 && vm.state.pc == CODE_PC + 2);
+	lm_devices_detach();
 	setup();
 	vm.state.vtime = 150;
 	vm.state.next_tick = 200;
@@ -781,7 +781,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 111);
+	LM_CHECK(n == 113);
 }
 
 /*

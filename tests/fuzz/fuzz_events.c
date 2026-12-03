@@ -18,10 +18,11 @@ int
 LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 {
 	static lm_event_log_t log;
-	uint64_t lineno, count;
-	const char *what;
+	uint64_t lineno;
+	lm_event_t ev;
 
 	if (lm_event_log_parse(data, size, &log, &lineno) == NULL)
-		(void)log.source.next(log.source.ctx, &count, &what);
+		for (uint64_t i = 0; i < log.events && i < 64u; i++)
+			(void)log.source.next(log.source.ctx, i, &ev);
 	return 0;
 }

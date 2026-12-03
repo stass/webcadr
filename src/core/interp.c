@@ -601,6 +601,8 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 292", lm_t0_op_p_data_type, LM_FORM_MISC, 13, 292),
 	HANDLER("MISC 343", lm_t0_op_p_contents_offset, LM_FORM_MISC, 13, 343),
 	HANDLER("MISC 411", lm_t0_op_misc_eq, LM_FORM_MISC, 13, 411),
+	HANDLER("MISC 438", lm_t0_op_disk_op, LM_FORM_MISC, 13, 438),
+	HANDLER("MISC 441", lm_t0_op_beep, LM_FORM_MISC, 13, 441),
 	HANDLER("QIND3 BIND-OBSOLETE?", lm_t0_op_bind_obsolete,
 	    LM_FORM_ND3, 11, 0),
 	HANDLER("QIND3 BIND-NIL", lm_t0_op_bind_nil, LM_FORM_ND3, 11, 1),
@@ -880,59 +882,85 @@ state_valid(lm_t *vm)
 }
 
 /*
- * Whether nothing is due at the current boundary (docs/lockstep.md 4).
- * With deterministic time (next_tick nonzero exactly then, the state
- * image reader's rule) a 60 Hz tick is due once vtime reaches next_tick,
- * and an armed interval timer once it reaches timer_due; a replayed event
- * once icount reaches its count. No device takes any of them yet (plan
- * S3.4), so a due one stops the run naming the boundary. A log is
- * replayed only with deterministic time, which its caller checks. A
- * requested sequence break, from a loaded state or an unbind's
- * reinstatement (instruction contract 15.6), is taken at the boundary
- * (state contract D8), with or without deterministic time; with no
- * delivery yet (plan S3.8) it stops the run there.
+ * Delivers what is due at the current boundary (docs/lockstep.md 4,
+ * docs/device-contract.md section 4), in order. With deterministic time
+ * (next_tick nonzero exactly then, the state image reader's rule): the
+ * 60 Hz tick once vtime reaches next_tick; an armed interval timer, which
+ * only a loaded state can hold (its write stops), stops the run once
+ * vtime reaches timer_due; then the next replayed event once icount
+ * reaches its count, one per boundary: a key event goes to the keyboard,
+ * which may make it wait, and any other event has no device and stops
+ * the run. A log is replayed only with deterministic time, which its
+ * caller checks.
+ *
+ * A state at a boundary is after that boundary's deliveries, so a run
+ * that resumes there (`resumed`) delivers nothing and only stops again on
+ * what stopped it: a tick still due (its handling stopped), a due timer
+ * or a due event no device takes. A key event due there waited, or its
+ * delivery stopped; either way it is tried again at the next boundary.
+ * So no boundary delivers twice, however the run is sliced.
  */
 static bool
-nothing_due(lm_t *vm)
+deliver_due(lm_t *vm, const insn_t *in, bool resumed)
 {
-	const insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc};
-	const lm_state_t *s = &vm->state;
-	uint64_t count;
-	const char *what;
+	lm_state_t *s = &vm->state;
+	lm_event_t ev;
 
-	if (s->sb_request)
-		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
-		    "a sequence break is requested and nothing delivers it (S3.8)",
-		    NULL, s->pc);
 	if (s->next_tick == 0)
 		return true;
-	if (s->vtime >= s->next_tick)
-		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
-		    "a 60 Hz tick is due and no clock device takes it", NULL,
-		    s->pc);
+	if (s->vtime >= s->next_tick && resumed)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "the 60 Hz tick is due: its handling stopped at this boundary",
+		    NULL, s->pc);
+	if (s->vtime >= s->next_tick && !lm_devices_tick(vm, in))
+		return false;
 	if (s->timer_due != 0 && s->vtime >= s->timer_due)
-		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "the interval timer is due and no timer device takes it",
 		    NULL, s->pc);
-	if (vm->events != NULL &&
-	    vm->events->next(vm->events->ctx, &count, &what) &&
-	    count <= s->icount)
-		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED, what, NULL,
+	if (vm->events == NULL ||
+	    !vm->events->next(vm->events->ctx, s->events_delivered, &ev) ||
+	    ev.count > s->icount)
+		return true;
+	if (ev.kind != LM_EVENT_KEY)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED, ev.what, NULL,
 		    s->pc);
+	return resumed || lm_kbd_deliver(vm, in, ev.code) != LM_KBD_STOPPED;
+}
+
+/*
+ * Whether the run may go on from the current boundary: what is due is
+ * delivered (deliver_due), and then a requested sequence break, from a
+ * loaded state, an unbind's reinstatement (instruction contract 15.6) or
+ * a delivery, is taken at the boundary (state contract D8), with or
+ * without deterministic time; with no delivery of it (plan S3.8) it stops
+ * the run there.
+ */
+static bool
+nothing_due(lm_t *vm, bool resumed)
+{
+	const insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc};
+
+	if (!deliver_due(vm, &in, resumed))
+		return false;
+	if (vm->state.sb_request)
+		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
+		    "a sequence break is requested and nothing delivers it (S3.8)",
+		    NULL, vm->state.pc);
 	return true;
 }
 
 /*
  * Time at the boundary an instruction has just reached: deterministic
  * time advances by one microsecond (clock reads, which also advance it,
- * are a device stage's), then what is due there stops the run.
+ * are the clock device's), then what is due there is delivered.
  */
 static bool
 advance_time(lm_t *vm)
 {
 	if (vm->state.next_tick != 0)
 		vm->state.vtime++;
-	return nothing_due(vm);
+	return nothing_due(vm, false);
 }
 
 lm_run_t
@@ -941,7 +969,7 @@ lm_run(lm_t *vm, uint32_t budget)
 	vm->state.budget = budget;
 	vm->state.stop = (lm_stop_t){.reason = LM_STOP_BUDGET};
 	/* A run resumed at a boundary with something due stops again there. */
-	if (!state_valid(vm) || (budget > 0 && !nothing_due(vm)))
+	if (!state_valid(vm) || (budget > 0 && !nothing_due(vm, true)))
 		return vm->state.stop.reason;
 	while (vm->state.budget > 0) {
 		if (!step(vm))

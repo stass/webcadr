@@ -251,7 +251,7 @@
   248             4           0           4  unverified  MISC 352                         AS-2-REVERSE
   249             4           0           4  specified   MISC 397                         %ALLOCATE-AND-INITIALIZE
   250             4           4           0  specified   MISC 414                         *UNWIND-STACK
-  251             4           4           0  specified   MISC 438                         %DISK-OP
+  251             4           4           0  implemented  MISC 438                         %DISK-OP
   252             3           0           3  implemented  MISC 131                         UNBIND-3
   253             3           0           3  unverified  MISC 253                         GET-LEXICAL-VALUE-CELL
   254             3           3           0  unverified  MISC 435                         %STRUCTURE-TOTAL-SIZE
@@ -405,7 +405,7 @@
   -               0           0           0  unverified  MISC 433                         %FIND-STRUCTURE-HEADER
   -               0           0           0  specified   MISC 436                         %MAKE-REGION
   -               0           0           0  specified   MISC 440                         POP-OPEN-CALL
-  -               0           0           0  specified   MISC 441                         %BEEP
+  -               0           0           0  implemented  MISC 441                         %BEEP
   -               0           0           0  unverified  MISC 443                         BPT
   -               0           0           0  unverified  MISC 450                         %DRAW-LINE
   -               0           0           0  unverified  MISC 451                         %DRAW-TRIANGLE

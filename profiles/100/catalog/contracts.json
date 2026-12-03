@@ -3910,7 +3910,9 @@
       "external_effects": [
         "disk blocks written (write): the write generation advances by one per block and the block is recorded (design 10.3 DISK)"
       ],
-      "status": "specified"
+      "handler": "lm_t0_op_disk_op (src/dev/disk.c)",
+      "test": "unit: tests/unit/test_dev_disk.c, dev_disk_op_reads_a_block_and_completes_the_request and the dev_disk_op_* refusals; no reference fixture: no fixture window reaches %DISK-OP and a fixture records no disk blocks (docs/fixtures.md 8)",
+      "status": "implemented"
     },
     "MISC 441": {
       "contract": "docs/device-contract.md section 5.3: pop the duration d and the half-wavelength w (pointer fields), read the microsecond clock until it reaches the start time plus d, writing the beeper at each click, deliver NIL",
@@ -3933,7 +3935,9 @@
       "external_effects": [
         "beeper clicks (host beep requests; none guest-visible)"
       ],
-      "status": "specified"
+      "handler": "lm_t0_op_beep (src/dev/devices.c)",
+      "test": "unit: tests/unit/test_dev_disk.c, dev_beep_advances_virtual_time_in_closed_form; no reference fixture: no fixture window reaches %BEEP",
+      "status": "implemented"
     },
     "MISC 368": {
       "contract": "docs/device-contract.md section 13.5: the Chaosnet interrupt exit of 13.4: set the interface's receive interrupt enable when the free list (word 420) is not NIL and its transmit interrupt enable when A-CHAOS-TRANSMIT-ABORTED >= 0 and the transmit list (word 421) is not NIL, clear each otherwise, deliver NIL; a request it raises is serviced at the next boundary",

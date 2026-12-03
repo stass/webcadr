@@ -1,0 +1,128 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The device models of docs/device-contract.md: the X-bus window (the TV
+ * memory and control register) and the Unibus window (keyboard IOB CSR,
+ * mouse, beeper, microsecond clock), the disk layer behind %DISK-OP, and
+ * the TV memory a headless dump reads.
+ *
+ * State. Like the memory (lm/mem.h), the devices are one per process
+ * (one per Wasm instance), held in module state; the functions are not
+ * reentrant across threads. lm_devices_attach() binds them to one machine,
+ * whose time and sequence-break request their registers act on, so that
+ * machine must stay where it is while it runs.
+ *
+ * Device state (contract section 8): the TV memory, the TV control
+ * register's bits 0-3, the IOB CSR and whether it has been written, the
+ * two mouse registers. A machine loaded from a state image has no device
+ * record (the state image has no section for one): its IOB CSR is unknown,
+ * so a keyboard event that falls due stops, and every TV memory access
+ * stops. Every other register starts at 0. lm_devices_power_on() gives the
+ * state a booted machine starts from: all zero, the CSR unwritten.
+ */
+
+#ifndef LM_DEVICES_H
+#define LM_DEVICES_H
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#include "lm/disk.h"
+#include "lm/interp.h"
+#include "lm/mem.h"
+
+/* The TV memory (contract 1.1, 6.1): words, framebuffer words, geometry. */
+#define LM_TV_MEMORY_WORDS 0100000u
+#define LM_TV_WIDTH 768u          /* pixels per line, decimal */
+#define LM_TV_HEIGHT 963u         /* lines, decimal */
+#define LM_TV_LINE_WORDS 24u      /* words per line, decimal */
+#define LM_TV_FRAME_WORDS (LM_TV_HEIGHT * LM_TV_LINE_WORDS)
+
+/*
+ * Installs the X-bus handler (reads pure) and the Unibus handler (reads
+ * may act) in their window slots for vm, with the device state of a
+ * loaded machine that has no device record (above). Returns the funnel's
+ * status; on a failure nothing is installed.
+ */
+lm_mem_status_t lm_devices_attach(lm_t *vm);
+
+/*
+ * Removes both handlers, so the windows stop LM_MEM_NO_DEVICE, and resets
+ * the device state as for a loaded machine bound to none.
+ */
+void lm_devices_detach(void);
+
+/*
+ * Sets the device state to a booted machine's (above), for the machine
+ * lm_devices_attach() bound; call it after the attach.
+ */
+void lm_devices_power_on(void);
+
+/*
+ * Why the last refused device access was refused: a static sentence, or
+ * NULL when none was refused since lm_devices_attach(). The funnel's
+ * report names the window, the address and the direction.
+ */
+const char *lm_devices_refusal(void);
+
+/*
+ * The TV memory, LM_TV_MEMORY_WORDS words (the framebuffer its first
+ * LM_TV_FRAME_WORDS), read without the funnel: NULL when its contents are
+ * unknown (a loaded machine with no device record).
+ */
+const lm_q_t *lm_tv_memory(void);
+
+/*
+ * The disk layer (contract 2.4). The disk is the drive of `label`'s
+ * geometry: a read-only base image, `base`, with a write overlay held in
+ * caller-owned memory: `slots` has one entry per block of the label
+ * (label->blocks) and `overlay` room for `capacity` blocks. A block's
+ * content is its overlay copy when it has one, else the base image's.
+ * write_generation counts the blocks written since the base; it starts at
+ * the value given (a loaded image's DISK section). In a partial disk every
+ * block is absent until lm_disk_record() records it, and a transfer that
+ * touches an absent block stops FAULT naming it.
+ */
+typedef struct lm_disk_config {
+	const lm_disk_label_t *label;  /* validated by lm_disk_read_label */
+	const lm_disk_t *base;         /* NULL: no base image (all absent) */
+	uint32_t *slots;               /* label->blocks entries */
+	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
+	uint32_t capacity;             /* overlay blocks */
+	uint64_t write_generation;
+	bool partial;
+} lm_disk_config_t;
+
+/*
+ * Attaches the disk. False, with nothing attached, when an argument is
+ * missing or the label's geometry is not consistent (blocks per cylinder
+ * = heads x blocks per track, blocks = cylinders x blocks per cylinder,
+ * at most LM_DISK_MAX_BLOCKS) or does not fit the disk address fields
+ * (at most 10000 cylinders, 400 heads and 400 blocks per track, octal),
+ * or the base image is larger than the label.
+ * The config's memory must outlive the attachment.
+ */
+bool lm_disk_attach(const lm_disk_config_t *config);
+
+/* Detaches the disk: %DISK-OP then stops FAULT. */
+void lm_disk_detach(void);
+
+/*
+ * Records `block` with `bytes` from a state image's DISK section: present,
+ * in the overlay, the write generation unchanged. False when no disk is
+ * attached, the block is past the disk or already recorded, or the
+ * overlay is full.
+ */
+bool lm_disk_record(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES]);
+
+/* The write generation; 0 when no disk is attached. */
+uint64_t lm_disk_write_generation(void);
+
+/*
+ * The overlay copy of `block`, the bytes a state image records for it, or
+ * NULL when it has none (or no disk is attached).
+ */
+const uint8_t *lm_disk_find_overlay(uint32_t block);
+
+#endif

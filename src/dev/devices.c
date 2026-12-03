@@ -1,0 +1,360 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The X-bus and Unibus windows, the 60 Hz tick and %BEEP
+ * (docs/device-contract.md sections 1, 4-8; lm/devices.h). Addresses and
+ * bit numbers are the contract's: numbers octal unless marked decimal.
+ */
+
+#include "lm/devices.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "../core/interp_internal.h"
+#include "dev_internal.h"
+#include "lm/address_layout.h"
+#include "lm/interp_layout.h"
+
+/* The windows' 25-bit first addresses (contract section 1). */
+#define XBUS_FIRST   0177000000u
+#define UNIBUS_FIRST 0177400000u
+
+#define WINDOW_FIRST(name, lowest, limit) \
+	_Static_assert(LM_WINDOW_##name != LM_WINDOW_IO_SPACE || \
+	    (lowest) == XBUS_FIRST, "the X-bus window starts at 177000000"); \
+	_Static_assert(LM_WINDOW_##name != LM_WINDOW_UNIBUS || \
+	    (lowest) == UNIBUS_FIRST, "the Unibus window starts at 177400000");
+LM_WINDOWS(WINDOW_FIRST)
+#undef WINDOW_FIRST
+
+/* X-bus offsets (1.1). */
+#define XBUS_TV_CONTROL 0377760u
+
+/* Unibus byte addresses (1.2). */
+#define UB_MOUSE_1   0764104u
+#define UB_MOUSE_2   0764106u
+#define UB_BEEPER    0764110u
+#define UB_IOB_CSR   0764112u
+#define UB_CLOCK_LOW 0764120u
+#define UB_CLOCK_HIGH 0764122u
+#define UB_TIMER     0764124u
+#define UB_CHAOS_FIRST 0764140u
+#define UB_CHAOS_LAST  0764156u
+
+/* The TV control register's stored bits and its interrupt enable (6.2). */
+#define TV_CONTROL_BITS 017u
+#define TV_CONTROL_INTERRUPT_ENABLE 010u
+
+/* Virtual microseconds between 60 Hz ticks, decimal (section 4). */
+#define TICK_US 16667u
+
+/*
+ * A-TV-CLOCK-RATE, A-memory address 120 decimal (profiles/100/state.json;
+ * uc-parameters 820): its virtual address in the A-memory window.
+ */
+#define AVAR_TV_CLOCK_RATE (LM_WINDOW_BASE + 120u)
+
+/* Bit 3 (M-SBS-CLOCK) of %SEQUENCE-BREAK-SOURCE-ENABLE (section 4). */
+#define SBS_CLOCK (1u << 3)
+
+typedef enum csr_state {
+	CSR_UNKNOWN,   /* a loaded machine without a device record */
+	CSR_UNWRITTEN, /* booted, not written since */
+	CSR_WRITTEN
+} csr_state_t;
+
+/* The device state (section 8) and the clock latch (5.1). */
+static struct devices {
+	lm_t *vm;
+	bool tv_known;
+	lm_q_t tv[LM_TV_MEMORY_WORDS];
+	uint32_t tv_control;
+	csr_state_t csr_state;
+	uint32_t iob_csr;
+	uint32_t mouse[2];
+	uint32_t clock_latch;
+	const char *refusal;
+} dev;
+
+static bool
+refuse(const char *why)
+{
+	dev.refusal = why;
+	return false;
+}
+
+/* --- The X-bus window ------------------------------------------------------ */
+
+static bool
+xbus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
+{
+	uint32_t offset = vaddr - XBUS_FIRST;
+
+	(void)ctx;
+	dev.refusal = NULL;
+	if (offset < LM_TV_MEMORY_WORDS) {
+		if (!dev.tv_known)
+			return refuse("TV memory: the state has no device record "
+			    "(device contract 8)");
+		if (op == LM_DEVICE_READ)
+			*word = dev.tv[offset];
+		else
+			dev.tv[offset] = *word;
+		return true;
+	}
+	if (offset == XBUS_TV_CONTROL) {
+		if (op == LM_DEVICE_READ)
+			*word = dev.tv_control;
+		else
+			dev.tv_control = *word & TV_CONTROL_BITS;
+		return true;
+	}
+	return refuse("an X-bus address no device model serves "
+	    "(device contract 1.1)");
+}
+
+/* --- The Unibus window ----------------------------------------------------- */
+
+static bool
+clock_read(lm_q_t *word)
+{
+	lm_state_t *s = &dev.vm->state;
+
+	if (s->next_tick == 0)
+		return refuse("the microsecond clock without deterministic time "
+		    "needs a host clock, and none is attached");
+	*word = (uint32_t)(s->vtime & 0xffffu);
+	dev.clock_latch = (uint32_t)s->vtime;
+	s->vtime++;
+	return true;
+}
+
+static bool
+unibus_read(uint32_t u, lm_q_t *word)
+{
+	switch (u) {
+	case UB_MOUSE_1:
+		*word = dev.mouse[0];
+		return true;
+	case UB_MOUSE_2:
+		*word = dev.mouse[1];
+		return true;
+	case UB_CLOCK_LOW:
+		return clock_read(word);
+	case UB_CLOCK_HIGH:
+		*word = dev.clock_latch >> 16;
+		return true;
+	case UB_TIMER:
+		return refuse("a read of the 60-cycle counter (device contract "
+		    "5.2)");
+	default:
+		return refuse("a Unibus read no device model serves (device "
+		    "contract 1.2)");
+	}
+}
+
+static bool
+unibus_write(uint32_t u, uint32_t value)
+{
+	switch (u) {
+	case UB_BEEPER:
+		return true;    /* a click: no guest-visible effect (5.3) */
+	case UB_IOB_CSR:
+		if (value != 4u && value != 5u)
+			return refuse("an IOB CSR write other than 4 or 5 (device "
+			    "contract 3.1)");
+		dev.iob_csr = value;
+		dev.csr_state = CSR_WRITTEN;
+		return true;
+	case UB_TIMER:
+		return refuse("a write of the interval timer (device contract "
+		    "section 4)");
+	default:
+		return refuse("a Unibus write no device model serves (device "
+		    "contract 1.2)");
+	}
+}
+
+/* A register holds 16 bits: a write takes bits 0-15 (1.2). */
+static bool
+unibus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
+{
+	uint32_t u = (vaddr - UNIBUS_FIRST) * 2u;
+
+	(void)ctx;
+	dev.refusal = NULL;
+	if (u >= UB_CHAOS_FIRST && u <= UB_CHAOS_LAST)
+		return refuse("a Chaosnet interface register: the Chaosnet "
+		    "contract's (device contract 13)");
+	if (op == LM_DEVICE_READ)
+		return unibus_read(u, word);
+	return unibus_write(u, *word & 0xffffu);
+}
+
+/* --- Attachment ------------------------------------------------------------ */
+
+/*
+ * The device state of section 8 for vm: a booted machine's (all zero, the
+ * CSR unwritten) or, for a loaded machine without a device record, the
+ * same with the CSR and the TV memory unknown.
+ */
+static void
+reset(lm_t *vm, bool booted)
+{
+	dev.vm = vm;
+	dev.tv_known = booted;
+	for (size_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
+		dev.tv[i] = 0;
+	dev.tv_control = 0;
+	dev.csr_state = booted ? CSR_UNWRITTEN : CSR_UNKNOWN;
+	dev.iob_csr = 0;
+	dev.mouse[0] = dev.mouse[1] = 0;
+	dev.clock_latch = 0;
+	dev.refusal = NULL;
+}
+
+lm_mem_status_t
+lm_devices_attach(lm_t *vm)
+{
+	lm_mem_status_t st;
+
+	reset(vm, false);
+	if ((st = lm_mem_set_device(LM_WINDOW_IO_SPACE, xbus, NULL,
+	    LM_DEVICE_READS_PURE)) != LM_MEM_OK ||
+	    (st = lm_mem_set_device(LM_WINDOW_UNIBUS, unibus, NULL,
+	    LM_DEVICE_READS_MAY_ACT)) != LM_MEM_OK) {
+		lm_devices_detach();
+		return st;
+	}
+	return LM_MEM_OK;
+}
+
+void
+lm_devices_detach(void)
+{
+	(void)lm_mem_set_device(LM_WINDOW_IO_SPACE, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT);
+	(void)lm_mem_set_device(LM_WINDOW_UNIBUS, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT);
+	reset(NULL, false);
+}
+
+void
+lm_devices_power_on(void)
+{
+	reset(dev.vm, true);
+}
+
+const char *
+lm_devices_refusal(void)
+{
+	return dev.refusal;
+}
+
+const lm_q_t *
+lm_tv_memory(void)
+{
+	return dev.tv_known ? dev.tv : NULL;
+}
+
+/* --- Internal state for the keyboard (dev_internal.h) ---------------------- */
+
+lm_dev_csr_t
+lm_dev_keyboard_csr(void)
+{
+	if (dev.csr_state == CSR_UNKNOWN)
+		return LM_DEV_CSR_UNKNOWN;
+	return dev.csr_state == CSR_WRITTEN && (dev.iob_csr & 4u) != 0 ?
+	    LM_DEV_CSR_ENABLED : LM_DEV_CSR_DISABLED;
+}
+
+/* --- Time ------------------------------------------------------------------ */
+
+void
+lm_devices_charge(lm_t *vm, uint64_t n)
+{
+	uint32_t room = vm->state.budget > 0 ? vm->state.budget - 1u : 0;
+
+	vm->state.budget -= n < room ? (uint32_t)n : room;
+}
+
+static bool
+read_word(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t *q)
+{
+	lm_mem_status_t st = lm_mem_read(va, q);
+
+	return st == LM_MEM_OK ||
+	    lm_t0_mem_stop(vm, in, st, "the 60 Hz tick's read stopped");
+}
+
+/*
+ * The tick (section 4): next_tick to the next multiple of 16667 above
+ * vtime, and with the TV's frame interrupt enabled the handler of
+ * uc-interrupt 307-327. Its Chaosnet step does nothing while
+ * A-CHAOS-TRANSMIT-ABORTED is held 0, and A-DISK-IDLE-TIME is not modelled.
+ * The handler runs first and changes nothing before its last stop can
+ * happen, and next_tick moves only when it has run, so a tick whose
+ * handling stopped is still due and a resumed run stops on it again.
+ */
+static bool
+tick_handler(lm_t *vm, const insn_t *in)
+{
+	lm_state_t *s = &vm->state;
+	lm_q_t cursor, rate, enable;
+
+	if ((dev.tv_control & TV_CONTROL_INTERRUPT_ENABLE) == 0)
+		return true;
+	if (!read_word(vm, in, LM_AVAR_MOUSE_CURSOR_STATE, &cursor))
+		return false;
+	if (lm_q_pointer(cursor) != 0)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "the 60 Hz tick reaches TRACK-MOUSE with the cursor state set "
+		    "(device contract 7.2)", NULL, lm_q_pointer(cursor));
+	if ((int32_t)s->tv_clock_counter > 0) {
+		s->tv_clock_counter--;
+		return true;
+	}
+	if (!read_word(vm, in, AVAR_TV_CLOCK_RATE, &rate) ||
+	    !read_word(vm, in, LM_MVAR_SEQUENCE_BREAK_SOURCE_ENABLE, &enable))
+		return false;
+	s->tv_clock_counter = rate - 1u;
+	if ((enable & SBS_CLOCK) != 0)
+		s->sb_request = true;
+	return true;
+}
+
+bool
+lm_devices_tick(lm_t *vm, const insn_t *in)
+{
+	if (!tick_handler(vm, in))
+		return false;
+	vm->state.next_tick = (vm->state.vtime / TICK_US + 1u) * TICK_US;
+	return true;
+}
+
+/*
+ * %BEEP, MISC 441 (5.3): pops the duration d, then the half-wavelength w,
+ * each as its pointer field, and returns NIL. Its d + 1 clock reads (2 for
+ * d = 0) advance vtime by as much, in closed form; the clicks between
+ * them have no guest-visible effect, so w is not used. Without
+ * deterministic time no virtual time passes.
+ */
+bool
+lm_t0_op_beep(lm_t *vm, const insn_t *in)
+{
+	lm_q_t dq, wq;
+	uint64_t reads;
+
+	if (!nil_t_known(vm, in) || !lm_t0_pop(vm, in, &dq) ||
+	    !lm_t0_pop(vm, in, &wq))
+		return false;
+	reads = lm_q_pointer(dq) == 0 ? 2u : (uint64_t)lm_q_pointer(dq) + 1u;
+	if (vm->state.next_tick != 0)
+		vm->state.vtime += reads;
+	lm_devices_charge(vm, reads / 2000u);
+	vm->state.t = nil(vm);
+	return lm_t0_deliver(vm, in);
+}

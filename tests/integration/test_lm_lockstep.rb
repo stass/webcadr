@@ -253,7 +253,13 @@ class TestLmLockstep < Minitest::Test
       out, _, status = Open3.capture3(@lm, "compare", "--replay", log, File.join(fixture(AGREES), "trace.txt"),
                                       File.join(fixture(AGREES), "entry.lmstate"))
       assert_equal 1, status.exitstatus
-      assert_match(/^stop UNIMPLEMENTED: a replayed key event is due/, out)
+      assert_match(/^stop UNIMPLEMENTED: a replayed key event names a key, and no key table/, out)
+      # A key code reaches the keyboard, which a loaded image without a device record cannot take.
+      File.write(log, "#{records(AGREES)[3].count - 1} key 15\n")
+      out, _, status = Open3.capture3(@lm, "compare", "--replay", log, File.join(fixture(AGREES), "trace.txt"),
+                                      File.join(fixture(AGREES), "entry.lmstate"))
+      assert_equal 1, status.exitstatus
+      assert_match(/^stop UNIMPLEMENTED: a keyboard event is due and the state has no device record/, out)
       File.write(log, "1 key 100000000\n")
       _, err, status = Open3.capture3(@lm, "run", "--replay", log, File.join(fixture(AGREES), "entry.lmstate"), "99999999")
       assert_equal 2, status.exitstatus

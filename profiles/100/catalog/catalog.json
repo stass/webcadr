@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "e26ecf5a6b471c82a0cd3f5484cf6ff7c10931fe3892169dea87aaaf17c2e91f"
+      "sha256": "59b39feee401f2964e833ddde92f5a3f1ec1fe11f1e7dcaf707e15e7e2d002dc"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -19967,8 +19967,8 @@
       "external_effects": [
         "disk blocks written (write): the write generation advances by one per block and the block is recorded (design 10.3 DISK)"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_disk_op (src/dev/disk.c)",
+      "test": "unit: tests/unit/test_dev_disk.c, dev_disk_op_reads_a_block_and_completes_the_request and the dev_disk_op_* refusals; no reference fixture: no fixture window reaches %DISK-OP and a fixture records no disk blocks (docs/fixtures.md 8)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -19981,7 +19981,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 4,
         "listener": 0
@@ -20146,8 +20146,8 @@
       "external_effects": [
         "beeper clicks (host beep requests; none guest-visible)"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_beep (src/dev/devices.c)",
+      "test": "unit: tests/unit/test_dev_disk.c, dev_beep_advances_virtual_time_in_closed_form; no reference fixture: no fixture window reaches %BEEP",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -20160,7 +20160,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0

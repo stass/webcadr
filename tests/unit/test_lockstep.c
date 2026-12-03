@@ -167,20 +167,32 @@ parse_log(const char *text, lm_event_log_t *log)
 	    &lineno);
 }
 
-LM_TEST(lockstep_event_log_is_checked_whole_and_keeps_its_first_event)
+LM_TEST(lockstep_event_log_is_checked_whole_and_yields_each_event)
 {
 	static lm_event_log_t log;
-	uint64_t count;
-	const char *what;
+	lm_event_t ev;
 
 	LM_CHECK(parse_log(LM_EVENTS_HEADER "\n# c\n150 type 12/2/86 12:00\n"
-	    "150 key return\n160 key 7\n170 key 177\n180 chaos 1 177777\n",
+	    "150 key return\n# c\n160 key 7\n170 key 177\n180 chaos 1 177777\n",
 	    &log) == NULL);
-	LM_CHECK(log.events == 5 && log.any && log.count == 150);
-	LM_CHECK(log.source.next(log.source.ctx, &count, &what) &&
-	    count == 150 && strstr(what, "type") != NULL);
-	LM_CHECK(parse_log("", &log) == NULL && !log.any &&
-	    !log.source.next(log.source.ctx, &count, &what));
+	LM_CHECK(log.events == 5);
+	LM_CHECK(log.source.next(log.source.ctx, 0, &ev) && ev.count == 150 &&
+	    ev.kind == LM_EVENT_OTHER && strstr(ev.what, "type") != NULL);
+	/* A key name, even a digit, has no code without a key table. */
+	LM_CHECK(log.source.next(log.source.ctx, 1, &ev) && ev.count == 150 &&
+	    ev.kind == LM_EVENT_OTHER && strstr(ev.what, "names a key") != NULL);
+	LM_CHECK(log.source.next(log.source.ctx, 2, &ev) && ev.count == 160 &&
+	    ev.kind == LM_EVENT_OTHER);
+	LM_CHECK(log.source.next(log.source.ctx, 3, &ev) && ev.count == 170 &&
+	    ev.kind == LM_EVENT_KEY && ev.code == 0177);
+	LM_CHECK(log.source.next(log.source.ctx, 4, &ev) && ev.count == 180 &&
+	    ev.kind == LM_EVENT_OTHER && strstr(ev.what, "chaos") != NULL);
+	LM_CHECK(!log.source.next(log.source.ctx, 5, &ev));
+	/* Asking again, or for an earlier event, walks back. */
+	LM_CHECK(log.source.next(log.source.ctx, 3, &ev) && ev.code == 0177);
+	LM_CHECK(log.source.next(log.source.ctx, 0, &ev) && ev.count == 150);
+	LM_CHECK(parse_log("", &log) == NULL && log.events == 0 &&
+	    !log.source.next(log.source.ctx, 0, &ev));
 	LM_CHECK(parse_log("# usim adapter events 1: other\n", &log) != NULL);
 	LM_CHECK(parse_log("5 key 100000000\n", &log) != NULL);
 	LM_CHECK(parse_log("5 key 77777777\n", &log) == NULL);

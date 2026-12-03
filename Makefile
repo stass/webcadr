@@ -64,7 +64,7 @@ WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
-CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c)
+CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/dev/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
@@ -74,7 +74,8 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 # The unit tests also cover the fixture builder's frame set and the
 # lockstep record, trace, event log and checkpoint comparison (tools/lm).
 TEST_TOOL_SRCS := tools/lm/fixture_set.c tools/lm/state_records.c \
-	tools/lm/lockstep.c tools/lm/events.c tools/lm/checkpoint.c
+	tools/lm/lockstep.c tools/lm/events.c tools/lm/checkpoint.c \
+	tools/lm/tv_dump.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)

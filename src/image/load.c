@@ -13,6 +13,7 @@
 
 #include "lm/a_memory.h"
 #include "lm/address_layout.h"
+#include "lm/devices.h"
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
@@ -46,12 +47,21 @@ _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
 
 /*
  * Refuses the image: an LM_STOP_FAULT report, with the funnel's if set,
- * and no A-memory window device left holding vm.
+ * and neither the A-memory window's device nor the device models left
+ * holding vm.
  */
+static void
+detach(void)
+{
+	lm_a_memory_detach();
+	lm_devices_detach();
+	lm_disk_detach();
+}
+
 static bool
 refuse(lm_t *vm, const char *what, uint32_t address, bool has_mem)
 {
-	lm_a_memory_detach();
+	detach();
 	vm->state.stop = (lm_stop_t){
 		.reason = LM_STOP_FAULT, .what = what, .address = address,
 		.has_mem = has_mem,
@@ -163,7 +173,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	const lm_q_t *a = image->a_memory;
 	lm_state_error_t e;
 
-	lm_a_memory_detach();
+	detach();
 	*vm = (lm_t){.state.stop = {.reason = LM_STOP_BUDGET}};
 	if ((e = lm_state_image_read(bytes, size, image,
 	    &lm_state_store_sink)) != LM_STATE_OK)
@@ -179,6 +189,9 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	if (lm_a_memory_attach(vm) != LM_MEM_OK)
 		return refuse(vm, "the A-memory window's device cannot be "
 		    "installed", 0, true);
+	if (lm_devices_attach(vm) != LM_MEM_OK)
+		return refuse(vm, "the device models cannot be installed", 0,
+		    true);
 	load_state(&vm->state, &image->mach);
 	vm->pdl_origin = a[LM_A_MEM_QLPDLO];
 	vm->pdl_limit = a[LM_A_MEM_QLPDLH];
@@ -192,7 +205,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	vm->true_known = vm->true_value != 0;
 	/* lm_run's entry check, with no instruction run, bounds the PDLs. */
 	if (lm_run(vm, 0) != LM_STOP_BUDGET) {
-		lm_a_memory_detach();
+		detach();
 		return false;
 	}
 	vm->localp_known = localp_derived(vm, a);

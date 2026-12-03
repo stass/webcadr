@@ -7,7 +7,7 @@
  * is one of the four event forms with fields within their widths.
  * Provisional (docs/lockstep.md 9): key names and the words of one packet
  * are the event package's (plan S3.4); here any key name is accepted in
- * form.
+ * form, and only a key given by its code can be delivered.
  */
 
 #include <stdbool.h>
@@ -43,9 +43,12 @@ decimal(cursor_t *c, uint64_t *out)
 	return true;
 }
 
-/* An octal token within `bits` bits, ending at a space or the line's end. */
+/*
+ * An octal token within `bits` bits (at most 32), ending at a space or the
+ * line's end, into *out.
+ */
 static bool
-octal(cursor_t *c, unsigned bits)
+octal(cursor_t *c, unsigned bits, uint32_t *out)
 {
 	uint64_t v = 0;
 	const char *s = c->p;
@@ -60,6 +63,7 @@ octal(cursor_t *c, unsigned bits)
 			return false;
 	}
 	c->p = s;
+	*out = (uint32_t)v;
 	return true;
 }
 
@@ -77,7 +81,7 @@ word(cursor_t *c, const char *w)
 
 /* `key CODE` or `key NAME`: one token, no space. */
 static const char *
-key(cursor_t *c)
+key(cursor_t *c, lm_event_t *ev)
 {
 	const char *s = c->p;
 	bool all_octal = true;
@@ -90,39 +94,45 @@ key(cursor_t *c)
 		all_octal = all_octal && *s >= '0' && *s <= '7';
 	}
 	/* 0 to 9 are key names; a longer octal token is a code. */
-	if (all_octal && c->end - c->p > 1 && !octal(c, 24))
+	if (!all_octal || c->end - c->p == 1) {
+		ev->what = "a replayed key event names a key, and no key table "
+		    "translates names to codes (S3.4)";
+		return NULL;
+	}
+	if (!octal(c, 24, &ev->code))
 		return "a key code is not within 24 bits";
+	ev->kind = LM_EVENT_KEY;
 	return NULL;
 }
 
 static const char *
 chaos(cursor_t *c)
 {
+	uint32_t w;
+
 	do {
-		if (!octal(c, 16))
+		if (!octal(c, 16, &w))
 			return "a chaos line's words are not octal within 16 bits";
 	} while (c->p < c->end && *c->p++ == ' ');
 	return NULL;
 }
 
-/* One event line: NULL or the rule broken; *what what it makes due. */
+/* One event line into *ev: NULL or the rule broken. */
 static const char *
-event(cursor_t *c, uint64_t *count, const char **what)
+event(cursor_t *c, lm_event_t *ev)
 {
-	if (!decimal(c, count) || c->p == c->end || *c->p++ != ' ')
+	*ev = (lm_event_t){.kind = LM_EVENT_OTHER};
+	if (!decimal(c, &ev->count) || c->p == c->end || *c->p++ != ' ')
 		return "an event line does not start with a decimal count";
-	if (word(c, "key")) {
-		*what = "a replayed key event is due and no keyboard device "
-		    "takes it";
-		return key(c);
-	}
+	if (word(c, "key"))
+		return key(c, ev);
 	if (word(c, "type")) {
-		*what = "a replayed type event is due and no keyboard device "
-		    "takes it";
+		ev->what = "a replayed type event is due, and no key table "
+		    "translates text to codes (S3.4)";
 		return NULL;
 	}
 	if (word(c, "chaos")) {
-		*what = "a replayed chaos packet is due and no network device "
+		ev->what = "a replayed chaos packet is due and no network device "
 		    "takes it";
 		return chaos(c);
 	}
@@ -138,43 +148,84 @@ printable(const char *p, const char *end)
 	return true;
 }
 
+/*
+ * The line at *offset: its bounds into *c, *offset past it. False at the
+ * end of the log.
+ */
 static bool
-next_event(void *ctx, uint64_t *count, const char **what)
+next_line(const lm_event_log_t *log, size_t *offset, cursor_t *c)
 {
-	const lm_event_log_t *log = ctx;
+	const char *p = (const char *)log->bytes + *offset;
+	const char *end = (const char *)log->bytes + log->size;
+	const char *nl;
 
-	if (!log->any)
+	if (p >= end)
 		return false;
-	*count = log->count;
-	*what = log->what;
+	nl = memchr(p, '\n', (size_t)(end - p));
+	*c = (cursor_t){p, nl != NULL ? nl : end};
+	*offset = (size_t)((nl != NULL ? nl + 1 : end) -
+	    (const char *)log->bytes);
 	return true;
+}
+
+static bool
+comment(const cursor_t *c)
+{
+	return c->p < c->end && *c->p == '#';
+}
+
+/*
+ * The source (events.h): event number `index`, found by walking the
+ * checked log from the cursor, which a lower index sends back to the
+ * start. A run asks for each index in turn, so the walk is linear.
+ */
+static bool
+next_event(void *ctx, uint64_t index, lm_event_t *ev)
+{
+	lm_event_log_t *log = ctx;
+	size_t offset;
+	cursor_t c;
+
+	if (index >= log->events)
+		return false;
+	if (index < log->at)
+		log->at = log->offset = 0;
+	for (;;) {
+		offset = log->offset;
+		if (!next_line(log, &offset, &c))
+			return false;
+		if (!comment(&c)) {
+			if (log->at == index)
+				return event(&c, ev) == NULL;
+			log->at++;
+		}
+		log->offset = offset;
+	}
 }
 
 const char *
 lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
     uint64_t *lineno)
 {
-	const char *p = (const char *)bytes, *end = p + size;
+	size_t offset = 0;
 	uint64_t last = 0;
+	cursor_t c;
 
-	*log = (lm_event_log_t){.source = {.next = next_event, .ctx = log}};
+	*log = (lm_event_log_t){.bytes = bytes, .size = size,
+	    .source = {.next = next_event, .ctx = log}};
 	*lineno = 0;
 	if (size > LM_EVENTS_MAX_BYTES)
 		return "the log is larger than 64 MB";
-	while (p < end) {
-		const char *nl = memchr(p, '\n', (size_t)(end - p));
-		const char *eol = nl != NULL ? nl : end;
-		cursor_t c = {p, eol};
-		uint64_t count;
-		const char *what = NULL, *rule;
+	while (next_line(log, &offset, &c)) {
+		lm_event_t ev;
+		const char *rule;
 
 		++*lineno;
-		if ((size_t)(eol - p) > LM_EVENTS_LINE_MAX)
+		if ((size_t)(c.end - c.p) > LM_EVENTS_LINE_MAX)
 			return "a line is longer than 4096 bytes";
-		if (!printable(p, eol))
+		if (!printable(c.p, c.end))
 			return "a line holds a byte that is not printable ASCII";
-		p = nl != NULL ? nl + 1 : end;
-		if (c.p < c.end && *c.p == '#') {
+		if (comment(&c)) {
 			static const char prefix[] = "# usim adapter events ";
 			size_t n = (size_t)(c.end - c.p);
 
@@ -185,16 +236,11 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 				return "the header is not this version's";
 			continue;
 		}
-		if ((rule = event(&c, &count, &what)) != NULL)
+		if ((rule = event(&c, &ev)) != NULL)
 			return rule;
-		if (log->events > 0 && count < last)
+		if (log->events > 0 && ev.count < last)
 			return "a count decreases";
-		if (!log->any) {
-			log->any = true;
-			log->count = count;
-			log->what = what;
-		}
-		last = count;
+		last = ev.count;
 		log->events++;
 	}
 	return NULL;

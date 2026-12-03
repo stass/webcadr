@@ -33,12 +33,14 @@
 #include "checkpoint.h"
 #include "events.h"
 #include "lm/decode.h"
+#include "lm/devices.h"
 #include "lm/load.h"
 #include "lm/state_image.h"
 #include "lockstep.h"
 #include "lockstep_main.h"
 #include "state.h"
 #include "state_records.h"
+#include "tv_dump.h"
 
 enum { STATUS_OK = 0, STATUS_ENGINE = 1, STATUS_REFUSED = 2 };
 
@@ -59,9 +61,33 @@ typedef struct machine {
 	lm_state_image_t image;
 	lm_file_bytes_t file;
 	uint64_t n;                  /* the image's boundary: icount + 1 */
+	lm_file_bytes_t log_file;    /* the log's bytes, which log borrows */
 	lm_event_log_t log;
 	bool has_log;
 } machine_t;
+
+/*
+ * Writes the TV framebuffer to path as a P4 PBM (lm run --dump), or
+ * prints why it cannot and returns false.
+ */
+static bool
+dump_tv(const lm_t *vm, const char *path)
+{
+	FILE *f = fopen(path, "wb");
+	bool ok;
+
+	if (f == NULL) {
+		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
+		return false;
+	}
+	ok = lm_tv_dump(vm, f);
+	if (fclose(f) != 0)
+		ok = false;
+	if (!ok)
+		fprintf(stderr, "lm: %s: the TV cannot be dumped: its memory is "
+		    "unknown (no device record) or the write failed\n", path);
+	return ok;
+}
 
 static int refuse(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 
@@ -128,7 +154,6 @@ static void print_stop(FILE *out, const lm_t *vm);
 static int
 load_machine(machine_t *m, const char *path, const char *log_path)
 {
-	lm_file_bytes_t log;
 	uint64_t lineno;
 	const char *rule;
 
@@ -144,10 +169,10 @@ load_machine(machine_t *m, const char *path, const char *log_path)
 	m->n = m->image.mach.icount + 1u;
 	if (log_path == NULL)
 		return STATUS_OK;
-	if (!lm_state_read_file(log_path, LM_EVENTS_MAX_BYTES, &log))
+	if (!lm_state_read_file(log_path, LM_EVENTS_MAX_BYTES, &m->log_file))
 		return STATUS_REFUSED;
-	rule = lm_event_log_parse(log.bytes, log.size, &m->log, &lineno);
-	free(log.bytes);
+	rule = lm_event_log_parse(m->log_file.bytes, m->log_file.size, &m->log,
+	    &lineno);
 	if (rule != NULL) {
 		fprintf(stderr, "lm: %s: line %" PRIu64 ": %s\n", log_path,
 		    lineno, rule);
@@ -209,6 +234,9 @@ print_stop(FILE *out, const lm_t *vm)
 		fprintf(out, "  memory %s at %" PRIo32 " (detail %" PRIo32 ")\n",
 		    lm_mem_strerror(s->mem.status), s->mem.address,
 		    s->mem.detail);
+	if (s->has_mem && s->mem.status == LM_MEM_DEVICE_ERROR &&
+	    lm_devices_refusal() != NULL)
+		fprintf(out, "  device %s\n", lm_devices_refusal());
 	for (unsigned i = 0; i < s->noperands && i < 3u; i++)
 		fprintf(out, "  operand %u %011" PRIo32 "\n", i, s->operands[i]);
 }
@@ -338,6 +366,7 @@ trace_at(void *ctx, const lm_t *vm, const lm_record_t *r)
 
 typedef struct run_args {
 	const char *log;
+	const char *dump;    /* lm run: where the TV dump goes, or NULL */
 	const char *image;
 	const char *m;
 	bool full;
@@ -353,6 +382,9 @@ parse_run_args(int argc, char **argv, bool allow_full, run_args_t *a)
 		if (strcmp(argv[i], "--replay") == 0 && i + 1 < argc &&
 		    a->log == NULL)
 			a->log = argv[++i];
+		else if (!allow_full && strcmp(argv[i], "--dump") == 0 &&
+		    i + 1 < argc && a->dump == NULL)
+			a->dump = argv[++i];
 		else if (allow_full && strcmp(argv[i], "--full") == 0 && !a->full)
 			a->full = true;
 		else
@@ -379,7 +411,8 @@ run_or_trace(int argc, char **argv, bool write)
 
 	if (!parse_run_args(argc, argv, write, &a)) {
 		fputs(write ? "usage: lm trace [--replay LOG] [--full] IMAGE M\n" :
-		    "usage: lm run [--replay LOG] IMAGE M\n", stderr);
+		    "usage: lm run [--replay LOG] [--dump FILE] IMAGE M\n",
+		    stderr);
 		return STATUS_REFUSED;
 	}
 	if (!parse_boundary(a.m, &target))
@@ -424,8 +457,11 @@ run_or_trace(int argc, char **argv, bool write)
 		print_stop(stderr, &m.vm);
 	}
 	status = end == LOOP_REACHED ? STATUS_OK : STATUS_ENGINE;
+	if (a.dump != NULL && !dump_tv(&m.vm, a.dump) && status == STATUS_OK)
+		status = STATUS_REFUSED;
 done:
 	free(m.file.bytes);
+	free(m.log_file.bytes);
 	return status;
 }
 
@@ -952,5 +988,6 @@ done:
 	free(c.checkpoints);
 	lm_state_records_free(&entry_records);
 	free(m.file.bytes);
+	free(m.log_file.bytes);
 	return status;
 }

@@ -849,6 +849,37 @@ that falls outside or between its packages.
   active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
   from `fef`, metering at the return, and more than 77 arguments (CU5).
 
+### Devices
+
+- [Medium] src/dev: a machine loaded from a state image has no device
+  record (state contract dependency of docs/device-contract.md 8), so
+  every TV memory access stops, `lm run --dump` cannot dump, and
+  `%DISK-OP` with a disk attached stops at its run-light write (default
+  177051763, in TV memory) after the transfer has already changed the
+  disk. Needs the MACH device record and its loading in lm_load.
+- [Medium] src/dev/disk.c `move_page`: a physical access that stops in
+  the middle of a page (an absent frame of a partial store, the running
+  word guard) leaves that page partly moved; contract 2.4 allows a stop
+  only between pages. Check the page's frame before moving it.
+- [Medium] docs/device-contract.md section 9: the interface table differs
+  from the code. `lm_disk_transfer`, `lm_devices_tick` and
+  `lm_kbd_deliver` take the instruction (`insn_t`) whose report a stop
+  fills, `lm_kbd_deliver` returns delivered, waits or stopped, and the
+  disk layer is a read-only base image with a caller-owned write overlay
+  (lm/devices.h `lm_disk_config_t`) rather than the host's
+  `disk_read`/`disk_write`. A specification-role edit.
+- [Low] docs/device-contract.md 2.4: "a list of more than 177777 CCWs
+  stops before CCW 200000" is ambiguous by one; src/dev/disk.c stops
+  before CCW index 200000 (so 200000 CCWs complete). Settle the wording
+  and add a test at the limit.
+- [Low] src/dev/devices.c `AVAR_TV_CLOCK_RATE` is written as
+  `LM_WINDOW_BASE + 120` from profiles/100/state.json; have
+  tools/gen-interp-layout emit `LM_AVAR_TV_CLOCK_RATE` instead.
+- [Low] docs/device-contract.md 5.3 (specification role): confirm that
+  `%BEEP`'s end test compares the difference from t0, not the raw low
+  32 bits of the clock; with the latter it ends early once vtime's low
+  32 bits cross 2^31.
+
 ## Security residuals
 
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
