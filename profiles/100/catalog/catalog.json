@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "3fe662c236b674400584cf4b97a955029abb0976a2363951a8b8fb4919571488"
+      "sha256": "69d9963d8909675936adbd5559bdbf177c3020fac7305683c6af54437a112c45"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -112,13 +112,34 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md sections 3, 4 and 6: fetch the operand by the address mode into t, leave it, deliver it to the destination",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1 (CDR-NEXT), D-LAST pushes 1 (CDR-NIL) then activates the open call (S2.7), D-RETURN returns from the frame (S2.7)",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark (D-LAST)",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "TRANS-TRAP (FEF, QAQT, SELF, SELF-MAP): pushes two words, restartable with a replacement word (section 4.1)",
+        "SELF-NOT-INSTANCE (register 7, offsets 0-76)",
+        "ILLEGAL-INSTRUCTION (register 7, offsets 70-76, and extended addresses)",
+        "halt on DTP-GC-FORWARD (typed read)",
+        "stops: DTP-SELF-REF-POINTER or old-space operand, PDL address outside the regular PDL (section 1), LOCAL before the first return (D7), push past the PDL limit (D6)"
+      ],
+      "allocates": "no; D-LAST and D-RETURN hand over to S2.7, whose rows say",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -128,7 +149,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 67001315,
         "listener": 20135278
@@ -1213,13 +1234,27 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 5: t := the word at sp without popping, store it to the address",
+      "stack_effect": "0",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "pc",
+        "the addressed word (FEF slot through forwards, local or argument slot)"
+      ],
+      "traps": [
+        "store to register 4 or 7 stops UNIMPLEMENTED (no error-table entry)",
+        "FEF store: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER, old space, and the GC write test copy outcomes",
+        "stop on a LOCAL or ARG address outside the regular PDL (section 1)"
+      ],
+      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1229,7 +1264,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 7581575,
         "listener": 2239826
@@ -1252,13 +1287,28 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 5: t := the word at sp, pop 1, store it to the address",
+      "stack_effect": "pops 1",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the addressed word (FEF slot through forwards, local or argument slot)"
+      ],
+      "traps": [
+        "store to register 4 or 7 stops UNIMPLEMENTED (no error-table entry) after the pop",
+        "FEF store: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER, old space, and the GC write test copy outcomes",
+        "stop on a LOCAL or ARG address outside the regular PDL (section 1)"
+      ],
+      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1268,7 +1318,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 23064461,
         "listener": 6602648

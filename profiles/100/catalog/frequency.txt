@@ -1,15 +1,15 @@
 # Operation catalog rows by dynamic count (tools/gen-catalog --frequency).
 # Instructions executed: boot 264999999, listener 80000001.
 # rank        total        boot    listener  status      id                               name
-  1        87136593    67001315    20135278  unverified  QIMOVE MOVE                      MOVE
-  2        29667109    23064461     6602648  unverified  QIND3 POP                        POP
+  1        87136593    67001315    20135278  specified   QIMOVE MOVE                      MOVE
+  2        29667109    23064461     6602648  specified   QIND3 POP                        POP
   3        28520439    21936064     6584375  unverified  QIBRN BR-NIL                     BR-NIL
   4        16241715    12481821     3759894  unverified  QICAR CAR                        CAR
   5        12243973     9428924     2815049  unverified  QIBRN BR-NOT-NIL                 BR-NOT-NIL
   6        12180589     9285461     2895128  unverified  QICAAR CAAR                      CAAR
   7        10655222     8241758     2413464  unverified  QIBRN BR                         BR
   8        10130293     7658070     2472223  unverified  QIND2 SETE-CDR                   SETE-CDR
-  9         9821401     7581575     2239826  unverified  QIND3 MOVEM                      MOVEM
+  9         9821401     7581575     2239826  specified   QIND3 MOVEM                      MOVEM
   10        8678250     6683158     1995092  unverified  QIND2 EQ                         EQ
   11        8381622     6451469     1930153  unverified  MISC 183                         CADDDR
   12        8361194     6595244     1765950  unverified  QIND3 SET-NIL                    SET-NIL

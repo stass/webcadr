@@ -633,6 +633,18 @@ that falls outside or between its packages.
   count, the u-entry index (`M-D`) and `M-T`, whose pointer plus 200
   octal is the misc number for a microcoded entry. Then count them into
   the catalog's `MISC n` rows as a third phase-independent column.
+- [Medium] docs/instruction-contract.md 9 (U1-U4): no SELF, SELF-MAP,
+  undefined register-7, extended-address operand or register-4/7 store
+  ran in the S0.11 trace, so those paths rest on the microcode alone.
+  Build reference fixtures (S2.2) for each: `MOVE D-PDL` with an extended
+  LOCAL address (SELF an instance and not), a mapped instance-variable
+  read, and `MOVEM` to register 4; compare traps and state, and correct
+  the contract where the reference differs.
+- [Low] profiles/100/transport.json `trap_restart`, README transport
+  section: the table does not record that `TRANS-REALLY-TRAP` pushes the
+  trapping word's pointer and data type as two fixnums before the trap
+  and pops them on restart (sys/ucadr/uc-transporter.lisp 143-151;
+  docs/instruction-contract.md 4.1 states it). Extract and check it.
 - [Medium] profiles/100/catalog: design 7 also lists trap entries and the
   boot entry as catalog rows; the catalog has rows only for
   macroinstruction forms and misc numbers. Add rows for the trap entries

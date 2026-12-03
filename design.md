@@ -669,7 +669,9 @@ mode whose index the microcode comparison does not cover) says so in
 Execution has three ordered phases: fetch the operand (which may pop, follow
 forwarding or trap), perform the operation, deliver to the destination (which
 may push, set indicators, extend a call or return). The order is observable
-and is never rearranged.
+and is never rearranged. [The instruction contract](docs/instruction-contract.md)
+fixes what the fetch reads, pops and traps on for every address mode,
+what each destination changes, and what the branches test in `t`.
 
 All 65,536 encodings are classified as legal, undefined (the tables give
 no operation or operand mode) or invalid (the microcode's dispatch traps)

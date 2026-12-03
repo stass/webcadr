@@ -226,6 +226,7 @@ and off by default, and the stage ends with the report.
 | `profiles/100/evidence/` | One note per experiment | S0.8 |
 | `docs/build.md` | Build, test, sanitizer and fuzz commands | S1.1 |
 | `docs/state-contract.md` | Machine state, layouts, comparison exclusions | S2.1 |
+| `docs/instruction-contract.md` | Operand fetch, stores and destination delivery | S2.3 |
 | `docs/boot-contract.md` | Initial state and how boot constructs it | S3.1 |
 | `docs/compatibility.md` | Catalog status summary, tested workloads, known gaps | S3.10 |
 | `docs/design-jit.md` | Compiler design | S6.1 |
