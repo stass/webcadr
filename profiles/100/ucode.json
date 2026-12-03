@@ -3739,6 +3739,154 @@
       }
     ]
   },
+  "continuation_tokens": {
+    "entries": [
+      {
+        "name": "M-T-TO-STACK",
+        "label": "M-T-TO-STACK",
+        "offset": 0,
+        "value": 292,
+        "contract": "docs/instruction-contract.md 17.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 886,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "QMDDL",
+        "label": "QMDDL",
+        "offset": 0,
+        "value": 437,
+        "contract": "docs/instruction-contract.md 17.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1455,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "QMDDR",
+        "label": "QMDDR",
+        "offset": 0,
+        "value": 856,
+        "contract": "docs/instruction-contract.md 17.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 986,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "PUSH-CDR-IF-CAR-EQUAL+7",
+        "label": "PUSH-CDR-IF-CAR-EQUAL",
+        "offset": 7,
+        "value": 413,
+        "contract": "docs/instruction-contract.md 17.10",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 603,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "PUSH-CDR-IF-CAR-EQUAL+13",
+        "label": "PUSH-CDR-IF-CAR-EQUAL",
+        "offset": 11,
+        "value": 417,
+        "contract": "docs/instruction-contract.md 17.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 603,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUALP-COMMON+6",
+        "label": "XEQUALP-COMMON",
+        "offset": 6,
+        "value": 3377,
+        "contract": "docs/instruction-contract.md 17.10",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 2068,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUALP-COMMON+11",
+        "label": "XEQUALP-COMMON",
+        "offset": 9,
+        "value": 3380,
+        "contract": "docs/instruction-contract.md 17.10",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 2068,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUAL-CDR",
+        "label": "XEQUAL-CDR",
+        "offset": 0,
+        "value": 3382,
+        "contract": "docs/instruction-contract.md 17.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 793,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUAL-CDR+3",
+        "label": "XEQUAL-CDR",
+        "offset": 3,
+        "value": 3385,
+        "contract": "docs/instruction-contract.md 17.10",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 793,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUAL-CDR+6",
+        "label": "XEQUAL-CDR",
+        "offset": 6,
+        "value": 3388,
+        "contract": "docs/instruction-contract.md 17.10",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 793,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUAL-SLOW-RECURSE-1+5",
+        "label": "XEQUAL-SLOW-RECURSE-1",
+        "offset": 5,
+        "value": 3401,
+        "contract": "docs/instruction-contract.md 17.7",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 651,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XEQUAL-ARRAY-BOTH-BITVEC+7",
+        "label": "XEQUAL-ARRAY-BOTH-BITVEC",
+        "offset": 7,
+        "value": 3450,
+        "contract": "docs/instruction-contract.md 17.7",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1219,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      }
+    ]
+  },
   "error_table": {
     "list": "MICROCODE-ERROR-TABLE",
     "citation": {

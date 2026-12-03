@@ -91,13 +91,16 @@ class TestProfileUcode < Minitest::Test
   TEXTS = { U::CONSTANTS => CONSTANTS, U::COLD_LOAD => COLD_LOAD, U::SYMBOLS => SYMBOLS, U::ERRORS => ERRORS,
             U::LOADER => LOADER, U::ASSEMBLER => ASSEMBLER }.freeze
 
-  def table(**changes)
+  TOKENS = [U::Token.new(label: "QMLP", offset: 0, section: "17.3"),
+            U::Token.new(label: "XFIRST", offset: 0o11, section: "17.10")].freeze
+
+  def table(tokens: TOKENS, **changes)
     texts = TEXTS.merge(changes.transform_keys { U.const_get(_1) })
     files = U::SOURCES.map do |path, options|
       text = texts.fetch(path)
       P.read(Member.new(path:, bytes: text, sha256: Digest::SHA256.hexdigest(text)), **options)
     end
-    U.extract(*files.reverse)
+    U.extract(*files.reverse, tokens:)
   end
 
   def entries(section, **changes) = table(**changes).fetch(section).fetch("entries")
@@ -111,7 +114,20 @@ class TestProfileUcode < Minitest::Test
 
   def test_sections_come_in_a_fixed_order
     assert_equal %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables
-                    m_memory_variables other_forwarded meters symbols error_table], table.keys
+                    m_memory_variables other_forwarded meters symbols continuation_tokens error_table], table.keys
+  end
+
+  def test_continuation_tokens_are_a_label_plus_an_octal_offset
+    tokens = entries("continuation_tokens")
+    assert_equal [["QMLP", 0o7], ["XFIRST+11", 0o51]], tokens.map { _1.values_at("name", "value") }
+    assert_equal ["docs/instruction-contract.md 17.10", U::SYMBOLS],
+                 [tokens.last.fetch("contract"), tokens.last.fetch("citation").fetch("file")]
+  end
+
+  def test_continuation_tokens_need_an_i_memory_label_and_distinct_addresses
+    refuse(/XNONE is not a symbol in I-MEM/, tokens: [U::Token.new(label: "XNONE", offset: 0, section: "17.3")])
+    refuse(/XFIRST\+1000 is past I-MEM/, tokens: [U::Token.new(label: "XFIRST", offset: 0o1000, section: "17.3")])
+    refuse(/continuation tokens repeat 7/, tokens: [TOKENS.first, TOKENS.first])
   end
 
   def test_versions_that_agree_have_no_status

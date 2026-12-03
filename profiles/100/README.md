@@ -608,6 +608,15 @@ An entry read directly from the source has no `status`. Otherwise:
     name only. A `RESTART` entry's name is not looked up, but the same name
     may appear as another entry's argument, so a restart name that is also
     a label is listed with the label's address, not the restart's.
+  - `continuation_tokens`: the micro-stack return addresses the
+    instruction contract resumes from (design 5.4; contract sections 17.3,
+    17.7, 17.10), each an I-memory label plus an offset in
+    microinstructions, named `LABEL` or `LABEL+offset` (octal). The
+    labels and offsets are kept in `tools/lib/lm/profile/ucode.rb`,
+    counted from the cited microcode (a `CALL` returns to the instruction
+    after it, a `CALL-XCT-NEXT` to the one after that); the extractor
+    checks that each label is an I-memory symbol, each address lies in
+    I-memory and no two tokens share one. `contract` names the section.
   - `error_table`: every entry of `sys/ubin/ucadr.tbl` (`list`, written in
     base 8 by `WRITE-ERROR-TABLE`, `writer`), with `confirm` for E7. An
     entry's `address` is what the table's `address` key says (from the
@@ -656,9 +665,10 @@ An entry read directly from the source has no `status`. Otherwise:
     Lisp-visible nor device-model, and absent on the rest. A-memory
     words below the M-memory size are the M words (`shadow`); `a_memory`
     lists the words from there on.
-  - `memory_exclusions`: X3, the physical system-communication words
-    holding the reverse level-1 map, cited from the comment that says so
-    in the constants file.
+  - `memory_exclusions`: X3, two ranges of physical system-communication
+    words, the reverse level-1 map (440-477) and the disk command lists
+    (700-777), each cited from the comment that says so in the constants
+    file.
 
 * The transport table reads the transporter's dispatches the way the
   microcode assembler does (base 8, `#+CADR`): a `(REPEAT count item...)`

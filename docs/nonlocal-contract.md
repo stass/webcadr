@@ -649,13 +649,53 @@ was opened.
 
 When a throw calls `catch_action` the CADR opens a micro-to-macro call
 block with destination `D-MICRO` (`P3ZERO`, 11-28), pushes the action
-and `t`, and calls it; its return continues the throw (`XUWR1`) or, at
-the bottom of the stack, must not return. This is a call from the
-runtime into Lisp with a microcode continuation: the runtime stops
-`UNIMPLEMENTED` naming S3.5 and S3.7 at the point named, with the state
-as the steps before left it. `*UNWIND-STACK` with an action (the error
-handler and process reset, `sys2/proces.lisp` 214, `eh/eh.lisp` 954) is
-the only source.
+(its typed pointer, CDR code 0, as `A-CATCH-ACTION` is always stored)
+and `t` with `CDR-NIL` (1650-1651), and jumps to `MMCALL` with one
+argument (1652), which leaves the current frame with the micro-stack
+above the base saved as a block (`MLLV`) and activates the action. When
+the action returns to `D-MICRO` the block comes back and its innermost
+entry runs with the action's value as `t`. The runtime makes the same
+call with the call package's entries and the stack-group package's
+token list:
+
+1. `lm_ucall_open(vm)`; push `catch_action` (CDR code 0) and `t`
+   (`CDR-NIL`); `lm_ucall(vm, 1, tokens, n)` (instruction contract
+   17.14, S3.5) with the token list below.
+2. Before any of the three calls the throw has emptied the micro-stack
+   of the misc instruction that started it, so no destination token
+   (stack-group contract 7.4's 444, 1530, 665) remains:
+   * **The count ran out** (9.4 step 2). `XTHRW1` pops the whole
+     micro-stack before `XTHRW1A` (1608-1612), and `XUWR1` then calls
+     `XUWR2` (1644), so the list is one token, 2535, `XUWR1` + 1
+     (`ucadr.sym` 2757 gives `XUWR1` 2534), whose instruction is `JUMP
+     QMDDR0` (1645). When it runs, the return of the frame that was
+     active at the call continues at 14.8 step 2 with `t` the action's
+     value, as step 2's no-action case does with the thrown value.
+   * **A catch was found** (9.5 step 7; a jump to `XUWR2`, 1562).
+     `XTHRW5` has popped the micro-stack to the level the catch's ADI
+     recorded, or to empty through `XTHRW9` (1530-1536, 1590-1599); the
+     list is what lies above the base at that level.
+   * **The throw passed the stack group's first frame** (9.4 step 4; a
+     jump, 1628, after `XTHRW1` emptied the micro-stack): the list is
+     empty, and the source says the action must not return
+     (1653-1657).
+3. The nonlocal package supplies token 2535's continuation (the return
+   above) as a row of stack-group contract 7.4's token table; S3.5 owns
+   `lm_ucall`; S3.7 restores and runs the list when the action returns.
+
+**Provisional (NQ-A).** Two points the source does not settle: what
+lies above the base at the catch ADI's recorded level in the second
+case, and what the CADR does when the action returns into an empty
+list in the third. Experiment: the lockstep over a process reset
+(`sys2/proces.lisp` 214) and an error handler throw with an action
+(`eh/eh.lisp` 954), reading the saved block of the frame the action is
+called from. Default: the second case's list is empty (a compiled catch
+is opened at an instruction boundary, where the micro-stack holds only
+its base), and an action that returns into an empty list stops
+`UNIMPLEMENTED` with a report naming 9.6.
+
+`*UNWIND-STACK` with an action (the error handler and process reset,
+`sys2/proces.lisp` 214, `eh/eh.lisp` 954) is the only source.
 
 ## 10. Unwind-protect
 
@@ -814,10 +854,12 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   `lm_misc_apply(vm, n, r)` followed by `lm_return(vm, t)`. For entry 0
   that row is misc 466 (`*CATCH`), whose operation is `lm_catch_entry`
   (5). Also the stack-closure copy (6.2 step 1). The action call of 9.6
-  needs a call from the runtime whose return continues a throw;
-  `lm_call_micro` (`docs/numbers-contract.md` Dependencies) opens such a
-  call, but its `finish` modes deliver a value rather than continue a
-  throw, so 9.6 stops until the call package offers one.
+  uses `lm_ucall_open(vm)` and `lm_ucall(vm, nargs, tokens, ntokens)`
+  (instruction contract 17.14), whose token list carries the throw's
+  continuation.
+* **S3.7** (`docs/stack-group-contract.md` 7.4): restores the block when
+  the action returns and runs its tokens; its token table gains 2535
+  (9.6), whose continuation this package supplies.
 * **S3.3** (`docs/allocator-contract.md`): the operation of its row
   `MISC 244` `NCONS` (`XNCONS`), used here as `lm_cons(vm, car, NIL)`:
   a cons with the given car and cdr `NIL` in the default cons area by

@@ -128,6 +128,67 @@ destination dispatch `QMDTBD` (uc-macrocode 370-406 for CAR to MOVE).
 A pop in the fetch therefore happens before a push in the delivery:
 `MOVE D-PDL PDL-POP` leaves `sp` unchanged (example E7).
 
+### 3.1 Traps and their continuations
+
+A trap inside an instruction switches to the error handler's stack
+group, and a restart resumes the instruction where it trapped (design
+5.4, 8.3). On the CADR what survives the switch is the PDL, memory, the
+micro-stack (saved as a block of tokens, design 5.4) and the registers
+a stack group saves (`sg.json` `saved_state`): the M-memory words 4-20,
+`M-ZR`, `M-A`, `M-B`, `M-C`, `M-D`, `M-E`, `M-T`, `M-R`, `M-Q`, `M-I`,
+`M-J`, `M-S` and `M-K`, in `SG-AC-*` (`accumulators`; `M-T` is `t`);
+`M-1`, `M-2` and `VMA` in `SG-AC-1`, `SG-AC-2`, `SG-VMA-M1-M2-TAGS` and
+`SG-SAVED-VMA` (`vma_m1_m2`); and the registers that are `lm_state_t`
+fields (`M-AP` as `ap`, `M-FLAGS`). MD is not saved, but the resume
+reloads it by a raw read at the saved `VMA` (`RESTORE VMA AND MD`,
+uc-stack-groups 346-347), so a continuation that needs MD keeps `VMA`
+and gets MD as the word memory holds there at the restart (15.8's old
+word `w` is such a value). `M-3`, `M-4` and the other M registers do not
+survive. The transport trap pushes the trapping word (4.1) because the
+location may change before the restart rereads it (uc-transporter
+143-145).
+
+The runtime holds the same rule by construction: **every operation
+that can raise a guest trap takes the instruction's continuation as a
+required, typed argument**: the trap entry `lm_t0_trap`, the typed read
+`lm_t0_read_typed` (inside which 4.1's `TRANS-TRAP` is raised), and
+every helper that calls either (the bind operations, `lm_ucall`'s
+special-PDL check). A trap site that names no continuation does not
+compile, and no value the rest of the instruction needs is kept in a
+host local across the trap. The continuation is data:
+
+1. **The entry**: the error-table entry the trap names (its microcode
+   address and the restart it gives, if any; `ucode.json`
+   `error_table`). An entry with no restart has no resume point; the
+   other two parts are still given for the error handler's message.
+2. **The resume point**: the row and the step that runs after a
+   restart, as each section's continuation table names it. Where a
+   section gives the micro-stack tokens the CADR holds at the trap
+   (17.10, `ucode.json` `continuation_tokens`), the resume point is that
+   token list; elsewhere it is the row and step. Which tokens a saved
+   stack group shows for such a site (the routine's and the
+   transporter's return addresses, for example in `QCAR4`) is
+   provisional: experiment, export a stack group at a `TRANS-TRAP` in
+   CAR and read the block; default, the runtime keeps the row and step
+   and a block from the band holding an unlisted token stops with a
+   report (stack-group contract 7.4's last row).
+3. **The kept registers**: each value the remaining steps read that is
+   not in `lm_state_t`, memory or the guest PDL, under the name of the
+   CADR register that holds it at the trap, drawn from the closed set
+   above (M-memory words 4-20, `M-1`, `M-2`, `VMA`, and MD through
+   `VMA`'s reload). The trap
+   package saves them into the stack group's words for those registers
+   as the CADR does, and a restart reloads them from there, so a value
+   the error handler changed (a replacement written into `SG-AC-T`, a
+   corrected `SG-AC-1`) is the one the resumed step uses. A trap site
+   whose remaining steps need a value outside that set is a contract
+   error: the CADR could not resume it either.
+
+Each section states what its trap sites pass as this argument: 4.1
+step 3 (the operand fetch's `TRANS-TRAP`), 12.2, 13.5, 14.7 and 14.8
+(`CALL-TRAP`, `FUNCTION-ENTRY`, `EXIT-TRAP`), 15.8, 16.12, 17.10,
+18.A9, 18.B6 and 19.10.
+
 ## 4. Operand fetch
 
 The register field selects the routine through the dispatch `QADCM1`
@@ -948,16 +1009,11 @@ the protocol of section 4.1 (two words pushed, the trap, a restart with
 a replacement word used as read), with `t` holding the step's input at
 the trap.
 
-**Continuations.** A trap inside an instruction switches to the error
-handler's stack group, and a restart resumes the instruction where it
-trapped. On the CADR what survives the switch is the micro-stack and
-the registers the stack group saves (`SG-AC-*` and the saved `VMA`,
-`SG-SAVED-VMA`, `sg.json` `saved_state`). The runtime keeps nothing in host locals
-across a trap: each trap site hands the trap package (design 8.3) a
-**continuation**, made of the row, the next step and the live values
-under the names of the CADR registers that hold them, and the trap
-package saves and restores those values with the stack group as the
-CADR does. These registers are therefore live state at these sites
+**Continuations.** Each trap site hands the trap package (design 8.3)
+the continuation of section 3.1: the entry, the resume point and the
+kept registers under the names of the CADR registers that hold them,
+which the trap package saves and restores with the stack group as the
+CADR does. The table below lists section 12's trap sites with their resume points and kept registers. These registers are therefore live state at these sites
 (`docs/state-contract.md` open decision D1; 12.15, U10). The error
 handler also reads some of them for its message (the error table's
 `DEFAULT-ARG-LOCATIONS` annotations).
@@ -1213,9 +1269,16 @@ instruction, as the reference counts it, and bounds the walk instead: a
 list has at most one link per word of the 2^24-word virtual address
 space, so a walk that reaches 2^24 links is circular and stops
 `UNIMPLEMENTED` with a report naming MEMQ and the list, with the state
-as at the instruction's start. A walk is therefore bounded at tens of
-milliseconds, and a slice ends at the next instruction boundary as
-usual.
+as at the instruction's start and `pc` past the instruction, as 13.9
+and 16.13 report every stop of a misc instruction. That is where the
+CADR's macro PC stands throughout the routine: the instruction stream
+advances it when `QMLP` fetches the instruction, before the dispatch
+(uc-macrocode 6-11, 61-63), so no microcode routine sees its own
+instruction's address in it. A native walk to the bound takes about
+0.8 s (2^24 CAR-and-CDR steps through the funnel; the Wasm build's
+time is unmeasured), which a slice overruns once, at the stop; a walk
+that ends before the bound retires the instruction, and the slice ends
+at the next instruction boundary as usual.
 
 ### 12.12 POPPDL-n, %P-CONTENTS-OFFSET and %P-DATA-TYPE
 
@@ -3198,7 +3261,8 @@ Deliver `t`. Traps, continuations and out-of-scope cases are those of
    sequence breaks at instruction boundaries only, as 12.15 U8 says.
    The walk is bounded as MEMQ's is (12.11): at 2^24 links the list is
    circular and the runtime stops `UNIMPLEMENTED` naming LENGTH and the
-   list, with the state as at the instruction's start.
+   list, with the state as at the instruction's start and `pc` past the
+   instruction (16.13; the same state as MEMQ's stop).
 5. If x's data type is `DTP-ARRAY-POINTER` (17): push x back (raw, CDR
    code 0), pop it again as the array (`GAHDRA`) and read its header by
    `GAHDR` (16.7). If the array has a leader (bit 17 of the header) and
@@ -3508,8 +3572,36 @@ left them. The live values each site hands over:
 | leader rows | `TRANS-TRAP` of the slot read | the read, the delivery | `M-A`, `M-Q` and the slot address (`VMA`) |
 | instance rows | 4074 | the restart 4073 | `M-1` the index (MISC); the value as `M-A` (MISC SET) or `M-J` (AREFI-NEW SET) |
 | instance rows | 4107 | the check, the read or store, the delivery | `M-1`, `M-2`, `M-T`; the value as above |
-| instance rows | `TRANS-TRAP` of the slot read or of the store's destination read | the read or store, the delivery | the slot locative (`M-T` for a read, `M-S` for the MISC store); the value as above |
+| instance rows | `TRANS-TRAP` of the slot read (MISC and AREFI-NEW %INSTANCE-REF) | the read, the delivery | `M-T` the slot locative |
 | AR-1, leader and instance rows | `TRANS-TRAP` of a header or descriptor read | 18.B5 | as 18.B6 |
+
+`M-T` at the instance rows' reads and stores is the CADR's, so the
+continuation and a stop report carry the same value:
+
+* **The slot read.** `XINSTANCE-LOC` returns the slot locative in
+  `M-T` (`POPJ-AFTER-NEXT` at `XINSTANCE-LOC-RESTART`, uc-call-return
+  2999-3001), and the read is made from it (`QCAR3`, uc-fctns 28-31, for
+  the MISC form; `AREFI-INSTANCE-NEW-1`, uc-array 237-240, for the
+  AREFI-NEW form). `M-T` is set from the word read only by the
+  instruction after the transport dispatch, which a trapping dispatch
+  does not reach, as in the CAR step (12.2: `t` is the step's input at
+  the trap); so at a `TRANS-TRAP` there `t` is the locative, and after
+  the restart the replacement word becomes `t` (4.1 step 3).
+* **MISC SET-%INSTANCE-REF's destination read.** The routine moves the
+  locative to `M-S` and the value to `M-T` before `QRAR4` reads the slot
+  (uc-call-return 2961-2967: `M-T` := `M-A` in the delay slot of the
+  jump), so throughout the read and the store `M-T` is the value and
+  `M-S` the locative. The read's dispatch is `TRANSPORT-WRITE` (uc-fctns
+  706-708), which never traps `TRANS-TRAP`: `TRANS-TRAP` drops through
+  for a write dispatch (uc-transporter 128-136; `transport.json`
+  `actions` for `TRANSPORT-WRITE` holds no `trap` action), so a
+  `DTP-NULL`, `DTP-TRAP` or `DTP-FREE` slot is overwritten as section 5
+  says. The read's other outcomes (a halt on `DTP-GC-FORWARD`, a stop on
+  `DTP-SELF-REF-POINTER` or old space) report `t` as the value.
+  `%INSTANCE-SET` (`XINSTANCE-SET`, 2969-2974) is out of these rows'
+  scope.
+* **AREFI-NEW SET-%INSTANCE-REF** reads nothing at the slot (16.11), so
+  it has no transport outcome there.
 
 A proceed of 10410 stops (16.11). The trap package also receives the
 entries that annotate the same addresses or the calls around them, which
@@ -3670,7 +3762,9 @@ Citations are as in section 16, with `uc-string`
 (`sys/ucadr/uc-string.lisp`) and `uc-call-return`
 (`sys/ucadr/uc-call-return.lisp`). Microcode addresses (continuation
 tokens, error-table entries and restarts) are I-memory addresses in
-octal, from `sys/ubin/ucadr.sym` and `ucode.json` `error_table`; misc
+octal, from `sys/ubin/ucadr.sym`, `ucode.json` `continuation_tokens`
+(every token this section names, with its label and offset) and
+`ucode.json` `error_table`; misc
 numbers, data types and bit positions are decimal; character codes are
 octal, as the microcode writes them.
 
@@ -5073,9 +5167,14 @@ SET-AR-1 with the value `FIX 7`: the word becomes `FIX 7` with CDR code
   (`docs/state-contract.md`, VMA provisional, D1). Experiment: a fixture
   whose array header slot holds `DTP-NULL` in old space, proceeded with
   a header in the reference. Default: as specified.
-* **BQ7. Not exercised.** No fixture has a multi-dimensional, indirect
-  or displaced access or any trap of these rows; AR-3 ran 12 times,
-  SET-AR-2 78, AS-2, AS-3 and SET-AR-3 never.
+* **BQ7. Not exercised.** One fixture reads through an indirect array:
+  `tests/fixtures/100/s011/body-14843` runs an AR-1 on one, through the
+  walk of 18.B4, and agrees with the reference. No fixture stores
+  through an indirect array or has a multi-dimensional or displaced
+  access or any trap of these rows; AR-3 ran 12 times, SET-AR-2 78,
+  AS-2, AS-3 and SET-AR-3 never. Experiment: fixtures of those rows
+  over such arrays (the boot and Listener traces have none). Default:
+  the steps as written.
 
 ### 18.B10 Catalog rows
 

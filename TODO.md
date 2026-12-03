@@ -719,13 +719,13 @@ that falls outside or between its packages.
 
 ### State image
 
-- [Medium] tools/lib/lm/profile/state.rb, tools/lib/lm/gen/state_layout.rb,
-  the comparison's X3 predicate: the state contract's X3 covers
-  system-communication words 440-477 and 700-777 (the microcode's disk
-  command lists; `docs/boot-contract.md` section 8), but the profile's
-  `memory_exclusions`, the generated `LM_STATE_X3_FIRST`/`LAST` and the
-  predicate cover 440-477 only, so a boot compared at boundary 1 reports
-  word 740 as a divergence until X3 becomes two ranges.
+- [Medium] tools/lib/lm/gen/state_layout.rb `x3_block`, tools/lm/checkpoint.c
+  (the comparison's X3 predicate): `state.json` `memory_exclusions` holds
+  X3's two ranges, 440-477 and 700-777 (the disk command lists;
+  `docs/boot-contract.md` section 8), but the generator emits
+  `LM_STATE_X3_FIRST`/`LAST` from the first entry only and the predicate
+  tests that one range, so a boot compared at boundary 1 reports word 740
+  as a divergence. Emit every X3 range and test each.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.
@@ -882,12 +882,28 @@ that falls outside or between its packages.
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
-  With the S3 trap package, make the continuation (row, next step, live
-  values) a required argument of `lm_t0_trap` and `lm_t0_read_typed`, so no trap site
-  can omit it (state contract D1, contract U10). The traps inside EQUAL's
-  routine and `PUSH-CDR-IF-CAR-EQUAL` (17.10, a saved token block) are
-  marked only by their report text today, with `stop.trap` set as for a
-  plain trap; that continuation argument must carry their token list.
+  With the S3 trap package, make the continuation (entry, resume point,
+  kept registers; docs/instruction-contract.md 3.1) a required argument
+  of `lm_t0_trap`, `lm_t0_read_typed` and every helper that calls them,
+  so no trap site can omit it (state contract D1, contract U10). The
+  traps inside EQUAL's routine and `PUSH-CDR-IF-CAR-EQUAL` (17.10, a
+  saved token block) are marked only by their report text, with
+  `stop.trap` set as for a plain trap; their continuation carries their
+  token list.
+- [Medium] profiles/100/ucode.json `continuation_tokens`,
+  docs/stack-group-contract.md 7.4, docs/instruction-contract.md 17.14:
+  continuation tokens are listed in two hand-kept places (the extractor's
+  `CONTINUATION_TOKENS`, whose `contract` names only the instruction
+  contract, and 7.4's table with 2535 and 3116). Make
+  `continuation_tokens` the one registry (a `contract` field naming file
+  and section; add `XUWR1+1`, `UAPLY4R+1`) and have 7.4, nonlocal 9.6
+  and 17.14 cite it. Its comment calls every token a call's return
+  address, but 444, 665 and 1530 are destination-dispatch targets.
+- [Low] src/core/op_array.c `lm_t0_op_set_instance_ref`: the
+  `TRANSPORT-WRITE` read of the slot passes the slot locative as `t`;
+  on the CADR `M-T` is the value there (docs/instruction-contract.md
+  16.12), which a stop report on that read (halt or `UNIMPLEMENTED`)
+  shows. The read cannot `TRANS-TRAP`.
 - [Low] src/core/op_bind.c: a bind or unbind of a cell in the IO or
   Unibus window reads the device (step A's typed read, the unbind's raw
   read for the CDR code) and writes it by a raw write, which the typed

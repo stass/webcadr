@@ -84,8 +84,10 @@ class TestProfileState < Minitest::Test
             row("A-TEM1", set: "not_modelled", exclusion: "X2", lisp_named: true, reason: "temporary"),
             row("A-DEV", set: "device_model", device: "mouse", reason: "device")].freeze
   CLASSIFICATION = S::Classification.new(m: M_ROWS, a: A_ROWS, array_words: { "MOUSE-CURSOR-PATTERN" => 4 },
-                                         x3: { "exclusion" => "X3", "first" => 0o440, "last" => 0o477, "line" => 2,
-                                               "what" => "reverse map" })
+                                         x3: [{ "exclusion" => "X3", "first" => 0o440, "last" => 0o477, "line" => 2,
+                                                "what" => "reverse map" },
+                                              { "exclusion" => "X3", "first" => 0o700, "last" => 0o777, "line" => 3,
+                                                "what" => "disk command lists" }])
   TEXTS = { S::CONSTANTS => CONSTANTS, S::SYMBOLS => SYMBOLS, S::PARAMETERS => PARAMETERS }.freeze
 
   def self.table(texts: TEXTS, ucode: UCODE, layout: LAYOUT, classification: CLASSIFICATION)
@@ -155,9 +157,9 @@ class TestProfileState < Minitest::Test
     assert_equal ["M-FLAGS", 13], [registers["x1"]["word"]["name"], registers["x1"]["position"]]
   end
 
-  def test_x3_cites_its_line_in_the_constants_file
-    x3 = table["memory_exclusions"]["entries"].first
-    assert_equal [0o440, 0o477, 2], [x3["first"], x3["last"], x3["citation"]["line"]]
+  def test_x3_ranges_each_cite_their_line_in_the_constants_file
+    ranges = table["memory_exclusions"]["entries"].map { [_1["first"], _1["last"], _1["citation"]["line"]] }
+    assert_equal [[0o440, 0o477, 2], [0o700, 0o777, 3]], ranges
   end
 
   def test_refuses_a_word_no_row_covers

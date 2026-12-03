@@ -478,7 +478,13 @@ table cell to state.
   `M-ERROR-SUBSTATUS`, `M-LAST-MICRO-ENTRY`, VMA and MD dead at a
   boundary: provisional, closed by the lockstep differential (S2.9)
   over the S2.3-S2.8 fixtures; the default is not modelled, and one
-  shown live becomes an `lm_state_t` field and a MACH word.
+  shown live becomes an `lm_state_t` field and a MACH word. D1 is about
+  boundaries only: inside an instruction, at a trap, the registers the
+  trap's continuation keeps (instruction contract 3.1; drawn from
+  `M-ZR`, `M-A` to `M-K`, `M-1`, `M-2` and VMA) are live, and their home
+  across the trap is the stack group's `SG-AC-*`, `SG-VMA-M1-M2-TAGS`
+  and `SG-SAVED-VMA` words (`sg.json` `accumulators`, `vma_m1_m2`), not
+  `lm_state_t`.
 * D2. The stack-group leader words of X4 other than `SG-PDL-PHASE`:
   excluded until the lockstep over switches and traps says which are
   functions of machine state.

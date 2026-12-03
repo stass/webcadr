@@ -50,7 +50,7 @@ module LM
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, SYMBOLS => { base: 8 }, ERRORS => { base: 8 },
                   LOADER => {}, ASSEMBLER => {} }.freeze
       ORDER = %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables m_memory_variables
-                 other_forwarded meters symbols error_table].freeze
+                 other_forwarded meters symbols continuation_tokens error_table].freeze
 
       NUMBER = SymbolFile::NUMBER
       VERSION_SYMBOL = "VERSION-NUMBER"
@@ -60,6 +60,29 @@ module LM
       METER_POINTER = "%COUNTER-BLOCK-A-MEM-ADDRESS"
       # Labels the reference trace needs: the macroinstruction loop.
       TRACE_LABELS = %w[QMLP].freeze
+      # A continuation token: the return address of a microcode call that
+      # a saved micro-stack block can hold (design 5.4), as an I-memory
+      # label and an offset in microinstructions, with the instruction
+      # contract section that resumes from it.
+      Token = Data.define(:label, :offset, :section)
+      # The tokens the instruction contract names. Each offset is counted
+      # from the label in the microcode source: a CALL returns to the
+      # instruction after it, a CALL-XCT-NEXT to the one after that.
+      CONTINUATION_TOKENS = [
+        Token.new(label: "M-T-TO-STACK", offset: 0, section: "17.3"),
+        Token.new(label: "QMDDL", offset: 0, section: "17.3"),
+        Token.new(label: "QMDDR", offset: 0, section: "17.3"),
+        Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o7, section: "17.10"),
+        Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o13, section: "17.3"),
+        Token.new(label: "XEQUALP-COMMON", offset: 0o6, section: "17.10"),
+        Token.new(label: "XEQUALP-COMMON", offset: 0o11, section: "17.10"),
+        Token.new(label: "XEQUAL-CDR", offset: 0, section: "17.3"),
+        Token.new(label: "XEQUAL-CDR", offset: 0o3, section: "17.10"),
+        Token.new(label: "XEQUAL-CDR", offset: 0o6, section: "17.10"),
+        Token.new(label: "XEQUAL-SLOW-RECURSE-1", offset: 0o5, section: "17.7"),
+        Token.new(label: "XEQUAL-ARRAY-BOTH-BITVEC", offset: 0o7, section: "17.7")
+      ].freeze
+      INSTRUCTION_CONTRACT = "docs/instruction-contract.md"
       # A virtual address fits the pointer field (word.json %%Q-POINTER).
       POINTER_BITS = 25
 
@@ -100,7 +123,8 @@ module LM
       module_function
 
       # The table's sections, in a fixed order, from the files in SOURCES.
-      def extract(*files)
+      # tokens is replaced only by tests.
+      def extract(*files, tokens: CONTINUATION_TOKENS)
         by_path = files.to_h { [_1.path, _1] }
         file = ->(path) { by_path.fetch(path) { raise ExtractError, "#{path} was not read" } }
         constants = file[CONSTANTS]
@@ -121,6 +145,7 @@ module LM
           "other_forwarded" => other_forwarded(file[COLD_LOAD], stores.fetch(:quoted), constants:),
           "meters" => meters(constants, a_variables:, **layout),
           "symbols" => named_symbols(symbols, errors:),
+          "continuation_tokens" => continuation_tokens(symbols, tokens:, sizes:),
           "error_table" => errors
         }
         unique_names(sections.values_at("a_memory_variables", "m_memory_variables", "other_forwarded", "meters"))
@@ -402,6 +427,24 @@ module LM
         { "entries" => entries }
       end
 
+      # Each token's address: its I-memory label's value plus its offset,
+      # named LABEL or LABEL+offset (octal), citing the label's symbol.
+      def continuation_tokens(symbols, tokens:, sizes:)
+        entries = tokens.map do |token|
+          symbol = SymbolFile.fetch(symbols, token.label, memory: "I-MEM")
+          value = symbol.value + token.offset
+          name = token.offset.zero? ? token.label : "#{token.label}+#{token.offset.to_s(8)}"
+          raise ExtractError, "#{SYMBOLS}: #{name} is past I-MEM" unless value < sizes.fetch("I-MEM")
+
+          { "name" => name, "label" => token.label, "offset" => token.offset, "value" => value,
+            "contract" => "#{INSTRUCTION_CONTRACT} #{token.section}", "citation" => symbol.citation }
+        end
+        repeated = entries.map { _1.fetch("value") }.tally.select { _2 > 1 }.keys
+        raise ExtractError, "continuation tokens repeat #{repeated.join(", ")}" unless repeated.empty?
+
+        { "entries" => entries }
+      end
+
       # The error table after its version form: the writer's citation, the
       # annotation names and every entry.
       def error_table(file, assembler:, sizes:)
@@ -459,7 +502,7 @@ module LM
       private_class_method :datum, :version, :symbol_file,
                            :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
                            :m_memory_loop, :forwarding, :other_forwarded, :listed, :meters, :m_memory_variables, :forwarding_properties, :entry,
-                           :labels_by_address, :pointer?, :unique_names, :named_symbols, :error_table, :error_entry,
+                           :labels_by_address, :pointer?, :unique_names, :named_symbols, :continuation_tokens, :error_table, :error_entry,
                            :list_symbol, :defconst, :defun, :cite_defun, :nodes_in
     end
   end

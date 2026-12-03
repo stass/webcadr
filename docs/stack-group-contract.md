@@ -396,6 +396,7 @@ token, each with `t` as its value:
 | 444 | `M-T-TO-STACK` (uc-macrocode 518; `ucadr.sym` 886) | push the typed pointer of `t` with `CDR-NEXT`, the misc `D-PDL` delivery |
 | 665 | `QMDDL` (uc-macrocode 799; `ucadr.sym` 1455) | the misc `D-LAST` delivery: push with `CDR-NIL` and activate (instruction contract 14.4) |
 | 1530 | `QMDDR` (uc-call-return 756; `ucadr.sym` 986) | the misc `D-RETURN` delivery: `lm_return(vm, t)` from 14.8 step 1 |
+| 2535 | `XUWR1+1` (uc-call-return 1645; `ucadr.sym` 2757 gives `XUWR1` 2534) | `JUMP QMDDR0`: the return of the active frame at instruction contract 14.8 step 2 with `t` (nonlocal contract 9.6, the throw action's return) |
 | 3116 | `UAPLY4R+1` (uc-call-return 2098; `ucadr.sym` 1511 gives `UAPLY4R` 3115) | the microcode's apply returning into its caller: S3.5 (Dependencies) |
 | an error-table key or a `RESTART` address | trap and restart (design 5.4) | the trap package (Dependencies) |
 | anything else | | stop with a report naming the token |

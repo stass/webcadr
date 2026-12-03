@@ -64,10 +64,13 @@ module LM
       # 2-word entries).
       ARRAY_WORDS = { "MOUSE-CURSOR-PATTERN" => 32, "MOUSE-BUTTONS-BUFFER" => 32,
                       "MOUSE-X-SCALE-ARRAY" => 16, "MOUSE-Y-SCALE-ARRAY" => 16 }.freeze
-      # X3, the reverse level-1 map: physical words, cited from the comment
-      # in the system-communication list of the constants file.
-      X3 = { "exclusion" => "X3", "first" => 0o440, "last" => 0o477, "line" => 128,
-             "what" => "system-communication words holding the reverse level-1 map" }.freeze
+      # X3: the reverse level-1 map and the disk command lists, physical
+      # words, each cited from its comment in the system-communication list
+      # of the constants file.
+      X3 = [{ "exclusion" => "X3", "first" => 0o440, "last" => 0o477, "line" => 128,
+              "what" => "system-communication words holding the reverse level-1 map" }.freeze,
+            { "exclusion" => "X3", "first" => 0o700, "last" => 0o777, "line" => 131,
+              "what" => "system-communication words holding the disk command lists" }.freeze].freeze
 
       D1 = "lockstep differential (design 13.1) over the instruction classes of S2.3-S2.8 with the runtime " \
            "not modelling it; a divergence traced to it makes it a hidden field (contract D1)"
@@ -224,7 +227,7 @@ module LM
           "m_memory" => { "size" => sizes.fetch("M-MEM"), "entries" => m_entries },
           "a_memory" => { "size" => sizes.fetch("A-MEM"), "shadow" => shadow(sizes.fetch("M-MEM")),
                           "header" => header.values, "entries" => a_entries.sort_by { first_address(_1) } },
-          "memory_exclusions" => { "entries" => [x3(constants, classification.x3)] }
+          "memory_exclusions" => { "entries" => classification.x3.map { x3(constants, _1) } }
         }
         ORDER.to_h { [_1, sections.fetch(_1)] }
       end
