@@ -242,7 +242,10 @@ records (design 10.3, DISK section; state contract 6.2). A read takes
 the block as last written, or the base image's block when none was.
 A read-compare changes nothing. Transfers charge no virtual time
 (design 11.2); the slice budget is charged one unit per block, which no
-guest state shows.
+guest state shows. Before each page moves, the transfer of `%DISK-OP`
+charges one work unit (instruction contract 3.2, `lm_mem_charge`); a
+refusal stops the transfer there, the pages already moved staying
+moved, as at any stop of this section.
 
 **Result.** After the last CCW the controller's four read registers
 hold, as the reference leaves them:
@@ -443,7 +446,12 @@ All reads and writes in 1-6 are raw accesses of the wired channel and
 buffer words. A page fault on one of them that the pager resolves
 without a disk transfer (a map reload) continues; one that needs a
 transfer stops `FAULT` naming the address, as the interrupt microcode
-may not swap (uc-interrupt 43-46).
+may not swap (uc-interrupt 43-46). Any other funnel status on one of
+them, the work budget's `LM_MEM_WORK_LIMIT` and the pager limit's
+`LM_MEM_PAGER_LIMIT` of instruction contract 3.2 included, stops the
+delivery: `lm_kbd_deliver` returns `LM_DELIVERY_STOPPED` with the
+stop reported as an event delivery's (3.2), and the words already
+written stay.
 The interrupt-status and clear writes the microcode makes
 (uc-interrupt 177-183) have no runtime counterpart.
 
@@ -480,6 +488,13 @@ one is due and deliverable, at most one key per boundary (a key or
 `chaos` event that cannot be taken, or a second key, stops the delivery, and later events
 wait behind it; section 13.6); then the Chaosnet interrupt service, if
 its request holds (13.4).
+Each of these steps (the tick, each delivery, the service) is a unit
+of work of instruction contract 3.2: it starts with
+a unit opened, its guest accesses add to its own work count,
+and a funnel status inside it, the work and pager limits included,
+stops it with a report naming the step (tick, event delivery,
+Chaosnet service). A stop ends the boundary's work; the steps after it
+do not run.
 Provisional: one per boundary and the order tick before
 key are the runtime's; the reference delivers one input per dispatch
 and the lockstep over a typed session with a tick between keys closes
@@ -1072,9 +1087,10 @@ rule of its own for it.
 Write the CSR with its read value whose bits 4-5 are replaced by e,
 which sets `enables` to e and changes nothing else.
 
-A stop inside the service (the bound above, or a `FAULT` on a list or
-buffer word) leaves the steps already taken in place; the report, not
-the state, is defined there. One service per boundary is the runtime's
+A stop inside the service (the bound above, a `FAULT` on a list or
+buffer word, or the work or pager limit of instruction contract
+3.2, the service being a unit of its own, section 4) leaves the steps already taken in place, the state as
+instruction contract 3.2 gives it. One service per boundary is the runtime's
 choice: the reference
 re-presents the request after each interrupt ends and may take the
 next before the following boundary (provisional, 13.11).

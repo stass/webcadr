@@ -428,7 +428,7 @@ canonical by 5.1; the remainder is discarded.
   then the dividend copy, `i + 2` words (`BIDIV-1`, 3082-3085). Each is
   then the last block of its region, so the free pointer moves back and
   no filler is written. The quotient is made canonical by 5.1. Section
-  11's work limit is checked before the quotient's cons.
+  11's work budget check is made before the quotient's cons.
 
 ### 5.5 Comparisons, minimum and maximum (2729-2842, 3792-3814)
 
@@ -965,7 +965,7 @@ fetch (as instruction contract 13.9), for:
   before the cons: the microcode would deposit the length over the sign
   and header-type bits and leave an unparseable object. So no cons here
   is larger than 1000000 words (2^18).
-* **work limit** (instruction contract 3.2's check ahead of the
+* **work budget** (instruction contract 3.2's check ahead of the
   work), for the two bignum operations whose work is the product of
   their operands' lengths. Bignum times bignum (5.3), `i` and `j`
   digits: `s = i * j` steps, one per digit product (`BMPY-LOOP-1`
@@ -975,28 +975,38 @@ fetch (as instruction contract 13.9), for:
   per quotient digit, `i - j + 1` times, and each pass multiplies and
   subtracts the `j` divisor digits in `BIDIV-MPY-LOOP`, 3264-3365;
   the rare add-back pass of `BIDIV-ONCE-IN-716MILLION` is not in `s`).
-  The operation makes at most `8 * (s + i + j + 8)` funnel accesses:
+  From the check until its result is made (the conses, the loops,
+  the frees and 5.1's canonical form), the operation spends at most
+  `W = 8 * (s + i + j + 8)` work units of instruction contract 3.2:
   at most eight a step (a step's digit reads and the accumulator's
   read and write, and an add-back step's as many again), eight a digit
   of the operands for the linear work (the copies, the quotient's
   digits, a pass's top-digit reads) and 64 for the conses' headers.
-  The check admits the operation when that bound is at most the limit
-  L of instruction contract 3.2, that is when `s + i + j + 8` is at
-  most 2^21 - 1 (2097151 decimal) with L = 2^24 - 1. It is computed
-  exactly from the header lengths (`s` reaches 2^34, past 32 bits:
-  two 2^16-digit operands give 2^32) after every result-too-long
-  check of the operation, the dividend copy's included, and before
-  the first cons; past it the runtime stops, nothing consed. The work
-  budget of 3.2 is the backstop, which an admitted operation does not
-  reach (NU8). When both apply, result too long is the reason
+  The operands' pops and header reads come before the check and are
+  already in the count; the delivery after the result is not in `W`
+  (3.2). The check admits the operation when `W` is at most the
+  budget left, `lm_mem_work_left()` (L minus the count at the
+  check), so it holds inside an inline callee whose caller has spent
+  part of the budget as at an instruction's start. With L = 2^24 - 1
+  no operation with `s + i + j + 8` above 2^21 - 1 (2097151 decimal)
+  is admitted anywhere. `W` is computed exactly from the header
+  lengths (`s` reaches 2^34, past 32 bits: two 2^16-digit operands
+  give 2^32) after every result-too-long check of the operation, the
+  dividend copy's included, and before the first cons; past the
+  budget left the runtime stops, nothing consed, naming `W` and the
+  budget left. An admitted operation therefore does not reach the
+  work limit before its result is made (NU8): it conses only if its
+  loops will finish. The allocator's region walk inside each cons is
+  outside `W`, as 3.2 says, and the budget backstops it. When both apply, result too long is the reason
   reported. The result-size limit alone lets `s` reach about 2^34
   (two operands of 2^17 digits; a dividend of 2^18 - 2 digits by a
   divisor of half that), and the CADR runs those loops with no
   sequence-break test at more than 40 microinstructions per step (31
   `MULTIPLY-STEP`s alone, 3022 and 3339), so the CADR would finish,
   after more than 2^39 microinstructions; the runtime's limit is
-  that of 3.2. The largest square product that passes is of two
-  1447-digit (44,857-bit) bignums (12, B8). The other bignum
+  that of 3.2. The largest square product that passes at an
+  instruction's start is of two 1447-digit (44,857-bit) bignums (12,
+  B8). The other bignum
   operations are linear in their operands, so the result-size limit
   bounds them at 2^18 digit steps, and the budget bounds them without
   a check ahead.
@@ -1100,13 +1110,19 @@ mantissas E10 decoded (E10 records no packed second word).
 * **B7. Comparison.** `<` of `FIX 77777777` and the bignum 2^24: T.
   `=` of the same: NIL. `=` of `FIX 1` and 1.0: T. `EQL` of the same:
   NIL. `EQL` of two distinct flonums 1.0: T.
-* **B8. The work limit** (section 11; lengths decimal). `*TIMES` of
-  two 1447-digit bignums: the result fits (2895 words) and `s + i +
-  j + 8` = 2093809 + 2894 + 8 = 2096711 is at most 2^21 - 1
-  (2097151): cons 2895 words and multiply. Two 1448-digit bignums:
-  2096704 + 2896 + 8 = 2099608, past it, so the runtime stops
-  `UNIMPLEMENTED` naming `*TIMES`, the operands and the count,
-  nothing consed, the state as at the instruction's start. `*QUO`
+* **B8. The work budget check** (section 11; lengths decimal).
+  `*TIMES` of two 1447-digit bignums: the result fits (2895 words),
+  `s + i + j + 8` = 2093809 + 2894 + 8 = 2096711 and `W` = 8 x
+  2096711 = 16773688. As an instruction of its own the count at the
+  check is the operands' pops and header reads, a few units, and the
+  budget left is about 16777215 minus those, above `W`: cons 2895
+  words and multiply. Run inside an inline callee whose caller has
+  already spent 4000 units, the budget left is below 16773215, under
+  `W`: the runtime stops `UNIMPLEMENTED` naming `*TIMES`, the operands,
+  `W` and the budget left, nothing consed. Two 1448-digit bignums:
+  2096704 + 2896 + 8 = 2099608 and `W` = 16796864, above L itself, so
+  the runtime stops wherever the row runs, nothing consed, the state as
+  at the instruction's start. `*QUO`
   of a 4096-digit dividend by a 2049-digit divisor: `s` = (4096 -
   2049 + 1) x 2049 = 4196352, also a stop. Two 65536-digit bignums:
   the result fits (131073 words) and `s` is 2^32, a stop; a count
@@ -1161,17 +1177,21 @@ mantissas E10 decoded (E10 records no packed second word).
   write confirm the stop; the local holding `3\2` means the CADR
   restores the register, and the row then returns to a `STOCYC` token
   that stores `t` by 13.6 step 3. Default: the stop.
-* **NU8. Funnel accesses of a bignum step.** Section 11's bound of
-  eight accesses a step and a digit, plus 64, is the runtime's
+* **NU8. Work units of a bignum step.** Section 11's bound `W`,
+  eight work units a step and a digit, plus 64, is the runtime's
   accounting, not observed: the contract fixes results, not the
   order or number of digit reads. Experiment: run the longest
   product and the longest division section 11 admits, the division
   with operands that take the add-back pass on every quotient digit,
-  and compare the work count of instruction contract 3.2 at the end
-  with the bound. The bound leaves out the instruction's pops and push
-  and the forwards of the operands' header reads, at most a few
-  dozen accesses. Default: as specified; if the experiment shows the
-  count passing the bound, raise the factor to what it measures.
+  and compare the work count of instruction contract 3.2 spent from
+  the check until the result is made with `W`. The pops and header
+  reads before the check are in the count the check reads, and the
+  delivery after the result is outside `W` by 3.2's rule. Measure
+  too the allocator's region walk in the conses, on an area with many
+  full regions, which `W` leaves out: if it can pass the margin
+  between `W` and the budget left, add its bound to `W`. Default: as
+  specified; if the experiment shows the count passing `W`, raise the
+  factor to what it measures.
 
 ## 14. Catalog rows
 

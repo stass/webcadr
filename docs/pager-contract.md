@@ -103,6 +103,19 @@ the swap-status change (section 4.1), then, for a write to a page whose
 map status is 3, the read/write-first update (section 4.2). A third miss
 on one access is `FAULT`.
 
+**The service limit.** That bounds the services of one access; their
+number in one unit of work (an instruction, a boundary step or a host
+entry) is bounded by the service count of instruction contract 3.2.
+Every operation of the pager (section 18), whichever caller starts it
+(a fault, the allocator's touch, a misc row of section 12), begins
+with one shared start step, and that step takes one from the count
+(`lm_mem_charge_service()`) before it reads or changes anything. Past
+the host's limit S the operation returns `LM_MEM_PAGER_LIMIT`, the
+pager's state, the tables and the disk unchanged, and the unit stops
+as 3.2 says. The limit is a host resource limit, as the store size is: which
+services a unit needs depends on the configured store, so it is not a
+pager stop of section 15 and no guest state records it.
+
 Two modifiers come with the kind, never from guest state:
 
 - **fresh** (`M-DONT-SWAP-IN`, `%MODE-FLAGS` bit 9): the allocator touches
@@ -738,7 +751,8 @@ The runtime exposes, in `src/core/pager.c` and `include/lm/pager.h`
   (`WRITE-IN-READ-ONLY`) or stop it recorded.
 - **`lm_pager_touch(vm, va, create)`**: the allocator's page touch
   (allocator contract 3 step D): a raw read of `va` whose fault, if
-  any, runs with the fresh modifier when `create`. It takes the
+  any, runs `lm_pager_fault` with the fresh modifier when `create`. It
+  takes the
   instruction, as design 7 says, because the allocator runs inside one.
 - **`lm_pager_meta_bits(vm, page, &flags)`**: section 13, the oldspace
   and extra-PDL flags of a page the funnel's typed dispatch cannot

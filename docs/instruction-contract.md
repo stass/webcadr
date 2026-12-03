@@ -206,109 +206,216 @@ step 3 (the operand fetch's `TRANS-TRAP`), 12.2, 13.5, 14.7 and 14.8
 The CADR finishes every instruction however long its routine runs, and
 takes a sequence break inside one only where the routine tests for one
 (12.15 U8; the bignum loops of numbers contract 5.3 and 5.4 test for
-none). The runtime retires an instruction as one unit of the slice's
+none). The runtime retires an instruction as one count of the slice's
 instruction budget (design 9.2) and checks for events only between
-instructions, so it bounds the work of one instruction by construction:
-every loop inside an instruction either goes through the access funnel
-or runs a list step on each iteration, where one count bounds it, or
-runs a number of times fixed before it starts (below).
+instructions, so it bounds the counted work of every unit of work it
+runs by construction: every loop inside a unit either goes through the
+access funnel or runs a list step on each iteration, where one count
+bounds it, or runs a number of times fixed before it starts (below).
+What the count leaves out, the pager's services inside an access, has
+a bound of its own.
 
-**The count.** The funnel keeps one count, the **work count**. Each
-word the funnel reads or writes at a virtual address while an
-instruction runs adds one, once, when the access to it succeeds: the
-raw read and write (`lm_mem_read`, `lm_mem_write`), the tested write
+**Units of work.** The count belongs to a unit of work: a span of work
+that the run loop or the host starts and that ends before the next one
+starts. The units are:
+
+1. **An instruction**, from its start (T0's run loop, T1's code) until
+   the next instruction or the boundary's work starts. Everything it
+   does in that span is in the unit: a guest call whose callee runs
+   without an instruction boundary (an inline U-entry callee, 17.7 and
+   callee contract 3 step 9; a `D-MICRO` resume, 17.8), an
+   activation's redispatches and searches (callee contract 1.1), nested
+   walks, and a stack-group switch with what it runs before the next
+   instruction starts: a trap that enters a resumable group, or a
+   resume of a trapped instruction's continuation, runs that
+   continuation inside the instruction making the switch (stack-group
+   contract 7.1, 7.4), so a chain of switches that never reaches an
+   instruction start shares one budget.
+2. **Each step of a boundary's work** (stack-group contract 10; device
+   contract 4): the sequence break `lm_sb_take`, with its binding swap,
+   its entry to the scheduler and the pending tokens that entry runs
+   (a state-2 scheduler can resume a trapped instruction's
+   continuation, a list walk included); the tick (`lm_devices_tick`);
+   each event delivery (`lm_kbd_deliver` and the Chaosnet receive,
+   device contract 3.2 and 13.6); and the Chaosnet interrupt service
+   (`lm_chaos_service`, device contract 13.4). Each step is its own
+   unit, so a resumed continuation that spends most of the budget does
+   not leave the delivery after it a remnant.
+3. **Each host call that runs guest work through the funnel outside
+   the run loop**: `lm_boot` (its page-ins and writes, boot contract)
+   and each call of the host interface that reads or writes guest
+   memory through the funnel.
+
+Host inspection is not a unit: a tool's or debugger's reads and the
+reads that build a stop's report use `lm_mem_peek`, which serves a
+resident page only, answers absent for any other, never enters the
+pager or a device handler and counts nothing. Inspecting a stopped
+machine therefore neither changes its state nor fails on the count
+the stopped unit left.
+
+**Opening and closing a unit.** `lm_mem_work_begin()` opens a unit,
+setting the work count and the service count below to 0, and
+`lm_mem_work_end()` closes it. The run loop's one dispatcher pairs
+them around each instruction and each boundary step, T1's code opens
+each instruction it runs as the dispatcher does, and the host
+interface's one wrapper pairs them around each call; nothing else sets
+either count. An access, `lm_mem_charge` or pager service made while
+no unit is open is refused (`LM_MEM_NO_UNIT`) and stops `FAULT`, so an
+entry that forgot to open a unit fails at its first access instead of
+inheriting another unit's count. No unit therefore inherits a count:
+a stop at the limit always names the unit that spent it.
+
+**What the count is not.** A row's own counters that are part of its
+result (a position, a length) are a different thing: they are kept
+across a trap as the row's continuation says, and the work count is
+not reset there. Neither count is machine state: state images, stack
+groups and lockstep records are taken between units, where the counts
+are about to be reset, so none holds them.
+
+**The count.** The funnel keeps one count of **work units**, the
+**work count**. Each word the funnel reads or writes at a virtual
+address adds one, once, when the access to it succeeds: the raw read
+and write (`lm_mem_read`, `lm_mem_write`), the tested write
 (`lm_mem_write_tested`) and the typed read and write built on them,
 each word they touch counted (a typed read that follows k forwarding
 words counts k + 1; a typed write counts the destination words it
 reads and the word it stores), the PDL's pushes and pops and the
 allocator's reads and writes included. `lm_mem_write_test` touches no
 word and adds nothing. A word at a device window counts as any other,
-so a loop over device registers or TV memory is bounded as a list
-walk is. Each run of the CAR step, the CDR step or the CAR-and-CDR
-step (12.3-12.5) also adds one, before its type dispatch and whatever
-it then reads (`lm_mem_charge(1)`, the funnel's entry that adds to the
-count with the same check and status as an access): a step on a
-symbol or a number can return without a read (in car-of-symbol mode 2
-a symbol's car is `NIL`, and in cdr-of-symbol mode 2 its cdr is the
-symbol itself, 12.3 and 12.4), so MEMQ or any walk down such a symbol
-reads nothing and would otherwise run forever, as it does on the
-CADR. Charging the step itself bounds every walk built on the steps,
-whatever they meet.
+so a loop over device registers or TV memory is bounded as a list walk
+is. Each run of the CAR step, the CDR step or the CAR-and-CDR step
+(12.3-12.5) also adds one work unit, before its type dispatch and
+whatever it then reads, through `lm_mem_charge(1)`, the funnel's
+entry that adds to the count with the same check and status as an
+access.
 
-Not counted: code fetches (`lm_mem_fetch_code`: an instruction's word
-and a long branch's second halfword, 11.3); physical accesses
+**Why a list step counts.** A step on a symbol or a number can return
+without a read: in car-of-symbol mode 2 a symbol's car is `NIL`, and in
+cdr-of-symbol mode 2 its cdr is the symbol itself (12.3, 12.4). MEMQ or
+any walk down such a symbol therefore reads nothing and would otherwise
+run forever, as it does on the CADR. Charging the step itself bounds
+every walk built on the steps, whatever they meet.
+
+**Not counted.** Code fetches (`lm_mem_fetch_code`: an instruction's
+word and a long branch's second halfword, 11.3); physical accesses
 (`lm_mem_read_phys`, `lm_mem_write_phys`: the disk transfer's page
-moves, bounded by the device contract's CCW limit and charged to the
-slice budget per block, and the physical-address rows' single words);
-and whatever the funnel does inside one access before it succeeds:
-the translation cache's fill, the pager's service of a page fault or
-of a write fault and the funnel's retries after it (pager contract).
+moves and the physical-address rows' single words; the disk transfer
+of `%DISK-OP` instead charges one work unit per page through
+`lm_mem_charge` before it moves the page, device contract 2.4, so a
+transfer repeated inside one unit is bounded too);
+and whatever the funnel does inside one access before it succeeds: the
+translation cache's fill, the pager's service of a page fault or of a
+write fault and the funnel's retries after it (pager contract 3).
 Whether those happen depends on the translation cache and on which
-pages are resident, and so on the configured store size, which is
-host configuration; counting them would make the count differ between
-hosts. The count is therefore a function of the instruction's operands,
-guest memory and the accesses the row's operations make.
+pages are resident, and so on the configured store size, which is host
+configuration; counting them would make the count differ between
+hosts. The count is therefore a function of the unit's inputs (an
+instruction's operands), guest memory and the accesses its operations
+make.
 
-**The same count in T0 and T1.** T1 calls T0's operations (design
-9.2), so it makes exactly the funnel accesses and `lm_mem_charge`
-calls T0 makes for each instruction, none removed or merged. Compiled
-code sets the count to 0 at the start of each instruction it runs, as
-the run loop does, and a funnel hit path it inlines (design 4.5) adds
-to the count and makes the same limit test, or leaves to the funnel
-when the count is near L.
+**The pager's services.** One access runs at most two pager services
+(the swap-in or swap-status change, then the read/write-first update;
+a third miss on one access is `FAULT`, pager contract 3), and each
+service's own work (its frame scan, its ager passes, its disk transfer
+and the page copies and host block moves inside it) is bounded by the
+pager contract. A unit of L accesses could still run about 2^25
+services, each moving pages, and a misc row of the pager run many
+times inside one unit (through a guest call that runs inline) more.
+The funnel therefore keeps a second per-unit count, the **service
+count**: every operation of the pager, whichever caller starts it (a
+fault, the allocator's page touch, a misc row of pager contract 12),
+begins with the pager's one shared start step, which takes one from
+the count through the funnel's `lm_mem_charge_service()` before it
+reads or changes anything (pager contract 3), so no caller has to
+remember it. A
+service that would make the count exceed S is not started: the entry
+returns `LM_MEM_PAGER_LIMIT` with no effect, the access neither
+completing nor faulting, and the
+unit stops as at the work limit (below), the report naming the pager
+limit. S is a resource limit of the host, as the store size is, not
+guest semantics: how many services a unit needs depends on the
+configured store and on which pages are resident, so a unit can reach
+S on one host and not on another, and the stop is reported as a
+resource limit (`UNIMPLEMENTED`, the reason naming the limit and the
+configured store size). S = 2^14, `LM_STORE_MAX_FRAMES`: one unit may
+replace every frame of the largest store once. The value is
+provisional, with L's experiment below, which also records each
+unit's largest service count with the store sizes it runs and the
+largest allocation (each new page's touch is a service); default if
+the experiment cannot be run: 2^14. If it finds a legitimate unit
+above S, S is raised to twice the largest count measured. A host may
+configure a larger S, as it configures the store
+(`lm_mem_set_service_limit`).
 
-**Reset.** The count is set to 0 at the start of every instruction,
-in T0's run loop and in T1's code, and nowhere else. Everything an
-instruction does until the next instruction starts adds to its one
-count: a guest call whose callee runs without an instruction boundary
-(an inline U-entry callee, 17.7 and callee contract 3 step 9; a
-`D-MICRO` resume, 17.8), an activation's redispatches and searches
-(callee contract 1.1), nested walks, and a stack-group switch with
-what it runs before the next instruction starts: a trap that enters
-a resumable group, or a resume of a trapped instruction's
-continuation, runs that continuation inside the instruction making
-the switch (stack-group contract 7.1, 7.4), so a chain of switches
-that never reaches an instruction start shares one budget. A row's
-own counters that are part of its result (a position, a length) are a
-different thing: they are kept across a trap as the row's continuation
-says, and the work count is not reset there. The count is never
-machine state: state images, stack groups and lockstep records are
-taken at instruction boundaries, where it is about to be reset, so
-none holds it.
+**The same count in T0 and T1.** T1 calls T0's operations (design 9.2),
+so it makes exactly the funnel accesses, `lm_mem_charge` calls and
+pager services T0 makes for each instruction, none removed or merged.
+Compiled code opens a unit at the start of each instruction it runs,
+as the run loop does. A funnel hit path it inlines
+(design 4.5) for an access of `n` words adds `n` to the count, and
+leaves to the funnel when count + `n` would exceed L, so the funnel
+refuses the same word T0 refuses.
 
-**The limit and the stop.** The limit L is 2^24 - 1 accesses
-(provisional, below). The funnel checks before it touches a word: an
-access whose word would make the count exceed L is not made, and the
-funnel returns `LM_MEM_WORK_LIMIT` with no effect (`include/lm/mem.h`);
-a device access refused this way never reaches its handler. A row propagates the status as it
-propagates every other funnel stop status; it is not a guest trap and
-has no continuation. The run loop stops `UNIMPLEMENTED` with a report
-naming the row (and, inside an inline callee or a `D-MICRO` resume, the
-innermost token, 17.8), the instruction's `pc`, the count, the virtual
-address of the refused access and the instruction's operands as at its
-start. No row defines a step of its own: every row reaches the funnel
+**The limit and the stop.** The limit L is 2^24 - 1 work units
+(provisional, below). The funnel checks before each word it touches:
+an access whose word would make the count exceed L does not touch that
+word, and the funnel returns `LM_MEM_WORK_LIMIT` (`include/lm/mem.h`);
+`lm_mem_charge` refuses the same way, adding nothing. A device access
+refused this way never reaches its handler. The check is per word, so
+a typed access of several words refused at a later word has made its
+earlier words' accesses, with their effects: a device read among them
+has had its side effects, and the refused word and those after it have
+none. A row propagates the status as it propagates every other funnel
+stop status; it is not a guest trap and has no continuation. The unit
+stops `UNIMPLEMENTED` with a report naming the count and what was
+refused: the virtual address of the refused access, or, for an
+`lm_mem_charge` refusal, the step (CAR, CDR or CAR-and-CDR) and the
+object it was given. For an instruction the report also names the row
+(and, inside an inline callee or a `D-MICRO` resume, the innermost
+token, 17.8), the instruction's `pc` and its operands as at its start.
+For a boundary step it names the step (sequence break, tick, event
+delivery, Chaosnet service), the boundary's `icount` and, when the step
+ran pending tokens, the innermost token running; for a host entry, the
+entry. No row defines a step of its own: every row reaches the funnel
 or a list step, so every row can stop here, whether or not its stop
 list names the budget.
 
-**The state at the stop.** A work-limit stop is a funnel stop and
-leaves the state any funnel stop at the same access leaves: the state
-the row's stop list gives for a stop of the funnel at that point, and
-otherwise 13.9's (the instruction's start, after the operand fetch for
-an ND1 or ND2 row, `pc` past the instruction; after a restart, the
-state at the resume). A row that has stored before the stop says so in
-its stop list, and the state is as written so far: the stores stay,
-since no stop is guest-visible and the machine does not run on from
-it. The stop needs no rule of its own and no row its own rewind for
-it.
+**The state at the stop.** One rule covers every unit and every point
+where the funnel can refuse, the ones the budget adds included (each
+`lm_mem_charge`, an A-memory or device-window access, the stack-group
+binding swap): the state is as the unit left it at the refused access.
+Every access before it has been made, with its effects, and every
+store stays; nothing after it has run. Where the row's other non-trap
+stops leave 13.9's state,
+the rewind that serves those stops then restores `sp`, `t` and the
+words the instruction popped as 13.9 gives them (after a restart, as
+at the resume); stores elsewhere stay. A row whose other stops keep
+the state its steps left (EQUAL, 17.11) keeps it here too. No stop is guest-visible and the machine does not
+run on from it, so this needs no rule in any row's stop list and no
+rewind of a row's own.
 
 **Checks ahead of the work.** A row whose work follows from its
-operands before it starts computes that work exactly (it can exceed 32
-bits) and stops, before any cons or store, when the work would not fit:
-numbers contract 11 for the bignum products and quotients, and 21.2's
-drawing limit for the TV rows. Each such check is the first test of
-its row's work and is set so that what it admits stays within L
-accesses; the budget is the backstop, reached only if that accounting
-is wrong.
+operands before it starts computes an upper bound of that work exactly
+(it can exceed 32 bits; a bound may refuse a little early near the
+limit) and stops, before any cons or store, when the work would not fit
+in the budget left: numbers contract 11 for the bignum products and
+quotients, and 21.2's drawing limit for the TV rows. The budget left
+is L minus the count at the check, which the funnel gives
+(`lm_mem_work_left()`), so the check holds wherever the row runs, at
+the start of an instruction or inside an inline callee whose caller
+has already spent most of the budget. The work the check computes
+covers everything the row does from the check until it delivers its
+result: its conses, its loops, its frees and the pops and pushes in
+between. The delivery that follows is not in it (a `D-RETURN`'s work
+depends on the frame, not the operands); it is bounded by the budget
+as any step is, and a stop there leaves the operation's result made,
+by the rule above. So an admitted operation does not reach the work
+limit inside its own work: it conses only if its loops will finish.
+Three things lie outside the bound, and the budget backstops them: the
+allocator's region walk inside each cons, which depends on the area's
+state rather than the operands (numbers contract NU8 measures it); a
+trap that restarts the operation in a later unit; and the pager limit
+S, which can stop any unit.
 
 **Loops that do not reach the funnel.** A loop that neither accesses
 guest memory nor runs a list step on every iteration runs a number of
@@ -321,40 +428,60 @@ list walks of MEMQ, LENGTH, ASSQ and 20.2, NTHCDR's CDR steps, 17.4's
 comparison and 17.6's string loop, 18.B4's indirect walk, the bignum
 digit loops, which read their digits through the funnel (numbers
 contract 9.1), the callee contract's redispatches and searches,
-nonlocal contract 7.4's offers) runs a list step or reads guest memory
-on each iteration. A row that adds a loop of the first kind states
-its bound.
+nonlocal contract 7.4's offers, the stack-group binding swap of
+stack-group contract 6 and the token loop of its 7.4) runs a list step
+or reads guest memory on each iteration. A row that adds a loop of the
+first kind states its bound.
 
-**What the budget bounds.** One instruction makes at most L counted
-accesses and list steps. Each access may also run one pager service,
-whose own work the pager contract bounds (its frame scan and ager
-passes); that work is not counted, so an instruction's host time is
-bounded by L times the largest service, not by L alone.
+**What the budget bounds.** One unit makes at most L work units and
+starts at most S pager operations, each of which the pager contract
+bounds; every other host loop inside a unit charges the work count
+(the disk transfer per page) or runs a fixed number of times per work
+unit charged. A unit's host time is therefore bounded by L work units
+plus S of the largest pager operation, whatever guest memory holds.
 
 **The value.** A walk's cost per link depends on its row: the step's
 charge, one or two reads of the cell (more when the cell is
 forwarded), and the row's own PDL traffic (LENGTH rewrites its count
-on each link, 16.5; ASSQ pushes and pops around its CAR step, 19.8).
-A list walk that stops at the limit is circular, runs down a symbol
-that is its own cdr, or is longer than L divided by its row's cost per
-link, at least 2^21 links for every row when no cell is forwarded
-(12.11). Where a row can pass
+on each link, 16.5; ASSQ pushes and pops around its CAR step, 19.8). A
+row that spends at most 8 work units a link walks at least 2^21 links
+before the limit when no cell is forwarded. A list walk that stops at
+the limit is circular, runs down a symbol that is its own cdr, or is
+longer than L divided by its row's cost per link. Where a row can pass
 the limit on finite data (such a list; 17.4's comparison of two large
 structures; 20.2's nested walks; a row that touches each word of a
 large object several times), the CADR would finish, and the stop is a
-limit of the runtime. L is provisional:
-whether it is above every legitimate instruction's count is not yet
-measured. Experiment: run the engine over the reference traces and
-fixtures recording each instruction's largest count by row, and run
-the worst-case legitimate instructions: a full-screen
-`%DRAW-RECTANGLE` (23,112 column words, 21.2), a `%BLT` of the largest
-array once its row is specified, the longest bignum division numbers
-contract 11 admits, with an add-back on every pass, and MEMQ, LENGTH
-and ASSQ walks of the longest lists the traced worlds hold; time the last in both builds (a native walk of 2^24 CAR-and-CDR
+limit of the runtime.
+
+**The funnel's interface.** The counts are module state of the
+funnel, as the store is, so these take no machine:
+
+| Function | Contract |
+|---|---|
+| `lm_mem_work_begin()`, `lm_mem_work_end()` | open and close a unit (above) |
+| `lm_mem_charge(n)` | add `n` work units; `LM_MEM_WORK_LIMIT`, adding nothing, past L; `LM_MEM_NO_UNIT` with no unit open |
+| `lm_mem_work_left()` | L minus the work count |
+| `lm_mem_charge_service()` | add one to the service count; `LM_MEM_PAGER_LIMIT`, adding nothing, past S; `LM_MEM_NO_UNIT` with no unit open |
+| `lm_mem_set_service_limit(s)` | the host's S, set with the store's size before the first unit |
+| `lm_mem_peek(va, &q)` | host inspection: the word at `va` if its page is resident, else absent; no pager, device or count |
+
+L is provisional: whether it is above every legitimate unit's count is
+not yet measured. Experiment: run the engine over the reference traces
+and fixtures recording each unit's largest count by row (and by
+boundary step), and run the worst-case legitimate instructions: a
+full-screen `%DRAW-RECTANGLE` (23,112 column words, 21.2), a `%BLT` of
+the largest array once its row is specified, the longest bignum
+division numbers contract 11 admits, with an add-back on every pass,
+and MEMQ, LENGTH and ASSQ walks of the longest lists the traced worlds
+hold; time the last in both builds (a native walk of 2^24 CAR-and-CDR
 steps takes about 0.8 s, 12.11; the Wasm build is unmeasured). Default
-if the experiment cannot be run: L = 2^24 - 1. Operations whose work
-their operands bound, such as a disk transfer, charge the slice's
-budget in proportion (design 11.2) and are not counted.
+if the experiment cannot be run: L = 2^24 - 1. If it finds a legitimate
+unit above L, L is raised to twice the largest count measured, provided
+a unit of that size stays within about two seconds in the Wasm build;
+otherwise that row's instruction is a limit of the runtime, listed in
+`docs/compatibility.md` with the row, the count and its stop. Operations
+whose work their operands bound, such as a disk transfer, charge the
+slice's budget in proportion (design 11.2) and are not counted.
 
 ## 4. Operand fetch
 
@@ -4272,9 +4399,10 @@ U8), so the work budget of 3.2 bounds the routine's work in each
 **macroinstruction**: every comparison step reads its operands through
 the funnel, and the one count is kept, not reset, across every guest
 call, inline callee and resume from a token list (17.8) inside the same
-instruction (it is reset only at an instruction start, 3.2). However the calls nest, the funnel's
-`LM_MEM_WORK_LIMIT` stops the routine `UNIMPLEMENTED` with 3.2's
-report, which names the innermost token of a resumed list as the row,
+instruction (it is reset only at the start of a unit of work, 3.2).
+However the calls nest, the funnel's `LM_MEM_WORK_LIMIT` stops the
+routine `UNIMPLEMENTED` with 3.2's report, which names the innermost
+token of a resumed list as the row,
 with the state as 17.11 says (17.13 EQ8); a comparison that ends below
 the limit gets the result the CADR gets. Circularity in the cars
 reaches the guest call at depth 10 and recurses through the guest call,
@@ -4679,8 +4807,8 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
   and `"ABC"`, run in the reference: `NIL` confirms (the same lists nested
   3 deep give `T`). Default: as specified (mode EQUAL after the call).
 
-* **EQ8. The work budget.** The budget of 3.2 (2^24 - 1 funnel accesses
-  an instruction) is the runtime's; the CADR has none and finishes any
+* **EQ8. The work budget.** The budget of 3.2 (2^24 - 1 work units
+  per instruction) is the runtime's; the CADR has none and finishes any
   comparison that ends, however long. A comparison reads each of its
   two operands' words at least once, so one that reaches the limit
   compares structures of about 2^23 words each, or circular ones; no
@@ -6142,14 +6270,15 @@ the CAR step, the CDR step and the CAR-and-CDR step are 12.3, 12.4 and
 12.5, with their error modes, traps, restarts and stops. "`a` is `b`" is
 12.2's same object. Three more:
 
-**The walk budget.** Every walk below reads its list through the
-funnel, so the work budget of 3.2 bounds the rows' walks, nested walks
+**Walks and the work budget.** Every walk below reads its list
+through the funnel, so the work budget of 3.2 bounds the rows' walks,
+nested walks
 included (TYPEP's `GET`, `NTH` and MEMQ walks add to the one count of
 its instruction): the funnel's `LM_MEM_WORK_LIMIT` stops the row
 `UNIMPLEMENTED` with 3.2's report, with the state as at the
 instruction's start (19.11). For one walk this is MEMQ's bound: a walk
-that reaches the limit is circular or too long (12.11). GETL's product of two walks,
-TYPEP's repeated walks and an NTHCDR or NTH of a large count around a
+that reaches the limit is circular or too long (12.11). GETL's
+product of two walks, TYPEP's repeated walks and an NTHCDR or NTH of a large count around a
 circular list (20.5) can also reach it where the CADR would finish;
 that is the documented limit of 3.2 (no world is known to hold a plist
 and an indicator list whose product approaches it). The safe rows walk
@@ -6271,8 +6400,8 @@ them in `M-B` and `M-S`.
    CDR step again (past the value), into `t`; go to 3.
 
 Deliver the result. Pops 2; the words pushed are popped again. The
-indicator list is walked once per plist entry, so the walk budget
-(20.2) bounds the product.
+indicator list is walked once per plist entry, so the work budget of
+3.2 bounds the product (20.2).
 
 ### 20.5 NTHCDR, NTH, NTHCDR-SAFE and NTH-SAFE
 
@@ -6311,7 +6440,8 @@ after the first safe CDR the loop compares the data type of the link
 just walked with 1, not the count: for a list (14) it repeats, and a
 non-list's safe CDR is `NIL`, which ends the walk at the next test. For
 every n of 1 or more the walk therefore runs to the end of the list and
-the result is `NIL` (or the walk budget stops it, on a circular list);
+the result is `NIL` (or the work budget of 3.2 stops it, on a circular
+list);
 only n = 0 returns the object. The documented meaning of the row is the
 n-th cdr; the contract follows the microcode (20.10 PQ6).
 
@@ -6385,7 +6515,7 @@ path; `DTP-INSTANCE`, the flavor path; any other, `t` := `NIL`.
 6. Pop `y`, then `x`. If `t` is `NIL`, the result is `NIL`. Otherwise
    `n` := `t` and go to 2.
 
-The loop is bounded by the walk budget (20.2): an include chain that
+The loop is bounded by the work budget of 3.2: an include chain that
 cycles stops there. The microcode does not check
 `DEFSTRUCT-DESCRIPTION-NAMED-P`, which its comment lists (2367-2371).
 
@@ -6690,20 +6820,27 @@ TQ1). Lisp passes `ALU-IOR`, `ALU-ANDCA`, `ALU-XOR` and `ALU-SETA`
 outside the pattern are rewritten too: `f(m, 0)` is `m` for `IOR`, `XOR`
 and `ANDCA` and 0 for `SETA`.
 
-**The drawing limit.** A TV row's work is bounded before it writes: at
-most 2^24 rows for `%DRAW-CHAR` and 2^24 column words (rows times
-columns) for `%DRAW-RECTANGLE` (21.7, 21.8). Past the limit the runtime
-stops `UNIMPLEMENTED` naming the row and the counts, with the state of
-21.10. The CADR would finish, or trap partway; the limit is a documented
-bound of the runtime that keeps one instruction's work to tens of
-milliseconds, checked ahead of the work, with the work budget of 3.2 as
-the backstop. A whole 768 by 963 screen is 23,112 words. The limit
-applies to the counts as given, not to the
-rows the CADR would reach: a %DRAW-RECTANGLE whose height times its
-columns passes the limit on a sheet with `LPL` > 0 stops, where the CADR
+**The drawing limit.** A TV row's work is 3.2's check ahead of the
+work, made before the row reads its first raster or screen word. The
+work from the check until the row delivers is at most `5n` work units
+for a `%DRAW-CHAR` of `n` rows (each row a font word read and two
+screen words read and written, 21.7 step 7) and at most `c(2h + 1) + 1`
+for a `%DRAW-RECTANGLE` of `h` rows and `c` columns (a read and a write
+each column word, the read below each column and the pop of `z`, 21.8
+steps 6-7). The row computes this bound exactly in 64 bits (`h` < 2^25
+and `c` <= 2^20; `c` is 0 when nothing is drawn) and compares it with the budget left,
+`lm_mem_work_left()`; when the work exceeds it the runtime stops
+`UNIMPLEMENTED` naming the row, the counts, the work and the budget
+left, with the state of 21.10, before any screen word is read. So an
+admitted row never stops inside its drawing. The CADR would finish, or
+trap partway; the limit is a documented bound of the runtime. A whole
+768 by 963 screen is 23,112 words, a rectangle of 24 columns of 963
+rows, whose work is 46,249 units. The limit applies to the counts as
+given, not to the rows the CADR would reach: a %DRAW-RECTANGLE whose
+work passes the limit on a sheet with `LPL` > 0 stops, where the CADR
 would often trap partway instead: 22521 at the first row past `END`, or
-22515 at the first column past it. Clipping the count to the
-buffer would keep the stop for `LPL` = 0 only and cost a division per
+22515 at the first column past it. Clipping the count to the buffer
+would keep the stop for `LPL` = 0 only and cost a division per
 column; the stop is the smaller answer for a rectangle that runs off
 the buffer.
 
@@ -6956,8 +7093,8 @@ bits.
    notes the `w` = 32 case, uc-tv 164-165); the runtime stops
    `UNIMPLEMENTED` (21.11 TQ3).
 6. Rows `n` := `H`, or 1 if `H` <= 1: the first row is drawn before the
-   count is tested. Rows per word `R'` := `R`, or 1 if `R` is 0. If `n`
-   > 2^24, the drawing limit (21.2).
+   count is tested. Rows per word `R'` := `R`, or 1 if `R` is 0. If `5n`
+   exceeds the budget left, the drawing limit (21.2).
 7. For row `i` from 0 to `n - 1`, with `c_i` := `e + i * LPL` (the whole
    `LPL`):
    * At `i mod R'` = 0, raw read the font word at `E_F + o + i / R'`
@@ -7011,8 +7148,8 @@ rows high with its top-left pixel at (x, y), combined with the sheet by
    runs on it in full, its checks, traps and reads included, and
    rewrites each of its `h` words with `f(old, 0)`, which clears them
    for `SETA` and leaves them for `IOR`, `XOR` and `ANDCA` (21.2).
-5. If `h` times the number of columns is above 2^24, the drawing limit
-   (21.2).
+5. With `c` the number of columns drawn (0 when step 4 draws
+   nothing), if `c(2h + 1) + 1` exceeds the budget left, the drawing limit (21.2).
 6. For each column `k` in order, at word `e_k` := `e + k` with its mask
    `a`:
    1. If `e_k` < `ADDRESS` (trap 22514) or `e_k` >= `END` (22515), trap

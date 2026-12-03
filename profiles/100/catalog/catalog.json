@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "03107902bea13cb85ec7fad1d3b04f4035a757f4762f96a83a7350c5d9c9ba77"
+      "sha256": "d38b4719d5f07162fcd99765c722ef1ee9952b4b4132df4276ad37a2101974cc"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -21049,7 +21049,7 @@
         "ARGTYP FIXNUM PP NIL (22455, 22457) on y and x, no restart",
         "GAHDR's ARGTYP ARRAY 10767 (restart GAHDR) and TRANS-TRAP of the header or instance-variable read (sections 4.1, 18.B5)",
         "stop UNIMPLEMENTED on an array sheet, an indirect screen array, array type 0 or another sheet data type (section 21.11 TQ2-TQ4)",
-        "stop UNIMPLEMENTED past the drawing limit of 2^24 (section 21.2)",
+        "stop UNIMPLEMENTED when the drawing work exceeds the work budget left (section 21.2)",
         "halt on a non-header word under GAHDR (section 16.7)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)",
@@ -21122,7 +21122,7 @@
         "ARGTYP FIXNUM PP NIL (22455, 22457) on y and x, no restart",
         "GAHDR's ARGTYP ARRAY 10767 (restart GAHDR) and TRANS-TRAP of the header or instance-variable read (sections 4.1, 18.B5)",
         "stop UNIMPLEMENTED on an array sheet, an indirect screen array, array type 0 or another sheet data type (section 21.11 TQ2-TQ4)",
-        "stop UNIMPLEMENTED past the drawing limit of 2^24 (section 21.2)",
+        "stop UNIMPLEMENTED when the drawing work exceeds the work budget left (section 21.2)",
         "halt on a non-header word under GAHDR (section 16.7)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)",

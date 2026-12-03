@@ -363,12 +363,17 @@ the page the written table entry names (section 4.3), and where dirty state
 is recorded. Because every write reaches it by
 construction, no writer has to remember invalidation. An access to an
 unmapped address is a guest fault or a device call, never a host
-out-of-bounds read. The funnel also counts the virtual accesses of the
-running instruction, and one for each CAR or CDR step, and refuses, with no effect, the one past the
-instruction's work budget (instruction contract 3.2), so every loop that
-reads or writes guest memory is bounded without counting steps of its
-own. Compiled code may inline the hit path of a read or write, adding to
-that count as the funnel does, and must call the funnel on any miss.
+out-of-bounds read. The funnel also counts work units: one for each
+word a virtual access reads or writes and one for each CAR, CDR or
+CAR-and-CDR step, per unit of work (an instruction, one step of a
+boundary's work, or a host entry, each starting the count at 0). It
+refuses, with no effect, the word past the work budget, and it bounds
+the pager services one unit starts by a host resource limit
+(instruction contract 3.2), so every loop that reads or writes guest
+memory is bounded without counting steps of its own. Compiled code may
+inline the hit path of a read or write, adding to that count as the
+funnel does; it calls the funnel on any miss and whenever the count
+plus the access's words would pass the budget.
 
 ### 4.6 Objects
 
@@ -911,6 +916,10 @@ state. Rules:
 - Baseline code is a sequence of calls to the same operation functions T0
   uses. A fast path replaces a call only when it has an interpreter
   equivalence test and a guard-failure test, and its miss path is that call.
+- Compiled code makes exactly the funnel accesses and list-step charges
+  T0 makes for each instruction, none removed or merged, so its work
+  count, and any stop at the work budget, is T0's (instruction contract
+  3.2).
 - Budget is counted per instruction and tested once per resume point and at
   backward branches, never at each branch site. Raising a pending event
   zeroes the budget, so one signed comparison covers both "slice over" and
@@ -1312,12 +1321,15 @@ The worker calls `lm_run` in slices bounded by both the instruction budget
 and elapsed time, and yields to its event loop between slices through a
 `MessageChannel`, which background tabs do not throttle. Operations whose
 work for one instruction their operands bound, such as a disk transfer or
-a block transfer, charge the budget in proportion, so a slice stays bounded. The
-work of one instruction is bounded by construction: the access funnel
-counts the virtual accesses each instruction makes and refuses the one
-past a fixed work budget, so an instruction whose work grows with guest
-data (a list walk, a comparison) stops with a report instead of running
-on ([instruction contract 3.2](docs/instruction-contract.md)). The
+a block transfer, charge the budget in proportion, so a slice stays
+bounded. The work of one instruction, and of each step of a boundary's
+work, is bounded by construction: the access funnel counts the work
+units each such unit makes (its words accessed and list steps) and
+refuses the one past a fixed work budget, and it bounds the unit's
+pager services by a host resource limit, so a unit whose work grows
+with guest data (a list walk, a comparison, a continuation a sequence
+break resumes) stops with a report instead of running on
+([instruction contract 3.2](docs/instruction-contract.md)). The
 core is never re-entered while it runs.
 
 The page never stays blank: error handlers are installed before any module

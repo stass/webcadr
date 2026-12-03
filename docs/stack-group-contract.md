@@ -446,6 +446,14 @@ entry:
 | an error-table key or a `RESTART` address | trap and restart (design 5.4), by the trap package (Dependencies) |
 | anything else | stop with a report naming the token |
 
+A token whose run stops (any funnel status, the work budget's
+`LM_MEM_WORK_LIMIT` included, or a stop of the continuation it runs)
+ends the loop: no further token runs, the stop propagates to the
+operation that started the loop, and the state is as left at the
+stop (instruction contract 3.2). The loop's work is counted in the
+unit that runs it: the switching instruction, or the sequence break
+of section 10.
+
 A misc instruction that switches pushes the token of its destination
 before the switch, as the CADR's misc dispatch does (`D-MISC-DEST`,
 uc-macrocode 505-512, whose targets each make a `CALL 0` to the
@@ -637,6 +645,21 @@ first instruction.
    A 441 (stale, SG4), A 53 := `DTP-FIX` 0 (SG7); then section 7 by the
    scheduler's state.
 
+**The work budget.** The take is one unit of work of instruction
+contract 3.2, its own and no instruction's: the dispatcher opens
+it before step 1, and everything through step 8 adds
+to that unit's count: the binding swap of step 7 (section 6), the
+entry, and the pending tokens section 7 runs (7.4), a trap-and-restart
+token that resumes a trapped instruction's continuation included,
+however long that continuation walks. Any funnel status inside the
+take, `LM_MEM_WORK_LIMIT` and `LM_MEM_PAGER_LIMIT` included, ends it:
+`lm_sb_take` returns false with the stop recorded as 3.2's stop of a
+boundary step (the step named as the sequence break, the boundary's
+`icount`, and the innermost token running when tokens run), and the
+state is as the take left it at the refused access (3.2). The
+boundary's tick and deliveries are units of their own and do not run
+after the stop.
+
 No instruction executes: `icount` and virtual time do not advance, and
 the next step is the scheduler's instruction. The scheduler runs under
 `WITHOUT-INTERRUPTS` (`proces` 704), so a request raised while it runs is
@@ -674,7 +697,9 @@ Before using them:
 * A micro-stack block popped (5 step 8) stays at or above `A-QLBNDO`.
 * The swap walks (6) stay between `A-QLBNDO` and `sb`; each upper word's
   locative is followed by the typed read, which stops or faults on an
-  address it cannot serve.
+  address it cannot serve. Their reads and writes, and the token loop
+  of 7.4, go through the funnel, so the work budget of instruction
+  contract 3.2 bounds them in the unit that runs them.
 * Leader word 5 (8.4) and the state words: `DTP-FIX`, or stop.
 
 ## 12. Interfaces
