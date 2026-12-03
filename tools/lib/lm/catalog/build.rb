@@ -37,9 +37,8 @@ module LM
       # Histogram; digests: {input file => SHA-256}. Returns the catalog as
       # a Hash in output order.
       def self.call(isa:, misc:, contracts:, histogram:, digests:)
-        decoder = Decoder.new(isa)
         misc = misc_by_number(misc)
-        word_forms = Array.new(WORDS) { decoder.decode(_1) }
+        word_forms = decode_words(isa)
         word_ids = word_forms.map { identify(_1, misc) }
         rows = rows(word_forms, word_ids, misc)
         check_contracts(contracts, rows)
@@ -53,6 +52,17 @@ module LM
                         .map { row(_1, contracts.fetch("rows").fetch(_1.id, {}), counts.fetch(_1.id, zero)) }
         }
       end
+
+      # Each 16-bit word's row id, or the Undefined that says why it has
+      # none: the classification the catalog's rows and counts are made
+      # of, for tools that name the rows of instruction words
+      # (tools/fixture-select). isa, misc: parsed tables (string keys).
+      def self.word_ids(isa:, misc:)
+        by_number = misc_by_number(misc)
+        decode_words(isa).map { identify(_1, by_number) }
+      end
+
+      def self.decode_words(isa) = Decoder.new(isa).then { |decoder| Array.new(WORDS) { decoder.decode(_1) } }
 
       # A word's row id, or Undefined.
       def self.identify(form, misc)
@@ -165,8 +175,8 @@ module LM
          "phases" => PHASES.to_h { |phase| [phase, histogram.words.values.sum { _1.fetch(phase) }] },
          "undecoded" => undecoded}
       end
-      private_class_method :identify, :rows, :misc_by_number, :order, :check_contracts, :zero, :row_counts, :row,
-                           :misc_fields, :summary
+      private_class_method :decode_words, :identify, :rows, :misc_by_number, :order, :check_contracts, :zero,
+                           :row_counts, :row, :misc_fields, :summary
     end
 
     # The frequency-ordered list of a built catalog: rows by total count,

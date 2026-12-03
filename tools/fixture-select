@@ -1,0 +1,37 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Chooses fixture windows from a full-record reference trace
+# (docs/fixtures.md section 5; tools/lib/lm/fixture_select.rb). Reads the
+# trace on standard input, so a long run can stream it through a FIFO:
+#
+#   tools/fixture-select --allowed ALLOWED --required REQUIRED profiles/100 \
+#     < trace.txt > windows.txt
+#
+# ALLOWED and REQUIRED list catalog row ids (the `id` of
+# profiles/100/catalog/catalog.json), one per line; blank and `#` lines are
+# skipped. A word's row is the catalog's classification of it by the
+# profile's isa and misc tables. The output is the fixture run's windows
+# file: lines `N M NAME`, N increasing, NAME `body-N` or `call-N`. Each
+# required row that fewer than four kept windows hold is reported on
+# standard error.
+
+require "json"
+require_relative "lib/lm/catalog/build"
+require_relative "lib/lm/fixture_select"
+
+usage = "usage: tools/fixture-select --allowed FILE --required FILE PROFILE-DIR < TRACE"
+abort usage unless ARGV.size == 5 && ARGV[0] == "--allowed" && ARGV[2] == "--required"
+begin
+  tables = %w[isa misc].to_h { [_1.to_sym, JSON.parse(File.read(File.join(ARGV[4], "#{_1}.json")))] }
+  word_rows = LM::Catalog::Build.word_ids(**tables)
+  known = word_rows.grep(String).to_h { [_1, true] }
+  allowed, required = [ARGV[1], ARGV[3]].map { LM::FixtureSelect.read_rows(_1, known:) }
+  result = LM::FixtureSelect.call($stdin, word_rows:, allowed:, required:)
+  print result.windows.map { "#{_1}\n" }.join
+  result.shortfall.each { |row, held| warn "fixture-select: #{row}: held by #{held} kept windows" }
+rescue LM::Error, JSON::ParserError, SystemCallError, KeyError => e
+  abort "fixture-select: #{e.message}"
+end
