@@ -1,7 +1,9 @@
 # Device contract: disk, keyboard, clock, display, mouse and Chaosnet
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract fixes what the guest sees of the devices of design.md
-section 7.2 that a boot to the Listener and a typed session need: the
+section 11.3 that a boot to the Listener and a typed session need: the
 disk primitive `%DISK-OP` and the transfer it shares with the pager
 (plan S3.9), the keyboard as the interrupt microcode buffers it, the
 microsecond clock and the 60 Hz tick, the TV framebuffer with its
@@ -26,7 +28,7 @@ Numbers are octal unless marked decimal; bit positions are decimal, bit 0
 the least significant. State fields are those of
 `docs/state-contract.md` section 6.1.
 
-What the browser host supplies (design 10.2: the disk's base image and
+What the browser host supplies (design 11.2: the disk's base image and
 overlay storage, display posting, input capture) is out of scope beyond
 the interfaces of section 9.
 
@@ -238,10 +240,10 @@ reads them and writes the block.
 
 **Recording.** Each block a write stores advances the disk's write
 generation by one and makes the block one of the blocks the state image
-records (design 6.2, DISK section; state contract 6.2). A read takes
+records (design 10.3, DISK section; state contract 6.2). A read takes
 the block as last written, or the base image's block when none was.
 A read-compare changes nothing. Transfers charge no virtual time
-(design 10.2); the slice budget is charged one unit per block, which no
+(design 11.2); the slice budget is charged one unit per block, which no
 guest state shows. Before each page moves, the transfer of `%DISK-OP`
 charges one work unit (instruction contract 3.2, `lm_mem_charge`); a
 refusal stops the transfer there, the pages already moved staying
@@ -357,7 +359,7 @@ the write generation rises by 1 and the image records block 91053.
 
 ### 3.1 Path
 
-The keyboard is a microcode-buffered device (design 7.2; `io.json`
+The keyboard is a microcode-buffered device (design 11.3; `io.json`
 `e12`, confirmed by E12): the Unibus interrupt microcode reads each key
 code from the keyboard registers and stores it in a wired buffer that
 Lisp reads; Lisp never reads the keyboard registers. The runtime
@@ -535,7 +537,7 @@ the tick runs the handler whatever bit 3 says, `TRACK-MOUSE` (section
 first tick.
 
 The interval timer is never written in a boot and session (E12); a
-write to 764124 stops `UNIMPLEMENTED` (design 8.1), so `timer_due`
+write to 764124 stops `UNIMPLEMENTED` (design 11.1), so `timer_due`
 stays 0 and is never due.
 
 ## 5. Clock and beeper
@@ -544,7 +546,7 @@ stays 0 and is never due.
 
 With deterministic time, a read of 764120 returns `vtime` modulo 2^16
 (decimal) in bits 0-15, latches `vtime` modulo 2^32 for 764122, and
-then advances `vtime` by one (design 8.1; `docs/reference.md`). A read
+then advances `vtime` by one (design 11.1; `docs/reference.md`). A read
 of 764122 returns bits 16-31 of the last latched value and changes
 nothing; before any latch it returns 0, and while the latch is unknown
 (section 8) it stops `UNIMPLEMENTED` naming the missing device record.
@@ -585,7 +587,7 @@ Unibus registers (uc-cadr 215-224). The latch is device state and travels in the
 record (state contract 6.3).
 
 Microcode readers inside an operation advance `vtime` by their reads,
-as the runtime's operation for them does (design 8.1): `%BEEP`
+as the runtime's operation for them does (design 11.1): `%BEEP`
 (section 5.3) and the swap (two reads per swap, the pager contract's).
 
 ### 5.2 The 60-cycle counter
@@ -836,7 +838,7 @@ reference name the usim fork's `uch11.c`, `iob.c` and
 ### 13.1 Policy: an isolated interface
 
 The runtime models one CADR interface on a cable of its own. No host
-network is ever reached (design 11.1: no packet leaves the process; the
+network is ever reached (design 11.4: no packet leaves the process; the
 host controls capabilities). By default no medium is attached: there
 is no other station, a transmitted packet is dropped, and nothing is
 received except what the event log delivers (13.6).
@@ -854,7 +856,7 @@ addressed to its own host in software, without the hardware (chsncp
 **One input path.** Every word that enters the receive buffer comes
 from a `chaos` event that the delivery step takes from the event source
 (13.6). A medium, when one is attached (the in-process switch and peer
-of design 11.1, plan S4.4a), receives transmitted packets through the
+of design 11.4, plan S4.4a), receives transmitted packets through the
 medium interface (13.9) and answers only by queuing `chaos` events; it
 never writes the interface and never calls into the machine. A replay
 attaches no medium: the log's recorded answers are its inputs, and a

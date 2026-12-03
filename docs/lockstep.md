@@ -1,5 +1,7 @@
 # Lockstep: trace, compare and replay
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 The lockstep differential (design.md 13.1) runs the T0 interpreter beside
 the reference and finds the first macroinstruction at which they part. The
 reference side is the `usim` fork's adapter (`docs/reference.md`, Trace
@@ -54,7 +56,7 @@ Three properties follow and need no further mechanism:
 `lm_t` from a version 2 state image, through the validating reader
 (`include/lm/state_image.h`) and nothing else. It lives with the image
 code in `src/image`, because
-boot and host checkpoints load the same way (design.md 6.2). It does, in
+boot and host checkpoints load the same way (design.md 10.3). It does, in
 order:
 
 1. Read the image with a sink that accepts partial images. A rejected
@@ -254,7 +256,7 @@ exactly then, by the reader's rule), then deliver what is due at the new
 boundary. A slice therefore always ends after a boundary's deliveries, and
 the loop of section 1 sees each boundary as an export would show it.
 
-Three things can be due at a boundary (design.md 8.1):
+Three things can be due at a boundary (design.md 11.1):
 
 | Due | When |
 |---|---|

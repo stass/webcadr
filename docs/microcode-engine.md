@@ -604,7 +604,12 @@ Listener is in the 200,000,000 macroinstructions after it. The fast start
 is a state image taken at an idle Listener, which the page ships as a
 separate asset with the AGPL notice and corresponding source (decision
 O8). It is a startup shortcut that satisfies no gate, and a cold boot is
-always offered.
+always offered. Its clock continues from the value it was saved with
+(9.2), so after a resume the guest's time of day is behind by the
+checkpoint's age unless the guest asks the time server again. Whether
+System 100 asks again is unverified; resuming the checkpoint with the time
+peer attached settles it. Until then, and if it does not ask, a cold boot
+is the way to a correct time of day.
 
 The PROM is not on the disk, whose partitions are `MCR1` to `MCR8`,
 `PAGE`, `LOD1` to `LOD8` and `FILE`; the reference takes it from the
@@ -900,9 +905,21 @@ mode.
 
 ### 9.2 Interactive time
 
-The host supplies monotonic time. The clock register reads it, the tick is
-raised from it, and inputs are placed in device registers between slices.
-A slice can end at any step.
+The host supplies monotonic time, and `vtime` follows it: when a machine
+is powered on or loaded, the host notes its monotonic time, and `vtime` is
+from then on its starting value (zero, or the image's) plus the host time
+elapsed since. The clock register reads `vtime`. When `vtime` reaches
+`next_tick` one tick is raised and `next_tick` moves to the next multiple
+of 16,667 above `vtime`, so a slow host produces fewer ticks, not a burst.
+Inputs are placed in device registers between slices. A slice can end at
+any step.
+
+A loaded image's clock therefore continues from the value it was saved
+with, and never steps backwards, whether the image was taken in
+deterministic mode at build time (the Listener checkpoint of 5.1) or by a
+host in another process. The time an image spent saved does not pass for
+the guest, so its time of day is behind by that time unless the guest
+asks the time server again (5.1).
 
 The CADR does not halt when Lisp is idle: the scheduler polls. Sleeping an
 idle machine is therefore host policy, not a stop reason. The worker may
@@ -1197,7 +1214,7 @@ of rules only the owner edits; appendix A.3 proposes the edits.
 | O5 | T2 paths are specialised from the microcode itself, to be confirmed once T1 is measured. A distributed T2 artefact follows O4 | No second semantics, and exact state by construction |
 | O6 | `design.md`'s success criterion 2 names no mechanism, and criterion 5 is about hardware features; A.3 gives the wording | A new function runs on whatever tier is installed; and the engine executes microinstructions, so a criterion that forbids them cannot stand |
 | O7 | The PROM runs. The loader of 5.3 exists only as H9a's default | It costs the mode register, takes microload parsing out of the boot path, and tests the processor on every boot |
-| O8 | The page ships a Listener checkpoint as a separate asset with the AGPL notice and corresponding source, as it ships the disk | Everything in it derives from the disk and the PROM. Without it every start is a cold boot, about 205 s at T0's target |
+| O8 | The page ships a Listener checkpoint as a separate asset with the AGPL notice and corresponding source, as it ships the disk | Everything in it derives from the disk and the PROM. Without it every start is a cold boot, about 205 s at T0's target. Its time of day is behind by its age unless the guest asks the time server again (5.1, 9.2) |
 | O9 | The implementation role may see microcode words a run executed, as data: the raw 48-bit word, its `cadr.json` decode, the differing state values, the step and address. It never reads the microcode's source, listings or symbol files, and a divergence report carries no symbolic names; it uses the names the profile tables record as cited facts. Diagnosis stays with the specification role | Locating a divergence needs no knowledge of what the microcode does; naming its cause does |
 
 ## 15. Rejected alternatives
@@ -1236,7 +1253,8 @@ of rules only the owner edits; appendix A.3 proposes the edits.
 This appendix is not part of the design. It records what the design asks
 of everything else, for the change that rewrites `design.md` in place and
 for `plan.md` and `TODO.md`, where its content moves. None of these edits
-is made by this document.
+is made by this document. Its `design.md` section numbers are those of
+`design.md` at 52fa4de.
 
 ### A.1 What the design removes
 

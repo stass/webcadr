@@ -1,5 +1,7 @@
 # Allocator contract: areas, regions, the extra PDL and its write barrier
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract fixes how the runtime allocates guest storage (design.md
 section 8.1, plan.md S3.3 and S3.3a): the area and region tables it
 reads and writes, the cons caches, how a region is chosen and grown,

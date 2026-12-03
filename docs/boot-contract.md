@@ -1,5 +1,7 @@
 # Boot contract
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 `lm_boot` builds the machine state at the first macroinstruction of a
 cold boot directly from a disk image, without running the PROM or the
 microcode. This contract says what that state is and how each part of it

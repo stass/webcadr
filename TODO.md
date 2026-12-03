@@ -25,7 +25,7 @@ that falls outside or between its packages.
   held in C locals across a make-list offer's allocation (`x` in
   `RETURN-NEXT-VALUE`, `c` in `store_list`, the rest of the list in `t`)
   are safe only while a list allocation never purges or moves objects
-  (design 7). The rest, in parts sized for one change each:
+  (design 7 at 52fa4de). The rest, in parts sized for one change each:
   (c) throws: `*THROW`, `*UNWIND-STACK` (9.1), the search and its
   `THROW-TRAP` continuation (9.2), unwinding frames (9.4 steps 2-6),
   resuming a catch or unwind-protect (9.5, also the unwind-protect a return meets), `THROW-N`,
@@ -119,7 +119,7 @@ that falls outside or between its packages.
   readers of the microsecond clock (`%BEEP`, the page swap, timestamped
   Unibus input, the timed-output wait, mouse tracking, metering) with the reads each makes per operation
   and its citation, so T0 advances virtual time as the reference does
-  (design 11.1).
+  (design 11.1 at 52fa4de).
 - [Low] usim fork: deterministic mode raises interval-timer vector 274
   16 v microseconds of virtual time after a write of v (v = 0 fires at the next boundary);
   no source or run confirms the hardware semantics. System 100 never
@@ -363,7 +363,7 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/profile/fef.rb: `adl_entry_words` (from the compiler
   and the guest's ADL walkers) is not compared with `adl_dispatch`; that
   the init-word syntaxes and options are exactly where QBOPNP and QBOPTT
-  are reached and skip a word was checked by hand (design.md 5.2).
+  are reached and skip a word was checked by hand (design.md 5.2 at 52fa4de).
   Comparing them needs the handlers' control flow (QREDT1's optional
   handler is QBOPNP's dispatch label; QBDT2's optional and aux handlers
   reach QBOPTT's through jumps).
@@ -384,7 +384,7 @@ that falls outside or between its packages.
   pointer-field bit above them set, and no Lisp source reads the `%%US-` fields. Record the
   address field as a derived entry citing E7 instead of the unverified
   constant.
-- [Medium] profiles/100/ucode.json: design 5.4's closed token set has a
+- [Medium] profiles/100/ucode.json: the closed token set of design 5.4 at 52fa4de has a
   third part, the return addresses of every microinstruction that pushes
   the micro-stack (calls, and dispatches with the push bit). E7 observed
   three (`UAPLY4R+1`, `M-T-TO-STACK`, `QMDDR`). Extract the set
@@ -604,7 +604,7 @@ that falls outside or between its packages.
 - [Low] tools/lm/fixture_set.c: the page hash table is read at
   A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
   `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired
-  pages (design.md 4.3). Refuse a table or communication area above the
+  pages (design.md 4.3 at 52fa4de). Refuse a table or communication area above the
   view's wired size (`lm_fixture_view_t` `wired`, lm/wired.h).
 
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
@@ -614,10 +614,10 @@ that falls outside or between its packages.
   naming an access kind or one of the tables, across the microcode files,
   and list or refuse each effective I-ARG.
 - [Medium] src/core/mem.c `lm_mem_fetch_code`: the code fetch checks the PC
-  against a `limit_pc` its caller supplies, while design 4.5 bounds it
+  against a `limit_pc` its caller supplies, while design 4.5 at 52fa4de bounds it
   against the FEF, so every caller must derive the limit correctly. Once
   the FEF reader (S1.6) exists, take the bound from a validated FEF instead.
-- [Medium] src/core/mem.c `store_word`, design.md 4.5: the store routine
+- [Medium] src/core/mem.c `store_word`, design.md 4.5 at 52fa4de: the store routine
   is where a write to a `code` page drops compiled-code lookups and dirty
   state is recorded, but it sees only a physical address, while `code`
   lives on virtual `xlate` entries; a physical write would miss the
@@ -665,7 +665,7 @@ that falls outside or between its packages.
   the constant's register to the map write or bound it by the field;
   nothing checks that every `forward` kind has an address rule; only a
   `(LISP-BYTE f) MD` test counts as testing the word.
-- [Medium] src/core/mem.c, design.md 4.5, 8.1: three table outcomes stop
+- [Medium] src/core/mem.c, design.md 4.5 and 8.1 at 52fa4de: three table outcomes stop
   with `LM_MEM_UNIMPLEMENTED` because they depend on state the tables do
   not describe: `self_reference` (every D-TRANSPORT read of a
   `DTP-SELF-REF-POINTER`, routine in flavor methods; the word decides
@@ -727,7 +727,7 @@ that falls outside or between its packages.
 - [Medium] src/host/: the browser host does not attach a loaded image's
   disk. `lm_load_disk` (include/lm/load.h) refuses an image naming a
   persistent overlay, and the IDNT digest is the release image's, not
-  that image with the saved overlay applied (design 11.5); define how
+  that image with the saved overlay applied (design 11.2); define how
   the host verifies its base and resumes its overlay's write generation.
 - [Low] tools/lm/lockstep_main.c `lm_compare_main`: `lm compare` takes no
   `--disk`, so a compared run over a complete image stops at its first
@@ -927,7 +927,7 @@ that falls outside or between its packages.
   instruction with no handler, because the catalog's row table and the
   matcher are the `lm` tool's (`tools/lm/catalog_rows.h`,
   `tools/lm/census.c`). Move them into the core so every report names its
-  row, as design 6 says; until then a host maps `op` to the row (`lm run`
+  row, as design 6 at 52fa4de says; until then a host maps `op` to the row (`lm run`
   and `lm compare` do, through `lm_catalog_row`).
 - [Medium] tests/unit/test_lockstep.c, docs/lockstep.md 10: the synthetic
   fixture of section 10 is not written, so the X6 (free frame) and X8
@@ -974,7 +974,7 @@ that falls outside or between its packages.
   the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
   With the S3 trap package, make the continuation (entry, resume point
-  as design 5.4 tokens, kept registers; docs/instruction-contract.md
+  as tokens of design 5.4 at 52fa4de, kept registers; docs/instruction-contract.md
   3.1) a required argument of `lm_t0_trap`, `lm_t0_read_typed` and
   every helper that calls them, so no trap site can omit it: the
   declarations in src/core/interp_internal.h (`lm_t0_trap`,
@@ -1031,7 +1031,7 @@ that falls outside or between its packages.
   throw action's); a proceed resumes at key+1 and needs `M-2`. Name the
   tokens and `M-2` as the kept register (instruction contract 3.1 item
   3), or stop there as CE10 does.
-- [Low] design.md 5.4: "a block word ... the return address of a
+- [Low] design.md 5.4 at 52fa4de: "a block word ... the return address of a
   microinstruction that pushed the micro-stack" and the closed set's
   third part omit the misc destination targets (444, 665, 1530) and
   the tokens pushed by name (`M-T-TO-CPDL`, `POP-PP-J`) that
@@ -1145,11 +1145,11 @@ that falls outside or between its packages.
 
 ### Devices
 
-- [Medium] include/lm/boot.h, src/image/boot.c: design 11.2's
+- [Medium] include/lm/boot.h, src/image/boot.c: design 11.2's (at 52fa4de)
   `lm_boot_config_t` carries the saved overlay's `write_generation`; the
   boot attaches the disk with 0, so a browser checkpoint's generation
-  check (design 11.5) could match a different session's disk state.
-- [Medium] src/dev/disk.c, docs/device-contract.md 9: design 11.2's
+  check (design 11.5 at 52fa4de) could match a different session's disk state.
+- [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
   write-behind persistence needs the overlay blocks written since the
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer
@@ -1469,7 +1469,7 @@ that falls outside or between its packages.
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find
   each page through the guest's page hash table, which the pager work
-  (design 8.2) defines. Wired memory below `%SYS-COM-WIRED-SIZE` (126000
+  (design 8.2 at 52fa4de) defines. Wired memory below `%SYS-COM-WIRED-SIZE` (126000
   octal in the S0.7 images) is not in that table and is read at its
   virtual address as a physical one (evidence/E8.md, Method). It plugs in as an `lm_word_reader_t`.
 - [Medium] usim fork (`adapter.c`), profiles/100/catalog: the dynamic
@@ -1494,7 +1494,7 @@ that falls outside or between its packages.
   trapping word's pointer and data type as two fixnums before the trap
   and pops them on restart (sys/ucadr/uc-transporter.lisp 143-151;
   docs/instruction-contract.md 4.1 states it). Extract and check it.
-- [Medium] profiles/100/catalog: design 7 also lists trap entries and the
+- [Medium] profiles/100/catalog: design 7 at 52fa4de also lists trap entries and the
   boot entry as catalog rows; the catalog has rows only for
   macroinstruction forms and misc numbers. Add rows for the trap entries
   (from the ucode table's error table) and the boot entry when S3.1 and
@@ -1561,12 +1561,17 @@ that falls outside or between its packages.
   tables to exercise its refusals (word encoding, check word against
   READ-DISK-LABEL's tests, field overlap, band read rules, band page
   layout, space types, layouts and areas).
-- [Low] compiler, browser host (design 9.3, E13): rerun the E13 spike in the
+- [Low] compiler, browser host (design 9.3 at 52fa4de, E13): rerun the E13 spike in the
   installed Safari once "Allow remote automation" is enabled in its Developer
   settings (`safaridriver` refuses a session until then); run a long
   eviction run (many more than three cycles) in every engine to measure the
   bound on process memory under repeated compilation and eviction (design
-  9.3 caps compiled bytes per session until it is known); and measure the cost of tier-up
+  9.3 at 52fa4de caps compiled bytes per session until it is known); and measure the cost of tier-up
   after the first call in each engine, which E13 did not.
   The spike lives outside the repository in
   `/Volumes/Optaine/lispm/spike-e13`; `src/safari-run.mjs` drives Safari.
+- [Low] browser host, Listener checkpoint (design 11.2,
+  docs/microcode-engine.md 5.1): resume the shipped checkpoint with the
+  time peer attached and record whether System 100 asks the time server
+  again, which settles whether a resumed image's time of day stays
+  behind by the time it spent saved.

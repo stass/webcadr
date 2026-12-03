@@ -1,5 +1,7 @@
 # Reference simulator
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 The oracle is the original microcode 323 running in `usim` (design 2,
 13.1). This document says how to build and run it. The simulator is a
 development tool: it is never linked into or shipped with the runtime, and
@@ -334,7 +336,7 @@ likely in the guest's keyboard buffer), while one word or one
 ### State image export
 
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set
-together) write a state image, version 2 (design 6.2,
+together) write a state image, version 2 (design 10.3,
 `docs/state-contract.md` section 6.2), at boundary N: the Nth
 macroinstruction is about to be dispatched and N - 1 have completed, so
 `export_at = 1` is the first macroinstruction of the boot. The run

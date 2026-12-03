@@ -1,5 +1,7 @@
 # Stack-group contract: switching, resuming and sequence breaks
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract fixes what the runtime does when control passes from one
 stack group to another: the stack-group object and the state it holds
 while switched out, the leave and enter routines every switch shares,

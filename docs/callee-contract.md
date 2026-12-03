@@ -1,5 +1,7 @@
 # Callee contract: activating a function that is not a FEF
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract fixes what call activation (`lm_call_activate`, design.md
 section 5.3; docs/instruction-contract.md section 14.4) does for every
 callee data type other than `DTP-FEF-POINTER`: the symbol's function

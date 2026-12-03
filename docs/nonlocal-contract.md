@@ -1,5 +1,7 @@
 # Nonlocal exit contract: catch, throw, unwind-protect and multiple values
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract gives, at the level of frame words, how System 100 compiled
 code opens a catch, throws to it, runs unwind-protect cleanup handlers,
 unwinds special bindings and call blocks on the way, and returns multiple

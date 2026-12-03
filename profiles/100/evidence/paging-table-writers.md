@@ -1,5 +1,7 @@
 # Writers of the wired size and the page hash table's place and size
 
+design.md references in this note are to design.md at 52fa4de.
+
 Facts only; no source text. Paths are in the pinned release
 (`profiles/100/sources.lock`); `uc-cold-disk` is
 `sys/ucadr/uc-cold-disk.lisp`.

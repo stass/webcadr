@@ -1,5 +1,7 @@
 # Instruction contract: operand fetch, destination delivery, data operations and branches
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract fixes, for every macroinstruction that carries a source
 address or a destination, what the operand fetch reads and changes, what
 delivery to each destination changes, and the order of the phases

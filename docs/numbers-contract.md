@@ -1,5 +1,7 @@
 # Numbers contract: bignum, flonum and small-flonum arithmetic
 
+Describes the retired macroinstruction runtime; design.md references are to design.md at 52fa4de.
+
 This contract fixes what the runtime does with numbers that are not
 fixnums: how bignums, flonums and small flonums are laid out, how the
 generic arithmetic dispatches on the types of its operands, what each

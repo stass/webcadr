@@ -38,7 +38,7 @@ and restarts ([engine](docs/microcode-engine.md) 2.1).
 | T0, the microinstruction emulator, is the executable specification | It is the debugger, the fallback and the only place semantics are written. |
 | Every faster tier is T0 specialised on fetched words | It leaves exactly T0's state wherever control can leave it and runs only while the words it was built from are unchanged (section 9). |
 | Machine state has one class and one copy, at its hardware home | The top of the stack is in the PDL buffer, the page map in the map memories; a state image is the machine structure serialised (section 6). |
-| The core is synchronous and single-threaded | A disk transfer completes inside the step that starts it, so no step waits on storage and there are no continuations (section 7). |
+| The core is synchronous and single-threaded | A disk transfer completes inside the step that starts it, so no step waits on storage (section 7). |
 | Boot is power-on: the real PROM runs | It loads the microcode from the disk and tests the processor model on every boot; the fast start is a checkpoint (section 5). |
 | The compiled microload is built with the page and shipped as an asset | No microcode compiler, compile limits or asynchronous installation exist at run time (section 9.3). |
 | One serialized machine-state format | Oracle exports, test fixtures and host checkpoints are the same file, read by one validating reader (section 6.2). |
@@ -63,9 +63,10 @@ their reasons in [engine](docs/microcode-engine.md) section 14.
    boots.
 5. An unknown or unimplemented hardware feature stops with a precise
    report.
-6. T0 agrees with the CADR reference on whole machine state at every
-   compared point, and every faster tier agrees with T0. Performance is
-   reported as measured.
+6. On the recorded workloads, T0 agrees with the CADR reference, on
+   boundary digests everywhere and on whole images at checkpoints, with
+   exclusions only by name; every faster tier agrees with T0. Performance
+   is reported as measured.
 
 ### 1.3 Non-goals
 
@@ -109,8 +110,8 @@ no Lisp semantics.
 **Tiers.** T0 executes one microinstruction per step and is supported at
 every stage (`--tier=0`). A decode cache memoises T0's decoder. T1 is the
 release microload compiled to one Wasm module at build time. T2 is
-microcode paths specialised for frequent macroinstructions. Each tier
-lands only on measurement (section 13.3).
+microcode paths specialised for frequent macroinstructions. Each faster
+tier lands only on measurement (section 13.3).
 
 **Reference.** The oracle is the original microcode running in the
 project's fork of `usim`, a separate repository pinned by
@@ -178,7 +179,7 @@ The E items are the guest-side experiments. Each note is
 | E12 | Which device registers Lisp itself touches, and which paths the interrupt microcode buffers | Observed for the IOB and Chaosnet CSRs, mouse register 1, the microsecond clock | Devices are modelled at register level in any case (7.2) |
 | E13 | A module instantiated in the worker installs over stub slots in the core's function table | Settled in Node and in Playwright's Chromium, Firefox and WebKit; the installed Safari is open | T1 linking (9.3) |
 | E14 | usim replays deterministically from a recorded event log | Settled, except that the mouse is not recorded | Lockstep (13.1) |
-| E15 | Physical memory size is a configuration value | The microcode sizes memory by probing (H6d) | Configured memory (7.1) |
+| E15 | Physical memory size is a configuration value | Open until H6d closes: the microcode sizes memory by probing; the cold-load sizes are extracted (`layout.json`) | Configured memory (7.1) |
 
 ## 4. The processor
 
@@ -372,21 +373,22 @@ different layout can read it.
 **Framing.** A 32-byte header holds the magic `LMSTATE\0`, u32 version 3,
 u32 section count, u64 file size and u64 zero. Each section is a 4-byte
 ASCII tag (NUL-padded), u32 zero, u64 payload length, the payload and zero
-bytes to the next multiple of 8. Sections appear at most once, in a fixed
-order, ending with END, whose payload is the SHA-256 of every byte before
-END's header; nothing follows it. A reader rejects any other magic,
-version, count or size, a tag out of place, a length past the end of the
+bytes to the next multiple of 8. Every section appears once, in the
+table's order, except that a partial image may omit IMEM and DMEM. END
+comes last; its payload is the SHA-256 of every byte before END's header,
+and nothing follows it. A reader rejects any other magic, version, count
+or size, a tag missing, repeated or out of place, a length past the end of the
 file, nonzero reserved or padding bytes, a digest mismatch and any byte
 after END, and checks the digest before it interprets the sections.
 
 | Section | Payload |
 |---|---|
-| IDNT | The profile name; the microcode version word; bytes per disk block and disk blocks; the SHA-256 of the base disk image; for the current band and microload the label names, the partition's name, first block, length and SHA-256 in the base image; the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
+| IDNT | The profile name; the microcode version word; bytes per disk block and disk blocks; the SHA-256 of the base disk image; for each of the current band and the current microload, as the label names them, the partition's name, first block, length and SHA-256 in the base image; the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
 | CPU | The fixed record of the state contract: the counts, flags (deterministic time, partial image), `upc`, the pending group, the registers, the mode register, the PDL and SPC pointers, the SPC stack and M-memory |
 | AMEM, PDLB, MAPS, IMEM, DMEM | A-memory; the PDL buffer; both map levels; the control store, 48 bits a word in 64-bit fields; dispatch memory |
 | PMEM | Words per frame, configured frames, recorded frames, then each recorded frame's number and words, in strictly increasing order. In a complete image an unrecorded frame is all zero; in a partial image it is absent, and an engine that reaches it stops `FAULT` |
 | DISK | Bytes per block, blocks recorded, the write generation, a 16-byte overlay identifier, then each recorded block. A zero identifier means the recorded blocks are every block written since the base image (oracle exports, fixtures); in a partial image an unrecorded block is absent; otherwise the identifier names the host's persistent overlay at that generation and no blocks are recorded |
-| DEVS | Every device register, in one versioned record; required |
+| DEVS | Every device register, in one versioned record |
 | END | SHA-256 of everything before it |
 
 The further reader rules (a field wider than its register, an IMEM or DMEM
@@ -458,7 +460,8 @@ Deterministic mode uses the reference's rule (`docs/reference.md`): virtual
 time advances one microsecond at each macroinstruction boundary and at
 each read of the microsecond clock; the 60 Hz tick is due at each multiple
 of 16,667 microseconds and is raised at the first boundary that reaches
-it; a logged input is delivered at the boundary its count names. T0
+it; a logged input is delivered at the boundary its count names, when its
+device can take it. T0
 applies the rule before the boundary's DISPATCH executes, raising what is
 due in the device registers; the microcode takes the interrupt where it
 tests for one. A run is a pure function of the PROM, the disk, the
@@ -471,14 +474,23 @@ no record stops `UNIMPLEMENTED` at the first step of its generation
 
 ### 8.2 Interactive time
 
-The host supplies monotonic time. The clock register reads it, the tick is
-raised from it, and inputs are placed in device registers between slices;
-a throttled tab produces fewer ticks, not a burst. The CADR does not halt
-when Lisp is idle, so sleeping an idle machine is host policy: the worker
-may run fewer steps per host second after slices with no input, output or
-screen change. That policy and its thresholds are provisional until a
-trace of the idle Listener shows what it executes; the default is no
-throttling (engine 9.2).
+The host supplies monotonic time, and `vtime` follows it: when a machine
+is powered on or loaded, the host notes its monotonic time, and `vtime` is
+from then on its starting value (zero, or the image's) plus the host time
+elapsed since. The clock register reads `vtime`. When `vtime` reaches
+`next_tick` one tick is raised and `next_tick` moves to the next multiple
+of 16,667 above `vtime`, so a throttled tab produces fewer ticks, not a
+burst. Inputs are placed in device registers between slices. A loaded
+image's clock continues from the value it was saved with, whether a build
+took it in deterministic mode or a host took it in another process, and
+never steps backwards; the time an image spent saved does not pass for the
+guest.
+
+The CADR does not halt when Lisp is idle, so sleeping an idle machine is
+host policy: the worker may run fewer steps per host second after slices
+with no input, output or screen change. That policy and its thresholds
+are provisional until a trace of the idle Listener shows what it
+executes; the default is no throttling (engine 9.2).
 
 ### 8.3 The budget
 
@@ -566,7 +578,7 @@ removes that work for frequent, simple macroinstructions by specialising
 the microcode's own path from one boundary to the next on the
 macroinstruction halfword, emitted with T1's emitter, with each
 conditional transfer on the path a guard that exits to T0 at that step
-(decision O5). A path leaves exactly the microcode's state, tests guards
+(decision O5, to be confirmed once T1 is measured). A path leaves exactly the microcode's state, tests guards
 before effects or exits at the exact step, and folds nothing unguarded
 except fetched words and its key. T2 has its own design document and is
 not started before the path histogram (H15) and T1's measurement
@@ -595,7 +607,7 @@ typedef struct lm_disk {               /* the read-only base image */
 | `lm_power_on` | Builds the power-on state with the disk and the PROM image attached, and raises the boot signal | A PROM image whose size or SHA-256 is not the profile's; a disk whose geometry the controller's address fields cannot hold |
 | `lm_boot_signal` | Raises the boot signal on a running machine (5.2) | A machine stopped `FAULT` |
 | `lm_run` | Runs one slice and returns its stop (8.4) | |
-| `lm_load_state`, `lm_save_state` | Reads or writes a state image (6.2); loading also takes the PROM image | Any reader rejection; a PROM image that does not hash to IDNT's digest; a partial image whose control store or dispatch memory is missing or other; an image for another disk or overlay generation |
+| `lm_load_state`, `lm_save_state` | Reads or writes a state image (6.2); loading also takes the PROM image | Any reader rejection; a PROM image that `lm_power_on` would refuse or that does not hash to IDNT's digest; a partial image whose control store or dispatch memory the caller did not supply, or supplied with other contents; an image for another disk or overlay generation |
 | `lm_post_event` | Queues host input for a device | An event for a device that is not attached |
 | `lm_peek` | Reads a virtual address through the map, for tools (7.1) | |
 
@@ -712,7 +724,8 @@ it records the overlay's identifier and write generation, and loading
 refuses on any mismatch and cold boots instead. It is written as a new
 generation and becomes current by one atomic record update; the machine
 keeps running if the save fails. Timeouts around a save count time the
-worker was awake. On mobile browsers, which discard hidden tabs, the page
+worker was awake, because a frozen background tab otherwise expires them.
+On mobile browsers, which discard hidden tabs, the page
 checkpoints when it is hidden.
 
 The page ships a checkpoint of the release disk taken at an idle Listener
@@ -720,10 +733,14 @@ The page ships a checkpoint of the release disk taken at an idle Listener
 the base image, PROM and control-store digests. It is used only for a disk
 with no overlay, and a cold boot is always offered. It is a startup
 shortcut and satisfies no gate. Without it every start is a cold boot,
-about 205 s at T0's target. What the guest's time of day reads after a
-resume is unobserved; a resume with the time peer attached settles it,
-and if the guest does not take the time again, the cold boot the page
-always offers is the way to correct it.
+about 205 s at T0's target.
+
+Since saved time does not pass for the guest (8.2), a resumed image's time
+of day is behind by the time it spent saved, for the shipped checkpoint
+its age since the build, unless the guest asks the time server again.
+Whether System 100 asks again is unverified; resuming the checkpoint with
+the time peer attached settles it. Until then, and if it does not ask, a
+cold boot is the way to a correct time of day.
 
 ## 12. Repository and build
 
@@ -781,21 +798,23 @@ they are built.
 
 The adapter is part of the project's `usim` fork, built at the commit
 `reference/usim.pin` names. At every macroinstruction boundary, the
-execution of the DISPATCH through the opcode table (E3), it folds the PC,
-stack pointer, top of stack and frame pointer into a rolling digest, and
-it logs every externally caused event with its boundary count (E14). On
+execution of the DISPATCH through the opcode table (E3), it records the
+PC, the halfword fetched (`inst`), the stack pointer, top of stack, frame
+pointer and the DISPATCH's micro-PC (`upc`), folds the PC, stack pointer,
+top of stack and frame pointer into a rolling digest, and logs every externally caused event with its boundary count (E14). On
 request it writes a version 3 state image, or a micro record of every
 step in a window of boundaries ([engine](docs/microcode-engine.md) 7).
 
 `lm run --replay` consumes the event log and computes the same digest.
 `lm compare` runs T0 from a state image against the reference's trace,
-checks digests at intervals and reports the bracket a divergence lies in;
+checks the records and digests at intervals and reports the bracket a divergence lies in;
 `lm trace --micro` and the adapter's micro record locate it to the first
 differing step. At a checkpoint the whole image is compared bit for bit,
 device record and OPC registers included; `steps` is compared when H1
 holds. A field is excluded only by name, with evidence that the oracle
 does not model that hardware. [The lockstep design](docs/lockstep.md)
-defines the commands, the record, the digest and the narrowing.
+defines the commands, the record, the digest and the narrowing; under
+this design `upc` is the DISPATCH's address and is compared (engine 7.1).
 
 A divergence is located mechanically, diagnosed by the specification role
 from the microcode and the documents, and fixed by the implementation role
@@ -831,8 +850,10 @@ difference. The cases and their seeds are
   steps under test ran in the tier; guard failures, generation changes and
   module key mismatches.
 - **Untrusted input:** libFuzzer under ASan and UBSan with finite limits
-  over the state image reader, the label and band readers, and T0 run from
-  arbitrary control store and state.
+  over the state image reader, the label and band readers, T0 run from
+  arbitrary control store and state, the emitter over random control-store
+  contents (it emits a module that validates, or refuses), and the loader of engine
+  5.3 if H9a calls for it.
 
 Fixtures are small state images extracted from the reference with recorded
 provenance; a fixture omits the control store and dispatch memory only
@@ -873,17 +894,20 @@ untrusted until checked.
   or a stop, so a hostile microload computes only over the machine's own
   arrays. A fuzz target runs T0 from arbitrary control store and state.
 * The PROM image is accepted only when its size and SHA-256 are the
-  profile's, checked before it is parsed.
+  profile's, checked before it is parsed. The loader of engine 5.3, if
+  H9a calls for it, parses the disk's microload and is fuzzed.
 * The state image reader validates every length, range and device buffer
   index before use and is fuzzed. Disk transfers check every block against
   the label's geometry and every CCW against configured memory.
 * A compiled module shares the core's memory, so it is trusted as the core
-  is: the host instantiates one only as the page's own asset after its
-  bytes match the pinned digest, and the core enters it only under the key
+  is: the host bounds the asset's size before it reads it into memory and
+  instantiates it only as the page's own asset after its bytes match the
+  pinned digest, and the core enters it only under the key
   check (9.3). A user can supply a disk, never a module. The emitter
   initialises every byte it emits and emits no store except to a masked
   index into an internal memory other than the fetch source, or through an
-  operation call.
+  operation call. A fuzz target runs the emitter over random control-store
+  contents.
 * The guest has no host capabilities: no URL, path, LAN or host file
   access exists below the device registers. The file peer serves only the
   release tree and a user-chosen directory and rejects traversal. No

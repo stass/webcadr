@@ -609,7 +609,7 @@ An entry read directly from the source has no `status`. Otherwise:
     may appear as another entry's argument, so a restart name that is also
     a label is listed with the label's address, not the restart's.
   - `continuation_tokens`: the one registry of the micro-stack return
-    addresses the contracts resume from or name (design 5.4): the misc
+    addresses the contracts resume from or name (design 5.4 at 52fa4de): the misc
     destination tokens, `XUWR1+1` of the nonlocal contract, `UAPLY4R+1`
     of the callee contract (12.4), `M-T-TO-CPDL` and `POP-PP-J` of the
     numbers contract (6.5, pushed by name rather than by a call), and the
@@ -837,7 +837,7 @@ tables, so it lives apart from them:
     clause) and `index`.
   - `evidence`: the citations of the disassembler case (or clause) taken
     and of the misc entries.
-  - The fields design 3.2 lists that no table states: `contract`,
+  - The fields design 3.2 at 52fa4de lists that no table states: `contract`,
     `stack_effect`, `state_read`, `state_written`, `traps`, `allocates`,
     `external_effects`, `handler`, `test` (null until written) and
     `status` (`unverified` until written).
@@ -859,11 +859,11 @@ tables, so it lives apart from them:
     out (`lm_alloc_write_test`, which every tested or typed write runs:
     `lm_write_tested`, `lm_write_typed`), stack cleaning
     (`lm_alloc_clean_pdl`) and a shrinking cons (`lm_alloc_uncons`). It
-    is transitive because it serves design section 7's rule that a
+    is transitive because it serves the rule of design section 7 at 52fa4de that a
     handler holds no guest pointer in a C local across an allocation. A
     path on which the contract stops does not allocate, and a trap's
     switch to the error handler is not counted: the instruction has
-    ended at the trap (design 5.4). Nor is the delivery to `D-LAST` or
+    ended at the trap (design 5.4 at 52fa4de). Nor is the delivery to `D-LAST` or
     `D-RETURN`, or a call's activation: they run the call and return
     operations (instruction contract 14.8, 15.9; nonlocal contract 8.2),
     which can allocate, whatever the callee, on every row that delivers
