@@ -651,7 +651,8 @@ bool lm_t0_op_chaos_wakeup(lm_t *vm, const insn_t *in);
  * lm_t0_alloc_write_test runs section 7's test on the word w just stored
  *   at va, which may copy an extra-PDL object and rewrite va.
  * lm_t0_alloc_clean_pdl runs it on each regular PDL word from first to
- *   last, ascending, without the PDL exemption (rule 3).
+ *   last, ascending, without the PDL exemption (rule 3), passing over a
+ *   DTP-STACK-CLOSURE word (section 12).
  * lm_t0_alloc_uncons gives back the k words at a (section 8).
  * lm_t0_write_tested and lm_t0_write_typed are the funnel's tested raw
  *   and typed writes with the allocator's barrier: every interpreter

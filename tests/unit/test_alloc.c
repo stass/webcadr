@@ -713,3 +713,21 @@ LM_TEST(alloc_rplacd_of_nil_on_a_cdr_nil_cell_copies_an_extra_pdl_car)
 	LM_CHECK(peek(0171634) == lm_q_make(LM_CDR_ERROR, LM_DTP_HEADER_FORWARD,
 	    04746455));
 }
+
+/*
+ * The clean passes over a DTP-STACK-CLOSURE word (allocator contract 12),
+ * as the CADR's PDL-buffer dump does, and still tests the words after it.
+ */
+LM_TEST(alloc_clean_pdl_passes_over_a_stack_closure)
+{
+	const lm_q_t closure = lm_q_make(LM_CDR_NEXT, LM_DTP_STACK_CLOSURE,
+	    SP - 4);
+
+	setup();
+	flonum_at(0171634);
+	poke(SP - 1, closure);
+	poke(SP, ext(0171634));
+	LM_CHECK(lm_t0_alloc_clean_pdl(&vm, &ins, SP - 1, SP));
+	LM_CHECK(peek(SP - 1) == closure);
+	LM_CHECK(peek(SP) == ext(04746455));
+}

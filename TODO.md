@@ -766,12 +766,6 @@ that falls outside or between its packages.
   both 0 (`lm boot --compare`, docs/compatibility.md): the boot
   contract (sections 5 and 6) has to give `catch_count`'s boot value
   and its origin before the field is compared.
-- [Medium] src/core/alloc.c `lm_alloc_clean_pdl`: a `DTP-STACK-CLOSURE`
-  word reaches the write test, which stops `UNIMPLEMENTED`; the
-  contract (docs/allocator-contract.md 12) passes over it, as the
-  CADR's PDL-buffer dump does, so every stack-group leave with a stack
-  closure on its stack would stop. Skip the word; regression test: a
-  clean over a stack closure completes and leaves it unchanged.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.

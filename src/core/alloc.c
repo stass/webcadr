@@ -889,7 +889,12 @@ lm_t0_alloc_clean_pdl(lm_t *vm, const insn_t *in, lm_vaddr_t first,
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "a PDL clean outside the regular PDL", NULL, first);
 	for (lm_vaddr_t va = first; va <= last && va >= first; va++) {
-		if (!rd(vm, in, va, &w) || !write_test(vm, in, va, w, false, 0))
+		if (!rd(vm, in, va, &w))
+			return false;
+		/* The dump passes over a stack closure (section 12). */
+		if (lm_q_data_type(w) == LM_DTP_STACK_CLOSURE)
+			continue;
+		if (!write_test(vm, in, va, w, false, 0))
 			return false;
 	}
 	return true;
