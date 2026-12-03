@@ -644,6 +644,94 @@ bool lm_t0_write_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
  */
 bool lm_pager_touch(lm_t *vm, const insn_t *in, lm_vaddr_t va, bool create);
 
+/*
+ * The generic arithmetic (op_arith.c) and its number paths (numbers.c,
+ * docs/numbers-contract.md). The two-operand operations of instruction
+ * contract 13.4 and 16.6, and the one-operand operations of 13.7 and 16.6.
+ */
+typedef enum binop {
+	OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_AND, OP_XOR, OP_IOR,
+	OP_EQL, OP_GRP, OP_LSP, OP_MAX, OP_MIN,
+} binop_t;
+
+typedef enum unop {
+	OP_1PLUS, OP_1MINUS, OP_ZEROP, OP_PLUSP, OP_MINUSP, OP_MINUS, OP_ABS,
+} unop_t;
+
+/*
+ * An operand's kind (numbers contract 6.1). lm_t0_num_type gives it from
+ * the data type alone, NK_EXTENDED for an extended number whose header is
+ * not read yet; lm_t0_num_classify reads that header and refines it.
+ */
+typedef enum numkind {
+	NK_FIXNUM,       /* DTP-FIX or DTP-CHARACTER */
+	NK_SMALL_FLONUM,
+	NK_EXTENDED,     /* DTP-EXTENDED-NUMBER, the header unread */
+	NK_FLONUM,
+	NK_BIGNUM,
+	NK_OUT,          /* a rational or complex number: Lisp's (6.5) */
+	NK_WRONG,        /* not a number: the routine's ARGTYP trap */
+	NK_HALT,         /* the CADR halts (ILLOP) */
+} numkind_t;
+
+/*
+ * A classified operand. For an extended number, `ref` is
+ * DTP-EXTENDED-NUMBER at the address the transporting header read ended
+ * at (the number itself, followed if forwarded) and `header` the header
+ * read there; both are 0 otherwise.
+ */
+typedef struct num {
+	lm_q_t word;
+	numkind_t kind;
+	lm_q_t ref;
+	lm_q_t header;
+} num_t;
+
+/*
+ * How a row reaches the state its number routine runs in, once the
+ * routine has decided it will not stop (numbers contract 10): the operand
+ * at `slot` (a two-operand row's a, a one-operand row's operand) and
+ * everything above it popped, so sp = slot - 1, and t = typed `t` (b, or
+ * the operand). With `push` (SETE-1+, SETE-1-) the word `t` is first
+ * pushed at slot, as those rows hand their operand to X1PLS and X1MNS.
+ */
+typedef struct num_entry {
+	lm_vaddr_t slot;
+	bool push;
+	lm_q_t t;
+} num_entry_t;
+
+numkind_t lm_t0_num_type(lm_q_t q);
+bool lm_t0_num_classify(lm_t *vm, const insn_t *in, lm_q_t q,
+    lm_q_t t_at_trap, num_t *n);
+
+/*
+ * The number path of a two-operand row whose operands are classified, of
+ * a number kind, and not both fixnums (lm_t0_num_binary); of a one-operand
+ * row whose operand is a small flonum, flonum or bignum
+ * (lm_t0_num_unary); and of a fixnum result r outside the fixnum range
+ * (lm_t0_num_overflow, 5.7). Each returns true with the result in *result,
+ * CDR code 0 (a number, or T or NIL), the state entered as `e` says and
+ * the row's delivery left to the caller; or false after a trap (the state
+ * entered) or a stop (the state as the instruction found it, unless a
+ * memory access or the allocator stopped later).
+ */
+bool lm_t0_num_binary(lm_t *vm, const insn_t *in, binop_t op,
+    const num_entry_t *e, const num_t *a, const num_t *b, lm_q_t *result);
+bool lm_t0_num_unary(lm_t *vm, const insn_t *in, unop_t op,
+    const num_entry_t *e, const num_t *q, lm_q_t *result);
+bool lm_t0_num_overflow(lm_t *vm, const insn_t *in, const num_entry_t *e,
+    int64_t r, lm_q_t *result);
+
+/*
+ * An arithmetic row's stop (instruction contract 13.9) and trap (13.5),
+ * reporting its operand words in argument order (op_arith.c).
+ */
+bool lm_t0_arith_stop(lm_t *vm, const insn_t *in, lm_run_t reason,
+    const char *what, const lm_q_t *ops, size_t n);
+bool lm_t0_arith_trap(lm_t *vm, const insn_t *in, const char *entry,
+    const lm_q_t *ops, size_t n);
+
 /* The allocating and pointer-making misc handlers (alloc.c, section 9). */
 bool lm_t0_op_ncons(lm_t *vm, const insn_t *in);
 bool lm_t0_op_ncons_in_area(lm_t *vm, const insn_t *in);

@@ -135,11 +135,37 @@ module LM
       end
 
       # The #define lines: region lists, region bits, areas, each kind's
-      # values and the symbol and string layout.
+      # values, the symbol and string layout and the number fields.
       def constants(objects, layout:, sizes:, rules:)
         [*region_lists(objects[:region_lists], rules), *areas(layout, rules[:representation].size),
-         *kind_values(sizes), *symbol_and_strings(objects, rules)]
+         *kind_values(sizes), *symbol_and_strings(objects, rules), *numbers(objects[:numbers])]
       end
+
+      # The bignum and flonum fields and constants (objects.json numbers):
+      # LM_OBJ_NUM_<NAME>_POS and _SIZE for a field, LM_OBJ_NUM_<NAME> for a
+      # constant.
+      def numbers(numbers)
+        raise LM::Error, "objects: no numbers" unless numbers in {fields: Array, constants: Array}
+
+        ["/* Number fields and constants (objects.json numbers) */",
+         *numbers[:fields].flat_map { number_field(_1) }, *numbers[:constants].map { number_constant(_1) }]
+      end
+
+      def number_field(entry)
+        raise LM::Error, "numbers field #{entry.inspect}" unless
+          entry in {name: String => name, position: 0..31 => pos, size: 1..32 => size}
+
+        [define("NUM_#{c_name(name)}_POS", pos), define("NUM_#{c_name(name)}_SIZE", size)]
+      end
+
+      def number_constant(entry)
+        raise LM::Error, "numbers constant #{entry.inspect}" unless
+          entry in {name: String => name, value: Integer => value}
+
+        define("NUM_#{c_name(name)}", value)
+      end
+
+      def c_name(name) = name.tr("-", "_")
 
       def region_lists(lists, rules)
         raise LM::Error, "region_lists: not the two tables" unless

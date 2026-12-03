@@ -36,21 +36,10 @@ typedef enum numclass {
 	NUM_HALT,   /* ILLOP: the CADR halts */
 } numclass_t;
 
-/* The two-operand operations (13.4, 16.6). */
-typedef enum binop {
-	OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_AND, OP_XOR, OP_IOR,
-	OP_EQL, OP_GRP, OP_LSP, OP_MAX, OP_MIN,
-} binop_t;
-
-/* The one-operand operations (13.6, 13.7, 16.6). */
-typedef enum unop {
-	OP_1PLUS, OP_1MINUS, OP_ZEROP, OP_PLUSP, OP_MINUSP, OP_MINUS, OP_ABS,
-} unop_t;
-
 /* The outcome of a computation on fixnum values. */
 typedef enum fixres {
 	FIX_DONE,
-	FIX_OVERFLOW,       /* outside the fixnum range: a bignum (S3.11) */
+	FIX_OVERFLOW,       /* outside the fixnum range: a bignum (5.7) */
 	FIX_DIVIDE_BY_ZERO, /* the DIVIDE-BY-ZERO trap (13.5) */
 } fixres_t;
 
@@ -106,6 +95,17 @@ static const char OVERFLOW[] =
     "a result outside the fixnum range: the microcode makes a bignum (S3.11)";
 static const char HALT_TYPE[] =
     "an operand of a data type on which the microcode halts (ILLOP)";
+static const char HALT_KIND[] =
+    "an extended number whose header is not a number's: the microcode "
+    "halts (ILLOP)";
+static const char CALL_OUT[] =
+    "a rational or complex operand: the call-out to Lisp (numbers "
+    "contract 6.5) needs the call package's micro-to-macro call (S3.11)";
+
+/* The entries for a wrong-type b after a number-class a (numbers 6.4). */
+static const char SFL_B_WRONG[] = "14420 ARGTYP NUMBER M-T 1 ARITH-SFL-ANY";
+static const char FLO_B_WRONG[] = "14515 ARGTYP NUMBER M-T 1 ARITH-FLO-ANY";
+static const char BIG_B_WRONG[] = "15062 ARGTYP NUMBER M-T 1";
 
 /* The byte specifier's fields (13.8). */
 #define BYTE_SIZE_MASK  077u
@@ -116,29 +116,15 @@ static const char HALT_TYPE[] =
 static numclass_t
 numarg_class(lm_q_t q)
 {
-	switch (lm_q_data_type(q)) {
-	case LM_DTP_FIX:
-	case LM_DTP_CHARACTER:
+	switch (lm_t0_num_type(q)) {
+	case NK_FIXNUM:
 		return NUM_FIXNUM;
-	case LM_DTP_EXTENDED_NUMBER:
-	case LM_DTP_SMALL_FLONUM:
-		return NUM_NUMBER;
-	case LM_DTP_SYMBOL:
-	case LM_DTP_LOCATIVE:
-	case LM_DTP_LIST:
-	case LM_DTP_U_ENTRY:
-	case LM_DTP_FEF_POINTER:
-	case LM_DTP_ARRAY_POINTER:
-	case LM_DTP_STACK_GROUP:
-	case LM_DTP_CLOSURE:
-	case LM_DTP_SELECT_METHOD:
-	case LM_DTP_INSTANCE:
-	case LM_DTP_INSTANCE_HEADER:
-	case LM_DTP_ENTITY:
-	case LM_DTP_STACK_CLOSURE:
+	case NK_WRONG:
 		return NUM_WRONG;
-	default:
+	case NK_HALT:
 		return NUM_HALT;
+	default:
+		return NUM_NUMBER;
 	}
 }
 
@@ -242,6 +228,13 @@ arith_stop(lm_t *vm, const insn_t *in, lm_run_t reason, const char *what,
 	return report_operands(vm, ops, n);
 }
 
+bool
+lm_t0_arith_stop(lm_t *vm, const insn_t *in, lm_run_t reason,
+    const char *what, const lm_q_t *ops, size_t n)
+{
+	return arith_stop(vm, in, reason, what, ops, n);
+}
+
 /* The stop for an operand that leaves the fixnum path without a trap. */
 static bool
 off_path_stop(lm_t *vm, const insn_t *in, numclass_t cls, const lm_q_t *ops,
@@ -261,6 +254,13 @@ arith_trap(lm_t *vm, const insn_t *in, const char *entry, const lm_q_t *ops,
 	return report_operands(vm, ops, n);
 }
 
+bool
+lm_t0_arith_trap(lm_t *vm, const insn_t *in, const char *entry,
+    const lm_q_t *ops, size_t n)
+{
+	return arith_trap(vm, in, entry, ops, n);
+}
+
 /* The same, with the value the trap leaves in M-1. */
 static bool
 arith_trap_m1(lm_t *vm, const insn_t *in, const char *entry,
@@ -272,41 +272,150 @@ arith_trap_m1(lm_t *vm, const insn_t *in, const char *entry,
 	return false;
 }
 
+/* Whether a two-operand operation is a logical row (13.4). */
+static bool
+is_logical(binop_t op)
+{
+	return op == OP_AND || op == OP_XOR || op == OP_IOR;
+}
+
+/* Whether a two-operand operation answers T or NIL. */
+static bool
+is_comparison(binop_t op)
+{
+	return op == OP_EQL || op == OP_GRP || op == OP_LSP;
+}
+
 /*
- * 13.4 steps 2-4: a is the word at a_sp and b the second operand, which
- * is t at a trap. Classifies a, then b, and computes; returns true with
- * the result in *r and the machine unchanged. Otherwise it has trapped,
- * with t = b and sp = a_sp (a wrong) or a_sp - 1 (a popped: b wrong, or
- * division by zero), and M-1 = a's value at a b-wrong trap; or it has
- * stopped with the machine unchanged (13.9).
+ * The stop for an operand of the out or halt kind (numbers contract 6.1,
+ * 6.5, 11).
  */
 static bool
-binary(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp, lm_q_t a,
-    lm_q_t b, int64_t *r)
+kind_stop(lm_t *vm, const insn_t *in, const num_t *n, const lm_q_t *ops,
+    size_t k)
 {
-	const lm_q_t ops[2] = {a, b};
-	const int32_t x = lm_q_fixnum_value(a);
-	numclass_t cls;
+	if (n->kind == NK_OUT)
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, CALL_OUT,
+		    ops, k);
+	return arith_stop(vm, in, LM_STOP_HALT,
+	    lm_q_data_type(n->word) == LM_DTP_EXTENDED_NUMBER ? HALT_KIND :
+	    HALT_TYPE, ops, k);
+}
 
-	if ((cls = numarg_class(a)) == NUM_WRONG) {
+/*
+ * A wrong-type b: the entry and the state depend on a's kind (13.5;
+ * numbers contract 6.4). A fixnum a leaves its value in M-1, a flonum a
+ * the mantissa's high bits from its header (the rest of the registers
+ * that entry saves are the trap package's).
+ */
+static bool
+b_wrong(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp,
+    const num_t *a, const lm_q_t *ops)
+{
+	vm->state.sp = a_sp - 1;
+	vm->state.t = typed_pointer(ops[1]);
+	switch (a->kind) {
+	case NK_FIXNUM:
+		return arith_trap_m1(vm, in, binop_traps[op].b_wrong, ops, 2,
+		    lm_q_fixnum_value(a->word));
+	case NK_SMALL_FLONUM:
 		vm->state.sp = a_sp;
-		vm->state.t = typed_pointer(b);
+		return arith_trap(vm, in, SFL_B_WRONG, ops, 2);
+	case NK_FLONUM:
+		return arith_trap_m1(vm, in, FLO_B_WRONG, ops, 2,
+		    (int32_t)signed32((a->header & 0377u) << 24));
+	default:
+		return arith_trap(vm, in, BIG_B_WRONG, ops, 2);
+	}
+}
+
+/*
+ * The logical rows (13.4): a bignum or float operand leaves the fixnum
+ * path for routines outside the numbers contract (its section 1).
+ */
+static bool
+logical(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp,
+    const lm_q_t *ops, lm_q_t *result)
+{
+	numclass_t cls;
+	int64_t r;
+
+	if ((cls = numarg_class(ops[0])) == NUM_WRONG) {
+		vm->state.sp = a_sp;
+		vm->state.t = typed_pointer(ops[1]);
 		return arith_trap(vm, in, binop_traps[op].a_wrong, ops, 2);
 	}
 	if (cls != NUM_FIXNUM)
 		return off_path_stop(vm, in, cls, ops, 2);
-	if ((cls = numarg_class(b)) == NUM_WRONG) {
+	if ((cls = numarg_class(ops[1])) == NUM_WRONG) {
 		vm->state.sp = a_sp - 1;
-		vm->state.t = typed_pointer(b);
-		return arith_trap_m1(vm, in, binop_traps[op].b_wrong, ops, 2, x);
+		vm->state.t = typed_pointer(ops[1]);
+		return arith_trap_m1(vm, in, binop_traps[op].b_wrong, ops, 2,
+		    lm_q_fixnum_value(ops[0]));
 	}
 	if (cls != NUM_FIXNUM)
 		return off_path_stop(vm, in, cls, ops, 2);
-	switch (binop_value(op, x, lm_q_fixnum_value(b), r)) {
+	binop_value(op, lm_q_fixnum_value(ops[0]), lm_q_fixnum_value(ops[1]),
+	    &r);
+	*result = fix_word(LM_DTP_FIX, r);
+	return true;
+}
+
+/*
+ * 13.4 steps 2-4 and numbers contract 6: a is the word at a_sp and b the
+ * second operand. Classifies a (reading an extended number's header),
+ * then b, and computes. Returns true with the result word, CDR code 0, in
+ * *result: from the fixnum path with the machine unchanged (*number
+ * false), or from a number path or a fixnum overflow (numbers.c) with a
+ * popped and t = b (*number true). Otherwise it has trapped, with t = b
+ * and sp = a_sp (a wrong, or b wrong after a small flonum) or a_sp - 1;
+ * or it has stopped with the machine unchanged (13.9).
+ */
+static bool
+binary(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp, lm_q_t a,
+    lm_q_t b, lm_q_t *result, bool *number)
+{
+	const lm_q_t ops[2] = {a, b};
+	const num_entry_t e = { .slot = a_sp, .t = b };
+	num_t na, nb;
+	int64_t r;
+
+	*number = false;
+	if (is_logical(op))
+		return logical(vm, in, op, a_sp, ops, result);
+	if (!lm_t0_num_classify(vm, in, a, typed_pointer(b), &na))
+		return false;
+	if (na.kind == NK_WRONG) {
+		vm->state.sp = a_sp;
+		vm->state.t = typed_pointer(b);
+		return arith_trap(vm, in, binop_traps[op].a_wrong, ops, 2);
+	}
+	if (na.kind == NK_HALT || na.kind == NK_OUT)
+		return kind_stop(vm, in, &na, ops, 2);
+	if (!lm_t0_num_classify(vm, in, b, typed_pointer(b), &nb))
+		return false;
+	if (nb.kind == NK_WRONG)
+		return b_wrong(vm, in, op, a_sp, &na, ops);
+	if (nb.kind == NK_HALT || nb.kind == NK_OUT)
+		return kind_stop(vm, in, &nb, ops, 2);
+	if (na.kind != NK_FIXNUM || nb.kind != NK_FIXNUM) {
+		*number = true;
+		return lm_t0_num_binary(vm, in, op, &e, &na, &nb, result);
+	}
+	switch (binop_value(op, lm_q_fixnum_value(a), lm_q_fixnum_value(b),
+	    &r)) {
 	case FIX_DONE:
+		if (!is_comparison(op)) {
+			*result = fix_word(LM_DTP_FIX, r);
+			return true;
+		}
+		if (!nil_t_known(vm, in))
+			return false;
+		*result = truth(vm, r != 0);
 		return true;
 	case FIX_OVERFLOW:
-		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW, ops, 2);
+		*number = true;
+		return lm_t0_num_overflow(vm, in, &e, r, result);
 	case FIX_DIVIDE_BY_ZERO:
 		vm->state.sp = a_sp - 1;
 		vm->state.t = typed_pointer(b);
@@ -317,31 +426,60 @@ binary(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp, lm_q_t a,
 
 /* How a one-operand routine ended (unary). */
 typedef enum unary_end {
-	UNARY_DONE,    /* the result is in *r; the machine is unchanged */
+	UNARY_DONE,    /* the fixnum path: *result; the machine is unchanged */
+	UNARY_NUMBER,  /* a number path: *result; the operand popped (unary) */
 	UNARY_WRONG,   /* a wrong type: the caller traps with unop_traps[op] */
-	UNARY_STOPPED, /* stopped with the machine unchanged (13.9) */
+	UNARY_STOPPED, /* trapped or stopped (13.9) */
 } unary_end_t;
 
+/* Whether a one-operand operation answers T or NIL. */
+static bool
+is_predicate(unop_t op)
+{
+	return op == OP_ZEROP || op == OP_PLUSP || op == OP_MINUSP;
+}
+
 /*
- * The one-operand routines X1PLS to XMINUSP (13.7) on the word q at sp.
- * The trap of a wrong type is left to the caller, since SETE-1+ and
- * SETE-1- push their operand before it (13.6).
+ * The one-operand routines X1PLS to XMINUSP (13.7), XMINUS and XABS
+ * (16.6) on the word q at `slot`; for SETE-1+ and SETE-1- (`push`) q is
+ * not on the PDL, and a number path pushes it at slot first, as those
+ * rows hand it to X1PLS and X1MNS (13.6). The trap of a wrong type is
+ * left to the caller, since SETE-1+ and SETE-1- push their operand before
+ * it.
  */
 static unary_end_t
-unary(lm_t *vm, const insn_t *in, unop_t op, lm_q_t q, int64_t *r)
+unary(lm_t *vm, const insn_t *in, unop_t op, lm_vaddr_t slot, bool push,
+    lm_q_t q, lm_q_t *result)
 {
-	numclass_t cls = numarg_class(q);
+	const num_entry_t e = { .slot = slot, .push = push, .t = q };
+	num_t n;
+	int64_t r;
 
-	if (cls == NUM_WRONG)
+	if (!lm_t0_num_classify(vm, in, q, typed_pointer(q), &n))
+		return UNARY_STOPPED;
+	switch (n.kind) {
+	case NK_FIXNUM:
+		break;
+	case NK_WRONG:
 		return UNARY_WRONG;
-	if (cls != NUM_FIXNUM) {
-		off_path_stop(vm, in, cls, &q, 1);
+	case NK_HALT:
+	case NK_OUT:
+		kind_stop(vm, in, &n, &q, 1);
 		return UNARY_STOPPED;
+	default:
+		return lm_t0_num_unary(vm, in, op, &e, &n, result) ?
+		    UNARY_NUMBER : UNARY_STOPPED;
 	}
-	if (unop_value(op, lm_q_fixnum_value(q), r) != FIX_DONE) {
-		arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW, &q, 1);
+	if (unop_value(op, lm_q_fixnum_value(q), &r) != FIX_DONE)
+		return lm_t0_num_overflow(vm, in, &e, r, result) ?
+		    UNARY_NUMBER : UNARY_STOPPED;
+	if (!is_predicate(op)) {
+		*result = fix_word(LM_DTP_FIX, r);
+		return UNARY_DONE;
+	}
+	if (!nil_t_known(vm, in))
 		return UNARY_STOPPED;
-	}
+	*result = truth(vm, r != 0);
 	return UNARY_DONE;
 }
 
@@ -363,24 +501,26 @@ typedef enum t_after {
 /*
  * The ND1 rows (13.4): b is fetched into t, a is the word at sp. Popping
  * a and pushing the result replaces the word at sp, with CDR code
- * CDR-NEXT.
+ * CDR-NEXT. A number path's result leaves t with CDR code 0 (numbers
+ * contract 12, B1).
  */
 static bool
 nd1(lm_t *vm, const insn_t *in, binop_t op, t_after_t leaves)
 {
 	lm_q_t a, result;
 	lm_mem_status_t status;
-	int64_t r;
+	lm_vaddr_t a_sp;
+	bool number;
 
 	if (!lm_t0_fetch_operand(vm, in) ||
-	    !lm_t0_pdl_read(vm, in, vm->state.sp, 0, &a) ||
-	    !binary(vm, in, op, vm->state.sp, a, vm->state.t, &r))
+	    !lm_t0_pdl_read(vm, in, a_sp = vm->state.sp, 0, &a) ||
+	    !binary(vm, in, op, a_sp, a, vm->state.t, &result, &number))
 		return false;
-	result = fix_word(LM_DTP_FIX, r);
-	if ((status = lm_mem_write(vm->state.sp,
+	if ((status = lm_mem_write(a_sp,
 	    lm_q_with_cdr_code(result, LM_CDR_NEXT))) != LM_MEM_OK)
 		return lm_t0_mem_stop(vm, in, status, "the push of the result stopped");
-	vm->state.t = leaves == T_PACKED ?
+	vm->state.sp = a_sp;
+	vm->state.t = leaves == T_PACKED && !number ?
 	    lm_q_with_cdr_code(result, LM_CDR_NEXT) : result;
 	return true;
 }
@@ -431,16 +571,16 @@ lm_t0_op_logior(lm_t *vm, const insn_t *in)
 static bool
 nd2_compare(lm_t *vm, const insn_t *in, binop_t op)
 {
-	lm_q_t a;
-	int64_t r;
+	lm_q_t a, result;
+	lm_vaddr_t a_sp;
+	bool number;
 
 	if (!lm_t0_fetch_operand(vm, in) ||
-	    !lm_t0_pdl_read(vm, in, vm->state.sp, 0, &a) ||
-	    !binary(vm, in, op, vm->state.sp, a, vm->state.t, &r) ||
-	    !nil_t_known(vm, in))
+	    !lm_t0_pdl_read(vm, in, a_sp = vm->state.sp, 0, &a) ||
+	    !binary(vm, in, op, a_sp, a, vm->state.t, &result, &number))
 		return false;
-	vm->state.sp--;
-	vm->state.t = truth(vm, r != 0);
+	vm->state.sp = a_sp - 1;
+	vm->state.t = result;
 	return true;
 }
 
@@ -471,16 +611,20 @@ lm_t0_op_less(lm_t *vm, const insn_t *in)
 static bool
 sete_step(lm_t *vm, const insn_t *in, unop_t op)
 {
-	int64_t r;
+	lm_q_t result;
 
 	if (!lm_t0_fetch_operand(vm, in))
 		return false;
-	switch (unary(vm, in, op, vm->state.t, &r)) {
+	switch (unary(vm, in, op, vm->state.sp + 1, true, vm->state.t,
+	    &result)) {
 	case UNARY_DONE:
 		if (!lm_t0_push(vm, in, vm->state.t))
 			return false;
 		vm->state.sp--;
-		vm->state.t = fix_word(LM_DTP_FIX, r);
+		vm->state.t = result;
+		return lm_t0_store_operand(vm, in);
+	case UNARY_NUMBER:
+		vm->state.t = result;
 		return lm_t0_store_operand(vm, in);
 	case UNARY_WRONG:
 		return lm_t0_push(vm, in, vm->state.t) &&
@@ -503,13 +647,6 @@ lm_t0_op_sete_1minus(lm_t *vm, const insn_t *in)
 	return sete_step(vm, in, OP_1MINUS);
 }
 
-/* Whether a two-operand operation answers T or NIL. */
-static bool
-is_comparison(binop_t op)
-{
-	return op == OP_EQL || op == OP_GRP || op == OP_LSP;
-}
-
 /*
  * INTERNAL-= > < (13.7), *MAX and *MIN (16.6), *LOGAND to *LOGIOR (18.A4):
  * b is the word at sp, a the word below it. The entry pops b into t; then
@@ -519,20 +656,15 @@ is_comparison(binop_t op)
 static bool
 misc_binary(lm_t *vm, const insn_t *in, binop_t op)
 {
+	const lm_vaddr_t a_sp = vm->state.sp - 1;
 	lm_q_t a, b, result;
-	int64_t r;
+	bool number;
 
 	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &b) ||
 	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &a) ||
-	    !binary(vm, in, op, vm->state.sp - 1, a, b, &r))
+	    !binary(vm, in, op, a_sp, a, b, &result, &number))
 		return false;
-	if (!is_comparison(op))
-		result = fix_word(LM_DTP_FIX, r);
-	else if (nil_t_known(vm, in))
-		result = truth(vm, r != 0);
-	else
-		return false;
-	vm->state.sp -= 2;
+	vm->state.sp = a_sp - 1;
 	vm->state.t = result;
 	return lm_t0_deliver(vm, in);
 }
@@ -590,13 +722,6 @@ lm_t0_op_m_logior(lm_t *vm, const insn_t *in)
 	return misc_binary(vm, in, OP_IOR);
 }
 
-/* Whether a one-operand operation answers T or NIL. */
-static bool
-is_predicate(unop_t op)
-{
-	return op == OP_ZEROP || op == OP_PLUSP || op == OP_MINUSP;
-}
-
 /*
  * 1+, 1-, ZEROP, PLUSP, MINUSP (13.7), MINUS and ABS (16.6): pop the word
  * at sp, deliver t: the number, packed as DTP-FIX, or T or NIL for the
@@ -605,26 +730,21 @@ is_predicate(unop_t op)
 static bool
 misc_unary(lm_t *vm, const insn_t *in, unop_t op)
 {
+	const lm_vaddr_t slot = vm->state.sp;
 	lm_q_t q, result;
-	int64_t r;
 
-	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &q))
+	if (!lm_t0_pdl_read(vm, in, slot, 0, &q))
 		return false;
-	switch (unary(vm, in, op, q, &r)) {
+	switch (unary(vm, in, op, slot, false, q, &result)) {
 	case UNARY_DONE:
+	case UNARY_NUMBER:
 		break;
 	case UNARY_WRONG:
 		return arith_trap(vm, in, unop_traps[op], &q, 1);
 	case UNARY_STOPPED:
 		return false;
 	}
-	if (!is_predicate(op))
-		result = fix_word(LM_DTP_FIX, r);
-	else if (nil_t_known(vm, in))
-		result = truth(vm, r != 0);
-	else
-		return false;
-	vm->state.sp--;
+	vm->state.sp = slot - 1;
 	vm->state.t = result;
 	return lm_t0_deliver(vm, in);
 }

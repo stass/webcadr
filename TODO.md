@@ -1093,6 +1093,30 @@ that falls outside or between its packages.
   `s27/call-1035007647`) to run past them. `s27/call-1035007658` stops on
   `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
   S3.3a.
+- [High] src/core/numbers.c: the rest of docs/numbers-contract.md stops
+  `UNIMPLEMENTED` naming S3.11: bignum multiplication and division with
+  `BIDIV`'s temporaries (5.3, 5.4), float `+ - * /` (4.1-4.3) and float
+  `1+`/`1-`, the call-out to Lisp for a rational or complex operand
+  (6.5, needs the micro-to-macro call), and the rows with no handler yet:
+  `*PLUS` to `*QUO`, `EQL` (`MISC 329`), `ODDP`, `EVENP`, `HAULONG`,
+  `FIX`, `INTERNAL-FLOAT`, `SMALL-FLOAT`, `FLOAT-EXPONENT`,
+  `FLOAT-FRACTION`, `SCALE-FLOAT`, `%DIV` and `%RATIO-CONS`.
+- [Medium] src/core/op_arith.c, src/core/numbers.c: the number traps
+  report only `M-1` (a fixnum `a`, or a flonum `a`'s high mantissa bits
+  at 14515). The registers numbers contract 10 says the restarts need
+  (`M-Q`, `M-C`, `M-I` and `VMA = M-Q + 1` at 14515; `M-A` and the
+  unpacked pair at the float pack traps) are not recorded; add them with
+  the error handler's saved state.
+- [Medium] docs/numbers-contract.md: readings the implementation took
+  where the text is silent, to confirm or correct: 3.4 step 1 renormalizes
+  any rounded sum of 2^31 or more (not only exactly 2^31) to `(2^30, E +
+  1)`; a number path's result leaves `t` with CDR code 0 on the ND1 rows
+  even when it is a fixnum (B1 shows it only for a bignum); a fixnum
+  minus a one-digit bignum of equal magnitude is `FIX 0` with nothing
+  consed (`BSUB-L`) although 5.2 says "consing n + 1 to subtract"; a
+  bignum compared at equal lengths, copied or floated is checked for
+  section 11's unsupported shapes in full before anything changes. Add
+  them to the S3.11 boundary fixture (NU1).
 - [Medium] docs/numbers-contract.md section 1: the number paths left
   outside the contract stop `UNIMPLEMENTED`: the remainder `\` and the
   GCD `INTERNAL-\\` with bignums (`XREM`, `REMAINDER-BIG-BIG`, the

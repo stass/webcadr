@@ -239,28 +239,12 @@ LM_TEST(arith_n2_subtract_takes_the_pushed_operand_first)
 	LM_CHECK(pushed(-2, true) && vm.state.t == next(w(0, LM_DTP_FIX, 0177777776)));
 }
 
-LM_TEST(arith_n3_overflow_by_one_stops_with_the_state_after_the_fetch)
-{
-	const lm_q_t ops[] = {next(fix(MOST_POSITIVE)), fix(1)};
-
-	LM_CHECK(two(ND1, SUB_ADD, fix(MOST_POSITIVE), fix(1)) ==
-	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(ops, 2) && nd_unchanged(fix(MOST_POSITIVE), fix(1)));
-	LM_CHECK(same(vm.state.stop.row, "QIND1 +"));
-}
-
 LM_TEST(arith_n4_add_and_subtract_at_the_most_negative_fixnum)
 {
 	LM_CHECK(add_result(fix(MOST_NEGATIVE), fix(1), SUB_ADD) ==
 	    MOST_NEGATIVE + 1);
-	LM_CHECK(two(ND1, SUB_ADD, fix(MOST_NEGATIVE), fix(-1)) ==
-	    LM_STOP_UNIMPLEMENTED && nd_unchanged(fix(MOST_NEGATIVE), fix(-1)));
 	LM_CHECK(add_result(fix(MOST_NEGATIVE), fix(-1), SUB_SUB) ==
 	    MOST_NEGATIVE + 1);
-	LM_CHECK(two(ND1, SUB_SUB, fix(MOST_NEGATIVE), fix(1)) ==
-	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(two(ND1, SUB_SUB, fix(0), fix(MOST_NEGATIVE)) ==
-	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(add_result(fix(-1), fix(MOST_NEGATIVE), SUB_SUB) == MOST_POSITIVE);
 	LM_CHECK(add_result(fix(MOST_POSITIVE), fix(MOST_NEGATIVE), SUB_ADD) == -1);
 }
@@ -268,18 +252,11 @@ LM_TEST(arith_n4_add_and_subtract_at_the_most_negative_fixnum)
 LM_TEST(arith_n5_multiply_is_a_fixnum_exactly_when_bits_24_to_55_agree)
 {
 	LM_CHECK(add_result(fix(04000), fix(010000), SUB_MUL) == 040000000);
-	LM_CHECK(two(ND1, SUB_MUL, fix(010000), fix(010000)) ==
-	    LM_STOP_UNIMPLEMENTED && nd_unchanged(fix(010000), fix(010000)));
 	/* -2^12 * 2^12 = -2^24: bits 24-55 all ones. */
 	LM_CHECK(add_result(fix(-010000), fix(010000), SUB_MUL) == MOST_NEGATIVE);
 	LM_CHECK(add_result(fix(MOST_NEGATIVE), fix(1), SUB_MUL) == MOST_NEGATIVE);
-	LM_CHECK(two(ND1, SUB_MUL, fix(MOST_NEGATIVE), fix(-1)) ==
-	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(add_result(fix(MOST_POSITIVE), fix(-1), SUB_MUL) ==
 	    -MOST_POSITIVE);
-	/* The largest product, 2^48: far past bit 24, still a stop. */
-	LM_CHECK(two(ND1, SUB_MUL, fix(MOST_NEGATIVE), fix(MOST_NEGATIVE)) ==
-	    LM_STOP_UNIMPLEMENTED);
 	/* Each sign pair. */
 	LM_CHECK(add_result(fix(3), fix(4), SUB_MUL) == 12);
 	LM_CHECK(add_result(fix(-3), fix(4), SUB_MUL) == -12);
@@ -299,9 +276,6 @@ LM_TEST(arith_n6_divide_truncates_toward_zero_for_each_sign_pair)
 	LM_CHECK(add_result(fix(MOST_NEGATIVE), fix(1), SUB_DIV) == MOST_NEGATIVE);
 	LM_CHECK(add_result(fix(MOST_POSITIVE), fix(-1), SUB_DIV) ==
 	    -MOST_POSITIVE);
-	LM_CHECK(two(ND1, SUB_DIV, fix(MOST_NEGATIVE), fix(-1)) ==
-	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(nd_unchanged(fix(MOST_NEGATIVE), fix(-1)));
 }
 
 LM_TEST(arith_n7_divide_by_zero_traps_with_a_popped)
@@ -430,18 +404,14 @@ LM_TEST(arith_operand_classes_follow_the_dispatch_tables)
 	}
 }
 
-LM_TEST(arith_n12_flonum_or_bignum_operand_stops_naming_s3_11)
+/* Float addition is the numbers contract's part not built yet (4.1). */
+LM_TEST(arith_n12_float_sum_stops_naming_s3_11)
 {
 	const lm_q_t flonum = w(0, LM_DTP_SMALL_FLONUM, 0123);
-	const lm_q_t bignum = w(0, LM_DTP_EXTENDED_NUMBER, 0123);
 	const lm_q_t ops[] = {next(fix(5)), flonum};
-	const lm_q_t ops2[] = {next(bignum), NIL_WORD};
 
 	LM_CHECK(two(ND1, SUB_ADD, fix(5), flonum) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(s311(ops, 2) && nd_unchanged(fix(5), flonum));
-	/* The first operand decides, whatever the second is. */
-	LM_CHECK(two(ND2, SUB_LSP, bignum, NIL_WORD) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(ops2, 2) && nd_unchanged(bignum, NIL_WORD));
 }
 
 LM_TEST(arith_n13_halt_class_first_operand_halts_before_the_second)
@@ -498,13 +468,6 @@ LM_TEST(arith_n14_sete_1plus_stores_with_cdr_code_zero)
 	LM_CHECK(completed() && peek(LOCAL0) == fix(MOST_POSITIVE));
 	LM_CHECK(vm.state.t == fix(MOST_POSITIVE) && vm.state.sp == SP);
 	LM_CHECK(peek(SP + 1) == fix(MOST_POSITIVE - 1));
-	/* Again: 2^24, a stop with the local unchanged. */
-	vm.state.pc = CODE_PC;
-	vm.state.icount = 0;
-	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.sp == SP);
-	LM_CHECK(peek(LOCAL0) == fix(MOST_POSITIVE) &&
-	    vm.state.t == fix(MOST_POSITIVE));
 }
 
 LM_TEST(arith_sete_1minus_decrements_and_stops_below_the_range)
@@ -570,7 +533,6 @@ LM_TEST(arith_internal_comparison_traps_as_the_nd2_routine)
 {
 	const lm_q_t a_wrong[] = {NIL_WORD, fix(4)};
 	const lm_q_t b_wrong[] = {fix(3), NIL_WORD};
-	const lm_q_t number[] = {fix(3), w(0, LM_DTP_SMALL_FLONUM, 4)};
 
 	LM_CHECK(misc_run(M_LESS, D_IGNORE, a_wrong, 2) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("14212 ARGTYP NUMBER PP 0 QILSP"));
@@ -582,10 +544,6 @@ LM_TEST(arith_internal_comparison_traps_as_the_nd2_routine)
 	    vm.state.stop.m1 == 3);
 	LM_CHECK(misc_run(M_EQUAL, D_IGNORE, b_wrong, 2) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("14176 ARGTYP NUMBER M-T 1 QIEQL0"));
-	/* A stop leaves the state at the instruction's start. */
-	LM_CHECK(misc_run(M_EQUAL, D_IGNORE, number, 2) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(number, 2) && vm.state.sp == SP &&
-	    vm.state.t == T_AT_START);
 }
 
 LM_TEST(arith_one_plus_and_one_minus_at_the_range_ends)
@@ -596,16 +554,11 @@ LM_TEST(arith_one_plus_and_one_minus_at_the_range_ends)
 	LM_CHECK(vm.state.t == fix(MOST_POSITIVE) && vm.state.sp == SP &&
 	    peek(SP) == next(fix(MOST_POSITIVE)));
 	arg = fix(MOST_POSITIVE);
-	LM_CHECK(misc_run(M_1PLUS, D_PDL, &arg, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(&arg, 1) && vm.state.sp == SP && peek(SP) == arg &&
-	    vm.state.t == T_AT_START);
 	LM_CHECK(misc_run(M_1MINUS, D_IGNORE, &arg, 1) == LM_STOP_BUDGET);
 	LM_CHECK(vm.state.t == fix(MOST_POSITIVE - 1) && vm.state.sp == SP - 1);
 	arg = fix(MOST_NEGATIVE);
 	LM_CHECK(misc_run(M_1PLUS, D_IGNORE, &arg, 1) == LM_STOP_BUDGET);
 	LM_CHECK(vm.state.t == fix(MOST_NEGATIVE + 1));
-	LM_CHECK(misc_run(M_1MINUS, D_IGNORE, &arg, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(&arg, 1) && vm.state.sp == SP);
 	arg = w(LM_CDR_NEXT, LM_DTP_CHARACTER, 0101);
 	LM_CHECK(misc_run(M_1PLUS, D_IGNORE, &arg, 1) == LM_STOP_BUDGET);
 	LM_CHECK(vm.state.t == fix(0102));
@@ -817,14 +770,12 @@ LM_TEST(arith_wrong_first_operand_traps_before_a_number_second)
 	LM_CHECK(trapped("13717 ARGTYP NUMBER PP 0 QIADD") && vm.state.sp == SP);
 }
 
-LM_TEST(arith_number_operand_stops_the_logical_and_comparison_rows)
+LM_TEST(arith_number_operand_stops_the_logical_rows)
 {
 	const lm_q_t bignum = w(0, LM_DTP_EXTENDED_NUMBER, 1);
 	const lm_q_t ops[] = {next(fix(1)), bignum};
 
 	LM_CHECK(two(ND1, SUB_AND, fix(1), bignum) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(ops, 2) && nd_unchanged(fix(1), bignum));
-	LM_CHECK(two(ND2, SUB_EQL, fix(1), bignum) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(s311(ops, 2) && nd_unchanged(fix(1), bignum));
 }
 
@@ -951,19 +902,6 @@ LM_TEST(arith_minus_and_abs_negate_and_take_the_magnitude)
 	    vm.state.t == fix(0101));
 }
 
-LM_TEST(arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged)
-{
-	const lm_q_t arg = fix(MOST_NEGATIVE);
-
-	LM_CHECK(misc_run(M_MINUS, D_IGNORE, &arg, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(&arg, 1) && vm.state.sp == SP && peek(SP) == arg &&
-	    vm.state.t == T_AT_START);
-	LM_CHECK(same(vm.state.stop.row, "MISC 239"));
-	LM_CHECK(misc_run(M_ABS, D_IGNORE, &arg, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(&arg, 1) && vm.state.sp == SP && vm.state.t == T_AT_START);
-	LM_CHECK(same(vm.state.stop.row, "MISC 407"));
-}
-
 LM_TEST(arith_minus_and_abs_trap_with_nothing_popped)
 {
 	static const struct {
@@ -974,16 +912,12 @@ LM_TEST(arith_minus_and_abs_trap_with_nothing_popped)
 		{M_ABS, "13611 ARGTYP NUMBER PP T XABS"},
 	};
 	const lm_q_t sym = NIL_WORD, null = w(0, LM_DTP_NULL, 0);
-	const lm_q_t flonum = w(0, LM_DTP_SMALL_FLONUM, 4);
 
 	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
 		LM_CHECK(misc_run(rows[i].misc, D_PDL, &sym, 1) ==
 		    LM_STOP_UNIMPLEMENTED && trapped(rows[i].entry));
 		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
 		LM_CHECK(misc_run(rows[i].misc, D_PDL, &null, 1) == LM_STOP_HALT);
-		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
-		LM_CHECK(misc_run(rows[i].misc, D_PDL, &flonum, 1) ==
-		    LM_STOP_UNIMPLEMENTED && s311(&flonum, 1));
 		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
 	}
 }
@@ -1033,7 +967,6 @@ LM_TEST(arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1)
 	const lm_q_t a_wrong[] = {NIL_WORD, next(fix(4))};
 	const lm_q_t b_wrong[] = {fix(-3), next(NIL_WORD)};
 	const lm_q_t halt[] = {fix(3), w(0, LM_DTP_NULL, 0)};
-	const lm_q_t number[] = {w(0, LM_DTP_EXTENDED_NUMBER, 0400000), fix(4)};
 
 	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
 		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, a_wrong, 2) ==
@@ -1044,9 +977,6 @@ LM_TEST(arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1)
 		LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == NIL_WORD &&
 		    vm.state.stop.has_m1 && vm.state.stop.m1 == -3);
 		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, halt, 2) == LM_STOP_HALT);
-		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
-		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, number, 2) ==
-		    LM_STOP_UNIMPLEMENTED && s311(number, 2));
 		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
 	}
 }
