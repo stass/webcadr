@@ -1,0 +1,646 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The state image reader and writer; see lm/state_image.h for the format
+ * and the contract. Reading is three passes over the caller's bytes:
+ * frame_sections() locates the six payloads using only the framing, the
+ * digest is checked, and the decode_* functions check and decode each
+ * payload. Records are delivered only after all three succeed.
+ */
+
+#include "lm/state_image.h"
+
+#include "../core/profile_id.h"
+
+enum { IDNT, MACH, AMEM, PMEM, DISK, END };
+
+static const uint8_t magic[8] = {'L', 'M', 'S', 'T', 'A', 'T', 'E', 0};
+
+static const uint8_t tags[LM_STATE_IMAGE_SECTIONS][4] = {
+	[IDNT] = {'I', 'D', 'N', 'T'},
+	[MACH] = {'M', 'A', 'C', 'H'},
+	[AMEM] = {'A', 'M', 'E', 'M'},
+	[PMEM] = {'P', 'M', 'E', 'M'},
+	[DISK] = {'D', 'I', 'S', 'K'},
+	[END] = {'E', 'N', 'D', 0},
+};
+
+/* The A-memory window's bounds, picked out of the generated window list. */
+#define A_LOWEST(name, lowest, limit) \
+	+(LM_WINDOW_##name == LM_WINDOW_A_MEMORY ? (lowest) : 0u)
+#define A_LIMIT(name, lowest, limit) \
+	+(LM_WINDOW_##name == LM_WINDOW_A_MEMORY ? (limit) : 0u)
+#define A_WINDOW_LOWEST (0u LM_WINDOWS(A_LOWEST))
+#define A_WINDOW_LIMIT (0u LM_WINDOWS(A_LIMIT))
+
+_Static_assert(A_WINDOW_LIMIT - A_WINDOW_LOWEST == LM_STATE_A_WORDS,
+    "AMEM holds the whole A-memory window");
+
+/* Payload sizes of the variable sections. */
+#define AMEM_HEAD 16u
+#define AMEM_BYTES (AMEM_HEAD + 4u * (LM_STATE_A_WORDS + LM_STATE_M_WORDS))
+#define PMEM_HEAD 16u
+#define FRAME_RECORD (8u + 4u * LM_STATE_FRAME_WORDS)
+#define DISK_HEAD 32u
+#define BLOCK_RECORD (8u + LM_STATE_BLOCK_BYTES)
+
+/* A located section payload. */
+typedef struct span {
+	size_t at;
+	size_t length;
+} span_t;
+
+static uint32_t
+get32(const uint8_t *p)
+{
+	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 |
+	    (uint32_t)p[3] << 24;
+}
+
+static uint64_t
+get64(const uint8_t *p)
+{
+	return (uint64_t)get32(p) | (uint64_t)get32(p + 4) << 32;
+}
+
+static void
+put32(uint8_t *p, uint32_t v)
+{
+	for (unsigned i = 0; i < 4; i++)
+		p[i] = (uint8_t)(v >> (8u * i));
+}
+
+static void
+put64(uint8_t *p, uint64_t v)
+{
+	put32(p, (uint32_t)v);
+	put32(p + 4, (uint32_t)(v >> 32));
+}
+
+static bool
+all_zero(const uint8_t *p, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		if (p[i] != 0)
+			return false;
+	return true;
+}
+
+static bool
+bytes_equal(const uint8_t *a, const uint8_t *b, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		if (a[i] != b[i])
+			return false;
+	return true;
+}
+
+static void
+copy_bytes(uint8_t *dst, const uint8_t *src, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		dst[i] = src[i];
+}
+
+const char *
+lm_state_strerror(lm_state_error_t error)
+{
+	switch (error) {
+	case LM_STATE_OK: return "no error";
+	case LM_STATE_ESIZE: return "file size does not match the header";
+	case LM_STATE_EMAGIC: return "not a state image (bad magic)";
+	case LM_STATE_EVERSION: return "unsupported state image version";
+	case LM_STATE_ECOUNT: return "section count is not 6";
+	case LM_STATE_ETAG: return "section tag out of place";
+	case LM_STATE_ETRUNCATED: return "section runs past the end of the file";
+	case LM_STATE_ERESERVED: return "nonzero reserved field or padding";
+	case LM_STATE_ETRAILING: return "bytes after END";
+	case LM_STATE_EDIGEST: return "SHA-256 digest mismatch";
+	case LM_STATE_ELENGTH: return "section length disagrees with its content";
+	case LM_STATE_EPROFILE: return "image is for another profile";
+	case LM_STATE_EGEOMETRY: return "geometry differs from the profile";
+	case LM_STATE_EIDENT: return "invalid disk or partition identity";
+	case LM_STATE_EFLAGS: return "undefined MACH flag bits";
+	case LM_STATE_EEVENTS: return "events delivered without deterministic time";
+	case LM_STATE_EPDL: return "inconsistent PDL buffer fields";
+	case LM_STATE_EMEMORY: return "configured memory size out of range";
+	case LM_STATE_EORDER: return "records not in strictly increasing order";
+	case LM_STATE_EBOUNDS: return "record number out of range";
+	case LM_STATE_EZERO_FRAME: return "all-zero frame recorded";
+	case LM_STATE_EOVERLAY: return "overlay identifier disagrees with records";
+	case LM_STATE_ESINK: return "the sink refused a record";
+	case LM_STATE_ESOURCE: return "the source failed to supply a record";
+	case LM_STATE_ECAPACITY: return "output buffer too small";
+	}
+	return "unknown error";
+}
+
+/*
+ * Locates the six section payloads from the framing alone: header fields,
+ * tags in order, lengths inside the file, zero reserved fields and
+ * padding, and END as the last byte.
+ */
+static lm_state_error_t
+frame_sections(const uint8_t *b, size_t size, span_t spans[])
+{
+	size_t at = LM_STATE_IMAGE_HEADER_BYTES;
+
+	if (size < LM_STATE_IMAGE_HEADER_BYTES)
+		return LM_STATE_ESIZE;
+	if (!bytes_equal(b, magic, sizeof magic))
+		return LM_STATE_EMAGIC;
+	if (get32(b + 8) != LM_STATE_IMAGE_VERSION)
+		return LM_STATE_EVERSION;
+	if (get32(b + 12) != LM_STATE_IMAGE_SECTIONS)
+		return LM_STATE_ECOUNT;
+	if (get64(b + 16) != (uint64_t)size)
+		return LM_STATE_ESIZE;
+	if (get64(b + 24) != 0)
+		return LM_STATE_ERESERVED;
+	for (unsigned i = 0; i < LM_STATE_IMAGE_SECTIONS; i++) {
+		uint64_t length, padded;
+		size_t room;
+
+		if (size - at < LM_STATE_SECTION_HEADER_BYTES)
+			return LM_STATE_ETRUNCATED;
+		if (!bytes_equal(b + at, tags[i], 4))
+			return LM_STATE_ETAG;
+		if (get32(b + at + 4) != 0)
+			return LM_STATE_ERESERVED;
+		length = get64(b + at + 8);
+		at += LM_STATE_SECTION_HEADER_BYTES;
+		room = size - at;
+		/* length <= room < 2^64 - 16, so padding cannot overflow. */
+		if (length > room)
+			return LM_STATE_ETRUNCATED;
+		padded = (length + 7u) & ~(uint64_t)7u;
+		if (padded > room)
+			return LM_STATE_ETRUNCATED;
+		if (!all_zero(b + at + (size_t)length, (size_t)(padded - length)))
+			return LM_STATE_ERESERVED;
+		spans[i] = (span_t){at, (size_t)length};
+		at += (size_t)padded;
+	}
+	return at == size ? LM_STATE_OK : LM_STATE_ETRAILING;
+}
+
+/* Printable ASCII, NUL-padded, at least one character. */
+static bool
+valid_name(const uint8_t *p, size_t n)
+{
+	size_t len = 0;
+
+	while (len < n && p[len] >= 0x20 && p[len] < 0x7f)
+		len++;
+	return len > 0 && all_zero(p + len, n - len);
+}
+
+static bool
+profile_matches(const uint8_t name[LM_STATE_PROFILE_BYTES])
+{
+	static const char profile[] = LM_PROFILE_NAME;
+
+	_Static_assert(sizeof profile <= LM_STATE_PROFILE_BYTES,
+	    "the profile name fits IDNT");
+	return bytes_equal(name, (const uint8_t *)profile, sizeof profile - 1) &&
+	    all_zero(name + sizeof profile - 1,
+		LM_STATE_PROFILE_BYTES - (sizeof profile - 1));
+}
+
+static lm_state_error_t
+decode_partition(const uint8_t *p, uint32_t disk_blocks,
+    lm_state_partition_t *out)
+{
+	copy_bytes(out->name, p, LM_STATE_NAME_BYTES);
+	out->first = get32(p + 4);
+	out->blocks = get32(p + 8);
+	copy_bytes(out->sha256, p + 16, LM_SHA256_BYTES);
+	if (get32(p + 12) != 0)
+		return LM_STATE_ERESERVED;
+	if (!valid_name(out->name, LM_STATE_NAME_BYTES) ||
+	    (uint64_t)out->first + out->blocks > disk_blocks)
+		return LM_STATE_EIDENT;
+	return LM_STATE_OK;
+}
+
+static lm_state_error_t
+decode_ident(const uint8_t *p, size_t length, lm_state_ident_t *out)
+{
+	lm_state_error_t e;
+
+	if (length != LM_STATE_IDNT_BYTES)
+		return LM_STATE_ELENGTH;
+	copy_bytes(out->profile, p, LM_STATE_PROFILE_BYTES);
+	out->microcode_version = get32(p + 16);
+	out->block_bytes = get32(p + 20);
+	out->disk_blocks = get32(p + 24);
+	copy_bytes(out->disk_sha256, p + 32, LM_SHA256_BYTES);
+	if (!profile_matches(out->profile))
+		return LM_STATE_EPROFILE;
+	if (out->block_bytes != LM_STATE_BLOCK_BYTES)
+		return LM_STATE_EGEOMETRY;
+	if (get32(p + 28) != 0)
+		return LM_STATE_ERESERVED;
+	if (out->disk_blocks == 0 || out->disk_blocks > LM_STATE_MAX_DISK_BLOCKS)
+		return LM_STATE_EIDENT;
+	if ((e = decode_partition(p + 64, out->disk_blocks, &out->band)) != 0)
+		return e;
+	return decode_partition(p + 112, out->disk_blocks, &out->microload);
+}
+
+/*
+ * The PDL buffer fields agree: the live words run from head to pointer
+ * inclusive (design.md 10.3, the oracle's export), and sp is the virtual
+ * address of the word at pointer (docs/reference.md, State and digest).
+ */
+static bool
+pdl_consistent(const lm_state_mach_t *m)
+{
+	uint32_t index = (m->pdl_pointer - m->pdl_head) %
+	    LM_STATE_PDL_BUFFER_WORDS;
+
+	return m->pdl_pointer < LM_STATE_PDL_BUFFER_WORDS &&
+	    m->pdl_head < LM_STATE_PDL_BUFFER_WORDS &&
+	    m->pdl_live == index + 1u &&
+	    m->sp == ((m->pdl_base + index) & LM_STATE_PDL_ADDRESS_MASK);
+}
+
+static lm_state_error_t
+decode_mach(const uint8_t *p, size_t length, lm_state_mach_t *out)
+{
+	if (length != LM_STATE_MACH_BYTES)
+		return LM_STATE_ELENGTH;
+	out->instructions = get64(p);
+	out->pc = get32(p + 8);
+	out->fef = get32(p + 12);
+	out->ap = get32(p + 16);
+	out->sp = get32(p + 20);
+	out->sb = get32(p + 24);
+	out->sg = get32(p + 28);
+	out->pdl_base = get32(p + 32);
+	out->pdl_live = get32(p + 36);
+	out->lc = get32(p + 40);
+	out->interrupt_control = get32(p + 44);
+	out->bus_interrupt_status = get32(p + 48);
+	out->flags = get32(p + 52);
+	out->next_tick = get64(p + 56);
+	out->timer = get64(p + 64);
+	out->events = get64(p + 72);
+	out->pdl_pointer = get32(p + 80);
+	out->pdl_head = get32(p + 84);
+	if ((out->flags & ~LM_STATE_FLAG_DETERMINISTIC) != 0)
+		return LM_STATE_EFLAGS;
+	if ((out->flags & LM_STATE_FLAG_DETERMINISTIC) == 0 && out->events != 0)
+		return LM_STATE_EEVENTS;
+	return pdl_consistent(out) ? LM_STATE_OK : LM_STATE_EPDL;
+}
+
+static lm_state_error_t
+decode_amem(const uint8_t *p, size_t length, lm_state_image_t *out)
+{
+	if (length < AMEM_HEAD)
+		return LM_STATE_ELENGTH;
+	if (get32(p) != A_WINDOW_LOWEST || get32(p + 4) != LM_STATE_A_WORDS ||
+	    get32(p + 8) != LM_STATE_M_WORDS)
+		return LM_STATE_EGEOMETRY;
+	if (get32(p + 12) != 0)
+		return LM_STATE_ERESERVED;
+	if (length != AMEM_BYTES)
+		return LM_STATE_ELENGTH;
+	p += AMEM_HEAD;
+	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++, p += 4)
+		out->a_memory[i] = get32(p);
+	for (uint32_t i = 0; i < LM_STATE_M_WORDS; i++, p += 4)
+		out->m_memory[i] = get32(p);
+	return LM_STATE_OK;
+}
+
+static lm_state_error_t
+decode_pmem(const uint8_t *p, size_t length, lm_state_image_t *out)
+{
+	if (length < PMEM_HEAD)
+		return LM_STATE_ELENGTH;
+	if (get32(p) != LM_STATE_FRAME_WORDS)
+		return LM_STATE_EGEOMETRY;
+	out->configured_frames = get32(p + 4);
+	out->frames_recorded = get32(p + 8);
+	if (get32(p + 12) != 0)
+		return LM_STATE_ERESERVED;
+	if (out->configured_frames == 0 ||
+	    out->configured_frames > LM_STATE_MAX_FRAMES)
+		return LM_STATE_EMEMORY;
+	if (length != PMEM_HEAD + (uint64_t)out->frames_recorded * FRAME_RECORD)
+		return LM_STATE_ELENGTH;
+	p += PMEM_HEAD;
+	for (uint32_t i = 0; i < out->frames_recorded; i++, p += FRAME_RECORD) {
+		uint32_t frame = get32(p);
+
+		if (i > 0 && frame <= get32(p - FRAME_RECORD))
+			return LM_STATE_EORDER;
+		if (frame >= out->configured_frames)
+			return LM_STATE_EBOUNDS;
+		if (get32(p + 4) != 0)
+			return LM_STATE_ERESERVED;
+		if (all_zero(p + 8, FRAME_RECORD - 8u))
+			return LM_STATE_EZERO_FRAME;
+	}
+	return LM_STATE_OK;
+}
+
+static lm_state_error_t
+decode_disk(const uint8_t *p, size_t length, uint32_t disk_blocks,
+    lm_state_image_t *out)
+{
+	if (length < DISK_HEAD)
+		return LM_STATE_ELENGTH;
+	if (get32(p) != LM_STATE_BLOCK_BYTES)
+		return LM_STATE_EGEOMETRY;
+	out->blocks_recorded = get32(p + 4);
+	out->write_generation = get64(p + 8);
+	copy_bytes(out->overlay, p + 16, LM_STATE_OVERLAY_BYTES);
+	if (length != DISK_HEAD + (uint64_t)out->blocks_recorded * BLOCK_RECORD)
+		return LM_STATE_ELENGTH;
+	/*
+	 * A zero identifier means the records are every block written, each
+	 * written at least once; otherwise the host's overlay holds them and
+	 * none is recorded.
+	 */
+	if (all_zero(out->overlay, LM_STATE_OVERLAY_BYTES) ?
+	    out->write_generation < out->blocks_recorded :
+	    out->blocks_recorded != 0)
+		return LM_STATE_EOVERLAY;
+	p += DISK_HEAD;
+	for (uint32_t i = 0; i < out->blocks_recorded; i++, p += BLOCK_RECORD) {
+		uint32_t block = get32(p);
+
+		if (i > 0 && block <= get32(p - BLOCK_RECORD))
+			return LM_STATE_EORDER;
+		if (block >= disk_blocks)
+			return LM_STATE_EBOUNDS;
+		if (get32(p + 4) != 0)
+			return LM_STATE_ERESERVED;
+	}
+	return LM_STATE_OK;
+}
+
+/* Hands the validated records to the sink. */
+static lm_state_error_t
+deliver(const uint8_t *b, const span_t spans[], const lm_state_image_t *image,
+    const lm_state_sink_t *sink)
+{
+	const uint8_t *p;
+
+	if (sink->begin != NULL && !sink->begin(sink->ctx, image))
+		return LM_STATE_ESINK;
+	p = b + spans[PMEM].at + PMEM_HEAD;
+	for (uint32_t i = 0; sink->frame != NULL && i < image->frames_recorded;
+	    i++, p += FRAME_RECORD) {
+		lm_q_t words[LM_STATE_FRAME_WORDS];
+
+		for (uint32_t w = 0; w < LM_STATE_FRAME_WORDS; w++)
+			words[w] = get32(p + 8 + 4 * w);
+		if (!sink->frame(sink->ctx, get32(p), words))
+			return LM_STATE_ESINK;
+	}
+	p = b + spans[DISK].at + DISK_HEAD;
+	for (uint32_t i = 0; sink->block != NULL && i < image->blocks_recorded;
+	    i++, p += BLOCK_RECORD)
+		if (!sink->block(sink->ctx, get32(p), p + 8))
+			return LM_STATE_ESINK;
+	return LM_STATE_OK;
+}
+
+lm_state_error_t
+lm_state_image_read(const uint8_t *bytes, size_t size, lm_state_image_t *image,
+    const lm_state_sink_t *sink)
+{
+	span_t spans[LM_STATE_IMAGE_SECTIONS];
+	uint8_t digest[LM_SHA256_BYTES];
+	lm_state_error_t e;
+
+	if ((e = frame_sections(bytes, size, spans)) != LM_STATE_OK)
+		return e;
+	if (spans[END].length != LM_SHA256_BYTES)
+		return LM_STATE_ELENGTH;
+	lm_sha256(bytes, spans[END].at - LM_STATE_SECTION_HEADER_BYTES, digest);
+	if (!bytes_equal(digest, bytes + spans[END].at, LM_SHA256_BYTES))
+		return LM_STATE_EDIGEST;
+
+	if ((e = decode_ident(bytes + spans[IDNT].at, spans[IDNT].length,
+	    &image->ident)) != LM_STATE_OK ||
+	    (e = decode_mach(bytes + spans[MACH].at, spans[MACH].length,
+	    &image->mach)) != LM_STATE_OK ||
+	    (e = decode_amem(bytes + spans[AMEM].at, spans[AMEM].length,
+	    image)) != LM_STATE_OK ||
+	    (e = decode_pmem(bytes + spans[PMEM].at, spans[PMEM].length,
+	    image)) != LM_STATE_OK ||
+	    (e = decode_disk(bytes + spans[DISK].at, spans[DISK].length,
+	    image->ident.disk_blocks, image)) != LM_STATE_OK)
+		return e;
+	return sink == NULL ? LM_STATE_OK : deliver(bytes, spans, image, sink);
+}
+
+static bool
+store_begin(void *ctx, const lm_state_image_t *image)
+{
+	(void)ctx;
+	return lm_mem_init(image->configured_frames) == LM_MEM_OK;
+}
+
+static bool
+store_frame(void *ctx, uint32_t frame, const lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	/* frame < LM_STATE_MAX_FRAMES, so the address cannot wrap. */
+	lm_paddr_t base = frame * LM_STATE_FRAME_WORDS;
+
+	(void)ctx;
+	for (uint32_t i = 0; i < LM_STATE_FRAME_WORDS; i++)
+		if (lm_mem_write_phys(base + i, words[i]) != LM_MEM_OK)
+			return false;
+	return true;
+}
+
+const lm_state_sink_t lm_state_store_sink = {
+	.begin = store_begin,
+	.frame = store_frame,
+};
+
+uint64_t
+lm_state_image_size(const lm_state_image_t *image)
+{
+	return LM_STATE_IMAGE_HEADER_BYTES +
+	    LM_STATE_IMAGE_SECTIONS * LM_STATE_SECTION_HEADER_BYTES +
+	    LM_STATE_IDNT_BYTES + LM_STATE_MACH_BYTES + AMEM_BYTES +
+	    PMEM_HEAD + (uint64_t)image->frames_recorded * FRAME_RECORD +
+	    DISK_HEAD + (uint64_t)image->blocks_recorded * BLOCK_RECORD +
+	    LM_SHA256_BYTES;
+}
+
+/*
+ * Every payload the writer emits is a multiple of 8 bytes long, so it
+ * writes no padding.
+ */
+_Static_assert(LM_STATE_IDNT_BYTES % 8 == 0 && LM_STATE_MACH_BYTES % 8 == 0 &&
+    AMEM_BYTES % 8 == 0 && PMEM_HEAD % 8 == 0 && FRAME_RECORD % 8 == 0 &&
+    DISK_HEAD % 8 == 0 && BLOCK_RECORD % 8 == 0 && LM_SHA256_BYTES % 8 == 0,
+    "version 1 payloads need no padding");
+
+/* Writes a section header at p and returns the payload's address. */
+static uint8_t *
+put_section(uint8_t *p, unsigned section, uint64_t length)
+{
+	copy_bytes(p, tags[section], 4);
+	put32(p + 4, 0);
+	put64(p + 8, length);
+	return p + LM_STATE_SECTION_HEADER_BYTES;
+}
+
+static void
+put_partition(uint8_t *p, const lm_state_partition_t *part)
+{
+	copy_bytes(p, part->name, LM_STATE_NAME_BYTES);
+	put32(p + 4, part->first);
+	put32(p + 8, part->blocks);
+	put32(p + 12, 0);
+	copy_bytes(p + 16, part->sha256, LM_SHA256_BYTES);
+}
+
+static uint8_t *
+put_ident(uint8_t *p, const lm_state_ident_t *id)
+{
+	p = put_section(p, IDNT, LM_STATE_IDNT_BYTES);
+	copy_bytes(p, id->profile, LM_STATE_PROFILE_BYTES);
+	put32(p + 16, id->microcode_version);
+	put32(p + 20, id->block_bytes);
+	put32(p + 24, id->disk_blocks);
+	put32(p + 28, 0);
+	copy_bytes(p + 32, id->disk_sha256, LM_SHA256_BYTES);
+	put_partition(p + 64, &id->band);
+	put_partition(p + 112, &id->microload);
+	return p + LM_STATE_IDNT_BYTES;
+}
+
+static uint8_t *
+put_mach(uint8_t *p, const lm_state_mach_t *m)
+{
+	p = put_section(p, MACH, LM_STATE_MACH_BYTES);
+	put64(p, m->instructions);
+	put32(p + 8, m->pc);
+	put32(p + 12, m->fef);
+	put32(p + 16, m->ap);
+	put32(p + 20, m->sp);
+	put32(p + 24, m->sb);
+	put32(p + 28, m->sg);
+	put32(p + 32, m->pdl_base);
+	put32(p + 36, m->pdl_live);
+	put32(p + 40, m->lc);
+	put32(p + 44, m->interrupt_control);
+	put32(p + 48, m->bus_interrupt_status);
+	put32(p + 52, m->flags);
+	put64(p + 56, m->next_tick);
+	put64(p + 64, m->timer);
+	put64(p + 72, m->events);
+	put32(p + 80, m->pdl_pointer);
+	put32(p + 84, m->pdl_head);
+	return p + LM_STATE_MACH_BYTES;
+}
+
+static uint8_t *
+put_amem(uint8_t *p, const lm_state_image_t *image)
+{
+	p = put_section(p, AMEM, AMEM_BYTES);
+	put32(p, A_WINDOW_LOWEST);
+	put32(p + 4, LM_STATE_A_WORDS);
+	put32(p + 8, LM_STATE_M_WORDS);
+	put32(p + 12, 0);
+	p += AMEM_HEAD;
+	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++, p += 4)
+		put32(p, image->a_memory[i]);
+	for (uint32_t i = 0; i < LM_STATE_M_WORDS; i++, p += 4)
+		put32(p, image->m_memory[i]);
+	return p;
+}
+
+static uint8_t *
+put_pmem(uint8_t *p, const lm_state_image_t *image,
+    const lm_state_source_t *source)
+{
+	p = put_section(p, PMEM,
+	    PMEM_HEAD + (uint64_t)image->frames_recorded * FRAME_RECORD);
+	put32(p, LM_STATE_FRAME_WORDS);
+	put32(p + 4, image->configured_frames);
+	put32(p + 8, image->frames_recorded);
+	put32(p + 12, 0);
+	p += PMEM_HEAD;
+	for (uint32_t i = 0; i < image->frames_recorded; i++) {
+		/* Zeroed, so a source that fills less emits no stale bytes. */
+		lm_q_t words[LM_STATE_FRAME_WORDS] = {0};
+		uint32_t frame = 0;
+
+		if (source == NULL || source->frame == NULL ||
+		    !source->frame(source->ctx, i, &frame, words))
+			return NULL;
+		put32(p, frame);
+		put32(p + 4, 0);
+		p += 8;
+		for (uint32_t w = 0; w < LM_STATE_FRAME_WORDS; w++, p += 4)
+			put32(p, words[w]);
+	}
+	return p;
+}
+
+static uint8_t *
+put_disk(uint8_t *p, const lm_state_image_t *image,
+    const lm_state_source_t *source)
+{
+	p = put_section(p, DISK,
+	    DISK_HEAD + (uint64_t)image->blocks_recorded * BLOCK_RECORD);
+	put32(p, LM_STATE_BLOCK_BYTES);
+	put32(p + 4, image->blocks_recorded);
+	put64(p + 8, image->write_generation);
+	copy_bytes(p + 16, image->overlay, LM_STATE_OVERLAY_BYTES);
+	p += DISK_HEAD;
+	for (uint32_t i = 0; i < image->blocks_recorded; i++) {
+		uint32_t block = 0;
+
+		for (uint32_t b = 0; b < BLOCK_RECORD; b++)
+			p[b] = 0;
+		if (source == NULL || source->block == NULL ||
+		    !source->block(source->ctx, i, &block, p + 8))
+			return NULL;
+		put32(p, block);
+		put32(p + 4, 0);
+		p += BLOCK_RECORD;
+	}
+	return p;
+}
+
+lm_state_error_t
+lm_state_image_write(const lm_state_image_t *image,
+    const lm_state_source_t *source, uint8_t *out, size_t capacity,
+    size_t *size)
+{
+	uint64_t total = lm_state_image_size(image);
+	lm_state_image_t check;
+	uint8_t *p = out;
+
+	if (total > capacity)
+		return LM_STATE_ECAPACITY;
+	copy_bytes(p, magic, sizeof magic);
+	put32(p + 8, LM_STATE_IMAGE_VERSION);
+	put32(p + 12, LM_STATE_IMAGE_SECTIONS);
+	put64(p + 16, total);
+	put64(p + 24, 0);
+	p = put_ident(p + LM_STATE_IMAGE_HEADER_BYTES, &image->ident);
+	p = put_mach(p, &image->mach);
+	p = put_amem(p, image);
+	if ((p = put_pmem(p, image, source)) == NULL ||
+	    (p = put_disk(p, image, source)) == NULL)
+		return LM_STATE_ESOURCE;
+	/* END's digest covers every byte before its section header. */
+	lm_sha256(out, (size_t)(p - out),
+	    put_section(p, END, LM_SHA256_BYTES));
+	*size = (size_t)total;
+	return lm_state_image_read(out, *size, &check, NULL);
+}

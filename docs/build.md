@@ -30,6 +30,7 @@ make check-repro
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
 | `check-release-disk` | runs `lm label` and `lm band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`); prints a message and passes when the image is absent. Not part of `check` |
+| `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md`, then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
 | `clean` | removes `build/` |
@@ -63,6 +64,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
 | `FUZZ_CC` | `$(WASM_CC)` | Clang with libFuzzer (Homebrew LLVM; Apple clang has none) |
 | `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
+| `ORACLE_TRACES` | `var/ref/traces` | the directory holding `s07-first/first.lmstate` and `s07-listener/listener.lmstate`, which `check-oracle-state` reads |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
@@ -207,6 +209,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-disk-label` | a disk size, then label and partition blocks (`tests/fuzz/fuzz_disk_label.c`); dictionary `tests/fuzz/disk_label.dict` |
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
+| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer (`tests/fuzz/fuzz_state_image.c`) |
 
 Run a target with finite limits, for example
 `build/fuzz/fuzz-band -max_total_time=600 -rss_limit_mb=2048 -timeout=10
@@ -253,6 +256,7 @@ lands.
 | `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
+| `src/image/state_image.c`, `src/core/sha256.c`, `tools/lm/state.c` | `lm-tests state_image_... sha256_...`, `make check-oracle-state` | `make check`, a `fuzz-state-image` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |

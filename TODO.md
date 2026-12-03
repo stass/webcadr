@@ -389,6 +389,25 @@ that falls outside or between its packages.
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
 
+### State image
+
+- [Medium] tools/lm/state.c: `lm state` and `lm state --rewrite` run only
+  in `make check-oracle-state`, which skips without the S0.7 exports. Add
+  a `check-unit` test that writes a synthetic image (from
+  `lm_state_image_write`) and checks the CLI's exit status, messages, the
+  rejection of a corrupted copy and of a directory, and the 0600 output.
+- [Medium] tests/fuzz/fuzz_state_image.c: no seed corpus. A valid image
+  needs about 4.7 KB of exact framing, so random inputs rarely reach the
+  section decoders; ship a small seed written by `lm_state_image_write`.
+- [Low] tests/unit/test_state_image.c: no test reaches `ELENGTH` for the
+  MACH, AMEM or DISK payload sizes, or a refusal from
+  `lm_state_store_sink`'s frame callback.
+- [Low] tools/lm/state.c, tests/fuzz/fuzz_state_image.c: the record
+  collector (sink and source over arrays) is written twice; share one.
+- [Low] tools/lm/state.c: the `pdl` summary line prints `live` in decimal
+  and `head` and `pointer` in octal, as S0.7.md's table does; mark the
+  radix.
+
 ## Security residuals
 
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
@@ -399,9 +418,11 @@ that falls outside or between its packages.
 
 - [Medium] tools/lm/disasm.c: `lm disasm` reads only the word file
   (docs/build.md). Band input waits for the band loader, which needs the
-  band page-format table (the band-page item below); state-image input waits for the
-  state-image reader (plan.md S1.5). Both plug in as an
-  `lm_word_reader_t`.
+  band page-format table (the band-page item below). State-image input
+  needs a virtual view of the image: its frames are physical
+  (`lm/state_image.h`), so a word reader must find each page through the
+  guest's page hash table, which the pager work (design 8.2) defines.
+  Both plug in as an `lm_word_reader_t`.
 - [Medium] usim fork (`adapter.c`), profiles/100/catalog: the dynamic
   counts (evidence/S0.11.md) cannot say which microcode entries were
   reached by CALL: the trace records macroinstruction boundaries only, and

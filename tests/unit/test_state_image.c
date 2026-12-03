@@ -1,0 +1,715 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The state image reader and writer on synthetic images built here: two
+ * frames of a 16-frame memory and two blocks of a 1000-block disk. A test
+ * writes the valid image, changes one field and, for a rule checked after
+ * the digest, recomputes END so that only the field breaks a rule. No byte
+ * comes from an oracle export.
+ */
+
+#include <stdint.h>
+#include <string.h>
+
+#include "lm/mem.h"
+#include "lm/state_image.h"
+#include "lm/word.h"
+#include "lm_test.h"
+
+#define FRAMES 2u
+#define BLOCKS 2u
+#define CONFIGURED 16u
+#define DISK_BLOCKS 1000u
+
+/* Byte offsets in the image of FRAMES frames and BLOCKS blocks. */
+#define SECTION 16u
+#define IDNT_AT (LM_STATE_IMAGE_HEADER_BYTES + SECTION)
+#define MACH_AT (IDNT_AT + LM_STATE_IDNT_BYTES + SECTION)
+#define AMEM_AT (MACH_AT + LM_STATE_MACH_BYTES + SECTION)
+#define AMEM_BYTES (16u + 4u * (LM_STATE_A_WORDS + LM_STATE_M_WORDS))
+#define PMEM_AT (AMEM_AT + AMEM_BYTES + SECTION)
+#define FRAME_RECORD (8u + 4u * LM_STATE_FRAME_WORDS)
+#define FRAME_AT(i) (PMEM_AT + 16u + (i) * FRAME_RECORD)
+#define DISK_AT (FRAME_AT(FRAMES) + SECTION)
+#define BLOCK_RECORD (8u + LM_STATE_BLOCK_BYTES)
+#define BLOCK_AT(i) (DISK_AT + 32u + (i) * BLOCK_RECORD)
+#define END_AT (BLOCK_AT(BLOCKS) + SECTION)
+#define IMAGE_BYTES (END_AT + LM_SHA256_BYTES)
+
+static const uint32_t frame_numbers[FRAMES] = {3, 9};
+static const uint32_t block_numbers[BLOCKS] = {1, 700};
+
+static lm_state_image_t content;
+/* Room for one record more than the valid image holds. */
+static uint8_t image[IMAGE_BYTES + FRAME_RECORD];
+static size_t image_size;
+
+static lm_q_t
+frame_word(uint32_t index, uint32_t w)
+{
+	return index * 0x10000u + w + 1u;
+}
+
+static uint8_t
+block_byte(uint32_t index, uint32_t b)
+{
+	return (uint8_t)(index * 31u + b);
+}
+
+static bool
+source_frame(void *ctx, uint32_t index, uint32_t *frame,
+    lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	(void)ctx;
+	if (index >= FRAMES)
+		return false;
+	*frame = frame_numbers[index];
+	for (uint32_t w = 0; w < LM_STATE_FRAME_WORDS; w++)
+		words[w] = frame_word(index, w);
+	return true;
+}
+
+static bool
+source_block(void *ctx, uint32_t index, uint32_t *block,
+    uint8_t bytes[LM_STATE_BLOCK_BYTES])
+{
+	(void)ctx;
+	if (index >= BLOCKS)
+		return false;
+	*block = block_numbers[index];
+	for (uint32_t b = 0; b < LM_STATE_BLOCK_BYTES; b++)
+		bytes[b] = block_byte(index, b);
+	return true;
+}
+
+static const lm_state_source_t source = {source_frame, source_block, NULL};
+
+static void
+set_partition(lm_state_partition_t *p, const char *name, uint32_t first,
+    uint32_t blocks)
+{
+	memset(p, 0, sizeof *p);
+	memcpy(p->name, name, strlen(name));
+	p->first = first;
+	p->blocks = blocks;
+	memset(p->sha256, 0xa5, sizeof p->sha256);
+}
+
+/* A valid image's content: the PDL buffer wraps, head 1020 to pointer 3. */
+static void
+set_content(void)
+{
+	lm_state_mach_t *m = &content.mach;
+
+	memset(&content, 0, sizeof content);
+	memcpy(content.ident.profile, "100", 3);
+	content.ident.microcode_version = lm_q_make(0, LM_DTP_FIX, 323);
+	content.ident.block_bytes = LM_STATE_BLOCK_BYTES;
+	content.ident.disk_blocks = DISK_BLOCKS;
+	memset(content.ident.disk_sha256, 0x5a, LM_SHA256_BYTES);
+	set_partition(&content.ident.band, "LOD2", 500, 100);
+	set_partition(&content.ident.microload, "MCR1", 17, 148);
+	m->instructions = 12345;
+	m->pc = 01000;
+	m->fef = 0x12345678u;
+	m->ap = 0x1005u;
+	m->pdl_head = 1020;
+	m->pdl_pointer = 3;
+	m->pdl_live = 8;
+	m->pdl_base = 0x1000u;
+	m->sp = 0x1007u;
+	m->flags = LM_STATE_FLAG_DETERMINISTIC;
+	m->next_tick = 16667;
+	m->events = 2;
+	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++)
+		content.a_memory[i] = i * 3u;
+	for (uint32_t i = 0; i < LM_STATE_M_WORDS; i++)
+		content.m_memory[i] = ~i;
+	content.configured_frames = CONFIGURED;
+	content.frames_recorded = FRAMES;
+	content.blocks_recorded = BLOCKS;
+	content.write_generation = 5;
+}
+
+static lm_state_error_t
+write_image(void)
+{
+	return lm_state_image_write(&content, &source, image, sizeof image,
+	    &image_size);
+}
+
+/* Writes the valid image; every test starts from it. */
+static void
+valid_image(void)
+{
+	set_content();
+	LM_CHECK(write_image() == LM_STATE_OK);
+	LM_CHECK(image_size == IMAGE_BYTES);
+}
+
+static lm_state_error_t
+read_image(void)
+{
+	lm_state_image_t out;
+
+	return lm_state_image_read(image, image_size, &out, NULL);
+}
+
+static void
+set32(size_t at, uint32_t v)
+{
+	for (unsigned i = 0; i < 4; i++)
+		image[at + i] = (uint8_t)(v >> (8u * i));
+}
+
+static void
+set64(size_t at, uint64_t v)
+{
+	set32(at, (uint32_t)v);
+	set32(at + 4, (uint32_t)(v >> 32));
+}
+
+static void
+redigest(void)
+{
+	lm_sha256(image, image_size - LM_SHA256_BYTES - SECTION,
+	    image + image_size - LM_SHA256_BYTES);
+}
+
+/* A sink that counts what it receives and checks it against the source. */
+typedef struct tally {
+	uint32_t begins, frames, blocks;
+	bool matches;
+	uint32_t refuse_frame; /* refuse this many-th frame (1-based); 0 never */
+} tally_t;
+
+static bool
+tally_begin(void *ctx, const lm_state_image_t *img)
+{
+	tally_t *t = ctx;
+
+	t->begins++;
+	t->matches = t->matches && memcmp(img, &content, sizeof *img) == 0;
+	return true;
+}
+
+static bool
+tally_frame(void *ctx, uint32_t frame, const lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	tally_t *t = ctx;
+	uint32_t i = t->frames++;
+
+	if (t->frames == t->refuse_frame)
+		return false;
+	t->matches = t->matches && i < FRAMES && frame == frame_numbers[i];
+	for (uint32_t w = 0; t->matches && w < LM_STATE_FRAME_WORDS; w++)
+		t->matches = words[w] == frame_word(i, w);
+	return true;
+}
+
+static bool
+tally_block(void *ctx, uint32_t block, const uint8_t bytes[LM_STATE_BLOCK_BYTES])
+{
+	tally_t *t = ctx;
+	uint32_t i = t->blocks++;
+
+	t->matches = t->matches && i < BLOCKS && block == block_numbers[i];
+	for (uint32_t b = 0; t->matches && b < LM_STATE_BLOCK_BYTES; b++)
+		t->matches = bytes[b] == block_byte(i, b);
+	return true;
+}
+
+LM_TEST(state_image_round_trip_is_byte_identical)
+{
+	static uint8_t again[IMAGE_BYTES];
+	tally_t t = {.matches = true};
+	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t};
+	lm_state_image_t out;
+	size_t size;
+
+	/* Zeroed so that memcmp sees equal padding bytes. */
+	memset(&out, 0, sizeof out);
+	valid_image();
+	LM_CHECK(lm_state_image_read(image, image_size, &out, &sink) ==
+	    LM_STATE_OK);
+	LM_CHECK(t.begins == 1 && t.frames == FRAMES && t.blocks == BLOCKS);
+	LM_CHECK(t.matches);
+	LM_CHECK(memcmp(&out, &content, sizeof out) == 0);
+	LM_CHECK(lm_state_image_write(&out, &source, again, sizeof again,
+	    &size) == LM_STATE_OK);
+	LM_CHECK(size == image_size && memcmp(again, image, size) == 0);
+	LM_CHECK(lm_state_image_size(&content) == IMAGE_BYTES);
+}
+
+LM_TEST(state_image_layout_matches_design)
+{
+	valid_image();
+	LM_CHECK(memcmp(image, "LMSTATE\0", 8) == 0);
+	LM_CHECK(memcmp(image + IDNT_AT - SECTION, "IDNT", 4) == 0);
+	LM_CHECK(memcmp(image + MACH_AT - SECTION, "MACH", 4) == 0);
+	LM_CHECK(memcmp(image + AMEM_AT - SECTION, "AMEM", 4) == 0);
+	LM_CHECK(memcmp(image + PMEM_AT - SECTION, "PMEM", 4) == 0);
+	LM_CHECK(memcmp(image + DISK_AT - SECTION, "DISK", 4) == 0);
+	LM_CHECK(memcmp(image + END_AT - SECTION, "END\0", 4) == 0);
+	/* Spot checks of field positions, least significant byte first. */
+	LM_CHECK(image[16] == (uint8_t)IMAGE_BYTES);
+	LM_CHECK(image[MACH_AT] == (uint8_t)12345 && image[MACH_AT + 1] == 0x30);
+	LM_CHECK(image[AMEM_AT + 4] == 0x00 && image[AMEM_AT + 5] == 0x04);
+	LM_CHECK(image[FRAME_AT(1)] == 9);
+	LM_CHECK(image[BLOCK_AT(1)] == (700 & 0xff));
+}
+
+/* Framing rules: checked before the digest, so no redigest is needed. */
+LM_TEST(state_image_rejects_bad_framing)
+{
+	valid_image();
+	image[0] = 'X';
+	LM_CHECK(read_image() == LM_STATE_EMAGIC);
+
+	valid_image();
+	set32(8, 2);
+	LM_CHECK(read_image() == LM_STATE_EVERSION);
+
+	valid_image();
+	set32(12, 5);
+	LM_CHECK(read_image() == LM_STATE_ECOUNT);
+
+	valid_image();
+	set64(16, IMAGE_BYTES + 8);
+	LM_CHECK(read_image() == LM_STATE_ESIZE);
+
+	valid_image();
+	image_size--;
+	LM_CHECK(read_image() == LM_STATE_ESIZE);
+
+	valid_image();
+	image_size = 31;
+	LM_CHECK(read_image() == LM_STATE_ESIZE);
+
+	valid_image();
+	image[24] = 1;
+	LM_CHECK(read_image() == LM_STATE_ERESERVED);
+}
+
+LM_TEST(state_image_rejects_section_out_of_place)
+{
+	valid_image();
+	memcpy(image + IDNT_AT - SECTION, "MACH", 4);
+	LM_CHECK(read_image() == LM_STATE_ETAG);
+
+	valid_image();
+	memcpy(image + END_AT - SECTION, "END ", 4);
+	LM_CHECK(read_image() == LM_STATE_ETAG);
+
+	/* A longer IDNT runs into MACH, whose header is then out of place. */
+	valid_image();
+	set64(IDNT_AT - 8, LM_STATE_IDNT_BYTES + 8);
+	LM_CHECK(read_image() == LM_STATE_ETAG);
+}
+
+LM_TEST(state_image_rejects_length_past_end)
+{
+	valid_image();
+	set64(PMEM_AT - 8, UINT64_MAX);
+	LM_CHECK(read_image() == LM_STATE_ETRUNCATED);
+
+	valid_image();
+	set64(END_AT - 8, LM_SHA256_BYTES + 1);
+	LM_CHECK(read_image() == LM_STATE_ETRUNCATED);
+}
+
+LM_TEST(state_image_rejects_nonzero_reserved_and_padding)
+{
+	valid_image();
+	set32(MACH_AT - 12, 1);
+	LM_CHECK(read_image() == LM_STATE_ERESERVED);
+
+	/* IDNT shortened by 4: its last 4 bytes become nonzero padding. */
+	valid_image();
+	set64(IDNT_AT - 8, LM_STATE_IDNT_BYTES - 4);
+	LM_CHECK(read_image() == LM_STATE_ERESERVED);
+
+	/* Zero padding passes the framing; the length is then wrong. */
+	set32(MACH_AT - SECTION - 4, 0);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+}
+
+LM_TEST(state_image_rejects_bytes_after_end)
+{
+	valid_image();
+	image_size += 8;
+	memset(image + IMAGE_BYTES, 0, 8);
+	set64(16, image_size);
+	LM_CHECK(read_image() == LM_STATE_ETRAILING);
+
+	/* END shorter than a digest leaves bytes after it. */
+	valid_image();
+	set64(END_AT - 8, LM_SHA256_BYTES - 8);
+	LM_CHECK(read_image() == LM_STATE_ETRAILING);
+}
+
+LM_TEST(state_image_checks_digest_before_content)
+{
+	valid_image();
+	image[AMEM_AT + 100] ^= 1;
+	LM_CHECK(read_image() == LM_STATE_EDIGEST);
+
+	valid_image();
+	image[END_AT] ^= 1;
+	LM_CHECK(read_image() == LM_STATE_EDIGEST);
+
+	/* A content error behind a bad digest reports the digest. */
+	valid_image();
+	set32(PMEM_AT, 512);
+	LM_CHECK(read_image() == LM_STATE_EDIGEST);
+}
+
+/* One 32-bit field changed, END recomputed, and the error expected. */
+typedef struct patch {
+	size_t at;
+	uint32_t value;
+	lm_state_error_t want;
+} patch_t;
+
+static void
+check_patches(const patch_t *patches, size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		lm_state_error_t got;
+
+		valid_image();
+		set32(patches[i].at, patches[i].value);
+		redigest();
+		got = read_image();
+		LM_CHECK(got == patches[i].want);
+	}
+}
+
+LM_TEST(state_image_rejects_bad_identity)
+{
+	static const patch_t patches[] = {
+		{IDNT_AT, 0x3939, LM_STATE_EPROFILE},           /* "99" */
+		{IDNT_AT + 12, 1, LM_STATE_EPROFILE},           /* NUL padding */
+		{IDNT_AT + 20, 512, LM_STATE_EGEOMETRY},        /* block bytes */
+		{IDNT_AT + 28, 1, LM_STATE_ERESERVED},
+		{IDNT_AT + 24, 0, LM_STATE_EIDENT},             /* no disk */
+		{IDNT_AT + 24, LM_DISK_MAX_BLOCKS + 1, LM_STATE_EIDENT},
+		{IDNT_AT + 24, 599, LM_STATE_EIDENT},           /* band past disk */
+		{IDNT_AT + 64, 0x0132444f, LM_STATE_EIDENT},    /* "OD2\1" */
+		{IDNT_AT + 64, 0, LM_STATE_EIDENT},             /* empty name */
+		{IDNT_AT + 64, 0x0000004c, LM_STATE_OK},        /* "L" */
+		{IDNT_AT + 64, 0x4c00004c, LM_STATE_EIDENT},    /* NUL inside */
+		{IDNT_AT + 68, 0xffffffffu, LM_STATE_EIDENT},   /* first wraps */
+		{IDNT_AT + 76, 1, LM_STATE_ERESERVED},
+		{IDNT_AT + 112 + 8, DISK_BLOCKS, LM_STATE_EIDENT},
+	};
+
+	check_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+LM_TEST(state_image_rejects_bad_mach)
+{
+	static const patch_t patches[] = {
+		{MACH_AT + 52, 3, LM_STATE_EFLAGS},
+		{MACH_AT + 52, 0x80000001u, LM_STATE_EFLAGS},
+		{MACH_AT + 52, 0, LM_STATE_EEVENTS},            /* events 2 */
+		{MACH_AT + 36, 7, LM_STATE_EPDL},               /* live */
+		{MACH_AT + 36, 0, LM_STATE_EPDL},
+		{MACH_AT + 20, 0x1008, LM_STATE_EPDL},          /* sp */
+		{MACH_AT + 32, 0x1001, LM_STATE_EPDL},          /* base */
+		{MACH_AT + 80, 1024 + 3, LM_STATE_EPDL},        /* pointer */
+		{MACH_AT + 84, 1024 + 1020, LM_STATE_EPDL},     /* head */
+		{MACH_AT + 16, 0, LM_STATE_OK},                 /* ap unchecked */
+	};
+
+	check_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+LM_TEST(state_image_accepts_nondeterministic_without_events)
+{
+	valid_image();
+	set32(MACH_AT + 52, 0);
+	set64(MACH_AT + 72, 0);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_OK);
+}
+
+LM_TEST(state_image_pdl_address_is_24_bits)
+{
+	valid_image();
+	set32(MACH_AT + 32, 0xfffffffeu);               /* base */
+	set32(MACH_AT + 20, (0xfffffffeu + 7u) & 0xffffffu);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_OK);
+}
+
+LM_TEST(state_image_rejects_bad_amem)
+{
+	static const patch_t patches[] = {
+		{AMEM_AT, 0, LM_STATE_EGEOMETRY},               /* window */
+		{AMEM_AT + 4, LM_STATE_A_WORDS - 1, LM_STATE_EGEOMETRY},
+		{AMEM_AT + 8, LM_STATE_M_WORDS + 1, LM_STATE_EGEOMETRY},
+		{AMEM_AT + 12, 1, LM_STATE_ERESERVED},
+	};
+
+	check_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+LM_TEST(state_image_rejects_bad_pmem)
+{
+	static const patch_t patches[] = {
+		{PMEM_AT, 512, LM_STATE_EGEOMETRY},             /* words/frame */
+		{PMEM_AT + 4, 0, LM_STATE_EMEMORY},
+		{PMEM_AT + 4, LM_STORE_MAX_FRAMES + 1, LM_STATE_EMEMORY},
+		{PMEM_AT + 4, 9, LM_STATE_EBOUNDS},             /* frame 9 */
+		{PMEM_AT + 8, FRAMES + 1, LM_STATE_ELENGTH},
+		{PMEM_AT + 8, 0xffffffffu, LM_STATE_ELENGTH},
+		{PMEM_AT + 12, 1, LM_STATE_ERESERVED},
+		{FRAME_AT(1), 3, LM_STATE_EORDER},              /* repeated */
+		{FRAME_AT(1), 2, LM_STATE_EORDER},              /* decreasing */
+		{FRAME_AT(1), CONFIGURED, LM_STATE_EBOUNDS},
+		{FRAME_AT(0) + 4, 1, LM_STATE_ERESERVED},
+	};
+
+	check_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+LM_TEST(state_image_rejects_recorded_zero_frame)
+{
+	valid_image();
+	memset(image + FRAME_AT(1) + 8, 0, FRAME_RECORD - 8);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_EZERO_FRAME);
+}
+
+LM_TEST(state_image_rejects_bad_disk)
+{
+	static const patch_t patches[] = {
+		{DISK_AT, 512, LM_STATE_EGEOMETRY},             /* bytes/block */
+		{DISK_AT + 4, BLOCKS + 1, LM_STATE_ELENGTH},
+		{DISK_AT + 8, BLOCKS - 1, LM_STATE_EOVERLAY},   /* generation */
+		{DISK_AT + 16, 1, LM_STATE_EOVERLAY},           /* identifier */
+		{BLOCK_AT(1), 1, LM_STATE_EORDER},
+		{BLOCK_AT(1), DISK_BLOCKS, LM_STATE_EBOUNDS},
+		{BLOCK_AT(1) + 4, 1, LM_STATE_ERESERVED},
+	};
+
+	check_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+LM_TEST(state_image_overlay_identifier_records_no_blocks)
+{
+	size_t size;
+
+	set_content();
+	content.blocks_recorded = 0;
+	content.overlay[15] = 1;
+	content.write_generation = 0;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+	content.blocks_recorded = 1;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_EOVERLAY);
+}
+
+LM_TEST(state_image_rejected_image_delivers_nothing)
+{
+	tally_t t = {.matches = true};
+	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t};
+	lm_state_image_t out;
+
+	/* The second block is out of range, after both frames passed. */
+	valid_image();
+	set32(BLOCK_AT(1), DISK_BLOCKS);
+	redigest();
+	LM_CHECK(lm_state_image_read(image, image_size, &out, &sink) ==
+	    LM_STATE_EBOUNDS);
+	LM_CHECK(t.begins == 0 && t.frames == 0 && t.blocks == 0);
+}
+
+LM_TEST(state_image_sink_refusal_stops_the_read)
+{
+	tally_t t = {.matches = true, .refuse_frame = 1};
+	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t};
+	lm_state_image_t out;
+
+	valid_image();
+	LM_CHECK(lm_state_image_read(image, image_size, &out, &sink) ==
+	    LM_STATE_ESINK);
+	LM_CHECK(t.frames == 1 && t.blocks == 0);
+}
+
+LM_TEST(state_image_loads_frames_into_the_store)
+{
+	lm_state_image_t out;
+	lm_q_t q = 0;
+	bool same = true;
+
+	valid_image();
+	LM_CHECK(lm_state_image_read(image, image_size, &out,
+	    &lm_state_store_sink) == LM_STATE_OK);
+	LM_CHECK(lm_mem_store_words() == CONFIGURED * LM_PAGE_SIZE);
+	for (uint32_t i = 0; i < FRAMES; i++)
+		for (uint32_t w = 0; w < LM_PAGE_SIZE; w++) {
+			lm_paddr_t pa = frame_numbers[i] * LM_PAGE_SIZE + w;
+
+			same = same && lm_mem_read_phys(pa, &q) == LM_MEM_OK &&
+			    q == frame_word(i, w);
+		}
+	LM_CHECK(same);
+	LM_CHECK(lm_mem_read_phys(0, &q) == LM_MEM_OK && q == 0);
+}
+
+LM_TEST(state_image_store_refuses_memory_it_cannot_configure)
+{
+	lm_state_image_t out;
+	size_t size;
+
+	set_content();
+	content.configured_frames = 12; /* not a power of two */
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+	LM_CHECK(lm_state_image_read(image, size, &out, &lm_state_store_sink) ==
+	    LM_STATE_ESINK);
+}
+
+LM_TEST(state_image_writer_reports_capacity_and_source)
+{
+	size_t size;
+
+	set_content();
+	LM_CHECK(lm_state_image_write(&content, &source, image, IMAGE_BYTES - 1,
+	    &size) == LM_STATE_ECAPACITY);
+	content.frames_recorded = FRAMES + 1;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_ESOURCE);
+	set_content();
+	LM_CHECK(lm_state_image_write(&content, NULL, image, sizeof image,
+	    &size) == LM_STATE_ESOURCE);
+	content.frames_recorded = 0;
+	content.blocks_recorded = 0;
+	LM_CHECK(lm_state_image_write(&content, NULL, image, sizeof image,
+	    &size) == LM_STATE_OK);
+}
+
+LM_TEST(state_image_writer_rejects_invalid_content)
+{
+	size_t size;
+
+	set_content();
+	content.mach.pdl_live = 9;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_EPDL);
+	set_content();
+	content.ident.profile[0] = '9';
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_EPROFILE);
+}
+
+LM_TEST(state_image_error_strings_are_distinct)
+{
+	for (int e = LM_STATE_OK; e <= LM_STATE_ECAPACITY; e++)
+		for (int f = e + 1; f <= LM_STATE_ECAPACITY; f++)
+			LM_CHECK(strcmp(lm_state_strerror((lm_state_error_t)e),
+			    lm_state_strerror((lm_state_error_t)f)) != 0);
+}
+
+LM_TEST(state_image_accepts_boundary_values)
+{
+	static const patch_t patches[] = {
+		{IDNT_AT + 112 + 8, DISK_BLOCKS - 17, LM_STATE_OK}, /* to the end */
+		{IDNT_AT + 112, 0x01, LM_STATE_EIDENT},         /* microload name */
+		{DISK_AT + 8, BLOCKS, LM_STATE_OK},             /* generation */
+	};
+
+	check_patches(patches, sizeof patches / sizeof patches[0]);
+}
+
+/* pointer = head - 1 is a full buffer: every PDL buffer word is live. */
+LM_TEST(state_image_full_pdl_buffer_has_1024_live_words)
+{
+	size_t size;
+
+	set_content();
+	content.mach.pdl_pointer = content.mach.pdl_head - 1u;
+	content.mach.pdl_live = LM_STATE_PDL_BUFFER_WORDS;
+	content.mach.sp = content.mach.pdl_base + LM_STATE_PDL_BUFFER_WORDS - 1u;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+}
+
+LM_TEST(state_image_rejects_end_longer_than_a_digest)
+{
+	valid_image();
+	memset(image + IMAGE_BYTES, 0, 8);
+	image_size += 8;
+	set64(16, image_size);
+	set64(END_AT - 8, LM_SHA256_BYTES + 8);
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+}
+
+static bool
+reversed_frame(void *ctx, uint32_t index, uint32_t *frame,
+    lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	return source_frame(ctx, FRAMES - 1u - index, frame, words);
+}
+
+static bool
+silent_frame(void *ctx, uint32_t index, uint32_t *frame,
+    lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	(void)ctx;
+	(void)words;
+	*frame = frame_numbers[index];
+	return true;
+}
+
+static bool
+silent_block(void *ctx, uint32_t index, uint32_t *block,
+    uint8_t bytes[LM_STATE_BLOCK_BYTES])
+{
+	(void)ctx;
+	(void)bytes;
+	*block = block_numbers[index];
+	return true;
+}
+
+LM_TEST(state_image_writer_checks_record_order)
+{
+	lm_state_source_t reversed = {reversed_frame, source_block, NULL};
+	size_t size;
+
+	set_content();
+	LM_CHECK(lm_state_image_write(&content, &reversed, image, sizeof image,
+	    &size) == LM_STATE_EORDER);
+}
+
+/* What a source leaves unwritten is written as zero, not as stale bytes. */
+LM_TEST(state_image_writer_zeroes_what_the_source_skips)
+{
+	lm_state_source_t silent_frames = {silent_frame, source_block, NULL};
+	lm_state_source_t silent_blocks = {source_frame, silent_block, NULL};
+	size_t size;
+
+	set_content();
+	memset(image, 0xff, sizeof image);
+	LM_CHECK(lm_state_image_write(&content, &silent_frames, image,
+	    sizeof image, &size) == LM_STATE_EZERO_FRAME);
+	memset(image, 0xff, sizeof image);
+	LM_CHECK(lm_state_image_write(&content, &silent_blocks, image,
+	    sizeof image, &size) == LM_STATE_OK);
+	for (uint32_t i = 0; i < BLOCKS; i++)
+		for (uint32_t b = 0; b < LM_STATE_BLOCK_BYTES; b++)
+			LM_CHECK(image[BLOCK_AT(i) + 8 + b] == 0);
+}
+
+LM_TEST(state_image_max_bytes_is_the_size_at_the_limits)
+{
+	set_content();
+	content.frames_recorded = LM_STATE_MAX_FRAMES;
+	content.blocks_recorded = LM_STATE_MAX_DISK_BLOCKS;
+	LM_CHECK(lm_state_image_size(&content) == LM_STATE_IMAGE_MAX_BYTES);
+}

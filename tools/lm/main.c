@@ -9,6 +9,7 @@
 #include "band.h"
 #include "disasm.h"
 #include "label.h"
+#include "state.h"
 #include "lm/core.h"
 
 static int
@@ -17,7 +18,9 @@ usage(void)
 	fputs("usage: lm --version\n"
 	    "       lm label IMAGE\n"
 	    "       lm disasm WORDS ADDRESS\n"
-	    "       lm band IMAGE NAME [PAGES]\n", stderr);
+	    "       lm band IMAGE NAME [PAGES]\n"
+	    "       lm state IMAGE\n"
+	    "       lm state --rewrite IN OUT\n", stderr);
 	return 2;
 }
 
@@ -34,5 +37,10 @@ main(int argc, char **argv)
 		return lm_disasm_main(argv[2], argv[3]);
 	if ((argc == 4 || argc == 5) && strcmp(argv[1], "band") == 0)
 		return lm_band_main(argv[2], argv[3], argc == 5 ? argv[4] : NULL);
+	if (argc == 3 && strcmp(argv[1], "state") == 0)
+		return lm_state_main(argv[2]);
+	if (argc == 5 && strcmp(argv[1], "state") == 0 &&
+	    strcmp(argv[2], "--rewrite") == 0)
+		return lm_state_rewrite_main(argv[3], argv[4]);
 	return usage();
 }

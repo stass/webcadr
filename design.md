@@ -860,6 +860,17 @@ after END; it checks the digest before it interprets the sections.
 The reader also checks that IDNT names the profile it reads with, and the
 recorded geometry against that profile: words per frame (`layout.json` `address_space`), bytes per block
 (`disk.json` `block`) and the A-memory window address (`address_windows`).
+It rejects a record that breaks the content's own consistency: a partition
+outside the disk or with a name that is not non-empty, NUL-padded printable ASCII; a
+MACH flag bit other than bit 0, or replayed events without deterministic
+time; PDL buffer fields that disagree (head and pointer below 1024, live
+words from head to pointer inclusive, sp the 24-bit address of the word at
+pointer, so at least one word is live: provisional, since both S0.7 exports
+hold live words and an export at a boundary with an empty buffer, if the
+microcode reaches one, would decide it; until then such an image is
+rejected); an all-zero frame; and with a zero overlay identifier a write
+generation below the blocks recorded. Configured memory is bounded by the
+runtime's store and the disk by the largest pack, as resource limits.
 AMEM holds all of A-memory because the window exposes all of it to Lisp;
 which words a comparison uses is the state contract's choice.
 
@@ -883,7 +894,7 @@ page hash table names for its virtual address. Page hash table entries and
 the map are left as the microcode set them, so the stack's pages keep the
 PDL-buffer map status in the image's tables; an engine without a PDL buffer
 holds those pages under another status, and the state contract defines that
-equivalence (provisional until S1.5 compares an import). The microcode can
+equivalence (provisional until an engine imports an export and the state contract compares the two). The microcode can
 swap a stack page out while its words are still in the buffer; an export
 that meets one stops with a report instead of writing the words to the disk
 copy. The oracle records non-zero free frames, because it does not decode

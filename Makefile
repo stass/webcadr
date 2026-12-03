@@ -92,7 +92,8 @@ GENERATED += profiles/100/catalog/frequency.txt
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
-.PHONY: check-generated check-tools check-repro check-release-disk fuzz FORCE
+.PHONY: check-generated check-tools check-repro check-release-disk
+.PHONY: check-oracle-state fuzz FORCE
 
 all: native wasm
 
@@ -266,12 +267,30 @@ check-release-disk: $(LM_BIN)
 		echo "check-release-disk: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
 	fi
 
+# lm state on the two S0.7 oracle exports, checked against the facts in
+# profiles/100/evidence/S0.7.md, and lm state --rewrite reproducing each
+# byte for byte. Not part of check: the images are run data outside the
+# repository. Skipped, with a message, when either image is absent.
+ORACLE_TRACES ?= var/ref/traces
+ORACLE_STATE_IMAGES := $(ORACLE_TRACES)/s07-first/first.lmstate \
+	$(ORACLE_TRACES)/s07-listener/listener.lmstate
+
+check-oracle-state: $(LM_BIN)
+	@if [ -f "$(word 1,$(ORACLE_STATE_IMAGES))" ] && \
+	    [ -f "$(word 2,$(ORACLE_STATE_IMAGES))" ]; then \
+		LM=$(LM_BIN) ORACLE_TRACES="$(ORACLE_TRACES)" \
+			$(RUBY) tests/integration/test_oracle_state.rb; \
+	else \
+		echo "check-oracle-state: skipped: no S0.7 images under $(ORACLE_TRACES) (set ORACLE_TRACES)"; \
+	fi
+
 # libFuzzer targets, built with ASan and UBSan from the core sources. They
 # are built, not run; docs/build.md gives the run command and its limits.
 F := $(BUILD)/fuzz
 FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
-FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band
+FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
+	$(F)/fuzz-state-image
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -289,6 +308,11 @@ $(F)/fuzz-band: tests/fuzz/fuzz_band.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_band.c $(CORE_SRCS)
+
+$(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_state_image.c $(CORE_SRCS)
 
 clean:
 	rm -rf $(BUILD)
