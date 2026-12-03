@@ -789,15 +789,33 @@ that falls outside or between its packages.
 - [Medium] docs/instruction-contract.md 12.13: CAR and CDR of an
   instance send it a message (`INSTANCE-INVOKE-1`), and
   `PUSH-CDR-IF-CAR-EQUAL` calls `EQUAL`; no plan stage specifies
-  instance invocation or `EQUAL` yet, so the runtime stops
-  `UNIMPLEMENTED` on them. Assign them to a stage and specify them.
+  instance invocation yet, so the runtime stops `UNIMPLEMENTED` on them.
+  `EQUAL` is the S3.10 group "EQUAL and EQUALP" (instruction-contract
+  16.13): it needs a defined micro-stack depth, past which the microcode
+  calls the guest's `EQUAL` (`SVC-EQUAL`), and the S2.7 call from the
+  microcode. The `s27/call-1035007651` fixture stops on it.
 
-- [Medium] profiles/100/catalog, docs/instruction-contract.md 13: the
-  remaining fixnum misc rows (`*MAX`, `*MIN`, `\`, `ASH`, `LSH`, `ABS`,
-  `MINUS`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`, and the never-executed `*PLUS`
-  to `*QUO` and `%DIV`) have no contract. Their routines follow the
-  pattern of 13.3-13.5 (uc-arith, uc-logical, uc-fctns); `*MAX` ranks 47
-  and `*MIN` 59 in frequency.txt.
+- [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
+  second fixnum group (`\`, `ASH`, `LSH`, `%LOGLDB`, `%LOGDPB`, `*BOOLE`,
+  and the never-executed `*PLUS` to `*QUO` and `%DIV`) has no contract.
+  LSH and the byte rows build byte instructions at run time
+  (`OA-REG-LOW`); ASH, `*BOOLE` and `\` have bignum paths
+  (uc-logical, uc-arith, uc-fctns).
+- [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
+  second S3.10 array group: indirect arrays (`QDACMP`), the array store
+  rows (`SET-AR-1`, `MISC 480` with 3993 boot executions, and its
+  AREFI-NEW form, `ARRAY-TYPE-STORE-DISPATCH`), the multi-dimensional
+  rows, and the restart of a `TRANS-TRAP` in an array or instance header
+  read. The runtime stops `UNIMPLEMENTED` on each meanwhile.
+- [Medium] src/core, docs/instruction-contract.md 16: the 26 rows of
+  section 16 are `specified`; they need handlers, unit tests and the
+  committed fixtures that stop on them (`s011/body-4987`, `-11518`,
+  `-14843`, `-15587`, `-40979`, `-55299`, `-150026696`, `-160044678`,
+  `-285023865`, `-285026339`, `s011/call-19548`, `-19862`,
+  `-285023226`, `-285023745`, `-285024168`, `s27/call-1035007582`,
+  `-1035007647`) to run past them. `s27/call-1035007658` stops on
+  `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
+  S3.3a.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2) and
