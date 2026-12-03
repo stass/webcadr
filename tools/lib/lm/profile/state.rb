@@ -155,7 +155,7 @@ module LM
         row("A-IPMARK", set: "hidden", field: "ipmark", reason: "the last open call block, a PDL-buffer index"),
         row("A-PDL-BUFFER-VIRTUAL-ADDRESS", "A-PDL-BUFFER-HEAD", set: "not_modelled",
                                                                  reason: "the PDL buffer's mapping"),
-        row("A-LOCALP", set: "derived", confirm: "contract D7",
+        row("A-LOCALP", set: "derived",
                         reason: "the current frame's local block, from M-AP and the entry state"),
         row("A-SINF-PAD", "A-SINF-PDL-BASE", set: "not_modelled", reason: "return values of one structure-info call"),
         row("A-LAST-STACK-GROUP", set: "not_modelled", confirm: "contract D3",

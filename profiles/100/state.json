@@ -6230,8 +6230,6 @@
         },
         "set": "derived",
         "exclusion": "X5",
-        "status": "unverified",
-        "confirm": "contract D7",
         "reason": "the current frame's local block, from M-AP and the entry state"
       },
       {

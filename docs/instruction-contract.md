@@ -227,9 +227,10 @@ names no mode; it prints the constant (`disass` 175-176).
   entry-state word, which compiled code does not make (the runtime
   follows its derivation and the lockstep would show such a store as a
   divergence). At the first macroinstruction of a boot `A-LOCALP` is 0,
-  not the derived value (open decision D7): until the boot contract
-  settles it, a LOCAL operand before the first frame is entered (14.4)
-  or returns (14.8) stops with a report.
+  not the derived value (state contract D7), so a LOCAL operand before
+  the first frame is entered (14.4) or returns (14.8) stops with a
+  report; System 100's initial function has none
+  (`docs/boot-contract.md` section 7).
 * Read: raw. The microcode reads the PDL buffer word directly; the
   comment at `QADLOC` says a local cannot be an invisible pointer.
 * `t`: the typed pointer of the slot. Pops: none.
@@ -593,9 +594,6 @@ code, the value's typed pointer); `t` = `FIX 7`.
 * **U5. Self-reference pointers in a FEF.** A FEF operand that is a
   `DTP-SELF-REF-POINTER` stops `UNIMPLEMENTED` until the transport
   table's `self_reference` outcome is settled by the lockstep (S2.4).
-* **U6. The constants origin and `A-LOCALP` at boot.** Both come from
-  the boot contract (S3.1); `A-LOCALP` is open decision D7 of the state
-  contract.
 * **Q1. Operands above `sp`.** Section 4.4 stops on a LOCAL or ARG
   address above `sp`. If a fixture or the lockstep shows compiled code
   that reads such a slot, the contract must define its value.

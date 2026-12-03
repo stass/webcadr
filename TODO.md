@@ -620,6 +620,13 @@ that falls outside or between its packages.
 
 ### State image
 
+- [Medium] tools/lib/lm/profile/state.rb, tools/lib/lm/gen/state_layout.rb,
+  the comparison's X3 predicate: the state contract's X3 covers
+  system-communication words 440-477 and 700-777 (the microcode's disk
+  command lists; `docs/boot-contract.md` section 8), but the profile's
+  `memory_exclusions`, the generated `LM_STATE_X3_FIRST`/`LAST` and the
+  predicate cover 440-477 only, so a boot compared at boundary 1 reports
+  word 740 as a divergence until X3 becomes two ranges.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.

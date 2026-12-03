@@ -1012,7 +1012,7 @@ validate the label, select the band, validate its header against the profile,
 initialize physical memory and the wired tables, set the microcode variables,
 establish the initial stack group and enter the initial function (E6).
 
-The boot contract (`docs/boot-contract.md`) is defined by evidence: the
+[The boot contract](docs/boot-contract.md) is defined by evidence: the
 oracle's exported state at the first macroinstruction. `lm_boot` is correct
 when it produces that state word for word, except for fields the contract
 lists as unobservable. From there the engine runs the original boot and

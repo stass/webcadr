@@ -115,7 +115,7 @@ unused (zero in both S0.7 exports).
 | 366-427 | `A-V-*` area origins, `A-V-MISC-BASE` | not modelled | Constants of the booted world (uc-parameters 1043 on); the boot contract supplies them |
 | 430 | `A-IPMARK` | hidden: `ipmark` | The last open call block, equal to `M-AP` when none is open; a PDL-buffer index (uc-parameters 1094-1095). Saved as `SG-IPMARK` |
 | 431, 432 | `A-PDL-BUFFER-VIRTUAL-ADDRESS`, `A-PDL-BUFFER-HEAD` | not modelled | The PDL buffer's mapping (uc-parameters 1096-1103); section 4 |
-| 433 | `A-LOCALP` | derived, provisional | The current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry and recomputed on return (`sys/ucadr/uc-call-return.lisp` 702, 795, 2173, 2240). At boundary 1 it is 0 while `M-AP` is 3 (`s07-first`), which no setter produces; local references read it directly (`uc-macrocode.lisp` 239, 328). Open decision D7 |
+| 433 | `A-LOCALP` | derived | The current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry and recomputed on return (`sys/ucadr/uc-call-return.lisp` 702, 795, 2173, 2240); local references read it directly (`uc-macrocode.lisp` 239, 328). At boundary 1 it is the microload's 0 while `M-AP` is 3: the boot enters the initial function without setting it. Decision D7 |
 | 434, 435 | `A-SINF-PAD`, `A-SINF-PDL-BASE` | not modelled | Return values of one structure-info call (uc-parameters 1108-1109) |
 | 436 | `A-LAST-STACK-GROUP` | not modelled, provisional | Written on every switch, read only by the stack-group meter event (`sys/ucadr/uc-meter.lisp` 197); see section 7, decision D3 |
 | 437-441 | `A-CATCH-*`, `A-ARGS-LEFT`, `A-SG-TEM*`, `A-COPY-BAND-TEM*` | not modelled | Temporaries of throw, argument and switch routines (uc-parameters 1119-1128) |
@@ -287,7 +287,7 @@ words and every `lm_state_t` field bit for bit, except:
 |---|---|---|
 | X1 | Bit 13 of `%MODE-FLAGS` (`M-PGF-WRITE`) | Set by write and cleared by read map faults and never otherwise (`uc-page-fault.lisp` 133, 162); it records the CADR's last hardware map fault, which the runtime does not take |
 | X2 | Meters `A-FIRST-LEVEL-MAP-RELOADS` (146), `A-SECOND-LEVEL-MAP-RELOADS` (147), `A-META-BITS-MAP-RELOADS` (163), `A-PDL-BUFFER-READ-FAULTS` (150), `A-PDL-BUFFER-WRITE-FAULTS` (151), `A-PDL-BUFFER-MEMORY-FAULTS` (152); `%COUNT-ILLOP-DEBUG`, `%COUNT-MICRO-FAULTS`, `%INITIAL-WATCHDOG` (215-217) | The first six count the hardware map and the PDL buffer, which the runtime does not have, and stay as loaded (design 4.4); the last three are microcode temporaries (section 1.2) |
-| X3 | System-communication words 440-477 | The reverse level-1 map, which the runtime does not maintain (design 4.4) |
+| X3 | System-communication words 440-477 and 700-777 | The reverse level-1 map, which the runtime does not maintain (design 4.4), and the command lists of the microcode's disk driver (`sys/cold/qcom.lisp` 131, 141-147; swap-in lists start at 740, uc-parameters 984), which the runtime's disk does not build. At boundary 1 word 740 holds the boot's last page-in command (`docs/boot-contract.md` section 8) |
 | X4 | Stack-group leader words `SG-AC-K`, `SG-AC-S`, `SG-AC-J`, `SG-AC-I`, `SG-AC-Q`, `SG-AC-R`, `SG-AC-T`, `SG-AC-E`, `SG-AC-D`, `SG-AC-C`, `SG-AC-B`, `SG-AC-A`, `SG-AC-ZR`, `SG-AC-2`, `SG-AC-1`, `SG-VMA-M1-M2-TAGS`, `SG-SAVED-VMA`, `SG-PDL-PHASE`, and the copies the error handler's `SG-SAVE-STATE` makes of them in a foothold frame (`sys/eh/eh.lisp` 261-270) | The microcode's working registers and the PDL-buffer pointer at the switch (`sg.json` `saved_state`). `SG-PDL-PHASE` depends on the PDL buffer's history and Lisp also computes new values of it (`sys/sys2/proces.lisp` 283, `sys/eh/eh.lisp` 310, `sys/sys/sgfctn.lisp` 95); the runtime ignores it on resume. `SG-AC-T` is excluded as a memory word although the processor's `t` is compared: the runtime writes its `t` there, the CADR the `M-T` of the moment it switched, possibly inside an operation, and the resumed stack group's `t` is compared as a field once it runs again. Of the others, the runtime writes the words of the registers the trap's error-table entry names, with the values that entry gives (design 5.4), because the error handler reads them; the rest have no defined value. The exclusion is provisional (D2) |
 | X5 | AMEM words outside the Lisp-visible and device-model words (sections 1.2, 6.1) | Not machine state; the `lm_state_t` fields among them are compared as MACH fields |
 | X6 | Contents of free frames | Not machine state (design 10.3) |
@@ -514,13 +514,17 @@ table cell to state.
   pass `A-QLPDLH` instead of raising the trap, until a policy with an
   explicit equivalence is chosen and the lockstep over deep recursion
   tests it.
-* D7. `A-LOCALP` at the first macroinstruction of a boot is 0, not the
-  derived value. Default: the boot contract (S3.1) gives the first
-  frame's value; until then a local reference before the first frame is
-  entered or returns stops with a report (the microcode sets `A-LOCALP`
-  on entry and on return, so either makes the derived value the
-  CADR's). A trace of local references before the first entry or return
-  settles whether it matters.
+* D7 (decided; kept here because other documents cite it). `A-LOCALP` at the first macroinstruction of a boot is the
+  microload's 0, not the derived value: `QLENX`, by which the boot enters
+  the initial function, does not set it (`uc-call-return.lisp`
+  2198-2203). A boot leaves `localp_known` clear, so a local reference
+  before the first frame is entered or returns stops with a report; the
+  microcode sets `A-LOCALP` on entry and on return, so either makes the
+  derived value the CADR's. The stop cannot fire in System 100: the
+  initial function has an empty local block and no `LOCAL` operand
+  (`docs/boot-contract.md` section 7). An image loaded mid-run is
+  unaffected: its `A-LOCALP` is compared with the derived value as
+  `docs/lockstep.md` section 2 says.
 * D8. Where a sequence break is taken. The CADR takes a request at the
   next memory cycle that tests it, possibly inside an operation; the
   runtime takes it at the next boundary. Equal at boundaries is
