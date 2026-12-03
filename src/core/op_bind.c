@@ -161,26 +161,36 @@ read_cell(lm_t *vm, const insn_t *in, lm_vaddr_t c, lm_q_t *w, lm_vaddr_t *L)
 }
 
 /*
- * Steps B2 and B3 (15.4): push the record of L's binding, old word w,
- * flagging it as its block's first when qbbfl is clear and setting qbbfl.
- * The caller has made the overflow check, so both words lie below the
- * limit.
+ * The block-start flag of the next record (15.4 B2): set, and qbbfl set
+ * with it, when the frame has no block yet.
  */
 static bool
-push_record(lm_t *vm, const insn_t *in, lm_q_t w, lm_vaddr_t L)
+block_start(lm_t *vm, const insn_t *in, lm_q_t *flag)
 {
-	lm_vaddr_t sb = vm->state.sb;
-	lm_q_t lower = typed_pointer(w);
 	bool open;
 
 	if (!lm_t0_qbbfl(vm, in, &open))
 		return false;
-	if (!open) {
-		lower |= LM_SPECPDL_BLOCK_START_FLAG_MASK;
-		if (!lm_t0_set_qbbfl(vm, in, true))
-			return false;
-	}
-	if (!tested_write(vm, in, sb + 1, lower,
+	*flag = open ? 0 : LM_SPECPDL_BLOCK_START_FLAG_MASK;
+	return open || lm_t0_set_qbbfl(vm, in, true);
+}
+
+/*
+ * Steps B2 and B3 (15.4): push the record of L's binding, old word w,
+ * with `flags` (a closure binding's bit, callee contract 1.3) in its lower
+ * word, flagging it as its block's first when qbbfl is clear and setting
+ * qbbfl. The caller has made the overflow check, so both words lie below
+ * the limit.
+ */
+static bool
+push_record(lm_t *vm, const insn_t *in, lm_q_t w, lm_vaddr_t L, lm_q_t flags)
+{
+	lm_vaddr_t sb = vm->state.sb;
+	lm_q_t start;
+
+	if (!block_start(vm, in, &start))
+		return false;
+	if (!tested_write(vm, in, sb + 1, typed_pointer(w) | flags | start,
 	    "the write of a binding's old value stopped") ||
 	    !tested_write(vm, in, sb + 2, lm_q_make(0, LM_DTP_LOCATIVE, L),
 	    "the write of a binding's cell locative stopped"))
@@ -211,7 +221,7 @@ bind_record(lm_t *vm, const insn_t *in, lm_vaddr_t c, lm_q_t *w,
     lm_vaddr_t *L)
 {
 	return read_cell(vm, in, c, w, L) && special_pdl_room(vm, in) &&
-	    push_record(vm, in, *w, *L);
+	    push_record(vm, in, *w, *L, 0);
 }
 
 /*
@@ -334,7 +344,74 @@ lm_t0_bind_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, lm_q_t v)
 	    !tested_write(vm, in, L, cell_word(w, v),
 	    "the store of a special argument's value stopped"))
 		return false;
-	return push_record(vm, in, w, L);
+	return push_record(vm, in, w, L, 0);
+}
+
+/*
+ * bind-cell (callee contract 1.3, QBND4-CLOSURE): 15.4 step A on cell c;
+ * unless the word read already has v's typed pointer (the cell forwarded
+ * there), step B with the closure bit in the record and a store at L
+ * without the write test. t is not changed.
+ */
+bool
+lm_t0_bind_closure_cell(lm_t *vm, const insn_t *in, lm_vaddr_t c, lm_q_t v)
+{
+	lm_q_t w;
+	lm_vaddr_t L;
+
+	if (!read_cell(vm, in, c, &w, &L))
+		return false;
+	if (typed_pointer(w) == typed_pointer(v))
+		return true;
+	return special_pdl_room(vm, in) &&
+	    push_record(vm, in, w, L, LM_SPECPDL_CLOSURE_BINDING_MASK) &&
+	    raw_write(vm, in, L, cell_word(w, v),
+	    "the store of a closure-bound cell stopped");
+}
+
+/*
+ * The record of A-memory variable x's binding (callee contract 1.3), raw
+ * written with the closure bit: the variable's typed pointer, then a
+ * locative to it. A block-start flag only when `start`. The bound is
+ * 15.2's: the overflow check of a bind-variable before it leaves room for
+ * the save-variables after it, and the check here only guards that.
+ */
+static bool
+push_variable_record(lm_t *vm, const insn_t *in, lm_vaddr_t x, bool start)
+{
+	lm_vaddr_t sb = vm->state.sb;
+	lm_q_t old, flag = 0;
+
+	if ((uint64_t)sb + 2 >= vm->special_pdl_limit)
+		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
+		    "a closure binding's record would pass the special PDL's limit",
+		    NULL, sb);
+	if (!raw_read(vm, in, x, &old, "the read of a bound variable stopped") ||
+	    (start && !block_start(vm, in, &flag)) ||
+	    !raw_write(vm, in, sb + 1,
+	    typed_pointer(old) | LM_SPECPDL_CLOSURE_BINDING_MASK | flag,
+	    "the write of a variable binding's old value stopped") ||
+	    !raw_write(vm, in, sb + 2, lm_q_make(0, LM_DTP_LOCATIVE, x),
+	    "the write of a variable binding's locative stopped"))
+		return false;
+	vm->state.sb = sb + 2;
+	return true;
+}
+
+/* bind-variable (callee contract 1.3): x := the typed pointer of v. */
+bool
+lm_t0_bind_variable(lm_t *vm, const insn_t *in, lm_vaddr_t x, lm_q_t v)
+{
+	return special_pdl_room(vm, in) && push_variable_record(vm, in, x, true) &&
+	    raw_write(vm, in, x, typed_pointer(v),
+	    "the store of a closure-bound variable stopped");
+}
+
+/* save-variable (callee contract 1.3): x keeps its value. */
+bool
+lm_t0_save_variable(lm_t *vm, const insn_t *in, lm_vaddr_t x)
+{
+	return push_variable_record(vm, in, x, false);
 }
 
 /*

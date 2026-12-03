@@ -210,7 +210,7 @@
   207            20           0          20  unverified  MISC 181                         CADADR
   208            20          20           0  unverified  MISC 458                         %BLT-TYPED
   209            19          13           6  unverified  MISC 456                         %OPEN-MOUSE-CURSOR
-  210            19           4          15  specified   QIND4 MAKE-STACK-CLOSURE         MAKE-STACK-CLOSURE
+  210            19           4          15  implemented  QIND4 MAKE-STACK-CLOSURE         MAKE-STACK-CLOSURE
   211            19          19           0  implemented  QIND4 PUSH-CDR-STORE-CAR-IF-CONS PUSH-CDR-STORE-CAR-IF-CONS
   212            18           0          18  implemented  MISC 245                         NCONS-IN-AREA
   213            16           0          16  implemented  MISC 169                         CAADR

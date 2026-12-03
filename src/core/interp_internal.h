@@ -558,6 +558,22 @@ bool lm_t0_return(lm_t *vm, const insn_t *in);
  */
 bool lm_t0_return_open(lm_t *vm, const insn_t *in);
 
+/*
+ * Between the two (op_call.c and op_callee.c): lm_t0_call_leave is 14.4
+ * step 3, leaving the caller, with the amendment of callee contract 12.1;
+ * lm_t0_callee_dispatch is the dispatch of callee contract 1.1 on the word
+ * *fn at frame s with r arguments: it runs the targets of the callees
+ * that are not FEFs and the leave where its table says, and completes
+ * (true) with a FEF pointer in *fn and the caller left, ready for 14.4
+ * step 4.
+ */
+bool lm_t0_call_leave(lm_t *vm, const insn_t *in);
+bool lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s,
+    uint32_t r, lm_q_t *fn);
+
+/* QIND4 MAKE-STACK-CLOSURE (op_callee.c, callee contract 4.2). */
+bool lm_t0_op_make_stack_closure(lm_t *vm, const insn_t *in);
+
 /* The call handlers (op_call.c, 14 and 21.3), one per catalog row. */
 bool lm_t0_op_call(lm_t *vm, const insn_t *in);
 bool lm_t0_op_call0(lm_t *vm, const insn_t *in);
@@ -586,6 +602,19 @@ bool lm_t0_set_qbbfl(lm_t *vm, const insn_t *in, bool set);
 bool lm_t0_bind_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, lm_q_t v);
 bool lm_t0_unbind_block(lm_t *vm, const insn_t *in);
 bool lm_t0_unbind_to(lm_t *vm, const insn_t *in, lm_vaddr_t d);
+
+/*
+ * The closure bindings a callee's activation makes (docs/callee-contract.md
+ * 1.3), records with the closure bit in the current frame's block:
+ * lm_t0_bind_closure_cell binds cell c to v unless it holds v already
+ * (bind-cell), lm_t0_bind_variable binds the A-memory variable at x to v
+ * (bind-variable), and lm_t0_save_variable records x's value with no
+ * overflow check or block start (save-variable).
+ */
+bool lm_t0_bind_closure_cell(lm_t *vm, const insn_t *in, lm_vaddr_t c,
+    lm_q_t v);
+bool lm_t0_bind_variable(lm_t *vm, const insn_t *in, lm_vaddr_t x, lm_q_t v);
+bool lm_t0_save_variable(lm_t *vm, const insn_t *in, lm_vaddr_t x);
 
 /* The binding handlers, one per catalog row (UNBIND-n shares one). */
 bool lm_t0_op_bind_obsolete(lm_t *vm, const insn_t *in);

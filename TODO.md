@@ -1127,6 +1127,55 @@ that falls outside or between its packages.
   pager's work to the slice budget.
 ## Planned features
 
+- [High] src/core/op_callee.c, docs/callee-contract.md: plan S3.5, the
+  callee types that are not FEFs, in parts of about 80 agent calls each;
+  each part stops the rows it does not cover `UNIMPLEMENTED` naming its
+  part and section. Part 1 is in src/core/op_callee.c: the dispatch
+  (1.1), finish (1.2), the closure bindings (1.3), the symbol (2),
+  closure and stack closure (4.1), `MAKE-STACK-CLOSURE` (4.2), entity
+  (5) and number (10) rows and the leave from a non-FEF frame (12.1).
+  The parts that remain:
+  2. Microcode entry (3) with `lm_misc_apply` (17): a misc row run as a
+     function, its value left in `t` with no delivery, and a stop for a
+     row whose behaviour reads the executing instruction.
+  3. The micro-to-macro call (12.3): `lm_ucall_open`, `lm_ucall` with the
+     micro leave `MLLV`, the `D-MICRO` return that restores the block and
+     runs its tokens (with stack-group contract 7.4); the interpreted
+     function (9) and the return to a non-FEF frame (12.2).
+  4. `INTERNAL-APPLY` (12.4, `MISC 284`) with `lm_cont_apply_return`,
+     and the fast-option FEF lexpr entry (11) that replaces 14.5's stop.
+     Needs 3.
+  5. Instance (6.1, 6.2), SELF-MAPPING-TABLE at FEF entry (6.3, 6.4,
+     replacing 14.4 step 4's stop) and `%SET-SELF-MAPPING-TABLE` (6.5,
+     `MISC 222`).
+  6. Select-method (7).
+  7. Array called as a function (8): the reference, the named structure
+     and the funcallable hash table (6.2, so after 5).
+
+  The activation budget of 1.1 (CE1) is not a per-routine count: the
+  per-instruction guest-access budget in the memory funnel, once
+  specified, bounds the redispatch chain, the closure binding walk and
+  the searches of 6 and 7, and section 1.1's text changes with it. Until
+  it lands, a circular function-cell chain or closure binding list
+  loops in the runtime as it does on the CADR.
+- [Medium] docs/callee-contract.md 4.1, 13: the contract does not say
+  what `t` is at a trap or stop after a closure call begins. The runtime
+  walks the closure list by the CAR-and-CDR step on `t` (12.5), so `t`
+  holds the rest of the list there (a PDL-OVERFLOW of a binding, a
+  transport trap on the list, a redispatch's trap). State it, or mark it
+  unverified with a fixture: a closure call that overflows the special
+  PDL, compared with the reference.
+- [Low] src/core/op_callee.c `lm_t0_callee_dispatch`: the dispatch
+  carries only whether 14.4's leave is pending; parts 3, 5 and 6 need
+  the other fact of callee contract 1.1 (the I-ARG `ia`) and the micro
+  leave `MLLV`. Pass both as one value then, and consider making the
+  "Leave first" column table data rather than a `leave_once` call in
+  each row.
+- [Medium] profiles/100/catalog: `s27/call-1035007658` agrees through
+  `MAKE-STACK-CLOSURE` and the call of the stack closure (callee
+  contract 4.1, 4.2) and stops at `%LOAD-FROM-HIGHER-CONTEXT` (`MISC
+  192`), which has no contract.
+
 - [Medium] docs/device-contract.md 7.2: `TRACK-MOUSE` (button buffer,
   speed scaling, cursor drawing; uc-track-mouse 137-305) is not
   specified; the runtime stops `UNIMPLEMENTED` there. No System 100
@@ -1179,22 +1228,12 @@ that falls outside or between its packages.
   `ARRAY-LEADER-LENGTH` (`MISC 489`, 8), `ARRAY-DIMENSION` (`MISC 491`,
   5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
   `XSALDR-AREFI`); counts from `profiles/100/catalog/frequency.txt`.
-- [Medium] src/core: `s27/call-1035007658` stops on
-  `MAKE-STACK-CLOSURE` (`QIND4`), which `docs/callee-contract.md` 4.2
-  specifies and nothing implements yet; it belongs to S3.5 with the
-  write tests of S3.3a.
 - [Medium] src/core/op_list.c: `FIND-POSITION-IN-LIST` (`MISC 325`,
   instruction contract 12.11, worked example E34) is specified and not
   implemented; `s011/body-150026696` reaches it at boundary 150026718
   (result `FIX 6`). The trap continuations of MEMQ,
   FIND-POSITION-IN-LIST and PUSH-CDR-STORE-CAR-IF-CONS keep `M-A`, the
   car, at a trap in the cdr part of the CAR-and-CDR step (12.2).
-- [High] docs/instruction-contract.md 3.2, 12.11: a list walk can make
-  no memory access at all (a symbol under car- and cdr-of-symbol mode 2
-  has car `NIL` and cdr itself), and the CADR hangs on it. MEMQ's and
-  FIND-POSITION-IN-LIST's walks are bounded only by 3.2, so a 3.2 limit
-  counted in funnel accesses must also count such steps, or a guest
-  hangs the worker.
 - [High] src/core/op_arith.c, src/core/op_equal.c: what remains of
   docs/numbers-contract.md stops `UNIMPLEMENTED` naming S3.11: the
   call-out to Lisp for a rational or complex operand (6.5, and EQL of two

@@ -4631,7 +4631,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_stack_closure (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees through the instruction and the call of the closure",
+      "status": "implemented"
     },
     "MISC 222": {
       "contract": "docs/callee-contract.md section 6.5: SELF-MAPPING-TABLE := the popped argument; with a nonzero destination pop the call's last argument into t; unless the open call's function is a symbol, set %%LP-CLS-SELF-MAP-PROVIDED in its call state; deliver t",

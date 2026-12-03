@@ -310,7 +310,8 @@ LM_TEST(pdl_spread_pushes_the_elements_and_delivers_nothing)
  */
 LM_TEST(pdl_spread_to_d_last_ends_the_arguments_and_activates_the_call)
 {
-	const lm_q_t fn = w(0, LM_DTP_SYMBOL, 0400100u);
+	/* A select-method callee stops before the leave (a later S3.5 part). */
+	const lm_q_t fn = w(0, LM_DTP_SELECT_METHOD, 0400100u);
 
 	setup();
 	poke_list_abc();
@@ -319,7 +320,7 @@ LM_TEST(pdl_spread_to_d_last_ends_the_arguments_and_activates_the_call)
 	poke(SP, list(LIST_AT + 1));
 	LM_CHECK(run_misc(M_SPREAD, D_LAST) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, NULL) &&
-	    vm.state.stop.address == LM_DTP_SYMBOL);
+	    vm.state.stop.address == LM_DTP_SELECT_METHOD);
 	LM_CHECK(vm.state.sp == SP + 1);
 	LM_CHECK(peek(SP) == w(LM_CDR_NEXT, LM_DTP_FIX, 2));
 	LM_CHECK(peek(SP + 1) == w(LM_CDR_NIL, LM_DTP_FIX, 3));

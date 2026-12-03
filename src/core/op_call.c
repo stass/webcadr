@@ -6,7 +6,9 @@
  * 14): CALL and CALL0 open a call block (14.2); D-LAST and CALL0 activate
  * it (14.4), entering the FEF by its fast argument option (14.5) or its
  * argument descriptor list (14.6) and finishing the entry (14.7); D-RETURN
- * pops the frame and delivers t where its call state says (14.8).
+ * pops the frame and delivers t where its call state says (14.8). A callee
+ * that is not a FEF goes through op_callee.c's dispatch
+ * (docs/callee-contract.md 1.1), which also runs the leave (14.4 step 3).
  * %OPEN-CALL-BLOCK and %ACTIVATE-OPEN-CALL-BLOCK (21.3) open and activate
  * a block whose function and destination are data. Section numbers below
  * are the contract's.
@@ -48,16 +50,6 @@
 /* The largest delta a call state's 8-bit delta fields hold (14.2). */
 #define DELTA_MAX (LM_LP_CLS_DELTA_TO_ACTIVE_BLOCK_MASK >> \
 	LM_LP_CLS_DELTA_TO_ACTIVE_BLOCK_POS)
-
-/* The callee data types S3.5 defines (14.4 step 2); the rest halt. */
-#define S3_5_CALLEES ( \
-	(1u << LM_DTP_SYMBOL) | (1u << LM_DTP_U_ENTRY) | (1u << LM_DTP_LIST) | \
-	(1u << LM_DTP_LOCATIVE) | (1u << LM_DTP_ARRAY_POINTER) | \
-	(1u << LM_DTP_STACK_GROUP) | (1u << LM_DTP_CLOSURE) | \
-	(1u << LM_DTP_STACK_CLOSURE) | (1u << LM_DTP_SELECT_METHOD) | \
-	(1u << LM_DTP_INSTANCE) | (1u << LM_DTP_ENTITY) | (1u << LM_DTP_FIX) | \
-	(1u << LM_DTP_EXTENDED_NUMBER) | (1u << LM_DTP_SMALL_FLONUM) | \
-	(1u << LM_DTP_CHARACTER))
 
 /*
  * What an entry (14.5 or 14.6) hands to its finish (14.7): the callee, the
@@ -224,29 +216,14 @@ lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest)
 	return true;
 }
 
-/* 14.4 step 2: only a FEF is entered here. */
-static bool
-callee_is_fef(lm_t *vm, const insn_t *in, lm_q_t fn)
-{
-	unsigned type = lm_q_data_type(fn);
-
-	if (type == LM_DTP_FEF_POINTER)
-		return true;
-	if ((S3_5_CALLEES >> type) & 1u)
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "a call to a function that is not a FEF is S3.5's (14.4 step 2); the address is its data type",
-		    NULL, type);
-	return lm_t0_stop_at(vm, in, LM_STOP_HALT,
-	    "a call to a word whose data type the microcode halts on (ILLOP, 14.4 step 2); the address is its data type",
-	    NULL, type);
-}
-
 /*
  * 14.4 step 3, leaving the caller: its return PC, counted from the word
- * at ap, and qbbfl go to its exit state, and qbbfl is cleared.
+ * at ap, and qbbfl go to its exit state, and qbbfl is cleared. When the
+ * word at ap is not a FEF, the PC's low 15 bits are kept with no range
+ * check (callee contract 12.1).
  */
-static bool
-leave_caller(lm_t *vm, const insn_t *in)
+bool
+lm_t0_call_leave(lm_t *vm, const insn_t *in)
 {
 	lm_state_t *s = &vm->state;
 	lm_q_t tail, here, exit_state;
@@ -263,7 +240,9 @@ leave_caller(lm_t *vm, const insn_t *in)
 		return false;
 	x = (int64_t)s->pc + 2 * ((int64_t)lm_q_pointer(s->fef) -
 	    (int64_t)lm_q_pointer(here));
-	if (x < 0 || x > (int64_t)LM_LP_EXS_EXIT_PC_MASK)
+	if (lm_q_data_type(here) != LM_DTP_FEF_POINTER)
+		x &= LM_LP_EXS_EXIT_PC_MASK;
+	else if (x < 0 || x > (int64_t)LM_LP_EXS_EXIT_PC_MASK)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "the return PC does not fit the exit state's 15-bit field (14.4 step 3)",
 		    NULL, s->pc);
@@ -758,8 +737,9 @@ lm_t0_call_activate(lm_t *vm, const insn_t *in)
 	lm_fef_t fef;
 
 	if (!lm_t0_pdl_read(vm, in, frame, LM_LP_FEF, &e.fn) ||
-	    !callee_is_fef(vm, in, e.fn) || !nil_t_known(vm, in) ||
-	    !leave_caller(vm, in) || !metering_off(vm, in))
+	    !nil_t_known(vm, in) ||
+	    !lm_t0_callee_dispatch(vm, in, frame, e.r, &e.fn) ||
+	    !metering_off(vm, in))
 		return false;
 	s->ap = frame;
 	if (!lm_t0_fef_open(vm, in, e.fn, &fef) ||

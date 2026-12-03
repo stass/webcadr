@@ -497,11 +497,12 @@ LM_TEST(interp_e14_d_last_pushes_then_activates)
 	setup();
 	vm.state.ipmark = 05006;
 	poke(AP + 2, FIX(4));
-	poke(05006, FIX(9));
-	/* The block's function is a fixnum, so the activation stops (S3.5). */
+	poke(05006, w(0, LM_DTP_SELECT_METHOD, 0));
+	/* The block's function is a select-method, so the activation stops
+	 * before the leave (a later S3.5 part, callee contract 7). */
 	LM_CHECK(run1(MOVE(D_LAST, 6, 1), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.t == FIX(4));
-	LM_CHECK(vm.state.stop.address == LM_DTP_FIX);
+	LM_CHECK(vm.state.stop.address == LM_DTP_SELECT_METHOD);
 	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == w(LM_CDR_NIL, LM_DTP_FIX, 4));
 	LM_CHECK(vm.state.ipmark == 05006 && vm.state.ap == AP);
 }
@@ -794,7 +795,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 222);
+	LM_CHECK(n == 223);
 }
 
 /*
@@ -1927,11 +1928,13 @@ LM_TEST(list_misc_rows_hand_d_return_and_d_last_to_the_call_package)
 	lists();
 	arg(NIL);
 	vm.state.ipmark = SP;
-	/* The pushed T is the last argument of the block at SP, a fixnum. */
+	/* The pushed T is the last argument of the block at SP, a
+	 * select-method, whose activation stops before the leave. */
+	poke(SP, w(0, LM_DTP_SELECT_METHOD, 0));
 	LM_CHECK(run1(misc(MISC_NOT, D_LAST), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.t == T_SYM && vm.state.sp == SP + 1);
 	LM_CHECK(peek(SP + 1) == lm_q_with_cdr_code(T_SYM, LM_CDR_NIL));
-	LM_CHECK(vm.state.stop.address == LM_DTP_FIX);
+	LM_CHECK(vm.state.stop.address == LM_DTP_SELECT_METHOD);
 }
 
 /*

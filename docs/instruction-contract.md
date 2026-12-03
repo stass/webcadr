@@ -2354,20 +2354,22 @@ to that block (14.8 step 7).
      `DTP-ARRAY-POINTER`, `DTP-STACK-GROUP`, `DTP-CLOSURE`,
      `DTP-STACK-CLOSURE`, `DTP-SELECT-METHOD`, `DTP-INSTANCE`,
      `DTP-ENTITY`, `DTP-FIX`, `DTP-EXTENDED-NUMBER`,
-     `DTP-SMALL-FLONUM`, `DTP-CHARACTER`: stop `UNIMPLEMENTED`, naming
-     the data type and S3.5. (The microcode's targets: the function cell
+     `DTP-SMALL-FLONUM`, `DTP-CHARACTER`: the target of
+     docs/callee-contract.md section 1.1, which runs this step 3 where
+     its table says and reaches step 4 when the function word becomes a
+     FEF. (The microcode's targets: the function cell
      of a symbol `QMRCL1`, a microcode entry `QME1`, the interpreter
      `INTP1`, `QARYR`, `SG-CALL`, `QCLS`, `CALL-SELECT-METHOD`,
      `CALL-INSTANCE`, `CALL-ENTITY`, `NUMBER-CALLED-AS-FUNCTION`.)
    * Every other data type, and the unused codes: the microcode halts
      (`ILLOP`); the runtime stops with a report.
 
-   The stop is taken before step 3 changes anything, so the state is as
-   the D-LAST push or CALL0's open left it. On the CADR the dispatch runs
-   the leave of step 3 for every type whose entry does not inhibit it
-   (all but `DTP-SYMBOL`, `DTP-ARRAY-POINTER` and the forward types;
-   the other halting types run it too, without effect, since they
-   halt); S3.5 does the same for its types.
+   The halting stop is taken before step 3 changes anything, so the
+   state is as the D-LAST push or CALL0's open left it. On the CADR the
+   dispatch runs the leave of step 3 for every type whose entry does not
+   inhibit it (all but `DTP-SYMBOL`, `DTP-ARRAY-POINTER` and the forward
+   types; the other halting types run it too, without effect, since
+   they halt); the callee contract's table follows the same rule.
 3. **Leave the caller** (`QLLV`, uc-call-return 582-602).
    * `TAIL-RECURSION-FLAG` (`A-TAIL-RECURSION`, `ucode.json`
      `a_memory_variables`) must be `NIL`. Otherwise the CADR may reuse

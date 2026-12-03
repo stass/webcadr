@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "ca8c1d2411cde898b55c15dfa5a06489dbd919b13462526fb0326f32e26f1096"
+      "sha256": "03107902bea13cb85ec7fad1d3b04f4035a757f4762f96a83a7350c5d9c9ba77"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -2458,8 +2458,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_make_stack_closure (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees through the instruction and the call of the closure",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2467,7 +2467,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 4,
         "listener": 15

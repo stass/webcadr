@@ -703,9 +703,9 @@ LM_TEST(call_return_checks_the_frame_its_deltas_lead_to)
 
 LM_TEST(call_activation_stops_where_other_packages_begin)
 {
-	/* A callee that is not a FEF: S3.5, or a halt for ILLOP types. */
+	/* A callee of a later S3.5 part, or a halt for ILLOP types. */
 	setup();
-	poke(CALLER + S_G, FIX(5));
+	poke(CALLER + S_G, w(0, LM_DTP_SELECT_METHOD, SYM));
 	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));

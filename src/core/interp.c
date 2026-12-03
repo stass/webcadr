@@ -613,6 +613,8 @@ static const handler_t handlers[] = {
 	HANDLER("QIND3 SET-ZERO", lm_t0_op_set_zero, LM_FORM_ND3, 11, 4),
 	HANDLER("QIND3 PUSH-E", lm_t0_op_push_e, LM_FORM_ND3, 11, 5),
 	HANDLER("QIND4 PUSH-NUMBER", lm_t0_op_push_number, LM_FORM_ND4, 14, 3),
+	HANDLER("QIND4 MAKE-STACK-CLOSURE", lm_t0_op_make_stack_closure,
+	    LM_FORM_ND4, 14, 2),
 	HANDLER("QIND4 PUSH-CDR-STORE-CAR-IF-CONS",
 	    lm_t0_op_push_cdr_store_car_if_cons, LM_FORM_ND4, 14, 6),
 	HANDLER("MISC 146", lm_t0_op_poppdl, LM_FORM_MISC, 13, 146),
