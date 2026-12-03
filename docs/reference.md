@@ -23,6 +23,7 @@ conversion, with history, of the upstream fossil repository
 | Bound guest-controlled Chaosnet lengths | A guest packet cannot overrun usim's buffers |
 | Add a macroinstruction trace | The trace adapter below (`adapter.c`), off unless configured |
 | Record and replay inputs | Deterministic mode below (`adapter-events.c`), off unless configured |
+| Add a state image export | State image export below (`adapter-export.c`, `sha256.c`), off unless configured |
 | Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
@@ -239,6 +240,47 @@ reference/run-usim.sh "$LM_REF/runs/date" 600 adapter.ini
 ```
 
 Two runs with the same disk, configuration and log give the same trace.
+
+### State image export
+
+`export_at = N` and `export_file = FILE` in the `[adapter]` section (set
+together) write a design 10.3 state image at boundary N: the Nth
+macroinstruction is about to be dispatched and N - 1 have completed, so
+`export_at = 1` is the first macroinstruction of the boot. The run
+continues; add `stop_at = N` to stop there. The export only reads the
+machine, so the trace of a run with an export equals one without
+(`profiles/100/evidence/S0.7.md`).
+
+The image holds the identity (profile, `%MICROCODE-VERSION-NUMBER`, SHA-256
+of the disk before its first write and of the band and microload the label
+names as current), the macro registers, all of A- and M-memory, every
+non-zero physical frame with the live PDL buffer words written into their
+frames (found through the guest's page hash table; the machine's own buffer
+and tables are untouched), and every disk block written since the run
+started. One disk, unit 0, is supported, and a warm boot is refused. The
+file is written as `FILE.tmp`, created readable by its owner only because
+memory holds what was typed, and renamed to `FILE` when complete; a run
+that ends before boundary N exits 1 saying no image was written. The
+`usim.state` dump `run-usim.sh` also asks for holds the same memory but is
+created with usim's default mode (0644 under the usual umask); treat run
+directories as private. Like traces, images
+are run data: keep them outside the repository.
+
+```sh
+cat >adapter.ini <<EOF
+[adapter]
+export_at = 1
+export_file = first.lmstate
+stop_at = 1
+EOF
+reference/run-usim.sh "$LM_REF/runs/first" 60 adapter.ini
+tools/state-image "$LM_REF/runs/first/first.lmstate"
+```
+
+`tools/state-image` validates an image (header, section order, every
+length, count and reserved field, record order, geometry against the
+profile, the closing SHA-256) and prints a summary; a malformed image exits
+1 with the first problem found.
 
 ## Known issues
 

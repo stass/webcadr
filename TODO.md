@@ -61,6 +61,21 @@ that falls outside or between its packages.
 - [Low] usim fork: with FILE and MINI gone, the local backend's connection
   queue and SNS/STS/CLS handling in `uch11-local.c` are unreachable; remove
   them.
+- [Low] usim fork (`disk-unit.c`): `disk_unit_read` and `disk_unit_write`
+  check only that a block's offset is below the image size, so on an image
+  whose size is not a whole number of 1024-byte blocks the last partial
+  block reads and writes past the mapping. Check `offset + BLOCKSIZE`; the
+  state image export already refuses such images.
+- [Low] usim fork (`dump.c`): `save_state` creates `usim.state`, a full
+  memory dump that holds typed input, with mode 0666 (umask applied), while
+  the event log and state images are owner-only. Create it 0600.
+- [Low] usim fork (`adapter-export.c`): the state image omits device and
+  microcode registers outside MACH (TV memory, keyboard, mouse, disk
+  controller, Chaosnet buffers, VMA/MD, the micro-PC stack); the state
+  contract decides which an import needs (design 10.3).
+- [Low] usim fork (`adapter-export.c`): a stack page swapped out while its
+  words are still in the PDL buffer stops the export; writing those words
+  into the disk copy would remove the limit if a run ever meets one.
 
 ### Profile extractors
 

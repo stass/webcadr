@@ -798,12 +798,70 @@ It never replaces direct boot and satisfies no gate.
 One versioned, self-describing, little-endian file holds a machine state:
 physical frames, `lm_state_t`, device state, the instruction count, and the
 identity of the disk it belongs to: the base image digest and the overlay's
-identifier and write generation. Free frames and all-zero frames are
-omitted. The oracle adapter writes it,
+identifier and write generation. All-zero frames are omitted; a free frame
+(no page hash table entry names it) may be omitted, and its contents are not
+machine state. The oracle adapter writes it,
 `lm` reads and writes it, fixtures are small instances of it, and a host
 checkpoint is one taken at a slice boundary. It contains no host pointers,
 table slots or compiled code. The reader validates every length, address and
 count before use and is fuzzed.
+
+The image holds physical memory, not a virtual-memory view: a virtual page
+is in the frame the guest's page hash table names, or else in the paging
+partition of the disk, which the image identifies and whose written blocks
+it carries or references. The guest's tables, being guest memory, travel
+in the frames.
+
+**Layout (version 1).** All integers are little-endian. A 32-byte header
+holds the magic `LMSTATE\0`, u32 version 1, u32 section count 6, u64 file
+size and u64 zero. Six sections follow, each exactly once and in this order:
+IDNT, MACH, AMEM, PMEM, DISK, END. A section is a 4-byte ASCII tag
+(NUL-padded), u32 zero, u64 payload length, the payload and zero bytes to
+the next multiple of 8. END's payload is the SHA-256 of every byte before
+END's section header, and nothing follows it. A reader rejects any other
+magic, version, count or size, a tag out of place, a length past the end of
+the file, nonzero reserved or padding bytes, a digest mismatch and any byte
+after END; it checks the digest before it interprets the sections.
+
+| Section | Payload |
+|---|---|
+| IDNT (160 bytes) | profile name (16 bytes, NUL-padded printable ASCII); the microcode version word (`%MICROCODE-VERSION-NUMBER`, the microcode's `A-VERSION`); u32 bytes per disk block; u32 disk blocks; u32 zero; SHA-256 of the base disk image; then for the current band and the current microload the disk label names: name (4 bytes), u32 first block, u32 blocks, u32 zero, SHA-256 of the partition in the base image |
+| MACH (88 bytes) | u64 instructions completed; u32 each: pc (virtual byte address of the instruction about to be dispatched), fef (the word at the frame pointer), ap and sp (virtual addresses), sb and sg (the A-memory words of the special PDL pointer and the current stack group), PDL buffer base address and live word count, LC, interrupt control register, bus interrupt status, flags (bit 0: deterministic time); u64 each: next 60 Hz tick count, interval timer count (0 when not armed), replayed events delivered; u32 each: PDL buffer pointer and head |
+| AMEM | u32 A-memory window address, u32 A-memory words (1024), u32 M-memory words (32), u32 zero, then the words |
+| PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count; an all-zero frame is not recorded |
+| DISK | u32 bytes per block, u32 blocks recorded, u64 write generation (block writes since the base image, counting each write), a 16-byte overlay identifier, then per recorded block: u32 block number, u32 zero, the bytes. Block numbers increase strictly and are below the disk's block count. An all-zero identifier means the recorded blocks are every block written since the base image, as they are now (oracle exports, fixtures); otherwise it names the host's persistent overlay (section 11.5) at that write generation and no blocks are recorded |
+
+The reader also checks that IDNT names the profile it reads with, and the
+recorded geometry against that profile: words per frame (`layout.json` `address_space`), bytes per block
+(`disk.json` `block`) and the A-memory window address (`address_windows`).
+AMEM holds all of A-memory because the window exposes all of it to Lisp;
+which words a comparison uses is the state contract's choice.
+
+MACH is the oracle's view and is provisional: its fields are what the
+microcode's registers give (the PDL buffer, LC, the interrupt registers),
+and the state contract (`docs/state-contract.md`) replaces them with the
+`lm_state_t` list and a new version once it has classified the registers.
+If the contract cannot classify a register, the image keeps it in MACH.
+
+**The oracle's export.** The adapter writes an image at a chosen
+macroinstruction boundary, before that instruction runs and after the
+boundary's deterministic tick, timer and input delivery (an importer must
+not deliver them again), reading the machine and changing nothing: in
+deterministic mode a run with an export follows the same path as one
+without (S0.7 compares their traces). A configured export whose boundary
+the run never reaches is reported at exit, and the file appears only when
+complete. It flushes the PDL buffer into
+its copy of memory, not into the machine: each live buffer word, from
+`A-PDL-BUFFER-HEAD` to `PDL-BUFFER-POINTER`, goes to the frame that the
+page hash table names for its virtual address. Page hash table entries and
+the map are left as the microcode set them, so the stack's pages keep the
+PDL-buffer map status in the image's tables; an engine without a PDL buffer
+holds those pages under another status, and the state contract defines that
+equivalence (provisional until S1.5 compares an import). The microcode can
+swap a stack page out while its words are still in the buffer; an export
+that meets one stops with a report instead of writing the words to the disk
+copy. The oracle records non-zero free frames, because it does not decode
+physical-page data.
 
 A state image is serialized state, not a dump of linear memory. Loading one
 starts from a freshly initialized core and fills it in, so nothing depends on

@@ -1,0 +1,76 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Validates a state image (design 10.3) against the profile in
+# profiles/100 and prints a summary. Exits 1 with the first problem found
+# when the image is malformed.
+#
+#   tools/state-image IMAGE
+
+require_relative "lib/lm/state_image"
+
+PROFILE = File.expand_path("../profiles/100", __dir__)
+
+def octal(value) = format("%o", value)
+
+def partition(part) = "#{part.name.inspect} blocks #{part.start} + #{part.size}, sha256 #{part.sha256}"
+
+# Runs of consecutive numbers, as "first-last" strings.
+def runs(numbers) =
+  numbers.slice_when { _2 != _1 + 1 }.map { _1.size == 1 ? _1.first.to_s : "#{_1.first}-#{_1.last}" }
+
+def identity(id)
+  puts "profile       #{id.profile.inspect}"
+  puts "microcode     #{id.microcode_version & 0o177777777} (A-VERSION word #{octal(id.microcode_version)})"
+  puts "disk          #{id.disk_blocks} blocks of #{id.block_bytes} bytes, sha256 #{id.disk_sha256}"
+  puts "band          #{partition(id.band)}"
+  puts "microload     #{partition(id.microload)}"
+end
+
+def machine(mach)
+  puts "icount        #{mach.icount}"
+  puts "pc            #{octal(mach.pc)} (word #{octal(mach.pc >> 2)}, halfword #{(mach.pc >> 1) & 1})"
+  %i[fef ap sp sb sg].each { puts format("%-13s %s", _1, octal(mach.public_send(_1))) }
+  puts "pdl buffer    #{mach.pdl_words} live words from #{octal(mach.pdl_base)} " \
+       "(head #{octal(mach.pdl_head)}, pointer #{octal(mach.pdl_pointer)})"
+  puts "interrupts    control #{octal(mach.interrupt_control)}, bus status #{octal(mach.bus_interrupt_status)}"
+  puts "time          #{time(mach)}"
+end
+
+def time(mach)
+  return "host clock (not deterministic)" unless mach.deterministic
+
+  timer = mach.timer_due.zero? ? "timer off" : "timer at #{mach.timer_due}"
+  "deterministic: next tick at #{mach.next_tick}, #{timer}, #{mach.events_delivered} events delivered"
+end
+
+def contents(image)
+  puts "A-memory      #{image.a_memory.a.size} words at #{octal(image.a_memory.address)}, " \
+       "#{image.a_memory.m.size} M-memory words"
+  puts "memory        #{image.memory.frames.size} of #{image.memory.total} frames recorded"
+  puts "disk overlay  #{overlay(image.overlay)}"
+end
+
+def overlay(overlay)
+  if overlay.identifier
+    "host overlay #{overlay.identifier} at generation #{overlay.generation}"
+  else
+    spans = runs(overlay.blocks.keys)
+    "#{overlay.blocks.size} blocks recorded (generation #{overlay.generation}): " \
+      "#{spans.first(8).join(", ")}#{" ..." if spans.size > 8}"
+  end
+end
+
+path = ARGV.fetch(0) { abort "usage: tools/state-image IMAGE" }
+begin
+  abort "#{path}: over the #{LM::StateImage::MAX_BYTES}-byte limit" if File.size(path) > LM::StateImage::MAX_BYTES
+  image = LM::StateImage.parse(File.binread(path), geometry: LM::StateImage.geometry(PROFILE))
+rescue LM::Error, Errno::ENOENT, Errno::EACCES, Errno::EISDIR => e
+  abort "#{path}: #{e.message}"
+end
+puts "state image   #{path}, #{File.size(path)} bytes, valid (sha256 #{image.sha256})"
+identity(image.identity)
+machine(image.machine)
+contents(image)
