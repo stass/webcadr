@@ -328,6 +328,50 @@ An entry read directly from the source has no `status`. Otherwise:
     stack-group microcode and the trap entry naming something the table
     defines.
 
+* In the layout table, addresses and sizes count words. `constants` are
+  the integer `DEFCONST`s it uses; one written as feature conditionals
+  takes its `#+CADR` value. `address_space` (derived) numbers virtual
+  pages by the page hash table's `PHT1-VIRTUAL-PAGE-NUMBER`, which starts
+  at log2 of `PAGE-SIZE`: `mapped_bits` is where it ends, `pages` the
+  number of page numbers, and pointer bits from `mapped_bits` up (bit 24
+  of the 25-bit pointer) are not part of a page number. `areas` is
+  `AREA-LIST` in order (the index is the area number), each with its
+  cold-load size in `pages` (`COLD-LOAD-AREA-SIZES`; null when unlisted,
+  which the cold-load builder treats as one page), `region_size`
+  (`COLD-LOAD-REGION-SIZES`, null when unlisted), `fixed` (up to
+  `last_fixed`, the area the builder's `CREATE-AREAS` starts quantum
+  alignment at) and its membership of the cold-load lists named in `sets`.
+  `area_layout` (derived) places the fixed areas as `CREATE-AREAS` does:
+  from 0 in order, each its pages of `PAGE-SIZE` words, the last padded so
+  that the first dynamic area starts at `dynamic_origin`, a multiple of
+  `%ADDRESS-SPACE-QUANTUM-SIZE`. It is unverified when the builder writes
+  a system-communication word's address as a number from another origin.
+  A band built from an earlier cold load may place them otherwise (E6).
+  `system_communication` gives each word's index in that area as `code`.
+  `scratch_pad` (derived) places the pointers at their index in
+  `SCRATCH-PAD-INIT-AREA` and the parameters from
+  `SCRATCH-PAD-PARAMETER-OFFSET`, as `SCRATCH-STORE-Q` does; the temps
+  have no placement in the release files and are unverified.
+  `page_hash_fields` compares each byte specifier of `PAGE-VALUES` with
+  the page-fault microcode's `DEF-DATA-FIELD` of the same name less `%%`
+  (unverified when they differ); `microcode_only` lists its `PHT` fields
+  the list lacks. `page_hash_table` (derived) has a word per `PHTn` prefix
+  (`entry_words`), compared with the constant `probe_stride` the probe
+  block `SPHT1` adds to an index; its cold-load size; and the `hash` as
+  the byte fields (a size may be `{"name", "minus"}`, the named assembler
+  value less `minus`), constants and `A-PHT-` registers of
+  `COMPUTE-PAGE-HASH`, combined as its `rule` says (unverified when the
+  block lacks that shape). `physical_page_data`
+  (derived) gives the fields of a frame's word: `pht_index`, the byte field
+  `FINDCORE1` reads, `no_entry` its all-ones value that the block compares
+  with, and `gc_data`, the other field `PHTDEL6` keeps; the cold-load size
+  covers one word per frame. `address_windows` gives each window's lowest
+  virtual address: the constant (the byte its PPSS selects of the
+  literal, which the release loads from the literal's first bignum
+  digit), the microcode's `ASSIGN` of it (`microcode`) and of it below
+  `mapped_bits` (`internal`); a window is unverified when they
+  disagree. The Multibus window has no microcode counterpart on the CADR.
+
 ## Tables
 
 | Table | Source | Content |
@@ -337,6 +381,7 @@ An entry read directly from the source has no `status`. Otherwise:
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
+| `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry and hash (derived), physical-page data (derived), direct address windows, A-memory arrays |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

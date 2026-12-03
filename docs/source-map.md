@@ -17,7 +17,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | Path | SHA-256 (prefix) | Role |
 |---|---|---|
 | `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list, PAGE-SIZE (word, frame, sg, layout, disk) |
-| `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs |
+| `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs; wired, read-only, PDL-buffer, list-structured and static area lists, region sizes, scratch-pad words (layout) |
 | `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count; LAP instruction symbol values (QLVAL), the destination field, required destinations (misc, ucode, isa) |
 | `sys/cold/docmic.lisp` | `7ae40baad591de67` | Documentation strings for microcoded functions |
 | `sys/cold/coldut.lisp` | `7f5d92f5423f3292` | Cold-load builder utilities: band area, region and initial-object layout (layout, disk) |
@@ -37,7 +37,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-string.lisp` | `322e463019a7b513` | String primitives |
 | `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support (E8) |
 | `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks (E8) |
-| `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data (E4, E15) |
+| `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data (layout, E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |
 | `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (E6) |
 | `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (sg, frame, E7) |
@@ -46,7 +46,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-tv.lisp` | `134594b037c04641` | TV/bit-block-transfer primitives (io) |
 | `sys/ucadr/uc-chaos.lisp` | `6f74c15b8998c08d` | Chaosnet interface microcode (io) |
 | `sys/ucadr/uc-track-mouse.lisp` | `38ca491fe7e8b0fc` | Microcode mouse tracking |
-| `sys/ucadr/uc-cadr.lisp` | `6d5ff406ff821168` | First I-memory code, assembled after uc-parameters; lowest direct-mapped virtual address; Xbus I/O and Unibus window bases and device register addresses (io, E6, E15) |
+| `sys/ucadr/uc-cadr.lisp` | `6d5ff406ff821168` | First I-memory code, assembled after uc-parameters; lowest direct-mapped virtual address; Xbus I/O and Unibus window bases and device register addresses (io, layout, E6, E15) |
 | `sys/ucadr/uc-hacks.lisp` | `50413b8cc8194aae` | Audio (beep) microcode; also the `%DRAW-TRIANGLE`, `%AOS-TRIANGLE` and `%COLOR-TRANSFORM` miscellaneous instructions (misc, io) |
 | `sys/ucadr/uc-meter.lisp` | `8f62a2a62696da04` | Metering microcode |
 | `sys/ucadr/promh.text` | `305d367e86b17029` | Boot PROM source (E6) |

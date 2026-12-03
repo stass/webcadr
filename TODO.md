@@ -102,6 +102,28 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/lisp_reader.rb: `Char#char` may now hold any byte,
   which JSON cannot emit if a table ever writes one; the release's 0x7f
   followed by a newline is untested.
+- [Medium] design.md 4.3/4.4, profiles/100/layout.json: `xlate[65536]`
+  covers the 24 paged address bits, but the direct windows start at
+  176776000 octal (pointer bit 24 set), and the page-fault microcode sends
+  their 24-bit aliases from 76776000 octal to the physical map instead.
+  Decide whether `xlate` grows to 2^17 pages or bit-24 addresses are routed
+  before it (E4).
+- [Medium] tools/lib/lm/profile/layout.rb: the default lowest direct
+  address (the initial value of `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, the
+  24-bit A-memory value) is not a table fact; extract it with the ucode
+  table and record that the `uc-cadr.lisp` comment names the 25-bit value
+  instead.
+- [Low] tools/lib/lm/profile/layout.rb: smaller unchecked cases.
+  `address_space` stays derived when its page-number field conflicts with
+  `PAGE-VALUES`. `fixed` is not cross-checked against the area the
+  builder's region loop treats as the first dynamic one. A window address
+  is not bounded by `pointer_bits`, and system-communication codes are not
+  bounded by the area size. `gc_data` and "set at boot" in
+  `physical_page_data` and `page_hash_table` rest on uncited comments and
+  boot microcode. `%%PHT2-ACCESS-AND-STATUS-BITS` and the microcode's
+  `PHT2-MAP-ACCESS-AND-STATUS-CODE` are the same bits under two names and
+  are not paired. The control- and dispatch-memory sizes in `constants`
+  have no layout consumer.
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.

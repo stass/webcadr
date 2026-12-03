@@ -142,7 +142,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 
 | ID | Provisional statement | Experiment | If it differs or cannot be answered |
 |---|---|---|---|
-| E1 | Words are a 25-bit pointer field (whose top bit is the fixnum sign), a 5-bit datatype and 2 CDR-code bits, as the extracted `word` table states; virtual addresses are 24 bits | Field definitions: extracted from the pinned constants file (`profiles/100/word.json`). Still open: confirm on three known objects in `LOD2`, and the virtual address width, with the band reader (plan S1.3) | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
+| E1 | Words are a 25-bit pointer field (whose top bit is the fixnum sign), a 5-bit datatype and 2 CDR-code bits, as the extracted `word` table states; paged virtual addresses are 24 bits: the page hash table numbers pages by address bits 8-23, and the page-fault microcode pages only addresses below its lowest direct address, which starts at the A-memory window's 24-bit value 76776000 octal (provisional: read from the microcode's register initialisation, not yet a table fact), so a paged address never has pointer bit 24 set, while the direct windows do (`layout.json` `address_space`, `address_windows`) | Field definitions: extracted from the pinned constants file (`profiles/100/word.json`). Still open: confirm on three known objects in `LOD2`, and what an address with pointer bit 24 set reaches, with the band reader (plan S1.3) and `usim` | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
 | E2 | Instructions are 16 bits, as the extracted `isa` table states: a 2-bit destination (bits 14-15), a 5-bit opcode (bits 9-13) dispatched through a 32-entry microcode table, and a 9-bit address of a 3-bit register (bits 6-8) and a 6-bit offset (bits 0-5). The non-destination groups ND1-ND4 and branches select their operation with a 3-bit sub-opcode in bits 13-15, so opcodes 31-34 and 36 octal dispatch like 11-14 and 16. A branch carries a 9-bit displacement; the displacement 777 octal marks a long branch whose following halfword holds a 16-bit displacement, and the operand address 776 octal marks an extended address in the following halfword when the low four opcode bits (bits 9-12) are below 14 octal, that is for opcodes 0-13 and 20-33. A long branch's displacement is the whole following halfword, negative from 100000 octal, and both branch forms go to the PC of their last halfword plus the displacement plus 1. An extended address takes its register from bits 6-8 of the following halfword and a 10-bit offset from its bits 0-5 (offset bits 0-5) and 9-12 (offset bits 6-9). Register 7 with a one-word offset reads SELF's instance variable 0-37, a mapped instance variable for 40-67 (the disassembler names mapped variable offset - 40, while the microcode indexes its mapping table with the offset itself; unverified), and pops the stack at 77; 70-76 are undefined (the microcode traps). With an extended offset it has no pop and offsets from 70 up are undefined. Miscellaneous instructions carry a 9-bit number under opcode 15; numbers from 1000 octal up are encoded under opcode 35 (`MISC1`), which `misc.json` uses up to 1116 octal | Fields, dispatch tables, LAP values, instruction lengths and the misc encoding: extracted from the microcode, compiler, disassembler and loader (`profiles/100/isa.json`). Operation names, operand modes and the second-halfword layouts: read from the disassembler; the long-branch marker and the one-word register 7 bounds agree with the microcode's tests (`long_branch`, `register_7`), while the mapped-variable index, the extended register 7 modes, the branch targets, the long displacement's sign and the misc-range forms rest on the disassembler alone. Still open: compare our disassembly with the guest's `DISASSEMBLE` on a FEF corpus, including the sign of the branch displacement 400 octal, which the disassembler reads as positive and the microcode's sign test (the top displacement bit) reads as negative (`branch_displacement`, unverified) | The `isa` table is authoritative; a displacement whose sign is unsettled follows the microcode. Blocks S1. |
 | E3 | The microcode has one identifiable macroinstruction-fetch address at which no macroinstruction is partially executed | Find the label in the 323 symbol table; trace 10^6 instructions and check PC continuity | Use the set of fetch addresses; if a boundary cannot be isolated, trace at call/return/branch events only and compare state there. |
 | E4 | The level-1/level-2 hardware maps are invisible to Lisp; the page hash table and physical-page data are wired guest memory and visible | Inventory guest readers and writers of map state and primitives taking physical addresses | Add the hardware maps to runtime state as tables with the historical encoding; section 4.3's translation table stays the access path. |
@@ -156,7 +156,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 | E12 | Keyboard, mouse, clock and Chaosnet interrupts are buffered by microcode into guest-visible structures | Read the interrupt microcode and the Lisp device code | Devices whose registers Lisp reads directly are modelled at register level (section 11.3 describes both shapes). |
 | E13 | A module instantiated in the worker can be installed in slots the core reserves in its own function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node and three browsers; measure compile and first-call time against module size, and module memory after eviction | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
 | E14 | `usim` replays deterministically given recorded input events | Run the same boot twice under the adapter; compare trace digests | Record additional inputs until it does; fields that cannot be made deterministic are listed and excluded by name. |
-| E15 | The maximum physical memory and the page-hash-table size are configuration values the boot code reads | Read the boot microcode and memory-sizing code | Use the release's default size. |
+| E15 | The maximum physical memory and the page-hash-table size are configuration values the boot code reads | Read the boot microcode and memory-sizing code. The cold-load sizes are extracted (`layout.json`): physical-page data for 8192 frames (2 megawords) and a page hash table of 16384 two-word entries, indexed through `A-PHT-INDEX-MASK` and `A-PHT-INDEX-LIMIT`, which the microcode sets at boot | Use the release's default size. |
 
 ## 4. Guest memory
 
@@ -177,7 +177,7 @@ from `qcom.lisp`); E1 still confirms them on objects in `LOD2`.
 
 ```c
 typedef uint32_t lm_q_t;      /* a guest word, all fields present */
-typedef uint32_t lm_vaddr_t;  /* virtual word address, 24 bits (provisional, E1) */
+typedef uint32_t lm_vaddr_t;  /* virtual word address: 24 bits paged, 25 with the direct windows (provisional, E1) */
 typedef uint32_t lm_paddr_t;  /* physical word address */
 ```
 
@@ -192,12 +192,16 @@ Its length is a power of two so that compiled code can mask rather than
 branch. The band and the paging partition live on the virtual disk.
 
 The guest's own wired tables (page hash table, physical-page data, region
-tables) are ordinary guest memory. The runtime maintains them exactly as the
+tables, address-space map) are ordinary guest memory, in the fixed areas at
+the start of the address space (`layout.json` `areas`, `area_layout`; the
+origins are derived from the cold-load builder and E6 confirms them in
+`LOD2`). The runtime maintains them exactly as the
 microcode does, because Lisp reads them and `DISK-SAVE` depends on them.
 
 ### 4.3 Translation
 
-The runtime keeps one derived table, `xlate[65536]`, indexed by virtual page:
+The runtime keeps one derived table, `xlate[65536]`, indexed by virtual page
+(`layout.json` `address_space`: 256-word pages, 24 mapped bits):
 frame number, access permission, and three flags (`device`, `oldspace`,
 `code`). It replaces the CADR's two hardware map levels (E4) and is a cache:
 it can be rebuilt at any time from the guest's wired tables, and nothing
@@ -209,6 +213,11 @@ Variables the microcode exposes to Lisp occupy fixed virtual addresses (E9).
 The runtime stores those variables at those addresses and reads them from
 there; `lm_state_t` (section 5.1) holds only state Lisp cannot see. Device
 address ranges are marked `device` in `xlate` and route to device handlers.
+The microcode pages only addresses below its lowest direct address, by
+default 76776000 octal (provisional, E1). The windows start, in the 25-bit pointer, at
+176776000 octal (A-memory), 177000000 (X-bus I/O) and 177400000 (Unibus)
+(`layout.json` `address_windows`); E4 confirms what each window, and an
+address between the paged space and the windows, reaches.
 The TV framebuffer is plain memory that the display host reads.
 
 ### 4.5 The access funnel
