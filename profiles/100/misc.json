@@ -1,0 +1,6190 @@
+{
+  "table": "misc",
+  "archive": {
+    "name": "sys-100-0.tar.gz",
+    "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d"
+  },
+  "instructions": {
+    "form": "DEFMIC",
+    "entries": [
+      {
+        "number": 162,
+        "name": "CAR",
+        "instruction": "M-CAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 28,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 163,
+        "name": "CDR",
+        "instruction": "M-CDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 29,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 164,
+        "name": "CAAR",
+        "instruction": "M-CAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 30,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 165,
+        "name": "CADR",
+        "instruction": "M-CADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 31,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 166,
+        "name": "CDAR",
+        "instruction": "M-CDAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 32,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 167,
+        "name": "CDDR",
+        "instruction": "M-CDDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 33,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 168,
+        "name": "CAAAR",
+        "instruction": "CAAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 34,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 169,
+        "name": "CAADR",
+        "instruction": "CAADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 35,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 170,
+        "name": "CADAR",
+        "instruction": "CADAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 36,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 171,
+        "name": "CADDR",
+        "instruction": "CADDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 37,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 172,
+        "name": "CDAAR",
+        "instruction": "CDAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 38,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 173,
+        "name": "CDADR",
+        "instruction": "CDADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 39,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 174,
+        "name": "CDDAR",
+        "instruction": "CDDAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 40,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 175,
+        "name": "CDDDR",
+        "instruction": "CDDDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 41,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 176,
+        "name": "CAAAAR",
+        "instruction": "CAAAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 42,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 177,
+        "name": "CAAADR",
+        "instruction": "CAAADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 43,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 178,
+        "name": "CAADAR",
+        "instruction": "CAADAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 44,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 179,
+        "name": "CAADDR",
+        "instruction": "CAADDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 45,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 180,
+        "name": "CADAAR",
+        "instruction": "CADAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 46,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 181,
+        "name": "CADADR",
+        "instruction": "CADADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 47,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 182,
+        "name": "CADDAR",
+        "instruction": "CADDAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 48,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 183,
+        "name": "CADDDR",
+        "instruction": "CADDDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 49,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 184,
+        "name": "CDAAAR",
+        "instruction": "CDAAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 50,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 185,
+        "name": "CDAADR",
+        "instruction": "CDAADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 51,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 186,
+        "name": "CDADAR",
+        "instruction": "CDADAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 52,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 187,
+        "name": "CDADDR",
+        "instruction": "CDADDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 53,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 188,
+        "name": "CDDAAR",
+        "instruction": "CDDAAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 54,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 189,
+        "name": "CDDADR",
+        "instruction": "CDDADR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 55,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 190,
+        "name": "CDDDAR",
+        "instruction": "CDDDAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 56,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 191,
+        "name": "CDDDDR",
+        "instruction": "CDDDDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 57,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 192,
+        "name": "%LOAD-FROM-HIGHER-CONTEXT",
+        "instruction": "%LOAD-FROM-HIGHER-CONTEXT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 59,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 193,
+        "name": "%LOCATE-IN-HIGHER-CONTEXT",
+        "instruction": "%LOCATE-IN-HIGHER-CONTEXT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 60,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 194,
+        "name": "%STORE-IN-HIGHER-CONTEXT",
+        "instruction": "%STORE-IN-HIGHER-CONTEXT",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 61,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 195,
+        "name": "%DATA-TYPE",
+        "instruction": "%DATA-TYPE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 62,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 196,
+        "name": "%POINTER",
+        "instruction": "%POINTER",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 63,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 197,
+        "name": "%MAKE-REST-ARG-SAFE",
+        "instruction": "%MAKE-REST-ARG-SAFE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 64,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 198,
+        "name": "%PERMIT-TAIL-RECURSION",
+        "instruction": "%PERMIT-TAIL-RECURSION",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 65,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 199,
+        "name": "INTERNAL-FLOAT",
+        "instruction": "INTERNAL-FLOAT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 66,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 200,
+        "name": "%MAKE-POINTER",
+        "instruction": "%MAKE-POINTER",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 67,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 201,
+        "name": "%SPREAD",
+        "instruction": "%SPREAD",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 68,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 202,
+        "name": "%P-STORE-CONTENTS",
+        "instruction": "%P-STORE-CONTENTS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 69,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 203,
+        "name": "%LOGLDB",
+        "instruction": "%LOGLDB",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 70,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 204,
+        "name": "%LOGDPB",
+        "instruction": "%LOGDPB",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 71,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 205,
+        "name": "LDB",
+        "instruction": "LDB",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 72,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 206,
+        "name": "DPB",
+        "instruction": "DPB",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 73,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 207,
+        "name": "%P-STORE-TAG-AND-POINTER",
+        "instruction": "%P-STORE-TAG-AND-POINTER",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 74,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 208,
+        "name": "INTERNAL-GET-2",
+        "instruction": "INTERNAL-GET-2",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 76,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 209,
+        "name": "GETL",
+        "instruction": "GETL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 77,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 210,
+        "name": "ASSQ",
+        "instruction": "ASSQ",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 78,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 211,
+        "name": "LAST",
+        "instruction": "LAST",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 79,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 212,
+        "name": "LENGTH",
+        "instruction": "LENGTH",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 80,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 213,
+        "name": "1+",
+        "instruction": "1+",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 81,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 214,
+        "name": "1-",
+        "instruction": "1-",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 82,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 215,
+        "name": "RPLACA",
+        "instruction": "RPLACA",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 83,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 216,
+        "name": "RPLACD",
+        "instruction": "RPLACD",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 84,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 217,
+        "name": "ZEROP",
+        "instruction": "ZEROP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 85,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 218,
+        "name": "SET",
+        "instruction": "SET",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 86,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 219,
+        "name": "INTEGERP",
+        "instruction": "INTEGERP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 87,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 219,
+        "name": "FIXP",
+        "instruction": "INTEGERP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 88,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 220,
+        "name": "FLOATP",
+        "instruction": "FLOATP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 89,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 221,
+        "name": "EQUAL",
+        "instruction": "EQUAL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 90,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 222,
+        "name": "%SET-SELF-MAPPING-TABLE",
+        "instruction": "%SET-SELF-MAPPING-TABLE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 91,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 223,
+        "name": "PDL-WORD",
+        "instruction": "PDL-WORD",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 92,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 224,
+        "name": "FALSE",
+        "instruction": "FALSE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 93,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 225,
+        "name": "TRUE",
+        "instruction": "TRUE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 94,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 226,
+        "name": "NOT",
+        "instruction": "NOT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 95,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 226,
+        "name": "NULL",
+        "instruction": "NOT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 96,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 227,
+        "name": "ATOM",
+        "instruction": "ATOM",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 97,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 228,
+        "name": "ODDP",
+        "instruction": "ODDP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 98,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 229,
+        "name": "EVENP",
+        "instruction": "EVENP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 99,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 230,
+        "name": "%HALT",
+        "instruction": "%HALT",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 100,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 231,
+        "name": "GET-PNAME",
+        "instruction": "GET-PNAME",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 101,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 231,
+        "name": "SYMBOL-NAME",
+        "instruction": "GET-PNAME",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 102,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 232,
+        "name": "LSH",
+        "instruction": "LSH",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 103,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 233,
+        "name": "ROT",
+        "instruction": "ROT",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 104,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 234,
+        "name": "*BOOLE",
+        "instruction": "*BOOLE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 105,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 235,
+        "name": "NUMBERP",
+        "instruction": "NUMBERP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 106,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 236,
+        "name": "PLUSP",
+        "instruction": "PLUSP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 107,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 237,
+        "name": "MINUSP",
+        "instruction": "MINUSP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 108,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 238,
+        "name": "\\",
+        "instruction": "\\",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 109,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 239,
+        "name": "MINUS",
+        "instruction": "MINUS",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 110,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 240,
+        "name": "%SXHASH-STRING",
+        "instruction": "%SXHASH-STRING",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 111,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 241,
+        "name": "VALUE-CELL-LOCATION",
+        "instruction": "VALUE-CELL-LOCATION",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 112,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 242,
+        "name": "FUNCTION-CELL-LOCATION",
+        "instruction": "FUNCTION-CELL-LOCATION",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 113,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 243,
+        "name": "PROPERTY-CELL-LOCATION",
+        "instruction": "PROPERTY-CELL-LOCATION",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 114,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 244,
+        "name": "NCONS",
+        "instruction": "NCONS",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 115,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 245,
+        "name": "NCONS-IN-AREA",
+        "instruction": "NCONS-IN-AREA",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 116,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 246,
+        "name": "CONS",
+        "instruction": "CONS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 117,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 247,
+        "name": "CONS-IN-AREA",
+        "instruction": "CONS-IN-AREA",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 118,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 248,
+        "name": "XCONS",
+        "instruction": "XCONS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 119,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 249,
+        "name": "XCONS-IN-AREA",
+        "instruction": "XCONS-IN-AREA",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 120,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 250,
+        "name": "%SPREAD-N",
+        "instruction": "%SPREAD-N",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 121,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 251,
+        "name": "SYMEVAL",
+        "instruction": "SYMEVAL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 122,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 251,
+        "name": "SYMBOL-VALUE",
+        "instruction": "SYMEVAL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 123,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 252,
+        "name": "POP-M-FROM-UNDER-N",
+        "instruction": "POP-M-FROM-UNDER-N",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 124,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 253,
+        "name": "GET-LEXICAL-VALUE-CELL",
+        "instruction": "GET-LEXICAL-VALUE-CELL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 125,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 254,
+        "name": "%CALL-MULT-VALUE",
+        "instruction": "%CALL-MULT-VALUE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 126,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 255,
+        "name": "%CALL0-MULT-VALUE",
+        "instruction": "%CALL0-MULT-VALUE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 127,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 256,
+        "name": "%RETURN-2",
+        "instruction": "%RETURN-2",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 128,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 257,
+        "name": "%RETURN-3",
+        "instruction": "%RETURN-3",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 129,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 258,
+        "name": "%RETURN-N",
+        "instruction": "%RETURN-N",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 130,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 259,
+        "name": "RETURN-NEXT-VALUE",
+        "instruction": "RETURN-NEXT-VALUE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 131,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 260,
+        "name": "RETURN-LIST",
+        "instruction": "RETURN-LIST",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 132,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 261,
+        "name": "UNBIND-TO-INDEX-UNDER-N",
+        "instruction": "UNBIND-TO-INDEX-UNDER-N",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 133,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 262,
+        "name": "%BIND",
+        "instruction": "%BIND",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 134,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 262,
+        "name": "BIND",
+        "instruction": "%BIND",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 135,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 264,
+        "name": "MEMQ",
+        "instruction": "MEMQ",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 137,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 265,
+        "name": "INTERNAL-<",
+        "instruction": "M-<",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 138,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 266,
+        "name": "INTERNAL->",
+        "instruction": "M->",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 139,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 267,
+        "name": "INTERNAL-=",
+        "instruction": "M-=",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 140,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 268,
+        "name": "INTERNAL-CHAR-EQUAL",
+        "instruction": "INTERNAL-CHAR-EQUAL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 141,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 269,
+        "name": "%STRING-SEARCH-CHAR",
+        "instruction": "%STRING-SEARCH-CHAR",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 142,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 270,
+        "name": "%STRING-EQUAL",
+        "instruction": "%STRING-EQUAL",
+        "arguments": 5,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 143,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 271,
+        "name": "NTH",
+        "instruction": "NTH",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 144,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 272,
+        "name": "NTHCDR",
+        "instruction": "NTHCDR",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 145,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 273,
+        "name": "*PLUS",
+        "instruction": "M-+",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 146,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 274,
+        "name": "*DIF",
+        "instruction": "M--",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 147,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 275,
+        "name": "*TIMES",
+        "instruction": "M-*",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 148,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 276,
+        "name": "*QUO",
+        "instruction": "M-/",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 149,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 277,
+        "name": "*LOGAND",
+        "instruction": "M-LOGAND",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 150,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 278,
+        "name": "*LOGXOR",
+        "instruction": "M-LOGXOR",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 151,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 279,
+        "name": "*LOGIOR",
+        "instruction": "M-LOGIOR",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 152,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 280,
+        "name": "ARRAY-LEADER",
+        "instruction": "ARRAY-LEADER",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 153,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 281,
+        "name": "STORE-ARRAY-LEADER",
+        "instruction": "STORE-ARRAY-LEADER",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 154,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 282,
+        "name": "GET-LIST-POINTER-INTO-ARRAY",
+        "instruction": "GET-LIST-POINTER-INTO-ARRAY",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 155,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 283,
+        "name": "ARRAY-PUSH",
+        "instruction": "ARRAY-PUSH",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 156,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 284,
+        "name": "INTERNAL-APPLY",
+        "instruction": "INTERNAL-APPLY",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 157,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 285,
+        "name": "%MAKE-LIST",
+        "instruction": "%MAKE-LIST",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 158,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 286,
+        "name": "LIST",
+        "instruction": "LIST",
+        "arguments": 0,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 159,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 287,
+        "name": "LIST*",
+        "instruction": "LIST*",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 160,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 288,
+        "name": "LIST-IN-AREA",
+        "instruction": "LIST-IN-AREA",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 161,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 289,
+        "name": "LIST*-IN-AREA",
+        "instruction": "LIST*-IN-AREA",
+        "arguments": 2,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 162,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 290,
+        "name": "LOCATE-IN-INSTANCE",
+        "instruction": "LOCATE-IN-INSTANCE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 163,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 291,
+        "name": "%P-CDR-CODE",
+        "instruction": "%P-CDR-CODE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 164,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 292,
+        "name": "%P-DATA-TYPE",
+        "instruction": "%P-DATA-TYPE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 165,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 293,
+        "name": "%P-POINTER",
+        "instruction": "%P-POINTER",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 166,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 294,
+        "name": "%PAGE-TRACE",
+        "instruction": "%PAGE-TRACE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 167,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 295,
+        "name": "THROW-N",
+        "instruction": "THROW-N",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 168,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 296,
+        "name": "%P-STORE-CDR-CODE",
+        "instruction": "%P-STORE-CDR-CODE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 169,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 297,
+        "name": "%P-STORE-DATA-TYPE",
+        "instruction": "%P-STORE-DATA-TYPE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 170,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 298,
+        "name": "%P-STORE-POINTER",
+        "instruction": "%P-STORE-POINTER",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 171,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 299,
+        "name": "FLOAT-EXPONENT",
+        "instruction": "FLOAT-EXPONENT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 172,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 300,
+        "name": "FLOAT-FRACTION",
+        "instruction": "FLOAT-FRACTION",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 173,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 301,
+        "name": "SCALE-FLOAT",
+        "instruction": "SCALE-FLOAT",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 174,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 302,
+        "name": "%CATCH-OPEN",
+        "instruction": "%CATCH-OPEN",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 175,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 303,
+        "name": "%CATCH-OPEN-MV",
+        "instruction": "%CATCH-OPEN-MV",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 176,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 304,
+        "name": "INTERNAL-FLOOR-1",
+        "instruction": "INTERNAL-FLOOR-1",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 177,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 305,
+        "name": "%DIV",
+        "instruction": "%DIV",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 182,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 306,
+        "name": "%FEXPR-CALL",
+        "instruction": "%FEXPR-CALL",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 183,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 307,
+        "name": "%FEXPR-CALL-MV",
+        "instruction": "%FEXPR-CALL-MV",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 184,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 308,
+        "name": "%FEXPR-CALL-MV-LIST",
+        "instruction": "%FEXPR-CALL-MV-LIST",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 185,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 309,
+        "name": "%CATCH-OPEN-MV-LIST",
+        "instruction": "%CATCH-OPEN-MV-LIST",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 186,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 310,
+        "name": "*CATCH",
+        "instruction": "*CATCH",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 187,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 310,
+        "name": "CATCH",
+        "instruction": "*CATCH",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 188,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 311,
+        "name": "%BLT",
+        "instruction": "%BLT",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 189,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 312,
+        "name": "*THROW",
+        "instruction": "*THROW",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 190,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 312,
+        "name": "THROW",
+        "instruction": "*THROW",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 191,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 313,
+        "name": "%XBUS-WRITE-SYNC",
+        "instruction": "%XBUS-WRITE-SYNC",
+        "arguments": 6,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 192,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 314,
+        "name": "%P-LDB",
+        "instruction": "%P-LDB",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 193,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 315,
+        "name": "%P-DPB",
+        "instruction": "%P-DPB",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 194,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 316,
+        "name": "MASK-FIELD",
+        "instruction": "MASK-FIELD",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 195,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 317,
+        "name": "%P-MASK-FIELD",
+        "instruction": "%P-MASK-FIELD",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 196,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 318,
+        "name": "DEPOSIT-FIELD",
+        "instruction": "DEPOSIT-FIELD",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 197,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 319,
+        "name": "%P-DEPOSIT-FIELD",
+        "instruction": "%P-DEPOSIT-FIELD",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 198,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 320,
+        "name": "COPY-ARRAY-CONTENTS",
+        "instruction": "COPY-ARRAY-CONTENTS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 199,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 321,
+        "name": "COPY-ARRAY-CONTENTS-AND-LEADER",
+        "instruction": "COPY-ARRAY-CONTENTS-AND-LEADER",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 200,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 322,
+        "name": "%FUNCTION-INSIDE-SELF",
+        "instruction": "%FUNCTION-INSIDE-SELF",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 201,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 323,
+        "name": "ARRAY-HAS-LEADER-P",
+        "instruction": "ARRAY-HAS-LEADER-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 202,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 324,
+        "name": "COPY-ARRAY-PORTION",
+        "instruction": "COPY-ARRAY-PORTION",
+        "arguments": 6,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 203,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 325,
+        "name": "FIND-POSITION-IN-LIST",
+        "instruction": "FIND-POSITION-IN-LIST",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 204,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 326,
+        "name": "%GET-SELF-MAPPING-TABLE",
+        "instruction": "%GET-SELF-MAPPING-TABLE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 205,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 327,
+        "name": "G-L-P",
+        "instruction": "G-L-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 206,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 328,
+        "name": "INTERNAL-FLOOR-2",
+        "instruction": "INTERNAL-FLOOR-2",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 207,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 329,
+        "name": "EQL",
+        "instruction": "EQL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 210,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 330,
+        "name": "AR-1",
+        "instruction": "AR-1",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 211,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 331,
+        "name": "AR-2",
+        "instruction": "AR-2",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 212,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 332,
+        "name": "AR-3",
+        "instruction": "AR-3",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 213,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 333,
+        "name": "AS-1",
+        "instruction": "AS-1",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 214,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 334,
+        "name": "AS-2",
+        "instruction": "AS-2",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 215,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 335,
+        "name": "AS-3",
+        "instruction": "AS-3",
+        "arguments": 5,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 216,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 336,
+        "name": "%INSTANCE-REF",
+        "instruction": "%INSTANCE-REF",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 217,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 337,
+        "name": "%INSTANCE-LOC",
+        "instruction": "%INSTANCE-LOC",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 218,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 338,
+        "name": "%INSTANCE-SET",
+        "instruction": "%INSTANCE-SET",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 219,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 339,
+        "name": "%BINDING-INSTANCES",
+        "instruction": "%BINDING-INSTANCES",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 220,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 340,
+        "name": "%EXTERNAL-VALUE-CELL",
+        "instruction": "%EXTERNAL-VALUE-CELL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 221,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 341,
+        "name": "%USING-BINDING-INSTANCES",
+        "instruction": "%USING-BINDING-INSTANCES",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 222,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 342,
+        "name": "%GC-CONS-WORK",
+        "instruction": "%GC-CONS-WORK",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 223,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 343,
+        "name": "%P-CONTENTS-OFFSET",
+        "instruction": "%P-CONTENTS-OFFSET",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 224,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 344,
+        "name": "%DISK-RESTORE",
+        "instruction": "%DISK-RESTORE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 225,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 345,
+        "name": "%DISK-SAVE",
+        "instruction": "%DISK-SAVE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 226,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 346,
+        "name": "%ARGS-INFO",
+        "instruction": "%ARGS-INFO",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 227,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 347,
+        "name": "%OPEN-CALL-BLOCK",
+        "instruction": "%OPEN-CALL-BLOCK",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 228,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 348,
+        "name": "%PUSH",
+        "instruction": "%PUSH",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 229,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 349,
+        "name": "%ACTIVATE-OPEN-CALL-BLOCK",
+        "instruction": "%ACTIVATE-OPEN-CALL-BLOCK",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 230,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 350,
+        "name": "%ASSURE-PDL-ROOM",
+        "instruction": "%ASSURE-PDL-ROOM",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 231,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 351,
+        "name": "STACK-GROUP-RETURN",
+        "instruction": "STACK-GROUP-RETURN",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 232,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 352,
+        "name": "AS-2-REVERSE",
+        "instruction": "AS-2-REVERSE",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 233,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 353,
+        "name": "%MAKE-STACK-LIST",
+        "instruction": "%MAKE-STACK-LIST",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 235,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 354,
+        "name": "STACK-GROUP-RESUME",
+        "instruction": "STACK-GROUP-RESUME",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 236,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 355,
+        "name": "%CALL-MULT-VALUE-LIST",
+        "instruction": "%CALL-MULT-VALUE-LIST",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 237,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 356,
+        "name": "%CALL0-MULT-VALUE-LIST",
+        "instruction": "%CALL0-MULT-VALUE-LIST",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 238,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 357,
+        "name": "%GC-SCAV-RESET",
+        "instruction": "%GC-SCAV-RESET",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 239,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 358,
+        "name": "%P-STORE-CONTENTS-OFFSET",
+        "instruction": "%P-STORE-CONTENTS-OFFSET",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 240,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 359,
+        "name": "%GC-FREE-REGION",
+        "instruction": "%GC-FREE-REGION",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 241,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 360,
+        "name": "%GC-FLIP",
+        "instruction": "%GC-FLIP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 242,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 361,
+        "name": "ARRAY-LENGTH",
+        "instruction": "ARRAY-LENGTH",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "ARRAY-TOTAL-SIZE",
+            "line": 244
+          }
+        ],
+        "confirm": "E2: find the misc dispatch target of each number in the 323 microcode symbol table; in the booted LOD2 world, read the QLVAL and QINTCMP properties of each name listed and how DISASSEMBLE prints a call to each",
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 243,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 361,
+        "name": "ARRAY-TOTAL-SIZE",
+        "instruction": "ARRAY-TOTAL-SIZE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "ARRAY-LENGTH",
+            "line": 243
+          }
+        ],
+        "confirm": "E2: find the misc dispatch target of each number in the 323 microcode symbol table; in the booted LOD2 world, read the QLVAL and QINTCMP properties of each name listed and how DISASSEMBLE prints a call to each",
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 244,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 362,
+        "name": "ARRAY-ACTIVE-LENGTH",
+        "instruction": "ARRAY-ACTIVE-LENGTH",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 245,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 363,
+        "name": "%COMPUTE-PAGE-HASH",
+        "instruction": "%COMPUTE-PAGE-HASH",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 246,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 364,
+        "name": "THROW-SPREAD",
+        "instruction": "THROW-SPREAD",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 247,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 365,
+        "name": "%UNIBUS-READ",
+        "instruction": "%UNIBUS-READ",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 248,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 366,
+        "name": "%UNIBUS-WRITE",
+        "instruction": "%UNIBUS-WRITE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 249,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 367,
+        "name": "%GC-SCAVENGE",
+        "instruction": "%GC-SCAVENGE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 250,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 368,
+        "name": "%CHAOS-WAKEUP",
+        "instruction": "%CHAOS-WAKEUP",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 251,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 369,
+        "name": "%AREA-NUMBER",
+        "instruction": "%AREA-NUMBER",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 252,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 370,
+        "name": "*MAX",
+        "instruction": "*MAX",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 253,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 371,
+        "name": "*MIN",
+        "instruction": "*MIN",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 254,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 373,
+        "name": "CLOSURE",
+        "instruction": "CLOSURE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 255,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 374,
+        "name": "AR-2-REVERSE",
+        "instruction": "AR-2-REVERSE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 256,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 375,
+        "name": "LISTP",
+        "instruction": "LISTP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 257,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 376,
+        "name": "NLISTP",
+        "instruction": "NLISTP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 258,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 377,
+        "name": "SYMBOLP",
+        "instruction": "SYMBOLP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 259,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 378,
+        "name": "NSYMBOLP",
+        "instruction": "NSYMBOLP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 260,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 379,
+        "name": "ARRAYP",
+        "instruction": "ARRAYP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 261,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 380,
+        "name": "FBOUNDP",
+        "instruction": "FBOUNDP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 262,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 381,
+        "name": "STRINGP",
+        "instruction": "STRINGP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 263,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 382,
+        "name": "BOUNDP",
+        "instruction": "BOUNDP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 264,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 383,
+        "name": "INTERNAL-\\\\",
+        "instruction": "INTERNAL-\\\\",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 265,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 384,
+        "name": "FSYMEVAL",
+        "instruction": "FSYMEVAL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 266,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 384,
+        "name": "SYMBOL-FUNCTION",
+        "instruction": "FSYMEVAL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 267,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 385,
+        "name": "AP-1",
+        "instruction": "AP-1",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 268,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 386,
+        "name": "AP-2",
+        "instruction": "AP-2",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 269,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 387,
+        "name": "AP-3",
+        "instruction": "AP-3",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 270,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 388,
+        "name": "AP-LEADER",
+        "instruction": "AP-LEADER",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 271,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 389,
+        "name": "%P-LDB-OFFSET",
+        "instruction": "%P-LDB-OFFSET",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 272,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 390,
+        "name": "%P-DPB-OFFSET",
+        "instruction": "%P-DPB-OFFSET",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 273,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 391,
+        "name": "%P-MASK-FIELD-OFFSET",
+        "instruction": "%P-MASK-FIELD-OFFSET",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 274,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 392,
+        "name": "%P-DEPOSIT-FIELD-OFFSET",
+        "instruction": "%P-DEPOSIT-FIELD-OFFSET",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 275,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 393,
+        "name": "%MULTIPLY-FRACTIONS",
+        "instruction": "%MULTIPLY-FRACTIONS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 276,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 394,
+        "name": "%DIVIDE-DOUBLE",
+        "instruction": "%DIVIDE-DOUBLE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 277,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 395,
+        "name": "%REMAINDER-DOUBLE",
+        "instruction": "%REMAINDER-DOUBLE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 278,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 396,
+        "name": "HAULONG",
+        "instruction": "HAULONG",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 279,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 397,
+        "name": "%ALLOCATE-AND-INITIALIZE",
+        "instruction": "%ALLOCATE-AND-INITIALIZE",
+        "arguments": 6,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 280,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 398,
+        "name": "%ALLOCATE-AND-INITIALIZE-ARRAY",
+        "instruction": "%ALLOCATE-AND-INITIALIZE-ARRAY",
+        "arguments": 5,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 281,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 399,
+        "name": "%MAKE-POINTER-OFFSET",
+        "instruction": "%MAKE-POINTER-OFFSET",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 282,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 400,
+        "name": "^",
+        "instruction": "^",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 283,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 401,
+        "name": "%CHANGE-PAGE-STATUS",
+        "instruction": "%CHANGE-PAGE-STATUS",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 284,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 402,
+        "name": "%CREATE-PHYSICAL-PAGE",
+        "instruction": "%CREATE-PHYSICAL-PAGE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 285,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 403,
+        "name": "%DELETE-PHYSICAL-PAGE",
+        "instruction": "%DELETE-PHYSICAL-PAGE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 286,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 404,
+        "name": "%24-BIT-PLUS",
+        "instruction": "%24-BIT-PLUS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 287,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 405,
+        "name": "%24-BIT-DIFFERENCE",
+        "instruction": "%24-BIT-DIFFERENCE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 288,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 406,
+        "name": "%24-BIT-TIMES",
+        "instruction": "%24-BIT-TIMES",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 289,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 407,
+        "name": "ABS",
+        "instruction": "ABS",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 290,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 408,
+        "name": "%POINTER-DIFFERENCE",
+        "instruction": "%POINTER-DIFFERENCE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 291,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 409,
+        "name": "%P-CONTENTS-AS-LOCATIVE",
+        "instruction": "%P-CONTENTS-AS-LOCATIVE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 292,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 410,
+        "name": "%P-CONTENTS-AS-LOCATIVE-OFFSET",
+        "instruction": "%P-CONTENTS-AS-LOCATIVE-OFFSET",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 293,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 411,
+        "name": "EQ",
+        "instruction": "M-EQ",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 294,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 412,
+        "name": "%STORE-CONDITIONAL",
+        "instruction": "%STORE-CONDITIONAL",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 295,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 413,
+        "name": "%STACK-FRAME-POINTER",
+        "instruction": "%STACK-FRAME-POINTER",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 296,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 414,
+        "name": "*UNWIND-STACK",
+        "instruction": "*UNWIND-STACK",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 297,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 415,
+        "name": "%XBUS-READ",
+        "instruction": "%XBUS-READ",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 298,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 416,
+        "name": "%XBUS-WRITE",
+        "instruction": "%XBUS-WRITE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 299,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 417,
+        "name": "ELT",
+        "instruction": "ELT",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 300,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 418,
+        "name": "MOVE-PDL-TOP",
+        "instruction": "MOVE-PDL-TOP",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 301,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 419,
+        "name": "SHRINK-PDL-SAVE-TOP",
+        "instruction": "SHRINK-PDL-SAVE-TOP",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 302,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 420,
+        "name": "SPECIAL-PDL-INDEX",
+        "instruction": "SPECIAL-PDL-INDEX",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 303,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 421,
+        "name": "UNBIND-TO-INDEX",
+        "instruction": "UNBIND-TO-INDEX",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 304,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 422,
+        "name": "UNBIND-TO-INDEX-MOVE",
+        "instruction": "UNBIND-TO-INDEX-MOVE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 305,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 423,
+        "name": "FIX",
+        "instruction": "FIX",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 306,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 424,
+        "name": "FLOAT",
+        "instruction": "FLOAT",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 308,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 425,
+        "name": "SMALL-FLOAT",
+        "instruction": "SMALL-FLOAT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 309,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 426,
+        "name": "%FLOAT-DOUBLE",
+        "instruction": "%FLOAT-DOUBLE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 310,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 427,
+        "name": "BIGNUM-TO-ARRAY",
+        "instruction": "BIGNUM-TO-ARRAY",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 311,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 428,
+        "name": "ARRAY-TO-BIGNUM",
+        "instruction": "ARRAY-TO-BIGNUM",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 312,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 429,
+        "name": "%UNWIND-PROTECT-CONTINUE",
+        "instruction": "%UNWIND-PROTECT-CONTINUE",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 313,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 430,
+        "name": "%WRITE-INTERNAL-PROCESSOR-MEMORIES",
+        "instruction": "%WRITE-INTERNAL-PROCESSOR-MEMORIES",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 314,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 431,
+        "name": "%PAGE-STATUS",
+        "instruction": "%PAGE-STATUS",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 315,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 432,
+        "name": "%REGION-NUMBER",
+        "instruction": "%REGION-NUMBER",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 316,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 433,
+        "name": "%FIND-STRUCTURE-HEADER",
+        "instruction": "%FIND-STRUCTURE-HEADER",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 317,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 434,
+        "name": "%STRUCTURE-BOXED-SIZE",
+        "instruction": "%STRUCTURE-BOXED-SIZE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 318,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 435,
+        "name": "%STRUCTURE-TOTAL-SIZE",
+        "instruction": "%STRUCTURE-TOTAL-SIZE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 319,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 436,
+        "name": "%MAKE-REGION",
+        "instruction": "%MAKE-REGION",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 320,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 437,
+        "name": "BITBLT",
+        "instruction": "BITBLT",
+        "arguments": 9,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 321,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 438,
+        "name": "%DISK-OP",
+        "instruction": "%DISK-OP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 322,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 439,
+        "name": "%PHYSICAL-ADDRESS",
+        "instruction": "%PHYSICAL-ADDRESS",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 323,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 440,
+        "name": "POP-OPEN-CALL",
+        "instruction": "POP-OPEN-CALL",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 324,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 441,
+        "name": "%BEEP",
+        "instruction": "%BEEP",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 325,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 442,
+        "name": "%FIND-STRUCTURE-LEADER",
+        "instruction": "%FIND-STRUCTURE-LEADER",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 326,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 443,
+        "name": "BPT",
+        "instruction": "BPT",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 327,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 444,
+        "name": "%FINDCORE",
+        "instruction": "%FINDCORE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 328,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 445,
+        "name": "%PAGE-IN",
+        "instruction": "%PAGE-IN",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 329,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 446,
+        "name": "ASH",
+        "instruction": "ASH",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 330,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 447,
+        "name": "%MAKE-EXPLICIT-STACK-LIST",
+        "instruction": "%MAKE-EXPLICIT-STACK-LIST",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 331,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 448,
+        "name": "%DRAW-CHAR",
+        "instruction": "%DRAW-CHAR",
+        "arguments": 6,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 332,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 449,
+        "name": "%DRAW-RECTANGLE",
+        "instruction": "%DRAW-RECTANGLE",
+        "arguments": 6,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 333,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 450,
+        "name": "%DRAW-LINE",
+        "instruction": "%DRAW-LINE",
+        "arguments": 7,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 334,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 451,
+        "name": "%DRAW-TRIANGLE",
+        "instruction": "%DRAW-TRIANGLE",
+        "arguments": 8,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 335,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 452,
+        "name": "%COLOR-TRANSFORM",
+        "instruction": "%COLOR-TRANSFORM",
+        "arguments": 21,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 336,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 453,
+        "name": "%RECORD-EVENT",
+        "instruction": "%RECORD-EVENT",
+        "arguments": 7,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 338,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 454,
+        "name": "%AOS-TRIANGLE",
+        "instruction": "%AOS-TRIANGLE",
+        "arguments": 8,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 339,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 455,
+        "name": "%SET-MOUSE-SCREEN",
+        "instruction": "%SET-MOUSE-SCREEN",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 340,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 456,
+        "name": "%OPEN-MOUSE-CURSOR",
+        "instruction": "%OPEN-MOUSE-CURSOR",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 341,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 457,
+        "name": "SETELT",
+        "instruction": "SETELT",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 342,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 458,
+        "name": "%BLT-TYPED",
+        "instruction": "%BLT-TYPED",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 343,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 460,
+        "name": "AR-1-FORCE",
+        "instruction": "AR-1-FORCE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 347,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 461,
+        "name": "AS-1-FORCE",
+        "instruction": "AS-1-FORCE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 348,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 462,
+        "name": "AP-1-FORCE",
+        "instruction": "AP-1-FORCE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 349,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 463,
+        "name": "AREF",
+        "instruction": "AREF",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 350,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 464,
+        "name": "ASET",
+        "instruction": "ASET",
+        "arguments": 2,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 351,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 465,
+        "name": "ALOC",
+        "instruction": "ALOC",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 352,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 466,
+        "name": "EQUALP",
+        "instruction": "EQUALP",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 354,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 467,
+        "name": "%MAKE-EXPLICIT-STACK-LIST*",
+        "instruction": "%MAKE-EXPLICIT-STACK-LIST*",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 355,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 468,
+        "name": "SETCAR",
+        "instruction": "SETCAR",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 356,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 469,
+        "name": "SETCDR",
+        "instruction": "SETCDR",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 357,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 470,
+        "name": "GET-LOCATION-OR-NIL",
+        "instruction": "GET-LOCATION-OR-NIL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 358,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 471,
+        "name": "%STRING-WIDTH",
+        "instruction": "%STRING-WIDTH",
+        "arguments": 6,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 359,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 472,
+        "name": "AR-1-CACHED-1",
+        "instruction": "AR-1-CACHED-1",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 360,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 473,
+        "name": "AR-1-CACHED-2",
+        "instruction": "AR-1-CACHED-2",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 361,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 474,
+        "name": "%MULTIBUS-READ-16",
+        "instruction": "%MULTIBUS-READ-16",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 363,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 475,
+        "name": "%MULTIBUS-WRITE-16",
+        "instruction": "%MULTIBUS-WRITE-16",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 364,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 476,
+        "name": "%MULTIBUS-READ-8",
+        "instruction": "%MULTIBUS-READ-8",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 365,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 477,
+        "name": "%MULTIBUS-WRITE-8",
+        "instruction": "%MULTIBUS-WRITE-8",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 366,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 478,
+        "name": "%MULTIBUS-READ-32",
+        "instruction": "%MULTIBUS-READ-32",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 367,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 479,
+        "name": "%MULTIBUS-WRITE-32",
+        "instruction": "%MULTIBUS-WRITE-32",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 368,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 480,
+        "name": "SET-AR-1",
+        "instruction": "SET-AR-1",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 370,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 481,
+        "name": "SET-AR-2",
+        "instruction": "SET-AR-2",
+        "arguments": 4,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 371,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 482,
+        "name": "SET-AR-3",
+        "instruction": "SET-AR-3",
+        "arguments": 5,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 372,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 483,
+        "name": "SET-AR-1-FORCE",
+        "instruction": "SET-AR-1-FORCE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 373,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 484,
+        "name": "SET-AREF",
+        "instruction": "SET-AREF",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 374,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 485,
+        "name": "SET-ARRAY-LEADER",
+        "instruction": "SET-ARRAY-LEADER",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 375,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 486,
+        "name": "SET-%INSTANCE-REF",
+        "instruction": "SET-%INSTANCE-REF",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 376,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 487,
+        "name": "VECTOR-PUSH",
+        "instruction": "VECTOR-PUSH",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 377,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 488,
+        "name": "ARRAY-HAS-FILL-POINTER-P",
+        "instruction": "ARRAY-HAS-FILL-POINTER-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 378,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 489,
+        "name": "ARRAY-LEADER-LENGTH",
+        "instruction": "ARRAY-LEADER-LENGTH",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 379,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 490,
+        "name": "ARRAY-RANK",
+        "instruction": "ARRAY-RANK",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 380,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 491,
+        "name": "ARRAY-DIMENSION",
+        "instruction": "ARRAY-DIMENSION",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 381,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 492,
+        "name": "ARRAY-IN-BOUNDS-P",
+        "instruction": "ARRAY-IN-BOUNDS-P",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 382,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 493,
+        "name": "ARRAY-ROW-MAJOR-INDEX",
+        "instruction": "ARRAY-ROW-MAJOR-INDEX",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 383,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 494,
+        "name": "RETURN-N-KEEP-CONTROL",
+        "instruction": "RETURN-N-KEEP-CONTROL",
+        "arguments": 0,
+        "rest_arguments": 2,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 385,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 495,
+        "name": "RETURN-SPREAD-KEEP-CONTROL",
+        "instruction": "RETURN-SPREAD-KEEP-CONTROL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 386,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 496,
+        "name": "COMMON-LISP-LISTP",
+        "instruction": "COMMON-LISP-LISTP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 387,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 497,
+        "name": "%NUBUS-READ",
+        "instruction": "%NUBUS-READ",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 389,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 498,
+        "name": "%NUBUS-WRITE",
+        "instruction": "%NUBUS-WRITE",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 392,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 499,
+        "name": "%MICROSECOND-TIME",
+        "instruction": "%MICROSECOND-TIME",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 393,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 500,
+        "name": "%FIXNUM-MICROSECOND-TIME",
+        "instruction": "%FIXNUM-MICROSECOND-TIME",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 394,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 501,
+        "name": "%IO-SPACE-READ",
+        "instruction": "%IO-SPACE-READ",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 395,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 502,
+        "name": "%IO-SPACE-WRITE",
+        "instruction": "%IO-SPACE-WRITE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 398,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 503,
+        "name": "%NUBUS-PHYSICAL-ADDRESS",
+        "instruction": "%NUBUS-PHYSICAL-ADDRESS",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 400,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 504,
+        "name": "VECTORP",
+        "instruction": "VECTORP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 405,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 505,
+        "name": "SIMPLE-VECTOR-P",
+        "instruction": "SIMPLE-VECTOR-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 406,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 506,
+        "name": "SIMPLE-ARRAY-P",
+        "instruction": "SIMPLE-ARRAY-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 407,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 507,
+        "name": "SIMPLE-STRING-P",
+        "instruction": "SIMPLE-STRING-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 408,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 508,
+        "name": "BIT-VECTOR-P",
+        "instruction": "BIT-VECTOR-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 409,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 509,
+        "name": "SIMPLE-BIT-VECTOR-P",
+        "instruction": "SIMPLE-BIT-VECTOR-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 410,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 510,
+        "name": "NAMED-STRUCTURE-P",
+        "instruction": "NAMED-STRUCTURE-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "NAMED-STRUCTURE-SYMBOL",
+            "line": 412
+          }
+        ],
+        "confirm": "E2: find the misc dispatch target of each number in the 323 microcode symbol table; in the booted LOD2 world, read the QLVAL and QINTCMP properties of each name listed and how DISASSEMBLE prints a call to each",
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 411,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 510,
+        "name": "NAMED-STRUCTURE-SYMBOL",
+        "instruction": "NAMED-STRUCTURE-SYMBOL",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "NAMED-STRUCTURE-P",
+            "line": 411
+          }
+        ],
+        "confirm": "E2: find the misc dispatch target of each number in the 323 microcode symbol table; in the booted LOD2 world, read the QLVAL and QINTCMP properties of each name listed and how DISASSEMBLE prints a call to each",
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 412,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 511,
+        "name": "TYPEP-STRUCTURE-OR-FLAVOR",
+        "instruction": "TYPEP-STRUCTURE-OR-FLAVOR",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 413,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 512,
+        "name": "FIXNUMP",
+        "instruction": "FIXNUMP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 414,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 513,
+        "name": "SMALL-FLOATP",
+        "instruction": "SMALL-FLOATP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 415,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 514,
+        "name": "CHARACTERP",
+        "instruction": "CHARACTERP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 416,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 515,
+        "name": "CAR-SAFE",
+        "instruction": "CAR-SAFE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 418,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 516,
+        "name": "CDR-SAFE",
+        "instruction": "CDR-SAFE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 419,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 517,
+        "name": "CADR-SAFE",
+        "instruction": "CADR-SAFE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 420,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 518,
+        "name": "CDDR-SAFE",
+        "instruction": "CDDR-SAFE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 421,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 519,
+        "name": "CDDDDR-SAFE",
+        "instruction": "CDDDDR-SAFE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 422,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 520,
+        "name": "NTHCDR-SAFE",
+        "instruction": "NTHCDR-SAFE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 423,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 521,
+        "name": "NTH-SAFE",
+        "instruction": "NTH-SAFE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 424,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 522,
+        "name": "CARCDR",
+        "instruction": "CARCDR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 425,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 523,
+        "name": "ENDP",
+        "instruction": "ENDP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 426,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 524,
+        "name": "CONSP-OR-POP",
+        "instruction": "CONSP-OR-POP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 427,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 525,
+        "name": "INDICATORS-VALUE",
+        "instruction": "INDICATORS-VALUE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 428,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 526,
+        "name": "%POINTER-TIMES",
+        "instruction": "%POINTER-TIMES",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 429,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 527,
+        "name": "COMMON-LISP-AREF",
+        "instruction": "COMMON-LISP-AREF",
+        "arguments": 1,
+        "rest_arguments": 1,
+        "lisp_function": true,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 430,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 528,
+        "name": "COMMON-LISP-AR-1",
+        "instruction": "COMMON-LISP-AR-1",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 431,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 529,
+        "name": "COMMON-LISP-AR-1-FORCE",
+        "instruction": "COMMON-LISP-AR-1-FORCE",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 432,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 530,
+        "name": "INTERNAL-GET-3",
+        "instruction": "INTERNAL-GET-3",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 433,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 531,
+        "name": "CHAR-INT",
+        "instruction": "CHAR-INT",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 435,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 532,
+        "name": "INT-CHAR",
+        "instruction": "INT-CHAR",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 436,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 533,
+        "name": "ALPHA-CHAR-P",
+        "instruction": "ALPHA-CHAR-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 437,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 534,
+        "name": "UPPER-CASE-P",
+        "instruction": "UPPER-CASE-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 438,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 535,
+        "name": "ALPHANUMERICP",
+        "instruction": "ALPHANUMERICP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 439,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 536,
+        "name": "PACKAGE-CELL-LOCATION",
+        "instruction": "PACKAGE-CELL-LOCATION",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 440,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 537,
+        "name": "MEMBER-EQL",
+        "instruction": "MEMBER-EQL",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 441,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 538,
+        "name": "RATIONALP",
+        "instruction": "RATIONALP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 442,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 539,
+        "name": "RATIOP",
+        "instruction": "RATIOP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 443,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 540,
+        "name": "COMPLEXP",
+        "instruction": "COMPLEXP",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 444,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 541,
+        "name": "%RATIO-CONS",
+        "instruction": "%RATIO-CONS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 445,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 542,
+        "name": "%COMPLEX-CONS",
+        "instruction": "%COMPLEX-CONS",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 446,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 543,
+        "name": "BOTH-CASE-P",
+        "instruction": "BOTH-CASE-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 447,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 544,
+        "name": "CHAR-UPCASE",
+        "instruction": "CHAR-UPCASE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 448,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 545,
+        "name": "CHAR-DOWNCASE",
+        "instruction": "CHAR-DOWNCASE",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 449,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 546,
+        "name": "LOWER-CASE-P",
+        "instruction": "LOWER-CASE-P",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 450,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 576,
+        "name": "%MICRO-PAGING",
+        "instruction": "%MICRO-PAGING",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 452,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 577,
+        "name": "%PROCESSOR-SWITCHES",
+        "instruction": "%PROCESSOR-SWITCHES",
+        "arguments": 1,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 453,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 578,
+        "name": "%COLD-BOOT",
+        "instruction": "%COLD-BOOT",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 454,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 579,
+        "name": "%TEST-MULTIPLY-RETURN-LOW",
+        "instruction": "%TEST-MULTIPLY-RETURN-LOW",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 456,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 580,
+        "name": "%TEST-MULTIPLY-RETURN-HIGH",
+        "instruction": "%TEST-MULTIPLY-RETURN-HIGH",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 457,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 581,
+        "name": "%MULT-16",
+        "instruction": "%MULT-16",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 458,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 582,
+        "name": "%MULT-32",
+        "instruction": "%MULT-32",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 459,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 583,
+        "name": "%QUART-TRANSFER",
+        "instruction": "%QUART-TRANSFER",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 461,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 584,
+        "name": "%NUBUS-READ-8",
+        "instruction": "%NUBUS-READ-8",
+        "arguments": 2,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 463,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 585,
+        "name": "%NUBUS-WRITE-8",
+        "instruction": "%NUBUS-WRITE-8",
+        "arguments": 3,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 465,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 586,
+        "name": "%LAMBDA-RG-QUAD-SLOT",
+        "instruction": "%LAMBDA-RG-QUAD-SLOT",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 467,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 587,
+        "name": "%LAMBDA-TV-QUAD-SLOT",
+        "instruction": "%LAMBDA-TV-QUAD-SLOT",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 468,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 588,
+        "name": "%LAMBDA-MOUSE-BUTTONS",
+        "instruction": "%LAMBDA-MOUSE-BUTTONS",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 469,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 589,
+        "name": "%SYS-CONF-PHYSICAL-PAGE",
+        "instruction": "%SYS-CONF-PHYSICAL-PAGE",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 472,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 590,
+        "name": "%LAMBDA-SDU-QUAD-SLOT",
+        "instruction": "%LAMBDA-SDU-QUAD-SLOT",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": true,
+        "qintcmp": true,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 473,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 128,
+        "name": "UNBIND-0",
+        "instruction": "UNBIND-0",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 560,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 129,
+        "name": "UNBIND-1",
+        "instruction": "UNBIND-1",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 561,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 130,
+        "name": "UNBIND-2",
+        "instruction": "UNBIND-2",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 562,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 131,
+        "name": "UNBIND-3",
+        "instruction": "UNBIND-3",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 563,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 132,
+        "name": "UNBIND-4",
+        "instruction": "UNBIND-4",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 564,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 133,
+        "name": "UNBIND-5",
+        "instruction": "UNBIND-5",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 565,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 134,
+        "name": "UNBIND-6",
+        "instruction": "UNBIND-6",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 566,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 135,
+        "name": "UNBIND-7",
+        "instruction": "UNBIND-7",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 567,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 136,
+        "name": "UNBIND-10",
+        "instruction": "UNBIND-10",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 568,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 137,
+        "name": "UNBIND-11",
+        "instruction": "UNBIND-11",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 569,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 138,
+        "name": "UNBIND-12",
+        "instruction": "UNBIND-12",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 570,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 139,
+        "name": "UNBIND-13",
+        "instruction": "UNBIND-13",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 571,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 140,
+        "name": "UNBIND-14",
+        "instruction": "UNBIND-14",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 572,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 141,
+        "name": "UNBIND-15",
+        "instruction": "UNBIND-15",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 573,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 142,
+        "name": "UNBIND-16",
+        "instruction": "UNBIND-16",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 574,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 143,
+        "name": "UNBIND-17",
+        "instruction": "UNBIND-17",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 575,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 144,
+        "name": "POPPDL-0",
+        "instruction": "POPPDL-0",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 577,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 145,
+        "name": "POPPDL-1",
+        "instruction": "POPPDL-1",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 578,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 146,
+        "name": "POPPDL-2",
+        "instruction": "POPPDL-2",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 579,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 147,
+        "name": "POPPDL-3",
+        "instruction": "POPPDL-3",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 580,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 148,
+        "name": "POPPDL-4",
+        "instruction": "POPPDL-4",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 581,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 149,
+        "name": "POPPDL-5",
+        "instruction": "POPPDL-5",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 582,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 150,
+        "name": "POPPDL-6",
+        "instruction": "POPPDL-6",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 583,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 151,
+        "name": "POPPDL-7",
+        "instruction": "POPPDL-7",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 584,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 152,
+        "name": "POPPDL-10",
+        "instruction": "POPPDL-10",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 585,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 153,
+        "name": "POPPDL-11",
+        "instruction": "POPPDL-11",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 586,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 154,
+        "name": "POPPDL-12",
+        "instruction": "POPPDL-12",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 587,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 155,
+        "name": "POPPDL-13",
+        "instruction": "POPPDL-13",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 588,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 156,
+        "name": "POPPDL-14",
+        "instruction": "POPPDL-14",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 589,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 157,
+        "name": "POPPDL-15",
+        "instruction": "POPPDL-15",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 590,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 158,
+        "name": "POPPDL-16",
+        "instruction": "POPPDL-16",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 591,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "number": 159,
+        "name": "POPPDL-17",
+        "instruction": "POPPDL-17",
+        "arguments": 0,
+        "rest_arguments": null,
+        "lisp_function": false,
+        "qintcmp": false,
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 592,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      }
+    ]
+  }
+}

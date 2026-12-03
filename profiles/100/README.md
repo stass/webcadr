@@ -28,8 +28,10 @@ order. The header names the table and the archive the facts come from:
 ```
 
 Each section describes one list of the release. It names the list
-(`"list"`), cites where it is defined, and holds `"entries"`. Every entry
-carries a citation of the line it was read from:
+(`"list"`), cites where it is defined, and holds `"entries"`. A section
+read from a series of top-level forms instead names the form (`"form"`)
+and has no citation of its own. Every entry carries a citation of the line
+it was read from:
 
 ```json
 "citation": { "file": "sys/cold/qcom.lisp", "line": 54, "sha256": "<file digest>" }
@@ -44,7 +46,9 @@ An entry read directly from the source has no `status`. Otherwise:
   listing them in `"derived_from"`, with a `"confirm"` string naming the
   experiment that checks it against the running machine.
 * `"status": "unverified"`: a value no source settles, with a `"confirm"`
-  string naming the experiment that will. No value is ever guessed.
+  string naming the experiment that will. No value is ever guessed. An
+  entry that conflicts with others is kept as read, marked unverified and
+  lists them in `"conflicts_with"` (name and line).
 
 ## Value conventions
 
@@ -59,9 +63,26 @@ An entry read directly from the source has no `status`. Otherwise:
   value mod 64 are given alongside `value`. Other names are plain values.
 * In association lists ((name . value) ...), a value of NIL in the source
   is written as `null` (for example the bits per element of Q-type arrays).
+* Each `DEFMIC` form (name number arglist lisp-function-p [no-qintcmp]) is
+  one misc entry: `name` is the Lisp function and `instruction` the
+  instruction, which differ when the source writes (function .
+  instruction); `number` is the misc number; `arguments` counts the
+  argument symbols before `&REST` (all of them without it) and
+  `rest_arguments` those after it (`null` without `&REST`).
+  `arguments` is not the minimum argument count of a `&REST` entry: the
+  cold-load generator (sys/cold/coldut.lisp) gives such an entry at least
+  `arguments + rest_arguments - 1` arguments and at most 63. For example
+  an arglist of `&REST` followed by two symbols has `arguments` 0 and
+  takes at least one argument. `lisp_function` is lisp-function-p;
+  `qintcmp` is true when no-qintcmp is absent or NIL, so the compiler may
+  compile calls to the name as the instruction. Entries with different
+  names that agree on everything else are aliases of one instruction; any
+  other entries sharing a number, or a symbol as name or instruction,
+  conflict.
 
 ## Tables
 
 | Table | Source | Content |
 |---|---|---|
+| `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

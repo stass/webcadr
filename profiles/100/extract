@@ -13,13 +13,14 @@
 # the artifacts). With no TABLE every table is regenerated.
 
 require "optparse"
+require_relative "../../tools/lib/lm/profile/misc"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
 
 ROOT = File.expand_path("../..", __dir__)
 PROFILE = __dir__
 ARCHIVE = "sys-100-0.tar.gz"
-TABLES = { "word" => LM::Profile::Word }.freeze
+TABLES = { "word" => LM::Profile::Word, "misc" => LM::Profile::Misc }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
