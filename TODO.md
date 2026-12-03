@@ -427,9 +427,19 @@ that falls outside or between its packages.
   `lm_band_region_extent_valid`.)
 - [Low] tools/lib/lm/gen/fef_layout.rb: `adl_walk_block` does not check
   that the name code and init codes fit their fields.
-- [Low] tools/lib/lm/decode_tables.rb: the private helpers `name` and
-  `fetch` shadow `Module#name` and `Object#fetch` on the module (`extend
-  self`); rename them (for example `entry_name`, `fetch_path`).
+- [Low] tools/lib/lm/decode_tables.rb `name`, tools/lib/lm/gen/objects_table.rb
+  `constants`: private helpers of `extend self` modules that hide
+  `Module#name` and `Module#constants`, so `LM::DecodeTables.name` and
+  `LM::Gen::ObjectsTable.constants` raise `NoMethodError`; rename them
+  (for example `entry_name`, `define_lines`).
+- [Low] tools/lib/lm/gen/emit.rb `check_unique`: the shared helper builds
+  in the word table's header guard (`LM_WORD_TABLE_H`), and `fef_layout.rb`
+  passes its own guard through a dummy block; take the guard as a keyword
+  (`guard:`). Also in tools/lib/lm/gen: double blank lines left in
+  `word_table.rb` where helpers moved out; `FefLayout#field_defines`
+  shares a name with `Emit`'s but emits different defines; three
+  `c_string` helpers (catalog_rows, fef_layout, transport_table) apply
+  three escaping rules: pick one and move it into `Emit`.
 - [Low] tools/lm/census.c: the census decodes each counted halfword alone,
   as the catalog does, so an AREFI word with an extended address is
   counted under register 0's row (the decoder takes its register from the
