@@ -72,7 +72,7 @@ module LM
 
     # The disassembler's fields of the instruction and second halfword.
     def fields(isa)
-      read = ->(variable, word) { disassembler_field(isa, variable, word) }
+      read = ->(variable, word) { disassembler_field(isa, variable:, word:) }
       opcode = fetch(isa, :operations, :opcode)
       check_fields(
         op_narrow: field_of(opcode[:narrow]), op_wide: field_of(opcode[:wide]),
@@ -82,7 +82,7 @@ module LM
       )
     end
 
-    def disassembler_field(isa, variable, word)
+    def disassembler_field(isa, variable:, word:)
       found = fetch(isa, :disassembler_fields, :entries).select do
         _1 in {function: "DISASSEMBLE-INSTRUCTION", variable: ^variable, word: ^word}
       end
@@ -304,16 +304,16 @@ module LM
     end
 
     def form_table(isa:, fields:, ops:)
-      traps = dispatch(isa, :opcodes, 1 << fields[:op_wide].size).each_with_index.sum { |e, w| e.include?("TRAP") ? 1 << w : 0 }
-      illops = dispatch(isa, :branches, 1 << fields[:subop].size).each_with_index.sum { |e, s| e.include?("ILLOP") ? 1 << s : 0 }
+      traps = dispatch(isa, :opcodes, count: 1 << fields[:op_wide].size).each_with_index.sum { |e, w| e.include?("TRAP") ? 1 << w : 0 }
+      illops = dispatch(isa, :branches, count: 1 << fields[:subop].size).each_with_index.sum { |e, s| e.include?("ILLOP") ? 1 << s : 0 }
       macros(LM_ISA_TRAP_OPCODES: format("0x%08xu", traps), LM_ISA_ILLOP_BRANCHES: format("0x%02xu", illops)) +
-        "\n" + c_array("lm_isa_forms", "uint8_t", forms(fields:, ops:))
+        "\n" + c_array("lm_isa_forms", "uint8_t", rows: forms(fields:, ops:))
     end
 
     # The microcode traps exactly the wide opcodes the disassembler leaves
     # without a form; the decoder relies on it to call a trap invalid.
     def check_traps(isa:, fields:, ops:)
-      entries = dispatch(isa, :opcodes, 1 << fields[:op_wide].size)
+      entries = dispatch(isa, :opcodes, count: 1 << fields[:op_wide].size)
       forms(fields:, ops:).zip(entries).each_with_index do |(form, entry), wide|
         none = form == "LM_FORM_NONE"
         next if entry.include?("TRAP") == none
@@ -322,7 +322,7 @@ module LM
       end
     end
 
-    def dispatch(isa, section, count)
+    def dispatch(isa, section, count:)
       entries = fetch(isa, section, :entries)
       raise Error, "#{section}: expected #{count} entries" unless entries.map { _1[:value] } == (0...count).to_a
       raise Error, "#{section}: malformed entry" unless entries.all? { _1[:entry] in [String, *] }
@@ -374,7 +374,7 @@ module LM
       raise Error, "extended_address: pc_advance is not 1" unless ext[:pc_advance] == 1
 
       macros(LM_ISA_EXTENDED_OFFSET_BITS: ext[:offset_bits]) + "\n" +
-        c_array("lm_isa_extended_offset", "lm_isa_piece_t", offset_pieces(ext).map { "{#{_1.join(", ")}}" })
+        c_array("lm_isa_extended_offset", "lm_isa_piece_t", rows: offset_pieces(ext).map { "{#{_1.join(", ")}}" })
     end
 
     # The second halfword's offset fields; together they fill offset_bits
@@ -461,18 +461,18 @@ module LM
       [
         c_strings("lm_isa_dest_names", ops[:dest]),
         c_strings("lm_isa_main_names", ops[:main][:names]),
-        c_array("lm_isa_nd_names", "char *const", ops[:nd].map { c_list(_1[:names]) }, dims: "[8]"),
+        c_array("lm_isa_nd_names", "char *const", rows: ops[:nd].map { c_list(_1[:names]) }, dims: "[8]"),
         c_strings("lm_isa_branch_names", ops[:branch][:names]),
-        c_array("lm_isa_nd4", "lm_isa_nd4_t", ops[:nd4][:entries].map { "{#{c_string(_1[:name])}, #{_1[:address]}}" }),
+        c_array("lm_isa_nd4", "lm_isa_nd4_t", rows: ops[:nd4][:entries].map { "{#{c_string(_1[:name])}, #{_1[:address]}}" }),
         c_strings("lm_isa_arefi_names", arefi[:names]),
         macros(LM_ISA_AREFI_INDEX_POS: arefi[:index].position, LM_ISA_AREFI_INDEX_BITS: arefi[:index].size,
                LM_ISA_AREFI_ADD: arefi[:add],
                LM_ISA_AREFI_ADD_REGISTERS: format("0x%02xu", arefi[:registers].sum { 1 << _1 })),
         c_strings("lm_isa_misc_array_names", ops[:misc][:array][:names]),
         c_array("lm_isa_misc_ranges", "lm_isa_range_t",
-                ops[:misc][:ranges].map { "{#{_1[:from]}, #{_1[:below]}, #{_1[:minus]}, #{c_string(_1[:name])}}" }),
+                rows: ops[:misc][:ranges].map { "{#{_1[:from]}, #{_1[:below]}, #{_1[:minus]}, #{c_string(_1[:name])}}" }),
         c_array("lm_isa_misc_selected", "lm_isa_selected_t",
-                ops[:misc][:selected].map { "{#{_1[:number]}, #{c_list(_1[:names])}}" })
+                rows: ops[:misc][:selected].map { "{#{_1[:number]}, #{c_list(_1[:names])}}" })
       ].join("\n")
     end
 
@@ -486,14 +486,14 @@ module LM
         raise Error, "address_modes: the mask is not the one-word offset field"
       end
 
-      context = {labels: dispatch(isa, :registers, 8), reg7: fetch(isa, :register_7)}
+      context = {labels: dispatch(isa, :registers, count: 8), reg7: fetch(isa, :register_7)}
       ext_bits = integer(fetch(isa, :extended_address)[:offset_bits], "offset_bits")
       tables = {one_word: offset_bits, extended: ext_bits}.map do |key, bits|
         runs = Array(modes[key]).map { mode_run(_1, extended: key == :extended, **context) }
         check_coverage(runs, key:, offsets: 1 << bits)
-        c_array("lm_isa_modes_#{key}", "lm_isa_mode_run_t", runs.map(&:to_c))
+        c_array("lm_isa_modes_#{key}", "lm_isa_mode_run_t", rows: runs.map(&:to_c))
       end
-      names = c_array("lm_isa_mode_names", "char *const", MODES.map { |label, c| "[#{c}] = #{c_string(label)}" })
+      names = c_array("lm_isa_mode_names", "char *const", rows: MODES.map { |label, c| "[#{c}] = #{c_string(label)}" })
       [names, *tables].join("\n")
     end
 
@@ -547,7 +547,7 @@ module LM
         row = rows[n]
         row ? "{#{c_string(row[:name])}, #{row[:arguments]}, #{row[:rest]}, #{row[:unverified]}}" : "{0, 0, 0, false}"
       end
-      macros(LM_ISA_MISC_FIRST: first, LM_ISA_MISC_LAST: last) + "\n" + c_array("lm_isa_misc", "lm_misc_info_t", body)
+      macros(LM_ISA_MISC_FIRST: first, LM_ISA_MISC_LAST: last) + "\n" + c_array("lm_isa_misc", "lm_misc_info_t", rows: body)
     end
 
     def misc_number(entry, ops)
@@ -607,9 +607,9 @@ module LM
 
     def c_list(names) = "{#{names.map { c_string(_1) }.join(", ")}}"
 
-    def c_strings(c_name, names) = c_array(c_name, "char *const", names.map { c_string(_1) })
+    def c_strings(c_name, names) = c_array(c_name, "char *const", rows: names.map { c_string(_1) })
 
-    def c_array(c_name, type, rows, dims: "")
+    def c_array(c_name, type, rows:, dims: "")
       "static const #{type} #{c_name}[]#{dims} = {\n#{rows.map { "\t#{_1},\n" }.join}};\n"
     end
 

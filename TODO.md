@@ -387,8 +387,7 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/gen/objects_table.rb: the region-list area numbers
   are not range-checked or checked against layout.json; a missing
   `strings.array_type` is refused only because the first array type is
-  illegal; helpers take positional parameters and are public through
-  `module_function`. Tests lack refusals of `elements_per_q` 0, a missing
+  illegal. Tests lack refusals of `elements_per_q` 0, a missing
   or duplicate size entry, a wide end bit and bad constants, and unit
   cases for a leader before a long-length array and a body-forward to
   itself; no integration test prints a truncated or unreadable print
@@ -427,9 +426,7 @@ that falls outside or between its packages.
   vouched for. (Both already accept a region's extent by one rule,
   `lm_band_region_extent_valid`.)
 - [Low] tools/lib/lm/gen/fef_layout.rb: `adl_walk_block` does not check
-  that the name code and init codes fit their fields; tools/lib/lm/gen/
-  catalog_rows.rb exposes its helpers through `module_function` rather
-  than only `call`.
+  that the name code and init codes fit their fields.
 - [Low] tools/lm/census.c: the census decodes each counted halfword alone,
   as the catalog does, so an AREFI word with an extended address is
   counted under register 0's row (the decoder takes its register from the

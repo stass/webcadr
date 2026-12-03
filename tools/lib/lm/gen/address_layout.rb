@@ -49,7 +49,7 @@ module LM
       CITATION_FILE = %r{\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z}
       COMMENT_WIDTH = 72
 
-      module_function
+      extend self
 
       def call(layout:, fef:, io:, profile:)
         raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(PROFILE_NAME)
@@ -58,14 +58,16 @@ module LM
         check_table(fef, "fef")
         check_table(io, "io")
         space = address_space(layout)
-        section = hash(layout[:address_windows], "address_windows")
+        section = json_object(layout[:address_windows], "address_windows")
         routed = routed_windows(section, space)
         unrouted = section[:entries].select { _1[:microcode].nil? }.map { _1[:window] }
         render(profile:, space:, windows: routed, unrouted:, confirm: text(section[:confirm], "address_windows confirm"),
-               aliases: aliases(io, routed, space), m_memory: m_memory(layout, routed),
+               aliases: aliases(io, windows: routed, space:), m_memory: m_memory(layout, routed),
                pht_entry_words: pht_entry_words(layout),
-               pht_virtual_page: pht_virtual_page(layout, space, pht_entry_words(layout)), fetch: instruction_fetch(fef))
+               pht_virtual_page: pht_virtual_page(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
+
+      private
 
       def check_table(table, name)
         raise LM::Error, "#{name}: not a table" unless table.is_a?(Hash)
@@ -73,7 +75,7 @@ module LM
       end
 
       def address_space(layout)
-        space = hash(layout[:address_space], "address_space")
+        space = json_object(layout[:address_space], "address_space")
         page_bits = int(space, :page_bits, within: 1..16)
         pointer_bits = int(space, :pointer_bits, within: (page_bits + 2)..MAX_POINTER_BITS)
         mapped_bits = int(space, :mapped_bits, within: (page_bits + 1)...pointer_bits)
@@ -88,7 +90,7 @@ module LM
       def page_size_constant(layout) = int(constant(layout, "PAGE-SIZE"), :value, within: 1..)
 
       def constant(layout, name)
-        entries = hash(layout[:constants], "constants")[:entries]
+        entries = json_object(layout[:constants], "constants")[:entries]
         raise LM::Error, "constants: entries is not a list" unless entries.is_a?(Array)
 
         entries.find { _1.is_a?(Hash) && _1[:name] == name } or raise LM::Error, "constants: no #{name}"
@@ -98,9 +100,9 @@ module LM
       # bit is reached both at its address and with that bit set. The funnel
       # routes an alias to the window it has with bit mapped_bits set, so the
       # alias bit must be mapped_bits and the set form exactly a routed window.
-      def aliases(io, windows, space)
-        found = hash(io[:windows], "io windows").filter_map do |name, entry|
-          io_alias(name, entry, windows, space) if entry.is_a?(Hash) && entry.key?(:alias_bit)
+      def aliases(io, windows:, space:)
+        found = json_object(io[:windows], "io windows").filter_map do |name, entry|
+          io_alias(name, entry, windows:, space:) if entry.is_a?(Hash) && entry.key?(:alias_bit)
         end
         dup = found.map(&:window).tally.find { _2 > 1 }
         raise LM::Error, "io windows: window #{dup.first} has two aliases" if dup
@@ -108,7 +110,7 @@ module LM
         found.sort_by(&:address)
       end
 
-      def io_alias(name, entry, windows, space)
+      def io_alias(name, entry, windows:, space:)
         bit = 1 << space.mapped_bits
         expect(int(entry, :alias_bit, within: 0..), wanted: space.mapped_bits, what: "io window #{name} alias_bit")
         first = int(entry, :first, within: 0...bit)
@@ -128,7 +130,7 @@ module LM
                      citation: citation(entry[:citation], entry[:name]))
       end
 
-      def pht_entry_words(layout) = int(hash(layout[:page_hash_table], "page_hash_table"), :entry_words, within: 1..16)
+      def pht_entry_words(layout) = int(json_object(layout[:page_hash_table], "page_hash_table"), :entry_words, within: 1..16)
 
       # The page hash table entry's virtual page number field, which the
       # store routine decodes to find the page an entry names (design.md
@@ -136,17 +138,17 @@ module LM
       # n - 1 (the page_hash_table rule). The field must number exactly the
       # pages xlate is indexed by, lie in one word, and agree with its byte
       # specifier value and its microcode counterpart.
-      def pht_virtual_page(layout, space, entry_words)
-        entries = hash(layout[:page_hash_fields], "page_hash_fields")[:entries]
+      def pht_virtual_page(layout, space:, entry_words:)
+        entries = json_object(layout[:page_hash_fields], "page_hash_fields")[:entries]
         raise LM::Error, "page_hash_fields: entries is not a list" unless entries.is_a?(Array)
 
         found = entries.select { _1.is_a?(Hash) && _1[:name].is_a?(String) && _1[:name].match?(VIRTUAL_PAGE_FIELD) }
         raise LM::Error, "page_hash_fields: #{found.size} virtual page number fields, not 1" unless found.size == 1
 
-        virtual_page_field(found.first, space, entry_words)
+        virtual_page_field(found.first, space:, entry_words:)
       end
 
-      def virtual_page_field(entry, space, entry_words)
+      def virtual_page_field(entry, space:, entry_words:)
         name = entry[:name]
         word = name[VIRTUAL_PAGE_FIELD, 1].to_i - 1
         raise LM::Error, "#{name}: word #{word} is past an entry of #{entry_words} words" unless word < entry_words
@@ -164,7 +166,7 @@ module LM
       def check_microcode_field(entry, name:, position:, size:)
         return unless entry.key?(:microcode)
 
-        micro = hash(entry[:microcode], "#{name} microcode")
+        micro = json_object(entry[:microcode], "#{name} microcode")
         expect(int(micro, :position, within: 0..), wanted: position, what: "#{name} microcode position")
         expect(int(micro, :size, within: 0..), wanted: size, what: "#{name} microcode size")
       end
@@ -177,7 +179,7 @@ module LM
         entries = section[:entries]
         raise LM::Error, "address_windows: entries is not a list" unless entries.is_a?(Array)
 
-        routed, unrouted = entries.map { hash(_1, "address_windows entry") }.partition { !_1[:microcode].nil? }
+        routed, unrouted = entries.map { json_object(_1, "address_windows entry") }.partition { !_1[:microcode].nil? }
         windows = routed.map { window(_1, space) }.sort_by(&:address)
         raise LM::Error, "address_windows: no window has a microcode address" if windows.empty?
 
@@ -190,8 +192,8 @@ module LM
       def window(entry, space)
         name = window_name(entry)
         address = int(entry, :address, within: (1 << space.mapped_bits)...(1 << space.pointer_bits))
-        microcode = hash(entry[:microcode], "#{name} microcode")
-        internal = hash(entry[:internal], "#{name} internal")
+        microcode = json_object(entry[:microcode], "#{name} microcode")
+        internal = json_object(entry[:internal], "#{name} internal")
         expect(int(microcode, :value, within: 0..), wanted: address, what: "#{name} microcode address")
         expect(int(internal, :value, within: 0..), wanted: address - (1 << space.mapped_bits), what: "#{name} internal address")
         raise LM::Error, "#{name}: address #{address} is not page aligned" unless (address % space.page_size).zero?
@@ -230,7 +232,7 @@ module LM
       end
 
       def citation(value, owner)
-        cite = hash(value, "#{owner} citation")
+        cite = json_object(value, "#{owner} citation")
         file = cite[:file]
         raise LM::Error, "#{owner}: bad citation file #{file.inspect}" unless file.is_a?(String) && file.match?(CITATION_FILE)
 
@@ -238,7 +240,7 @@ module LM
       end
 
       def instruction_fetch(fef)
-        fetch = hash(fef[:instruction_fetch], "instruction_fetch")
+        fetch = json_object(fef[:instruction_fetch], "instruction_fetch")
         expect(int(fetch, :halfwords_per_word, within: 1..), wanted: 2, what: "instruction_fetch halfwords_per_word")
         even, odd = %i[even_pc odd_pc].map { half(fetch, _1) }
         raise LM::Error, "instruction_fetch: even and odd PCs select the same half" if even == odd
@@ -247,7 +249,7 @@ module LM
       end
 
       def half(fetch, key)
-        field = hash(fetch[key], "instruction_fetch #{key}")
+        field = json_object(fetch[key], "instruction_fetch #{key}")
         expect(int(field, :size, within: 1..), wanted: HALFWORD_BITS, what: "instruction_fetch #{key} size")
         position = int(field, :position, within: 0..)
         raise LM::Error, "instruction_fetch #{key}: position #{position} is not a half" unless [0, HALFWORD_BITS].include?(position)
@@ -255,7 +257,7 @@ module LM
         position
       end
 
-      def hash(value, what)
+      def json_object(value, what)
         raise LM::Error, "#{what}: not an object" unless value.is_a?(Hash)
 
         value

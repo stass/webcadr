@@ -3,7 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../error"
-require_relative "word_table"
+require_relative "emit"
 
 module LM
   module Gen
@@ -23,8 +23,6 @@ module LM
     # between sections, or whose ADL fields the call microcode does not read
     # together. A mask entry (%X beside %%X) must equal its field's mask.
     module FefLayout
-      W = WordTable
-
       # The rules src/isa/fef.c implements, word for word.
       RULES = {
         start_pc: "the start PC, in halfwords from the FEF's first word (as FEF-INSTRUCTION counts them), " \
@@ -59,25 +57,25 @@ module LM
       FAST_FIELDS = {"%%FEFHI-FSO-MIN-ARGS" => "%%ARG-DESC-MIN-ARGS",
                      "%%FEFHI-FSO-MAX-ARGS" => "%%ARG-DESC-MAX-ARGS"}.freeze
 
-      Define = W::Define
-      Block = W::Block
-      Table = W::Table
-      Row = W::Row
+      Define = Emit::Define
+      Block = Emit::Block
+      Table = Emit::Table
+      Row = Emit::Row
 
-      module_function
+      extend self
 
       def call(table, profile:)
         raise LM::Error, "not a fef table" unless table.is_a?(Hash) && table[:table] == "fef"
-        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(W::PROFILE_NAME)
+        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(Emit::PROFILE_NAME)
 
         words = header_words(section(table, :header_words))
         fields = FIELD_SECTIONS.to_h { [_1, section_fields(section(table, _1), _1)] }
         all_fields = fields.values.flatten.to_h { [_1.name, _1] }
-        accessors = W.entries(section(table, :accessors), :accessors).to_h { [_1[:name], _1] }
+        accessors = Emit.entries(section(table, :accessors), :accessors).to_h { [_1[:name], _1] }
         check_boxed_layout(section(table, :boxed_layout))
         blocks = [
           words_block(table, words),
-          *FIELD_SECTIONS.map { W.field_block(table.fetch(_1), _1) },
+          *FIELD_SECTIONS.map { Emit.field_block(table.fetch(_1), _1) },
           start_pc_block(section(table, :start_pc), words:, fields: all_fields),
           fetch_block(section(table, :instruction_fetch)),
           limit_block(section(table, :limit_pc), words:, accessors:),
@@ -86,9 +84,11 @@ module LM
           adl_block(table, words:, fields: all_fields, accessors:),
           adl_walk_block(section(table, :adl_location), section(table, :adl_entry_words), fields: all_fields)
         ]
-        W.check_unique(blocks + [Block.new(comment: "", note: nil, items: [Define.new(name: "LM_FEF_LAYOUT_H", value: "", note: nil)])])
+        Emit.check_unique(blocks + [Block.new(comment: "", note: nil, items: [Define.new(name: "LM_FEF_LAYOUT_H", value: "", note: nil)])])
         render(profile:, blocks:)
       end
+
+      private
 
       def section(table, key) =
         table.fetch(key) { raise LM::Error, "missing section #{key}" }
@@ -96,7 +96,7 @@ module LM
 
       # The header word names by index; entries must be codes 0, 1, 2...
       def header_words(section)
-        list = W.entries(section, :header_words)
+        list = Emit.entries(section, :header_words)
         raise LM::Error, "header_words: assignment is not shift 0 from 0 by 1" unless (section[:assignment] in {shift: 0, init: 0, delta: 1})
 
         list.each_with_index.map do |entry, index|
@@ -113,12 +113,12 @@ module LM
       # The section's byte specifiers; its mask entries are checked against
       # them, and any other plain value is refused.
       def section_fields(section, key)
-        list = W.entries(section, key)
-        fields = list.filter_map { W.find_field(_1) }.to_h { [_1.name, _1] }
+        list = Emit.entries(section, key)
+        fields = list.filter_map { Emit.find_field(_1) }.to_h { [_1.name, _1] }
         list.reject { _1[:name].to_s.start_with?("%%") }.each do |entry|
           case entry
           in {name: String => name, value: Integer => value, mask_of: String => of}
-            field = W.fetch_field(fields, of)
+            field = Emit.fetch_field(fields, of)
             raise LM::Error, "#{key}: #{name} is not the mask of #{of}" unless value == mask(field)
           in {status: "unverified"} then nil
           else raise LM::Error, "#{key}: #{entry[:name].inspect} is neither a field nor a mask"
@@ -151,12 +151,12 @@ module LM
         check_rule(:header_length, length)
         raise LM::Error, "header_length: #{length[:words].inspect} is not #{words.size - 1}" unless length[:words] == words.size - 1
 
-        defines = words.each_with_index.map { |name, index| Define.new(name: W.c_name(name), value: index.to_s, note: nil) }
+        defines = words.each_with_index.map { |name, index| Define.new(name: Emit.c_name(name), value: index.to_s, note: nil) }
         names = Table.new(name: "lm_fef_header_word_names", c_type: "char *const", size: "LM_FEF_HEADER_WORDS",
                           rows: words.each_with_index.map { Row.new(index: _2.to_s, value: c_string(_1), note: nil) })
-        Block.new(comment: "#{W.heading(table[:header_words])}: header word indexes and names.", note: nil,
+        Block.new(comment: "#{Emit.heading(table[:header_words])}: header word indexes and names.", note: nil,
                   items: [*defines, Define.new(name: "LM_FEF_HEADER_WORDS", value: words.size.to_s, note: nil),
-                          Define.new(name: "LM_FEF_HEADER_LENGTH", value: length[:words].to_s, note: W.find_note(length)),
+                          Define.new(name: "LM_FEF_HEADER_LENGTH", value: length[:words].to_s, note: Emit.find_note(length)),
                           names])
       end
 
@@ -172,11 +172,11 @@ module LM
 
       def start_pc_block(start, words:, fields:)
         check_rule(:start_pc, start)
-        field = W.fetch_field(fields, start[:field])
+        field = Emit.fetch_field(fields, start[:field])
         same_field!(:start_pc, field, position: start[:position], size: start[:size])
         raise LM::Error, "start_pc: word #{start[:word].inspect} is not #{start[:word_name]}" unless start[:word] == word_index(words, start[:word_name])
 
-        Block.new(comment: "The start PC: header word and field.", note: W.find_note(start),
+        Block.new(comment: "The start PC: header word and field.", note: Emit.find_note(start),
                   items: [Define.new(name: "LM_FEF_START_PC_WORD", value: start[:word].to_s, note: nil),
                           *field_defines("LM_FEF_START_PC", field)])
       end
@@ -207,8 +207,8 @@ module LM
         end
         raise LM::Error, "limit_pc: word #{length[:word]} is not #{length[:word_name]}" unless length[:word] == word_index(words, length[:word_name])
 
-        field = W::Field.new(name: length[:field], position: accessor[:position], size: accessor[:size])
-        Block.new(comment: "The limit PC: the FEF's length in words (#{length[:name]}).", note: W.find_note(accessor),
+        field = Emit::Field.new(name: length[:field], position: accessor[:position], size: accessor[:size])
+        Block.new(comment: "The limit PC: the FEF's length in words (#{length[:name]}).", note: Emit.find_note(accessor),
                   items: [Define.new(name: "LM_FEF_LENGTH_WORD", value: length[:word].to_s, note: nil),
                           *field_defines("LM_FEF_LENGTH", field)])
       end
@@ -216,15 +216,15 @@ module LM
       def fast_arg_block(fast, words:, fields:, format:)
         check_rule(:fast_argument_option, fast)
         FAST_FIELDS.each do |fso, desc|
-          field = W.fetch_field(fields, desc)
-          same_field!(:fast_argument_option, W.fetch_field(fields, fso), position: field.position, size: field.size)
+          field = Emit.fetch_field(fields, desc)
+          same_field!(:fast_argument_option, Emit.fetch_field(fields, fso), position: field.position, size: field.size)
         end
         raise LM::Error, "fast_argument_option: format #{fast[:format].inspect} is not #{format}" unless fast[:format] == format
         raise LM::Error, "fast_argument_option: word #{fast[:word].inspect} is not #{fast[:word_name]}" unless fast[:word] == word_index(words, fast[:word_name])
 
-        W.fetch_field(fields, fast[:flag])
+        Emit.fetch_field(fields, fast[:flag])
         Block.new(comment: "The fast argument option: an argument descriptor, read when #{fast[:flag]} is set.",
-                  note: W.find_note(fast),
+                  note: Emit.find_note(fast),
                   items: [Define.new(name: "LM_FEF_FAST_ARG_WORD", value: fast[:word].to_s, note: nil)])
       end
 
@@ -234,7 +234,7 @@ module LM
       # table marks either unverified, so is every FEF's ADL bounds, and an
       # accessor the table does not mark must read the reader's field.
       def adl_block(table, words:, fields:, accessors:)
-        labels = W.entries(section(table, :microcode_references), :microcode_references)
+        labels = Emit.entries(section(table, :microcode_references), :microcode_references)
                   .group_by { _1[:label] }.transform_values { |refs| refs.map { _1[:name] } }
         unless labels.values.any? { (ADL_FIELDS + [ADL_WORD] - _1).empty? }
           raise LM::Error, "microcode_references: no label reads #{ADL_WORD} with #{ADL_FIELDS.join(" and ")}"
@@ -242,10 +242,10 @@ module LM
 
         word = word_index(words, ADL_WORD)
         unverified = ADL_ACCESSORS.filter_map do |name, field_name|
-          field = W.fetch_field(fields, field_name)
+          field = Emit.fetch_field(fields, field_name)
           accessor = accessors.fetch(name) { raise LM::Error, "accessors: no #{name}" }
           raise LM::Error, "accessors: #{name} does not read #{ADL_WORD}" unless accessor[:word] == word
-          next W.find_note(accessor) if accessor in {status: "unverified"}
+          next Emit.find_note(accessor) if accessor in {status: "unverified"}
 
           same_field!("accessors: #{name}", field, position: accessor[:position], size: accessor[:size])
         end.first
@@ -276,9 +276,9 @@ module LM
           raise LM::Error, "adl_entry_words: the name and init words are not read with " \
                            "#{ADL_ENTRY_FIELDS.values.join(", ")}"
         end
-        ADL_ENTRY_FIELDS.each_value { W.fetch_field(fields, _1) }
+        ADL_ENTRY_FIELDS.each_value { Emit.fetch_field(fields, _1) }
         Block.new(comment: "The ADL walk: the codes that put a name word and an init word after an entry.",
-                  note: W.find_note(entry_words),
+                  note: Emit.find_note(entry_words),
                   items: [Define.new(name: "LM_FEF_ADL_NAME_PRESENT_CODE", value: name[:code].to_s, note: nil),
                           Define.new(name: "LM_FEF_ADL_INIT_SYNTAXES", value: code_set(:syntaxes, init[:syntaxes]), note: nil),
                           Define.new(name: "LM_FEF_ADL_INIT_OPTIONS", value: code_set(:options, init[:options]), note: nil)])
@@ -316,7 +316,7 @@ module LM
           #ifndef LM_FEF_LAYOUT_H
           #define LM_FEF_LAYOUT_H
 
-          #{blocks.map { W.render_block(_1) }.join("\n\n")}
+          #{blocks.map { Emit.render_block(_1) }.join("\n\n")}
 
           #endif
         C

@@ -3,7 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../error"
-require_relative "word_table"
+require_relative "emit"
 
 module LM
   module Gen
@@ -24,8 +24,6 @@ module LM
     # dispatch or action list that does not cover every entry exactly once,
     # and an outcome whose handler is not the dispatch's target.
     module TransportTable
-      W = WordTable
-
       DATA_TYPE_BITS = 5
       INDEX_BITS = DATA_TYPE_BITS + 1
       CODES = 1 << DATA_TYPE_BITS
@@ -86,10 +84,10 @@ module LM
       Kind = Data.define(:name, :dispatch, :map_bit, :word, :i_arg, :i_arg_bits)
       Outcome = Data.define(:action, :unverified, :handler, :error)
 
-      module_function
+      extend self
 
       def call(table, profile:)
-        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(W::PROFILE_NAME)
+        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(Emit::PROFILE_NAME)
 
         index = check_index(table.fetch(:dispatch_index))
         map_bits = map_bits(table.fetch(:map_bits))
@@ -107,6 +105,8 @@ module LM
       rescue KeyError => e
         raise LM::Error, "malformed transport table: #{e.message}"
       end
+
+      private
 
       # The index: the data type over the bit below it, which the map bit fills.
       def check_index(index)
@@ -178,7 +178,7 @@ module LM
         written = kinds.select { _1.word == "written" }.map(&:name)
         raise LM::Error, "the write-test kinds are #{written.inspect}, not [#{WRITE_TEST}]" unless written == [WRITE_TEST]
 
-        kinds.each { W.c_name(_1.name) }
+        kinds.each { Emit.c_name(_1.name) }
         kinds
       end
 
@@ -232,7 +232,7 @@ module LM
         raise LM::Error, "#{where}: an entry that drops through must return" unless target || action.action == "return"
 
         error = entry[:error]
-        raise LM::Error, "#{where}: a trap needs an error-table name, and only a trap has one" unless (action.action == "trap") == error.is_a?(String) && (error.nil? || W.c_name(error))
+        raise LM::Error, "#{where}: a trap needs an error-table name, and only a trap has one" unless (action.action == "trap") == error.is_a?(String) && (error.nil? || Emit.c_name(error))
 
         Outcome.new(action: action.c_name, unverified: unverified?(entry, where:), handler: target, error:)
       end
@@ -327,7 +327,7 @@ module LM
 
       def c_opt(text) = text.nil? ? "NULL" : c_string(text)
 
-      def kind_name(kind) = "LM_KIND_#{W.c_name(kind.name).delete_prefix("LM_")}"
+      def kind_name(kind) = "LM_KIND_#{Emit.c_name(kind.name).delete_prefix("LM_")}"
 
       def render(profile:, index:, map_bits:, dispatches:, families:, kinds:, outcomes:, classes:, types:, forwards:,
                  direct:)
@@ -353,8 +353,8 @@ module LM
           #include <stdbool.h>
           #include <stdint.h>
 
-          #{W.comment("Dispatch index (derived): #{index.fetch(:rule)}")}
-          #{W.comment("confirm: #{index.fetch(:confirm)}")}
+          #{Emit.comment("Dispatch index (derived): #{index.fetch(:rule)}")}
+          #{Emit.comment("confirm: #{index.fetch(:confirm)}")}
           #define LM_TRANSPORT_DATA_TYPE_POS #{index.dig(:data_type_field, :position)}
           #define LM_TRANSPORT_DATA_TYPE_SIZE #{DATA_TYPE_BITS}
           #define LM_TRANSPORT_INDEX_POS #{index.dig(:dispatch_field, :position)}
@@ -363,7 +363,7 @@ module LM
           #define LM_TRANSPORT_ENTRIES #{ENTRIES}
 
           /* Map meta bits, by number. */
-          #{map_bits.map { "#define #{W.c_name(_1)} #{_2}" }.join("\n")}
+          #{map_bits.map { "#define #{Emit.c_name(_1)} #{_2}" }.join("\n")}
 
           /* The outcomes of a dispatch entry. */
           typedef enum lm_transport_action {
@@ -379,21 +379,21 @@ module LM
           } lm_forward_address_t;
 
           static const uint8_t lm_forward_addresses[LM_ACTION_COUNT] = {
-          #{forwards.map { |action, (address, rule)| "\t[#{action}] = #{address.c_name}, #{W.comment(rule)}" }.join("\n")}
+          #{forwards.map { |action, (address, rule)| "\t[#{action}] = #{address.c_name}, #{Emit.comment(rule)}" }.join("\n")}
           };
 
-          #{W.comment("direct_addresses (#{direct.fetch(:status)}): #{direct.fetch(:rule)}")}
-          #{W.comment("confirm: #{direct.fetch(:confirm)}")}
+          #{Emit.comment("direct_addresses (#{direct.fetch(:status)}): #{direct.fetch(:rule)}")}
+          #{Emit.comment("confirm: #{direct.fetch(:confirm)}")}
           #define LM_DIRECT_MAP_BIT 1
 
           /* The dispatches on data type and map bit. */
           typedef enum lm_transport_dispatch {
-          #{dispatches.keys.map { "\t#{W.c_name(_1)}," }.join("\n")}
+          #{dispatches.keys.map { "\t#{Emit.c_name(_1)}," }.join("\n")}
           } lm_transport_dispatch_t;
 
           #{i_arg_comment(families)}
           typedef enum lm_access_kind {
-          #{kinds.map { "\t#{kind_name(_1)}, #{W.comment(i_arg_note(_1))}" }.join("\n")}
+          #{kinds.map { "\t#{kind_name(_1)}, #{Emit.comment(i_arg_note(_1))}" }.join("\n")}
           } lm_access_kind_t;
 
           #define LM_ACCESS_KIND_COUNT #{kinds.size}
@@ -407,7 +407,7 @@ module LM
           } lm_access_kind_info_t;
 
           static const lm_access_kind_info_t lm_access_kinds[LM_ACCESS_KIND_COUNT] = {
-          #{kinds.map { "\t[#{kind_name(_1)}] = { #{c_string(_1.name)}, #{W.c_name(_1.dispatch)}, #{_1.map_bit}, #{_1.word == "written"}, #{_1.i_arg} }," }.join("\n")}
+          #{kinds.map { "\t[#{kind_name(_1)}] = { #{c_string(_1.name)}, #{Emit.c_name(_1.dispatch)}, #{_1.map_bit}, #{_1.word == "written"}, #{_1.i_arg} }," }.join("\n")}
           };
 
           typedef struct lm_transport_entry {
@@ -419,7 +419,7 @@ module LM
 
           /* derived: the access kind's dispatch entry, then its handler's I-ARG rules */
           static const lm_transport_entry_t lm_transport_actions[LM_ACCESS_KIND_COUNT][LM_TRANSPORT_ENTRIES] = {
-          #{kinds.map { actions_block(_1, outcomes.fetch(_1.name), types) }.join("\n")}
+          #{kinds.map { actions_block(_1, entries: outcomes.fetch(_1.name), types:) }.join("\n")}
           };
 
           /* Data-type classes (derived), and the dispatches whose read barrier covers each type. */
@@ -428,7 +428,7 @@ module LM
           } lm_data_type_class_t;
 
           static const uint8_t lm_data_type_classes[LM_TRANSPORT_CODES] = {
-          #{classes.each_with_index.map { |(c_class, _), code| "\t[#{code}] = #{c_class}, #{W.comment(types[code] || "unused")}" }.join("\n")}
+          #{classes.each_with_index.map { |(c_class, _), code| "\t[#{code}] = #{c_class}, #{Emit.comment(types[code] || "unused")}" }.join("\n")}
           };
 
           static const uint8_t lm_read_barriers[LM_TRANSPORT_CODES] = {
@@ -450,11 +450,11 @@ module LM
         text
       end
 
-      def actions_block(kind, entries, types)
+      def actions_block(kind, entries:, types:)
         rows = entries.each_with_index.map do |o, index|
           type = types[index / 2] || "unused code #{index / 2}"
           "\t\t[#{index}] = { #{o.action}, #{o.unverified}, #{c_opt(o.handler)}, #{c_opt(o.error)} }, " \
-            "#{W.comment("#{type}, map bit #{index % 2}#{o.unverified ? ", UNVERIFIED" : ""}")}"
+            "#{Emit.comment("#{type}, map bit #{index % 2}#{o.unverified ? ", UNVERIFIED" : ""}")}"
         end
         ["\t[#{kind_name(kind)}] = {", *rows, "\t},"].join("\n")
       end
@@ -463,7 +463,7 @@ module LM
         kind.i_arg_bits.empty? ? "I-ARG 0" : "I-ARG #{kind.i_arg}: bits #{kind.i_arg_bits.join(" ")}"
 
       def barrier_mask(dispatches) =
-        dispatches.empty? ? "0" : dispatches.map { "(1u << #{W.c_name(_1)})" }.join(" | ")
+        dispatches.empty? ? "0" : dispatches.map { "(1u << #{Emit.c_name(_1)})" }.join(" | ")
     end
   end
 end

@@ -34,16 +34,18 @@ module LM
 
       Rule = Data.define(:kind, :words, :elements_per_q, :boxed)
 
-      module_function
+      extend self
 
       def call(objects, layout, profile:)
         raise LM::Error, "not an objects table" unless objects in {table: "objects"}
         raise LM::Error, "not a layout table" unless layout in {table: "layout"}
 
         sizes = size_entries(objects)
-        rules = DISPATCH_KINDS.to_h { |name, kinds| [name, dispatch(objects, name, kinds, sizes)] }
-        render(profile:, defines: constants(objects, layout, sizes, rules), rules:)
+        rules = DISPATCH_KINDS.to_h { |name, kinds| [name, dispatch(objects, name:, kinds:, sizes:)] }
+        render(profile:, defines: constants(objects, layout:, sizes:, rules:), rules:)
       end
+
+      private
 
       # The sizes entries by [dispatch, target]; a `return` has target nil.
       def size_entries(objects)
@@ -61,7 +63,7 @@ module LM
         end
       end
 
-      def dispatch(objects, name, kinds, sizes)
+      def dispatch(objects, name:, kinds:, sizes:)
         table = objects[name]
         raise LM::Error, "#{name}: no dispatch" unless table in {dispatch: String, bits: 1..8 => bits, entries: Array}
 
@@ -71,11 +73,11 @@ module LM
         entries.each_with_index.map do |e, i|
           raise LM::Error, "#{name}: entry #{i} has value #{e[:value].inspect}" unless e[:value] == i
 
-          rule(name, e, kinds, sizes[[table[:dispatch], e[:target]]])
+          rule(e, name:, kinds:, size: sizes[[table[:dispatch], e[:target]]])
         end
       end
 
-      def rule(name, entry, kinds, size)
+      def rule(entry, name:, kinds:, size:)
         return Rule.new(kind: "illegal", words: 0, elements_per_q: 0, boxed: false) if entry[:action] == "illegal"
 
         where = "#{name} #{entry[:value]} (#{entry[:name].inspect})"
@@ -134,7 +136,7 @@ module LM
 
       # The #define lines: region lists, region bits, areas, each kind's
       # values and the symbol and string layout.
-      def constants(objects, layout, sizes, rules)
+      def constants(objects, layout:, sizes:, rules:)
         [*region_lists(objects[:region_lists], rules), *areas(layout, rules[:representation].size),
          *kind_values(sizes), *symbol_and_strings(objects, rules)]
       end
@@ -205,12 +207,12 @@ module LM
         raise LM::Error, "symbol: print_name word #{pname.inspect}" unless pname.is_a?(Integer) && pname.between?(0, words - 1)
 
         ["/* The symbol layout and string packing (objects.json symbol, strings) */",
-         define("SYMBOL_PRINT_NAME_WORD", pname), *string(objects[:strings], objects[:array_types], rules)]
+         define("SYMBOL_PRINT_NAME_WORD", pname), *string(objects[:strings], array_types: objects[:array_types], rules:)]
       end
 
       # Print names are read a byte at a time, so a string must pack whole
       # bytes from the least significant one: elements_per_q 4.
-      def string(strings, array_types, rules)
+      def string(strings, array_types:, rules:)
         type = array_types[:entries].index { _1[:name] == strings&.dig(:array_type) }
         per = strings&.dig(:elements_per_q)
         raise LM::Error, "strings: array type #{strings&.dig(:array_type).inspect}" if type.nil?

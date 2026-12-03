@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../error"
+require_relative "emit"
 
 module LM
   module Gen
@@ -56,40 +57,33 @@ module LM
       SECTIONS = [:table, :archive, *ENUMS.map(&:section), *FIELD_SECTIONS, :fixnum,
                   *ELEMENTS.map(&:section)].freeze
 
-      WORD_BITS = 32
-      # INT32_MIN is left out: its literal is not an int in C.
-      INT32 = (-(2**31) + 1..(2**31) - 1)
-      LISP_NAME = /\A%{0,2}([A-Z][A-Z0-9]*(?:-[A-Z0-9]+)*)\z/
-      PROFILE_NAME = /\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/
+      WORD_BITS = Emit::WORD_BITS
+      Define = Emit::Define
+      Block = Emit::Block
+      Table = Emit::Table
+      Row = Emit::Row
 
-      Field = Data.define(:name, :position, :size)
-      # One #define, with an optional comment line (the entry's status).
-      Define = Data.define(:name, :value, :note)
-      # A static array of type c_type with size entries, filled from rows.
-      Table = Data.define(:name, :c_type, :size, :rows)
-      Row = Data.define(:index, :value, :note)
-      # A group of items under one comment; note, if any, applies to them all.
-      Block = Data.define(:comment, :note, :items)
-
-      module_function
+      extend self
 
       def call(table, profile:)
         check_sections(table)
-        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(PROFILE_NAME)
+        raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(Emit::PROFILE_NAME)
 
-        by_section = FIELD_SECTIONS.to_h { |key| [key, entries(table.fetch(key), key).filter_map { find_field(_1) }] }
+        by_section = FIELD_SECTIONS.to_h { |key| [key, Emit.entries(table.fetch(key), key).filter_map { Emit.find_field(_1) }] }
         fields = by_section.values.flatten.to_h { [_1.name, _1] }
         pointer = check_word_layout(fields)
         HEADER_SECTIONS.each { check_header_layout(_1, by_section.fetch(_1), pointer:) }
         blocks = [
           *ENUMS.map { enum_block(table.fetch(_1.section), enum: _1, fields:) },
-          *FIELD_SECTIONS.map { field_block(table.fetch(_1), _1) },
+          *FIELD_SECTIONS.map { Emit.field_block(table.fetch(_1), _1) },
           fixnum_block(table.fetch(:fixnum), fields:),
           *ELEMENTS.map { element_block(table.fetch(_1.section), element: _1, types: table.fetch(:array_types), fields:) }
         ]
-        check_unique(blocks)
+        Emit.check_unique(blocks)
         render(profile:, blocks:)
       end
+
+      private
 
       def check_sections(table)
         raise LM::Error, "not a word table" unless table.is_a?(Hash) && table[:table] == "word"
@@ -100,35 +94,10 @@ module LM
         raise LM::Error, "missing sections: #{missing.join(", ")}" unless missing.empty?
       end
 
-      def entries(section, key)
-        case section
-        in {entries: [Hash, *] => list} if list.all?(Hash) then list
-        else raise LM::Error, "#{key}: no entries, or an entry that is not an object"
-        end
-      end
-
-      def fetch_field(fields, name) =
-        fields.fetch(name) { raise LM::Error, "the table defines no #{name}" }
-
-      # The entry as a Field when it is a byte specifier (its name starts
-      # with %%), nil when it is a plain value.
-      def find_field(entry)
-        return nil unless entry[:name].to_s.start_with?("%%")
-
-        case entry
-        in {name: String => name, value: Integer => value, position: Integer => position, size: Integer => size}
-          raise LM::Error, "#{name}: value #{value} is not position*64+size" unless value == position * 64 + size
-          raise LM::Error, "#{name}: does not fit in a #{WORD_BITS}-bit word" unless size.positive? && !position.negative? && position + size <= WORD_BITS
-
-          Field.new(name:, position:, size:)
-        else
-          raise LM::Error, "malformed byte specifier #{entry[:name].inspect}"
-        end
-      end
 
       # Returns the pointer field.
       def check_word_layout(fields)
-        layout = WORD_FIELDS.map { fetch_field(fields, _1) }
+        layout = WORD_FIELDS.map { Emit.fetch_field(fields, _1) }
         check_disjoint(:q_fields, layout)
         width = layout.sum(&:size)
         raise LM::Error, "#{WORD_FIELDS.join(", ")} are #{width} bits wide, not #{WORD_BITS}" unless width == WORD_BITS
@@ -151,8 +120,8 @@ module LM
       end
 
       def enum_block(section, enum:, fields:)
-        list = entries(section, enum.section)
-        field = fetch_field(fields, enum.field)
+        list = Emit.entries(section, enum.section)
+        field = Emit.fetch_field(fields, enum.field)
         shift = case section
                 in {assignment: {shift: Integer => s}} if (0...WORD_BITS).cover?(s) then s
                 else raise LM::Error, "#{enum.section}: no assignment shift below #{WORD_BITS}"
@@ -162,44 +131,21 @@ module LM
         defines = list.each_with_index.map do |entry, index|
           case entry
           in {name: String => name, code: ^index, value: Integer => value} if value == index << shift
-            Define.new(name: c_name(name), value: index.to_s, note: find_note(entry))
+            Define.new(name: Emit.c_name(name), value: index.to_s, note: Emit.find_note(entry))
           else
             raise LM::Error, "#{enum.section}: entry #{index} (#{entry[:name].inspect}) is not code #{index} with value #{index << shift}"
           end
         end
-        Block.new(comment: "#{heading(section)}: the codes of #{enum.field}.", note: nil,
+        Block.new(comment: "#{Emit.heading(section)}: the codes of #{enum.field}.", note: nil,
                   items: [*defines, Define.new(name: enum.count, value: list.size.to_s, note: nil)])
       end
 
-      def field_block(section, key)
-        defines = entries(section, key).flat_map do |entry|
-          note = find_note(entry)
-          field = find_field(entry)
-          next field_defines(field, note) if field
-
-          case entry
-          in {name: String => name, value: Integer => value} if INT32.cover?(value)
-            [Define.new(name: c_name(name), value: c_int(value), note:)]
-          else
-            raise LM::Error, "#{key}: malformed value #{entry[:name].inspect}"
-          end
-        end
-        Block.new(comment: "#{heading(section)}.", note: nil, items: defines)
-      end
-
-      def field_defines(field, note)
-        base = c_name(field.name)
-        mask = ((1 << field.size) - 1) << field.position
-        [Define.new(name: "#{base}_POS", value: field.position.to_s, note:),
-         Define.new(name: "#{base}_SIZE", value: field.size.to_s, note:),
-         Define.new(name: "#{base}_MASK", value: format("0x%08xu", mask), note:)]
-      end
 
       # The fixnum range must be the two's-complement range of the pointer
       # field, whose top bit is the sign bit.
       def fixnum_block(fixnum, fields:)
-        pointer = fetch_field(fields, "%%Q-POINTER")
-        sign = fetch_field(fields, "%%Q-BOXED-SIGN-BIT")
+        pointer = Emit.fetch_field(fields, "%%Q-POINTER")
+        sign = Emit.fetch_field(fields, "%%Q-BOXED-SIGN-BIT")
         case fixnum
         in {bits: Integer => bits, min: Integer => min, max: Integer => max}
           raise LM::Error, "fixnum: #{bits} bits, but %%Q-POINTER has #{pointer.size}" unless bits == pointer.size
@@ -209,20 +155,20 @@ module LM
           raise LM::Error, "fixnum: malformed"
         end
 
-        Block.new(comment: "The fixnum range.", note: find_note(fixnum),
+        Block.new(comment: "The fixnum range.", note: Emit.find_note(fixnum),
                   items: [Define.new(name: "LM_FIXNUM_BITS", value: bits.to_s, note: nil),
-                          Define.new(name: "LM_FIXNUM_MIN", value: c_int(min), note: nil),
-                          Define.new(name: "LM_FIXNUM_MAX", value: c_int(max), note: nil)])
+                          Define.new(name: "LM_FIXNUM_MIN", value: Emit.c_int(min), note: nil),
+                          Define.new(name: "LM_FIXNUM_MAX", value: Emit.c_int(max), note: nil)])
       end
 
       def element_block(section, element:, types:, fields:)
-        codes = types[:entries].to_h { [_1[:name], c_name(_1[:name])] }
-        rows = entries(section, element.section).map do |entry|
+        codes = types[:entries].to_h { [_1[:name], Emit.c_name(_1[:name])] }
+        rows = Emit.entries(section, element.section).map do |entry|
           case entry
           in {name: String => name, value: nil} if element.nullable && codes.key?(name)
-            Row.new(index: codes[name], value: "0", note: find_note(entry))
+            Row.new(index: codes[name], value: "0", note: Emit.find_note(entry))
           in {name: String => name, value: Integer => value} if element.values.cover?(value) && !value.zero? && codes.key?(name)
-            Row.new(index: codes[name], value: value.to_s, note: find_note(entry))
+            Row.new(index: codes[name], value: value.to_s, note: Emit.find_note(entry))
           else
             raise LM::Error, "#{element.section}: bad entry #{entry[:name].inspect}"
           end
@@ -230,69 +176,11 @@ module LM
         duplicates = rows.map(&:index).tally.select { _2 > 1 }.keys
         raise LM::Error, "#{element.section}: duplicate entries #{duplicates.join(", ")}" unless duplicates.empty?
 
-        size = "1u << #{c_name(fetch_field(fields, ARRAY_TYPE_FIELD).name)}_SIZE"
-        Block.new(comment: "#{heading(section)}, by array type code; 0 where the table has null or no entry.",
+        size = "1u << #{Emit.c_name(Emit.fetch_field(fields, ARRAY_TYPE_FIELD).name)}_SIZE"
+        Block.new(comment: "#{Emit.heading(section)}, by array type code; 0 where the table has null or no entry.",
                   note: nil, items: [Table.new(name: element.array, c_type: element.c_type, size:, rows:)])
       end
 
-      def check_unique(blocks)
-        names = blocks.flat_map(&:items).map(&:name) + %w[LM_WORD_TABLE_H]
-        duplicates = names.tally.select { _2 > 1 }.keys
-        raise LM::Error, "names collide in C: #{duplicates.join(", ")}" unless duplicates.empty?
-      end
-
-      def c_name(name)
-        match = LISP_NAME.match(name.to_s)
-        raise LM::Error, "#{name.inspect} does not make a C identifier" unless match
-
-        "LM_#{match[1].tr("-", "_")}"
-      end
-
-      def c_int(value) = value.negative? ? "(#{value})" : value.to_s
-
-      # The entry's status as comment text, nil when it has none (read
-      # directly from the source).
-      def find_note(entry)
-        case entry
-        in {status: "unverified", confirm: String => confirm}
-          "UNVERIFIED; confirm: #{confirm}"
-        in {status: "derived", rule: String => rule, confirm: String => confirm}
-          "derived: #{rule}; confirm: #{confirm}"
-        in {status: status}
-          raise LM::Error, "#{entry[:name] || "entry"}: malformed status #{status.inspect}"
-        else
-          nil
-        end
-      end
-
-      def heading(section)
-        case section
-        in {list: String => list, citation: {file: String => file, line: Integer => line}}
-          "#{list} (#{file}:#{line})"
-        else
-          raise LM::Error, "section without list name or citation"
-        end
-      end
-
-      def comment(text)
-        raise LM::Error, "text unfit for a C comment: #{text.inspect}" unless text.match?(/\A[ -~]*\z/) && !text.match?(%r{/\*|\*/})
-
-        "/* #{text} */"
-      end
-
-      def render_item(item)
-        case item
-        in Define[name:, value:, note:]
-          [*(note && comment(note)), "#define #{name} #{value}"]
-        in Table[name:, c_type:, size:, rows:]
-          ["static const #{c_type} #{name}[#{size}] = {",
-           *rows.flat_map { [*(_1.note && "\t#{comment(_1.note)}"), "\t[#{_1.index}] = #{_1.value},"] },
-           "};"]
-        end
-      end
-
-      def render_block(block) =
-        [comment(block.comment), *(block.note && comment(block.note)), *block.items.flat_map { render_item(_1) }].join("\n")
 
       def render(profile:, blocks:)
         <<~C
@@ -316,7 +204,7 @@ module LM
 
           #include <stdint.h>
 
-          #{blocks.map { render_block(_1) }.join("\n\n")}
+          #{blocks.map { Emit.render_block(_1) }.join("\n\n")}
 
           #endif
         C

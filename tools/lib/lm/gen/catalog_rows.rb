@@ -27,7 +27,7 @@ module LM
     module CatalogRows
       Row = Data.define(:id, :opcode, :kind, :value, :position, :size, :below)
 
-      module_function
+      extend self
 
       def call(catalog)
         rows = case catalog
@@ -37,19 +37,21 @@ module LM
         render(rows)
       end
 
+      private
+
       def row(entry)
         id = c_string(entry[:id])
         case entry[:encoding]
         in {opcode: Integer => op, **nil}
-          simple(id, op, "OPCODE", 0)
+          simple(id, opcode: op, kind: "OPCODE", value: 0)
         in {opcode: Integer => op, index: [{variable: "SUBOP", value: Integer => v}], **nil}
-          simple(id, op, "SUBOP", v)
+          simple(id, opcode: op, kind: "SUBOP", value: v)
         in {opcode: Integer => op, when: [{variable: "SUBOP", test: "=", value: Integer => v}], **nil}
-          simple(id, op, "SUBOP", v)
+          simple(id, opcode: op, kind: "SUBOP", value: v)
         in {opcode: Integer => op, index: [{variable: "REG", value: Integer => v}], **nil}
-          simple(id, op, "REG", v)
+          simple(id, opcode: op, kind: "REG", value: v)
         in {opcode: Integer => op, misc: Integer => v, **rest} if rest.keys.difference([:variants]).empty?
-          simple(id, op, "MISC", v)
+          simple(id, opcode: op, kind: "MISC", value: v)
         in {opcode: Integer => op, when: [{variable: "DISP", test: "<", value: Integer => below}],
             index: [{variable: "DISP", position: Integer => position, size: Integer => size, value: Integer => v}], **nil}
           unless size.between?(1, 16) && position.between?(0, 16 - size) && (0...(1 << size)).cover?(v) &&
@@ -63,7 +65,7 @@ module LM
         end
       end
 
-      def simple(id, opcode, kind, value) =
+      def simple(id, opcode:, kind:, value:) =
         Row.new(id:, opcode:, kind:, value:, position: 0, size: 0, below: 0)
 
       # Printable ASCII, with ", \ and ? escaped (no trigraph can form).
