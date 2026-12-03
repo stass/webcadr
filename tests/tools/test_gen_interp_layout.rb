@@ -33,6 +33,7 @@ class TestGenInterpLayout < Minitest::Test
 
   UCODE = {
     table: "ucode",
+    version: {microcode: 77, citation: CITATION},
     a_memory_variables: {list: "MINI-NAMES", citation: CITATION, status: "derived", rule: "base + a_memory",
                          confirm: "E9", entries: [
                            {name: "SELF", a_memory: 49, virtual_address: 1000},
@@ -117,6 +118,11 @@ class TestGenInterpLayout < Minitest::Test
   def test_a_missing_first_argument_is_refused
     assert_rejected(/first_argument/, frame: FRAME.merge(call_block_layout: {status: "derived"}))
   end
+
+def test_microcode_version_is_defined
+  assert_includes generate, "#define LM_MICROCODE_VERSION 77u\n"
+  assert_rejected(/no microcode version/, ucode: UCODE.merge(version: {microcode: 0x10000, citation: CITATION}))
+end
 
   def test_other_tables_are_refused
     assert_rejected(/not a frame table/, frame: FRAME.merge(table: "word"))

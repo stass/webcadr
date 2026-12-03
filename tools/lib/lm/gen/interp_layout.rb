@@ -35,6 +35,7 @@ module LM
         raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(Emit::PROFILE_NAME)
 
         blocks = [
+          version_block(section(ucode, :version)),
           Emit.field_block(section(frame, :call_block), :call_block),
           first_argument_block(section(frame, :call_block_layout)),
           Emit.field_block(section(frame, :state_fields), :state_fields),
@@ -56,6 +57,17 @@ module LM
       def section(table, key) =
         table.fetch(key) { raise LM::Error, "missing section #{key}" }
              .then { _1.is_a?(Hash) ? _1 : raise(LM::Error, "#{key}: not an object") }
+
+# The microcode version the profile describes: what a microload's
+# A-VERSION and a band's desired microcode version must name.
+def version_block(version)
+  case version
+  in {microcode: Integer => number, citation: {file: String => file, line: Integer => line}} if number.between?(1, 0xffff)
+    Block.new(comment: "The microcode version (#{file}:#{line}).", note: nil,
+              items: [Define.new(name: "LM_MICROCODE_VERSION", value: "#{number}u", note: nil)])
+  else raise LM::Error, "version: no microcode version below 2^16 with a citation"
+  end
+end
 
       def first_argument_block(layout)
         case layout

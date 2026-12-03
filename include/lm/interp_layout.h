@@ -16,6 +16,9 @@
 #ifndef LM_INTERP_LAYOUT_H
 #define LM_INTERP_LAYOUT_H
 
+/* The microcode version (sys/ubin/ucadr.sym:2184). */
+#define LM_MICROCODE_VERSION 323u
+
 /* LINEAR-PDL-QS (sys/cold/qcom.lisp:396). */
 #define LM_LP_FEF 0
 #define LM_LP_ENTRY_STATE (-1)
