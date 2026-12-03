@@ -21,6 +21,7 @@
 #include "lm/boot.h"
 #include "lm/devices.h"
 #include "lm/mem.h"
+#include "lm/pager.h"
 #include "lm/save.h"
 #include "lm/state_image.h"
 #include "lm/state_layout.h"
@@ -175,6 +176,11 @@ static void seed_visible(lm_state_image_t *c, lm_state_records_t *r)
 /* The catch fields are lm_state_t's, compared, not X5's. */
 static void seed_catch(lm_state_image_t *c, lm_state_records_t *r)
 { (void)r; c->a_memory[LM_AM_A_CATCH_COUNT]++; }
+/* The paging partition is the pager's declaration, compared, not X5's. */
+static void seed_partition(lm_state_image_t *c, lm_state_records_t *r)
+{ (void)r; c->a_memory[LM_AM_A_DISK_MAXIMUM]++; }
+static void seed_partition_offset(lm_state_image_t *c, lm_state_records_t *r)
+{ (void)r; c->a_memory[LM_AM_A_DISK_OFFSET]++; }
 /* A booted machine's device state is known, so its image holds DEVS. */
 static void seed_devs(lm_state_image_t *c, lm_state_records_t *r)
 { (void)r; LM_CHECK(c->has_devices); c->devices.tv[5]++; }
@@ -224,6 +230,15 @@ LM_TEST(boot_compare_counts_a_difference_in_each_compared_class)
 	d = one_difference(&res);
 	LM_CHECK(d->where == LM_DIFF_AMEM && d->address == LM_AM_A_CATCH_COUNT &&
 	    d->engine == vm.state.catch_count);
+	res = compare_seeded(NULL, seed_partition);
+	d = one_difference(&res);
+	LM_CHECK(d->where == LM_DIFF_AMEM && d->address == LM_AM_A_DISK_MAXIMUM &&
+	    lm_pager_partition() != NULL &&
+	    d->engine == lm_pager_partition()->pages);
+	res = compare_seeded(NULL, seed_partition_offset);
+	d = one_difference(&res);
+	LM_CHECK(d->where == LM_DIFF_AMEM && d->address == LM_AM_A_DISK_OFFSET &&
+	    d->engine == lm_pager_partition()->offset);
 	res = compare_seeded(NULL, seed_devs);
 	d = one_difference(&res);
 	LM_CHECK(d->where == LM_DIFF_DEVS && strcmp(d->name, "tv") == 0 &&

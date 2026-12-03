@@ -17,6 +17,7 @@
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
+#include "lm/pager.h"
 #include "lm/sha256.h"
 #include "lm/state_layout.h"
 #include "lm/word.h"
@@ -31,7 +32,9 @@ _Static_assert(LM_M_MEM_AP < LM_STATE_A_WORDS &&
     LM_A_MEM_QLBNDO < LM_STATE_A_WORDS && LM_A_MEM_QLBNDH < LM_STATE_A_WORDS &&
     LM_A_MEM_V_CONSTANTS_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_V_NIL < LM_STATE_A_WORDS && LM_A_MEM_V_TRUE < LM_STATE_A_WORDS &&
-    LM_A_MEM_LOCALP < LM_STATE_A_WORDS && LM_AM_A_VERSION < LM_STATE_A_WORDS,
+    LM_A_MEM_LOCALP < LM_STATE_A_WORDS && LM_AM_A_VERSION < LM_STATE_A_WORDS &&
+    LM_AM_A_DISK_OFFSET < LM_STATE_A_WORDS &&
+    LM_AM_A_DISK_MAXIMUM < LM_STATE_A_WORDS,
     "the registers lm_save writes are in the image's A-memory");
 /* The offset of A-LOCALP from M-AP that marks the local block unknown. */
 #define LOCALP_UNKNOWN 0400u
@@ -151,6 +154,7 @@ static void
 save_a_memory(const lm_t *vm, lm_q_t *a)
 {
 	lm_mem_page_table_t t = lm_mem_page_table();
+	const lm_pager_disk_t *partition = lm_pager_partition();
 
 	for (size_t i = 0; i < LM_STATE_A_WORDS; i++)
 		a[i] = vm->a_memory[i];
@@ -170,6 +174,8 @@ save_a_memory(const lm_t *vm, lm_q_t *a)
 	a[LM_A_MEM_LOCALP] = localp(vm, a[LM_M_MEM_AP]);
 	a[LM_AM_A_CATCH_COUNT] = vm->state.catch_count;
 	a[LM_AM_A_CATCH_ACTION] = vm->state.catch_action;
+	a[LM_AM_A_DISK_OFFSET] = partition != NULL ? partition->offset : 0;
+	a[LM_AM_A_DISK_MAXIMUM] = partition != NULL ? partition->pages : 0;
 }
 
 /* --- Records ------------------------------------------------------------- */

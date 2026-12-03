@@ -19,6 +19,7 @@
 #include "lm/address_layout.h"
 #include "lm/devices.h"
 #include "lm/disk_layout.h"
+#include "lm/pager.h"
 #include "lm/pht.h"
 #include "lm/state_layout.h"
 #include "lm/wired.h"
@@ -167,7 +168,8 @@ compared_a(uint32_t i)
  * M-FLAGS), X2, or X5 for a word outside the compared set
  * (docs/state-contract.md 1.1 and 1.2); the lm_state_t fields among the
  * X5 words are compared as MACH fields, and the catch fields (6.1) as
- * their AMEM words. The page hash table's registers are never claimed.
+ * their AMEM words. The page hash table's registers and the paging
+ * partition's are never claimed.
  */
 static int
 claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
@@ -178,8 +180,10 @@ claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
 	if (i == LM_A_MEM_V_PAGE_TABLE_AREA || i == LM_A_MEM_PHT_INDEX_LIMIT ||
 	    i == LM_A_MEM_PHT_INDEX_MASK)
 		return -1;
-	/* The catch fields, lm_state_t's (engine_a), are compared. */
-	if (i == LM_AM_A_CATCH_COUNT || i == LM_AM_A_CATCH_ACTION)
+	/* The catch fields, lm_state_t's (engine_a), are compared; so is the
+	 * paging partition the pager holds (engine_a). */
+	if (i == LM_AM_A_CATCH_COUNT || i == LM_AM_A_CATCH_ACTION ||
+	    i == LM_AM_A_DISK_OFFSET || i == LM_AM_A_DISK_MAXIMUM)
 		return -1;
 	for (size_t k = 0; k < LM_STATE_X2_COUNT; k++)
 		if (i == lm_state_x2_words[k])
@@ -279,18 +283,25 @@ compare_mach(const lm_t *vm, const lm_state_mach_t *entry,
 }
 
 /*
- * The engine's A-memory word i: the catch fields are lm_state_t's, a
- * compared word is the machine's (lm_t's a_memory), any other the entry
- * image's, which the engine holds elsewhere (lm_state_t, lm_t's facts,
- * the funnel's table) or not at all.
+ * The engine's A-memory word i: the catch fields are lm_state_t's, the
+ * paging partition's words are the pager's declaration as lm_save writes
+ * them (0 and 0 when none), a compared word is the machine's (lm_t's
+ * a_memory), any other the entry image's, which the engine holds
+ * elsewhere (lm_state_t, lm_t's facts, the funnel's table) or not at all.
  */
 static lm_q_t
 engine_a(const lm_t *vm, const lm_state_image_t *entry, uint32_t i)
 {
+	const lm_pager_disk_t *partition = lm_pager_partition();
+
 	if (i == LM_AM_A_CATCH_COUNT)
 		return vm->state.catch_count;
 	if (i == LM_AM_A_CATCH_ACTION)
 		return vm->state.catch_action;
+	if (i == LM_AM_A_DISK_OFFSET)
+		return partition != NULL ? partition->offset : 0;
+	if (i == LM_AM_A_DISK_MAXIMUM)
+		return partition != NULL ? partition->pages : 0;
 	return compared_a(i) ? vm->a_memory[i] : entry->a_memory[i];
 }
 

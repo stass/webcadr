@@ -18,6 +18,7 @@
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
+#include "lm/pager.h"
 #include "lm_test.h"
 #include "test_pht.h"
 
@@ -101,6 +102,14 @@ le32(const uint8_t *p)
 	    (uint32_t)p[3] << 24;
 }
 
+static bool
+try_attach(uint32_t capacity, bool partial)
+{
+	return lm_disk_attach(&(lm_disk_config_t){.label = &label,
+	    .base = &base, .slots = slots, .overlay = overlay,
+	    .capacity = capacity, .write_generation = 7, .partial = partial});
+}
+
 static void
 attach_disk(uint32_t capacity, bool partial)
 {
@@ -114,14 +123,14 @@ attach_disk(uint32_t capacity, bool partial)
 			    (uint8_t)(v >> 8), (uint8_t)(v >> 16), (uint8_t)(v >> 24)},
 			    4);
 		}
-	LM_CHECK(lm_disk_attach(&(lm_disk_config_t){.label = &label,
-	    .base = &base, .slots = slots, .overlay = overlay,
-	    .capacity = capacity, .write_generation = 7, .partial = partial}));
+	LM_CHECK(try_attach(capacity, partial));
 }
 
 static void
 setup(void)
 {
+	/* No paging partition: an earlier test's would bound the attach. */
+	lm_pager_detach();
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(test_pht_declare(FRAMES - 1));
 	LM_CHECK(test_pht_map((AP - 1) >> 8, 3, LM_XLATE_READ_WRITE, 0));
@@ -279,6 +288,27 @@ LM_TEST(dev_disk_op_stops_mid_chain_past_the_last_block)
 	/* Block 11 (cylinder 1, head 1, sector 2), then past the drive. */
 	LM_CHECK(refused(disk_op(0, 0200402u), LM_STOP_UNIMPLEMENTED) &&
 	    vm.state.stop.address == BLOCKS && phys(PAGE_A) == 11u << 16);
+}
+
+LM_TEST(dev_disk_attach_refuses_a_paging_partition_outside_the_disk)
+{
+	setup();
+	/* The declared partition must lie inside the disk (state contract
+	 * 6.2, A 314-315): blocks 4 to 11 of 12 do. */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = 4, .pages = 8 });
+	attach_disk(4, false);
+	/* One block past the end refuses, and nothing stays attached. */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = 4, .pages = 9 });
+	LM_CHECK(!try_attach(4, false));
+	LM_CHECK(lm_disk_write_generation() == 0);
+	/* So does a sum past 32 bits. */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = UINT32_MAX,
+	    .pages = 2 });
+	LM_CHECK(!try_attach(4, false));
+	/* A size of 0 declares none, whatever the offset. */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = 077777777 });
+	attach_disk(4, false);
+	lm_pager_detach();
 }
 
 LM_TEST(dev_disk_op_faults_on_an_absent_block_or_a_full_overlay)

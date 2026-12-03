@@ -5,9 +5,9 @@
  * Saving a machine as a state image (design.md 10.3, docs/state-contract.md
  * 6.2): the inverse of lm_load (lm/load.h). lm_load of the image gives
  * back the MACH fields, the facts, the A-memory, the page hash table and
- * the store; not what an image does not carry (lm/load.h): the disk layer
- * and paging partition, disk_known and disk_maximum, and band, so a run
- * from it stops at the first page-in or %DISK-OP. The device record
+ * the store and the paging partition; not what an image does not carry
+ * (lm/load.h): the disk layer and band, so a run from it stops at the
+ * first page-in or %DISK-OP until a caller attaches the disk. The device record
  * (DEVS) is written when every part of the device state is known
  * (lm_devices_save, docs/state-contract.md 6.3). It reads the machine, the store of lm/mem.h and
  * the disk layer of lm/devices.h, and changes nothing.
@@ -34,6 +34,13 @@
  *   - A-V-CONSTANTS-AREA, a fixnum of the constants origin, and A-V-NIL
  *     and A-V-TRUE, each zero while its fact is unknown, which lm_load
  *     reads back as unknown;
+ *   - A-DISK-OFFSET and A-DISK-MAXIMUM, the paging partition the pager
+ *     holds (lm_pager_partition), untyped, or 0 and 0 when none is
+ *     declared, which lm_load reads back as none. The values fit the
+ *     pointer field: the boot takes them from a label whose partitions
+ *     lie on a disk of at most LM_DISK_MAX_BLOCKS blocks, the load from
+ *     pointer fields;
+ *   - A-CATCH-COUNT and A-CATCH-ACTION, the catch fields, whole words;
  *   - M-AP and A-LOCALP, PDL-buffer indexes, of which lm_load uses only
  *     the difference (docs/state-contract.md D7). M-AP is ap's offset from
  *     A-QLPDLO modulo the buffer's words. A-LOCALP is M-AP plus the local
@@ -47,11 +54,6 @@
  * M-AP is 3 at the first instruction of a boot (docs/boot-contract.md 9),
  * which these rules reproduce; A-LOCALP is derived and not compared (X5).
  * The CADR's M-AP elsewhere is unverified, and lm_load does not see it.
- *
- * Two rows of that table are zero in the image, each a TODO.md item:
- * A-DISK-OFFSET and A-DISK-MAXIMUM, since the image carries no paging
- * partition, and the catch fields at A 440-441, which lm_state_t does
- * not hold.
  *
  * The functions build freestanding and do no I/O but the base image's
  * read function.

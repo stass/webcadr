@@ -14,6 +14,7 @@
 #include "lm/devices.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
+#include "lm/devices.h"
 #include "lm/pager.h"
 #include "lm/pht.h"
 #include "lm/region.h"
@@ -451,6 +452,56 @@ LM_TEST(pager_swap_in_without_a_partition_stops_before_writing)
 	LM_CHECK(vm.state.findcore_scan == 04000u && P(PHT) == 01277777502u);
 	LM_CHECK(vm.a_memory[0207] == 0);	/* appends count after step 3 */
 	LM_CHECK(lm_pager_fault_needs_disk(&vm, 05162400u));
+}
+
+LM_TEST(pager_swap_in_with_a_partition_of_size_zero_stops_before_writing)
+{
+	lm_q_t q;
+
+	setup();
+	/* A size of 0 declares none (state contract 6.2, A 315). */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = OFFSET,
+	    .transfer = fake_transfer });
+	LM_CHECK(lm_pager_partition() == NULL);
+	setp(LM_AREA_ORIGIN_REGION_BITS + REGION, FIX | FIELD_RWF << 14 | 2u);
+	put_dummy(0, 04000u);
+	vm.state.findcore_scan = vm.state.aging_scan = 04000u;
+	LM_CHECK(lm_mem_read(05162400u, &q) == LM_MEM_UNIMPLEMENTED);
+	LM_CHECK(vm.state.findcore_scan == 04000u && P(PHT) == 01277777502u);
+}
+
+LM_TEST(pager_swap_in_without_an_attached_disk_stops_before_writing)
+{
+	lm_q_t q;
+
+	setup();
+	/* A loaded machine: a partition over the disk primitive, no disk. */
+	lm_disk_detach();
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = OFFSET,
+	    .pages = 0100000u });
+	setp(LM_AREA_ORIGIN_REGION_BITS + REGION, FIX | FIELD_RWF << 14 | 2u);
+	put_dummy(0, 04000u);
+	vm.state.findcore_scan = vm.state.aging_scan = 04000u;
+	LM_CHECK(lm_mem_read(05162400u, &q) == LM_MEM_UNIMPLEMENTED);
+	LM_CHECK(vm.state.findcore_scan == 04000u && P(PHT) == 01277777502u);
+	LM_CHECK(vm.a_memory[0207] == 0);	/* appends count after step 3 */
+}
+
+LM_TEST(pager_partition_is_the_declaration_until_detached)
+{
+	const lm_pager_disk_t *p;
+
+	setup();
+	p = lm_pager_partition();
+	LM_CHECK(p != NULL && p->offset == OFFSET && p->pages == 0100000u &&
+	    p->transfer == fake_transfer);
+	/* A NULL transfer is the disk primitive's. */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = 1, .pages = 2 });
+	p = lm_pager_partition();
+	LM_CHECK(p != NULL && p->transfer == lm_pager_disk_transfer);
+	/* Detaching forgets it, so no later machine inherits it. */
+	lm_pager_detach();
+	LM_CHECK(lm_pager_partition() == NULL);
 }
 
 LM_TEST(pager_meta_bits_come_from_the_region)

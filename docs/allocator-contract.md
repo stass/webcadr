@@ -735,10 +735,11 @@ S3.2, S3.5, S3.7).
   and the funnel's per-page
   extra-PDL flag, equal to the CADR's map meta bit 18 after
   `D-GET-MAP-BITS`.
-* Boot (`docs/boot-contract.md`, S3.1): `lm_boot` sets
-  `A-DISK-MAXIMUM` (`vm->disk_maximum`, with `disk_known`), the paging
-  partition's size, which bounds the space a new region may take
-  (section 4); until it is set a new region stops `UNIMPLEMENTED`.
+* Boot (`docs/boot-contract.md`, S3.1): `lm_boot`, or `lm_load` from a
+  state image, declares the paging partition to the pager, whose size
+  `A-DISK-MAXIMUM` (`lm_pager_partition`) bounds the space a new region
+  may take (section 4); while none is declared a new region stops
+  `UNIMPLEMENTED`.
 * Callee contract (`docs/callee-contract.md`, S3.5): entering the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA` and
   `LIST*-IN-AREA` with their arguments in the frame and the count

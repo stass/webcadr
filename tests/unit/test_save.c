@@ -18,6 +18,7 @@
 #include "lm/interp_layout.h"
 #include "lm/load.h"
 #include "lm/mem.h"
+#include "lm/pager.h"
 #include "lm/save.h"
 #include "lm/sha256.h"
 #include "lm/state_image.h"
@@ -368,6 +369,86 @@ LM_TEST(save_carries_the_catch_fields_through_lm_load)
 	    loaded.state.catch_action == action);
 	/* Fields, not A-memory: the machine's A 440 stays unheld. */
 	LM_CHECK(loaded.a_memory[LM_AM_A_CATCH_COUNT] == 0);
+}
+
+/* Saves vm into bytes and loads it into `loaded`; true when both ran. */
+static bool
+save_and_load(void)
+{
+	return lm_save_ident(&vm, &boot_disk_base, &info, &ident) &&
+	    lm_save_describe(&vm, &ident, &image) &&
+	    lm_save_write(&image, bytes, sizeof bytes, &size) == LM_STATE_OK &&
+	    lm_load(&loaded, bytes, size, &read_back);
+}
+
+LM_TEST(save_carries_the_paging_partition_through_lm_load)
+{
+	const lm_pager_disk_t *p;
+
+	LM_CHECK(boot());
+	/* lm_boot declares PAGE (boot contract B11). */
+	p = lm_pager_partition();
+	LM_CHECK(p != NULL && p->offset == PAGE_START &&
+	    p->pages == PAGE_SIZE_BLOCKS);
+	LM_CHECK(save_and_load());
+	/* Untyped words at A 314 and 315 (state contract 6.2). */
+	LM_CHECK(image.a_memory[LM_AM_A_DISK_OFFSET] == PAGE_START &&
+	    image.a_memory[LM_AM_A_DISK_MAXIMUM] == PAGE_SIZE_BLOCKS);
+	/* The load declares the same partition, over the disk transfer. */
+	p = lm_pager_partition();
+	LM_CHECK(p != NULL && p->offset == PAGE_START &&
+	    p->pages == PAGE_SIZE_BLOCKS &&
+	    p->transfer == lm_pager_disk_transfer);
+	/* A declaration, not A-memory: the machine's A 314 stays unheld. */
+	LM_CHECK(loaded.a_memory[LM_AM_A_DISK_OFFSET] == 0 &&
+	    loaded.a_memory[LM_AM_A_DISK_MAXIMUM] == 0);
+}
+
+LM_TEST(save_writes_no_partition_as_zero_and_lm_load_declares_none)
+{
+	LM_CHECK(boot());
+	lm_pager_attach(&vm, NULL);
+	LM_CHECK(save_and_load());
+	LM_CHECK(image.a_memory[LM_AM_A_DISK_OFFSET] == 0 &&
+	    image.a_memory[LM_AM_A_DISK_MAXIMUM] == 0);
+	LM_CHECK(lm_pager_partition() == NULL);
+}
+
+LM_TEST(load_refused_forgets_an_earlier_partition)
+{
+	static const uint8_t junk[16];
+
+	LM_CHECK(boot() && lm_pager_partition() != NULL);
+	LM_CHECK(!lm_load(&loaded, junk, sizeof junk, &read_back));
+	LM_CHECK(lm_pager_partition() == NULL);
+}
+
+/* Saves vm with A 314 and 315 replaced and loads it into `loaded`. */
+static bool
+load_with_partition_words(lm_q_t offset, lm_q_t maximum)
+{
+	if (!lm_save_ident(&vm, &boot_disk_base, &info, &ident) ||
+	    !lm_save_describe(&vm, &ident, &image))
+		return false;
+	image.a_memory[LM_AM_A_DISK_OFFSET] = offset;
+	image.a_memory[LM_AM_A_DISK_MAXIMUM] = maximum;
+	return lm_save_write(&image, bytes, sizeof bytes, &size) ==
+	    LM_STATE_OK && lm_load(&loaded, bytes, size, &read_back);
+}
+
+LM_TEST(load_declares_the_partition_from_the_pointer_fields)
+{
+	const lm_pager_disk_t *p;
+
+	LM_CHECK(boot());
+	/* A tagged word declares its pointer field. */
+	LM_CHECK(load_with_partition_words(FIX(012), FIX(034)));
+	p = lm_pager_partition();
+	LM_CHECK(p != NULL && p->offset == 012 && p->pages == 034);
+	/* A size of 0 declares none, whatever the offset. */
+	LM_CHECK(boot());
+	LM_CHECK(load_with_partition_words(012, 0));
+	LM_CHECK(lm_pager_partition() == NULL);
 }
 
 /* A device state away from a booted machine's, as a valid record. */

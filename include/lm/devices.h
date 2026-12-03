@@ -159,13 +159,18 @@ typedef struct lm_disk_config {
  * = heads x blocks per track, blocks = cylinders x blocks per cylinder,
  * at most LM_DISK_MAX_BLOCKS) or does not fit the disk address fields
  * (at most 10000 cylinders, 400 heads and 400 blocks per track, octal),
- * or the base image is larger than the label.
+ * or the base image is larger than the label, or the paging partition
+ * the pager holds (lm/pager.h lm_pager_partition) does not lie inside
+ * the label's blocks (docs/state-contract.md 6.2, A 314-315).
  * The config's memory must outlive the attachment.
  */
 bool lm_disk_attach(const lm_disk_config_t *config);
 
 /* Detaches the disk: %DISK-OP then stops FAULT. */
 void lm_disk_detach(void);
+
+/* Whether a disk is attached. */
+bool lm_disk_attached(void);
 
 /*
  * Records `block` with `bytes` from a state image's DISK section: present,

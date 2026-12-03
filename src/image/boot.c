@@ -689,8 +689,6 @@ phase2(boot_t *b)
 		.offset = b->page->start, .pages = b->page->size,
 		.transfer = lm_pager_disk_transfer,
 	});
-	b->vm->disk_known = true;
-	b->vm->disk_maximum = b->page->size;
 	return true;
 }
 

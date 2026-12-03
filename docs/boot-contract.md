@@ -57,7 +57,8 @@ read is in place before them. `lm_boot` runs in five phases:
    and its refusal makes B8's `layout.json` constants the world's.
 2. **Declarations and devices**: the page hash table (`T`, `K`, `L` of
    B8 and the wired size of B6) to the funnel; the paging partition
-   (B11's offset and size) to the pager and disk layer; the X-bus
+   (B11's offset and size) to the pager, which the disk layer and the
+   allocator read; the X-bus
    devices the swap-ins write (the disk, and the framebuffer holding
    the CPU and disk run lights; device contract 2.4, 6.1), the
    framebuffer zero, as at power-on.
@@ -289,12 +290,11 @@ of bits 8-31 of the band's name word, the name's last three characters
 contract 1.2: not modelled): `A-DISK-OFFSET` (A 314) is the `PAGE`
 start (1292) and `A-DISK-MAXIMUM` (A 315) its size (65536);
 `lm_boot` declares them to the pager as the paging partition
-(`lm_pager_attach`, pager contract section 19), which keeps them and
-passes the disk address of block offset + page (pager contract 9 step
-1) to the disk primitive (device contract 2.4). `lm_boot` also sets
-`A-DISK-MAXIMUM` in `vm->disk_maximum`, with `disk_known`: the
-allocator's region creation reads it (allocator contract 4), and stops
-until it is set.
+(`lm_pager_attach`, pager contract section 19), their one home; the
+pager passes the disk address of block offset + page (pager contract 9 step
+1) to the disk primitive (device contract 2.4). The allocator's region
+creation reads the size from there (allocator contract 4) and stops
+while no partition is declared.
 
 **B12. Scratch-pad words** (`uc-cold-disk` 678-689, 709-718). From
 `SCRATCH-PAD-INIT-AREA` (virtual 1000, in frame 2): `A-AMCENT` (A 41) :=

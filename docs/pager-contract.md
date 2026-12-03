@@ -72,7 +72,7 @@ is the store's, which equals the memory size the boot sets (section 2).
 | `%DISK-RUN-LIGHT` | A 65 | Lisp-visible | section 9 |
 | `%METER-MICRO-ENABLES` bit 0 | M 35 | Lisp-visible | section 15 |
 | PPD end | `A-V-PHYSICAL-PAGE-DATA-END` (A 311) | not modelled | derived: PPD origin + `n` |
-| Paging partition | `A-DISK-OFFSET`, `A-DISK-MAXIMUM` (A 314, 315) | not modelled | from the disk label, declared by the boot (section 19) |
+| Paging partition | `A-DISK-OFFSET`, `A-DISK-MAXIMUM` (A 314, 315) | not modelled | from the disk label or a state image's loader words, declared by the boot or the load (section 19) |
 
 `A-V-PHYSICAL-PAGE-DATA-END` is a boot constant in the runtime by
 construction: the microcode sets it from the memory size (`cd` 865-871)
@@ -720,8 +720,15 @@ The runtime exposes, in `src/core/pager.c` and `include/lm/pager.h`
 (spelled as design 7 says):
 
 - **`lm_pager_attach(vm, disk)`**: installs the pager as the funnel's,
-  with the paging partition `disk` (section 19, Boot) or none, when a
-  fault that needs a transfer stops `UNIMPLEMENTED`.
+  with the paging partition `disk` (section 19, Boot) or none (none, or
+  a size of 0), when a fault that needs a transfer stops
+  `UNIMPLEMENTED`. The pager's copy is the partition's one home.
+- **`lm_pager_detach()`**: removes the pager from the funnel and
+  forgets the partition, so no later machine inherits it.
+- **`lm_pager_partition()`**: the declared partition, or none; the
+  allocator (section 4 of the allocator contract), the disk layer's
+  attach (device contract 2.4) and the state image writer
+  (state contract 6.2) read it.
 - **`lm_pager_fault(vm, f, modifiers, forced, &written)`**: section 3
   for the funnel's fault report `f` (page, read or write); `modifiers`
   holds fresh and scavenging, `forced` makes a write to a read-only page
@@ -756,7 +763,8 @@ The runtime exposes, in `src/core/pager.c` and `include/lm/pager.h`
 
 Each returns the funnel's status (design 7: the pager runs inside the
 funnel, with no instruction of its own), except `lm_pager_touch` (true,
-or false after a stop), `lm_pager_attach` (nothing) and
+or false after a stop), `lm_pager_attach` and `lm_pager_detach`
+(nothing), `lm_pager_partition` (the partition or none) and
 `lm_pager_fault_needs_disk` (the answer). The
 misc rows of section 20 are thin handlers over these.
 
@@ -780,12 +788,10 @@ misc rows of section 20 are thin handlers over these.
   CCW area or running past the paging partition.
 - **Boot (S3.1)**: `lm_boot` declares the paging partition through
   `lm_pager_attach` (block offset and page count, `A-DISK-OFFSET` and
-  `A-DISK-MAXIMUM` from the label, the latter also in `vm->disk_maximum`
-  for the allocator,
-  refused when `findcore_scan` is 0 while `aging_scan` is not, as no
-  ager pass could end,
-  `cd` 807-822) and sets `findcore_scan`, `aging_scan`, the table and the
-  PPD as the boot leaves them, with `%SYS-COM-MEMORY-SIZE` equal to the
+  `A-DISK-MAXIMUM` from the label; `lm_load` declares an image's, state
+  contract 6.2) and sets `findcore_scan`, `aging_scan`, the table and the
+  PPD as the boot leaves them (refused when `findcore_scan` is 0 while
+  `aging_scan` is not, as no ager pass could end, `cd` 807-822), with `%SYS-COM-MEMORY-SIZE` equal to the
   store's size.
 - **Allocator (S3.3)**: `lm_region_number(vm, va, &region)` and
   `lm_region_bits(vm, region, &bits)` (allocator contract 12) give the

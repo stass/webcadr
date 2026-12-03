@@ -382,18 +382,6 @@ that falls outside or between its packages.
   lockstep experiments for extra-PDL locatives and arrays, the overflow
   purge's roots, region creation and the alarms, and a region size that
   rounds to 0.
-- [Medium] include/lm/interp.h `disk_known`, `disk_maximum`: the
-  paging partition's size is held twice (`lm_boot`, src/image/boot.c,
-  sets it and `lm_pager_disk_t.pages`), and a state-image load
-  (src/image/load.c) attaches the pager with no partition and sets no
-  `disk_maximum`, so a resumed machine stops on every new region and
-  swap. Keep one owner (the partition the pager holds, which the
-  allocator reads) and have both `lm_boot` (boot contract B11) and the
-  load declare it, the load from `A-DISK-OFFSET` and `A-DISK-MAXIMUM`
-  (docs/state-contract.md 6.2, loader words), with the disk attach
-  refusing a declared partition that does not lie inside the disk, and
-  `lm_save` (src/image/save.c, include/lm/save.h) write both words from
-  the pager's partition, so a saved machine resumes paging.
 - [Medium] docs/allocator-contract.md section 9: the call entry of the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA`, `LIST*-IN-AREA`
   (callee contract section 12) is not implemented; their MISC rows stop.
@@ -711,7 +699,23 @@ that falls outside or between its packages.
   hand-kept lists, and tests/unit/test_save.c compares lm_t fields by
   hand; a fact added to one side round-trips as 0 unnoticed. Put the pair
   side by side (one register table both walk) and compare whole structs
-  with a named exclusion set.
+  with a named exclusion set. The same table should give
+  tools/lm/checkpoint.c `engine_a` its words: it restates lm_save's
+  encoding of `A-DISK-OFFSET` and `A-DISK-MAXIMUM`.
+- [Medium] src/image/load.c, tools/lm/lockstep_main.c: no caller attaches
+  the disk (`lm_disk_attach` with the image's DISK blocks through
+  `lm_disk_record`) after `lm_load`, so a machine resumed from a saved
+  image declares its paging partition but stops UNIMPLEMENTED at its
+  first page-in. Attach the image's disk over its base in `lm run`
+  (the IDNT names the base) and in the browser host.
+- [Low] src/dev/disk.c `lm_disk_attach`, src/core/pager.c
+  `lm_pager_attach`: that the paging partition lies inside the disk is
+  checked only when the disk is attached after the declaration (the
+  load's order); `lm_boot` attaches first and relies on the label
+  reader's bound (src/image/disk.c). Check in both orders.
+- [Low] tools/lm/lockstep_main.c `lm_print_stop`: a stop's funnel report
+  prints its status's sentence but not `mem.name`, the sentence a nested
+  stop recorded (src/core/pager_disk.c).
 - [Low] tools/lm/boot.c `band_blocks`: the overlay sizing (1 + the
   current band's blocks) restates boot contract B3/B5 and lm_boot's band
   lookup; have lm/boot.h export the capacity a label needs.
@@ -738,11 +742,6 @@ that falls outside or between its packages.
 - [Low] src/core/boot_entry.c B14: the stack-group leader indices
   (`SG-REGULAR-PDL` 1 to `SG-SPECIAL-PDL-LIMIT` 4) are written by hand
   from `profiles/100/sg.json`; generate them with the other layouts.
-- [Low] src/core/pager.c: `lm_mem_set_pager(NULL)` (src/image/machine.c
-  `lm_machine_detach`) removes the funnel hook but leaves the pager's
-  static paging partition declared; a direct pager entry point called
-  after a refused boot without `lm_pager_attach` would see it. Add an
-  `lm_pager_detach` that clears both.
 - [Low] src/image/boot.c B2: the microload walk is bounded by the
   partition's size only; a large partition of empty sections costs about
   a third of its words in iterations. Cap the section count.
@@ -883,7 +882,7 @@ that falls outside or between its packages.
   docs/stack-group-contract.md 5 step 2 does (boot_entry.c `pdl_bounds`
   already does for B14) and refuse an image whose words disagree,
   accepting `A-QLBNDH` equal to `A-QLBNDRH` (a trap raises it). Open:
-  whether the load's reads may fault (no paging partition is attached at
+  whether the load's reads may fault (no disk is attached at
   load) or must peek, and whether an image whose stack-group pages are
   not resident is refused or loaded unverified; every synthetic test
   image (test_load.c, test_save.c, test_lm_fixture.rb, the state-image

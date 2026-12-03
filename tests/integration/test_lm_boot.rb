@@ -48,8 +48,9 @@ class TestLmBoot < Minitest::Test
       assert_includes summary.out.lines(chomp: true), "flags 1 (deterministic)"
       assert_includes summary.out.lines(chomp: true), "band LOD1 first 40 blocks 16 sha256 #{digest(BAND_START, 16)}"
       assert_includes summary.out.lines(chomp: true), "disk blocks recorded 9 generation 9 overlay #{"0" * 32}"
-      # The image carries no paging partition (lm/save.h): the first
-      # page-in, the FEF's in PAGE, stops.
+      # The image carries the paging partition (lm/save.h) but lm run
+      # attaches no disk (lm/load.h): the first page-in, the FEF's in
+      # PAGE, stops before the swap-in changes anything.
       run = run_lm("run", out, "2")
       assert_equal 1, run.status.exitstatus, run.err
       assert_equal ["boundary 1", "stop UNIMPLEMENTED: reading a FEF stopped"],

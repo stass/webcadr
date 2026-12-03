@@ -341,8 +341,10 @@ A checkpoint is compared when the engine stands at its boundary, after
 the record: **the full state**, the engine's against the image's, bit for
 bit, less the exclusions of the state contract (section 5) and nothing
 else. In order: every field of contract 6.1, from MACH or, for
-`catch_count` and `catch_action`, from AMEM; the Lisp-visible and
-device-model A-memory words (contract 1.2); every frame the image
+`catch_count` and `catch_action`, from AMEM; the paging partition the
+pager holds, against `A-DISK-OFFSET` and `A-DISK-MAXIMUM` as `lm_save`
+writes them (contract 6.2: 0 and 0 when none is declared); the
+Lisp-visible and device-model A-memory words (contract 1.2); every frame the image
 records, word by word, and for a whole image every other frame against
 zero; the disk write generation and the blocks it records; and, when
 the image holds a device record (DEVS), every field of it, as state
@@ -454,7 +456,8 @@ X5 and the X2 words by X2, except the page hash table's registers
 (`A-V-PAGE-TABLE-AREA`, `A-PHT-INDEX-MASK`, `A-PHT-INDEX-LIMIT`), which
 are compared whole as section 5.3's selector words, so the image `lm_save`
 writes carries the CADR's tags for them (`docs/state-contract.md` 6.2,
-loader words); every word of every frame, the X3 words of
+loader words), and the paging partition's (`A-DISK-OFFSET`,
+`A-DISK-MAXIMUM`), compared as section 5.3 says; every word of every frame, the X3 words of
 frame 1 absorbed, the free frames (a dummy entry of the reference's page
 hash table holds them; at boundary 1 every frame from the findcore scan
 pointer on) by X6, and regular-PDL words above `sp` by X8; and the disk

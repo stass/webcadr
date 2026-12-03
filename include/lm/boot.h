@@ -16,8 +16,8 @@
  *      swap-in, the memory-size words, the area origins, the page hash
  *      table and the physical-page data;
  *   2. the page hash table declared to the funnel, the paging partition
- *      (PAGE) to the pager (lm/pager.h) and as vm->disk_maximum, the
- *      device models installed and powered on;
+ *      (PAGE) to the pager (lm/pager.h), its one home, the device models
+ *      installed and powered on;
  *   3. vm->a_memory: the microload's A/M image with the words of B10 and
  *      B11 written, and the A-memory window's device;
  *   4. MACH and the facts that precede the guest accesses;

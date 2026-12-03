@@ -15,6 +15,7 @@
 #include "../core/interp_internal.h"
 #include "lm/devices.h"
 #include "lm/interp_layout.h"
+#include "lm/pager.h"
 
 /*
  * A block's slot: SLOT_BASE for the base image's block, SLOT_ABSENT for a
@@ -80,6 +81,7 @@ bool
 lm_disk_attach(const lm_disk_config_t *c)
 {
 	const lm_disk_label_t *l = c->label;
+	const lm_pager_disk_t *page = lm_pager_partition();
 
 	lm_disk_detach();
 	if (l == NULL || c->slots == NULL ||
@@ -90,7 +92,8 @@ lm_disk_attach(const lm_disk_config_t *c)
 	    (uint64_t)l->heads * l->blocks_per_track != l->blocks_per_cylinder ||
 	    (uint64_t)l->cylinders * l->blocks_per_cylinder != l->blocks ||
 	    l->blocks > LM_DISK_MAX_BLOCKS ||
-	    (c->base != NULL && c->base->blocks > l->blocks))
+	    (c->base != NULL && c->base->blocks > l->blocks) ||
+	    (page != NULL && (uint64_t)page->offset + page->pages > l->blocks))
 		return false;
 	disk = (struct disk){
 		.attached = true, .heads = l->heads,
@@ -109,6 +112,12 @@ void
 lm_disk_detach(void)
 {
 	disk = (struct disk){0};
+}
+
+bool
+lm_disk_attached(void)
+{
+	return disk.attached;
 }
 
 uint64_t

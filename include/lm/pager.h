@@ -28,6 +28,9 @@
  *
  * The pager keeps no state between calls but the paging device that
  * lm_pager_attach() declares; like the funnel it is one per process.
+ * That declaration is the one home of the paging partition: the
+ * allocator, the disk layer's attach and lm_save read it through
+ * lm_pager_partition().
  */
 
 #ifndef LM_PAGER_H
@@ -51,8 +54,8 @@ typedef lm_mem_status_t (*lm_pager_transfer_fn_t)(lm_t *vm, uint32_t command,
 
 /*
  * The paging partition (A-DISK-OFFSET and A-DISK-MAXIMUM, from the disk
- * label; docs/pager-contract.md section 19) and the transfer that reaches
- * it.
+ * label or a state image's loader words; docs/pager-contract.md section
+ * 19) and the transfer that reaches it. A size of 0 declares none.
  */
 typedef struct lm_pager_disk {
 	uint32_t offset;   /* the partition's first block */
@@ -69,11 +72,20 @@ lm_mem_status_t lm_pager_disk_transfer(lm_t *vm, uint32_t command,
 
 /*
  * Installs the pager for vm as the funnel's (lm_mem_set_pager), with the
- * paging partition `disk` (copied), or none: then a fault that needs a
- * transfer stops LM_MEM_UNIMPLEMENTED. vm must stay where it is while
- * the pager is installed; lm_mem_init removes it.
+ * paging partition `disk` (copied), or none (NULL, or a size of 0): then
+ * a fault that needs a transfer stops LM_MEM_UNIMPLEMENTED, and so does
+ * the creation of a region (docs/allocator-contract.md section 4). A
+ * NULL transfer is lm_pager_disk_transfer. vm must stay where it is
+ * while the pager is installed; lm_mem_init removes the funnel's hook
+ * but not the partition, which lm_pager_detach() clears.
  */
 void lm_pager_attach(lm_t *vm, const lm_pager_disk_t *disk);
+
+/* Removes the pager from the funnel and forgets the paging partition. */
+void lm_pager_detach(void);
+
+/* The declared paging partition, or NULL when none is. */
+const lm_pager_disk_t *lm_pager_partition(void);
 
 /* The fault modifiers (docs/pager-contract.md section 3). */
 #define LM_PAGER_FRESH      0x1u  /* M-DONT-SWAP-IN: fill, do not read */

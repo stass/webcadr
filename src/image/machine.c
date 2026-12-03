@@ -15,11 +15,12 @@
 #include "lm/address_layout.h"
 #include "lm/devices.h"
 #include "lm/mem.h"
+#include "lm/pager.h"
 
 void
 lm_machine_detach(void)
 {
-	lm_mem_set_pager(NULL);
+	lm_pager_detach();
 	lm_a_memory_detach();
 	lm_devices_detach();
 	lm_disk_detach();

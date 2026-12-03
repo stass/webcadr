@@ -21,6 +21,7 @@
 #include "lm/address_layout.h"
 #include "lm/interp.h"
 #include "lm/mem.h"
+#include "lm/pager.h"
 #include "lm/region.h"
 #include "lm/objects_table.h"
 #include "lm/word.h"
@@ -361,6 +362,7 @@ static bool
 make_region(lm_t *vm, const insn_t *in, bool transport, uint32_t s,
     uint32_t b, uint32_t *r)
 {
+	const lm_pager_disk_t *partition;
 	uint32_t pages, limit, k, run = 0, q, origin, byte;
 	lm_q_t free_list, next;
 
@@ -371,14 +373,14 @@ make_region(lm_t *vm, const insn_t *in, bool transport, uint32_t s,
 		    NULL, 0);
 	vm->a_memory[A_REGION_CONS_ALARM] += 1u;
 	vm->a_memory[A_PAGE_CONS_ALARM] += s >> 8;
-	if (!vm->disk_known)
+	if ((partition = lm_pager_partition()) == NULL)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "a new region's limit needs A-DISK-MAXIMUM from the boot "
-		    "contract (S3.1)", NULL, s);
+		    "a new region's limit needs A-DISK-MAXIMUM, the paging "
+		    "partition the boot or the load declares", NULL, s);
 	pages = lm_q_pointer(vm->a_memory[LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS]) >>
 	    LM_PAGE_BITS;
-	if (vm->disk_maximum < pages)
-		pages = vm->disk_maximum;
+	if (partition->pages < pages)
+		pages = partition->pages;
 	limit = (pages & 0xffffu) * LM_PAGE_SIZE;
 	k = s / QUANTUM;
 	/* First fit; a quantum is usable only wholly below the limit, which

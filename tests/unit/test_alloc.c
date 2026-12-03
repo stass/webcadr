@@ -20,6 +20,7 @@
 
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
+#include "lm/pager.h"
 #include "lm_test.h"
 #include "test_pht.h"
 
@@ -190,8 +191,9 @@ setup_without(uint32_t unmapped)
 		.special_pdl_origin = 1, .special_pdl_limit = 1, .special_pdl_end = 1,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
-		.disk_known = true, .disk_maximum = 0100000,
 	};
+	/* The paging partition bounds a new region (allocator contract 4). */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .offset = 0, .pages = 0100000 });
 	vm.a_memory[042] = fix(CONS_AREA);
 	vm.a_memory[064] = T_WORD;
 	vm.a_memory[0133] = fix(WS_AREA);
@@ -316,6 +318,8 @@ LM_TEST(alloc_touches_the_next_page_at_the_same_offset)
 	const lm_q_t args[] = { fix(0), NIL_WORD, fix(3) };
 
 	setup_without(02001000);
+	/* Without the pager's hook the funnel stops on the unmapped page. */
+	lm_mem_set_pager(NULL);
 	LM_CHECK(run_misc(M_MAKE_LIST, args, 3) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.stop.address == 02001376);
 	LM_CHECK(free_pointer(041) == fix(0776));
@@ -441,7 +445,8 @@ LM_TEST(alloc_new_region_refusals)
 	full_area(037777777, LM_REGION_SPACE_OLD << LM_REGION_SPACE_TYPE_POS);
 	LM_CHECK(run_misc(M_CONS_IN_AREA, args, 3) == LM_STOP_HALT);
 	full_area(037777777, new);
-	vm.disk_maximum = 022 * 0100; /* the limit is the dynamic origin */
+	/* The pager's partition sets the limit: here the dynamic origin. */
+	lm_pager_attach(&vm, &(lm_pager_disk_t){ .pages = 022 * 0100 });
 	LM_CHECK(run_misc(M_CONS_IN_AREA, args, 3) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("VIRTUAL-MEMORY-OVERFLOW"));
 	full_area(037777777, new);
@@ -449,7 +454,7 @@ LM_TEST(alloc_new_region_refusals)
 	LM_CHECK(run_misc(M_CONS_IN_AREA, args, 3) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("REGION-TABLE-OVERFLOW"));
 	full_area(037777777, new);
-	vm.disk_known = false;
+	lm_pager_attach(&vm, NULL);
 	LM_CHECK(run_misc(M_CONS_IN_AREA, args, 3) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.stop.trap == NULL);
 }

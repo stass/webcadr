@@ -42,6 +42,8 @@ _Static_assert(LM_A_MEM_V_PAGE_TABLE_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_LOCALP < LM_STATE_A_WORDS &&
     LM_AM_A_CATCH_COUNT < LM_STATE_A_WORDS &&
     LM_AM_A_CATCH_ACTION < LM_STATE_A_WORDS &&
+    LM_AM_A_DISK_OFFSET < LM_STATE_A_WORDS &&
+    LM_AM_A_DISK_MAXIMUM < LM_STATE_A_WORDS &&
     LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS < LM_STATE_A_WORDS,
     "the registers lm_load reads are in the image's A-memory");
 _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
@@ -185,7 +187,13 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	if (image->has_devices && !lm_devices_restore(&image->devices))
 		return refuse(vm, "the device record is invalid (state contract "
 		    "6.3)", 0, false);
-	lm_pager_attach(vm, NULL);
+	/* The paging partition: the pointer fields of A-DISK-OFFSET and
+	 * A-DISK-MAXIMUM, none when the size is 0 (state contract 6.2). A
+	 * disk attached later refuses one outside it (lm/devices.h). */
+	lm_pager_attach(vm, &(lm_pager_disk_t){
+		.offset = lm_q_pointer(a[LM_AM_A_DISK_OFFSET]),
+		.pages = lm_q_pointer(a[LM_AM_A_DISK_MAXIMUM]),
+	});
 	load_state(&vm->state, &image->mach);
 	/* Hidden fields carried in AMEM as whole words (state contract 6.1). */
 	vm->state.catch_count = a[LM_AM_A_CATCH_COUNT];

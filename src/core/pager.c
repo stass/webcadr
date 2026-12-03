@@ -130,8 +130,9 @@ typedef struct pg {
 	uint32_t page;    /* the page the operation is about, for reports */
 } pg_t;
 
-/* The paging device lm_pager_attach() declared, and the touch's
- * modifiers, in effect only inside lm_pager_touch(). */
+/* The paging device lm_pager_attach() declared (disk_declared false: none,
+ * disk all zero), and the touch's modifiers, in effect only inside
+ * lm_pager_touch(). */
 static bool disk_declared;
 static lm_pager_disk_t disk;
 static uint32_t touch_modifiers;
@@ -432,9 +433,11 @@ in_xbus(uint32_t a)
 
 /*
  * Whether a transfer can run (section 9), checked before a swap-in or
- * write-back changes anything: the paging partition declared, and
- * deterministic time, as steps 4 and 6 read the clock, which is otherwise
- * the host's (device contract 5.1), and none is attached.
+ * write-back changes anything: the paging partition declared, a disk
+ * attached when the transfer is the disk primitive's (a loaded machine has
+ * none until its caller attaches one, lm/load.h), and deterministic time,
+ * as steps 4 and 6 read the clock, which is otherwise the host's (device
+ * contract 5.1), and no host clock is attached.
  */
 static lm_mem_status_t
 check_transfer(const pg_t *g)
@@ -442,6 +445,9 @@ check_transfer(const pg_t *g)
 	if (!disk_declared)
 		return unimplemented(g, "the paging partition is not declared "
 		    "(S3.1)");
+	if (disk.transfer == lm_pager_disk_transfer && !lm_disk_attached())
+		return unimplemented(g, "the paging partition is declared but no "
+		    "disk is attached (lm/load.h)");
 	if (g->vm->state.next_tick == 0)
 		return unimplemented(g, "the swap's clock reads without "
 		    "deterministic time need a host clock, and none is attached "
@@ -884,11 +890,25 @@ lm_pager_attach(lm_t *vm, const lm_pager_disk_t *d)
 		.fault = hook_fault, .map_bits = hook_map_bits, .ctx = vm,
 	};
 
-	disk_declared = d != NULL;
-	disk = d != NULL ? *d : (lm_pager_disk_t){ 0 };
+	disk_declared = d != NULL && d->pages != 0;
+	disk = disk_declared ? *d : (lm_pager_disk_t){ 0 };
 	if (disk_declared && disk.transfer == NULL)
 		disk.transfer = lm_pager_disk_transfer;
 	lm_mem_set_pager(&hook);
+}
+
+void
+lm_pager_detach(void)
+{
+	disk_declared = false;
+	disk = (lm_pager_disk_t){ 0 };
+	lm_mem_set_pager(NULL);
+}
+
+const lm_pager_disk_t *
+lm_pager_partition(void)
+{
+	return disk_declared ? &disk : NULL;
 }
 
 /*
