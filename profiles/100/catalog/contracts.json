@@ -4720,6 +4720,80 @@
       "allocates": "no",
       "external_effects": [],
       "status": "specified"
+    },
+    "MISC 354": {
+      "contract": "docs/stack-group-contract.md sections 4, 5, 6, 7 and 8.1: pop the value and the stack group, check its state, leave the current group AWAITING-CALL with its bindings swapped and the destination's token saved, enter the target without setting its previous group, and continue by its state",
+      "stack_effect": "pops 2; the destination's delivery runs when this group is resumed (D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7)",
+      "state_read": [
+        "A 46 (current stack group), A 50-54, A 77, A 100, M-FLAGS (A 26)",
+        "the target group's leader words 1-5 and 12-50",
+        "the target group's state word (leader word 12)",
+        "special PDL words between A-QLBNDO and sb (binding swap)",
+        "the bound cells (TRANSPORT-NO-EVCP reads)",
+        "INHIBIT-SCHEDULING-FLAG (A 63, deferred-break reinstatement)"
+      ],
+      "state_written": [
+        "the current group's saved block (leader words 12-50) and its top frame's exit state",
+        "a micro-stack block on its special PDL (destination token) and sb",
+        "the bound cells and binding lower words (swap out and in)",
+        "A 46, A 50-54, A 77, A 100, A 440-441, M-FLAGS",
+        "sp, sb, ap, ipmark, fef, pc, t, trap_ap_level",
+        "A-QLPDLO, A-QLPDLH, A-QLBNDO, A-QLBNDH, A-QLBNDRH",
+        "the entered group's leader word 12 (state ACTIVE)",
+        "sb_request (reinstatement on entry)"
+      ],
+      "traps": [
+        "trap WRONG-SG-STATE (key 26635) for a target ACTIVE, AWAITING-ERROR-RECOVERY or EXHAUSTED",
+        "stop when a word that must be a stack group is not one (ILLOP)",
+        "stop on a halting state (ERROR, INTERRUPTED-DIRTY, 12-17) or a state field of 20 or more",
+        "stop (ILLOP; MLLV PDL-OVERFLOW SPECIAL under the switch flag) when a destination token does not fit",
+        "stop on PDL limits above their arrays' lengths, on restored PDL positions outside their arrays, on a non-FIX micro-stack block word, and on a token outside the closed set",
+        "stop UNIMPLEMENTED on a non-main instruction dispatch",
+        "transport stops and faults of the leader, PDL and cell accesses"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "handler": null,
+      "test": "planned: unit test of the switch over a two-group world; reference fixture from a scheduler switch (S3.7)",
+      "status": "specified"
+    },
+    "MISC 351": {
+      "contract": "docs/stack-group-contract.md sections 4, 5, 6, 7 and 8.2: check the current group is SAFE and its previous group's state, pop the value, leave the current group AWAITING-CALL with its bindings swapped and the destination's token saved, enter the previous group and continue by its state",
+      "stack_effect": "pops 1 (after the checks); the destination's delivery runs when this group is resumed (D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7)",
+      "state_read": [
+        "A 46 (current stack group), A 50-54, A 77, A 100, M-FLAGS (A 26)",
+        "the target group's leader words 1-5 and 12-50",
+        "the target group's state word (leader word 12)",
+        "special PDL words between A-QLBNDO and sb (binding swap)",
+        "the bound cells (TRANSPORT-NO-EVCP reads)",
+        "INHIBIT-SCHEDULING-FLAG (A 63, deferred-break reinstatement)",
+        "A 51 (previous stack group)"
+      ],
+      "state_written": [
+        "the current group's saved block (leader words 12-50) and its top frame's exit state",
+        "a micro-stack block on its special PDL (destination token) and sb",
+        "the bound cells and binding lower words (swap out and in)",
+        "A 46, A 50-54, A 77, A 100, A 440-441, M-FLAGS",
+        "sp, sb, ap, ipmark, fef, pc, t, trap_ap_level",
+        "A-QLPDLO, A-QLPDLH, A-QLBNDO, A-QLBNDH, A-QLBNDRH",
+        "the entered group's leader word 12 (state ACTIVE)",
+        "sb_request (reinstatement on entry)"
+      ],
+      "traps": [
+        "trap SG-RETURN-UNSAFE (key 26642) when the current group is not SAFE",
+        "trap WRONG-SG-STATE (keys 26646, 26647, 26650) for a previous group AWAITING-CALL, AWAITING-INITIAL-CALL, ACTIVE, AWAITING-ERROR-RECOVERY or EXHAUSTED",
+        "stop when a word that must be a stack group is not one (ILLOP)",
+        "stop on a halting state (ERROR, INTERRUPTED-DIRTY, 12-17) or a state field of 20 or more",
+        "stop (ILLOP; MLLV PDL-OVERFLOW SPECIAL under the switch flag) when a destination token does not fit",
+        "stop on PDL limits above their arrays' lengths, on restored PDL positions outside their arrays, on a non-FIX micro-stack block word, and on a token outside the closed set",
+        "stop UNIMPLEMENTED on a non-main instruction dispatch",
+        "transport stops and faults of the leader, PDL and cell accesses"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "handler": null,
+      "test": "planned: unit test of the switch over a two-group world; reference fixture from a stack-group return (S3.7)",
+      "status": "specified"
     }
   }
 }

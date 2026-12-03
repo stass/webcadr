@@ -166,7 +166,7 @@
   163            71          62           9  specified   MISC 398                         %ALLOCATE-AND-INITIALIZE-ARRAY
   164            70          42          28  unverified  MISC 233                         ROT
   165            70          42          28  unverified  MISC 323                         ARRAY-HAS-LEADER-P
-  166            70          49          21  unverified  MISC 354                         STACK-GROUP-RESUME
+  166            70          49          21  specified   MISC 354                         STACK-GROUP-RESUME
   167            68          68           0  unverified  MISC 269                         %STRING-SEARCH-CHAR
   168            68          46          22  unverified  MISC 400                         ^
   169            68          58          10  unverified  MISC 516                         CDR-SAFE
@@ -370,7 +370,7 @@
   -               0           0           0  unverified  MISC 344                         %DISK-RESTORE
   -               0           0           0  unverified  MISC 345                         %DISK-SAVE
   -               0           0           0  unverified  MISC 348                         %PUSH
-  -               0           0           0  unverified  MISC 351                         STACK-GROUP-RETURN
+  -               0           0           0  specified   MISC 351                         STACK-GROUP-RETURN
   -               0           0           0  unverified  MISC 353                         %MAKE-STACK-LIST
   -               0           0           0  unverified  MISC 356                         %CALL0-MULT-VALUE-LIST
   -               0           0           0  unverified  MISC 359                         %GC-FREE-REGION

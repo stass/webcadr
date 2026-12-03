@@ -235,5 +235,6 @@ and off by default, and the stage ends with the report.
 | `docs/allocator-contract.md` | Allocation over the area and region tables, the cons caches, the extra PDL and its write barrier | S3.3 |
 | `docs/device-contract.md` | Device registers, the disk primitive and transfer, keyboard delivery, the 60 Hz tick, the framebuffer dump | S3.9, S3.12 |
 | `docs/pager-contract.md` | Page-fault path, replacement, table operations, paging misc instructions | S3.2 |
+| `docs/stack-group-contract.md` | Stack-group switch, saved state, sequence breaks | S3.7 |
 | `docs/compatibility.md` | Catalog status summary, tested workloads, known gaps | S3.10 |
 | `docs/design-jit.md` | Compiler design | S6.1 |

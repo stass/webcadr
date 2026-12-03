@@ -641,6 +641,8 @@ the `ucode` table lists. An address outside it, read where a token is
 expected, stops the machine with a report. This is the one place the runtime carries
 microcode addresses, and they are opaque tokens, not executable locations.
 
+The stack-group contract ([docs/stack-group-contract.md](docs/stack-group-contract.md)) fixes the switch, the saved state and these blocks, and sequence breaks.
+
 ## 6. Decoder and interpreter
 
 Decode is a pure function of one instruction word, plus the following word

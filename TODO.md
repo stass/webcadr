@@ -664,6 +664,33 @@ that falls outside or between its packages.
 
 ### Interpreter
 
+- [Medium] docs/stack-group-contract.md 3, 7.4, 12: pending continuation
+  tokens reach a leave only as an argument every caller must pass
+  (`lm_sg_leave`, `lm_sg_call`), so a caller that forgets one loses a
+  delivery silently. Hold one pending-continuation stack in `lm_t`,
+  mirroring the micro-stack (misc dispatch pushes, every leave saves all
+  of it, entry and return push, the boundary asserts it empty), so the
+  property holds by construction; revise the interfaces before S3.7
+  implementation.
+- [Medium] docs/stack-group-contract.md 3, SG4, docs/state-contract.md
+  row 437-441: the contract keeps A-SG-TEM* in A-memory while the state
+  contract calls them not modelled. Only A 441 leaks (into A 52 at a
+  break or trap); its writers are every alias of 441 in ucadr.sym
+  (A-CATCH-ACTION, A-SG-TEM1, A-COPY-BAND-TEM1, uc-cold-disk 191) and
+  the stack-group call's locative. Model A 441 alone with that writer
+  list and update the state-contract row, or exclude A 52 after a break
+  or trap with a predicate.
+- [Low] docs/stack-group-contract.md review residue: 5 step 3 should
+  read the saved block by the TRANSPORT-AC typed read (an old-space
+  SG-AC-T or previous group is transported by the CADR); 8.4 step 2 and
+  8.3 step 1 (`r` above 77) are stricter than the CADR and should be
+  labelled divergences; 7.3 should stop on non-empty pending tokens; 7.2
+  wording should allow Lisp-edited top frames (PROCESS :INTERRUPT);
+  section 11 should re-check sp/sb/ap/ipmark against the arrays at leave
+  and check the whole leader range of `g` before any write; section 10
+  should order the boundary vtime advance against lm_sb_take, note that
+  a switch that page-faults advances virtual time, and that a loaded
+  image with sb_request set now waits one instruction (SG1).
 - [Medium] tools/lm/fixture_set.c `add_fef`, docs/fixtures.md row T: the
   frame-set builder models the engine's boundary read of the running FEF
   as `lm_fef_open` (header, last word and ADL), but the interpreter reads
