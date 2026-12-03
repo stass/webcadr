@@ -30,7 +30,9 @@ module LM
       end
 
       def self.header_value(header, pattern, all: false)
-        match = header.lazy.filter_map { pattern.match(_1) }.first or raise Error, "histogram: no header #{pattern.source}"
+        match = header.lazy.filter_map { pattern.match(_1) }.first
+        raise Error, "histogram: no header #{pattern.source}" unless match
+
         all ? match.captures : match[1]
       end
 

@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "../json_text"
 require_relative "decoder"
 require_relative "histogram"
 
@@ -191,27 +192,6 @@ module LM
 
       def self.total(row) = row.fetch("counts").values.sum
       private_class_method :total
-    end
-
-    # JSON text in a fixed layout (two-space indent, one member or element
-    # per line, `[]` and `{}` when empty), written here so that the
-    # committed catalog does not depend on the json gem's pretty printer,
-    # which lays out empty arrays differently across versions.
-    module JsonText
-      def self.call(value, indent = "")
-        inner = "#{indent}  "
-        case value
-        when Hash
-          return "{}" if value.empty?
-
-          "{\n#{value.map { |k, v| "#{inner}#{JSON.generate(k.to_s)}: #{call(v, inner)}" }.join(",\n")}\n#{indent}}"
-        when Array
-          return "[]" if value.empty?
-
-          "[\n#{value.map { "#{inner}#{call(_1, inner)}" }.join(",\n")}\n#{indent}]"
-        else JSON.generate(value)
-        end
-      end
     end
   end
 end

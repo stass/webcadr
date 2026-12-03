@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "json_text"
 require_relative "lisp_reader"
 
 module LM
@@ -279,7 +280,7 @@ module LM
     def document(table:, archive:, sections:) =
       { "table" => table, "archive" => { "name" => archive.name, "sha256" => archive.sha256 } }.merge(sections)
 
-    def dump(document) = "#{JSON.pretty_generate(document)}\n"
+    def dump(document) = "#{JsonText.call(document)}\n"
 
     private_class_method :assignment, :byte_fields, :expect_symbol, :dispatch_entry, :assembly_list, :decide
   end

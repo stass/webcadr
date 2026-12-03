@@ -38,7 +38,7 @@ begin
     **json, histogram: LM::Catalog::Histogram.parse(bytes.fetch("histogram")),
     digests: INPUTS.to_h { |name, file| [file, Digest::SHA256.hexdigest(bytes.fetch(name))] }
   )
-  print frequency ? LM::Catalog::Frequency.call(catalog) : "#{LM::Catalog::JsonText.call(catalog)}\n"
+  print frequency ? LM::Catalog::Frequency.call(catalog) : "#{LM::JsonText.call(catalog)}\n"
 rescue LM::Error, JSON::ParserError, SystemCallError, KeyError => e
   abort "gen-catalog: #{e.message}"
 end

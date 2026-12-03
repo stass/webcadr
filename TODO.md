@@ -648,12 +648,6 @@ that falls outside or between its packages.
   only and names them `UNUSED-AREFI`. What the microcode does with them
   is not established; check it before the decoder (or S2.3) gives them
   a meaning.
-- [Low] tools/lib/lm/profile.rb (`dump`): the profile tables are written
-  with the json gem's `pretty_generate`, whose layout of empty arrays
-  differs between gem versions (Ruby 3.2 and 4.0); `extract` is
-  reproducible only on one version. `tools/lib/lm/sources.rb`
-  (`dump_lock`) has the same dependence, latent while `sources.lock` has
-  no empty containers. Use a fixed layout as `LM::Catalog::JsonText` does.
 - [Low] tools/lib/lm/catalog: `Build.order` reads each selecting
   condition's `value`, so a future `in` condition in a row's `when` would
   make the sort fail; and `Histogram.parse` does not check the digest

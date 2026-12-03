@@ -225,6 +225,6 @@ class TestCatalogHistogram < Minitest::Test
   end
 
   def test_json_text_writes_empty_containers_on_one_line
-    assert_equal "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    1\n  ]\n}", LM::Catalog::JsonText.call({"a" => [], "b" => {}, "c" => [1]})
+    assert_equal "{\n  \"a\": [],\n  \"b\": {},\n  \"c\": [\n    1\n  ]\n}", LM::JsonText.call({"a" => [], "b" => {}, "c" => [1]})
   end
 end

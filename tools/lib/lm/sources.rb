@@ -10,6 +10,7 @@ require "stringio"
 require "tempfile"
 require "uri"
 require_relative "error"
+require_relative "json_text"
 
 module LM
   # The pinned external artifacts listed in profiles/100/sources.lock, and the
@@ -59,8 +60,8 @@ module LM
     end
 
     def dump_lock(lock) =
-      JSON.pretty_generate({ "comment" => lock.comment,
-                             "artifacts" => lock.artifacts.map { _1.to_h.transform_keys(&:to_s) } }) + "\n"
+      "#{JsonText.call({ "comment" => lock.comment,
+                          "artifacts" => lock.artifacts.map { _1.to_h.transform_keys(&:to_s) } })}\n"
 
     # Ensures dest/<name> holds the pinned bytes. An existing file that
     # verifies is kept; anything else is downloaded to a fresh temporary
