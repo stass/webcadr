@@ -137,9 +137,6 @@ module LM
       if cursor + region.pages >= blocks
         raise BandError, "region #{region.number}: #{region.pages} pages at block #{cursor} run past the band's #{blocks - 1} usable blocks"
       end
-      if region.origin_page + region.pages > layout.page_limit
-        raise BandError, "region #{region.number}: pages #{region.origin_page}+#{region.pages} pass the address space"
-      end
 
       region.pages.times do |offset|
         page = region.origin_page + offset
@@ -184,6 +181,9 @@ module LM
       # The restore keeps only page_field bits of each; refuse rather than wrap.
       unless origin_page < layout.page_limit && pages < layout.page_limit
         raise BandError, "region #{number}: origin page #{origin_page} or #{pages} pages is wider than the page field"
+      end
+      if origin_page + pages > layout.page_limit
+        raise BandError, "region #{number}: pages #{origin_page}+#{pages} pass the address space"
       end
 
       Region.new(number:, space_type: type, origin_page:, pages:,

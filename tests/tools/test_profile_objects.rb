@@ -206,20 +206,20 @@ class TestProfileObjects < Minitest::Test
     assert_raises(P::ExtractError) { extract(allocation(header_entries: "(SINF-BRAT) (ILLOP P-BIT)")) }
   end
 
-def test_repeat_count_is_resolved_from_its_assign_eval
-  assert_equal 8, extract.dig("header_types", "entries").size
-  assert_equal 8, extract(allocation(header_fill: "2")).dig("header_types", "entries").size
-end
+  def test_repeat_count_is_resolved_from_its_assign_eval
+    assert_equal 8, extract.dig("header_types", "entries").size
+    assert_equal 8, extract(allocation(header_fill: "2")).dig("header_types", "entries").size
+  end
 
-def test_repeat_count_without_an_assign_eval_is_refused
-  error = assert_raises(P::ExtractError) { extract(allocation(type_fill: "FILL-ELSEWHERE")) }
-  assert_match(/FILL-ELSEWHERE/, error.message)
-end
+  def test_repeat_count_without_an_assign_eval_is_refused
+    error = assert_raises(P::ExtractError) { extract(allocation(type_fill: "FILL-ELSEWHERE")) }
+    assert_match(/FILL-ELSEWHERE/, error.message)
+  end
 
-def test_repeat_count_other_than_the_unnamed_codes_is_refused
-  error = assert_raises(P::ExtractError) { extract(allocation(header_fill: "FILL-TYPES")) }
-  assert_match(/D-SINFSH's REPEAT count is 3, not the 2 codes past/, error.message)
-end
+  def test_repeat_count_other_than_the_unnamed_codes_is_refused
+    error = assert_raises(P::ExtractError) { extract(allocation(header_fill: "FILL-TYPES")) }
+    assert_match(/D-SINFSH's REPEAT count is 3, not the 2 codes past/, error.message)
+  end
 
   def test_types_sharing_a_target_with_different_counts_are_refused
     dispatch = "(SINFSA-8B INHIBIT-XCT-NEXT-BIT) (R-BIT) (ILLOP INHIBIT-XCT-NEXT-BIT P-BIT) " \

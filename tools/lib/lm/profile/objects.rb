@@ -226,6 +226,7 @@ module LM
             raise ExtractError, "#{parameters.path}: #{name}'s ASSIGN-EVAL is not (- n (LENGTH list))" unless value
 
             value
+          in [_] then raise ExtractError, "#{parameters.path}: #{name}'s ASSIGN-EVAL is not (EVAL (- n (LENGTH list)))"
           else raise ExtractError, "#{parameters.path}: REPEAT count #{name} has #{found.size} ASSIGN-EVALs, expected 1"
           end
         else raise ExtractError, "line #{count.line}: a REPEAT count is neither a number nor a symbol"

@@ -648,6 +648,24 @@ that falls outside or between its packages.
   only and names them `UNUSED-AREFI`. What the microcode does with them
   is not established; check it before the decoder (or S2.3) gives them
   a meaning.
+- [Low] tools/lib/lm/band.rb: a page-image band is not refused when a
+  region's pages pass the pages the image carries (src/image/band.c
+  `plan_regions`, EBAND_UNCARRIED); decide whether the Ruby reader
+  should match.
+- [Low] tools/lib/lm: review residue of the specification-tooling fixes.
+  `catalog/decoder.rb` checks fields in `ldb` at decode time and lets a
+  missing key or mistyped `mask`/`added`/`below` raise KeyError or
+  TypeError rather than TableError (validate in `initialize`), and still
+  uses `find ... or raise` (also `gen/address_layout.rb`,
+  `gen/transport_table.rb`; `find(-> { raise ... })` reads better).
+  `profile/fef.rb`: `adl_walk` gathers its block by label name, not the
+  contiguous stretch (equal for unique labels); its steps are positional
+  triples (`stray[1]`); `adl_tag` uses `ops.index`; `qtag_definition`
+  accepts any `(CADR x)`; `adl_location` takes four positional files.
+  `profile/objects.rb`: `unused_codes` returns nil for a wrong form
+  (raise, or name it `find_`) and the REPEAT tests do not cover a
+  duplicated or malformed ASSIGN-EVAL. `state_image.rb` `geometry`
+  accepts an empty pack list (`1..nil` then bounds nothing).
 - [Low] tools/lib/lm/catalog: `Build.order` reads each selecting
   condition's `value`, so a future `in` condition in a row's `when` would
   make the sort fail; and `Histogram.parse` does not check the digest
