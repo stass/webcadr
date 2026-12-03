@@ -683,14 +683,14 @@ that falls outside or between its packages.
   it to `lm_fef_open_code`, update the docs, and rebuild the committed
   fixtures (a step that needs the reference traces) or confirm they come
   out byte-identical.
-- [Medium] src/isa/fef.c, src/core/op_call.c: `lm_fef_open` walks the ADL
+- [Low] src/isa/fef.c, src/core/op_call.c: `lm_fef_open` walks the ADL
   of a FEF with NO-ADL set and FAST-ARG clear, because entry by the ADL
   (14.6) reads it. A LOD2 FEF of that kind whose ADL fields fail the walk
   would stop on activation and, as `restore_caller` opens the caller with
   `lm_fef_open` (14.8 step 9), on every return into it, a read the CADR
-  does not make on return. Re-run `lm census` on LOD2 and update
-  `profiles/100/evidence/S1.8.md` if its counts move; ask the spec role
-  whether 14.8 step 9 should check only the code bounds
+  does not make on return. `lm census` on LOD2 still decodes all 17707
+  FEFs and `check-release-disk` passes, so no System 100 FEF is refused;
+  ask the spec role whether 14.8 step 9 should check only the code bounds
   (`lm_fef_open_code`), which every instruction re-checks anyway.
 - [Low] src/core/interp.c `open_code`: the code bounds are re-read from
   the FEF for each instruction (four raw reads, one of them the FEF's last
