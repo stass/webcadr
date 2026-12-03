@@ -328,7 +328,7 @@ fetching pinned sources is a separate, explicit tool step.
 [design.md](design.md) is the authoritative design and
 [plan.md](plan.md) the implementation sequencing. Keep open work in
 `TODO.md`; keep the contracts and reports listed in plan.md section 7
-(`docs/state-contract.md`, `docs/boot-contract.md`,
+(`docs/machine-contract.md`, `docs/state-contract.md`,
 `docs/compatibility.md`, `profiles/100/`) current as the work they describe
 lands.
 
