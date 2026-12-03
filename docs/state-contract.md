@@ -12,8 +12,9 @@ All addresses and register numbers are octal. Symbol addresses are from
 `sys/ubin/ucadr.sym` (`9071decf16fa8f11`); `uc-parameters` means
 `sys/ucadr/uc-parameters.lisp` of the System 100 release, cited by line.
 The two oracle exports the contract was checked against are the S0.7
-images (`profiles/100/evidence/S0.7.md`): `s07-first` (boundary 1) and
-`s07-listener` (boundary 250000000).
+images exported by the pinned fork (`profiles/100/evidence/S0.7.md`, Fork
+`f8a4875`): `s07v2-first` (boundary 1) and `s07v2-listener` (boundary
+250000000).
 
 ## 1. Register classification
 
@@ -46,8 +47,9 @@ device-state record classifies (section 1.3):
   covers the trace it leaves.
 
 A-memory locations 0-37 shadow M-memory: a write to an M location writes
-both, and the M location is primary (uc-parameters 561-566). Both S0.7
-exports hold equal M words and A words 0-37. The M registers are
+both, and the M location is primary (uc-parameters 561-566). The S0.7
+export refuses a boundary at which they differ, and neither export met
+one. The M registers are
 classified once, under their M names.
 
 ### 1.1 M-memory
@@ -155,8 +157,8 @@ The **byte address** is derived: `4 * pointer(fef) + 2 * pc`, which is
 address (`docs/reference.md`, State and digest), so an engine computes
 it from the two fields. In both S0.7 exports the derivation holds: at
 boundary 1, `fef` points at 2327735 and the byte address 11537654 is
-word 2327753, halfword index 34; at the Listener, 12330075 and word
-12330250, halfword index 326.
+word 2327753, halfword index 34; at the Listener, 12421606 and the byte
+address 52107110 is word 12421622, halfword index 30.
 
 `fef` is set from the word at `ap` (`%LP-FEF`, `frame.json`
 `call_block`) whenever a frame becomes current: on a call, on a return,
@@ -180,8 +182,8 @@ virtual address of the current frame's `%LP-FEF` word, from which
 open call block, `ap` when none is open, so `ap <= ipmark <= sp`; the
 call-state deltas chain the older open blocks (`frame.json`
 `state_fields`). Both exports agree: at boundary 1 `ap`, `ipmark` and
-`sp` are the same word; at the Listener `ipmark` is 50 (octal) words above `ap`
-and one below `sp`. The local block is derived from `ap` and the entry
+`sp` are the same word, and so are they at the Listener
+(2651106). The local block is derived from `ap` and the entry
 state word, not held.
 
 The special PDL also grows upward; `sb` is the virtual address of its
@@ -361,11 +363,30 @@ Version 1's PDL buffer fields, LC and interrupt control word are gone:
 the PDL buffer and LC are not modelled, and interrupt control's bits
 are `sb_request` or constants the export checks (section 1.3).
 
-The runtime's reader reads version 2 only. A version 1 image, such as
-the S0.7 exports, is converted once by the rewrite tool, which fills
-each field from the source section 6.1 names, with `fef` from the word
-at `M-AP` in the flushed frames, and refuses an image the oracle export
-would refuse (sections 1.3 and 2); the oracle export writes version 2.
+The runtime's reader reads version 2 only, and the oracle export writes
+version 2: the S0.7 exports are re-exported with the current fork
+(`profiles/100/evidence/S0.7.md`, Fork `f8a4875`), and no version 1
+image is converted.
+
+The oracle export refuses a boundary the contract cannot represent
+(`docs/reference.md`, State image export), and a version 2 image carries
+each such refusal as follows:
+
+* interrupt control with bit 27 clear or bit 29 set (section 1.3), and
+  an M-memory word 0-37 that differs from A 0-37 (section 1): neither is
+  recorded, so an image cannot express them;
+* a nonzero `A-DISK-BUSY` (section 1.2): ignored, since the reader does
+  not take the word;
+* an `A-QLBNDP` above 24 bits: it is `sb`, which the reader rejects
+  below;
+* `ap`, `ipmark` and `sp` out of order: rejected below;
+* a word at `M-AP` that is not a `DTP-FEF-POINTER`, or whose pointer
+  has bit 24 set: rejected below as `fef`; a byte address outside the
+  FEF: the code fetch's bounds check against the FEF (design 4.5)
+  refuses the first instruction;
+* a FEF whose header page is not resident: a limit of the export, which
+  reads the FEF's length from the frames; an image without that page is
+  valid, and the runtime pages the header in.
 
 A version 2 reader rejects, besides version 1's checks:
 
@@ -377,7 +398,8 @@ A version 2 reader rejects, besides version 1's checks:
   delivery has run, so anything due has fired);
 * an `ap`, `ipmark`, `sp` or `sb` with bits above the 24-bit pointer, or
   `ap <= ipmark <= sp` false;
-* a `fef` whose data type is not `DTP-FEF-POINTER` (`word.json`), or a
+* a `fef` whose data type is not `DTP-FEF-POINTER` (`word.json`) or
+  whose pointer has bit 24 set, or a
   `pc` of 2^25 or more, so the derived byte address cannot wrap; that
   `pc` lies inside the FEF is the fetch check (design 4.5);
 * a `findcore_scan` or `aging_scan` above the configured frame count.
@@ -444,10 +466,11 @@ table cell to state.
   (`uc-interrupt.lisp` 321-325); the rate is 103 (octal, 67 decimal) in
   both exports, so a running handler holds zero on one tick in 67
   (decimal), and zero at both boundaries is unlikely. `A-DISK-IDLE-TIME` (not modelled), which the
-  same handler counts up while the disk is idle, is zero too, and the
-  Lisp-visible meter `A-DISK-WAIT-TIME` is zero at the Listener after
-  2155 (octal) page reads although each swap adds a clock difference
-  (`uc-disk.lisp` 18-25). Why is not known. Default: the runtime runs
+  same handler counts up while the disk is idle, is zero too. Why is not
+  known. The Lisp-visible meter `A-DISK-WAIT-TIME`, to which each swap
+  adds a clock difference (`uc-disk.lisp` 18-25), is 7 at boundary 1
+  and 2064 (octal) at the Listener: the clock reads inside a swap
+  advance virtual time (`docs/reference.md`, Deterministic mode). Default: the runtime runs
   the tick path as the microcode defines it, and a divergence of
   `A-TV-CLOCK-COUNTER` or `A-DISK-WAIT-TIME` from the reference is
   reported, not excluded. The lockstep over

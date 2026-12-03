@@ -16,4 +16,4 @@
 #
 # The fork has no public URL yet. reference/build-usim.sh builds exactly
 # this commit of it from $LM_USIM_REPO.
-commit=c3b196e84ec2bf885e933366333ade7a63398850
+commit=f8a487566001c5332a29be8bef4d7ea48c894034

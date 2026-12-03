@@ -334,7 +334,8 @@ likely in the guest's keyboard buffer), while one word or one
 ### State image export
 
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set
-together) write a design 10.3 state image at boundary N: the Nth
+together) write a state image, version 2 (design 10.3,
+`docs/state-contract.md` section 6.2), at boundary N: the Nth
 macroinstruction is about to be dispatched and N - 1 have completed, so
 `export_at = 1` is the first macroinstruction of the boot. The run
 continues; add `stop_at = N` to stop there. The export only reads the
@@ -343,11 +344,32 @@ machine, so the trace of a run with an export equals one without
 
 The image holds the identity (profile, `%MICROCODE-VERSION-NUMBER`, SHA-256
 of the disk before its first write and of the band and microload the label
-names as current), the macro registers, all of A- and M-memory, every
+names as current), the MACH registers of contract section 6.2, the 1024
+A-memory words (M-memory is not recorded: it equals A 0-37), every
 non-zero physical frame with the live PDL buffer words written into their
 frames (found through the guest's page hash table; the machine's own buffer
 and tables are untouched), and every disk block written since the run
-started. One disk, unit 0, is supported, and a warm boot is refused. The
+started. In MACH, `fef` is the PDL buffer word `M-AP` indexes (the frame's
+`%LP-FEF`), and `pc` is the halfword index, within that FEF, of the byte
+address `LOCATION-COUNTER` - 2; `ap`, `ipmark` (`A-IPMARK`) and
+`sp` are converted to virtual addresses like `sp` in the trace. In
+deterministic mode `vtime` is the instruction count plus the clock reads
+(the virtual time of the rule above), and `next_tick`, `timer_due` and
+`events_delivered` come from the event layer, with flags bit 0 set;
+outside deterministic mode all four are zero and bit 0 is clear. An
+export is never a partial image (flags bit 1 clear).
+
+The export refuses a boundary the contract cannot represent (sections
+1.2, 1.3, 2 and 3): interrupt control with bit 27 (interrupts enabled)
+clear or bit 29 (byte mode) set, a nonzero `A-DISK-BUSY` (a disk transfer
+in progress), an M-memory word 0-37 that differs from its A-memory
+shadow, an `A-QLBNDP` above 24 bits, `M-AP`, `A-IPMARK` and the PDL
+buffer pointer not live PDL buffer words in the order
+`ap <= ipmark <= sp`, a word at `M-AP` that is not a `DTP-FEF-POINTER` or
+has bit 24 set, a FEF whose header page is not resident, and a byte
+address that is not a halfword inside that FEF. A refusal exits 1 with a
+report naming the check and writes no file. One disk, unit 0, is
+supported, and a warm boot is refused. The
 file is written as `FILE.tmp`, created readable by its owner only because
 memory holds what was typed, and renamed to `FILE` when complete; a run
 that ends before boundary N exits 1 saying no image was written. The
@@ -364,12 +386,9 @@ export_file = first.lmstate
 stop_at = 1
 EOF
 reference/run-usim.sh "$LM_REF/runs/first" 60 adapter.ini
+tools/state-image "$LM_REF/runs/first/first.lmstate"
 ```
 
-The export writes version 1 of the format, which neither `lm state` nor
-`tools/state-image` reads: both read version 2 only
-(`docs/state-contract.md`, section 6.2). Converting a version 1 export is
-open work (`TODO.md`).
 `tools/state-image IMAGE` validates a version 2 image (header, section
 order, every length, count and reserved field, the MACH rules of section
 6.2, record order, geometry against the profile, the closing SHA-256) and
@@ -386,7 +405,8 @@ one's M, at most 256 windows, NAME of 1 to 40 characters from `a-z`, `0-9`
 and `-`, used once; single spaces, LF line ends, nothing else. A malformed
 file stops usim at start, naming the line where one is at fault. For each window the adapter
 writes full records for boundaries N to M, `NAME.entry.lmstate` at N,
-`NAME.exit.lmstate` at M (both taken after the boundary's deliveries, like
+`NAME.exit.lmstate` at M (version 2 images, both taken after the
+boundary's deliveries, like
 `export_at`), and `NAME.frames`: the header `# usim adapter frames 1`, a
 line `window N M`, then the decimal number of every physical frame
 `main_memory_read` or `main_memory_write` reached from N to M, increasing.

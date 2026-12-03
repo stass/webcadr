@@ -58,16 +58,6 @@ that falls outside or between its packages.
   also removes the live-mode race in which the SDL keyboard thread's
   assert falls between the CPU thread's bit-15 test and its Chaosnet
   assert and the key is lost.
-- [Medium] usim fork, state export (docs/state-contract.md 6.2): write
-  state image version 2. MACH v2 adds virtual time (the clock-read count
-  is `vtime - icount`, so a resumed run no longer starts its clock early),
-  `fef` with `pc` as a halfword index (refuse a byte address outside that
-  FEF), `ipmark` converted from `A-IPMARK`, `t`, `trap_ap_level`,
-  `sb_request`, the cons caches, pager scans, scavenger words,
-  and `tv_clock_counter`, and drops the PDL buffer
-  fields, LC and interrupt control; AMEM drops the M words. Refuse an
-  export with interrupt control bit 27 clear, bit 29 set or `A-DISK-BUSY`
-  nonzero (contract 1.2, 1.3).
 - [Medium] usim fork: an adapter watch on guest accesses to the A-memory
   window outside the Lisp-visible set (docs/state-contract.md 1.2, D4)
   over a boot and Listener session, to confirm the runtime may stop on
@@ -597,19 +587,14 @@ that falls outside or between its packages.
 
 ### State image
 
-- [Medium] tools/lm/state.c: the one-time conversion of the version 1
-  S0.7 exports to version 2 (docs/state-contract.md 6.2), which
-  `make check-oracle-state` needs. Blocked on `vtime`: its source is the
-  adapter's `now + clock_reads`, and a version 1 image records neither.
-  Both exports were taken under the events-version-1 time rule (one
-  microsecond per macroinstruction, clock reads do not advance time), so
-  `vtime = icount` is the value consistent with their `next_tick`; the
-  contract should say so, or name another source, before the conversion
-  is written. The conversion also needs the FEF's extent at `M-AP` from
-  the flushed frames (through the page hash table) to refuse a byte
-  address outside it (contract section 2). `tests/integration/
-  test_oracle_state.rb` holds the converted images' expected facts;
-  pin their SHA-256 there once they exist.
+- [Medium] src/image/state_image.c `decode_mach`: reject a `fef` whose
+  pointer has bit 24 set (docs/state-contract.md 6.2), as `stack_valid`
+  does for `ap`, `ipmark`, `sp` and `sb`; such a pointer aliases a
+  direct window or another page instead of faulting. Needs a reader
+  regression test.
+- [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
+  `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
+  from `ap`; add an export at a boundary with an open call block.
 - [Medium] src/core/mem.c: absent frames for partial state images. The
   store has no absent state, so `lm_state_store_sink` refuses a partial
   image; S2.2 fixtures load only once the store (or the layer above it)
@@ -619,14 +604,9 @@ that falls outside or between its packages.
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
   comparison of those entries rests on it.
-- [Low] docs/reference.md, State image export: describes the fork's
-  version 1 export (all of A- and M-memory, the PDL buffer fields); update
-  it when the version 2 export lands.
 - [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
-  `A-DISK-IDLE-TIME` are zero in both S0.7 exports and the meter
-  `A-DISK-WAIT-TIME` at the Listener, although the 60 Hz handler and
-  each swap update them; find out whether the reference runs those
-  paths.
+  `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
+  handler updates them; find out whether the reference runs that path.
 
 ## Security residuals
 

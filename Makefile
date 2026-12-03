@@ -295,8 +295,8 @@ check-release-disk: $(LM_BIN)
 # byte for byte. Not part of check: the images are run data outside the
 # repository. Skipped, with a message, when either image is absent.
 ORACLE_TRACES ?= var/ref/traces
-ORACLE_STATE_IMAGES := $(ORACLE_TRACES)/s07-first/first.lmstate \
-	$(ORACLE_TRACES)/s07-listener/listener.lmstate
+ORACLE_STATE_IMAGES := $(ORACLE_TRACES)/s07v2-first/first.lmstate \
+	$(ORACLE_TRACES)/s07v2-listener/listener.lmstate
 
 check-oracle-state: $(LM_BIN)
 	@if [ -f "$(word 1,$(ORACLE_STATE_IMAGES))" ] && \

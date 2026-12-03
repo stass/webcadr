@@ -2,22 +2,24 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Runs `lm state` on the two S0.7 oracle exports, converted to state
-# image version 2 (docs/state-contract.md 6.2), and checks the facts
-# profiles/100/evidence/S0.7.md and the state contract (sections 2 and 3)
-# record for them, then has `lm state --rewrite` write each again and
-# requires the same bytes. `make check-oracle-state` runs it with LM and
-# ORACLE_TRACES set, and skips it when the images are absent.
+# Runs `lm state` on the two S0.7 oracle exports, state image version 2
+# from the pinned fork (profiles/100/evidence/S0.7.md, Fork `f8a4875`),
+# checks each file's SHA-256 and the facts the evidence note and the
+# state contract (sections 2 and 3) record for it, then has
+# `lm state --rewrite` write each again and requires the same bytes.
+# `make check-oracle-state` runs it with LM and ORACLE_TRACES set, and
+# skips it when the images are absent.
 #
 #   LM=build/native/lm ORACLE_TRACES=DIR ruby tests/integration/test_oracle_state.rb
 
+require "digest"
 require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
 
 class TestOracleState < Minitest::Test
-  Export = Data.define(:path, :facts)
+  Export = Data.define(:path, :sha256, :facts)
 
   # S0.7's summary table; the values are lines of `lm state` output.
   SHARED = [
@@ -33,28 +35,36 @@ class TestOracleState < Minitest::Test
     /\Adisk blocks recorded 21340 generation 21340 overlay 0{32}\z/
   ].freeze
 
-  # fef, pc and the stack pointers as the contract's sections 2 and 3 give
-  # them; the rest are the version 1 fields and A-memory words the
-  # conversion copies. The size is version 1's less 56 bytes: MACH grows
-  # by 72 and AMEM loses the 128 bytes of M-memory.
+  # fef and pc as section 2 derives them (byte address 4 * pointer(fef) +
+  # 2 * pc), ap, ipmark and sp as section 3 gives them, and the rest as the
+  # exports record them.
   EXPORTS = {
     first: Export.new(
-      path: "s07-first/first.lmstate",
+      path: "s07v2-first/first.lmstate",
+      sha256: "0e0833502c4b1b4dea859848d9c4ed0a6ad6c0f0b5654523b1cf9180e87d19f6",
       facts: [
-        "size 22745792", "icount 0", "fef 34002327735", "pc 34 (byte address 11537654)",
+        "size 22745792", "icount 0", "vtime 14", "fef 34002327735", "pc 34 (byte address 11537654)",
         "ap 634010", "ipmark 634010", "sp 634010", "sb 674004", "next-tick 16667",
         "events-delivered 0", "findcore-scan 263", "aging-scan 263", "frames recorded 696 of 8192"
       ]
     ),
     listener: Export.new(
-      path: "s07-listener/listener.lmstate",
+      path: "s07v2-listener/listener.lmstate",
+      sha256: "b4201d796b376db6218707d0f311548574116807bb69d0c7e1ea763589151517",
       facts: [
-        "size 23570360", "icount 249999999", "fef 4012330075", "pc 326 (byte address 51541240)",
-        "ap 2651027", "ipmark 2651077", "sp 2651100", "sb 7745023", "next-tick 250005000",
-        "events-delivered 30", "findcore-scan 2560", "aging-scan 2560", "frames recorded 1495 of 8192"
+        "size 23570360", "icount 249999999", "vtime 251155086", "fef 4012421606",
+        "pc 30 (byte address 52107110)", "ap 2651106", "ipmark 2651106", "sp 2651106", "sb 7745026",
+        "next-tick 251171690", "events-delivered 30", "findcore-scan 2560", "aging-scan 2560",
+        "frames recorded 1495 of 8192"
       ]
     )
   }.freeze
+
+  def test_each_export_is_the_pinned_file
+    EXPORTS.each do |name, export|
+      assert_equal export.sha256, Digest::SHA256.file(image_path(export)).hexdigest, name.to_s
+    end
+  end
 
   def test_lm_state_reports_the_s07_facts
     EXPORTS.each do |name, export|
