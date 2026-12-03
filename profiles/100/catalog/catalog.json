@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "9a34244258ab87c93a224aef8c5dff817d8b22a96587db71c7b4d30c9e68a3bf"
+      "sha256": "12c192e75e859285b123b90a707d7a09755f38ee229523fbde1f3d9a2f5aaded"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -11905,13 +11905,21 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.9: NIL returns NIL and changes nothing; any other argument stops UNIMPLEMENTED (U2: the trace records micro-PCs)",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc"
+      ],
+      "traps": [
+        "stop U2 for a non-NIL argument"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -11926,7 +11934,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -15188,13 +15196,20 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.3: the page hash (layout.json page_hash_table hash) of the argument's pointer, as a fixnum",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "A-PHT-INDEX-LIMIT, A-PHT-INDEX-MASK (declared)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc"
+      ],
+      "traps": [],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -15209,7 +15224,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -16918,13 +16933,24 @@
       "arguments": 3,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.2: if the page is in the table, store bits 0-2 of the swap status into PHT1 and bits 0-9 of the access-status-meta bits into PHT2 bits 14-23 (NIL leaves either); return T, else NIL",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "page hash table"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "PHT1 and PHT2 of the page's entry",
+        "the page's xlate entry (dropped by the store routine)"
+      ],
+      "traps": [
+        "stop H9 on a table with no hole"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16939,7 +16965,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 133,
         "listener": 0
@@ -16963,13 +16989,25 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.4: put a dummy entry (1277777502, PHT2 1250000000 + frame) for the argument's frame at the first hole from index 0 and point its PPD word at it; return T",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "page hash table"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "PHT1, PHT2 of the first hole",
+        "PPD word of the frame"
+      ],
+      "traps": [
+        "stop H12 for a frame at or past the store's frame count",
+        "stop H9 when no hole lies below the limit"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16984,7 +17022,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -17008,13 +17046,37 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.5: NIL when the frame's PPD index is 177777; else evict the frame's page (section 7: write-back with appends, PPD freed, entry deleted) and return T",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "page hash table",
+        "PPD",
+        "%DISK-SWITCHES",
+        "%AGING-DEPTH",
+        "clock (two reads per transfer)",
+        "%DISK-RUN-LIGHT",
+        "paging partition (A-DISK-OFFSET, A-DISK-MAXIMUM)",
+        "%MODE-FLAGS bits 9, 14, 15"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "page hash table (status, modified bits, deletion moves)",
+        "PPD",
+        "CCW list 700-717",
+        "pager meters (section 11)",
+        "aging_scan",
+        "run lights"
+      ],
+      "traps": [
+        "stops H6-H12, U2 (section 15)"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "disk write of the victim and appended pages through lm_disk_swap"
+      ],
       "handler": null,
       "test": null,
       "evidence": [
@@ -17029,7 +17091,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -18385,13 +18447,23 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.1: search the page hash table for the argument's page; NIL if absent, else PHT1 as a fixnum with the modified bit forced on when PHT2's map status is 4 or more",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "page hash table",
+        "A-PHT-INDEX-LIMIT, A-PHT-INDEX-MASK (declared)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc"
+      ],
+      "traps": [
+        "stop H9 on a table with no hole (section 15)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -18406,7 +18478,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 178,
         "listener": 0
@@ -18768,13 +18840,28 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.8: a raw read of the address (which may fault the page in), then the page's frame x 400 plus the address's bits 0-7 as a fixnum; the A-memory window stops (design.md 4.3)",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "page hash table",
+        "%SYS-COM-WIRED-SIZE (declared)",
+        "guest memory or the device at the address"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "whatever a page fault writes (docs/pager-contract.md section 5)"
+      ],
+      "traps": [
+        "a page fault inside runs the pager (docs/pager-contract.md sections 3-10), with its stops H1-H12 and U1-U2 (section 15)",
+        "stop on the A-memory window"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "a device read for an X-bus or Unibus address"
+      ],
       "handler": null,
       "test": null,
       "evidence": [
@@ -18789,7 +18876,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 7,
         "listener": 0
@@ -19006,13 +19093,39 @@
       "arguments": 0,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.6: find a frame by the replacement scan (section 6), evict its page (section 7), return the frame number as a fixnum",
+      "stack_effect": "pops 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "page hash table",
+        "PPD",
+        "findcore_scan",
+        "aging_scan",
+        "%DISK-SWITCHES",
+        "%AGING-DEPTH",
+        "clock (two reads per transfer)",
+        "%DISK-RUN-LIGHT",
+        "paging partition (A-DISK-OFFSET, A-DISK-MAXIMUM)",
+        "%MODE-FLAGS bits 9, 14, 15"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "page hash table",
+        "PPD",
+        "CCW list 700-717",
+        "findcore_scan",
+        "aging_scan",
+        "pager meters (section 11)",
+        "run lights"
+      ],
+      "traps": [
+        "stops H5-H11, U2 (section 15)"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "disk write of the victim and appended pages through lm_disk_swap"
+      ],
       "handler": null,
       "test": null,
       "evidence": [
@@ -19027,7 +19140,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 87,
         "listener": 0
@@ -19051,13 +19164,27 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/pager-contract.md section 12.7: NIL if the virtual page is in the table; else enter it with swap status normal, the region's map bits (MAR check) and the given frame, point the frame's PPD word at it, return T; no transfer",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "page hash table",
+        "region bits through lm_region_number",
+        "%MAR-LOW",
+        "%MAR-HIGH"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "PHT1, PHT2 of the hole",
+        "PPD word of the frame"
+      ],
+      "traps": [
+        "stops H2, H3, H9, H12 (section 15)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -19072,7 +19199,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 87,
         "listener": 0

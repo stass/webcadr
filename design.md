@@ -831,6 +831,10 @@ page table was rejected: it requires knowing every guest reader of paging
 state, and that list is open-ended. Implementing the pager is closed work
 against one body of microcode.
 
+[The pager contract](docs/pager-contract.md) gives the fault path, the
+replacement and aging order, the table operations, the paging misc
+instructions and which page-table words are compared at checkpoints.
+
 ### 8.3 Traps
 
 A guest trap is raised by a handler with a class and a section 5.4 token. The

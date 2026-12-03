@@ -549,8 +549,9 @@ that falls outside or between its packages.
   `invalid`, for a level-1 reload) and the map-bit-clear handlers validate
   them through `GET-MAP-BITS`, which reads the region's bits without
   swapping the page in, so the CADR takes no fault there. Take the bit
-  from the region instead; the lockstep differential (design.md 13.1)
-  confirms that a level-2 miss reads clear too.
+  from the region through `lm_pager_meta_bits` (docs/pager-contract.md
+  13); the lockstep differential (design.md 13.1) confirms that a level-2
+  miss reads clear too.
 - [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
   reports only the page and entry, the same as a bad entry.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
@@ -584,14 +585,15 @@ that falls outside or between its packages.
   `map_loads` `reload`). A meta-bit check on a page whose map is not
   loaded reads the region's bits instead (`GET-MAP-BITS`), which equal
   the entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`).
-  Close it with a check over both S0.7 exports that every resident
-  entry's meta bits 19 and 18 equal its region's map bits, or by taking
-  the unloaded-map check from the region. The pager (plan S4.4) fills
-  the flags of non-resident pages from the region and area tables.
+  The pager contract (docs/pager-contract.md 13) keeps the entry's bits
+  for a fillable page and the region's for any other; close P2 there
+  with a check over both S0.7 exports that every resident entry's meta
+  bits 19 and 18 equal its region's map bits.
 - [Low] src/core/mem.c `lookup`: a read/write-first page is filled
   read-only, so its first write stops `LM_MEM_WRITE_FAULT`, the status of a
-  guest write to a read-only page; the pager (S3.2), which makes the
-  status-4 update, re-runs the lookup to tell the two apart.
+  guest write to a read-only page; the pager tells the two apart by the
+  entry's map status and makes the status-4 update
+  (docs/pager-contract.md 4.2).
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
