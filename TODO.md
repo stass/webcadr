@@ -879,10 +879,9 @@ that falls outside or between its packages.
   load) or must peek, and whether an image whose stack-group pages are
   not resident is refused or loaded unverified; every synthetic test
   image (test_load.c, test_save.c, test_lm_fixture.rb, the state-image
-  seeds) then needs a stack group. Settle first: boot contract B14 takes
-  `A-QLPDLH` := origin + min(length, limit), while stack-group contract 5
-  step 2 and 11 stop when the limit exceeds the length (SG3); a loader
-  following SG3 would refuse an image saved after a boot that used min.
+  seeds) then needs a stack group. The bound is origin + min(length,
+  limit) for both PDLs, the rule of boot contract B14 and stack-group
+  contract 5 step 2 (uc-stack-groups 186-188, 200-204).
 - [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` (and the special PDL's three bounds) are a
   cache of the current stack group's PDL bounds (A-QLPDLO, A-QLPDLH) that
   every caller making a stack group current must refresh (boot, state

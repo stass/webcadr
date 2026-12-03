@@ -265,9 +265,16 @@ runtime counterpart: the runtime's PDL words are already in memory.
    `DTP-ARRAY-POINTER`, and take each array's data origin and length
    (`GAHD1`; Dependencies, `lm_array_decode`). Read the two limits raw;
    each must be a `DTP-FIX`. Then `A-QLPDLO` := the regular origin,
-   `A-QLPDLH` := origin + limit; `A-QLBNDO` := the special origin,
-   `A-QLBNDRH` := origin + length, `A-QLBNDH` := origin + limit. A limit
-   above its array's length stops with a report (SG3). Each high limit
+   `A-QLPDLH` := origin + min(length, limit); `A-QLBNDO` := the special
+   origin, `A-QLBNDRH` := origin + length, `A-QLBNDH` := origin +
+   min(length, limit), where limit is the limit word's pointer field. A
+   limit above its array's length is not an error: the CADR takes the
+   length (186-188 for the regular PDL; 200-204 for the special PDL,
+   where `POPJ-GREATER-THAN` returns before its delay slot when the limit
+   is greater and otherwise runs it and returns, the reading the same
+   form needs in `SFLUNPK-T-2`, uc-arith 735-737, so as not to run on
+   into `SFLPACK-P`). This is the boot's rule too (boot contract B14).
+   Each high limit
    is the first address past its stack, the convention of state
    contract section 3. The CADR's
    error-table annotations `SG-REG-PDL` and `SG-SPECIAL-PDL` (181, 195)
@@ -654,7 +661,8 @@ Before using them:
   leader words read lie in mapped memory (a fault is the pager's, a
   device is a stop).
 * The PDL arrays: `DTP-ARRAY-POINTER` to an array whose data lies in
-  mapped memory; limits `DTP-FIX` with 0 <= limit <= length (SG3).
+  mapped memory; limits `DTP-FIX` (a limit above the length is taken
+  as the length, 5 step 2).
 * Entry (5 step 5), with the exclusive high limits of state contract
   section 3: `A-QLPDLO` + 3 <= `ap` <= `ipmark` <= `sp` <
   `A-QLPDLH`; `A-QLBNDO` - 1 <= `sb` < `A-QLBNDRH` (the array's end; a trap may
@@ -818,11 +826,6 @@ transmits `t`, leaves the group `EXHAUSTED` and enters A 51.
 * **SG2. State fields 20-77.** The runtime stops; the CADR dispatches on
   the low four bits. No source writes such a field; a corrupted state
   word is the only way. Default: stop.
-* **SG3. A PDL limit above its array's length.** `SG-LOAD-STATIC-STATE`
-  takes the smaller for the regular PDL (186-188); for the special PDL
-  the conditional return's reading (202-203) is not certain. No group
-  in the exported states has one (every limit is below its length).
-  Default: stop with a report.
 * **SG4. The stale `A-SG-TEM1`.** A sequence break, a trap and an
   exhaustion (8.4) store A 441 into A 52 without setting it. It is `NIL`
   when the last switch was a resume, a return or a call with no
