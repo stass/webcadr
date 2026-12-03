@@ -61,15 +61,16 @@ from 14.4's dispatch and from 9 step 6, 1 from a redispatch) and its
 leave (14.4 step 3's, 9 step 6's, or none). A symbol (section 2) passes
 on the facts of the dispatch that reached it.
 
-**The activation budget.** Redispatch chains, closure and instance
+**The bound on an activation.** Redispatch chains, closure and instance
 binding lists, select-method lists and hash probes are walked over
 guest memory, and the CADR loops on a cycle in any of them (`CARCDR`
 takes sequence breaks, but the runtime takes them only between
-instructions, instruction contract 12.15). The runtime counts every
-guest-memory read one activation makes, from 14.4 step 1 to the FEF
-entry, the misc call or the trap, and stops with a report when the
-count reaches 2^25, the number of words a 25-bit pointer can address
-(provisional, CE1). Section 4.2 bounds its walk the same way.
+instructions, instruction contract 12.15). Every step of those walks
+reads guest memory through the funnel, so the work budget of
+instruction contract 3.2 bounds them: an activation is part of the
+instruction that makes it, its reads add to that instruction's one
+count, and the funnel's `LM_MEM_WORK_LIMIT` stops it with 3.2's
+report (CE1). Section 4.2's walk is bounded the same way.
 
 **Replacing the function word.** Where a step says "replace the slot
 with `g`", the word at `s` := bits 30-31 of the word at `s` with the
@@ -472,7 +473,7 @@ A-memory variables.
 The search pushes at most one word at a time and has popped it at step
 9, so a completed search leaves `sp` where it began. The CADR does not
 take sequence breaks here and loops forever on a circular list; the
-activation budget of 1.1 bounds the search (CE1).
+work budget of instruction contract 3.2 bounds the search (1.1, CE1).
 
 ## 8. Array called as a function
 
@@ -703,8 +704,8 @@ states their steps):
   U-entry's misc routine run inline by 3 step 9 included) and the
   `D-MICRO` continuation run from that dispatch. It is inside the
   instruction, not an instruction boundary: no budget, event or
-  sequence-break check runs there, and a per-instruction count such as
-  instruction contract 17.4's is kept (17.7 step 5).
+  sequence-break check runs there, and instruction contract 3.2's work
+  count is kept (17.7 step 5).
 
   A return to `D-MICRO` restores the block and runs its tokens from the
   innermost, each with `t` (stack-group contract 7.4).
@@ -756,8 +757,8 @@ pointer of the word at `sp`. The routine pops neither.
    * Any other data type: the CADR halts (`ILLOP`); stop with a report
      naming the type.
 
-   The walk's reads start the count of 1.1's activation budget (CE1),
-   which the activation of step 5 continues.
+   The walk's reads add to the instruction's work count (1.1, CE1),
+   as the activation of step 5 does.
    `rest` := bit 21 (`%%ARG-DESC-QUOTED-REST`) or bit 20
    (`%%ARG-DESC-EVALED-REST`) of `ai` (`fef.json`); no other bit of `ai`
    is used.
@@ -905,7 +906,7 @@ the activation's end:
 ## 16. Unverified points
 
 * **CE1. Endless redispatch or search.** The CADR loops; the runtime
-  stops when the activation budget of 1.1 (2^25 guest reads) is spent. Experiment: none needed
+  stops when the work budget of instruction contract 3.2 is spent. Experiment: none needed
   for agreement (the reference never finishes); a fixture with a
   circular select-method list confirms the runtime's stop. Default as
   given.

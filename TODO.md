@@ -1086,27 +1086,45 @@ that falls outside or between its packages.
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
   needs the usim fork to be reachable from another machine; it has no
   public URL yet (`reference/usim.pin`).
-- [Medium] src/core/op_equal.c, docs/instruction-contract.md 17.4
-  Bounds: EQUAL's walk counts 2^24 cdr steps per level, restarting each
-  time a level starts, so lists of N cells whose cars nest 10 levels
-  deep (about 40K words at N = 1000) cost N^10 steps inside one
-  instruction, which the run budget cannot interrupt. 17.4 caps the
-  routine's steps in one macroinstruction at 2^24 (every level, C6's
-  character pairs and indirect-walk links, kept across guest calls and
-  resumes inside the instruction); replace the per-level counts with
-  that one count and its report.
-- [Medium] docs/instruction-contract.md 12.11, 17.4, 18.B4,
-  docs/callee-contract.md 1.1: each loop over guest memory inside one
-  instruction has its own cap (MEMQ's walk, EQUAL's steps, the indirect
-  walk's links, the activation's reads), so "no instruction does
-  unbounded work" holds only while every loop remembers one, and nested
-  loops are bounded by the product of their caps (EQUAL at the
-  guest-call depth with `EQUAL`'s function cell a long symbol chain: about
-  2^23 activations of up to 2^25 reads each in one instruction). Owner
-  decision: one per-instruction guest-access budget counted in the
-  access funnel and reset at the instruction boundary would make it hold
-  by construction and replace the per-routine counts.
-
+- [High] src/core/mem.c, interp.c, interp_internal.h, op_list.c,
+  op_misc.c, op_store.c, op_equal.c, op_array.c, op_plist.c, op_call.c,
+  numbers.c; docs/instruction-contract.md 3.2: replace the per-routine
+  step counts with the one work budget of 3.2. The funnel keeps the
+  work count (one per word a virtual access reads or writes, once when
+  it succeeds, plus one per CAR, CDR and CAR-and-CDR step through a new
+  `lm_mem_charge`; not code fetches, physical accesses or the pager's
+  and xlate's work inside an access), reset only at each instruction
+  start, in the run loop and in T1's code; an access that would pass
+  2^24 - 1 returns a new `LM_MEM_WORK_LIMIT` with no effect, which
+  `lm_t0_mem_stop` reports as 3.2 says; T1's inlined hit paths add to
+  it and make the same test. Delete MEMQ's, LENGTH's and ASSQ's link
+  counts (`LIST_MAX_LINKS`), EQUAL's step count (17.4), the indirect
+  walk's link count (18.B4, `WALK_LINKS`), 20.2's walk budget and the
+  callee contract's activation count, and change numbers.c's check
+  ahead of the work to `8 * (s + i + j + 8) <= L` (numbers contract
+  11). Tests: in each formerly counted routine (MEMQ, LENGTH, ASSQ, a
+  20.2 walk, EQUAL at depth 0 and at the guest-call depth, the 17.6
+  string loop, an indirect-array chain, a circular select-method list,
+  callee contract 4.2's walk, MEMQ down a symbol in cdr-of-symbol mode
+  2) a circular structure stops with 3.2's report and the state of its
+  stop list; a stop after side effects (an EQUAL past a guest call, a
+  nonlocal 7.4 offer loop) leaves the stores and the state that row's
+  other funnel stops leave; an access at the limit reaches no device
+  handler; a trap whose handler group resumes a continuation keeps the
+  switching instruction's count; the count is the same with the
+  translation cache cold and warm and with two store sizes; a loop of
+  many instructions, each below the limit, never stops, in T0 and T1;
+  the 1448-digit product of numbers contract B8 stops before its cons,
+  and the largest admitted product and division finish below the
+  limit (NU8). The state rule at the stop is the shared rewind of the
+  `op_plist.c ... op_pdl.c` item below.
+- [Medium] docs/instruction-contract.md 3.2, docs/pager-contract.md: the
+  pager's work inside one access (frame scan, ager passes, retries) is
+  not counted by the work budget, so one instruction's host time is
+  bounded by L times the largest pager service. A guest that arranges
+  the page tables so few frames can be evicted makes each service cost
+  O(frames). Measure the worst service and, if it matters, charge the
+  pager's work to the slice budget.
 ## Planned features
 
 - [Medium] docs/device-contract.md 7.2: `TRACK-MOUSE` (button buffer,
@@ -1207,6 +1225,9 @@ that falls outside or between its packages.
   `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`, `ARRAY-TO-BIGNUM` and
   `%COMPLEX-CONS`. Specify them in the same contract when a workload
   needs them; `\` and `INTERNAL-FLOOR-1` run often in the boot.
+  `XREM`, `REMAINDER-BIG-BIG` and the bignum GCD run the quadratic
+  `BIDIV` loop, so they need numbers contract 11's check ahead of the
+  work when specified, or they stop part-way after consing.
 - [Medium] docs/numbers-contract.md section 15, docs/callee-contract.md
   12.3: the support-vector call of 6.5 is `lm_ucall` with `ARITH-OUT`'s
   micro-stack tokens, which the contract does not yet name with their
@@ -1249,6 +1270,15 @@ that falls outside or between its packages.
   21 rows; TQ2 decides whether the boot's TV rows need the
   array-sheet path (`SELECT-SHEET-ARRAY`, `BITBLT-DECODE-ARRAY`) before
   it passes.
+- [Low] profiles/100/catalog, docs/instruction-contract.md 16.13: the
+  comparison rows' `traps` fields still name an S3.11 stop for a
+  number operand, and 16.13 cites "the write tests of S3.3a".
+- [Medium] docs/instruction-contract.md 21.2 (specification role):
+  the drawing limit admits 2^24 rows or column words, about 2^25
+  funnel accesses (a read and a write a column word), past 3.2's work
+  budget, so an admitted rectangle can stop part-drawn. Set the limit
+  so that what it admits stays within the budget, as 3.2's checks
+  ahead of the work require.
 - [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
   rewind to the instruction's start "unless stop.trap is set", which
   holds only while every stop leaves `trap` NULL. The allocator's
@@ -1257,17 +1287,6 @@ that falls outside or between its packages.
   number whose copy cannot be allocated keeps its pops instead of
   rewinding (19.11). Mark guest traps explicitly in `lm_stop_t` (set only
   by `lm_t0_trap` and a transport trap) and share one rewind helper.
-- [Medium] docs/instruction-contract.md 3.2, docs/callee-contract.md 1.1:
-  two per-instruction work limits coexist (3.2: 2^24 row-defined steps;
-  the callee contract: 2^25 guest reads per activation), and 3.2 holds
-  only for rows that opt in: 18.B4 keeps its own 2^24-link bound, and
-  `XREM`, `REMAINDER-BIG-BIG` and the bignum GCD (numbers contract
-  section 1, not yet specified) run the `BIDIV` loop. Spec role: decide
-  whether one count of funnel reads per instruction, reset at the
-  boundary and at a restart, should replace both, so the cap holds by
-  construction. Also stale: the comparison rows' `traps` fields in
-  contracts.json still name an S3.11 stop for a number operand, and
-  instruction contract 16.13 cites "the write tests of S3.3a".
 - [Medium] src/core/op_store.c (RPLACD-CDR-NEXT), alloc.c (`cons`): a
   stop after `lm_t0_alloc` (a write test that would copy a stack
   closure) leaves the new cons allocated with neither word written, so

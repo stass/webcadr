@@ -873,7 +873,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
         "halt on a forwarding or self-reference data type in the CAR-and-CDR step (section 12.5)",
-        "a walk of 2^24 links (a circular list) stops UNIMPLEMENTED with the state as at the instruction start (section 12.11)",
+        "a walk that spends the work budget (a circular list) stops UNIMPLEMENTED with the state as at the instruction start (sections 3.2, 12.11)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",
@@ -3026,7 +3026,7 @@
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
         "halt on the halt types of SKIP-IF-LIST (section 12.5) and on a non-header word under GAHDR (section 16.7)",
         "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
-        "stop UNIMPLEMENTED on a walk of 2^24 links (circular list, section 12.11)",
+        "stop UNIMPLEMENTED when the walk spends the work budget (circular list, sections 3.2, 12.11)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3509,7 +3509,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3543,7 +3543,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3577,7 +3577,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -3611,7 +3611,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A when the index is not below the length",
         "BAD-ARRAY-TYPE M-B on array type 0 or 20-31, no restart",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
+        "TRANS-TRAP in the header or displacement-descriptor read: section 4.1's protocol, continuing by section 18.B5; indirect arrays by the walk of section 18.B4, which stops UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2; stop UNIMPLEMENTED on a float or complex element type (S3.11) (section 16.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -4642,7 +4642,7 @@
       ],
       "traps": [
         "1365 PDL-OVERFLOW SPECIAL (lm_ucall's leave)",
-        "stop on a halting data type, a push past the PDL limit, the activation budget, or a trap in the walk or spread (CE10)",
+        "stop on a halting data type, a push past the PDL limit, the work budget (instruction contract 3.2), or a trap in the walk or spread (CE10)",
         "the activation's own traps"
       ],
       "allocates": "no; the activation it hands the call to (callee contract 12.4) is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
@@ -5799,7 +5799,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -5836,7 +5836,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -5872,7 +5872,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -5908,7 +5908,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -5941,7 +5941,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10305) when the index is not below the length; BAD-ARRAY-TYPE M-B (10306) on array type 0 or 20-31, no restart",
         "stop UNIMPLEMENTED on a float or complex element type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -5974,7 +5974,7 @@
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10305) when the index is not below the length; BAD-ARRAY-TYPE M-B (10306) on array type 0 or 20-31, no restart",
         "stop UNIMPLEMENTED on a float or complex element type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6010,7 +6010,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6046,7 +6046,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6082,7 +6082,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6118,7 +6118,7 @@
         "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
-        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
+        "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or the work budget of section 3.2",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6153,7 +6153,7 @@
         "the CAR and CDR steps' traps on list cells (sections 12.3, 12.4): TRANS-TRAP restartable through the token lists of section 17.10; BAD-CDR-CODE, no restart",
         "guest call at micro-stack depth 10 (section 17.7) through SVC-EQUAL, SVC-EQUALP or SVC-EQUALP-ARRAY: call block, special-PDL block, PDL-OVERFLOW SPECIAL (1365) through S3.5",
         "stop UNIMPLEMENTED naming S3.11 on the generic = of extended numbers or small flonums (section 17.4 C2, C5)",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or 2^24 cdr steps (section 17.11)",
+        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or the work budget (sections 3.2, 17.11)",
         "halt on the number-halt and atom-halt types (section 17.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
@@ -6190,7 +6190,7 @@
         "the CAR and CDR steps' traps on list cells (sections 12.3, 12.4): TRANS-TRAP restartable through the token lists of section 17.10; BAD-CDR-CODE, no restart",
         "guest call at micro-stack depth 10 (section 17.7) through SVC-EQUAL, SVC-EQUALP or SVC-EQUALP-ARRAY: call block, special-PDL block, PDL-OVERFLOW SPECIAL (1365) through S3.5",
         "stop UNIMPLEMENTED naming S3.11 on the generic = of extended numbers or small flonums (section 17.4 C2, C5)",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or 2^24 cdr steps (section 17.11)",
+        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or the work budget (sections 3.2, 17.11)",
         "halt on the number-halt and atom-halt types (section 17.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
@@ -6227,7 +6227,7 @@
         "the CAR and CDR steps' traps on list cells (sections 12.3, 12.4): TRANS-TRAP restartable through the token lists of section 17.10; BAD-CDR-CODE, no restart",
         "guest call at micro-stack depth 10 (section 17.7) through SVC-EQUAL or SVC-EQUALP-ARRAY: call block, special-PDL block, PDL-OVERFLOW SPECIAL (1365) through S3.5",
         "stop UNIMPLEMENTED naming S3.11 on the generic = of extended numbers or small flonums (section 17.4 C2, C5)",
-        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or 2^24 cdr steps (section 17.11)",
+        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or the work budget (sections 3.2, 17.11)",
         "halt on the number-halt and atom-halt types (section 17.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
@@ -6654,7 +6654,7 @@
         "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR (section 12.2)",
         "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 19.10",
-        "stop after 2^24 links (circular alist)",
+        "stop when the walk spends the work budget (circular alist, section 3.2)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
@@ -6913,7 +6913,7 @@
         "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
         "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6947,7 +6947,7 @@
         "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
         "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -6982,7 +6982,7 @@
         "a trap inside the named-structure check stops UNIMPLEMENTED (the CADR would push registers the row never set, section 20.2)",
         "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -7017,7 +7017,7 @@
         "a trap inside the named-structure check stops UNIMPLEMENTED (the CADR would push registers the row never set, section 20.2)",
         "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -7049,7 +7049,7 @@
         "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -7081,7 +7081,7 @@
         "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -7112,7 +7112,7 @@
         "ARGTYP POSITIVE-FIXNUM PP 0 (6315, 6317 restart XNTHCDR-SAFE-0 (6315)) when the count is not a fixnum or is negative, the list popped",
         "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
-        "stop UNIMPLEMENTED at 2^24 links walked, reachable on a circular list (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent, reachable on a circular list (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -7143,7 +7143,7 @@
         "ARGTYP POSITIVE-FIXNUM PP 0 (6315, 6317 restart XNTHCDR-SAFE-0 (6315)) when the count is not a fixnum or is negative, the list popped",
         "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
-        "stop UNIMPLEMENTED at 2^24 links walked, reachable on a circular list (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent, reachable on a circular list (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -7211,7 +7211,7 @@
         "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
         "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
-        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "stop UNIMPLEMENTED when the work budget is spent (sections 3.2, 20.2)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],

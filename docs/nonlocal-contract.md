@@ -410,14 +410,14 @@ answer is `more`, `t` := `x` and deliver `t` by instruction contract 6.6
   else `l` := `c`.
 
 The steps' own traps (`ARGTYP CONS`, transport) are 12.3 to 12.5's;
-a trap inside the loop is 12.1's. The loop counts toward the work limit
-(instruction contract 3.2), a step being one element; a stop there
-leaves the state as the loop left it, the offers made so far kept (as
-for a trap after an offer, NU10). With a make-list receiver the limit
-is not reached: 2^24 cells need 2^25 words, more than the address
-space, so on a circular list the receiver's cons runs out of storage
-first and stops or traps as the allocator contract says (the CADR too
-runs on until storage runs out).
+a trap inside the loop is 12.1's. The loop reads the list through the
+funnel, so the work budget of instruction contract 3.2 bounds it; its
+stop leaves the state as the loop left it, the offers made so far kept
+(as for a trap after an offer, NU10). With a make-list receiver each
+element also conses, so on a circular list the budget is spent or the
+receiver's cons runs out of storage, whichever comes first, the latter
+stopping or trapping as the allocator contract says (the CADR runs on
+until storage runs out).
 
 ### 7.5 `THROW-N` and `RETURN-N-KEEP-CONTROL` (1288-1320)
 

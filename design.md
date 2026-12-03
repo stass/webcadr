@@ -363,8 +363,12 @@ the page the written table entry names (section 4.3), and where dirty state
 is recorded. Because every write reaches it by
 construction, no writer has to remember invalidation. An access to an
 unmapped address is a guest fault or a device call, never a host
-out-of-bounds read. Compiled code may inline the hit path of a read or write
-and must call the funnel on any miss.
+out-of-bounds read. The funnel also counts the virtual accesses of the
+running instruction, and one for each CAR or CDR step, and refuses, with no effect, the one past the
+instruction's work budget (instruction contract 3.2), so every loop that
+reads or writes guest memory is bounded without counting steps of its
+own. Compiled code may inline the hit path of a read or write, adding to
+that count as the funnel does, and must call the funnel on any miss.
 
 ### 4.6 Objects
 
@@ -1308,10 +1312,12 @@ The worker calls `lm_run` in slices bounded by both the instruction budget
 and elapsed time, and yields to its event loop between slices through a
 `MessageChannel`, which background tabs do not throttle. Operations whose
 work for one instruction their operands bound, such as a disk transfer or
-a block transfer, charge the budget in proportion, so a slice stays bounded. An
-instruction whose work grows with guest data beyond what its operands
-bound (a list walk, a bignum product) stops at a work limit instead
-([instruction contract 3.2](docs/instruction-contract.md)). The
+a block transfer, charge the budget in proportion, so a slice stays bounded. The
+work of one instruction is bounded by construction: the access funnel
+counts the virtual accesses each instruction makes and refuses the one
+past a fixed work budget, so an instruction whose work grows with guest
+data (a list walk, a comparison) stops with a report instead of running
+on ([instruction contract 3.2](docs/instruction-contract.md)). The
 core is never re-entered while it runs.
 
 The page never stays blank: error handlers are installed before any module

@@ -201,42 +201,160 @@ step 3 (the operand fetch's `TRANS-TRAP`), 12.2, 13.5, 14.7 and 14.8
 (`CALL-TRAP`, `FUNCTION-ENTRY`, `EXIT-TRAP`), 15.8, 16.12, 17.10,
 18.A9, 18.B6, 19.10 and 20.8.
 
-### 3.2 The work limit
+### 3.2 The work budget
 
 The CADR finishes every instruction however long its routine runs, and
 takes a sequence break inside one only where the routine tests for one
 (12.15 U8; the bignum loops of numbers contract 5.3 and 5.4 test for
 none). The runtime retires an instruction as one unit of the slice's
 instruction budget (design 9.2) and checks for events only between
-instructions, so it caps the instructions whose work grows with guest
-data beyond what their operands' sizes bound. Such a row defines a
-**step** and counts its steps, from 0 when the instruction starts and
-again from 0 when a trap's restart resumes it. A row takes at most
-2^24 - 1 steps, the **work limit**: in place of the step that would
-make the count 2^24, the runtime stops `UNIMPLEMENTED` with a report
-naming the row, the object or operands it was working on and the count.
-The state reported is the one the row's other stops report (13.9,
-16.13: the instruction's start, or after the operand fetch for an ND1
-or ND2 row; after a restart, the state at the resume), unless the row
-has stored before the stop, in which case it says so and the state is
-as left so far. A row whose count follows from its operands before it
-starts computes it exactly (it can exceed 32 bits) and stops, before any
-cons or store, when it is 2^24 or more. Each row that counts names this
-section and says what a step is.
+instructions, so it bounds the work of one instruction by construction:
+every loop inside an instruction either goes through the access funnel
+or runs a list step on each iteration, where one count bounds it, or
+runs a number of times fixed before it starts (below).
 
-The value: a list has at most one link per word of the 2^24-word
-virtual address space, so a walk of 2^24 links is circular (12.11).
-Where a row can pass the limit without a cycle (20.2's nested walks;
-the bignum products and quotients of numbers contract 11), the CADR
-would finish, and the stop is a limit of the runtime that the row
-states. The time an instruction at the limit takes is provisional: a
-native walk of 2^24 CAR-and-CDR steps takes about 0.8 s (12.11), a
-bignum step is two funnel reads and a 31-bit multiply, and the Wasm
-build is unmeasured. Experiment: time a 2^24-link MEMQ walk and a
-4095-by-4095-digit product (numbers contract 12, B8) in both builds.
-Default if the experiment cannot be run: keep 2^24. Operations whose
-work their operands bound, such as a disk or block transfer, are not
-capped; they charge the slice's budget in proportion (design 11.2).
+**The count.** The funnel keeps one count, the **work count**. Each
+word the funnel reads or writes at a virtual address while an
+instruction runs adds one, once, when the access to it succeeds: the
+raw read and write (`lm_mem_read`, `lm_mem_write`), the tested write
+(`lm_mem_write_tested`) and the typed read and write built on them,
+each word they touch counted (a typed read that follows k forwarding
+words counts k + 1; a typed write counts the destination words it
+reads and the word it stores), the PDL's pushes and pops and the
+allocator's reads and writes included. `lm_mem_write_test` touches no
+word and adds nothing. A word at a device window counts as any other,
+so a loop over device registers or TV memory is bounded as a list
+walk is. Each run of the CAR step, the CDR step or the CAR-and-CDR
+step (12.3-12.5) also adds one, before its type dispatch and whatever
+it then reads (`lm_mem_charge(1)`, the funnel's entry that adds to the
+count with the same check and status as an access): a step on a
+symbol or a number can return without a read (in car-of-symbol mode 2
+a symbol's car is `NIL`, and in cdr-of-symbol mode 2 its cdr is the
+symbol itself, 12.3 and 12.4), so MEMQ or any walk down such a symbol
+reads nothing and would otherwise run forever, as it does on the
+CADR. Charging the step itself bounds every walk built on the steps,
+whatever they meet.
+
+Not counted: code fetches (`lm_mem_fetch_code`: an instruction's word
+and a long branch's second halfword, 11.3); physical accesses
+(`lm_mem_read_phys`, `lm_mem_write_phys`: the disk transfer's page
+moves, bounded by the device contract's CCW limit and charged to the
+slice budget per block, and the physical-address rows' single words);
+and whatever the funnel does inside one access before it succeeds:
+the translation cache's fill, the pager's service of a page fault or
+of a write fault and the funnel's retries after it (pager contract).
+Whether those happen depends on the translation cache and on which
+pages are resident, and so on the configured store size, which is
+host configuration; counting them would make the count differ between
+hosts. The count is therefore a function of the instruction's operands,
+guest memory and the accesses the row's operations make.
+
+**The same count in T0 and T1.** T1 calls T0's operations (design
+9.2), so it makes exactly the funnel accesses and `lm_mem_charge`
+calls T0 makes for each instruction, none removed or merged. Compiled
+code sets the count to 0 at the start of each instruction it runs, as
+the run loop does, and a funnel hit path it inlines (design 4.5) adds
+to the count and makes the same limit test, or leaves to the funnel
+when the count is near L.
+
+**Reset.** The count is set to 0 at the start of every instruction,
+in T0's run loop and in T1's code, and nowhere else. Everything an
+instruction does until the next instruction starts adds to its one
+count: a guest call whose callee runs without an instruction boundary
+(an inline U-entry callee, 17.7 and callee contract 3 step 9; a
+`D-MICRO` resume, 17.8), an activation's redispatches and searches
+(callee contract 1.1), nested walks, and a stack-group switch with
+what it runs before the next instruction starts: a trap that enters
+a resumable group, or a resume of a trapped instruction's
+continuation, runs that continuation inside the instruction making
+the switch (stack-group contract 7.1, 7.4), so a chain of switches
+that never reaches an instruction start shares one budget. A row's
+own counters that are part of its result (a position, a length) are a
+different thing: they are kept across a trap as the row's continuation
+says, and the work count is not reset there. The count is never
+machine state: state images, stack groups and lockstep records are
+taken at instruction boundaries, where it is about to be reset, so
+none holds it.
+
+**The limit and the stop.** The limit L is 2^24 - 1 accesses
+(provisional, below). The funnel checks before it touches a word: an
+access whose word would make the count exceed L is not made, and the
+funnel returns `LM_MEM_WORK_LIMIT` with no effect (`include/lm/mem.h`);
+a device access refused this way never reaches its handler. A row propagates the status as it
+propagates every other funnel stop status; it is not a guest trap and
+has no continuation. The run loop stops `UNIMPLEMENTED` with a report
+naming the row (and, inside an inline callee or a `D-MICRO` resume, the
+innermost token, 17.8), the instruction's `pc`, the count, the virtual
+address of the refused access and the instruction's operands as at its
+start. No row defines a step of its own: every row reaches the funnel
+or a list step, so every row can stop here, whether or not its stop
+list names the budget.
+
+**The state at the stop.** A work-limit stop is a funnel stop and
+leaves the state any funnel stop at the same access leaves: the state
+the row's stop list gives for a stop of the funnel at that point, and
+otherwise 13.9's (the instruction's start, after the operand fetch for
+an ND1 or ND2 row, `pc` past the instruction; after a restart, the
+state at the resume). A row that has stored before the stop says so in
+its stop list, and the state is as written so far: the stores stay,
+since no stop is guest-visible and the machine does not run on from
+it. The stop needs no rule of its own and no row its own rewind for
+it.
+
+**Checks ahead of the work.** A row whose work follows from its
+operands before it starts computes that work exactly (it can exceed 32
+bits) and stops, before any cons or store, when the work would not fit:
+numbers contract 11 for the bignum products and quotients, and 21.2's
+drawing limit for the TV rows. Each such check is the first test of
+its row's work and is set so that what it admits stays within L
+accesses; the budget is the backstop, reached only if that accounting
+is wrong.
+
+**Loops that do not reach the funnel.** A loop that neither accesses
+guest memory nor runs a list step on every iteration runs a number of
+times fixed before it starts by something other than guest data. The
+contracts have two: the bit and digit loops of the fixnum and flonum
+rows, whose length is the word's or the mantissa's width, and the disk
+transfer's CCW loop (physical moves, at most 177777 CCWs, 65535
+decimal, device contract 2.4). Every other loop in the contracts (the
+list walks of MEMQ, LENGTH, ASSQ and 20.2, NTHCDR's CDR steps, 17.4's
+comparison and 17.6's string loop, 18.B4's indirect walk, the bignum
+digit loops, which read their digits through the funnel (numbers
+contract 9.1), the callee contract's redispatches and searches,
+nonlocal contract 7.4's offers) runs a list step or reads guest memory
+on each iteration. A row that adds a loop of the first kind states
+its bound.
+
+**What the budget bounds.** One instruction makes at most L counted
+accesses and list steps. Each access may also run one pager service,
+whose own work the pager contract bounds (its frame scan and ager
+passes); that work is not counted, so an instruction's host time is
+bounded by L times the largest service, not by L alone.
+
+**The value.** A walk's cost per link depends on its row: the step's
+charge, one or two reads of the cell (more when the cell is
+forwarded), and the row's own PDL traffic (LENGTH rewrites its count
+on each link, 16.5; ASSQ pushes and pops around its CAR step, 19.8).
+A list walk that stops at the limit is circular, runs down a symbol
+that is its own cdr, or is longer than L divided by its row's cost per
+link, at least 2^21 links for every row when no cell is forwarded
+(12.11). Where a row can pass
+the limit on finite data (such a list; 17.4's comparison of two large
+structures; 20.2's nested walks; a row that touches each word of a
+large object several times), the CADR would finish, and the stop is a
+limit of the runtime. L is provisional:
+whether it is above every legitimate instruction's count is not yet
+measured. Experiment: run the engine over the reference traces and
+fixtures recording each instruction's largest count by row, and run
+the worst-case legitimate instructions: a full-screen
+`%DRAW-RECTANGLE` (23,112 column words, 21.2), a `%BLT` of the largest
+array once its row is specified, the longest bignum division numbers
+contract 11 admits, with an add-back on every pass, and MEMQ, LENGTH
+and ASSQ walks of the longest lists the traced worlds hold; time the last in both builds (a native walk of 2^24 CAR-and-CDR
+steps takes about 0.8 s, 12.11; the Wasm build is unmeasured). Default
+if the experiment cannot be run: L = 2^24 - 1. Operations whose work
+their operands bound, such as a disk transfer, charge the slice's
+budget in proportion (design 11.2) and are not counted.
 
 ## 4. Operand fetch
 
@@ -1315,21 +1433,23 @@ by the error modes.
 **MEMQ on a circular list.** The guest controls the list, and on the CADR
 a circular one loops until a sequence break is taken inside the
 CAR-and-CDR read (12.5; 12.15, U8). The runtime retires MEMQ as one
-instruction, as the reference counts it, and bounds the walk by the
-work limit of 3.2, a step being one CAR-and-CDR step: a list has at
-most one link per word of the 2^24-word virtual address space, so a
-walk that reaches 2^24 links is circular and stops `UNIMPLEMENTED` with
-a report naming MEMQ and the list, with the state as at the
+instruction, as the reference counts it, and the work budget of 3.2
+bounds the walk: each CAR-and-CDR step adds to the work count, a walk
+that reaches the limit is circular, runs down a symbol that is its own
+cdr (12.4, cdr-of-symbol mode 2), or is longer than 3.2's bound for
+the row, and the funnel's `LM_MEM_WORK_LIMIT` stops MEMQ
+`UNIMPLEMENTED` with 3.2's report (the list is an operand), with the
+state as at the
 instruction's start and `pc` past the instruction, as 13.9 and 16.13
 report every stop of a misc instruction. That is where the
 CADR's macro PC stands throughout the routine: the instruction stream
 advances it when `QMLP` fetches the instruction, before the dispatch
 (uc-macrocode 6-11, 61-63), so no microcode routine sees its own
-instruction's address in it. A native walk to the bound takes about
-0.8 s (2^24 CAR-and-CDR steps through the funnel; the Wasm build's
-time is unmeasured), which a slice overruns once, at the stop; a walk
-that ends before the bound retires the instruction, and the slice ends
-at the next instruction boundary as usual.
+instruction's address in it. A native walk of 2^24 CAR-and-CDR steps
+through the funnel takes about 0.8 s (the Wasm build's time is
+unmeasured), which a slice overruns once, at the stop; a walk that
+ends before the limit retires the instruction, and the slice ends at
+the next instruction boundary as usual.
 
 ### 12.12 POPPDL-n, %P-CONTENTS-OFFSET and %P-DATA-TYPE
 
@@ -3322,10 +3442,9 @@ Deliver `t`. Traps, continuations and out-of-scope cases are those of
    point where the CADR takes a pending sequence break (`QCDR-SB`,
    `CHECK-PAGE-READ-SEQUENCE-BREAK`, uc-fctns 53-59); the runtime takes
    sequence breaks at instruction boundaries only, as 12.15 U8 says.
-   The walk is bounded by the work limit (3.2), a step being one CDR
-   step, as MEMQ's is (12.11): at 2^24 links the list is circular and
-   the runtime stops `UNIMPLEMENTED` naming LENGTH and the list, with
-   the state as at the instruction's start and `pc` past the
+   The work budget of 3.2 bounds the walk, as it bounds MEMQ's (12.11):
+   a walk that reaches the limit is circular or too long (12.11), and the stop
+   leaves the state as at the instruction's start, `pc` past the
    instruction (16.13; the same state as MEMQ's stop).
 5. If x's data type is `DTP-ARRAY-POINTER` (17): push x back (raw, CDR
    code 0), pop it again as the array (`GAHDRA`) and read its header by
@@ -3690,7 +3809,7 @@ row, the instruction's `pc` and the reason, with the state as at the
 instruction's start (`pc` past it), as 13.9 says.
 
 * **The indirect walk's own stops** (18.B4): an index or length of
-  2^25 or more, a circular chain, a trap inside the walk.
+  2^25 or more, the work budget of 3.2, a trap inside the walk.
 * **Float and complex array elements** (16.8): stop `UNIMPLEMENTED`,
   S3.11.
 * **The number class and the overflows of 16.6**: stop `UNIMPLEMENTED`,
@@ -4081,26 +4200,18 @@ list at the guest-call depth loops through guest calls with no
 instruction boundary.
 
 The runtime takes sequence breaks at instruction boundaries only (12.15
-U8), so it caps the routine's work in each **macroinstruction**: one
-count, kept in the machine, set to 0 at every instruction boundary and
-carried, not reset, across every guest call, inline callee and resume
-from a token list (17.8) inside the same instruction. Each of these
-**steps** adds one: a start of C1 (the top comparison, a car comparison
-at a new level, the cdr comparison of C8), a character pair 17.6 step 8
-compares for C6, and a link of an indirect-array walk (18.B4) 17.6 runs
-for C6. A step that would make the count exceed 2^24 (16777216 decimal)
-is not taken: the runtime stops `UNIMPLEMENTED` with a report naming
-the row (EQUAL, EQUALP, `PUSH-CDR-IF-CAR-EQUAL`, or the innermost token
-of the resumed list), the instruction's `pc`, the mode, `d0`, the level
-`n` and the step's two operands (`x` and `y`, or the two strings), with
-the state as 17.11 says (17.13 EQ8). Each step does a bounded amount of
-other guest-memory work (the CAR and CDR steps and the header reads
-follow at most `LM_MEM_MAX_FORWARDS` forwards, `include/lm/mem.h`), so
-no instruction does more than 2^24 steps of the routine, however the
-calls nest, and a comparison that ends below the cap gets the result
-the CADR gets. Circularity in the cars reaches the guest call at depth
-10 and recurses through the guest call, as on the CADR, until the
-regular or special PDL overflows or the cap is reached.
+U8), so the work budget of 3.2 bounds the routine's work in each
+**macroinstruction**: every comparison step reads its operands through
+the funnel, and the one count is kept, not reset, across every guest
+call, inline callee and resume from a token list (17.8) inside the same
+instruction (it is reset only at an instruction start, 3.2). However the calls nest, the funnel's
+`LM_MEM_WORK_LIMIT` stops the routine `UNIMPLEMENTED` with 3.2's
+report, which names the innermost token of a resumed list as the row,
+with the state as 17.11 says (17.13 EQ8); a comparison that ends below
+the limit gets the result the CADR gets. Circularity in the cars
+reaches the guest call at depth 10 and recurses through the guest call,
+as on the CADR, until the regular or special PDL overflows or the
+budget is spent.
 
 ### 17.5 INTERNAL-CHAR-EQUAL
 
@@ -4224,7 +4335,7 @@ C7):
    both run from that loop, never from inside the routine's host frame,
    so guest calls that nest do not nest host frames (17.3's "no host
    recursion"; S3.5, 17.14). That dispatch is inside the instruction and
-   is not an instruction boundary: 17.4's count is kept, and no budget,
+   is not an instruction boundary: 3.2's work count is kept, and no slice-budget,
    event or sequence-break check runs there.
 
 With the function cells of the System 100 band, the callee of
@@ -4396,7 +4507,7 @@ state as at the instruction's start, as 13.9 says.
 * **17.6's element reads** of a Q-type array that transport-trap, and of
   a bad array type (17.6 notes).
 * **A token list of the wrong shape** (17.8).
-* **2^24 steps** of the routine in one instruction (17.4, Bounds).
+* **The work budget** of 3.2 spent inside the routine (17.4, Bounds).
 * **Halts**: the number-halt types in C2, the halt kind of numbers
   contract 6.1 inside `=` (C2, C5), and the atom-halt types in C4;
   from C6, `GAHDR`'s halt in 17.6 (16.7) and the walk's step 2 halt
@@ -4500,14 +4611,16 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
   and `"ABC"`, run in the reference: `NIL` confirms (the same lists nested
   3 deep give `T`). Default: as specified (mode EQUAL after the call).
 
-* **EQ8. The step cap.** The cap of 17.4 (2^24 steps an instruction)
-  is the runtime's; the CADR has none and finishes any comparison that
-  ends, however long. A System 100 comparison that needs 2^24 steps in
-  one instruction would compare about 2^23 list cells or 2^24
-  characters; none is known. Experiment: none against the reference,
-  which loops where the cap stops; a runtime fixture comparing two
-  circular lists, at depth 0 and at the guest-call depth, confirms the
-  stop. Default: as specified.
+* **EQ8. The work budget.** The budget of 3.2 (2^24 - 1 funnel accesses
+  an instruction) is the runtime's; the CADR has none and finishes any
+  comparison that ends, however long. A comparison reads each of its
+  two operands' words at least once, so one that reaches the limit
+  compares structures of about 2^23 words each, or circular ones; no
+  System 100 comparison that large is known. Experiment: none against
+  the reference, which loops where the budget stops; a runtime fixture
+  comparing two circular lists, at depth 0 and at the guest-call depth,
+  confirms the stop, and 3.2's experiment measures the largest count a
+  traced comparison reaches. Default: as specified.
 * **EQ9. A transport trap in C6's displaced setup.** What the CADR
   saves for it (the token block of `XSTRING-EQUAL`'s callers and the
   PDL words of 17.6's notes) is read from the source, not observed.
@@ -5245,10 +5358,12 @@ check. A word the walk pushes is above `sp` when the instruction ends
 and is not machine state (section 1); the runtime does not write them.
 
 **Bounds.** `q` and `S` after an offset are below 2^26; if either is
-2^25 or more, or the walk reaches 2^24 links (a chain longer than that
-is circular: each array takes at least three words), the runtime stops
-`UNIMPLEMENTED` naming the row and the array, state as at the
-instruction's start. The link bound also bounds the instruction's work;
+2^25 or more, the runtime stops `UNIMPLEMENTED` naming the row and the
+array, state as at the instruction's start. Each link's header and
+descriptor reads go through the funnel, so the work budget of 3.2
+bounds the walk (a chain that reaches the limit is circular: each array
+takes at least three words), stopping with the same state. The budget
+also bounds the instruction's work;
 the CADR would loop. With mismatched types (step 3) `E + q` can run
 past the target array, and a byte or `ART-32B` store then raw-writes
 without a write test into whatever words follow, headers included; the
@@ -5310,8 +5425,8 @@ As 16.13, the state reported is that at the instruction's start:
   `ART-Q-LIST` and the types stored like `ART-Q`): stops as the typed
   write's does (allocator contract 7); an extra-PDL object is copied
   out.
-* **The indirect walk**: an index or length of 2^25 or more, 2^24
-  links, a trap or `TRANS-TRAP` inside it (18.B4).
+* **The indirect walk**: an index or length of 2^25 or more, the work
+  budget of 3.2, a trap or `TRANS-TRAP` inside it (18.B4).
 * **Halts**: a non-header word under `GAHDR` or in the walk.
 
 ### 18.B8 Worked examples
@@ -5704,10 +5819,9 @@ is also kept as `M-B`. Repeat:
 4. Pop the pushed cdr into `t`. If the key of step 3 is `k` (same
    object), the result is `e`; else go to 1.
 
-Deliver the result. Pops 2. The walk is bounded by the work limit
-(3.2), a step being one link of the alist, as MEMQ's is (12.11): at
-2^24 links the alist is circular and the runtime stops `UNIMPLEMENTED`
-naming ASSQ, with the state as at the instruction's start.
+Deliver the result. Pops 2. The work budget of 3.2 bounds the walk, as it bounds
+MEMQ's (12.11): a walk that reaches the limit is circular or too long, and the
+funnel's stop leaves the state as at the instruction's start.
 
 ### 19.9 PDL rows: %ASSURE-PDL-ROOM, %MAKE-EXPLICIT-STACK-LIST(*), %SPREAD, SHRINK-PDL-SAVE-TOP
 
@@ -5818,7 +5932,7 @@ instruction's start, `pc` past it.
 * **%MAKE-EXPLICIT-STACK-LIST with `n'` above `sp - ap`; the starred row
   with `n'` below 2; SHRINK-PDL-SAVE-TOP with a count above `sp - ap`**:
   stop (MQ4).
-* **ASSQ past 2^24 links**: stop.
+* **The work budget** (3.2) spent in ASSQ's walk: stop.
 * **A write test that would copy a stack closure** in the list store or
   the cons store: stops as the typed write's does (design 4.5).
 * **Halts**: NUMBERP's halt types; `GAHDR`'s non-header word (16.7).
@@ -5960,20 +6074,18 @@ the CAR step, the CDR step and the CAR-and-CDR step are 12.3, 12.4 and
 12.5, with their error modes, traps, restarts and stops. "`a` is `b`" is
 12.2's same object. Three more:
 
-**The walk budget.** Each row counts the links it walks: one per CDR
-step and one per CAR-and-CDR step, nested walks included (TYPEP's `GET`,
-`NTH` and MEMQ walks count toward TYPEP's one budget, in place of MEMQ's
-own count of 12.11). The budget is the work limit of 3.2 with a link as
-the step: at 2^24 links the runtime stops `UNIMPLEMENTED` naming the
-row, the list or object it was walking and the count, with the state as
-at the instruction's start (19.11). For one walk this is MEMQ's bound: a
-list has at most one link per word of the virtual address space, so a
-walk that long is circular. GETL's product of two walks and TYPEP's
-repeated walks can also reach it without a cycle, where the CADR would
-finish; that is the documented limit of 3.2 (no world is known to hold
-a plist and an indicator list whose product passes 2^24). NTHCDR's count is below 2^24 (20.5 step 2),
-so NTHCDR and NTH reach the budget only inside TYPEP; the safe rows walk
-to the end of the list (20.5) and can reach it on a circular one. The
+**The walk budget.** Every walk below reads its list through the
+funnel, so the work budget of 3.2 bounds the rows' walks, nested walks
+included (TYPEP's `GET`, `NTH` and MEMQ walks add to the one count of
+its instruction): the funnel's `LM_MEM_WORK_LIMIT` stops the row
+`UNIMPLEMENTED` with 3.2's report, with the state as at the
+instruction's start (19.11). For one walk this is MEMQ's bound: a walk
+that reaches the limit is circular or too long (12.11). GETL's product of two walks,
+TYPEP's repeated walks and an NTHCDR or NTH of a large count around a
+circular list (20.5) can also reach it where the CADR would finish;
+that is the documented limit of 3.2 (no world is known to hold a plist
+and an indicator list whose product approaches it). The safe rows walk
+to the end of the list (20.5) and reach it on a circular one. The
 CADR can take a sequence break inside `QCDR-SB` and the CAR-and-CDR
 read; the runtime takes them only at instruction boundaries (12.15 U8).
 
@@ -6281,7 +6393,7 @@ restored `sp` are not machine state (section 1).
   (20.2), in the GET rows, GETL and TYPEP's `GET`.
 * **Instances in the CAR and CDR steps** (NTH, NTHCDR, the GET walks,
   TYPEP's `NTH`): as 12.13.
-* **The walk budget**: 2^24 links (20.2).
+* **The work budget** of 3.2 (20.2).
 * **A trap inside the named-structure check of GETL or
   GET-LOCATION-OR-NIL** (20.2).
 * **AP-1 on an array type 0 or 20-31** (20.6; PQ4).
@@ -6516,8 +6628,9 @@ columns) for `%DRAW-RECTANGLE` (21.7, 21.8). Past the limit the runtime
 stops `UNIMPLEMENTED` naming the row and the counts, with the state of
 21.10. The CADR would finish, or trap partway; the limit is a documented
 bound of the runtime that keeps one instruction's work to tens of
-milliseconds, as the walk budget of 20.2 does. A whole 768 by 963 screen
-is 23,112 words. The limit applies to the counts as given, not to the
+milliseconds, checked ahead of the work, with the work budget of 3.2 as
+the backstop. A whole 768 by 963 screen is 23,112 words. The limit
+applies to the counts as given, not to the
 rows the CADR would reach: a %DRAW-RECTANGLE whose height times its
 columns passes the limit on a sheet with `LPL` > 0 stops, where the CADR
 would often trap partway instead: 22521 at the first row past `END`, or
