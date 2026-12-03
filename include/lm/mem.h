@@ -58,10 +58,10 @@
  * (LM_PHT_MAP_HALTING), the access is LM_MEM_HALT (detail: the page). The
  * other swap statuses (flushable, prepaged, age trap) change the entry
  * at the first access, and the remaining map status (6) needs the fault
- * path; both, and a page the table lacks, stay LM_MEM_PAGE_FAULT for the
- * pager (S3.2). The read/write-first update at the first write (state
- * contract 4) is the pager's too: such a page is filled read-only, so its
- * first write stops LM_MEM_WRITE_FAULT. A lookup that ends at neither an
+ * path; both, and a page the table lacks, are LM_MEM_PAGE_FAULT, the
+ * pager's (see "The pager" below). The read/write-first update at the
+ * first write (state contract 4) is the pager's too: such a page is
+ * filled read-only, so its first write is LM_MEM_WRITE_FAULT. A lookup that ends at neither an
  * entry nor a hole is LM_MEM_BAD_TABLE, and an entry or wired page whose
  * frame lies outside the store LM_MEM_BAD_PADDR (detail: the frame's
  * first store index).
@@ -90,9 +90,10 @@
  * bit 19 is set unless that page's xlate entry has LM_XLATE_OLDSPACE, map
  * bit 18 unless it has LM_XLATE_EXTRA_PDL. The funnel reads the map bit
  * only when the two entries for the word's data type differ in outcome;
- * then a pointer into the paged space whose page is a miss stops with
- * LM_MEM_PAGE_FAULT on that page (the pager fills the entry, flags and
- * all). A pointer whose 24-bit form is at or above LM_PAGED_LIMIT, the
+ * then a pointer into the paged space whose page is a miss the fill
+ * cannot fill takes the bit from the pager's map_bits (its region's,
+ * docs/pager-contract.md 13), or without a pager stops with
+ * LM_MEM_PAGE_FAULT on that page. A pointer whose 24-bit form is at or above LM_PAGED_LIMIT, the
  * lowest direct address (a window, either form, or the 24-bit A-memory
  * alias), has map bit LM_DIRECT_MAP_BIT (transport.json
  * `direct_addresses`); a gap pointer at or above 2^LM_MAPPED_BITS, whose
@@ -218,7 +219,8 @@ typedef enum lm_mem_access {
 	LM_MEM_CODE_FETCH,
 	LM_MEM_PHYS_READ,
 	LM_MEM_PHYS_WRITE,
-	LM_MEM_SETUP
+	LM_MEM_SETUP,
+	LM_MEM_PAGER            /* a stop of the pager (lm_mem_stop_pager) */
 } lm_mem_access_t;
 
 /*
@@ -240,7 +242,10 @@ typedef enum lm_mem_access {
  * header-forward, the header word), 0 when a typed access stopped while
  * reading, else the word to be written for a write, else 0.
  *
- * `name` is set only for a stop on a typed word's outcome: then `kind`
+ * A stop the pager reports (lm_mem_stop_pager) has access LM_MEM_PAGER,
+ * the address and page (detail) it names and its condition in `name`.
+ *
+ * Otherwise `name` is set only for a stop on a typed word's outcome: then `kind`
  * is the access kind that dispatched on it, and `name` is the error-table
  * entry for LM_MEM_TRAP, the dispatch's handler label for the other
  * table outcomes, or, for LM_MEM_UNSUPPORTED, what the funnel could not
@@ -375,6 +380,9 @@ lm_xlate_entry(uint32_t frame, lm_xlate_access_t access, uint32_t flags)
  */
 lm_mem_status_t lm_mem_set_page_table(lm_paddr_t first, uint32_t entries,
     uint32_t mask, uint32_t wired);
+
+/* The xlate entry of virtual page `page`; 0 (a miss) past the paged space. */
+lm_xlate_t lm_xlate_get(uint32_t page);
 
 /* lm_xlate_set()'s pht_entry for an entry set from no table entry. */
 #define LM_XLATE_UNHASHED UINT32_MAX
@@ -543,5 +551,61 @@ lm_mem_status_t lm_mem_peek(lm_vaddr_t va, lm_q_t *out);
 /* Physical read and write, by store index. */
 lm_mem_status_t lm_mem_read_phys(lm_paddr_t pa, lm_q_t *out);
 lm_mem_status_t lm_mem_write_phys(lm_paddr_t pa, lm_q_t word);
+
+/*
+ * The pager (docs/pager-contract.md section 3). Without one installed, a
+ * miss the resident-page fill cannot fill stops LM_MEM_PAGE_FAULT and a
+ * write to a page mapped read-only LM_MEM_WRITE_FAULT, as above. With
+ * one, either result calls `fault` and the translation of the word is
+ * repeated, as the CADR restarts the memory cycle: at most
+ * LM_MEM_PAGER_CALLS calls for one word, and a further fault is
+ * LM_MEM_BAD_TABLE. `fault` returns LM_MEM_OK when it changed the tables
+ * (*written set when it wrote the word itself and the write is complete,
+ * which happens only for a read-only fault), or a stop it has recorded
+ * through lm_mem_stop_pager() or a nested access recorded. A typed
+ * access that needs the map meta bit of a page the fill cannot fill calls
+ * `map_bits` instead, which gives the page's xlate flags
+ * (LM_XLATE_OLDSPACE, LM_XLATE_EXTRA_PDL) and changes no table. While
+ * either runs, a fault of a nested access stops as without a pager, so
+ * the pager is never reentered. lm_mem_init and lm_mem_init_partial
+ * remove the pager.
+ */
+#define LM_MEM_PAGER_CALLS 2u
+
+typedef struct lm_mem_fault {
+	uint32_t   page;      /* the virtual page */
+	lm_vaddr_t vaddr;     /* the address accessed */
+	bool       write;     /* a write access (else a read or code fetch) */
+	bool       read_only; /* LM_MEM_WRITE_FAULT, else LM_MEM_PAGE_FAULT */
+	lm_paddr_t paddr;     /* read_only: the store index of the word */
+	lm_q_t     word;      /* read_only: the word to be written there */
+} lm_mem_fault_t;
+
+typedef struct lm_mem_pager {
+	lm_mem_status_t (*fault)(void *ctx, const lm_mem_fault_t *f,
+	    bool *written);
+	lm_mem_status_t (*map_bits)(void *ctx, uint32_t page, uint32_t *flags);
+	void *ctx;
+} lm_mem_pager_t;
+
+/* Installs `pager` (copied); NULL removes it. */
+void lm_mem_set_pager(const lm_mem_pager_t *pager);
+
+/*
+ * Records a stop of the pager as the last stopped access (access
+ * LM_MEM_PAGER) and returns `status`.
+ */
+lm_mem_status_t lm_mem_stop_pager(lm_mem_status_t status, uint32_t address,
+    uint32_t page, const char *name);
+
+/* The declared page hash table (lm_mem_set_page_table), for the pager. */
+typedef struct lm_mem_page_table {
+	lm_paddr_t first;  /* store index of word 0 */
+	uint32_t   words;  /* A-PHT-INDEX-LIMIT; 0: no table */
+	uint32_t   mask;   /* A-PHT-INDEX-MASK */
+	uint32_t   wired;  /* wired size, in pages */
+} lm_mem_page_table_t;
+
+lm_mem_page_table_t lm_mem_page_table(void);
 
 #endif

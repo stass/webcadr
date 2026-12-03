@@ -129,7 +129,7 @@
   126           185         134          51  unverified  MISC 272                         NTHCDR
   127           182         108          74  implemented  MISC 200                         %MAKE-POINTER
   128           179         107          72  unverified  MISC 389                         %P-LDB-OFFSET
-  129           178         178           0  specified   MISC 431                         %PAGE-STATUS
+  129           178         178           0  implemented  MISC 431                         %PAGE-STATUS
   130           163         163           0  unverified  MISC 320                         COPY-ARRAY-CONTENTS
   131           157         104          53  implemented  QIND3 SET-ZERO                   SET-ZERO
   132           153         140          13  unverified  MISC 349                         %ACTIVATE-OPEN-CALL-BLOCK
@@ -138,7 +138,7 @@
   135           138          89          49  implemented  MISC 246                         CONS
   136           137          62          75  unverified  MISC 544                         CHAR-UPCASE
   137           134         127           7  unverified  MISC 251                         SYMEVAL
-  138           133         133           0  specified   MISC 401                         %CHANGE-PAGE-STATUS
+  138           133         133           0  implemented  MISC 401                         %CHANGE-PAGE-STATUS
   139           127         106          21  unverified  MISC 350                         %ASSURE-PDL-ROOM
   140           122          74          48  unverified  MISC 514                         CHARACTERP
   141           116          80          36  unverified  MISC 196                         %POINTER
@@ -152,8 +152,8 @@
   149            92          83           9  implemented  MISC 244                         NCONS
   150            90          53          37  unverified  MISC 504                         VECTORP
   151            89          14          75  specified   MISC 312                         *THROW
-  152            87          87           0  specified   MISC 444                         %FINDCORE
-  153            87          87           0  specified   MISC 445                         %PAGE-IN
+  152            87          87           0  implemented  MISC 444                         %FINDCORE
+  153            87          87           0  implemented  MISC 445                         %PAGE-IN
   154            83          74           9  implemented  MISC 129                         UNBIND-1
   155            81          63          18  specified   AREFI-NEW SET-AR-1               SET-AR-1
   156            80          80           0  unverified  MISC 281                         STORE-ARRAY-LEADER
@@ -238,7 +238,7 @@
   235             8           2           6  unverified  MISC 298                         %P-STORE-POINTER
   236             8           8           0  unverified  MISC 489                         ARRAY-LEADER-LENGTH
   237             7           7           0  unverified  MISC 149                         POPPDL-5
-  238             7           7           0  specified   MISC 439                         %PHYSICAL-ADDRESS
+  238             7           7           0  implemented  MISC 439                         %PHYSICAL-ADDRESS
   239             6           6           0  unverified  MISC 147                         POPPDL-3
   240             6           6           0  unverified  MISC 290                         LOCATE-IN-INSTANCE
   241             6           6           0  unverified  MISC 341                         %USING-BINDING-INSTANCES
@@ -344,7 +344,7 @@
   -               0           0           0  specified   MISC 288                         LIST-IN-AREA
   -               0           0           0  specified   MISC 289                         LIST*-IN-AREA
   -               0           0           0  unverified  MISC 291                         %P-CDR-CODE
-  -               0           0           0  specified   MISC 294                         %PAGE-TRACE
+  -               0           0           0  implemented  MISC 294                         %PAGE-TRACE
   -               0           0           0  specified   MISC 295                         THROW-N
   -               0           0           0  specified   MISC 299                         FLOAT-EXPONENT
   -               0           0           0  specified   MISC 300                         FLOAT-FRACTION
@@ -375,7 +375,7 @@
   -               0           0           0  specified   MISC 356                         %CALL0-MULT-VALUE-LIST
   -               0           0           0  unverified  MISC 359                         %GC-FREE-REGION
   -               0           0           0  unverified  MISC 360                         %GC-FLIP
-  -               0           0           0  specified   MISC 363                         %COMPUTE-PAGE-HASH
+  -               0           0           0  implemented  MISC 363                         %COMPUTE-PAGE-HASH
   -               0           0           0  specified   MISC 364                         THROW-SPREAD
   -               0           0           0  unverified  MISC 367                         %GC-SCAVENGE
   -               0           0           0  unverified  MISC 375                         LISTP
@@ -389,8 +389,8 @@
   -               0           0           0  unverified  MISC 394                         %DIVIDE-DOUBLE
   -               0           0           0  unverified  MISC 395                         %REMAINDER-DOUBLE
   -               0           0           0  specified   MISC 396                         HAULONG
-  -               0           0           0  specified   MISC 402                         %CREATE-PHYSICAL-PAGE
-  -               0           0           0  specified   MISC 403                         %DELETE-PHYSICAL-PAGE
+  -               0           0           0  implemented  MISC 402                         %CREATE-PHYSICAL-PAGE
+  -               0           0           0  implemented  MISC 403                         %DELETE-PHYSICAL-PAGE
   -               0           0           0  unverified  MISC 404                         %24-BIT-PLUS
   -               0           0           0  unverified  MISC 405                         %24-BIT-DIFFERENCE
   -               0           0           0  unverified  MISC 406                         %24-BIT-TIMES

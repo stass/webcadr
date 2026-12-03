@@ -258,8 +258,11 @@ LM_TEST(load_declares_the_page_table_and_the_wired_pages)
 	LM_CHECK(lm_mem_peek(vm.state.sp, &q) == LM_MEM_OK &&
 	    q == FIX(vm.state.sp & (LM_PAGE_SIZE - 1u)));
 	LM_CHECK(lm_mem_read(vm.state.sp, &q) == LM_MEM_OK);
-	/* Page 2 is above the wired size and not in the table. */
-	LM_CHECK(lm_mem_read(2u << LM_PAGE_BITS, &q) == LM_MEM_PAGE_FAULT);
+	/* Page 2 is above the wired size and not in the table: the fault is
+	 * the attached pager's, which stops as this small world's wired size
+	 * does not cover its tables. */
+	LM_CHECK(lm_mem_read(2u << LM_PAGE_BITS, &q) == LM_MEM_BAD_TABLE);
+	LM_CHECK(lm_mem_report()->access == LM_MEM_PAGER);
 	LM_CHECK(lm_run(&vm, 0) == LM_STOP_BUDGET);
 }
 

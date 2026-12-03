@@ -353,12 +353,6 @@ that falls outside or between its packages.
   lockstep experiments for extra-PDL locatives and arrays, the overflow
   purge's roots, region creation and the alarms, and a region size that
   rounds to 0.
-- [High] src/core/pager_stub.c: a stand-in `lm_pager_touch` that reads a
-  resident page and stops on any other; replace it with the pager's
-  (docs/pager-contract.md section 18, S3.2), reconciling the name with
-  that contract's `lm_pager_fault` with the fresh modifier, and provide
-  `lm_region_number` (pager contract section 19) from alloc.c's
-  `region_at`.
 - [Medium] docs/allocator-contract.md sections 6 and 7 (spec role):
   state what src/core/alloc.c does where the contract is silent: the
   extra-PDL copy's own allocation never purges (it stops, as a
@@ -579,17 +573,44 @@ that falls outside or between its packages.
   lives on virtual `xlate` entries; a physical write would miss the
   invalidation. The pager and compiler need per-frame code and dirty state
   the routine can read.
-- [Medium] src/core/mem.c `dispatch`: when the map bit decides a word's
-  outcome and the page it points to is an xlate miss the resident-page
-  fill cannot fill (not resident, or a status left to the pager), the
-  typed access stops with `LM_MEM_PAGE_FAULT` on that page. On the CADR a map miss
-  reads the meta bits clear (`transport.json` `direct_addresses`,
-  `invalid`, for a level-1 reload) and the map-bit-clear handlers validate
-  them through `GET-MAP-BITS`, which reads the region's bits without
-  swapping the page in, so the CADR takes no fault there. Take the bit
-  from the region through `lm_pager_meta_bits` (docs/pager-contract.md
-  13); the lockstep differential (design.md 13.1) confirms that a level-2
-  miss reads clear too.
+- [Medium] src/core/pager.c, docs/pager-contract.md (spec role): the
+  contract says no guest word changes until swap-in step 4, yet step 1
+  counts `%COUNT-DISK-PAGE-READ-APPENDS`; the pager counts the appends
+  after step 3. Section 12.7 says `%PAGE-IN` runs section 5 "steps 2 and
+  6"; 6 is the transfer it says does not happen, and the pager runs steps
+  2 and 5 (the MAR check inside `PAGE-IN-GET-MAP-BITS`). Section 9 does not
+  say how the block becomes the controller's disk address; the pager
+  divides by `%DISK-BLOCKS-PER-CYLINDER` and `-PER-TRACK`.
+- [Medium] src/core/pager.c `transfer`, `write_back`: the geometry, H13
+  and paging-partition stops are checked where the contract places them,
+  after the write-back's appends, CCW words and meters (or a scan's
+  pointer and meters) have changed. None depends on the fault; checking
+  them once at entry would leave a halted image without a half-done
+  write-back. Decide with the spec role.
+- [Medium] src/core/op_page.c `lm_t0_op_physical_address`: stops for
+  every direct address; contract 12.8 stops only for the A-memory window
+  and reads an X-bus or Unibus device, returning a frame the device
+  contract does not define.
+- [Medium] src/core/pager.c, include/lm/mem.h: the funnel has no forced
+  write kind (contract 18, 19), so the transporter's
+  `CHECK-PAGE-WRITE-FORCE` path of `lm_pager_fault` is unreachable; add it
+  with the transporter.
+- [Low] src/core/pager.c `clock_read_us`: repeats the device contract's
+  5.1 clock read (deterministic time only) instead of sharing the device
+  model's; route both through one `lm_clock_read_us` (S3.4).
+- [Low] src/core/pager.c `lm_pager_fault_needs_disk`: meant to change
+  nothing, but a broken table records its stop in the funnel's report.
+- [Low] src/core/pager.c `lm_pager_findcore`, `lm_pager_evict`,
+  `lm_pager_create_frame`: their stops name page 0, not the frame or
+  address argument.
+- [Low] src/core/pager.c `findcore`: several emergency ager passes in one
+  scan can make the running FEF's code page flushable and evict it; the
+  refill then stops `LM_MEM_RUNNING_WORD` halfway through the swap-in.
+  Check against the reference when a fixture reaches it.
+- [Low] src/dev/disk.c `lm_t0_op_disk_op` and keyboard delivery: with the
+  pager attached, a fault on a request word now runs the fault path;
+  device contract 10 asks them to stop first where
+  `lm_pager_fault_needs_disk` says the microcode may not swap.
 - [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
   reports only the page and entry, the same as a bad entry.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
@@ -627,11 +648,6 @@ that falls outside or between its packages.
   for a fillable page and the region's for any other; close P2 there
   with a check over both S0.7 exports that every resident entry's meta
   bits 19 and 18 equal its region's map bits.
-- [Low] src/core/mem.c `lookup`: a read/write-first page is filled
-  read-only, so its first write stops `LM_MEM_WRITE_FAULT`, the status of a
-  guest write to a read-only page; the pager tells the two apart by the
-  entry's map status and makes the status-4 update
-  (docs/pager-contract.md 4.2).
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.

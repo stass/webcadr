@@ -18,8 +18,9 @@
  *     the physical funnel (in words, a whole number of pages); the pointer
  *     field of each word is taken;
  *   - vm->a_memory from AMEM's compared words (lm/interp.h), with the
- *     A-memory window's device installed for vm (lm/a_memory.h), so vm
- *     must stay where it is while it runs;
+ *     A-memory window's device installed for vm (lm/a_memory.h), and
+ *     the pager for vm (lm/pager.h) with no paging partition, which the
+ *     image does not record, so vm must stay where it is while it runs;
  *   - the device models (lm/devices.h) installed for vm by
  *     lm_devices_attach, as for a state with no device record, and no
  *     disk attached, so %DISK-OP stops until a caller attaches one

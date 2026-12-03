@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "459a346c7c24e88e97326a2d93ad10dc79057ce722cf478ce2fc00eff6e15412"
+      "sha256": "49666561cfcd37d90bed31c2daeeac54004fdc933a49059c55d5eaccb1124ac1"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -12625,8 +12625,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_page_trace (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -12639,7 +12639,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -16226,8 +16226,8 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_compute_page_hash (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16240,7 +16240,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -18062,8 +18062,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_change_page_status (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -18076,7 +18076,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 133,
         "listener": 0
@@ -18119,8 +18119,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_create_physical_page (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -18133,7 +18133,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -18188,8 +18188,8 @@
       "external_effects": [
         "disk write of the victim and appended pages through lm_disk_swap"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_delete_physical_page (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -18202,7 +18202,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -19618,8 +19618,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_page_status (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -19632,7 +19632,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 178,
         "listener": 0
@@ -20030,8 +20030,8 @@
       "external_effects": [
         "a device read for an X-bus or Unibus address"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_physical_address (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -20044,7 +20044,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 7,
         "listener": 0
@@ -20310,8 +20310,8 @@
       "external_effects": [
         "disk write of the victim and appended pages through lm_disk_swap"
       ],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_findcore (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -20324,7 +20324,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 87,
         "listener": 0
@@ -20369,8 +20369,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_page_in (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -20383,7 +20383,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 87,
         "listener": 0

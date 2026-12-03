@@ -21,6 +21,7 @@
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
+#include "lm/pager.h"
 #include "lm_test.h"
 #include "test_pht.h"
 
@@ -781,7 +782,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 131);
+	LM_CHECK(n == 140);
 }
 
 /*
@@ -1202,7 +1203,8 @@ enum {
 	MISC_POPPDL_2 = 146, MISC_POPPDL_4 = 148, MISC_POPPDL_11 = 153,
 	MISC_CADDR = 171, MISC_CADDDR = 183, MISC_NOT = 226, MISC_ATOM = 227,
 	MISC_MEMQ = 264, MISC_P_DATA_TYPE = 292, MISC_P_CONTENTS_OFFSET = 343,
-	MISC_EQ = 411,
+	MISC_EQ = 411, MISC_PAGE_STATUS = 431, MISC_CHANGE_PAGE_STATUS = 401,
+	MISC_COMPUTE_PAGE_HASH = 363, MISC_PAGE_TRACE = 294,
 };
 
 static void
@@ -2012,4 +2014,41 @@ LM_TEST(interp_pending_sequence_break_stops_at_the_boundary)
 	LM_CHECK(vm.state.icount == 0 && vm.state.pc == CODE_PC &&
 	    vm.state.stop.what != NULL &&
 	    strstr(vm.state.stop.what, "sequence break") != NULL);
+}
+
+/*
+ * The page-table misc rows pop their arguments and deliver their value
+ * (docs/pager-contract.md 12); their table effects are tests/unit/
+ * test_pager.c's.
+ */
+LM_TEST(page_misc_rows_pop_and_deliver)
+{
+	const lm_pht_t t = { .mask = TEST_PHT_MASK, .limit = TEST_PHT_WORDS };
+	lm_q_t list_status = (lm_q_t)(LIST_AT | 0100u | 040u | 1u);
+
+	setup();
+	lm_pager_attach(&vm, NULL);
+	arg(FIX(LIST_AT + 3));
+	LM_CHECK(run1(misc(MISC_PAGE_STATUS, D_PDL), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(list_status));
+	LM_CHECK(vm.state.sp == SP + 1);
+	arg(FIX(0360000u));	/* a page the table lacks */
+	LM_CHECK(again(misc(MISC_PAGE_STATUS, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == NIL);
+	arg(FIX(LIST_AT));
+	arg(NIL);
+	arg(NIL);
+	LM_CHECK(again(misc(MISC_CHANGE_PAGE_STATUS, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == T_SYM);
+	arg(FIX(LIST_AT + 3));
+	LM_CHECK(again(misc(MISC_COMPUTE_PAGE_HASH, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == FIX(lm_pht_hash(&t, LIST_AT >> LM_PAGE_BITS)));
+	arg(NIL);
+	LM_CHECK(again(misc(MISC_PAGE_TRACE, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == NIL);
+	arg(FIX(1));
+	LM_CHECK(again(misc(MISC_PAGE_TRACE, D_IGNORE)) ==
+	    LM_STOP_UNIMPLEMENTED);
 }

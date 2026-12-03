@@ -4635,7 +4635,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_page_status (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 401": {
       "contract": "docs/pager-contract.md section 12.2: if the page is in the table, store bits 0-2 of the swap status into PHT1 and bits 0-9 of the access-status-meta bits into PHT2 bits 14-23 (NIL leaves either); return T, else NIL",
@@ -4656,7 +4658,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_change_page_status (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 363": {
       "contract": "docs/pager-contract.md section 12.3: the page hash (layout.json page_hash_table hash) of the argument's pointer, as a fixnum",
@@ -4673,7 +4677,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_compute_page_hash (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 402": {
       "contract": "docs/pager-contract.md section 12.4: put a dummy entry (1277777502, PHT2 1250000000 + frame) for the argument's frame at the first hole from index 0 and point its PPD word at it; return T",
@@ -4695,7 +4701,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_create_physical_page (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 403": {
       "contract": "docs/pager-contract.md section 12.5: NIL when the frame's PPD index is 177777; else evict the frame's page (section 7: write-back with appends, PPD freed, entry deleted) and return T",
@@ -4729,7 +4737,9 @@
       "external_effects": [
         "disk write of the victim and appended pages through lm_disk_swap"
       ],
-      "status": "specified"
+      "handler": "lm_t0_op_delete_physical_page (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 444": {
       "contract": "docs/pager-contract.md section 12.6: find a frame by the replacement scan (section 6), evict its page (section 7), return the frame number as a fixnum",
@@ -4765,7 +4775,9 @@
       "external_effects": [
         "disk write of the victim and appended pages through lm_disk_swap"
       ],
-      "status": "specified"
+      "handler": "lm_t0_op_findcore (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 445": {
       "contract": "docs/pager-contract.md section 12.7: NIL if the virtual page is in the table; else enter it with swap status normal, the region's map bits (MAR check) and the given frame, point the frame's PPD word at it, return T; no transfer",
@@ -4789,7 +4801,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_page_in (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 439": {
       "contract": "docs/pager-contract.md section 12.8: a raw read of the address (which may fault the page in), then the page's frame x 400 plus the address's bits 0-7 as a fixnum; the A-memory window stops (design.md 4.3)",
@@ -4814,7 +4828,9 @@
       "external_effects": [
         "a device read for an X-bus or Unibus address"
       ],
-      "status": "specified"
+      "handler": "lm_t0_op_physical_address (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 294": {
       "contract": "docs/pager-contract.md section 12.9: NIL returns NIL and changes nothing; any other argument stops UNIMPLEMENTED (U2: the trace records micro-PCs)",
@@ -4832,7 +4848,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_page_trace (src/core/op_page.c)",
+      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
+      "status": "implemented"
     },
     "MISC 354": {
       "contract": "docs/stack-group-contract.md sections 4, 5, 6, 7 and 8.1: pop the value and the stack group, check its state, leave the current group AWAITING-CALL with its bindings swapped and the destination's token saved, enter the target without setting its previous group, and continue by its state",

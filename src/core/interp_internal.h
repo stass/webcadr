@@ -273,6 +273,17 @@ bool lm_t0_op_poppdl(lm_t *vm, const insn_t *in);
 bool lm_t0_op_p_contents_offset(lm_t *vm, const insn_t *in);
 bool lm_t0_op_p_data_type(lm_t *vm, const insn_t *in);
 
+/* The page-table misc rows (op_page.c, docs/pager-contract.md 12). */
+bool lm_t0_op_page_status(lm_t *vm, const insn_t *in);
+bool lm_t0_op_change_page_status(lm_t *vm, const insn_t *in);
+bool lm_t0_op_compute_page_hash(lm_t *vm, const insn_t *in);
+bool lm_t0_op_create_physical_page(lm_t *vm, const insn_t *in);
+bool lm_t0_op_delete_physical_page(lm_t *vm, const insn_t *in);
+bool lm_t0_op_findcore(lm_t *vm, const insn_t *in);
+bool lm_t0_op_page_in(lm_t *vm, const insn_t *in);
+bool lm_t0_op_physical_address(lm_t *vm, const insn_t *in);
+bool lm_t0_op_page_trace(lm_t *vm, const insn_t *in);
+
 /*
  * The list steps section 16 shares: the CDR step (12.4) on t, and a misc
  * row of CAR ('a') and CDR ('d') steps, in the order written, on its

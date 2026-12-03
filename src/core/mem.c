@@ -6,9 +6,11 @@
  *
  * Every access takes the same steps, each relying only on the ones before:
  *   1. resolve(): route the virtual address (paged space, window, either
- *      form, or gap) and, in the paged space, look up xlate (translate()
- *      fills a miss on a resident page) and check the permission; the result is a target, a physical address or a device
- *      slot with the address its handler sees;
+ *      form, or gap) and, in the paged space, look up xlate
+ *      (resolve_paged() fills a miss on a resident page, and calls the
+ *      pager on a fault when one is installed) and check the permission;
+ *      the result is a target, a physical address or a device slot with
+ *      the address its handler sees;
  *   2. load() or put() on the target: a device call, or load_word() or
  *      store_word(), which bound-check the physical address and stop on
  *      an absent frame themselves.
@@ -108,7 +110,7 @@ static lm_paddr_t guarded_word = NO_WORD;
 static bool frame_absent[LM_STORE_MAX_FRAMES];
 
 /*
- * Set by lm_xlate_set() and translate(); cleared by store_word() and
+ * Set by lm_xlate_set(), resolve_paged() and map_flags(); cleared by store_word() and
  * lm_mem_set_page_table().
  */
 static lm_xlate_t xlate[LM_VIRTUAL_PAGES];
@@ -155,6 +157,12 @@ static bool device_met_absent;
 
 static lm_mem_report_t report;
 
+/* The installed pager (lm/mem.h, "The pager"); fault NULL: none. */
+static lm_mem_pager_t pager;
+
+/* Set while the pager runs: a nested fault stops as without a pager. */
+static bool in_pager;
+
 /* Each window's lowest address, indexed by its slot. */
 #define WINDOW_BASE(name, lowest, limit) [LM_WINDOW_##name] = (lowest),
 static const lm_vaddr_t window_bases[LM_WINDOW_COUNT] = {
@@ -168,6 +176,7 @@ typedef struct target {
 	uint32_t slot;     /* the device slot, when device */
 	lm_vaddr_t vaddr;  /* the address the device handler sees, when device */
 	lm_paddr_t paddr;  /* the store index, otherwise */
+	bool written;      /* the pager wrote the word: nothing to put */
 } target_t;
 
 /* Records a stopped access and returns its status. */
@@ -360,30 +369,6 @@ lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 }
 
 /*
- * The xlate entry of paged page `page`, filled on a miss from lookup(),
- * which leaves it as lm_xlate_set() would accept it: a backed page's from
- * the declared table entry that names the page now. A lookup that stops
- * is recorded as a stop of the access (va, word as stop() takes them).
- */
-static lm_mem_status_t
-translate(lm_mem_access_t access, lm_vaddr_t va, uint32_t page, lm_q_t word,
-    lm_xlate_t *out)
-{
-	lm_xlate_t e = xlate[page];
-	uint32_t slot, detail;
-	lm_mem_status_t status;
-
-	if (e == 0) {
-		status = lookup(page, &e, &slot, &detail);
-		if (status != LM_MEM_OK)
-			return stop(status, access, va, detail, word);
-		xlate[page] = e;
-	}
-	*out = e;
-	return LM_MEM_OK;
-}
-
-/*
  * The single writer of the store. Before a word of the page hash table
  * changes, the backed page its entry names loses its xlate entry.
  */
@@ -482,6 +467,71 @@ route_direct(lm_vaddr_t va, target_t *t)
 	return true;
 }
 
+/* Whether a fault goes to the pager rather than stopping the access. */
+static bool
+pager_takes(lm_mem_status_t status)
+{
+	return (status == LM_MEM_PAGE_FAULT || status == LM_MEM_WRITE_FAULT) &&
+	    pager.fault != NULL && !in_pager;
+}
+
+/*
+ * Translates paged va for an access (step 1): the xlate entry, filled on
+ * a miss by lookup(), and the write permission. A fault the pager takes
+ * calls it and translates again (lm/mem.h, "The pager").
+ */
+static lm_mem_status_t
+resolve_paged(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
+    target_t *t)
+{
+	uint32_t page = va >> LM_PAGE_BITS;
+
+	for (uint32_t calls = 0;; calls++) {
+		lm_xlate_t e = xlate[page];
+		uint32_t slot, frame, detail = page;
+		lm_mem_status_t status = LM_MEM_OK;
+		lm_mem_fault_t f;
+		bool written = false;
+
+		if (e == 0 && (status = lookup(page, &e, &slot, &detail)) ==
+		    LM_MEM_OK)
+			xlate[page] = e;
+		frame = e & LM_XLATE_FRAME_MASK;
+		if (status == LM_MEM_OK && write &&
+		    ((e & LM_XLATE_ACCESS_MASK) >> LM_XLATE_ACCESS_POS) !=
+		    LM_XLATE_READ_WRITE)
+			status = LM_MEM_WRITE_FAULT;
+		if (status == LM_MEM_OK) {
+			if (e & LM_XLATE_DEVICE)
+				*t = (target_t){ .device = true, .slot = frame,
+				    .vaddr = va };
+			else
+				*t = (target_t){ .paddr = (frame << LM_PAGE_BITS) |
+				    (va & FRAME_OFFSET_MASK) };
+			return LM_MEM_OK;
+		}
+		if (!pager_takes(status))
+			return stop(status, access, va, detail, word);
+		if (calls == LM_MEM_PAGER_CALLS)
+			return stop(LM_MEM_BAD_TABLE, access, va, page, word);
+		f = (lm_mem_fault_t){
+			.page = page, .vaddr = va, .write = write,
+			.read_only = status == LM_MEM_WRITE_FAULT,
+			.paddr = (frame << LM_PAGE_BITS) | (va & FRAME_OFFSET_MASK),
+			.word = word,
+		};
+		in_pager = true;
+		status = pager.fault(pager.ctx, &f, &written);
+		in_pager = false;
+		if (status != LM_MEM_OK)
+			return status;	/* the pager recorded the stop */
+		if (written) {
+			*t = (target_t){ .written = true, .paddr = f.paddr };
+			return LM_MEM_OK;
+		}
+	}
+}
+
 /* Routes va and, in the paged space, translates it (step 1). */
 static lm_mem_status_t
 resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
@@ -496,24 +546,7 @@ resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
 			return stop(LM_MEM_GAP, access, va, 0, word);
 		return LM_MEM_OK;
 	}
-
-	uint32_t page = va >> LM_PAGE_BITS;
-	lm_xlate_t e = 0;
-	lm_mem_status_t status = translate(access, va, page, word, &e);
-	uint32_t perm, frame;
-
-	if (status != LM_MEM_OK)
-		return status;
-	perm = (e & LM_XLATE_ACCESS_MASK) >> LM_XLATE_ACCESS_POS;
-	frame = e & LM_XLATE_FRAME_MASK;
-	if (write && perm != LM_XLATE_READ_WRITE)
-		return stop(LM_MEM_WRITE_FAULT, access, va, page, word);
-	if (e & LM_XLATE_DEVICE)
-		*t = (target_t){ .device = true, .slot = frame, .vaddr = va };
-	else
-		*t = (target_t){ .paddr = (frame << LM_PAGE_BITS) |
-		    (va & FRAME_OFFSET_MASK) };
-	return LM_MEM_OK;
+	return resolve_paged(access, va, write, word, t);
 }
 
 static lm_mem_status_t
@@ -557,6 +590,8 @@ load(lm_mem_access_t access, lm_vaddr_t va, const target_t *t, lm_q_t *out)
 static lm_mem_status_t
 put(lm_mem_access_t access, lm_vaddr_t va, const target_t *t, lm_q_t word)
 {
+	if (t->written)
+		return LM_MEM_OK;	/* the pager wrote it (lm/mem.h) */
 	if (t->device)
 		return call_device(access, va, t, LM_DEVICE_WRITE, &word);
 	return store_word(access, va, t->paddr, word);
@@ -605,6 +640,39 @@ same_name(const char *a, const char *b)
 	return *a == *b;
 }
 
+/*
+ * The xlate flags of paged page `page` for a typed word's map bit: its
+ * entry's, filled on a miss by lookup(); for a page the fill leaves to
+ * the pager, the pager's map_bits, which changes no table
+ * (docs/pager-contract.md section 13). A stop is recorded as an
+ * access's.
+ */
+static lm_mem_status_t
+map_flags(lm_mem_access_t access, lm_vaddr_t va, uint32_t page, lm_q_t word,
+    lm_xlate_t *flags)
+{
+	lm_xlate_t e = xlate[page];
+	uint32_t slot, detail = page, bits = 0;
+	lm_mem_status_t status;
+
+	if (e == 0) {
+		status = lookup(page, &e, &slot, &detail);
+		if (status == LM_MEM_PAGE_FAULT && pager_takes(status)) {
+			in_pager = true;
+			status = pager.map_bits(pager.ctx, page, &bits);
+			in_pager = false;
+			if (status == LM_MEM_OK)
+				*flags = bits & (LM_XLATE_OLDSPACE | LM_XLATE_EXTRA_PDL);
+			return status;
+		}
+		if (status != LM_MEM_OK)
+			return stop(status, access, va, detail, word);
+		xlate[page] = e;
+	}
+	*flags = e & LM_XLATE_FLAGS;
+	return LM_MEM_OK;
+}
+
 /* The xlate flag that clears map meta bit `bit`. */
 static uint32_t
 meta_flag(uint32_t bit)
@@ -645,7 +713,7 @@ dispatch(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 		*out = set;
 		return LM_MEM_OK;
 	}
-	status = translate(access, va, to >> LM_PAGE_BITS, q, &e);
+	status = map_flags(access, va, to >> LM_PAGE_BITS, q, &e);
 	if (status != LM_MEM_OK) {
 		report.kind = kind;	/* every stop of the map-bit lookup */
 		return status;
@@ -926,6 +994,8 @@ configure(uint32_t frames, bool absent)
 	guarded_word = NO_WORD;
 	in_device = false;
 	device_met_absent = false;
+	pager = (lm_mem_pager_t){ 0 };
+	in_pager = false;
 	report = (lm_mem_report_t){ 0 };
 	return LM_MEM_OK;
 }
@@ -1135,7 +1205,7 @@ lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t word,
 {
 	bool check = false;
 	target_t t;
-	lm_q_t dest;
+	lm_q_t dest = 0;
 	lm_mem_status_t status;
 
 	if (!read_kind(kind))
@@ -1145,12 +1215,12 @@ lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t word,
 	if (status == LM_MEM_OK)
 		status = write_test(LM_MEM_TYPED_WRITE, va, word,
 		    barrier != NULL, &check);
+	word = lm_q_with_cdr_code(word, lm_q_cdr_code(dest));
 	if (status == LM_MEM_OK)
 		status = resolve(LM_MEM_TYPED_WRITE, va, true, word, &t);
 	if (status != LM_MEM_OK)
 		return status;
-	return put_tested(LM_MEM_TYPED_WRITE, va, &t,
-	    lm_q_with_cdr_code(word, lm_q_cdr_code(dest)),
+	return put_tested(LM_MEM_TYPED_WRITE, va, &t, word,
 	    check ? barrier : NULL);
 }
 
@@ -1191,4 +1261,35 @@ lm_mem_status_t
 lm_mem_write_phys(lm_paddr_t pa, lm_q_t word)
 {
 	return store_word(LM_MEM_PHYS_WRITE, pa, pa, word);
+}
+
+void
+lm_mem_set_pager(const lm_mem_pager_t *p)
+{
+	pager = p == NULL || p->fault == NULL || p->map_bits == NULL ?
+	    (lm_mem_pager_t){ 0 } : *p;
+}
+
+lm_mem_status_t
+lm_mem_stop_pager(lm_mem_status_t status, uint32_t address, uint32_t page,
+    const char *name)
+{
+	stop(status, LM_MEM_PAGER, address, page, 0);
+	report.name = name;
+	return status;
+}
+
+lm_mem_page_table_t
+lm_mem_page_table(void)
+{
+	return (lm_mem_page_table_t){
+		.first = pht_first, .words = pht_words, .mask = pht_mask,
+		.wired = wired_pages,
+	};
+}
+
+lm_xlate_t
+lm_xlate_get(uint32_t page)
+{
+	return page < PAGED_PAGES ? xlate[page] : 0;
 }

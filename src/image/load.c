@@ -17,6 +17,7 @@
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
+#include "lm/pager.h"
 #include "lm/state_image.h"
 #include "lm/state_layout.h"
 #include "lm/wired.h"
@@ -192,6 +193,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	if (lm_devices_attach(vm) != LM_MEM_OK)
 		return refuse(vm, "the device models cannot be installed", 0,
 		    true);
+	lm_pager_attach(vm, NULL);
 	load_state(&vm->state, &image->mach);
 	vm->pdl_origin = a[LM_A_MEM_QLPDLO];
 	vm->pdl_limit = a[LM_A_MEM_QLPDLH];

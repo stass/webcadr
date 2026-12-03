@@ -21,6 +21,7 @@
 #include "lm/address_layout.h"
 #include "lm/interp.h"
 #include "lm/mem.h"
+#include "lm/region.h"
 #include "lm/objects_table.h"
 #include "lm/word.h"
 
@@ -938,29 +939,21 @@ lm_t0_write_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
 	return status == LM_MEM_OK || lm_t0_mem_stop(vm, in, status, what);
 }
 
-/* XRGN (section 8 step 2): the region holding a. */
+/* XRGN (section 8 step 2): the region holding a (lm/region.h). */
 static bool
 region_at(lm_t *vm, const insn_t *in, lm_vaddr_t a, uint32_t *r)
 {
-	uint32_t byte;
+	lm_mem_status_t status;
 
-	if (a >= LM_Q_BOXED_SIGN_BIT_MASK)
+	if (a >= LM_PAGED_LIMIT)
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "UN-CONS past the address-space map", NULL, a);
-	if (!map_byte(vm, in, a / QUANTUM, &byte))
-		return false;
-	if (byte != 0) {
-		*r = byte;
-		return true;
-	}
-	if (a >= LM_DYNAMIC_ORIGIN)
+	if ((status = lm_region_number(vm, a, r)) != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status,
+		    "the address-space map read stopped");
+	if (*r == LM_REGION_NONE)
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "UN-CONS of words in free space", NULL, a);
-#define FIXED_AREA(number, origin, words) \
-	if (a >= (origin)) \
-		*r = (number);
-	LM_FIXED_AREAS(FIXED_AREA)
-#undef FIXED_AREA
 	return true;
 }
 
