@@ -115,7 +115,7 @@ unused (zero in both S0.7 exports).
 | 366-427 | `A-V-*` area origins, `A-V-MISC-BASE` | not modelled | Constants of the booted world (uc-parameters 1043 on); the boot contract supplies them |
 | 430 | `A-IPMARK` | hidden: `ipmark` | The last open call block, equal to `M-AP` when none is open; a PDL-buffer index (uc-parameters 1094-1095). Saved as `SG-IPMARK` |
 | 431, 432 | `A-PDL-BUFFER-VIRTUAL-ADDRESS`, `A-PDL-BUFFER-HEAD` | not modelled | The PDL buffer's mapping (uc-parameters 1096-1103); section 4 |
-| 433 | `A-LOCALP` | derived | The current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry and recomputed on return (`sys/ucadr/uc-call-return.lisp` 702, 795, 2173, 2240); local references read it directly (`uc-macrocode.lisp` 239, 328). At boundary 1 it is the microload's 0 while `M-AP` is 3: the boot enters the initial function without setting it. Decision D7 |
+| 433 | `A-LOCALP` | derived | The current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry (`sys/ucadr/uc-call-return.lisp` 2173, 2240, and by the slow entry, which marks it unlocated at 2400 and sets it in `QLLOCB`, 2505), on return (795) and on resuming a stack group into a FEF frame (`QLLENT`, 702); local references read it directly (`uc-macrocode.lisp` 239, 328). At boundary 1 it is the microload's 0 while `M-AP` is 3: the boot enters the initial function without setting it. Decision D7 |
 | 434, 435 | `A-SINF-PAD`, `A-SINF-PDL-BASE` | not modelled | Return values of one structure-info call (uc-parameters 1108-1109) |
 | 436 | `A-LAST-STACK-GROUP` | not modelled, provisional | Written on every switch, read only by the stack-group meter event (`sys/ucadr/uc-meter.lisp` 197); see section 7, decision D3 |
 | 437-441 | `A-CATCH-*`, `A-ARGS-LEFT`, `A-SG-TEM*`, `A-COPY-BAND-TEM*` | not modelled | Temporaries of throw, argument and switch routines (uc-parameters 1119-1128) |
@@ -514,13 +514,14 @@ table cell to state.
   pass `A-QLPDLH` instead of raising the trap, until a policy with an
   explicit equivalence is chosen and the lockstep over deep recursion
   tests it.
-* D7 (decided; kept here because other documents cite it). `A-LOCALP` at the first macroinstruction of a boot is the
+* D7. `A-LOCALP` at the first macroinstruction of a boot is the
   microload's 0, not the derived value: `QLENX`, by which the boot enters
   the initial function, does not set it (`uc-call-return.lisp`
   2198-2203). A boot leaves `localp_known` clear, so a local reference
   before the first frame is entered or returns stops with a report; the
-  microcode sets `A-LOCALP` on entry and on return, so either makes the
-  derived value the CADR's. The stop cannot fire in System 100: the
+  microcode sets `A-LOCALP` on entry, on return and on resuming a stack
+  group into a FEF frame (`QLLENT`), so each sets `localp_known`
+  (`docs/stack-group-contract.md` section 5, step 6). The stop cannot fire in System 100: the
   initial function has an empty local block and no `LOCAL` operand
   (`docs/boot-contract.md` section 7). An image loaded mid-run is
   unaffected: its `A-LOCALP` is compared with the derived value as

@@ -671,6 +671,17 @@ that falls outside or between its packages.
 
 ### Interpreter
 
+- [Medium] docs/state-contract.md D7, docs/boot-contract.md 7: the
+  local-block pointer (`A-LOCALP`) is read not only by `LOCAL` operands
+  but, for example, by stack closures (`uc-stack-closure` 328-619), the
+  transporter's `TRANS-SRP-MAP-LEADER` (`uc-transporter` 196),
+  `QMEX1-COPY` (`uc-call-return` 869, 877) and `QVMALCL`
+  (`uc-macrocode` 338); `grep -n A-LOCALP sys/ucadr/*.lisp` lists all. The contracts state the `localp_known`
+  check only for `LOCAL` operands, so each other consumer must remember
+  it. Specify one accessor for the local-block pointer that checks
+  `localp_known` and stops with a report when it is clear, and route
+  every use through it, so the boot's unknown value cannot leak by
+  construction.
 - [Medium] docs/stack-group-contract.md 3, 7.4, 12: pending continuation
   tokens reach a leave only as an argument every caller must pass
   (`lm_sg_leave`, `lm_sg_call`), so a caller that forgets one loses a

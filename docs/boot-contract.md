@@ -16,40 +16,88 @@ Every value below was checked again against the version 2 export (section
 `qcom` is `sys/cold/qcom.lisp`; `promh.text` is the boot PROM listing.
 Lines are given for the reader of the sources; this document states
 everything an implementer needs. Numbers are octal except page, frame,
-block and word counts, which are decimal. "Fixnum n" is the word with
-data type `DTP-FIX` (5) and pointer n: `1200000000` + n.
+block and word counts, which are decimal, and the time values `vtime`,
+`next_tick` and `A-DISK-WAIT-TIME`, which are microseconds in decimal;
+a value that could be read either way says which it is. "Fixnum n" is
+the word with data type `DTP-FIX` (5) and pointer n: `1200000000` + n.
 
 ## 1. What `lm_boot` shares with `lm_load`
 
 `lm_load` (`include/lm/load.h`, `docs/lockstep.md` section 2) fills an
 `lm_t` from a state image. `lm_boot` fills the same `lm_t` from a disk.
 They differ only in where the values come from; the result has the same
-shape and passes the same final steps, which both share:
+shape:
 
-1. the store, `configured_frames` frames, every frame present (a boot is
-   never partial);
-2. the page hash table declared to the funnel from its origin, index mask,
-   index limit and the wired size (lockstep 2, step 3);
-3. `a_memory` holding the compared A-memory set (state contract 1.2) and
-   nothing else, with the A-memory window's device installed;
-4. `lm_state_t` from the MACH values of section 6;
-5. the facts of `lm_t` (section 7);
-6. `lm_run`'s entry check.
+* the store, `configured_frames` frames, every frame present (a boot is
+  never partial);
+* the page hash table declared to the funnel from its origin, index mask,
+  index limit and the wired size (lockstep 2, step 3);
+* `a_memory` holding the A-memory window set of state contract 1.2 (the
+  Lisp-visible words and the Lisp-named temporaries 215-217) and the
+  device-model words, and nothing else, with the A-memory window's
+  device installed;
+* `lm_state_t` holding the MACH values of section 6;
+* the facts of `lm_t` (section 7);
+* and it passes `lm_run`'s entry check.
 
-`lm_load` takes items 2 and 5 from A-memory words of the image; `lm_boot`
-computes the same values by the rules below and never reads them back
-from A-memory. The disk is the base image plus an overlay of the blocks
-`lm_boot` writes (section 3, items B3 and B5).
+`lm_load` takes the table declaration and the facts from A-memory words
+of the image; `lm_boot` computes the same values by the rules below and
+never reads them back from A-memory. The disk is the base image plus an
+overlay of the blocks `lm_boot` writes (section 3, items B3 and B5).
+
+**Construction order.** Items B12-B16 are guest accesses through the
+funnel with the pager and allocator live, so everything those layers
+read is in place before them. `lm_boot` runs in five phases:
+
+1. **Disk and store, by raw access** (no funnel, no page-in): B1-B8 in
+   numeric order, with B9 before B8. B3 and B5 write the overlay; B4, B6
+   and B2's main-memory section fill frames; B7 (after B4) and B8 (after
+   B2, for word 3377) write the store; B9 reads `REGION-ORIGIN` and
+   `REGION-LENGTH` from frames B4 and B6 filled, which B8 does not touch,
+   and its refusal makes B8's `layout.json` constants the world's.
+2. **Declarations and devices**: the page hash table (`T`, `K`, `L` of
+   B8 and the wired size of B6) to the funnel; the paging partition
+   (B11's offset and size) to the pager and disk layer; the X-bus
+   devices the swap-ins write (the disk, and the framebuffer holding
+   the CPU and disk run lights; device contract 2.4, 6.1), the
+   framebuffer zero, as at power-on.
+3. **`a_memory`**: the microload's A/M image for the words of section 5
+   (B2), then the writes of B10 and B11 and `A-DISK-RECALIBRATE-COUNT`
+   (section 5), then the window's device. The meters the page-ins and
+   B15 count (153, 166, 173, 176, 205) hold the microload's values here.
+4. **MACH and facts before the accesses**:
+   * `findcore_scan` and `aging_scan` := the microload's A 307 and
+     A 310 (0 and 0 in `MCR1`); refused when `findcore_scan` is 0 while
+     `aging_scan` is not, as no ager pass could end (pager contract
+     section 19);
+   * `scons_cache` and `lcons_cache` with the area words of B10 cleared
+     and the rest the microload's; `scav` per B10;
+   * `vtime` := 0 and, with deterministic time, `next_tick` := 16667
+     (decimal);
+   * flags, `trap_ap_level`, `tv_clock_counter` and `bus_status` (B17)
+     as section 6 tabulates;
+   * the facts `constants_origin` (from B9), `nil` and `true_value`
+     (from the microload's A 142, 143) of section 7.
+5. **Guest accesses**, in this order: B12, B13, B14 (after which the PDL
+   facts of section 7 are set), B15, B16. The pager and allocator make
+   the page-ins of section 4 and update the scan pointers, the meters,
+   `vtime`, the run lights and `scons_cache` as they go. B16 sets `fef`,
+   `pc`, `ap`, `ipmark` and `sp`; B14 `sb`; B15 `t`.
+
+`lm_run`'s entry check is last; a failure is a refusal (section 2).
 
 ## 2. Inputs and refusals
 
 * The disk image: untrusted. Its label is read with the checks of
   `profiles/100/disk.json` (as `lm label` does).
-* The configured frame count `n`: a multiple of 64 (the microcode sizes
-  memory in 16K-word steps, `uc-cold-disk` 314-322), at least
-  `W` + 1 where `W` is the wired page count (B6), and at most 8192, the
-  size of `PHYSICAL-PAGE-DATA` (8192 words, one per frame;
-  `layout.json` `area_layout`). Anything else is refused.
+* The configured frame count `n`: exactly 8192, the size of
+  `PHYSICAL-PAGE-DATA` (8192 words, one per frame; `layout.json`
+  `area_layout`). Any other count is refused (provisional, section 10,
+  P1): below 8192 the microcode's frame classification (B8 item 4)
+  frees frames inside the wired range while B6 has filled them with
+  wired pages, and its map clearing (`BEGCM2`-`BEGCM3`, `uc-cold-disk`
+  703-708) depends on the hardware map the runtime does not have, so
+  the state it leaves is not yet modelled.
 * Deterministic time on or off (design 11.1), which decides the time
   fields of MACH (section 6) and the meter `A-DISK-WAIT-TIME` (section
   5). A comparison at boundary 1 needs deterministic time; without it
@@ -63,7 +111,7 @@ on which the microcode would `ILLOP` or the PROM would stop, and every
 untrusted value that fails a bound below. A refused boot leaves no
 machine to run, as a refused load does.
 
-## 3. The items, in boot order
+## 3. The items, in the CADR's order (section 1 gives `lm_boot`'s)
 
 Each item names its source, how `lm_boot` makes it, and its check against
 the export (section 9 has the results).
@@ -87,7 +135,7 @@ word and two argument words (`sys/sys/qwmcr.lisp`, `promh.text`
 | 1, I-memory | start, count of 64-bit words | 3 + 2 * count | start + count <= 2^14 |
 | 2, D-memory | start, count | 3 + count | start + count <= 2^11 |
 | 3, main memory | block count, partition-relative block, then one physical-address word | 4 (the data stays in the partition's blocks) | |
-| 4, A/M-memory | start, count | 3 + count | start + count <= 2^10 |
+| 4, A/M-memory | start, count | 3 + count | start < 2^10 (start only, see below) |
 
 The walk ends after the A/M-memory section; any other type is the PROM's
 bad-section stop. `lm_boot` computes every length and offset in 64-bit
@@ -103,9 +151,17 @@ Refused: a section past the partition, an unknown section type, a start
 and count failing the PROM check, a missing main-memory section or one
 other than 4 blocks to address 1400, an A/M-memory section other than
 start 0 and count 1024 (so every A and M word has a defined value), and
-an A/M image whose `A-VERSION` word (A 40) differs from the band
-header's microcode version or from the profile's (fixnum 503, 323
-decimal).
+an A/M image whose `A-VERSION` word (A 40) is not fixnum 503 (323
+decimal, the profile's microcode version), and a band whose
+`%SYS-COM-DESIRED-MICROCODE-VERSION` (system-communication word 430)
+has a low halfword other than 503 (`docs/band-format.md`, Header).
+
+For types 1 and 2 the PROM checks each address as it advances, so
+start + count is bounded. For type 4 it checks only the start word,
+which it never advances (`promh.text` 567-576): the words go into the
+PDL buffer from index start, wrapping at 1024, and are copied to A/M
+memory from index 0 (589-598). `lm_boot` requires the stricter start 0,
+count 1024 below.
 
 **B3. Block 1.** The PROM writes physical page 0 to disk block 1 and reads
 it back as a memory check (`promh.text` 418-432, 579-582). Memory is
@@ -168,20 +224,23 @@ words; `PHYSICAL-PAGE-DATA` at `P` = 105400; `ADDRESS-SPACE-MAP` at
    a signed word) to compare below every address, so the first free
    frame sets it and each later one raises it. `XCPPG1` stops (ILLOP)
    when a physical-page data address `P` + f is at or above
-   `ADDRESS-SPACE-MAP`, which the bound `n` <= 8192 excludes.
+   `ADDRESS-SPACE-MAP`, which `n` = 8192 excludes. At 8192 frames the
+   value is `P` + `n` (fixnum 125400), the pager contract's derived PPD
+   end; nothing else holds it (state contract 1.2: not modelled).
 
-At 8192 frames the wired frames are exactly 0-171 = 0 to `W` - 1, the
-free frames 172-8191 take entries from word 77774 down to 1260, and
-items 2-4 rewrite every word of frames 11-170. With fewer frames, table
-words at `T` + `L` and above and physical-page data words for frames `n`
-and above are not written and keep the `PAGE` bytes B6 read
-(provisional, section 10, P1).
+With `n` = 8192 (section 2) the wired frames are exactly 0-171 = 0 to
+`W` - 1, the free frames 172-8191 take entries from word 77774 down to
+1260, and items 2-4 rewrite every word of frames 11-170. The microcode's
+unmapping of the unused table and physical-page data pages
+(`uc-cold-disk` 697-708) does nothing at this size: the table ends
+where the physical-page data begins, and the first loop's bound,
+`REGION-ORIGIN`, lies below the physical-page data, so it never runs.
 
 **B9. Area origins.** `A-V-RESIDENT-SYMBOL-AREA` (A 366) to
 `A-V-INIT-LIST-AREA` (A 425) := fixnum of the pointer field of
 `REGION-ORIGIN`[i] for the fixed areas i = 0, 1, ... in order
 (`GET-AREA-ORIGINS`, `uc-storage-allocation` 858-878; the table's
-address is system-communication word 0, `%SYS-COM-AREA-ORIGIN-PNTR`).
+address is system-communication word 400, `%SYS-COM-AREA-ORIGIN-PNTR`).
 `A-V-FIRST-UNFIXED-AREA` (A 426) := fixnum of (`INIT-LIST-AREA`'s
 origin + its `REGION-LENGTH`), rounded up to a multiple of the address
 space quantum; it must equal `layout.json` `area_layout` `dynamic_origin`
@@ -194,7 +253,7 @@ uses them for B8, the page-table declaration and the constants origin
 from that table.
 
 **B10. Words the boot resets** (`BEG0000`, `uc-cold-disk` 644-676; `A-SELF`
-and `A-SG-PREVIOUS-STACK-GROUP` at 721-722).
+and `A-SG-PREVIOUS-STACK-GROUP` at 724-725).
 In `a_memory` (all Lisp-visible):
 
 | Word | Value |
@@ -217,9 +276,12 @@ no transfer pending). Several of these equal the microload's word already;
 decimal; `A-DISK-BLOCKS-PER-CYLINDER` (A 70) := fixnum (word 4 * word
 3) = fixnum 323 decimal (`1200000503`); `A-LOADED-BAND` (A 66) := fixnum
 of bits 8-31 of the band's name word, the name's last three characters
-(`OD2`: `1214442117`). Not compared, used by the disk layer:
-`A-DISK-OFFSET` := `PAGE` start (1292), `A-DISK-MAXIMUM` := `PAGE` size
-(65536).
+(`OD2`: `1214442117`). Not compared and not held in A-memory (state
+contract 1.2: not modelled): `A-DISK-OFFSET` (A 314) is the `PAGE`
+start (1292) and `A-DISK-MAXIMUM` (A 315) its size (65536);
+`lm_boot` declares them to the pager as the paging partition (pager
+contract section 19), which keeps them and passes the block,
+offset + page, to the disk primitive (device contract 2.4).
 
 **B12. Scratch-pad words** (`uc-cold-disk` 678-689, 709-718). From
 `SCRATCH-PAD-INIT-AREA` (virtual 1000, in frame 2): `A-AMCENT` (A 41) :=
@@ -242,14 +304,20 @@ otherwise, 746-747): `34002327735`, `LISP-TOP-LEVEL`.
 its leader (`sg.json`; leader word i is at the stack group's address
 - 2 - i, *page-in 2*): the regular PDL array `SG-REGULAR-PDL` gives
 origin `O` and length `S`, and the pointer field of
-`SG-REGULAR-PDL-LIMIT` gives limit `M`. Each leader word is read
-through the transporter. An array's origin and length are decoded from
-its header word at address h (`GAHD1`, `uc-array` 799-822; *page-in 3*
-for the regular PDL's): the header must be a `DTP-ARRAY-HEADER` (ILLOP
-otherwise); with d its `%%ARRAY-NUMBER-DIMENSIONS` field (`word.json`
+`SG-REGULAR-PDL-LIMIT` gives limit `M`. The two array words
+(`SG-REGULAR-PDL`, `SG-SPECIAL-PDL`) are read through the transporter
+(`uc-stack-groups` 176-178, 190-192); the two limit words are plain
+reads that only take a page fault, with no transport (182-183,
+196-197). An array's origin and length are decoded from its header
+(`GAHD1`, `uc-array` 799-822; *page-in 3* for the regular PDL's): the
+word the array pointer addresses is read as a header read through the
+transporter (`TRANSPORT-HEADER`, 801), and h is the address it was
+finally read from, after any forwarding (802); the header must be a
+`DTP-ARRAY-HEADER` (ILLOP otherwise); with d its `%%ARRAY-NUMBER-DIMENSIONS` field (`word.json`
 `array_fields`), `O` = h + d, plus 1 when d is 0, plus 1 when
 `%%ARRAY-LONG-LENGTH-FLAG` is set; `S` is `%%ARRAY-INDEX-LENGTH-IF-SHORT`,
-or, with the flag set, the pointer field of word h + 1. Both PDL arrays
+or, with the flag set, the pointer field of word h + 1, a plain read
+with no transport (819-822). Both PDL arrays
 of `LOD2` are long: headers 634003 and 674003, rank 1. `A-QLPDLO` := `O`; `A-QLPDLH` := `O` + min(`S`, `M`).
 Likewise the special PDL (`SG-SPECIAL-PDL`, *page-in 4*):
 `A-QLBNDO` := `O'`; `A-QLBNDRH` := `O'` + `S'`; `A-QLBNDH` := `O'` +
@@ -268,7 +336,8 @@ structure allocation (*page-in 5*: `AREA-REGION-LIST`, virtual page
 The allocation advances `REGION-FREE-POINTER`[152] from fixnum 151526
 to 151530, fills the structure cons cache (MACH `scons_cache`: area
 fixnum 40, region 152, free pointer `1231711530`, free limit
-`1231712000`, region origin 31540000) and adds 10 to the meter
+`1231712000`, region origin 31540000) and adds 10 (8 decimal: 4 per
+word) to the meter
 `A-CONS-WORK-DONE` (A 166). `A-FLOATING-ZERO` (A 144, not held) and
 MACH `t` := the pointer.
 
@@ -277,7 +346,8 @@ MACH `t` := the pointer.
 fixnum 0 (call state, exit state, entry state); word `A-QLPDLO` + 3 :=
 `A-INITIAL-FEF`. `ap` = `ipmark` = `sp` := `A-QLPDLO` + 3 (634010).
 `fef` := `A-INITIAL-FEF`; `pc` := the `%%FEFH-PC` field of the FEF's
-header word (*page-in 7*: the FEF's page, 2479), 34 for
+header word, read as a header read through the transporter
+(`TRANSPORT-HEADER`, 750-753; *page-in 7*: the FEF's page, 2479), 34 for
 `LISP-TOP-LEVEL`. No arguments, locals or bindings. `QLENX` does not set
 `A-LOCALP` (section 7).
 
@@ -313,8 +383,18 @@ fixnum 0 where the band has fixnum 43). The page-ins leave
 scan that starts at the microload's frame 0 and steps over the 172 wired
 frames, which the pager's rule, S3.2, states), the disk meters
 `A-DISK-PAGE-READ-COUNT` and `A-DISK-PAGE-READ-OP-COUNT` at 7 and
-`A-DISK-WAIT-TIME` at 7, and with deterministic time `vtime` at 14: each
-swap-in reads the microsecond clock twice (`uc-disk` 18-25).
+`A-DISK-WAIT-TIME` at 7, and with deterministic time `vtime` at 14
+(decimal microseconds): each swap-in reads the microsecond clock twice
+(`uc-disk` 18-25), each read advancing virtual time by one.
+
+Each swap-in also writes the CPU run light, a word of TV memory at the
+address in `%DISK-RUN-LIGHT` (A 65) + 2: 0 before the disk wait and
+all ones after it (`uc-disk` 15-17, 26-28; pager contract section 9).
+After the boot it holds `37777777777`; the disk run light at
+`%DISK-RUN-LIGHT` itself, which the disk primitive writes, holds 0
+(device contract 2.4, step 4). Both are written as the CADR writes them; the comparison at boundary 1 sees them only if the image records
+the framebuffer, which `s07v2-first` does not (its 696 frames are main
+memory).
 
 The first instruction's fetch makes no eighth page-in: `pc` 34 lies in
 the FEF's own page 2479, resident after page-in 7. (Should another
@@ -328,7 +408,8 @@ pager (S3.2) and the allocator (S3.3) make the page-ins, the table
 entries, the scan pointers and the meters; `lm_boot` contains no list of
 pages and writes none of these words itself. Leaving the pages to be
 faulted at first touch was rejected: the state at boundary 1 would
-differ in 28 table words, seven frames, both scan pointers, five meters
+differ in 28 table words, seven frames, both scan pointers, four meters
+(153, 173, 176, 205; the allocator's 166 moves with B15 either way)
 and `vtime`, and the frames chosen later would differ in turn, so no
 comparison past the boot would hold.
 
@@ -336,7 +417,7 @@ comparison past the boot would hold.
 
 `profiles/100/state.json` assigns every word to a set. By set:
 
-* **Lisp-visible** (108 rows of `state.json`, among them the mouse-array
+* **Lisp-visible** (112 rows of `state.json`, 109 A and 3 M, among them the mouse-array
   ranges at A 1600-1737; held in `a_memory`, compared): the microload's
   A/M image (B2), then the words B10-B15 write: `M-FLAGS`,
   `M-SB-SOURCE-ENABLE`, A 41-51, 61, 63, 64, 66, 67, 70, 102, 110, 113,
@@ -345,7 +426,8 @@ comparison past the boot would hold.
   value.
 * **Meters** (Lisp-visible): `A-DISK-PAGE-READ-COUNT` (153) 7,
   `A-DISK-PAGE-READ-OP-COUNT` (176) 7, `A-DISK-WAIT-TIME` (205) 7,
-  `A-COUNT-FINDCORE-STEPS` (173) 263, `A-CONS-WORK-DONE` (166) 10, all
+  `A-COUNT-FINDCORE-STEPS` (173) 263 (179 decimal),
+  `A-CONS-WORK-DONE` (166) 10 (8 decimal), all
   made by the pager and allocator (section 4, B15; the wait time is 7
   only with deterministic time);
   `A-DISK-RECALIBRATE-COUNT` (162) := 2, the two recalibrations of the
@@ -371,10 +453,10 @@ comparison past the boot would hold.
 | Field | Value at boundary 1 | Origin |
 |---|---|---|
 | `icount` | 0 | No instruction has run |
-| `vtime` | 14 with deterministic time, else 0 | Two clock reads per page-in (section 4) |
-| `next_tick` | 16667 with deterministic time, else 0 | The first tick after `vtime` |
+| `vtime` | 14 (decimal) with deterministic time, else 0 | Two clock reads per page-in (section 4) |
+| `next_tick` | 16667 (decimal) with deterministic time, else 0 | The first tick after `vtime` |
 | `timer_due`, `events_delivered` | 0 | Nothing armed or delivered |
-| flags | bit 0 = deterministic time; bit 1 clear | Section 1, step 1: never partial |
+| flags | bit 0 = deterministic time; bit 1 clear | Section 1: a boot is never partial |
 | `fef`, `pc` | `34002327735`, 34 | B16 |
 | `ap`, `ipmark`, `sp` | 634010 | B16 |
 | `sb` | 674004 | B14 |
@@ -401,19 +483,23 @@ comparison past the boot would hold.
 | `constants_known`, `nil_known`, `true_known` | true | The three values above are set |
 | `events` | the run's event log, or none | The caller's, as for `lm_load` |
 
-The page-table declaration (section 1, step 2) is `T`, `K`, `L` of B8
+The page-table declaration (section 1, phase 2) is `T`, `K`, `L` of B8
 and the wired size of B6.
 
 **`A-LOCALP` at boot (state contract D7).** The CADR's word is the
 microload's value 0: `QLENX`, by which the boot enters the initial
 function, sets the PC and `A-IPMARK` but not the local-block pointer
-(`uc-call-return` 2198-2203; the setters are the full entry paths, 702,
-795, 2173, 2240, and the slow entry path, 2400-2425). The derived value, `ap` plus the entry state's origin,
+(`uc-call-return` 2198-2203). The setters are the entries, 2173 and
+2240, and the slow entry, which marks the block unlocated at 2400 and
+locates it in `QLLOCB`, 2505; the
+return, 795; and `QLLENT`, 702, which resumes a stack group whose
+active frame is a FEF (`uc-stack-groups` 261). The derived value, `ap` plus the entry state's origin,
 is 634010; the CADR's is PDL-buffer index 0, which is 634005. `lm_boot`
 leaves `localp_known` false, so the runtime stops with a report at a
 `LOCAL` operand before the first frame is entered or returns, and the
-interpreter sets it at the first entry or return, where the CADR sets
-`A-LOCALP` too. The stop cannot fire in System 100: the initial function
+interpreter sets it at the first entry, return or stack-group resume
+into a FEF frame (stack-group contract, the enter step), where the CADR
+sets `A-LOCALP` too. The stop cannot fire in System 100: the initial function
 `LISP-TOP-LEVEL` has local block length 0 and its code
 (`lm disasm --band ... LOD2 2327735`) has no `LOCAL` operand; its first
 instruction opens a call and its second activates it, neither reading a
@@ -463,11 +549,17 @@ not committed) and `lm state`. Results:
 
 ## 10. Open points
 
-* **P1. Fewer than 8192 frames.** Only an 8192-frame export exists. B8's
-  rule for a smaller memory (table words above `L` and physical-page
-  data above `n` keep `PAGE` bytes) is read from the code, not observed.
-  Experiment: a usim export at boundary 1 with a smaller memory.
-  Default: the rule as written.
+* **P1. Fewer than 8192 frames.** Only an 8192-frame export exists, and
+  the code's behaviour below 8192 is not a model `lm_boot` can follow:
+  B8 item 4 makes free entries for frames below `W` that hold wired
+  pages (the table ends at `T` + `L` < `P`, and the physical-page data
+  at `P` + `n` < 125400), so one frame becomes reachable both as a wired
+  page and as a frame the replacement scan may take; `BEGCM2`-`BEGCM3`
+  then unmap the unused table pages in the hardware map; table words
+  past `L` and physical-page data words past `n` keep the `PAGE` bytes.
+  Experiment: a usim export at boundary 1 with 4096 frames, run on past
+  the first page replacement. Default: `lm_boot` refuses any `n` other
+  than 8192 (section 2).
 * **P2. Other band formats.** Only a regionwise band was exported. Page
   image and incremental bands follow `docs/band-format.md`. Experiment:
   an export booting `LOD1`. Default: `lm_boot` refuses an incremental
@@ -490,11 +582,15 @@ not committed) and `lm state`. Results:
   at its hash slot with the microcode's first and second entry words;
   sets the frame's physical-page data; refuses a page at or above
   `A-DISK-MAXIMUM` (the end of `PAGE`); counts the disk meters; with
-  deterministic time reads the clock twice per swap-in; and sets
+  deterministic time reads the clock twice per swap-in; writes the CPU
+  run light around the disk wait; and sets
   `A-AGING-SCAN-POINTER` as the microcode does.
 * **Allocator (S3.3)**: a structure cons of a two-word flonum in a given
   area through the structure cons cache, with the region free pointer,
   the cache and `A-CONS-WORK-DONE` as the microcode leaves them.
-* **Transporter**: the typed read of B13 (any forwarding the function
-  cell holds; a plain word in `LOD2`).
+* **Transporter**: the transporting reads of B12 (words 1000-1004), B13
+  (the function cell), B14 (the two PDL array words) and the header
+  reads of B14 (`GAHD1`) and B16 (the FEF header); `LOD2` forwards none.
+* **Devices**: the framebuffer and disk on the X-bus, so the swap-ins'
+  run-light writes land (pager contract section 9, H13).
 

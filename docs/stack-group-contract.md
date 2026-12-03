@@ -252,8 +252,10 @@ of 142 has no runtime counterpart.
    (section 11): otherwise stop with a report.
 6. **Restore the macro PC** (`QLLENT`, 259-261). If the word at `ap`,
    read raw, is a `DTP-FEF-POINTER`: it must open as a FEF
-   (`lm_fef_open`, as instruction contract 14.4 step 4); `fef` := it
-   and `pc` := `%%LP-EXS-EXIT-PC` of the exit state at `ap - 2`. If it
+   (`lm_fef_open`, as instruction contract 14.4 step 4); `fef` := it,
+   `pc` := `%%LP-EXS-EXIT-PC` of the exit state at `ap - 2`, and
+   `localp_known` := true, since `QLLENT` also sets `A-LOCALP` from the
+   frame's entry state (uc-call-return 699-702; state contract D7). If it
    is not a FEF, `fef` and `pc` are left for 7.2 or 7.3 to set; a state
    whose entry continues at the PC (2, 7) then stops with a report (the
    CADR would fetch from the previous group's location counter).
