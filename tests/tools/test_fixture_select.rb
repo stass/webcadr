@@ -89,12 +89,13 @@ class TestFixtureSelect < Minitest::Test
 
   # A (fp 200) opens a call to C, then calls B (fp 300), whose value is
   # C's last argument: B's return activates C at fp 250 (count 6). C
-  # returns to A at 8, A to its caller at 9.
+  # returns to A at 8, A to its caller at 9. The call window starts at A's
+  # instruction that activated B and holds both calls; B gives no body.
   def test_a_return_that_activates_an_open_call_replaces_the_returning_activation
-    steps = [[3, 100], [1, 200], [1, 200], [2, 300], [2, 300], [3, 250], [3, 250], [1, 200], [4, 100]]
-    assert_equal ["1 9 call-1"], lines(select(steps, required: %w[A]))
+    steps = [[4, 100], [1, 200], [1, 200], [2, 300], [2, 300], [3, 250], [3, 250], [1, 200], [4, 100]]
     assert_equal ["6 7 body-6"], lines(select(steps, required: %w[C]))
-    assert_empty select(steps, required: %w[B]).windows.select { _1.first == 4 }
+    assert_equal ["3 8 call-3"], lines(select(steps, required: %w[B]))
+    assert_equal ["1 9 call-1"], lines(select(steps, required: %w[D]))
   end
 
   # A (fp 200) calls B (fp 300), which calls C (fp 400) for its value:
@@ -118,6 +119,24 @@ class TestFixtureSelect < Minitest::Test
 
   def test_a_pc_range_keeps_the_earlier_of_overlapping_windows
     assert_equal ["1 10 call-1"], lines(select(DRIVER, required: %w[A], pcs: 0o10..0o20))
+  end
+
+  # Each group is a chain of calls DEPTH deep from fp 100, all at pc 20:
+  # DEPTH nested call windows, the outer one overlapping the rest, so the
+  # full choice keeps one window per group. Only the POOL candidates of
+  # lowest N are held, so the choice is the full one's first windows, and
+  # the candidates dropped are counted.
+  def test_a_pc_range_holds_only_the_candidates_of_lowest_n
+    depth = 10
+    groups = 120
+    chain = [*(1..depth), *(0...depth).reverse_each].map { [1, 100 * (_1 + 1), 0o20] }
+    steps = Array.new(groups) { [[1, 100, 0o20], *chain, [1, 100, 0o20]] }.flatten(1)
+    result = select(steps, required: %w[A], pcs: 0o20..0o20)
+    assert_equal (FS::POOL + depth - 1) / depth, result.windows.size
+    assert_equal groups * depth - FS::POOL, result.dropped
+    assert(result.windows.all? { _1.shape == "call" && _1.length == 2 * depth })
+    assert_equal 0, select(DRIVER, required: %w[B], pcs: 0o20..0o20).dropped
+    assert_equal 0, select(NESTED, required: %w[B]).dropped
   end
 
   def test_a_pc_range_is_first_last_in_octal

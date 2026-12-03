@@ -52,7 +52,9 @@ builder know nothing about its shape; the selector (section 5) offers two:
 - **call**: N is the caller's boundary whose instruction activates the
   callee, and M the first boundary back at the caller's frame pointer. It
   holds activation, entry binding, the body, any nested calls, and the
-  return with its result delivery (S2.7, S2.8).
+  return with its result delivery (S2.7, S2.8). When the callee's value
+  is the last argument of a call the caller opened before it (`D-LAST`),
+  its return activates that call, and the window holds both calls.
 
 ## 2. Clean windows
 
@@ -194,20 +196,29 @@ implementation-role tool: its inputs are the trace and the catalog.
 
 It keeps a stack of open activations. A boundary whose frame pointer is
 above the previous boundary's opens one and remembers the previous frame
-pointer as its caller's; a boundary back at the top activation's caller
-frame pointer closes it, and a boundary back at the caller frame pointer
-of one further down closes that one and every one above it: a call whose
-value its caller returns (`D-RETURN`) returns through all those frames at
-one boundary, and only the lowest one closed gives windows. A boundary
-whose frame pointer lies between the
-top activation's and its caller's replaces the top activation with one
-opened there, with the same caller: a call whose value is the last
-argument of an open call (`D-LAST`) returns and activates that call,
-whose frame lies between, at one boundary. Any other change of frame
-pointer (a throw past several frames, a stack-group switch) empties the
-stack. A closed
-activation with no nested one gives a body window, and any closed
-activation a call window. A candidate is kept when
+pointer as its caller's, and the previous boundary as the one whose
+instruction made the call. A boundary whose frame pointer falls is taken
+by the first rule that fits:
+
+- back at the caller frame pointer of an activation on the stack, it
+  closes the highest such one and every one above it. A plain return
+  closes the top one; a call whose value its caller returns (`D-RETURN`)
+  returns through several frames at one boundary, and a throw to a frame
+  on the stack leaves several at once. Only the lowest one closed gives
+  windows, since the callers of the others never reach a boundary again;
+- between the top activation's frame pointer and its caller's, it
+  replaces the top activation with one opened there, with the same caller
+  and the same calling boundary: a call whose value is the last argument
+  of an open call (`D-LAST`) returns and activates that call, whose frame
+  lies between, at one boundary. The returning activation gives no
+  window;
+- below every caller frame pointer on the stack, it empties the stack.
+
+Nothing else is recognised: a stack-group switch is a rise or a fall by
+its frame pointer like any other boundary. A closed activation with no
+nested one gives a body window from its first boundary, and any closed
+activation a call window from its calling boundary. A candidate is kept
+when
 
 - it is clean (section 2) and M - N is from 1 to 1000;
 - every instruction it executes (the `inst` of records N to M - 1; record
@@ -237,10 +248,15 @@ A purpose-made session targets code rather than rows: given `--pc
 FIRST-LAST` (octal virtual byte addresses), the selector keeps every
 candidate whose instruction N lies in that range, in increasing N, but
 for one overlapping a window kept before, and reports the required rows
-as above. A session that calls the functions under test from one driver
-function names the driver's code and gets a call window for each of its
-calls. The address of the driver's FEF and its size are read from the
-session's own Listener, which prints them after the run's windows.
+as above. It holds only the 1024 candidates of lowest N (the longer
+first on a tie), so the windows it keeps are the first ones of the choice
+over every candidate, and it reports how many it dropped. A session that
+calls the functions under test from one driver function names the
+driver's code and gets a call window for each of its calls. The address
+of the driver's FEF and its size are read from the session's own
+Listener, which prints them after the run's windows; `tools/fixture-run
+--pc` records the range in `run.json` (section 7), so repeating the
+selection needs nothing past the run's `stop_at`.
 
 Seven instruction forms were never executed in the S0.11 run (`ND1-UNUSED`,
 `BIND-OBSOLETE?`, `BR-ILL-7`, three stack-closure forms of `QIND4`,
@@ -308,7 +324,9 @@ exports came from, and `run.json` takes them from there under either
 option, so advancing `reference/usim.pin` cannot relabel earlier exports.
 A WORKDIR without `producer.json` is refused unless `--current-pin`
 follows the option; the tool then records the current pin and
-configuration and says so.
+configuration and says so. When the windows were selected by a pc range,
+`--pc FIRST-LAST` after COUNT names it, and `run.json` records it as
+`select_pc`.
 
 `uncovered.txt` lists, with the reason in comments, the required rows
 that the run executes but no clean window of it holds; another run
@@ -324,7 +342,9 @@ the repository's fixed JSON layout) records them in the manner of
 `profiles/100/sources.lock`: the disk's artifact name there and the SHA-256
 of the image booted, the fork commit, the memory size and adapter settings,
 the SHA-256 of `events.txt`, the run's last `D` line, the licence of the
-data, and each window's name, N and M. It holds values and file names
+data, the pc range the windows were selected by (`select_pc`, octal
+`FIRST-LAST`, only for a run selected by one), and each window's name, N
+and M. It holds values and file names
 relative to the run, never a host path. Every image repeats the disk and
 band digests in IDNT and its boundary in MACH, and ends in its own SHA-256.
 What a fixture covers is not recorded: it is decoded from the `inst` fields
@@ -427,7 +447,7 @@ bytes. Each passing case has a seeded failure showing that the check ran:
 | The harness passes a synthetic fixture on an engine and reports M - N instructions run | One `tos` changed in record k fails at boundary k naming the field; one word changed in an exit frame fails naming frame and word; a fixture with N = M is refused |
 | The selector finds the body and call windows of a hand-written trace | The trace with an `X` line inside an activation, with a frame pointer that returns below the caller's, and with an instruction outside the allowed set: none is selected |
 | The coverage test decodes every committed trace and finds every required row not in `uncovered.txt` | With one fixture directory removed from a copy, it names the rows that lost their only fixture; a row a fixture holds, added to `uncovered.txt`, is reported |
-| Every committed fixture passes the reader, matches its `run.json` entry (N, M, disk digest) and the size limits | A copy with one byte changed fails the image's digest; a fixture missing from `run.json` is reported |
+| Every committed fixture passes the reader, matches its `run.json` entry (N, M, disk digest, instruction N inside `select_pc`) and the size limits | A copy with one byte changed fails the image's digest; a fixture missing from `run.json` is reported; a `select_pc` excluding a fixture's instruction N is reported |
 
 Rebuilding a run's fixtures from its record and comparing bytes is a
 reference step, not part of `make test`: it needs the fork and the disk.

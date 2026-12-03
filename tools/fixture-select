@@ -21,7 +21,9 @@
 # With --pc, the windows are those whose instruction N lies in the octal
 # virtual byte address range FIRST-LAST (each record's pc), all of them
 # that overlap none before (docs/fixtures.md section 5): name a driver
-# function's code to get a window for each call it makes.
+# function's code to get a window for each call it makes. Only the 1024
+# candidates of lowest N are held; any dropped past them are reported.
+# Pass the same range to tools/fixture-run, which records it.
 
 require "json"
 require_relative "lib/lm/catalog/build"
@@ -40,6 +42,12 @@ begin
   result = LM::FixtureSelect.call($stdin, word_rows:, allowed:, required:, pcs:)
   print result.windows.map { "#{_1}\n" }.join
   result.shortfall.each { |row, held| warn "fixture-select: #{row}: held by #{held} kept windows" }
+  # The windows kept are the full choice's first ones, so they are all of
+  # it once MAX_WINDOWS are kept.
+  if result.dropped.positive? && result.windows.size < LM::FixtureSelect::MAX_WINDOWS
+    warn "fixture-select: #{result.dropped} candidates in the pc range past the " \
+         "#{LM::FixtureSelect::POOL} of lowest N were not considered; windows after the last may be missed"
+  end
 rescue LM::Error, JSON::ParserError, SystemCallError, KeyError => e
   abort "fixture-select: #{e.message}"
 end

@@ -32,7 +32,9 @@ module LM
   # before, up to MAX_WINDOWS. A session that calls the functions under
   # test from one driver function names the driver's code and gets a call
   # window for each of its calls; the required rows are then only
-  # reported.
+  # reported. Only the POOL candidates of lowest N are held (the longer
+  # first on a tie), so the windows kept are the first ones of the choice
+  # over every candidate; the candidates dropped are counted.
   module FixtureSelect
     # A trace or row list the selector refuses.
     class FormatError < Error; end
@@ -65,8 +67,9 @@ module LM
 
     # windows: the kept windows in increasing order; shortfall: each
     # required row that fewer than PER_ROW kept windows hold, with the
-    # number that do.
-    Result = Data.define(:windows, :shortfall)
+    # number that do; dropped: with a pc range, the candidates past the
+    # POOL of lowest N, which the choice never saw (0 without one).
+    Result = Data.define(:windows, :shortfall, :dropped)
 
     # Reads the trace on io. word_rows: each 16-bit word's catalog row id
     # (LM::Catalog::Build.word_ids; a non-String for a word in no row).
@@ -91,7 +94,7 @@ module LM
       end
       raise FormatError, "the trace does not begin with #{VERSION_LINE.inspect}" unless versioned
 
-      pcs ? choose_in_range(scan.in_range, required) : choose(scan.pools, required)
+      pcs ? choose_in_range(scan.in_range, required, dropped: scan.dropped) : choose(scan.pools, required)
     end
 
     # The pc range written `FIRST-LAST`, octal virtual byte addresses,
@@ -102,6 +105,9 @@ module LM
 
       first..last
     end
+
+    # The pc range as parse_pcs reads it.
+    def self.format_pcs(pcs) = "#{pcs.first.to_s(8)}-#{pcs.last.to_s(8)}"
 
     # The row ids listed in the file at path, one per line; blank lines
     # and `#` lines are skipped. known: every row id the catalog has.
@@ -145,18 +151,18 @@ module LM
       result(kept, required)
     end
 
-    # Keeps every candidate in increasing N (the longer first on a tie)
-    # that overlaps none kept before, until MAX_WINDOWS are kept.
-    def self.choose_in_range(candidates, required)
-      kept = candidates.sort_by { [_1.first, -_1.last] }.each_with_object([]) do |window, taken|
+    # Keeps every candidate, given in increasing N (the longer first on a
+    # tie), that overlaps none kept before, until MAX_WINDOWS are kept.
+    def self.choose_in_range(candidates, required, dropped:)
+      kept = candidates.each_with_object([]) do |window, taken|
         taken << window unless taken.size == MAX_WINDOWS || taken.any? { _1.overlap?(window) }
       end
-      result(kept, required)
+      result(kept, required, dropped:)
     end
 
-    def self.result(kept, required)
+    def self.result(kept, required, dropped: 0)
       held = required.to_h { |row| [row, kept.count { _1.rows.include?(row) }] }
-      Result.new(windows: kept.sort_by(&:first), shortfall: held.select { _2 < PER_ROW })
+      Result.new(windows: kept.sort_by(&:first), shortfall: held.select { _2 < PER_ROW }, dropped:)
     end
     private_class_method :parse_rows, :choose, :choose_in_range, :result
 
@@ -172,11 +178,13 @@ module LM
       RING = MAX_LENGTH + 2
 
       # caller_fp: the frame pointer before the activation's first
-      # boundary, opened: that boundary's count; nested: whether another
-      # activation opened on top of it.
-      Activation = Data.define(:caller_fp, :opened, :nested)
+      # boundary, opened: that boundary's count; called: the count of the
+      # caller's boundary whose instruction made the call, where its call
+      # window starts; nested: whether another activation opened on top
+      # of it.
+      Activation = Data.define(:caller_fp, :called, :opened, :nested)
 
-      attr_reader :pools, :in_range
+      attr_reader :pools, :in_range, :dropped
 
       def initialize(word_rows:, allowed:, required:, pcs:)
         allowed = allowed.to_h { [_1, true] }
@@ -185,6 +193,7 @@ module LM
         @pools = required.to_h { [_1, []] }
         @pcs = pcs
         @in_range = []
+        @dropped = 0
         @words = Array.new(RING, 0)
         @pc_at = Array.new(RING, 0)
         @spoilers_before = Array.new(RING, 0)
@@ -223,34 +232,41 @@ module LM
 
       # Updates the activation stack for the record at count with frame
       # pointer fp and returns the windows that record closes. A rise
-      # opens an activation; a return to the top one's caller closes it. A
-      # return to the caller of one further down closes that one and every
-      # one above it: a call whose value its caller returns (D-RETURN)
-      # returns through all such frames at one boundary. Only the lowest
-      # one closed gives windows, since the others' callers never reach a
-      # boundary again. A
-      # fall to between the top one's caller and the top one replaces the
-      # top activation: a call whose value is the last argument of an open
-      # call (D-LAST) returns and activates that call, whose frame lies
-      # below the returning one and above their common caller, at one
-      # boundary. The returning activation gives no window; the one
-      # activated takes its place with the same caller. Any other fall (a
-      # throw past several frames, a stack-group switch) empties the
-      # stack.
+      # opens an activation; a fall closes or replaces one:
+      #
+      # * A fall to the caller frame pointer of an activation on the stack
+      #   closes the topmost such one and every one above it: a call whose
+      #   value its caller returns (D-RETURN) returns through all those
+      #   frames at one boundary, and a throw to a frame on the stack
+      #   closes the frames it leaves likewise. Only the lowest one closed
+      #   gives windows, since the others' callers never reach a boundary
+      #   again.
+      # * A fall to between the top one's caller and the top one replaces
+      #   the top activation: a call whose value is the last argument of an
+      #   open call (D-LAST) returns and activates that call, whose frame
+      #   lies below the returning one and above their common caller, at
+      #   one boundary. The returning activation gives no window; the one
+      #   activated takes its place with the same caller and the same
+      #   calling boundary, so its call window starts at the caller's
+      #   instruction that made the first call and holds both.
+      # * Any other fall, below every caller on the stack, empties it.
+      #
+      # Nothing else is recognised: a stack-group switch is a rise or a
+      # fall by its frame pointer like any other boundary.
       def closed_windows(fp, count)
         return [] if @fp.nil? || fp == @fp
 
         if fp > @fp
           @stack[-1] = @stack[-1].with(nested: true) unless @stack.empty?
-          @stack.push(Activation.new(caller_fp: @fp, opened: count, nested: false))
+          @stack.push(Activation.new(caller_fp: @fp, called: count - 1, opened: count, nested: false))
           []
         elsif (at = @stack.rindex { _1.caller_fp == fp })
           closed = @stack.slice!(at..).first
-          call = Window.new(shape: "call", first: closed.opened - 1, last: count, rows: [])
+          call = Window.new(shape: "call", first: closed.called, last: count, rows: [])
           body = Window.new(shape: "body", first: closed.opened, last: count - 1, rows: [])
           closed.nested ? [call] : [body, call]
         elsif !@stack.empty? && fp > @stack[-1].caller_fp
-          @stack[-1] = Activation.new(caller_fp: @stack[-1].caller_fp, opened: count, nested: false)
+          @stack[-1] = @stack[-1].with(opened: count, nested: false)
           []
         else
           @stack.clear
@@ -268,8 +284,8 @@ module LM
         @stack.shift while @stack.any? && count - @stack.first.opened > MAX_LENGTH
       end
 
-      # Adds window to the pool of each required row it executes when it
-      # is a candidate.
+      # Adds window to the pool of each required row it executes, or with
+      # a pc range to in_range, when it is a candidate.
       def offer(window)
         return unless (1..MAX_LENGTH).cover?(window.length)
         return unless @spoilers_before[window.first % RING] == @spoilers_before[window.last % RING]
@@ -278,18 +294,21 @@ module LM
 
         rows = (window.first...window.last).filter_map { @required_row[@words[_1 % RING]] }.uniq.freeze
         candidate = window.with(rows:)
-        return @in_range << candidate if @pcs
-
-        rows.each { insert(@pools.fetch(_1), candidate) }
+        if @pcs
+          @dropped += 1 if insert(@in_range, candidate) { [_1.first, -_1.last] }
+        else
+          rows.each { |row| insert(@pools.fetch(row), candidate) { [_1.length, _1.first] } }
+        end
       end
 
-      # Inserts window into pool, kept as the POOL shortest by length and
-      # then N.
-      def insert(pool, window)
-        key = [window.length, window.first]
-        return if pool.size == POOL && (key <=> [pool[-1].length, pool[-1].first]) >= 0
+      # Inserts window into pool, kept as the POOL windows of least key
+      # (the block), in increasing key. Returns the window that falls out,
+      # if one does.
+      def insert(pool, window, &key)
+        mine = key.call(window)
+        return window if pool.size == POOL && (mine <=> key.call(pool[-1])) >= 0
 
-        at = pool.bsearch_index { ([_1.length, _1.first] <=> key) >= 0 } || pool.size
+        at = pool.bsearch_index { (key.call(_1) <=> mine) >= 0 } || pool.size
         pool.insert(at, window)
         pool.pop if pool.size > POOL
       end

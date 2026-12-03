@@ -6,11 +6,16 @@
 # Runs the window pass of a fixture run (docs/fixtures.md sections 5 to 7;
 # tools/lib/lm/fixture_run.rb):
 #
-#   tools/fixture-run --stop-at COUNT [--reuse | --rebuild [--current-pin]] WINDOWS WORKDIR RUNDIR
+#   tools/fixture-run --stop-at COUNT [--pc FIRST-LAST] [--reuse | --rebuild [--current-pin]] \
+#     WINDOWS WORKDIR RUNDIR
 #
-# WINDOWS is tools/fixture-select's output for the same session. RUNDIR is
-# the committed run directory, tests/fixtures/PROFILE/RUN, already holding
-# the hand-written event script events.txt and the required rows
+# WINDOWS is tools/fixture-select's output for the same session; --pc
+# names the range it was given, which run.json records as select_pc so
+# the selection can be repeated without reading the range from the
+# session past COUNT (give it again with --reuse or --rebuild: run.json
+# is written afresh). RUNDIR is the committed run directory,
+# tests/fixtures/PROFILE/RUN, already holding the hand-written event
+# script events.txt and the required rows
 # required.txt, and optionally uncovered.txt. WORKDIR, which must not
 # exist, receives the reference run (reference/run-usim.sh replaying
 # events.txt with the windows, stopped at COUNT) and one `lm fixture`
@@ -48,7 +53,8 @@ SECONDS = 7200
 TRACE_INTERVAL = 1_000_000
 DISK = "disk-sys-100-0.img"
 
-def usage = abort("usage: tools/fixture-run --stop-at COUNT [--reuse | --rebuild [--current-pin]] WINDOWS WORKDIR RUNDIR")
+def usage = abort("usage: tools/fixture-run --stop-at COUNT [--pc FIRST-LAST] [--reuse | --rebuild [--current-pin]] " \
+                  "WINDOWS WORKDIR RUNDIR")
 
 def adapter_ini(work, stop_at) = <<~INI
   [adapter]
@@ -150,18 +156,21 @@ def earlier_producer(work, stop_at, current_pin)
   producer
 end
 
-# --stop-at COUNT, then the options, then the three paths; a misplaced
-# option would otherwise be taken as a path.
+# --stop-at COUNT, optionally --pc FIRST-LAST, then the options, then the
+# three paths; a misplaced option would otherwise be taken as a path.
 usage unless ARGV.size >= 5 && ARGV[0] == "--stop-at" && ARGV[1].match?(/\A[1-9][0-9]{0,11}\z/)
 stop_at = Integer(ARGV[1], 10)
-options = ARGV.drop(2).take_while { _1.start_with?("-") }
-paths = ARGV.drop(2 + options.size)
+pc_text = ARGV[3] if ARGV[2] == "--pc"
+rest = ARGV.drop(pc_text ? 4 : 2)
+options = rest.take_while { _1.start_with?("-") }
+paths = rest.drop(options.size)
 usage unless [[], ["--reuse"], ["--rebuild"], ["--reuse", "--current-pin"], ["--rebuild", "--current-pin"]]
              .include?(options) && paths.size == 3 && paths.none? { _1.start_with?("-") }
 mode = options.first
 reuse = mode == "--reuse"
 windows_path, work, run_dir = paths.map { File.expand_path(_1) }
 begin
+  select_pc = pc_text && LM::FixtureSelect.parse_pcs(pc_text)
   profile_dir = File.join(ROOT, "profiles", File.basename(File.dirname(run_dir)))
   raise LM::Error, "#{run_dir}: no profile #{profile_dir}" unless File.directory?(profile_dir)
   raise LM::Error, "#{run_dir}: run name is not [a-z0-9-]" unless FR::NAME.match?(File.basename(run_dir))
@@ -229,7 +238,8 @@ begin
     adapter: producer.adapter,
     events_sha256: Digest::SHA256.file(File.join(run_dir, "events.txt")).hexdigest,
     last_digest: last_digest(File.join(work, "usim/trace.txt"), stop_at),
-    windows: choice.chosen.map(&:window)
+    windows: choice.chosen.map(&:window),
+    select_pc:
   )
   sources.each do |source|
     target = File.join(run_dir, File.basename(source))

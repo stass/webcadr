@@ -125,6 +125,20 @@ class TestCommittedFixtures < Minitest::Test
     end
   end
 
+  def test_a_fixture_starting_outside_the_recorded_pc_range_is_reported
+    with_copy do |dir, name|
+      path = File.join(dir, "run.json")
+      record = JSON.parse(File.read(path))
+      File.write(path, JSON.generate(record.merge("select_pc" => "0-0")))
+      assert(audit(dir).any? { _1.start_with?("#{name}: instruction N at pc ") && _1.end_with?("outside select_pc 0-0") })
+      File.write(path, JSON.generate(record.merge("select_pc" => "0-8")))
+      error = assert_raises(LM::FixtureRun::FormatError) { audit(dir) }
+      assert_match(/select_pc/, error.message)
+      File.write(path, JSON.generate(record.merge("select_pc" => 8)))
+      assert_match(/select_pc is not a string/, assert_raises(LM::FixtureRun::FormatError) { audit(dir) }.message)
+    end
+  end
+
   private
 
   def audit(dir) = LM::FixtureRun.audit(dir, geometry: GEOMETRY, word_rows: WORD_ROWS, known: KNOWN)

@@ -152,5 +152,12 @@ class TestFixtureRun < Minitest::Test
     text = FR.record_text(record)
     assert text.end_with?("}\n")
     assert_equal record, JSON.parse(text)
+    refute record.key?("select_pc")
+  end
+
+  def test_run_record_keeps_the_pc_range_the_windows_were_selected_by
+    record = FR.record(disk: {}, fork_commit: "c0ffee", memory_frames: 8192, adapter: {}, events_sha256: "ef",
+                       last_digest: "D 99 0123456789abcdef", windows: [], select_pc: 0o10..0o20)
+    assert_equal "10-20", record["select_pc"]
   end
 end

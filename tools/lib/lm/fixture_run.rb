@@ -133,9 +133,11 @@ module LM
                    .take([FLOOR - chosen.size, 0].max)
 
     # The run record of section 7 as a Hash for JsonText. windows: the
-    # chosen ones, in increasing N. Every value is a fact of the run; no
-    # host path enters it.
-    def record(disk:, fork_commit:, memory_frames:, adapter:, events_sha256:, last_digest:, windows:)
+    # chosen ones, in increasing N; select_pc: nil, or the pc range the
+    # selector was given (FixtureSelect.parse_pcs), which every window's
+    # instruction N lies in. Every value is a fact of the run; no host
+    # path enters it.
+    def record(disk:, fork_commit:, memory_frames:, adapter:, events_sha256:, last_digest:, windows:, select_pc: nil)
       {
         "disk" => disk,
         "fork" => {"pin" => "reference/usim.pin", "commit" => fork_commit},
@@ -143,6 +145,7 @@ module LM
         "adapter" => adapter,
         "events" => {"file" => "events.txt", "sha256" => events_sha256},
         "required" => "required.txt",
+        **(select_pc ? {"select_pc" => FixtureSelect.format_pcs(select_pc)} : {}),
         "last_digest" => last_digest,
         "license" => LICENSE,
         "windows" => windows.sort_by(&:first).map { {"name" => _1.name, "first" => _1.first, "last" => _1.last} }
@@ -188,11 +191,12 @@ module LM
 
       record = read_record(File.join(dir, "run.json"))
       listed = recorded_windows(record)
+      pcs = recorded_pcs(record)
       required = FixtureSelect.read_rows(File.join(dir, "required.txt"), known:)
       uncovered = uncovered_rows(dir, known:)
       present = Dir.children(dir) - RUN_FILES
       found = listed.select { present.include?(_1.name) }
-      checked = found.map { audit_fixture(File.join(dir, _1.name), _1, record:, geometry:, word_rows:) }
+      checked = found.map { audit_fixture(File.join(dir, _1.name), _1, record:, pcs:, geometry:, word_rows:) }
       covered = checked.flat_map(&:last)
       run_problems(dir, record) +
         (present - listed.map(&:name)).map { "#{_1}: not in run.json" } +
@@ -201,6 +205,18 @@ module LM
         (required - uncovered - covered).map { "required row #{_1} is in no fixture" } +
         (uncovered - required).map { "uncovered row #{_1} is not required" } +
         (uncovered & covered).map { "uncovered row #{_1} is in a fixture" }
+    end
+
+    # The pc range of a run record's select_pc, or nil when it has none.
+    def recorded_pcs(record)
+      return nil unless record.key?("select_pc")
+
+      text = record["select_pc"]
+      raise FormatError, "run.json select_pc is not a string" unless text.is_a?(String)
+
+      FixtureSelect.parse_pcs(text)
+    rescue FixtureSelect::FormatError => e
+      raise FormatError, "run.json select_pc: #{e.message}"
     end
 
     # The rows of the run's uncovered.txt; none when it is absent.
@@ -238,8 +254,9 @@ module LM
        ("license is not #{LICENSE}" if record["license"] != LICENSE)].compact
     end
 
-    # [problems, executed rows] of one fixture directory.
-    def audit_fixture(path, window, record:, geometry:, word_rows:)
+    # [problems, executed rows] of one fixture directory. pcs: the run's
+    # recorded_pcs.
+    def audit_fixture(path, window, record:, pcs:, geometry:, word_rows:)
       extra = Dir.children(path) - FILES
       return [["unexpected files #{extra.join(', ')}"], []] unless extra.empty?
 
@@ -248,7 +265,8 @@ module LM
         StateImage.parse(read_bounded(File.join(path, "#{_1}.lmstate"), RUN_BYTES_LIMIT), geometry:)
       end
       records = File.open(File.join(path, "trace.txt"), "rb") { read_records(_1) }
-      problems = image_problems(entry, exit_image, window, record) + trace_problems(records, window)
+      problems = image_problems(entry, exit_image, window, record) + trace_problems(records, window) +
+                 pc_problems(records, window, pcs)
       [problems, executed_rows(records, word_rows:)]
     rescue StateImage::ImageError, Trace::FormatError, FormatError, SystemCallError => e
       [[e.message], []]
@@ -271,6 +289,15 @@ module LM
       consecutive = counts.size == window.length + 1 && counts.first == window.first &&
                     counts.each_cons(2).all? { _2 == _1 + 1 }
       [("trace records are not #{window.first} to #{window.last}" unless consecutive)].compact
+    end
+
+    # The selector keeps only windows whose instruction N lies in the
+    # recorded pc range.
+    def pc_problems(records, window, pcs)
+      pc = records.find { _1.count == window.first }&.pc
+      return [] if pcs.nil? || pc.nil? || pcs.cover?(pc)
+
+      ["instruction N at pc #{pc.to_s(8)} is outside select_pc #{FixtureSelect.format_pcs(pcs)}"]
     end
   end
 end

@@ -20,6 +20,7 @@
     "sha256": "66a001c7f2cab754025d755be1c1deb1cf848391684706ebd1c746684c4c1997"
   },
   "required": "required.txt",
+  "select_pc": "137300314-137300603",
   "last_digest": "D 1036000000 7fb7aa7133bfc2b9",
   "license": "AGPL-3.0-or-later",
   "windows": [
