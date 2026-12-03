@@ -12,6 +12,7 @@
 #include <stdint.h>
 
 #include "lm/address_layout.h"
+#include "lm/devices.h"
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
