@@ -1307,11 +1307,11 @@ are byte-identical. `docs/build.md` carries a table of which tests to run for
 a change in each area.
 
 CLI: `lm label`, `lm disasm`, `lm run`, `lm trace`, `lm compare`,
-`lm state`, `lm compile`.
+`lm state`, `lm fixture`, `lm compile`.
 
 Per-feature design documents live in `docs/` and are listed here as they are
 written: `docs/state-contract.md`, `docs/boot-contract.md`,
-`docs/compatibility.md`.
+`docs/compatibility.md`, `docs/fixtures.md`.
 
 ## 13. Verification
 
@@ -1359,7 +1359,9 @@ compiler preserves the interpreter.
   decoder under ASan and UBSan with finite limits.
 
 Fixtures are small state images extracted from the reference with recorded
-provenance. Synthetic cases cover what the reference cannot reach.
+provenance: a window of the reference's run as an entry image, the boundary
+records and an exit image, each restricted to the frames the window used
+(`docs/fixtures.md`). Synthetic cases cover what the reference cannot reach.
 
 ### 13.3 Performance
 
