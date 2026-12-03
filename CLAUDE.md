@@ -1,9 +1,11 @@
 # lispm-unkernel working agreement
 
 lispm-unkernel is a WebAssembly-native MIT CADR Lisp Machine: it runs the
-original System 100.0 / microcode 323 world by executing its 16-bit
-macrocode directly (reference interpreter, then a Wasm compiler that
-shares its operations) over a new native runtime that replaces the microcode. Read the
+original System 100.0 world on a clean-room emulator of the CADR processor
+that executes the original PROM and microcode 323
+([the microcode engine design](docs/microcode-engine.md)). Faster tiers (a
+decode cache, and the microload compiled to Wasm at build time) must leave
+exactly the state the emulator would. Read the
 [design specification](design.md) before changing architecture or
 interfaces; [the implementation plan](plan.md) orders the work.
 
@@ -29,7 +31,9 @@ interfaces; [the implementation plan](plan.md) orders the work.
 * Guest semantics come from evidence, never from guesses. Opcode numbers,
   word and frame layouts, MISC/U-entry behaviour, disk and band formats
   are taken from the pinned System 100 sources, the original disassembler
-  and compiler, or reference traces, and each definition in
+  and compiler, or reference traces; microinstruction formats and hardware
+  behaviour come from AI Memo 528, the CADR schematics and usim's source.
+  Each definition in
   `profiles/100/` records where it came from. Never invent a missing value;
   mark it unverified and say what would confirm it.
 * The reference is the original microcode running in `usim` (optionally
@@ -54,18 +58,29 @@ interfaces; [the implementation plan](plan.md) orders the work.
   AGPLv3-or-later: never copy their code into the MIT runtime; implement
   independently and reach the oracle only through an external interface.
   The runtime is built clean-room: a specification role reads the release
-  sources and writes profile tables and prose contracts (facts with
-  citations, no source text); an implementation role works from those alone
-  and does not read the release sources, microcode or oracle code. Agent
-  briefs state the role. Do
+  sources, the CADR hardware documents and usim's source (BSD-2; not
+  `udiss.c`, `defmic*`, `qcom*`, `unfasl*` or `chaos/`, which are
+  translations of AGPL material or of unstated licence) and writes profile
+  tables and prose contracts (facts with citations, no source text). An
+  implementation role works from those alone. It does not read the release
+  sources, the oracle code, or the microcode's source, listings or symbol
+  files; it uses the addresses and names the profile tables record as cited
+  facts. It may see microcode words a run executed, as data: the raw word,
+  its decode, the differing state values, and the step and address.
+  Diagnosing a divergence is specification-role work. Agent briefs state
+  the role. Do
   not infer a permissive license for System 100 from the 1980 MIT snapshot.
   unkernel has mixed GPL/MIT components; reuse only files verified as
   MIT-compatible.
-* Historical images and disks are data, not source. Never commit
-  them. The public page ships the System 100 release disk as a separate,
-  digest-verified asset with its AGPL notice and corresponding source; no
-  other image is bundled without review. Test fixtures are small,
-  provenance-aware extracts.
+* Historical images and disks are data, not source. Never commit them,
+  except the boot PROM and the microload's control-store and
+  dispatch-memory contents, which are committed as AGPL test fixtures with
+  their notice and `sources.lock` digests. Build products such as the
+  compiled microload are never committed. The public page ships four
+  separate, digest-verified assets, each with its AGPL notice and
+  corresponding source: the release disk, the boot PROM, the compiled
+  microload and the Listener checkpoint. Nothing else is bundled without
+  review. Test fixtures are small, provenance-aware extracts.
   `profiles/100/sources.lock` records URL, revision/hash, license and role
   for every artifact.
 * The machine implementation has no browser dependency and no runtime LLVM
@@ -81,11 +96,12 @@ missing tool.
 ## Design
 
 * Code should be simple and clean, never over-complicate things.
-* **One semantic implementation.** The T0 interpreter is the executable
-  specification. The Wasm compiler (T1) has one emitter, used both at run
-  time and to build the precompiled cache; it calls the interpreter's
-  operations and never bypasses the memory or trap contract; an operation is not accelerated until the
-  interpreter version is verified.
+* **One semantic implementation.** T0, the microinstruction emulator, is
+  the executable specification. Every faster tier is T0 specialised on
+  data: it leaves exactly T0's state wherever control can leave it and is
+  invalidated through the fetch source's generation. The Wasm emitter runs
+  at build time only and is not part of the deployed runtime; it calls
+  T0's operations and never bypasses the bus or memory bounds.
 * **Weigh mechanism against what it buys.** Before adding a concept, state,
   option, limit or rule, name the concrete failure it prevents and how
   likely it is. If the gain is small, such as a rare tool quirk, a bound
@@ -249,11 +265,11 @@ fetching pinned sources is a separate, explicit tool step.
   to compile. Trivial typo and one-line obvious-correct fixes are exempt;
   anything involving decoding, memory or tag handling, calls and frames,
   traps, GC, image parsing or code generation is not trivial.
-* Every new handler needs a unit test, a reference-derived fixture (or a
-  documented reason none is available), an opcode/primitive catalog update,
-  and defined behaviour for invalid input. Every JIT optimization needs an
-  interpreter-equivalence test plus guard-failure and invalidation coverage.
-  Every phase stays reproducible with `--jit=off`.
+* Every new instruction class or device register needs a unit test, a
+  reference-derived vector (or a documented reason none is available), its
+  `cadr.json` entry, and defined behaviour for invalid input. Every faster
+  tier needs a T0-equivalence test plus guard-failure and invalidation
+  coverage. Every phase stays reproducible with T0 alone.
 * Differential tests compare against the reference under fixed state and
   input; replaying two engines with an uncontrolled clock or input is not a
   valid test. Compare full architectural state bit for bit where the slice
