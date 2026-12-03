@@ -594,6 +594,11 @@ that falls outside or between its packages.
   model's; route both through one `lm_clock_read_us` (S3.4).
 - [Low] src/core/pager.c `lm_pager_fault_needs_disk`: meant to change
   nothing, but a broken table records its stop in the funnel's report.
+  It also answers true on any lookup stop, an absent frame included, so
+  the Chaos delivery (src/dev/chaos.c) stops `FAULT` "needs a disk
+  transfer" without naming the frame, and neither the fixture builder's
+  set E pass nor the lockstep test's absent-frame check sees it. Return
+  the lookup's status and stop through the memory report instead.
 - [Low] src/core/pager.c `lm_pager_findcore`, `lm_pager_evict`,
   `lm_pager_create_frame`: their stops name page 0, not the frame or
   address argument.
@@ -1067,11 +1072,11 @@ that falls outside or between its packages.
   (`lm_equal_resume`, 17.8) S3.5 and S3.7, and a trap inside the routine
   or in `PUSH-CDR-IF-CAR-EQUAL`'s CAR-and-CDR step the trap package's
   token blocks (17.10, 17.14); each stops `UNIMPLEMENTED` with a report
-naming 17.7 or the block's innermost token. No fixture reaches a guest
-call or trap of the five rows: `s27/call-1035007651` runs
-`PUSH-CDR-IF-CAR-EQUAL` without a trap and stops at the next
-instruction, `INDICATORS-VALUE` (`MISC 525`), which has no contract
-(`unverified` in the catalog, not run in the traced boot).
+  naming 17.7 or the block's innermost token. No fixture reaches the
+  guest call, the resume or a trap inside the five rows:
+  `s27/call-1035007651` runs `PUSH-CDR-IF-CAR-EQUAL` (17.9) without a
+  trap and stops at the next instruction, `INDICATORS-VALUE` (`MISC
+  525`), which has no contract.
 
 - [Medium] src/core, docs/instruction-contract.md 18: the rows of parts
   A and B are implemented; of part B's, only AREFI-NEW SET-AR-1 and an
@@ -1158,6 +1163,10 @@ instruction, `INDICATORS-VALUE` (`MISC 525`), which has no contract
 - [Medium] docs/instruction-contract.md: `%OPEN-CALL-BLOCK` (`MISC 347`,
   `s011/call-285023226`, `-285023745`, `-285024168`, the instruction
   after `%ASSURE-PDL-ROOM`) has no contract.
+- [Medium] docs/instruction-contract.md: `INDICATORS-VALUE` (`MISC 525`,
+  `s27/call-1035007651`, the instruction after `PUSH-CDR-IF-CAR-EQUAL`)
+  has no contract; the catalog has it `unverified`, and the traced boot
+  does not run it.
 - [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
   rewind to the instruction's start "unless stop.trap is set", which
   holds only while every stop leaves `trap` NULL. The allocator's

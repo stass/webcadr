@@ -63,6 +63,14 @@ class TestLmLockstep < Minitest::Test
     "s27/call-1035007670" => :agree
   }.freeze
 
+  # A stop report naming an absent frame (lm compare prints it on standard
+  # output, or on standard error when the load meets it). The builder
+  # records every frame the engine reads (docs/fixtures.md section 3, set
+  # E), so such a stop usually means the fixture predates the engine, which
+  # now reads more: the fixture is rebuilt, not pinned. A stop that
+  # survives a rebuild is an engine bug.
+  STALE = /^  memory frame absent from a partial store at /
+
   Record = Data.define(:count, :upc, :pc, :inst, :sp, :tos, :fp)
 
   def setup
@@ -73,16 +81,10 @@ class TestLmLockstep < Minitest::Test
     assert_equal OUTCOMES.keys.sort, Dir.glob("*/*/", base: FIXTURES).map { _1.chomp("/") }.sort
   end
 
-  # The builder records every frame the engine reads (docs/fixtures.md
-  # section 3, set E), so a stop on an absent frame is never the guest's
-  # fault: the engine reads more than when the fixture was built, and the
-  # fixture is rebuilt rather than pinned.
-  STALE = /frame absent from a partial store/
-
   def test_every_fixture_compares_to_its_pinned_outcome
     OUTCOMES.each do |name, outcome|
       out, err, status = compare(fixture(name))
-      refute_match STALE, out, "#{name} is stale: rebuild it with tools/fixture-run --rebuild"
+      refute_match STALE, out + err, "#{name} stops on an absent frame: rebuild it with tools/fixture-run --rebuild"
       case outcome
       in :agree
         assert_equal 0, status, "#{name}: #{out}#{err}"

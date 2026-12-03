@@ -435,10 +435,11 @@ The fixture test (`tests/integration`, Ruby) runs that command for every
 directory under `tests/fixtures/100`, and checks beforehand what belongs
 to a fixture and not to a comparison: that both images are partial and
 that the directory matches its `run.json` entry. It fails a fixture that
-stops on an absent frame as stale, whatever its pinned outcome: the
-builder records every frame the engine reads (`docs/fixtures.md` section
-3, set E), so such a stop means the engine reads more than when the
-fixture was built, and the fixture is rebuilt. The unit tests call the
+stops on an absent frame, whatever its pinned outcome: the builder records
+every frame the engine reads (`docs/fixtures.md` section 3, set E), so
+such a stop usually means the engine reads more than when the fixture was
+built, and the fixture is rebuilt. A stop that survives the rebuild is an
+engine bug. The unit tests call the
 same C function on synthetic fixtures (section 10).
 
 ## 8. Stops, refusals and results
