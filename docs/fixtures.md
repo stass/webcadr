@@ -96,7 +96,7 @@ report:
 | Set | Frames |
 |---|---|
 | T | those the reference read or wrote between boundaries N and M (the touch report) |
-| S | those of the stack pages the window uses: every page from the PDL buffer's base address (MACH; the lower of the two images') up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into the frames the page hash table names (design.md 10.3) |
+| S | those of the stack pages the window uses: every page from the lowest frame pointer (`fp`) up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into the frames the page hash table names (design.md 10.3) |
 | P | for every virtual page that the entry or exit image's page hash table maps to a frame of T or S: the frames holding the table words a lookup of that page reads, from the hash's first slot to the page's entry. An engine starts with an empty translation table (design.md 4.3) and looks up each page on first reference, where the microcode mostly hit its hardware map |
 | L | those an engine reads while loading an image: the system communication area, for the wired size (`layout.json` `system_communication`) |
 
