@@ -1,12 +1,12 @@
-# Device contract: disk, keyboard, clock, display and mouse
+# Device contract: disk, keyboard, clock, display, mouse and Chaosnet
 
 This contract fixes what the guest sees of the devices of design.md
 section 11.3 that a boot to the Listener and a typed session need: the
 disk primitive `%DISK-OP` and the transfer it shares with the pager
 (plan S3.9), the keyboard as the interrupt microcode buffers it, the
 microsecond clock and the 60 Hz tick, the TV framebuffer with its
-control register and headless dump (plan S3.12), the beeper and the
-mouse registers. For each device register it gives the address, what a
+control register and headless dump (plan S3.12), the beeper, the
+mouse registers and the Chaosnet interface (section 13). For each device register it gives the address, what a
 read and a write do, their side effects and whether a read is pure in
 the sense of `lm_device_reads_t` (`include/lm/mem.h`). It is written for
 the implementer of the runtime's device models, who works from it and
@@ -95,7 +95,7 @@ controller is at the first's address less 4 (disk 479-492, E5).
 | 764120 | 177772050 | microsecond clock, low 16 bits, latches the high (section 5.1) | the latched low half | stop | no |
 | 764122 | 177772051 | microsecond clock, high 16 bits | the latched high half | stop | no |
 | 764124 | 177772052 | 60-cycle counter (read), interval timer (write) | stop | stop | - |
-| 764140-764156 | 177772060-177772067 | Chaosnet interface | Chaosnet contract (section 10) | Chaosnet contract | - |
+| 764140-764156 | 177772060-177772067 | Chaosnet interface (section 13.3) | per register | per register | per register |
 | 766040, 766042 | 177773020, 177773021 | bus interface interrupt status and clear | stop | stop | - |
 
 The addresses are `io.json` `devices` (uc-cadr 19-43) and
@@ -475,8 +475,12 @@ and the code is lost.
 
 At each boundary, after the instruction is counted and virtual time
 advanced (lockstep.md 4), the runtime delivers in this order: the 60 Hz
-tick, if due; then keyboard events that are due and deliverable, one
-per boundary. Provisional: one per boundary and the order tick before
+tick, if due; then events from the log, in log order, while the next
+one is due and deliverable, at most one key per boundary (a key or
+`chaos` event that cannot be taken, or a second key, stops the delivery, and later events
+wait behind it; section 13.6); then the Chaosnet interrupt service, if
+its request holds (13.4).
+Provisional: one per boundary and the order tick before
 key are the runtime's; the reference delivers one input per dispatch
 and the lockstep over a typed session with a tick between keys closes
 both.
@@ -497,8 +501,8 @@ by the guest:
 1. If `A-CHAOS-TRANSMIT-ABORTED`, as a signed 32-bit word, is negative,
    the handler calls `CHAOS-WAKEUP` and sets it to 1 (uc-interrupt
    314-317). The word is hidden Chaosnet device state (state
-   contract 1.2), which the runtime holds as 0, so this step does
-   nothing; the Chaosnet contract (section 10) owns it.
+   contract 1.2), which is 0 by construction (section 13.2: no
+   transmission aborts), so this step does nothing.
 2. `A-DISK-IDLE-TIME` counts up: not modelled (state contract 1.2).
 3. `TRACK-MOUSE` (uc-interrupt 320; section 7.2).
 4. The clock countdown (uc-interrupt 322-327), on full 32-bit words with
@@ -667,7 +671,9 @@ with the CSR marked unwritten, and a key event waits while the CSR is
 unwritten. A run from a loaded image whose device record is absent
 has the CSR marked unknown: a keyboard event that falls due then stops
 `UNIMPLEMENTED` naming the missing device record, rather than waiting
-for ever, and an access to TV memory stops the same way.
+for ever, and an access to TV memory stops the same way. The Chaosnet
+interface's part of the record, and the same rule for it, are in
+section 13.8.
 
 ## 9. Interfaces
 
@@ -704,12 +710,7 @@ semantics.
   (`lm_trap_argtyp` or its equivalent), and the `%UNIBUS-READ`,
   `%UNIBUS-WRITE`, `%XBUS-READ`, `%XBUS-WRITE` rows that reach the
   handlers of section 1.
-* Chaosnet contract (design 11.4): the Unibus registers
-  764140-764156, `%CHAOS-WAKEUP` and the tick's transmit-abort wake-up.
-  The boot writes the Chaosnet CSR three times before instruction
-  35,951 (decimal, E12), so a boot past that point needs at least the
-  CSR write. Without that contract those accesses stop
-  `LM_MEM_DEVICE_ERROR` naming the Chaosnet register (`TODO.md`).
+* The Chaosnet interface's own dependencies are in section 13.10.
 * State contract: a MACH device record for section 8's words.
 
 ## 11. Unverified points
@@ -729,4 +730,481 @@ semantics.
 
 `profiles/100/catalog/contracts.json` gives `MISC 438` (`%DISK-OP`,
 section 2.5) and `MISC 441` (`%BEEP`, section 5.3) with status
-`specified`.
+`specified`; section 13.12 gives the Chaosnet row.
+
+## 13. Chaosnet
+
+This section fixes the CADR Chaosnet interface as System 100 drives it:
+the Unibus registers 764140-764156, the receive and transmit interrupt
+that the runtime services at a boundary in place of the interrupt
+microcode, `%CHAOS-WAKEUP`, received packets as events, and the
+runtime's network policy. Further citations: `uc-chaos`
+`sys/ucadr/uc-chaos.lisp`, `chsncp` `sys/network/chaos/chsncp.lisp`,
+`chuse` `sys/network/chaos/chuse.lisp`, `chatst`
+`sys/network/chaos/chatst.lisp` (the interface test program), `proces`
+`sys/sys2/proces.lisp`, `chaos.text` `sys/man/chaos.text`, `hosts`
+`sys/site/hosts.text`, `site` `sys/site/site.lisp`. Facts about the
+reference name the usim fork's `uch11.c`, `iob.c` and
+`adapter-events.c`.
+
+### 13.1 Policy: an isolated interface
+
+The runtime models one CADR interface on a cable of its own. No host
+network is ever reached (design 11.4: no packet leaves the process; the
+host controls capabilities). By default no medium is attached: there
+is no other station, a transmitted packet is dropped, and nothing is
+received except what the event log delivers (13.6).
+
+A transmission on such a cable completes: transmit-done, no abort.
+That is what the hardware does on an idle cable, since Chaosnet has no
+hardware acknowledgement and an abort comes from a collision or a busy
+receiver (chaos.text 1051-1053); here a busy receiver makes the
+answering event wait instead, and it is what the reference shows the guest when nothing
+answers (usim `uch11_xmit_pkt` sets transmit-done, and nothing in usim
+sets transmit-abort). It is not a loop-back: Lisp delivers packets
+addressed to its own host in software, without the hardware (chsncp
+1948-1959), and never sets the loop-back bit.
+
+**One input path.** Every word that enters the receive buffer comes
+from a `chaos` event that the delivery step takes from the event source
+(13.6). A medium, when one is attached (the in-process switch and peer
+of design 11.4, plan S4.4a), receives transmitted packets through the
+medium interface (13.9) and answers only by queuing `chaos` events; it
+never writes the interface and never calls into the machine. A replay
+attaches no medium: the log's recorded answers are its inputs, and a
+live peer would answer twice (the reference likewise polls no backend
+in replay, `adapter-events.c`). A record run therefore captures every input
+and a replay reproduces it: the medium's only sanctioned output is the
+event queue it is handed (13.9).
+
+**The interface's address** is a boot parameter: a 16-bit value, not
+0 (`lm_boot` refuses another), default 3050 (MIT-LISPM-1, subnet 6 host 50; hosts line 3), the
+reference's machine (`docs/reference.md`, Configuration). Lisp names
+itself from it (`SETUP-MY-ADDRESS`, chsncp 748-779; the banner's
+"MIT-LISPM-1"); an address without a host-table entry gives an unnamed
+host. The state image records it (13.8); a loaded image keeps its own.
+
+### 13.2 Interface state
+
+The interface holds:
+
+| Field | Values | Meaning |
+|---|---|---|
+| `enables` | bits 4 and 5 | CSR bit 4 receive interrupt enable, bit 5 transmit interrupt enable (qcom 1269-1271) |
+| `rx_len`, `rx_words` | 0-255 words of 16 bits | the received packet; 0 when the buffer is empty |
+| `rx_next` | 0 to `rx_len` | the next word a read-buffer read returns |
+| `tx_len`, `tx_words` | 0-253 words of 16 bits | words written for the next transmission |
+| `address` | 1-177777 | 13.1 |
+
+Three facts are derived from them and held nowhere else:
+
+* receive-done (CSR bit 15) is `rx_len` > 0;
+* transmit-done (CSR bit 7) is `tx_len` = 0: a transmission completes
+  at the start-transmit read, so the transmitter is idle whenever no
+  words wait;
+* the interrupt request (vector 270, uc-interrupt 70) is
+  (receive-done and bit 4) or (transmit-done and bit 5), a level as on
+  the CADR and in the reference (`docs/reference.md`, Chaosnet
+  interrupt).
+
+The other CSR bits read 0 always: bit 0 (named
+`%%CHAOS-CSR-TIMER-INTERRUPT-ENABLE` in qcom 1265 but "XMT BUSY" in
+chatst 47; the transmitter is never busy here, so either reading gives
+0), 1 (loop-back), 2 (receive-all), 3 (receiver clear, a strobe),
+6 (transmit abort: nothing collides), 8 (transmitter clear, a strobe),
+9-12 (lost count: an event waits while a packet is in the buffer, so
+none is lost), 13 (reset, a strobe) and 14 (CRC error: an in-process
+medium has no CRC). At `lm_boot` the fields other than `address` are 0
+and the buffers empty, so the CSR reads 200.
+
+The microcode's transmit words in A-memory are hidden state of the
+interface (state contract 1.2, 6.2; carried in AMEM until the device
+record exists): `A-CHAOS-TRANSMIT-RETRY-COUNT` (A 257) is 3 from the
+start of a transmission to its completion and 0 otherwise;
+`A-CHAOS-TRANSMIT-ABORTED` (A 260) is 0. Since no transmission aborts,
+no path makes the abort word nonzero or the retry count 1 or 2, and
+the Lisp-visible meter `A-COUNT-CHAOS-TRANSMIT-ABORTS`
+(`%COUNT-CHAOS-TRANSMIT-ABORTS`, A 164) never changes. The microcode's
+abort handling (the retry and delay of uc-chaos 127-136, the transmit
+disable during an abort delay at 97-98, and the 60-cycle handler's
+wake-up at uc-interrupt 314-317, section 4 step 1) is therefore never
+reached, and the runtime does not implement it: a loaded image whose
+A 260 is not 0 or whose A 257 is not 0 or 3 is refused (13.8).
+
+### 13.3 Registers
+
+The interface occupies Unibus 764140-764156 (`CHAOS-CSR-ADDRESS`
+77772060, uc-cadr 19; offsets `%CHAOS-MY-NUMBER-OFFSET` 1 through
+`%CHAOS-START-TRANSMIT-OFFSET` 5, qcom 1281-1285, added as word offsets
+to the microcode's 24-bit address and as byte offsets times 2 to
+Lisp's, chsncp 714-720). Each register holds 16 bits as in section 1.2.
+
+| Unibus | 25-bit address | Register | Read | Write | Pure read |
+|---|---|---|---|---|---|
+| 764140 | 177772060 | control and status (CSR) | 13.2's bits | below | yes |
+| 764142 | 177772061 | my address (read), write buffer (write) | `address` | append to the transmit buffer | yes |
+| 764144 | 177772062 | read buffer | the next received word | stop | no |
+| 764146 | 177772063 | bit count | 16 `rx_len` - 1 when receive-done, else 7777 | stop | yes |
+| 764150 | 177772064 | none | stop | stop | - |
+| 764152 | 177772065 | start transmit | `address`; transmits | stop | no |
+| 764154, 764156 | 177772066, 177772067 | none | stop | stop | - |
+
+"Stop" is `LM_MEM_DEVICE_ERROR` naming the register (section 1). An
+access below that stops `UNIMPLEMENTED` changes nothing first.
+
+**CSR write** of v (bits 0-15 of the written word), in order:
+
+1. If any of bits 0, 1, 2 and 8 of v is set, stop `UNIMPLEMENTED`
+   naming the register and v. System 100 writes 20000 and 60
+   (`INTERFACE-RESET`, `INTERFACE-RESET-AND-ENABLE`, chsncp 1836-1851),
+   and the microcode writes back what it read with bit 3 or bits 4-5
+   changed (uc-chaos 73-75, 106-110), where these bits read 0. The
+   interface test program sets loop-back and receive-all
+   (`CHATST-PREP`, chatst 168-171); it is not supported.
+2. `enables` := bits 4-5 of v.
+3. If bit 13 (reset) is set: `rx_len` := `rx_next` := 0 and
+   `tx_len` := 0.
+4. If bit 3 (receiver clear) is set: `rx_len` := `rx_next` := 0.
+5. Bits 6, 7, 9-12, 14 and 15 are status and are ignored: the
+   microcode writes back the value it read.
+
+The request is re-derived after the write and taken at the next
+boundary (13.4). The reference differs in two ways no System 100 path
+observes. usim treats a written bit 7 like bit 8, emptying its transmit
+buffer and clearing abort; at every such write the buffer is already
+empty and abort clear. And usim reads transmit-done as 0 until the
+first CSR write, where here it is derived and reads 1; nothing reads
+the CSR before the boot's first reset (the boot's Lisp code does not
+read it, and the microcode reads it only in the interrupt and in
+`%CHAOS-WAKEUP`, which System 100 first executes after the reset). A third
+difference: usim marks its receive buffer empty only when the last
+word is read, so after a reset or receiver clear that discards an
+unread packet it takes no further packet, where here the next `chaos`
+event is deliverable; no System 100 path discards an unread packet.
+
+**Write-buffer write** (764142): if `tx_len` is 253, stop
+`UNIMPLEMENTED`; otherwise append bits 0-15. 253 leaves room for the
+source and check words the hardware appends, within the 255 words a
+receiver's 12-bit bit count describes (13.6); provisional (13.11).
+
+**Read-buffer read** (764144): if `rx_next` < `rx_len`, return word
+`rx_next` and advance it; otherwise stop `UNIMPLEMENTED`. The microcode
+reads exactly `rx_len` words (13.4); usim returns 0 past the end and
+clears receive-done; the CADR's behaviour is not documented in the
+sources.
+
+**Bit-count read** (764146): 16 `rx_len` - 1 when receive-done (chatst
+194, which expects 16 (data words + 3) - 1; uc-chaos 25-27). With the
+buffer empty, 7777, as usim returns; provisional (13.11). Lisp reads
+it only in the debugging function `CHAOS:STATUS` (chsncp 2085).
+
+**Start-transmit read** (764152): if `tx_len` is 0, stop
+`UNIMPLEMENTED` (the microcode always writes at least one word first).
+Otherwise hand the medium, if one is attached, `tx_words` followed by
+one source word, `address`; the last word the guest wrote is the
+hardware destination (chsncp 1939-1940). Then `tx_len` := 0, so
+transmit-done is set. The read returns `address`, as usim does
+(`iob.c`); the microcode and chatst discard it (uc-chaos 177, chatst
+63-64); provisional (13.11). No check word is handed over: a check
+belongs to a cable, and a medium that delivers the packet to another
+machine adds the trailer that machine's receive buffer holds (13.6).
+
+### 13.4 The interrupt service
+
+At a boundary, after the deliveries of section 4 and a due `chaos`
+event (13.6), when the request holds, the runtime performs once what
+`CHAOS-INTR` does (uc-chaos 6-188), reached from `INTR` through vector
+270 (uc-interrupt 70). It acts on the interface's state directly where
+the microcode reads and writes the registers, and its guest memory
+accesses are raw virtual accesses of whole words, as for the keyboard
+(section 3.2): a fault the pager resolves without a disk transfer
+continues, one that needs a transfer stops `FAULT` naming the address
+(`lm_pager_fault_needs_disk`, pager contract 13), and an address the
+funnel routes to a device window stops `FAULT`, so the service never
+re-enters a device. The interrupt-status writes that end the
+microcode's interrupt (uc-interrupt 177-183) have no counterpart.
+
+Notation. The list heads are words 420, 421 and 422: the free,
+transmit and receive lists, `%SYS-COM-CHAOS-FREE-LIST` (20) to
+`-RECEIVE-LIST` (22) of the system communication area at 400
+(`layout.json`; qcom 183-186). "Word a" is the word at virtual address
+a. `tp(w)` is the typed pointer of w (bits 0-29, instruction contract
+1); `NIL` is `A-V-NIL`. A buffer is an
+`ART-16B` array of 256 elements with five leader words
+(`CREATE-CHAOSNET-BUFFERS`, chsncp 2196-2215), named by a typed pointer
+b to its header; addresses b + k and b - k mean the pointer field of b
+plus or minus k, modulo 2^25 (decimal exponent). Leader word i is at
+b - 2 - i (0 word count, 1 thread,
+2 CSR-1, 3 CSR-2, 4 bit count; qcom 1288-1299, `io.json`
+`chaos_buffer_leader`), and halfword j of the data is bits 0-15 of word
+b + 1 + j/2 (integer division) for even j and bits 16-31 for odd j.
+`fix(x)` is x in the pointer field with tag `DTP-FIX` (5, bits 25-29)
+and zero elsewhere, so `fix(x)` = 1200000000 + x.
+
+`get(L)` (uc-chaos 192-201): h := `tp(word L)`; if h is `NIL`, the
+result is `NIL`; otherwise write `tp(word h - 3)` at L and the result
+is h. `put(L, b)` (205-213): write `tp(word L)` at b - 3, then write b
+at L.
+
+**Receive** (uc-chaos 6-80). Let c1 be the CSR. If receive-done is
+clear, go to transmit. Otherwise:
+
+1. b := `get(420)`. If b is `NIL`, go to transmit: the packet waits
+   in the interface, and the exit leaves receive interrupts disabled
+   while the free list is empty.
+2. Write `fix(c1)` at b - 4 (CSR-1).
+3. Let B be the bit count (16 `rx_len` - 1). Write `fix(B + 1)` at
+   b - 6 (bit count) and `fix(n)` at b - 2 (word count), where n
+   is bits 4-11 of B + 1, which is `rx_len` (1-255).
+4. For k = 1, 2, ... while words remain: read a word from the read
+   buffer as the low half; if another remains, read it as the high
+   half; write low + high times 2^16 (decimal exponent) at b + k, the
+   high half 0 after an odd last word (uc-chaos 35-65). The service
+   reads n words and writes ceiling(n/2) data words.
+5. Let c2 be the CSR. Write `fix(c2)` at b - 5 (CSR-2), then write the
+   CSR with c2 + 10, which empties the receive buffer (step 4 of the
+   CSR write).
+6. `put(422, b)`.
+7. If bit 2 (`M-SBS-CHAOS`) of `%SEQUENCE-BREAK-SOURCE-ENABLE` (M 34;
+   uc-parameters 550) is set, set `sb_request` (uc-chaos 79-80).
+   System 100 enables only the clock source (`SB-ON :CLOCK`, proces
+   1115), so a packet requests no sequence break.
+8. Go to the exit.
+
+**Transmit** (`CHAOS-XMT-INTR`, uc-chaos 117-188). If transmit-done is
+clear, go to the exit. Otherwise:
+
+0. If A 257 is not 0, the transmission it counts has completed (A 260
+   is 0 and transmit-abort reads 0, so uc-chaos 127 and 129 fall
+   through to `CHAOS-XMT-DONE`): h := `get(421)`; if h is not `NIL`,
+   `put(420, h)`; A 257 := 0.
+1. A 260 := 0 (it is already 0). h := `tp(word 421)`, leaving it on the list. If h is
+   `NIL`, go to the exit.
+2. Let n be the pointer field of the word at h - 2 (the word count).
+   If n > 253, stop `UNIMPLEMENTED` naming h and n (the transmit
+   buffer's bound, 13.3). A 257 := 3 (the microcode sets it before
+   reading n, uc-chaos 147-153; the order is unobservable, since the
+   stop ends the run).
+3. Write halfwords 0 to m - 1 of the buffer to the write buffer, in
+   order, where m is n for n >= 1 and 2 for n = 0 (the loop tests for
+   its end only after a first pair, uc-chaos 154-175).
+4. Read start transmit (uc-chaos 177).
+
+The packet stays at the head of the transmit list until the service
+after its completion. Lisp pushes new packets onto the head with
+`%STORE-CONDITIONAL` (chsncp 2007-2020), so a packet queued between a
+start and its completion is the one that completion moves to the free
+list unsent, and the earlier packet is sent again. That is System 100's
+behaviour; the runtime reproduces it by following the lists and has no
+rule of its own for it.
+
+**Exit** (`CHAOS-INTR-EXIT`, uc-chaos 88-112). e := 20 if
+`tp(word 420)` is not `NIL`, else 0; add 40 if A 260 >= 0 (a signed
+32-bit comparison; always true here) and `tp(word 421)` is not `NIL`.
+Write the CSR with its read value whose bits 4-5 are replaced by e,
+which sets `enables` to e and changes nothing else.
+
+A stop inside the service (the bound above, or a `FAULT` on a list or
+buffer word) leaves the steps already taken in place; the report, not
+the state, is defined there. One service per boundary is the runtime's
+choice: the reference
+re-presents the request after each interrupt ends and may take the
+next before the following boundary (provisional, 13.11).
+
+### 13.5 `%CHAOS-WAKEUP`
+
+`%CHAOS-WAKEUP` (misc 560, decimal 368; defmic 251; uc-chaos 83, the
+entry `CHAOS-WAKEUP` at the exit's first instruction) takes no
+argument, performs the exit of 13.4, and delivers `NIL` (it ends at
+`XFALSE`, uc-chaos 112). Lisp executes it after queuing a packet and
+after returning a buffer to the free list (chsncp 898, 2020), so that
+the enables follow the lists. Its reads of words 420 and 421 are the
+raw reads of an ordinary operation, whose faults the pager resolves
+(pager contract 3). A request it raises is serviced at the next
+boundary. While the interface state is unknown (13.8: an image loaded
+without the device record, before a reset write) it stops
+`UNIMPLEMENTED` naming the missing record.
+
+### 13.6 Received packets: the `chaos` event
+
+A received packet enters as the event `chaos`, whose payload is the
+receive buffer's 16-bit words: the packet as the sender wrote it,
+then the hardware trailer of destination, source and check word
+(chatst 196-215; chsncp 678-679, where the hardware destination is the
+third word from the end). This is the reference's `N chaos W...` line
+(`docs/reference.md`, event log). The format is provisional: the event
+package (plan S3.4) fixes it against a recorded log, as it does for
+keys (lockstep.md 4, 9).
+
+The event is deliverable when it is due and the receive buffer is
+empty (`rx_len` = 0), as in the reference ("when the device can take
+them", `adapter-events.c`); otherwise it waits, and later events wait
+behind it: the log is consumed in order (section 4). Delivery copies the words into `rx_words`, sets `rx_len` to
+their number and `rx_next` to 0, and counts the event delivered
+(`events_delivered`). A `chaos` line of fewer than 1 or more than 255
+words, or with a word above 177777, refuses the log when it is read
+(lockstep.md 9): the microcode's word count is bits 4-11 of the bit
+count plus 1 (uc-chaos 27), which describes 1-255 words only.
+`lm_chaos_receive` itself stops `UNIMPLEMENTED` on a count outside
+1-255 and never truncates.
+
+The interface does not filter on destination: a medium delivers what
+the interface would have accepted, and Lisp discards a packet whose
+hardware destination is neither 0 nor its address (chsncp 1917-1919).
+A packet delivered while bit 4 of `enables` is clear waits in the
+buffer and raises the request when receive interrupts are enabled; a
+reset discards it. The check word is not checked (CRC errors are CSR
+bits, which read 0); the reference's local backend writes 0 there.
+
+### 13.7 What the boot and the Listener do
+
+The boot initializes the network software once per boot
+(`INITIALIZE-NCP-SYSTEM`, a system initialization, chsncp 800-807,
+2308-2310) and then asks the network for the time (`HOST-TIME`, chuse
+919-950, through `*NETWORK-TIME-FUNCTION*` in `INITIALIZE-TIMEBASE`,
+time 226-231; the site's time server is OZ, site 89, address 3060,
+hosts line 4). E12 observed three CSR writes between instructions
+20,462 and 35,951 (decimal), values 20000 and 60, and ten
+`%CHAOS-WAKEUP`s between 97,499 and 4,522,632 (decimal); S0.11 counts
+ten `%CHAOS-WAKEUP`s in the boot and none in the Listener session
+(`catalog.json` counts). The order of the writes and the address read
+below are derived from the source.
+
+**Example 1: reset and enable.** From `lm_boot` (CSR 200):
+
+| Step | Access | Effect | CSR after |
+|---|---|---|---|
+| `RESET` calls `DISABLE`, which calls `INTERFACE-RESET` (chsncp 2111-2119, 2105-2109, 1846-1851) | write 764140 20000 | reset: buffers empty, `enables` 0 | 200 |
+| `CREATE-CHAOSNET-BUFFERS 40.` (chsncp 2159) | guest memory | 40 (decimal) buffers on word 420; 421 and 422 `NIL` | 200 |
+| `SETUP-MY-ADDRESS` (chsncp 804, 751) | read 764142 | returns 3050 | 200 |
+| `ENABLE` calls `INTERFACE-RESET-AND-ENABLE` (chsncp 2095-2098, 1836-1842) | write 764140 20000, then 60 | reset; `enables` 60 | 260 |
+
+Transmit-done and bit 5 now raise the request. At the next boundary
+the service finds receive-done clear, A 257 = 0 and the transmit list
+`NIL`, and exits with e = 20: it writes 220, and the request drops.
+
+**Example 2: the time request.** `HOST-TIME` opens a connection to
+3060 for contact name `TIME` (chuse 929), which queues an RFC: the
+NCP pushes buffer h on word 421 and executes `%CHAOS-WAKEUP` (chsncp
+2007-2020), whose exit writes 260 (E12 observed this value from the
+first wake-up, at 97,499). The packet is 8 header words, 2 data words
+("TIME") and the hardware destination 3060 (chsncp 1939-1940), so the
+word at h - 2 is `fix(13)` (11 decimal halfwords): 400 (opcode RFC),
+4 (bytes), 3060, 0, 3050, 2207, two packet-number words, 44524,
+42515, 3060. (The source index 2207 is the one the answer below
+carries; the packet-number words are the NCP's and not shown.)
+
+* Next boundary: receive-done clear and A 257 = 0, so start h: A 257
+  := 3; eleven write-buffer writes (halfwords 0-10: words h + 1 to
+  h + 5 whole, the low half of h + 6); the start-transmit read hands
+  the medium those eleven words and 3050, or drops them; the exit
+  writes 260, since h is still on the transmit list.
+* Next boundary: A 257 = 3, so the transmission has completed: h moves
+  from word 421 to the head of word 420 and A 257 := 0; the transmit
+  list is `NIL`; the exit writes 220.
+
+With no medium, nothing answers: the NCP retransmits the RFC (each a
+wake-up, a start and a completion as above) until `HOST-TIME` gives up
+after its timeout (chuse 931-932: 300 sixtieths of a second for the
+last host), and the boot asks `Please type the date and time:` (time
+239), as in the S0.11 and E14 runs, which replay no answer.
+
+**Example 3: an answer.** A record run of the usim fork's local
+backend with `start_time = 1986-12-02 17:00:00` logged, at instruction
+98,304 (decimal):
+
+```
+98304 chaos 2400 4 3050 2207 3060 0 0 0 111020 121575 3050 3060 0
+```
+
+an ANS (opcode 5) of 4 bytes whose data 111020, 121575 is the time,
+low half first (2742915600 decimal seconds since 1900, the configured
+start), then destination 3050, source 3060 and check word 0. Delivered
+with buffer b at the head of the free list and `enables` 20, `rx_len`
+is 15 (13 decimal) and the CSR reads 100220; the request holds, and the
+service at that boundary writes, in order: 1200100220 (`fix(100220)`)
+at b - 4; 1200000320 at b - 6 (the bit count reads 317) and 1200000015
+at b - 2; words b + 1 to b + 6 with (low, high) halves (2400, 4),
+(3050, 2207), (3060, 0), (0, 0), (111020, 121575), (3050, 3060), and
+b + 7 with low half 0 and high half 0; 1200100220 at b - 5; the CSR
+write 100230, which empties the buffer; b at the head of word 422;
+and the exit's CSR write of 220 (260 with a packet queued).
+
+The Listener session of S0.11 does not touch the interface: no
+`%CHAOS-WAKEUP` and no register access after the boot. A session that
+uses the network (a file server, plan S4.4a) does so through the same
+paths.
+
+### 13.8 What the state image records
+
+The device record (section 8; state contract 6.2) holds, for the
+interface: `address`; `enables`; `rx_len`, `rx_next` and the
+`rx_len` words; `tx_len` and its words. At a boundary System 100
+leaves `tx_len` 0, since a service writes and starts a packet within
+itself; it is recorded so that the record states the interface whole.
+A 257, A 260 and A 164 travel in AMEM (state contract 6.2). An image
+is refused when `address` is 0 or above 177777, `enables` other than
+0, 20, 40 or 60, `rx_len` above 255,
+`rx_next` above `rx_len`, `tx_len` above 253, A 260 not 0, or A 257
+neither 0 nor 3. Whether a medium is attached, and the event-log
+position (`events_delivered`), are not interface state.
+
+An image loaded without the device record has no known interface
+state until a CSR write with bit 13 (reset) set: that write makes every
+field known (13.3 step 3 empties both buffers; `enables` comes from the
+written value) and `address` comes from the run's configuration, as
+for `lm_boot`. Until then a Chaosnet register access other than such a
+write, `%CHAOS-WAKEUP` and a due `chaos` event stop `UNIMPLEMENTED`
+naming the missing device record, and the request is taken as not
+holding. A run from the first S0.7 export therefore reaches the boot's
+reset (Example 1) and continues; a later export, taken after the
+boot's resets, stops at its first Chaosnet access until the record
+exists (`TODO.md`).
+
+### 13.9 Interfaces
+
+The runtime exposes, with the `lm_` prefix:
+
+| Function or type | Contract |
+|---|---|
+| `lm_chaos_medium_t` | `{ void *ctx; void (*transmit)(void *ctx, const uint16_t *words, size_t n, lm_event_queue_t *answers); }`: receives each transmitted packet (13.3), n 2-254, `words` valid only during the call; it may only append `chaos` events to `answers` and calls no `lm_` function on the machine |
+| `lm_chaos_attach_medium(lm_t *vm, const lm_chaos_medium_t *m)` | attaches m, or detaches with null; none is attached by default (13.1); refused while the run replays a log, whose recorded answers are the inputs |
+| `lm_chaos_request(const lm_t *vm)` | whether the interrupt request holds (13.2) |
+| `lm_chaos_service(lm_t *vm)` | 13.4, at a boundary where the request holds |
+| `lm_chaos_receive(lm_t *vm, const uint16_t *words, size_t n)` | 13.6: delivers one `chaos` event; returns whether it was deliverable, changing nothing when it was not; stops `UNIMPLEMENTED` on n outside 1-255 |
+| `lm_t0_op_chaos_wakeup` | the `%CHAOS-WAKEUP` handler, 13.5 |
+
+The registers are served by the Unibus handler that `lm_devices_attach`
+installs (section 9); the address comes from the boot's configuration
+(`lm_boot`).
+
+### 13.10 Dependencies
+
+* State contract: the interface fields of 13.8 in the MACH device
+  record, and the refusal of A 257 and A 260 values at load.
+* Event package (plan S3.4): the `chaos` event's parse and its word
+  bounds (1-255 words of at most 177777, refused at parse, 13.6),
+  `events_delivered` counting it, and `lm_event_queue_t`, the queue a
+  medium appends answers to.
+* Plan S4.4a, the in-process peer: an `lm_chaos_medium_t` that answers
+  by queuing `chaos` events with the trailer of 13.6, and the rule for
+  the count at which an answer falls due.
+* Misc-primitive contract: the `%UNIBUS-READ` and `%UNIBUS-WRITE` rows
+  that reach 13.3's registers (section 10).
+
+### 13.11 Unverified points
+
+| Point | Default | Closed by |
+|---|---|---|
+| One service per boundary, after the tick, key and `chaos` deliveries (13.4) | as stated | lockstep over a record run's boot from its first `%CHAOS-WAKEUP` (97,499 decimal) to the answer's service, comparing words 420-422 and the buffers' leaders at each boundary |
+| A delivered packet is serviced at the boundary it is delivered at (13.4) | yes | the same lockstep, at the `chaos` event's count |
+| Bit count with the buffer empty (13.3) | 7777 | CADR Chaosnet interface documentation; no System 100 path reads it then |
+| Value of the start-transmit read (13.3) | `address` | the same documentation; the microcode discards it |
+| Transmit buffer bound (13.3) | 253 words | the same documentation; a System 100 packet is at most 253 words with its destination (8 header words, 488 data bytes, chsncp 81, 1939) |
+| CSR bit 0: timer interrupt enable (qcom) or transmitter busy (chatst) (13.2) | reads 0, a write of 1 stops | the same documentation; System 100 never sets it |
+| Transmit-done at once (13.2) | set at the start-transmit read, as usim | not a lockstep question: the CADR takes cable time, but no System 100 path waits on the bit outside the interrupt |
+
+### 13.12 Catalog row
+
+`profiles/100/catalog/contracts.json` gives `MISC 368`
+(`%CHAOS-WAKEUP`, 13.5) with status `specified`.

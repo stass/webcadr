@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "ee51ad52bcf90e6616d476a9facabfd417c780c8be709276a3c65c8b8a955d07"
+      "sha256": "90ac05846065dcc83e500d02f8f8327f1088fbcd982542a4753fdb91ea0ed621"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -16377,13 +16377,29 @@
       "arguments": 0,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/device-contract.md section 13.5: the Chaosnet interrupt exit of 13.4: set the interface's receive interrupt enable when the free list (word 420) is not NIL and its transmit interrupt enable when A-CHAOS-TRANSMIT-ABORTED >= 0 and the transmit list (word 421) is not NIL, clear each otherwise, deliver NIL; a request it raises is serviced at the next boundary",
+      "stack_effect": "pops 0; deliver NIL: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "words 420 and 421 (Chaosnet free and transmit lists)",
+        "A-CHAOS-TRANSMIT-ABORTED (A 260)",
+        "Chaosnet interface CSR (read back before the write)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "Chaosnet interface enables (CSR bits 4-5)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "page faults on words 420 and 421, resolved by the pager as for any operation (pager contract 3)",
+        "stop UNIMPLEMENTED naming the missing device record in an image loaded without one, before its first reset write (section 13.8)"
+      ],
+      "allocates": false,
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -16398,7 +16414,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 10,
         "listener": 0

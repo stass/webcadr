@@ -1254,8 +1254,9 @@ Where Lisp reads device registers directly, the device is modelled at
 register level; where the microcode buffers for it, the runtime maintains the
 same guest-visible buffer; several devices are both. The device contract
 ([docs/device-contract.md](docs/device-contract.md)) gives each register,
-the disk primitive and transfer, keyboard delivery, the tick and the
-headless framebuffer dump. Register layouts,
+the disk primitive and transfer, keyboard delivery, the tick, the
+headless framebuffer dump and the Chaosnet interface (section 13: an
+isolated interface whose only input is the event log). Register layouts,
 interrupt assignments and geometry are profile data (`io.json`), and its
 `e12` section records each device's path. E12 observed which registers Lisp
 itself touches (the IOB and Chaosnet CSRs, mouse register 1, the microsecond
@@ -1307,7 +1308,9 @@ Getting files in and out, and building a world from sources, use the same
 peer. It is a network endpoint, not Lisp semantics. It serves the release
 tree read-only as the system host and otherwise only a directory the user
 explicitly supplies. No packets leave the
-process; a relay to real Chaosnet is out of scope.
+process; a relay to real Chaosnet is out of scope. Without a
+peer the interface is isolated: transmissions complete and are dropped, and the boot asks
+for the date (`docs/device-contract.md` section 13).
 
 ### 11.5 Persistence
 

@@ -3911,6 +3911,32 @@
       ],
       "status": "specified"
     },
+    "MISC 368": {
+      "contract": "docs/device-contract.md section 13.5: the Chaosnet interrupt exit of 13.4: set the interface's receive interrupt enable when the free list (word 420) is not NIL and its transmit interrupt enable when A-CHAOS-TRANSMIT-ABORTED >= 0 and the transmit list (word 421) is not NIL, clear each otherwise, deliver NIL; a request it raises is serviced at the next boundary",
+      "stack_effect": "pops 0; deliver NIL: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "words 420 and 421 (Chaosnet free and transmit lists)",
+        "A-CHAOS-TRANSMIT-ABORTED (A 260)",
+        "Chaosnet interface CSR (read back before the write)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "Chaosnet interface enables (CSR bits 4-5)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "page faults on words 420 and 421, resolved by the pager as for any operation (pager contract 3)",
+        "stop UNIMPLEMENTED naming the missing device record in an image loaded without one, before its first reset write (section 13.8)"
+      ],
+      "allocates": false,
+      "external_effects": [],
+      "status": "specified"
+    },
     "MISC 244": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): pushes NIL as the CDR, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
       "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
