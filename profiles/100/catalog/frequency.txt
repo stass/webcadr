@@ -70,7 +70,7 @@
   67           3160        2147        1013  implemented  QIBRN BR-NOT-ATOM                BR-NOT-ATOM
   68           2564        1443        1121  implemented  QIND2 >                          >
   69           2544        1347        1197  implemented  MISC 333                         AS-1
-  70           2300        1353         947  specified   MISC 254                         %CALL-MULT-VALUE
+  70           2300        1353         947  implemented  MISC 254                         %CALL-MULT-VALUE
   71           2293        1835         458  implemented  MISC 195                         %DATA-TYPE
   72           2162        1616         546  implemented  MISC 227                         ATOM
   73           2104        1624         480  implemented  MISC 511                         TYPEP-STRUCTURE-OR-FLAVOR
@@ -89,20 +89,20 @@
   86            878         637         241  implemented  MISC 448                         %DRAW-CHAR
   87            818         281         537  implemented  QIND3 BIND-NIL                   BIND-NIL
   88            783         601         182  implemented  MISC 423                         FIX
-  89            779         327         452  specified   MISC 256                         %RETURN-2
+  89            779         327         452  implemented  MISC 256                         %RETURN-2
   90            665         417         248  implemented  MISC 446                         ASH
   91            642         416         226  implemented  MISC 228                         ODDP
   92            622         535          87  implemented  MISC 241                         VALUE-CELL-LOCATION
   93            587         335         252  implemented  MISC 419                         SHRINK-PDL-SAVE-TOP
   94            582         262         320  implemented  QIBRN BR-ATOM                    BR-ATOM
-  95            537         377         160  specified   MISC 255                         %CALL0-MULT-VALUE
+  95            537         377         160  implemented  MISC 255                         %CALL0-MULT-VALUE
   96            532         374         158  implemented  MISC 468                         SETCAR
   97            525         374         151  implemented  MISC 380                         FBOUNDP
   98            494         361         133  implemented  MISC 212                         LENGTH
   99            490         335         155  implemented  MISC 315                         %P-DPB
   100           476         283         193  implemented  MISC 214                         1-
   101           475         198         277  implemented  MISC 208                         INTERNAL-GET-2
-  102           449         329         120  specified   MISC 257                         %RETURN-3
+  102           449         329         120  implemented  MISC 257                         %RETURN-3
   103           434         346          88  implemented  MISC 232                         LSH
   104           404         235         169  implemented  MISC 512                         FIXNUMP
   105           383         291          92  implemented  MISC 415                         %XBUS-READ
@@ -114,7 +114,7 @@
   111           298         188         110  specified   MISC 429                         %UNWIND-PROTECT-CONTINUE
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
   113           282         187          95  implemented  MISC 204                         %LOGDPB
-  114           277         120         157  specified   MISC 258                         %RETURN-N
+  114           277         120         157  implemented  MISC 258                         %RETURN-N
   115           258         208          50  implemented  MISC 388                         AP-LEADER
   116           231         163          68  unverified  MISC 379                         ARRAYP
   117           230          78         152  implemented  MISC 481                         SET-AR-2
@@ -328,7 +328,7 @@
   -               0           0           0  implemented  MISC 248                         XCONS
   -               0           0           0  implemented  MISC 249                         XCONS-IN-AREA
   -               0           0           0  unverified  MISC 250                         %SPREAD-N
-  -               0           0           0  specified   MISC 259                         RETURN-NEXT-VALUE
+  -               0           0           0  implemented  MISC 259                         RETURN-NEXT-VALUE
   -               0           0           0  specified   MISC 260                         RETURN-LIST
   -               0           0           0  implemented  MISC 261                         UNBIND-TO-INDEX-UNDER-N
   -               0           0           0  implemented  MISC 273                         *PLUS
@@ -434,7 +434,7 @@
   -               0           0           0  unverified  MISC 488                         ARRAY-HAS-FILL-POINTER-P
   -               0           0           0  unverified  MISC 492                         ARRAY-IN-BOUNDS-P
   -               0           0           0  unverified  MISC 493                         ARRAY-ROW-MAJOR-INDEX
-  -               0           0           0  specified   MISC 494                         RETURN-N-KEEP-CONTROL
+  -               0           0           0  implemented  MISC 494                         RETURN-N-KEEP-CONTROL
   -               0           0           0  specified   MISC 495                         RETURN-SPREAD-KEEP-CONTROL
   -               0           0           0  unverified  MISC 497                         %NUBUS-READ
   -               0           0           0  unverified  MISC 498                         %NUBUS-WRITE

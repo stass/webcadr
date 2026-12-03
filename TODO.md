@@ -11,13 +11,12 @@ that falls outside or between its packages.
 - [High] plan S3.6, docs/nonlocal-contract.md, src/core/op_nonlocal.c:
   the nonlocal contract is open but for a return's unwind of the blocks
   open in its frame (8.1), which stops at an unwind-protect it would
-  resume (9.5). The rest, in parts sized for one change each:
-  (a) multiple values at a return: flushing ADI (3.3), finding the
-  receiver and offering values to block and indirect receivers (6.1-6.3,
-  6.5), the return's ADI (8.2, removing the 14.8 step 6 stop),
-  `%CALL-MULT-VALUE`, `%CALL0-MULT-VALUE` with counts and `T` (4.3, 4.5),
-  `%RETURN-2`, `%RETURN-3`, `%RETURN-N`, `RETURN-NEXT-VALUE`,
-  `RETURN-N-KEEP-CONTROL` (7.1-7.3, 7.5);
+  resume (9.5), and multiple values to block and indirect receivers
+  (3.3, 4.3, 4.5 counts and `T`, 6.1-6.3, 6.5, 7.1-7.3, 7.5, 8.2), where
+  a make-list receiver (6.4), a count of `NIL` (4.5) and
+  `RETURN-N-KEEP-CONTROL` with a destination other than `D-IGNORE` (7.5
+  gives it no delivery; confirm the compiler emits only `D-IGNORE`) stop.
+  The rest, in parts sized for one change each:
   (b) catches and lists: `%CATCH-OPEN`, `%CATCH-OPEN-MV`,
   `%CATCH-OPEN-MV-LIST` (4.1, 4.2), the `*CATCH` entry and misc 466 (5),
   the make-list receiver (6.4), `%CALL-MULT-VALUE-LIST` and its `0` form

@@ -5091,7 +5091,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_call_mult_value (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_call_mult_value_opens_the_block, call_mv_opener_checks_its_count; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 255": {
       "contract": "docs/nonlocal-contract.md section 4.3: as %CALL-MULT-VALUE, then activate the block with no arguments (instruction contract 14.4)",
@@ -5118,7 +5120,9 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_call0_mult_value (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_m1_return_2_fills_both_slots, call_mv_m4_values_pass_through_a_d_return_frame, call_mv_count_t_forwards_values_to_the_frames_receiver, call_mv_count_t_without_a_receiver_links_to_nil; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 355": {
       "contract": "docs/nonlocal-contract.md section 4.4: pop the function, push a NIL list slot and a make-list receiver pair, open a call block with ADI-present",
@@ -5287,7 +5291,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_2 (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_m1_return_2_fills_both_slots, call_mv_m3_return_2_to_a_single_value_caller, call_mv_m4_values_pass_through_a_d_return_frame, call_mv_receiver_chain_with_no_delta_halts; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 257": {
       "contract": "docs/nonlocal-contract.md section 7.1: offer the third and second words from the top to the receiver; return the value at which it stops, else the top word",
@@ -5314,7 +5320,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_3 (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_3_returns_the_value_the_receiver_stops_at; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 258": {
       "contract": "docs/nonlocal-contract.md section 7.2: pop the count n; offer the first n - 1 values to the receiver, return the value at which it stops or the last; without a receiver return the first",
@@ -5342,7 +5350,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_n (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_n_offers_all_but_the_last, call_mv_return_n_checks_its_count; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 259": {
       "contract": "docs/nonlocal-contract.md section 7.3: pop a value and offer it to the receiver; if it takes more, deliver it by instruction contract 6.6, else return it",
@@ -5369,7 +5379,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_next_value (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_next_value_delivers_then_returns; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 260": {
       "contract": "docs/nonlocal-contract.md section 7.4: pop a list; offer its elements to the receiver, delivering the last or the one at which it stops by instruction contract 6.6 (compiled with D-RETURN); NIL offers no values",
@@ -5445,15 +5457,18 @@
         "sp",
         "pc",
         "ADI words and value slots of the receiver (6.3-6.5)",
-        "frame state through S2.7 (the return, 14.8)"
+        "the value at which the offers stop, pushed in place of the values and the count"
       ],
       "traps": [
         "stop UNIMPLEMENTED when the receiver wants one value (NU2)",
+        "stop UNIMPLEMENTED with a destination other than D-IGNORE: 7.5 gives the row no delivery",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_n_keep_control (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_n_keep_control_leaves_the_last_value; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
+      "status": "implemented"
     },
     "MISC 364": {
       "contract": "docs/nonlocal-contract.md section 7.6: pop a list; offer all but its last element to the receiver of the catch for the tag on the stack, push the last",

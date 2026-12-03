@@ -536,8 +536,9 @@ bool lm_t0_named_structure_name(lm_t *vm, const insn_t *in, lm_q_t x,
  * Calls and returns (op_call.c, section 14), the contract's lm_call_open,
  * lm_call_activate and lm_return:
  *
- * lm_t0_call_open pushes a call block for `fn` whose value goes to `dest`
- *   when the callee returns, and makes it the open block (14.2);
+ * lm_t0_call_open pushes a call block for `fn`, its function word whole,
+ *   whose value goes to `dest` when the callee returns, and makes it the
+ *   open block (14.2);
  * lm_t0_call_activate activates the block at ipmark with the words above
  *   it as its arguments and enters the callee (14.4 to 14.7);
  * lm_t0_return pops the current frame and delivers t to the destination
@@ -555,8 +556,22 @@ bool lm_t0_return(lm_t *vm, const insn_t *in);
  * the frame a return leaves (8.1, 14.8 step 1). True means ap has reached
  * ipmark and the return goes on at 14.8 step 2; false that it trapped or
  * stopped.
+ *
+ * lm_t0_return_adi, the contract's lm_return_adi, is 14.8 step 6 for a
+ * call state with ADI-PRESENT (8.2): t goes to the returning block's
+ * multiple-value receiver and the ADI is flushed, leaving sp below it.
  */
 bool lm_t0_return_open(lm_t *vm, const insn_t *in);
+bool lm_t0_return_adi(lm_t *vm, const insn_t *in);
+
+/* The multiple-value handlers (op_nonlocal.c), one per catalog row. */
+bool lm_t0_op_call_mult_value(lm_t *vm, const insn_t *in);
+bool lm_t0_op_call0_mult_value(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_2(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_3(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_n(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_next_value(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_n_keep_control(lm_t *vm, const insn_t *in);
 
 /*
  * Between the two (op_call.c and op_callee.c): lm_t0_call_leave is 14.4

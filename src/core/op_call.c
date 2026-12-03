@@ -194,7 +194,10 @@ bind_slot(lm_t *vm, const insn_t *in, const lm_fef_t *fef, uint32_t *sv,
 	return true;
 }
 
-/* CALL and CALL0's open (14.2). */
+/*
+ * lm_call_open (14.2), for CALL, CALL0, %OPEN-CALL-BLOCK and the
+ * multiple-value openers (nonlocal contract 4).
+ */
 bool
 lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest)
 {
@@ -210,7 +213,7 @@ lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest)
 	    (to_open << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) |
 	    (to_active << LM_LP_CLS_DELTA_TO_ACTIVE_BLOCK_POS))) ||
 	    !lm_t0_push(vm, in, fix(0)) || !lm_t0_push(vm, in, fix(0)) ||
-	    !lm_t0_push(vm, in, typed_pointer(fn)))
+	    !lm_t0_push(vm, in, fn))
 		return false;
 	s->ipmark = s->sp;
 	return true;
@@ -850,11 +853,12 @@ lm_t0_return(lm_t *vm, const insn_t *in)
 			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 			    "a stack closure returned or a frame's environment copied: S3.5 (14.8 step 5)",
 			    NULL, s->ap);
-		if (call_state & LM_LP_CLS_ADI_PRESENT_MASK)
-			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-			    "a return to a call with ADI (multiple values): S3.6 (14.8 step 6)",
-			    NULL, s->ap);
-		s->sp = s->ap - 4; /* below the call block */
+		if (call_state & LM_LP_CLS_ADI_PRESENT_MASK) {
+			if (!lm_t0_return_adi(vm, in)) /* below the ADI */
+				return false;
+		} else {
+			s->sp = s->ap - 4; /* below the call block */
+		}
 		if (!pop_frame(vm, in, call_state) || !metering_off(vm, in) ||
 		    !restore_caller(vm, in))
 			return false;
@@ -986,7 +990,7 @@ lm_t0_op_open_call_block(lm_t *vm, const insn_t *in)
 		    "%OPEN-CALL-BLOCK's ADI reaches the current frame at ap (21.11 OQ2); the address is the pair count",
 		    NULL, n);
 	st->sp = s;
-	if (!lm_t0_call_open(vm, in, ops[0], d) ||
+	if (!lm_t0_call_open(vm, in, typed_pointer(ops[0]), d) ||
 	    (n > 0 && !mark_adi(vm, in, s, n))) {
 		/*
 		 * Each rewind writes one operand back at the sp it is given

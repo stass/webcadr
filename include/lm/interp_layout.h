@@ -199,6 +199,13 @@
 #define LM_ADI_UNUSED_6 6
 #define LM_ADI_USED_UP_RETURN_INFO 7
 
+/* ADI-STORING-OPTIONS (sys/cold/qcom.lisp:367). */
+#define LM_ADI_ST_ERR 0
+#define LM_ADI_ST_BLOCK 1
+#define LM_ADI_ST_LIST 2
+#define LM_ADI_ST_MAKE_LIST 3
+#define LM_ADI_ST_INDIRECT 4
+
 /* Virtual word addresses of the Lisp-visible A-memory variables, A-MEMORY-LOCATION-NAMES (sys/cold/qcom.lisp:967). */
 /* derived: a_memory = first + position in the list; virtual_address = base + a_memory; confirm: E9: in the booted LOD2 world follow the value cells of three listed variables and check each holds the forward to the virtual address given */
 #define LM_AVAR_MICROCODE_VERSION_NUMBER 33291296u

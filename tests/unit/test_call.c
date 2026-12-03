@@ -36,6 +36,8 @@
 #define S_FEF  0700000u /* fast, one special argument */
 #define A_FEF  0710000u /* ADL: special REQ, then REST */
 #define Z_FEF  0720000u /* ADL, no entries */
+#define MV_F   0730000u /* fast, no arguments, no locals; start 30 */
+#define MV_H   0740000u /* fast, no arguments, no locals; start 30 */
 #define FEF_WORDS 040u
 
 #define AP     05000u
@@ -165,7 +167,7 @@ setup(void)
 		9, 10, 11, CALLER >> 8, G_FEF >> 8, H_FEF >> 8, K_FEF >> 8,
 		L_FEF >> 8, F_FEF >> 8, G2_FEF >> 8, R_FEF >> 8, S_FEF >> 8,
 		A_FEF >> 8, Z_FEF >> 8, SYM >> 8, CELL >> 8, SPDL_O >> 8,
-		(SPDL_O >> 8) + 1,
+		(SPDL_O >> 8) + 1, MV_F >> 8, MV_H >> 8,
 	};
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
@@ -941,11 +943,6 @@ LM_TEST(call_return_stops_where_other_packages_begin)
 	poke(05007, FIX(1u | LM_LP_ENS_ENVIRONMENT_POINTER_POINTS_HERE_MASK));
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
-	/* ADI present: S3.6. */
-	setup();
-	returning_frame(call_state(D_IGNORE) | LM_LP_CLS_ADI_PRESENT_MASK);
-	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.6"));
 	/* The caller's micro-stack saved: S3.5 and S3.7. */
 	setup();
 	returning_frame(call_state(D_IGNORE));
@@ -1289,4 +1286,440 @@ LM_TEST(call_open_call_block_stop_at_the_pdl_limit_restores_the_operands)
 	LM_CHECK(vm.state.ipmark == AP && peek(05005) == NEXT(FEFP(H_FEF)));
 	LM_CHECK(peek(05006) == NEXT(FIX(0)));
 	LM_CHECK(peek(05007) == NEXT(FIX(D_PDL)));
+}
+
+/*
+ * Multiple values (docs/nonlocal-contract.md 3.3, 4.3, 4.5, 6.1-6.3, 6.5,
+ * 7.1-7.3, 7.5 and 8.2), laid out as its worked examples M1 to M4: the
+ * caller's slots from 5005, its receiver pair above them, then the block.
+ * MV_F and MV_H run the code each test gives them from pc 30; their FEF
+ * slots hold the values they push.
+ */
+enum { M_CALL_MV = 254, M_CALL0_MV = 255, M_RETURN_2 = 256, M_RETURN_3 = 257,
+    M_RETURN_N = 258, M_RETURN_NEXT_VALUE = 259,
+    M_RETURN_N_KEEP_CONTROL = 494 };
+
+/* The caller's FEF slots for these tests, and MV_F's and MV_H's. */
+enum { S_MF = 030, S_MH = 031 }; /* above the code at pc 40 */
+enum { V_1 = 6, V_2 = 7, V_3 = 010, V_5 = 011, V_F = 012, V_T = 013 };
+
+#define LOC(a) w(0, LM_DTP_LOCATIVE, (a))
+#define POP_REG 7u, 077u /* PDL-POP as a MOVE's register and offset */
+
+static void
+mv_setup(void)
+{
+	static const lm_vaddr_t fefs[] = { MV_F, MV_H };
+
+	setup();
+	poke(CALLER + S_MF, FEFP(MV_F));
+	poke(CALLER + S_MH, FEFP(MV_H));
+	for (size_t i = 0; i < 2; i++) {
+		fast_fef(fefs[i], 030, 0, 0, 0, 0);
+		poke(fefs[i] + V_1, FIX(1));
+		poke(fefs[i] + V_2, FIX(2));
+		poke(fefs[i] + V_3, FIX(3));
+		poke(fefs[i] + V_5, FIX(5));
+		poke(fefs[i] + V_F, FEFP(MV_F));
+		poke(fefs[i] + V_T, T_WORD);
+	}
+}
+
+/* Puts the halfwords h[0..n-1] from pc 30 of the FEF at `at`. */
+static void
+code(lm_vaddr_t at, const uint16_t *h, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		insn(at, 030 + (uint32_t)i, h[i]);
+}
+
+#define CODE_OF(at, ...) do { \
+	const uint16_t h_[] = { __VA_ARGS__ }; \
+	code((at), h_, sizeof(h_) / sizeof(h_[0])); \
+} while (0)
+
+/* The caller pushes fn and count at 5005 and 5006 and runs `number`. */
+static lm_run_t
+mv_call(unsigned number, lm_q_t fn, lm_q_t count)
+{
+	poke(05005, NEXT(fn));
+	poke(05006, NEXT(count));
+	vm.state.sp = 05006;
+	return step_at(CODE, misc(number, D_IGNORE));
+}
+
+/* The caller after its two-slot receiver is filled and the call returned. */
+static bool
+two_slots_hold(lm_q_t a, lm_q_t b)
+{
+	return peek(05005) == NEXT(a) && peek(05006) == NEXT(b) &&
+	    peek(05010) == 011234400200u && peek(05007) == LOC(05007) &&
+	    vm.state.sp == 05006 && vm.state.ap == AP &&
+	    vm.state.ipmark == AP && vm.state.fef == FEFP(CALLER) &&
+	    vm.state.pc == 041;
+}
+
+/* M1: %CALL0-MULT-VALUE with FIX 2; F returns two values by %RETURN-2. */
+LM_TEST(call_mv_m1_return_2_fills_both_slots)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == NEXT(NIL) && peek(05006) == NEXT(NIL));
+	LM_CHECK(peek(05007) == LOC(05005) && peek(05010) == 011204400202u);
+	LM_CHECK(peek(05011) == 01204006014u);
+	/* The function word is the popped word, CDR code included (4). */
+	LM_CHECK(peek(05014) == NEXT(FEFP(MV_F)));
+	LM_CHECK(vm.state.ap == 05014 && vm.state.ipmark == 05014);
+	LM_CHECK(vm.state.fef == NEXT(FEFP(MV_F)) && vm.state.pc == 030);
+	LM_CHECK(peek(04776) == FIX(041));
+	LM_CHECK(run(3));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+	LM_CHECK(vm.state.t == NEXT(FIX(2)));
+}
+
+/* 4.3: %CALL-MULT-VALUE opens the block without activating it; t is fn. */
+LM_TEST(call_mv_call_mult_value_opens_the_block)
+{
+	mv_setup();
+	LM_CHECK(mv_call(M_CALL_MV, FEFP(MV_F), FIX(1)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == NEXT(NIL) && peek(05006) == LOC(05005));
+	LM_CHECK(peek(05007) == 011204400101u);
+	LM_CHECK(peek(05010) == 01204005413u);
+	LM_CHECK(peek(05013) == NEXT(FEFP(MV_F)));
+	LM_CHECK(vm.state.ipmark == 05013 && vm.state.sp == 05013);
+	LM_CHECK(vm.state.ap == AP && vm.state.t == NEXT(FEFP(MV_F)));
+}
+
+/* M2: one value returned to two slots goes to the first. */
+LM_TEST(call_mv_m2_one_value_fills_the_first_slot)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_RETURN, R_FEF_REG, V_5));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(1));
+	LM_CHECK(peek(05005) == NEXT(FIX(5)) && peek(05006) == NEXT(NIL));
+	LM_CHECK(peek(05010) == 011204400201u && peek(05007) == LOC(05006));
+	LM_CHECK(vm.state.sp == 05006 && vm.state.ap == AP);
+}
+
+/* M3: a caller without ADI gets the first value. */
+LM_TEST(call_mv_m3_return_2_to_a_single_value_caller)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MF)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(3));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+	LM_CHECK(vm.state.t == NEXT(FIX(1)) && vm.state.ap == AP);
+}
+
+/* M4: F's receiver is found through H's D-RETURN call state. */
+LM_TEST(call_mv_m4_values_pass_through_a_d_return_frame)
+{
+	mv_setup();
+	CODE_OF(MV_H, op(OP_CALL0, D_RETURN, R_FEF_REG, V_F));
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(4));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+}
+
+/* 7.1: %RETURN-3 returns the value at which the receiver is full. */
+LM_TEST(call_mv_return_3_returns_the_value_the_receiver_stops_at)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_3), misc(M_RETURN_3, D_IGNORE));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(4));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+	LM_CHECK(vm.state.t == NEXT(FIX(2)));
+}
+
+/* 7.2: %RETURN-N offers n - 1 values and returns the last. */
+LM_TEST(call_mv_return_n_offers_all_but_the_last)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_N, D_IGNORE));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(3)) == LM_STOP_BUDGET);
+	LM_CHECK(run(4));
+	LM_CHECK(peek(05005) == NEXT(FIX(1)) && peek(05006) == NEXT(FIX(2)));
+	LM_CHECK(peek(05007) == NEXT(NIL) && peek(05011) == 011204400301u);
+	LM_CHECK(vm.state.sp == 05007 && vm.state.ap == AP);
+	LM_CHECK(vm.state.t == NEXT(FIX(2)));
+
+	/* No receiver: the first value is returned. */
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_3),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_N, D_IGNORE));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MF)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(4));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+	LM_CHECK(vm.state.t == NEXT(FIX(1)));
+
+	/* A receiver full before the last value: the value it stops at. */
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_3),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_N, D_IGNORE));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(1)) == LM_STOP_BUDGET);
+	LM_CHECK(run(4));
+	LM_CHECK(peek(05005) == NEXT(FIX(1)) && vm.state.t == NEXT(FIX(1)));
+	LM_CHECK(peek(05007) == 011234400100u && vm.state.sp == 05005);
+}
+
+/*
+ * 7.2 steps 1 and 2: the count is a fixnum from 1 to the words above ap;
+ * otherwise %RETURN-N traps or stops with nothing popped.
+ */
+LM_TEST(call_mv_return_n_checks_its_count)
+{
+	const lm_q_t counts[] = { NIL, FIX(0), FIX(2) };
+
+	for (size_t i = 0; i < 3; i++) {
+		mv_setup();
+		CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+		    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+		    misc(M_RETURN_N, D_IGNORE));
+		poke(MV_F + V_2, counts[i]);
+		LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MF)) ==
+		    LM_STOP_BUDGET);
+		LM_CHECK(lm_run(&vm, 3) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(i == 0 ? trapped("ARGTYP FIXNUM PP NIL") :
+		    stopped(LM_STOP_UNIMPLEMENTED, "NU3"));
+		LM_CHECK(vm.state.sp == 05012 && vm.state.ap == 05010);
+	}
+}
+
+/* 7.3: RETURN-NEXT-VALUE delivers while the receiver takes more. */
+LM_TEST(call_mv_return_next_value_delivers_then_returns)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    misc(M_RETURN_NEXT_VALUE, D_PDL),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+	    misc(M_RETURN_NEXT_VALUE, D_PDL));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05005) == NEXT(FIX(1)) && peek(05006) == NEXT(NIL));
+	LM_CHECK(vm.state.ap == 05014 && vm.state.sp == 05015);
+	LM_CHECK(peek(05015) == NEXT(FIX(1)) && vm.state.t == NEXT(FIX(1)));
+	LM_CHECK(run(2));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+	LM_CHECK(vm.state.t == NEXT(FIX(2)));
+
+	/* A caller that wants one value: the first is returned at once. */
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    misc(M_RETURN_NEXT_VALUE, D_PDL));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MF)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.ap == AP && vm.state.sp == 05005);
+	LM_CHECK(peek(05005) == NEXT(FIX(1)));
+}
+
+/*
+ * 4.5 count T (MULTIPLE-VALUE-PROG1): H opens F's block with an indirect
+ * receiver to its own receiver; F's first value goes through the link,
+ * its last comes back to H, whose return stores it.
+ */
+LM_TEST(call_mv_count_t_forwards_values_to_the_frames_receiver)
+{
+	mv_setup();
+	CODE_OF(MV_H, op(OP_MOVE, D_PDL, R_FEF_REG, V_F),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_T), misc(M_CALL0_MV, D_PDL),
+	    op(OP_MOVE, D_RETURN, POP_REG));
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(3));
+	LM_CHECK(peek(05015) == LOC(05010) && peek(05016) == 011206000000u);
+	LM_CHECK(peek(05017) == 01204203006u && vm.state.ap == 05022);
+	LM_CHECK(run(3));
+	LM_CHECK(peek(05005) == NEXT(FIX(1)) && peek(05006) == NEXT(NIL));
+	LM_CHECK(vm.state.ap == 05014 && vm.state.sp == 05015);
+	LM_CHECK(peek(05015) == NEXT(FIX(2)));
+	LM_CHECK(run(1));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+}
+
+/*
+ * 4.5, 6.5: in a frame whose caller wants one value the link is NIL; an
+ * offer through it answers done when its pointer is 0, and stops when the
+ * link does not lead down the PDL (the test's NIL is not at pointer 0).
+ */
+LM_TEST(call_mv_count_t_without_a_receiver_links_to_nil)
+{
+	for (int zero = 1; zero >= 0; zero--) {
+		mv_setup();
+		if (zero) {
+			vm.nil = w(0, LM_DTP_SYMBOL, 0);
+			*a_word(LM_AVAR_TAIL_RECURSION_FLAG) = vm.nil;
+			*a_word(LM_AVAR_INHIBIT_SCHEDULING_FLAG) = vm.nil;
+		}
+		CODE_OF(MV_H, op(OP_MOVE, D_PDL, R_FEF_REG, V_F),
+		    op(OP_MOVE, D_PDL, R_FEF_REG, V_T),
+		    misc(M_CALL0_MV, D_PDL), op(OP_MOVE, D_RETURN, POP_REG));
+		CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+		    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+		    misc(M_RETURN_2, D_IGNORE));
+		LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MH)) ==
+		    LM_STOP_BUDGET);
+		LM_CHECK(run(3));
+		LM_CHECK(peek(05011) == vm.nil);
+		if (!zero) {
+			LM_CHECK(lm_run(&vm, 3) == LM_STOP_UNIMPLEMENTED);
+			LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "6.5"));
+			continue;
+		}
+		LM_CHECK(run(4));
+		LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+		LM_CHECK(vm.state.ap == AP);
+	}
+}
+
+/* 4.5: a count outside 1-77, or NIL, stops before anything is popped. */
+LM_TEST(call_mv_opener_checks_its_count)
+{
+	const lm_q_t counts[] = { FIX(0), FIX(0100), FEFP(1) };
+
+	for (size_t i = 0; i < 4; i++) {
+		mv_setup();
+		LM_CHECK(mv_call(M_CALL_MV, FEFP(MV_F),
+		    i < 3 ? counts[i] : NIL) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, i < 3 ? "NU4" : "9.2"));
+		LM_CHECK(vm.state.sp == 05006 && vm.state.ipmark == AP);
+	}
+	/* 77 slots are the most. */
+	mv_setup();
+	LM_CHECK(mv_call(M_CALL_MV, FEFP(MV_F), FIX(077)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(05004 + 077) == NEXT(NIL));
+	LM_CHECK(peek(05005 + 077) == LOC(05005));
+	LM_CHECK(peek(05006 + 077) == 011204407777u);
+}
+
+/* 7.5: RETURN-N-KEEP-CONTROL offers n - 1 values and leaves the last. */
+LM_TEST(call_mv_return_n_keep_control_leaves_the_last_value)
+{
+	mv_setup();
+	CODE_OF(MV_H, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+	    misc(M_RETURN_N_KEEP_CONTROL, D_IGNORE),
+	    op(OP_MOVE, D_RETURN, POP_REG));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(4));
+	LM_CHECK(peek(05005) == NEXT(FIX(1)) && vm.state.sp == 05015);
+	LM_CHECK(peek(05015) == NEXT(FIX(2)) && vm.state.t == NEXT(FIX(2)));
+	LM_CHECK(vm.state.ap == 05014);
+	LM_CHECK(run(1));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+
+	/* No receiver (NU2), or a destination other than D-IGNORE: stop. */
+	for (unsigned dest = D_IGNORE; dest <= D_PDL; dest++) {
+		mv_setup();
+		CODE_OF(MV_H, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+		    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+		    op(OP_MOVE, D_PDL, R_FEF_REG, V_2),
+		    misc(M_RETURN_N_KEEP_CONTROL, dest));
+		if (dest == D_IGNORE)
+			LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG,
+			    S_MH)) == LM_STOP_BUDGET);
+		else
+			LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) ==
+			    LM_STOP_BUDGET);
+		LM_CHECK(lm_run(&vm, 4) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED,
+		    dest == D_IGNORE ? "NU2" : "D-IGNORE"));
+		LM_CHECK(peek(vm.state.sp) == NEXT(FIX(2)) &&
+		    vm.state.sp == vm.state.ap + 3);
+	}
+}
+
+/*
+ * 8.2 with 6.2, 6.3, 3.3 and section 12: G's frame at 5010 returns FIX 1
+ * to a call state with ADI, the pair at 5003 (datum) and 5004 (info);
+ * the regular PDL starts at `origin`.
+ */
+static lm_run_t
+return_with_adi(lm_q_t datum, lm_q_t info, lm_vaddr_t origin)
+{
+	mv_setup();
+	returning_frame(call_state(D_IGNORE) | LM_LP_CLS_ADI_PRESENT_MASK);
+	poke(05003, datum);
+	poke(05004, info);
+	vm.pdl_origin = origin;
+	return lm_run(&vm, 1);
+}
+
+LM_TEST(call_mv_return_stores_into_a_block_receiver_and_flushes)
+{
+	LM_CHECK(return_with_adi(LOC(05002), 011204400101u, 04700) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05002) == FIX(1) && peek(05004) == 011234400100u);
+	LM_CHECK(peek(05003) == LOC(05003) && vm.state.sp == 05002);
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP);
+	/* A pair of another kind is passed; the walk ends at its datum. */
+	LM_CHECK(return_with_adi(FIX(0), 011210000000u, 04700) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == 05002 && vm.state.ap == AP);
+}
+
+LM_TEST(call_mv_return_stops_on_an_adi_the_openers_never_build)
+{
+	const lm_vaddr_t o = 04700;
+
+	/* A non-fixnum info word: DATA-TYPE-SCREWUP ADI (NU5). */
+	LM_CHECK(return_with_adi(LOC(05002), LOC(0), o) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU5"));
+	/* Storing options 0, 2 and 5 halt; a make-list receiver is 6.4's. */
+	LM_CHECK(return_with_adi(LOC(05002), 011204000000u, o) == LM_STOP_HALT);
+	LM_CHECK(return_with_adi(LOC(05002), 011205000000u, o) == LM_STOP_HALT);
+	LM_CHECK(return_with_adi(LOC(05002), 011206400000u, o) == LM_STOP_HALT);
+	LM_CHECK(return_with_adi(LOC(05002), 011205400000u, o) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "6.4"));
+	/* A block receiver with no value left halts. */
+	LM_CHECK(return_with_adi(LOC(05002), 011204400000u, o) == LM_STOP_HALT);
+	/* Its datum must be a locative from the PDL's origin to sp (NU11). */
+	LM_CHECK(return_with_adi(LOC(05011), 011204400101u, o) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU11"));
+	LM_CHECK(return_with_adi(FIX(05002), 011204400101u, o) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU11"));
+	/* An info word without bit 30 halts. */
+	LM_CHECK(return_with_adi(FIX(0), 01210000000u, o) == LM_STOP_HALT);
+	/* The walk does not pass the PDL's origin. */
+	LM_CHECK(return_with_adi(FIX(0) | ADI_FLAG, 011210000000u, 05003) !=
+	    LM_STOP_BUDGET);
+	/* Nor does the flush: an indirect pair takes the last value as is. */
+	LM_CHECK(return_with_adi(FIX(0) | ADI_FLAG, 011206000000u, 05001) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "3.3"));
+}
+
+/* 6.1: a D-RETURN chain whose delta to the active block is 0 halts. */
+LM_TEST(call_mv_receiver_chain_with_no_delta_halts)
+{
+	mv_setup();
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_RETURN, R_FEF_REG, S_MF)) ==
+	    LM_STOP_BUDGET);
+	poke(05005, FIX((uint32_t)D_RETURN << LM_LP_CLS_DESTINATION_POS));
+	LM_CHECK(lm_run(&vm, 3) == LM_STOP_HALT);
+	LM_CHECK(stopped(LM_STOP_HALT, "6.1"));
 }

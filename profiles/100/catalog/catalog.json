@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "e88ad8eb7a5304dddfb3e27ba6ad57951cf7fa9e714d371217b2de63c4ba836c"
+      "sha256": "dd595deea1410714280dd0f1c03105ccf7ae52be7e7d66f47d19432f7e667719"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -10496,8 +10496,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_call_mult_value (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_call_mult_value_opens_the_block, call_mv_opener_checks_its_count; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10510,7 +10510,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1353,
         "listener": 947
@@ -10558,8 +10558,8 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_call0_mult_value (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_m1_return_2_fills_both_slots, call_mv_m4_values_pass_through_a_d_return_frame, call_mv_count_t_forwards_values_to_the_frames_receiver, call_mv_count_t_without_a_receiver_links_to_nil; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10572,7 +10572,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 377,
         "listener": 160
@@ -10620,8 +10620,8 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_2 (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_m1_return_2_fills_both_slots, call_mv_m3_return_2_to_a_single_value_caller, call_mv_m4_values_pass_through_a_d_return_frame, call_mv_receiver_chain_with_no_delta_halts; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10634,7 +10634,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 327,
         "listener": 452
@@ -10682,8 +10682,8 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_3 (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_3_returns_the_value_the_receiver_stops_at; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10696,7 +10696,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 329,
         "listener": 120
@@ -10745,8 +10745,8 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_n (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_n_offers_all_but_the_last, call_mv_return_n_checks_its_count; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10759,7 +10759,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 120,
         "listener": 157
@@ -10807,8 +10807,8 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_next_value (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_next_value_delivers_then_returns; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10821,7 +10821,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -23385,16 +23385,17 @@
         "sp",
         "pc",
         "ADI words and value slots of the receiver (6.3-6.5)",
-        "frame state through S2.7 (the return, 14.8)"
+        "the value at which the offers stop, pushed in place of the values and the count"
       ],
       "traps": [
         "stop UNIMPLEMENTED when the receiver wants one value (NU2)",
+        "stop UNIMPLEMENTED with a destination other than D-IGNORE: 7.5 gives the row no delivery",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_n_keep_control (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c call_mv_return_n_keep_control_leaves_the_last_value; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -23407,7 +23408,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0

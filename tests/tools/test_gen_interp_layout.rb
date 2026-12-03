@@ -34,7 +34,9 @@ class TestGenInterpLayout < Minitest::Test
     ]},
     adi_kinds: {list: "MINI-ADI-KINDS", field: "%%ADI-TYPE", citation: CITATION, entries: [
       {name: "ADI-FEXPR-CALL", value: 3, citation: CITATION}
-    ]}
+    ]},
+    adi_storing_options: {list: "MINI-ADI-STORING-OPTIONS", field: "%%ADI-RET-STORING-OPTION", citation: CITATION,
+                          entries: [{name: "ADI-ST-INDIRECT", value: 4, citation: CITATION}]}
   }.freeze
 
   UCODE = {
@@ -92,10 +94,11 @@ class TestGenInterpLayout < Minitest::Test
                               "#define LM_M_ESUBS_TOO_MANY_ARGS_MASK 0x00000002u\n"
   end
 
-  def test_adi_fields_and_kinds_give_masks_and_values
+  def test_adi_fields_kinds_and_storing_options_give_masks_and_values
     out = generate
     assert_includes out, "#define LM_ADI_TYPE_MASK 0x00700000u\n"
     assert_includes out, "#define LM_ADI_FEXPR_CALL 3\n"
+    assert_includes out, "#define LM_ADI_ST_INDIRECT 4\n"
   end
 
   def test_a_missing_specpdl_section_is_refused

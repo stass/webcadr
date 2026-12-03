@@ -45,6 +45,7 @@ module LM
           Emit.field_block(section(frame, :error_substatus_fields), :error_substatus_fields),
           Emit.field_block(section(frame, :adi_fields), :adi_fields),
           Emit.field_block(section(frame, :adi_kinds), :adi_kinds),
+          Emit.field_block(section(frame, :adi_storing_options), :adi_storing_options),
           variable_block(section(ucode, :a_memory_variables), key: :a_memory_variables, prefix: "AVAR",
                                                               memory: "A-memory"),
           variable_block(section(ucode, :m_memory_variables), key: :m_memory_variables, prefix: "MVAR",
