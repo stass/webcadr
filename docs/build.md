@@ -267,10 +267,14 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
 | `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer (`tests/fuzz/fuzz_state_image.c`) |
+| `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
 
 Run a target with finite limits, for example
 `build/fuzz/fuzz-band -max_total_time=600 -rss_limit_mb=2048 -timeout=10
-CORPUS_DIR`, with the corpus outside the repository.
+CORPUS_DIR`, with the corpus outside the repository. A target with a seed generator starts from
+its seeds, for example `tests/fuzz/objects-seeds CORPUS_DIR`, then
+`build/fuzz/fuzz-objects -max_total_time=600 -max_len=4096
+-rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
 
 ## Reproducibility
 
@@ -314,6 +318,7 @@ lands.
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
 | `src/image/state_image.c`, `src/core/sha256.c`, `tools/lm/state.c` | `lm-tests state_image_... sha256_...`, `make check-oracle-state` | `make check`, a `fuzz-state-image` run |
+| `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |

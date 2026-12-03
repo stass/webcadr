@@ -367,10 +367,6 @@ that falls outside or between its packages.
   other word. LOD2's list region gives the spec-role walk's 19,508
   objects either way; state the rule from STRUCTURE-INFO's list loop
   (spec role).
-- [Medium] tests/fuzz: no libFuzzer target covers the object walker
-  (src/core/objects.c: `lm_obj_area_regions`, `lm_obj_size`,
-  `lm_obj_print_name`) on hostile memory. Add `fuzz_objects.c` (word
-  array as memory, region-table and chain words, an address, a symbol).
 - [Low] src/core/objects.c: hardening beyond the stated rules. The
   body-forward rule skips the words below its header-forward unchecked,
   so a far-pointing body-forward swallows objects (require each skipped

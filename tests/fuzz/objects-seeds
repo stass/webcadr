@@ -1,0 +1,153 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the seed corpus of build/fuzz/fuzz-objects (tests/fuzz/fuzz_objects.c
+# gives the input format) into DIR. The values are invented, not taken from
+# a band: region tables for 16 regions, an area whose chain runs through a
+# structure region holding an object of every size kind, a list region and
+# a second structure region, and a symbol with a print name. Each seed
+# varies that layout: the chain ending, looping, stopped by the visitor, a
+# region whose free pointer runs past its readable words, and a hand-built
+# region past the address space. The type numbers are those of
+# include/lm/word_table.h and include/lm/objects_table.h.
+#
+#   tests/fuzz/objects-seeds DIR
+
+require "fileutils"
+
+module ObjectsSeeds
+  DTP = { null: 1, symbol: 3, symbol_header: 4, fix: 5, header: 7,
+          header_forward: 11, body_forward: 12, array_header: 18,
+          instance_header: 24 }.freeze
+  HEADER = { fef: 1, leader: 2, constant: 4, bignum: 6 }.freeze
+  ART_1B = 1     # 32 elements a word
+  ART_STRING = 9 # 4 elements a word
+  ART_FLOAT = 14 # two words an element
+  LIST = 0       # REGION-BITS representation types
+  STRUCTURE = 1
+  CHAIN_END = 1 << 24
+  MAX_SEGMENT_WORDS = 255
+  VADDR_LIMIT = 1 << 25
+
+  TABLES = 0o400
+  ORIGIN, LENGTH, BITS, FREE = [0o1000, 0o1400, 0o2000, 0o2400].freeze
+  THREAD = 0o3000 # region 12
+  AREAS = 0o3400  # region 14
+  OBJECTS = 0o10000
+  CONSES = 0o20000
+  SMALL = 0o24000
+  DESCRIPTOR = 0o30000
+  FORWARDED = 0o40000
+  REGIONS = 16
+  AREA_SLOTS = 32
+  AREA = 20
+
+  Segment = Data.define(:base, :words)
+  Region = Data.define(:origin, :length, :used, :representation)
+  Seed = Data.define(:name, :thread, :regions, :stop, :addr, :hand)
+
+  module_function
+
+  def q(dtp, pointer = 0, cdr: 0) = (cdr << 30) | (DTP.fetch(dtp) << 25) | pointer
+  def fix(n) = q(:fix, n)
+  def header(type, low = 0) = q(:header, (HEADER.fetch(type) << 19) | low)
+
+  def array(type, length: 0, long: false, displaced: false) =
+    q(:array_header, (type << 19) | ((displaced ? 1 : 0) << 16) | (1 << 12) |
+      ((long ? 1 : 0) << 11) | length)
+
+  def chars(text) = text.b.ljust(4 * ((text.size + 3) / 4), "\0").unpack("V*")
+
+  # One object of each size kind, each laid out at the address it is given.
+  # The first is the print name of the second, a symbol.
+  KINDS = [
+    ->(_) { [array(ART_STRING, length: 5), *chars("HELLO")] },
+    ->(_) { [q(:symbol_header, OBJECTS), *[q(:null)] * 4] },
+    ->(_) { [header(:constant), 0] },
+    ->(_) { [header(:bignum, 2), 0, 0] },
+    ->(_) { [header(:fef), fix(4), 0, 0] },
+    ->(_) { [header(:leader, 2), 0, array(ART_STRING, length: 5), 0, 0] },
+    ->(_) { [array(ART_1B, long: true), fix(64), 0, 0] },
+    ->(_) { [array(ART_1B, length: 2, displaced: true), 0, 0] },
+    ->(_) { [array(ART_FLOAT, length: 2), 0, 0, 0, 0] },
+    ->(at) { [q(:header_forward, FORWARDED), q(:body_forward, at), q(:body_forward, at)] },
+    ->(at) { [q(:body_forward, at + 1), q(:header_forward, FORWARDED), q(:body_forward, at + 1)] },
+    ->(_) { [q(:instance_header, DESCRIPTOR), 0, 0] }
+  ].freeze
+
+  def objects = KINDS.reduce([]) { |words, kind| words + kind.(OBJECTS + words.size) }
+
+  SYMBOL = OBJECTS + KINDS.first.(OBJECTS).size
+
+  # CDR-coded runs of 3 and 1 words, a header-forward, a run of 2.
+  CONS_WORDS = [q(:fix, cdr: 0), q(:fix, cdr: 0), q(:fix, cdr: 1), q(:fix, cdr: 2),
+                q(:header_forward, FORWARDED), 0, q(:fix, cdr: 3), q(:fix, cdr: 1)].freeze
+
+  def layout(small_used: 2) = {
+    0 => Region.new(origin: OBJECTS, length: 64, used: objects.size, representation: STRUCTURE),
+    1 => Region.new(origin: CONSES, length: 8, used: CONS_WORDS.size, representation: LIST),
+    2 => Region.new(origin: SMALL, length: 8, used: small_used, representation: STRUCTURE),
+    12 => Region.new(origin: THREAD, length: REGIONS, used: REGIONS, representation: STRUCTURE),
+    14 => Region.new(origin: AREAS, length: AREA_SLOTS, used: AREA_SLOTS, representation: STRUCTURE)
+  }
+
+  def table(layout, &) = (0...REGIONS).map { fix(layout[_1]&.then(&) || 0) }
+
+  def memory(seed)
+    rs = seed.regions
+    [Segment.new(base: TABLES, words: [0, 0, 0, 0, fix(ORIGIN), fix(LENGTH), fix(BITS), fix(FREE)]),
+     Segment.new(base: ORIGIN, words: table(rs, &:origin)),
+     Segment.new(base: LENGTH, words: table(rs, &:length)),
+     Segment.new(base: BITS, words: table(rs) { _1.representation << 16 }),
+     Segment.new(base: FREE, words: table(rs, &:used)),
+     Segment.new(base: THREAD, words: (0...REGIONS).map { seed.thread.fetch(_1, 0) }),
+     Segment.new(base: AREAS, words: (0...AREA_SLOTS).map { _1 == AREA ? 0 : CHAIN_END | _1 }),
+     Segment.new(base: OBJECTS, words: objects),
+     Segment.new(base: CONSES, words: CONS_WORDS),
+     Segment.new(base: SMALL, words: [header(:constant), 0]),
+     Segment.new(base: DESCRIPTOR, words: [0, 0, fix(3)])]
+  end
+
+  # A segment's word count is one byte.
+  def segment_bytes(segment)
+    count = segment.words.size
+    raise ArgumentError, "segment at #{segment.base}: #{count} words" unless count <= MAX_SEGMENT_WORDS
+
+    [segment.base, count, *segment.words].pack("VCV*")
+  end
+
+  # The hand-built region's used words stand for its length too.
+  def input(seed)
+    hand = seed.hand
+    [[TABLES, REGIONS, AREA, 1, seed.addr, q(:symbol, SYMBOL), 64, seed.stop,
+      hand.origin, hand.used, hand.representation].pack("VCvCVVCCVvC"),
+     *memory(seed).map { segment_bytes(_1) }].join
+  end
+
+  # Area 20's chain is region 0, then 1, then 2.
+  CHAIN = { 0 => 1, 1 => 2, 2 => CHAIN_END | AREA }.freeze
+
+  def seeds
+    base = Seed.new(name: "chain-end", thread: CHAIN, regions: layout, stop: 0,
+                    addr: SYMBOL, hand: layout.fetch(0))
+    unreadable = layout(small_used: 8)
+    [base,
+     base.with(name: "chain-loop", thread: CHAIN.merge(2 => 0), addr: CONSES),
+     base.with(name: "chain-stop", stop: 2, addr: CONSES + 1),
+     base.with(name: "unreadable", regions: unreadable, addr: SMALL + 4,
+               hand: unreadable.fetch(2)),
+     base.with(name: "past-address-space", addr: VADDR_LIMIT - 1,
+               hand: Region.new(origin: VADDR_LIMIT - 1, length: 2, used: 2,
+                                representation: STRUCTURE))]
+  end
+
+  def call(dir)
+    FileUtils.mkdir_p(dir)
+    seeds.each { File.binwrite(File.join(dir, _1.name), input(_1)) }
+  end
+end
+
+abort "usage: #{$PROGRAM_NAME} DIR" unless ARGV.size == 1
+ObjectsSeeds.call(ARGV.fetch(0))

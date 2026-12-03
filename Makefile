@@ -309,7 +309,7 @@ F := $(BUILD)/fuzz
 FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
-	$(F)/fuzz-state-image
+	$(F)/fuzz-state-image $(F)/fuzz-objects
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -332,6 +332,11 @@ $(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_state_image.c $(CORE_SRCS)
+
+$(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_objects.c $(CORE_SRCS)
 
 clean:
 	rm -rf $(BUILD)
