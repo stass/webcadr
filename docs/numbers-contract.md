@@ -388,7 +388,8 @@ words, then the final carry is 0 and one word is returned, `BADD4`).
 
 ### 5.3 Multiplication (`BMPY`, 2985-3054; `BFXMPY`, 3561-3613)
 
-The exact product. Bignum times bignum: cons `i + j + 1` words, sign
+The exact product. Bignum times bignum: after section 11's result-size
+and work-limit checks, cons `i + j + 1` words, sign
 the XOR of the signs; if the top digit is 0, the length becomes `i + j
 - 1` and one word is returned. Fixnum `x` times bignum (either order):
 `x` = 0 gives `FIX 0`; `x` = -1 and the bignum has one digit equal to
@@ -422,7 +423,8 @@ canonical by 5.1; the remainder is discarded.
   words, if it was made (`BIDIV-REMAINDER-COMMON`'s end, 3367-3373),
   then the dividend copy, `i + 2` words (`BIDIV-1`, 3082-3085). Each is
   then the last block of its region, so the free pointer moves back and
-  no filler is written. The quotient is made canonical by 5.1.
+  no filler is written. The quotient is made canonical by 5.1. Section
+  11's work limit is checked before the quotient's cons.
 
 ### 5.5 Comparisons, minimum and maximum (2729-2842, 3792-3814)
 
@@ -862,10 +864,32 @@ fetch (as instruction contract 13.9), for:
   777777 (2^18 - 1, the width of `BIGNUM-HEADER-LENGTH`), checked
   before the cons: the microcode would deposit the length over the sign
   and header-type bits and leave an unparseable object. So no cons here
-  is larger than 1000000 words (2^18). A product or quotient of two
-  long bignums can take on the order of 2^36 digit steps in one
-  instruction, which the runtime counts against the run's CPU budget
-  (`TODO.md`).
+  is larger than 1000000 words (2^18).
+* **work limit** (instruction contract 3.2), for the two bignum
+  operations whose work is the product of their operands' lengths.
+  Bignum times bignum (5.3), `i` and `j` digits: `i * j` steps, one per
+  digit product (`BMPY-LOOP-1` multiplies each digit of one operand by
+  each digit of the other once, uc-arith 3007-3039). Bignum divided by
+  bignum (5.4) with `2 <= j <= i`: `(i - j + 1) * j` steps
+  (`BIDIV-LOOP` runs once per quotient digit, `i - j + 1` times, and
+  each pass multiplies and subtracts the `j` divisor digits in
+  `BIDIV-MPY-LOOP`, 3264-3365; the rare add-back pass of
+  `BIDIV-ONCE-IN-716MILLION` is not counted). The count is computed
+  exactly from the header lengths (it reaches 2^34, past 32 bits: two
+  2^16-digit operands give 2^32) after every result-too-long check of
+  the operation, the dividend copy's included, and before the first
+  cons; at 2^24 or more the runtime stops, nothing consed. When both
+  apply, result too long is the reason reported.
+  The result-size limit alone lets both counts reach about 2^34 (two
+  operands of 2^17 digits; a dividend of 2^18 - 2 digits by a divisor
+  of half that), and the CADR runs those loops with no sequence-break
+  test at more than 40 microinstructions per step (31 `MULTIPLY-STEP`s
+  alone, 3022 and 3339), so the CADR would finish, after more than
+  2^39 microinstructions; the runtime's limit is that of 3.2. The
+  largest square product that passes is of two 4095-digit
+  (126,945-bit) bignums (12, B8). The other bignum operations are
+  linear in their operands, so the result-size limit bounds them at
+  2^18 digit steps, and they do not count.
 * **unsupported operand:** a bignum operand whose top digit is 0,
   whose header length is 0, or one of whose digits has bit 31 set,
   where 3.1 or 5 would read it (the
@@ -956,6 +980,17 @@ mantissas E10 decoded (E10 records no packed second word).
 * **B7. Comparison.** `<` of `FIX 77777777` and the bignum 2^24: T.
   `=` of the same: NIL. `=` of `FIX 1` and 1.0: T. `EQL` of the same:
   NIL. `EQL` of two distinct flonums 1.0: T.
+* **B8. The work limit** (section 11; lengths decimal). `*TIMES` of
+  two 4095-digit bignums (header length 7777 octal): the result fits
+  (8191 words) and the count, 4095 x 4095 = 16769025, is below 2^24
+  (16777216): cons 8191 words and multiply. Two 4096-digit bignums:
+  4096 x 4096 = 2^24, so the runtime stops `UNIMPLEMENTED` naming
+  `*TIMES`, the operands and the count, nothing consed, the state as at
+  the instruction's start. `*QUO` of an 8192-digit dividend by a
+  4097-digit divisor: (8192 - 4097 + 1) x 4097 = 16781312, also a stop.
+  Two 65536-digit bignums: the result fits (131073 words) and the
+  count is 2^32, a stop; a count kept in 32 bits would wrap to 0 and
+  pass.
 * **R1. `%DIV`.** `FIX 6` by `FIX 177777774` (-4): signs moved, `x` =
   -6, `y` = 4, remainder -2, `g` = 2: a rational `p` = `01616000000`
   (`DTP-HEADER`, type 7), `p + 1` = `FIX 177777775/NEXT` (-3), `p + 2`

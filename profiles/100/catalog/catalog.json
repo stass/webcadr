@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "d8f8da77653edc24366b675e60049b82745be35d7ccec516bc89a7e714c2f5b8"
+      "sha256": "bfa6993c9674cf7a484b16043e565b7667ddc1a10315b729f72f13614dc8027b"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -635,7 +635,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
       "handler": "lm_t0_op_add (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n1_add_pushes_the_sum_with_cdr_next_in_t, arith_n3_overflow_by_one_stops_with_the_state_after_the_fetch, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_character_operand_is_a_fixnum_and_gives_a_fixnum, arith_n10_wrong_first_operand_traps_with_nothing_popped, arith_n11_wrong_second_operand_traps_with_a_in_m1, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -696,7 +696,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
       "handler": "lm_t0_op_sub (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n2_subtract_takes_the_pushed_operand_first, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -757,7 +757,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
       "handler": "lm_t0_op_mul (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n5_multiply_is_a_fixnum_exactly_when_bits_24_to_55_agree, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -819,7 +819,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
       "handler": "lm_t0_op_div (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n6_divide_truncates_toward_zero_for_each_sign_pair, arith_n7_divide_by_zero_traps_with_a_popped, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -1059,7 +1059,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_eql (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_comparison_without_t_and_nil_stops_unchanged, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -1119,7 +1119,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_greater (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -1179,7 +1179,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_less (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -1296,7 +1296,7 @@
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
         "the store's traps and stops (section 5)"
       ],
-      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_sete_cdr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back, list_sete_cdr_to_a_fef_slot_keeps_its_cdr_code; no reference fixture (S2.2)",
@@ -1358,7 +1358,7 @@
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
         "the store's traps and stops (section 5)"
       ],
-      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_sete_cddr (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back; no reference fixture (S2.2)",
@@ -1417,7 +1417,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2), and the FEF store's write test copies an extra-PDL result out (instruction contract 5; allocator contract 7)",
       "external_effects": [],
       "handler": "lm_t0_op_sete_1plus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n14_sete_1plus_stores_with_cdr_code_zero, arith_sete_wrong_type_traps_with_the_copy_pushed, arith_sete_1plus_of_a_character_stores_a_fixnum, arith_sete_1plus_into_a_fef_slot_keeps_its_cdr_code, arith_sete_1plus_to_pdl_pop_reaches_the_register_7_store_stop, arith_sete_push_at_the_pdl_limit_stops; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -1476,7 +1476,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no on the fixnum path; FEF store of section 5 as for MOVEM; overflow and number-class operands stop UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2), and the FEF store's write test copies an extra-PDL result out (instruction contract 5; allocator contract 7)",
       "external_effects": [],
       "handler": "lm_t0_op_sete_1minus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_sete_1minus_decrements_and_stops_below_the_range, arith_sete_wrong_type_traps_with_the_copy_pushed; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -1534,9 +1534,9 @@
         "stop when the FEF slot is not an external-value-cell pointer (ILLOP)",
         "transport stops of the cell read by TRANSPORT-NO-EVCP-READ-WRITE (old space, DTP-GC-FORWARD)",
         "PDL-OVERFLOW SPECIAL (600 octal), proceeds after the room check (15.8)",
-        "GC write test outcomes that copy: stop UNIMPLEMENTED (S3)"
+        "GC write test of a stack closure: stop UNIMPLEMENTED"
       ],
-      "allocates": "no",
+      "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_bind_obsolete (src/core/op_bind.c)",
       "test": "unit: tests/unit/test_bind.c, bind_obsolete_saves_the_value_and_changes_neither_cell_nor_t; no reference fixture (S2.2)",
@@ -1596,9 +1596,9 @@
         "stop when the FEF slot is not an external-value-cell pointer (ILLOP)",
         "transport stops of the cell read by TRANSPORT-NO-EVCP-READ-WRITE (old space, DTP-GC-FORWARD)",
         "PDL-OVERFLOW SPECIAL (600 octal), proceeds after the room check (15.8)",
-        "GC write test outcomes that copy: stop UNIMPLEMENTED (S3)"
+        "GC write test of a stack closure: stop UNIMPLEMENTED"
       ],
-      "allocates": "no",
+      "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_bind_nil (src/core/op_bind.c)",
       "test": "unit: tests/unit/test_bind.c, bind_nil_stores_nil_with_the_cells_cdr_code; no reference fixture (S2.2)",
@@ -1659,10 +1659,10 @@
         "stop when the FEF slot is not an external-value-cell pointer (ILLOP)",
         "transport stops of the cell read by TRANSPORT-NO-EVCP-READ-WRITE (old space, DTP-GC-FORWARD)",
         "PDL-OVERFLOW SPECIAL (600 octal), proceeds after the room check (15.8)",
-        "GC write test outcomes that copy: stop UNIMPLEMENTED (S3)",
+        "GC write test of a stack closure: stop UNIMPLEMENTED",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_bind_pop (src/core/op_bind.c)",
       "test": "unit: tests/unit/test_bind.c, bind_e1_bind_pop_through_the_fef; no reference fixture (S2.2)",
@@ -1869,10 +1869,10 @@
       ],
       "traps": [
         "store to register 4 or 7 stops UNIMPLEMENTED (no error-table entry)",
-        "FEF store: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER, old space, and the GC write test copy outcomes",
+        "FEF store: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER, old space, and the GC write test of a stack closure",
         "stop on a LOCAL or ARG address outside the regular PDL (section 1)"
       ],
-      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_movem (src/core/interp.c)",
       "test": "unit: tests/unit/test_interp.c interp_e16_movem_stores_the_whole_word_without_popping, interp_movem_to_an_argument, interp_store_to_register_4_or_7_stops_after_the_pop; no reference fixture (S2.2)",
@@ -1923,10 +1923,10 @@
       ],
       "traps": [
         "store to register 4 or 7 stops UNIMPLEMENTED (no error-table entry) after the pop",
-        "FEF store: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER, old space, and the GC write test copy outcomes",
+        "FEF store: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER, old space, and the GC write test of a stack closure",
         "stop on a LOCAL or ARG address outside the regular PDL (section 1)"
       ],
-      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_pop (src/core/interp.c)",
       "test": "unit: tests/unit/test_interp.c interp_e17_pop_to_a_special_keeps_the_target_cdr_code, interp_store_to_register_4_or_7_stops_after_the_pop, interp_store_above_sp_stops; no reference fixture (S2.2)",
@@ -2668,7 +2668,7 @@
         "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
         "sequence break point inside the step on the CADR; boundaries only in the runtime (U8)"
       ],
-      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_push_cdr_store_car_if_cons (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_push_cdr_store_car_if_cons; no reference fixture (S2.2)",
@@ -2968,14 +2968,14 @@
         "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10431) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_arefi_set_ar_1 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_arefi_set_ar_1_stores_at_k; fixture s011/call-19862 (agrees through its AREFI-NEW SET-AR-1)",
@@ -3027,7 +3027,7 @@
         "the leader slot"
       ],
       "traps": [
-        "a write test that would copy (extra-PDL number, stack closure) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
         "halt on a non-header word under GAHDR (section 16.7)",
         "ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART (12121)",
@@ -3036,7 +3036,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_arefi_set_array_leader (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/body-160044678 (agrees, the checkpoint included)",
@@ -3089,14 +3089,14 @@
       ],
       "traps": [
         "ARGTYP INSTANCE PP 0 XINSTANCE-LOC %INSTANCE-LOC (10410); a proceed of it stops UNIMPLEMENTED (sections 16.11, 16.15 AQ4)",
-        "a write test that would copy (extra-PDL number, stack closure) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "DATA-TYPE-SCREWUP DTP-INSTANCE-HEADER (4101) on a non-instance-header, no restart",
         "SUBSCRIPT-OOB M-1 M-2 XINSTANCE-LOC-RESTART M-T (4107) when the slot is not below the size",
         "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_arefi_set_instance_ref (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, instance_arefi_set_instance_ref_writes_cdr_code_zero_as_the_worked_example; fixtures s011/body-4987 and s011/body-11518 (their boundaries agree through the store; each stops on a later row before its checkpoint)",
@@ -3398,14 +3398,14 @@
         "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10364) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart, the value not popped",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_old_arefi_as_1 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_old_arefi_misc_as_1_stores_at_its_misc_number_bits_0_to_3; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -8128,7 +8128,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
       "handler": "lm_t0_op_1plus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -8188,7 +8188,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; an overflow or a number-class operand makes the CADR allocate a bignum or flonum, where the runtime stops UNIMPLEMENTED (S3.11)",
+      "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
       "handler": "lm_t0_op_1minus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -8251,7 +8251,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: the list store's write test copies an extra-PDL object out (instruction contract 19.2; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_rplaca (src/core/op_store.c)",
       "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
@@ -8319,7 +8319,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
+      "allocates": "yes: the forwarding path of a CDR-NEXT cell, or of a CDR-NIL cell given a value other than NIL, conses one 2-word cell in the cell's area (lm_alloc LIST); the list store's write tests, and the write test on the car of a CDR-NIL cell given NIL, copy an extra-PDL object out (instruction contract 19.3; allocator contract 7)",
       "external_effects": [],
       "handler": "lm_t0_op_rplacd (src/core/op_store.c)",
       "test": "unit: tests/unit/test_store.c, store_worked_example_rplacd_of_a_full_cons, store_rplacd_of_a_symbol_stores_its_property_cell_in_mode_3, store_rplacd_traps_on_another_type_and_a_cdr_error_cell, store_rplacd_of_a_cdr_nil_cell_with_nil_stores_nothing, store_rplacd_after_the_forward_follows_it, store_rplacd_of_a_cell_on_a_structure_page_traps_6414, store_rplacd_forwarding_without_pdl_room_stops_as_at_its_start, store_rplacd_of_a_cell_in_no_region_conses_in_the_default_area, store_lm_rplacd_neither_pops_nor_sets_t, store_rplacd_conses_in_the_area_of_the_cell; no reference fixture runs the row (S2.2)",
@@ -8379,7 +8379,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_zerop (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped, arith_predicate_without_t_and_nil_stops_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -9404,7 +9404,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_plusp (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n15_plusp_to_d_pdl_pushes_nil, arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -9464,7 +9464,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_minusp (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -9584,7 +9584,7 @@
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: a bignum or flonum result, and the bignum of the overflow at -2^24, are consed (numbers contract 5.6, 5.7, 6.3, 9.2)",
       "external_effects": [],
       "handler": "lm_t0_op_minus (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c, arith_minus_and_abs_negate_and_take_the_magnitude, arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged, arith_minus_and_abs_trap_with_nothing_popped; fixture: s27/call-1035007582 (agrees, 8 executions)",
@@ -10573,7 +10573,7 @@
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left",
         "stop on a stack closure offered (S3.5)"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -10635,7 +10635,7 @@
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left",
         "stop on a stack closure offered (S3.5)"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -10698,7 +10698,7 @@
         "the return's traps and stops (14.8)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -10760,7 +10760,7 @@
         "the return's traps and stops (14.8)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -10824,7 +10824,7 @@
         "the allocation and RPLACD steps of a make-list receiver (S3.3, section 16)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -10962,10 +10962,10 @@
         "ARGTYP LOCATIVE PP 0 XBIND (557 octal), restart XBIND at the type check with t live",
         "transport stops of the cell read by TRANSPORT-NO-EVCP-READ-WRITE (old space, DTP-GC-FORWARD)",
         "PDL-OVERFLOW SPECIAL (600 octal), proceeds after the room check (15.8)",
-        "GC write test outcomes that copy: stop UNIMPLEMENTED (S3)",
+        "GC write test of a stack closure: stop UNIMPLEMENTED",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_misc_bind (src/core/op_bind.c)",
       "test": "unit: tests/unit/test_bind.c, misc_bind_binds_the_located_cell_and_delivers_the_stored_word; no reference fixture (S2.2)",
@@ -11100,7 +11100,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_internal_less (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -11162,7 +11162,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_internal_greater (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -11224,7 +11224,7 @@
         "bignum, flonum or small-flonum operand: stop UNIMPLEMENTED naming S3.11",
         "halt class operand (section 13.3): stop with a report"
       ],
-      "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
+      "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
       "handler": "lm_t0_op_internal_eql (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
@@ -12881,7 +12881,7 @@
         "stop UNIMPLEMENTED when the catch's receiver wants one value (NU2)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -13689,7 +13689,7 @@
         "the return's traps and stops (14.8, 8.2)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell for a make-list receiver (%CATCH-OPEN-MV-LIST, S3.3)",
+      "allocates": "yes: conses one cell for a make-list receiver (%CATCH-OPEN-MV-LIST, S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -13814,7 +13814,7 @@
         "stop on a binding level above sb",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -14900,14 +14900,14 @@
         "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10323) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart, the value not popped",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_as_1 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_as_1_stores_the_value_below_the_array_and_index; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -14969,14 +14969,14 @@
         "ARGTYP FIXNUM on a non-fixnum subscript (10563, 10564), restart ARRAY-DECODE-2-ERROR-RESTART",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10323) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_as_2 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -15038,14 +15038,14 @@
         "ARGTYP FIXNUM on a non-fixnum subscript (10626, 10627, 10630), restart ARRAY-DECODE-3-ERROR-RESTART",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10323) when the index is not below the length; BAD-ARRAY-TYPE M-B (10324) on array type 0 or 20-31, no restart",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_as_3 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -15879,7 +15879,7 @@
         "stop UNIMPLEMENTED on a non-main instruction dispatch",
         "transport stops and faults of the leader, PDL and cell accesses"
       ],
-      "allocates": "no",
+      "allocates": "yes: the leave cleans the outgoing regular PDL (lm_alloc_clean_pdl) and tests the saved state words, and the swap tests each special-PDL word it writes; each test copies an extra-PDL object out (stack-group contract 4 step 8, 6; allocator contract 7, 13)",
       "external_effects": [],
       "handler": null,
       "test": "planned: unit test of the switch over a two-group world; reference fixture from a stack-group return (S3.7)",
@@ -16038,7 +16038,7 @@
         "stop UNIMPLEMENTED on a non-main instruction dispatch",
         "transport stops and faults of the leader, PDL and cell accesses"
       ],
-      "allocates": "no",
+      "allocates": "yes: the leave cleans the outgoing regular PDL (lm_alloc_clean_pdl) and tests the saved state words, and the swap tests each special-PDL word it writes; each test copies an extra-PDL object out (stack-group contract 4 step 8, 6; allocator contract 7, 13)",
       "external_effects": [],
       "handler": null,
       "test": "planned: unit test of the switch over a two-group world; reference fixture from a scheduler switch (S3.7)",
@@ -16576,7 +16576,7 @@
         "the CAR and CAR-and-CDR steps' traps (12.3, 12.5)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -16912,7 +16912,7 @@
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: a flonum result is consed (numbers contract 4.4, 9.2)",
       "external_effects": [],
       "handler": "lm_t0_op_max (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c, arith_max_and_min_choose_and_pack_as_a_fixnum, arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1; no reference fixture (S2.2)",
@@ -16973,7 +16973,7 @@
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: a flonum result is consed (numbers contract 4.4, 9.2)",
       "external_effects": [],
       "handler": "lm_t0_op_min (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c, arith_max_and_min_choose_and_pack_as_a_fixnum, arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1; no reference fixture (S2.2)",
@@ -18769,7 +18769,7 @@
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: a bignum or flonum result, and the bignum of the overflow at -2^24, are consed (numbers contract 5.6, 5.7, 6.3, 9.2)",
       "external_effects": [],
       "handler": "lm_t0_op_abs (src/core/op_arith.c)",
       "test": "unit: tests/unit/test_arith.c, arith_minus_and_abs_negate_and_take_the_magnitude, arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged, arith_minus_and_abs_trap_with_nothing_popped; no reference fixture (S2.2)",
@@ -19135,7 +19135,7 @@
         "stop UNIMPLEMENTED on a non-NIL action (9.6) and at the stack group's first frame (S3.7)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -19969,7 +19969,7 @@
         "for a throw, as *THROW",
         "stop on an odd or invalid return offset (NU8)"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -21954,7 +21954,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no",
+      "allocates": "yes: the list store's write test copies an extra-PDL object out (instruction contract 19.2; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_setcar (src/core/op_store.c)",
       "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
@@ -22022,7 +22022,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
+      "allocates": "yes: the forwarding path of a CDR-NEXT cell, or of a CDR-NIL cell given a value other than NIL, conses one 2-word cell in the cell's area (lm_alloc LIST); the list store's write tests, and the write test on the car of a CDR-NIL cell given NIL, copy an extra-PDL object out (instruction contract 19.3; allocator contract 7)",
       "external_effects": [],
       "handler": "lm_t0_op_setcdr (src/core/op_store.c)",
       "test": "unit: tests/unit/test_store.c, store_worked_example_setcdr_of_a_locative, store_rplacd_of_a_cdr_next_cell_forwards_it_to_a_new_cons, store_rplacd_traps_on_another_type_and_a_cdr_error_cell; no reference fixture runs the row (S2.2)",
@@ -22558,14 +22558,14 @@
         "ARRAY-NUMBER-DIMENSIONS M-S 1 M-A ARRAY-DECODE-1-A (10473) on rank other than 1",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10316) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_set_ar_1 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_set_ar_1_stores_a_byte_as_the_worked_example, array_set_ar_1_stores_each_byte_type_by_its_width, array_set_ar_1_keeps_the_cdr_code_only_in_an_art_q_list, array_set_ar_1_writes_an_art_32b_word_whole, array_byte_store_of_a_non_fixnum_traps_with_the_value_in_t, array_set_ar_1_traps_on_a_non_fixnum_index_with_the_value_popped, array_set_ar_1_traps_a_subscript_and_a_bad_type_and_stops_on_a_float, array_set_ar_1_stores_through_an_indirect_array, array_indirect_walk_stops_on_a_damaged_chain; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -22627,14 +22627,14 @@
         "ARGTYP FIXNUM on a non-fixnum subscript (10563, 10564), restart ARRAY-DECODE-2-ERROR-RESTART",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10316) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_set_ar_2 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -22696,14 +22696,14 @@
         "ARGTYP FIXNUM on a non-fixnum subscript (10626, 10627, 10630), restart ARRAY-DECODE-3-ERROR-RESTART",
         "SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A (10316) when the index is not below the length; BAD-ARRAY-TYPE M-B (10317) on array type 0 or 20-31, no restart",
         "ARGTYP FIXNUM M-T 0 (11640) storing a non-fixnum into a numeric array, no restart",
-        "a write test that would copy (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure (ART-Q, ART-Q-LIST and the types stored like ART-Q) stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "stop UNIMPLEMENTED on a float or complex array type (S3.11)",
         "TRANS-TRAP in a TRANSPORT read of a value, or in the header or displacement-descriptor read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of sections 16.12 and 18.B5-18.B6",
         "indirect arrays by the walk of section 18.B4; stop UNIMPLEMENTED on a trap or TRANS-TRAP inside the walk, an offset index or length of 2^25 or more, or 2^24 links",
         "halt on DTP-GC-FORWARD and on a non-header word under GAHDR or in the walk; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_set_ar_3 (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8",
@@ -22851,7 +22851,7 @@
       ],
       "traps": [
         "ARGTYP FIXNUM PP 1 (12115) on a non-fixnum index, the value popped, no restart",
-        "a write test that would copy (extra-PDL number, stack closure) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "ARGTYP ARRAY M-A NIL GAHDR (10767) on a non-array, restart GAHDR (10771)",
         "halt on a non-header word under GAHDR (section 16.7)",
         "ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART (12121)",
@@ -22860,7 +22860,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_set_array_leader (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, array_set_array_leader_writes_the_value_with_cdr_code_zero, array_set_array_leader_traps_with_the_value_in_t, array_set_array_leader_write_fault_stops_after_the_pops; no reference fixture runs it",
@@ -22920,14 +22920,14 @@
         "ARGTYP INSTANCE PP 0 XINSTANCE-LOC %INSTANCE-LOC (4074), restart XINSTANCE-LOC at 4073, after the index pop",
         "ARGTYP PLUSP M-1 1 (4105) on slot 0, no restart",
         "TRANS-TRAP in a TRANSPORT write's destination read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 16.12",
-        "a write test that would copy (extra-PDL number, stack closure) stops as the typed write's does, S3.3a",
+        "a write test that would copy a stack closure stops as the typed write's does (allocator contract 7); an extra-PDL object is copied out",
         "DATA-TYPE-SCREWUP DTP-INSTANCE-HEADER (4101) on a non-instance-header, no restart",
         "SUBSCRIPT-OOB M-1 M-2 XINSTANCE-LOC-RESTART M-T (4107) when the slot is not below the size",
         "TRANS-TRAP in the header read: section 4.1's protocol, continuing by section 18.B5",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
-      "allocates": "no; a write test that would copy stops (S3.3a)",
+      "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
       "handler": "lm_t0_op_set_instance_ref (src/core/op_array.c)",
       "test": "unit: tests/unit/test_array.c, instance_misc_set_instance_ref_keeps_the_slot_cdr_code; no reference fixture runs it",
@@ -23303,7 +23303,7 @@
         "stop UNIMPLEMENTED when the receiver wants one value (NU2)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -23365,7 +23365,7 @@
         "the CAR and CAR-and-CDR steps' traps (12.3, 12.5)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
-      "allocates": "conses one cell per value for a make-list receiver (S3.3)",
+      "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
       "handler": null,
       "test": null,

@@ -332,7 +332,18 @@ E10 session). Section 11, U3, gives what is unproven.
 2067-2110) after the stores that are followed by one: the typed write
 of the funnel and the raw writes the microcode follows with a test
 (design 4.5), such as `CONS`'s two stores (section 9). Stores without
-it, such as `%MAKE-LIST`'s fill, never copy. `lm_alloc_write_test(vm,
+it, such as `%MAKE-LIST`'s fill, never copy, so a word they store can
+point into the extra PDL from outside it. The purge of section 6 visits
+only registers, A-memory and the PDL, so after an overflow's reset such
+a word points at whatever is consed there next. The CADR has the same
+exposure, and the runtime keeps it: the damage is to guest values
+inside guest memory, which the funnel bounds-checks like any other
+word. A later write test on the word, such as `RPLACD`'s on the car of
+a `CDR-NIL` cell (instruction contract 19.3), copies it out if it runs
+before an overflow's reset; after one it copies whatever was consed
+there, or stops at the copy's first step on a word that is not a
+header.
+`lm_alloc_write_test(vm,
 va, w)` is that test for the word `w` just stored at `va`; the stack
 closure outcome of the same dispatch (`DTP-STACK-CLOSURE`) is not this
 contract's and stays a stop, except in `lm_alloc_clean_pdl`, which

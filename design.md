@@ -1297,9 +1297,12 @@ is never coalesced, so a recorded session replays exactly.
 
 The worker calls `lm_run` in slices bounded by both the instruction budget
 and elapsed time, and yields to its event loop between slices through a
-`MessageChannel`, which background tabs do not throttle. Operations that do
-unbounded work for one instruction, such as a disk transfer or a block
-transfer, charge the budget in proportion, so a slice stays bounded. The
+`MessageChannel`, which background tabs do not throttle. Operations whose
+work for one instruction their operands bound, such as a disk transfer or
+a block transfer, charge the budget in proportion, so a slice stays bounded. An
+instruction whose work grows with guest data beyond what its operands
+bound (a list walk, a bignum product) stops at a work limit instead
+([instruction contract 3.2](docs/instruction-contract.md)). The
 core is never re-entered while it runs.
 
 The page never stays blank: error handlers are installed before any module

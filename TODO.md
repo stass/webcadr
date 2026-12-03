@@ -1150,7 +1150,7 @@ that falls outside or between its packages.
   S3.3a.
 - [High] src/core/numbers.c: the rest of docs/numbers-contract.md stops
   `UNIMPLEMENTED` naming S3.11: bignum multiplication and division with
-  `BIDIV`'s temporaries (5.3, 5.4), float `+ - * /` (4.1-4.3) and float
+  `BIDIV`'s temporaries and the work limit of section 11 (5.3, 5.4), float `+ - * /` (4.1-4.3) and float
   `1+`/`1-`, the call-out to Lisp for a rational or complex operand
   (6.5, needs the micro-to-macro call), and the rows with no handler yet:
   `*PLUS` to `*QUO`, `EQL` (`MISC 329`), `ODDP`, `EVENP`, `HAULONG`,
@@ -1193,10 +1193,6 @@ that falls outside or between its packages.
   are not yet described in docs/state-contract.md; section 10 lists the
   registers a restart needs but not per trap entry. Name the tokens
   and add a per-entry register table.
-- [Medium] docs/numbers-contract.md section 11: a bignum multiply or
-  divide of two long operands can run about 2^36 digit steps inside one
-  instruction. Define how such work is counted against the run's CPU
-  budget (or made preemptible) before the bignum primitives land.
 - [Low] profiles/100/catalog: `MISC 424 FLOAT` is declared with two
   arguments (`defmic` 308, "exist only for old code") but its routine
   `XFLOAT` reads only the word at `sp`; nothing in the traced runs
@@ -1258,6 +1254,25 @@ that falls outside or between its packages.
   number whose copy cannot be allocated keeps its pops instead of
   rewinding (19.11). Mark guest traps explicitly in `lm_stop_t` (set only
   by `lm_t0_trap` and a transport trap) and share one rewind helper.
+- [Medium] docs/instruction-contract.md 3.2, docs/callee-contract.md 1.1:
+  two per-instruction work limits coexist (3.2: 2^24 row-defined steps;
+  the callee contract: 2^25 guest reads per activation), and 3.2 holds
+  only for rows that opt in: 18.B4 keeps its own 2^24-link bound, and
+  `XREM`, `REMAINDER-BIG-BIG` and the bignum GCD (numbers contract
+  section 1, not yet specified) run the `BIDIV` loop. Spec role: decide
+  whether one count of funnel reads per instruction, reset at the
+  boundary and at a restart, should replace both, so the cap holds by
+  construction. Also stale: the comparison rows' `traps` fields in
+  contracts.json still name an S3.11 stop for a number operand, and
+  instruction contract 16.13 cites "the write tests of S3.3a".
+- [Medium] src/core/op_store.c (`rplacd`, the `LM_CDR_NIL` case):
+  `RPLACD` or `SETCDR` of `NIL` on a CDR-NIL cell skips the write test on
+  the unchanged car word; instruction contract 19.3 runs it, as the CADR
+  does (`QRDR2`), so a car left in the extra PDL by an untested store
+  (`%MAKE-LIST`'s fill) is copied out. Regression test first: a
+  one-element `%MAKE-LIST` of an extra-PDL number, then `RPLACD` with
+  `NIL`, expecting the copy and the rewritten car. Drop the comment's
+  reference to MQ7, which the contract does not define.
 - [Medium] src/core/op_store.c (RPLACD-CDR-NEXT), alloc.c (`cons`): a
   stop after `lm_t0_alloc` (a write test that would copy a stack
   closure) leaves the new cons allocated with neither word written, so

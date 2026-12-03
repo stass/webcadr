@@ -189,6 +189,43 @@ step 3 (the operand fetch's `TRANS-TRAP`), 12.2, 13.5, 14.7 and 14.8
 (`CALL-TRAP`, `FUNCTION-ENTRY`, `EXIT-TRAP`), 15.8, 16.12, 17.10,
 18.A9, 18.B6, 19.10 and 20.8.
 
+### 3.2 The work limit
+
+The CADR finishes every instruction however long its routine runs, and
+takes a sequence break inside one only where the routine tests for one
+(12.15 U8; the bignum loops of numbers contract 5.3 and 5.4 test for
+none). The runtime retires an instruction as one unit of the slice's
+instruction budget (design 9.2) and checks for events only between
+instructions, so it caps the instructions whose work grows with guest
+data beyond what their operands' sizes bound. Such a row defines a
+**step** and counts its steps, from 0 when the instruction starts and
+again from 0 when a trap's restart resumes it. A row takes at most
+2^24 - 1 steps, the **work limit**: in place of the step that would
+make the count 2^24, the runtime stops `UNIMPLEMENTED` with a report
+naming the row, the object or operands it was working on and the count.
+The state reported is the one the row's other stops report (13.9,
+16.13: the instruction's start, or after the operand fetch for an ND1
+or ND2 row; after a restart, the state at the resume), unless the row
+has stored before the stop, in which case it says so and the state is
+as left so far. A row whose count follows from its operands before it
+starts computes it exactly (it can exceed 32 bits) and stops, before any
+cons or store, when it is 2^24 or more. Each row that counts names this
+section and says what a step is.
+
+The value: a list has at most one link per word of the 2^24-word
+virtual address space, so a walk of 2^24 links is circular (12.11).
+Where a row can pass the limit without a cycle (20.2's nested walks;
+the bignum products and quotients of numbers contract 11), the CADR
+would finish, and the stop is a limit of the runtime that the row
+states. The time an instruction at the limit takes is provisional: a
+native walk of 2^24 CAR-and-CDR steps takes about 0.8 s (12.11), a
+bignum step is two funnel reads and a 31-bit multiply, and the Wasm
+build is unmeasured. Experiment: time a 2^24-link MEMQ walk and a
+4095-by-4095-digit product (numbers contract 12, B8) in both builds.
+Default if the experiment cannot be run: keep 2^24. Operations whose
+work their operands bound, such as a disk or block transfer, are not
+capped; they charge the slice's budget in proportion (design 11.2).
+
 ## 4. Operand fetch
 
 The register field selects the routine through the dispatch `QADCM1`
@@ -1266,12 +1303,13 @@ by the error modes.
 **MEMQ on a circular list.** The guest controls the list, and on the CADR
 a circular one loops until a sequence break is taken inside the
 CAR-and-CDR read (12.5; 12.15, U8). The runtime retires MEMQ as one
-instruction, as the reference counts it, and bounds the walk instead: a
-list has at most one link per word of the 2^24-word virtual address
-space, so a walk that reaches 2^24 links is circular and stops
-`UNIMPLEMENTED` with a report naming MEMQ and the list, with the state
-as at the instruction's start and `pc` past the instruction, as 13.9
-and 16.13 report every stop of a misc instruction. That is where the
+instruction, as the reference counts it, and bounds the walk by the
+work limit of 3.2, a step being one CAR-and-CDR step: a list has at
+most one link per word of the 2^24-word virtual address space, so a
+walk that reaches 2^24 links is circular and stops `UNIMPLEMENTED` with
+a report naming MEMQ and the list, with the state as at the
+instruction's start and `pc` past the instruction, as 13.9 and 16.13
+report every stop of a misc instruction. That is where the
 CADR's macro PC stands throughout the routine: the instruction stream
 advances it when `QMLP` fetches the instruction, before the dispatch
 (uc-macrocode 6-11, 61-63), so no microcode routine sees its own
@@ -1871,8 +1909,9 @@ is after the operand fetch of section 4 for an ND1 or ND2 instruction
 instruction) and the state at the
 instruction's start, `pc` past it, for a misc instruction. Nothing the
 operation would pop has been popped, and nothing has been pushed or
-stored. A bignum overflow allocates on the CADR; the runtime allocates
-nothing on these rows.
+stored. These are the stops before an operation allocates; the overflow
+and number-class paths of the numbers contract allocate (its section
+9.2).
 
 ### 13.10 Worked examples
 
@@ -2732,8 +2771,10 @@ words above. The CADR runs the GC write test after each (`GC-WRITE-TEST`,
 uc-macrocode 717, 722); its outcomes that copy an object out first (a
 `DTP-STACK-CLOSURE`, or a `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or
 `DTP-ARRAY-POINTER` into the extra-PDL area, `transport.json` `actions`
-for `GC-WRITE-TEST`) allocate, and the runtime stops `UNIMPLEMENTED` on
-them as section 5 does for a FEF store. The test applies to both
+for `GC-WRITE-TEST`) allocate. The runtime runs it as section 5 does
+for a FEF store: `lm_alloc_write_test` copies an extra-PDL object out
+(allocator contract 7), and a stack closure stops `UNIMPLEMENTED`. The
+test applies to both
 words: the upper word is a locative, and `%BIND` can bind a cell in the
 extra-PDL area.
 
@@ -2932,7 +2973,7 @@ a report. No compiled code executes this row in the reference runs.
 | BIND forms | stop: FEF slot not an external-value-cell pointer | nothing changed | - |
 | all binds | transport stops of step A (old space, `DTP-GC-FORWARD`) | as the funnel reports | - |
 | all binds | `PDL-OVERFLOW SPECIAL`, 600 octal (entry: 3620 octal, 15.9) | nothing of the binding written; `BIND-POP`'s value still at `sp`; `%BIND`'s value in `t` | proceeds after the check |
-| all binds | stop: GC write test outcome that copies (15.2, 15.4) | as written so far | - |
+| all binds | stop: GC write test of a stack closure (15.2, 15.4) | as written so far | - |
 | `%BIND` | `ARGTYP LOCATIVE PP 0 XBIND`, 557 octal | value popped into `t`; locative at `sp` | `XBIND`, the type check |
 | unbinds | stop: below the origin; upper word not a locative; `qbbfl` clear before an unbind | as left so far | - |
 | `UNBIND-TO-INDEX-UNDER-N` | stop: `m = 0`, or `sp - m` below the regular PDL origin | count popped | - |
@@ -3116,9 +3157,11 @@ saved.
   reference (bind in a loop under a small limit), proceed, and read the
   record written. Default: the runtime's continuation keeps `w`, which
   is the binding the instruction intended.
-* **U5. GC write test on special PDL words** (15.2): the copying
-  outcomes stop `UNIMPLEMENTED` until S3 defines the copy. No reference
-  run is known to bind a stack closure or an extra-PDL number.
+* **U5. GC write test on special PDL words** (15.2): no reference run is
+  known to bind an extra-PDL number, so the copy out of the extra PDL on
+  a binding rests on the microcode and allocator contract 7.
+  Experiment: a lockstep fixture that binds a special to a flonum just
+  consed in the extra PDL. Default: as specified.
 
 ### 15.13 Catalog rows
 
@@ -3266,9 +3309,10 @@ Deliver `t`. Traps, continuations and out-of-scope cases are those of
    point where the CADR takes a pending sequence break (`QCDR-SB`,
    `CHECK-PAGE-READ-SEQUENCE-BREAK`, uc-fctns 53-59); the runtime takes
    sequence breaks at instruction boundaries only, as 12.15 U8 says.
-   The walk is bounded as MEMQ's is (12.11): at 2^24 links the list is
-   circular and the runtime stops `UNIMPLEMENTED` naming LENGTH and the
-   list, with the state as at the instruction's start and `pc` past the
+   The walk is bounded by the work limit (3.2), a step being one CDR
+   step, as MEMQ's is (12.11): at 2^24 links the list is circular and
+   the runtime stops `UNIMPLEMENTED` naming LENGTH and the list, with
+   the state as at the instruction's start and `pc` past the
    instruction (16.13; the same state as MEMQ's stop).
 5. If x's data type is `DTP-ARRAY-POINTER` (17): push x back (raw, CDR
    code 0), pop it again as the array (`GAHDRA`) and read its header by
@@ -3638,9 +3682,10 @@ instruction's start (`pc` past it), as 13.9 says.
   S3.11.
 * **The number class and the overflows of 16.6**: stop `UNIMPLEMENTED`,
   S3.11.
-* **A write test that would copy** (SET-ARRAY-LEADER, SET-%INSTANCE-REF
-  and their AREFI-NEW forms): stops as the typed write's does (design
-  4.5), S3.3a.
+* **A write test that would copy a stack closure** (SET-ARRAY-LEADER,
+  SET-%INSTANCE-REF and their AREFI-NEW forms): stops as the typed
+  write's does (allocator contract 7); an extra-PDL object is copied
+  out.
 * **Halts**: the halt types of `SKIP-IF-LIST` in LENGTH, a non-header
   word under `GAHDR`, and the halt class of 16.6.
 
@@ -5176,9 +5221,10 @@ one placed before that label.
 As 16.13, the state reported is that at the instruction's start:
 
 * **Float and complex store types** (18.B2): `UNIMPLEMENTED`, S3.11.
-* **A write test that would copy** (`ART-Q`, `ART-Q-LIST` and the types
-  stored like `ART-Q`): stops as the typed write's does (design 4.5),
-  S3.3a.
+* **A write test that would copy a stack closure** (`ART-Q`,
+  `ART-Q-LIST` and the types stored like `ART-Q`): stops as the typed
+  write's does (allocator contract 7); an extra-PDL object is copied
+  out.
 * **The indirect walk**: an index or length of 2^25 or more, 2^24
   links, a trap or `TRANS-TRAP` inside it (18.B4).
 * **Halts**: a non-header word under `GAHDR` or in the walk.
@@ -5381,10 +5427,17 @@ neither pops nor sets `t`.
      rule) (`RPLACD-FULL-NODE`).
    * 1, `CDR-ERROR`: trap 6375 `BAD-CDR-CODE VMA`, `VMA` the location
      `L` with `x`'s data type. No restart.
-   * 2, `CDR-NIL`: if `v` is `NIL` (same object), nothing is stored (the
-     CADR still runs the write test on `w` at `L`, `QRDR2`; the runtime
-     omits it, since `w` was tested when it was stored, 19.12 MQ7)
-     (`RPLACD-NEXT-NIL`). Otherwise as 3.
+   * 2, `CDR-NIL`: if `v` is `NIL` (same object), nothing is stored,
+     but the write test runs on the unchanged car word,
+     `lm_alloc_write_test(vm, L, w)`, as the CADR's `QRDR2` does (`RPLACD-NEXT-NIL` jumps there, uc-fctns
+     793-797; `GC-WRITE-TEST` dispatches on `MD`, which holds `w`, with
+     `VMA` at `L`, uc-parameters 369-371). The test is not redundant: a
+     store with no write test, such as `%MAKE-LIST`'s fill (allocator
+     contract 7, 9), can leave `w` pointing into the extra PDL, and this
+     test then copies it out and rewrites `L`, so the row can allocate.
+     A stack-closure car stops as the list store's write test does
+     (19.11).
+     Otherwise as 3.
    * 3, `CDR-NEXT`: the cell has no cdr word, so it is moved to a new
      full cons and the old car word forwarded to it (`RPLACD-CDR-NEXT`,
      789-807):
@@ -5566,7 +5619,8 @@ is also kept as `M-B`. Repeat:
 4. Pop the pushed cdr into `t`. If the key of step 3 is `k` (same
    object), the result is `e`; else go to 1.
 
-Deliver the result. Pops 2. The walk is bounded as MEMQ's is (12.11): at
+Deliver the result. Pops 2. The walk is bounded by the work limit
+(3.2), a step being one link of the alist, as MEMQ's is (12.11): at
 2^24 links the alist is circular and the runtime stops `UNIMPLEMENTED`
 naming ASSQ, with the state as at the instruction's start.
 
@@ -5714,12 +5768,6 @@ instruction's start, `pc` past it.
   and `ARRAY-DECODE-1-UNUSUAL`; named structures in the world have
   leaders or are short. Experiment: a fixture over a two-dimensional
   named-structure array. Default: as specified.
-* **MQ7. The write test of the CDR-NIL no-op.** The CADR tests the
-  unchanged car word at `L`; it can only matter for a car holding an
-  extra-PDL pointer or stack closure stored outside the PDL, which the
-  write test of its own store already handled. Experiment: none needed
-  unless the lockstep shows a difference after `RPLACD` with `NIL`.
-  Default: no test.
 * **MQ6. Traps not exercised.** No fixture has a trap in these rows;
   they rest on the microcode, as 13.11 AU6 says for section 13.
 
@@ -5830,17 +5878,15 @@ the CAR step, the CDR step and the CAR-and-CDR step are 12.3, 12.4 and
 **The walk budget.** Each row counts the links it walks: one per CDR
 step and one per CAR-and-CDR step, nested walks included (TYPEP's `GET`,
 `NTH` and MEMQ walks count toward TYPEP's one budget, in place of MEMQ's
-own bound of 12.11). The count starts at 0 when the instruction starts
-and again when a trap's restart resumes it. When the count reaches 2^24
-the runtime stops `UNIMPLEMENTED` naming the row, the list or object it
-was walking and the count, with the state as at the instruction's start
-(19.11). For one walk this is MEMQ's bound: a list has at most one link
-per word of the virtual address space, so a walk that long is circular.
-GETL's product of two walks and TYPEP's repeated walks can also reach it
-without a cycle, where the CADR would finish; that is a documented limit
-of the runtime, chosen to keep one instruction's work to tens of
-milliseconds (no world is known to hold a plist and an indicator list
-whose product passes 2^24). NTHCDR's count is below 2^24 (20.5 step 2),
+own count of 12.11). The budget is the work limit of 3.2 with a link as
+the step: at 2^24 links the runtime stops `UNIMPLEMENTED` naming the
+row, the list or object it was walking and the count, with the state as
+at the instruction's start (19.11). For one walk this is MEMQ's bound: a
+list has at most one link per word of the virtual address space, so a
+walk that long is circular. GETL's product of two walks and TYPEP's
+repeated walks can also reach it without a cycle, where the CADR would
+finish; that is the documented limit of 3.2 (no world is known to hold
+a plist and an indicator list whose product passes 2^24). NTHCDR's count is below 2^24 (20.5 step 2),
 so NTHCDR and NTH reach the budget only inside TYPEP; the safe rows walk
 to the end of the list (20.5) and can reach it on a circular one. The
 CADR can take a sequence break inside `QCDR-SB` and the CAR-and-CDR
