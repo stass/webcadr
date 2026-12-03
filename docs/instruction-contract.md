@@ -1,9 +1,10 @@
-# Instruction contract: operand fetch and destination delivery
+# Instruction contract: operand fetch, destination delivery and branches
 
 This contract fixes, for every macroinstruction that carries a source
 address or a destination, what the operand fetch reads and changes, what
 delivery to each destination changes, and the order of the phases
-(design.md section 6). It is written for the implementer of the T0
+(design.md section 6); and for the branches, which carry neither, what
+they test and where they go (section 11). It is written for the implementer of the T0
 interpreter, who works from it and the profile tables alone; every
 statement cites the System 100 microcode or compiler it comes from.
 
@@ -20,9 +21,9 @@ decimal. State fields are those of `docs/state-contract.md` section 6.1
 
 The contract covers the address modes of `isa.json` `address_modes`
 (one-word and extended), the store side of the same addresses, the four
-destination codes, and what `t` means to the conditional branches. The
-operations themselves (CAR, arithmetic, branches, calls, binding) are
-later packages; where a destination hands over to the call and return
+destination codes, and what `t` means to the conditional branches.
+Section 11 gives the branches themselves (S2.6). The other
+operations (CAR, arithmetic, calls, binding) are later packages; where a destination hands over to the call and return
 package, the contract stops at that interface and says "S2.7".
 
 ## 1. Words and the typed pointer
@@ -587,7 +588,8 @@ code, the value's typed pointer); `t` = `FIX 7`.
 
 `profiles/100/catalog/contracts.json` gives the rows whose whole effect
 is the data movement above: `QIMOVE MOVE` (sections 3, 4, 6), `QIND3
-MOVEM` and `QIND3 POP` (sections 4 and 5). CAR to CAAR, ND1 and ND2
+MOVEM` and `QIND3 POP` (sections 4 and 5). It also gives the eight
+`QIBRN` rows, `BR` to `BR-ILL-7` (section 11). CAR to CAAR, ND1 and ND2
 fetch by section 4, MISC and AREFI deliver by section 6, and SET-NIL and
 SET-ZERO store by section 5; they get their rows with their operations.
 
@@ -598,3 +600,237 @@ reading through it as section 4 does (dispatch `QADCM3`, uc-macrocode
 give a locative to the PDL slot, registers 4 and 7 trap), and the BIND
 forms locate the cell to bind with one level of indirection through
 the FEF (dispatch `QADCM6`, 197-206).
+
+## 11. Branches
+
+The branch group is opcode 14 (`QIBRN`, uc-macrocode 529-530; the
+microcode's opcode table sends 14 and 34 there, uc-macrocode 103 and
+119). The sub-opcode, bits 13-15 of the first halfword
+(`M-INST-SUB-OPCODE`, uc-parameters 520; the decoder's `sub`), selects
+the kind through the dispatch `BRDTAB` (uc-macrocode 537-544; `isa.json`
+`branches`). A branch has no source address and no destination: it
+reads `t` and, for two kinds, pops the stack; it never changes `t`, and
+it neither traps nor allocates.
+
+### 11.1 Kinds
+
+`P` is the halfword index of the branch's first halfword, so `pc` is
+`P + 1` when the branch runs (section 2). "Taken" sets `pc` to the
+target (11.2); "not taken" sets `pc` to `P + len`, past the second
+halfword of a long branch (11.3). Section 7 defines the NIL and atom
+tests; the bullets below add what a branch does at their edges.
+
+| `sub` | Name | Routine | Taken when | Not taken also | Compiler condition (`QB2`) |
+|---|---|---|---|---|---|
+| 0 | `BR` | `QBRALW` (549) | always | (never not taken) | `(ALWAYS NIL NIL)` |
+| 1 | `BR-NIL` | `QBRNL` (567-568) | `t` is NIL | nothing | `(NILIND TRUE NIL)` |
+| 2 | `BR-NOT-NIL` | `QBRNNL` (575-579) | `t` is not NIL | nothing | `(NILIND FALSE NIL)` |
+| 3 | `BR-NIL-POP` | `QBRNLP` (589-592) | `t` is NIL; no pop | pops 1 | `(NILIND TRUE T)` |
+| 4 | `BR-NOT-NIL-POP` | `QBRNNP` (594-597) | `t` is not NIL; no pop | pops 1 | `(NILIND FALSE T)` |
+| 5 | `BR-ATOM` | `QBRAT` (581-583) | `t` is an atom | nothing | `(ATOMIND TRUE NIL)` |
+| 6 | `BR-NOT-ATOM` | `QBRNAT` (585-587) | `t` is not an atom | nothing | `(ATOMIND FALSE NIL)` |
+| 7 | `BR-ILL-7` | `ILLOP` (544) | section 11.6 | | none |
+
+Routine lines are uc-macrocode. The compiler's encoding of each
+condition is `QB2`'s table (`sys/sys/qclap.lisp` 1103-1114), whose third
+element is the pop flag: true when the branch pops one word if it is
+not taken (qclap 62-66).
+
+* **NIL test.** Bits 0-29 of `t` equal the typed pointer of NIL
+  (`A-V-NIL`); `t`'s CDR code bits are ignored (the microcode compares
+  `Q-TYPED-POINTER M-T`). A `t` that `MOVEM` or `POP` left with a CDR
+  code (section 5) is tested the same way.
+* **Atom test.** By the data type of `t` (`SKIP-IF-ATOM`, section 7). A
+  data type for which that dispatch halts (`ILLOP`) stops the runtime
+  with a report naming the branch, `P` and `t`; `pc`, `sp` and `t` stay
+  as the branch found them.
+* **Pop.** `sp` decreases by 1; the word at the old `sp` is discarded
+  unread (the microcode moves the PDL buffer word into `M-GARBAGE`). The
+  pop is bounded by the regular PDL origin as section 1 says: where it
+  would cross it the runtime stops with a report, before any change. The
+  pop happens only when the branch is not taken: the taken path jumps to
+  `QBRALW` first, and the pop sits in the `JUMP-XCT-NEXT` slot of the
+  not-taken path (uc-macrocode 590-592, 595-597).
+
+Dynamic counts per row are in `profiles/100/catalog/catalog.json`
+(`counts`); `BR-ILL-7` never ran.
+
+### 11.2 Target
+
+The decoder gives the displacement and the target relative to `P`
+(`include/lm/decode.h` `branch_disp`, `branch_target`):
+
+* **Short** (`len` 1; the displacement field `D`, bits 0-8 of `raw`, is
+  not 777): the displacement `d` is `D` for `D` below 400 and `D - 1000`
+  for `D` from 400 to 776; the target is `P + 1 + d`.
+* **Long** (`len` 2, `D` = 777): `d` is the second halfword `ext` read as
+  a 16-bit two's-complement number (`ext - 200000` for `ext` from 100000
+  up); the target is `P + 2 + d`.
+
+In the decoder's terms the target is `P + branch_target` in both cases.
+The arithmetic is the microcode's. `QIBRN` loads `M-B` with the
+displacement field times two plus an indeterminate low bit
+(`M-INST-ADR-*2+X`, uc-parameters 525: a byte offset whose low bit the
+location counter ignores, uc-macrocode 530-532). `QBRALW` tests the
+field's top bit (bit 9 of `M-B`, uc-macrocode 549). Clear, it adds `M-B`
+to the location counter, which already holds `P + 1` (`QBRLZ2`,
+550-552). Set, `QBRLZ1` (555-565) compares `M-B` with 1776. Below, it
+copies bit 9 of `M-B` into bits 10-31 and returns to `QBRLZ2`, which gives
+`D - 1000`. At 1776 or above (`D` = 777) it advances the instruction
+stream (the location counter now holds `P + 2`), loads `M-B` with the
+second halfword times two, copies its bit 16 (the halfword's bit 15)
+into bits 17-31, and returns to `QBRLZ2`. The compiler agrees:
+it encodes a short branch as the distance from `P` less 1 and a long one
+as that distance less 2 (`QB2`, qclap 1116, 1125-1132).
+
+The decoder and the microcode both read `D` = 400 as -400 (target
+`P - 377`); the guest disassembler reads it as +400 (`disass` 85;
+`isa.json` `branch_displacement`), and the decoder marks such a branch
+`unverified`. The contract follows the microcode (section 11.8, BU1). The
+compiler never emits it: it refuses a short distance of 0 or of more
+than 376 in magnitude (qclap 1129), so its short displacements lie in
+-377 to 375.
+
+`branch_disp` and `branch_target` are signed. The interpreter computes
+the target in signed arithmetic (`P` is below 2^25 and `branch_target`
+lies in -77776 to 100001, so 32 bits do not overflow) and checks it
+before it changes `pc` (11.4).
+
+### 11.3 The second halfword
+
+The interpreter fetches the second halfword of a long branch together
+with the first, before it changes any state (the decoder takes it as
+`ext`). Both paths of the microcode read it: the taken path in `QBRLZ1`,
+the not-taken path in `QBRNOT` (uc-macrocode 571-573, and 577-579 for
+`BR-NOT-NIL`), which advances past it whenever `M-B` is 1776 or above.
+So a not-taken long branch leaves `pc` = `P + 2`, and a not-taken long
+`BR-NIL-POP` or `BR-NOT-NIL-POP` pops and skips the second halfword. A
+second halfword at or past the FEF's limit PC is a code fetch failure
+(`LM_MEM_CODE_BOUND`): the runtime stops with a report naming `P`, before
+any change. The compiler emits a long branch's two halfwords together
+inside the code, so compiled code does not meet the stop.
+
+When several stops apply they are reported in the microcode's order,
+which decides the kind and its test before it touches the second
+halfword: first `BR-ILL-7` (11.6), then the atom dispatch's halt (11.1),
+then a second halfword past the limit PC, then a pop below the PDL
+origin or a target outside the code (11.4). The decoder fills `ext` for a
+`BR-ILL-7` with `D` = 777; the stop does not use it.
+
+### 11.4 Target outside the code
+
+The CADR adds the displacement to the location counter without a bound:
+a target outside the function's code runs whatever halfwords lie there.
+The runtime runs instructions only from the FEF's start PC up to its
+limit PC (`fef.json` `start_pc`, `limit_pc`; design.md section 4.5, code
+fetch). A taken branch whose target `P + branch_target` is negative,
+below the start PC, or at or above the limit PC stops with a report
+naming the FEF, `P` and the target; `pc`, `sp` and `t` stay as the
+branch found them. The check is the branch's own: the code fetch bounds
+only the limit PC, so a target in the FEF's header or constants would
+otherwise run them as instructions. Every compiled target is a tag in
+the function's code (`QB2` computes the distance from the tag's address,
+qclap 1116), so compiled code does not reach the stop (section 11.8,
+BU2). The not-taken path needs no check of its own: the next
+instruction's code fetch checks `P + len`.
+
+A branch to itself (a long `BR` whose second halfword is 177776, target
+`P`) is a legal loop, not a stop. The CADR leaves it only through the
+sequence-break and interrupt check at the top of its main loop (`QMLP`,
+uc-macrocode 9), which runs before every instruction; the runtime's
+instruction boundary, with its budget and event checks, does the same
+after every branch, taken or not.
+
+### 11.5 Code that crosses a page
+
+Nothing is special about a branch whose target, or whose second
+halfword, lies on another page than the branch. Every halfword the
+interpreter runs, a long branch's second halfword and the instruction at
+a target included, comes through the code fetch of the access funnel
+(`lm_mem_fetch_code`, design.md section 4.5), which reads the word as
+stored (no transport) and translates its page like any other virtual
+access; a page that is not resident is the pager's
+(`LM_MEM_PAGE_FAULT`). The CADR does the same: the main loop and the
+instruction-stream advance read the instruction word through the map and
+service a page fault before they continue (`QMLP`, uc-macrocode 9-11;
+`INSTRUCTION-STREAM-FETCHER`, 75-78), and a taken branch starts the read
+of its target's word in the cycle after it loads the location counter
+(`QBRLZ2`, 550-552). A page fault during a branch's fetches is serviced
+before the branch changes any state (11.3), so the branch then runs
+once, as it would without the fault.
+
+### 11.6 `BR-ILL-7`
+
+Sub-opcode 7 dispatches to `ILLOP` (`BRDTAB`, uc-macrocode 544), which
+halts the CADR (`sys/ucadr/uc-cadr.lisp` 88); there is no error-table
+entry and no guest trap. The decoder marks it `LM_OP_INVALID`, without a
+displacement. The runtime stops with a report naming the halfword and
+`P`; nothing changes. The compiler has no condition for it (`QB2`), and
+it never ran in the traced run.
+
+### 11.7 Worked examples
+
+Values are invented and numbers octal, in the notation of section 8.
+The FEF's start PC is 40 and its limit PC 2000; NIL is `SYMBOL 400000`;
+`sp` = 5010 with the word there `FIX 7/NEXT`. A branch halfword is
+`sub * 20000 + 14000 + D`.
+
+* **B1. BR, short forward.** At `P` = 100 the halfword 14012 (`BR`,
+  `D` = 12). Target 100 + 1 + 12 = 113: `pc` = 113; `t` and `sp`
+  unchanged.
+* **B2. BR-NIL taken.** At `P` = 100 the halfword 34012, `t` = `SYMBOL
+  400000`: `pc` = 113. With `t` = `SYMBOL 400000/NIL`, as `MOVEM` can
+  leave it, the branch is still taken.
+* **B3. BR-NIL not taken.** As B2 with `t` = `FIX 0`: `pc` = 101.
+* **B4. BR-NIL-POP not taken.** At `P` = 100 the halfword 74012, `t` =
+  `FIX 3`: `sp` = 5007, `pc` = 101, `t` = `FIX 3`.
+* **B5. BR-NOT-NIL-POP taken.** At `P` = 100 the halfword 114012, `t` =
+  `FIX 3`: `pc` = 113, `sp` = 5010.
+* **B6. Short backward.** At `P` = 100 the halfword 14770 (`D` = 770,
+  `d` = 770 - 1000 = -10). Target 100 + 1 - 10 = 71.
+* **B7. Displacement 400.** At `P` = 600 the halfword 14400. Target
+  600 + 1 - 400 = 201 (the guest disassembler would print 1201). The
+  decoder marks it `unverified`; the runtime branches to 201.
+* **B8. Long, taken.** At `P` = 1000 the halfwords 14777 and 177400
+  (`d` = 177400 - 200000 = -400). Target 1000 + 2 - 400 = 402.
+* **B9. Long, not taken, with pop.** At `P` = 1000 the halfwords 74777
+  and 000600 (`BR-NIL-POP`), `t` = `FIX 3`: `sp` = 5007, `pc` = 1002.
+  With `t` = NIL it is taken to 1000 + 2 + 600 = 1602, `sp` = 5010.
+* **B10. BR-ATOM.** At `P` = 100 the halfword 134012. With `t` = `LIST
+  123456`: not taken, `pc` = 101. With `t` = `FIX 5`: `pc` = 113. With
+  `t` = `NULL 300077`: the atom dispatch halts on `DTP-NULL`, so the
+  runtime stops with a report; `pc` (101), `t` and `sp` stay as the
+  branch found them.
+* **B11. Target past the code.** At `P` = 1770 the halfword 14010:
+  target 1770 + 1 + 10 = 2001, at or above the limit PC 2000. Stop with
+  a report; nothing changes.
+* **B12. Across a page.** The FEF starts at word 377600 (pages are 400
+  words). At `P` = 377, the high half of word 377600 + 177 = 377777, the
+  last word of its page, is a long `BR` 14777; its second halfword, `P`
+  = 400, is the low half of word 400000, on the next page, which is not
+  resident. The fetch of the second halfword faults, the pager brings
+  the page in, and the branch then runs; no state changes in between.
+* **B13. BR-ILL-7.** The halfword 174012: stop with a report; nothing
+  changes.
+
+### 11.8 Unverified points
+
+* **BU1. The sign of displacement 400.** The microcode's sign test reads
+  `D` = 400 as negative; the disassembler reads it as positive (11.2).
+  The compiler never emits it, and the decoder marks it. Experiment: run
+  in the reference a fixture FEF with a `BR` of `D` = 400 and compare
+  the PC after it (E2's comparison with the guest's `DISASSEMBLE` shows
+  only the disassembler's reading). Until the fixture runs, the runtime
+  follows the microcode.
+* **BU2. Targets outside the code.** Section 11.4 stops where the CADR
+  runs whatever lies at the target. Experiment: an adapter watch over a
+  boot and Listener session for a taken branch whose target lies outside
+  its FEF's start and limit PC; if one fires, the contract must say what
+  runs there. Default: stop.
+* **BU3. The long branch's targets.** `isa.json` `long_branch` derives
+  the marker from the microcode and the targets and sign from the
+  disassembler; section 11.2 reads the same targets and sign from
+  `QBRLZ1`. Experiment: the lockstep over a boot and Listener session
+  compares the target of every long branch it runs; if it
+  disagrees, the reference wins and the table is corrected. Until then
+  the runtime follows section 11.2.

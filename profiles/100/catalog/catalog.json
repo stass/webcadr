@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "69d9963d8909675936adbd5559bdbf177c3020fac7305683c6af54437a112c45"
+      "sha256": "052cdb3dd7fae5c2b77930d6fe580c81678213f88f947a637bac0ef7acb21525"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -1341,13 +1341,22 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: always taken; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2)",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1357,7 +1366,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 8241758,
         "listener": 2413464
@@ -1380,13 +1389,24 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "NIL's typed pointer (A-V-NIL)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1396,7 +1416,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 21936064,
         "listener": 6584375
@@ -1419,13 +1439,24 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "NIL's typed pointer (A-V-NIL)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1435,7 +1466,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 9428924,
         "listener": 2815049
@@ -1458,13 +1489,28 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
+      "stack_effect": "taken 0; not taken pops 1 (sp - 1, the word discarded unread)",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "sp",
+        "NIL's typed pointer (A-V-NIL)",
+        "regular PDL origin (pop bound)"
+      ],
+      "state_written": [
+        "pc",
+        "sp (not taken)"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1474,7 +1520,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 2868149,
         "listener": 1056410
@@ -1497,13 +1543,28 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
+      "stack_effect": "taken 0; not taken pops 1 (sp - 1, the word discarded unread)",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "sp",
+        "NIL's typed pointer (A-V-NIL)",
+        "regular PDL origin (pop bound)"
+      ],
+      "state_written": [
+        "pc",
+        "sp (not taken)"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1513,7 +1574,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 2911762,
         "listener": 1132558
@@ -1536,13 +1597,24 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: taken when the data type of t is an atom; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (data type)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a data type the atom dispatch halts on (SKIP-IF-ATOM ILLOP; section 7)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1552,7 +1624,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 262,
         "listener": 320
@@ -1575,13 +1647,24 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11: taken when the data type of t is DTP-LIST; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (data type)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a data type the atom dispatch halts on (SKIP-IF-ATOM ILLOP; section 7)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1591,7 +1674,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 2147,
         "listener": 1013
@@ -1614,13 +1697,16 @@
       "operands": [
         "displacement"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 11.6: the microcode halts (ILLOP); the runtime stops with a report naming the halfword and P, nothing changes",
+      "stack_effect": "0",
+      "state_read": [],
+      "state_written": [],
+      "traps": [
+        "none to the guest",
+        "stop: always (the CADR halts)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1630,7 +1716,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0

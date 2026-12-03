@@ -80,6 +80,172 @@
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
       "status": "specified"
+    },
+    "QIBRN BR": {
+      "contract": "docs/instruction-contract.md section 11: always taken; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2)",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-NIL": {
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "NIL's typed pointer (A-V-NIL)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-NOT-NIL": {
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "NIL's typed pointer (A-V-NIL)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-NIL-POP": {
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
+      "stack_effect": "taken 0; not taken pops 1 (sp - 1, the word discarded unread)",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "sp",
+        "NIL's typed pointer (A-V-NIL)",
+        "regular PDL origin (pop bound)"
+      ],
+      "state_written": [
+        "pc",
+        "sp (not taken)"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-NOT-NIL-POP": {
+      "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
+      "stack_effect": "taken 0; not taken pops 1 (sp - 1, the word discarded unread)",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (typed pointer, compared with NIL)",
+        "sp",
+        "NIL's typed pointer (A-V-NIL)",
+        "regular PDL origin (pop bound)"
+      ],
+      "state_written": [
+        "pc",
+        "sp (not taken)"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-ATOM": {
+      "contract": "docs/instruction-contract.md section 11: taken when the data type of t is an atom; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (data type)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a data type the atom dispatch halts on (SKIP-IF-ATOM ILLOP; section 7)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-NOT-ATOM": {
+      "contract": "docs/instruction-contract.md section 11: taken when the data type of t is DTP-LIST; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
+      "stack_effect": "0",
+      "state_read": [
+        "pc",
+        "fef (code fetch, start and limit PC)",
+        "t (data type)"
+      ],
+      "state_written": [
+        "pc"
+      ],
+      "traps": [
+        "none to the guest",
+        "stop: a taken branch's target negative, below the FEF's start PC or at or above its limit PC (section 11.4)",
+        "stop: a long branch's second halfword at or past the limit PC (section 11.3)",
+        "stop: a data type the atom dispatch halts on (SKIP-IF-ATOM ILLOP; section 7)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIBRN BR-ILL-7": {
+      "contract": "docs/instruction-contract.md section 11.6: the microcode halts (ILLOP); the runtime stops with a report naming the halfword and P, nothing changes",
+      "stack_effect": "0",
+      "state_read": [],
+      "state_written": [],
+      "traps": [
+        "none to the guest",
+        "stop: always (the CADR halts)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }

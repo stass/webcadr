@@ -3,11 +3,11 @@
 # rank        total        boot    listener  status      id                               name
   1        87136593    67001315    20135278  specified   QIMOVE MOVE                      MOVE
   2        29667109    23064461     6602648  specified   QIND3 POP                        POP
-  3        28520439    21936064     6584375  unverified  QIBRN BR-NIL                     BR-NIL
+  3        28520439    21936064     6584375  specified   QIBRN BR-NIL                     BR-NIL
   4        16241715    12481821     3759894  unverified  QICAR CAR                        CAR
-  5        12243973     9428924     2815049  unverified  QIBRN BR-NOT-NIL                 BR-NOT-NIL
+  5        12243973     9428924     2815049  specified   QIBRN BR-NOT-NIL                 BR-NOT-NIL
   6        12180589     9285461     2895128  unverified  QICAAR CAAR                      CAAR
-  7        10655222     8241758     2413464  unverified  QIBRN BR                         BR
+  7        10655222     8241758     2413464  specified   QIBRN BR                         BR
   8        10130293     7658070     2472223  unverified  QIND2 SETE-CDR                   SETE-CDR
   9         9821401     7581575     2239826  specified   QIND3 MOVEM                      MOVEM
   10        8678250     6683158     1995092  unverified  QIND2 EQ                         EQ
@@ -24,9 +24,9 @@
   21        4818066     3638241     1179825  unverified  QICADR CADR                      CADR
   22        4817604     3638076     1179528  unverified  MISC 171                         CADDR
   23        4557243     3266818     1290425  unverified  MISC 226                         NOT
-  24        4044320     2911762     1132558  unverified  QIBRN BR-NOT-NIL-POP             BR-NOT-NIL-POP
+  24        4044320     2911762     1132558  specified   QIBRN BR-NOT-NIL-POP             BR-NOT-NIL-POP
   25        4041534     3069748      971786  unverified  AREFI-NEW ARRAY-LEADER           ARRAY-LEADER
-  26        3924559     2868149     1056410  unverified  QIBRN BR-NIL-POP                 BR-NIL-POP
+  26        3924559     2868149     1056410  specified   QIBRN BR-NIL-POP                 BR-NIL-POP
   27        3071461     2427405      644056  unverified  MISC 206                         DPB
   28        3071292     2427294      643998  unverified  MISC 365                         %UNIBUS-READ
   29        2795842     2151622      644220  unverified  QICAL0 CALL0                     CALL0
@@ -67,7 +67,7 @@
   64           5187        3993        1194  unverified  MISC 480                         SET-AR-1
   65           5089        3850        1239  unverified  QIND2 SETE-1+                    SETE-1+
   66           4962        3066        1896  unverified  MISC 213                         1+
-  67           3160        2147        1013  unverified  QIBRN BR-NOT-ATOM                BR-NOT-ATOM
+  67           3160        2147        1013  specified   QIBRN BR-NOT-ATOM                BR-NOT-ATOM
   68           2564        1443        1121  unverified  QIND2 >                          >
   69           2544        1347        1197  unverified  MISC 333                         AS-1
   70           2300        1353         947  unverified  MISC 254                         %CALL-MULT-VALUE
@@ -94,7 +94,7 @@
   91            642         416         226  unverified  MISC 228                         ODDP
   92            622         535          87  unverified  MISC 241                         VALUE-CELL-LOCATION
   93            587         335         252  unverified  MISC 419                         SHRINK-PDL-SAVE-TOP
-  94            582         262         320  unverified  QIBRN BR-ATOM                    BR-ATOM
+  94            582         262         320  specified   QIBRN BR-ATOM                    BR-ATOM
   95            537         377         160  unverified  MISC 255                         %CALL0-MULT-VALUE
   96            532         374         158  unverified  MISC 468                         SETCAR
   97            525         374         151  unverified  MISC 380                         FBOUNDP
@@ -488,7 +488,7 @@
   -               0           0           0  unverified  MISC ARRAY-LEADER                ARRAY-LEADER
   -               0           0           0  unverified  MISC UNUSED-AREFI-3              UNUSED-AREFI-3
   -               0           0           0  unverified  MISC UNUSED-AREFI-7              UNUSED-AREFI-7
-  -               0           0           0  unverified  QIBRN BR-ILL-7                   BR-ILL-7
+  -               0           0           0  specified   QIBRN BR-ILL-7                   BR-ILL-7
   -               0           0           0  unverified  QIND1 ND1-UNUSED                 ND1-UNUSED
   -               0           0           0  unverified  QIND3 BIND-OBSOLETE?             BIND-OBSOLETE?
   -               0           0           0  unverified  QIND4 STACK-CLOSURE-DISCONNECT   STACK-CLOSURE-DISCONNECT
