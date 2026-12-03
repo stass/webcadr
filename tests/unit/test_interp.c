@@ -35,12 +35,22 @@
 #define SYMBOL_AT 0400000u
 #define INST_AT  0600000u
 #define MAP_AT   0700000u
+#define LIST_AT  0100000u
+#define NODE_AT  0250000u
+#define ONEQ_AT  0500000u
+#define SYM_AT   (SYMBOL_AT + 010)
 
 #define FIX(n) w(0, LM_DTP_FIX, (n))
 #define NIL    w(0, LM_DTP_SYMBOL, SYMBOL_AT)
+#define T_SYM  w(0, LM_DTP_SYMBOL, SYMBOL_AT + 5)
+#define LIST(p) w(0, LM_DTP_LIST, (p))
+
+/* The error modes' initial values: 1, 0, 1, 0 (section 12.2). */
+#define INITIAL_MODES ((1u << LM_M_FLAGS_CAR_SYM_MODE_POS) | \
+	(1u << LM_M_FLAGS_CDR_SYM_MODE_POS))
 
 /* The A-memory window's two words the interpreter reads. */
-static lm_q_t self_word, mapping_table_word;
+static lm_q_t self_word, mapping_table_word, mode_flags;
 
 static lm_t vm;
 
@@ -60,6 +70,8 @@ a_memory(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 		*word = self_word;
 	else if (vaddr == LM_AVAR_SELF_MAPPING_TABLE)
 		*word = mapping_table_word;
+	else if (vaddr == LM_MVAR_MODE_FLAGS)
+		*word = mode_flags;
 	else
 		return false;
 	return true;
@@ -98,7 +110,7 @@ setup(void)
 {
 	static const uint32_t pages[] = {
 		2, 9, 10, FEF_AT >> 8, EVCP_AT >> 8, SYMBOL_AT >> 8, INST_AT >> 8,
-		MAP_AT >> 8,
+		MAP_AT >> 8, LIST_AT >> 8, NODE_AT >> 8, ONEQ_AT >> 8,
 	};
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
@@ -109,6 +121,9 @@ setup(void)
 		    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
 	    LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, NULL) ==
+	    LM_MEM_OK);
+	mode_flags = INITIAL_MODES;
 	self_word = w(0, LM_DTP_INSTANCE, INST_AT);
 	mapping_table_word = w(0, LM_DTP_ARRAY_POINTER, MAP_AT);
 
@@ -136,6 +151,7 @@ setup(void)
 		.pdl_origin = 04700, .pdl_limit = 05377,
 		.constants_known = true, .constants_origin = CONSTS,
 		.localp_known = true, .nil_known = true, .nil = NIL,
+		.true_known = true, .true_value = T_SYM,
 		.band = "LOD9",
 	};
 }
@@ -534,11 +550,12 @@ LM_TEST(interp_store_above_sp_stops)
 LM_TEST(interp_operation_without_handler_stops_unchanged)
 {
 	setup();
-	/* CAR D-IGNORE LOCAL|1. */
-	LM_CHECK(run1(main_op(3, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	/* + LOCAL|1 (ND1). */
+	LM_CHECK(run1((1u << 13) | (9u << 9) | (5u << 6) | 1u, 0) ==
+	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.pc == CODE_PC);
 	LM_CHECK(vm.state.stop.row == NULL && vm.state.stop.trap == NULL);
-	LM_CHECK(vm.state.stop.op.len == 1 && same(vm.state.stop.op.name, "CAR"));
+	LM_CHECK(vm.state.stop.op.len == 1 && same(vm.state.stop.op.name, "+"));
 	LM_CHECK(vm.state.t == FIX(1) && vm.state.sp == SP);
 }
 
@@ -646,11 +663,12 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 			found = true;
 			LM_CHECK(row->opcode == h->opcode);
 			LM_CHECK(h->sub < 0 ? same(row->kind, "OPCODE") :
-			    same(row->kind, "SUBOP") && row->value == (unsigned)h->sub);
+			    same(row->kind, h->form == LM_FORM_MISC ? "MISC" : "SUBOP") &&
+			    row->value == (unsigned)h->sub);
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 11);
+	LM_CHECK(n == 36);
 }
 
 /*
@@ -1037,4 +1055,747 @@ LM_TEST(interp_b12_second_halfword_page_fault_changes_nothing)
 	vm.state.pc = 0777;
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
 	LM_CHECK(went(0100));
+}
+
+/*
+ * Section 12: data movement, list and predicate operations. The memory
+ * of 12.14: the CDR-coded list (1 2 3) at LIST_AT, a full node at
+ * NODE_AT (FIX 7, then LIST LIST_AT; the contract's 200000 is the FEF
+ * here), and LOCAL|0 at 5003 holding LIST LIST_AT.
+ */
+enum { OP_CAR = 3, OP_CDR, OP_CADR, OP_CDDR, OP_CDAR, OP_CAAR };
+
+#define CXR(op, dest, reg, offset) main_op((op), (dest), (reg), (offset))
+
+static uint16_t
+nd2(unsigned sub, unsigned reg, unsigned offset)
+{
+	return (uint16_t)((sub << 13) | (10u << 9) | (reg << 6) | offset);
+}
+
+static uint16_t
+nd4(unsigned sub, unsigned low)
+{
+	return (uint16_t)((sub << 13) | (14u << 9) | low);
+}
+
+static uint16_t
+misc(unsigned number, unsigned dest)
+{
+	return (uint16_t)((dest << 14) | (13u << 9) | number);
+}
+
+enum { ND2_EQ = 3, ND2_SETE_CDR, ND2_SETE_CDDR };
+enum { ND3_SET_NIL = 3, ND3_SET_ZERO, ND3_PUSH_E };
+enum { ND4_PUSH_NUMBER = 3, ND4_PUSH_CDR_STORE_CAR_IF_CONS = 6 };
+enum {
+	MISC_POPPDL_2 = 146, MISC_POPPDL_4 = 148, MISC_POPPDL_11 = 153,
+	MISC_CADDR = 171, MISC_CADDDR = 183, MISC_NOT = 226, MISC_ATOM = 227,
+	MISC_MEMQ = 264, MISC_P_DATA_TYPE = 292, MISC_P_CONTENTS_OFFSET = 343,
+	MISC_EQ = 411,
+};
+
+static void
+lists(void)
+{
+	setup();
+	poke(LIST_AT, w(LM_CDR_NEXT, LM_DTP_FIX, 1));
+	poke(LIST_AT + 1, w(LM_CDR_NEXT, LM_DTP_FIX, 2));
+	poke(LIST_AT + 2, w(LM_CDR_NIL, LM_DTP_FIX, 3));
+	poke(NODE_AT, FIX(7));
+	poke(NODE_AT + 1, LIST(LIST_AT));
+	poke(AP + 3, LIST(LIST_AT));
+}
+
+/* Runs one more instruction at CODE_PC, as if it were the first. */
+static lm_run_t
+again(uint16_t first)
+{
+	vm.state.pc = CODE_PC;
+	vm.state.icount = 0;
+	return run1(first, 0);
+}
+
+/* Pushes the word, CDR-NEXT, as an argument for a MISC instruction. */
+static void
+arg(lm_q_t q)
+{
+	vm.state.sp++;
+	poke(vm.state.sp, lm_q_with_cdr_code(q, LM_CDR_NEXT));
+}
+
+LM_TEST(list_e18_car_pushes_the_first_element)
+{
+	lists();
+	LM_CHECK(run1(CXR(OP_CAR, D_PDL, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(1) && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_FIX, 1));
+}
+
+LM_TEST(list_e19_cdr_next_does_not_read_the_next_word)
+{
+	lists();
+	poke(LIST_AT + 1, w(0, LM_DTP_TRAP, 0));
+	LM_CHECK(run1(CXR(OP_CDR, D_IGNORE, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 1));
+}
+
+LM_TEST(list_e20_cddr_then_cdr_nil)
+{
+	lists();
+	LM_CHECK(run1(CXR(OP_CDDR, D_IGNORE, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 2));
+	lists();
+	poke(AP + 4, LIST(LIST_AT + 2));
+	LM_CHECK(run1(CXR(OP_CDR, D_IGNORE, 5, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+}
+
+LM_TEST(list_e21_cdr_normal_reads_the_next_word)
+{
+	lists();
+	poke(AP + 4, LIST(NODE_AT));
+	LM_CHECK(run1(CXR(OP_CDR, D_IGNORE, 5, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT));
+}
+
+LM_TEST(list_e22_forwarded_cell_is_followed_by_car_and_cdr)
+{
+	lists();
+	poke(LIST_AT + 1, w(LM_CDR_NEXT, LM_DTP_HEADER_FORWARD, 0300000));
+	poke(0300000, FIX(2));
+	poke(0300001, LIST(0400100));
+	poke(AP + 4, LIST(LIST_AT + 1));
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(2));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(0400100));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 1));
+}
+
+LM_TEST(list_e23_one_q_forward_cdr_takes_the_forwards_cdr_code)
+{
+	lists();
+	poke(LIST_AT, w(LM_CDR_NEXT, LM_DTP_ONE_Q_FORWARD, ONEQ_AT));
+	poke(ONEQ_AT, FIX(9));
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(9));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 1));
+}
+
+/* Sets one error-mode field of %MODE-FLAGS, keeping the others. */
+static void
+set_mode(uint32_t pos, uint32_t mask, uint32_t mode)
+{
+	mode_flags = (mode_flags & ~mask) | (mode << pos);
+}
+
+LM_TEST(list_e24_car_of_nil_and_of_a_number_by_the_error_modes)
+{
+	lists();
+	poke(AP + 4, NIL);
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+	/* Car-of-number mode 0: ARGTYP with t the number, pc past. */
+	poke(AP + 4, FIX(5));
+	LM_CHECK(again(CXR(OP_CAR, D_PDL, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP") && vm.state.t == FIX(5) && vm.state.sp == SP);
+	/* Mode 1: NIL; modes 2 and 3 trap. */
+	set_mode(LM_M_FLAGS_CAR_NUM_MODE_POS, LM_M_FLAGS_CAR_NUM_MODE_MASK, 1);
+	LM_CHECK(again(CXR(OP_CAR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+	set_mode(LM_M_FLAGS_CAR_NUM_MODE_POS, LM_M_FLAGS_CAR_NUM_MODE_MASK, 2);
+	LM_CHECK(again(CXR(OP_CAR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP"));
+	/* Characters and extended numbers are numbers. */
+	set_mode(LM_M_FLAGS_CAR_NUM_MODE_POS, LM_M_FLAGS_CAR_NUM_MODE_MASK, 1);
+	poke(AP + 4, w(0, LM_DTP_CHARACTER, 0101));
+	LM_CHECK(again(CXR(OP_CAR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == NIL);
+}
+
+LM_TEST(list_car_of_a_symbol_by_the_car_of_symbol_mode)
+{
+	lists();
+	poke(AP + 4, w(0, LM_DTP_SYMBOL, SYM_AT));
+	/* Mode 1: a symbol other than NIL traps. */
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP") && vm.state.t == w(0, LM_DTP_SYMBOL, SYM_AT));
+	set_mode(LM_M_FLAGS_CAR_SYM_MODE_POS, LM_M_FLAGS_CAR_SYM_MODE_MASK, 2);
+	LM_CHECK(again(CXR(OP_CAR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+	set_mode(LM_M_FLAGS_CAR_SYM_MODE_POS, LM_M_FLAGS_CAR_SYM_MODE_MASK, 0);
+	poke(AP + 4, NIL);
+	LM_CHECK(again(CXR(OP_CAR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP") && vm.state.t == NIL);
+}
+
+LM_TEST(list_cdr_of_a_symbol_by_the_cdr_of_symbol_mode)
+{
+	lists();
+	poke(AP + 4, w(0, LM_DTP_SYMBOL, SYM_AT));
+	poke(SYM_AT + 3, w(LM_CDR_NEXT, LM_DTP_LIST, LIST_AT));
+	poke(AP + 5, NIL);
+	LM_CHECK(run1(CXR(OP_CDR, D_IGNORE, 5, 2), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP"));
+	/* Mode 2 is the symbol itself (U7). */
+	set_mode(LM_M_FLAGS_CDR_SYM_MODE_POS, LM_M_FLAGS_CDR_SYM_MODE_MASK, 2);
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == w(0, LM_DTP_SYMBOL, SYM_AT));
+	/* Mode 3: the property list, read through a locative; NIL for NIL. */
+	set_mode(LM_M_FLAGS_CDR_SYM_MODE_POS, LM_M_FLAGS_CDR_SYM_MODE_MASK, 3);
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 2)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+	/* A transport trap in the property-list read leaves the locative. */
+	poke(SYM_AT + 3, w(0, LM_DTP_NULL, SYMBOL_AT));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP"));
+	LM_CHECK(vm.state.t == w(0, LM_DTP_LOCATIVE, SYM_AT + 3));
+	set_mode(LM_M_FLAGS_CDR_SYM_MODE_POS, LM_M_FLAGS_CDR_SYM_MODE_MASK, 0);
+	vm.state.sp = SP;
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 2)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP"));
+}
+
+LM_TEST(list_cdr_of_a_number_by_the_cdr_of_number_mode)
+{
+	lists();
+	poke(AP + 4, FIX(5));
+	LM_CHECK(run1(CXR(OP_CDR, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP") && vm.state.t == FIX(5));
+	set_mode(LM_M_FLAGS_CDR_NUM_MODE_POS, LM_M_FLAGS_CDR_NUM_MODE_MASK, 1);
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+}
+
+LM_TEST(list_car_and_cdr_of_a_locative_read_its_cell)
+{
+	lists();
+	poke(AP + 4, w(0, LM_DTP_LOCATIVE, LIST_AT + 1));
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(2));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(2));
+}
+
+LM_TEST(list_car_of_other_types_traps_and_of_an_instance_stops)
+{
+	lists();
+	poke(AP + 4, w(0, LM_DTP_ARRAY_POINTER, MAP_AT));
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP"));
+	poke(AP + 4, w(0, 31, 0));
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP"));
+	poke(AP + 4, w(0, LM_DTP_INSTANCE, INST_AT));
+	LM_CHECK(again(CXR(OP_CAR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
+	LM_CHECK(again(CXR(OP_CDR, D_IGNORE, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
+}
+
+LM_TEST(list_transport_trap_in_a_step_keeps_the_steps_input)
+{
+	lists();
+	poke(LIST_AT + 1, w(LM_CDR_NIL, LM_DTP_NULL, LIST_AT));
+	poke(AP + 4, LIST(LIST_AT + 1));
+	LM_CHECK(run1(CXR(OP_CADR, D_PDL, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == LIST(LIST_AT + 1));
+	LM_CHECK(vm.state.sp == SP + 2 && peek(SP + 1) == FIX(LIST_AT) &&
+	    peek(SP + 2) == FIX(LM_DTP_NULL));
+	/* CDR-NORMAL's read traps the same way, t the cell's list. */
+	lists();
+	poke(NODE_AT + 1, w(0, LM_DTP_TRAP, NODE_AT));
+	poke(AP + 4, LIST(NODE_AT));
+	LM_CHECK(run1(CXR(OP_CDR, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == LIST(NODE_AT));
+}
+
+LM_TEST(list_e25_cdr_error_traps_bad_cdr_code)
+{
+	lists();
+	poke(INST_AT, w(LM_CDR_ERROR, LM_DTP_FIX, 0));
+	poke(AP + 4, LIST(INST_AT));
+	LM_CHECK(run1(CXR(OP_CDR, D_PDL, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("BAD-CDR-CODE") && vm.state.t == LIST(INST_AT));
+	LM_CHECK(vm.state.stop.address == LIST(INST_AT) && vm.state.sp == SP);
+	/* Forwarded, the argument is the location the forward led to. */
+	poke(INST_AT, w(LM_CDR_NEXT, LM_DTP_HEADER_FORWARD, INST_AT + 4));
+	poke(INST_AT + 4, w(LM_CDR_ERROR, LM_DTP_FIX, 0));
+	LM_CHECK(again(CXR(OP_CDR, D_PDL, 5, 1)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("BAD-CDR-CODE"));
+	LM_CHECK(vm.state.stop.address == LIST(INST_AT + 4));
+}
+
+LM_TEST(list_caar_cadr_and_cdar_run_their_steps_in_order)
+{
+	lists();
+	poke(NODE_AT + 2, w(LM_CDR_NIL, LM_DTP_LIST, LIST_AT));
+	poke(AP + 4, LIST(NODE_AT + 2));
+	LM_CHECK(run1(CXR(OP_CAAR, D_IGNORE, 5, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(1));
+	LM_CHECK(again(CXR(OP_CDAR, D_IGNORE, 5, 1)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 1));
+	LM_CHECK(again(CXR(OP_CADR, D_IGNORE, 5, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(2));
+}
+
+LM_TEST(list_operations_stop_before_starting_while_nil_is_unknown)
+{
+	lists();
+	vm.true_known = false;
+	LM_CHECK(run1(CXR(OP_CAR, D_PDL, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.sp == SP && vm.state.stop.trap == NULL);
+}
+
+LM_TEST(list_mode_flags_read_failure_stops)
+{
+	lists();
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, NULL, NULL) == LM_MEM_OK);
+	poke(AP + 4, FIX(5));
+	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.has_mem);
+	LM_CHECK(vm.state.stop.mem.status == LM_MEM_NO_DEVICE);
+}
+
+LM_TEST(list_caddr_and_cadddr_pop_their_argument)
+{
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_CADDR, D_PDL), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(3) && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_FIX, 3));
+	/* The fourth element of (1 2 3) is NIL, by car-of-symbol mode 1. */
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_CADDDR, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP);
+	lists();
+	arg(FIX(4));
+	LM_CHECK(run1(misc(MISC_CADDR, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ARGTYP") && vm.state.t == FIX(4) && vm.state.sp == SP);
+}
+
+LM_TEST(list_e26_sete_cdr_stores_the_cdr_back)
+{
+	lists();
+	poke(AP + 3, w(LM_CDR_NEXT, LM_DTP_LIST, LIST_AT));
+	LM_CHECK(run1(nd2(ND2_SETE_CDR, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 1));
+	LM_CHECK(peek(AP + 3) == LIST(LIST_AT + 1) && vm.state.sp == SP);
+	LM_CHECK(again(nd2(ND2_SETE_CDDR, 5, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && peek(AP + 3) == NIL);
+}
+
+LM_TEST(list_sete_cdr_to_a_fef_slot_keeps_its_cdr_code)
+{
+	lists();
+	poke(FEF_AT + 012, w(LM_CDR_NIL, LM_DTP_LIST, LIST_AT));
+	LM_CHECK(run1(nd2(ND2_SETE_CDR, 0, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 1));
+	LM_CHECK(peek(FEF_AT + 012) == w(LM_CDR_NIL, LM_DTP_LIST, LIST_AT + 1));
+	/* A PDL-POP operand pops, then the store to register 7 stops. */
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(nd2(ND2_SETE_CDR, 7, 077), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.sp == SP);
+	LM_CHECK(vm.state.t == LIST(LIST_AT + 1) && vm.state.stop.trap == NULL);
+}
+
+LM_TEST(list_e27_eq_compares_the_operand_with_the_popped_word)
+{
+	lists();
+	poke(SP, w(LM_CDR_NEXT, LM_DTP_LIST, LIST_AT));
+	LM_CHECK(run1(nd2(ND2_EQ, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == T_SYM && vm.state.sp == SP - 1);
+	lists();
+	LM_CHECK(run1(nd2(ND2_EQ, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP - 1);
+	/* EQ PDL-POP compares the top two words. */
+	lists();
+	arg(FIX(7));
+	LM_CHECK(run1(nd2(ND2_EQ, 7, 077), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == T_SYM && vm.state.sp == SP - 1);
+}
+
+LM_TEST(list_misc_eq_not_and_atom_deliver_t_or_nil)
+{
+	lists();
+	arg(FIX(3));
+	arg(w(LM_CDR_NIL, LM_DTP_FIX, 3));
+	LM_CHECK(run1(misc(MISC_EQ, D_PDL), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == T_SYM && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == lm_q_with_cdr_code(T_SYM, LM_CDR_NEXT));
+	lists();
+	arg(FIX(3));
+	arg(FIX(4));
+	LM_CHECK(run1(misc(MISC_EQ, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP);
+	lists();
+	arg(NIL);
+	LM_CHECK(run1(misc(MISC_NOT, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == T_SYM && vm.state.sp == SP);
+	arg(FIX(0));
+	LM_CHECK(again(misc(MISC_NOT, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP);
+	arg(LIST(LIST_AT));
+	LM_CHECK(again(misc(MISC_ATOM, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP);
+	arg(w(0, LM_DTP_STACK_CLOSURE, 0));
+	LM_CHECK(again(misc(MISC_ATOM, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == T_SYM && vm.state.sp == SP);
+	arg(w(0, LM_DTP_HEADER, 0));
+	LM_CHECK(again(misc(MISC_ATOM, D_IGNORE)) == LM_STOP_HALT);
+	LM_CHECK(stopped(LM_STOP_HALT));
+	arg(w(0, 30, 0));
+	LM_CHECK(again(misc(MISC_ATOM, D_IGNORE)) == LM_STOP_HALT);
+}
+
+LM_TEST(list_set_nil_and_set_zero_store_without_a_fetch)
+{
+	lists();
+	poke(AP + 3, w(0, LM_DTP_TRAP, 0));
+	LM_CHECK(run1(nd3(ND3_SET_NIL, 5, 0), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && peek(AP + 3) == NIL);
+	LM_CHECK(again(nd3(ND3_SET_ZERO, 5, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(0) && peek(AP + 3) == FIX(0));
+	poke(FEF_AT + 012, w(LM_CDR_NEXT, LM_DTP_FIX, 1));
+	LM_CHECK(again(nd3(ND3_SET_NIL, 0, 012)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(FEF_AT + 012) == lm_q_with_cdr_code(NIL, LM_CDR_NEXT));
+	LM_CHECK(again(nd3(ND3_SET_ZERO, 4, 0)) == LM_STOP_UNIMPLEMENTED);
+}
+
+LM_TEST(list_e28_push_number_pushes_and_sets_t_with_cdr_next)
+{
+	lists();
+	LM_CHECK(run1(nd4(ND4_PUSH_NUMBER, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_FIX, 012));
+	LM_CHECK(vm.state.t == w(LM_CDR_NEXT, LM_DTP_FIX, 012));
+	LM_CHECK(again(nd4(ND4_PUSH_NUMBER, 0777)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == w(LM_CDR_NEXT, LM_DTP_FIX, 0777));
+}
+
+LM_TEST(list_e29_push_e_pushes_a_locative_and_marks_the_frame)
+{
+	lists();
+	LM_CHECK(run1(nd3(ND3_PUSH_E, 5, 2), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP + 1 && vm.state.t == FIX(1));
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_LOCATIVE, AP + 5));
+	LM_CHECK(peek(AP - 1) == FIX(3 | LM_LP_ENS_UNSAFE_REST_ARG_MASK));
+	lists();
+	LM_CHECK(run1(nd3(ND3_PUSH_E, 6, 1), 0) == LM_STOP_BUDGET);
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_LOCATIVE, AP + 2));
+	LM_CHECK(peek(AP - 1) == FIX(3 | LM_LP_ENS_UNSAFE_REST_ARG_MASK));
+}
+
+LM_TEST(list_push_e_of_a_fef_slot_follows_its_forwards_without_trapping)
+{
+	lists();
+	poke(FEF_AT + 012, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, EVCP_AT));
+	poke(EVCP_AT, w(0, LM_DTP_NULL, SYMBOL_AT));
+	LM_CHECK(run1(nd3(ND3_PUSH_E, 0, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(1));
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_LOCATIVE, EVCP_AT));
+	LM_CHECK(peek(AP - 1) == FIX(3));
+	/* An unforwarded slot is its own location. */
+	poke(FEF_AT + 012, FIX(5));
+	LM_CHECK(again(nd3(ND3_PUSH_E, 0, 012)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(SP + 2) == w(LM_CDR_NEXT, LM_DTP_LOCATIVE, FEF_AT + 012));
+}
+
+LM_TEST(list_push_e_of_registers_4_and_7_traps_without_pushing)
+{
+	lists();
+	LM_CHECK(run1(nd3(ND3_PUSH_E, 4, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ILLEGAL-INSTRUCTION") && vm.state.sp == SP);
+	LM_CHECK(again(nd3(ND3_PUSH_E, 7, 077)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ILLEGAL-INSTRUCTION") && vm.state.sp == SP);
+	LM_CHECK(vm.state.t == FIX(1) && peek(AP - 1) == FIX(3));
+}
+
+LM_TEST(list_push_cdr_store_car_if_cons)
+{
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(nd4(ND4_PUSH_CDR_STORE_CAR_IF_CONS, (5u << 6) | 1u), 0) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == T_SYM && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == LIST(LIST_AT + 1) && peek(AP + 4) == FIX(1));
+	/* Not a list: NIL, the pop only. */
+	lists();
+	arg(FIX(2));
+	LM_CHECK(run1(nd4(ND4_PUSH_CDR_STORE_CAR_IF_CONS, (5u << 6) | 1u), 0) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP);
+	/* A store that stops leaves the cdr pushed. */
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(nd4(ND4_PUSH_CDR_STORE_CAR_IF_CONS, (4u << 6) | 1u), 0) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == LIST(LIST_AT + 1));
+	LM_CHECK(vm.state.t == FIX(1));
+}
+
+LM_TEST(list_e30_memq_returns_the_link_whose_car_is_the_item)
+{
+	lists();
+	arg(FIX(3));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 2));
+	LM_CHECK(vm.state.sp == SP);
+	lists();
+	arg(FIX(4));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_PDL), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP + 1);
+	lists();
+	arg(FIX(4));
+	arg(NIL);
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+}
+
+LM_TEST(list_memq_through_a_forwarded_cell_runs_the_whole_cdr_step)
+{
+	lists();
+	poke(LIST_AT + 1, w(LM_CDR_NEXT, LM_DTP_HEADER_FORWARD, 0300000));
+	poke(0300000, FIX(2));
+	poke(0300001, LIST(LIST_AT + 2));
+	arg(FIX(3));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == LIST(LIST_AT + 2));
+	/* A one-Q forward is followed for the car; its own CDR code is used. */
+	lists();
+	poke(LIST_AT, w(LM_CDR_NIL, LM_DTP_ONE_Q_FORWARD, ONEQ_AT));
+	poke(ONEQ_AT, w(LM_CDR_NEXT, LM_DTP_FIX, 9));
+	arg(FIX(3));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL);
+}
+
+LM_TEST(list_memq_of_a_dotted_list_takes_the_atom_into_the_car_step)
+{
+	lists();
+	poke(LIST_AT + 2, w(LM_CDR_NORMAL, LM_DTP_FIX, 3));
+	poke(LIST_AT + 3, FIX(5));
+	arg(FIX(4));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	/* The trap in the car part finds t saved on the stack. */
+	LM_CHECK(trapped("ARGTYP") && vm.state.t == FIX(5));
+	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == FIX(5));
+	/* Car-of-number and cdr-of-number mode 1: both NIL, the walk ends. */
+	set_mode(LM_M_FLAGS_CAR_NUM_MODE_POS, LM_M_FLAGS_CAR_NUM_MODE_MASK, 1);
+	set_mode(LM_M_FLAGS_CDR_NUM_MODE_POS, LM_M_FLAGS_CDR_NUM_MODE_MASK, 1);
+	vm.state.sp = SP;
+	arg(FIX(4));
+	arg(LIST(LIST_AT));
+	LM_CHECK(again(misc(MISC_MEMQ, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == NIL && vm.state.sp == SP);
+}
+
+LM_TEST(list_memq_of_a_forward_halts)
+{
+	lists();
+	arg(FIX(4));
+	arg(w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, EVCP_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_HALT);
+	LM_CHECK(stopped(LM_STOP_HALT));
+}
+
+LM_TEST(list_memq_of_a_circular_list_stops_as_at_its_start)
+{
+	lists();
+	poke(NODE_AT, FIX(7));
+	poke(NODE_AT + 1, LIST(NODE_AT));
+	arg(FIX(4));
+	arg(LIST(NODE_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
+	LM_CHECK(vm.state.stop.address == LIST(NODE_AT));
+	LM_CHECK(vm.state.sp == SP + 2 && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.pc == CODE_PC);
+}
+
+LM_TEST(list_e31_poppdl_flushes_the_open_call_block)
+{
+	lists();
+	vm.state.sp = 05020;
+	vm.state.ipmark = 05016;
+	poke(05013, FIX(016u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS));
+	LM_CHECK(run1(misc(MISC_POPPDL_4, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == 05014 && vm.state.ipmark == AP);
+	LM_CHECK(vm.state.t == FIX(1));
+	/* POPPDL-2 and POPPDL-11 (9) above ipmark only pop. */
+	lists();
+	vm.state.sp = 05020;
+	LM_CHECK(run1(misc(MISC_POPPDL_2, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == 05016 && vm.state.ipmark == AP);
+	vm.state.sp = 05020;
+	LM_CHECK(again(misc(MISC_POPPDL_11, D_PDL)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == 05010);
+	LM_CHECK(peek(05010) == w(LM_CDR_NEXT, LM_DTP_FIX, 1));
+}
+
+LM_TEST(list_poppdl_below_the_frame_traps_and_bad_deltas_stop)
+{
+	lists();
+	LM_CHECK(run1(misc(MISC_POPPDL_11, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("ILLEGAL-INSTRUCTION") && vm.state.sp == SP - 9);
+	/* A delta of 0, or one below ap, stops with a report. */
+	lists();
+	vm.state.sp = 05020;
+	vm.state.ipmark = 05016;
+	poke(05013, FIX(0));
+	LM_CHECK(run1(misc(MISC_POPPDL_4, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
+	LM_CHECK(vm.state.ipmark == 05016 && vm.state.sp == 05014);
+	poke(05013, FIX(017u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS));
+	vm.state.sp = 05020;
+	LM_CHECK(again(misc(MISC_POPPDL_4, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.ipmark == 05016);
+	/* A pop below the regular PDL faults. */
+	lists();
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP - 1;
+	LM_CHECK(run1(misc(MISC_POPPDL_4, D_IGNORE), 0) == LM_STOP_FAULT);
+	LM_CHECK(vm.state.sp == SP);
+}
+
+LM_TEST(list_e32_p_contents_offset_reads_from_the_header)
+{
+	lists();
+	poke(MAP_AT, w(0, LM_DTP_ARRAY_HEADER, 0));
+	poke(MAP_AT + 2, FIX(044));
+	arg(w(0, LM_DTP_ARRAY_POINTER, MAP_AT));
+	arg(FIX(2));
+	LM_CHECK(run1(misc(MISC_P_CONTENTS_OFFSET, D_IGNORE), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(044) && vm.state.sp == SP);
+	/* After a header forward, a negative offset wraps from the new home. */
+	poke(MAP_AT + 010, w(0, LM_DTP_HEADER_FORWARD, MAP_AT + 020));
+	poke(MAP_AT + 017, FIX(055));
+	poke(MAP_AT + 020, w(0, LM_DTP_ARRAY_HEADER, 0));
+	arg(w(0, LM_DTP_ARRAY_POINTER, MAP_AT + 010));
+	arg(w(0, LM_DTP_FIX, LM_Q_POINTER_MASK));
+	LM_CHECK(again(misc(MISC_P_CONTENTS_OFFSET, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(055));
+	/* A transport trap in the first read keeps t. */
+	poke(MAP_AT + 030, w(0, LM_DTP_NULL, MAP_AT));
+	arg(w(0, LM_DTP_ARRAY_POINTER, MAP_AT + 030));
+	arg(FIX(0));
+	LM_CHECK(again(misc(MISC_P_CONTENTS_OFFSET, D_IGNORE)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == FIX(055));
+}
+
+LM_TEST(list_e33_p_data_type_reads_raw)
+{
+	lists();
+	poke(EVCP_AT, w(0, LM_DTP_NULL, EVCP_AT - 1));
+	arg(w(0, LM_DTP_LOCATIVE, EVCP_AT));
+	LM_CHECK(run1(misc(MISC_P_DATA_TYPE, D_PDL), 0) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == FIX(LM_DTP_NULL));
+	LM_CHECK(vm.state.sp == SP + 1);
+	poke(EVCP_AT, w(LM_CDR_NIL, LM_DTP_HEADER_FORWARD, 0));
+	arg(w(0, LM_DTP_FIX, EVCP_AT));
+	LM_CHECK(again(misc(MISC_P_DATA_TYPE, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == FIX(LM_DTP_HEADER_FORWARD));
+}
+
+LM_TEST(list_memq_that_does_not_end_restores_its_arguments)
+{
+	/* (1 2 3 . L), L a locative to a cell holding L: CARCDR-NOT-LIST. */
+	lists();
+	poke(LIST_AT + 2, w(LM_CDR_NORMAL, LM_DTP_FIX, 3));
+	poke(LIST_AT + 3, w(0, LM_DTP_LOCATIVE, NODE_AT + 4));
+	poke(NODE_AT + 4, w(0, LM_DTP_LOCATIVE, NODE_AT + 4));
+	arg(FIX(4));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
+	LM_CHECK(vm.state.sp == SP + 2 && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.pc == CODE_PC);
+	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_FIX, 4));
+	LM_CHECK(peek(SP + 2) == w(LM_CDR_NEXT, LM_DTP_LIST, LIST_AT));
+}
+
+LM_TEST(list_memq_transport_trap_in_the_car_and_cdr_read_keeps_the_link)
+{
+	lists();
+	poke(LIST_AT + 1, w(LM_CDR_NEXT, LM_DTP_NULL, LIST_AT));
+	arg(FIX(4));
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == LIST(LIST_AT + 1));
+	LM_CHECK(vm.state.sp == SP + 2 && peek(SP + 2) == FIX(LM_DTP_NULL));
+}
+
+LM_TEST(list_car_and_cdr_of_each_forward_type_halts)
+{
+	static const uint32_t types[] = {
+		LM_DTP_GC_FORWARD, LM_DTP_ONE_Q_FORWARD, LM_DTP_HEADER_FORWARD,
+		LM_DTP_BODY_FORWARD, LM_DTP_SELF_REF_POINTER, 29, 31,
+	};
+
+	for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
+		lists();
+		arg(FIX(4));
+		arg(w(0, types[i], LIST_AT));
+		LM_CHECK(run1(misc(MISC_MEMQ, D_IGNORE), 0) == LM_STOP_HALT);
+		LM_CHECK(stopped(LM_STOP_HALT) && vm.state.sp == SP);
+	}
+}
+
+LM_TEST(list_push_cdr_store_car_if_cons_to_register_7_stops_after_the_push)
+{
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(nd4(ND4_PUSH_CDR_STORE_CAR_IF_CONS, (7u << 6) | 070u), 0) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(same(vm.state.stop.row, "QIND4 PUSH-CDR-STORE-CAR-IF-CONS"));
+	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == LIST(LIST_AT + 1));
+	LM_CHECK(vm.state.t == FIX(1));
+}
+
+LM_TEST(list_predicates_stop_before_starting_while_t_is_unknown)
+{
+	const uint16_t ops[] = {
+		misc(MISC_NOT, D_IGNORE), misc(MISC_ATOM, D_IGNORE),
+		misc(MISC_EQ, D_IGNORE), misc(MISC_MEMQ, D_IGNORE),
+	};
+
+	for (size_t i = 0; i < sizeof(ops) / sizeof(ops[0]); i++) {
+		lists();
+		vm.true_known = false;
+		arg(NIL);
+		arg(NIL);
+		LM_CHECK(run1(ops[i], 0) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.sp == SP + 2);
+		LM_CHECK(vm.state.t == FIX(1) && vm.state.stop.trap == NULL);
+	}
+	lists();
+	vm.nil_known = false;
+	LM_CHECK(run1(nd3(ND3_SET_NIL, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(peek(AP + 3) == LIST(LIST_AT));
+}
+
+LM_TEST(list_misc_rows_leave_d_return_and_d_last_to_s2_7)
+{
+	lists();
+	arg(LIST(LIST_AT));
+	LM_CHECK(run1(misc(MISC_CADDR, D_RETURN), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.t == FIX(3) && vm.state.sp == SP);
+	arg(NIL);
+	LM_CHECK(again(misc(MISC_NOT, D_LAST)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.t == T_SYM && vm.state.sp == SP);
 }

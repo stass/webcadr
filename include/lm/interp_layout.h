@@ -7,9 +7,10 @@
  * The frame and A-memory facts the interpreter reads, named as in
  * include/lm/word_table.h: a call block index %X gives LM_X, a byte
  * specifier %%X gives LM_X_POS, LM_X_SIZE and LM_X_MASK, and a
- * Lisp-visible A-memory variable X gives LM_AVAR_X, its virtual word
- * address. An entry the table derives or leaves unverified has a
- * comment giving its status and the experiment that confirms it.
+ * Lisp-visible A-memory or M-memory variable X gives LM_AVAR_X or
+ * LM_MVAR_X, its virtual word address. An entry the table derives
+ * or leaves unverified has a comment giving its status and the
+ * experiment that confirms it.
  */
 
 #ifndef LM_INTERP_LAYOUT_H
@@ -84,6 +85,56 @@
 #define LM_LP_ENS_MACRO_LOCAL_BLOCK_ORIGIN_SIZE 8
 #define LM_LP_ENS_MACRO_LOCAL_BLOCK_ORIGIN_MASK 0x000000ffu
 
+/* M-FLAGS-FIELDS-VALUES (sys/cold/qcom.lisp:480). */
+#define LM_M_FLAGS_QBBFL_POS 0
+#define LM_M_FLAGS_QBBFL_SIZE 1
+#define LM_M_FLAGS_QBBFL_MASK 0x00000001u
+#define LM_M_FLAGS_CAR_SYM_MODE_POS 1
+#define LM_M_FLAGS_CAR_SYM_MODE_SIZE 2
+#define LM_M_FLAGS_CAR_SYM_MODE_MASK 0x00000006u
+#define LM_M_FLAGS_CAR_NUM_MODE_POS 3
+#define LM_M_FLAGS_CAR_NUM_MODE_SIZE 2
+#define LM_M_FLAGS_CAR_NUM_MODE_MASK 0x00000018u
+#define LM_M_FLAGS_CDR_SYM_MODE_POS 5
+#define LM_M_FLAGS_CDR_SYM_MODE_SIZE 2
+#define LM_M_FLAGS_CDR_SYM_MODE_MASK 0x00000060u
+#define LM_M_FLAGS_CDR_NUM_MODE_POS 7
+#define LM_M_FLAGS_CDR_NUM_MODE_SIZE 2
+#define LM_M_FLAGS_CDR_NUM_MODE_MASK 0x00000180u
+#define LM_M_FLAGS_DONT_SWAP_IN_POS 9
+#define LM_M_FLAGS_DONT_SWAP_IN_SIZE 1
+#define LM_M_FLAGS_DONT_SWAP_IN_MASK 0x00000200u
+#define LM_M_FLAGS_TRAP_ENABLE_POS 10
+#define LM_M_FLAGS_TRAP_ENABLE_SIZE 1
+#define LM_M_FLAGS_TRAP_ENABLE_MASK 0x00000400u
+#define LM_M_FLAGS_MAR_MODE_POS 11
+#define LM_M_FLAGS_MAR_MODE_SIZE 2
+#define LM_M_FLAGS_MAR_MODE_MASK 0x00001800u
+#define LM_M_FLAGS_PGF_WRITE_POS 13
+#define LM_M_FLAGS_PGF_WRITE_SIZE 1
+#define LM_M_FLAGS_PGF_WRITE_MASK 0x00002000u
+#define LM_M_FLAGS_INTERRUPT_POS 14
+#define LM_M_FLAGS_INTERRUPT_SIZE 1
+#define LM_M_FLAGS_INTERRUPT_MASK 0x00004000u
+#define LM_M_FLAGS_SCAVENGE_POS 15
+#define LM_M_FLAGS_SCAVENGE_SIZE 1
+#define LM_M_FLAGS_SCAVENGE_MASK 0x00008000u
+#define LM_M_FLAGS_TRANSPORT_POS 16
+#define LM_M_FLAGS_TRANSPORT_SIZE 1
+#define LM_M_FLAGS_TRANSPORT_MASK 0x00010000u
+#define LM_M_FLAGS_STACK_GROUP_SWITCH_POS 17
+#define LM_M_FLAGS_STACK_GROUP_SWITCH_SIZE 1
+#define LM_M_FLAGS_STACK_GROUP_SWITCH_MASK 0x00020000u
+#define LM_M_FLAGS_DEFERRED_SEQUENCE_BREAK_POS 18
+#define LM_M_FLAGS_DEFERRED_SEQUENCE_BREAK_SIZE 1
+#define LM_M_FLAGS_DEFERRED_SEQUENCE_BREAK_MASK 0x00040000u
+#define LM_M_FLAGS_METER_ENABLE_POS 19
+#define LM_M_FLAGS_METER_ENABLE_SIZE 1
+#define LM_M_FLAGS_METER_ENABLE_MASK 0x00080000u
+#define LM_M_FLAGS_TRAP_ON_CALL_POS 20
+#define LM_M_FLAGS_TRAP_ON_CALL_SIZE 1
+#define LM_M_FLAGS_TRAP_ON_CALL_MASK 0x00100000u
+
 /* Virtual word addresses of the Lisp-visible A-memory variables, A-MEMORY-LOCATION-NAMES (sys/cold/qcom.lisp:967). */
 /* derived: a_memory = first + position in the list; virtual_address = base + a_memory; confirm: E9: in the booted LOD2 world follow the value cells of three listed variables and check each holds the forward to the virtual address given */
 #define LM_AVAR_MICROCODE_VERSION_NUMBER 33291296u
@@ -152,5 +203,11 @@
 #define LM_AVAR_PROCESSOR_TYPE_CODE 33291359u
 #define LM_AVAR_AR_1_ARRAY_POINTER_1 33291360u
 #define LM_AVAR_AR_1_ARRAY_POINTER_2 33291361u
+
+/* Virtual word addresses of the Lisp-visible M-memory variables, M-MEMORY-LOCATION-NAMES (sys/cold/qcom.lisp:1111). */
+/* derived: a_memory from the name's FORWARDING-VIRTUAL-ADDRESS property, base + a_memory; confirm: E9: in the booted LOD2 world follow the value cells of three listed variables and check each holds the forward to the virtual address given */
+#define LM_MVAR_MODE_FLAGS 33291286u
+#define LM_MVAR_SEQUENCE_BREAK_SOURCE_ENABLE 33291292u
+#define LM_MVAR_METER_MICRO_ENABLES 33291293u
 
 #endif

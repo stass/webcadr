@@ -98,14 +98,15 @@ mem_stop(lm_t *vm, const insn_t *in, lm_mem_status_t status, const char *what)
 	return false;
 }
 
-static bool
-trap(lm_t *vm, const insn_t *in, const char *name)
+bool
+trap(lm_t *vm, const insn_t *in, const char *name, uint32_t address)
 {
-	return stop_at(vm, in, LM_STOP_UNIMPLEMENTED, TRAP_PENDING, name, 0);
+	return stop_at(vm, in, LM_STOP_UNIMPLEMENTED, TRAP_PENDING, name,
+	    address);
 }
 
 /* base + disp as a 25-bit pointer; a wider sum stops (section 1). */
-static bool
+bool
 form_address(lm_t *vm, const insn_t *in, uint32_t base, uint32_t disp,
     lm_vaddr_t *va)
 {
@@ -142,7 +143,7 @@ pdl_address(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
 }
 
 /* Raw read of a PDL word. */
-static bool
+bool
 pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
     lm_q_t *out)
 {
@@ -157,7 +158,7 @@ pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
 }
 
 /* The push of section 6.3: a raw write at sp + 1, bounded by pdl_limit. */
-static bool
+bool
 push(lm_t *vm, const insn_t *in, lm_q_t word)
 {
 	lm_vaddr_t va = vm->state.sp + 1;
@@ -173,25 +174,26 @@ push(lm_t *vm, const insn_t *in, lm_q_t word)
 	return true;
 }
 
-/*
- * A typed (TRANSPORT) operand read of va into t. On a trap it runs step 1
- * of the transport trap protocol (4.1): pushes the trapping word's
- * pointer, then its data type, each a fixnum with CDR code 0; sets t to
- * t_at_trap, what the mode had set before the read; and traps. When the
- * PDL has no room for both words it stops before pushing either.
- */
-static bool
-read_typed_operand(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t t_at_trap)
+bool
+pop(lm_t *vm, const insn_t *in, lm_q_t *out)
 {
-	lm_q_t q, trapped;
-	lm_mem_status_t status = lm_mem_read_typed(va, LM_KIND_TRANSPORT, &q);
+	if (!pdl_read(vm, in, vm->state.sp, 0, out))
+		return false;
+	vm->state.sp--;
+	return true;
+}
 
-	if (status == LM_MEM_OK) {
-		vm->state.t = typed_pointer(q);
+bool
+read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_access_kind_t kind,
+    lm_q_t t_at_trap, lm_q_t *q, lm_vaddr_t *where)
+{
+	lm_q_t trapped;
+	lm_mem_status_t status = lm_mem_read_typed(va, kind, q, where);
+
+	if (status == LM_MEM_OK)
 		return true;
-	}
 	if (status != LM_MEM_TRAP)
-		return mem_stop(vm, in, status, "an operand read stopped");
+		return mem_stop(vm, in, status, "a typed read stopped");
 	if (vm->pdl_limit - vm->state.sp < 2)
 		return stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "the transport trap's two words would pass the regular PDL's limit (state contract D6)",
@@ -203,6 +205,21 @@ read_typed_operand(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t t_at_trap)
 		return false;
 	vm->state.t = t_at_trap;
 	return mem_stop(vm, in, LM_MEM_TRAP, TRAP_PENDING);
+}
+
+/*
+ * A typed (TRANSPORT) operand read of va into t, as its typed pointer; a
+ * transport trap leaves t_at_trap, what the mode had set before the read.
+ */
+static bool
+read_typed_operand(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t t_at_trap)
+{
+	lm_q_t q;
+
+	if (!read_typed(vm, in, va, LM_KIND_TRANSPORT, t_at_trap, &q, NULL))
+		return false;
+	vm->state.t = typed_pointer(q);
+	return true;
 }
 
 /* Raw read of a PDL operand into t, as its typed pointer. */
@@ -218,7 +235,7 @@ read_pdl_operand(lm_t *vm, const insn_t *in, lm_vaddr_t va)
 }
 
 /* The FEF address (4.1): the pointer of the word at ap plus the index. */
-static bool
+bool
 fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
 {
 	lm_q_t base;
@@ -231,7 +248,7 @@ fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
  * The LOCAL address (4.3): ap plus the entry state's local block origin
  * plus the offset; it stops while the boot leaves A-LOCALP open (D7).
  */
-static bool
+bool
 local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
 {
 	lm_q_t entry;
@@ -248,7 +265,7 @@ local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
 }
 
 /* The ARG address (4.4): ap + 1 + offset. */
-static bool
+bool
 arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
 {
 	return pdl_address(vm, in, vm->state.ap,
@@ -269,7 +286,7 @@ read_self(lm_t *vm, const insn_t *in, lm_q_t *self)
 		return mem_stop(vm, in, status, "the read of SELF stopped");
 	if (lm_q_cdr_code(*self) != 0 || lm_q_data_type(*self) != LM_DTP_INSTANCE) {
 		vm->state.t = lm_q_with_pointer(*self, 0);
-		return trap(vm, in, "SELF-NOT-INSTANCE");
+		return trap(vm, in, "SELF-NOT-INSTANCE", 0);
 	}
 	return true;
 }
@@ -325,7 +342,7 @@ fetch_undefined(lm_t *vm, const insn_t *in)
 	if (!read_self(vm, in, &self))
 		return false;
 	vm->state.t = lm_q_with_pointer(self, 0);
-	return trap(vm, in, "ILLEGAL-INSTRUCTION");
+	return trap(vm, in, "ILLEGAL-INSTRUCTION", 0);
 }
 
 /* Whether the form carries the source address of section 4. */
@@ -341,7 +358,7 @@ has_address(const lm_op_t *op)
  * address, register 7 offset 76 (undefined) for an extended one, whose
  * second halfword the microcode never reads (4.9).
  */
-static lm_amode_t
+lm_amode_t
 run_mode(const lm_op_t *op)
 {
 	return has_address(op) && op->len == 2 ? LM_AMODE_UNDEFINED :
@@ -349,7 +366,7 @@ run_mode(const lm_op_t *op)
 }
 
 /* The operand fetch (section 4): sets t, and pops for PDL-POP. */
-static bool
+bool
 fetch_operand(lm_t *vm, const insn_t *in)
 {
 	lm_vaddr_t va;
@@ -393,7 +410,7 @@ fetch_operand(lm_t *vm, const insn_t *in)
  * a typed write, which keeps the target's CDR code, and leaves t its
  * typed pointer; a LOCAL or ARG slot is a raw write of the whole word.
  */
-static bool
+bool
 store_operand(lm_t *vm, const insn_t *in)
 {
 	lm_vaddr_t va;
@@ -439,7 +456,7 @@ store_operand(lm_t *vm, const insn_t *in)
 }
 
 /* Destination delivery (section 6) of t. */
-static bool
+bool
 deliver(lm_t *vm, const insn_t *in)
 {
 	switch (in->op.dest) {
@@ -494,8 +511,9 @@ typedef struct handler {
 
 /*
  * The handlers, by catalog row and the row's encoding
- * (profiles/100/catalog/catalog.json); the unit tests check each against
- * the generated rows of the catalog.
+ * (profiles/100/catalog/catalog.json): the form, the opcode, and the
+ * sub-opcode or, for MISC, the misc number. The unit tests check each
+ * against the generated rows of the catalog.
  */
 static const handler_t handlers[] = {
 	{{"QIMOVE MOVE", "op_move", LM_FORM_MAIN, 2, -1}, op_move},
@@ -513,6 +531,34 @@ static const handler_t handlers[] = {
 	{{"QIBRN BR-NOT-ATOM", "op_br_not_atom", LM_FORM_BRANCH, 12, 6},
 	    op_br_not_atom},
 	{{"QIBRN BR-ILL-7", "op_br_ill_7", LM_FORM_BRANCH, 12, 7}, op_br_ill_7},
+	{{"QICAR CAR", "op_car", LM_FORM_MAIN, 3, -1}, op_car},
+	{{"QICDR CDR", "op_cdr", LM_FORM_MAIN, 4, -1}, op_cdr},
+	{{"QICADR CADR", "op_cadr", LM_FORM_MAIN, 5, -1}, op_cadr},
+	{{"QICDDR CDDR", "op_cddr", LM_FORM_MAIN, 6, -1}, op_cddr},
+	{{"QICDAR CDAR", "op_cdar", LM_FORM_MAIN, 7, -1}, op_cdar},
+	{{"QICAAR CAAR", "op_caar", LM_FORM_MAIN, 8, -1}, op_caar},
+	{{"QIND2 EQ", "op_eq", LM_FORM_ND2, 10, 3}, op_eq},
+	{{"QIND2 SETE-CDR", "op_sete_cdr", LM_FORM_ND2, 10, 4}, op_sete_cdr},
+	{{"QIND2 SETE-CDDR", "op_sete_cddr", LM_FORM_ND2, 10, 5}, op_sete_cddr},
+	{{"QIND3 SET-NIL", "op_set_nil", LM_FORM_ND3, 11, 3}, op_set_nil},
+	{{"QIND3 SET-ZERO", "op_set_zero", LM_FORM_ND3, 11, 4}, op_set_zero},
+	{{"QIND3 PUSH-E", "op_push_e", LM_FORM_ND3, 11, 5}, op_push_e},
+	{{"QIND4 PUSH-NUMBER", "op_push_number",
+	    LM_FORM_ND4, 14, 3}, op_push_number},
+	{{"QIND4 PUSH-CDR-STORE-CAR-IF-CONS", "op_push_cdr_store_car_if_cons",
+	    LM_FORM_ND4, 14, 6}, op_push_cdr_store_car_if_cons},
+	{{"MISC 146", "op_poppdl", LM_FORM_MISC, 13, 146}, op_poppdl},
+	{{"MISC 148", "op_poppdl", LM_FORM_MISC, 13, 148}, op_poppdl},
+	{{"MISC 153", "op_poppdl", LM_FORM_MISC, 13, 153}, op_poppdl},
+	{{"MISC 171", "op_caddr", LM_FORM_MISC, 13, 171}, op_caddr},
+	{{"MISC 183", "op_cadddr", LM_FORM_MISC, 13, 183}, op_cadddr},
+	{{"MISC 226", "op_not", LM_FORM_MISC, 13, 226}, op_not},
+	{{"MISC 227", "op_atom", LM_FORM_MISC, 13, 227}, op_atom},
+	{{"MISC 264", "op_memq", LM_FORM_MISC, 13, 264}, op_memq},
+	{{"MISC 292", "op_p_data_type", LM_FORM_MISC, 13, 292}, op_p_data_type},
+	{{"MISC 343", "op_p_contents_offset",
+	    LM_FORM_MISC, 13, 343}, op_p_contents_offset},
+	{{"MISC 411", "op_misc_eq", LM_FORM_MISC, 13, 411}, op_misc_eq},
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))
@@ -525,16 +571,15 @@ lm_handler_info(size_t i)
 
 /*
  * Whether the operation runs: a legal encoding; one undefined only in its
- * address, on which the microcode traps (4.8, 4.9) inside the operation's
- * own handler; or a branch, whose invalid kind 7 halts in its own handler
- * (11.6).
+ * address (any form with one, ND4 included), on which the microcode traps
+ * (4.8, 4.9) or stops on its store (5) inside the operation's own handler;
+ * or a branch, whose invalid kind 7 halts in its own handler (11.6).
  */
 static bool
 runs(const lm_op_t *op)
 {
 	return op->status == LM_OP_LEGAL || op->form == LM_FORM_BRANCH ||
-	    (op->status == LM_OP_UNDEFINED && has_address(op) &&
-	    run_mode(op) == LM_AMODE_UNDEFINED);
+	    (op->status == LM_OP_UNDEFINED && run_mode(op) == LM_AMODE_UNDEFINED);
 }
 
 /* The handler of a decoded instruction, by its row's encoding, or NULL. */
@@ -546,8 +591,10 @@ find_handler(const lm_op_t *op)
 	for (size_t i = 0; i < HANDLER_COUNT; i++) {
 		const lm_handler_info_t *h = &handlers[i].info;
 
+		unsigned sub = op->form == LM_FORM_MISC ? op->misc : op->sub;
+
 		if (op->form == h->form && lm_insn_opcode(op->raw) == h->opcode &&
-		    (h->sub < 0 || op->sub == (unsigned)h->sub))
+		    (h->sub < 0 || sub == (unsigned)h->sub))
 			return &handlers[i];
 	}
 	return NULL;

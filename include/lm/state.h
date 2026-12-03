@@ -46,7 +46,9 @@ typedef enum lm_run {
  * operation catalog row of the handler that stopped, NULL when no handler
  * ran. `what` says in a short static sentence what stopped, `trap` names
  * the guest trap the stop stands for (NULL when none), and `address` is
- * the guest address involved, when `what` names one. When a memory access
+ * the guest address involved, when `what` names one, or the word the stop
+ * is about: a trap's argument (BAD-CDR-CODE's VMA) or the object an
+ * operation could not take (a typed pointer). When a memory access
  * stopped, `has_mem` is set and `mem` is the funnel's report of it.
  * The state is as far as the instruction got: a trap's stop leaves it as
  * at the trap's entry (docs/instruction-contract.md), any other stop as

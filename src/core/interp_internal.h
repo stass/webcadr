@@ -14,7 +14,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/decode.h"
 #include "lm/interp.h"
+#include "lm/mem.h"
 #include "lm/word.h"
 
 /*
@@ -62,6 +64,46 @@ bool mem_stop(lm_t *vm, const insn_t *in, lm_mem_status_t status,
 bool pdl_address(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
     lm_vaddr_t *va);
 
+/*
+ * A guest trap: the state is left as the contract defines it at the trap,
+ * and, the error handler not existing yet (S3), the run stops
+ * LM_STOP_UNIMPLEMENTED naming the error-table entry. `address` is the
+ * report's: the trap's argument where it has one, else 0.
+ */
+bool trap(lm_t *vm, const insn_t *in, const char *name, uint32_t address);
+
+/* base + disp as a 25-bit pointer into *va; a wider sum stops (section 1). */
+bool form_address(lm_t *vm, const insn_t *in, uint32_t base, uint32_t disp,
+    lm_vaddr_t *va);
+/* Raw read of the PDL word pdl_address names. */
+bool pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
+    lm_q_t *out);
+/* The push of 6.3: a raw write at sp + 1, bounded by pdl_limit. */
+bool push(lm_t *vm, const insn_t *in, lm_q_t word);
+/* A raw pop: the whole word at sp, within section 1's bound; sp - 1. */
+bool pop(lm_t *vm, const insn_t *in, lm_q_t *out);
+
+/*
+ * A typed read of va by `kind`: the word into *q and its location into
+ * *where (which may be NULL). On a transport trap it runs step 1 of 4.1's
+ * protocol: the trapping word's pointer and data type pushed, t :=
+ * t_at_trap, the trap.
+ */
+bool read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+    lm_access_kind_t kind, lm_q_t t_at_trap, lm_q_t *q, lm_vaddr_t *where);
+
+/* The address mode the microcode runs (4.9 for an extended address). */
+lm_amode_t run_mode(const lm_op_t *op);
+/* The FEF, LOCAL and ARG addresses (4.1, 4.3, 4.4). */
+bool fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+bool local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+bool arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+
+/* The operand fetch (section 4), the store (5) and the delivery (6). */
+bool fetch_operand(lm_t *vm, const insn_t *in);
+bool store_operand(lm_t *vm, const insn_t *in);
+bool deliver(lm_t *vm, const insn_t *in);
+
 /* The typed pointer: bits 0-29, the CDR code zero (section 1). */
 static inline lm_q_t
 typed_pointer(lm_q_t q)
@@ -105,5 +147,30 @@ bool op_br_not_nil_pop(lm_t *vm, const insn_t *in);
 bool op_br_atom(lm_t *vm, const insn_t *in);
 bool op_br_not_atom(lm_t *vm, const insn_t *in);
 bool op_br_ill_7(lm_t *vm, const insn_t *in);
+
+/* The data movement, list and predicate handlers (op_list.c, 12). */
+bool op_car(lm_t *vm, const insn_t *in);
+bool op_cdr(lm_t *vm, const insn_t *in);
+bool op_caar(lm_t *vm, const insn_t *in);
+bool op_cadr(lm_t *vm, const insn_t *in);
+bool op_cdar(lm_t *vm, const insn_t *in);
+bool op_cddr(lm_t *vm, const insn_t *in);
+bool op_caddr(lm_t *vm, const insn_t *in);
+bool op_cadddr(lm_t *vm, const insn_t *in);
+bool op_sete_cdr(lm_t *vm, const insn_t *in);
+bool op_sete_cddr(lm_t *vm, const insn_t *in);
+bool op_set_nil(lm_t *vm, const insn_t *in);
+bool op_set_zero(lm_t *vm, const insn_t *in);
+bool op_push_e(lm_t *vm, const insn_t *in);
+bool op_push_number(lm_t *vm, const insn_t *in);
+bool op_push_cdr_store_car_if_cons(lm_t *vm, const insn_t *in);
+bool op_eq(lm_t *vm, const insn_t *in);
+bool op_misc_eq(lm_t *vm, const insn_t *in);
+bool op_not(lm_t *vm, const insn_t *in);
+bool op_atom(lm_t *vm, const insn_t *in);
+bool op_memq(lm_t *vm, const insn_t *in);
+bool op_poppdl(lm_t *vm, const insn_t *in);
+bool op_p_contents_offset(lm_t *vm, const insn_t *in);
+bool op_p_data_type(lm_t *vm, const insn_t *in);
 
 #endif

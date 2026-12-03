@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "a432e05fba8fe13aa11e717f8f637426116bad8d7e30bbf29cdba2010948ef83"
+      "sha256": "8b0a76a0d4ee6a935a4958dbc8699dc8b2a5cec01efa16a8741f9ece2cc27fc9"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -196,8 +196,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_car (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e18, list_e22 to list_e24, list_car_of_a_symbol_by_the_car_of_symbol_mode and the other list_ step, trap and stop tests; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -205,7 +205,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 12481821,
         "listener": 3759894
@@ -254,8 +254,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_cdr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e19 to list_e25, list_cdr_of_a_symbol_by_the_cdr_of_symbol_mode, list_cdr_of_a_number_by_the_cdr_of_number_mode and the other list_ step tests; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -263,7 +263,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 863,
         "listener": 630
@@ -312,8 +312,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_cadr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order, list_transport_trap_in_a_step_keeps_the_steps_input; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -321,7 +321,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3638241,
         "listener": 1179825
@@ -370,8 +370,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_cddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e20_cddr_then_cdr_nil; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -379,7 +379,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 159,
         "listener": 129
@@ -428,8 +428,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_cdar (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -437,7 +437,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 143,
         "listener": 7
@@ -484,8 +484,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_caar (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -493,7 +493,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 9285461,
         "listener": 2895128
@@ -1194,8 +1194,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_eq (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e27_eq_compares_the_operand_with_the_popped_word; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1203,7 +1203,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 6683158,
         "listener": 1995092
@@ -1256,8 +1256,8 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_sete_cdr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back, list_sete_cdr_to_a_fef_slot_keeps_its_cdr_code; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1265,7 +1265,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 7658070,
         "listener": 2472223
@@ -1318,8 +1318,8 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_sete_cddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1327,7 +1327,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 44,
         "listener": 0
@@ -1605,8 +1605,8 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_set_nil (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1614,7 +1614,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 6595244,
         "listener": 1765950
@@ -1656,8 +1656,8 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_set_zero (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1665,7 +1665,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 104,
         "listener": 53
@@ -1710,8 +1710,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_push_e (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e29_push_e_pushes_a_locative_and_marks_the_frame, list_push_e_of_a_fef_slot_follows_its_forwards_without_trapping, list_push_e_of_registers_4_and_7_traps_without_pushing; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1719,7 +1719,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 28,
         "listener": 20
@@ -2376,8 +2376,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_push_number (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e28_push_number_pushes_and_sets_t_with_cdr_next; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2385,7 +2385,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 6013462,
         "listener": 1614529
@@ -2516,8 +2516,8 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_push_cdr_store_car_if_cons (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_push_cdr_store_car_if_cons; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2525,7 +2525,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 19,
         "listener": 0
@@ -4094,8 +4094,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_poppdl (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4108,7 +4108,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 17605,
         "listener": 5311
@@ -4200,8 +4200,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_poppdl (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4214,7 +4214,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 17512,
         "listener": 5288
@@ -4441,8 +4441,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_poppdl (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -4455,7 +4455,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1625153,
         "listener": 434239
@@ -5181,8 +5181,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_caddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5195,7 +5195,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3638076,
         "listener": 1179528
@@ -5741,8 +5741,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_cadddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5755,7 +5755,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 6451469,
         "listener": 1930153
@@ -7776,8 +7776,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_not (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7795,7 +7795,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3266818,
         "listener": 1290425
@@ -7839,8 +7839,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_atom (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7853,7 +7853,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1616,
         "listener": 546
@@ -9530,8 +9530,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_memq (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e30 and the other list_memq_ tests, the circular-list bound included; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9544,7 +9544,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 180133,
         "listener": 53102
@@ -10853,8 +10853,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_p_data_type (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e33_p_data_type_reads_raw; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10867,7 +10867,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 11967,
         "listener": 3732
@@ -13185,8 +13185,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_p_contents_offset (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e32_p_contents_offset_reads_from_the_header; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13199,7 +13199,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 401949,
         "listener": 107290
@@ -16228,8 +16228,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_misc_eq (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16242,7 +16242,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 677980,
         "listener": 322246

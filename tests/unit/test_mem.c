@@ -214,7 +214,7 @@ LM_TEST(mem_gap_stops_at_every_edge)
 		LM_CHECK(lm_mem_read(gap[i], &q) == LM_MEM_GAP);
 		LM_CHECK(lm_mem_write(gap[i], FIX(1)) == LM_MEM_GAP);
 		LM_CHECK(lm_mem_read_typed(gap[i], LM_KIND_TRANSPORT,
-		    &q) == LM_MEM_GAP);
+		    &q, NULL) == LM_MEM_GAP);
 		LM_CHECK(lm_mem_write_typed(gap[i], LM_KIND_TRANSPORT_WRITE,
 		    FIX(1)) == LM_MEM_GAP);
 		LM_CHECK(report_is(LM_MEM_GAP, LM_MEM_TYPED_WRITE, gap[i], 0));
@@ -356,7 +356,7 @@ LM_TEST(mem_device_page_calls_its_slot)
 	LM_CHECK(lm_mem_read(va_of(9, 4), &q) == LM_MEM_OK && q == FIX(77));
 	LM_CHECK(rec.vaddr == va_of(9, 4));
 	LM_CHECK(lm_mem_read_typed(va_of(9, 4), LM_KIND_TRANSPORT,
-	    &q) == LM_MEM_OK);
+	    &q, NULL) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(va_of(9, 4), 0) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(rec.calls == 2);
 	LM_CHECK(lm_xlate_set(9, lm_xlate_entry(slot, LM_XLATE_READ_WRITE,
@@ -490,7 +490,7 @@ LM_TEST(mem_every_write_path_ends_in_the_store_routine)
 	uint16_t h;
 	LM_CHECK(lm_mem_read(va_of(1, 0), &q) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read_typed(va_of(1, 0), LM_KIND_TRANSPORT,
-	    &q) == LM_MEM_OK);
+	    &q, NULL) == LM_MEM_OK);
 	LM_CHECK(lm_mem_fetch_code(va_of(1, 0), 0, 1, &h) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(va_of(5, 0), 0) == LM_MEM_PAGE_FAULT);
 	LM_CHECK(lm_mem_write_phys(FRAMES * LM_PAGE_SIZE, 0) == LM_MEM_BAD_PADDR);

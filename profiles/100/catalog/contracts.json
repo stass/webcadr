@@ -299,7 +299,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_car (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e18, list_e22 to list_e24, list_car_of_a_symbol_by_the_car_of_symbol_mode and the other list_ step, trap and stop tests; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICDR CDR": {
       "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -333,7 +335,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_cdr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e19 to list_e25, list_cdr_of_a_symbol_by_the_cdr_of_symbol_mode, list_cdr_of_a_number_by_the_cdr_of_number_mode and the other list_ step tests; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICAAR CAAR": {
       "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR, CAR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -365,7 +369,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_caar (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICADR CADR": {
       "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR, CAR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -399,7 +405,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_cadr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order, list_transport_trap_in_a_step_keeps_the_steps_input; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICDAR CDAR": {
       "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR, CDR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -433,7 +441,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_cdar (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICDDR CDDR": {
       "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR, CDR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -467,7 +477,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_cddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e20_cddr_then_cdr_nil; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 171": {
       "contract": "docs/instruction-contract.md section 12.7: pop the argument, run the steps CDR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -497,7 +509,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_caddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 183": {
       "contract": "docs/instruction-contract.md section 12.7: pop the argument, run the steps CDR, CDR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -527,7 +541,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_cadddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND2 SETE-CDR": {
       "contract": "docs/instruction-contract.md section 12.8: fetch by section 4, run CDR on t, store t to the same address by section 5; no destination",
@@ -560,7 +576,9 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_sete_cdr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back, list_sete_cdr_to_a_fef_slot_keeps_its_cdr_code; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND2 SETE-CDDR": {
       "contract": "docs/instruction-contract.md section 12.8: fetch by section 4, run CDR, CDR on t, store t to the same address by section 5; no destination",
@@ -593,7 +611,9 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_sete_cddr (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 SET-NIL": {
       "contract": "docs/instruction-contract.md section 12.9: t := NIL, store it to the address by section 5",
@@ -616,7 +636,9 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_set_nil (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 SET-ZERO": {
       "contract": "docs/instruction-contract.md section 12.9: t := DTP-FIX 0, store it to the address by section 5",
@@ -638,7 +660,9 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_set_zero (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 PUSH-E": {
       "contract": "docs/instruction-contract.md section 12.9: push a CDR-NEXT locative to the address (FEF slot through TRANSPORT-WRITE forwards, or the LOCAL or ARG slot, then set the frame's unsafe-rest-arg bit); t unchanged",
@@ -663,7 +687,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_push_e (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e29_push_e_pushes_a_locative_and_marks_the_frame, list_push_e_of_a_fef_slot_follows_its_forwards_without_trapping, list_push_e_of_registers_4_and_7_traps_without_pushing; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND4 PUSH-NUMBER": {
       "contract": "docs/instruction-contract.md section 12.10: push CDR-NEXT DTP-FIX with pointer bits 0-8 of the instruction; t := that word, CDR code included",
@@ -682,7 +708,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_push_number (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e28_push_number_pushes_and_sets_t_with_cdr_next; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND4 PUSH-CDR-STORE-CAR-IF-CONS": {
       "contract": "docs/instruction-contract.md section 12.10: pop; if a list, push its cdr (CDR code 0), store its car to the address by section 5 and t := T; else t := NIL",
@@ -714,7 +742,9 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_push_cdr_store_car_if_cons (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_push_cdr_store_car_if_cons; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND2 EQ": {
       "contract": "docs/instruction-contract.md section 12.11: fetch by section 4, pop; t := T if the typed pointers are equal, else NIL; no destination",
@@ -740,7 +770,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_eq (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e27_eq_compares_the_operand_with_the_popped_word; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 411": {
       "contract": "docs/instruction-contract.md section 12.11: pop two arguments; t := T if their typed pointers are equal, else NIL; deliver by section 6.6",
@@ -762,7 +794,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_misc_eq (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 226": {
       "contract": "docs/instruction-contract.md section 12.11: pop the argument; t := T if it is NIL, else NIL; deliver by section 6.6",
@@ -784,7 +818,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_not (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 227": {
       "contract": "docs/instruction-contract.md section 12.11: pop the argument; t := NIL for DTP-LIST, T for an atom data type (section 7); deliver by section 6.6",
@@ -807,7 +843,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_atom (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 264": {
       "contract": "docs/instruction-contract.md section 12.11: pop LIST, then X; walk the list by the CAR-and-CDR step (section 12.5) until a car is X (result: that link) or the list is NIL (result: NIL); deliver by section 6.6",
@@ -840,7 +878,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_memq (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e30 and the other list_memq_ tests, the circular-list bound included; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 343": {
       "contract": "docs/instruction-contract.md section 12.12: pop OFFSET, then POINTER; TRANSPORT-HEADER read at the pointer, then TRANSPORT read at its location plus the offset; deliver by section 6.6",
@@ -867,7 +907,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_p_contents_offset (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e32_p_contents_offset_reads_from_the_header; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 292": {
       "contract": "docs/instruction-contract.md section 12.12: pop the pointer; raw read there; t := DTP-FIX of the word's data type; deliver by section 6.6",
@@ -889,7 +931,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_p_data_type (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e33_p_data_type_reads_raw; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 146": {
       "contract": "docs/instruction-contract.md section 12.12: sp := sp - 2, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
@@ -915,7 +959,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_poppdl (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 148": {
       "contract": "docs/instruction-contract.md section 12.12: sp := sp - 4, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
@@ -941,7 +987,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_poppdl (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 153": {
       "contract": "docs/instruction-contract.md section 12.12: sp := sp - 9, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
@@ -967,7 +1015,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_poppdl (src/core/op_list.c)",
+      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND1 ND1-UNUSED": {
       "contract": "docs/instruction-contract.md section 13.4: the operand fetch of section 4 runs, then the dispatch halts (ILLOP); the runtime stops with a report",

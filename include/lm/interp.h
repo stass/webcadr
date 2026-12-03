@@ -41,10 +41,11 @@
  * and localp_known says that the local block pointer the microcode keeps
  * (A-LOCALP) equals the one derived from the frame (state contract D7).
  * nil is the typed pointer of NIL (A-V-NIL), which the conditional
- * branches test t against. All three come from the boot contract (S3.1);
- * until a caller sets constants_known, localp_known or nil_known, a
- * register-4 operand, a LOCAL address or a NIL test stops
- * LM_STOP_UNIMPLEMENTED.
+ * branches test t against, and true_value that of T (A-V-TRUE). All of
+ * them come from the boot contract (S3.1); until a caller sets
+ * constants_known, localp_known, nil_known or true_known, a register-4
+ * operand, a LOCAL address, a NIL test or an operation that may produce
+ * NIL or T stops LM_STOP_UNIMPLEMENTED.
  *
  * band names the band the world came from, for reports; it may be NULL.
  */
@@ -57,6 +58,8 @@ typedef struct lm {
 	bool        localp_known;
 	bool        nil_known;
 	lm_q_t      nil;
+	bool        true_known;
+	lm_q_t      true_value;
 	const char *band;
 } lm_t;
 
@@ -74,7 +77,8 @@ lm_run_t lm_run(lm_t *vm, uint32_t budget);
  * The interpreter's handlers, one per operation catalog row, and the
  * encoding each is dispatched on: the row's form, its opcode as the
  * disassembler reads it (lm_insn_opcode) and, for a form selected by
- * sub-opcode, the sub-opcode (-1 when the opcode alone selects it).
+ * sub-opcode, the sub-opcode, or for MISC the misc number (-1 when the
+ * opcode alone selects it).
  * `function` names the handler, as the catalog's `handler` field does.
  * lm_handler_info returns entry i, or NULL past the last.
  */
@@ -83,7 +87,7 @@ typedef struct lm_handler_info {
 	const char *function;
 	uint8_t     form;
 	uint8_t     opcode;
-	int8_t      sub;
+	int16_t     sub;
 } lm_handler_info_t;
 
 const lm_handler_info_t *lm_handler_info(size_t i);

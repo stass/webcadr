@@ -341,11 +341,15 @@ lm_mem_status_t lm_mem_write(lm_vaddr_t va, lm_q_t word);
 
 /*
  * Typed read by access kind `kind` (see "Typed accesses" above): the word
- * the kind returns, after any forwarding. A write-test kind, or a kind
- * that is not one, is LM_MEM_BAD_ARGUMENT.
+ * the kind returns, after any forwarding, in *out, and, when `where` is
+ * not NULL, its location in *where: the address the word was read from,
+ * which after a forward is the last forward's address, not va (the
+ * microcode's VMA; docs/instruction-contract.md 12.2). A stop leaves both
+ * unchanged. A write-test kind, or a kind that is not one, is
+ * LM_MEM_BAD_ARGUMENT.
  */
 lm_mem_status_t lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind,
-    lm_q_t *out);
+    lm_q_t *out, lm_vaddr_t *where);
 
 /*
  * Typed write: follows the destination as a typed read by `kind` does

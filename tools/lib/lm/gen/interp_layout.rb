@@ -10,14 +10,15 @@ module LM
     # Turns a profile's frame table (profiles/*/frame.json) and microcode
     # table (profiles/*/ucode.json), parsed with symbolized keys, into the C
     # header include/lm/interp_layout.h: the frame facts the interpreter
-    # reads (src/core/interp.c) and the virtual addresses of the
-    # Lisp-visible A-memory variables.
+    # reads (src/core/interp.c), the fields of %MODE-FLAGS, and the virtual
+    # addresses of the Lisp-visible A-memory and M-memory variables.
     #
     # Names follow the word table's rule (LM::Gen::WordTable): a call block
     # index %LP-FEF gives LM_LP_FEF, a state field %%LP-ENS-... gives
     # LM_LP_ENS_..._POS, _SIZE and _MASK. The first argument's index is
-    # LM_LP_FIRST_ARGUMENT, and an A-memory variable SELF gives
-    # LM_AVAR_SELF, its virtual word address.
+    # LM_LP_FIRST_ARGUMENT, an A-memory variable SELF gives LM_AVAR_SELF
+    # and an M-memory variable %MODE-FLAGS gives LM_MVAR_MODE_FLAGS, their
+    # virtual word addresses.
     module InterpLayout
       Define = Emit::Define
       Block = Emit::Block
@@ -35,7 +36,11 @@ module LM
           Emit.field_block(section(frame, :call_block), :call_block),
           first_argument_block(section(frame, :call_block_layout)),
           Emit.field_block(section(frame, :state_fields), :state_fields),
-          a_memory_block(section(ucode, :a_memory_variables))
+          Emit.field_block(section(frame, :m_flags_fields), :m_flags_fields),
+          variable_block(section(ucode, :a_memory_variables), key: :a_memory_variables, prefix: "AVAR",
+                                                              memory: "A-memory"),
+          variable_block(section(ucode, :m_memory_variables), key: :m_memory_variables, prefix: "MVAR",
+                                                              memory: "M-memory")
         ]
         Emit.check_unique(blocks + [Block.new(comment: "", note: nil,
                                               items: [Define.new(name: "LM_INTERP_LAYOUT_H", value: "", note: nil)])])
@@ -59,16 +64,16 @@ module LM
         end
       end
 
-      def a_memory_block(variables)
-        defines = Emit.entries(variables, :a_memory_variables).map do |entry|
+      def variable_block(variables, key:, prefix:, memory:)
+        defines = Emit.entries(variables, key).map do |entry|
           case entry
           in {name: String => name, virtual_address: Integer => address} if (0...ADDRESS_LIMIT).cover?(address)
-            Define.new(name: "LM_AVAR_#{Emit.c_name(name).delete_prefix("LM_")}", value: "#{address}u", note: nil)
+            Define.new(name: "LM_#{prefix}_#{Emit.c_name(name).delete_prefix("LM_")}", value: "#{address}u", note: nil)
           else
-            raise LM::Error, "a_memory_variables: malformed entry #{entry[:name].inspect}"
+            raise LM::Error, "#{key}: malformed entry #{entry[:name].inspect}"
           end
         end
-        Block.new(comment: "Virtual word addresses of the Lisp-visible A-memory variables, " \
+        Block.new(comment: "Virtual word addresses of the Lisp-visible #{memory} variables, " \
                            "#{Emit.heading(variables)}.",
                   note: Emit.find_note(variables), items: defines)
       end
@@ -84,9 +89,10 @@ module LM
            * The frame and A-memory facts the interpreter reads, named as in
            * include/lm/word_table.h: a call block index %X gives LM_X, a byte
            * specifier %%X gives LM_X_POS, LM_X_SIZE and LM_X_MASK, and a
-           * Lisp-visible A-memory variable X gives LM_AVAR_X, its virtual word
-           * address. An entry the table derives or leaves unverified has a
-           * comment giving its status and the experiment that confirms it.
+           * Lisp-visible A-memory or M-memory variable X gives LM_AVAR_X or
+           * LM_MVAR_X, its virtual word address. An entry the table derives
+           * or leaves unverified has a comment giving its status and the
+           * experiment that confirms it.
            */
 
           #ifndef LM_INTERP_LAYOUT_H

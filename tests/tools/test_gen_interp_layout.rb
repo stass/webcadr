@@ -19,6 +19,9 @@ class TestGenInterpLayout < Minitest::Test
     call_block_layout: {status: "derived", first_argument: 1, rule: "after the block", confirm: "E0"},
     state_fields: {list: "MINI-FIELDS", citation: CITATION, entries: [
       {name: "%%LP-ENS-ORIGIN", value: 8, position: 0, size: 8, word: "%LP-ENTRY-STATE", citation: CITATION}
+    ]},
+    m_flags_fields: {list: "MINI-FLAGS", citation: CITATION, entries: [
+      {name: "%%M-FLAGS-CAR-SYM-MODE", value: 66, position: 1, size: 2, citation: CITATION}
     ]}
   }.freeze
 
@@ -28,6 +31,10 @@ class TestGenInterpLayout < Minitest::Test
                          confirm: "E9", entries: [
                            {name: "SELF", a_memory: 49, virtual_address: 1000},
                            {name: "%MINI-VAR", a_memory: 50, virtual_address: 1001}
+                         ]},
+    m_memory_variables: {list: "MINI-M-NAMES", citation: CITATION, status: "derived", rule: "base + a_memory",
+                         confirm: "E9", entries: [
+                           {name: "%MODE-FLAGS", a_memory: 22, virtual_address: 990}
                          ]}
   }.freeze
 
@@ -55,6 +62,22 @@ class TestGenInterpLayout < Minitest::Test
     assert_includes out, "#define LM_AVAR_SELF 1000u\n"
     assert_includes out, "#define LM_AVAR_MINI_VAR 1001u\n"
     assert_includes out, "derived: base + a_memory; confirm: E9"
+  end
+
+  def test_mode_flags_fields_give_position_size_and_mask
+    assert_includes generate, "#define LM_M_FLAGS_CAR_SYM_MODE_POS 1\n#define LM_M_FLAGS_CAR_SYM_MODE_SIZE 2\n" \
+                              "#define LM_M_FLAGS_CAR_SYM_MODE_MASK 0x00000006u\n"
+  end
+
+  def test_m_memory_variables_give_their_virtual_addresses
+    assert_includes generate, "#define LM_MVAR_MODE_FLAGS 990u\n"
+  end
+
+  def test_an_m_memory_address_past_the_pointer_is_refused
+    bad = UCODE.merge(m_memory_variables: UCODE[:m_memory_variables].merge(
+      entries: [{name: "%MODE-FLAGS", a_memory: 22, virtual_address: 1 << 25}]
+    ))
+    assert_rejected(/m_memory_variables: malformed/, ucode: bad)
   end
 
   def test_an_address_past_the_pointer_is_refused

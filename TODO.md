@@ -537,11 +537,6 @@ that falls outside or between its packages.
   refuse a table or communication area above it, once the profile
   generates the system communication word offsets.
 
-- [High] include/lm/mem.h `lm_mem_read_typed`: a successful typed read
-  reports only the word, but the CDR step, PUSH-E and %P-CONTENTS-OFFSET
-  need its location, the address after the last forward followed
-  (docs/instruction-contract.md 12.2). Report it with the S2.4
-  implementation.
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
   (the PDL-buffer dumper's write test adds bit 0) is not scanned, so such
@@ -634,6 +629,19 @@ that falls outside or between its packages.
   (xlate is private to `src/core/mem.c`), so a running function placed on
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
+- [Medium] src/core/op_list.c: a trap inside CADDR, CADDDR, MEMQ or
+  %P-CONTENTS-OFFSET stops without the continuation of
+  docs/instruction-contract.md 12.2: the live values (`M-A` the argument;
+  `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA` of %P-CONTENTS-OFFSET)
+  stay in host locals, and the transport trap's two pushed words overwrite
+  the popped argument slots, so they cannot be recovered from the PDL.
+  With the S3 trap package, make the continuation (row, next step, live
+  values) a required argument of `trap` and `read_typed`, so no trap site
+  can omit it (state contract D1, contract U10).
+- [Low] src/core/op_list.c `SYMBOL_PLIST_CELL`: the symbol's
+  property-list cell offset (3) comes from the contract's prose (12.4),
+  not a generated profile fact; generate it once the objects table
+  carries the symbol layout.
 
 ## Security residuals
 

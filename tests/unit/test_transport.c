@@ -110,8 +110,19 @@ read_by(lm_vaddr_t va, lm_access_kind_t kind, lm_mem_status_t status)
 {
 	lm_q_t q = 0;
 
-	LM_CHECK(lm_mem_read_typed(va, kind, &q) == status);
+	LM_CHECK(lm_mem_read_typed(va, kind, &q, NULL) == status);
 	return q;
+}
+
+/* Reads va by kind, which must succeed; returns the location read. */
+static lm_vaddr_t
+location_of(lm_vaddr_t va, lm_access_kind_t kind)
+{
+	lm_q_t q = 0;
+	lm_vaddr_t where = 0;
+
+	LM_CHECK(lm_mem_read_typed(va, kind, &q, &where) == LM_MEM_OK);
+	return where;
 }
 
 /*
@@ -299,7 +310,7 @@ took_map_bit_set(uint32_t k, uint32_t type, lm_vaddr_t to)
 		    r->address == at(PLAIN, 0) && r->kind == k;
 	}
 	poke(at(PLAIN, 0), q);
-	status = lm_mem_read_typed(at(PLAIN, 0), (lm_access_kind_t)k, &got);
+	status = lm_mem_read_typed(at(PLAIN, 0), (lm_access_kind_t)k, &got, NULL);
 	switch ((lm_transport_action_t)set->action) {
 	case LM_ACTION_RETURN:
 		return status == LM_MEM_OK && got == q;
@@ -417,6 +428,34 @@ LM_TEST(transport_read_follows_a_chain_to_its_end)
 	poke(at(TARGET, 4), word(LM_DTP_HEADER_FORWARD, at(MISS, 9)));
 	read_by(at(PLAIN, 0), LM_KIND_TRANSPORT, LM_MEM_PAGE_FAULT);
 	LM_CHECK(lm_mem_report()->address == at(TARGET, 4));
+}
+
+LM_TEST(transport_read_reports_the_location_after_the_last_forward)
+{
+	lm_q_t q = FIX(1);
+	lm_vaddr_t where = 7;
+
+	setup();
+	poke(at(PLAIN, 0),
+	    word(LM_DTP_EXTERNAL_VALUE_CELL_POINTER, at(PLAIN, 1)));
+	poke(at(PLAIN, 1), word(LM_DTP_ONE_Q_FORWARD, at(TARGET, 4)));
+	poke(at(TARGET, 4), word(LM_DTP_HEADER_FORWARD, at(3, 9)));
+	poke(at(3, 9), FIX(5));
+	LM_CHECK(location_of(at(PLAIN, 0), LM_KIND_TRANSPORT) == at(3, 9));
+	/* TRANSPORT-CDR returns the value-cell pointer as it is. */
+	LM_CHECK(location_of(at(PLAIN, 0), LM_KIND_TRANSPORT_CDR) ==
+	    at(PLAIN, 0));
+	LM_CHECK(location_of(at(3, 9), LM_KIND_TRANSPORT) == at(3, 9));
+	/* A body forward: its header-forward's pointer plus its offset. */
+	poke(at(PLAIN, 8), word(LM_DTP_HEADER_FORWARD, at(TARGET, 8)));
+	poke(at(PLAIN, 10), word(LM_DTP_BODY_FORWARD, at(PLAIN, 8)));
+	poke(at(TARGET, 10), FIX(3));
+	LM_CHECK(location_of(at(PLAIN, 10), LM_KIND_TRANSPORT) == at(TARGET, 10));
+	/* A stop leaves both outputs alone. */
+	poke(at(3, 9), word(LM_DTP_GC_FORWARD, 0));
+	LM_CHECK(lm_mem_read_typed(at(PLAIN, 0), LM_KIND_TRANSPORT, &q,
+	    &where) == LM_MEM_HALT);
+	LM_CHECK(q == FIX(1) && where == 7);
 }
 
 LM_TEST(transport_read_follows_a_body_forward_through_its_header)

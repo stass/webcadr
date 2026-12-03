@@ -713,7 +713,8 @@ lm_mem_write(lm_vaddr_t va, lm_q_t word)
 }
 
 lm_mem_status_t
-lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t *out)
+lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t *out,
+    lm_vaddr_t *where)
 {
 	lm_q_t q;
 	lm_mem_status_t status;
@@ -722,8 +723,11 @@ lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t *out)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_TYPED_READ, va,
 		    (uint32_t)kind, 0);
 	status = follow(LM_MEM_TYPED_READ, kind, &va, &q);
-	if (status == LM_MEM_OK)
-		*out = q;
+	if (status != LM_MEM_OK)
+		return status;
+	*out = q;
+	if (where != NULL)
+		*where = va;
 	return status;
 }
 
