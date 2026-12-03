@@ -279,6 +279,15 @@ word. Counts and region numbers are decimal, addresses and words octal.
 `tools/lm/census.c` says how FEFs are found;
 `profiles/100/evidence/S1.8.md` records the release band's census.
 
+## The microassembler
+
+`tools/uasm -o OUT SOURCE` assembles a microprogram into a microload
+(`.mcr` file encoding, or partition encoding with `--partition`), and
+`tools/uasm --read MICROLOAD` lists the words a microload loads. It reads
+every field, class and code from `profiles/100/cadr.json` at run time.
+[uasm.md](uasm.md) gives the syntax and the layout it writes; its tests
+are `tests/tools/test_uasm.rb`.
+
 ## Fuzzing
 
 `make fuzz` builds each target in `tests/fuzz/` with ASan, UBSan and

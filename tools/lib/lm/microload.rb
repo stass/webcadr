@@ -29,6 +29,9 @@ module LM
   # The input is untrusted: every count, address and value is checked, the
   # stream and the number of sections are bounded, and a malformed load
   # fails as a FormatError.
+  #
+  # The writer (stream, file_bytes, partition_bytes) is the reader's
+  # inverse; tools/uasm uses it to write assembled microprograms.
   module Microload
     class FormatError < Error; end
 
@@ -42,8 +45,11 @@ module LM
     MAX_SECTIONS = 64
     IMEM_HIGH_LIMIT = 1 << 16
     DMEM_LIMIT = 1 << 18
+    IMEM_WORD_LIMIT = 1 << 48
+    WORD_LIMIT = 1 << 32
     TYPES = { 1 => :imem, 2 => :dmem, 3 => :main, 4 => :amem }.freeze
     SIZES = { imem: IMEM_WORDS, dmem: DMEM_WORDS, amem: AMEM_WORDS }.freeze
+    LIMITS = { imem: IMEM_WORD_LIMIT, dmem: DMEM_LIMIT, amem: WORD_LIMIT, main: WORD_LIMIT }.freeze
 
     # An I-, D- or A-memory section: kind :imem, :dmem or :amem, the first
     # address and the words loaded from it on.
@@ -51,6 +57,9 @@ module LM
     # A main-memory section: blocks of the stream from first_block on, loaded
     # at physical address.
     MainSection = Data.define(:blocks, :first_block, :address)
+    # What a load puts in each memory: for imem, dmem, amem and main, a
+    # frozen Hash from address to word holding the locations it loads.
+    Image = Data.define(:imem, :dmem, :amem, :main)
 
     module_function
 
@@ -82,6 +91,50 @@ module LM
     # The 2,048 dispatch-memory words the sections load, likewise.
     def dispatch_memory(sections) = memory(sections, :dmem)
 
+    # The Image a word stream loads: each location some section loads, a
+    # later section overwriting an earlier one as in control_store. The
+    # main-memory words are the blocks the main sections name, read from the
+    # stream itself, as the PROM reads them from the partition.
+    def image(words)
+      read = sections(words)
+      Image.new(imem: loaded(read, :imem), dmem: loaded(read, :dmem), amem: loaded(read, :amem),
+                main: main_loaded(read, words))
+    end
+
+    # The word stream that loads image (image of it gives back every word
+    # of image, plus the zero fill described below), at most
+    # MAX_STREAM_WORDS long so the reader accepts it: one I- or
+    # D-memory section for each run of consecutive addresses, one main
+    # section for each run of consecutive 256-word pages that hold a main
+    # word, and the single A-memory section that ends the load, spanning the
+    # lowest to the highest A address (from 0 with no words when the image
+    # has none). Main sections come before the A section and their blocks
+    # follow the section stream; the stream is zero-padded to whole blocks.
+    # Locations inside a loaded A span or main page that the image does not
+    # hold load as 0.
+    def stream(image)
+      check_image(image)
+      pages = runs(image.main.keys.map { _1 / BLOCK_WORDS }.uniq)
+      leading = runs(image.imem.keys).map { imem_section(image.imem, _1) } +
+                runs(image.dmem.keys).map { [TYPES.key(:dmem), _1.begin, _1.size, *image.dmem.values_at(*_1)] }
+      trailing = [amem_section(image.amem)]
+      count = leading.size + pages.size + trailing.size
+      raise FormatError, "image needs #{count} sections, more than #{MAX_SECTIONS}" if count > MAX_SECTIONS
+
+      header_words = (leading + trailing).sum(&:size) + (4 * pages.size)
+      total = (blocks_for(header_words) + pages.sum(&:size)) * BLOCK_WORDS
+      raise FormatError, "image needs #{total} words, more than #{MAX_STREAM_WORDS}" if total > MAX_STREAM_WORDS
+
+      header =leading + main_sections(pages, first_block: blocks_for(header_words)) + trailing
+      padded(header.flatten) + pages.flat_map { page_words(image.main, _1) }
+    end
+
+    # The bytes of a .mcr file holding words (the inverse of file_words).
+    def file_bytes(words) = words.flat_map { [_1 >> 16, _1 & 0xffff] }.pack("v*")
+
+    # The bytes of a partition holding words (the inverse of partition_words).
+    def partition_bytes(words) = words.pack("V*")
+
     private_class_method def checked_words(bytes)
       raise FormatError, "load of #{bytes.bytesize} bytes is not a whole number of words" unless (bytes.bytesize % 4).zero?
       raise FormatError, "load of #{bytes.bytesize / 4} words exceeds #{MAX_STREAM_WORDS}" if bytes.bytesize / 4 > MAX_STREAM_WORDS
@@ -95,6 +148,53 @@ module LM
         image[section.address, section.words.size] = section.words
       end
     end
+
+    private_class_method def loaded(sections, kind) =
+      sections.grep(Section).select { _1.kind == kind }
+              .reduce({}) { |memory, section| memory.merge(located(section.words, section.address)) }.freeze
+
+    private_class_method def main_loaded(sections, words) =
+      sections.grep(MainSection)
+              .map { located(words[_1.first_block * BLOCK_WORDS, _1.blocks * BLOCK_WORDS], _1.address) }
+              .reduce({}, :merge).freeze
+
+    private_class_method def located(words, address) = words.each.with_index(address).to_h { |word, at| [at, word] }
+
+    private_class_method def check_image(image)
+      image.to_h.each do |kind, memory|
+        size = SIZES.fetch(kind, WORD_LIMIT)
+        memory.each do |address, word|
+          raise FormatError, "#{kind} address #{address} outside 0..#{size - 1}" unless (0...size).cover?(address)
+          raise FormatError, "#{kind} word #{word} at #{address} exceeds its width" unless (0...LIMITS.fetch(kind)).cover?(word)
+        end
+      end
+    end
+
+    # The runs of consecutive integers in keys, as ranges in ascending order.
+    private_class_method def runs(keys) = keys.sort.slice_when { _2 != _1 + 1 }.map { _1.first.._1.last }
+
+    private_class_method def imem_section(imem, run) =
+      [TYPES.key(:imem), run.begin, run.size, *imem.values_at(*run).flat_map { [_1 >> 32, _1 & (WORD_LIMIT - 1)] }]
+
+    private_class_method def amem_section(amem)
+      span = amem.empty? ? (0...0) : amem.keys.minmax.then { _1.._2 }
+      [TYPES.key(:amem), span.begin, span.size, *span.map { amem.fetch(_1, 0) }]
+    end
+
+    # One main section per page run, its blocks following one another from
+    # first_block on: a run's first block is first_block plus the sizes of
+    # the runs before it.
+    private_class_method def main_sections(pages, first_block:)
+      starts = pages.map(&:size).reduce([first_block]) { |blocks, size| blocks + [blocks.last + size] }
+      pages.zip(starts).map { |run, block| [TYPES.key(:main), run.size, block, run.begin * BLOCK_WORDS] }
+    end
+
+    private_class_method def page_words(main, pages) =
+      ((pages.begin * BLOCK_WORDS)...((pages.end + 1) * BLOCK_WORDS)).map { main.fetch(_1, 0) }
+
+    private_class_method def blocks_for(words) = (words + BLOCK_WORDS - 1) / BLOCK_WORDS
+
+    private_class_method def padded(words) = words + Array.new((blocks_for(words.size) * BLOCK_WORDS) - words.size, 0)
 
     private_class_method def read_section(cursor, stream_blocks:)
       at = cursor.position
