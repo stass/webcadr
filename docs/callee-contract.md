@@ -161,9 +161,19 @@ function cell of each such symbol, `FIX (n - 200)` in word `u` of
 word in word `u` of `MICRO-CODE-ENTRY-ARGS-INFO-AREA` (coldut 840-854).
 `u` := `pointer(fn)`. The leave has run.
 
-1. If `u` >= the word `%NUMBER-OF-MICRO-ENTRIES` (`A-AMCENT`,
-   `ucode.json` `a_memory_variables`): trap
-   `MICRO-CODE-ENTRY-OUT-OF-RANGE` (1476), the frame not entered.
+1. If `u` >= the pointer field of `%NUMBER-OF-MICRO-ENTRIES` (`A-AMCENT`,
+   A 41, `ucode.json` `a_memory_variables`): trap
+   `MICRO-CODE-ENTRY-OUT-OF-RANGE` (1476), the frame not entered. The
+   trap's argument (`M-D`) is `u` in the pointer field with bits 25-31
+   of `A-AMCENT` above it, `FIX u` for a fixnum count. `QME1` builds it
+   by a byte extract whose bits outside the field come from the A
+   operand, `A-AMCENT` (716; the same idiom boxes a pointer at
+   uc-stack-closure 45), and compares it with the whole word (717);
+   the bits above the pointer are equal on both sides, so the test is
+   on the pointer fields alone. The boot sets the word to the typed
+   pointer of virtual 1031 (boot contract B12), `FIX 541` in the
+   release band (LOD2 of the release disk read at virtual 1031), so
+   every `u` from 541 traps.
 2. `me` := raw read of the word at `A-V-MICRO-CODE-ENTRY-AREA + u`. The
    error flags `e` := 0.
 3. If `me` is not `DTP-FIX`, the function is no longer microcoded
@@ -186,11 +196,12 @@ word in word `u` of `MICRO-CODE-ENTRY-ARGS-INFO-AREA` (coldut 840-854).
    entered; the error flags survive the trap as in 14.7 step 2.
 8. If `e` is not 0: push `FIX e` and trap `FUNCTION-ENTRY` (3213), as
    14.7 step 4.
-9. Run misc `n` as a function, `lm_misc_apply(vm, n, r)` (Dependencies):
-   its arguments are the `r` words `s + 1` to `sp`, which it pops as the
-   MISC instruction would; its value is `t`. Then `lm_return(vm, t)`
-   (`MISC-TO-RETURN`, 752): with `ap` = `ipmark` = `s`, the frame returns
-   by its call state as 14.8 says.
+9. Run misc `n` as a function with destination `D-RETURN`,
+   `lm_misc_apply(vm, n, r, D-RETURN)` (Dependencies): its arguments are
+   the `r` words `s + 1` to `sp`, which it pops as the MISC instruction
+   would; its value is `t`, and the delivery to `D-RETURN` is
+   `lm_return(vm, t)` (`MISC-TO-RETURN`, 752): with `ap` = `ipmark` =
+   `s`, the frame returns by its call state as 14.8 says.
 
 ## 4. Closures and stack closures
 
@@ -389,17 +400,25 @@ and an address the funnel refuses stops with its status.
   instruction contract 19.3's CAR store with `x`, `v` and return value
   `r` = `v` (`XSETCAR1`, 656-657): on a locative it is 19.2's list store
   at `L`, which keeps the slot's CDR code, stores `v`'s typed pointer
-  and runs the write test; `t` := `r`, the same whole word. A halt or
-  stop inside the list store therefore finds both arguments popped and
-  `t` = `v`.
+  and runs the write test; `t` := `r`, the same whole word.
 
 `pc` advances by one and `t` is delivered by instruction contract 6.6;
 the operation changes nothing else (in particular not
 `LEXICAL-ENVIRONMENT` and not the vector).
 
+**Stops and halts.** All three rows follow instruction contract 19.11,
+the rule of the list-store rows: a stop or halt anywhere in the row,
+in the walk or in `%STORE`'s list store, leaves the state as at the
+instruction's start, `pc` past it (`e`, and `%STORE`'s `v`, back on
+the stack, `t` as the instruction before left it), with the funnel's
+refusals rewound as instruction contract 3.2 says ("The state at the
+stop"). The CADR has popped both words by the time its list store
+runs, but no stop is guest-visible, so the runtime keeps the one rule
+of the rows it shares the store with.
+
 **Traps.** The typed reads of steps 2, 4 and 6 have the outcomes of
 instruction contract 16.2: a `TRANS-TRAP` runs the protocol of its 4.1;
-halts and stops are section 1's. A list store's write test is 19.2's.
+halts and stops are as "Stops and halts" above. A list store's write test is 19.2's.
 Nothing else traps. The walk does not write `t`, so at its traps `t` is
 as the instruction before left it; `e` is still on the stack (below the
 words 4.1's protocol pushes) at a step 2 trap and popped at a step 4 or
@@ -413,13 +432,15 @@ words 4.1's protocol pushes) at a step 2 trap and popped at a step 4 or
 
 The tokens at these sites (instruction contract 3.1) tell the step and
 the row apart. Each of the three `TRANSPORT` dispatches pushes its own
-address (`PUSH-OWN-ADDRESS` in the assembled 323 microcode): 20667 for
-step 2, 20675 for step 4, 20710 for step 6. `%LOCATE` and `%STORE` call
-the walk, so a trap inside it also holds their return token,
-`XLOCATE-IN-HIGHER-CONTEXT+1` (20660) or `XSTORE-IN-HIGHER-CONTEXT+1`
-(20653); `%LOAD` runs the walk as its own body and holds none. These
-five tokens join `ucode.json` `continuation_tokens` with the
-implementation (TODO.md). Which further tokens a saved stack group shows
+address (`DISPATCH-PUSH-OWN-ADDRESS`, uc-parameters 320-321): 20667
+(`XLOAD-FROM-HIGHER-CONTEXT-1+2`) for step 2, 20675
+(`XLOAD-FROM-HIGHER-CONTEXT-2+2`) for step 4, 20710
+(`XLOAD-FROM-HIGHER-CONTEXT-3`) for step 6 (uc-stack-closure 676-714).
+`%LOCATE` and `%STORE` call the walk, so a trap inside it also holds
+their return token, `XLOCATE-IN-HIGHER-CONTEXT+1` (20660) or
+`XSTORE-IN-HIGHER-CONTEXT+1` (20653); `%LOAD` runs the walk as its own
+body and holds none. The five are entries of `ucode.json`
+`continuation_tokens`. Which further tokens a saved stack group shows
 (`TRANS-TRAP`'s call of `TRANS-REALLY-TRAP`) is 3.1's provisional
 default, and so are the step tokens until CE12's experiment reads a
 saved block.
@@ -569,9 +590,11 @@ error flags are cleared:
 3. `ih` := the typed read by `TRANSPORT` of the word at `pointer(SELF)`;
    `al` := the typed read by `TRANSPORT` of the word at `pointer(ih) +
    6`. Push `sv`; push `nm`; push `al`; `a` := `ASSQ` of the two pushed
-   words, which it pops (`XASSQ`, uc-fctns 1909; `lm_misc_apply(vm, ASSQ, 2)`). If `a` is `NIL`: trap `NO-MAPPING-TABLE` (3347), with `sv`
-   still pushed. Pop `sv`. The result is the CDDR of `a` (the CDR step,
-   docs/instruction-contract.md 12.4, twice).
+   words, which it pops (`XASSQ`, uc-fctns 1909; `lm_misc_apply(vm,
+   ASSQ, 2, D-IGNORE)`, which leaves `a` in `t`). If `a` is `NIL`: trap
+   `NO-MAPPING-TABLE` (3347), with `sv` still pushed. Pop `sv`. The
+   result is the CDDR of `a` (the CDR step, docs/instruction-contract.md
+   12.4, twice).
 
 At 6.3, `sv` is `FIX pointer(h)` and the PDL holds `fn` beneath it, so a
 trap inside step 3 sees both words above the arguments.
@@ -1004,14 +1027,13 @@ The caller in each: `fef` = `FEF-POINTER 600000`, `ap` = 5000, `ipmark`
 `CALL` pushes the block at 5005-5010 with the function `DTP-U-ENTRY 12`
 (say), `ipmark` = 5010; D-LAST pushes `X` = `DTP-LIST 700000`,
 `CDR-NIL`, at 5011. Activation: `r` = 1, `s` = 5010. The leave writes
-the caller's exit state at 4776. `12` < `%NUMBER-OF-MICRO-ENTRIES`;
-word 12 of `MICRO-CODE-ENTRY-AREA` is `FIX 42` (misc 242, `CAR`,
-`sys/cold/defmic.lisp` 28); the
-args-info word has min 1, max 1. `ap` := 5010; the entry state at 5007
-:= `FIX` with 1 argument (word `FIX 400`). `lm_misc_apply(vm, 242, 1)`
-pops 5011 and leaves `CAR` of `X` in `t`; `lm_return` pops the frame:
-`sp` := 5004, `ipmark` and `ap` := 5000, and delivers `t` by the
-caller's destination.
+the caller's exit state at 4776. `12` < `%NUMBER-OF-MICRO-ENTRIES`; word
+12 of `MICRO-CODE-ENTRY-AREA` is `FIX 42` (misc 242, `CAR`,
+`sys/cold/defmic.lisp` 28); the args-info word has min 1, max 1. `ap` :=
+5010; the entry state at 5007 := `FIX` with 1 argument (word `FIX 400`).
+`lm_misc_apply(vm, 242, 1, D-RETURN)` pops 5011 and leaves `CAR` of `X`
+in `t`; its delivery, `lm_return`, pops the frame: `sp` := 5004,
+`ipmark` and `ap` := 5000, and delivers `t` by the caller's destination.
 
 **E2. A closure `(F A-CELL A-VALUE)`.** `fn` = `DTP-CLOSURE 710000`;
 the words at 710000-710002 are `F` (`FEF-POINTER 620000`, `CDR-NEXT`),
@@ -1180,12 +1202,15 @@ the activation's end:
 ## 17. Dependencies
 
 * **Misc primitives (instruction contract section 16):**
-  `lm_misc_apply(vm, n, k)`: run misc `n` on the `k` words on top of
-  the PDL, which it pops as the MISC instruction does (a misc with a
+  `lm_misc_apply(vm, n, k, dest)`: run misc `n` on the `k` words on top
+  of the PDL, which it pops as the MISC instruction does (a misc with a
   rest argument receives `k` as its argument count; one that cannot
-  take a count stops); its value is left in `t`, no destination is delivered; it completes, traps or stops as the
-  misc row says; a misc whose behaviour reads the executing
-  instruction's fields stops as not callable from a frame.
+  take a count stops), as a MISC instruction with destination `dest`:
+  its value is left in `t` and delivered to `dest` by instruction
+  contract 6.6 (`D-RETURN` for 3 step 9, whose delivery is the frame's
+  return, instruction contract 17.14); it completes, traps or stops as
+  the misc row says; a misc whose behaviour reads the executing
+  instruction's other fields stops as not callable from a frame.
   `lm_array_decode(vm, a)`: `GAHD1` for 8 step 1. `lm_array_ref(vm, a,
   r)`: the subscript check and element read of `AR-1`, `AR-2` and
   `AREF` for 8 step 5, setting `A-QLARYL` and `A-QLARYH`.

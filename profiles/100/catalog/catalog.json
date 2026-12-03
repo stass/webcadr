@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "42a6f33cbc4f72fedc2541e96e1e0b16577575cbf57bf948f4d3255ea877c743"
+      "sha256": "38c8ba961519eac0b2b38cb7ed8f9f574b0b9d51093e0b57b41ac2d4f63d4de1"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -23389,7 +23389,7 @@
       ],
       "traps": [
         "stop UNIMPLEMENTED when the receiver wants one value (NU2)",
-        "stop UNIMPLEMENTED with a destination other than D-IGNORE: 7.5 gives the row no delivery",
+        "stop UNIMPLEMENTED with a destination other than D-IGNORE, which 7.5 step 6 delivers by instruction contract 6.6 (TODO.md)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",

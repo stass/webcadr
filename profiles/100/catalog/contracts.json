@@ -5467,7 +5467,7 @@
       ],
       "traps": [
         "stop UNIMPLEMENTED when the receiver wants one value (NU2)",
-        "stop UNIMPLEMENTED with a destination other than D-IGNORE: 7.5 gives the row no delivery",
+        "stop UNIMPLEMENTED with a destination other than D-IGNORE, which 7.5 step 6 delivers by instruction contract 6.6 (TODO.md)",
         "stops: a frame or ADI address outside the regular PDL or a walk that does not move down (section 12), a non-fixnum or unflagged ADI word (NU5), a block receiver with no value left"
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",

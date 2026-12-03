@@ -76,7 +76,10 @@ module LM
       NUMBERS = "docs/numbers-contract.md"
       # The one registry of the tokens the contracts name. Each offset is
       # counted from the label in the microcode source: a CALL returns to
-      # the instruction after it, a CALL-XCT-NEXT to the one after that.
+      # the instruction after it, a CALL-XCT-NEXT to the one after that,
+      # and a TRANSPORT dispatch pushes its own address (the walk of the
+      # higher-context rows, uc-stack-closure 676-714; DISPATCH-PUSH-OWN-ADDRESS
+      # in the TRANSPORT definition, uc-parameters 320-321).
       # The extractor checks that label plus offset is the stated address.
       CONTINUATION_TOKENS = [
         Token.new(label: "M-T-TO-STACK", offset: 0, address: 0o444, contract: "#{STACK_GROUPS} 7.4"),
@@ -94,7 +97,12 @@ module LM
         Token.new(label: "XEQUAL-SLOW-RECURSE-1", offset: 0o5, address: 0o6511, contract: "#{INSTRUCTIONS} 17.7"),
         Token.new(label: "XEQUAL-ARRAY-BOTH-BITVEC", offset: 0o7, address: 0o6572, contract: "#{INSTRUCTIONS} 17.7"),
         Token.new(label: "M-T-TO-CPDL", offset: 0, address: 0o13416, contract: "#{NUMBERS} 6.5"),
-        Token.new(label: "POP-PP-J", offset: 0, address: 0o13506, contract: "#{NUMBERS} 6.5")
+        Token.new(label: "POP-PP-J", offset: 0, address: 0o13506, contract: "#{NUMBERS} 6.5"),
+        Token.new(label: "XSTORE-IN-HIGHER-CONTEXT", offset: 1, address: 0o20653, contract: "#{CALLEE} 4.3"),
+        Token.new(label: "XLOCATE-IN-HIGHER-CONTEXT", offset: 1, address: 0o20660, contract: "#{CALLEE} 4.3"),
+        Token.new(label: "XLOAD-FROM-HIGHER-CONTEXT-1", offset: 2, address: 0o20667, contract: "#{CALLEE} 4.3"),
+        Token.new(label: "XLOAD-FROM-HIGHER-CONTEXT-2", offset: 2, address: 0o20675, contract: "#{CALLEE} 4.3"),
+        Token.new(label: "XLOAD-FROM-HIGHER-CONTEXT-3", offset: 0, address: 0o20710, contract: "#{CALLEE} 4.3")
       ].freeze
       # A virtual address fits the pointer field (word.json %%Q-POINTER).
       POINTER_BITS = 25

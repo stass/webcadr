@@ -194,13 +194,21 @@ address 52107110 is word 12421622, halfword index 30.
 `call_block`) whenever a frame becomes current: on a call, on a return,
 and on a stack-group resume, where `QLLENT` rebuilds LC from that word
 and the frame's saved exit PC (`sys/ucadr/uc-call-return.lisp` 683-702).
-Between those points a store into the frame's `%LP-FEF` slot does not
-change the running code on the CADR, which keeps running where LC
-points, and the runtime does the same; so `fef` is a field rather than
-derived from `ap`, and the two can differ. The oracle export takes
-`fef` from the word at `M-AP` and refuses a boundary at which the byte
-address is not inside that FEF, so an export never holds such a
-difference.
+`fef` is that whole word, CDR code included. LC takes only its pointer,
+so the CDR code never changes what runs, but the oracle export holds the
+whole word at `M-AP`: in the first S0.7 export `fef` is `34002327735`,
+CDR code 3 (`CDR-NEXT`), and in the Listener export `4012421606`, CDR
+code 0. The CDR code is whatever the slot holds when the frame becomes
+current, as the call and activation left it
+(`docs/instruction-contract.md` 14.2, `docs/callee-contract.md` section
+2 step 2 for a symbol's function cell); the runtime copies the word and
+never sets the code itself. Between those points a store into the
+frame's `%LP-FEF` slot does not change the running code on the CADR,
+which keeps running where LC points, and the runtime does the same; so
+`fef` is a field rather than derived from `ap`, and the two can differ.
+The oracle export takes `fef` from the word at `M-AP` and refuses a
+boundary at which the byte address is not inside that FEF, so an export
+never holds such a difference.
 
 ## 3. Frames and the special PDL
 

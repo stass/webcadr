@@ -3932,6 +3932,66 @@
           "line": 1648,
           "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
         }
+      },
+      {
+        "name": "XSTORE-IN-HIGHER-CONTEXT+1",
+        "label": "XSTORE-IN-HIGHER-CONTEXT",
+        "offset": 1,
+        "value": 8619,
+        "contract": "docs/callee-contract.md 4.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 882,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XLOCATE-IN-HIGHER-CONTEXT+1",
+        "label": "XLOCATE-IN-HIGHER-CONTEXT",
+        "offset": 1,
+        "value": 8624,
+        "contract": "docs/callee-contract.md 4.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 2054,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XLOAD-FROM-HIGHER-CONTEXT-1+2",
+        "label": "XLOAD-FROM-HIGHER-CONTEXT-1",
+        "offset": 2,
+        "value": 8631,
+        "contract": "docs/callee-contract.md 4.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 182,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XLOAD-FROM-HIGHER-CONTEXT-2+2",
+        "label": "XLOAD-FROM-HIGHER-CONTEXT-2",
+        "offset": 2,
+        "value": 8637,
+        "contract": "docs/callee-contract.md 4.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 131,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XLOAD-FROM-HIGHER-CONTEXT-3",
+        "label": "XLOAD-FROM-HIGHER-CONTEXT-3",
+        "offset": 0,
+        "value": 8648,
+        "contract": "docs/callee-contract.md 4.3",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 84,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
       }
     ]
   },

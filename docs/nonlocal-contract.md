@@ -8,19 +8,24 @@ return of `docs/instruction-contract.md` section 14.8 at the two points
 section 14.11 assigns to S3.6 (section 8 here) and specifies the misc
 rows of section 2.
 
-It follows the conventions of the instruction contract: numbered steps in
-the order the microcode runs them, octal numbers unless marked decimal,
-`frame.json` and `ucode.json` for every field and table, `uc-call-return`
-for `sys/ucadr/uc-call-return.lisp` and `qcp2` for `sys/sys/qcp2.lisp` of
-the System 100 release, and "stop with a report" for a case the runtime
-refuses rather than guesses. A word written "`FIX n`" is data type
-`DTP-FIX` (5), pointer `n`, CDR code 0; "`x/NEXT`" is `x` with CDR code
-`CDR-NEXT` (3); "`x|P`" is `x` with bit 30 set (the ADI flag of section
-3.1, which is the low bit of the CDR code). `NIL` and `T` are the typed
-pointers `A-V-NIL` and `A-V-TRUE` (instruction contract 12.2). "`a` is
-`b`" compares the typed pointers, bits 0-29 (12.2). `ap`, `ipmark`, `sp`,
-`sb`, `t`, `fef`, `pc`, `qbbfl` (`M-QBBFL`, bit 0 of `M-FLAGS`) are as in
-sections 14 and 15 of the instruction contract.
+It follows the conventions of the instruction contract: numbered steps
+in the order the microcode runs them, octal numbers unless marked
+decimal, `frame.json` and `ucode.json` for every field and table,
+`uc-call-return` for `sys/ucadr/uc-call-return.lisp` and `qcp2` for
+`sys/sys/qcp2.lisp` of the System 100 release, and "stop with a report"
+for a case the runtime refuses rather than guesses. A word written "`FIX
+n`" is data type `DTP-FIX` (5), pointer `n`, CDR code 0; "`x/NEXT`" is
+`x` with CDR code `CDR-NEXT` (3); "`x|P`" is `x` with bit 30 set (the
+ADI flag of section 3.1, which is the low bit of the CDR code). `NIL`
+and `T` are the typed pointers `A-V-NIL` and `A-V-TRUE` (instruction
+contract 12.2). `A-V-NIL` is `DTP-SYMBOL` pointer 0, `600000000`
+(uc-parameters 788; the boot's `nil`, boot contract 7; no
+microinstruction writes it and the runtime does not model A 142 as
+writable, state contract 1.2), which 4.2, 4.4, 4.5 and 6.5 rely on: the
+list slot word is `NIL`, and a datum whose pointer is 0 is `NIL`. "`a`
+is `b`" compares the typed pointers, bits 0-29 (12.2). `ap`, `ipmark`,
+`sp`, `sb`, `t`, `fef`, `pc`, `qbbfl` (`M-QBBFL`, bit 0 of `M-FLAGS`)
+are as in sections 14 and 15 of the instruction contract.
 
 The package defines these operations, used by both tiers (design 5.3):
 
@@ -113,6 +118,23 @@ frame or jump and never deliver to their own destination; the compiler
 emits the first five with `D-IGNORE` (qcp2 804, 780) and
 `%UNWIND-PROTECT-CONTINUE` with the form's destination (901).
 
+**The keep-control rows deliver.** `THROW-N`, `THROW-SPREAD`,
+`RETURN-N-KEEP-CONTROL` and `RETURN-SPREAD-KEEP-CONTROL` end as every
+misc row does: their routines return (`POPJ`, uc-call-return 1315-1320,
+1346-1359) through the misc destination dispatch (`D-MISC-DEST`,
+uc-macrocode 497-521; `MISC-TO-RETURN`, uc-call-return 752), so they
+deliver `t` to their own destination by instruction contract 6.6 when
+7.5 step 4 or 7.6 has finished. `D-IGNORE` delivers nothing; `D-PDL`
+pushes the typed pointer of `t` with `CDR-NEXT` above the word the row
+pushed; `D-RETURN` returns `t` from the frame; `D-LAST` pushes it with
+`CDR-NIL` and activates the open block. The compiler emits the four
+with `D-IGNORE` where it builds them itself (qcp2 508, 512, 823, 830,
+849, 852). `THROW-SPREAD` is also a Lisp function (`sys/cold/defmic.lisp`
+247, with a `QINTCMP` property, qcfile 827-828), so a call of it in user
+code compiles to a MISC with the form's destination (qcp2 151-175),
+and `APPLY` reaches it through the microcode entry with `D-RETURN`
+(callee contract 3 step 9); the other three are not Lisp functions.
+
 Out of scope: `%OPEN-CALL-BLOCK` and `%ACTIVATE-OPEN-CALL-BLOCK` with
 lexpr or fexpr ADI and the `%FEXPR-CALL` family are instruction
 contract section 21's and 14.13 CQ2's, and the entry they lead to is
@@ -201,9 +223,9 @@ word it is given whole (instruction contract 14.2). `t` := `fn`.
 6. Open with the `*CATCH` word.
 
 `%CATCH-OPEN-MV-LIST` (1883-1906): `r` := the typed pointer of the
-popped word; push `DTP-SYMBOL` pointer 0 with `CDR-NEXT` (the list slot
-`s`, 15, NU6); `dk` := `DTP-LOCATIVE` `s`; `di` := `11205400000`
-(`RETURN-INFO`, `ADI-ST-MAKE-LIST`); then steps 4 to 6.
+popped word; push `DTP-SYMBOL` pointer 0 with `CDR-NEXT`, which is
+`NIL/NEXT` (the list slot `s`); `dk` := `DTP-LOCATIVE` `s`; `di` :=
+`11205400000` (`RETURN-INFO`, `ADI-ST-MAKE-LIST`); then steps 4 to 6.
 
 ### 4.3 `%CALL-MULT-VALUE` and `%CALL0-MULT-VALUE` (`XCMV`, `XC0MV`)
 
@@ -219,7 +241,7 @@ popped word; push `DTP-SYMBOL` pointer 0 with `CDR-NEXT` (the list slot
 ### 4.4 `%CALL-MULT-VALUE-LIST` and `%CALL0-MULT-VALUE-LIST` (`XCMVL`)
 
 1. `fn` := the popped word, whole.
-2. Push `DTP-SYMBOL` pointer 0 with `CDR-NEXT` at `s` (15, NU6).
+2. Push `DTP-SYMBOL` pointer 0 with `CDR-NEXT`, `NIL/NEXT`, at `s`.
 3. Push `DTP-LOCATIVE` `s` (bit 30 clear); push `11205400000`.
 4. Open with `fn`; the `0` form then activates as 4.3 step 5.
 
@@ -299,11 +321,23 @@ block whose call state is at `cs`, which has `%%LP-CLS-ADI-PRESENT`.
 `mode` is `next` (`M-S` = 0), `none` (`M-S` = 1, from `RETURN-LIST` of
 `NIL`) or `last` (`M-S` = 2, from the return, 8.2). It answers `more`
 (`M-I` nonzero: the receiver takes another value) or `done` (`M-I` = 0).
-`x` is not changed.
+Apart from step 1, `x` is not changed.
 
-1. If the data type of `x` is `DTP-STACK-CLOSURE`, the CADR copies it
-   out of the frame (`STACK-CLOSURE-RETURN-TRAP`): stop `UNIMPLEMENTED`
-   naming S3.5.
+1. If the data type of `x` is `DTP-STACK-CLOSURE`, the CADR first
+   replaces `x`, in `M-T`, by a copy of the closure in the heap
+   (`STACK-CLOSURE-RETURN-TRAP`, 1114-1115, 827-832): the write test's
+   stack-closure branch with `VMA` = `NIL`, which always copies, or
+   reuses the forward an earlier copy left, and stores nothing
+   (uc-stack-closure 18-47). `x` becomes the `DTP-CLOSURE` of the copy,
+   CDR code 0, and the offer goes on with it, so the caller's `t` is the
+   copy too. The CADR's copy also leaves one word pushed (the `FIX`
+   CDR code pushed at uc-stack-closure 37, which the `NIL` path does
+   not pop), harmless at a return (`QMDDR` resets `sp`) but not at an
+   offer, where `XRETN1` indexes the later values from the moved `sp`
+   (966-974); see NU12. This is the copy of instruction contract 14.8
+   step 5 (callee contract 4.2, TODO.md): the runtime stops
+   `UNIMPLEMENTED` naming the stack-closure copy, with nothing
+   changed.
 2. `k` := `cs - 1`, the highest info word.
 3. **Pair** (`MVR0`): `w` := the word at `k`, raw. If its data type is
    not `DTP-FIX`, the CADR traps `DATA-TYPE-SCREWUP ADI` (error table
@@ -426,8 +460,11 @@ These forward the values of a `VALUES` form to the receiver of a catch
 one value on the stack for the `*THROW` or return that follows (qcp2
 816-829). The stack is `..., [tag,] v1, ..., vn, FIX n`.
 
-1. `n` := the pointer of the word at `sp` (not popped), checked as 7.2
-   step 2 checks it with the values at `sp - n` to `sp - 1`.
+1. `n` := the pointer of the word at `sp` (not popped), whatever its
+   data type: neither row checks the type (1290, 1301), unlike 7.2 step
+   1; the compiler always pushes `FIX n` (qcp2 507, 511, 822, 829). `n`
+   is checked as 7.2 step 2 checks it, with the values at `sp - n` to
+   `sp - 1`.
 2. `THROW-N`: `catch_tag` := the typed pointer of the word at `sp - n -
    1`; search by the uncaught-only variant of 9.2; `a` := the catch
    block.
@@ -442,7 +479,10 @@ one value on the stack for the `*THROW` or return that follows (qcp2
    `RETURN-N-KEEP-CONTROL` the value is `n`: `sp` := `sp - n + 1`, which
    leaves `v1` and `v2` on the top for `n` >= 2. For `THROW-N` the
    register has been overwritten by the search with a PDL-buffer index.
-   The runtime stops `UNIMPLEMENTED` with a report on both (15, NU2).
+   `t` is not changed on this path. The runtime stops `UNIMPLEMENTED`
+   with a report on both (15, NU2).
+6. Deliver `t` to the instruction's destination (section 2, "The
+   keep-control rows deliver").
 
 ### 7.6 `THROW-SPREAD` and `RETURN-SPREAD-KEEP-CONTROL` (1322-1359)
 
@@ -864,12 +904,16 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   `DTP-U-ENTRY` function word, which runs the leave of 14.4 step 3,
   `QME1`'s checks, sets `ap` and the entry state, and runs the misc row
   named by the entry's `MICRO-CODE-ENTRY-AREA` word through
-  `lm_misc_apply(vm, n, r)` followed by `lm_return(vm, t)`. For entry 0
-  that row is misc 466 (`*CATCH`), whose operation is `lm_catch_entry`
-  (5). Also the stack-closure copy (6.2 step 1). The action call of 9.6
+  `lm_misc_apply(vm, n, r, D-RETURN)`, whose delivery is `lm_return(vm,
+  t)`. For entry 0 that row is misc 466 (`*CATCH`), whose operation is
+  `lm_catch_entry` (5). The action call of 9.6
   uses `lm_ucall_open(vm)` and `lm_ucall(vm, nargs, tokens, ntokens)`
   (`docs/callee-contract.md` 12.3), whose token list carries the throw's
   continuation.
+* **The stack-closure copy** (instruction contract 14.8 step 5, callee
+  contract 4.2, TODO.md): the copy of a
+  `DTP-STACK-CLOSURE` into the heap with `VMA` = `NIL`, answering the
+  `DTP-CLOSURE` of the copy, for 6.2 step 1.
 * **S3.7** (`docs/stack-group-contract.md` 7.4): restores the block when
   the action returns and runs its tokens, 2535 among them by its
   `continuation_tokens` entry (9.6), whose continuation this package
@@ -1033,6 +1077,9 @@ leaves `sp` = 5005, which holds the list `(1 2)`.
 
 ## 15. Unverified points
 
+The numbers are stable names, cited from code and tests: a point that
+evidence settles leaves the list and its number is not reused.
+
 * **NU1. The micro-stack level in a restart pair.** `%CATCH-OPEN` stores
   the CADR's micro-stack pointer (1849, 1875, 1900), which depends on
   the dispatch of a misc instruction and is not machine state the
@@ -1069,11 +1116,6 @@ leaves `sp` = 5005, which holds the list `(1 2)`.
   halts on a non-fixnum or unflagged ADI word in the middle of a return
   or a throw. Compiled code never builds one; the runtime stops instead.
   No experiment needed unless the lockstep meets one.
-* **NU6. The list slot word.** `%CALL-MULT-VALUE-LIST` and
-  `%CATCH-OPEN-MV-LIST` push `DTP-SYMBOL` pointer 0 with `CDR-NEXT`,
-  which is `NIL` only if `A-V-NIL` is `DTP-SYMBOL` pointer 0.
-  Experiment: read A 142 (`A-V-NIL`) in the S0.7 first-instruction
-  export. The runtime pushes the word as given either way.
 * **NU7. A catch block without a restart pair.** Only a catch called as
   an ordinary function (not opened by 4.1 or 4.2) has none; the CADR
   then returns from the opening frame without popping its binding block.
@@ -1102,6 +1144,15 @@ leaves `sp` = 5005, which holds the list `(1 2)`.
   Experiment: the lockstep over boot and Listener showing none taken;
   `(CATCH (*THROW 'X 1) 2)` as a reference fixture shows the CADR's
   result for the first. Default: stop.
+
+* **NU12. The word a stack-closure copy leaves on the PDL** (6.2 step
+  1). By the source the copy at an offer leaves one `FIX` pushed, so the
+  offers that follow in `%RETURN-N`, `THROW-N` or
+  `RETURN-N-KEEP-CONTROL` read shifted values and `RETURN-NEXT-VALUE`
+  leaves an extra word in the frame. Experiment: on the reference,
+  `%RETURN-N` with a stack closure among the first values, to a
+  multiple-value receiver, comparing `sp` and the receiver's slots.
+  Default: stop, as 6.2 step 1 does.
 
 ## 16. Catalog rows
 

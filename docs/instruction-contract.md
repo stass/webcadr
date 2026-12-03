@@ -2742,7 +2742,8 @@ return whose own destination is D-RETURN (step 10).
    closure out of the frame (`STACK-CLOSURE-RETURN-TRAP`, 827), which
    allocates; if `%%LP-ENS-ENVIRONMENT-POINTER-POINTS-HERE` is set in
    the entry state at `ap - 1`, it copies the frame's closure vector
-   (`QMEX1-COPY`). Either stops `UNIMPLEMENTED` naming S3.5.
+   (`QMEX1-COPY`). Either stops `UNIMPLEMENTED` naming the stack-closure
+   copy (callee contract 4.2, TODO.md).
 6. If `%%LP-CLS-ADI-PRESENT` is set in `c`, the CADR stores the value
    into the multiple-value ADI and flushes the ADI (`QRAD1`, 938):
    `lm_return_adi(vm)` (`docs/nonlocal-contract.md` 8.2), which leaves
@@ -2783,15 +2784,19 @@ A return to code 2 repeats the sequence for the caller, and so on up the
 chain, all within the one instruction. The return leaves `t` unchanged,
 except through a code-3 activation, which sets it as 14.5 or 14.6 says.
 
-**The CDR code bits of `t`.** `lm_return` takes `t`
-as it is and does not mask it. The microcode's comment at `QMDDR` asks
-for the bits above the typed pointer to be zero (756), but no step above
-reads them: step 5 reads only the data type, codes 1 and 3 replace the
-CDR code when they push, and after code 0 `t` keeps them, as the CADR's
-`M-T` does, where the branches ignore them (section 7). The paths that
-could read the whole word (multiple values, unwinding, a stack-group
-return) stop before they would. A value with `CDR-NEXT` bits, as
-POPPDL-n leaves after PUSH-NUMBER, therefore returns like any other.
+**The CDR code bits of `t`.** `lm_return` takes `t` as it is and does
+not mask it. The microcode's comment at `QMDDR` asks for the bits above
+the typed pointer to be zero (756), but no step of a return reads them
+as data. Step 5 reads only the data type. The offer to a multiple-value
+receiver in step 6 stores the typed pointer (`docs/nonlocal-contract.md`
+6.3 step 4, 6.4). The unwind of step 1 carries `t` unchanged to step 2
+when no unwind-protect is open in the frame (8.1, 9.4 step 1); through a
+cleanup the value comes back as its typed pointer (9.5 step 8, 10.3 step
+1). Codes 1 and 3 replace the CDR code when they push, and after code 0
+`t` keeps them, as the CADR's `M-T` does, where the branches ignore them
+(section 7). A value with `CDR-NEXT` bits, as POPPDL-n leaves after
+PUSH-NUMBER and the multiple-value returns pass on whole (nonlocal
+contract 7.1, 7.2, 7.5), therefore returns like any other.
 
 ### 14.9 PDL bounds
 
@@ -4853,8 +4858,10 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
     function word is, its leave the micro leave `MLLV` that saves the
     token list as a micro-stack block (its special-PDL check and trap
     1365).
-  * The U-entry callee (callee-contract section 3 step 9, `lm_misc_apply`) runs
-    the routine with `d0` = 1 and token 1530, as a MISC with `D-RETURN`.
+  * The U-entry callee (callee-contract section 3 step 9) runs the
+    routine with `d0` = 1 and token 1530, as a MISC with `D-RETURN`:
+    `lm_misc_apply(vm, n, r, D-RETURN)`, whose delivery is the frame's
+    return.
   * A `D-MICRO` return restores the block and calls
     `lm_equal_resume(vm, tokens, ntokens, t)` (17.8) when the innermost
     token is 6511 or 6572, from the run loop and not nested in the
