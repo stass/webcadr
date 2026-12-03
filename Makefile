@@ -1,0 +1,211 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The lispm-unkernel build, for GNU make 3.81 or later. docs/build.md
+# describes the targets, variables and outputs.
+#
+# One variant is built per invocation: VARIANT=native (default) or
+# VARIANT=asan, each in its own directory under $(BUILD). The Wasm32 core is
+# built separately in $(BUILD)/wasm. `make check` runs both variants through
+# a sub-make.
+
+# Tools. Each may be overridden on the command line.
+ifeq ($(origin CC),default)
+CC := clang
+endif
+WASM_CC    ?= /usr/local/opt/llvm/bin/clang
+WASM_LD    ?= /usr/local/opt/lld/bin/wasm-ld
+WASM_TOOLS ?= wasm-tools
+NODE       ?= node
+RUBY       ?= ruby
+
+# Apple's ar and ld record file modification times unless this is set;
+# other toolchains ignore it.
+export ZERO_AR_DATE := 1
+
+BUILD   ?= build
+ifeq ($(strip $(BUILD)),)
+$(error BUILD must not be empty)
+endif
+VARIANT ?= native
+O := $(BUILD)/$(VARIANT)
+W := $(BUILD)/wasm
+
+WARNINGS := -std=c17 -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes \
+	-Wmissing-prototypes -Wconversion -Wsign-conversion -Wdate-time -Werror
+
+ifeq ($(VARIANT),native)
+VARIANT_CFLAGS  := -O2
+VARIANT_LDFLAGS :=
+else ifeq ($(VARIANT),asan)
+VARIANT_CFLAGS  := -O1 -g -fno-omit-frame-pointer \
+	-fsanitize=address,undefined -fno-sanitize-recover=all
+VARIANT_LDFLAGS := -fsanitize=address,undefined
+else
+$(error VARIANT must be native or asan, not '$(VARIANT)')
+endif
+
+NATIVE_CFLAGS = $(WARNINGS) $(VARIANT_CFLAGS) -Iinclude -MMD -MP $(CFLAGS)
+NATIVE_LDFLAGS = $(VARIANT_LDFLAGS) $(LDFLAGS)
+
+# The Wasm core has no C library: -nostdlibinc leaves only the compiler's
+# freestanding headers, and wasm-ld rejects any undefined symbol not
+# declared as an import. WASM_FEATURES pins the instruction set, so the
+# module does not change with the compiler's default CPU; check-wasm
+# validates against the same set (WASM_VALIDATE_FEATURES).
+WASM_FEATURES := -mcpu=mvp -mbulk-memory -msign-ext -mmutable-globals \
+	-mnontrapping-fptoint
+WASM_VALIDATE_FEATURES := \
+	wasm1,bulk-memory,sign-extension,mutable-global,saturating-float-to-int
+WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
+	-O2 $(WARNINGS) -Iinclude -MMD -MP
+WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
+
+CORE_SRCS := $(wildcard src/core/*.c)
+LM_SRCS   := $(wildcard tools/lm/*.c)
+TEST_SRCS := $(wildcard tests/unit/test_*.c)
+WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
+
+CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
+LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
+TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o
+WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
+
+CORE_LIB   := $(O)/liblm-core.a
+LM_BIN     := $(O)/lm
+TEST_BIN   := $(O)/lm-tests
+WASM_CORE  := $(W)/lm-core.wasm
+
+# Committed files produced by a generator. Each has a rule below that
+# writes it under $(BUILD)/gen; `make generate` copies the results into the
+# tree and `make check-generated` fails while any committed copy differs.
+GENERATED := src/core/profile_id.h
+
+.PHONY: all native wasm generate clean
+.PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
+.PHONY: check-generated check-tools check-repro FORCE
+
+all: native wasm
+
+native: $(LM_BIN) $(TEST_BIN)
+
+wasm: $(WASM_CORE)
+
+# Native objects and binaries.
+
+$(O)/%.o: %.c
+	@mkdir -p $(@D)
+	$(CC) $(NATIVE_CFLAGS) -c -o $@ $<
+
+# A list of the sources each output directory was built from. It changes
+# only when a source file is added or removed, which relinks the outputs
+# so a deleted file's object does not linger in them.
+$(O)/sources.list $(W)/sources.list: FORCE
+	@mkdir -p $(@D)
+	@printf '%s\n' $(if $(filter $(W)/%,$@),$(WASM_SRCS),$(CORE_SRCS) $(LM_SRCS) $(TEST_SRCS)) > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+$(CORE_LIB): $(CORE_OBJS) $(O)/sources.list
+	rm -f $@
+	$(AR) rcs $@ $(CORE_OBJS)
+
+$(LM_BIN): $(LM_OBJS) $(CORE_LIB) $(O)/sources.list
+	$(CC) $(NATIVE_LDFLAGS) -o $@ $(LM_OBJS) $(CORE_LIB)
+
+# The runner's test table, collected from the LM_TEST lines of the tests.
+# It is rebuilt on every run and replaced only when it changes, so adding or
+# deleting a test or a test file updates it. /dev/null keeps awk off stdin
+# when there are no test files.
+$(O)/tests/registry.h: FORCE
+	@mkdir -p $(@D)
+	@awk -f tests/unit/registry.awk /dev/null $(TEST_SRCS) > $@.tmp
+	@cmp -s $@.tmp $@ && rm $@.tmp || mv $@.tmp $@
+
+$(O)/tests/unit/runner.o: $(O)/tests/registry.h
+$(O)/tests/unit/runner.o: NATIVE_CFLAGS += -I$(O)/tests
+
+$(TEST_BIN): $(TEST_OBJS) $(CORE_LIB) $(O)/sources.list
+	$(CC) $(NATIVE_LDFLAGS) -o $@ $(TEST_OBJS) $(CORE_LIB)
+
+# The Wasm32 core.
+
+$(W)/%.o: %.c
+	@mkdir -p $(@D)
+	$(WASM_CC) $(WASM_CFLAGS) -c -o $@ $<
+
+$(WASM_CORE): $(WASM_OBJS) $(W)/sources.list
+	$(WASM_LD) $(WASM_LDFLAGS) -o $@ $(WASM_OBJS)
+
+# Generated files. The rules always run, so a check never trusts an old
+# output.
+
+$(BUILD)/gen/src/core/profile_id.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-profile-id profiles/100 > $@.tmp
+	mv $@.tmp $@
+
+generate: $(GENERATED:%=$(BUILD)/gen/%)
+	@for f in $(GENERATED); do \
+		cmp -s $(BUILD)/gen/$$f $$f || cp $(BUILD)/gen/$$f $$f; \
+	done
+
+check-generated: $(GENERATED:%=$(BUILD)/gen/%)
+	@for f in $(GENERATED); do \
+		cmp -s $(BUILD)/gen/$$f $$f || { \
+			echo "$$f is out of date: run make generate" >&2; exit 1; }; \
+	done
+
+# Checks. `check` is the full gate; `check-dev` is the same without the
+# sanitizer variant, for implementation agents (CLAUDE.md). Do not combine
+# a build target with check-native or check-asan in one parallel make: the
+# sub-make and the outer make would write the same build directory.
+
+check: check-dev check-asan
+
+check-dev: check-ascii check-generated check-tools check-native check-wasm
+
+check-native:
+	$(MAKE) VARIANT=native check-unit
+
+check-asan:
+	$(MAKE) VARIANT=asan check-unit
+
+# The unit tests and a smoke run of lm, in the current VARIANT.
+check-unit: $(TEST_BIN) $(LM_BIN)
+	$(TEST_BIN)
+	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
+		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
+
+check-wasm: $(WASM_CORE)
+	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
+		$(WASM_CORE) src/host/wasm-imports.txt
+	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE)
+
+check-ascii:
+	$(RUBY) tools/check-ascii
+
+check-tools:
+	$(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+		$(wildcard tests/tools/test_*.rb)
+
+# Builds everything twice from clean, in two build directories of the same
+# checkout, and requires the outputs to be byte-identical. It catches
+# output that depends on the build directory, not output
+# that depends on the checkout's path, the host or the user.
+REPRO_OUTPUTS := native/lm native/lm-tests native/liblm-core.a wasm/lm-core.wasm
+
+check-repro:
+	rm -rf $(BUILD)/repro
+	$(MAKE) VARIANT=native BUILD=$(BUILD)/repro/a all
+	$(MAKE) VARIANT=native BUILD=$(BUILD)/repro/b all
+	@for f in $(REPRO_OUTPUTS); do \
+		cmp $(BUILD)/repro/a/$$f $(BUILD)/repro/b/$$f || exit 1; \
+	done
+	@echo "check-repro: $(REPRO_OUTPUTS) are byte-identical"
+
+clean:
+	rm -rf $(BUILD)
+
+FORCE:
+
+-include $(patsubst %.o,%.d,$(CORE_OBJS) $(LM_OBJS) $(TEST_OBJS) $(WASM_OBJS))

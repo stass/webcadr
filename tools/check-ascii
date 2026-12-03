@@ -1,0 +1,39 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Fails if a source or build file holds a byte outside ASCII, printing
+# FILE:LINE for the first such line of each. It reads every file git tracks
+# or would track (untracked files that are not ignored), except Markdown
+# prose, which CLAUDE.md exempts. Run from anywhere in the repository.
+#
+#   tools/check-ascii
+
+module CheckAscii
+  ROOT = File.expand_path("..", __dir__)
+
+  module_function
+
+  # FILE:LINE for each offending file.
+  def call = candidate_files.filter_map { offence(_1) }
+
+  # File names are bytes; read the listing as binary so any name splits.
+  def candidate_files
+    listing = IO.popen(%W[git -C #{ROOT} ls-files -z --cached --others --exclude-standard]) { _1.binmode.read }
+    abort "check-ascii: git ls-files failed" unless $?.success?
+
+    listing.split("\0".b).reject { _1.end_with?(".md".b) }.select { File.file?(File.join(ROOT, _1)) }
+  end
+
+  def offence(path)
+    index = File.binread(File.join(ROOT, path)).each_line.find_index { !_1.ascii_only? }
+    "#{path.dup.force_encoding(Encoding::UTF_8).scrub}:#{index + 1}" if index
+  end
+end
+
+offenders = CheckAscii.call
+if offenders.any?
+  warn(*offenders.map { "#{_1}: byte outside ASCII" })
+  exit 1
+end

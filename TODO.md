@@ -129,6 +129,16 @@ that falls outside or between its packages.
   them are refused), so a name moved to the wrong list still passes. Look
   each name up in the list it belongs to if the lists grow.
 
+### Build
+
+- [Low] .github/workflows/ci.yml: `cargo install` compiles wasm-tools from
+  source on every run. Download the release binary instead and check it
+  against a SHA-256 recorded in the workflow.
+- [Low] Makefile `check-repro`: both builds use the same checkout, host and
+  user, so output that embeds the checkout path or host details passes.
+  Build the second copy from a `git worktree` at another path, with a
+  different `TZ` and umask.
+
 ## Security residuals
 
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"

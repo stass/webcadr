@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# Runs `make check` (ASCII and generated-file checks, the Ruby tool tests,
+# the native and ASan+UBSan unit tests, and the Wasm core's validation,
+# import check and Node self-test) on the Ruby 3.2 floor, then the
+# reproducibility check. Actions are pinned to commits; the comment names
+# the release each commit is.
+
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    env:
+      CC: clang
+      WASM_CC: clang
+      WASM_LD: wasm-ld
+      WASM_TOOLS_VERSION: 1.264.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ruby/setup-ruby@13841a643d859a0b8166ebb0211afbf488121be4 # v1.346.0
+        with:
+          ruby-version: "3.2"
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - name: Install Clang and LLD
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - name: Install wasm-tools
+        run: cargo install --locked "wasm-tools@${WASM_TOOLS_VERSION}"
+      - name: make check
+        run: make check CC="$CC" WASM_CC="$WASM_CC" WASM_LD="$WASM_LD"
+      - name: make check-repro
+        run: make check-repro CC="$CC" WASM_CC="$WASM_CC" WASM_LD="$WASM_LD"

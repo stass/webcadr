@@ -1,0 +1,189 @@
+# Build and test
+
+One Makefile builds and checks everything (design.md section 12). It needs
+GNU make 3.81 or later (the version macOS ships), Clang, Ruby 3.2 or later,
+Node, Homebrew's LLVM and LLD for the Wasm32 core, and `wasm-tools`. There
+is no configure step and no third-party library.
+
+```sh
+brew install llvm lld wasm-tools node ruby   # macOS development tools
+make            # native lm and unit tests, and the Wasm32 core
+make check      # the full gate: every check below except check-repro
+make check-dev  # the same without the sanitizer variant
+make check-repro
+```
+
+## Targets
+
+| Target | What it does |
+|---|---|
+| `all` (default) | `native` and `wasm` |
+| `native` | `lm` and the unit-test runner for the current `VARIANT` |
+| `wasm` | the freestanding Wasm32 core, `build/wasm/lm-core.wasm` |
+| `check` | `check-dev` and `check-asan` |
+| `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
+| `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` |
+| `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
+| `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
+| `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
+| `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
+| `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
+| `generate` | rewrites the committed generated files from their inputs |
+| `clean` | removes `build/` |
+
+Run a subset of unit tests by name with
+`build/native/lm-tests TEST...`; with no arguments it runs them all.
+
+Do not combine a build target (`all`, `native`) with `check`,
+`check-native` or `check-asan` in one parallel make: the checks build
+through a sub-make, which would write the same build directory
+concurrently. `make -j check` alone is safe.
+
+GNU make 3.81 compares file times in whole seconds. A source added,
+edited or deleted within the same second as the build that last used it
+can be missed; a script that edits and rebuilds in quick succession runs
+`make clean` first, or uses GNU make 4, which compares sub-second times.
+
+## Variables
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `VARIANT` | `native` | `native` (`-O2`) or `asan` (`-O1 -g`, AddressSanitizer and UndefinedBehaviorSanitizer, no recovery) |
+| `BUILD` | `build` | output root; must not be empty |
+| `CC` | `clang` | native compiler |
+| `CFLAGS`, `LDFLAGS` | empty | appended to the native compile and link flags |
+| `AR` | `ar` | archiver for the core library |
+| `WASM_CC` | `/usr/local/opt/llvm/bin/clang` | Clang with the wasm32 target |
+| `WASM_LD` | `/usr/local/opt/lld/bin/wasm-ld` | Wasm linker |
+| `WASM_TOOLS` | `wasm-tools` | module validator and printer |
+| `WASM_FEATURES` | see below | the Wasm instruction set the core is compiled for |
+| `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
+| `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
+
+All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
+-Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wsign-conversion
+-Wdate-time -Werror`.
+
+## Outputs
+
+| Path | Content |
+|---|---|
+| `build/VARIANT/liblm-core.a` | the core library (`src/core/`) |
+| `build/VARIANT/lm` | the command line tool (`tools/lm/`) |
+| `build/VARIANT/lm-tests` | the unit-test runner (`tests/unit/`) |
+| `build/wasm/lm-core.wasm` | the Wasm32 core (`src/core/` and `src/host/wasm.c`) |
+| `build/gen/` | freshly generated copies of the committed generated files |
+
+## The Wasm32 core
+
+The core is compiled with `--target=wasm32 -ffreestanding -nostdlibinc` and
+linked by `wasm-ld --no-entry --stack-first -z stack-size=65536`. There is
+no C library: `-nostdlibinc` leaves only the compiler's freestanding
+headers, and the linker rejects any undefined symbol, so a libc or
+compiler-runtime call (`memcpy`, `__multf3`) fails the link. The one way
+to acquire an import is to declare it in `src/host/wasm.c` with
+`import_module`/`import_name`; `check-wasm` then requires it to be listed
+in `src/host/wasm-imports.txt`, and so also catches a link flag such as
+`--allow-undefined` that would turn undefined symbols into imports. The
+list is empty: the core makes no host calls. `src/host/wasm.c` also
+defines every export.
+
+The instruction set is pinned rather than left to the compiler's default
+CPU, which changes between LLVM releases: `WASM_FEATURES` is
+`-mcpu=mvp -mbulk-memory -msign-ext -mmutable-globals
+-mnontrapping-fptoint`, the WebAssembly 1.0 core plus four extensions every
+current engine implements. Bulk memory lets the compiler lower block copies
+to `memory.copy` instead of calling `memcpy`. `check-wasm` validates the
+module with only these features enabled (`WASM_VALIDATE_FEATURES`), so
+neither WasmGC nor any other proposal can appear. The two lists change
+together.
+
+`--stack-first` places the shadow stack at the bottom of linear memory, so
+a stack overflow runs below address 0 and traps instead of silently
+overwriting static data. The stack size is fixed in the Makefile so the
+layout does not change with the linker's default.
+
+**The core exports its memory; it does not import one.** The core owns
+guest memory and all machine state in one linear memory (design.md
+section 2), and a module compiled by T1 imports the core's memory and
+function table (section 9.3). Exporting from the core means the core
+decides its own initial size and layout, and the same memory object is
+passed on to every generated module. Importing would only move the size
+decision into each host. The function table's export and stub block are
+the linking spike's subject (plan.md S1.7) and are not part of this build.
+
+## The unit-test runner
+
+The runner is plain C with no framework (`tests/unit/runner.c`). A test is
+a function written `LM_TEST(name) { ... }` at the start of a line in a
+`tests/unit/test_*.c` file, and `LM_CHECK(cond)` records a failure and lets
+the test continue (`tests/unit/lm_test.h`). The build collects the
+`LM_TEST` lines with `tests/unit/registry.awk` into
+`build/VARIANT/tests/registry.h` on every build, so a new test file or
+test runs without being listed anywhere and a deleted one stops running. A
+line that looks like a test definition but is not written exactly
+`LM_TEST(name)` at the start of a line fails the build rather than being
+skipped, and two tests with the same name fail to link.
+
+Each build directory also records the list of sources it was built from
+(`sources.list`); adding or removing a source relinks the library, the
+binaries and the Wasm module, so a deleted file leaves nothing behind.
+
+## Generated files
+
+Generated files are committed so the build needs neither Ruby nor the
+profile tables' tools, and their diffs are reviewed. The Makefile's
+`GENERATED` list names them, and each has a rule that writes it under
+`build/gen`; the rules always rerun. The set is one header,
+`src/core/profile_id.h`, which `tools/gen-profile-id` writes from the
+archive header of `profiles/100/*.json` and which names the profile in
+`lm --version`. Tables generated from the profile join the same list.
+
+## Reproducibility
+
+`check-repro` builds from clean twice, in two build directories of the
+same checkout, and compares `lm`, `lm-tests`, `liblm-core.a` and
+`lm-core.wasm` byte for byte. It catches output that depends on the build
+directory. Output that depends on the checkout's path,
+the host or the user is identical in both builds and is not caught;
+sources are compiled by relative path, so `__FILE__` carries no absolute
+path.
+The native build carries no debug information, `-Wdate-time` rejects
+`__DATE__` and `__TIME__`, and `ZERO_AR_DATE=1` keeps Apple's `ar` and `ld`
+from recording file times. The `asan` variant is not compared.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs on Ubuntu with Ruby 3.2, the syntax floor:
+it installs Clang and LLD from the distribution, Node 22, and `wasm-tools`
+with `cargo install --locked` at the version pinned in the workflow, then
+runs
+`make check` and `make check-repro` with `CC=clang WASM_CC=clang
+WASM_LD=wasm-ld`.
+
+## Which tests a change needs
+
+While developing, run only the tests for the area changed. Run `make check`
+once on the tree about to be committed, and `make check-repro` when the
+build changes. Implementation agents run `make check-dev`, not the
+sanitizer variant (CLAUDE.md); the coordinating session runs `make check`,
+which includes `check-asan`, once on the integrated tree before the work
+lands.
+
+| Change in | While developing | Before landing |
+|---|---|---|
+| `src/core/`, `include/lm/` | `make check-unit` (or `lm-tests NAME...`), `make check-wasm` | `make check` |
+| `src/isa/`, `src/prim/`, `src/image/`, `src/dev/` | `make check-unit` with the affected tests | `make check` |
+| `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |
+| `src/host/wasm.c`, `src/host/wasm-imports.txt` | `make check-wasm` | `make check` |
+| `tools/lm/` | `make check-unit` | `make check` |
+| `tests/unit/` runner or registry | `make check-unit` | `make check` |
+| `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb` | `make check` |
+| other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |
+| `Makefile`, `.github/`, compiler flags | `make check` | `make check`, `make check-repro` |
+| Markdown only | nothing | nothing |
+
+A change that touches memory, tags, image parsing, arithmetic, offsets or
+code generation also needs the sanitizer variant before it lands
+(CLAUDE.md), and a parser change runs its fuzzers.

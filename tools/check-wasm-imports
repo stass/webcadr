@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# Validates a Wasm module with exactly the FEATURES given (a wasm-tools
+# --features list), then fails unless its import section names exactly the
+# "MODULE NAME" pairs of LIST (blank lines and # comments ignored). The
+# linker already rejects an undefined C symbol; this catches an import
+# declared with import_module/import_name but not listed, and a link flag
+# such as --allow-undefined that would turn undefined symbols into imports.
+#
+#   tools/check-wasm-imports WASM-TOOLS FEATURES MODULE LIST
+
+set -eu
+
+if [ $# -ne 4 ]; then
+	echo "usage: tools/check-wasm-imports WASM-TOOLS FEATURES MODULE LIST" >&2
+	exit 2
+fi
+tools=$1 features=$2 module=$3 list=$4
+
+if ! command -v "$tools" >/dev/null 2>&1; then
+	echo "check-wasm-imports: $tools not found; install wasm-tools" >&2
+	exit 1
+fi
+
+"$tools" validate --features="-all,$features" "$module"
+printed=$("$tools" print "$module")
+actual=$(printf '%s\n' "$printed" |
+	sed -n 's/^ *(import "\([^"]*\)" "\([^"]*\)".*/\1 \2/p' | LC_ALL=C sort)
+declared=$(sed -e '/^#/d' -e '/^[[:space:]]*$/d' "$list" | LC_ALL=C sort)
+
+if [ "$actual" != "$declared" ]; then
+	echo "check-wasm-imports: $module imports differ from $list" >&2
+	echo "declared:" >&2
+	printf '%s\n' "$declared" >&2
+	echo "actual:" >&2
+	printf '%s\n' "$actual" >&2
+	exit 1
+fi

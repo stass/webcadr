@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# The Wasm core's imports, one "MODULE NAME" pair per line, in any order;
+# blank lines and lines starting with # are ignored. `make check` fails
+# unless build/wasm/lm-core.wasm imports exactly these, counting functions,
+# memories, tables and globals alike. Each function is declared in
+# src/host/wasm.c. The list is empty: the core makes no host calls.
