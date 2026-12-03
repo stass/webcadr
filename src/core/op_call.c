@@ -997,7 +997,7 @@ lm_t0_op_open_call_block(lm_t *vm, const insn_t *in)
 		    "%OPEN-CALL-BLOCK with a destination other than 0 to 4 (21.11 OQ1); the address is the destination",
 		    NULL, lm_q_pointer(ops[2]));
 	n = lm_q_pointer(ops[1]);
-	if (n > 0 && 2 * (int64_t)n >= (int64_t)s - st->ap)
+	if (n > 0 && 2 * (int64_t)n > (int64_t)s - st->ap)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "%OPEN-CALL-BLOCK's ADI reaches the current frame at ap (21.11 OQ2); the address is the pair count",
 		    NULL, n);

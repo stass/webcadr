@@ -358,13 +358,17 @@ pop_alu(lm_t *vm, const insn_t *in, unsigned *f)
 	return true;
 }
 
-/* A fixnum at sp, else `entry` traps with nothing popped; then the pop. */
+/*
+ * A word at sp that passes TRAP-UNLESS-FIXNUM (13.3: a fixnum or a
+ * character), else `entry` traps with nothing popped; then the pop.
+ */
 static bool
 pop_fixnum(lm_t *vm, const insn_t *in, const char *entry, lm_q_t *q)
 {
 	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, q))
 		return false;
-	if (lm_q_data_type(*q) != LM_DTP_FIX)
+	if (lm_q_data_type(*q) != LM_DTP_FIX &&
+	    lm_q_data_type(*q) != LM_DTP_CHARACTER)
 		return lm_t0_trap(vm, in, entry, typed_pointer(*q));
 	vm->state.sp--;
 	return true;
@@ -513,8 +517,8 @@ draw_column(lm_t *vm, const insn_t *in, const sheet_t *s, unsigned f,
 
 /*
  * The mask of column k (21.8 step 4): with C = 0 the only column, bits b
- * to j - 1; otherwise bits b to 31 first, then whole words, and bits 0 to
- * j - 1 at column C.
+ * to j - 1, empty when a carried width leaves j < b; otherwise bits b to
+ * 31 first, then whole words, and bits 0 to j - 1 at column C.
  */
 static uint32_t
 column_mask(uint32_t k, uint32_t cols, unsigned j, unsigned b)
@@ -544,19 +548,15 @@ draw_rectangle(lm_t *vm, const insn_t *in, const sheet_t *s, unsigned f,
 	width = (lm_q_pointer(wq) << s->p) & LM_Q_POINTER_MASK;
 	if (h == 0 || width == 0)
 		return true;
-	/* A carry out of the 25-bit W + b goes into the data type. */
+	/*
+	 * A carry out of the 25-bit W + b goes into the data type, which
+	 * nothing reads, and leaves C = 0 with j < b (21.8 "A width that
+	 * carries"): no column for j = 0, else one whose mask is empty.
+	 */
 	z = lm_q_make(0, LM_DTP_FIX, width) + pos->b;
 	c = (z & LM_Q_POINTER_MASK) >> 5;
 	j = z & 037u;
-	/*
-	 * Only that carry leaves C = 0 with j <= b: a single column of no
-	 * bits, which 21.8 does not define (TODO.md). Stop rather than guess.
-	 */
-	if (c == 0 && j <= pos->b)
-		return stop_unimplemented(vm, in,
-		    "%DRAW-RECTANGLE's width wraps the 25-bit field into an empty column (instruction contract 21.8)",
-		    width);
-	columns = c == 0 ? 1 : c + (j > 0);
+	columns = c + (j > 0);
 	if (!lm_t0_push(vm, in, z))
 		return false;
 	pushed = true;

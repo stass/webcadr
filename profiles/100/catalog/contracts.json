@@ -7249,7 +7249,7 @@
       "allocates": "no",
       "external_effects": [],
       "handler": "lm_t0_op_open_call_block (src/core/op_call.c)",
-      "test": "unit: tests/unit/test_call.c call_open_call_block_opens_a_block_that_activate_enters, call_open_call_block_delivers_the_function, call_open_call_block_maps_destination_4_and_stops_past_it, call_open_call_block_marks_the_adi_and_a_fexpr_call, call_open_call_block_stops_when_the_adi_reaches_ap, call_open_call_block_stop_at_the_pdl_limit_restores_the_operands; fixtures s011/call-285023226, s011/call-285023745, s011/call-285024168 (the open agrees with the trace; each fixture then stops on a frame it does not hold)",
+      "test": "unit: tests/unit/test_call.c call_open_call_block_opens_a_block_that_activate_enters, call_open_call_block_delivers_the_function, call_open_call_block_maps_destination_4_and_stops_past_it, call_open_call_block_marks_the_adi_and_a_fexpr_call, call_open_call_block_stops_when_the_adi_reaches_ap, call_open_call_block_takes_an_adi_whose_lowest_word_is_above_ap, call_open_call_block_stop_at_the_pdl_limit_restores_the_operands; fixtures s011/call-285023226, s011/call-285023745, s011/call-285024168 (the open agrees with the trace; each fixture then stops on a frame it does not hold)",
       "status": "implemented"
     },
     "MISC 349": {
@@ -7331,7 +7331,7 @@
         "device register write"
       ],
       "handler": "lm_t0_op_xbus_write (src/core/op_bus.c)",
-      "test": "unit: tests/unit/test_bus.c bus_xbus_write_of_a_fixnum_as_the_worked_example, bus_xbus_write_of_a_bignum_writes_its_low_32_bits, bus_xbus_write_traps_on_the_word_then_the_offset, bus_xbus_write_runs_the_transport_trap_protocol_on_the_header, bus_xbus_write_out_of_the_window_stops_as_at_the_start; no fixture: no committed fixture's window reaches it",
+      "test": "unit: tests/unit/test_bus.c bus_xbus_write_of_a_fixnum_as_the_worked_example, bus_xbus_write_of_a_bignum_writes_its_low_32_bits, bus_xbus_write_traps_on_the_word_then_the_offset, bus_xbus_write_takes_a_character_offset_but_not_a_character_word, bus_xbus_write_runs_the_transport_trap_protocol_on_the_header, bus_xbus_write_out_of_the_window_stops_as_at_the_start; no fixture: no committed fixture's window reaches it",
       "status": "implemented"
     },
     "MISC 365": {
@@ -7389,7 +7389,7 @@
         "device register write"
       ],
       "handler": "lm_t0_op_unibus_write (src/core/op_bus.c)",
-      "test": "unit: tests/unit/test_bus.c bus_unibus_write_writes_the_register_and_delivers_the_word, bus_unibus_write_traps_on_the_word_then_the_address; no fixture: no committed fixture's window reaches it",
+      "test": "unit: tests/unit/test_bus.c bus_unibus_write_writes_the_register_and_delivers_the_word, bus_unibus_write_traps_on_the_word_then_the_address, bus_unibus_write_takes_a_character_word_and_address; no fixture: no committed fixture's window reaches it",
       "status": "implemented"
     },
     "MISC 388": {

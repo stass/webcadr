@@ -82,6 +82,7 @@ fixnum_class(lm_q_t q)
 	    lm_q_data_type(q) == LM_DTP_CHARACTER;
 }
 
+/* GET-32-BITS step 1 (21.2) compares with DTP-FIX alone: no character. */
 static bool
 is_fix(lm_q_t q)
 {
@@ -158,8 +159,9 @@ get_32_bits(lm_t *vm, const insn_t *in, uint32_t *u)
 	if (!lm_t0_num_classify(vm, in, v, vm->state.t, &n))
 		return false;
 	h = n.header;
+	/* M-I at 13301 is the transported address L (21.9). */
 	if (LM_FIELD_GET(h, HEADER_TYPE_FIELD) != LM_HEADER_TYPE_BIGNUM)
-		return lm_t0_trap(vm, in, GET_32_HEADER, typed_pointer(v));
+		return lm_t0_trap(vm, in, GET_32_HEADER, lm_q_pointer(n.ref));
 	if (!lm_t0_form_address(vm, in, lm_q_pointer(n.ref), 1, &va) ||
 	    !raw_read(vm, in, va, &w))
 		return false;
@@ -238,9 +240,9 @@ lm_t0_op_unibus_read(lm_t *vm, const insn_t *in)
 
 /*
  * %XBUS-WRITE, MISC 416 (21.4): the word at sp as 32 bits, popped; the
- * offset below it must be DTP-FIX; the raw write at its X-bus address;
- * t := the offset word plus the window's first word, CDR code and all,
- * modulo 2^32.
+ * offset below it must pass TRAP-UNLESS-FIXNUM; the raw write at its
+ * X-bus address; t := the offset word plus the window's first word, CDR
+ * code and all, modulo 2^32.
  */
 bool
 lm_t0_op_xbus_write(lm_t *vm, const insn_t *in)
@@ -255,7 +257,7 @@ lm_t0_op_xbus_write(lm_t *vm, const insn_t *in)
 	if (!get_32_bits(vm, in, &u) ||
 	    !lm_t0_pdl_read(vm, in, vm->state.sp, 0, &o))
 		return failed(vm, in, &s);
-	if (!is_fix(o))
+	if (!fixnum_class(o))
 		return lm_t0_trap(vm, in, XBUS_WRITE_ARGTYP, typed_pointer(o));
 	if (!xbus_address(vm, in, o, &va) || !raw_write(vm, in, va, u))
 		return failed(vm, in, &s);
@@ -265,10 +267,10 @@ lm_t0_op_xbus_write(lm_t *vm, const insn_t *in)
 }
 
 /*
- * %UNIBUS-WRITE, MISC 366 (21.4): the word at sp must be DTP-FIX, else
- * trap 106 with nothing popped; popped into t; the address word below it
- * must be DTP-FIX, else trap 110 with the word in t; the raw write of t
- * at its Unibus word, which takes bits 0-15.
+ * %UNIBUS-WRITE, MISC 366 (21.4): the word at sp must pass
+ * TRAP-UNLESS-FIXNUM, else trap 106 with nothing popped; popped into t;
+ * the address word below it must pass it too, else trap 110 with the word
+ * in t; the raw write of t at its Unibus word, which takes bits 0-15.
  */
 bool
 lm_t0_op_unibus_write(lm_t *vm, const insn_t *in)
@@ -279,14 +281,14 @@ lm_t0_op_unibus_write(lm_t *vm, const insn_t *in)
 
 	if (!lm_t0_pdl_read(vm, in, s.sp, 0, &s.top))
 		return false;
-	if (!is_fix(s.top))
+	if (!fixnum_class(s.top))
 		return lm_t0_trap(vm, in, UNIBUS_WRITE_WORD_ARGTYP,
 		    typed_pointer(s.top));
 	vm->state.sp--;
 	vm->state.t = typed_pointer(s.top);
 	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &a))
 		return failed(vm, in, &s);
-	if (!is_fix(a))
+	if (!fixnum_class(a))
 		return lm_t0_trap(vm, in, UNIBUS_WRITE_ADDRESS_ARGTYP,
 		    typed_pointer(a));
 	if (!unibus_address(vm, in, a, &va) ||

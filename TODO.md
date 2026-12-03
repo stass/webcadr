@@ -1054,11 +1054,6 @@ that falls outside or between its packages.
   the CU8 stop, the FEF-length stop of `fef_word`, a cleared S-V bitmap
   active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
   from `fef`, metering at the return, and more than 77 arguments (CU5).
-- [Medium] src/core/op_tv.c `draw_rectangle`: stops `UNIMPLEMENTED`
-  when `W + b` carries out of 25 bits, which instruction contract 21.8
-  step 4 defines ("A width that carries": nothing drawn for `j` = 0,
-  else one column at `e` with an empty mask, rewritten with
-  `f(old, 0)`). A width of -1 with `b` > 0 reaches it.
 
 ### Devices
 
@@ -1255,14 +1250,6 @@ that falls outside or between its packages.
   21 rows; TQ2 decides whether the boot's TV rows need the
   array-sheet path (`SELECT-SHEET-ARRAY`, `BITBLT-DECODE-ARRAY`) before
   it passes.
-- [Medium] src/core/op_bus.c, src/core/op_tv.c, src/core/op_call.c:
-  follow instruction contract 21.3-21.6 where they differ from the code.
-  (1) Traps 101, 106 and 110 of the bus writes and 22455 and 22457 of
-  `TVXYADR` (`pop_fixnum`) are `TRAP-UNLESS-FIXNUM` sites (uc-cadr 166,
-  175, 179; uc-tv 276, 279): a `DTP-CHARACTER` word passes, as at the
-  bus reads; only GET-32-BITS step 1 takes `DTP-FIX` alone. (2)
-  `%OPEN-CALL-BLOCK`'s ADI bound is `2n > s - ap` (21.3 step 4); the
-  code's `>=` stops a legal ADI whose lowest word is `ap + 1`.
 - [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
   rewind to the instruction's start "unless stop.trap is set", which
   holds only while every stop leaves `trap` NULL. The allocator's

@@ -1236,16 +1236,44 @@ LM_TEST(call_open_call_block_marks_the_adi_and_a_fexpr_call)
 	LM_CHECK((peek(05007) & LM_LP_CLS_ADI_PRESENT_MASK) != 0);
 }
 
-/* 21.3 step 4: an ADI reaching ap stops, the state as at the start. */
+/*
+ * 21.3 step 4: an ADI whose lowest word s - 2n + 1 is at or below ap
+ * stops, the state as at the start. s = 05004, n = 3: the lowest word is
+ * 04777, below ap.
+ */
 LM_TEST(call_open_call_block_stops_when_the_adi_reaches_ap)
 {
 	setup();
-	open_operands(05005, FEFP(H_FEF), 2, D_IGNORE);
+	open_operands(05005, FEFP(H_FEF), 3, D_IGNORE);
 	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "21.11 OQ2"));
-	LM_CHECK(vm.state.stop.address == 2 && vm.state.sp == 05007);
-	LM_CHECK(vm.state.ipmark == AP && peek(05006) == NEXT(FIX(2)));
+	LM_CHECK(vm.state.stop.address == 3 && vm.state.sp == 05007);
+	LM_CHECK(vm.state.ipmark == AP && peek(05006) == NEXT(FIX(3)));
+}
+
+/*
+ * 21.3 step 4: 2n = s - ap is legal, the lowest ADI word at ap + 1.
+ * s = 05004, n = 2: the pairs at 05001 to 05004, the flag cleared in
+ * 05001 and set in the rest.
+ */
+LM_TEST(call_open_call_block_takes_an_adi_whose_lowest_word_is_above_ap)
+{
+	const lm_q_t info = FIX(LM_ADI_RETURN_INFO << LM_ADI_TYPE_POS);
+
+	setup();
+	poke(05001, FIX(1) | ADI_FLAG);
+	poke(05002, info);
+	poke(05003, FIX(3));
+	poke(05004, info);
+	open_operands(05005, FEFP(H_FEF), 2, D_IGNORE);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05001) == FIX(1) && peek(05002) == (info | ADI_FLAG));
+	LM_CHECK(peek(05003) == (FIX(3) | ADI_FLAG) &&
+	    peek(05004) == (info | ADI_FLAG));
+	LM_CHECK((peek(05005) & LM_LP_CLS_ADI_PRESENT_MASK) != 0);
+	LM_CHECK(vm.state.ipmark == 05010 && vm.state.sp == 05010);
 }
 
 /* 21.10: a stop in lm_call_open restores the three operand words. */

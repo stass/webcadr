@@ -452,10 +452,34 @@ LM_TEST(bus_xbus_write_traps_on_the_word_then_the_offset)
 	LM_CHECK(run(M_XBUS_WRITE, D_IGNORE, flonum, 2) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("13301 ARGTYP (FIXNUM BIGNUM) M-I NIL"));
-	LM_CHECK(vm.state.sp == SP - 1);
+	/* 21.9: M-I at 13301 is the transported address L, not the word. */
+	LM_CHECK(vm.state.sp == SP - 1 && vm.state.stop.address == OPS);
 	LM_CHECK(run(M_XBUS_WRITE, D_IGNORE, sym_offset, 2) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("101 ARGTYP FIXNUM PP 0") && vm.state.sp == SP - 1);
+	LM_CHECK(peek(XBUS) == 0);
+}
+
+/*
+ * 21.4: the offset check is TRAP-UNLESS-FIXNUM, so a character offset
+ * passes and t keeps its data type; GET-32-BITS step 1 takes DTP-FIX
+ * alone, so a character word traps 13273.
+ */
+LM_TEST(bus_xbus_write_takes_a_character_offset_but_not_a_character_word)
+{
+	const lm_q_t ch_offset[] = {lm_q_make(0, LM_DTP_CHARACTER, 0), fix(-1)};
+	const lm_q_t ch_word[] = {fix(0), lm_q_make(0, LM_DTP_CHARACTER, 5)};
+
+	setup();
+	LM_CHECK(run(M_XBUS_WRITE, D_IGNORE, ch_offset, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 2);
+	LM_CHECK(peek(XBUS) == 0xffffffffu);
+	LM_CHECK(vm.state.t ==
+	    next(lm_q_make(0, LM_DTP_CHARACTER, 0177000000)));
+	setup();
+	LM_CHECK(run(M_XBUS_WRITE, D_IGNORE, ch_word, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13273 ARGTYP (FIXNUM BIGNUM) M-I NIL"));
 	LM_CHECK(peek(XBUS) == 0);
 }
 
@@ -520,4 +544,17 @@ LM_TEST(bus_unibus_write_traps_on_the_word_then_the_address)
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("110 ARGTYP FIXNUM PP 0") && vm.state.sp == SP - 1);
 	LM_CHECK(vm.state.t == fix(5));
+}
+
+/* 21.4: traps 106 and 110 are TRAP-UNLESS-FIXNUM; characters pass. */
+LM_TEST(bus_unibus_write_takes_a_character_word_and_address)
+{
+	const lm_q_t args[] = {lm_q_make(0, LM_DTP_CHARACTER, IOB_CSR),
+	    lm_q_make(0, LM_DTP_CHARACTER, 5)};
+
+	setup();
+	LM_CHECK(run(M_UNIBUS_WRITE, D_PDL, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 1);
+	LM_CHECK(vm.state.t == lm_q_make(0, LM_DTP_CHARACTER, 5));
+	LM_CHECK(peek(SP - 1) == next(lm_q_make(0, LM_DTP_CHARACTER, 5)));
 }

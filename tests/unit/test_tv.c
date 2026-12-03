@@ -419,9 +419,24 @@ LM_TEST(tv_position_traps_on_a_non_fixnum_coordinate)
 	LM_CHECK(trapped("22455 ARGTYP FIXNUM PP NIL", SP - 2));
 	setup();
 	LM_CHECK(run_misc(M_DRAW_RECTANGLE, fix(8), fix(1),
-	    w(0, LM_DTP_CHARACTER, 0), fix(0), ALU_IOR, sheet()) ==
+	    w(0, LM_DTP_LOCATIVE, 0), fix(0), ALU_IOR, sheet()) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("22457 ARGTYP FIXNUM PP NIL", SP - 3));
+	LM_CHECK(tv_as_expected());
+}
+
+/*
+ * The coordinate checks are TRAP-UNLESS-FIXNUM (13.3): a character word
+ * passes and its pointer is the coordinate. x 40, y 1 is word 5, bits 8-15.
+ */
+LM_TEST(tv_position_takes_a_character_coordinate_as_its_pointer)
+{
+	setup();
+	cached_sheet(TV, TV + 0100, 4, 0);
+	expect[5] = 0x0000ff00u;
+	LM_CHECK(run_misc(M_DRAW_RECTANGLE, fix(8), fix(1),
+	    w(0, LM_DTP_CHARACTER, 050), w(0, LM_DTP_CHARACTER, 1), ALU_IOR,
+	    sheet()) == LM_STOP_BUDGET && drew());
 	LM_CHECK(tv_as_expected());
 }
 
@@ -752,14 +767,46 @@ LM_TEST(tv_draw_char_crossing_row_draws_only_the_word_in_the_buffer)
 	LM_CHECK(tv_as_expected());
 }
 
-/* W + b carrying out of 25 bits leaves no column: a stop at the start. */
-LM_TEST(tv_rectangle_stops_when_the_width_carries_out_of_25_bits)
+/*
+ * W + b carrying out of 25 bits (21.8 step 4, "A width that carries"):
+ * C = 0 and j = W + b - 2^25. Width -1 at x 1 gives j = 0: nothing drawn.
+ */
+LM_TEST(tv_rectangle_whose_width_carries_to_j_0_draws_nothing)
 {
 	setup();
 	cached_sheet(TV, TV + 0100, 4, 0);
-	LM_CHECK(rectangle(-1, 1, 1, 0, ALU_IOR) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped_at_start(LM_STOP_UNIMPLEMENTED, "21.8",
-	    (const lm_q_t[7]){sheet(), TV, TV + 0100, 4, 0, 0, 01400}));
+	tv_fill(0xffffffffu);
+	LM_CHECK(rectangle(-1, 2, 1, 0, ALU_SETA) == LM_STOP_BUDGET && drew());
+	LM_CHECK(tv_as_expected());
+}
+
+/*
+ * Width -1 at x 2 gives j = 1 <= b = 2: one column at e with an empty
+ * mask, each of its h words rewritten with f(old, 0). SETA clears them,
+ * IOR leaves them.
+ */
+LM_TEST(tv_rectangle_whose_width_carries_draws_one_column_with_no_bits)
+{
+	setup();
+	cached_sheet(TV, TV + 0100, 4, 0);
+	tv_fill(0xffffffffu);
+	expect[0] = expect[4] = 0;
+	LM_CHECK(rectangle(-1, 2, 2, 0, ALU_SETA) == LM_STOP_BUDGET && drew());
+	LM_CHECK(tv_as_expected());
+	setup();
+	cached_sheet(TV, TV + 0100, 4, 0);
+	tv_fill(0xffffffffu);
+	LM_CHECK(rectangle(-1, 2, 2, 0, ALU_IOR) == LM_STOP_BUDGET && drew());
+	LM_CHECK(tv_as_expected());
+}
+
+/* The carried column is checked like any other: z is already popped. */
+LM_TEST(tv_rectangle_whose_width_carries_traps_off_screen_with_z_popped)
+{
+	setup();
+	cached_sheet(TV + 4, TV + 0100, 4, 0);
+	LM_CHECK(rectangle(-1, 1, 2, -1, ALU_SETA) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("22514 TV-ERASE-OFF-SCREEN", SP - 6));
 	LM_CHECK(tv_as_expected());
 }
 
