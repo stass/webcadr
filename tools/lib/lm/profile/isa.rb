@@ -66,6 +66,8 @@ module LM
     #   bit b is buffer bit (field position + b) mod 32, which must be the
     #   displacement's top bit. Disassembler: the sign extension whose mask
     #   sets every bit above the displacement. Unverified when they differ.
+    # * operations, address_modes, register_7, extended_address,
+    #   long_branch: the disassembler read as decoder tables (Disassembly).
     #
     # Symbols are matched by name whatever their package.
     module Isa
@@ -130,21 +132,27 @@ module LM
         lap = lap_symbols(file[DEFMIC], decoder)
         tests = microcode_tests(file[MACROCODE], items)
         extensions = sign_extensions(file[DISASSEMBLER])
+        registers = dispatch(file[MACROCODE], items, "QADCM1", field: field(fields, REGISTER_FIELD))
+        length = instruction_length(file[LOADER])
+        branch = branch_displacement(file[MACROCODE], items, tests:, extensions:, fields:)
         { "instruction" => instruction,
           "fields" => { "form" => "DEF-BIT-FIELD-IN-REG", "register" => INSTRUCTION_BUFFER, "entries" => fields },
           "destination_field" => destination_field(file[DEFMIC], field(fields, DEST_FIELD)),
           "disassembler_fields" => { "form" => "LDB", "entries" => reads },
           "opcodes" => opcodes,
-          "registers" => dispatch(file[MACROCODE], items, "QADCM1", field: field(fields, REGISTER_FIELD)),
+          "registers" => registers,
           "branches" => dispatch(file[MACROCODE], items, BRANCH_DISPATCH, field: field(fields, SUB_OPCODE_FIELD)),
           "microcode_tests" => { "blocks" => TESTED_BLOCKS, "entries" => tests },
-          "instruction_length" => instruction_length(file[LOADER]),
+          "instruction_length" => length,
           "lap_symbols" => { "form" => "DEFPROP QLVAL", "entries" => lap },
           "branch_conditions" => branch_conditions(file[ASSEMBLER], decoder, sub_opcode: field(fields, SUB_OPCODE_FIELD)),
           "sign_extensions" => extensions,
-          "branch_displacement" => branch_displacement(file[MACROCODE], items, tests:, extensions:, fields:),
+          "branch_displacement" => branch,
           "misc_encoding" => misc_encoding(file[DISASSEMBLER], lap:, opcodes:, adr: field(fields, ADR_FIELD), decoder:),
-          "required_destinations" => required_destinations(file[DEFMIC], lap:, dest: field(fields, DEST_FIELD)) }
+          "required_destinations" => required_destinations(file[DEFMIC], lap:, dest: field(fields, DEST_FIELD)),
+          **Disassembly.sections(file[DISASSEMBLER], reads:, extensions:, tests:, registers:,
+                                                     fields: { "entries" => fields }, branch:, length:,
+                                                     bits: instruction.fetch("bits")) }
       end
 
       # Splits a word into the instruction fields.
@@ -602,3 +610,6 @@ module LM
     end
   end
 end
+
+# The decoder sections use the constants above.
+require_relative "disassembly"

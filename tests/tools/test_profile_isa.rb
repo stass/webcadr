@@ -66,7 +66,7 @@ class TestProfileIsa < Minitest::Test
     OPDTB #{OPCODE_ENTRIES}
     (END-DISPATCH)
     (START-DISPATCH 2 0)
-    QADCM1 (RA) (RB) (RC) #+cadr (RE) #+lambda (RX)
+    QADCM1 (RA) (RB) (RC) #+cadr (QADPDL) #+lambda (RX)
     (END-DISPATCH)
     (START-DISPATCH 2 0)
     BRDTAB (B0) (B1) (B2) (P-BIT TRAP)
@@ -77,9 +77,9 @@ class TestProfileIsa < Minitest::Test
      ((M-JOT) ADD M-JOT A-TITTLE)
     QBRLZ1 (POPJ-LESS-THAN M-JOT (A-CONSTANT 776))
      (POPJ-AFTER-NEXT POPJ-IF-BIT-CLEAR (BYTE-FIELD 1 20) M-JOT)
-    QADPDL1 (CALL-EQUAL M-DOT (A-CONSTANT (BYTE-VALUE Q-FAKE 7)) QADPDLT)
-    QADPDLT (JUMP-IF-BIT-SET (BYTE-FIELD 1 2) M-DOT QADPDLT-MAPPED)
-    QADPDLT-MAPPED (NO-OP)
+    QADPDL1 (CALL-NOT-EQUAL M-DOT (A-CONSTANT 75) QADPDLT)
+    QADPDLT (JUMP-IF-BIT-SET (BYTE-FIELD 1 4) M-DOT QADPDLT-MAPPED)
+    QADPDLT-MAPPED (CALL-GREATER-OR-EQUAL M-DOT (A-CONSTANT 50) TRAP)
     ELSEWHERE (JUMP-EQUAL M-DOT (A-CONSTANT 3) QADPDLT)
     (BEGIN-COMMENT)
     OPDTB
@@ -87,15 +87,60 @@ class TestProfileIsa < Minitest::Test
     ))
   LISP
 
+  # An invented disassembler: a 5-bit opcode below 2, a jump with a far
+  # form, a misc-like opcode 5 with ranges, a CASE on opcode 6 and an
+  # opcode 20 with an index rule; register 3 is the stack register. Only
+  # the shapes and variable names the extractor reads follow the release.
   DISASSEMBLER = <<~LISP
     ;-*- Mode:LISP; Package:COMPILER; Base:8; Readtable:T -*-
-    (DEFUN DISASSEMBLE-INSTRUCTION (W &AUX WD CODE KIND OFFSET TOP EXTRA)
-      (SETQ WD (FETCH W) CODE (LDB #o1004 WD) KIND (LDB 1602 WD) OFFSET (LDB 0010 WD))
-      (SETQ TOP (LDB 1402 WD) EXTRA (LDB 0602 NEXT))
-      (IF (> OFFSET 200) (SETQ OFFSET (LOGIOR -200 OFFSET)))
-      (IF (\x1d OFFSET 40000) (SETQ OFFSET (LOGIOR -40000 OFFSET)))
-      (IF (BIT-TEST 2 KIND) (SETQ OFFSET (+ OFFSET 400)))
-      (SHOW #/tab))
+    (DEFUN DISASSEMBLE-INSTRUCTION (W PC &AUX WD OP KIND DISP TOP REG ILEN SECOND-WORD)
+      (SETQ WD (FETCH W PC))
+      (SETQ ILEN (SIZE W PC) DISP (LDB 0010 WD) OP (LDB #o1004 WD))
+      (SETQ REG (LDB 0602 WD) KIND (LDB 1602 WD) TOP (LDB 1402 WD))
+      (COND ((= ILEN 2)
+             (SETQ SECOND-WORD (FETCH W (1+ PC)))
+             (UNLESS (= OP 7)
+               (SETQ REG (LDB 0602 SECOND-WORD)
+                     DISP (DPB (LDB 1003 SECOND-WORD) 0603 (LDB 0006 SECOND-WORD))))
+             (INCF PC 1)))
+      (IF (< OP 2) (SETQ OP (LDB 1005 WD)))
+      (COND ((= OP 20)
+             (PRINC (NTH REG '(LEFT RIGHT UP DOWN)))
+             (PRINC (+ (LDB 0006 DISP) (IF (MEMQ REG '(1 3)) 1 0))))
+            ((= OP 6)
+             (CASE KIND
+               (0 (FORMAT T "SPIN-UP by ~D" DISP))
+               (1 (PRINC 'SPIN-DOWN) (DISASSEMBLE-ADDRESS W REG DISP SECOND-WORD))
+               (T (FORMAT T "spin ~D is undefined" KIND))))
+            ((= OP 5)
+             (IF (BIT-TEST 2 KIND) (SETQ DISP (+ DISP 400)))
+             (COND ((< DISP 20)
+                    (PRINC (NTH (LDB 0302 DISP) '(PEEK POKE PROD NUDGE)))
+                    (PRINC (+ (LDB 0003 DISP) (IF (= (LDB 0302 DISP) 3) 2 0))))
+                   ((< DISP 40) (PRINC 'DROP) (PRINC (- DISP 13)))
+                   (T (PRINC (NAME-OF (- DISP 40))))))
+            ((= OP 7)
+             (PRINC (NTH KIND '(JUMP JUMP-IF JUMP-UNLESS NEVER)))
+             (IF (> DISP 200) (SETQ DISP (LOGIOR -200 DISP)))
+             (IF (NEQ DISP -1)
+                 (PRINC (+ PC DISP 2))
+               (SETQ DISP SECOND-WORD)
+               (IF (\x1d DISP 100000) (SETQ DISP (LOGIOR -100000 DISP)))
+               (PRINC 'FAR)
+               (PRINC (+ PC DISP 3))))
+            ((ZEROP WD) (SHOW 0))
+            ((< OP 2)
+             (DISASSEMBLE-ADDRESS W REG DISP SECOND-WORD)
+             (SHOW (NTH TOP '(D-NOWHERE D-STACK D-BACK D-FOURTH)) (NTH OP '(GRAB TOSS))))
+            (T (FORMAT T "<undefined ~O>" OP))))
+    (DEFUN DISASSEMBLE-ADDRESS (W REG DISP &OPTIONAL SECOND-WORD &AUX TEM)
+      (IF (AND (NOT SECOND-WORD) (\x1d REG 2)) (SETQ DISP (LOGAND 77 DISP)))
+      (COND ((= REG 2) (SHOW (CONSTANT-OF W DISP)))
+            ((< REG 2) (PRINC 'WORD) (LOOK-UP W DISP))
+            ((AND (= DISP 75) (NOT SECOND-WORD)) (PRINC 'PDL-POP))
+            ((< DISP 20) (PRINC HERE) (PRINC DISP))
+            ((< DISP 50) (SETQ TEM (OUTER-NAME W (- DISP 20))) (PRINC 'OUTER))
+            (T (FORMAT T "~D: undefined" DISP))))
   LISP
 
   ASSEMBLER = <<~LISP
@@ -108,10 +153,10 @@ class TestProfileIsa < Minitest::Test
 
   LOADER = <<~LISP
     ;-*- Mode:LISP; Base:8; Readtable:T -*-
-    (DEFUN FEF-INSTRUCTION-LENGTH (WD &AUX CODE OFFSET)
-      (SETQ CODE (LDB 1004 WD) OFFSET (LDB 0010 WD))
-      (COND ((AND (= CODE 7) (= OFFSET 377)) 2)
-            ((AND (< CODE 6) (\x1c OFFSET 376)) 2)
+    (DEFUN FEF-INSTRUCTION-LENGTH (WD &AUX OP DISP)
+      (SETQ OP (LDB 1004 WD) DISP (LDB 0010 WD))
+      (COND ((AND (= OP 7) (= DISP 377)) 2)
+            ((AND (< OP 6) (\x1c DISP 376)) 2)
             (T 1)))
   LISP
 
@@ -149,10 +194,10 @@ class TestProfileIsa < Minitest::Test
 
   def test_disassembler_reads_are_listed_with_their_word_in_the_order_found
     reads = entries("disassembler_fields")
-    assert_equal [%w[CODE WD 8 4], %w[KIND WD 14 2], %w[OFFSET WD 0 8], %w[TOP WD 12 2], %w[EXTRA NEXT 6 2],
-                  %w[CODE WD 8 4], %w[OFFSET WD 0 8]],
+    assert_equal [%w[DISP WD 0 8], %w[OP WD 8 4], %w[REG WD 6 2], %w[KIND WD 14 2], %w[TOP WD 12 2],
+                  %w[REG SECOND-WORD 6 2], %w[OP WD 8 5], %w[OP WD 8 4], %w[DISP WD 0 8]],
                  reads.map { _1.values_at("variable", "word", "position", "size").map(&:to_s) }
-    assert_equal [I::DISASSEMBLE] * 5 + [I::LENGTH] * 2, reads.map { _1.fetch("function") }
+    assert_equal [I::DISASSEMBLE] * 7 + [I::LENGTH] * 2, reads.map { _1.fetch("function") }
   end
 
   def test_dispatch_tables_give_each_field_value_its_entry
@@ -160,7 +205,7 @@ class TestProfileIsa < Minitest::Test
     assert_equal %w[OPDTB M-INST-OP], opcodes.values_at("dispatch", "field")
     assert_equal 16, opcodes.fetch("entries").size
     assert_equal [%w[MISC], %w[MISC1], %w[OP-6]], opcodes.fetch("entries").values_at(5, 7, 6).map { _1.fetch("entry") }
-    assert_equal %w[RA RB RC RE], entries("registers").map { _1.fetch("entry").first }
+    assert_equal %w[RA RB RC QADPDL], entries("registers").map { _1.fetch("entry").first }
     assert_equal [%w[B0], %w[P-BIT TRAP]], entries("branches").values_at(0, 3).map { _1.fetch("entry") }
   end
 
@@ -196,8 +241,8 @@ class TestProfileIsa < Minitest::Test
 
   def test_instruction_length_clauses_read_as_comparisons
     clauses = entries("instruction_length")
-    code = { "variable" => "CODE", "word" => "WD", "position" => 8, "size" => 4 }
-    offset = { "variable" => "OFFSET", "word" => "WD", "position" => 0, "size" => 8 }
+    code = { "variable" => "OP", "word" => "WD", "position" => 8, "size" => 4 }
+    offset = { "variable" => "DISP", "word" => "WD", "position" => 0, "size" => 8 }
     assert_equal [[code.merge("test" => "=", "value" => 7), offset.merge("test" => "=", "value" => 0o377)],
                   [code.merge("test" => "<", "value" => 6), offset.merge("test" => "<=", "value" => 0o376)], []],
                  clauses.map { _1.fetch("when") }
@@ -205,7 +250,7 @@ class TestProfileIsa < Minitest::Test
   end
 
   def test_sign_extensions_record_the_test_threshold_and_mask
-    assert_equal [["OFFSET", ">", 0o200, -0o200], ["OFFSET", ">=", 0o40000, -0o40000]],
+    assert_equal [["DISP", ">", 0o200, -0o200], ["DISP", ">=", 0o100000, -0o100000]],
                  entries("sign_extensions").map { _1.values_at("variable", "test", "threshold", "or_mask") }
   end
 
@@ -214,12 +259,12 @@ class TestProfileIsa < Minitest::Test
     assert_equal [["QBRALW", "CALL-IF-BIT-SET", [{ "position" => 8, "size" => 1 }, "M-JOT", "QBRLZ1"]],
                   ["QBRLZ1", "POPJ-LESS-THAN", ["M-JOT", { "constant" => 0o776 }]],
                   ["QBRLZ1", "POPJ-IF-BIT-CLEAR", [{ "position" => 16, "size" => 1 }, "M-JOT"]],
-                  ["QADPDL1", "CALL-EQUAL", ["M-DOT", { "constant" => { "form" => "BYTE-VALUE", "args" => ["Q-FAKE", 7] } },
-                                             "QADPDLT"]],
-                  ["QADPDLT", "JUMP-IF-BIT-SET", [{ "position" => 2, "size" => 1 }, "M-DOT", "QADPDLT-MAPPED"]]],
+                  ["QADPDL1", "CALL-NOT-EQUAL", ["M-DOT", { "constant" => 0o75 }, "QADPDLT"]],
+                  ["QADPDLT", "JUMP-IF-BIT-SET", [{ "position" => 4, "size" => 1 }, "M-DOT", "QADPDLT-MAPPED"]],
+                  ["QADPDLT-MAPPED", "CALL-GREATER-OR-EQUAL", ["M-DOT", { "constant" => 0o50 }, "TRAP"]]],
                  tests.map { _1.values_at("label", "instruction", "operands") }
-    refuse(/0 labels QADPDLT-MAPPED, expected 1/, **edit(I::MACROCODE, "QADPDLT-MAPPED (NO-OP)", ""))
-    refuse(/BYTE-FIELD is not \(BYTE-FIELD size position\)/, **edit(I::MACROCODE, "(BYTE-FIELD 1 2)", "(BYTE-FIELD 1 40)"))
+    refuse(/0 labels QADPDLT-MAPPED, expected 1/, **edit(I::MACROCODE, "QADPDLT-MAPPED (CALL", "(CALL"))
+    refuse(/BYTE-FIELD is not \(BYTE-FIELD size position\)/, **edit(I::MACROCODE, "(BYTE-FIELD 1 4)", "(BYTE-FIELD 1 40)"))
   end
 
   def test_branch_displacement_compares_the_microcode_bit_with_the_disassembler_extension
@@ -228,7 +273,7 @@ class TestProfileIsa < Minitest::Test
                  [branch.fetch("status"), *branch.values_at("microcode", "disassembler").map { _1.fetch("negative_from") }]
     assert_equal [7, 8, "M-JOT", "M-INST-TWICE"],
                  branch.fetch("microcode").values_at("displacement_bit", "bit", "register", "loaded_from")
-    agreed = table(**edit(I::DISASSEMBLER, "(> OFFSET 200)", "(\x1d OFFSET 200)")).fetch("branch_displacement")
+    agreed = table(**edit(I::DISASSEMBLER, "(> DISP 200)", "(\x1d DISP 200)")).fetch("branch_displacement")
     assert_equal ["derived", 128], [agreed.fetch("status"), agreed.dig("disassembler", "negative_from")]
   end
 
@@ -241,7 +286,7 @@ class TestProfileIsa < Minitest::Test
            **edit(I::MACROCODE, "(BYTE-FIELD 1 10) M-JOT QBRLZ1", "(BYTE-FIELD 1 11) M-JOT QBRLZ1"))
     refuse(/2 dispatches on BRDTAB, expected 1/,
            **edit(I::MACROCODE, "ELSEWHERE", "(DISPATCH-XCT-NEXT M-INST-KIND BRDTAB) ELSEWHERE"))
-    refuse(/0 sign extensions by -128, expected 1/, **edit(I::DISASSEMBLER, "(LOGIOR -200 OFFSET)", "(LOGIOR -100 OFFSET)"))
+    refuse(/0 sign extensions by -128, expected 1/, **edit(I::DISASSEMBLER, "(LOGIOR -200 DISP)", "(LOGIOR -100 DISP)"))
   end
 
   def test_misc_encoding_is_derived_from_the_bases_their_opcodes_and_the_extension
@@ -253,7 +298,7 @@ class TestProfileIsa < Minitest::Test
 
   def test_misc_encoding_is_refused_when_a_base_reaches_another_handler
     refuse(/misc opcodes do not dispatch to MISC and MISC1/, **edit(I::DEFMIC, "MISC1 3000", "MISC1 3400"))
-    refuse(/misc extension 128 is not 2\*\*8/, **edit(I::DISASSEMBLER, "(+ OFFSET 400)", "(+ OFFSET 200)"))
+    refuse(/misc extension 128 is not 2\*\*8/, **edit(I::DISASSEMBLER, "(+ DISP 400)", "(+ DISP 200)"))
   end
 
   def test_required_destinations_name_lap_symbols_and_give_their_codes
@@ -271,7 +316,7 @@ class TestProfileIsa < Minitest::Test
   end
 
   def test_dispatch_tables_of_the_wrong_size_are_refused
-    refuse(/QADCM1 is not 4 entries closed by \(END-DISPATCH\)/, **edit(I::MACROCODE, "#+cadr (RE)", ""))
+    refuse(/QADCM1 is not 4 entries closed by \(END-DISPATCH\)/, **edit(I::MACROCODE, "#+cadr (QADPDL)", ""))
     refuse(/BRDTAB dispatches on 1 bits, M-INST-SUB-OPCODE has 2/,
            **edit(I::MACROCODE, "(START-DISPATCH 2 0)\nBRDTAB (B0) (B1)", "(START-DISPATCH 1 0)\nBRDTAB"))
     refuse(/2 labels OPDTB, expected 1/, **edit(I::MACROCODE, "(BEGIN-COMMENT)", ""))
@@ -289,7 +334,124 @@ class TestProfileIsa < Minitest::Test
            **edit(I::PARAMETERS, "M-INST-ADR 10 0", "M-INST-ADR 10 40"))
     refuse(/0 quoted ASSOC-EQUAL alists in QB2, expected 1/, **edit(I::ASSEMBLER, "ASSOC-EQUAL", "ASSOC"))
     refuse(/FEF-INSTRUCTION-LENGTH clause is not \(test halfwords\)/, **edit(I::LOADER, "(T 1)", "(T NIL)"))
-    refuse(/not a comparison of a variable with an integer/, **edit(I::LOADER, "(= CODE 7)", "(EQ CODE 7)"))
+    refuse(/not a comparison of a variable with an integer/, **edit(I::LOADER, "(= OP 7)", "(EQ OP 7)"))
+  end
+
+  def operations = table.fetch("operations")
+
+  def operation(value) = operations.fetch("entries").find { _1.dig("when", 0).to_h.values_at("variable", "value") == ["OP", value] }
+
+  def test_the_opcode_is_read_wider_below_the_tested_value
+    assert_equal [{ "position" => 8, "size" => 4 }, { "position" => 8, "size" => 5 }, 2],
+                 operations.fetch("opcode").values_at("narrow", "wide", "below")
+  end
+
+  def test_operations_are_the_opcode_clauses_with_their_name_lists
+    clauses = operations.fetch("entries")
+    assert_equal [["OP", "=", 16], ["OP", "=", 6], ["OP", "=", 5], ["OP", "=", 7], ["WD", "=", 0], ["OP", "<", 2], nil],
+                 clauses.map { _1.fetch("when").first&.values_at("variable", "test", "value") }
+    assert_equal [["TOP", %w[D-NOWHERE D-STACK D-BACK D-FOURTH]], ["OP", %w[GRAB TOSS]]],
+                 operation(2).fetch("names").map { _1.values_at("index", "names") }
+    assert_equal [true, nil, true], [operation(2), operation(7), clauses.last].map { _1["address"] || _1["undefined"] }
+    assert_equal [%w[DISP], %w[DISP]], [operation(7), operation(5)].map { _1.fetch("sets") }
+    assert_equal({ "field" => { "variable" => "DISP", "position" => 0, "size" => 6 }, "add" => 1,
+                   "when" => { "variable" => "REG", "test" => "in", "values" => [1, 3] } },
+                 operation(0o20).fetch("index").except("citation"))
+  end
+
+  def test_nested_conds_give_ranges_names_count_bases_and_index_rules
+    cases = operation(5).fetch("cases")
+    assert_equal [[{ "variable" => "DISP", "test" => "<", "value" => 0o20 }],
+                  [{ "variable" => "DISP", "test" => "<", "value" => 0o40, "from" => 0o20 }], []],
+                 cases.map { _1.fetch("when") }
+    assert_equal [{ "variable" => "DISP", "position" => 3, "size" => 2 }, %w[PEEK POKE PROD NUDGE]],
+                 cases[0].fetch("names").first.values_at("index", "names")
+    assert_equal [{ "variable" => "DISP", "position" => 0, "size" => 3 }, 2,
+                  { "variable" => "DISP", "position" => 3, "size" => 2, "test" => "=", "value" => 3 }],
+                 cases[0].fetch("index").values_at("field", "add", "when")
+    assert_equal ["DROP", { "variable" => "DISP", "minus" => 0o13 }], cases[1].values_at("name", "offset")
+    assert_equal [nil, 0o40], [cases[2]["name"], cases[2].dig("offset", "minus")]
+  end
+
+  def test_case_clauses_name_operations_by_quoted_symbol_or_control_string
+    cases = operation(6).fetch("cases")
+    assert_equal [[0, "SPIN-UP", nil, nil], [1, "SPIN-DOWN", true, nil], [nil, nil, nil, true]],
+                 cases.map { [_1.dig("when", 0, "value"), *_1.values_at("name", "address", "undefined")] }
+  end
+
+  def modes(kind) =
+    table.dig("address_modes", kind).map do
+      [_1.dig("registers", "from"), _1.dig("registers", "to"), _1.dig("offsets", "from"), _1.dig("offsets", "to"),
+       _1.dig("index", "of"), _1.dig("index", "minus"), _1["name"] || (_1["undefined"] && :undefined)]
+    end
+
+  def test_one_word_address_modes_are_keyed_by_register_and_offset
+    assert_equal [[0, 1, 0, 63, "displacement", 0, "WORD"], [2, 2, 0, 63, "offset", 0, nil],
+                  [3, 3, 0, 15, "offset", 0, "HERE"], [3, 3, 16, 39, "offset", 16, "OUTER"],
+                  [3, 3, 40, 60, "offset", 0, :undefined], [3, 3, 61, 61, "offset", 0, "PDL-POP"],
+                  [3, 3, 62, 63, "offset", 0, :undefined]],
+                 modes("one_word")
+    assert_equal({ "when" => [{ "variable" => "SECOND-WORD", "test" => "null" },
+                              { "variable" => "REG", "test" => ">=", "value" => 2 }], "mask" => 63 },
+                 table.dig("address_modes", "mask").except("citation"))
+  end
+
+  def test_extended_address_modes_cover_the_extended_offset_without_the_pop
+    assert_equal [[0, 1, 0, 511, "offset", 0, "WORD"], [2, 2, 0, 511, "offset", 0, nil],
+                  [3, 3, 0, 15, "offset", 0, "HERE"], [3, 3, 16, 39, "offset", 16, "OUTER"],
+                  [3, 3, 40, 511, "offset", 0, :undefined]],
+                 modes("extended")
+  end
+
+  def test_address_modes_refuse_a_value_no_clause_takes
+    refuse(/no DISASSEMBLE-ADDRESS clause takes register 3 offset 40/,
+           **edit(I::DISASSEMBLER, %((T (FORMAT T "~D: undefined" DISP))), ""))
+    refuse(/SECOND-WORD is compared with an integer/, **edit(I::DISASSEMBLER, "(= DISP 75)", "(= SECOND-WORD 75)"))
+    refuse(/test is not T, AND, NOT, NULL, ZEROP or a comparison/, **edit(I::DISASSEMBLER, "(= REG 2)", "(EQ REG 2)"))
+    refuse(/DISASSEMBLE-ADDRESS is not forms without REG or DISP, its mask and its COND/,
+           **edit(I::DISASSEMBLER, "(IF (AND (NOT SECOND-WORD)", "(INCF DISP 30) (IF (AND (NOT SECOND-WORD)"))
+    refuse(/the form before DISASSEMBLE-ADDRESS.s COND is not/,
+           **edit(I::DISASSEMBLER, "(SETQ DISP (LOGAND 77 DISP))", "(SHOW 1)"))
+    refuse(/an address is wider than the 16-bit instruction or 16 bits/,
+           **edit(I::DISASSEMBLER, "(LDB 1003 SECOND-WORD) 0603 (LDB 0006", "(LDB 1010 SECOND-WORD) 1010 (LDB 0010"))
+    refuse(/SECOND-WORD field passes the 16-bit halfword/, **edit(I::DISASSEMBLER, "(LDB 1003 SECOND-WORD)", "(LDB 1606 SECOND-WORD)"))
+  end
+
+  def test_register_7_bounds_are_compared_between_microcode_and_disassembler
+    check = table.fetch("register_7")
+    assert_equal ["derived", 3], check.values_at("status", "register")
+    assert_equal [61, 16, 40], check.fetch("microcode").values_at("pop", "mapped_from", "undefined_from")
+    assert_equal [61, 16, 40], check.fetch("disassembler").values_at("pop", "mapped_from", "undefined_from")
+    moved = table(**edit(I::MACROCODE, "(A-CONSTANT 50) TRAP", "(A-CONSTANT 60) TRAP")).fetch("register_7")
+    assert_equal ["unverified", 48], [moved.fetch("status"), moved.dig("microcode", "undefined_from")]
+    refuse(/do not test one register against a pop offset/, **edit(I::MACROCODE, "(BYTE-FIELD 1 4) M-DOT", "(BYTE-FIELD 2 4) M-DOT"))
+  end
+
+  def test_the_extended_address_layout_lists_its_fields_and_when_it_applies
+    extended = table.fetch("extended_address")
+    assert_equal [{ "variable" => "ILEN", "test" => "=", "value" => 2 },
+                  { "variable" => "OP", "test" => "/=", "value" => 7, "position" => 8, "size" => 4 }],
+                 extended.fetch("when")
+    assert_equal [{ "position" => 6, "size" => 2 }, 9, 1], extended.values_at("register", "offset_bits", "pc_advance")
+    assert_equal [{ "position" => 0, "size" => 6, "offset_position" => 0 }, { "position" => 8, "size" => 3, "offset_position" => 6 }],
+                 extended.fetch("offset")
+    refuse(/extended offset's fields overlap/, **edit(I::DISASSEMBLER, "SECOND-WORD) 0603 (LDB", "SECOND-WORD) 0503 (LDB"))
+    refuse(/0 extended-address forms/, **edit(I::DISASSEMBLER, "(UNLESS (= OP 7)", "(WHEN (= OP 7)"))
+  end
+
+  def test_the_long_branch_takes_the_second_halfword_and_is_checked_against_length_and_microcode
+    long = table.fetch("long_branch")
+    assert_equal "derived", long.fetch("status")
+    assert_equal [0o377, -1], long.fetch("displacement").values_at("value", "sign_extended")
+    assert_equal [16, 0o100000], long.fetch("second_word").values_at("bits", "negative_from")
+    assert_equal [[0, 2], [1, 3]], long.values_at("short_target", "long_target").map { _1.values_at("pc_advance", "addend") }
+    assert_equal [1, 0o377], long.fetch("microcode").values_at("shift", "long_from")
+    assert_equal [4], long.fetch("instruction_length").map { _1.fetch("line") }
+    moved = table(**edit(I::MACROCODE, "(A-CONSTANT 776)", "(A-CONSTANT 774)")).fetch("long_branch")
+    assert_equal ["unverified", 0o376], [moved.fetch("status"), moved.dig("microcode", "long_from")]
+    refuse(/0 long-branch tests/, **edit(I::DISASSEMBLER, "(NEQ DISP -1)", "(NEQ DISP SOMETHING)"))
+    refuse(/compares M-JOT with 509, which sets bits below M-INST-ADR/, **edit(I::MACROCODE, "(A-CONSTANT 776)", "(A-CONSTANT 775)"))
+    refuse(/0 sign extensions of a 16-bit DISP, expected 1/, **edit(I::DISASSEMBLER, "(LOGIOR -100000 DISP)", "(LOGIOR -40000 DISP)"))
   end
 
   def test_every_source_must_be_read

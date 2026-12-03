@@ -119,6 +119,67 @@ An entry read directly from the source has no `status`. Otherwise:
   sign extension of a displacement-sized value); it is unverified when the
   two differ.
 
+* The isa table's decoder sections read the guest disassembler
+  (`sys/sys2/disass.lisp`) as tables, using its variable names: `WD` the
+  instruction, `SECOND-WORD` the following halfword, `OP`, `SUBOP`,
+  `DEST`, `REG` and `DISP` its fields (`disassembler_fields`), `ILEN` its
+  length and `PC` its address. A table is a `COND` or `CASE`; it takes the
+  first clause whose `when` conditions all hold (`[]` for the fallback).
+  A condition compares `variable` with `value` by `test`, or is `"null"`
+  (the variable is NIL; 0 is not NIL). A `<` condition after `<`
+  conditions on the same variable also gives `from`, the previous bound.
+  Each clause lists the facts of its body outside any nested table, which
+  is given as `cases`: `names`, each `(NTH index '(name ...))`, the names
+  selected by `index` (a variable or a field of one); when there are none
+  and the clause is not undefined, `name`, the first quoted symbol or
+  unbound variable it prints, else the first word of its first `FORMAT`
+  control string when that is an upper-case name (the SELF mode's name
+  is the variable SELF, whose value the disassembler prints); `address`
+  when it disassembles a source address; `sets`, the variables it assigns
+  (the misc clause adds the misc extension to `DISP`, see `misc_encoding`,
+  before its nested table tests it); `offset`, the first `(- variable minus)`; `index`, an index
+  rule `(+ field (IF condition add 0))`; and `undefined` when a control
+  string says so.
+  - `operations`: the `COND` of DISASSEMBLE-INSTRUCTION on `OP`, with
+    `opcode`, the one widening of `OP` from `narrow` to `wide` when the
+    narrow value is below `below`. In the misc clause (`OP` = 13) `DISP`
+    is the misc number: the nested table gives the array references below
+    200 octal with their index rule, and the `offset` of the UNBIND and
+    PDL-POP ranges is the count base (count = number - minus).
+  - `address_modes`: the `COND` of DISASSEMBLE-ADDRESS, evaluated for
+    every one-word address (each value of `DISP`, whose top bits are
+    `REG`) and every extended one (each register and offset of
+    `extended_address`), after its `mask`. The function must be forms that do not mention
+    `REG` or `DISP`, then the mask, then the `COND`; addresses must fit
+    the instruction width and 16 bits. Each entry is a run of
+    `registers` and `offsets` that selects one clause, with the clause's
+    name and undefined flag; `index` says what it selects: the
+    `offset` or the whole one-word `displacement`, less `minus`.
+  - `register_7` (derived): the one-word modes of the register whose
+    QADCM1 entry is QADPDL, compared with the microcode's tests: the
+    offset QADPDL1 pops at (`CALL-NOT-EQUAL`), the bit QADPDLT sends to
+    the mapped block on (`mapped_from` is 2**bit) and the bound from which
+    QADPDLT-MAPPED traps. Only the bounds are compared: the index a mode
+    gives (the mapped modes' offset - 40 octal) is the disassembler's.
+    Unverified when they differ.
+  - `extended_address`: the `(UNLESS test (SETQ REG ... DISP (DPB ...)))`
+    in the clause on `ILEN`: `when` (the `ILEN` condition and the negated
+    test, on the narrow opcode, as it precedes the widening), the
+    second-halfword `register` field and the `offset` fields, each placed
+    at `offset_position`, and `pc_advance` from the clause's `(INCF PC)`.
+  - `long_branch` (derived): the `(IF (NEQ DISP marker) short long...)`:
+    the one-word `displacement` that marks a long branch (`value`, and
+    `sign_extended` as written), the `second_word` taken whole and its
+    sign extension, and each form's target, `PC + pc_advance +
+    displacement + addend` with `PC` the instruction's first halfword. It
+    is checked against `instruction_length` (a two-halfword clause on that
+    displacement) and the microcode: QBRLZ1 compares the branch register
+    with a constant, and a branch is long from that constant up; the
+    register's field holds the displacement from bit `shift`, so
+    `long_from` = constant >> shift (refused when the constant sets bits
+    below the displacement). Unverified when they differ; the status
+    covers the marker only, not the targets or the sign.
+
 * In the fef table, PCs count halfwords from a FEF's first word.
   `header_words` gives each fixed header word's index; `header_length` is
   the number of fixed header words. An alternating-list entry `%X` whose
@@ -147,6 +208,6 @@ An entry read directly from the source has no `status`. Otherwise:
 | Table | Source | Content |
 |---|---|---|
 | `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, call-microcode references |
-| `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations |
+| `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

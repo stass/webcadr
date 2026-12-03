@@ -2436,5 +2436,1154 @@
         }
       }
     ]
+  },
+  "operations": {
+    "function": "DISASSEMBLE-INSTRUCTION",
+    "opcode": {
+      "variable": "OP",
+      "narrow": {
+        "position": 9,
+        "size": 4
+      },
+      "wide": {
+        "position": 9,
+        "size": 5
+      },
+      "below": 9,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 65,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "entries": [
+      {
+        "when": [
+          {
+            "variable": "WD",
+            "test": "=",
+            "value": 0
+          }
+        ],
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 66,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "<",
+            "value": 9
+          }
+        ],
+        "names": [
+          {
+            "index": "OP",
+            "names": [
+              "CALL",
+              "CALL0",
+              "MOVE",
+              "CAR",
+              "CDR",
+              "CADR",
+              "CDDR",
+              "CDAR",
+              "CAAR"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 69,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "index": "DEST",
+            "names": [
+              "D-IGNORE",
+              "D-PDL",
+              "D-RETURN",
+              "D-LAST"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 70,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "address": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 68,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 9
+          }
+        ],
+        "names": [
+          {
+            "index": "SUBOP",
+            "names": [
+              "ND1-UNUSED",
+              "+",
+              "-",
+              "*",
+              "/",
+              "LOGAND",
+              "LOGXOR",
+              "LOGIOR"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 73,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "address": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 72,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 10
+          }
+        ],
+        "names": [
+          {
+            "index": "SUBOP",
+            "names": [
+              "=",
+              ">",
+              "<",
+              "EQ",
+              "SETE-CDR",
+              "SETE-CDDR",
+              "SETE-1+",
+              "SETE-1-"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 76,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "address": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 75,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 11
+          }
+        ],
+        "names": [
+          {
+            "index": "SUBOP",
+            "names": [
+              "BIND-OBSOLETE?",
+              "BIND-NIL",
+              "BIND-POP",
+              "SET-NIL",
+              "SET-ZERO",
+              "PUSH-E",
+              "MOVEM",
+              "POP"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 79,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "address": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 78,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 12
+          }
+        ],
+        "names": [
+          {
+            "index": "SUBOP",
+            "names": [
+              "BR",
+              "BR-NIL",
+              "BR-NOT-NIL",
+              "BR-NIL-POP",
+              "BR-NOT-NIL-POP",
+              "BR-ATOM",
+              "BR-NOT-ATOM",
+              "BR-ILL-7"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 83,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "sets": [
+          "DISP"
+        ],
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 82,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 13
+          }
+        ],
+        "names": [
+          {
+            "index": "DEST",
+            "names": [
+              "D-IGNORE",
+              "D-PDL",
+              "D-RETURN",
+              "D-LAST"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 122,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "sets": [
+          "DISP"
+        ],
+        "cases": [
+          {
+            "when": [
+              {
+                "variable": "DISP",
+                "test": "<",
+                "value": 128
+              }
+            ],
+            "names": [
+              {
+                "index": {
+                  "variable": "DISP",
+                  "position": 4,
+                  "size": 3
+                },
+                "names": [
+                  "AR-1",
+                  "ARRAY-LEADER",
+                  "%INSTANCE-REF",
+                  "UNUSED-AREFI-3",
+                  "AS-1",
+                  "STORE-ARRAY-LEADER",
+                  "%INSTANCE-SET",
+                  "UNUSED-AREFI-7"
+                ],
+                "citation": {
+                  "file": "sys/sys2/disass.lisp",
+                  "line": 100,
+                  "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+                }
+              }
+            ],
+            "index": {
+              "field": {
+                "variable": "DISP",
+                "position": 0,
+                "size": 4
+              },
+              "add": 1,
+              "when": {
+                "variable": "DISP",
+                "position": 4,
+                "size": 2,
+                "test": "=",
+                "value": 2
+              },
+              "citation": {
+                "file": "sys/sys2/disass.lisp",
+                "line": 103,
+                "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+              }
+            },
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 98,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "DISP",
+                "test": "<",
+                "value": 144,
+                "from": 128
+              }
+            ],
+            "name": "UNBIND",
+            "offset": {
+              "variable": "DISP",
+              "minus": 127
+            },
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 105,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "DISP",
+                "test": "<",
+                "value": 160,
+                "from": 144
+              }
+            ],
+            "name": "PDL-POP",
+            "offset": {
+              "variable": "DISP",
+              "minus": 144
+            },
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 108,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "DISP",
+                "test": "=",
+                "value": 304
+              }
+            ],
+            "names": [
+              {
+                "index": "DEST",
+                "names": [
+                  "FLOOR",
+                  "CEILING",
+                  "TRUNCATE",
+                  "ROUND"
+                ],
+                "citation": {
+                  "file": "sys/sys2/disass.lisp",
+                  "line": 112,
+                  "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+                }
+              }
+            ],
+            "sets": [
+              "DEST"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 111,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "DISP",
+                "test": "=",
+                "value": 328
+              }
+            ],
+            "names": [
+              {
+                "index": "DEST",
+                "names": [
+                  "FLOOR",
+                  "CEILING",
+                  "TRUNCATE",
+                  "ROUND"
+                ],
+                "citation": {
+                  "file": "sys/sys2/disass.lisp",
+                  "line": 116,
+                  "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+                }
+              }
+            ],
+            "sets": [
+              "DEST"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 115,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [],
+            "offset": {
+              "variable": "DISP",
+              "minus": 128
+            },
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 119,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 94,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 14
+          }
+        ],
+        "cases": [
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 0
+              }
+            ],
+            "name": "STACK-CLOSURE-DISCONNECT",
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 125,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 1
+              }
+            ],
+            "name": "STACK-CLOSURE-UNSHARE",
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 126,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 2
+              }
+            ],
+            "name": "MAKE-STACK-CLOSURE",
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 134,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 3
+              }
+            ],
+            "name": "PUSH-NUMBER",
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 135,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 4
+              }
+            ],
+            "name": "STACK-CLOSURE-DISCONNECT-FIRST",
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 136,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 5
+              }
+            ],
+            "name": "PUSH-CDR-IF-CAR-EQUAL",
+            "address": true,
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 137,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [
+              {
+                "variable": "SUBOP",
+                "test": "=",
+                "value": 6
+              }
+            ],
+            "name": "PUSH-CDR-STORE-CAR-IF-CONS",
+            "address": true,
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 140,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "when": [],
+            "undefined": true,
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 143,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 123,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 16
+          }
+        ],
+        "names": [
+          {
+            "index": "REG",
+            "names": [
+              "AR-1",
+              "ARRAY-LEADER",
+              "%INSTANCE-REF",
+              "COMMON-LISP-AR-1",
+              "SET-AR-1",
+              "SET-ARRAY-LEADER",
+              "SET-%INSTANCE-REF",
+              "UNUSED-AREFI"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 146,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          },
+          {
+            "index": "DEST",
+            "names": [
+              "D-IGNORE",
+              "D-PDL",
+              "D-RETURN",
+              "D-LAST"
+            ],
+            "citation": {
+              "file": "sys/sys2/disass.lisp",
+              "line": 151,
+              "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+            }
+          }
+        ],
+        "index": {
+          "field": {
+            "variable": "DISP",
+            "position": 0,
+            "size": 6
+          },
+          "add": 1,
+          "when": {
+            "variable": "REG",
+            "test": "in",
+            "values": [
+              2,
+              6
+            ]
+          },
+          "citation": {
+            "file": "sys/sys2/disass.lisp",
+            "line": 149,
+            "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+          }
+        },
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 144,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "when": [],
+        "undefined": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 152,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      }
+    ]
+  },
+  "address_modes": {
+    "function": "DISASSEMBLE-ADDRESS",
+    "mask": {
+      "when": [
+        {
+          "variable": "REG",
+          "test": ">=",
+          "value": 4
+        },
+        {
+          "variable": "SECOND-WORD",
+          "test": "null"
+        }
+      ],
+      "mask": 63,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 170,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "one_word": [
+      {
+        "registers": {
+          "from": 0,
+          "to": 3
+        },
+        "offsets": {
+          "from": 0,
+          "to": 63
+        },
+        "index": {
+          "of": "displacement",
+          "minus": 0
+        },
+        "name": "FEF",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 172,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 4,
+          "to": 4
+        },
+        "offsets": {
+          "from": 0,
+          "to": 63
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 175,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 5,
+          "to": 5
+        },
+        "offsets": {
+          "from": 0,
+          "to": 63
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "LOCAL",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 177,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 6,
+          "to": 6
+        },
+        "offsets": {
+          "from": 0,
+          "to": 63
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "ARG",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 181,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 0,
+          "to": 31
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "SELF",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 187,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 32,
+          "to": 55
+        },
+        "index": {
+          "of": "offset",
+          "minus": 32
+        },
+        "name": "SELF-MAP",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 191,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 56,
+          "to": 62
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "undefined": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 195,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 63,
+          "to": 63
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "PDL-POP",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 185,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      }
+    ],
+    "extended": [
+      {
+        "registers": {
+          "from": 0,
+          "to": 3
+        },
+        "offsets": {
+          "from": 0,
+          "to": 1023
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "FEF",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 172,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 4,
+          "to": 4
+        },
+        "offsets": {
+          "from": 0,
+          "to": 1023
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 175,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 5,
+          "to": 5
+        },
+        "offsets": {
+          "from": 0,
+          "to": 1023
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "LOCAL",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 177,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 6,
+          "to": 6
+        },
+        "offsets": {
+          "from": 0,
+          "to": 1023
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "ARG",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 181,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 0,
+          "to": 31
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "name": "SELF",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 187,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 32,
+          "to": 55
+        },
+        "index": {
+          "of": "offset",
+          "minus": 32
+        },
+        "name": "SELF-MAP",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 191,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "registers": {
+          "from": 7,
+          "to": 7
+        },
+        "offsets": {
+          "from": 56,
+          "to": 1023
+        },
+        "index": {
+          "of": "offset",
+          "minus": 0
+        },
+        "undefined": true,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 195,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      }
+    ]
+  },
+  "register_7": {
+    "status": "derived",
+    "register": 7,
+    "handler": {
+      "entry": [
+        "QADPDL"
+      ],
+      "citation": {
+        "file": "sys/ucadr/uc-macrocode.lisp",
+        "line": 137,
+        "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+      }
+    },
+    "rule": "one-word offsets: 0 to mapped_from - 1 select an instance variable, mapped_from to undefined_from - 1 a mapped one, undefined_from to pop - 1 are undefined (the microcode traps) and pop pops the stack; only these bounds are compared, not the index each mode gives (address_modes)",
+    "microcode": {
+      "register": "M-1",
+      "pop": 63,
+      "mapped_from": 32,
+      "undefined_from": 56,
+      "citations": [
+        {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 259,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        },
+        {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 272,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        },
+        {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 278,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      ]
+    },
+    "disassembler": {
+      "pop": 63,
+      "mapped_from": 32,
+      "undefined_from": 56,
+      "citations": [
+        {
+          "file": "sys/sys2/disass.lisp",
+          "line": 187,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        },
+        {
+          "file": "sys/sys2/disass.lisp",
+          "line": 191,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        },
+        {
+          "file": "sys/sys2/disass.lisp",
+          "line": 195,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        },
+        {
+          "file": "sys/sys2/disass.lisp",
+          "line": 185,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      ]
+    },
+    "confirm": "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF corpus in the booted LOD2 world"
+  },
+  "extended_address": {
+    "when": [
+      {
+        "variable": "ILEN",
+        "test": "=",
+        "value": 2
+      },
+      {
+        "variable": "OP",
+        "test": "/=",
+        "value": 12,
+        "position": 9,
+        "size": 4
+      }
+    ],
+    "register": {
+      "position": 6,
+      "size": 3
+    },
+    "offset": [
+      {
+        "position": 0,
+        "size": 6,
+        "offset_position": 0
+      },
+      {
+        "position": 9,
+        "size": 4,
+        "offset_position": 6
+      }
+    ],
+    "offset_bits": 10,
+    "pc_advance": 1,
+    "advance_citation": {
+      "file": "sys/sys2/disass.lisp",
+      "line": 57,
+      "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+    },
+    "citation": {
+      "file": "sys/sys2/disass.lisp",
+      "line": 61,
+      "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+    },
+    "rule": "when a two-halfword instruction's narrow opcode passes the test, its source address is the second halfword's register field and the offset assembled from the listed fields, each placed at its offset_position"
+  },
+  "long_branch": {
+    "status": "derived",
+    "displacement": {
+      "value": 511,
+      "sign_extended": -1,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 86,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "second_word": {
+      "bits": 16,
+      "negative_from": 32768,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 91,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "short_target": {
+      "pc_advance": 0,
+      "addend": 1,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 88,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "long_target": {
+      "pc_advance": 1,
+      "advance_citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 57,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      },
+      "addend": 1,
+      "citation": {
+        "file": "sys/sys2/disass.lisp",
+        "line": 92,
+        "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+      }
+    },
+    "rule": "a branch whose one-word displacement is value (sign_extended once extended) is long: its displacement is the whole second halfword, negative from negative_from; a branch goes to PC + pc_advance + displacement + addend, PC being the instruction's first halfword; status covers the marker, compared with instruction_length and the microcode, not the targets or the sign",
+    "instruction_length": [
+      {
+        "file": "sys/sys/qfasl.lisp",
+        "line": 976,
+        "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+      }
+    ],
+    "microcode": {
+      "label": "QBRLZ1",
+      "register": "M-B",
+      "constant": 1022,
+      "shift": 1,
+      "long_from": 511,
+      "citation": {
+        "file": "sys/ucadr/uc-macrocode.lisp",
+        "line": 555,
+        "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+      }
+    },
+    "confirm": "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF corpus in the booted LOD2 world"
   }
 }

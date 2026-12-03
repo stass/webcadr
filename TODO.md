@@ -39,24 +39,30 @@ that falls outside or between its packages.
   characters only not-equal, less-or-equal and greater-or-equal (0x1a,
   0x1c, 0x1d) are read; any other (such as 0x1b, used by some io files) is
   refused.
-- [Medium] tools/lib/lm/profile/isa.rb: the table lacks the operand
-  meanings within register 7 (PDL-POP at offset 77, SELF and SELF-MAP
-  ranges), the AREFI/ASETI index rule, the UNBIND and POPPDL counts and
-  the disassembler's operation names per opcode, sub-opcode and
-  destination (DISASSEMBLE-INSTRUCTION and DISASSEMBLE-ADDRESS in
-  sys/sys2/disass.lisp), and `disassembler_fields` and `sign_extensions`
-  drop the condition of each read (the 5-bit OP read applies only when the
-  4-bit one is below 11; the sign extension at 100000 octal applies to the
-  long branch's second halfword). The long-displacement and
-  extended-address layouts are not extracted either. Recording every step
-  of the two functions with its guard was rejected in review: the output
-  transcribes the functions statement by statement, which the clean-room
-  rule forbids. Extract decoder-shaped facts instead: name lists keyed by
-  opcode, sub-opcode and destination; operand modes keyed by register and
-  offset range, one-word and extended; the two second-word layouts as
-  field lists; the AREFI index rule and the UNBIND/POPPDL count bases as
-  numbers. Account for RETURN (it guards later statements), LET scope and
-  Lisp truth (0 is not NIL), and refuse unknown special forms.
+- [Low] tools/lib/lm/profile/disassembly.rb: `operations` lists the
+  destination names of the misc clause without the cases where the
+  disassembler prints none (a `(RETURN)` after UNBIND and PDL-POP with
+  destination 0, `(SETQ DEST NIL)` in the FLOOR clauses). This is
+  display, not decoding; record it if E2's disassembly comparison needs it.
+- [Medium] profiles/100/isa.json: the mapped instance-variable index
+  disagrees between sources: the disassembler names mapped variable
+  offset - 40 octal (`address_modes`), while QADPDLT-MAPPED indexes
+  SELF's mapping table with the offset itself (sys/ucadr/uc-macrocode.lisp
+  around line 281). Settle whether mapping tables carry a 40-entry bias
+  (E2, or the flavor system's table construction) and mark the mode.
+- [Low] tools/lib/lm/profile/disassembly.rb: the extended-address register
+  7 modes (no pop, offsets from 70 octal undefined), the branch targets,
+  the long branch's second-halfword sign (bit 15) and the misc-range forms
+  (array references below 200 octal, UNBIND and PDL-POP counts) rest on
+  the disassembler alone; check them against the microcode (the
+  extended-address operand path, QBRLZ1's bit test after its 17-bit load,
+  the AREFI, UNBIND and POPPDL handlers).
+- [Low] tools/lib/lm/profile/disassembly.rb: `operations` gives no operand
+  kind for ND4 sub-opcodes 0-4 (local slot or immediate), and the two
+  FLOOR misc clauses (304 and 328) differ only in the value they test
+  (misc.json names them INTERNAL-FLOOR-1 and -2). The module also reads
+  Isa's constants and must be required after them (bottom of isa.rb);
+  move the shared constants to a module both require if it grows.
 - [Low] tools/lib/lm/profile/isa.rb: `microcode_tests` records the
   conditional transfers of the register 7 handler blocks but not the
   register loads before them (M-1 from M-INST-DELTA in QADPDL); the ND4,
