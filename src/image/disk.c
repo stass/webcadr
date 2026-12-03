@@ -82,11 +82,28 @@ static const char *const error_text[] = {
 	[LM_DISK_EBAND_SIZE] = "partition is too small for a band header",
 	[LM_DISK_EBAND_VALID_SIZE] =
 	    "band valid size exceeds its partition",
-	[LM_DISK_EBAND_COMPRESSED] =
-	    "unsupported band format: compressed pages are not decoded",
-	[LM_DISK_EBAND_INCREMENTAL] =
-	    "unsupported band format: incremental bands are not decoded",
-	[LM_DISK_EBAND_FORMAT] = "unknown band format",
+	[LM_DISK_EBAND_INCREMENTAL] = "incremental bands are not decoded: "
+	    "no band of this format has been checked against data",
+	[LM_DISK_EBAND_FORMAT] =
+	    "band format word and its low halfword name different layouts",
+	[LM_DISK_EBAND_WINDOW] = "band ends before its region-table window",
+	[LM_DISK_EBAND_TABLES] = "region tables lie outside the table window",
+	[LM_DISK_EBAND_ORIGIN] =
+	    "REGION-ORIGIN entry of a fixed area is not its address",
+	[LM_DISK_EBAND_REGION] =
+	    "region pages run past the virtual address space",
+	[LM_DISK_EBAND_UNCARRIED] =
+	    "region pages lie past the end of the page image",
+	[LM_DISK_EBAND_PAST_END] =
+	    "region walk reaches the last block of the partition",
+	[LM_DISK_EBAND_OVERLAP] = "two regions place the same virtual page",
+	[LM_DISK_EBAND_PLACEMENT] =
+	    "region-table page is not on the block it was read from",
+	[LM_DISK_EBAND_BLOCKS] = "blocks the walk consumes differ from the "
+	    "header valid size",
+	[LM_DISK_EBAND_HIGHEST] = "regions end off the header highest "
+	    "virtual page",
+	[LM_DISK_EBAND_SINK] = "page sink refused a page",
 };
 
 const char *
@@ -366,20 +383,4 @@ lm_band_read_header(const lm_disk_t *disk, const lm_disk_label_t *label,
 	if (header->valid_size_set && header->valid_size > p->size)
 		return LM_DISK_EBAND_VALID_SIZE;
 	return LM_DISK_OK;
-}
-
-lm_disk_error_t
-lm_band_check_page_format(const lm_band_header_t *header)
-{
-	/* The flagged formats are open work in TODO.md. */
-	switch (header->format) {
-	case 0:
-		return LM_DISK_OK;
-	case LM_BAND_FORMAT_COMPRESSED:
-		return LM_DISK_EBAND_COMPRESSED;
-	case LM_BAND_FORMAT_INCREMENTAL:
-		return LM_DISK_EBAND_INCREMENTAL;
-	default:
-		return LM_DISK_EBAND_FORMAT;
-	}
 }

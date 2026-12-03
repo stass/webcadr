@@ -77,4 +77,47 @@
 /* A valid size at or below the floor is unset. */
 #define LM_BAND_VALID_SIZE_FLOOR 8
 
+/* Band layouts: a format word equal to one of these, else a page image. */
+#define LM_BAND_LAYOUT_REGIONWISE 512
+#define LM_BAND_LAYOUT_INCREMENTAL 513
+/* The layout numbers docs/band-format.md names. */
+#define LM_BAND_LOW_PAGES 3
+#define LM_BAND_FIRST_REGION 3
+#define LM_BAND_PAGE_ROUND 255
+#define LM_BAND_TABLE_WINDOW_FIRST_PAGE 7
+#define LM_BAND_TABLE_WINDOW_END_PAGE 16
+#define LM_BAND_ORIGIN_POINTER_WORD 0
+#define LM_BAND_SYSTEM_COMMUNICATION_ADDRESS 256
+/* Fields: a value is (word >> POSITION) & ((1 << SIZE) - 1). */
+#define LM_BAND_PAGE_FIELD_POSITION 8
+#define LM_BAND_PAGE_FIELD_SIZE 16
+#define LM_BAND_POINTER_FIELD_POSITION 0
+#define LM_BAND_POINTER_FIELD_SIZE 25
+#define LM_BAND_SPACE_TYPE_POSITION 9
+#define LM_BAND_SPACE_TYPE_SIZE 4
+#define LM_BAND_SPACE_TYPE_FREE 0
+/* Region space types: X(name, value). */
+#define LM_BAND_SPACE_TYPES(X) \
+	X("%REGION-SPACE-FREE", 0) \
+	X("%REGION-SPACE-OLD", 1) \
+	X("%REGION-SPACE-NEW", 2) \
+	X("%REGION-SPACE-NEW1", 3) \
+	X("%REGION-SPACE-NEW2", 4) \
+	X("%REGION-SPACE-NEW3", 5) \
+	X("%REGION-SPACE-NEW4", 6) \
+	X("%REGION-SPACE-NEW5", 7) \
+	X("%REGION-SPACE-NEW6", 8) \
+	X("%REGION-SPACE-STATIC", 9) \
+	X("%REGION-SPACE-FIXED", 10) \
+	X("%REGION-SPACE-EXTRA-PDL", 11) \
+	X("%REGION-SPACE-COPY", 12) \
+
+/* The region number of each area in band.areas, by role. */
+#define LM_BAND_SYSTEM_COMMUNICATION_REGION 1
+#define LM_BAND_MICROCODE_REGION 3
+#define LM_BAND_ORIGIN_REGION 4
+#define LM_BAND_LENGTH_REGION 5
+#define LM_BAND_BITS_REGION 6
+#define LM_BAND_FREE_POINTER_REGION 7
+
 #endif

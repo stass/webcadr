@@ -93,7 +93,7 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 		sink += touch(&label, label.partitions[i].name);
 		sink += touch(&label, label.partitions[i].comment);
 		if (lm_band_read_header(&disk, &label, i, &h) == LM_DISK_OK)
-			sink += (uint32_t)lm_band_check_page_format(&h);
+			sink += h.format + h.valid_size + h.highest_virtual_page;
 	}
 	(void)sink;
 	return 0;

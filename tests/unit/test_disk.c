@@ -548,24 +548,9 @@ LM_TEST(disk_band_header_needs_its_partition_and_block)
 	LM_CHECK(lm_band_read_header(&disk, &label, 1, &h) == LM_DISK_EREAD);
 }
 
-LM_TEST(disk_flagged_band_formats_are_unsupported)
-{
-	lm_band_header_t h = { 0 };
-
-	LM_CHECK(lm_band_check_page_format(&h) == LM_DISK_OK);
-	h.format = LM_BAND_FORMAT_COMPRESSED;
-	LM_CHECK(lm_band_check_page_format(&h) == LM_DISK_EBAND_COMPRESSED);
-	h.format = LM_BAND_FORMAT_INCREMENTAL;
-	LM_CHECK(lm_band_check_page_format(&h) == LM_DISK_EBAND_INCREMENTAL);
-	h.format = 7;
-	LM_CHECK(lm_band_check_page_format(&h) == LM_DISK_EBAND_FORMAT);
-	h.format = 0xffff;
-	LM_CHECK(lm_band_check_page_format(&h) == LM_DISK_EBAND_FORMAT);
-}
-
 LM_TEST(disk_every_error_has_a_description)
 {
-	for (int e = LM_DISK_OK; e <= LM_DISK_EBAND_FORMAT; e++)
+	for (int e = LM_DISK_OK; e <= LM_DISK_EBAND_SINK; e++)
 		LM_CHECK(strcmp(lm_disk_strerror((lm_disk_error_t)e),
 		    "unknown disk error") != 0);
 	LM_CHECK(strcmp(lm_disk_strerror((lm_disk_error_t)999),

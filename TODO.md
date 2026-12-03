@@ -434,13 +434,38 @@ that falls outside or between its packages.
   compressed, so direct boot needs this. Needs a specification-role table
   of the page formats (from the band reader in the release) and a decoder
   implemented from it.
+- [Medium] docs/band-format.md, src/image/band.c: regionwise step 5
+  ("the restore stops when the walk reaches the band's last block") does
+  not give the exact comparison. The decoder refuses a band whose walk
+  would place a page on the partition's last block, so it accepts a walk
+  that consumes size - 1 blocks (`band_regionwise_may_end_one_block_
+  before_the_partition`). Needs a specification-role statement of the
+  comparison, then the check and test kept or changed to match.
+- [Medium] docs/band-format.md, include/lm/band.h: the decoder refuses
+  bands for more reasons than step 6 lists, as input validation: format
+  word and low halfword naming different layouts, REGION-ORIGIN entry 1
+  not the system-communication address, a region's origin or page count
+  wider than `page_field` (the contract's formula would wrap), two regions
+  placing one page, a table page never placed, blocks consumed or region
+  end differing from the header, and for a page image the table window,
+  table and region checks (so an empty band such as `LOD3` is refused).
+  The release bands pass all of them (E11). Needs the specification role
+  to state each refusal in the contract, or say which to drop.
+- [Low] docs/band-format.md: the opening paragraph names only the
+  specification-role implementations (`tools/band-decode`, `LM::Band`);
+  the runtime decoder is `src/image/band.c`.
+- [Low] src/image/band.c: incremental bands (format 513) are refused.
+  docs/band-format.md describes the layout, but no incremental band has
+  been checked against data (E11 open item). Decode them once `usim` has
+  saved one and E11 records it.
 - [Low] tools/lm/label.c, profiles/100/disk.json: `lm label` prints band
   headers for partitions named `LOD...`, the release disk's naming. The
   table does not say how the system tells a band partition from others;
   extract that rule and use it instead of the prefix.
 - [Low] tools/gen-disk-layout: no `tests/tools` test feeds it altered
   tables to exercise its refusals (word encoding, check word against
-  READ-DISK-LABEL's tests, field overlap, band read rules).
+  READ-DISK-LABEL's tests, field overlap, band read rules, band page
+  layout, space types, layouts and areas).
 - [Low] compiler, browser host (design 9.3, E13): rerun the E13 spike in the
   installed Safari once "Allow remote automation" is enabled in its Developer
   settings (`safaridriver` refuses a session until then); run a long

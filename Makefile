@@ -215,13 +215,14 @@ check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label and
-# lm disasm, in the current VARIANT.
+# lm disasm and lm band, in the current VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
-	LM=$(LM_BIN) $(RUBY) tests/integration/test_lm_label.rb
-	LM=$(LM_BIN) $(RUBY) tests/integration/test_lm_disasm.rb
+	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
+		tests/integration/test_lm_band.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -250,15 +251,17 @@ check-repro:
 	done
 	@echo "check-repro: $(REPRO_OUTPUTS) are byte-identical"
 
-# lm label on the unpacked release disk, checked against the facts in
-# profiles/100/evidence/E11.md. Not part of check: the image is not in the
-# repository. Skipped, with a message, when RELEASE_DISK does not exist.
+# lm label and lm band on the unpacked release disk, checked against the
+# facts in profiles/100/evidence/E11.md. Not part of check: the image is not
+# in the repository. Skipped, with a message, when RELEASE_DISK does not exist.
 RELEASE_DISK ?= var/ref/disk-sys-100-0.img
 
 check-release-disk: $(LM_BIN)
 	@if [ -f "$(RELEASE_DISK)" ]; then \
-		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" \
-			$(RUBY) tests/integration/test_release_label.rb; \
+		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" $(RUBY) -e \
+			'ARGV.each { require File.expand_path(_1) }' \
+			tests/integration/test_release_label.rb \
+			tests/integration/test_release_band.rb; \
 	else \
 		echo "check-release-disk: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
 	fi
@@ -268,7 +271,7 @@ check-release-disk: $(LM_BIN)
 F := $(BUILD)/fuzz
 FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
-FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef
+FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -281,6 +284,11 @@ $(F)/fuzz-fef: tests/fuzz/fuzz_fef.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h src/isa/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_fef.c $(CORE_SRCS)
+
+$(F)/fuzz-band: tests/fuzz/fuzz_band.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_band.c $(CORE_SRCS)
 
 clean:
 	rm -rf $(BUILD)

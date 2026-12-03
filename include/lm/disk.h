@@ -53,9 +53,20 @@ typedef enum lm_disk_error {
 	LM_DISK_ENO_PARTITION,     /* no partition with that index */
 	LM_DISK_EBAND_SIZE,        /* the partition has no header block */
 	LM_DISK_EBAND_VALID_SIZE,  /* the valid size exceeds the partition */
-	LM_DISK_EBAND_COMPRESSED,  /* compressed pages are not decoded */
+	/* Band decoding (lm/band.h). */
 	LM_DISK_EBAND_INCREMENTAL, /* incremental bands are not decoded */
-	LM_DISK_EBAND_FORMAT,      /* a band format no table or evidence names */
+	LM_DISK_EBAND_FORMAT,      /* format word and low halfword disagree */
+	LM_DISK_EBAND_WINDOW,      /* band ends before its region-table window */
+	LM_DISK_EBAND_TABLES,      /* a region table lies outside the window */
+	LM_DISK_EBAND_ORIGIN,      /* a fixed REGION-ORIGIN entry is wrong */
+	LM_DISK_EBAND_REGION,      /* a region's pages overflow the page field */
+	LM_DISK_EBAND_UNCARRIED,   /* a region's pages lie past a page image */
+	LM_DISK_EBAND_PAST_END,    /* the walk reaches the partition's last block */
+	LM_DISK_EBAND_OVERLAP,     /* two regions place the same page */
+	LM_DISK_EBAND_PLACEMENT,   /* a table page is not where it was read */
+	LM_DISK_EBAND_BLOCKS,      /* blocks consumed differ from the valid size */
+	LM_DISK_EBAND_HIGHEST,     /* regions end off the highest virtual page */
+	LM_DISK_EBAND_SINK,        /* the page sink refused a page */
 } lm_disk_error_t;
 
 /* A short NUL-terminated description of an error code. */
@@ -136,8 +147,8 @@ bool lm_disk_string_equals(const lm_disk_label_t *label, lm_disk_string_t s,
 
 /*
  * The system-communication words disk.json band.words lists. `format` is
- * LM_BAND_FORMAT_COMPRESSED, LM_BAND_FORMAT_INCREMENTAL or a value with
- * neither flag.
+ * the format word's low halfword, as DESCRIBE-PARTITION reads it; the
+ * band decoder (lm/band.h) also reads the whole word.
  */
 typedef struct lm_band_header {
 	uint32_t format;            /* low halfword */
@@ -155,14 +166,5 @@ typedef struct lm_band_header {
  */
 lm_disk_error_t lm_band_read_header(const lm_disk_t *disk,
     const lm_disk_label_t *label, uint32_t index, lm_band_header_t *header);
-
-/*
- * Whether the band's pages can be read as stored. LM_DISK_OK only for
- * format 0, the format of the release's uncompressed LOD1
- * (profiles/100/evidence/E11.md); LM_DISK_EBAND_COMPRESSED and
- * LM_DISK_EBAND_INCREMENTAL for the two flagged formats, whose page layout
- * no profile table describes; LM_DISK_EBAND_FORMAT for any other value.
- */
-lm_disk_error_t lm_band_check_page_format(const lm_band_header_t *header);
 
 #endif

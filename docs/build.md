@@ -23,13 +23,13 @@ make check-repro
 | `check` | `check-dev` and `check-asan` |
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
-| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label` and `lm disasm` (`tests/integration/test_lm_label.rb`, `test_lm_disasm.rb`) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm` and `lm band` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
-| `check-release-disk` | runs `lm label` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` (`tests/integration/test_release_label.rb`); prints a message and passes when the image is absent. Not part of `check` |
+| `check-release-disk` | runs `lm label` and `lm band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`); prints a message and passes when the image is absent. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
 | `clean` | removes `build/` |
@@ -153,9 +153,11 @@ fails rather than write output from a malformed one. The set:
   its naming rule and how entries the table marks unverified appear.
 * `include/lm/disk_layout.h`, which `tools/gen-disk-layout` writes from
   `profiles/100/disk.json`: the block size, pack types, label and
-  partition-descriptor layout and band-header words the label reader
-  (`src/image/disk.c`) uses. The generator also checks the table's own
-  consistency and refuses a layout the reader does not implement.
+  partition-descriptor layout, the band-header words the label reader
+  (`src/image/disk.c`) uses, and the band layout numbers, space types and
+  table areas the band decoder (`src/image/band.c`) uses. The generator
+  also checks the table's own consistency and refuses a layout the reader
+  or decoder does not implement.
 * `src/isa/decode_tables.h`, which `tools/gen-decode-tables`
   (`tools/lib/lm/decode_tables.rb`) writes from `profiles/100/isa.json` and
   `misc.json`: the instruction decoder's field layout, names, address-mode
@@ -197,16 +199,18 @@ branch target outside the code.
 
 ## Fuzzing
 
-`make fuzz` builds each target with ASan and UBSan under `build/fuzz/`:
+`make fuzz` builds each target in `tests/fuzz/` with ASan, UBSan and
+libFuzzer, from the core sources:
 
 | Target | Input |
 |---|---|
-| `fuzz-disk-label` | a disk size and blocks for the label and band-header reader (`tests/fuzz/fuzz_disk_label.c`) |
-| `fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
+| `build/fuzz/fuzz-disk-label` | a disk size, then label and partition blocks (`tests/fuzz/fuzz_disk_label.c`); dictionary `tests/fuzz/disk_label.dict` |
+| `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
+| `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
 
 Run a target with finite limits, for example
-`build/fuzz/fuzz-fef -max_total_time=600 -max_len=16384 CORPUS-DIR`
-(`fuzz-disk-label` also takes `-dict=tests/fuzz/disk_label.dict`).
+`build/fuzz/fuzz-band -max_total_time=600 -rss_limit_mb=2048 -timeout=10
+CORPUS_DIR`, with the corpus outside the repository.
 
 ## Reproducibility
 
@@ -246,8 +250,9 @@ lands.
 | `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |
 | `src/host/wasm.c`, `src/host/wasm-imports.txt` | `make check-wasm` | `make check` |
 | `tools/lm/` | `make check-unit` | `make check` |
-| `src/image/disk.c`, `tools/lm/label.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
+| `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
+| `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |

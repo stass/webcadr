@@ -6,6 +6,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "band.h"
 #include "disasm.h"
 #include "label.h"
 #include "lm/core.h"
@@ -15,7 +16,8 @@ usage(void)
 {
 	fputs("usage: lm --version\n"
 	    "       lm label IMAGE\n"
-	    "       lm disasm WORDS ADDRESS\n", stderr);
+	    "       lm disasm WORDS ADDRESS\n"
+	    "       lm band IMAGE NAME [PAGES]\n", stderr);
 	return 2;
 }
 
@@ -30,5 +32,7 @@ main(int argc, char **argv)
 		return lm_label_main(argv[2]);
 	if (argc == 4 && strcmp(argv[1], "disasm") == 0)
 		return lm_disasm_main(argv[2], argv[3]);
+	if ((argc == 4 || argc == 5) && strcmp(argv[1], "band") == 0)
+		return lm_band_main(argv[2], argv[3], argc == 5 ? argv[4] : NULL);
 	return usage();
 }
