@@ -204,15 +204,3 @@ lm_t0_op_length(lm_t *vm, const insn_t *in)
 	vm->state.t = typed_pointer(length);
 	return lm_t0_deliver(vm, in);
 }
-
-/*
- * LENGTH of an array (16.5 step 5, the array header of 16.7) is the array
- * group's; it stops UNIMPLEMENTED.
- */
-bool
-lm_t0_array_length(lm_t *vm, const insn_t *in, lm_q_t word, lm_q_t *out)
-{
-	(void)out;
-	return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-	    "array LENGTH (16.5)", NULL, typed_pointer(word));
-}

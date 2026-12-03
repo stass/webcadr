@@ -220,6 +220,24 @@ list_dispatch_halts(lm_q_t q)
 	}
 }
 
+/*
+ * AREFI-NEW's row (bits 6-8) and immediate index k (bits 0-5), from the
+ * first halfword alone (16.1): the microcode reads no second halfword,
+ * whatever length the decoder gives the word, so neither do the handler
+ * lookup and the handlers.
+ */
+static inline unsigned
+arefi_row(const lm_op_t *op)
+{
+	return (op->raw >> 6) & 07u;
+}
+
+static inline unsigned
+arefi_k(const lm_op_t *op)
+{
+	return op->raw & 077u;
+}
+
 /* The branch handlers (op_branch.c), one per QIBRN catalog row. */
 bool lm_t0_op_br(lm_t *vm, const insn_t *in);
 bool lm_t0_op_br_nil(lm_t *vm, const insn_t *in);
@@ -376,5 +394,22 @@ bool lm_t0_op_special_pdl_index(lm_t *vm, const insn_t *in);
 bool lm_t0_op_unbind_to_index(lm_t *vm, const insn_t *in);
 bool lm_t0_op_unbind_to_index_move(lm_t *vm, const insn_t *in);
 bool lm_t0_op_unbind_to_index_under_n(lm_t *vm, const insn_t *in);
+
+/*
+ * The one-dimensional array reads, the leader and the instance slot
+ * accessors (op_array.c, 16.7-16.11), one handler per catalog row.
+ */
+bool lm_t0_op_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_common_lisp_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_array_leader(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_array_leader(lm_t *vm, const insn_t *in);
+bool lm_t0_op_instance_ref(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_instance_ref(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_common_lisp_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_array_leader(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_set_array_leader(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_instance_ref(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in);
 
 #endif

@@ -485,6 +485,14 @@ that falls outside or between its packages.
   compile-to-core allocation in qclap.lisp. A name census (no release
   file but the constants file and its patch names a fast-FEF type or
   field) would replace them and hold by construction.
+- [Low] src/isa/decode.c: an AREFI word with displacement 0776 (register 7,
+  k 62, such as `020776`) counts as two halfwords and takes its register
+  and index from the second, so a stop report or a disassembly names it
+  AR-1. The microcode runs AREFI-NEW from the first halfword alone
+  (docs/instruction-contract.md 16.1), and the interpreter selects its row
+  from `raw` (`arefi_row`), so it stops as the unused row. Whether the
+  guest disassembler reads it as extended is unverified; settle that and
+  make the decoder agree.
 - [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
   disassembler's count, number - 127 (`operations`), while misc.json names
   number 128 `UNBIND-0`; the PDL-POP range agrees with its names
@@ -765,13 +773,15 @@ that falls outside or between its packages.
   (xlate is private to `src/core/mem.c`), so a running function placed on
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
-- [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c: a
-  trap inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH, MEMQ,
-  %P-CONTENTS-OFFSET or a bind's `PDL-OVERFLOW SPECIAL`
-  stops without the continuation of docs/instruction-contract.md 12.2,
-  15.8 and 16.12: the live values (`M-A` the argument; `M-B`, `M-C`, `M-D` of
-  MEMQ; `M-B` and `VMA` of %P-CONTENTS-OFFSET; a bind's `L`, old word and
-  new value, and entry's S-V pointer and slot) stay in host locals, and
+- [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c,
+  src/core/op_array.c: a trap inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH,
+  MEMQ, %P-CONTENTS-OFFSET, a bind's `PDL-OVERFLOW SPECIAL` or an array,
+  leader or instance row stops without the continuation of
+  docs/instruction-contract.md 12.2, 15.8 and 16.12: the live values (`M-A`
+  the argument; `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA` of
+  %P-CONTENTS-OFFSET; a bind's `L`, old word and new value, and entry's S-V
+  pointer and slot; the array rows' `M-A`, `M-B`, `M-E`, `M-Q`, `M-S`, the
+  instance rows' `M-1`, `M-2` and the SET value) stay in host locals, and
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.

@@ -3512,7 +3512,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, the array_ar_1 and array_misc_ar_1 tests; fixture s011/body-14843 (its first AR-1 agrees, its second is on an indirect array and stops, 16.13)",
+      "status": "implemented"
     },
     "MISC 528": {
       "contract": "docs/instruction-contract.md sections 16.7-16.9: check the index is a fixnum, pop the index and the array, decode the one-dimensional array, read the element by the COMMON-LISP column (strings as characters) of section 16.8, deliver by section 6.6",
@@ -3544,7 +3546,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_common_lisp_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_common_lisp_ar_1_reads_a_string_as_characters and the array_ar_1 trap tests; no reference fixture runs it",
+      "status": "implemented"
     },
     "AREFI-NEW AR-1": {
       "contract": "docs/instruction-contract.md sections 16.7-16.9: pop the array, decode it with the immediate index k (bits 0-5), read the element by the AR-1 column of section 16.8, deliver through QMDTBD",
@@ -3576,7 +3580,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_arefi_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_ar_1_reads_an_art_q_element_as_the_worked_example, array_ar_1_traps_an_index_at_or_past_the_length_in_each_form; fixtures s011/call-19548 (agrees), s011/call-19862",
+      "status": "implemented"
     },
     "AREFI-NEW COMMON-LISP-AR-1": {
       "contract": "docs/instruction-contract.md sections 16.7-16.9: pop the array, decode it with the immediate index k (bits 0-5), read the element by the COMMON-LISP column (strings as characters) of section 16.8, deliver through QMDTBD",
@@ -3608,7 +3614,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_arefi_common_lisp_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_common_lisp_ar_1_reads_a_string_as_characters, array_ar_1_traps_an_index_at_or_past_the_length_in_each_form, array_ar_1_traps_a_bad_type_and_stops_on_a_float_type; fixture s27/call-1035007647 (agrees)",
+      "status": "implemented"
     },
     "MISC 280": {
       "contract": "docs/instruction-contract.md section 16.10: check the index is a fixnum, pop the index and the array, GAHDR, the leader address, TRANSPORT read of the slot into t, deliver by section 6.6",
@@ -3639,7 +3647,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_misc_array_leader_reads_a_leader_element, array_leader_without_a_leader_traps_as_the_worked_example, array_leader_traps_a_non_fixnum_index_and_one_past_the_leader, array_gahdr_traps_on_a_non_array_and_halts_on_a_non_header; fixture s011/body-14843",
+      "status": "implemented"
     },
     "MISC 485": {
       "contract": "docs/instruction-contract.md section 16.10: pop the value into t, then as ARRAY-LEADER to the leader address; write t (CDR code 0) at the slot by the raw write after the write test; deliver by section 6.6",
@@ -3671,7 +3681,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_set_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_array_leader_writes_the_value_with_cdr_code_zero, array_set_array_leader_traps_with_the_value_in_t, array_set_array_leader_write_fault_stops_after_the_pops; no reference fixture runs it",
+      "status": "implemented"
     },
     "AREFI-NEW ARRAY-LEADER": {
       "contract": "docs/instruction-contract.md section 16.10: pop the array, GAHDR, the leader address of the immediate index k, TRANSPORT read of the slot into t, deliver through QMDTBD",
@@ -3701,7 +3713,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_arefi_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/call-19548 (agrees)",
+      "status": "implemented"
     },
     "AREFI-NEW SET-ARRAY-LEADER": {
       "contract": "docs/instruction-contract.md section 16.10: pop the value into t, pop the array, GAHDR, the leader address of the immediate index k; write t (CDR code 0) at the slot by the raw write after the write test; deliver through QMDTBD",
@@ -3732,7 +3746,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_arefi_set_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/body-160044678 (agrees, the checkpoint included)",
+      "status": "implemented"
     },
     "MISC 336": {
       "contract": "docs/instruction-contract.md section 16.11: pop the index (its pointer, no type check), check and pop the instance, the slot locative, TRANSPORT read of the slot into t, deliver by section 6.6",
@@ -3762,7 +3778,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_misc_instance_ref_reads_a_slot, instance_ref_traps_slot_zero_and_a_slot_past_the_size, instance_ref_traps_a_non_instance_and_a_bad_header; no reference fixture runs it",
+      "status": "implemented"
     },
     "MISC 486": {
       "contract": "docs/instruction-contract.md section 16.11: pop the value, then as %INSTANCE-REF to the slot locative; store the value by the TRANSPORT-WRITE typed write, keeping the slot's CDR code; t := the value; deliver by section 6.6",
@@ -3794,7 +3812,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_set_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_misc_set_instance_ref_keeps_the_slot_cdr_code; no reference fixture runs it",
+      "status": "implemented"
     },
     "AREFI-NEW %INSTANCE-REF": {
       "contract": "docs/instruction-contract.md section 16.11: check and pop the instance, the slot locative of slot k + 1, TRANSPORT read of the slot into t, deliver through QMDTBD",
@@ -3823,7 +3843,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_arefi_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_arefi_instance_ref_reads_slot_k_plus_one, instance_ref_transport_trap_leaves_the_slot_locative_in_t, instance_ref_traps_a_non_instance_and_a_bad_header; fixture s011/body-55299 (agrees)",
+      "status": "implemented"
     },
     "AREFI-NEW SET-%INSTANCE-REF": {
       "contract": "docs/instruction-contract.md section 16.11: pop the value, check and pop the instance, the slot locative of slot k + 1; write the value (CDR code 0) at the slot by the raw write after the write test; t := the value; deliver through QMDTBD",
@@ -3853,7 +3875,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_arefi_set_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_arefi_set_instance_ref_writes_cdr_code_zero_as_the_worked_example; fixtures s011/body-4987 and s011/body-11518 (their boundaries agree through the store; each stops on a later row before its checkpoint)",
+      "status": "implemented"
     },
     "MISC 438": {
       "contract": "docs/device-contract.md section 2.5: pop the RQB, find its data origin as GAHDR does, read command, CLP and disk address (RQB words 1-3), run the transfer of section 2.4, clear the run light, write status, memory address, final address and ECC (words 4-7) and the completion word (word 0), deliver NIL",

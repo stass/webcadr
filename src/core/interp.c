@@ -668,6 +668,23 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 371", lm_t0_op_min, LM_FORM_MISC, 13, 371),
 	HANDLER("MISC 377", lm_t0_op_symbolp, LM_FORM_MISC, 13, 377),
 	HANDLER("MISC 407", lm_t0_op_abs, LM_FORM_MISC, 13, 407),
+	HANDLER("MISC 330", lm_t0_op_ar_1, LM_FORM_MISC, 13, 330),
+	HANDLER("MISC 528", lm_t0_op_common_lisp_ar_1, LM_FORM_MISC, 13, 528),
+	HANDLER("MISC 280", lm_t0_op_array_leader, LM_FORM_MISC, 13, 280),
+	HANDLER("MISC 485", lm_t0_op_set_array_leader, LM_FORM_MISC, 13, 485),
+	HANDLER("MISC 336", lm_t0_op_instance_ref, LM_FORM_MISC, 13, 336),
+	HANDLER("MISC 486", lm_t0_op_set_instance_ref, LM_FORM_MISC, 13, 486),
+	HANDLER("AREFI-NEW AR-1", lm_t0_op_arefi_ar_1, LM_FORM_AREFI, 16, 0),
+	HANDLER("AREFI-NEW ARRAY-LEADER", lm_t0_op_arefi_array_leader,
+	    LM_FORM_AREFI, 16, 1),
+	HANDLER("AREFI-NEW %INSTANCE-REF", lm_t0_op_arefi_instance_ref,
+	    LM_FORM_AREFI, 16, 2),
+	HANDLER("AREFI-NEW COMMON-LISP-AR-1", lm_t0_op_arefi_common_lisp_ar_1,
+	    LM_FORM_AREFI, 16, 3),
+	HANDLER("AREFI-NEW SET-ARRAY-LEADER", lm_t0_op_arefi_set_array_leader,
+	    LM_FORM_AREFI, 16, 5),
+	HANDLER("AREFI-NEW SET-%INSTANCE-REF", lm_t0_op_arefi_set_instance_ref,
+	    LM_FORM_AREFI, 16, 6),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))
@@ -696,7 +713,8 @@ static const handler_t *
 find_handler(const lm_op_t *op)
 {
 	unsigned opcode = lm_insn_opcode(op->raw);
-	unsigned sub_or_misc = op->form == LM_FORM_MISC ? op->misc : op->sub;
+	unsigned sub_or_misc = op->form == LM_FORM_MISC ? op->misc :
+	    op->form == LM_FORM_AREFI ? arefi_row(op) : op->sub;
 
 	if (!runs(op))
 		return NULL;

@@ -775,12 +775,13 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 			found = true;
 			LM_CHECK(row->opcode == h->opcode);
 			LM_CHECK(h->sub_or_misc < 0 ? same(row->kind, "OPCODE") :
-			    same(row->kind, h->form == LM_FORM_MISC ? "MISC" : "SUBOP") &&
+			    same(row->kind, h->form == LM_FORM_MISC ? "MISC" :
+			    h->form == LM_FORM_AREFI ? "REG" : "SUBOP") &&
 			    row->value == (unsigned)h->sub_or_misc);
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 99);
+	LM_CHECK(n == 111);
 }
 
 /*

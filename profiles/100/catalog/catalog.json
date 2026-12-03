@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "90ac05846065dcc83e500d02f8f8327f1088fbcd982542a4753fdb91ea0ed621"
+      "sha256": "1c81ac3dcd3e4695f2b0cb6f3f4560f9252dcbc8b6d5326e7e74363381eef3e4"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -2707,8 +2707,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_arefi_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_ar_1_reads_an_art_q_element_as_the_worked_example, array_ar_1_traps_an_index_at_or_past_the_length_in_each_form; fixtures s011/call-19548 (agrees), s011/call-19862",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2716,7 +2716,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 7697,
         "listener": 99
@@ -2767,8 +2767,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_arefi_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/call-19548 (agrees)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2776,7 +2776,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3069748,
         "listener": 971786
@@ -2826,8 +2826,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_arefi_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_arefi_instance_ref_reads_slot_k_plus_one, instance_ref_transport_trap_leaves_the_slot_locative_in_t, instance_ref_traps_a_non_instance_and_a_bad_header; fixture s011/body-55299 (agrees)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2835,7 +2835,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 4847261,
         "listener": 1543986
@@ -2888,8 +2888,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_arefi_common_lisp_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_common_lisp_ar_1_reads_a_string_as_characters, array_ar_1_traps_an_index_at_or_past_the_length_in_each_form, array_ar_1_traps_a_bad_type_and_stops_on_a_float_type; fixture s27/call-1035007647 (agrees)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2897,7 +2897,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 1
@@ -3013,8 +3013,8 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_arefi_set_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/body-160044678 (agrees, the checkpoint included)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3022,7 +3022,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 531,
         "listener": 1236
@@ -3073,8 +3073,8 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_arefi_set_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_arefi_set_instance_ref_writes_cdr_code_zero_as_the_worked_example; fixtures s011/body-4987 and s011/body-11518 (their boundaries agree through the store; each stops on a later row before its checkpoint)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -3082,7 +3082,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 3833606,
         "listener": 1238863
@@ -11750,8 +11750,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_misc_array_leader_reads_a_leader_element, array_leader_without_a_leader_traps_as_the_worked_example, array_leader_traps_a_non_fixnum_index_and_one_past_the_leader, array_gahdr_traps_on_a_non_array_and_halts_on_a_non_header; fixture s011/body-14843",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11764,7 +11764,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 48,
         "listener": 0
@@ -14392,8 +14392,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, the array_ar_1 and array_misc_ar_1 tests; fixture s011/body-14843 (its first AR-1 agrees, its second is on an indirect array and stops, 16.13)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -14406,7 +14406,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 16551,
         "listener": 6214
@@ -14797,8 +14797,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_misc_instance_ref_reads_a_slot, instance_ref_traps_slot_zero_and_a_slot_past_the_size, instance_ref_traps_a_non_instance_and_a_bad_header; no reference fixture runs it",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -14811,7 +14811,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -22148,8 +22148,8 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_set_array_leader (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_array_leader_writes_the_value_with_cdr_code_zero, array_set_array_leader_traps_with_the_value_in_t, array_set_array_leader_write_fault_stops_after_the_pops; no reference fixture runs it",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -22162,7 +22162,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 42,
         "listener": 0
@@ -22215,8 +22215,8 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_set_instance_ref (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, instance_misc_set_instance_ref_keeps_the_slot_cdr_code; no reference fixture runs it",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -22229,7 +22229,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -24170,8 +24170,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_common_lisp_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_common_lisp_ar_1_reads_a_string_as_characters and the array_ar_1 trap tests; no reference fixture runs it",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -24184,7 +24184,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 857,
         "listener": 291
