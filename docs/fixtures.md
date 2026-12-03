@@ -92,8 +92,8 @@ compare is the state contract's rule (section 4).
 
 ## 3. The frame set
 
-F is the union of four sets, all found in the exports and the fork's touch
-report:
+F is the union of five sets, all found in the exports and the fork's touch
+report, the last by running the engine over the window:
 
 | Set | Frames |
 |---|---|
@@ -101,6 +101,7 @@ report:
 | S | those of the stack pages the window uses: every page from the lowest frame pointer (`fp`) up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into their frames, found as an engine finds them (below; design.md 10.3) |
 | P | for every virtual page above the wired size that the entry or exit image's page hash table maps to a frame of T or S: the frames holding the table words a lookup of that page reads in each image's table, from the hash's first slot to where the lookup ends (`layout.json` `page_hash_table` `end`): the page's entry, or the first invalid entry, the hole, when that image lacks the page. A table in which the lookup reaches neither is refused, since an engine stops there with `FAULT`. An engine starts with an empty translation table (design.md 4.3) and looks up each page on first reference, where the microcode mostly hit its hardware map |
 | L | those an engine reads while loading an image: the system communication area, for the wired size (`layout.json` `system_communication`) |
+| E | those the engine reads or writes running the window: the builder loads the entry fixture image holding T, S, P, L and E so far, exactly as `lm compare` loads it (`lm_load`), and runs it with `lm_run` for M - N instructions. A load or run that stops on a frame the image lacks (`LM_MEM_ABSENT`, which names the frame) adds that frame, and the window is loaded and run again from the start; the run is deterministic and each round adds a frame, so the rounds end within the frame cap. The pass ends when the run reaches boundary M or stops for another reason: an operation the engine does not implement yet, or a trap. E then holds what the engine read up to that stop, which is what `lm compare` reads before it stops at the same place, but for its record of each boundary: `lm compare` also peeks the word at sp and the instruction at pc there (docs/lockstep.md 3), which lie in S and in pages the run fetches from. A load the engine refuses for another reason is refused |
 
 An engine finds a page's frame by one rule (`include/lm/wired.h`): a page
 below the image's wired size (`%SYS-COM-WIRED-SIZE`, read from L) is the
@@ -129,10 +130,17 @@ Whole-table inclusion was weighed and rejected: the table is 128 pages
 against a few kilobytes of probe paths, and the lookup is code the engine
 needs anyway.
 
-L is provisional until S2.3 loads a fixture. If loading or running reads a
-frame outside the four sets, the `FAULT` names it and the *rule* gains the
-class of frame that was missing. There is no per-fixture list of extra
-frames.
+T, S, P and L hold what the reference touched and what an engine needs
+to start; E holds whatever else the engine reads, so a frame the engine
+reads and the reference never touched (a FEF a CALL opens, a table word of
+a map-bit lookup) is in F by construction, with no rule per class of frame
+and no per-fixture list. The engine's reads change as handlers land: a
+window that stopped early reads more once the operation it stopped at is
+implemented, so its fixture is rebuilt (`tools/fixture-run --rebuild`)
+when `lm compare` stops on an absent frame. A frame of E holds each
+export's contents; one the reference did not touch holds the same words in
+both, so a write the engine makes there and the reference did not is
+reported as a divergence.
 
 A stack page of S that the table gives no frame is a page the engine would
 fault on, so the builder refuses the window. A frame of F that is all zero
@@ -291,6 +299,7 @@ It validates before it writes, and refuses with the first problem found:
 | record N equals the entry image's pc, sp and frame pointer, and its `tos` the word at sp in the image; likewise record M and the exit image | the field that differs |
 | every touch-report frame is below the configured frame count, strictly increasing | the frame |
 | the page table registers describe a table inside memory; instruction N's pages, the words the running FEF's open reads and every stack page of S have a frame; each probe reaches its scanned entry, and every lookup of P ends at an entry or a hole, within the table's length | the register, page, FEF word or entry |
+| the engine loads the entry image of T, S, P and L (section 3, E) | the engine's refusal |
 | F has at most 64 frames | the count |
 
 Then it writes each image with the fixed sections copied unchanged but for
@@ -455,6 +464,7 @@ bytes. Each passing case has a seeded failure showing that the check ran:
 | A window whose stack peaks in a page above the live words of both images builds with that page's frame in F | The same window with that page given no frame in the synthetic table is refused naming the page |
 | A window whose instruction N lies on a page no other frame of T holds builds with that page's frame in F, and with the next page's too when a two-halfword instruction ends there | The same window with that page given no frame in the entry table is refused naming the page |
 | A window whose running FEF's last word lies on a page no frame of T holds builds with that page's frame in F | The same window with that page given no frame in the entry table is refused naming the word |
+| A window whose instruction N reads a list in a frame outside T builds with that frame in F, though the read traps and stops the run (E) | A committed fixture's frames less the one its run reads: the engine's pass adds it back; padded to 64 frames, the pass is refused |
 | The harness passes a synthetic fixture on an engine and reports M - N instructions run | One `tos` changed in record k fails at boundary k naming the field; one word changed in an exit frame fails naming frame and word; a fixture with N = M is refused |
 | The selector finds the body and call windows of a hand-written trace | The trace with an `X` line inside an activation, with a frame pointer that returns below the caller's, and with an instruction outside the allowed set: none is selected |
 | The coverage test decodes every committed trace and finds every required row not in `uncovered.txt` | With one fixture directory removed from a copy, it names the rows that lost their only fixture; a row a fixture holds, added to `uncovered.txt`, is reported |

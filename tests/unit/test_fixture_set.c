@@ -5,10 +5,13 @@
  * The page hash search (lm/pht.h) and the fixture builder's frame set
  * (tools/lm/fixture_set.h, docs/fixtures.md section 3) on a synthetic
  * memory: 128 frames, all recorded, with a page hash table of 512 words
- * (two frames) at word 02000, frame 4.
+ * (two frames) at word 02000, frame 4. The engine's pass runs the core over
+ * committed fixtures' entry images, read from the repository root.
  */
 
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "../../tools/lm/fixture_set.h"
@@ -16,6 +19,7 @@
 #include "lm/disk_layout.h"
 #include "lm/fef_layout.h"
 #include "lm/pht.h"
+#include "lm/state_image.h"
 #include "lm_test.h"
 
 #define FRAMES 128u
@@ -724,4 +728,125 @@ LM_TEST(fixture_view_refuses_a_table_outside_memory)
 	LM_CHECK(!lm_fixture_view(&world.view, &world.image, &world.records,
 	    &why));
 	LM_CHECK(strstr(why.text, "runs past memory") != NULL);
+}
+
+/* --- The engine's pass ------------------------------------------------------ */
+
+#define S011 "tests/fixtures/100/s011/"
+
+/* A committed fixture's entry image, as the builder's view of an export. */
+typedef struct fixture {
+	uint8_t *bytes;
+	lm_state_image_t image;
+	lm_state_records_t records;
+	lm_fixture_view_t view;
+} fixture_t;
+
+static fixture_t fixture;
+
+static bool
+read_fixture(const char *dir)
+{
+	char path[256];
+	FILE *f;
+	long n;
+	lm_state_sink_t sink;
+	lm_fixture_message_t why;
+
+	free(fixture.bytes);
+	lm_state_records_free(&fixture.records);
+	fixture = (fixture_t){0};
+	snprintf(path, sizeof path, "%s/entry.lmstate", dir);
+	if ((f = fopen(path, "rb")) == NULL)
+		return false;
+	if (fseek(f, 0, SEEK_END) != 0 || (n = ftell(f)) <= 0 ||
+	    fseek(f, 0, SEEK_SET) != 0 ||
+	    (fixture.bytes = malloc((size_t)n)) == NULL ||
+	    fread(fixture.bytes, 1, (size_t)n, f) != (size_t)n) {
+		fclose(f);
+		return false;
+	}
+	fclose(f);
+	sink = lm_state_records_sink(&fixture.records);
+	return lm_state_image_read(fixture.bytes, (size_t)n, &fixture.image,
+	    &sink) == LM_STATE_OK && lm_fixture_view(&fixture.view,
+	    &fixture.image, &fixture.records, &why);
+}
+
+/* The fixture's recorded frames but `drop` (none when it is not one). */
+static void
+recorded_but(uint32_t drop, lm_fixture_set_t *set)
+{
+	set->count = 0;
+	for (uint32_t i = 0; i < fixture.records.frames; i++)
+		if (fixture.records.frame_numbers[i] != drop)
+			set->frames[set->count++] =
+			    fixture.records.frame_numbers[i];
+}
+
+static bool
+set_has(const lm_fixture_set_t *s, uint32_t frame)
+{
+	for (uint32_t i = 0; i < s->count; i++)
+		if (s->frames[i] == frame)
+			return true;
+	return false;
+}
+
+/*
+ * s011/body-150026696 (MOVE D-PDL FEF|12, window 150026696 to 150026752)
+ * reads frame 014, which the reference never touched: without it the
+ * engine stops FAULT on an absent frame. The pass gains it, keeps every
+ * frame it was given, and leaves the set in increasing order.
+ */
+LM_TEST(engine_frames_gain_a_frame_the_engine_reads_outside_the_touch_log)
+{
+	lm_fixture_set_t set, given;
+	lm_fixture_message_t why;
+
+	LM_CHECK(read_fixture(S011 "body-150026696"));
+	recorded_but(014, &set);
+	given = set;
+	LM_CHECK(!set_has(&set, 014));
+	LM_CHECK(lm_fixture_engine_frames(&fixture.view, 150026752u -
+	    150026696u, &set, &why));
+	LM_CHECK(set_has(&set, 014));
+	for (uint32_t i = 0; i < given.count; i++)
+		LM_CHECK(set_has(&set, given.frames[i]));
+	for (uint32_t i = 1; i < set.count; i++)
+		LM_CHECK(set.frames[i - 1] < set.frames[i]);
+}
+
+/* s011/body-52816 agrees with the reference: its frames are all it reads. */
+LM_TEST(engine_frames_keep_a_set_that_holds_every_frame_the_engine_reads)
+{
+	lm_fixture_set_t set, given;
+	lm_fixture_message_t why;
+
+	LM_CHECK(read_fixture(S011 "body-52816"));
+	recorded_but(UINT32_MAX, &set);
+	given = set;
+	LM_CHECK(lm_fixture_engine_frames(&fixture.view, 52833u - 52816u, &set,
+	    &why));
+	LM_CHECK(set_is(&set, given.frames, given.count));
+}
+
+/* A set that would pass 64 frames is refused, as F is. */
+LM_TEST(engine_frames_refuse_a_set_that_would_pass_64_frames)
+{
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	LM_CHECK(read_fixture(S011 "body-150026696"));
+	recorded_but(014, &set);
+	/* Pad with frames the run never reaches, above every recorded one. */
+	for (uint32_t f = fixture.image.configured_frames -
+	    (LM_FIXTURE_MAX_FRAMES - set.count);
+	    set.count < LM_FIXTURE_MAX_FRAMES; f++) {
+		LM_CHECK(f > set.frames[set.count - 1]);
+		set.frames[set.count++] = f;
+	}
+	LM_CHECK(!lm_fixture_engine_frames(&fixture.view, 150026752u -
+	    150026696u, &set, &why));
+	LM_CHECK(strstr(why.text, "more than 64") != NULL);
 }

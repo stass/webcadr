@@ -424,64 +424,19 @@ record_matches(const lm_record_t *rec, const export_t *e)
 
 /* --- Output ------------------------------------------------------------- */
 
-/* Where the writer gets the frames of F from one export. */
-typedef struct partial_source {
-	const lm_fixture_view_t *view;
-	const lm_fixture_set_t *set;
-} partial_source_t;
-
-static bool
-partial_frame(void *ctx, uint32_t index, uint32_t *frame,
-    lm_q_t words[LM_STATE_FRAME_WORDS])
-{
-	const partial_source_t *s = ctx;
-
-	if (index >= s->set->count)
-		return false;
-	*frame = s->set->frames[index];
-	for (uint32_t i = 0; i < LM_STATE_FRAME_WORDS; i++)
-		words[i] = lm_fixture_word(s->view,
-		    *frame * LM_STATE_FRAME_WORDS + i);
-	return true;
-}
-
-static bool
-no_block(void *ctx, uint32_t index, uint32_t *block,
-    uint8_t bytes[LM_STATE_BLOCK_BYTES])
-{
-	(void)ctx, (void)index, (void)block, (void)bytes;
-	return false;
-}
-
-/*
- * Writes `name` in dir: the export's fixed sections unchanged but for the
- * partial flag, the frames of F, and DISK with its identifier and write
- * generation and no block records.
- */
+/* Writes `name` in dir: the export's partial image of F. */
 static bool
 write_partial(const char *dir, const char *name, const export_t *e,
     const lm_fixture_set_t *set)
 {
-	lm_state_image_t image = e->image;
-	partial_source_t ctx = {&e->view, set};
-	lm_state_source_t source = {partial_frame, no_block, &ctx};
 	uint8_t *out;
-	size_t size = 0, cap;
+	size_t size;
 	char path[PATH_MAX];
-	lm_state_error_t err;
+	lm_fixture_message_t why;
 	bool ok;
 
-	image.mach.flags |= LM_STATE_FLAG_PARTIAL;
-	image.frames_recorded = set->count;
-	image.blocks_recorded = 0;
-	cap = (size_t)lm_state_image_size(&image);
-	if ((out = malloc(cap)) == NULL)
-		return fail("out of memory");
-	err = lm_state_image_write(&image, &source, out, cap, &size);
-	if (err != LM_STATE_OK) {
-		free(out);
-		return fail("%s: %s", name, lm_state_strerror(err));
-	}
+	if (!lm_fixture_partial_image(&e->view, set, &out, &size, &why))
+		return fail("%s: %s", name, why.text);
 	ok = (size_t)snprintf(path, sizeof path, "%s/%s", dir, name) <
 	    sizeof path && lm_state_write_file(path, out, size);
 	free(out);
@@ -582,7 +537,9 @@ build(export_t ex[2], const char *frames_path, const char *trace_path,
 	w.touched = report.frames;
 	w.touched_count = report.count;
 	if (!lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
-	    &ex[0].view, &ex[1].view}, &w, &set, &why)) {
+	    &ex[0].view, &ex[1].view}, &w, &set, &why) ||
+	    !lm_fixture_engine_frames(&ex[0].view,
+	    (uint32_t)(report.m - report.n), &set, &why)) {
 		fail("%s", why.text);
 		goto done;
 	}

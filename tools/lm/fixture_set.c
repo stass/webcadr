@@ -16,7 +16,9 @@
 #include "fixture_set.h"
 #include "lm/decode.h"
 #include "lm/disk_layout.h"
+#include "lm/a_memory.h"
 #include "lm/fef.h"
+#include "lm/load.h"
 #include "lm/wired.h"
 
 /* L: the system communication area's 27 words lie in its first page. */
@@ -472,5 +474,168 @@ lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
 done:
 	free(ts);
 	free(set);
+	return ok;
+}
+
+/* Where the writer gets the frames of a set from a view. */
+typedef struct partial_source {
+	const lm_fixture_view_t *view;
+	const lm_fixture_set_t *set;
+} partial_source_t;
+
+static bool
+partial_frame(void *ctx, uint32_t index, uint32_t *frame,
+    lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	const partial_source_t *s = ctx;
+
+	if (index >= s->set->count)
+		return false;
+	*frame = s->set->frames[index];
+	for (uint32_t i = 0; i < LM_STATE_FRAME_WORDS; i++)
+		words[i] = lm_fixture_word(s->view,
+		    *frame * LM_STATE_FRAME_WORDS + i);
+	return true;
+}
+
+static bool
+no_block(void *ctx, uint32_t index, uint32_t *block,
+    uint8_t bytes[LM_STATE_BLOCK_BYTES])
+{
+	(void)ctx, (void)index, (void)block, (void)bytes;
+	return false;
+}
+
+bool
+lm_fixture_partial_image(const lm_fixture_view_t *v,
+    const lm_fixture_set_t *set, uint8_t **bytes, size_t *size,
+    lm_fixture_message_t *why)
+{
+	lm_state_image_t image = *v->image;
+	partial_source_t ctx = {v, set};
+	lm_state_source_t source = {partial_frame, no_block, &ctx};
+	lm_state_error_t err;
+	size_t cap;
+
+	image.mach.flags |= LM_STATE_FLAG_PARTIAL;
+	image.frames_recorded = set->count;
+	image.blocks_recorded = 0;
+	cap = (size_t)lm_state_image_size(&image);
+	*size = 0;
+	if ((*bytes = malloc(cap)) == NULL) {
+		refuse(why, "out of memory");
+		return false;
+	}
+	err = lm_state_image_write(&image, &source, *bytes, cap, size);
+	if (err != LM_STATE_OK) {
+		free(*bytes);
+		*bytes = NULL;
+		refuse(why, "%s", lm_state_strerror(err));
+		return false;
+	}
+	return true;
+}
+
+/*
+ * One round of the engine's pass: loads the partial entry image of set
+ * into vm, as `lm compare` loads a fixture, and runs it for `budget`
+ * instructions. Returns true with *absent set and the frame in *frame
+ * when the load or the run stopped on an absent frame, and true with
+ * *absent clear when the run ended any other way. A load refused for
+ * another reason is refused.
+ */
+static bool
+engine_round(lm_t *vm, const lm_fixture_view_t *entry, uint32_t budget,
+    const lm_fixture_set_t *set, bool *absent, uint32_t *frame,
+    lm_fixture_message_t *why)
+{
+	lm_state_image_t loaded;
+	const lm_stop_t *stop = &vm->state.stop;
+	uint8_t *bytes;
+	size_t size;
+	bool loads;
+
+	if (!lm_fixture_partial_image(entry, set, &bytes, &size, why))
+		return false;
+	*vm = (lm_t){0};
+	loads = lm_load(vm, bytes, size, &loaded);
+	free(bytes);
+	if (loads)
+		(void)lm_run(vm, budget);
+	*absent = stop->reason == LM_STOP_FAULT && stop->has_mem &&
+	    stop->mem.status == LM_MEM_ABSENT;
+	if (*absent)
+		*frame = stop->mem.detail;
+	if (!loads && !*absent) {
+		refuse(why, "the entry image cannot be loaded: %s",
+		    stop->what != NULL ? stop->what : "refused");
+		return false;
+	}
+	return true;
+}
+
+/*
+ * Adds frame, which it lacks, to the increasing set, keeping the order.
+ * The store's frames are the image's configured ones, so the funnel names
+ * no other; the bound is checked here all the same.
+ */
+static bool
+insert_frame(lm_fixture_set_t *set, uint32_t frame, uint32_t configured,
+    lm_fixture_message_t *why)
+{
+	uint32_t at = set->count;
+
+	if (frame >= configured) {
+		refuse(why, "the engine stopped on frame %" PRIo32 ", outside "
+		    "memory", frame);
+		return false;
+	}
+	if (set->count >= LM_FIXTURE_MAX_FRAMES) {
+		refuse(why, "the engine reads frame %" PRIo32 " too: the frame "
+		    "set has more than %u frames", frame, LM_FIXTURE_MAX_FRAMES);
+		return false;
+	}
+	for (uint32_t i = 0; i < set->count; i++) {
+		/* The store holds exactly the set, so none of its frames is
+		 * absent; were one, the pass would not end. */
+		if (set->frames[i] == frame) {
+			refuse(why, "the engine stopped on frame %" PRIo32
+			    " as absent, which the fixture holds", frame);
+			return false;
+		}
+	}
+	while (at > 0 && set->frames[at - 1] > frame) {
+		set->frames[at] = set->frames[at - 1];
+		at--;
+	}
+	set->frames[at] = frame;
+	set->count++;
+	return true;
+}
+
+bool
+lm_fixture_engine_frames(const lm_fixture_view_t *entry, uint32_t budget,
+    lm_fixture_set_t *set, lm_fixture_message_t *why)
+{
+	/* lm_load installs the A-memory window's device for the machine, so
+	 * the machine stays put until the device is detached below. */
+	static lm_t vm;
+	bool ok, absent;
+	uint32_t frame = 0;
+
+	if (set->count > LM_FIXTURE_MAX_FRAMES) {
+		refuse(why, "the frame set has %" PRIu32 " frames, more than %u",
+		    set->count, LM_FIXTURE_MAX_FRAMES);
+		return false;
+	}
+	/* Each round but the last adds a frame, so at most
+	 * LM_FIXTURE_MAX_FRAMES + 1 rounds run. */
+	do {
+		ok = engine_round(&vm, entry, budget, set, &absent, &frame, why);
+		if (ok && absent)
+			ok = insert_frame(set, frame,
+			    entry->image->configured_frames, why);
+	} while (ok && absent);
+	lm_a_memory_detach();
 	return ok;
 }

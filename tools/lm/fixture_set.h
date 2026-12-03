@@ -7,7 +7,9 @@
 /*
  * The frame set F of a fixture (docs/fixtures.md section 3), computed from
  * the window's two complete exports, its touch report and the stack range
- * of its trace records. Pure: no I/O, and every refusal is a message.
+ * of its trace records. No I/O, and every refusal is a message; the
+ * engine's pass (lm_fixture_engine_frames) runs the core in its one store
+ * (lm/mem.h), which it leaves configured for the last image it loaded.
  */
 
 #include <stdbool.h>
@@ -98,5 +100,33 @@ typedef struct lm_fixture_set {
 bool lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
     const lm_fixture_window_t *w, lm_fixture_set_t *out,
     lm_fixture_message_t *why);
+
+/*
+ * The partial image of a fixture: v's image with its fixed sections
+ * unchanged but for the partial flag, PMEM holding exactly the frames of
+ * set from v's memory, and DISK with its identifier and write generation
+ * and no block records. On success *bytes is a malloc'd image of *size
+ * bytes, which the caller frees; on a refusal *bytes is NULL.
+ */
+bool lm_fixture_partial_image(const lm_fixture_view_t *v,
+    const lm_fixture_set_t *set, uint8_t **bytes, size_t *size,
+    lm_fixture_message_t *why);
+
+/*
+ * E (docs/fixtures.md section 3): adds to *set every frame the engine
+ * reads or writes running the window from the entry view, as `lm compare`
+ * runs a fixture: the partial entry image of *set is loaded with lm_load
+ * and run with lm_run for `budget` (M - N) instructions. A load or run
+ * that stops on a frame *set lacks (LM_MEM_ABSENT) adds that frame, and
+ * the window is loaded and run again from the start; each round adds a
+ * frame, so the rounds are bounded by LM_FIXTURE_MAX_FRAMES. A run that
+ * reaches the budget, or stops for any other reason (an unimplemented
+ * operation, a trap), ends the pass: *set then holds what the engine read
+ * up to that stop. Refuses a load refused for a reason other than an
+ * absent frame, an absent frame already in *set, and a set that would
+ * pass LM_FIXTURE_MAX_FRAMES frames.
+ */
+bool lm_fixture_engine_frames(const lm_fixture_view_t *entry,
+    uint32_t budget, lm_fixture_set_t *set, lm_fixture_message_t *why);
 
 #endif

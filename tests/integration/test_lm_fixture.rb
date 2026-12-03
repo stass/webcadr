@@ -35,19 +35,25 @@ class TestLmFixture < Minitest::Test
   FEF_POINTER = 16 << 25
   FIX_323 = (5 << 25) | 323
 
-  AREA_REGISTER = define("LM_A_MEM_V_PAGE_TABLE_AREA")
-  MASK_REGISTER = define("LM_A_MEM_PHT_INDEX_MASK")
-  LIMIT_REGISTER = define("LM_A_MEM_PHT_INDEX_LIMIT")
   PAGE_POS = define("LM_PHT_VIRTUAL_PAGE_POS")
   VALID_POS = define("LM_PHT_VALID_POS")
   FRAME_POS = define("LM_PHT_FRAME_POS")
   FRAME_WORD = define("LM_PHT_FRAME_WORD")
+  # Every entry is resident (swap status normal, map status read/write)
+  # and its meta bits all set, as the wired map's are: not old space.
+  SWAP_NORMAL = define("LM_PHT_SWAP_NORMAL") << define("LM_PHT_SWAP_STATUS_POS")
+  MAP_READ_WRITE = (define("LM_PHT_MAP_READ_WRITE") << define("LM_PHT_MAP_STATUS_POS")) |
+                   (((1 << define("LM_PHT_META_BITS_SIZE")) - 1) << define("LM_PHT_META_BITS_POS"))
   WORDS = layout("word_table.h")
   FEF_LAYOUT = layout("fef_layout.h")
-  # A FEF header word: DTP-HEADER, header type FEF, no ADL, code from pc 12.
+  START_PC = 0o40 # instruction N, the first of the FEF's code
+  # A FEF header word: DTP-HEADER, header type FEF, no ADL, code from START_PC.
   FEF_HEADER = (define("LM_DTP_HEADER", WORDS) << define("LM_Q_DATA_TYPE_POS", WORDS)) |
                (define("LM_HEADER_TYPE_FEF", WORDS) << define("LM_HEADER_TYPE_FIELD_POS", WORDS)) |
-               define("LM_FEFH_NO_ADL_MASK", FEF_LAYOUT) | (12 << define("LM_FEF_START_PC_POS", FEF_LAYOUT))
+               define("LM_FEFH_NO_ADL_MASK", FEF_LAYOUT) | (START_PC << define("LM_FEF_START_PC_POS", FEF_LAYOUT))
+  LIST = define("LM_DTP_LIST", WORDS)
+  SYMBOL = define("LM_DTP_SYMBOL", WORDS)
+  DATA_TYPE_POS = define("LM_Q_DATA_TYPE_POS", WORDS)
   FEF_LENGTH_WORD = define("LM_FEF_LENGTH_WORD", FEF_LAYOUT)
   FEF_LENGTH_POS = define("LM_FEF_LENGTH_POS", FEF_LAYOUT)
   FEF_ODD_PC_POS = define("LM_FEF_ODD_PC_POS", FEF_LAYOUT)
@@ -58,6 +64,18 @@ class TestLmFixture < Minitest::Test
   TABLE = 0o2000
   LIMIT = 512
   MASK = 0o776
+
+  # The A-memory words lm_load reads: the table's registers, the paged
+  # limit, and PDL bounds bracketing the stack pages (the builder loads and
+  # runs the entry image).
+  A_REGISTERS = {
+    "LM_A_MEM_V_PAGE_TABLE_AREA" => TABLE, "LM_A_MEM_PHT_INDEX_MASK" => MASK,
+    "LM_A_MEM_PHT_INDEX_LIMIT" => LIMIT,
+    "LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS" => define("LM_PAGED_LIMIT"),
+    "LM_A_MEM_QLPDLO" => 0o400 << 8, "LM_A_MEM_QLPDLH" => (0o402 << 8) - 1,
+    "LM_A_MEM_QLBNDO" => 0o1000001, "LM_A_MEM_QLBNDH" => 0o1000100,
+    "LM_A_MEM_V_NIL" => (SYMBOL << DATA_TYPE_POS) | 0o1000, "LM_A_MEM_V_TRUE" => (SYMBOL << DATA_TYPE_POS) | 0o1005
+  }.to_h { [define(_1), _2] }.freeze
 
   N = 100
   M = 103
@@ -215,6 +233,20 @@ class TestLmFixture < Minitest::Test
     end
   end
 
+  # Instruction N takes the CAR of a list in frame 12, which the reference
+  # never touched: the builder's run of the window reads it, so it joins F
+  # with the table frame of its page's lookup. The word read traps, which
+  # stops the run early; F keeps what the run read up to the stop.
+  def test_a_frame_the_engine_reads_outside_the_touch_log_joins_f
+    Dir.mktmpdir do |dir|
+      result, out = build(dir, entry_world: with_car_of_page_050(with_long_fef(world(sp: ENTRY_SP))))
+      assert result.status.success?, result.err
+      image = LM::StateImage.parse(File.binread(File.join(out, "entry.lmstate")), geometry:)
+      want = [1, 4, 5, 7, 10, 11, 12, 13, *[0o40, 0o50].map { (TABLE + hash_index(_1)) >> 8 }].uniq.sort
+      assert_equal want, image.memory.frames.keys.sort
+    end
+  end
+
   def test_refuses_a_running_fef_word_without_a_frame
     entry = with_long_fef(world(sp: ENTRY_SP))
     index = TABLE + hash_index(0o40)
@@ -274,7 +306,7 @@ class TestLmFixture < Minitest::Test
   def trace_header = ["# usim adapter trace 2", "# symbols for the test"]
 
   # Record k: the entry's state at N, the exit's at M, a stack between.
-  def record(k, sp: k == M ? EXIT_SP : ENTRY_SP, tos: nil, pc: 4 * FEF + 2 * (0o10 + k - N))
+  def record(k, sp: k == M ? EXIT_SP : ENTRY_SP, tos: nil, pc: 4 * FEF + 2 * (START_PC + k - N))
     tos ||= tos_at(sp)
     format("I %d 166 %o %o %o %o %o", k, pc, 0o1234, sp, tos, FP)
   end
@@ -290,8 +322,8 @@ class TestLmFixture < Minitest::Test
   def with_entry(frames, index, page, frame)
     address = TABLE + index
     words = frames.fetch(address >> 8, [0] * FRAME_WORDS).dup
-    words[address & 255] = (page << PAGE_POS) | (1 << VALID_POS)
-    words[(address & 255) + FRAME_WORD] = frame << FRAME_POS
+    words[address & 255] = (page << PAGE_POS) | (1 << VALID_POS) | SWAP_NORMAL
+    words[(address & 255) + FRAME_WORD] = (frame << FRAME_POS) | MAP_READ_WRITE
     frames.merge(address >> 8 => words)
   end
 
@@ -321,6 +353,22 @@ class TestLmFixture < Minitest::Test
     w.with(frames: with_entry(w.frames.merge(7 => code, 13 => last), hash_index(0o40), 0o40, 13))
   end
 
+  # The world with instructions from START_PC CAR D-PDL FEF|030, and FEF
+  # word 030 a list pointer to word 3 of page 050, in frame 12.
+  def with_car_of_page_050(w)
+    # Main-op fields (tests/unit/test_interp.c main_op): destination D-PDL
+    # (1) at bit 14, opcode CAR (3) at bit 9, register FEF (0) at bit 6.
+    d_pdl, op_car, offset = 1, 3, 0o30
+    car = (d_pdl << 14) | (op_car << 9) | offset
+    code = w.frames.fetch(7).dup.tap do
+      _1[(FEF & 255) + START_PC / 2] = (car << 16) | car
+      _1[(FEF & 255) + 0o30] = (LIST << DATA_TYPE_POS) | ((0o50 << 8) + 3)
+    end
+    # The frame at FP names the FEF (LM_LP_FEF is its word 0).
+    stack = w.frames.fetch(10).dup.tap { _1[FP & 255] = FEF_POINTER | FEF }
+    w.with(frames: w.frames.merge(7 => code, 10 => stack))
+  end
+
   def pad(bytes, size) = bytes.b.ljust(size, "\0")
 
   def section(tag, payload) = [pad(tag, 4), [0, payload.bytesize].pack("VQ<"), payload, pad("", -payload.bytesize % 8)].join
@@ -333,13 +381,12 @@ class TestLmFixture < Minitest::Test
 
   def mach(w) =
     [[w.icount, *(w.flags.anybits?(DETERMINISTIC) ? [w.icount + 55, 16_667, 0, 2] : [0, 0, 0, 0])].pack("Q<5"),
-     [w.flags, FEF_POINTER | FEF, 0o10 + w.icount + 1 - N, FP, FP + 1, w.sp, 0o1000000, 0, 0, 0,
+     [w.flags, FEF_POINTER | FEF, START_PC + w.icount + 1 - N, FP, FP + 1, w.sp, 0o1000000, 0, 0, 0,
       *Array.new(10, 0), 16, 0, *Array.new(6, 0), 7, 0].pack("V*")].join
 
   def amem =
     [[A_WINDOW, A_WORDS, 0, 0].pack("V4"),
-     Array.new(A_WORDS, 0).tap { _1[AREA_REGISTER] = TABLE; _1[MASK_REGISTER] = MASK; _1[LIMIT_REGISTER] = LIMIT }
-                          .pack("V*")].join
+     Array.new(A_WORDS) { A_REGISTERS.fetch(_1, 0) }.pack("V*")].join
 
   def pmem(w) =
     [[FRAME_WORDS, w.configured, w.frames.size, 0].pack("V4"),

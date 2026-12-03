@@ -687,17 +687,6 @@ that falls outside or between its packages.
   clock reads, which move virtual time). `lm_run` fetches after the
   boundary. Decide with the pager (S3.2) where the fetch belongs; until
   then such a boundary is a reported divergence at a checkpoint.
-- [Medium] docs/fixtures.md 3, tools/lm/fixture_set.c: F holds the
-  words T0's open of the running FEF reads at boundary N, but T0 also
-  opens every FEF a CALL activates and the caller's on a return
-  (src/core/op_call.c, `lm_t0_fef_open`), reading the header words and
-  the last word, which the microcode need not read. A window whose callee
-  or caller FEF ends on a page the touch report lacks would stop `FAULT`
-  inside the window. The builder cannot name those FEFs without running
-  the window: the trace's pc is an instruction address, not a FEF. No
-  committed fixture reaches a CALL under `lm compare` yet (all stop at
-  N). Decide, once one does, whether the builder runs T0 over the window
-  with a recording reader or T0 reads only what the microcode reads.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
@@ -752,6 +741,17 @@ that falls outside or between its packages.
   should order the boundary vtime advance against lm_sb_take, note that
   a switch that page-faults advances virtual time, and that a loaded
   image with sb_request set now waits one instruction (SG1).
+- [Medium] src/image/load.c `localp_derived`, docs/fixtures.md set E:
+  `lm_load` peeks the entry state at `ap - 1` with `lm_mem_peek`, which
+  meets an absent frame without a report and leaves `localp_known` clear.
+  When ap is at a page's first word that page lies below S, so the
+  builder's engine pass ends on the D7 stop of the first LOCAL operand
+  instead of adding the frame. Make the derivation's read name an absent
+  frame (refuse the load with `LM_MEM_ABSENT`) so set E gains it.
+- [Low] tools/lm/fixture_set.c, docs/fixtures.md 3: set E covers what
+  the T rules for instruction N and the running FEF's open, and the entry
+  half of P, add for the engine; decide which stay as refusals with
+  precise messages and delete the rest (with the `add_fef` item below).
 - [Medium] tools/lm/fixture_set.c `add_fef`, docs/fixtures.md row T: the
   frame-set builder models the engine's boundary read of the running FEF
   as `lm_fef_open` (header, last word and ADL), but the interpreter reads
@@ -1012,16 +1012,6 @@ that falls outside or between its packages.
   fixtures stop on rows with no contract: `PACKAGE-CELL-LOCATION` (`MISC
   536`, `s011/body-15587`) and `%ASSURE-PDL-ROOM` (`MISC 350`,
   `s011/call-285023226`, `-285023745`, `-285024168`).
-- [Medium] tests/fixtures/100/s011, docs/fixtures.md set P: `body-150026696`
-  (`MOVE D-PDL FEF|12`), `-285023865` (`CAR D-PDL LOCAL|5`) and
-  `-285026339` (`CADAR`) stop `FAULT` on a typed read that reaches a frame
-  their partial store lacks (frames 14, 127 and 13). In `body-150026696`
-  the word read lies on the running FEF's own page, which the fixture
-  holds, so the absent frame is most likely one the funnel's map-bit
-  lookup of the page the word points to reaches (the `dispatch` item
-  above), which the reference, reading its hardware map, never touched.
-  Unconfirmed: check which page the absent frame holds, then either give
-  set P those lookups or take the map bit as the `dispatch` item says.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2), their
