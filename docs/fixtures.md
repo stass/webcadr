@@ -208,7 +208,10 @@ A window's *rows* are those of the instructions it executes. The selector
 cannot know a window's frame count, which only the window pass gives, so
 selection has two steps around the build. First, for each row of a
 *required* set it keeps the four shortest candidates that hold the row and
-overlap no window already kept, up to the run's 256. After the build, the
+overlap no window already kept, up to the run's 256; rows are taken in the
+order of the required file, a tie goes to the lower N, and a row keeps at
+most its 1024 shortest candidates in memory, so it can end with fewer than
+four (the selector reports each such row). After the build, the
 fixtures that built are chosen greedily: the one that adds the most
 required rows not yet covered, the shorter on a tie, then the lower N,
 until every required row is covered or none adds one. The rest are

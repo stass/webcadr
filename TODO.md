@@ -145,6 +145,11 @@ that falls outside or between its packages.
   can), and an unreached `export_at` exits before the windows report and
   the final `D` line.
 
+- [Low] tools/lib/lm/fixture_select.rb: a clean window is scanned again
+  for its required rows, O(length) per window; about 7 us per trace line on
+  a flat trace, so the 345 M-line S0.11 trace takes about 40 minutes. Keep
+  per-row running counts in the ring as the spoiler count is kept.
+
 ### Profile extractors
 
 - [Medium] profiles/100: the A-memory and M-memory classification of
