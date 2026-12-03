@@ -19,8 +19,8 @@ images exported by the pinned fork (`profiles/100/evidence/S0.7.md`, Fork
 ## 1. Register classification
 
 Every register of the microcode that can hold a value across a boundary
-belongs to exactly one set, except the bus interface status, which the
-device-state record classifies (section 1.3). For M-memory and A-memory
+belongs to exactly one set, except the bus interface status, which
+stays unclassified (section 1.3). For M-memory and A-memory
 the profile table `profiles/100/state.json` is authoritative: it gives
 every word's address, microcode names, set, `lm_state_t` field or device
 model and comparison exclusion (section 5), and
@@ -170,7 +170,7 @@ a comparison reads the compared words there.
 | `PDL-BUFFER-INDEX`, the PDL buffer | not modelled | Section 4 |
 | VMA, MD | not modelled, provisional | At a boundary they hold the instruction fetch; a stack-group switch saves VMA as `SG-SAVED-VMA` (exclusion X4). Open decision D1 |
 | Micro-stack | not modelled | Its base entry is rebuilt from the dispatch mode; entries above it at a switch become saved blocks on the special PDL, written as continuation tokens (design 5.4) |
-| Bus interface status | unclassified: MACH `bus_status` | Device state of the bus interface (interrupt pending and vector). The device-state record (design 11) classifies it; until then MACH carries the raw word |
+| Bus interface status | unclassified: MACH `bus_status` | Device state of the bus interface (interrupt pending and vector). MACH carries the raw word; the device record (section 6.3) does not hold it, and which of its bits belong to a device model is open (`TODO.md`, usim fork) |
 | Map, OA registers, Q, the shifter | not modelled | Hardware the runtime does not have, or dead between microinstructions |
 
 ## 2. Program counter
@@ -304,7 +304,7 @@ words and every `lm_state_t` field bit for bit, except:
 |---|---|---|
 | X1 | Bit 13 of `%MODE-FLAGS` (`M-PGF-WRITE`) | Set by write and cleared by read map faults and never otherwise (`uc-page-fault.lisp` 133, 162); it records the CADR's last hardware map fault, which the runtime does not take |
 | X2 | Meters `A-FIRST-LEVEL-MAP-RELOADS` (146), `A-SECOND-LEVEL-MAP-RELOADS` (147), `A-META-BITS-MAP-RELOADS` (163), `A-PDL-BUFFER-READ-FAULTS` (150), `A-PDL-BUFFER-WRITE-FAULTS` (151), `A-PDL-BUFFER-MEMORY-FAULTS` (152); `%COUNT-ILLOP-DEBUG`, `%COUNT-MICRO-FAULTS`, `%INITIAL-WATCHDOG` (215-217) | The first six count the hardware map and the PDL buffer, which the runtime does not have, and stay as loaded (design 4.4); the last three are microcode temporaries (section 1.2) |
-| X3 | System-communication words 440-477 and 700-777 | The reverse level-1 map, which the runtime does not maintain (design 4.4), and the command lists of the microcode's disk driver (`sys/cold/qcom.lisp` 131, 141-147; swap-in lists start at 740, uc-parameters 984), which the runtime's disk does not build. At boundary 1 word 740 holds the boot's last page-in command (`docs/boot-contract.md` section 8) |
+| X3 | System-communication words 440-477 | The reverse level-1 map, which the runtime does not maintain (design 4.4; `sys/cold/qcom.lisp` 128). The disk command lists at 700-777 (same file 131, 141-147) are not excluded: the pager writes its swap-out list from 700 and its swap-in list from 740 as the microcode does (`docs/pager-contract.md` sections 5, 7, 11), and the rest of the range keeps what the band brought, so every word is compared (pager contract 14.1). At boundary 1 word 740 holds the seventh page-in's command (`docs/boot-contract.md` section 8) |
 | X4 | Stack-group leader words `SG-AC-K`, `SG-AC-S`, `SG-AC-J`, `SG-AC-I`, `SG-AC-Q`, `SG-AC-R`, `SG-AC-T`, `SG-AC-E`, `SG-AC-D`, `SG-AC-C`, `SG-AC-B`, `SG-AC-A`, `SG-AC-ZR`, `SG-AC-2`, `SG-AC-1`, `SG-VMA-M1-M2-TAGS`, `SG-SAVED-VMA`, `SG-PDL-PHASE`, and the copies the error handler's `SG-SAVE-STATE` makes of them in a foothold frame (`sys/eh/eh.lisp` 261-270) | The microcode's working registers and the PDL-buffer pointer at the switch (`sg.json` `saved_state`). `SG-PDL-PHASE` depends on the PDL buffer's history and Lisp also computes new values of it (`sys/sys2/proces.lisp` 283, `sys/eh/eh.lisp` 310, `sys/sys/sgfctn.lisp` 95); the runtime ignores it on resume. `SG-AC-T` is excluded as a memory word although the processor's `t` is compared: the runtime writes its `t` there, the CADR the `M-T` of the moment it switched, possibly inside an operation, and the resumed stack group's `t` is compared as a field once it runs again. Of the others, the runtime writes the words of the registers the trap's error-table entry names, with the values that entry gives (design 5.4), because the error handler reads them; the rest have no defined value. The exclusion is provisional (D2) |
 | X5 | AMEM words outside the Lisp-visible and device-model words (sections 1.2, 6.1) | Not machine state; the `lm_state_t` fields among them are compared as fields, each where section 6.1 carries it (MACH, or AMEM for `catch_count` and `catch_action`) |
 | X6 | Contents of free frames | Not machine state (design 10.3) |
@@ -360,12 +360,14 @@ supplies time (design 11.1).
 
 The Chaosnet transmit words, the display's selected-sheet words and the
 mouse tracking words of section 1.2 are hidden state of device models
-(design 11), carried in AMEM at their microcode addresses until the
-device-state record exists. `catch_count` and `catch_action` are `lm_state_t`
-fields carried in AMEM at A 440 and 441 rather than in MACH: the oracle
-export already writes the microcode's A-memory there, so they need no
-MACH offset and no change to the export. The boot leaves them at the
-microload's 0 (uc-parameters 1124, 1128). `tv_clock_counter` is an `lm_state_t` field
+(design 11), carried in AMEM at their microcode addresses, where an
+oracle image also holds them. The device state that has no A-memory
+word travels in the device record (section 6.3). `catch_count` and
+`catch_action` are `lm_state_t` fields carried in AMEM at A 440 and 441
+rather than in MACH: the oracle export already writes the microcode's
+A-memory there, so they need no MACH offset and no change to the
+export. The boot leaves them at the microload's 0 (uc-parameters 1124,
+1128). `tv_clock_counter` is an `lm_state_t` field
 instead, although the microcode keeps it next to the display words: it
 times the clock sequence break, which is processor state (section 1),
 not the state of a device.
@@ -408,9 +410,51 @@ AMEM holds the A-memory window only: u32 window address, u32 A-memory
 words (1024), u32 zero, u32 zero, then the words. M-memory is not
 recorded; it equals A 0-37 (section 1). A reader takes from AMEM the
 Lisp-visible words, the device-model words of section 6.1 and
-`catch_count` and `catch_action` (A 440, 441); an image
-the runtime writes holds zero in every other word, and an oracle image
-holds what the microcode left there.
+`catch_count` and `catch_action` (A 440, 441) as machine state, and the
+*loader words* below as the declarations and facts of `lm_t` that are
+not machine state (`include/lm/load.h`, `docs/lockstep.md` section 2).
+An oracle image holds every word as the microcode left it. An image the
+runtime writes holds the Lisp-visible and device-model words, the two
+catch fields and the loader words, each written as the table says so
+that the loader takes back the same values, and zero in every other
+word. "Untyped" is a word whose bits above the 24-bit pointer field are
+all zero (data type 0, `DTP-TRAP`); `DTP-FIX` is data type 5 in bits
+25-29 (`word.json`) with the other non-pointer bits zero; a whole word
+is copied with its tag. Each tag written is the CADR's in both S0.7
+exports (below):
+
+| A | Word | The loader takes | The runtime writes | Tag written |
+|---|---|---|---|---|
+| 440, 441 | `A-CATCH-COUNT`, `A-CATCH-ACTION` | Whole words: `catch_count`, `catch_action` (section 6.1) | The two fields | Whole word |
+| 376 | `A-V-PAGE-TABLE-AREA` | Pointer field: the page hash table's origin, its store index (the table is wired) | The origin declared to the funnel | `DTP-FIX` |
+| 305 | `A-PHT-INDEX-MASK` | Pointer field: the index mask | The declared mask | Untyped |
+| 306 | `A-PHT-INDEX-LIMIT` | Pointer field: the index limit | The declared limit | Untyped |
+| 462, 463 | `A-QLPDLO`, `A-QLPDLH` | Whole words: `pdl_origin`, `pdl_limit` | The two facts | Whole word (untyped on the CADR) |
+| 457, 460 | `A-QLBNDO`, `A-QLBNDH` | Whole words: `special_pdl_origin`, `special_pdl_limit` | The two facts | Whole word (untyped on the CADR) |
+| 411 | `A-V-CONSTANTS-AREA` | Pointer field: `constants_origin`; zero leaves it unknown | The origin, or 0 when unknown | `DTP-FIX`; 0 is the whole word |
+| 142, 143 | `A-V-NIL`, `A-V-TRUE` | Whole words: `nil`, `true_value`; zero leaves each unknown | The fact, or 0 when unknown | Whole word (`DTP-SYMBOL` on the CADR) |
+| 314, 315 | `A-DISK-OFFSET`, `A-DISK-MAXIMUM` | Pointer fields: the paging partition's first block and size in pages, declared to the pager (pager contract 19) with `disk_maximum` the size; a size of 0 leaves the partition unknown, so region creation and a swap stop (allocator contract 4). The declaration is checked when a disk is attached: a partition that does not lie inside the disk refuses the attach | The partition `lm_boot` (boot contract B11) or the load declared, or 0 and 0 when none is | Untyped |
+| 433, M 21 | `A-LOCALP`, `M-AP` | `localp_known`, set when `A-LOCALP` less `M-AP`, modulo 2000, equals the local block origin (`%%LP-ENS-MACRO-LOCAL-BLOCK-ORIGIN`, 8 bits, `frame.json`) of the frame at `ap` | `M-AP` := `ap` less `pdl_origin`, modulo 2000, the CADR's index at the first instruction of a boot (3; `docs/boot-contract.md` 9); `A-LOCALP` := `M-AP` plus that origin, modulo 2000, when `localp_known` is set and the frame's entry state can be peeked, else `M-AP` plus 400, which no 8-bit origin equals (`include/lm/save.h`) | Untyped |
+
+The wired size the table declaration also needs is the guest word
+`%SYS-COM-WIRED-SIZE`, which travels in PMEM. The representations are
+the CADR's, read from the AMEM of both S0.7 exports (`s07v2-first` and
+`s07v2-listener`, the exports `profiles/100/evidence/S0.7.md` describes): `A-V-PAGE-TABLE-AREA`
+is `1200005400` (`DTP-FIX` 5400), `A-V-CONSTANTS-AREA` `1200132000`
+(`DTP-FIX` 132000), `A-PHT-INDEX-MASK` and `A-PHT-INDEX-LIMIT` the
+untyped 177776 and 100000, `A-DISK-OFFSET` and `A-DISK-MAXIMUM` the
+untyped 2414 and 200000 (blocks 1292 and 65536 decimal, the `PAGE`
+partition), and the PDL limits untyped (`profiles/100/README.md`,
+`state_registers`). The loader words are not compared (X5; the catch
+fields are, as `lm_state_t` fields), so a writer's
+`M-AP` and `A-LOCALP`, which the runtime has no PDL buffer to take from,
+need only reproduce the fact. One loss remains: when the entry state
+word of the frame at `ap` (at `ap` - 1, `frame.json` `call_block`) is
+not resident at the write, or a partial image does not record its
+frame, the loader cannot peek it, so the loaded machine has
+`localp_known` clear, and a `LOCAL` operand before the next frame
+entry, return or resume stops with a report (D7) rather than reading a
+wrong word.
 
 Version 1's PDL buffer fields, LC and interrupt control word are gone:
 the PDL buffer and LC are not modelled, and interrupt control's bits
@@ -490,6 +534,74 @@ image could no longer say which blocks differ from the base. A fixture records n
 section 8), so for it every transfer stops. An image written from a
 state loaded from a partial image keeps flag bit 1. A comparison
 against a partial image covers the frames and blocks it records.
+
+### 6.3 The device record, DEVS
+
+The device state that outlives an operation and has no A-memory word
+(`docs/device-contract.md` sections 8 and 13.2) travels in an optional
+section DEVS between DISK and END: a version 2 image holds six sections,
+or seven with DEVS, and the header's section count is then 7 (design
+10.3's framing, which this section extends). The device-model words of section 1.2
+stay in AMEM and are not repeated here. DEVS's payload, record version
+1, is 132144 bytes (decimal), little-endian; numbers are octal unless
+marked decimal:
+
+| Offset (decimal) | Field | A reader accepts |
+|---|---|---|
+| 0 | u32 record version | 1 |
+| 4 | u32 TV control register (device contract 6.2) | bits 0-3; bits 4-31 zero |
+| 8 | u32 IOB CSR (3.1) | 0 while unwritten since the run's origin, else the stored value, 4 or 5 |
+| 12 | u32 mouse register 1 (7.1) | bits 0-15; bits 16-31 zero |
+| 16 | u32 mouse register 2 | bits 0-15; bits 16-31 zero |
+| 20 | u32 Chaosnet `address` (13.1) | 1-177777 |
+| 24 | u32 `enables` (13.2) | 0, 20, 40 or 60 |
+| 28 | u32 `rx_len` | 0-255 (decimal) |
+| 32 | u32 `rx_next` | 0 to `rx_len` |
+| 36 | u32 `tx_len` | 0-253 (decimal) |
+| 40 | u32 microsecond clock latch (device contract 5.1) | any value; 0 before any latch |
+| 44 | u32 zero | 0 |
+| 48 | 256 (decimal) x u16 `rx_words` | any value below `rx_len`; zero from `rx_len` on |
+| 560 | 256 (decimal) x u16 `tx_words` | any value below `tx_len`; zero from `tx_len` on |
+| 1072 | 100000 x u32 TV memory, from X-bus address 0 (6.1) | any value |
+
+The CSR's "written" mark is not a separate field: a write stores only 4
+or 5 (device contract 3.1), so 0 means unwritten. Zero entries past each
+buffer's length give every device state one encoding, so an image read
+and written again stays byte-identical. The interface holds at most 255
+received and 253 transmit words (decimal; device contract 13.2), so
+receive slot 255 and transmit slots 253-255 (decimal) are always zero,
+and a restore copies `rx_len` and `tx_len` words.
+
+A reader rejects a DEVS whose payload length is not 132144 (decimal) or whose
+record version is not 1 (a later version has its own length and
+reader), and any field outside the values above; the AMEM checks of
+the Chaosnet transmit words (device contract 13.8) apply with or without
+DEVS. The loader installs the record as the device models' state, every
+part known. An image without DEVS loads the device state that device
+contract sections 8 and 13.8 give a machine with no device record:
+the CSR unknown, TV memory unreadable, the Chaosnet interface unknown
+until a reset write; each stops `UNIMPLEMENTED` naming the missing
+record where it is needed. The TV control register and the mouse
+registers load as 0, their power-on value, without a stop: provisional,
+since E12 observed no write to the control register in a boot and
+Listener session and the reference's event log has no mouse event
+(device contract 6.2, 7.1); an export taken after a guest write of
+the control register would run with the wrong value, and the oracle
+export writing DEVS (`TODO.md`, usim fork) closes it. A partial image
+may carry DEVS or not, with the same meanings.
+
+A checkpoint (`docs/lockstep.md` 5.3) that holds DEVS compares every
+field of it bit for bit with the engine's device state, and refuses the
+comparison when a part of that state is unknown; a checkpoint without
+DEVS does not compare device state.
+
+The runtime writes DEVS when every part of its device state is known,
+which holds for a machine from `lm_boot` (device contract 8: zero, the
+CSR unwritten) and for one loaded with DEVS. A machine loaded without
+DEVS never learns its TV memory, so it writes no DEVS, and the next load
+has every part unknown again, including a CSR or Chaosnet state the
+guest set after the first load: knowledge is lost, never invented. The oracle export writes DEVS from the
+reference's device registers (`TODO.md`, usim fork).
 
 ## 7. Decisions open
 

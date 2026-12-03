@@ -671,10 +671,10 @@ An entry read directly from the source has no `status`. Otherwise:
     Lisp-visible nor device-model, and absent on the rest. A-memory
     words below the M-memory size are the M words (`shadow`); `a_memory`
     lists the words from there on.
-  - `memory_exclusions`: X3, two ranges of physical system-communication
-    words, the reverse level-1 map (440-477) and the disk command lists
-    (700-777), each cited from the comment that says so in the constants
-    file.
+  - `memory_exclusions`: X3, the physical system-communication words of
+    the reverse level-1 map (440-477), cited from the comment that says
+    so in the constants file. The disk command lists (700-777) are not
+    excluded: the pager writes them (`docs/state-contract.md` section 5).
 
 * The transport table reads the transporter's dispatches the way the
   microcode assembler does (base 8, `#+CADR`): a `(REPEAT count item...)`

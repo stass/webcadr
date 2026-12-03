@@ -116,11 +116,18 @@ that falls outside or between its packages.
 - [Low] usim fork (`dump.c`): `save_state` creates `usim.state`, a full
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
-- [Low] usim fork (`adapter-export.c`): the state image omits device
-  registers (TV memory, keyboard, mouse, disk controller, Chaosnet
-  buffers); the state contract classifies the processor and leaves the
-  bus interface status raw in MACH until the device-state record (design
-  11) defines what an import needs.
+- [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
+  section (docs/state-contract.md 6.3: TV memory and control register,
+  IOB CSR, mouse registers, Chaosnet interface), so an export taken after
+  the boot's IOB CSR write or Chaosnet reset loads with that state
+  unknown and stops at its first keyboard event, TV access or Chaosnet
+  access. Write DEVS from the reference's device registers, keeping the
+  TV control word to bits 0-3 (the reference stores the whole word,
+  device contract 6.2) and refusing an export whose Chaosnet buffers
+  exceed 255 received or 253 transmit words (decimal), which the reader
+  rejects. The bus
+  interface status stays raw in MACH; which of its bits belong to a
+  device model is still to be classified (state contract 1.3).
 - [Low] usim fork (`adapter-export.c`): a stack page swapped out while its
   words are still in the PDL buffer stops the export; writing those words
   into the disk copy would remove the limit if a run ever meets one.
@@ -360,7 +367,11 @@ that falls outside or between its packages.
   `disk_maximum`, so a resumed machine stops on every new region and
   swap. Keep one owner (the partition the pager holds, which the
   allocator reads) and have both `lm_boot` (boot contract B11) and the
-  load declare it.
+  load declare it, the load from `A-DISK-OFFSET` and `A-DISK-MAXIMUM`
+  (docs/state-contract.md 6.2, loader words), with the disk attach
+  refusing a declared partition that does not lie inside the disk, and
+  `lm_save` (src/image/save.c, include/lm/save.h) write both words from
+  the pager's partition, so a saved machine resumes paging.
 - [Medium] docs/allocator-contract.md section 9: the call entry of the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA`, `LIST*-IN-AREA`
   (callee contract section 12) is not implemented; their MISC rows stop.
@@ -589,9 +600,14 @@ that falls outside or between its packages.
   write kind (contract 18, 19), so the transporter's
   `CHECK-PAGE-WRITE-FORCE` path of `lm_pager_fault` is unreachable; add it
   with the transporter.
-- [Low] src/core/pager.c `clock_read_us`: repeats the device contract's
-  5.1 clock read (deterministic time only) instead of sharing the device
-  model's; route both through one `lm_clock_read_us` (S3.4).
+- [Medium] src/core/pager.c `clock_read_us`, the `%BEEP` closed form:
+  repeat the device contract's 5.1 clock read (deterministic time only)
+  instead of sharing the device model's, and do not set the latch that
+  5.1 says every read sets (src/dev/devices.c sets it only for a Unibus
+  read), so a Lisp `MICROSECOND-TIME` split by a swap reads a stale high
+  half, and a checkpoint with DEVS (state contract 6.3) reports the latch
+  after a swap or `%BEEP`. Route every read through one
+  `lm_clock_read_us` that advances `vtime` and latches.
 - [Low] src/core/pager.c `lm_pager_fault_needs_disk`: meant to change
   nothing, but a broken table records its stop in the funnel's report.
   It also answers true on any lookup stop, an absent frame included, so
@@ -662,12 +678,6 @@ that falls outside or between its packages.
 
 ### Boot
 
-- [Medium] docs/boot-contract.md sections 2, 5 and 6 (spec role): `vtime`
-  and `%DISK-WAIT-TIME` are given "else 0" for a boot without
-  deterministic time, but the page-ins' clock reads then need a host
-  clock (device contract 5.1), which the runtime does not attach, so
-  src/image/boot.c refuses such a boot in phase 1 (`UNIMPLEMENTED`). State
-  that refusal in section 2, or the host clock the boot uses.
 - [Medium] docs/boot-contract.md section 2 (spec role): every ILLOP
   condition is refused with `FAULT`, which src/image/boot.c applies to
   the pager's H stops during phase 5 too (they reach the run loop as
@@ -747,7 +757,8 @@ that falls outside or between its packages.
   1.2 and 6.1), carried in AMEM at their addresses, but `lm_state_t`
   has no such fields, the image writer zeroes the two words, the loader
   drops them and the comparison excludes them (X5). Add the fields
-  (boot value 0), write and read them at AMEM 440-441, and compare them
+  (boot value 0), write and read them at AMEM 440-441 as whole words
+  (docs/state-contract.md 6.2, loader-words table), and compare them
   as fields, so an image saved after a throw gives a later break the
   CADR's A 52 and a throw to an unseen tag the CADR's condition
   (docs/stack-group-contract.md SG4).
@@ -757,13 +768,22 @@ that falls outside or between its packages.
   CADR's PDL-buffer dump does, so every stack-group leave with a stack
   closure on its stack would stop. Skip the word; regression test: a
   clean over a stack closure completes and leaves it unchanged.
-- [Medium] tools/lib/lm/gen/state_layout.rb `x3_block`, tools/lm/checkpoint.c
-  (the comparison's X3 predicate): `state.json` `memory_exclusions` holds
-  X3's two ranges, 440-477 and 700-777 (the disk command lists;
-  `docs/boot-contract.md` section 8), but the generator emits
-  `LM_STATE_X3_FIRST`/`LAST` from the first entry only and the predicate
-  tests that one range, so a boot compared at boundary 1 reports word 740
-  as a divergence. Emit every X3 range and test each.
+- [Medium] design.md 10.3: disagrees with docs/state-contract.md 6.2
+  and 6.3. It gives the section count as 6 with no DEVS section, and says
+  a reader takes from AMEM only the Lisp-visible and device-model words
+  and that a runtime-written image holds zero in every other word, while
+  the state contract adds the optional DEVS section (count 7 with it) and
+  the loader words a runtime-written image carries so that it loads back
+  to the same machine. Edit 10.3 to match: the count, a DEVS row, the
+  loader words in the AMEM paragraph, and the bus status sentence (MACH
+  carries it raw; no "until the device state is defined").
+- [Low] tools/lib/lm/gen/state_layout.rb `x3_block`: emits
+  `LM_STATE_X3_FIRST`/`LAST` from the first X3 entry of `state.json` and
+  ignores any other, which tools/lm/checkpoint.c's one-range predicate
+  then never excludes. The profile holds one range (440-477;
+  docs/state-contract.md section 5), so the header is right; have the
+  generator refuse a table with more than one X3 entry so a second range
+  cannot be dropped silently.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.
@@ -1036,12 +1056,23 @@ that falls outside or between its packages.
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer
   have one. Specify and add it with the browser host.
-- [Medium] src/dev: a machine loaded from a state image has no device
-  record (state contract dependency of docs/device-contract.md 8), so
-  every TV memory access stops, `lm run --dump` cannot dump, and
-  `%DISK-OP` with a disk attached stops at its run-light write (default
-  177051763, in TV memory) after the transfer has already changed the
-  disk. Needs the MACH device record and its loading in lm_load.
+- [Medium] src/dev, src/image (state_image.c, load.c): the device record
+  of docs/state-contract.md 6.3 (the optional DEVS section, record
+  version 1) is not implemented: the reader refuses a seventh section,
+  there is no `lm_devices_restore`/`lm_devices_save`
+  (docs/device-contract.md 9), and `lm_load` always installs the
+  no-record state. So a loaded machine stops at every TV memory access,
+  `lm run --dump` cannot dump, `%DISK-OP` with a disk attached stops at
+  its run-light write (default 177051763, in TV memory) after the
+  transfer has already changed the disk, an image loaded after the
+  boot's IOB CSR write takes no keyboard events, and one taken after the
+  boot's Chaosnet reset stops at its first Chaosnet access. Implement
+  DEVS in the reader and writer (including `LM_STATE_IMAGE_MAX_BYTES`,
+  which counts six sections, and `lm state --rewrite`, which must carry
+  DEVS through), the two device calls, the clock latch in the record,
+  their use in `lm_load`, the image writer and the checkpoint comparison
+  (tools/lm/checkpoint.c), and the TV control and mouse registers'
+  zero default for an image without DEVS.
 - [Medium] src/dev/disk.c `move_page`: a physical access that stops in
   the middle of a page (an absent frame of a partial store, the running
   word guard) leaves that page partly moved; contract 2.4 allows a stop
@@ -1091,12 +1122,6 @@ that falls outside or between its packages.
   specified; the runtime stops `UNIMPLEMENTED` there. No System 100
   session reaches it while the frame interrupt needs TV control bit 3;
   specify it if the CADR TV evidence shows the interrupt runs without it.
-- [Medium] docs/device-contract.md 8 and 13.8, docs/state-contract.md
-  6.2: the device state that outlives an operation (TV control bits 0-3,
-  IOB CSR, mouse registers, the Chaosnet interface's fields) has no MACH
-  record, so an image loaded after the boot wrote the IOB CSR cannot take
-  keyboard events, and a run from an S0.7 export taken after the boot's
-  Chaosnet reset stops at its first Chaosnet access. Add a device record.
 - [Low] docs/device-contract.md 13.9, src/dev/chaos.c: no Chaosnet medium
   can be attached (`lm_chaos_medium_t`, `lm_chaos_attach_medium`): a
   medium answers through `lm_event_queue_t`, the event package's queue

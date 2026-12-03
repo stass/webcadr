@@ -83,7 +83,10 @@ order:
    are taken from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
    `A-QLBNDO`, `A-QLBNDH`, `A-V-CONSTANTS-AREA` (its pointer field),
    `A-V-NIL` and `A-V-TRUE` (`layout.json` `state_registers`,
-   `LM_A_MEM_*`), which an oracle image holds as the microcode left them.
+   `LM_A_MEM_*`), which an oracle image holds as the microcode left them
+   and an image the runtime writes holds as state contract 6.2 says. The
+   paging partition is declared to the pager from `A-DISK-OFFSET` and
+   `A-DISK-MAXIMUM` the same way (state contract 6.2).
    A zero constants origin, `NIL` or `T` leaves that fact unknown, and the
    interpreter stops `UNIMPLEMENTED` at the first instruction that needs
    it. The loaded machine must pass `lm_run`'s entry check, so regular
@@ -341,7 +344,9 @@ else. In order: every field of contract 6.1, from MACH or, for
 `catch_count` and `catch_action`, from AMEM; the Lisp-visible and
 device-model A-memory words (contract 1.2); every frame the image
 records, word by word, and for a whole image every other frame against
-zero; the disk write generation and the blocks it records. The A-memory
+zero; the disk write generation and the blocks it records; and, when
+the image holds a device record (DEVS), every field of it, as state
+contract 6.3 says. The A-memory
 words are the machine's, which the A-memory window's device reads and
 writes; the disk is the one `lm_load` kept (section 2) until a layer owns
 it (the disk with the devices). The engine cannot change what no layer
@@ -594,8 +599,11 @@ target already covers the images. Committed fixtures run through
 
 1. **Where `lm_t`'s facts come from before the boot contract exists.**
    Recommended: the image's A-memory words, as section 2 says. It reads
-   A-memory words the state contract calls not modelled or derived (the seven facts,
-   `A-LOCALP` and `M-AP`), from oracle images only, and stops precisely when they are missing. The alternative, a
+   A-memory words the state contract does not compare (the loader words
+   of its section 6.2: the facts, `A-LOCALP`, and `M-AP`, read only to
+   locate `A-LOCALP`), which an oracle image holds as the microcode
+   left them and an image the runtime writes holds as state contract 6.2
+   specifies, and stops precisely when they are missing. The alternative, a
    file of facts beside each fixture, adds a format and a way for it to
    disagree with the image.
 2. **A script for narrowing.** Section 6 is three commands and a windows

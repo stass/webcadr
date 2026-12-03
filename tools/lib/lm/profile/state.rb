@@ -64,13 +64,11 @@ module LM
       # 2-word entries).
       ARRAY_WORDS = { "MOUSE-CURSOR-PATTERN" => 32, "MOUSE-BUTTONS-BUFFER" => 32,
                       "MOUSE-X-SCALE-ARRAY" => 16, "MOUSE-Y-SCALE-ARRAY" => 16 }.freeze
-      # X3: the reverse level-1 map and the disk command lists, physical
-      # words, each cited from its comment in the system-communication list
-      # of the constants file.
+      # X3: the reverse level-1 map, physical words, cited from its comment
+      # in the system-communication list of the constants file. The disk
+      # command lists (700-777) are compared: the pager writes them.
       X3 = [{ "exclusion" => "X3", "first" => 0o440, "last" => 0o477, "line" => 128,
-              "what" => "system-communication words holding the reverse level-1 map" }.freeze,
-            { "exclusion" => "X3", "first" => 0o700, "last" => 0o777, "line" => 131,
-              "what" => "system-communication words holding the disk command lists" }.freeze].freeze
+              "what" => "system-communication words holding the reverse level-1 map" }.freeze].freeze
 
       D1 = "lockstep differential (design 13.1) over the instruction classes of S2.3-S2.8 with the runtime " \
            "not modelling it; a divergence traced to it makes it a hidden field (contract D1)"

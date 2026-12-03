@@ -8321,17 +8321,6 @@
           "line": 128,
           "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
         }
-      },
-      {
-        "exclusion": "X3",
-        "first": 448,
-        "last": 511,
-        "what": "system-communication words holding the disk command lists",
-        "citation": {
-          "file": "sys/cold/qcom.lisp",
-          "line": 131,
-          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
-        }
       }
     ]
   }

@@ -72,8 +72,7 @@ read is in place before them. `lm_boot` runs in five phases:
      section 19);
    * `scons_cache` and `lcons_cache` with the area words of B10 cleared
      and the rest the microload's; `scav` per B10;
-   * `vtime` := 0 and, with deterministic time, `next_tick` := 16667
-     (decimal);
+   * `vtime` := 0 and `next_tick` := 16667 (decimal);
    * flags, `trap_ap_level`, `tv_clock_counter` and `bus_status` (B17)
      as section 6 tabulates;
    * the facts `constants_origin` (from B9), `nil` and `true_value`
@@ -98,10 +97,19 @@ read is in place before them. `lm_boot` runs in five phases:
   wired pages, and its map clearing (`BEGCM2`-`BEGCM3`, `uc-cold-disk`
   703-708) depends on the hardware map the runtime does not have, so
   the state it leaves is not yet modelled.
-* Deterministic time on or off (design 11.1), which decides the time
-  fields of MACH (section 6) and the meter `A-DISK-WAIT-TIME` (section
-  5). A comparison at boundary 1 needs deterministic time; without it
-  those values come from the host clock.
+* Deterministic time (design 11.1): required. The page-ins of section 4
+  read the microsecond clock (`uc-disk` 18-25), which without
+  deterministic time is the host's (device contract 5.1), and the runtime
+  attaches no host clock. A boot without deterministic time stops
+  `UNIMPLEMENTED` naming the missing host clock, after the frame count
+  and disk image checks and before any disk write, and leaves no machine
+  to run. Every value below assumes deterministic time: the time fields
+  of MACH (section 6) and `A-DISK-WAIT-TIME` (section 5) depend on it.
+  A clock-supply interface is not specified: no caller boots in host
+  time, and a host clock would reach the page-ins through the clock
+  read they already make (device contract 5.1; the pager contract's
+  `lm_clock_read_us`, section 19), so the boot needs no interface of its
+  own.
 * Partitions: `PAGE` must not overlap the band, the microload or blocks
   0-2, so that B3 and B5 never write a block `lm_boot` still reads.
   `lm_boot` reads the band and the microload from the base image.
@@ -388,7 +396,7 @@ fixnum 0 where the band has fixnum 43). The page-ins leave
 scan that starts at the microload's frame 0 and steps over the 172 wired
 frames, which the pager's rule, S3.2, states), the disk meters
 `A-DISK-PAGE-READ-COUNT` and `A-DISK-PAGE-READ-OP-COUNT` at 7 and
-`A-DISK-WAIT-TIME` at 7, and with deterministic time `vtime` at 14
+`A-DISK-WAIT-TIME` at 7, and `vtime` at 14
 (decimal microseconds): each swap-in reads the microsecond clock twice
 (`uc-disk` 18-25), each read advancing virtual time by one.
 
@@ -433,8 +441,8 @@ comparison past the boot would hold.
   `A-DISK-PAGE-READ-OP-COUNT` (176) 7, `A-DISK-WAIT-TIME` (205) 7,
   `A-COUNT-FINDCORE-STEPS` (173) 263 (179 decimal),
   `A-CONS-WORK-DONE` (166) 10 (8 decimal), all
-  made by the pager and allocator (section 4, B15; the wait time is 7
-  only with deterministic time);
+  made by the pager and allocator (section 4, B15; the wait time is the
+  sum of the seven swap-ins' clock differences, 1 each in virtual time);
   `A-DISK-RECALIBRATE-COUNT` (162) := 2, the two recalibrations of the
   cold boot (`uc-cold-disk` 312, 693), which the runtime's disk does not
   perform. The four meters of exclusion X2 that the CADR's boot moves
@@ -460,10 +468,10 @@ comparison past the boot would hold.
 | Field | Value at boundary 1 | Origin |
 |---|---|---|
 | `icount` | 0 | No instruction has run |
-| `vtime` | 14 (decimal) with deterministic time, else 0 | Two clock reads per page-in (section 4) |
-| `next_tick` | 16667 (decimal) with deterministic time, else 0 | The first tick after `vtime` |
+| `vtime` | 14 (decimal) | Two clock reads per page-in (section 4) |
+| `next_tick` | 16667 (decimal) | The first tick after `vtime` |
 | `timer_due`, `events_delivered` | 0 | Nothing armed or delivered |
-| flags | bit 0 = deterministic time; bit 1 clear | Section 1: a boot is never partial |
+| flags | bit 0 set (deterministic time, section 2); bit 1 clear | Section 1: a boot is never partial |
 | `fef`, `pc` | `34002327735`, 34 | B16 |
 | `ap`, `ipmark`, `sp` | 634010 | B16 |
 | `sb` | 674004 | B14 |
@@ -522,10 +530,12 @@ the state contract:
 * X2: meters 146, 147, 152, 163 (the CADR's map reloads and PDL-buffer
   faults during boot: 11, 22, 2, 5) and A 215-217.
 * X3: system-communication words 440-477, the reverse level-1 map
-  (446-456 differ), and 700-777, the microcode disk driver's
-  command-list words (`qcom` 131, 141-147; the swap-in list starts at 740,
-  `uc-parameters` 984): word 740 holds the last page-in's command
-  (`131000`, frame 178), which the runtime's disk does not write.
+  (446-456 differ). The disk command lists at 700-777 are compared:
+  frame 1 brings them from the band (B6), and word 740, the swap-in
+  list's first word (`uc-parameters` 984), holds the seventh page-in's
+  command, `131000` (frame 262, 178 decimal, x 400 + 1, with the chain
+  bit then cleared), which the pager writes as the microcode does (pager contract
+  section 5).
 * X5: every A-memory word outside the compared set (section 5).
 * X6: free frames 179-8191: the export holds boot residue (copy buffers,
   command lists, memory-size probe words) in 517 of them; `lm_boot`
@@ -546,7 +556,7 @@ not committed) and `lm state`. Results:
 | Item | Result |
 |---|---|
 | B3, B5 | The disk writes are exactly block 1 (equal to the base: zero) and the 21339 `PAGE` blocks of regions 3 up, each equal to its band page |
-| B4, B6 | Frames 0, 2, 7-9, 171 equal the band; frame 1 differs only at X3 words 446-456, 740; frame 10 only at `REGION-FREE-POINTER`[152] (B15) |
+| B4, B6 | Frames 0, 2, 7-9, 171 equal the band; frame 1 differs only at X3 words 446-456 and at word 740, the seventh page-in's command (section 8); frame 10 only at `REGION-FREE-POINTER`[152] (B15) |
 | B2 | Frames 3-6 equal the main-memory section except word 3377 (B8 item 3) |
 | B7, B8 | The derived table and physical-page data of frames 11-170 agree in every word but 28, which are exactly section 4's seven entries (14 words), seven free entries invalidated, and seven physical-page data words |
 | B8-B16 A-memory | The image differs from the microload in 118 A and 20 M words; every one is named in B9-B16, section 5 or exclusions X2, X5 |

@@ -533,9 +533,14 @@ of 764122 returns bits 16-31 of the last latched value and changes
 nothing; before any latch it returns 0. Lisp reads low then high
 (`MICROSECOND-TIME`, `FIXNUM-MICROSECOND-TIME`, time 25-45); so does
 the microcode (`READ-MICROSECOND-CLOCK`, uc-cadr 215-224;
-`READ-USEC-TIME`, 241-251). The latch is device state that lives only
-inside one operation in every System 100 reader, so it is not part of
-the state image. Without deterministic time the read returns the
+`READ-USEC-TIME`, 241-251). Every read latches, the microcode's
+included: the swap's two reads, each read of `%BEEP` (5.3) and
+`READ-USEC-TIME` set the latch as a read of 764120 does, so all of them
+go through one clock read that advances `vtime` and sets the latch.
+Lisp's readers are two `%UNIBUS-READ` instructions, so a boundary, or a
+swap from a page fault, can fall between the low and the high read:
+the latch is device state and travels in the device record (state
+contract 6.3). Without deterministic time the read returns the
 host's monotonic microseconds and does not advance anything.
 
 Microcode readers inside an operation advance `vtime` by their reads,
@@ -664,9 +669,11 @@ CSR value, whether the IOB CSR has been written since the run's
 origin, and the two mouse registers. The disk has none beyond the
 block store and its write generation; the keyboard none (an event
 waits in the log until delivered); the clock none at a boundary
-(`vtime` is machine state). They belong in the state image's device
-record (state contract 6.2, `bus_status` and the device-state record
-it names). A run that boots the band (`lm_boot`) starts them at zero
+(`vtime` is machine state). They, and the clock latch (5.1), travel in the state image's device
+record, the DEVS section of state contract 6.3, which gives its layout,
+its validation and when the runtime writes it; the microcode's
+device-model words in A-memory travel in AMEM (state contract 6.2), and
+the bus interface status in MACH. A run that boots the band (`lm_boot`) starts them at zero
 with the CSR marked unwritten, and a key event waits while the CSR is
 unwritten. A run from a loaded image whose device record is absent
 has the CSR marked unknown: a keyboard event that falls due then stops
@@ -690,6 +697,8 @@ The runtime exposes (`include/lm/devices.h`; the interpreter's in
 | `lm_devices_detach()` | removes both handlers, so the windows stop `LM_MEM_NO_DEVICE`, and resets the device state |
 | `lm_devices_power_on()` | sets the device state to a booted machine's (section 8), after the attach |
 | `lm_devices_refusal()` | the reason for the last refused device access, or none |
+| `lm_devices_restore(record)` | installs a state image's device record (state contract 6.3, already validated by the reader) as the device state, every part known, after the attach |
+| `lm_devices_save(&record)` | fills a device record from the device state and returns true; returns false, filling nothing, when a part is unknown (section 8, 13.8), so the image is written without DEVS |
 | `lm_tv_memory()` | the TV memory, read without the funnel; none when its contents are unknown (section 8) |
 | `lm_disk_attach(config)`, `lm_disk_detach()` | the disk of section 2.4: the label's geometry over a read-only base image and a write overlay in caller-owned memory (`lm_disk_config_t`); a block's content is its overlay copy when it has one; attach refuses an inconsistent geometry, one the disk address fields cannot hold, or a base larger than the label |
 | `lm_disk_record(block, bytes)`, `lm_disk_write_generation()`, `lm_disk_find_overlay(block)` | a state image's DISK section in and out (state contract): record a block in the overlay without counting a write, the write generation, and a block's overlay copy |
@@ -724,7 +733,8 @@ and none of them carries Lisp semantics.
   `%UNIBUS-WRITE`, `%XBUS-READ`, `%XBUS-WRITE` rows that reach the
   handlers of section 1.
 * The Chaosnet interface's own dependencies are in section 13.10.
-* State contract: a MACH device record for section 8's words.
+* State contract 6.3: the device record (DEVS) for section 8's state
+  and 13.8's.
 
 ## 11. Unverified points
 
@@ -804,9 +814,9 @@ The interface holds:
 | Field | Values | Meaning |
 |---|---|---|
 | `enables` | bits 4 and 5 | CSR bit 4 receive interrupt enable, bit 5 transmit interrupt enable (qcom 1269-1271) |
-| `rx_len`, `rx_words` | 0-255 words of 16 bits | the received packet; 0 when the buffer is empty |
+| `rx_len`, `rx_words` | 0-255 (decimal) words of 16 bits | the received packet; 0 when the buffer is empty |
 | `rx_next` | 0 to `rx_len` | the next word a read-buffer read returns |
-| `tx_len`, `tx_words` | 0-253 words of 16 bits | words written for the next transmission |
+| `tx_len`, `tx_words` | 0-253 (decimal) words of 16 bits | words written for the next transmission |
 | `address` | 1-177777 | 13.1 |
 
 Three facts are derived from them and held nowhere else:
@@ -831,8 +841,8 @@ medium has no CRC). At `lm_boot` the fields other than `address` are 0
 and the buffers empty, so the CSR reads 200.
 
 The microcode's transmit words in A-memory are hidden state of the
-interface (state contract 1.2, 6.2; carried in AMEM until the device
-record exists): `A-CHAOS-TRANSMIT-RETRY-COUNT` (A 257) is 3 from the
+interface (state contract 1.2, 6.2; carried in AMEM, not in the device
+record): `A-CHAOS-TRANSMIT-RETRY-COUNT` (A 257) is 3 from the
 start of a transmission to its completion and 0 otherwise;
 `A-CHAOS-TRANSMIT-ABORTED` (A 260) is 0. Since no transmission aborts,
 no path makes the abort word nonzero or the retry count 1 or 2, and
@@ -1150,15 +1160,15 @@ paths.
 
 ### 13.8 What the state image records
 
-The device record (section 8; state contract 6.2) holds, for the
+The device record (section 8; state contract 6.3) holds, for the
 interface: `address`; `enables`; `rx_len`, `rx_next` and the
 `rx_len` words; `tx_len` and its words. At a boundary System 100
 leaves `tx_len` 0, since a service writes and starts a packet within
 itself; it is recorded so that the record states the interface whole.
 A 257, A 260 and A 164 travel in AMEM (state contract 6.2). An image
 is refused when `address` is 0 or above 177777, `enables` other than
-0, 20, 40 or 60, `rx_len` above 255,
-`rx_next` above `rx_len`, `tx_len` above 253, A 260 not 0, or A 257
+0, 20, 40 or 60, `rx_len` above 255 (decimal),
+`rx_next` above `rx_len`, `tx_len` above 253 (decimal), A 260 not 0, or A 257
 neither 0 nor 3. Whether a medium is attached, and the event-log
 position (`events_delivered`), are not interface state.
 
@@ -1171,8 +1181,8 @@ write, `%CHAOS-WAKEUP` and a due `chaos` event stop `UNIMPLEMENTED`
 naming the missing device record, and the request is taken as not
 holding. A run from the first S0.7 export therefore reaches the boot's
 reset (Example 1) and continues; a later export, taken after the
-boot's resets, stops at its first Chaosnet access until the record
-exists (`TODO.md`).
+boot's resets, stops at its first Chaosnet access unless the image
+carries the record.
 
 ### 13.9 Interfaces
 
