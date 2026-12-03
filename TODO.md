@@ -1067,10 +1067,11 @@ that falls outside or between its packages.
   (`lm_equal_resume`, 17.8) S3.5 and S3.7, and a trap inside the routine
   or in `PUSH-CDR-IF-CAR-EQUAL`'s CAR-and-CDR step the trap package's
   token blocks (17.10, 17.14); each stops `UNIMPLEMENTED` with a report
-  naming 17.7 or the block's innermost token. No fixture reaches the five
-  rows yet: `s27/call-1035007651`'s `PUSH-CDR-IF-CAR-EQUAL` stops in its
-  operand fetch (`FEF|6`), whose TRANSPORT map lookup meets a frame the
-  fixture's partial store lacks; recapture it with that frame.
+naming 17.7 or the block's innermost token. No fixture reaches a guest
+call or trap of the five rows: `s27/call-1035007651` runs
+`PUSH-CDR-IF-CAR-EQUAL` without a trap and stops at the next
+instruction, `INDICATORS-VALUE` (`MISC 525`), which has no contract
+(`unverified` in the catalog, not run in the traced boot).
 
 - [Medium] src/core, docs/instruction-contract.md 18: the rows of parts
   A and B are implemented; of part B's, only AREFI-NEW SET-AR-1 and an
@@ -1088,13 +1089,7 @@ that falls outside or between its packages.
   `ARRAY-LEADER-LENGTH` (`MISC 489`, 8), `ARRAY-DIMENSION` (`MISC 491`,
   5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
   `XSALDR-AREFI`); counts from `profiles/100/catalog/frequency.txt`.
-- [Medium] src/core, docs/instruction-contract.md 16.5, 16.7-16.11: the
-  12 array and instance rows of section 16 are `specified`, and LENGTH of
-  an array (`lm_t0_array_length`, src/core/op_misc.c) stops
-  `UNIMPLEMENTED`; they need handlers, unit tests and the committed
-  fixtures that stop on them (`s011/body-4987`, `-11518`, `-14843`,
-  `-55299`, `-160044678`, `s011/call-19548`, `-19862`,
-  `s27/call-1035007647`) to run past them. `s27/call-1035007658` stops on
+- [Medium] src/core: `s27/call-1035007658` stops on
   `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
   S3.3a.
 - [High] src/core/numbers.c: the rest of docs/numbers-contract.md stops
@@ -1155,8 +1150,9 @@ that falls outside or between its packages.
   section 20 (the `GET` rows and `GETL`, `NTH`, `NTHCDR` and their safe
   forms, `AP-1`, `TYPEP-STRUCTURE-OR-FLAVOR`) are specified, not
   implemented. Until they are, the committed fixtures stop on
-  `INTERNAL-GET-2` (`MISC 208`, `s011/body-150026696`) and `NTH` (`MISC
-  271`, `s011/body-285026339`). The experiments of 20.10 (PQ1-PQ5) close
+  `INTERNAL-GET-2` (`MISC 208`, `s011/body-150026696`), `NTH` (`MISC
+  271`, `s011/body-285026339`) and `NTHCDR` (`MISC 272`,
+  `s011/body-4987`, `-11518`). The experiments of 20.10 (PQ1-PQ5) close
   the provisional points; PQ1 decides whether the boot needs `GET` of an
   instance or named structure (S3.5) before it passes.
 - [Medium] docs/instruction-contract.md: `%OPEN-CALL-BLOCK` (`MISC 347`,
@@ -1184,12 +1180,6 @@ that falls outside or between its packages.
   structure is taken at E plus the indirect walk's offset (19.5 step 4
   says "at E"), and a TRANS-TRAP in the cons store's TRANSPORT-CDR read
   (19.3 step 1, absent from 19.10) keeps the previous `t`.
-- [Medium] tests/fixtures/100/s011: `body-4987` and `body-11518` (at
-  `ASSQ`) and `body-15587` (at the `CAR` after `PACKAGE-CELL-LOCATION`)
-  stop `FAULT` on a frame their partial stores lack: set E holds the
-  frames the engine read when the fixtures were built, before the
-  section 19 rows ran. Rebuild them with set E against the current
-  engine.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2), their

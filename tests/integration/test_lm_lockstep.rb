@@ -24,16 +24,16 @@ class TestLmLockstep < Minitest::Test
   # Each fixture's result, by run and name: :agree, or the stop and the
   # boundary it ends at.
   OUTCOMES = {
-    "s011/body-11518" => ["FAULT", 11_528],
+    "s011/body-11518" => ["UNIMPLEMENTED", 11_544],
     "s011/body-14843" => :agree,
     "s011/body-150026696" => ["UNIMPLEMENTED", 150_026_707],
     "s011/body-150030546" => :agree,
-    "s011/body-15587" => ["FAULT", 15_594],
+    "s011/body-15587" => :agree,
     "s011/body-160044678" => :agree,
     "s011/body-285023865" => :agree,
     "s011/body-285026339" => ["UNIMPLEMENTED", 285_026_352],
     "s011/body-40979" => :agree,
-    "s011/body-4987" => ["FAULT", 4997],
+    "s011/body-4987" => ["UNIMPLEMENTED", 5013],
     "s011/body-52816" => :agree,
     "s011/body-55299" => :agree,
     "s011/body-56610" => ["UNIMPLEMENTED", 56_610],
@@ -58,7 +58,7 @@ class TestLmLockstep < Minitest::Test
     "s27/call-1035007582" => :agree,
     "s27/call-1035007624" => :agree,
     "s27/call-1035007647" => :agree,
-    "s27/call-1035007651" => ["FAULT", 1_035_007_653],
+    "s27/call-1035007651" => ["UNIMPLEMENTED", 1_035_007_654],
     "s27/call-1035007658" => ["UNIMPLEMENTED", 1_035_007_661],
     "s27/call-1035007670" => :agree
   }.freeze
@@ -73,9 +73,16 @@ class TestLmLockstep < Minitest::Test
     assert_equal OUTCOMES.keys.sort, Dir.glob("*/*/", base: FIXTURES).map { _1.chomp("/") }.sort
   end
 
+  # The builder records every frame the engine reads (docs/fixtures.md
+  # section 3, set E), so a stop on an absent frame is never the guest's
+  # fault: the engine reads more than when the fixture was built, and the
+  # fixture is rebuilt rather than pinned.
+  STALE = /frame absent from a partial store/
+
   def test_every_fixture_compares_to_its_pinned_outcome
     OUTCOMES.each do |name, outcome|
       out, err, status = compare(fixture(name))
+      refute_match STALE, out, "#{name} is stale: rebuild it with tools/fixture-run --rebuild"
       case outcome
       in :agree
         assert_equal 0, status, "#{name}: #{out}#{err}"
