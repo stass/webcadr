@@ -375,26 +375,18 @@ Rebuilding a run's fixtures from its record and comparing bytes is a
 reference step, not part of `make test`: it needs the fork and the disk.
 The state image fuzz target covers partial images.
 
-## 11. Open decisions
+## 11. Settled choices
 
-1. **What "every instruction class" means for the S2.2 gate.** The catalog
-   has 56 instruction forms under 15 dispatch entries, and 437 misc rows;
-   the S0.11 run executed 49 forms and 225 misc rows. Recommended: the
-   required set is the 49 executed forms plus at least one misc row, and
-   twenty is a floor, not a target; misc rows gain fixtures as S3
-   implements them (plan S3.10). The alternative, one fixture for each of
-   the fifteen dispatch entries and one for the misc group, is met by
-   sixteen fixtures and leaves most forms untested.
-2. **Where the fixture bytes live.** CLAUDE.md allows small,
-   provenance-aware extracts in the repository. Recommended: commit them
-   under `tests/fixtures` with the notice of section 7, and cap a run's
-   directory at 2 MB, checked by the committed-fixture test; a run over the
-   cap is answered with shorter windows, not a larger cap. The
-   alternative is a separate repository cited by path and commit, which
-   keeps AGPL data out of the MIT tree and makes `make test` depend on a
-   second checkout.
-3. **Which run.** Recommended: the S0.11 session script (boot, date, six
-   Listener forms, stopped at 345000000). Its dynamic counts exist, it is
+1. **Coverage for the S2.2 gate.** The required set is the 49 forms the
+   S0.11 run executed plus at least one misc row; twenty fixtures is a
+   floor, not a target. Misc rows gain fixtures as S3 implements them
+   (plan S3.10). The catalog has 56 forms under 15 dispatch entries; the
+   seven forms the run never executed are covered by synthetic cases
+   (design 13.2) when an S2 package implements them.
+2. **Where the fixture bytes live.** In the repository, under
+   `tests/fixtures` with the notice of section 7. A run's directory is
+   capped at 2 MB, checked by the committed-fixture test; a run over the
+   cap is answered with shorter windows, not a larger cap.
+3. **Which run.** The S0.11 session script (boot, date, six Listener
+   forms, stopped at 345000000): its dynamic counts exist, it is
    hand-written, and it costs one traced pass (594 s) and one window pass.
-   A purpose-made script that calls chosen functions would give smaller,
-   more readable fixtures and needs its forms designed first.

@@ -94,7 +94,7 @@ before S2 starts.
 | ID | Package | Done when |
 |---|---|---|
 | S2.1 | `docs/state-contract.md`: register classification, PC convention, frame and special-PDL layouts, excluded fields | Reviewed against S0 evidence; `lm_state_t` fixed |
-| S2.2 | Fixture builder: extract a FEF, its reachable literals and an entry state from an export into a small state image with expected trace (`docs/fixtures.md`) | Twenty fixtures covering every instruction class |
+| S2.2 | Fixture builder: extract a FEF, its reachable literals and an entry state from an export into a small state image with expected trace (`docs/fixtures.md`) | Fixtures from the S0.11 run cover its 49 executed forms and a misc row, twenty at least (`docs/fixtures.md` 11) |
 | S2.3 | Operand fetch and destination delivery for all base registers and destinations | Fixture and unit tests |
 | S2.4 | Data movement, list and predicate instructions; typed read with forwarding | Same |
 | S2.5 | Fixnum arithmetic, comparison and logic with overflow and non-fixnum exits to `UNIMPLEMENTED` | Same |
