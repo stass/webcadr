@@ -2,32 +2,37 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The one-dimensional array reads, the array leader and the instance slot
- * accessors of docs/instruction-contract.md section 16, in their MISC and
- * AREFI-NEW forms, and LENGTH's array case (16.5 step 5). Section numbers
- * below are the contract's.
+ * The array element reads and stores of one to three dimensions, the
+ * array leader and the instance slot accessors of
+ * docs/instruction-contract.md sections 16 and 18 part B, in their MISC,
+ * AREFI-NEW and old AREFI misc forms, and LENGTH's array case (16.5 step
+ * 5). Section numbers below are the contract's.
  *
- * Every row reads its array through one of the two header decodes of
- * 16.7: the one-dimensional decode (decode_1: AR-1, COMMON-LISP-AR-1) or
- * the general header read (gahdr: the leader rows, LENGTH). An element is
- * read by its array type (16.8), a leader slot or an instance slot by a
- * TRANSPORT read.
+ * Every row reads its array through one of three header decodes: the
+ * one-dimensional decode (decode_1, 16.7: the rank-1 element rows), the
+ * multi-dimensional decode (decode_n, 18.B3: the rank-2 and rank-3 rows)
+ * or the general header read (gahdr, 16.7: the leader rows, LENGTH, and
+ * decode_n's first step). A displaced array's data is found by the
+ * displaced setup, and an indirect array's by the walk of 18.B4. An
+ * element is then read (16.8) or stored (18.B2) by the named array's
+ * type; a leader slot or an instance slot by a TRANSPORT read.
  *
  * Outcomes. A trap leaves the state the contract gives at the trap
- * (16.12) and stops, the error handler (S3) not existing yet; the
+ * (16.12, 18.B6) and stops, the error handler (S3) not existing yet; the
  * continuation's live values (M-A, M-B, M-E, M-Q, M-S ...) are host
- * locals here, as in op_list.c (TODO.md). A stop of 16.13 (an indirect
- * array, whose walk is 18.B4's, a float or complex element, a non-header
- * under GAHDR, a write test that would copy) restores sp and t to the
- * instruction's start, the only state these rows change before their
- * last step; the stops of section 1 (a funnel status on any other
- * read) leave the state as far as the instruction got.
+ * locals here, as in op_list.c (TODO.md). A stop of 16.13 or 18.B7 (a
+ * float or complex element, a non-header under GAHDR, a write test that
+ * would copy, the indirect walk's bounds, traps and halts) restores sp
+ * and t to the instruction's start, the only state these rows change
+ * before their last step; the stops of section 1 (a funnel status on any
+ * other access) leave the state as far as the instruction got.
  */
 
 #include <stdbool.h>
 #include <stdint.h>
 
 #include "lm/interp.h"
+#include "lm/interp_layout.h"
 #include "lm/mem.h"
 #include "lm/objects_table.h"
 #include "lm/word.h"
@@ -40,20 +45,32 @@ typedef struct start {
 	lm_q_t     t;
 } start_t;
 
-/* What a header decode leaves (16.7): M-B's header, L, M-E and M-S. */
+/*
+ * What a header decode leaves (16.7, 18.B3): M-B's header, L, M-E, M-S
+ * and, for the element rows, M-Q.
+ */
 typedef struct array {
 	lm_q_t     h; /* the header word */
 	lm_vaddr_t l; /* its location */
 	lm_vaddr_t e; /* where the data (or the displacement words) begin */
 	uint32_t   s; /* the index length */
+	uint32_t   q; /* the element index, which an indirect offset moves */
 } array_t;
 
-/* The trap entries of an AR-1 row (16.9); index is NULL for AREFI-NEW. */
+/*
+ * The trap entries and the operand order of an element row (16.9,
+ * 18.B3). index is the MISC index check, used only at rank 1 (the rank-2
+ * and rank-3 rows check their subscripts in decode_n); NULL means the
+ * index is the immediate k (AREFI-NEW, old AREFI). A value_below row (AS)
+ * finds its value under the array and pops it only at the store (18.B3
+ * MISC AS-1 step 3); the other store rows (SET) pop it into t first.
+ */
 typedef struct ar_row {
 	const char *index;
 	const char *subscript;
 	const char *bad_type;
 	bool        common_lisp; /* the COMMON-LISP column of 16.8 */
+	bool        value_below;
 } ar_row_t;
 
 static const ar_row_t MISC_AR_1 = {
@@ -76,6 +93,58 @@ static const ar_row_t AREFI_COMMON_LISP_AR_1 = {
 	.bad_type = "10306 BAD-ARRAY-TYPE M-B",
 	.common_lisp = true,
 };
+/* AR-2 and AR-3 return into XCOMMON-LISP-AR-1-X and take its entries. */
+static const ar_row_t MISC_AR_N = {
+	.subscript = "10305 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A",
+	.bad_type = "10306 BAD-ARRAY-TYPE M-B",
+	.common_lisp = true,
+};
+/* SET-AR-1 (its index entry), SET-AR-2 and SET-AR-3 (18.B3). */
+static const ar_row_t MISC_SET_AR = {
+	.index = "10314 ARGTYP FIXNUM PP 1 XSET-AR-1",
+	.subscript = "10316 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A",
+	.bad_type = "10317 BAD-ARRAY-TYPE M-B",
+};
+static const ar_row_t AREFI_SET_AR_1 = {
+	.subscript = "10431 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A",
+	.bad_type = "10317 BAD-ARRAY-TYPE M-B",
+};
+/* AS-1 (its index entry), AS-2 and AS-3 (18.B3). */
+static const ar_row_t MISC_AS = {
+	.index = "10321 ARGTYP FIXNUM PP 1 XAS-1",
+	.subscript = "10323 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A",
+	.bad_type = "10324 BAD-ARRAY-TYPE M-B",
+	.value_below = true,
+};
+/* MISC AS-1 in the old AREFI form, misc 64-79 (18.B3). */
+static const ar_row_t OLD_AREFI_AS_1 = {
+	.subscript = "10364 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A",
+	.bad_type = "10324 BAD-ARRAY-TYPE M-B",
+	.value_below = true,
+};
+
+/* The rank traps (18.B3 step 3) and subscript checks (step 4) by rank. */
+static const char *const RANK_TRAP[4] = {
+	[2] = "10562 ARRAY-NUMBER-DIMENSIONS M-D 2 M-A ARRAY-DECODE-2-NEW-ARRAY-RESTART",
+	[3] = "10625 ARRAY-NUMBER-DIMENSIONS M-D 3 M-A ARRAY-DECODE-3-NEW-ARRAY-RESTART",
+};
+static const char *const SUBSCRIPT_TYPE_TRAP[4][3] = {
+	[2] = {"10563 ARGTYP FIXNUM M-Q 1 ARRAY-DECODE-2-ERROR-RESTART AR-2",
+	    "10564 ARGTYP FIXNUM M-J 2 ARRAY-DECODE-2-ERROR-RESTART AR-2"},
+	[3] = {"10626 ARGTYP FIXNUM M-Q 1 ARRAY-DECODE-3-ERROR-RESTART AR-3",
+	    "10627 ARGTYP FIXNUM M-J 2 ARRAY-DECODE-3-ERROR-RESTART AR-3",
+	    "10630 ARGTYP FIXNUM M-I 3 ARRAY-DECODE-3-ERROR-RESTART AR-3"},
+};
+
+#define STORE_NOT_FIXNUM "11640 ARGTYP FIXNUM M-T 0"
+
+/*
+ * The indirect walk's bounds (18.B4): an index or length of 2^25 or
+ * more, an offset of 2^24 or more (negative), and 2^24 links.
+ */
+#define WALK_LIMIT  (LM_Q_POINTER_MASK + 1u)
+#define WALK_OFFSET (1u << 24)
+#define WALK_LINKS  (1u << 24)
 
 /* The instance-type traps of the MISC and AREFI-NEW forms (16.11). */
 #define MISC_NOT_INSTANCE  "4074 ARGTYP INSTANCE PP 0 XINSTANCE-LOC %INSTANCE-LOC"
@@ -207,26 +276,193 @@ pop_fixnum_index(lm_t *vm, const insn_t *in, const char *entry, uint32_t *q)
 }
 
 /*
+ * GAHDR from its step 2 (16.7) on the header ar->h read at ar->l: a word
+ * other than a header halts (ILLOP), which the runtime reports as a stop
+ * at the start naming `section`; else E and S by step 3, the long length
+ * read raw.
+ */
+static bool
+gahdr_layout(lm_t *vm, const insn_t *in, const start_t *s, const char *halt,
+    array_t *ar)
+{
+	unsigned rank;
+	lm_q_t len;
+
+	if (lm_q_data_type(ar->h) != LM_DTP_ARRAY_HEADER)
+		return stop_at_start(vm, in, s, LM_STOP_HALT, halt, ar->l);
+	rank = LM_FIELD_GET(ar->h, ARRAY_NUMBER_DIMENSIONS);
+	ar->s = LM_FIELD_GET(ar->h, ARRAY_INDEX_LENGTH_IF_SHORT);
+	if (!address_at(vm, in, ar->l, rank == 0 ? 1 : rank, &ar->e))
+		return false;
+	if (ar->h & LM_ARRAY_LONG_LENGTH_FLAG_MASK) {
+		lm_vaddr_t va;
+
+		if (!address_at(vm, in, ar->l, 1, &va) || !raw_read(vm, in, va, &len) ||
+		    !address_at(vm, in, ar->e, 1, &ar->e))
+			return false;
+		ar->s = lm_q_pointer(len);
+	}
+	return true;
+}
+
+/*
+ * The general header read GAHDR (16.7) of the array a: the type check
+ * (trap 10767), the TRANSPORT-HEADER read, then gahdr_layout.
+ */
+static bool
+gahdr(lm_t *vm, const insn_t *in, const start_t *s, lm_q_t a, array_t *ar)
+{
+	if (lm_q_data_type(a) != LM_DTP_ARRAY_POINTER &&
+	    lm_q_data_type(a) != LM_DTP_STACK_GROUP)
+		return lm_t0_trap(vm, in, "10767 ARGTYP ARRAY M-A NIL GAHDR",
+		    typed_pointer(a));
+	return structure_read(vm, in, lm_q_pointer(a), LM_KIND_TRANSPORT_HEADER,
+	    &ar->h, &ar->l) &&
+	    gahdr_layout(vm, in, s,
+	    "GAHDR read a word that is not an array header (ILLOP; instruction contract 16.7)",
+	    ar);
+}
+
+/*
+ * A typed read inside the indirect walk. The CADR would take a TRANS-TRAP
+ * here with the walk's saved words on the stack; the runtime stops
+ * instead (18.B4, 18.B9 BQ5), as for any other trap in the walk.
+ */
+static bool
+walk_read(lm_t *vm, const insn_t *in, const start_t *s, lm_vaddr_t va,
+    lm_access_kind_t kind, lm_q_t *q, lm_vaddr_t *where)
+{
+	lm_mem_status_t status = lm_mem_read_typed(va, kind, q, where);
+
+	if (status == LM_MEM_OK)
+		return true;
+	if (status == LM_MEM_TRAP)
+		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+		    "a TRANS-TRAP inside the indirect-array walk (instruction contract 18.B4, 18.B9 BQ5)",
+		    va);
+	return lm_t0_mem_stop(vm, in, status, "an indirect-array read stopped");
+}
+
+/*
+ * Step 1 of the walk (18.B4): when bit 0 of hb is set, the offset at
+ * eb + 2 moves both the length and the index.
+ */
+static bool
+walk_offset(lm_t *vm, const insn_t *in, const start_t *s, lm_q_t hb,
+    lm_vaddr_t eb, uint32_t *length, uint32_t *q)
+{
+	lm_vaddr_t va;
+	lm_q_t off;
+	uint32_t d;
+
+	if ((hb & 1u) == 0)
+		return true;
+	if (!address_at(vm, in, eb, 2, &va) ||
+	    !walk_read(vm, in, s, va, LM_KIND_TRANSPORT, &off, NULL))
+		return false;
+	if (!fixnum_word(off))
+		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+		    "an indirect array's offset is not a fixnum: the CADR traps 11313 inside the walk (instruction contract 18.B4, 18.B9 BQ5)",
+		    va);
+	d = lm_q_pointer(off);
+	if (d >= WALK_OFFSET)
+		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+		    "an indirect array's offset is negative (instruction contract 18.B4, 18.B9 BQ5)",
+		    va);
+	*length += d;
+	*q += d;
+	if (*length >= WALK_LIMIT || *q >= WALK_LIMIT)
+		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+		    "an indirect array's offset index or length reaches 2^25 (instruction contract 18.B4)",
+		    va);
+	return true;
+}
+
+/*
+ * The indirect walk (18.B4), from the displaced setup of the array ar
+ * names: x the array pointer read at E, found at eb, and ar->s the length
+ * read at E + 1. It leaves the target's data address in ar->e and the
+ * offset index and controlling length in ar->q and ar->s; ar->h stays the
+ * named array's header, whose type the element access uses.
+ */
+static bool
+indirect_walk(lm_t *vm, const insn_t *in, const start_t *s, array_t *ar,
+    lm_q_t x, lm_vaddr_t eb)
+{
+	unsigned o = LM_FIELD_GET(ar->h, ARRAY_TYPE_FIELD);
+	lm_q_t hb = ar->h;
+
+	for (uint32_t link = 0;; link++) {
+		array_t target;
+		uint32_t dl;
+		lm_q_t w;
+		lm_vaddr_t va;
+
+		if (link == WALK_LINKS)
+			return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+			    "an indirect-array chain reaches 2^24 links (instruction contract 18.B4)",
+			    ar->l);
+		if (!walk_offset(vm, in, s, hb, eb, &ar->s, &ar->q))
+			return false;
+		dl = ar->s;
+		if (!walk_read(vm, in, s, lm_q_pointer(x),
+		    LM_KIND_TRANSPORT_HEADER, &target.h, &target.l) ||
+		    !gahdr_layout(vm, in, s,
+		    "the indirect-array walk read a word that is not an array header (ILLOP; instruction contract 18.B4)",
+		    &target))
+			return false;
+		if (target.h & LM_ARRAY_DISPLACED_BIT_MASK) {
+			if (!address_at(vm, in, target.e, 1, &va) || !raw_read(vm, in, va, &w))
+				return false;
+			target.s = lm_q_pointer(w);
+		}
+		/* Step 3: the smaller length when the types agree. */
+		ar->s = LM_FIELD_GET(target.h, ARRAY_TYPE_FIELD) == o && dl >= target.s ?
+		    target.s : dl;
+		if (!(target.h & LM_ARRAY_DISPLACED_BIT_MASK)) {
+			ar->e = target.e;
+			return true;
+		}
+		if (!walk_read(vm, in, s, target.e, LM_KIND_TRANSPORT, &w, &eb))
+			return false;
+		if (lm_q_data_type(w) != LM_DTP_ARRAY_POINTER) {
+			ar->e = lm_q_pointer(w);
+			return true;
+		}
+		x = w;
+		hb = target.h;
+	}
+}
+
+/*
  * The displaced setup (16.7): the length at E + 1 and the displacement
- * word at E, both by TRANSPORT; an indirect array stops, its walk being
- * 18.B4's (16.13).
+ * word at E, both by TRANSPORT (a TRANS-TRAP in either is 18.B5's); an
+ * array pointer there makes the array indirect (18.B4).
  */
 static bool
 displaced_setup(lm_t *vm, const insn_t *in, const start_t *s, array_t *ar)
 {
-	lm_vaddr_t va;
+	lm_vaddr_t va, where;
 	lm_q_t len, w;
 
 	if (!address_at(vm, in, ar->e, 1, &va) ||
 	    !structure_read(vm, in, va, LM_KIND_TRANSPORT, &len, NULL) ||
-	    !structure_read(vm, in, ar->e, LM_KIND_TRANSPORT, &w, NULL))
+	    !structure_read(vm, in, ar->e, LM_KIND_TRANSPORT, &w, &where))
 		return false;
-	if (lm_q_data_type(w) == LM_DTP_ARRAY_POINTER)
-		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
-		    "an indirect array needs the walk of instruction contract 18.B4 (16.13)",
-		    typed_pointer(w));
 	ar->s = lm_q_pointer(len);
+	if (lm_q_data_type(w) == LM_DTP_ARRAY_POINTER)
+		return indirect_walk(vm, in, s, ar, w, where);
 	ar->e = lm_q_pointer(w);
+	return true;
+}
+
+/* The decode's last step (16.7 step 4, 18.B3 step 7): q below S. */
+static bool
+subscript_check(lm_t *vm, const insn_t *in, const ar_row_t *row,
+    const array_t *ar)
+{
+	if (ar->q >= ar->s)
+		return lm_t0_trap(vm, in, row->subscript, ar->q);
 	return true;
 }
 
@@ -237,6 +473,7 @@ decode_1(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
 {
 	lm_q_t m, len;
 
+	ar->q = q;
 	if (lm_q_data_type(a) != LM_DTP_ARRAY_POINTER &&
 	    lm_q_data_type(a) != LM_DTP_STACK_GROUP)
 		return lm_t0_trap(vm, in,
@@ -264,37 +501,109 @@ decode_1(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
 		/* Rank 1 and a header: what differs is the displaced bit. */
 		return false;
 	}
-	if (q >= ar->s)
-		return lm_t0_trap(vm, in, row->subscript, q);
-	return true;
+	return subscript_check(vm, in, row, ar);
 }
 
 /*
- * A byte element (16.8): element q of b bits, n = 32 / b to a word, the
- * first in the low bits of the word read raw at E + floor(q / n). The
- * widths are word.json's array_bits_per_element, which 16.8 agrees with
- * for these types.
+ * The multi-dimensional decode (18.B3) for a row of rank 2 or 3: pop the
+ * subscripts into M-Q, M-J, M-I by A-ARRAY-INDEX-ORDER, then the array;
+ * GAHDR, the rank and subscript checks, the combined index, the displaced
+ * setup and the subscript check.
  */
 static bool
-read_byte(lm_t *vm, const insn_t *in, const array_t *ar, unsigned type,
-    uint32_t q, uint32_t *byte)
+decode_n(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
+    unsigned rank, array_t *ar)
+{
+	lm_q_t order, sub[3], reg[3], a, w;
+	lm_mem_status_t status;
+	lm_vaddr_t va;
+	bool row_major;
+
+	if (!vm->nil_known)
+		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+		    "A-ARRAY-INDEX-ORDER is compared with NIL, which needs the boot contract (A-V-NIL; instruction contract 18.B3)",
+		    0);
+	status = lm_mem_read(LM_AVAR_ARRAY_INDEX_ORDER, &order);
+	if (status != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status, "an A-memory read stopped");
+	row_major = order != vm->nil;
+	/* Step 1: sub[i] is subscript i + 1, the last at sp popped first. */
+	for (unsigned i = rank; i-- > 0;) {
+		if (!lm_t0_pop(vm, in, &sub[i]))
+			return false;
+	}
+	for (unsigned i = 0; i < rank; i++)
+		reg[i] = typed_pointer(row_major ? sub[rank - 1 - i] : sub[i]);
+	if (!lm_t0_pop(vm, in, &a) || !gahdr(vm, in, s, typed_pointer(a), ar))
+		return false;
+	if (LM_FIELD_GET(ar->h, ARRAY_NUMBER_DIMENSIONS) != rank)
+		return lm_t0_trap(vm, in, RANK_TRAP[rank],
+		    LM_FIELD_GET(ar->h, ARRAY_NUMBER_DIMENSIONS));
+	for (unsigned i = 0; i < rank; i++) {
+		if (!fixnum_word(reg[i]))
+			return lm_t0_trap(vm, in, SUBSCRIPT_TYPE_TRAP[rank][i], reg[i]);
+	}
+	/*
+	 * Step 5, modulo 2^25 in unsigned arithmetic: M-I or M-J times the
+	 * word at E - 1, plus the next register, then (rank 3) times the
+	 * word at E - 2 plus M-Q.
+	 */
+	ar->q = lm_q_pointer(reg[rank - 1]);
+	for (unsigned j = 1; j < rank; j++) {
+		if (!address_at(vm, in, ar->e, -(int64_t)j, &va) ||
+		    !raw_read(vm, in, va, &w))
+			return false;
+		ar->q = (ar->q * lm_q_pointer(w) + lm_q_pointer(reg[rank - 1 - j])) &
+		    LM_Q_POINTER_MASK;
+	}
+	if ((ar->h & LM_ARRAY_DISPLACED_BIT_MASK) &&
+	    !displaced_setup(vm, in, s, ar))
+		return false;
+	return subscript_check(vm, in, row, ar);
+}
+
+/*
+ * A byte element (16.8, 18.B2): element q of b bits, n = 32 / b to a
+ * word, the first in the low bits of the word w read raw at E + floor(q /
+ * n); *va is that word's address, *shift the element's first bit, *mask
+ * its bits in place. The widths are word.json's array_bits_per_element,
+ * which 16.8 agrees with for these types.
+ */
+static bool
+byte_word(lm_t *vm, const insn_t *in, const array_t *ar, unsigned type,
+    lm_vaddr_t *va, lm_q_t *w, unsigned *shift, uint32_t *mask)
 {
 	unsigned b = lm_array_bits_per_element[type];
 	unsigned n = 32u / b;
+
+	*shift = (ar->q % n) * b;
+	*mask = ((1u << b) - 1u) << *shift;
+	return address_at(vm, in, ar->e, ar->q / n, va) &&
+	    raw_read(vm, in, *va, w);
+}
+
+/* The byte element q of the decoded array into *byte (16.8). */
+static bool
+read_byte(lm_t *vm, const insn_t *in, const array_t *ar, unsigned type,
+    uint32_t *byte)
+{
 	lm_vaddr_t va;
 	lm_q_t w;
+	unsigned shift;
+	uint32_t mask;
 
-	if (!address_at(vm, in, ar->e, q / n, &va) || !raw_read(vm, in, va, &w))
+	if (!byte_word(vm, in, ar, type, &va, &w, &shift, &mask))
 		return false;
-	*byte = (w >> ((q % n) * b)) & ((1u << b) - 1u);
+	*byte = (w & mask) >> shift;
 	return true;
 }
 
-/* The element read of 16.8 into t: element q of the decoded array. */
+/* The element read of 16.8 into t: element ar->q of the decoded array. */
 static bool
 read_element(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
-    const array_t *ar, uint32_t q)
+    const array_t *ar)
 {
+	uint32_t q = ar->q;
 	unsigned type = LM_FIELD_GET(ar->h, ARRAY_TYPE_FIELD);
 	uint32_t byte;
 	lm_vaddr_t va;
@@ -307,18 +616,18 @@ read_element(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
 	case LM_ART_8B:
 	case LM_ART_16B:
 	case LM_ART_FAT_STRING:
-		if (!read_byte(vm, in, ar, type, q, &byte))
+		if (!read_byte(vm, in, ar, type, &byte))
 			return false;
 		vm->state.t = lm_q_make(0, LM_DTP_FIX, byte);
 		return true;
 	case LM_ART_STRING:
-		if (!read_byte(vm, in, ar, type, q, &byte))
+		if (!read_byte(vm, in, ar, type, &byte))
 			return false;
 		vm->state.t = lm_q_make(0, row->common_lisp ? LM_DTP_CHARACTER :
 		    LM_DTP_FIX, byte);
 		return true;
 	case LM_ART_HALF_FIX:
-		if (!read_byte(vm, in, ar, type, q, &byte))
+		if (!read_byte(vm, in, ar, type, &byte))
 			return false;
 		vm->state.t = lm_q_make(0, LM_DTP_FIX,
 		    (byte & HALF_FIX_SIGN) != 0 ? HALF_FIX_HIGH | byte : byte);
@@ -353,82 +662,276 @@ read_element(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
 	}
 }
 
-/* AR-1 and COMMON-LISP-AR-1 (16.9): MISC with row->index, else AREFI-NEW. */
+/* A raw pop whose typed pointer becomes t: the SET forms' value (16.10). */
 static bool
-ar_1(lm_t *vm, const insn_t *in, const ar_row_t *row)
+pop_into_t(lm_t *vm, const insn_t *in)
 {
-	start_t s = start_of(vm);
+	lm_q_t v;
+
+	if (!lm_t0_pop(vm, in, &v))
+		return false;
+	vm->state.t = typed_pointer(v);
+	return true;
+}
+
+/* A raw write (18.B2); a funnel status stops (section 1). */
+static bool
+raw_write(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t q)
+{
+	lm_mem_status_t status = lm_mem_write(va, q);
+
+	return status == LM_MEM_OK ||
+	    lm_t0_mem_stop(vm, in, status, "an array store stopped");
+}
+
+/*
+ * The byte store (18.B2, QSANUM): the raw read of the word, the value
+ * check, the raw write of the word with the element's bits replaced by
+ * the value's low bits and every other bit kept.
+ */
+static bool
+store_byte(lm_t *vm, const insn_t *in, const array_t *ar, unsigned type)
+{
+	lm_q_t v = vm->state.t, w;
+	lm_vaddr_t va;
+	unsigned shift;
+	uint32_t mask;
+
+	if (!byte_word(vm, in, ar, type, &va, &w, &shift, &mask))
+		return false;
+	if (!fixnum_word(v))
+		return lm_t0_trap(vm, in, STORE_NOT_FIXNUM, v);
+	return raw_write(vm, in, va, (w & ~mask) | ((lm_q_pointer(v) << shift) & mask));
+}
+
+/* The store column of 18.B2: how an array type stores its element. */
+typedef enum store_kind {
+	STORE_BAD,    /* ART-ERROR and the unused codes: BAD-ARRAY-TYPE */
+	STORE_NUMBER, /* the float and complex types: S3.11 */
+	STORE_BYTE,   /* the byte types: QSANUM */
+	STORE_32B,    /* raw write of the whole word */
+	STORE_Q,      /* the whole word after the write test */
+	STORE_Q_LIST, /* the slot's CDR code kept, after the write test */
+} store_kind_t;
+
+static store_kind_t
+store_kind(unsigned type)
+{
+	switch (type) {
+	case LM_ART_FLOAT:
+	case LM_ART_FPS_FLOAT:
+	case LM_ART_COMPLEX_FLOAT:
+	case LM_ART_COMPLEX:
+	case LM_ART_COMPLEX_FPS_FLOAT:
+		return STORE_NUMBER;
+	case LM_ART_1B:
+	case LM_ART_2B:
+	case LM_ART_4B:
+	case LM_ART_8B:
+	case LM_ART_STRING:
+	case LM_ART_16B:
+	case LM_ART_HALF_FIX:
+	case LM_ART_FAT_STRING:
+		return STORE_BYTE;
+	case LM_ART_32B:
+		return STORE_32B;
+	case LM_ART_Q:
+	case LM_ART_STACK_GROUP_HEAD:
+	case LM_ART_SPECIAL_PDL:
+	case LM_ART_REG_PDL:
+		return STORE_Q;
+	case LM_ART_Q_LIST:
+		return STORE_Q_LIST;
+	default:
+		return STORE_BAD;
+	}
+}
+
+/*
+ * The element store of 18.B2 of the value v, t's typed pointer, as
+ * element ar->q. A bad type traps first; then an AS row pops its value
+ * into t (the store dispatch's next instruction, 18.B2), and the store
+ * is the instruction's last memory access.
+ */
+static bool
+store_element(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
+    const array_t *ar)
+{
+	unsigned type = LM_FIELD_GET(ar->h, ARRAY_TYPE_FIELD);
+	store_kind_t kind = store_kind(type);
+	lm_vaddr_t va;
+	lm_q_t w;
+
+	if (kind == STORE_BAD)
+		/* the value not popped */
+		return lm_t0_trap(vm, in, row->bad_type, lm_q_pointer(ar->h));
+	if (kind == STORE_NUMBER)
+		return stop_at_start(vm, in, s, LM_STOP_UNIMPLEMENTED,
+		    "a float or complex array element store needs S3.11 (instruction contract 18.B7)",
+		    type);
+	if (row->value_below && !pop_into_t(vm, in))
+		return false;
+	switch (kind) {
+	case STORE_BYTE:
+		return store_byte(vm, in, ar, type);
+	case STORE_32B:
+		return address_at(vm, in, ar->e, ar->q, &va) &&
+		    raw_write(vm, in, va, vm->state.t);
+	case STORE_Q:
+		return address_at(vm, in, ar->e, ar->q, &va) &&
+		    tested_store(vm, in, s, va, vm->state.t);
+	case STORE_Q_LIST:
+		return address_at(vm, in, ar->e, ar->q, &va) &&
+		    raw_read(vm, in, va, &w) &&
+		    tested_store(vm, in, s, va,
+		    (w & LM_Q_CDR_CODE_MASK) | vm->state.t);
+	default:
+		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
+		    "an array store kind with no store", NULL, type);
+	}
+}
+
+/*
+ * The immediate index k: an AREFI-NEW instruction's (16.9), or bits 0-3
+ * of an old AREFI misc number (18.B3).
+ */
+static uint32_t
+immediate_k(const insn_t *in)
+{
+	return in->op.form == LM_FORM_AREFI ? arefi_k(&in->op) :
+	    misc_arefi_k(&in->op);
+}
+
+/*
+ * Pop the subscripts and the array of a row of rank `rank` and decode
+ * them: rank 1 by 16.7 with the index popped through row->index's check
+ * or the immediate k, ranks 2 and 3 by 18.B3.
+ */
+static bool
+pop_and_decode(lm_t *vm, const insn_t *in, const start_t *s,
+    const ar_row_t *row, unsigned rank, array_t *ar)
+{
 	uint32_t q;
 	lm_q_t a;
-	array_t ar;
 
+	if (rank != 1)
+		return decode_n(vm, in, s, row, rank, ar);
 	if (row->index == NULL)
-		q = arefi_k(&in->op);
+		q = immediate_k(in);
 	else if (!pop_fixnum_index(vm, in, row->index, &q))
 		return false;
 	return lm_t0_pop(vm, in, &a) &&
-	    decode_1(vm, in, &s, row, typed_pointer(a), q, &ar) &&
-	    read_element(vm, in, &s, row, &ar, q) && lm_t0_deliver(vm, in);
+	    decode_1(vm, in, s, row, typed_pointer(a), q, ar);
+}
+
+/* The element reads (16.9, 18.B3): decode, read into t, deliver. */
+static bool
+read_row(lm_t *vm, const insn_t *in, const ar_row_t *row, unsigned rank)
+{
+	start_t s = start_of(vm);
+	array_t ar;
+
+	return pop_and_decode(vm, in, &s, row, rank, &ar) &&
+	    read_element(vm, in, &s, row, &ar) && lm_t0_deliver(vm, in);
+}
+
+/*
+ * The element stores (18.B3): a SET row pops its value into t first, an
+ * AS row at the store; decode, store, deliver t.
+ */
+static bool
+store_row(lm_t *vm, const insn_t *in, const ar_row_t *row, unsigned rank)
+{
+	start_t s = start_of(vm);
+	array_t ar;
+
+	return (row->value_below || pop_into_t(vm, in)) &&
+	    pop_and_decode(vm, in, &s, row, rank, &ar) &&
+	    store_element(vm, in, &s, row, &ar) && lm_t0_deliver(vm, in);
 }
 
 bool
 lm_t0_op_ar_1(lm_t *vm, const insn_t *in)
 {
-	return ar_1(vm, in, &MISC_AR_1);
+	return read_row(vm, in, &MISC_AR_1, 1);
 }
 
 bool
 lm_t0_op_common_lisp_ar_1(lm_t *vm, const insn_t *in)
 {
-	return ar_1(vm, in, &MISC_COMMON_LISP_AR_1);
+	return read_row(vm, in, &MISC_COMMON_LISP_AR_1, 1);
 }
 
 bool
 lm_t0_op_arefi_ar_1(lm_t *vm, const insn_t *in)
 {
-	return ar_1(vm, in, &AREFI_AR_1);
+	return read_row(vm, in, &AREFI_AR_1, 1);
 }
 
 bool
 lm_t0_op_arefi_common_lisp_ar_1(lm_t *vm, const insn_t *in)
 {
-	return ar_1(vm, in, &AREFI_COMMON_LISP_AR_1);
+	return read_row(vm, in, &AREFI_COMMON_LISP_AR_1, 1);
 }
 
-/*
- * The general header read GAHDR (16.7) of the array a. A word other than
- * a header halts (ILLOP), which the runtime reports as a stop of 16.13.
- */
-static bool
-gahdr(lm_t *vm, const insn_t *in, const start_t *s, lm_q_t a, array_t *ar)
+bool
+lm_t0_op_ar_2(lm_t *vm, const insn_t *in)
 {
-	unsigned rank;
-	lm_q_t len;
+	return read_row(vm, in, &MISC_AR_N, 2);
+}
 
-	if (lm_q_data_type(a) != LM_DTP_ARRAY_POINTER &&
-	    lm_q_data_type(a) != LM_DTP_STACK_GROUP)
-		return lm_t0_trap(vm, in, "10767 ARGTYP ARRAY M-A NIL GAHDR",
-		    typed_pointer(a));
-	if (!structure_read(vm, in, lm_q_pointer(a), LM_KIND_TRANSPORT_HEADER,
-	    &ar->h, &ar->l))
-		return false;
-	if (lm_q_data_type(ar->h) != LM_DTP_ARRAY_HEADER)
-		return stop_at_start(vm, in, s, LM_STOP_HALT,
-		    "GAHDR read a word that is not an array header (ILLOP; instruction contract 16.7)",
-		    ar->l);
-	rank = LM_FIELD_GET(ar->h, ARRAY_NUMBER_DIMENSIONS);
-	ar->s = LM_FIELD_GET(ar->h, ARRAY_INDEX_LENGTH_IF_SHORT);
-	if (!address_at(vm, in, ar->l, rank == 0 ? 1 : rank, &ar->e))
-		return false;
-	if (ar->h & LM_ARRAY_LONG_LENGTH_FLAG_MASK) {
-		lm_vaddr_t va;
+bool
+lm_t0_op_ar_3(lm_t *vm, const insn_t *in)
+{
+	return read_row(vm, in, &MISC_AR_N, 3);
+}
 
-		if (!address_at(vm, in, ar->l, 1, &va) || !raw_read(vm, in, va, &len) ||
-		    !address_at(vm, in, ar->e, 1, &ar->e))
-			return false;
-		ar->s = lm_q_pointer(len);
-	}
-	return true;
+bool
+lm_t0_op_set_ar_1(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &MISC_SET_AR, 1);
+}
+
+bool
+lm_t0_op_set_ar_2(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &MISC_SET_AR, 2);
+}
+
+bool
+lm_t0_op_set_ar_3(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &MISC_SET_AR, 3);
+}
+
+bool
+lm_t0_op_as_1(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &MISC_AS, 1);
+}
+
+bool
+lm_t0_op_as_2(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &MISC_AS, 2);
+}
+
+bool
+lm_t0_op_as_3(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &MISC_AS, 3);
+}
+
+bool
+lm_t0_op_arefi_set_ar_1(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &AREFI_SET_AR_1, 1);
+}
+
+bool
+lm_t0_op_old_arefi_as_1(lm_t *vm, const insn_t *in)
+{
+	return store_row(vm, in, &OLD_AREFI_AS_1, 1);
 }
 
 /* The leader address (16.10) of element q of the array GAHDR read. */
@@ -488,18 +991,6 @@ write_leader(lm_t *vm, const insn_t *in, const start_t *s, uint32_t q)
 	return pop_leader_slot(vm, in, s, q, &slot) &&
 	    tested_store(vm, in, s, slot, typed_pointer(vm->state.t)) &&
 	    lm_t0_deliver(vm, in);
-}
-
-/* A raw pop whose typed pointer becomes t: the SET forms' value (16.10). */
-static bool
-pop_into_t(lm_t *vm, const insn_t *in)
-{
-	lm_q_t v;
-
-	if (!lm_t0_pop(vm, in, &v))
-		return false;
-	vm->state.t = typed_pointer(v);
-	return true;
 }
 
 #define LEADER_INDEX "12115 ARGTYP FIXNUM PP 1"

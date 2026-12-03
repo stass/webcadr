@@ -160,7 +160,9 @@ lm_run_t lm_run(lm_t *vm, uint32_t budget);
  * The interpreter's handlers, one per operation catalog row, and the
  * encoding each is dispatched on: the row's form, its opcode as the
  * disassembler reads it (lm_insn_opcode) and `sub_or_misc`: for a form
- * selected by sub-opcode the sub-opcode, for MISC the misc number, and -1
+ * selected by sub-opcode the sub-opcode; for MISC the misc number, or,
+ * for an old AREFI misc form (misc numbers below 128), the misc number's
+ * bits 4-6, always below 128; for AREFI-NEW the register field; and -1
  * when the opcode alone selects it.
  * `function` names the handler, as the catalog's `handler` field does.
  * lm_handler_info returns entry i, or NULL past the last.

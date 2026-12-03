@@ -238,6 +238,26 @@ arefi_k(const lm_op_t *op)
 	return op->raw & 077u;
 }
 
+/*
+ * A misc number below 128 is an old AREFI misc form (16.13, 18.B1): bits
+ * 4-6 select the row (4 is MISC AS-1) and bits 0-3 are the immediate
+ * index k. The handler table keys these rows by bits 4-6, a value no misc
+ * number of 128 or more can take.
+ */
+#define MISC_AREFI_BELOW 128u
+
+static inline unsigned
+misc_arefi_row(const lm_op_t *op)
+{
+	return (op->misc >> 4) & 07u;
+}
+
+static inline unsigned
+misc_arefi_k(const lm_op_t *op)
+{
+	return op->misc & 017u;
+}
+
 /* The branch handlers (op_branch.c), one per QIBRN catalog row. */
 bool lm_t0_op_br(lm_t *vm, const insn_t *in);
 bool lm_t0_op_br_nil(lm_t *vm, const insn_t *in);
@@ -416,10 +436,21 @@ bool lm_t0_op_unbind_to_index_move(lm_t *vm, const insn_t *in);
 bool lm_t0_op_unbind_to_index_under_n(lm_t *vm, const insn_t *in);
 
 /*
- * The one-dimensional array reads, the leader and the instance slot
- * accessors (op_array.c, 16.7-16.11), one handler per catalog row.
+ * The array element reads and stores, the leader and the instance slot
+ * accessors (op_array.c, 16.7-16.11 and 18.B1-18.B5), one handler per
+ * catalog row.
  */
 bool lm_t0_op_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ar_2(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ar_3(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_ar_2(lm_t *vm, const insn_t *in);
+bool lm_t0_op_set_ar_3(lm_t *vm, const insn_t *in);
+bool lm_t0_op_as_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_as_2(lm_t *vm, const insn_t *in);
+bool lm_t0_op_as_3(lm_t *vm, const insn_t *in);
+bool lm_t0_op_arefi_set_ar_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_old_arefi_as_1(lm_t *vm, const insn_t *in);
 bool lm_t0_op_common_lisp_ar_1(lm_t *vm, const insn_t *in);
 bool lm_t0_op_array_leader(lm_t *vm, const insn_t *in);
 bool lm_t0_op_set_array_leader(lm_t *vm, const insn_t *in);

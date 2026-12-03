@@ -13,14 +13,20 @@
  * code from PC 60. An array's header is at ARR (page 1400), with its
  * leader below it; DATA (page 1401) holds a displaced array's data; an
  * instance's header is at INST (page 1402), its descriptor at DESC.
- * RO (page 1403) is mapped read-only.
+ * RO (page 1403) is mapped read-only. A-ARRAY-INDEX-ORDER (A 94) holds T,
+ * the row-major order, unless a test says otherwise.
+ *
+ * The element stores, the multi-dimensional rows and the indirect walk of
+ * section 18 part B (18.B2-18.B8) follow the rows of section 16.
  */
 
 #include <stddef.h>
 #include <string.h>
 
+#include "lm/a_memory.h"
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
+#include "lm/interp_layout.h"
 #include "lm/objects_table.h"
 #include "lm_test.h"
 #include "test_pht.h"
@@ -46,7 +52,10 @@
 
 enum { D_IGNORE, D_PDL };
 enum { M_AR_1 = 330, M_CL_AR_1 = 528, M_LEADER = 280, M_SET_LEADER = 485,
-    M_INSTANCE_REF = 336, M_SET_INSTANCE_REF = 486, M_LENGTH = 212 };
+    M_INSTANCE_REF = 336, M_SET_INSTANCE_REF = 486, M_LENGTH = 212,
+    M_AR_2 = 331, M_AR_3 = 332, M_SET_AR_1 = 480, M_SET_AR_2 = 481,
+    M_SET_AR_3 = 482, M_AS_1 = 333, M_AS_2 = 334, M_AS_3 = 335,
+    M_OLD_AS_1 = 0100 };
 enum { R_AR_1, R_LEADER, R_INSTANCE_REF, R_CL_AR_1, R_SET_AR_1,
     R_SET_LEADER, R_SET_INSTANCE_REF };
 
@@ -147,6 +156,8 @@ setup(void)
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};
+	LM_CHECK(lm_a_memory_attach(&vm) == LM_MEM_OK);
+	poke(LM_AVAR_ARRAY_INDEX_ORDER, T_WORD);
 }
 
 /* The operand words, the last at sp. */
@@ -208,15 +219,45 @@ trapped(const char *name)
 	    vm.state.icount == 0 && vm.state.pc == CODE_PC + 1;
 }
 
-/* A stop of 16.13: no trap, sp and t as at the start. */
+/* A stop naming `section`: no trap, sp and t as at the start. */
 static bool
-stopped_at_start(lm_run_t reason)
+stopped_at_start_by(lm_run_t reason, const char *section)
 {
 	const lm_stop_t *s = &vm.state.stop;
 
 	return s->reason == reason && s->trap == NULL && s->what != NULL &&
-	    strstr(s->what, "16.") != NULL && vm.state.icount == 0 &&
+	    strstr(s->what, section) != NULL && vm.state.icount == 0 &&
 	    vm.state.sp == SP && vm.state.t == T_AT_START;
+}
+
+/* A stop of 16.13. */
+static bool
+stopped_at_start(lm_run_t reason)
+{
+	return stopped_at_start_by(reason, "16.");
+}
+
+/* A stop of the indirect walk (18.B4). */
+static bool
+walk_stopped(lm_run_t reason)
+{
+	return stopped_at_start_by(reason, "18.B4");
+}
+
+/*
+ * 18.B8's indirect array: B at ARR, ART-8B, displaced with three
+ * descriptor words (an array pointer to C, FIX 6, the offset FIX 4); C at
+ * DATA, ART-8B of length 24, whose word at DATA + 2 holds bytes 4-7.
+ */
+static void
+indirect_with_offset(void)
+{
+	poke(ARR, header(LM_ART_8B, 1, LM_ARRAY_DISPLACED_BIT_MASK, 3));
+	poke(ARR + 1, arr(DATA));
+	poke(ARR + 2, fix(6));
+	poke(ARR + 3, fix(4));
+	poke(DATA, header(LM_ART_8B, 1, 0, 24));
+	poke(DATA + 2, 0x55667788u);
 }
 
 /* MISC AR-1 (or COMMON-LISP-AR-1) of the array at ARR, D-IGNORE. */
@@ -343,15 +384,22 @@ LM_TEST(array_ar_1_reads_a_displaced_array_at_its_displacement)
 	LM_CHECK(trapped("10277 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
 }
 
-/* 16.13: an indirect array stops with the state as at the start. */
-LM_TEST(array_ar_1_stops_on_an_indirect_array)
+/*
+ * 18.B8: an indirect array with an offset reads its target's element
+ * q + d; the index is checked against the indirect length plus d.
+ */
+LM_TEST(array_ar_1_walks_an_indirect_array_with_an_offset_as_the_worked_example)
 {
 	setup();
-	poke(ARR, header(LM_ART_8B, 1, LM_ARRAY_DISPLACED_BIT_MASK, 0));
-	poke(ARR + 1, arr(DATA));
-	poke(ARR + 2, fix(8));
-	LM_CHECK(misc_ar(M_AR_1, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped_at_start(LM_STOP_UNIMPLEMENTED));
+	indirect_with_offset();
+	LM_CHECK(misc_ar(M_AR_1, 2) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == fix(0x66) && vm.state.sp == SP - 2);
+
+	setup();
+	indirect_with_offset();
+	LM_CHECK(misc_ar(M_AR_1, 6) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10277 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.stop.address == 10);
 }
 
 /* 16.9 step 1: a non-fixnum index traps with nothing popped. */
@@ -802,4 +850,630 @@ LM_TEST(array_arefi_register_7_with_k_62_stops_without_running_ar_1)
 	poke(ARR, header(LM_ART_Q, 1, 0, 4));
 	LM_CHECK(run_arefi(7, D_PDL, 62, args, 1) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.stop.row == NULL && vm.state.sp == SP);
+}
+
+/* A symbol word pointing into the mapped DATA page, which a transport accepts. */
+#define SYM(p) w(0, LM_DTP_SYMBOL, DATA + (p))
+
+/* 18.B8: SET-AR-1 on an ART-8B array merges the byte into its word. */
+LM_TEST(array_set_ar_1_stores_a_byte_as_the_worked_example)
+{
+	const lm_q_t args[] = {arr(ARR), fix(5), fix(0172)};
+
+	setup();
+	poke(ARR, header(LM_ART_8B, 1, 0, 10));
+	poke(ARR + 2, 010420641101u);
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 3);
+	LM_CHECK(peek(ARR + 2) == 010420675101u);
+	LM_CHECK(vm.state.t == fix(0172));
+}
+
+/*
+ * 18.B2: a byte store replaces the element's bits by the value's low bits
+ * and keeps every other bit of the word, its data type and CDR code too.
+ */
+LM_TEST(array_set_ar_1_stores_each_byte_type_by_its_width)
+{
+	static const struct {
+		unsigned type;
+		uint32_t q, before, after, value;
+	} cases[] = {
+		{LM_ART_1B, 33, 0xFFFFFFFFu, 0xFFFFFFFDu, 0},
+		{LM_ART_2B, 17, 0x00000000u, 0x0000000Cu, 3},
+		{LM_ART_4B, 3, 0xFFFFFFFFu, 0xFFFF0FFFu, 0x10},
+		{LM_ART_8B, 0, 0xC0000000u, 0xC000005Au, 0x15A},
+		{LM_ART_STRING, 1, 0x00000000u, 0x00003400u, 0},
+		{LM_ART_16B, 1, 0x0000ABCDu, 0xFFFFABCDu, 0x1FFFFFFu},
+		{LM_ART_HALF_FIX, 0, 0x12340000u, 0x1234FFFFu, 0x1FFFFFFu},
+		{LM_ART_FAT_STRING, 1, 0x00000001u, 0x12340001u, 0x1234},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		unsigned per = 32u / lm_array_bits_per_element[cases[i].type];
+		/* The string case stores a character, whose low 8 bits are kept. */
+		lm_q_t v = cases[i].type == LM_ART_STRING ?
+		    w(0, LM_DTP_CHARACTER, 0x1234) : fix(cases[i].value);
+		const lm_q_t args[] = {arr(ARR), fix(cases[i].q), v};
+
+		setup();
+		poke(ARR, header(cases[i].type, 1, 0, 100));
+		poke(ARR + 1 + cases[i].q / per, cases[i].before);
+		LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+		LM_CHECK(completed() && vm.state.t == v);
+		LM_CHECK(peek(ARR + 1 + cases[i].q / per) == cases[i].after);
+	}
+}
+
+/*
+ * 18.B2, 18.B8: ART-Q-LIST keeps the slot's CDR code, ART-Q writes CDR
+ * code 0; neither follows a forward in the slot.
+ */
+LM_TEST(array_set_ar_1_keeps_the_cdr_code_only_in_an_art_q_list)
+{
+	const lm_q_t args[] = {arr(ARR), fix(0), fix(7)};
+
+	setup();
+	poke(ARR, header(LM_ART_Q_LIST, 1, 0, 2));
+	poke(ARR + 1, next(SYM(01234)));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && peek(ARR + 1) == next(fix(7)));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 2));
+	poke(ARR + 1, next(SYM(01234)));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && peek(ARR + 1) == fix(7));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 2));
+	poke(ARR + 1, w(0, LM_DTP_ONE_Q_FORWARD, DATA));
+	poke(DATA, SYM(0777));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(peek(ARR + 1) == fix(7) && peek(DATA) == SYM(0777));
+}
+
+/* 18.B2: ART-32B writes the value whole, with no check. */
+LM_TEST(array_set_ar_1_writes_an_art_32b_word_whole)
+{
+	const lm_q_t args[] = {arr(ARR), fix(1), SYM(0123)};
+
+	setup();
+	poke(ARR, header(LM_ART_32B, 1, 0, 2));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && peek(ARR + 2) == SYM(0123));
+}
+
+/* 18.B2 step 2: a non-fixnum into a byte array traps 11640 after the read. */
+LM_TEST(array_byte_store_of_a_non_fixnum_traps_with_the_value_in_t)
+{
+	const lm_q_t args[] = {arr(ARR), fix(0), SYM(0123)};
+
+	setup();
+	poke(ARR, header(LM_ART_8B, 1, 0, 4));
+	poke(ARR + 1, 0x11223344u);
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("11640 ARGTYP FIXNUM M-T 0"));
+	LM_CHECK(vm.state.sp == SP - 3 && vm.state.t == SYM(0123));
+	LM_CHECK(peek(ARR + 1) == 0x11223344u);
+}
+
+/* 18.B3: SET-AR-1's index check traps with the value popped into t. */
+LM_TEST(array_set_ar_1_traps_on_a_non_fixnum_index_with_the_value_popped)
+{
+	const lm_q_t args[] = {arr(ARR), SYM(0), fix(9)};
+
+	setup();
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10314 ARGTYP FIXNUM PP 1 XSET-AR-1"));
+	LM_CHECK(vm.state.sp == SP - 1 && vm.state.t == fix(9));
+}
+
+/* 18.B3, 18.B7: SET-AR-1's subscript and bad-type traps; a float stops. */
+LM_TEST(array_set_ar_1_traps_a_subscript_and_a_bad_type_and_stops_on_a_float)
+{
+	const lm_q_t args[] = {arr(ARR), fix(4), fix(9)};
+	const lm_q_t first[] = {arr(ARR), fix(0), fix(9)};
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10316 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.sp == SP - 3 && vm.state.t == fix(9));
+
+	setup();
+	poke(ARR, header(LM_ART_ERROR, 1, 0, 4));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, first, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10317 BAD-ARRAY-TYPE M-B"));
+
+	setup();
+	poke(ARR, header(LM_ART_FLOAT, 1, 0, 4));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, first, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_at_start_by(LM_STOP_UNIMPLEMENTED, "S3.11"));
+}
+
+/* 18.B3: AS-1 takes the value from below the array and pops it last. */
+LM_TEST(array_as_1_stores_the_value_below_the_array_and_index)
+{
+	const lm_q_t args[] = {fix(9), arr(ARR), fix(2)};
+	const lm_q_t symbol_index[] = {fix(9), arr(ARR), SYM(0)};
+	const lm_q_t past[] = {fix(9), arr(ARR), fix(4)};
+	const lm_q_t symbol_value[] = {SYM(1), arr(ARR), fix(0)};
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_misc(M_AS_1, D_PDL, args, 3) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.sp == SP - 2 && peek(SP - 2) == next(fix(9)));
+	LM_CHECK(peek(ARR + 3) == fix(9) && vm.state.t == fix(9));
+
+	setup();
+	LM_CHECK(run_misc(M_AS_1, D_IGNORE, symbol_index, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10321 ARGTYP FIXNUM PP 1 XAS-1") && vm.state.sp == SP);
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_misc(M_AS_1, D_IGNORE, past, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10323 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == T_AT_START);
+
+	/* The bad type traps with the value not popped. */
+	setup();
+	poke(ARR, header(LM_ART_ERROR, 1, 0, 4));
+	LM_CHECK(run_misc(M_AS_1, D_IGNORE, args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10324 BAD-ARRAY-TYPE M-B"));
+	LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == T_AT_START);
+
+	/* The value check comes after its pop. */
+	setup();
+	poke(ARR, header(LM_ART_8B, 1, 0, 4));
+	LM_CHECK(run_misc(M_AS_1, D_IGNORE, symbol_value, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("11640 ARGTYP FIXNUM M-T 0"));
+	LM_CHECK(vm.state.sp == SP - 3 && vm.state.t == SYM(1));
+}
+
+/* 18.B3: AREFI-NEW SET-AR-1 stores its value at element k. */
+LM_TEST(array_arefi_set_ar_1_stores_at_k)
+{
+	const lm_q_t args[] = {arr(ARR), fix(9)};
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_arefi(R_SET_AR_1, D_PDL, 3, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 1);
+	LM_CHECK(peek(SP - 1) == next(fix(9)) && peek(ARR + 4) == fix(9));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_arefi(R_SET_AR_1, D_IGNORE, 4, args, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10431 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == fix(9));
+
+	setup();
+	poke(ARR, header(LM_ART_ERROR, 1, 0, 4));
+	LM_CHECK(run_arefi(R_SET_AR_1, D_IGNORE, 0, args, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10317 BAD-ARRAY-TYPE M-B"));
+}
+
+/* 18.B3: the old AREFI form MISC AS-1 (misc 64-79) stores at bits 0-3. */
+LM_TEST(array_old_arefi_misc_as_1_stores_at_its_misc_number_bits_0_to_3)
+{
+	const lm_q_t args[] = {fix(9), arr(ARR)};
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 16));
+	LM_CHECK(run_misc(M_OLD_AS_1 + 15, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 2);
+	LM_CHECK(peek(ARR + 16) == fix(9) && vm.state.t == fix(9));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_misc(M_OLD_AS_1 + 4, D_IGNORE, args, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10364 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.sp == SP - 1);
+
+	setup();
+	poke(ARR, header(LM_ART_ERROR, 1, 0, 4));
+	LM_CHECK(run_misc(M_OLD_AS_1, D_IGNORE, args, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10324 BAD-ARRAY-TYPE M-B"));
+	LM_CHECK(vm.state.sp == SP - 1 && vm.state.t == T_AT_START);
+}
+
+/* A 3 by 4 array at ARR: its multiplier FIX 4 at ARR + 1, data from ARR + 2. */
+static void
+array_3_by_4(unsigned type)
+{
+	poke(ARR, header(type, 2, 0, 12));
+	poke(ARR + 1, fix(4));
+}
+
+/* A 2 by 3 by 4 array at ARR: FIX 4 at E - 2, FIX 3 at E - 1, E = ARR + 3. */
+static void
+array_2_by_3_by_4(unsigned type)
+{
+	poke(ARR, header(type, 3, 0, 24));
+	poke(ARR + 1, fix(4));
+	poke(ARR + 2, fix(3));
+}
+
+/* 18.B8: AR-2 row-major, and the same stack column-major. */
+LM_TEST(array_ar_2_reads_by_the_index_order_as_the_worked_example)
+{
+	const lm_q_t args[] = {arr(ARR), fix(2), fix(3)};
+
+	setup();
+	array_3_by_4(LM_ART_Q);
+	poke(ARR + 015, SYM(0555));
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 3 && vm.state.t == SYM(0555));
+
+	setup();
+	array_3_by_4(LM_ART_Q);
+	poke(LM_AVAR_ARRAY_INDEX_ORDER, NIL_WORD);
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10305 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.stop.address == 14 && vm.state.sp == SP - 3);
+}
+
+/*
+ * 18.B3: AR-2 reads through the COMMON-LISP column and checks only the
+ * combined index: (AR-2 A 0 5) of a 3 by 4 array is element (1 1). A long
+ * length moves E, and the multiplier with it, one word on.
+ */
+LM_TEST(array_ar_2_reads_characters_and_checks_only_the_combined_index)
+{
+	const lm_q_t args[] = {arr(ARR), fix(0), fix(5)};
+
+	setup();
+	array_3_by_4(LM_ART_STRING);
+	poke(ARR + 3, 0x00004100u);
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == w(0, LM_DTP_CHARACTER, 0x41));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 2, LM_ARRAY_LONG_LENGTH_FLAG_MASK, 0));
+	poke(ARR + 1, fix(12));
+	poke(ARR + 2, fix(4));
+	poke(ARR + 3 + 5, SYM(0444));
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == SYM(0444));
+}
+
+/* 18.B3 step 5: AR-3 combines the subscripts by the words at E - 1, E - 2. */
+LM_TEST(array_ar_3_combines_three_subscripts_by_the_index_order)
+{
+	const lm_q_t args[] = {arr(ARR), fix(1), fix(2), fix(3)};
+
+	/* Row-major: q = (1 * 3 + 2) * 4 + 3 = 23. */
+	setup();
+	array_2_by_3_by_4(LM_ART_Q);
+	poke(ARR + 3 + 23, SYM(0333));
+	LM_CHECK(run_misc(M_AR_3, D_IGNORE, args, 4) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 4 && vm.state.t == SYM(0333));
+
+	/* Column-major: q = (3 * 3 + 2) * 4 + 1 = 45. */
+	setup();
+	array_2_by_3_by_4(LM_ART_Q);
+	poke(LM_AVAR_ARRAY_INDEX_ORDER, NIL_WORD);
+	LM_CHECK(run_misc(M_AR_3, D_IGNORE, args, 4) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10305 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.stop.address == 45);
+}
+
+/*
+ * 18.B3 steps 2-4: GAHDR's trap and halt, the rank traps, and the
+ * subscript checks in the order M-Q, M-J, M-I with the entries' fixed
+ * argument numbers (18.B9 BQ3).
+ */
+LM_TEST(array_ar_2_and_ar_3_trap_on_the_array_the_rank_and_a_subscript)
+{
+	const struct {
+		unsigned    number;
+		lm_q_t      args[4];
+		const char *trap;
+	} cases[] = {
+		{M_AR_2, {arr(ARR), fix(0), SYM(0)},
+		    "10563 ARGTYP FIXNUM M-Q 1 ARRAY-DECODE-2-ERROR-RESTART AR-2"},
+		{M_AR_2, {arr(ARR), SYM(0), SYM(0)},
+		    "10563 ARGTYP FIXNUM M-Q 1 ARRAY-DECODE-2-ERROR-RESTART AR-2"},
+		{M_AR_2, {arr(ARR), SYM(0), fix(0)},
+		    "10564 ARGTYP FIXNUM M-J 2 ARRAY-DECODE-2-ERROR-RESTART AR-2"},
+		{M_AR_3, {arr(ARR), fix(0), fix(0), SYM(0)},
+		    "10626 ARGTYP FIXNUM M-Q 1 ARRAY-DECODE-3-ERROR-RESTART AR-3"},
+		{M_AR_3, {arr(ARR), fix(0), SYM(0), fix(0)},
+		    "10627 ARGTYP FIXNUM M-J 2 ARRAY-DECODE-3-ERROR-RESTART AR-3"},
+		{M_AR_3, {arr(ARR), SYM(0), fix(0), fix(0)},
+		    "10630 ARGTYP FIXNUM M-I 3 ARRAY-DECODE-3-ERROR-RESTART AR-3"},
+	};
+	const lm_q_t not_array[] = {fix(3), fix(0), fix(0)};
+	const lm_q_t zeros[] = {arr(ARR), fix(0), fix(0), fix(0)};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		size_t n = cases[i].number == M_AR_2 ? 3 : 4;
+
+		setup();
+		if (n == 3)
+			array_3_by_4(LM_ART_Q);
+		else
+			array_2_by_3_by_4(LM_ART_Q);
+		LM_CHECK(run_misc(cases[i].number, D_IGNORE, cases[i].args, n) ==
+		    LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(trapped(cases[i].trap) && vm.state.sp == SP - (lm_vaddr_t)n);
+	}
+
+	/* Column-major, the first subscript is M-Q. */
+	setup();
+	array_3_by_4(LM_ART_Q);
+	poke(LM_AVAR_ARRAY_INDEX_ORDER, NIL_WORD);
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, cases[2].args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10563 ARGTYP FIXNUM M-Q 1 ARRAY-DECODE-2-ERROR-RESTART AR-2"));
+
+	setup();
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, not_array, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10767 ARGTYP ARRAY M-A NIL GAHDR") && vm.state.sp == SP - 3);
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, zeros, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10562 ARRAY-NUMBER-DIMENSIONS M-D 2 M-A ARRAY-DECODE-2-NEW-ARRAY-RESTART"));
+	LM_CHECK(vm.state.stop.address == 1);
+
+	setup();
+	array_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_AR_3, D_IGNORE, zeros, 4) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10625 ARRAY-NUMBER-DIMENSIONS M-D 3 M-A ARRAY-DECODE-3-NEW-ARRAY-RESTART"));
+	LM_CHECK(vm.state.stop.address == 2);
+
+	setup();
+	poke(ARR, fix(0));
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, zeros, 3) == LM_STOP_HALT);
+	LM_CHECK(stopped_at_start(LM_STOP_HALT));
+}
+
+/* 18.B3: SET-AR-2, AS-2, SET-AR-3 and AS-3 store their element. */
+LM_TEST(array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element)
+{
+	const lm_q_t set_2[] = {arr(ARR), fix(2), fix(3), fix(9)};
+	const lm_q_t as_2[] = {fix(9), arr(ARR), fix(2), fix(3)};
+	const lm_q_t set_3[] = {arr(ARR), fix(1), fix(2), fix(3), fix(9)};
+	const lm_q_t as_3[] = {fix(9), arr(ARR), fix(1), fix(2), fix(3)};
+	const lm_q_t as_2_past[] = {fix(9), arr(ARR), fix(3), fix(0)};
+
+	setup();
+	array_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_SET_AR_2, D_IGNORE, set_2, 4) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 4 && peek(ARR + 015) == fix(9));
+
+	setup();
+	array_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_AS_2, D_IGNORE, as_2, 4) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 4 && peek(ARR + 015) == fix(9));
+
+	setup();
+	array_2_by_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_SET_AR_3, D_IGNORE, set_3, 5) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 5 && peek(ARR + 3 + 23) == fix(9));
+
+	setup();
+	array_2_by_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_AS_3, D_IGNORE, as_3, 5) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 5 && peek(ARR + 3 + 23) == fix(9));
+
+	setup();
+	array_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_AS_2, D_IGNORE, as_2_past, 4) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10323 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.sp == SP - 3 && vm.state.t == T_AT_START);
+
+	setup();
+	poke(ARR, header(LM_ART_ERROR, 2, 0, 12));
+	poke(ARR + 1, fix(4));
+	LM_CHECK(run_misc(M_SET_AR_2, D_IGNORE, set_2, 4) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10317 BAD-ARRAY-TYPE M-B") && vm.state.t == fix(9));
+
+	setup();
+	array_2_by_3_by_4(LM_ART_ERROR);
+	LM_CHECK(run_misc(M_AS_3, D_IGNORE, as_3, 5) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10324 BAD-ARRAY-TYPE M-B") && vm.state.sp == SP - 4);
+}
+
+/* 18.B3 step 6: a displaced rank-2 array reads at its displacement. */
+LM_TEST(array_ar_2_of_a_displaced_array_reads_at_its_displacement)
+{
+	const lm_q_t args[] = {arr(ARR), fix(2), fix(1)};
+
+	setup();
+	poke(ARR, header(LM_ART_8B, 2, LM_ARRAY_DISPLACED_BIT_MASK, 0));
+	poke(ARR + 1, fix(4));
+	poke(ARR + 2, fix(DATA));
+	poke(ARR + 3, fix(12));
+	poke(DATA + 2, 0x44332211u);
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.t == fix(0x22));
+}
+
+/*
+ * 18.B4 step 3: the smaller length controls when the types agree, the
+ * indirect array's own when they differ; the element is taken by the
+ * named array's type.
+ */
+LM_TEST(array_indirect_walk_takes_the_length_by_the_target_type)
+{
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, arr(DATA));
+	poke(ARR + 2, fix(10));
+	poke(DATA, header(LM_ART_Q, 1, 0, 5));
+	poke(DATA + 1 + 4, SYM(0444));
+	LM_CHECK(misc_ar(M_AR_1, 4) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == SYM(0444));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, arr(DATA));
+	poke(ARR + 2, fix(10));
+	poke(DATA, header(LM_ART_Q, 1, 0, 5));
+	LM_CHECK(misc_ar(M_AR_1, 5) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10277 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, arr(DATA));
+	poke(ARR + 2, fix(10));
+	poke(DATA, header(LM_ART_8B, 1, 0, 5));
+	poke(DATA + 1 + 7, SYM(0777));
+	LM_CHECK(misc_ar(M_AR_1, 7) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == SYM(0777));
+}
+
+/*
+ * 18.B4 step 4: a chain of two links, the second with an offset read
+ * from the first target's descriptor (bit 0 of its header set).
+ */
+static void
+two_link_chain(void)
+{
+	setup();
+	poke(ARR, header(LM_ART_8B, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, arr(DATA));
+	poke(ARR + 2, fix(8));
+	poke(DATA, header(LM_ART_8B, 1, LM_ARRAY_DISPLACED_BIT_MASK, 3));
+	poke(DATA + 1, arr(DESC));
+	poke(DATA + 2, fix(20));
+	poke(DATA + 3, fix(4));
+	poke(DESC, header(LM_ART_8B, 1, 0, 40));
+	poke(DESC + 2, 0xAB000000u);
+}
+
+LM_TEST(array_indirect_walk_follows_a_chain_with_an_offset)
+{
+	/* S = min(8, 20) = 8, then 8 + 4 = 12; q = 3 + 4 = 7, byte 3 of DESC + 2. */
+	two_link_chain();
+	LM_CHECK(misc_ar(M_AR_1, 3) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == fix(0xAB));
+
+	two_link_chain();
+	LM_CHECK(misc_ar(M_AR_1, 8) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("10277 SUBSCRIPT-OOB M-Q M-S (NIL XAREF-RECHECK-INDEX) M-A"));
+	LM_CHECK(vm.state.stop.address == 12);
+}
+
+/* 18.B4: a store through an indirect array writes the target's element. */
+LM_TEST(array_set_ar_1_stores_through_an_indirect_array)
+{
+	const lm_q_t args[] = {arr(ARR), fix(2), fix(0x99)};
+
+	setup();
+	indirect_with_offset();
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, args, 3) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && peek(DATA + 2) == 0x55997788u);
+}
+
+/*
+ * 18.B4, 18.B9 BQ5: a non-fixnum or negative offset, an index past 2^25
+ * after the offset, a TRANS-TRAP in the walk (nothing pushed) and a
+ * non-header stop with the state as at the start.
+ */
+LM_TEST(array_indirect_walk_stops_on_a_damaged_chain)
+{
+	const lm_q_t set[] = {arr(ARR), fix(0), fix(9)};
+
+	setup();
+	indirect_with_offset();
+	poke(ARR + 3, SYM(0));
+	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
+
+	setup();
+	indirect_with_offset();
+	poke(ARR + 3, fix(0x1000000u));
+	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
+
+	setup();
+	indirect_with_offset();
+	LM_CHECK(misc_ar(M_AR_1, 0x1FFFFFFu) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
+
+	setup();
+	indirect_with_offset();
+	poke(DATA, w(0, LM_DTP_NULL, DATA));
+	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
+
+	setup();
+	indirect_with_offset();
+	poke(DATA, fix(0));
+	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_HALT);
+	LM_CHECK(walk_stopped(LM_STOP_HALT));
+
+	setup();
+	indirect_with_offset();
+	poke(DATA, fix(0));
+	LM_CHECK(run_misc(M_SET_AR_1, D_IGNORE, set, 3) == LM_STOP_HALT);
+	LM_CHECK(walk_stopped(LM_STOP_HALT));
+}
+
+/*
+ * 18.B4 step 1: the offset is read beside the descriptor word the read of
+ * x returned, here past a forward from E, not at E + 2.
+ */
+LM_TEST(array_indirect_walk_reads_the_offset_where_the_forward_led)
+{
+	setup();
+	indirect_with_offset();
+	poke(ARR + 1, w(0, LM_DTP_ONE_Q_FORWARD, DESC));
+	poke(ARR + 3, fix(0));
+	poke(DESC, arr(DATA));
+	poke(DESC + 2, fix(4));
+	LM_CHECK(misc_ar(M_AR_1, 2) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == fix(0x66));
+}
+
+/* 18.B4 step 4: a displaced target whose data word is not an array. */
+LM_TEST(array_indirect_walk_ends_at_a_displaced_target_data_address)
+{
+	setup();
+	poke(ARR, header(LM_ART_8B, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, arr(DATA));
+	poke(ARR + 2, fix(8));
+	poke(DATA, header(LM_ART_8B, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(DATA + 1, fix(DESC));
+	poke(DATA + 2, fix(20));
+	poke(DESC + 1, 0x0000CD00u);
+	LM_CHECK(misc_ar(M_AR_1, 5) == LM_STOP_BUDGET && completed());
+	LM_CHECK(vm.state.t == fix(0xCD));
+}
+
+/* 18.B4 Bounds: a length of 2^25 or more after the offset stops. */
+LM_TEST(array_indirect_walk_stops_on_a_length_past_2_to_the_25)
+{
+	setup();
+	indirect_with_offset();
+	poke(ARR + 2, fix(0x1FFFFFFu));
+	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
+}
+
+/* 18.B3: the index order is compared with NIL, which must be known. */
+LM_TEST(array_ar_2_stops_at_the_start_while_nil_is_unknown)
+{
+	const lm_q_t args[] = {arr(ARR), fix(2), fix(3)};
+
+	setup();
+	vm.nil_known = false;
+	array_3_by_4(LM_ART_Q);
+	LM_CHECK(run_misc(M_AR_2, D_IGNORE, args, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_at_start_by(LM_STOP_UNIMPLEMENTED, "18.B3"));
+}
+
+/* 18.B4 Bounds: a circular chain stops at 2^24 links. */
+LM_TEST(array_indirect_walk_stops_on_a_circular_chain)
+{
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, LM_ARRAY_DISPLACED_BIT_MASK, 2));
+	poke(ARR + 1, arr(ARR));
+	poke(ARR + 2, fix(4));
+	LM_CHECK(misc_ar(M_AR_1, 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(walk_stopped(LM_STOP_UNIMPLEMENTED));
+	LM_CHECK(strstr(vm.state.stop.what, "2^24 links") != NULL);
 }

@@ -952,10 +952,10 @@ that falls outside or between its packages.
   blocks (17.14); until then a guest call stops `UNIMPLEMENTED`. The
   `s27/call-1035007651` fixture stops on `PUSH-CDR-IF-CAR-EQUAL`.
 
-- [Medium] src/core, docs/instruction-contract.md 18: the 9 rows of part
-  A and the 10 rows of part B are `specified`; they need handlers, unit
-  tests and fixtures, together with the section-16 rows' indirect walk
-  (18.B4) and header `TRANS-TRAP` restart (18.B5). The experiments of
+- [Medium] src/core, docs/instruction-contract.md 18: the rows of parts
+  A and B are implemented; of part B's, only AREFI-NEW SET-AR-1 and an
+  indirect AR-1 are reached by a fixture (s011/call-19862,
+  s011/body-14843). The experiments of
   18.A12 (FQ1-FQ10) and 18.B9 (BQ1-BQ7) close the provisional points;
   FQ4 (boot ASH shifts by 7 or more, which stop for S3.11) decides
   whether the bignum ASH path is needed before the boot passes.

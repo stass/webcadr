@@ -775,14 +775,16 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 				continue;
 			found = true;
 			LM_CHECK(row->opcode == h->opcode);
+			/* A MISC key below 128 is an old AREFI form's bits 4-6. */
 			LM_CHECK(h->sub_or_misc < 0 ? same(row->kind, "OPCODE") :
-			    same(row->kind, h->form == LM_FORM_MISC ? "MISC" :
+			    same(row->kind, h->form == LM_FORM_MISC ?
+			    (h->sub_or_misc < 128 ? "DISP_FIELD" : "MISC") :
 			    h->form == LM_FORM_AREFI ? "REG" : "SUBOP") &&
 			    row->value == (unsigned)h->sub_or_misc);
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 149);
+	LM_CHECK(n == 159);
 }
 
 /*

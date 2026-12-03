@@ -553,7 +553,8 @@ typedef struct handler {
 /*
  * The handlers, by catalog row and the row's encoding
  * (profiles/100/catalog/catalog.json): the form, the opcode, and the
- * sub-opcode or, for MISC, the misc number. The unit tests check each
+ * sub-opcode or, for MISC, the misc number (bits 4-6 of it for an old
+ * AREFI misc form, below 128: misc_arefi_row). The unit tests check each
  * against the generated rows of the catalog. HANDLER names the function
  * once, for both the report and the call.
  */
@@ -709,6 +710,15 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 485", lm_t0_op_set_array_leader, LM_FORM_MISC, 13, 485),
 	HANDLER("MISC 336", lm_t0_op_instance_ref, LM_FORM_MISC, 13, 336),
 	HANDLER("MISC 486", lm_t0_op_set_instance_ref, LM_FORM_MISC, 13, 486),
+	HANDLER("MISC 331", lm_t0_op_ar_2, LM_FORM_MISC, 13, 331),
+	HANDLER("MISC 332", lm_t0_op_ar_3, LM_FORM_MISC, 13, 332),
+	HANDLER("MISC 480", lm_t0_op_set_ar_1, LM_FORM_MISC, 13, 480),
+	HANDLER("MISC 481", lm_t0_op_set_ar_2, LM_FORM_MISC, 13, 481),
+	HANDLER("MISC 482", lm_t0_op_set_ar_3, LM_FORM_MISC, 13, 482),
+	HANDLER("MISC 333", lm_t0_op_as_1, LM_FORM_MISC, 13, 333),
+	HANDLER("MISC 334", lm_t0_op_as_2, LM_FORM_MISC, 13, 334),
+	HANDLER("MISC 335", lm_t0_op_as_3, LM_FORM_MISC, 13, 335),
+	HANDLER("MISC AS-1", lm_t0_op_old_arefi_as_1, LM_FORM_MISC, 13, 4),
 	HANDLER("AREFI-NEW AR-1", lm_t0_op_arefi_ar_1, LM_FORM_AREFI, 16, 0),
 	HANDLER("AREFI-NEW ARRAY-LEADER", lm_t0_op_arefi_array_leader,
 	    LM_FORM_AREFI, 16, 1),
@@ -716,6 +726,8 @@ static const handler_t handlers[] = {
 	    LM_FORM_AREFI, 16, 2),
 	HANDLER("AREFI-NEW COMMON-LISP-AR-1", lm_t0_op_arefi_common_lisp_ar_1,
 	    LM_FORM_AREFI, 16, 3),
+	HANDLER("AREFI-NEW SET-AR-1", lm_t0_op_arefi_set_ar_1,
+	    LM_FORM_AREFI, 16, 4),
 	HANDLER("AREFI-NEW SET-ARRAY-LEADER", lm_t0_op_arefi_set_array_leader,
 	    LM_FORM_AREFI, 16, 5),
 	HANDLER("AREFI-NEW SET-%INSTANCE-REF", lm_t0_op_arefi_set_instance_ref,
@@ -757,7 +769,8 @@ static const handler_t *
 find_handler(const lm_op_t *op)
 {
 	unsigned opcode = lm_insn_opcode(op->raw);
-	unsigned sub_or_misc = op->form == LM_FORM_MISC ? op->misc :
+	unsigned sub_or_misc = op->form == LM_FORM_MISC ?
+	    (op->misc < MISC_AREFI_BELOW ? misc_arefi_row(op) : op->misc) :
 	    op->form == LM_FORM_AREFI ? arefi_row(op) : op->sub;
 
 	if (!runs(op))

@@ -3033,7 +3033,7 @@
       "allocates": "no",
       "external_effects": [],
       "handler": "lm_t0_op_length (src/core/op_misc.c), the array case lm_t0_array_length",
-      "test": "unit: tests/unit/test_misc.c, misc_length_of_a_dotted_list_counts_its_links, misc_length_of_an_atom_traps_with_the_argument_pushed_back, misc_length_of_an_array_takes_the_array_part, misc_length_of_a_forward_or_unused_type_halts_unchanged, misc_length_trap_in_a_cdr_step_keeps_the_count_at_sp, misc_length_of_a_circular_list_stops_as_at_its_start, misc_length_stop_in_a_cdr_step_leaves_the_state_at_its_start; fixtures: s011/body-285023865, s011/call-285023226, -285023745, -285024168 (run past it)",
+      "test": "unit: tests/unit/test_misc.c, misc_length_of_a_dotted_list_counts_its_links, misc_length_of_an_atom_traps_with_the_argument_pushed_back, misc_length_of_an_array_takes_the_array_part, misc_length_of_a_forward_or_unused_type_halts_unchanged, misc_length_trap_in_a_cdr_step_keeps_the_count_at_sp, misc_length_of_a_circular_list_stops_as_at_its_start, misc_length_stop_in_a_cdr_step_leaves_the_state_at_its_start; tests/unit/test_array.c, array_length_gives_the_fill_pointer_or_the_index_length, array_length_of_a_displaced_array_is_its_displaced_length, array_length_halts_on_a_non_header; fixtures: s011/body-285023865, s011/call-285023226, -285023745, -285024168 (run past it)",
       "status": "implemented"
     },
     "MISC 239": {
@@ -3516,7 +3516,7 @@
       "allocates": "no",
       "external_effects": [],
       "handler": "lm_t0_op_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, the array_ar_1 and array_misc_ar_1 tests; fixture s011/body-14843 (its first AR-1 agrees, its second is on an indirect array and stops, 16.13)",
+      "test": "unit: tests/unit/test_array.c, the array_ar_1 and array_misc_ar_1 tests, array_ar_1_walks_an_indirect_array_with_an_offset_as_the_worked_example and the array_indirect_walk tests; fixture s011/body-14843 (agrees through an AR-1 of an indirect array)",
       "status": "implemented"
     },
     "MISC 528": {
@@ -5773,7 +5773,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_set_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_ar_1_stores_a_byte_as_the_worked_example, array_set_ar_1_stores_each_byte_type_by_its_width, array_set_ar_1_keeps_the_cdr_code_only_in_an_art_q_list, array_set_ar_1_writes_an_art_32b_word_whole, array_byte_store_of_a_non_fixnum_traps_with_the_value_in_t, array_set_ar_1_traps_on_a_non_fixnum_index_with_the_value_popped, array_set_ar_1_traps_a_subscript_and_a_bad_type_and_stops_on_a_float, array_set_ar_1_stores_through_an_indirect_array, array_indirect_walk_stops_on_a_damaged_chain; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 333": {
       "contract": "docs/instruction-contract.md sections 18.B2-18.B3: check the index is a fixnum, pop the index and the array, decode the one-dimensional array (section 16.7), pop the value into t, store the element by section 18.B2, deliver by section 6.6",
@@ -5808,7 +5810,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_as_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_as_1_stores_the_value_below_the_array_and_index; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "AREFI-NEW SET-AR-1": {
       "contract": "docs/instruction-contract.md sections 18.B2-18.B3: pop the value into t, pop the array, decode the one-dimensional array with the immediate index k (section 16.7), store the element by section 18.B2, deliver through QMDTBD",
@@ -5842,7 +5846,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_arefi_set_ar_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_arefi_set_ar_1_stores_at_k; fixture s011/call-19862 (agrees through its AREFI-NEW SET-AR-1)"
     },
     "MISC AS-1": {
       "contract": "docs/instruction-contract.md section 18.B3 (old AREFI form): pop the array, decode the one-dimensional array with the immediate index k (bits 0-3 of the misc number), pop the value into t, store the element by section 18.B2, deliver through QMDTBD",
@@ -5876,7 +5882,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_old_arefi_as_1 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_old_arefi_misc_as_1_stores_at_its_misc_number_bits_0_to_3; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 331": {
       "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, read the element by the COMMON-LISP column of section 16.8, deliver by section 6.6",
@@ -5907,7 +5915,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_ar_2 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_ar_2_reads_by_the_index_order_as_the_worked_example, array_ar_2_reads_characters_and_checks_only_the_combined_index, array_ar_2_and_ar_3_trap_on_the_array_the_rank_and_a_subscript, array_ar_2_of_a_displaced_array_reads_at_its_displacement; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 332": {
       "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, read the element by the COMMON-LISP column of section 16.8, deliver by section 6.6",
@@ -5938,7 +5948,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_ar_3 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_ar_3_combines_three_subscripts_by_the_index_order, array_ar_2_and_ar_3_trap_on_the_array_the_rank_and_a_subscript; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 481": {
       "contract": "docs/instruction-contract.md section 18.B3: pop the value into t, pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, store the element by section 18.B2, deliver by section 6.6",
@@ -5972,7 +5984,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_set_ar_2 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 482": {
       "contract": "docs/instruction-contract.md section 18.B3: pop the value into t, pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, store the element by section 18.B2, deliver by section 6.6",
@@ -6006,7 +6020,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_set_ar_3 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 334": {
       "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, pop the value into t, store the element by section 18.B2, deliver by section 6.6",
@@ -6040,7 +6056,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_as_2 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 335": {
       "contract": "docs/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, pop the value into t, store the element by section 18.B2, deliver by section 6.6",
@@ -6074,7 +6092,9 @@
       ],
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
-      "status": "specified"
+      "status": "implemented",
+      "handler": "lm_t0_op_as_3 (src/core/op_array.c)",
+      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
     },
     "MISC 221": {
       "contract": "docs/instruction-contract.md section 17.4: pop x (the second argument), pop y; compare structurally: same object T; different types NIL; lists by car then cdr with the pending pairs on the PDL; one-dimensional strings by %STRING-EQUAL with case mattering; two bit vectors through SVC-EQUALP-ARRAY; other atoms NIL; at micro-stack depth 10 the cars go to the guest's EQUAL (section 17.7); deliver by section 6.6",
