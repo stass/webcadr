@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/ucode"
 
@@ -91,8 +92,9 @@ class TestProfileUcode < Minitest::Test
   TEXTS = { U::CONSTANTS => CONSTANTS, U::COLD_LOAD => COLD_LOAD, U::SYMBOLS => SYMBOLS, U::ERRORS => ERRORS,
             U::LOADER => LOADER, U::ASSEMBLER => ASSEMBLER }.freeze
 
-  TOKENS = [U::Token.new(label: "QMLP", offset: 0, section: "17.3"),
-            U::Token.new(label: "XFIRST", offset: 0o11, section: "17.10")].freeze
+  TOKENS = [U::Token.new(label: "QMLP", offset: 0, address: 0o7, contract: "docs/instruction-contract.md 17.3"),
+            U::Token.new(label: "XFIRST", offset: 0o11, address: 0o51,
+                         contract: "docs/instruction-contract.md 17.10")].freeze
 
   def table(tokens: TOKENS, **changes)
     texts = TEXTS.merge(changes.transform_keys { U.const_get(_1) })
@@ -125,9 +127,22 @@ class TestProfileUcode < Minitest::Test
   end
 
   def test_continuation_tokens_need_an_i_memory_label_and_distinct_addresses
-    refuse(/XNONE is not a symbol in I-MEM/, tokens: [U::Token.new(label: "XNONE", offset: 0, section: "17.3")])
-    refuse(/XFIRST\+1000 is past I-MEM/, tokens: [U::Token.new(label: "XFIRST", offset: 0o1000, section: "17.3")])
+    refuse(/XNONE is not a symbol in I-MEM/, tokens: [TOKENS.first.with(label: "XNONE")])
+    refuse(/XFIRST\+1000 is past I-MEM/, tokens: [TOKENS.last.with(offset: 0o1000, address: 0o1040)])
     refuse(/continuation tokens repeat 7/, tokens: [TOKENS.first, TOKENS.first])
+  end
+
+  def test_continuation_tokens_must_resolve_to_their_stated_address
+    refuse(/XFIRST\+11 is 51, not the stated 50/, tokens: [TOKENS.last.with(address: 0o50)])
+  end
+
+  # The registry against the profile generated from the real symbol file:
+  # every token, in order, resolved to the address it states.
+  def test_registry_tokens_resolve_to_their_stated_addresses_in_the_profile
+    path = File.expand_path("../../profiles/100/ucode.json", __dir__)
+    entries = JSON.parse(File.read(path)).fetch("continuation_tokens").fetch("entries")
+    assert_equal U::CONTINUATION_TOKENS.map { [_1.label, _1.offset, _1.address, _1.contract] },
+                 entries.map { _1.values_at("label", "offset", "value", "contract") }
   end
 
   def test_versions_that_agree_have_no_status

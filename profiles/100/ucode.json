@@ -3746,7 +3746,7 @@
         "label": "M-T-TO-STACK",
         "offset": 0,
         "value": 292,
-        "contract": "docs/instruction-contract.md 17.3",
+        "contract": "docs/stack-group-contract.md 7.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 886,
@@ -3758,7 +3758,7 @@
         "label": "QMDDL",
         "offset": 0,
         "value": 437,
-        "contract": "docs/instruction-contract.md 17.3",
+        "contract": "docs/stack-group-contract.md 7.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 1455,
@@ -3770,7 +3770,7 @@
         "label": "QMDDR",
         "offset": 0,
         "value": 856,
-        "contract": "docs/instruction-contract.md 17.3",
+        "contract": "docs/stack-group-contract.md 7.4",
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 986,
@@ -3798,6 +3798,30 @@
         "citation": {
           "file": "sys/ubin/ucadr.sym",
           "line": 603,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "XUWR1+1",
+        "label": "XUWR1",
+        "offset": 1,
+        "value": 1373,
+        "contract": "docs/nonlocal-contract.md 9.6",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 2757,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "UAPLY4R+1",
+        "label": "UAPLY4R",
+        "offset": 1,
+        "value": 1614,
+        "contract": "docs/stack-group-contract.md 13",
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1511,
           "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
         }
       },

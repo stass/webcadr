@@ -62,27 +62,35 @@ module LM
       TRACE_LABELS = %w[QMLP].freeze
       # A continuation token: the return address of a microcode call that
       # a saved micro-stack block can hold (design 5.4), as an I-memory
-      # label and an offset in microinstructions, with the instruction
-      # contract section that resumes from it.
-      Token = Data.define(:label, :offset, :section)
-      # The tokens the instruction contract names. Each offset is counted
-      # from the label in the microcode source: a CALL returns to the
-      # instruction after it, a CALL-XCT-NEXT to the one after that.
+      # label and an offset in microinstructions, the address the contracts
+      # state for it (octal) and the contract file and section that name
+      # its continuation. The misc destination tokens M-T-TO-STACK, QMDDL
+      # and QMDDR are the returns of the CALL 0 that each destination's
+      # dispatch target makes (uc-macrocode 516-520, 797-799).
+      Token = Data.define(:label, :offset, :address, :contract)
+      INSTRUCTIONS = "docs/instruction-contract.md"
+      STACK_GROUPS = "docs/stack-group-contract.md"
+      NONLOCAL = "docs/nonlocal-contract.md"
+      # The one registry of the tokens the contracts name. Each offset is
+      # counted from the label in the microcode source: a CALL returns to
+      # the instruction after it, a CALL-XCT-NEXT to the one after that.
+      # The extractor checks that label plus offset is the stated address.
       CONTINUATION_TOKENS = [
-        Token.new(label: "M-T-TO-STACK", offset: 0, section: "17.3"),
-        Token.new(label: "QMDDL", offset: 0, section: "17.3"),
-        Token.new(label: "QMDDR", offset: 0, section: "17.3"),
-        Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o7, section: "17.10"),
-        Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o13, section: "17.3"),
-        Token.new(label: "XEQUALP-COMMON", offset: 0o6, section: "17.10"),
-        Token.new(label: "XEQUALP-COMMON", offset: 0o11, section: "17.10"),
-        Token.new(label: "XEQUAL-CDR", offset: 0, section: "17.3"),
-        Token.new(label: "XEQUAL-CDR", offset: 0o3, section: "17.10"),
-        Token.new(label: "XEQUAL-CDR", offset: 0o6, section: "17.10"),
-        Token.new(label: "XEQUAL-SLOW-RECURSE-1", offset: 0o5, section: "17.7"),
-        Token.new(label: "XEQUAL-ARRAY-BOTH-BITVEC", offset: 0o7, section: "17.7")
+        Token.new(label: "M-T-TO-STACK", offset: 0, address: 0o444, contract: "#{STACK_GROUPS} 7.4"),
+        Token.new(label: "QMDDL", offset: 0, address: 0o665, contract: "#{STACK_GROUPS} 7.4"),
+        Token.new(label: "QMDDR", offset: 0, address: 0o1530, contract: "#{STACK_GROUPS} 7.4"),
+        Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o7, address: 0o635, contract: "#{INSTRUCTIONS} 17.10"),
+        Token.new(label: "PUSH-CDR-IF-CAR-EQUAL", offset: 0o13, address: 0o641, contract: "#{INSTRUCTIONS} 17.3"),
+        Token.new(label: "XUWR1", offset: 1, address: 0o2535, contract: "#{NONLOCAL} 9.6"),
+        Token.new(label: "UAPLY4R", offset: 1, address: 0o3116, contract: "#{STACK_GROUPS} 13"),
+        Token.new(label: "XEQUALP-COMMON", offset: 0o6, address: 0o6461, contract: "#{INSTRUCTIONS} 17.10"),
+        Token.new(label: "XEQUALP-COMMON", offset: 0o11, address: 0o6464, contract: "#{INSTRUCTIONS} 17.10"),
+        Token.new(label: "XEQUAL-CDR", offset: 0, address: 0o6466, contract: "#{INSTRUCTIONS} 17.3"),
+        Token.new(label: "XEQUAL-CDR", offset: 0o3, address: 0o6471, contract: "#{INSTRUCTIONS} 17.10"),
+        Token.new(label: "XEQUAL-CDR", offset: 0o6, address: 0o6474, contract: "#{INSTRUCTIONS} 17.10"),
+        Token.new(label: "XEQUAL-SLOW-RECURSE-1", offset: 0o5, address: 0o6511, contract: "#{INSTRUCTIONS} 17.7"),
+        Token.new(label: "XEQUAL-ARRAY-BOTH-BITVEC", offset: 0o7, address: 0o6572, contract: "#{INSTRUCTIONS} 17.7")
       ].freeze
-      INSTRUCTION_CONTRACT = "docs/instruction-contract.md"
       # A virtual address fits the pointer field (word.json %%Q-POINTER).
       POINTER_BITS = 25
 
@@ -428,16 +436,20 @@ module LM
       end
 
       # Each token's address: its I-memory label's value plus its offset,
-      # named LABEL or LABEL+offset (octal), citing the label's symbol.
+      # which must be the address the token states, named LABEL or
+      # LABEL+offset (octal), citing the label's symbol.
       def continuation_tokens(symbols, tokens:, sizes:)
         entries = tokens.map do |token|
           symbol = SymbolFile.fetch(symbols, token.label, memory: "I-MEM")
           value = symbol.value + token.offset
           name = token.offset.zero? ? token.label : "#{token.label}+#{token.offset.to_s(8)}"
           raise ExtractError, "#{SYMBOLS}: #{name} is past I-MEM" unless value < sizes.fetch("I-MEM")
+          unless value == token.address
+            raise ExtractError, "#{SYMBOLS}: #{name} is #{value.to_s(8)}, not the stated #{token.address.to_s(8)}"
+          end
 
           { "name" => name, "label" => token.label, "offset" => token.offset, "value" => value,
-            "contract" => "#{INSTRUCTION_CONTRACT} #{token.section}", "citation" => symbol.citation }
+            "contract" => token.contract, "citation" => symbol.citation }
         end
         repeated = entries.map { _1.fetch("value") }.tally.select { _2 > 1 }.keys
         raise ExtractError, "continuation tokens repeat #{repeated.join(", ")}" unless repeated.empty?

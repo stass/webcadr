@@ -1193,35 +1193,82 @@ fewer ticks, not a burst.
 
 ```c
 struct lm_host {
-    int      (*disk_read)(void *ctx, uint32_t block, uint32_t count, void *dst);
-    int      (*disk_write)(void *ctx, uint32_t block, uint32_t count, const void *src);
     uint64_t (*time_us)(void *ctx);
     void     (*net_send)(void *ctx, const void *pkt, uint32_t len);
 };
 
+typedef struct lm_disk {               /* the read-only base image */
+    int      (*read)(void *ctx, uint32_t block, uint32_t count, void *dst);
+    void      *ctx;
+    uint32_t   blocks;
+} lm_disk_t;
+
+typedef struct lm_boot_config {
+    const lm_disk_t *base;
+    uint32_t        *slots;            /* the overlay: one slot a block */
+    uint32_t         slot_count;
+    uint8_t        (*overlay)[LM_DISK_BLOCK_BYTES];
+    uint32_t         capacity;         /* overlay blocks */
+    uint64_t         write_generation; /* the saved overlay's */
+    /* configured frames, time mode, event log */
+} lm_boot_config_t;
+
 int      lm_init(lm_t *vm, const lm_config_t *cfg, const lm_host_t *host);
-int      lm_boot(lm_t *vm, const char *band);
+bool     lm_boot(lm_t *vm, const lm_boot_config_t *cfg, lm_boot_info_t *info);
 int      lm_load_state(lm_t *vm, lm_reader_t *r);
 int      lm_save_state(lm_t *vm, lm_writer_t *w);
 lm_run_t lm_run(lm_t *vm, uint32_t budget);
 int      lm_post_event(lm_t *vm, const lm_event_t *ev);
 ```
 
-The block store is synchronous. Natively it is a file. In the browser the
-worker holds the whole disk in memory (E11): the base image with the saved
-overlay applied at startup. `disk_read` and `disk_write` are copies, and a
-write marks its extent dirty. Persistence is write-behind and happens
-outside the core: between slices, when the guest is idle and when the page
-is hidden, the host writes dirty extents to the origin private file system
-and then advances the overlay generation. A crash loses the writes since
-the last pass and can leave a mix of old and new extents, which is what
-power loss does to a real disk. Because the core never waits on storage,
-no storage API needs to be synchronous and none can stall an instruction.
-Nothing in the guest depends on a transfer completing later than the
-instruction that starts it (E5): the microcode waits for every transfer
-inside one routine and Lisp only sees finished requests, so completion is
-part of the instruction, not an event, and the disk wait-time meters read
-the virtual clock across it.
+The disk is a read-only base image under a write overlay
+([device contract](docs/device-contract.md) 2.4 and 9). The host
+supplies the base as an `lm_disk_t`, a synchronous read function over a
+fixed number of blocks, and the overlay's memory: a slot table with one
+entry per block of the disk and a buffer of `capacity` blocks. The host
+allocates both (under Wasm, in the core's linear memory) and owns them;
+they outlive the attachment, and the core never allocates, frees or
+resizes them. While the disk is attached the core alone writes them
+and trusts the slot values it wrote; the host only reads them between
+slices. No core path writes the base. A transfer reads a block's
+overlay copy when it has one and the base's block otherwise; a write
+stores the block in the overlay, taking a free buffer block the first
+time, marks it dirty and advances the disk's write generation. Attach
+validates the label's geometry (consistent, at most
+`LM_DISK_MAX_BLOCKS` blocks, inside the controller's address fields,
+a base no larger than the label), and every transfer checks its block
+numbers against it and its CCWs against the configured memory. A block
+outside the disk, a base read that fails, and a write that finds the
+overlay full stop the run with a report; the core never fabricates a
+disk status. A host that sizes the overlay to the disk's block count
+never sees it full.
+
+The disk is synchronous. Nothing in the guest depends on a transfer
+completing later than the instruction that starts it (E5): the
+microcode waits for every transfer inside one routine and Lisp only
+sees finished requests, so completion is part of the instruction, not
+an event, and the disk wait-time meters read the virtual clock across
+it. Because the core never waits on storage, no storage API needs to be
+synchronous and none can stall an instruction.
+
+What persists is the overlay, and only the overlay; original disk bytes
+are never overwritten (section 11.5). Natively the base is a file and
+the overlay lives in process memory, persisted only into a state
+image's DISK section (section 10.3). In the browser the worker holds the
+whole disk in memory (E11): the base it gives the core is the release
+image with the saved overlay applied at startup, and the core's overlay
+collects the session's writes, with the write generation starting at
+the saved overlay's (`write_generation`), so a generation names one
+disk state across sessions. Persistence is write-behind and happens outside the
+core: between slices, when the guest is idle and when the page is
+hidden, the host reads the dirty blocks from the overlay, writes their
+extents to the origin private file system, clears the marks and then
+records the write generation the saved overlay now holds. The core is never re-entered while it
+runs, so the host never reads a block a transfer is writing. A crash
+loses the writes since the last pass and can leave a mix of old and new
+extents, which is what power loss does to a real disk. The saved overlay
+is untrusted input like any disk: the host checks its header and extent
+sizes before applying it, and the core bounds every block it reads.
 
 The overlay is a directory of fixed-size extent files, one per extent that
 differs from the base, not one sparse file: browsers charge a file's full

@@ -664,7 +664,7 @@ token list:
    17.14, S3.5) with the token list below.
 2. Before any of the three calls the throw has emptied the micro-stack
    of the misc instruction that started it, so no destination token
-   (stack-group contract 7.4's 444, 1530, 665) remains:
+   (stack-group contract 7.4's `M-T-TO-STACK`, `QMDDR`, `QMDDL`) remains:
    * **The count ran out** (9.4 step 2). `XTHRW1` pops the whole
      micro-stack before `XTHRW1A` (1608-1612), and `XUWR1` then calls
      `XUWR2` (1644), so the list is one token, 2535, `XUWR1` + 1
@@ -681,7 +681,8 @@ token list:
      empty, and the source says the action must not return
      (1653-1657).
 3. The nonlocal package supplies token 2535's continuation (the return
-   above) as a row of stack-group contract 7.4's token table; S3.5 owns
+   above); its entry in `ucode.json` `continuation_tokens` (the token
+   registry of stack-group contract 7.4) names this section. S3.5 owns
    `lm_ucall`; S3.7 restores and runs the list when the action returns.
 
 **Provisional (NQ-A).** Two points the source does not settle: what
@@ -859,8 +860,9 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   (`docs/callee-contract.md` 12.3), whose token list carries the throw's
   continuation.
 * **S3.7** (`docs/stack-group-contract.md` 7.4): restores the block when
-  the action returns and runs its tokens; its token table gains 2535
-  (9.6), whose continuation this package supplies.
+  the action returns and runs its tokens, 2535 among them by its
+  `continuation_tokens` entry (9.6), whose continuation this package
+  supplies.
 * **S3.3** (`docs/allocator-contract.md`): the operation of its row
   `MISC 244` `NCONS` (`XNCONS`), `lm_cons(vm, car, NIL)` (allocator
   contract 12):

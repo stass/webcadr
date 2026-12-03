@@ -608,15 +608,21 @@ An entry read directly from the source has no `status`. Otherwise:
     name only. A `RESTART` entry's name is not looked up, but the same name
     may appear as another entry's argument, so a restart name that is also
     a label is listed with the label's address, not the restart's.
-  - `continuation_tokens`: the micro-stack return addresses the
-    instruction contract resumes from (design 5.4; contract sections 17.3,
-    17.7, 17.10), each an I-memory label plus an offset in
-    microinstructions, named `LABEL` or `LABEL+offset` (octal). The
-    labels and offsets are kept in `tools/lib/lm/profile/ucode.rb`,
-    counted from the cited microcode (a `CALL` returns to the instruction
-    after it, a `CALL-XCT-NEXT` to the one after that); the extractor
-    checks that each label is an I-memory symbol, each address lies in
-    I-memory and no two tokens share one. `contract` names the section.
+  - `continuation_tokens`: the one registry of the micro-stack return
+    addresses the contracts resume from or name (design 5.4): the misc
+    destination tokens, `XUWR1+1` and `UAPLY4R+1` of the stack-group and
+    nonlocal contracts, and the EQUAL tokens of instruction contract 17.
+    Each is an I-memory label plus an offset in microinstructions, named
+    `LABEL` or `LABEL+offset` (octal). The labels, offsets, stated
+    addresses and contract sections are kept in
+    `tools/lib/lm/profile/ucode.rb`, the offsets counted from the cited
+    microcode (a `CALL` returns to the instruction after it, a
+    `CALL-XCT-NEXT` to the one after that); the extractor checks that
+    each label is an I-memory symbol, that label plus offset is the
+    address the contracts state (`value`), that each address lies in
+    I-memory and that no two tokens share one. `contract` names the file
+    and section that give the token's continuation. A contract that
+    names a new token adds it here.
   - `error_table`: every entry of `sys/ubin/ucadr.tbl` (`list`, written in
     base 8 by `WRITE-ERROR-TABLE`, `writer`), with `confirm` for E7. An
     entry's `address` is what the table's `address` key says (from the

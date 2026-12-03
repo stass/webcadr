@@ -2470,7 +2470,7 @@ section stops on every tail call (14.4 step 3).
 
 | Detected at | Condition | Package |
 |---|---|---|
-| 14.4 step 2 | the callee is not a FEF | S3.5 (a halt for the `ILLOP` types) |
+| 14.4 step 2 | the callee is not a FEF | S3.5 (a halt for the `ILLOP` types); an array called with ADI stops, `docs/callee-contract.md` 8 step 6 |
 | 14.4 step 3 | `TAIL-RECURSION-FLAG` not `NIL` | stop; 14.13, CU4 |
 | 14.4 step 4 | a method FEF needs `SELF-MAPPING-TABLE` | S3.5, S2.8 |
 | 14.4 step 4, 14.8 step 8 | function metering enabled | D3 |
@@ -3967,19 +3967,38 @@ comparison takes `x` from the cdr of the pair's `x`. The cars are read
 
 **Bounds.** Each level holds two PDL words, so the routine uses at most
 `2 (11 - d0)` words of regular PDL before a guest call; its pushes stop
-as section 1's pushes do (D6). A comparison of circular lists in their
-cdrs loops at one level: the CADR takes a sequence break at the CDR
-step's read (`QCDR-SB`), and the runtime, which takes sequence breaks
-at instruction boundaries only (12.15 U8), bounds each level's walk as
-MEMQ's (12.11): it counts the cdr steps of each level (at most 11
-counters), and at 2^24 steps in one level it stops `UNIMPLEMENTED`
-naming EQUAL and the arguments. A level's count starts at 0 when the
-level starts and when the routine resumes from a token list (17.8); the
-counts are the only host state of the routine, and they bound the work
-but never change a result. Shared structure can make the total walk
-longer than 2^24 steps without any one level reaching it. Circularity in the cars
-reaches the guest call at depth 10 and recurses through Lisp, as on the
-CADR, until the regular or special PDL overflows.
+as section 1's pushes do (D6). The CADR can spend unbounded time in one
+instruction here: it loops on lists circular in their cdrs, and lists
+whose cars nest ten levels deep cost the product of the levels' lengths
+(N^10 steps for N cells a level), taking sequence breaks at the CDR
+step's read (`QCDR-SB`) meanwhile. A guest call does not end that
+instruction when its callee runs without one: the band's `EQUAL` and
+`EQUALP` are `DTP-U-ENTRY` cells whose callee is this routine run inline
+(17.7), and its `D-MICRO` return resumes 6511 directly, so a circular
+list at the guest-call depth loops through guest calls with no
+instruction boundary.
+
+The runtime takes sequence breaks at instruction boundaries only (12.15
+U8), so it caps the routine's work in each **macroinstruction**: one
+count, kept in the machine, set to 0 at every instruction boundary and
+carried, not reset, across every guest call, inline callee and resume
+from a token list (17.8) inside the same instruction. Each of these
+**steps** adds one: a start of C1 (the top comparison, a car comparison
+at a new level, the cdr comparison of C8), a character pair 17.6 step 8
+compares for C6, and a link of an indirect-array walk (18.B4) 17.6 runs
+for C6. A step that would make the count exceed 2^24 (16777216 decimal)
+is not taken: the runtime stops `UNIMPLEMENTED` with a report naming
+the row (EQUAL, EQUALP, `PUSH-CDR-IF-CAR-EQUAL`, or the innermost token
+of the resumed list), the instruction's `pc`, the mode, `d0`, the level
+`n` and the step's two operands (`x` and `y`, or the two strings), with
+the state as 17.11 says (17.13 EQ8). Each step does a bounded amount of
+other guest-memory work (the CAR and CDR steps and the header reads
+follow at most `LM_MEM_MAX_FORWARDS` forwards, `include/lm/mem.h`), so
+no instruction does more than 2^24 steps of the routine, however the
+calls nest, and a comparison that ends below the cap gets the result
+the CADR gets. Circularity in the cars reaches the guest call at depth
+10 and recurses through the guest call, as on the CADR, until the
+regular or special PDL overflows or the cap is reached.
 
 ### 17.5 INTERNAL-CHAR-EQUAL
 
@@ -4060,8 +4079,9 @@ Notes:
 * From C6 the CADR saves `M-C` and the case variable on the regular PDL,
   sets the variable to `T` in mode EQUAL, pushes the five arguments, runs
   this routine and restores both (uc-fctns 1026-1041). Nothing can observe
-  the variable meanwhile (no trap, guest call or sequence break is
-  reachable inside, and the pushed words are above `sp` afterwards, which
+  the variable meanwhile (no guest call or sequence break is reachable
+  inside; every trap reachable inside from C6, in the displaced setup
+  or the indirect walk, is a stop (17.10, 18.B4); and the pushed words are above `sp` afterwards, which
   is not state: `docs/state-contract.md` X8). The runtime therefore
   passes "case matters" to the comparison and does not write the
   variable or push the words.
@@ -4097,6 +4117,13 @@ C7):
      11.
 5. When the callee returns to `D-MICRO`, S3.5 restores the block and
    resumes its innermost token with `t` := the value returned (17.8).
+   The call returns to the run loop's dispatch rather than nesting: an
+   inline callee (the U-entry of the band's `EQUAL`) and the resume
+   both run from that loop, never from inside the routine's host frame,
+   so guest calls that nest do not nest host frames (17.3's "no host
+   recursion"; S3.5, 17.14). That dispatch is inside the instruction and
+   is not an instruction boundary: 17.4's count is kept, and no budget,
+   event or sequence-break check runs there.
 
 With the function cells of the System 100 band, the callee of
 `SVC-EQUAL` and `SVC-EQUALP` is the misc routine itself, entered through
@@ -4129,11 +4156,12 @@ routine. S3.5 (at a `D-MICRO` return) and the trap package (at a proceed,
 17.10) hand it here with `t`. The trap package hands it the routine's part of a trap site's list
 (17.10) the same way, once the trapped step has finished, with `t` its
 result. The runtime checks the shape before using it, since the
-special PDL is guest-writable: the innermost token (6511, 6572, 6461,
-6464, 6471 or 6474), then a run of 6466 whose length is `n`, then nothing
-or exactly one entry token from the table of 17.3, which gives `d0`;
-`n` is at most `10 - d0`, and for 6511 the list has 11 tokens. Any other
-shape stops with a report naming the block. Then:
+special PDL is guest-writable: either the one-token list 635, or the
+innermost token (6511, 6572, 6461, 6464, 6471 or 6474), then a run of
+6466 whose length is `n`, then nothing or exactly one entry token from
+the table of 17.3, which gives `d0`; `n` is at most `10 - d0`, and for
+6511 the list has 11 tokens. Any other shape stops with a report naming
+the block. `lm_equal_resume` (17.14) takes every shape. Then:
 
 * **6511** (after a car comparison by the guest): C8 at level `n` with `r`
   := `t` and the pair at the top of the regular PDL, in mode EQUAL
@@ -4145,6 +4173,9 @@ shape stops with a report naming the block. Then:
 * **6461, 6464, 6471, 6474** (after a trap in a step, 17.10): the step's
   result is `t`, and the comparison goes on as that row of 17.10 says,
   with `M-B` and `M-C` as the trap package restores them.
+* **635** (after a trap in 17.9's CAR-and-CDR step, a list of that one
+  token): the step's results as the trap package restores them (17.10's
+  row), then 17.9 step 4.
 
 The value can be any object; only "is it `NIL`" is tested in C8, and a
 6572 result or a level-0 result is delivered as it is.
@@ -4185,9 +4216,23 @@ compiler's "indicators").
 ### 17.10 Traps and continuations
 
 The routine's own steps trap only through the CAR and CDR steps of C7 and
-C8 and a guest call (17.7); the argument and `GAHDR` traps of 17.5 and
-17.6 occur only in those misc rows (from C2 and C6 their operands always
-pass). A trap inside the routine switches stack groups with the
+C8 and a guest call (17.7). The argument and `GAHDR` traps of 17.5 and
+17.6 occur only in those misc rows: C2 passes two characters, and C6
+two array pointers whose headers it has just read without a trap
+(`GAHDR` reads the same word again), of rank 1, with indices `FIX 0`
+and count `NIL`. The reads C6's own do not cover are those of the
+displaced setup of 16.7 for a displaced string: its two `TRANSPORT`
+reads at `E + 1` and `E` give a `TRANS-TRAP` outcome on a descriptor
+word the guest damaged (18.B5). (The traps of an indirect string's walk
+are stops for every caller, 18.B4.) The CADR takes that trap inside `XSTRING-EQUAL`
+called from `XEQUAL-BOTH-STRINGSP-2` (uc-fctns 1026-1041), with the
+saved `M-C`, the saved case variable and the arguments not yet popped
+on the regular PDL and the case variable set to `T` in mode EQUAL.
+The runtime keeps none of these (17.6 notes), so from C6 a `TRANS-TRAP`
+outcome of the displaced setup's two reads stops `UNIMPLEMENTED` with a report naming the
+string and the address read, as C5's and C6's header reads do (17.4,
+17.13 EQ9). As a misc row, 17.6 takes the same traps by 18.B5 and
+18.B6. A trap inside the routine switches stack groups with the
 micro-stack deep, so the CADR saves a block on the special PDL as at a
 guest call (design 5.4): the step's own continuation (12.2), then the
 routine's tokens. The trap package receives the continuation and writes
@@ -4231,12 +4276,17 @@ state as at the instruction's start, as 13.9 says.
 * **S3.11**: C2 step 1 with a number that is not a fixnum, and C5 with
   matching header types.
 * **Header transport traps** in C5 and C6's header reads (17.4); in
-  17.6 the reads of 16.7, with an indirect array, follow 18.B4 and 18.B5.
+  17.6 the reads of 16.7, with an indirect array, follow 18.B4 and 18.B5,
+  except that from C6 a `TRANS-TRAP` outcome of the displaced setup's
+  reads stops (17.10).
 * **17.6's element reads** of a Q-type array that transport-trap, and of
   a bad array type (17.6 notes).
 * **A token list of the wrong shape** (17.8).
-* **2^24 cdr steps** in one invocation (17.4, Bounds).
-* **Halts**: the number-halt types in C2 and the atom-halt types in C4.
+* **2^24 steps** of the routine in one instruction (17.4, Bounds).
+* **Halts**: the number-halt types in C2 and the atom-halt types in C4;
+  from C6, `GAHDR`'s halt in 17.6 (16.7) and the walk's step 2 halt
+  (18.B4) on a word that is not a header, since C6 does not check the
+  header's type.
   The CAR and CDR steps' halts are section 12's.
 
 ### 17.12 Worked examples
@@ -4335,6 +4385,23 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
   and `"ABC"`, run in the reference: `NIL` confirms (the same lists nested
   3 deep give `T`). Default: as specified (mode EQUAL after the call).
 
+* **EQ8. The step cap.** The cap of 17.4 (2^24 steps an instruction)
+  is the runtime's; the CADR has none and finishes any comparison that
+  ends, however long. A System 100 comparison that needs 2^24 steps in
+  one instruction would compare about 2^23 list cells or 2^24
+  characters; none is known. Experiment: none against the reference,
+  which loops where the cap stops; a runtime fixture comparing two
+  circular lists, at depth 0 and at the guest-call depth, confirms the
+  stop. Default: as specified.
+* **EQ9. A transport trap in C6's displaced setup.** What the CADR
+  saves for it (the token block of `XSTRING-EQUAL`'s callers and the
+  PDL words of 17.6's notes) is read from the source, not observed.
+  Experiment: in the reference, EQUAL of two displaced strings, one
+  whose displacement word was overwritten with a `DTP-NULL` word,
+  exporting the stack group at the trap. Default: the stop of 17.10;
+  should a band be found to reach it, the site gets a continuation that
+  pushes those words and sets the variable when the trap is taken.
+
 ### 17.14 Dependencies
 
 * **S3.5** (`docs/callee-contract.md` 12.3):
@@ -4349,11 +4416,14 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
     the routine with `d0` = 1 and token 1530, as a MISC with `D-RETURN`.
   * A `D-MICRO` return restores the block and calls
     `lm_equal_resume(vm, tokens, ntokens, t)` (17.8) when the innermost
-    token is 6511 or 6572; the callee contract leaves this continuation
+    token is 6511 or 6572, from the run loop and not nested in the
+    routine's host frame (17.7 step 5); the callee contract leaves this continuation
     to S3.7 (`docs/stack-group-contract.md`).
 * **The trap package** (design 8.3) and **S3.7** (stack-group switch):
   write a trap site's token list (17.10) as the saved block, and hand a
-  proceed's block back through `lm_equal_resume`.
+  proceed's block back through `lm_equal_resume`. Every token this
+  section names is an entry of `ucode.json` `continuation_tokens`, the
+  registry stack-group contract 7.4 runs tokens by.
 * **S3.11**: the generic `=` of C2 and C5.
 
 ### 17.15 Catalog rows
@@ -4829,7 +4899,10 @@ through its COMMON-LISP column), and the subscript recheck of 16.9 are
 used as they stand; the element store (18.B2), the multi-dimensional
 decode (18.B3) and the indirect-array walk (18.B4) are new here. 18.B5
 gives the restart of a `TRANS-TRAP` in a header or descriptor read, for
-these rows and for the rows of section 16.
+these rows and for the rows of section 16. An array in the function
+position of a call (`QARYR`) reaches the same decode and element read
+through call activation; that path, its traps and its ADI case are
+`docs/callee-contract.md` section 8.
 
 **The old AREFI misc form** (misc numbers below 128, `AREFI`, uc-array
 131-188). Bits 4-5 of the misc number select the row (0 `AR-1`, 1

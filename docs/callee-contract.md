@@ -512,11 +512,35 @@ redispatch, and through a symbol that of the dispatch that reached it.
 5. `t` := the element subscripted by the arguments `s + 1` to `s + r`,
    with `A-QLARYL` and `A-QLARYH` set, as `AR-1` and its relatives do
    (`ARRAY-DECODE-N-2`, `XAR-1-X`; `lm_array_ref`, Dependencies).
-6. Pop the block (`QARYR5`): `c` := the call state at `s - 3`; `ipmark`
-   := `s - %%LP-CLS-DELTA-TO-OPEN-BLOCK` of `c`; `sp` := `s - 4`. If
-   `%%LP-CLS-ADI-PRESENT` is set in `c`, stop `UNIMPLEMENTED` naming
-   S3.6. Deliver `t` by `%%LP-CLS-DESTINATION` of `c` as 14.8 step 10
-   does. The new `ipmark` is checked as 14.8 step 7 checks it.
+6. Pop the block (`QARYR5`, uc-array 769-782): `c` := the call state at
+   `s - 3`. If `%%LP-CLS-ADI-PRESENT` is set in `c` (an ADI call of an
+   array, such as a compiled `(MULTIPLE-VALUE-LIST (FUNCALL A 0))`), stop
+   with a report naming the array, `s` and `c`, before anything below
+   changes (CE9; the ADI case below). Otherwise `ipmark` := `s -
+   %%LP-CLS-DELTA-TO-OPEN-BLOCK` of `c`; `sp` := `s - 4`; deliver `t` by
+   `%%LP-CLS-DESTINATION` of `c` as 14.8 step 10 does. The new `ipmark`
+   is checked as 14.8 step 7 checks it.
+
+**The ADI case.** On the CADR, `QARYR5` calls `QRAD1` when `c` has
+`%%LP-CLS-ADI-PRESENT` (uc-array 777-778), the routine a return uses
+for its own block's ADI (`docs/nonlocal-contract.md` 8.2). `QRAD1` works
+on the frame at `M-AP` (uc-call-return 938-948), and at `QARYR5` that
+is the caller's frame, since no frame was entered (`ap` is not `s`).
+`MVR` first traps `STACK-CLOSURE-RETURN-TRAP` when `t` is a stack
+closure (uc-call-return 1114-1115); otherwise it offers `t` to the ADI
+below the caller's own call block (nonlocal
+contract 6.2 with the call state at `ap - 3`, a block that need not
+have ADI: a word there that is not a fixnum traps `DATA-TYPE-SCREWUP
+ADI` and one with neither a return-info type nor the previous-ADI flag
+halts `ILLOP`, uc-call-return 1118-1126), then flushes from `ap`
+(nonlocal contract 3.3 with `f` := `ap`), which puts `sp` below the
+caller's call block, and the delivery by `c`'s destination runs from
+that `sp` while `ap` stays the caller's. The array call's own ADI, below `s`, is never offered the
+value; it is left above the new `sp` with the rest of the caller's
+frame. The CADR thus continues with `sp` below the active
+frame, a state no other path produces, so the runtime stops instead;
+this is the callee contract's (S3.5), not the nonlocal package's, which
+offers values only to the frame returning.
 
 ## 9. Interpreted function
 
@@ -651,6 +675,13 @@ states their steps):
   micro-stack block, and activate the open block by 14.4 whatever its
   function word is. A return to `D-MICRO` restores the block and runs
   the innermost token's continuation (stack-group contract 7.4).
+  `lm_ucall` returns to the run loop's dispatch instead of running the
+  callee nested in the calling routine's host frame, and the callee (a
+  U-entry's misc routine run inline by 3 step 9 included) and the
+  `D-MICRO` continuation run from that dispatch. It is inside the
+  instruction, not an instruction boundary: no budget, event or
+  sequence-break check runs there, and a per-instruction count such as
+  instruction contract 17.4's is kept (17.7 step 5).
 
 `MMJCALL` (uc-call-return 2104-2122) is `MMCALL` except when the
 routine's return token is 1530 (`QMDDR`): a MISC with `D-RETURN`
@@ -677,6 +708,7 @@ the instruction. The `D-RETURN` form's interface is not yet fixed
 | Bad instance | 6.1 steps 2, 4, 5 | `DATA-TYPE-SCREWUP` (1036, 1047, 1067) | finished, bindings so far made |
 | No mapping table | 6.4 step 3 | `NO-MAPPING-TABLE` (3347) | entered; two words pushed (6.3) |
 | Array rank differs from `r` | 8 step 4 | `ARRAY-NUMBER-DIMENSIONS` (10747) | not left |
+| Array called with ADI | 8 step 6 | stop with a report (CE9) | not left; the block not popped |
 | Number called | 10 | `NUMBER-CALLED-AS-FUNCTION` (761) | finished |
 | Special PDL full | 1.3 | `PDL-OVERFLOW SPECIAL` (600, 776, 1014, 1251) | the bindings made so far |
 | Debugger call trap | 3 step 7, 10 step 2, 14.7 | `CALL-TRAP` (676) | entered or finished |
@@ -793,6 +825,14 @@ the activation's end:
   2 read the support vector raw and then dispatch `TRANSPORT` on the
   word read; the runtime treats this as a typed read of the same word.
   Experiment: the unknown-message fixture. Default as given.
+
+* **CE9. An array called with ADI.** Section 8's ADI case is read from
+  `QARYR5` and `QRAD1`; no fixture reaches it. Experiment: a compiled
+  `(MULTIPLE-VALUE-LIST (FUNCALL A 0))` with `A` a one-dimensional
+  array, run in the reference from a frame with and without ADI of its own, recording
+  the trap, halt or PDL pointer after the call. Default: stop (8 step
+  6); if the reference shows a path that leaves a consistent stack, the
+  runtime follows it instead.
 
 ## 17. Dependencies
 

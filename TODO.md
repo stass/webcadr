@@ -890,15 +890,6 @@ that falls outside or between its packages.
   saved token block) are marked only by their report text, with
   `stop.trap` set as for a plain trap; their continuation carries their
   token list.
-- [Medium] profiles/100/ucode.json `continuation_tokens`,
-  docs/stack-group-contract.md 7.4, docs/instruction-contract.md 17.14:
-  continuation tokens are listed in two hand-kept places (the extractor's
-  `CONTINUATION_TOKENS`, whose `contract` names only the instruction
-  contract, and 7.4's table with 2535 and 3116). Make
-  `continuation_tokens` the one registry (a `contract` field naming file
-  and section; add `XUWR1+1`, `UAPLY4R+1`) and have 7.4, nonlocal 9.6
-  and 17.14 cite it. Its comment calls every token a call's return
-  address, but 444, 665 and 1530 are destination-dispatch targets.
 - [Low] src/core/op_array.c `lm_t0_op_set_instance_ref`: the
   `TRANSPORT-WRITE` read of the slot passes the slot locative as `t`;
   on the CADR `M-T` is the value there (docs/instruction-contract.md
@@ -979,12 +970,15 @@ that falls outside or between its packages.
 
 ### Devices
 
-- [Medium] design.md 11.2, docs/device-contract.md 9: design 11.2's host
-  block store (`disk_read`, `disk_write` of `struct lm_host`) differs
-  from the disk layer the code and the device contract use: a read-only
-  base image and a write overlay in caller-owned memory
-  (`lm_disk_config_t`), with the host persisting the overlay. Owner to
-  confirm the disk layer and edit design 11.2 to match.
+- [Medium] include/lm/boot.h, src/image/boot.c: design 11.2's
+  `lm_boot_config_t` carries the saved overlay's `write_generation`; the
+  boot attaches the disk with 0, so a browser checkpoint's generation
+  check (design 11.5) could match a different session's disk state.
+- [Medium] src/dev/disk.c, docs/device-contract.md 9: design 11.2's
+  write-behind persistence needs the overlay blocks written since the
+  host's last pass (a dirty mark a write sets and the host clears between
+  slices); neither the device contract's interfaces nor the disk layer
+  have one. Specify and add it with the browser host.
 - [Medium] src/dev: a machine loaded from a state image has no device
   record (state contract dependency of docs/device-contract.md 8), so
   every TV memory access stops, `lm run --dump` cannot dump, and
@@ -1013,12 +1007,25 @@ that falls outside or between its packages.
   needs the usim fork to be reachable from another machine; it has no
   public URL yet (`reference/usim.pin`).
 - [Medium] src/core/op_equal.c, docs/instruction-contract.md 17.4
-  Bounds: EQUAL's walk is bounded per level (2^24 cdr steps), and a
-  level's count restarts each time the level starts, so lists of N cells
-  whose cars nest 10 levels deep (about 40K words at N = 1000) cost N^10
-  steps inside one instruction, which the run budget cannot interrupt.
-  Spec role: replace the 11 per-level counts with one cap on the steps of
-  an invocation (17.4), so the bound holds by construction.
+  Bounds: EQUAL's walk counts 2^24 cdr steps per level, restarting each
+  time a level starts, so lists of N cells whose cars nest 10 levels
+  deep (about 40K words at N = 1000) cost N^10 steps inside one
+  instruction, which the run budget cannot interrupt. 17.4 caps the
+  routine's steps in one macroinstruction at 2^24 (every level, C6's
+  character pairs and indirect-walk links, kept across guest calls and
+  resumes inside the instruction); replace the per-level counts with
+  that one count and its report.
+- [Medium] docs/instruction-contract.md 12.11, 17.4, 18.B4,
+  docs/callee-contract.md 1.1: each loop over guest memory inside one
+  instruction has its own cap (MEMQ's walk, EQUAL's steps, the indirect
+  walk's links, the activation's reads), so "no instruction does
+  unbounded work" holds only while every loop remembers one, and nested
+  loops are bounded by the product of their caps (EQUAL at the
+  guest-call depth with `EQUAL`'s function cell a long symbol chain: about
+  2^23 activations of up to 2^25 reads each in one instruction). Owner
+  decision: one per-instruction guest-access budget counted in the
+  access funnel and reset at the instruction boundary would make it hold
+  by construction and replace the per-routine counts.
 
 ## Planned features
 
@@ -1060,10 +1067,7 @@ that falls outside or between its packages.
   (`lm_equal_resume`, 17.8) S3.5 and S3.7, and a trap inside the routine
   or in `PUSH-CDR-IF-CAR-EQUAL`'s CAR-and-CDR step the trap package's
   token blocks (17.10, 17.14); each stops `UNIMPLEMENTED` with a report
-  naming 17.7 or the block's innermost token. Spec role: 17.10 says C6's
-  string operands always pass, but the displaced setup's two TRANSPORT
-  reads (16.7) can trap there; give that site its continuation or state
-  why it is unreachable. No fixture reaches the five
+  naming 17.7 or the block's innermost token. No fixture reaches the five
   rows yet: `s27/call-1035007651`'s `PUSH-CDR-IF-CAR-EQUAL` stops in its
   operand fetch (`FEF|6`), whose TRANSPORT map lookup meets a frame the
   fixture's partial store lacks; recapture it with that frame.

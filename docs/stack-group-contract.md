@@ -391,24 +391,30 @@ tokens are pushed in front of the list). After the operation that
 switched has finished, the runtime runs the list from the innermost
 token, each with `t` as its value:
 
-| Token | Microcode | Runs |
-|---|---|---|
-| 444 | `M-T-TO-STACK` (uc-macrocode 518; `ucadr.sym` 886) | push the typed pointer of `t` with `CDR-NEXT`, the misc `D-PDL` delivery |
-| 665 | `QMDDL` (uc-macrocode 799; `ucadr.sym` 1455) | the misc `D-LAST` delivery: push with `CDR-NIL` and activate (instruction contract 14.4) |
-| 1530 | `QMDDR` (uc-call-return 756; `ucadr.sym` 986) | the misc `D-RETURN` delivery: `lm_return(vm, t)` from 14.8 step 1 |
-| 2535 | `XUWR1+1` (uc-call-return 1645; `ucadr.sym` 2757 gives `XUWR1` 2534) | `JUMP QMDDR0`: the return of the active frame at instruction contract 14.8 step 2 with `t` (nonlocal contract 9.6, the throw action's return) |
-| 3116 | `UAPLY4R+1` (uc-call-return 2098; `ucadr.sym` 1511 gives `UAPLY4R` 3115) | the microcode's apply returning into its caller: S3.5 (Dependencies) |
-| an error-table key or a `RESTART` address | trap and restart (design 5.4) | the trap package (Dependencies) |
-| anything else | | stop with a report naming the token |
+The tokens are the entries of `ucode.json` `continuation_tokens`, the
+one registry of them: each entry gives the token's label, offset and
+address and the contract section that gives its continuation, and a
+contract that names a new token adds it there. A token runs by its
+entry:
+
+| Token | Runs |
+|---|---|
+| `M-T-TO-STACK` (uc-macrocode 518) | push the typed pointer of `t` with `CDR-NEXT`, the misc `D-PDL` delivery |
+| `QMDDL` (uc-macrocode 799) | the misc `D-LAST` delivery: push with `CDR-NIL` and activate (instruction contract 14.4) |
+| `QMDDR` (uc-call-return 756) | the misc `D-RETURN` delivery: `lm_return(vm, t)` from 14.8 step 1 |
+| any other registry entry | the continuation of the section its `contract` field names: `XUWR1+1` the throw action's return (`docs/nonlocal-contract.md` 9.6), `UAPLY4R+1` the microcode apply's return (S3.5, section 13), the EQUAL tokens the routine's resume (instruction contract 17.8) |
+| an error-table key or a `RESTART` address | trap and restart (design 5.4), by the trap package (Dependencies) |
+| anything else | stop with a report naming the token |
 
 A misc instruction that switches pushes the token of its destination
 before the switch, as the CADR's misc dispatch does (`D-MISC-DEST`,
-uc-macrocode 505-512): 444 for `D-PDL`, 1530 for `D-RETURN` (`MISC-TO-RETURN`
-at 1527 calls the routine, so its return is 1530), 665 for `D-LAST`
-(`MISC-TO-LAST` at 664), and nothing for `D-IGNORE`. The token words
-seen in the band and three exported states are 444, 1530 and 3116
-(E7), each with pointer-field bits 14-24 clear; a token word with any of
-those bits set stops with a report (design 5.4).
+uc-macrocode 505-512, whose targets each make a `CALL 0` to the
+routine): `M-T-TO-STACK` for `D-PDL`, `QMDDR` for `D-RETURN` (the return
+of `MISC-TO-RETURN`'s call), `QMDDL` for `D-LAST` (the return of
+`MISC-TO-LAST`'s), and nothing for `D-IGNORE`. The token words seen in
+the band and three exported states are `M-T-TO-STACK`, `QMDDR` and
+`UAPLY4R+1` (E7), each with pointer-field bits 14-24 clear; a token word
+with any of those bits set stops with a report (design 5.4).
 
 ## 8. The operations
 
