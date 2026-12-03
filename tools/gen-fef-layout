@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the C header of a profile's FEF table: header
+# word indexes and fields, start PC, halfword fetch, limit PC, fast argument
+# option and ADL bounds (tools/lib/lm/gen/fef_layout.rb).
+#
+#   tools/gen-fef-layout profiles/100/fef.json > include/lm/fef_layout.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/gen/fef_layout"
+
+abort "usage: tools/gen-fef-layout FEF-JSON" unless ARGV.size == 1
+path = ARGV.first
+begin
+  table = JSON.parse(File.read(path), symbolize_names: true)
+  print LM::Gen::FefLayout.call(table, profile: File.basename(File.dirname(path)))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-fef-layout: #{e.message}"
+end

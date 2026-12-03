@@ -1,0 +1,174 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The FEF reader and disassembler (design.md section 5.2). A FEF is read
+ * through a caller-supplied word reader, so the same code runs on the
+ * memory funnel, a band or a state image; it does no I/O of its own and
+ * builds freestanding.
+ *
+ * Every word read is untrusted. lm_fef_open checks a FEF's header against
+ * the fef table (include/lm/fef_layout.h, from profiles/100/fef.json)
+ * before anything else may use it, and the other functions take only an
+ * lm_fef_t that lm_fef_open accepted. A FEF is read in place: nothing is
+ * copied out of it but the header facts in lm_fef_t, and every later word
+ * is read through the reader again.
+ *
+ * PCs count halfwords from the FEF's first word. Code runs from the start
+ * PC up to, not including, the limit PC; the halfword at an even PC is the
+ * low half of word PC/2.
+ */
+
+#ifndef LM_FEF_H
+#define LM_FEF_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "lm/decode.h"
+#include "lm/word.h"
+
+/*
+ * Reads the guest word at virtual address `vaddr` into *out. Returns 0 on
+ * success and nonzero when the word cannot be read, for any reason. It
+ * only inspects: an address the FEF names (any virtual address, as a
+ * hostile length can name the last one) must not fault, page, touch a
+ * device or change guest state; the reader fails instead.
+ */
+typedef int (*lm_word_read_t)(void *ctx, uint32_t vaddr, lm_q_t *out);
+
+typedef struct lm_word_reader {
+	lm_word_read_t read;
+	void          *ctx;
+} lm_word_reader_t;
+
+typedef enum lm_fef_error {
+	LM_FEF_OK,
+	LM_FEF_EREAD,        /* the reader failed on a word that was needed */
+	LM_FEF_EADDRESS,     /* the address is not a virtual address */
+	LM_FEF_EDATA_TYPE,   /* the first word is not a DTP-HEADER */
+	LM_FEF_EHEADER_TYPE, /* the header type is not %HEADER-TYPE-FEF */
+	LM_FEF_EFAST_FEF,    /* a fast-FEF header type: the fef table gives
+	                        no layout for one */
+	LM_FEF_ESHORT,       /* the length leaves no word after the fixed
+	                        header */
+	LM_FEF_EEXTENT,      /* the FEF runs past the last virtual address */
+	LM_FEF_ESTART_PC,    /* the start PC is in the fixed header or not
+	                        below the limit PC */
+	LM_FEF_EADL,         /* the ADL is not inside the boxed words after
+	                        the fixed header and before the code */
+	LM_FEF_EPC,          /* a PC outside the code */
+	LM_FEF_EINDEX,       /* a word index outside the FEF */
+	LM_FEF_ETRUNCATED,   /* a two-halfword instruction whose second
+	                        halfword is at the limit PC */
+	LM_FEF_ESTOPPED,     /* the line callback stopped the walk */
+	LM_FEF_ERROR_COUNT
+} lm_fef_error_t;
+
+/* A FEF that lm_fef_open accepted, and the header facts it read. */
+typedef struct lm_fef {
+	lm_word_reader_t reader;
+	uint32_t addr;          /* virtual address of the first word */
+	uint32_t length;        /* FEF-LENGTH, in words */
+	uint32_t start_pc;      /* where code starts */
+	uint32_t limit_pc;      /* where code ends (FEF-LIMIT-PC) */
+	lm_q_t   header;        /* the header word, %FEFHI-IPC */
+	lm_q_t   name;          /* the function name word, %FEFHI-FCTN-NAME */
+	bool     no_adl;        /* %%FEFH-NO-ADL */
+	bool     fast_arg;      /* %%FEFH-FAST-ARG */
+	bool     specials_bound; /* %%FEFH-SV-BIND */
+	bool     self_mapping;  /* %%FEFH-GET-SELF-MAPPING-TABLE */
+	uint8_t  fast_min_args; /* the fast argument option's minimum and */
+	uint8_t  fast_max_args; /* maximum, when fast_arg; else 0 */
+	uint8_t  local_block_length; /* %%FEFHI-MS-LOCAL-BLOCK-LENGTH */
+
+	/*
+	 * The ADL's origin and length (%%FEFHI-MS-ARG-DESC-ORG and
+	 * %%FEFHI-MS-BIND-DESC-LENGTH), read and checked unless no_adl. The
+	 * fef table does not give their unit; they are taken as words from
+	 * the FEF's first word, and the bounds check holds whether the length
+	 * counts words or entries (an entry is at least one word).
+	 */
+	uint16_t adl_origin;
+	uint16_t adl_length;
+
+	/*
+	 * Opening the FEF used a fact the fef table marks unverified: the ADL
+	 * bounds, while LM_FEF_ADL_BOUNDS_UNVERIFIED is set.
+	 */
+	bool     unverified;
+} lm_fef_t;
+
+/*
+ * Reads and checks the FEF whose first word is at `addr`, and fills *fef.
+ * Checks, in order: the address is a virtual address; the first word is a
+ * DTP-HEADER of header type FEF; the fixed header fits below the last
+ * virtual address; the length leaves at least one word after the fixed
+ * header and the FEF ends at or below the last virtual address;
+ * the start PC lies after the fixed header and below the limit PC; unless
+ * the FEF has no ADL, a nonempty ADL lies after the fixed header and ends
+ * at or before the word holding the start PC. Returns the first check
+ * that fails; *fef is set only on LM_FEF_OK.
+ */
+lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr,
+    lm_fef_t *fef);
+
+/* Reads word `index` of the FEF: LM_FEF_EINDEX unless index < length. */
+lm_fef_error_t lm_fef_word(const lm_fef_t *fef, uint32_t index, lm_q_t *out);
+
+/* Reads the halfword at `pc`: LM_FEF_EPC unless start_pc <= pc < limit_pc. */
+lm_fef_error_t lm_fef_fetch(const lm_fef_t *fef, uint32_t pc, uint16_t *out);
+
+/*
+ * Fetches and decodes the instruction at `pc`. LM_FEF_ETRUNCATED when it
+ * is two halfwords long and its second halfword is at the limit PC; *op is
+ * then the first halfword decoded alone, which the caller must not use as
+ * an instruction.
+ */
+lm_fef_error_t lm_fef_insn(const lm_fef_t *fef, uint32_t pc, lm_op_t *op);
+
+/*
+ * Enough for any line lm_fef_format_line writes: at most 9 PC digits, an
+ * instruction under 128 bytes (decode tests) and one annotation.
+ */
+#define LM_FEF_LINE_MAX 256
+
+/*
+ * Formats the instruction at `pc` as one disassembly line without a
+ * newline: the PC in octal, two spaces, the instruction as lm_insn_format
+ * prints it, then the FEF's annotations, each after " ; ": the word a FEF
+ * operand addresses (the header word's name for a fixed header word, its
+ * data type and pointer, or that it is outside the FEF or unreadable), and a branch
+ * target outside the code. A truncated instruction prints its first
+ * halfword and " ; truncated".
+ *
+ * Writes into `buf` as lm_insn_format does, stores the line's full length
+ * in *len and the PC of the next instruction in *next. Returns LM_FEF_OK,
+ * LM_FEF_ETRUNCATED (the line is written; *next is the limit PC), or
+ * LM_FEF_EPC or LM_FEF_EREAD (the line is empty; *len is 0).
+ */
+lm_fef_error_t lm_fef_format_line(const lm_fef_t *fef, uint32_t pc,
+    char *buf, size_t size, size_t *len, uint32_t *next);
+
+/*
+ * Called with each line, NUL-terminated and without a newline. Returns 0
+ * to go on and nonzero to stop the walk.
+ */
+typedef int (*lm_fef_line_t)(void *ctx, uint32_t pc, const char *line);
+
+/*
+ * Disassembles the FEF from the start PC to the limit PC, one line per
+ * instruction, every halfword accounted for: an undefined or invalid
+ * encoding is printed with its mark like any other. Returns LM_FEF_OK
+ * after the last line, LM_FEF_ETRUNCATED after the line of a truncated
+ * last instruction, LM_FEF_ESTOPPED when `emit` stopped it, or
+ * LM_FEF_EREAD when a halfword could not be read.
+ */
+lm_fef_error_t lm_fef_disassemble(const lm_fef_t *fef, lm_fef_line_t emit,
+    void *ctx);
+
+/* A short English description of an error. */
+const char *lm_fef_strerror(lm_fef_error_t error);
+
+#endif

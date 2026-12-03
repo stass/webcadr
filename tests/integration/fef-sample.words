@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# A synthetic FEF at 1000 in the word file format (docs/build.md): octal
+# address and word per line. The same FEF as sample() in
+# tests/unit/test_fef.c; tests/integration/test_lm_disasm.rb checks
+# lm disasm on it.
+
+1000 001602000016  # header: DTP-HEADER, header type FEF, start PC 16
+1001 001200000014  # length: 14 words
+1002 000600001234  # function name: a symbol
+1003 001200000000  # fast argument option (unused)
+1004 001200000000  # special-variable bitmap
+1005 001200101402  # misc: local block 2, ADL origin 6, length 1
+1006 001200000000  # the ADL (one entry)
+1007 010577442002  # PC 16 MOVE D-PDL FEF|2; PC 17 MOVE D-PDL (extended)
+1010 003177612574  # PC 20 extended address; PC 21 BR (long)
+1011 037000777776  # PC 22 long displacement; PC 23 BR-ILL-7
+1012 007001200000  # PC 24 an undefined encoding; PC 25 BR-NIL
+1013 000000042020  # PC 26 MOVE D-PDL FEF|20; PC 27 zero (past the limit)

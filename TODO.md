@@ -272,6 +272,18 @@ that falls outside or between its packages.
 
 ### Decoder
 
+- [Medium] profiles/100/fef.json, src/isa/fef.c: the table does not give
+  the unit of the ADL origin and length (%%FEFHI-MS-ARG-DESC-ORG,
+  %%FEFHI-MS-BIND-DESC-LENGTH). `lm_fef_open` takes the origin as a word
+  index and checks that the ADL lies between the fixed header and the
+  code, a check that holds whether the length counts words or entries;
+  it does not walk the ADL (`adl_entry_words`), which needs the unit. A
+  specification-role addition of the units (from the call microcode and
+  the compiler), confirmed by the E2/S1.6 FEF corpus, closes it.
+- [Medium] profiles/100/fef.json: the four fast-FEF header types of
+  Q-HEADER-TYPES have no layout in the table, so `lm_fef_open` refuses
+  them (`LM_FEF_EFAST_FEF`). The table should say whether System 100
+  makes such FEFs and, if it does, their layout.
 - [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
   disassembler's count, number - 127 (`operations`), while misc.json names
   number 128 `UNBIND-0`; the PDL-POP range agrees with its names
@@ -349,6 +361,11 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Medium] tools/lm/disasm.c: `lm disasm` reads only the word file
+  (docs/build.md). Band input waits for the band loader, which needs the
+  band page-format table (the band-page item below); state-image input waits for the
+  state-image reader (plan.md S1.5). Both plug in as an
+  `lm_word_reader_t`.
 - [Medium] src/image/disk.c, profiles/100/disk.json: band pages in the
   compressed (512) and incremental (513) formats are not decoded;
   `lm_band_check_page_format` reports them as unsupported. `LOD2` is

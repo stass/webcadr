@@ -17,6 +17,7 @@
  */
 
 #include "lm/decode.h"
+#include "out.h"
 
 /* Row types of the generated tables. */
 typedef struct lm_isa_piece {
@@ -318,44 +319,7 @@ lm_op_t lm_decode(uint16_t word, uint16_t next)
 	return op;
 }
 
-/* The printer: a bounded writer that counts what it could not store. */
-
-typedef struct lm_out {
-	char  *buf;
-	size_t size, len;
-} lm_out_t;
-
-static void put_char(lm_out_t *out, char c)
-{
-	if (out->len + 1 < out->size)
-		out->buf[out->len] = c;
-	out->len++;
-}
-
-static void put_str(lm_out_t *out, const char *s)
-{
-	while (*s != '\0')
-		put_char(out, *s++);
-}
-
-static void put_octal(lm_out_t *out, int64_t value, unsigned min_digits)
-{
-	char digits[24];
-	unsigned n = 0;
-	uint64_t v;
-
-	if (value < 0)
-		put_char(out, '-');
-	v = value < 0 ? (uint64_t)0 - (uint64_t)value : (uint64_t)value;
-	do {
-		digits[n++] = (char)('0' + (v & 7u));
-		v >>= 3;
-	} while (v != 0);
-	while (n < min_digits && n < sizeof(digits))
-		digits[n++] = '0';
-	while (n > 0)
-		put_char(out, digits[--n]);
-}
+/* The printer (the writer is src/isa/out.h). */
 
 static void put_word(lm_out_t *out, const char *s)
 {
@@ -461,7 +425,6 @@ size_t lm_insn_format(char *buf, size_t size, const lm_op_t *op, uint32_t pc)
 		put_str(&out, " ; invalid");
 	if (op->unverified)
 		put_str(&out, " ; unverified");
-	if (size > 0)
-		out.buf[out.len < size ? out.len : size - 1] = '\0';
+	put_end(&out);
 	return out.len;
 }

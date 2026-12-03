@@ -86,6 +86,7 @@ GENERATED += include/lm/word_table.h
 GENERATED += include/lm/disk_layout.h
 GENERATED += src/isa/decode_tables.h
 GENERATED += include/lm/address_layout.h
+GENERATED += include/lm/fef_layout.h
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
@@ -170,6 +171,11 @@ $(BUILD)/gen/include/lm/address_layout.h: FORCE
 	$(RUBY) tools/gen-address-layout profiles/100/layout.json profiles/100/fef.json > $@.tmp
 	mv $@.tmp $@
 
+$(BUILD)/gen/include/lm/fef_layout.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-fef-layout profiles/100/fef.json > $@.tmp
+	mv $@.tmp $@
+
 generate: $(GENERATED:%=$(BUILD)/gen/%)
 	@for f in $(GENERATED); do \
 		cmp -s $(BUILD)/gen/$$f $$f || cp $(BUILD)/gen/$$f $$f; \
@@ -196,13 +202,14 @@ check-native:
 check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
-# The unit tests, a smoke run of lm and lm label's host-side tests, in the
-# current VARIANT.
+# The unit tests, a smoke run of lm and the host-side tests of lm label and
+# lm disasm, in the current VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_lm_label.rb
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_lm_disasm.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -249,7 +256,7 @@ check-release-disk: $(LM_BIN)
 F := $(BUILD)/fuzz
 FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
-FUZZ_TARGETS := $(F)/fuzz-disk-label
+FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -257,6 +264,11 @@ $(F)/fuzz-disk-label: tests/fuzz/fuzz_disk_label.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_disk_label.c $(CORE_SRCS)
+
+$(F)/fuzz-fef: tests/fuzz/fuzz_fef.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h src/isa/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_fef.c $(CORE_SRCS)
 
 clean:
 	rm -rf $(BUILD)
