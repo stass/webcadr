@@ -4632,7 +4632,7 @@
       "allocates": "no",
       "external_effects": [],
       "handler": "lm_t0_op_make_stack_closure (src/core/op_callee.c)",
-      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees through the instruction and the call of the closure",
+      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees",
       "status": "implemented"
     },
     "MISC 192": {
@@ -4657,7 +4657,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_load_from_higher_context (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_e4_load_from_higher_context_reads_the_creating_frames_variable (worked example E4) and the other higher_context tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees: its closure runs the instruction",
+      "status": "implemented"
     },
     "MISC 193": {
       "contract": "docs/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does and leave in t a DTP-LOCATIVE to the location of the word the element's TRANSPORT read returned; deliver t",
@@ -4681,7 +4683,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_locate_in_higher_context (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_locate_in_higher_context_gives_a_locative_to_the_cell and callee_higher_context_reads_a_forwarded_element_through_its_forward; no reference fixture yet (callee contract 15's two-level fixture)",
+      "status": "implemented"
     },
     "MISC 194": {
       "contract": "docs/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does, pop the value v as a whole word, store its typed pointer in the variable's cell keeping the cell's CDR code (instruction contract 19.2's list store, with the write test) and leave v in t; deliver t",
@@ -4708,7 +4712,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_store_in_higher_context (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_store_in_higher_context_stores_v_keeping_the_cells_cdr_code and callee_higher_context_trap_at_the_element_has_e_popped; no reference fixture yet (callee contract 15's two-level fixture)",
+      "status": "implemented"
     },
     "MISC 222": {
       "contract": "docs/callee-contract.md section 6.5: SELF-MAPPING-TABLE := the popped argument; with a nonzero destination pop the call's last argument into t; unless the open call's function is a symbol, set %%LP-CLS-SELF-MAP-PROVIDED in its call state; deliver t",

@@ -290,6 +290,8 @@ lm_print_stop(FILE *out, const lm_t *vm)
 	else if (s->op.len != 0)
 		fprintf(out, "  row %s\n", row_of(&s->op));
 	fprintf(out, "  address %" PRIo32 "\n", s->address);
+	if (s->has_u_entry)
+		fprintf(out, "  in microcode entry %" PRIo32 "\n", s->u_entry);
 	if (s->has_mem)
 		fprintf(out, "  memory %s at %" PRIo32 " (detail %" PRIo32 ")\n",
 		    lm_mem_strerror(s->mem.status), s->mem.address,

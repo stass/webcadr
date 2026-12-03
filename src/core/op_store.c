@@ -154,8 +154,8 @@ instance_stop(lm_t *vm, const insn_t *in, lm_q_t x)
  * typed pointer at va, keeping the CDR code of the word it replaces, with
  * the write test and the allocator's extra-PDL barrier.
  */
-static bool
-list_store(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t v)
+bool
+lm_t0_list_store(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t v)
 {
 	return lm_t0_write_typed(vm, in, va, LM_KIND_TRANSPORT_WRITE,
 	    typed_pointer(v), "the list store stopped");
@@ -168,7 +168,7 @@ car_store(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t v)
 	switch (lm_q_data_type(x)) {
 	case LM_DTP_LIST:
 	case LM_DTP_LOCATIVE:
-		return list_store(vm, in, lm_q_pointer(x), v);
+		return lm_t0_list_store(vm, in, lm_q_pointer(x), v);
 	case LM_DTP_INSTANCE:
 		return instance_stop(vm, in, x);
 	default:
@@ -259,7 +259,7 @@ cons_store(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t v, lm_q_t *r)
 	switch (lm_q_cdr_code(w)) {
 	case LM_CDR_NORMAL:
 		return lm_t0_form_address(vm, in, l, 1, &cdr) &&
-		    list_store(vm, in, cdr, v);
+		    lm_t0_list_store(vm, in, cdr, v);
 	case LM_CDR_ERROR:
 		return lm_t0_trap(vm, in, "6375 BAD-CDR-CODE VMA",
 		    lm_q_make(0, lm_q_data_type(x), l));
@@ -291,7 +291,7 @@ cdr_store(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t v, lm_q_t *r)
 
 	switch (lm_q_data_type(x)) {
 	case LM_DTP_LOCATIVE:
-		return list_store(vm, in, lm_q_pointer(x), v);
+		return lm_t0_list_store(vm, in, lm_q_pointer(x), v);
 	case LM_DTP_SYMBOL:
 		if ((status = lm_mem_read(LM_MVAR_MODE_FLAGS, &flags)) != LM_MEM_OK)
 			return lm_t0_mem_stop(vm, in, status,
@@ -300,7 +300,7 @@ cdr_store(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t v, lm_q_t *r)
 			return lm_t0_trap(vm, in, "6366 ARGTYP CONS M-S 0 RPLACD",
 			    typed_pointer(x));
 		return lm_t0_form_address(vm, in, lm_q_pointer(x), PLIST_CELL,
-		    &cell) && list_store(vm, in, cell, v);
+		    &cell) && lm_t0_list_store(vm, in, cell, v);
 	case LM_DTP_INSTANCE:
 		return instance_stop(vm, in, x);
 	case LM_DTP_LIST:

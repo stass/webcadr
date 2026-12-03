@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "dd595deea1410714280dd0f1c03105ccf7ae52be7e7d66f47d19432f7e667719"
+      "sha256": "42a6f33cbc4f72fedc2541e96e1e0b16577575cbf57bf948f4d3255ea877c743"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -2459,7 +2459,7 @@
       "allocates": "no",
       "external_effects": [],
       "handler": "lm_t0_op_make_stack_closure (src/core/op_callee.c)",
-      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees through the instruction and the call of the closure",
+      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -6975,8 +6975,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_load_from_higher_context (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_e4_load_from_higher_context_reads_the_creating_frames_variable (worked example E4) and the other higher_context tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees: its closure runs the instruction",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -6989,7 +6989,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 30,
         "listener": 36
@@ -7034,8 +7034,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_locate_in_higher_context (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_locate_in_higher_context_gives_a_locative_to_the_cell and callee_higher_context_reads_a_forwarded_element_through_its_forward; no reference fixture yet (callee contract 15's two-level fixture)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7048,7 +7048,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -7096,8 +7096,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_store_in_higher_context (src/core/op_callee.c)",
+      "test": "unit: tests/unit/test_callee.c, callee_store_in_higher_context_stores_v_keeping_the_cells_cdr_code and callee_higher_context_trap_at_the_element_has_e_popped; no reference fixture yet (callee contract 15's two-level fixture)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7110,7 +7110,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 1

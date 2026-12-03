@@ -170,7 +170,7 @@
   167            68          68           0  unverified  MISC 269                         %STRING-SEARCH-CHAR
   168            68          46          22  unverified  MISC 400                         ^
   169            68          58          10  unverified  MISC 516                         CDR-SAFE
-  170            66          30          36  specified   MISC 192                         %LOAD-FROM-HIGHER-CONTEXT
+  170            66          30          36  implemented  MISC 192                         %LOAD-FROM-HIGHER-CONTEXT
   171            65          36          29  implemented  MISC 271                         NTH
   172            64          64           0  unverified  MISC 202                         %P-STORE-CONTENTS
   173            63          33          30  unverified  MISC 382                         BOUNDP
@@ -266,7 +266,7 @@
   263             1           0           1  implemented  MISC 136                         UNBIND-10
   264             1           1           0  unverified  MISC 177                         CAAADR
   265             1           0           1  unverified  MISC 190                         CDDDAR
-  266             1           0           1  specified   MISC 194                         %STORE-IN-HIGHER-CONTEXT
+  266             1           0           1  implemented  MISC 194                         %STORE-IN-HIGHER-CONTEXT
   267             1           1           0  unverified  MISC 376                         NLISTP
   268             1           1           0  unverified  MISC 413                         %STACK-FRAME-POINTER
   269             1           0           1  implemented  MISC 422                         UNBIND-TO-INDEX-MOVE
@@ -315,7 +315,7 @@
   -               0           0           0  unverified  MISC 187                         CDADDR
   -               0           0           0  unverified  MISC 188                         CDDAAR
   -               0           0           0  unverified  MISC 189                         CDDADR
-  -               0           0           0  specified   MISC 193                         %LOCATE-IN-HIGHER-CONTEXT
+  -               0           0           0  implemented  MISC 193                         %LOCATE-IN-HIGHER-CONTEXT
   -               0           0           0  unverified  MISC 197                         %MAKE-REST-ARG-SAFE
   -               0           0           0  unverified  MISC 198                         %PERMIT-TAIL-RECURSION
   -               0           0           0  implemented  MISC 199                         INTERNAL-FLOAT

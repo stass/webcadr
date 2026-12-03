@@ -3,12 +3,13 @@
 
 /*
  * Callees that are not FEFs (docs/callee-contract.md): the dispatch of
- * 1.1, the symbol (2), closures (4.1), MAKE-STACK-CLOSURE (4.2), the
- * entity (5), a number called (10) and the leave from a non-FEF frame
- * (12.1). The memory image is synthetic, with invented values, laid out
- * as the contract's worked examples (14) are: the caller's frame at ap =
- * 5000 (FEF-POINTER 600000, entry state origin 3), ipmark = ap, sp =
- * 5004, its instruction at pc 40.
+ * 1.1, the symbol (2), the microcode entry (3), closures (4.1),
+ * MAKE-STACK-CLOSURE (4.2), the higher-context rows (4.3), the entity
+ * (5), a number called (10) and the leave from a non-FEF frame (12.1).
+ * The memory image is synthetic, with invented values, laid out as the
+ * contract's worked examples (14) are: the caller's frame at ap = 5000
+ * (FEF-POINTER 600000, entry state origin 3), ipmark = ap, sp = 5004, its
+ * instruction at pc 40.
  */
 
 #include <stddef.h>
@@ -660,6 +661,15 @@ LM_TEST(callee_u_entry_misc_that_traps_traps_in_the_entered_frame)
 	u_entry(012, MISC_CADDR, 1, 1);
 	LM_CHECK(call1(UE(012), FIX(3)) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.stop.trap != NULL && vm.state.ap == 05010);
+	LM_CHECK(vm.state.stop.has_u_entry && vm.state.stop.u_entry == 012);
+}
+
+LM_TEST(callee_u_entry_stop_before_its_misc_names_no_entry)
+{
+	setup();
+	u_entry(012, MISC_CADDR, 1, 1);
+	LM_CHECK(call0(UE(012)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(!vm.state.stop.has_u_entry);
 }
 
 LM_TEST(callee_u_entry_runs_only_rows_marked_callable)
@@ -705,5 +715,182 @@ LM_TEST(callee_u_entry_stops_for_a_misc_not_callable_as_a_function)
 		LM_CHECK(vm.state.stop.trap == NULL);
 		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, cases[i].why));
 		LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05010);
+		LM_CHECK(vm.state.stop.has_u_entry && vm.state.stop.u_entry == 012);
 	}
+}
+
+/*
+ * The higher-context rows (4.3). MISC n with destination dest; e names a
+ * variable n levels up, index i.
+ */
+#define MISC(n, dest) ((uint16_t)(((dest) << 14) | (13u << 9) | (n)))
+#define HC_LOAD   192u
+#define HC_LOCATE 193u
+#define HC_STORE  194u
+#define HC_E(n, i) FIX(((n) << 12) | (i))
+
+/* E4's frames, from the s27 run: CLO's at 634267, the closure's at 634311. */
+#define E4_AP    0634267u
+#define E4_K     0634271u
+#define E4_D     0634277u /* CLO's next-to-last local: the vector at d - 1 */
+#define E4_SP    0634313u
+
+/*
+ * The frames as E4 derives them: CLO's local block holds the closure
+ * slots at k (4.2 step 6) and the vector below d, laid out as E3's are,
+ * though the row reads only the environment cons, the vector element and
+ * X.
+ */
+static void
+e4_frames(void)
+{
+	LM_CHECK(test_pht_map(E4_AP >> 8, 13, LM_XLATE_READ_WRITE, 0));
+	LM_CHECK(test_pht_map((E4_AP >> 8) + 1, 14, LM_XLATE_READ_WRITE, 0));
+	vm.pdl_origin = E4_AP - 3;
+	vm.pdl_limit = E4_SP + 040;
+	poke(E4_AP + 1, NEXT(FIX(5)));           /* CLO's argument X */
+	poke(E4_D - 2, LIST(E4_AP));             /* the vector's list head */
+	poke(E4_D - 1, LAST(EVCP(E4_AP + 1)));   /* its one element */
+	poke(E4_D, LIST(E4_D - 1));
+	poke(E4_K + 2, LIST(E4_D - 1));          /* the environment cons */
+	poke(E4_K + 3, w(LM_CDR_ERROR, LM_DTP_SYMBOL, SYM));
+	*a_word(LM_AVAR_LEXICAL_ENVIRONMENT) = LIST(E4_K + 2);
+	vm.state.ap = vm.state.ipmark = 0634311u;
+	vm.state.sp = E4_SP;
+	poke(E4_SP, 031200000000u);              /* e = FIX 0, CDR-NEXT */
+}
+
+LM_TEST(callee_e4_load_from_higher_context_reads_the_creating_frames_variable)
+{
+	setup();
+	e4_frames();
+	LM_CHECK(step_at(CODE, 055300u) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == E4_SP && peek(E4_SP) == 031200000005u);
+	LM_CHECK(vm.state.t == FIX(5) && vm.state.pc == CODE + 1);
+	LM_CHECK(*a_word(LM_AVAR_LEXICAL_ENVIRONMENT) == LIST(E4_K + 2));
+	LM_CHECK(peek(E4_AP + 1) == NEXT(FIX(5)));
+}
+
+/*
+ * Two levels: LEXICAL-ENVIRONMENT is the cons at CLO + 20, whose second
+ * word leads to the outer cons at CLO + 30; its vector at CLO + 40 holds
+ * element 1, an external-value-cell pointer to CELL + 1.
+ */
+static void
+two_levels(lm_q_t e)
+{
+	poke(CLO + 020, LIST(CLO + 050));
+	poke(CLO + 021, w(LM_CDR_ERROR, LM_DTP_LIST, CLO + 030));
+	poke(CLO + 030, LIST(CLO + 040));
+	poke(CLO + 031, w(LM_CDR_ERROR, LM_DTP_SYMBOL, SYM));
+	poke(CLO + 040, NEXT(EVCP(CELL)));
+	poke(CLO + 041, LAST(EVCP(CELL + 1)));
+	poke(CELL + 1, LAST(FIX(6)));
+	*a_word(LM_AVAR_LEXICAL_ENVIRONMENT) = LIST(CLO + 020);
+	vm.state.sp++;
+	poke(vm.state.sp, e);
+}
+
+LM_TEST(callee_load_from_higher_context_goes_up_n_environments)
+{
+	setup();
+	two_levels(HC_E(1u, 1u));
+	LM_CHECK(step_at(CODE, MISC(HC_LOAD, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == FIX(6) && vm.state.sp == SP);
+}
+
+LM_TEST(callee_locate_in_higher_context_gives_a_locative_to_the_cell)
+{
+	setup();
+	two_levels(HC_E(1u, 1u));
+	LM_CHECK(step_at(CODE, MISC(HC_LOCATE, D_PDL)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == LOC(CELL + 1) && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == NEXT(LOC(CELL + 1)));
+}
+
+LM_TEST(callee_store_in_higher_context_stores_v_keeping_the_cells_cdr_code)
+{
+	setup();
+	vm.state.sp++;
+	poke(vm.state.sp, NEXT(FIX(7)));
+	two_levels(HC_E(1u, 1u));
+	LM_CHECK(step_at(CODE, MISC(HC_STORE, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(CELL + 1) == LAST(FIX(7)));
+	/* t is v as a whole word, CDR code included. */
+	LM_CHECK(vm.state.t == NEXT(FIX(7)) && vm.state.sp == SP);
+	LM_CHECK(peek(CLO + 041) == LAST(EVCP(CELL + 1)));
+}
+
+LM_TEST(callee_higher_context_reads_a_forwarded_element_through_its_forward)
+{
+	/* Level 0, element 0 of the vector at CLO + 50: a pointer to a cell
+	 * that is itself forwarded to CELL + 1. */
+	setup();
+	two_levels(HC_E(0u, 0u));
+	poke(CLO + 050, LAST(EVCP(CELL + 2)));
+	poke(CELL + 2, EVCP(CELL + 1));
+	LM_CHECK(step_at(CODE, MISC(HC_LOCATE, D_IGNORE)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == LOC(CELL + 1));
+}
+
+/* The two words 4.1's protocol pushes: the trapping word's pointer, type. */
+static bool
+trap_pushed(lm_vaddr_t at, uint32_t pointer, uint32_t type)
+{
+	return lm_q_pointer(peek(at)) == pointer &&
+	    lm_q_pointer(peek(at + 1)) == type;
+}
+
+LM_TEST(callee_higher_context_trap_in_the_chain_keeps_e_and_t)
+{
+	setup();
+	two_levels(HC_E(1u, 1u));
+	poke(CLO + 021, w(0, LM_DTP_NULL, CLO));
+	LM_CHECK(step_at(CODE, MISC(HC_LOAD, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == FIX(1));
+	/* e is below the two words the transport trap pushes (4.1). */
+	LM_CHECK(vm.state.sp == SP + 3 && peek(SP + 1) == HC_E(1u, 1u));
+	LM_CHECK(trap_pushed(SP + 2, CLO, LM_DTP_NULL));
+}
+
+LM_TEST(callee_higher_context_trap_at_the_vector_has_e_popped)
+{
+	setup();
+	two_levels(HC_E(1u, 1u));
+	poke(CLO + 030, w(0, LM_DTP_NULL, CLO + 7));
+	LM_CHECK(step_at(CODE, MISC(HC_LOAD, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.sp == SP + 2 && trap_pushed(SP + 1, CLO + 7, LM_DTP_NULL));
+}
+
+LM_TEST(callee_higher_context_trap_at_the_element_has_e_popped)
+{
+	/* %STORE's v stays below the trap's words. */
+	setup();
+	vm.state.sp++;
+	poke(vm.state.sp, NEXT(FIX(7)));
+	two_levels(HC_E(1u, 1u));
+	poke(CLO + 041, w(0, LM_DTP_NULL, CLO + 6));
+	LM_CHECK(step_at(CODE, MISC(HC_STORE, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("TRANS-TRAP") && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.sp == SP + 3 && peek(SP + 1) == NEXT(FIX(7)));
+	LM_CHECK(trap_pushed(SP + 2, CLO + 6, LM_DTP_NULL));
+	LM_CHECK(peek(CELL + 1) == LAST(FIX(6)));
+}
+
+LM_TEST(callee_higher_context_address_past_25_bits_stops)
+{
+	setup();
+	two_levels(HC_E(0u, 2u));
+	poke(CLO + 020, LIST(LM_Q_POINTER_MASK - 1u));
+	LM_CHECK(step_at(CODE, MISC(HC_LOAD, D_IGNORE)) == LM_STOP_FAULT);
+	LM_CHECK(stopped(LM_STOP_FAULT, "does not fit"));
+	LM_CHECK(vm.state.t == FIX(1));
+	/* Step 2's sum: an environment at the last address, one level up. */
+	setup();
+	two_levels(HC_E(1u, 0u));
+	*a_word(LM_AVAR_LEXICAL_ENVIRONMENT) = LIST(LM_Q_POINTER_MASK);
+	LM_CHECK(step_at(CODE, MISC(HC_LOAD, D_IGNORE)) == LM_STOP_FAULT);
+	LM_CHECK(stopped(LM_STOP_FAULT, "does not fit"));
+	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == HC_E(1u, 0u));
 }

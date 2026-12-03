@@ -54,6 +54,11 @@ typedef enum lm_run {
  * operand words in `operands`, in argument order, `noperands` of them;
  * where its trap leaves an operand's value in the microcode register M-1
  * (13.5, 13.8), `has_m1` is set and `m1` is that value.
+ * When the stop came in step 9 of a microcode entry's call
+ * (docs/callee-contract.md 3: the misc run as its function, or the run's
+ * own checks, after the entry's frame is entered), `has_u_entry` is set
+ * and `u_entry` is the entry's number u, the innermost when such runs
+ * nest; `fef` and `pc` are then the calling instruction's.
  * The state is as far as the instruction got: a trap's stop leaves it as
  * at the trap's entry (docs/instruction-contract.md), any other stop as
  * the instruction left it when it stopped.
@@ -74,6 +79,8 @@ typedef struct lm_stop {
 	lm_q_t          operands[3];
 	bool            has_m1;
 	int32_t         m1;
+	bool            has_u_entry;
+	uint32_t        u_entry;
 } lm_stop_t;
 
 /* The machine state; the field list is docs/state-contract.md 6.1. */

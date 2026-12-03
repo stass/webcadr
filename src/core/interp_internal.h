@@ -616,6 +616,16 @@ bool lm_t0_misc_apply(lm_t *vm, const insn_t *in, unsigned n, uint32_t k,
 
 /* QIND4 MAKE-STACK-CLOSURE (op_callee.c, callee contract 4.2). */
 bool lm_t0_op_make_stack_closure(lm_t *vm, const insn_t *in);
+/*
+ * The list store of instruction contract 19.2 (op_store.c): the typed
+ * TRANSPORT-WRITE store of v's typed pointer at va, keeping the CDR code
+ * of the word it replaces, with the write test.
+ */
+bool lm_t0_list_store(lm_t *vm, const insn_t *in, lm_vaddr_t va, lm_q_t v);
+/* The higher-context rows, MISC 192-194 (op_callee.c, callee contract 4.3). */
+bool lm_t0_op_load_from_higher_context(lm_t *vm, const insn_t *in);
+bool lm_t0_op_locate_in_higher_context(lm_t *vm, const insn_t *in);
+bool lm_t0_op_store_in_higher_context(lm_t *vm, const insn_t *in);
 
 /* The call handlers (op_call.c, 14 and 21.3), one per catalog row. */
 bool lm_t0_op_call(lm_t *vm, const insn_t *in);

@@ -20,7 +20,9 @@
  * A closure's list is walked by the CAR-and-CDR step on t (instruction
  * contract 12.5), so from 4.1 on t holds the rest of the list, and a trap
  * or stop there leaves it so (TODO.md: the contract does not say).
- * MAKE-STACK-CLOSURE (4.2) builds the stack closures 4.1 calls.
+ * MAKE-STACK-CLOSURE (4.2) builds the stack closures 4.1 calls, and the
+ * higher-context rows (4.3, MISC 192-194) read and write the variables
+ * of the creating frames through the environment such a call binds.
  *
  * Bounds. Frame words are read and written through lm_t0_pdl_address,
  * from pdl_origin to sp; MAKE-STACK-CLOSURE checks each slot it writes
@@ -225,9 +227,10 @@ area_word(lm_t *vm, const insn_t *in, unsigned origin, uint32_t u,
 #define U_ENTRY_NESTING 64u
 
 static bool
-run_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, unsigned n, uint32_t r,
-    bool *returned)
+run_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t u, unsigned n,
+    uint32_t r, bool *returned)
 {
+	lm_stop_t *stop = &vm->state.stop;
 	bool ok;
 
 	if (vm->u_entry_depth >= U_ENTRY_NESTING)
@@ -237,12 +240,22 @@ run_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, unsigned n, uint32_t r,
 	vm->u_entry_depth++;
 	ok = lm_t0_misc_apply(vm, in, n, r, DEST_RETURN);
 	vm->u_entry_depth--;
-	if (!ok)
+	if (!ok) {
+		/* Name the entry the misc ran for, keeping an inner one. */
+		if (!stop->has_u_entry) {
+			stop->has_u_entry = true;
+			stop->u_entry = u;
+		}
 		return false;
-	if (vm->state.ap >= s)
-		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
+	}
+	if (vm->state.ap >= s) {
+		lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "a misc marked callable did not return its microcode entry's frame (callee contract 3 step 9); the address is the misc number",
 		    NULL, n);
+		stop->has_u_entry = true;
+		stop->u_entry = u;
+		return false;
+	}
 	*returned = true;
 	return true;
 }
@@ -309,7 +322,7 @@ call_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
 	if (e != 0)
 		return lm_t0_push(vm, in, fix(e)) &&
 		    lm_t0_trap(vm, in, "FUNCTION-ENTRY", 0);
-	return run_u_entry(vm, in, s, n, r, returned);
+	return run_u_entry(vm, in, s, u, n, r, returned);
 }
 
 /* A row of 1.1 that a later part of plan S3.5 implements. */
@@ -594,4 +607,100 @@ lm_t0_op_make_stack_closure(lm_t *vm, const insn_t *in)
 	    pdl_write(vm, in, sc.k, 2, lm_q_with_cdr_code(cv, LM_CDR_NORMAL)) &&
 	    pdl_write(vm, in, sc.k, 3,
 	    lm_q_with_cdr_code(typed_pointer(env), LM_CDR_ERROR));
+}
+
+/*
+ * The walk of 4.3 (XLOAD-FROM-HIGHER-CONTEXT), shared by the three
+ * higher-context rows: from LEXICAL-ENVIRONMENT up n environments by the
+ * second word of each cons, pop e, then element i of the vector that
+ * environment's car names, by TRANSPORT, into *w with its location *l.
+ * e (at sp) names the variable: n in bits 12-23, i in bits 0-11, nothing
+ * checked. Every word is used whatever its data type; n is at most 4095
+ * and each step is one funnel read, which bounds the walk. The walk does
+ * not write t, so its traps find t as the instruction before left it. The
+ * live values of the continuation (M-1, M-C, VMA) are host locals here
+ * (TODO.md, the continuations of the walks). Neither the walk nor
+ * %STORE's list store rewinds at a stop: 4.3 gives the state as far as
+ * the row got (TODO.md).
+ */
+#define HC_FIELD_MASK 07777u
+#define HC_LEVELS_POS 12
+
+static bool
+higher_context(lm_t *vm, const insn_t *in, lm_q_t *w, lm_vaddr_t *l)
+{
+	lm_q_t e, env, cv;
+	lm_vaddr_t a, q;
+	uint32_t n;
+
+	/* Step 1: n from e, not popped; a from LEXICAL-ENVIRONMENT. */
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &e) ||
+	    !variable_read(vm, in, LM_AVAR_LEXICAL_ENVIRONMENT, &env))
+		return false;
+	a = lm_q_pointer(env);
+	/* Step 2: up n environments by each cons's second word. */
+	for (n = (uint32_t)(e >> HC_LEVELS_POS) & HC_FIELD_MASK; n > 0; n--) {
+		if (!lm_t0_form_address(vm, in, a, 1, &q) ||
+		    !lm_t0_read_typed(vm, in, q, LM_KIND_TRANSPORT, vm->state.t,
+		    &env, NULL))
+			return false;
+		a = lm_q_pointer(env);
+	}
+	/* Step 3: pop e. */
+	if (!lm_t0_pop(vm, in, &e))
+		return false;
+	/* Step 4: cv, the car of the environment reached. */
+	if (!lm_t0_read_typed(vm, in, a, LM_KIND_TRANSPORT, vm->state.t, &cv,
+	    NULL))
+		return false;
+	/* Steps 5 and 6: element i of cv, and the location L of its word. */
+	if (!lm_t0_form_address(vm, in, lm_q_pointer(cv),
+	    (uint32_t)e & HC_FIELD_MASK, &q))
+		return false;
+	return lm_t0_read_typed(vm, in, q, LM_KIND_TRANSPORT, vm->state.t, w, l);
+}
+
+/* %LOAD-FROM-HIGHER-CONTEXT, MISC 192 (4.3): t := the variable's value. */
+bool
+lm_t0_op_load_from_higher_context(lm_t *vm, const insn_t *in)
+{
+	lm_q_t w;
+	lm_vaddr_t l;
+
+	if (!higher_context(vm, in, &w, &l))
+		return false;
+	vm->state.t = typed_pointer(w);
+	return lm_t0_deliver(vm, in);
+}
+
+/* %LOCATE-IN-HIGHER-CONTEXT, MISC 193 (4.3): t := a locative to its cell. */
+bool
+lm_t0_op_locate_in_higher_context(lm_t *vm, const insn_t *in)
+{
+	lm_q_t w;
+	lm_vaddr_t l;
+
+	if (!higher_context(vm, in, &w, &l))
+		return false;
+	vm->state.t = lm_q_make(0, LM_DTP_LOCATIVE, l);
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * %STORE-IN-HIGHER-CONTEXT, MISC 194 (4.3): pop v as a whole word, t := v,
+ * then the CAR store of a locative to the cell (instruction contract 19.3
+ * on DTP-LOCATIVE): the list store of 19.2, which keeps the cell's CDR
+ * code and runs the write test. A stop there finds both arguments popped
+ * and t = v.
+ */
+bool
+lm_t0_op_store_in_higher_context(lm_t *vm, const insn_t *in)
+{
+	lm_q_t w, v;
+	lm_vaddr_t l;
+
+	if (!higher_context(vm, in, &w, &l) || !lm_t0_pop(vm, in, &v))
+		return false;
+	vm->state.t = v;
+	return lm_t0_list_store(vm, in, l, v) && lm_t0_deliver(vm, in);
 }
