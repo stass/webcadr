@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "a46f1230f83c16cdcc5d7e6314f15edbb193fc219593236efedc9b0c9b953056"
+      "sha256": "597ea1bf0a0f9528cd11042521ae6fb7e057620f698f6f69a6b518930b994a15"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -44,13 +44,28 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md sections 14.2 and 14.3: fetch the function into t by section 4, push the call state (destination and deltas to the previous open and active blocks), FIX 0 exit and entry states and the function; ipmark := the address of the function word. The destination is delivered by the callee's return (14.8)",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; pushes 4",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "the operand's address mode state (section 4)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "ipmark",
+        "pc",
+        "the four call-block words at sp + 1 to sp + 4"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4 (no block opened)",
+        "stop when a delta to the previous open or active block is 400 or more (14.13 CU3)",
+        "stop on a push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -60,7 +75,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 1405406,
         "listener": 379895
@@ -78,13 +93,40 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md sections 14.2 and 14.4 to 14.7: open a call block as CALL, then activate it with no arguments: leave the caller, enter the FEF by its fast argument option or its ADL, start at its start PC with ipmark = ap",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; pushes 4, then the callee's missing arguments and locals (and FIX of the error flags at a FUNCTION-ENTRY trap)",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "the operand's address mode state (section 4)",
+        "at activation: the word at ipmark, the call and entry states of the new frame, the FEF header, fast-argument word, %FEFHI-MISC and ADL words, M-FLAGS, %METER-MICRO-ENABLES, TAIL-RECURSION-FLAG"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "ipmark",
+        "pc",
+        "the four call-block words at sp + 1 to sp + 4",
+        "the caller's exit state at ap - 2",
+        "M-QBBFL (bit 0 of M-FLAGS)",
+        "ap",
+        "fef",
+        "the new frame's entry state",
+        "missing-argument, rest-argument and local slots pushed above the arguments"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4 (no block opened)",
+        "stop when a delta to the previous open or active block is 400 or more (14.13 CU3)",
+        "stop on a push past the PDL limit (D6)",
+        "FUNCTION-ENTRY (error table 3213) on too few or too many arguments, after the entry, with FIX of the error flags pushed; no microcode restart",
+        "CALL-TRAP (error table 676) when M-TRAP-ON-CALLS is set",
+        "stop UNIMPLEMENTED naming S3.5 for a callee that is not a FEF; halt report for the ILLOP data types",
+        "stop UNIMPLEMENTED for TAIL-RECURSION-FLAG not NIL, a method FEF needing SELF-MAPPING-TABLE, a lexpr or fexpr call; the traps and stops of lm_bind_entry for special arguments and locals (section 15.9)",
+        "stop on function metering (D3), a FEF the decoder refuses, an exit PC of 2^15 or more, an ADL syntax 7 or init option 10-17, an optional entry after the local block, a fast rest entry with no locals"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -94,7 +136,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 2151622,
         "listener": 644220
@@ -3355,8 +3397,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3423,8 +3464,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3491,8 +3531,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3559,8 +3598,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3627,8 +3665,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3695,8 +3732,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3763,8 +3799,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3831,8 +3866,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3899,8 +3933,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -3967,8 +4000,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4035,8 +4067,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4103,8 +4134,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4171,8 +4201,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4239,8 +4268,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4307,8 +4335,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4375,8 +4402,7 @@
         "stop when qbbfl is clear before an unbind (ILLOP, overpop)",
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
-        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -4526,7 +4552,6 @@
       "traps": [
         "ILLEGAL-INSTRUCTION when a block must be flushed and ap equals ipmark, no restart",
         "stop when a flushed block's delta does not move ipmark down to a place at or above ap",
-        "stop on D-RETURN with CDR code bits in t (Q3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",
@@ -4632,7 +4657,6 @@
       "traps": [
         "ILLEGAL-INSTRUCTION when a block must be flushed and ap equals ipmark, no restart",
         "stop when a flushed block's delta does not move ipmark down to a place at or above ap",
-        "stop on D-RETURN with CDR code bits in t (Q3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",
@@ -4873,7 +4897,6 @@
       "traps": [
         "ILLEGAL-INSTRUCTION when a block must be flushed and ap equals ipmark, no restart",
         "stop when a flushed block's delta does not move ipmark down to a place at or above ap",
-        "stop on D-RETURN with CDR code bits in t (Q3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",
@@ -9871,7 +9894,6 @@
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
         "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)",
         "stop when m is 0 (the CADR copies the word above sp)",
         "stop when sp - m is below the regular PDL origin (section 1)"
       ],
@@ -9941,8 +9963,7 @@
         "transport stops of the cell read by TRANSPORT-NO-EVCP-READ-WRITE (old space, DTP-GC-FORWARD)",
         "PDL-OVERFLOW SPECIAL (600 octal), proceeds after the room check (15.8)",
         "GC write test outcomes that copy: stop UNIMPLEMENTED (S3)",
-        "stop on a pop below the regular PDL origin (section 1)",
-        "stop on D-RETURN with CDR code bits in t (Q3)"
+        "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -17195,7 +17216,6 @@
         "stop when an upper word is not a locative (ILLOP)",
         "stop when an unbind would read below the special PDL origin",
         "transport stops of the special PDL reads by TRANSPORT-NO-EVCP (old space, DTP-GC-FORWARD)",
-        "stop on D-RETURN with CDR code bits in t (Q3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",

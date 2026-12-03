@@ -6,9 +6,11 @@ delivery to each destination changes, and the order of the phases
 (design.md section 6); for the data movement, list and predicate
 operations, what they do between fetch and delivery (section 12); for
 fixnum arithmetic, comparison and logic, what they compute and where
-they stop (section 13); for special binding, what binding and
-unbinding read and write (section 15); and for the branches, which
-carry neither, what they test and where they go (section 11). It is written for the
+they stop (section 13); for calls and returns, how a call block is
+opened, a FEF entered and a value returned (section 14); for special
+binding, what binding and unbinding read and write (section 15); and
+for the branches, which carry neither, what they test and where they
+go (section 11). It is written for the
 implementer of the T0 interpreter, who works from it and the profile
 tables alone; every statement cites the System 100 microcode or compiler
 it comes from.
@@ -29,9 +31,11 @@ The contract covers the address modes of `isa.json` `address_modes`
 destination codes, and what `t` means to the conditional branches.
 Section 11 gives the branches themselves (S2.6), section 12 the data
 movement, list and predicate operations (S2.4), section 13 the fixnum
-arithmetic, comparison and logic (S2.5) and section 15 special binding
-(S2.8). Calls are a later package; where a destination hands over to the
-call and return package, the contract stops at that interface and says "S2.7".
+arithmetic, comparison and logic (S2.5), section 14 the calls and
+returns of FEF callees (S2.7) and section 15 special binding (S2.8).
+Where a destination hands over to the call and return package, the
+earlier sections stop at that interface and say "S2.7"; section 14
+continues from it.
 
 ## 1. Words and the typed pointer
 
@@ -398,9 +402,9 @@ runtime stops with a report where the push would pass `A-QLPDLH`).
 
 Hands `t` to the return package: `lm_return(vm, t)` (design.md section
 5.3), the microcode's `QMDDR` (`QMDTBD` entry 2; uc-call-return 756).
-`t` is a typed pointer with the CDR code bits zero, which `QMDDR`
-requires (its entry comment, uc-call-return 755, demands the bits above
-the typed pointer be zero). Everything after that point is S2.7: the unwind-protect check
+`t` is passed as it is, CDR code bits included (section 14.8 shows that
+no step of the return reads them). Everything after that point is S2.7
+(section 14.8): the unwind-protect check
 when `ap` differs from `ipmark`, popping the frame, restoring `ap`,
 `ipmark`, `pc` and `fef`, and delivering `t` to the destination recorded
 in the frame's call state.
@@ -434,7 +438,7 @@ A frame's call state records the destination of its call in
 same `QMDTBD` (`QIMOVE-EXIT`, uc-call-return 803-806). That table also
 has code 4, `D-MICRO` (return to the microcode that made the call), and
 codes 5-7, which halt (`ILLOP`). Only codes 0-3 occur in an instruction.
-The handling of codes 4-7 belongs to S2.7.
+Section 14.8 gives the handling of codes 4-7.
 
 ## 7. `t` and the indicators
 
@@ -1227,8 +1231,8 @@ it (a block is opened above the frame and above the block before it),
 while the CADR would follow any delta around its PDL buffer. The
 popped words are not examined. `t` is unchanged, and the delivery of
 6.6 delivers it as it is, CDR code bits included: after PUSH-NUMBER
-they are `CDR-NEXT`, so a POPPDL with D-RETURN would hand `lm_return` a
-`t` that does not meet 6.4's precondition (12.15, Q3).
+they are `CDR-NEXT`, which a POPPDL with D-RETURN hands to `lm_return`
+unchanged and which the return does not read (section 14.8).
 
 **%P-CONTENTS-OFFSET, MISC 343** (`XOMR` and `XOMR0`, uc-fctns
 1695-1704). Arguments `(POINTER OFFSET)`. Pop the offset `o`, then the
@@ -1397,12 +1401,6 @@ traps.
   passes (uc-fctns 116). Experiment: a fixture whose MEMQ list has an
   unbound marker (`DTP-NULL`) as a car, proceeded in the reference.
   Default: the microcode's reading.
-* **Q3. CDR code bits in `t` at a return.** PUSH-NUMBER leaves
-  `CDR-NEXT` bits in `t` and POPPDL delivers `t` unchanged, so
-  `POPPDL-n D-RETURN` after PUSH-NUMBER would reach `lm_return` with
-  bits 6.4 requires to be zero. The compiler is not known to emit that
-  sequence. S2.7 decides whether `lm_return` masks them; until then the
-  runtime stops with a report there.
 
 ## 13. Fixnum arithmetic, comparison and logic
 
@@ -1925,6 +1923,635 @@ are not among them (`*MAX`, `*MIN`, `\`, `ASH`, `LSH`, `ABS`, `MINUS`,
 `%LOGLDB`, `%LOGDPB`, `*BOOLE` and the never-executed `*PLUS` to `*QUO`,
 `%DIV`) are outside this section (`TODO.md`).
 
+## 14. Calls and returns (S2.7)
+
+This section gives the call protocol of design.md section 5.3 for a FEF
+callee: how CALL and CALL0 open a call block, how the last argument
+activates it, how a FEF is entered through its fast argument option or
+its argument descriptor list (ADL), and how a frame returns and delivers
+its value. It defines the three operations of design 5.3:
+
+```c
+void lm_call_open(lm_t *vm, lm_q_t fn, uint32_t dest);  /* 14.2 */
+void lm_call_activate(lm_t *vm);                         /* 14.4 */
+void lm_return(lm_t *vm, lm_q_t value);                  /* 14.8 */
+```
+
+Other callee types, catch and unwind, multiple values, stack-group
+returns and special-variable binding belong to other packages; this
+section names the exact point where each is detected and what the
+runtime does there until its package defines it (14.11).
+
+The four words of a call block, relative to the frame pointer `f` (the
+address of the function word), with the fields this section uses
+(`frame.json` `call_block` and `state_fields`; bit position and size in
+decimal):
+
+| Address | Word | Fields |
+|---|---|---|
+| `f - 3` | `%LP-CALL-STATE` | `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` (0, 8), `%%LP-CLS-DELTA-TO-OPEN-BLOCK` (8, 8), `%%LP-CLS-DESTINATION` (16, 4), `%%LP-CLS-ADI-PRESENT` (20, 1), `%%LP-CLS-TRAP-ON-EXIT` (22, 1), `%%LP-CLS-SELF-MAP-PROVIDED` (23, 1) |
+| `f - 2` | `%LP-EXIT-STATE` | `%%LP-EXS-EXIT-PC` (0, 15), `%%LP-EXS-BINDING-BLOCK-PUSHED`, also named `%%LP-EXS-PC-STATUS` (16, 1), `%%LP-EXS-MICRO-STACK-SAVED` (17, 1) |
+| `f - 1` | `%LP-ENTRY-STATE` | `%%LP-ENS-MACRO-LOCAL-BLOCK-ORIGIN` (0, 8), `%%LP-ENS-NUM-ARGS-SUPPLIED` (8, 6), `%%LP-ENS-NUM-ARGS-AND-UNSAFE-FLAG` (8, 8), `%%LP-ENS-ENVIRONMENT-POINTER-POINTS-HERE` (14, 1), `%%LP-ENS-UNSAFE-REST-ARG` (15, 1), `%%LP-ENS-LCTYP` (16, 1) |
+| `f` | `%LP-FEF` | the function, a whole word |
+
+The arguments are at `f + 1` on. FEF words and fields are `fef.json`
+`header_words`, `header_fields`, `header_word_fields`,
+`argument_descriptor` and `adl_fields`. `M-FLAGS` is the Lisp-visible
+word `%MODE-FLAGS` (`ucode.json` `m_memory_variables`; fields
+`frame.json` `m_flags_fields`): bit 0 is `M-QBBFL`, the current frame's
+binding-block-open bit, and bit 20 is `M-TRAP-ON-CALLS`. A word written
+"`FIX n`" is data type `DTP-FIX`, pointer `n`, CDR code 0. `NIL` is the
+word `A-V-NIL` (section 12.2). Error-table entries are `ucode.json`
+`error_table` entries, by address in octal.
+
+### 14.1 Rows
+
+| Row | Executed (S0.11, boot and Listener, decimal) | Operation |
+|---|---|---|
+| `QICALL CALL` | 1785301 | fetch the function, open a call block (14.2) |
+| `QICAL0 CALL0` | 2795842 | fetch the function, open a call block, activate it with no arguments (14.2, 14.4) |
+
+With the D-LAST and D-RETURN deliveries of every row (sections 6.4 to
+6.6) these are the entry points of this section. No misc row is
+specified here: `%RETURN-2`, `%RETURN-3`, `%RETURN-N`, `RETURN-LIST`
+and `RETURN-NEXT-VALUE` return multiple values (S3.6), and
+`%OPEN-CALL-BLOCK`, `%ACTIVATE-OPEN-CALL-BLOCK`, `%CATCH-OPEN` and the
+`%FEXPR-CALL` and `%CALL-MULT-VALUE` families open blocks with ADI or a
+call type that this section stops on (14.11). Each reaches
+`lm_call_activate` and `lm_return` as given here.
+
+### 14.2 CALL and CALL0: opening a call block
+
+`QICAL0`, `QICALL`, `CBM` (uc-macrocode 459-484).
+
+1. **Fetch.** The function is fetched by section 4 (`QADCM1` for CALL,
+   `QADCM5` for CALL0; the same routines): `t` := its typed pointer,
+   after any pop of a PDL-POP operand. A trap here leaves the state as
+   section 4 says; no block is opened.
+2. **Open:** `lm_call_open(vm, t, dest)`, with `dest` the instruction's
+   destination field, 0 to 3. Let `z` = `sp + 4`, the address the
+   function word will occupy.
+   * `do` := `z - ipmark` and `da` := `z - ap`. Each must be below 400,
+     since it is stored in an 8-bit field; otherwise the runtime stops
+     with a report (14.13, CU3).
+   * Push four words with section 6.3's raw push and its PDL bound: the
+     call state, `FIX` with `dest` in `%%LP-CLS-DESTINATION`, `do` in
+     `%%LP-CLS-DELTA-TO-OPEN-BLOCK`, `da` in
+     `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` and every other bit 0; the exit
+     state `FIX 0`; the entry state `FIX 0`; the function `t`, CDR code 0.
+   * `ipmark` := `z`, which is now `sp`.
+3. CALL ends here; `t` keeps the function. CALL0 then activates the
+   block with no arguments (14.4): `QICAL0` opens the block and goes
+   straight to the activation `QMRCL` (uc-macrocode 460-462).
+
+`dest` is where the call's value goes when the callee returns (14.8
+step 10); it is not delivered at the instruction (section 2, `form`).
+The CADR keeps `ipmark` as a 10-bit PDL-buffer index and computes the
+deltas from it (uc-macrocode 467-474, 484); the runtime keeps virtual
+addresses, which give the same deltas while they fit the field.
+
+### 14.3 Arguments
+
+Each argument but the last is pushed with D-NEXT (code 1, section 6.3):
+its typed pointer with `CDR-NEXT`. The last is pushed with D-LAST (code
+3, section 6.5) with `CDR-NIL`, which then calls `lm_call_activate`. The
+words from `ipmark + 1` to `sp` are the arguments; their CDR codes make
+them a list, into which a rest argument points (14.5, 14.6). An argument
+may itself contain complete calls: each opens its own block, recording
+the enclosing open block in its `do`, and its return restores `ipmark`
+to that block (14.8 step 7).
+
+### 14.4 Activation
+
+`lm_call_activate(vm)`: `QMRCL` (uc-macrocode 803-809) and the dispatch
+`D-QMRCL` (uc-parameters 1477-1509).
+
+1. `r` := `sp - ipmark`, the number of arguments; `s` := `ipmark`, the
+   new frame; `fn` := the word at `s`, read raw, a whole word.
+2. Dispatch on the data type of `fn`:
+   * `DTP-FEF-POINTER`: go on with step 3.
+   * `DTP-SYMBOL`, `DTP-U-ENTRY`, `DTP-LIST`, `DTP-LOCATIVE`,
+     `DTP-ARRAY-POINTER`, `DTP-STACK-GROUP`, `DTP-CLOSURE`,
+     `DTP-STACK-CLOSURE`, `DTP-SELECT-METHOD`, `DTP-INSTANCE`,
+     `DTP-ENTITY`, `DTP-FIX`, `DTP-EXTENDED-NUMBER`,
+     `DTP-SMALL-FLONUM`, `DTP-CHARACTER`: stop `UNIMPLEMENTED`, naming
+     the data type and S3.5. (The microcode's targets: the function cell
+     of a symbol `QMRCL1`, a microcode entry `QME1`, the interpreter
+     `INTP1`, `QARYR`, `SG-CALL`, `QCLS`, `CALL-SELECT-METHOD`,
+     `CALL-INSTANCE`, `CALL-ENTITY`, `NUMBER-CALLED-AS-FUNCTION`.)
+   * Every other data type, and the unused codes: the microcode halts
+     (`ILLOP`); the runtime stops with a report.
+
+   The stop is taken before step 3 changes anything, so the state is as
+   the D-LAST push or CALL0's open left it. On the CADR the dispatch runs
+   the leave of step 3 for every type whose entry does not inhibit it
+   (all but `DTP-SYMBOL`, `DTP-ARRAY-POINTER` and the forward types;
+   the other halting types run it too, without effect, since they
+   halt); S3.5 does the same for its types.
+3. **Leave the caller** (`QLLV`, uc-call-return 582-602).
+   * `TAIL-RECURSION-FLAG` (`A-TAIL-RECURSION`, `ucode.json`
+     `a_memory_variables`) must be `NIL`. Otherwise the CADR may reuse
+     the caller's frame (`QLLV-TAIL-REC`, 603-673); the runtime stops
+     `UNIMPLEMENTED` with a report (14.13, CU4).
+   * The caller's exit state at `ap - 2`: bits 0-14 := `x`, the return
+     PC counted from the word at `ap` (`%LP-FEF`), not from `fef`: `x` =
+     `pc + 2 * (pointer(fef) - pointer(word at ap))`, with `pc` the
+     halfword index of the instruction after the one that activates the
+     call. The two FEF words are equal unless the guest stored into its
+     own `%LP-FEF` slot (`docs/state-contract.md` section 2), and then
+     the return rebuilds the same byte address from the word at `ap`.
+     Bit 16 := `M-QBBFL`; bits 15 and 17-31 unchanged. `x` must lie in 0
+     to 2^15 - 1 to fit the field; the runtime stops with a report
+     otherwise.
+   * `M-QBBFL` := 0; the other bits of `M-FLAGS` are unchanged.
+4. **Enter the FEF** (`QLENTR`, uc-call-return 2143-2170).
+   * If bit 2 (`%%METER-FUNCTION-ENTRY-EXIT-ENABLE`, `sys/cold/qcom.lisp`
+     1395) of `%METER-MICRO-ENABLES` is set, the CADR records a meter
+     event; the runtime stops as open decision D3 of the state contract
+     says.
+   * `ap` := `s`.
+   * Open the FEF with the FEF decoder (`lm_fef_open`, design 5.2) at
+     `pointer(fn)`; a refusal stops with its report. `h` := the header
+     word, read raw (the microcode reads it without a transport
+     dispatch); `j` := `%%FEFH-PC` of `h`, the start PC.
+   * If `%%FEFH-GET-SELF-MAPPING-TABLE` is set in `h` and
+     `%%LP-CLS-SELF-MAP-PROVIDED` is clear in the call state at `ap - 3`,
+     the CADR binds `SELF-MAPPING-TABLE` for a method
+     (`QLENTR-GET-SELF-MAPPING-TABLE`); the runtime stops
+     `UNIMPLEMENTED` naming S3.5 (instances) and S2.8.
+   * The error flags `e` := 0 (`M-ERROR-SUBSTATUS`: bit 0 too few
+     arguments, bit 1 too many; `frame.json` `error_substatus_fields`).
+   * If `%%FEFH-FAST-ARG` is set in `h`, enter by 14.5, otherwise by the
+     ADL, 14.6. Both end in 14.7.
+
+### 14.5 Entry by the fast argument option
+
+`QLENTR-NOT-METHOD` to `QFL1A`, `QLFOA1` to `QLFSA2` (uc-call-return
+2164-2197, 2224-2261). `w` := the word `%FEFHI-FAST-ARG-OPT` of the FEF,
+read raw (`fef.json` `fast_argument_option`); `max` :=
+`%%FEFHI-FSO-MAX-ARGS` and `min` := `%%FEFHI-FSO-MIN-ARGS` of `w`;
+`nloc` := `%%FEFHI-MS-LOCAL-BLOCK-LENGTH` of the word `%FEFHI-MISC`,
+read raw. `count` is `r mod 100`: the microcode deposits `r` into the
+6-bit `%%LP-ENS-NUM-ARGS-SUPPLIED`.
+
+**No rest argument** (`%%ARG-DESC-QUOTED-REST` and
+`%%ARG-DESC-EVALED-REST` both clear in `w`):
+
+1. The entry state at `ap - 1` := `FIX` with local block origin `max +
+   1` and `count` arguments, every other bit 0. `%%LP-ENS-LCTYP` is not
+   consulted on this path.
+2. If `r` differs from `max`: `min > r` sets the too-few flag and `max <
+   r` the too-many flag; when `max > r`, push `max - r` NILs (the
+   missing optional arguments, and before the trap of 14.7 any missing
+   required ones).
+3. Push `nloc` NILs: the local block.
+4. If `%%FEFH-SV-BIND` is set in `h`, S2.8 binds the frame's special
+   arguments and locals (`FRMBN1`, 2704; 14.10).
+
+With too many arguments the local block origin `max + 1` lies among the
+supplied arguments, as on the CADR; the trap of 14.7 follows.
+
+**Rest argument** (either rest bit set in `w`):
+
+1. If `%%LP-ENS-LCTYP` of the entry state at `ap - 1` is set (a lexpr
+   or fexpr call, `QLFRA1`), stop `UNIMPLEMENTED` (14.11).
+2. `min > r` sets the too-few flag. Then:
+   * `r <= max`: push `max - r + 1` NILs (the missing optional arguments
+     and an empty rest argument); the local block offset `o` := `max +
+     1`; the unsafe bit is 0.
+   * `r > max` (`QLFSA2`): push the word `DTP-LIST`, pointer `ap + max +
+     1`, CDR code 0: the list of the arguments past `max`, ended by the
+     last argument's `CDR-NIL`. `o` := `r + 1`; the unsafe bit
+     (`%%LP-ENS-UNSAFE-REST-ARG`) is 1.
+3. The entry state at `ap - 1` := `FIX` with local block origin `o &
+   377` (the field's 8 bits; 14.13, CU5), `count` arguments and the
+   unsafe bit, every other bit 0.
+4. Push `nloc - 1` NILs: the rest argument is the first local and is
+   already pushed, so a FEF with a rest argument is expected to count
+   it in `nloc` (14.13, CU7). For `nloc` = 0 the microcode's count loop
+   would push one NIL and leave `M-T` at -2; the runtime stops with a
+   report instead.
+5. As step 4 of the first case.
+
+After either case `t` is the word 0, all 32 bits zero: the microcode
+counts the local pushes down in `M-T`, and the count ends at zero
+(14.13, CU1).
+
+### 14.6 Entry by the ADL
+
+`QRENT` to `QBD2` (uc-call-return 2387-2626); the dispatch tables are
+`fef.json` `adl_dispatch`. The walk keeps these cursors:
+
+* `d` := `ap + 1`, the next argument or local slot;
+* `i` := `pointer(fn)` plus `%%FEFHI-MS-ARG-DESC-ORG` of the word
+  `%FEFHI-MISC` (read raw), the next ADL word;
+* `n` := `%%FEFHI-MS-BIND-DESC-LENGTH` of the same word, the entries
+  left;
+* `left` := `r`, the arguments not yet matched;
+* `v` := `fn` with `%FEFHI-SPECIAL-VALUE-CELL-PNTRS` (6) added to its
+  pointer field, the next special value cell slot (`M-T`);
+* `l` := unset, the local block;
+* `j` from 14.4, the start PC; `unsafe` := 0.
+
+If `%%LP-ENS-LCTYP` of the entry state at `ap - 1` is set, stop
+`UNIMPLEMENTED` (14.11). Every ADL word is read raw (the microcode
+reads it with no transport dispatch) unless a step says otherwise. For
+an entry word `q`: `syntax` is its `%%FEF-ARG-SYNTAX`, `init` its
+`%%FEF-INIT-OPTION`, `special` its `%%FEF-SPECIAL-BIT`.
+
+* **Read an entry:** `q` := the word at `i`; `n` := `n - 1`; if
+  `%%FEF-NAME-PRESENT` is set in `q`, `i` := `i + 1`. The step that
+  handles the entry then advances `i` past the entry's last word.
+* **Locate the local block:** if `l` is unset, `l` := `d` and `sp` :=
+  `d - 1` (`QLLOCB`, 2502-2505). The `sp` assignment never changes
+  `sp`: on every path below `sp` already equals `d - 1` there.
+  Afterwards `d` may lag one slot behind `sp + 1` (after a rest
+  argument in phase A); nothing reads `d` once `l` is set.
+* **Push** `x`: a raw push of the whole word `x` with section 6.3's
+  bound.
+* **Typed reads** (the init options below that say so) can meet a
+  `TRANS-TRAP` in the middle of the walk, after `ap` has moved and
+  slots have been pushed, with the cursors held only in microcode
+  registers. The runtime stops `UNIMPLEMENTED` with a report there
+  instead of trapping (14.13, CU8).
+* ***Binds*** marks where the microcode binds a `special` entry to the
+  slot just matched or pushed (`QBSPCL`, `QBLSPCL`): S2.8's (14.10).
+  When `special` is clear it does nothing.
+
+**Phase A, while `left > 0`** (`QBINDL`, `QBNDL1`, 2405-2415):
+
+* If `n` = 0 (`QBTMA1`): too many arguments. Set the too-many flag; `d`
+  := `d + left`; go to the end.
+* Read an entry and dispatch on `syntax` (table `QREDT1`):
+  * `FEF-ARG-REQ` (`QBRQA`): *binds*; then `d` := `d + 1`, `i` := `i +
+    1`, `left` := `left - 1`.
+  * `FEF-ARG-OPT` (`QBROP1`, table `QBOPNP`), by `init`:
+    `FEF-INI-NONE`, `FEF-INI-NIL`, `FEF-INI-COMP-C`, `FEF-INI-SELF`: as
+    `FEF-ARG-REQ`. `FEF-INI-PNTR`, `FEF-INI-C-PNTR`, `FEF-INI-EFF-ADR`
+    (`QBOSP`): `i` := `i + 1`, past the init word, then as
+    `FEF-ARG-REQ`. `FEF-INI-OPT-SA` (`QBOASA`): `i` := `i + 1`; `j` :=
+    the pointer field of the word at `i`, the argument's alternate start;
+    then as `FEF-ARG-REQ`. `init` 10 to 17: stop with a report
+    (`adl_dispatch` marks it unverified).
+  * `FEF-ARG-REST` (`QBRA`): `x` := the word `DTP-LIST`, pointer `d`,
+    CDR code 0; `d` := `d + left`; locate the local block, which is the
+    slot after the last argument; push `x`; `unsafe` := 1; *binds*; `i`
+    := `i + 1`; go to phase B. (`left` is not changed; phase B does not
+    read it.)
+  * `FEF-ARG-AUX`, `FEF-ARG-FREE`, `FEF-ARG-INTERNAL`,
+    `FEF-ARG-INTERNAL-AUX` (`QBTMA2`): too many arguments. Set the
+    too-many flag; `d` := `d + left`; handle this entry as phase B does,
+    without reading it again; continue with phase B.
+  * Syntax 7: the microcode halts; stop with a report.
+
+**Phase B, while `n > 0`** (`QBD1`, `QBD2A`, table `QBDT2`): read an
+entry; by `syntax`:
+
+* `FEF-ARG-REQ` (`QBTFA1`): set the too-few flag; push `NIL`; *binds*;
+  `d` := `d + 1`; `i` := `i + 1`.
+* `FEF-ARG-OPT` (`QBOPT1`): if `l` is set, the microcode halts (an
+  optional argument after the local block): stop with a report.
+  Otherwise initialize by `init` (below).
+* `FEF-ARG-REST` (`QBRA1`): locate the local block; push `NIL`, an
+  empty rest argument; *binds*; `d` := `d + 1`; `i` := `i + 1`.
+* `FEF-ARG-AUX` (`QBDAUX`): locate the local block; initialize by
+  `init` (below).
+* `FEF-ARG-FREE` (`QBDFRE`): if `special`, `v` := `v + 1`; `i` := `i +
+  1`. Nothing is pushed.
+* `FEF-ARG-INTERNAL`, `FEF-ARG-INTERNAL-AUX` (`QBDINT`): if `special`,
+  `v` := `v + 1` and `i` := `i + 1`, nothing pushed. Otherwise locate
+  the local block, push `NIL`, `d` := `d + 1`, `i` := `i + 1`.
+* Syntax 7: stop with a report (halt).
+
+**Initialize without an argument** (`QBOPT4`, table `QBOPTT`), for an
+optional argument not supplied and an auxiliary variable. Push the value
+the table gives, then *binds*, `d` := `d + 1`, `i` := `i + 1`:
+
+| `init` | Handler | Value pushed |
+|---|---|---|
+| `FEF-INI-NONE`, `FEF-INI-COMP-C`, `FEF-INI-SELF` | `QBOPT3` | `NIL` when `special` is clear (compiled code sets the value). When set, the special's current value is read from its value cell without trapping on `DTP-NULL` and pushed, the special is bound to it (S2.8, 14.10), and the slot is then overwritten with `NIL` (uc-call-return 2546-2564): the slot ends as `NIL` |
+| `FEF-INI-NIL` | `QBOPT2` | `NIL` |
+| `FEF-INI-PNTR` | `QBOPNR` | `i` := `i + 1`; the word at `i` by a typed read (`TRANSPORT`, section 1) |
+| `FEF-INI-C-PNTR` | `QBOCPT` | `i` := `i + 1`; `p` := the word at `i` by a typed read; then the word at `pointer(p)` by a typed read |
+| `FEF-INI-OPT-SA` | `QBOPT5` | `i` := `i + 1`, past the alternate start, which is not taken; then as `FEF-INI-NONE` |
+| `FEF-INI-EFF-ADR` | `QBOEFF` | `i` := `i + 1`; `a` := the word at `i`, read raw; by bits 6-8 of `a` (table `QBOFDT`, uc-parameters 1749-1757): 0-3, the word at `pointer(fn) + (a & 377)` by a typed read (`QBFE` takes 8 bits, not an operand's 9); 4, the word at the constants origin (section 4.2) plus `a & 77`, typed read; 5, the word at `l + (a & 77)`, raw (the microcode halts if `l` is unset: stop with a report); 6, the word at `ap + 1 + (a & 77)`, raw; registers 5 and 6 are LOCAL and ARG reads under section 1's bound, so an address above `sp` stops with a report (14.9); 7, the microcode halts: stop with a report |
+| 10 to 17 | | stop with a report (`adl_dispatch`, unverified) |
+
+**The end** (`QBD2`, 2616-2626): locate the local block. The entry state
+at `ap - 1` := `FIX` with local block origin `(l - ap) & 377` and
+`%%LP-ENS-NUM-ARGS-AND-UNSAFE-FLAG` := `(r | 200 * unsafe) & 377`, every
+other bit 0. (A count above 77 spills into bits 6 and 7, as on the CADR,
+whose comment at `QBD2` assumes it does not; 14.13, CU5.) `t` := `v`:
+the function word with its pointer advanced past the special value cell
+slots the walk consumed (14.13, CU1). The ADL path does not read
+`%%FEFHI-MS-LOCAL-BLOCK-LENGTH`: its locals are the entries that push.
+
+### 14.7 Finishing the entry
+
+`QLENX`, `QLEERR` (uc-call-return 2198-2207).
+
+1. `fef` := `fn`; `pc` := `j`. The callee's entry points are therefore
+   the header's start PC and the alternate start of each
+   `FEF-INI-OPT-SA` optional argument; when several such arguments are
+   supplied, the last one's start wins.
+2. If `M-TRAP-ON-CALLS` is set: trap `CALL-TRAP` (error table 676,
+   `QMRCL-TRAP`, uc-macrocode 811-819) with the frame entered; the
+   proceed continues at step 3. The error flags `e` survive the trap:
+   the microcode saves and restores them around it (815-819), and the
+   continuation carries them, since `e` is not machine state.
+3. `ipmark` := `ap`: no call block is open in the new frame.
+4. If `e` = 0 the activation is complete. Otherwise push `FIX e` and
+   trap `FUNCTION-ENTRY` (error table 3213), from which the error
+   handler reads the flags (`QLEERR`; the microcode notes that the
+   handler knows this entry specially). The microcode has no restart
+   after it.
+
+After a complete entry `sp` is the last local, `ap` and `ipmark` are the
+new frame, and `t` is as 14.5 or 14.6 left it.
+
+### 14.8 Return
+
+`lm_return(vm, t)`: `QMDDR`, `QMEX1A`, `QIMOVE-EXIT` (uc-call-return
+756-806). It is reached from D-RETURN (sections 6.4 and 6.6) and from a
+return whose own destination is D-RETURN (step 10).
+
+1. If `ap` differs from `ipmark`, call blocks are still open in the
+   frame (a `*CATCH` block among them), and the CADR unwinds them
+   (`QMDDR-THROW`, 1482): stop `UNIMPLEMENTED` naming S3.6.
+2. `c` := the call state at `ap - 3`, read raw.
+3. If `%%LP-CLS-TRAP-ON-EXIT` is set in `c`: trap `EXIT-TRAP` (error
+   table 1616, `QMEX1-TRAP`, 842-847) with nothing changed; the proceed
+   continues at step 4.
+4. If `M-QBBFL` is set, `lm_unbind_block(vm)` pops the frame's binding
+   block (`BBLKP`, 2721; 14.10, section 15.9); `t` is preserved.
+5. If the data type of `t` is `DTP-STACK-CLOSURE`, the CADR copies the
+   closure out of the frame (`STACK-CLOSURE-RETURN-TRAP`, 827), which
+   allocates; if `%%LP-ENS-ENVIRONMENT-POINTER-POINTS-HERE` is set in
+   the entry state at `ap - 1`, it copies the frame's closure vector
+   (`QMEX1-COPY`). Either stops `UNIMPLEMENTED` naming S3.5.
+6. If `%%LP-CLS-ADI-PRESENT` is set in `c`, the CADR stores the value
+   into the multiple-value ADI and flushes the ADI (`QRAD1`, 938): stop
+   `UNIMPLEMENTED` naming S3.6. Otherwise `sp` := `ap - 4`.
+7. `do` := `%%LP-CLS-DELTA-TO-OPEN-BLOCK` and `da` :=
+   `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` of `c`. If `do` = 0 the frame is the
+   stack group's first (`QMXSG`, 921): stop `UNIMPLEMENTED` naming S3.7.
+   Otherwise `ipmark` := `ap - do` and `ap` := `ap - da`, both from the
+   old `ap`. The call state is guest-writable, so the runtime checks
+   the result: the new `ap` at or above the regular PDL's origin plus 3
+   and below the old `ap`, and the new `ipmark` between the new `ap` and
+   `sp` inclusive; otherwise it stops with a report. (The CADR would
+   follow any delta around its PDL buffer.)
+8. If function metering is enabled (14.4 step 4), stop as D3 says.
+9. Restore the caller. `M-QBBFL` := bit 16 of the exit state at `ap -
+   2`; the other `M-FLAGS` bits are unchanged. If
+   `%%LP-EXS-MICRO-STACK-SAVED` is set there, the caller waits in a
+   microcode continuation (`QMMPOP`, 907; design 5.4, evidence E7): stop
+   `UNIMPLEMENTED` naming S3.5 and S3.7. The word at `ap` must be a
+   `DTP-FEF-POINTER` that the FEF decoder accepts (`lm_fef_open`, as in
+   14.4 step 4); the slot is guest-writable, and the runtime stops with
+   a report otherwise. Then `fef` := the word at `ap` and `pc` :=
+   `%%LP-EXS-EXIT-PC` of the exit state.
+10. Deliver `t` by `%%LP-CLS-DESTINATION` of `c` (`QMDTBD`,
+    uc-parameters 1340-1349):
+
+| Code | Name | Delivery |
+|---|---|---|
+| 0 | `D-IGNORE` | none; the value stays in `t` |
+| 1 | `D-PDL` | push the typed pointer of `t` with `CDR-NEXT` (section 6.3) |
+| 2 | `D-RETURN` | return again, from the caller's frame: `lm_return(vm, t)` from step 1 |
+| 3 | `D-LAST` | push with `CDR-NIL` and activate the block at the restored `ipmark` (section 6.5, 14.4) |
+| 4 | `D-MICRO` | the value goes back to the microcode that called the frame: stop `UNIMPLEMENTED` naming S3.5. (Every caller with a saved micro-stack has already stopped at step 9; on the CADR code 4 without one acts as code 0, so this stop is a deliberate divergence on a corrupted call state) |
+| 5-7 | | the microcode halts (`ILLOP`): stop with a report |
+| 10-17 | | the 4-bit field indexes past the 8-entry table: stop with a report |
+
+A return to code 2 repeats the sequence for the caller, and so on up the
+chain, all within the one instruction. The return leaves `t` unchanged,
+except through a code-3 activation, which sets it as 14.5 or 14.6 says.
+
+**The CDR code bits of `t`.** `lm_return` takes `t`
+as it is and does not mask it. The microcode's comment at `QMDDR` asks
+for the bits above the typed pointer to be zero (756), but no step above
+reads them: step 5 reads only the data type, codes 1 and 3 replace the
+CDR code when they push, and after code 0 `t` keeps them, as the CADR's
+`M-T` does, where the branches ignore them (section 7). The paths that
+could read the whole word (multiple values, unwinding, a stack-group
+return) stop before they would. A value with `CDR-NEXT` bits, as
+POPPDL-n leaves after PUSH-NUMBER, therefore returns like any other.
+
+### 14.9 PDL bounds
+
+* Every push of this section (the call block, missing arguments, the
+  rest argument, locals, `FIX e`, the D-PDL and D-LAST deliveries) is a
+  raw write at `sp + 1` bounded as section 6.3 says: by open decision D6
+  of the state contract, the runtime stops where a push would pass
+  `A-QLPDLH`.
+* Every frame word read or written (`ap - 3` to `ap`, the word at
+  `ipmark`, the arguments, and the `FEF-INI-EFF-ADR` reads of registers
+  5 and 6 in 14.6) lies between the regular PDL's origin and
+  `sp`, section 1's bound. Activation sets `ap` to `ipmark`, which is at
+  or below `sp`, and the return's checks (14.8 step 7) keep the
+  restored frame inside it.
+* The deltas of 14.2 fit eight bits or the runtime stops.
+
+### 14.10 The binding package's interface (S2.8)
+
+The call package keeps `M-QBBFL` (`qbbfl` in section 15); the binding
+package binds and unbinds through the operations of section 15.9, which
+complete, trap with a continuation or stop as the interpreter's other
+steps do. The four points:
+
+1. **Leave** (14.4 step 3): the caller's `M-QBBFL` is saved in bit 16 of
+   its exit state and cleared, so a callee starts with no binding block
+   (15.3).
+2. **Fast entry** (14.5): after the locals are pushed, if
+   `%%FEFH-SV-BIND` is set, the walk of 15.9 over `%FEFHI-SV-BITMAP`
+   calls `lm_bind_entry(vm, s, word at the slot)` for each special
+   argument or local (`FRMBN1`), `s` starting at `pointer(fn) + 6`.
+3. **ADL entry** (14.6, *binds*): for an entry with `special` set,
+   `lm_bind_entry(vm, pointer(v), word in the slot just filled)`, then
+   `v` := `v + 1` (`QBSPCL`, `QBLSPCL`, 2627-2703). For `FEF-ARG-FREE`
+   and the special `FEF-ARG-INTERNAL` forms, `v` advances without a call
+   (14.6 phase B). The `v` left at the end is the `t` of 14.6's end.
+4. **Return** (14.8 step 4): if `M-QBBFL` is set, `lm_unbind_block(vm)`,
+   before the frame is popped, preserving `t`; step 9 then restores the
+   caller's `M-QBBFL` from bit 16 of its exit state.
+
+Every frame pop goes through 14.8, so no return leaves a frame's
+bindings behind; the frames a throw unwinds are S3.6's, which uses
+`lm_unbind_block` and `lm_unbind_to` the same way (15.9). The tail call
+that `QLLV-TAIL-REC` would make is refused while `M-QBBFL` is set; this
+section stops on every tail call (14.4 step 3).
+
+### 14.11 Where other packages begin
+
+| Detected at | Condition | Package |
+|---|---|---|
+| 14.4 step 2 | the callee is not a FEF | S3.5 (a halt for the `ILLOP` types) |
+| 14.4 step 3 | `TAIL-RECURSION-FLAG` not `NIL` | stop; 14.13, CU4 |
+| 14.4 step 4 | a method FEF needs `SELF-MAPPING-TABLE` | S3.5, S2.8 |
+| 14.4 step 4, 14.8 step 8 | function metering enabled | D3 |
+| 14.5, 14.6 | `%%LP-ENS-LCTYP` set (a lexpr or fexpr call, opened by `%OPEN-CALL-BLOCK` or the `%FEXPR-CALL` family) | 14.13, CQ2 |
+| 14.5, 14.6 | a special argument or local | `lm_bind_entry`, section 15.9 (14.10) |
+| 14.8 step 1 | call blocks open at the return | S3.6 |
+| 14.8 step 4 | a binding block to pop | `lm_unbind_block`, section 15.9 (14.10) |
+| 14.8 step 5 | a stack closure returned, or the frame's environment copied | S3.5 |
+| 14.8 step 6 | ADI present | S3.6 |
+| 14.8 step 7 | `do` = 0 | S3.7 |
+| 14.8 step 9 | the caller's micro-stack saved | S3.5, S3.7 |
+| 14.8 step 10 | destination 4 | S3.5 |
+
+No call or return reads `trap_ap_level`; the debug dispatch that does
+(uc-macrocode 29-35) is outside this contract.
+
+### 14.12 Worked examples
+
+The caller in every example: `fef` = `FEF-POINTER 600000`, `ap` = 5000,
+`ipmark` = 5000, `sp` = 5004; the entry state at 4777 has local block
+origin 3 (locals at 5003 and 5004); the exit state at 4776 is `FIX 0`;
+`M-QBBFL` = 0; the word at 5000 is `FEF-POINTER 600000`. The word at 5001 is `FIX 3`, at 5003 `FIX 7`. The
+instruction shown runs at `pc` 40, so `pc` is 41 while it executes,
+unless the example says otherwise. Values are invented.
+
+**C1. CALL0, no arguments, one local.** `CALL0 D-PDL FEF|6`; the slot
+reaches `G` = `FEF-POINTER 610000`, whose header has `%%FEFH-FAST-ARG`,
+start PC 30, `min` = `max` = 0 and `nloc` = 1. Fetch: `t` = `G`. Open:
+`z` = 5010, `do` = `da` = 10; 5005 = `FIX 204010` (destination 1, both
+deltas 10), 5006 = `FIX 0`, 5007 = `FIX 0`, 5010 = `G`; `ipmark` = `sp`
+= 5010. Activate: `r` = 0; 4776 = `FIX 41`; `ap` = 5010; 5007 = `FIX 1`
+(origin 1, no arguments); push `NIL` at 5011. After: `sp` = 5011,
+`ipmark` = 5010, `fef` = `G`, `pc` = 30, `t` = 0.
+
+**C2. Return to D-PDL.** From C1, `G` runs `MOVE D-RETURN LOCAL|0`: `t`
+= `NIL`. `ap` equals `ipmark`; `c` = `FIX 204010`; `sp` = 5004;
+`ipmark` = 5010 - 10 = 5000; `ap` = 5000; `M-QBBFL` := bit 16 of `FIX
+41`, 0; `fef` = `FEF-POINTER 600000`, `pc` = 41. Destination 1: 5005 =
+`NIL/NEXT`, `sp` = 5005, `t` = `NIL`.
+
+**C3. One argument, return to D-IGNORE.** `CALL D-IGNORE FEF|7` with
+`H` = `FEF-POINTER 620000` (fast, `min` = `max` = 1, `nloc` = 0, start
+PC 24): 5005 = `FIX 4010`, 5006 = 5007 = `FIX 0`, 5010 = `H`, `ipmark`
+= 5010. `MOVE D-LAST ARG|0` at halfword 42 (so `pc` = 43): 5011 = `FIX 3/NIL`, `sp` =
+5011, `r` = 1; 4776 = `FIX 43`; `ap` = 5010; 5007 = `FIX 402` (origin
+2, one argument); `pc` = 24, `t` = 0. `H` runs `MOVE D-RETURN ARG|0`:
+`t` = `FIX 3`; `sp` = 5004, `ipmark` = `ap` = 5000, `pc` = 43;
+destination 0 pushes nothing; `t` = `FIX 3`.
+
+**C4. An optional argument with an alternate start (ADL).** `K` =
+`FEF-POINTER 630000`, no fast option, start PC 32; three ADL entries
+without names: `FEF-ARG-REQ`; `FEF-ARG-OPT` with `FEF-INI-OPT-SA` and
+the init word `FIX 36`; `FEF-ARG-AUX` with `FEF-INI-NIL`. Called with
+two arguments at 5011 and 5012 (`r` = 2): phase A matches the required
+one (`d` = 5012) and the optional one (`j` = 36, `d` = 5013, `i` past
+the init word); phase B, the auxiliary: `l` = 5013, push `NIL` at 5013.
+Entry state `FIX 1003` (origin 3, two arguments), `pc` = 36, `t` =
+`FEF-POINTER 630006`. Called with one argument (`r` = 1): phase B meets
+the optional entry with `l` unset, skips the alternate start and pushes
+`NIL` at 5012; the auxiliary entry sets `l` = 5013 and pushes `NIL`
+there. Entry state `FIX 403`, `pc` = 32: the code at the header's start
+PC computes the optional argument's default.
+
+**C5. A rest argument (fast option).** `L` = `FEF-POINTER 640000`,
+fast, `min` = `max` = 1, `%%ARG-DESC-EVALED-REST`, `nloc` = 1, start PC
+20. Called with three arguments, 5011 = `FIX 1/NEXT`, 5012 = `FIX
+2/NEXT`, 5013 = `FIX 4/NIL`: `r` = 3 is above `max`, so push `LIST
+5012` at 5014; entry state `FIX 101404` (unsafe, three arguments,
+origin 4); no further locals; `sp` = 5014. `LOCAL|0` is the stack list
+`(2 4)`. Called with one argument: push one `NIL` at 5012; entry state
+`FIX 402`.
+
+**C6. A nested call, `(F (G x))`, to D-PDL.** `CALL D-PDL FEF|10` with
+`F` = `FEF-POINTER 650000` (fast, one argument, no locals): 5005 = `FIX
+204010`, `F` at 5010, `ipmark` = 5010. `CALL D-LAST FEF|11` with `G` =
+`FEF-POINTER 660000` (fast, one argument, no locals): `z` = 5014, `do`
+= 4, `da` = 14; 5011 = `FIX 602014`, `G` at 5014, `ipmark` = 5014.
+`MOVE D-LAST LOCAL|0`: 5015 = `FIX 7/NIL`; `G` is activated with `r` =
+1, `ap` = 5014. `G` returns `FIX 7` by D-RETURN: `sp` = 5010, `ipmark`
+= 5014 - 4 = 5010 (the block of `F`, still open), `ap` = 5014 - 14 =
+5000, `fef` and `pc` the caller's; destination 3: 5011 = `FIX 7/NIL`,
+`sp` = 5011, and `F` is activated with `r` = 1, `ap` = 5010. Its return
+restores `ipmark` = `ap` = 5000 and pushes its value at 5005.
+
+**C7. A recursive call to D-RETURN.** A frame of `R` = `FEF-POINTER
+670000` (fast, one argument, one local) at `ap` = 5010, called from the
+caller with destination 1; its argument is at 5011, its local at 5012,
+`ipmark` = 5010. `R` calls itself with `CALL D-RETURN FEF|6`: `z` =
+5016, `do` = `da` = 6, 5013 = `FIX 403006`, `ipmark` = 5016. The
+argument's D-LAST push activates the inner frame at `ap` = 5016 and
+saves `R`'s return PC in the exit state at 5006. The inner frame returns
+`FIX 1`: `sp` = 5012, `ipmark` = `ap` = 5010, and destination 2 returns
+again from the outer frame, whose call state at 5005 has destination 1:
+`sp` = 5004, `ap` = `ipmark` = 5000, and 5005 = `FIX 1/NEXT`. Both
+returns belong to the inner frame's D-RETURN instruction.
+`TAIL-RECURSION-FLAG` is `NIL`, so the CADR keeps both frames, as here.
+
+**C8. Wrong argument counts.** CALL0 of `H` (C3; one required
+argument): `r` = 0 is below `min`, the too-few flag; push `NIL` at 5011;
+entry state `FIX 2`; `pc` = 24; `ipmark` = 5010; push `FIX 1` at 5012
+and trap `FUNCTION-ENTRY` with `sp` = 5012. `H` with two arguments at
+5011 and 5012: the too-many flag; nothing pushed for arguments; entry
+state `FIX 1002`; push `FIX 2` at 5013 and trap.
+
+**C9. Destinations 4 to 7.** A returning frame whose call state holds
+destination 4 stops `UNIMPLEMENTED` (S3.5) after step 9 has restored the
+caller; 5, 6 or 7 stops there with a halt report.
+
+### 14.13 Unverified points and open questions
+
+* **CU1. `t` after an entry.** 14.5 and 14.6 give `t` as the microcode
+  leaves `M-T`: 0 after the fast option, the special value cell cursor
+  after the ADL. Compiled code does not test `t` before setting it, but
+  the lockstep compares it. Experiment: the lockstep's first boundary
+  after a fast entry and after an ADL entry. If the reference differs,
+  `t` takes the reference's value; the default is as given.
+* **CU2. `fef` and `pc` at a `FUNCTION-ENTRY` or `CALL-TRAP` trap.**
+  14.7 sets them before either trap, since `QLENX` sets the location
+  counter first. Experiment: a fixture calling a one-argument FEF with
+  none, run in the reference and compared at the trap. Default as given.
+* **CU3. Deltas above 377.** The CADR truncates a delta to its 8-bit
+  field, which would misplace the return; the runtime stops. Experiment:
+  the adapter's largest `do` and `da` over a boot and Listener session.
+  If System 100 never reaches 400 the stop is never taken; default:
+  stop.
+* **CU4. Tail recursion.** The microcode assembles `A-TAIL-RECURSION` as
+  a symbol pointer (uc-parameters 726), and the release only reads
+  `TAIL-RECURSION-FLAG` (`sys/patch/system-98-16.lisp` 472). Experiment:
+  read the word in the booted world and watch it over the S0.11 run.
+  Default: stop when it is not `NIL`.
+* **CU5. More than 77 arguments.** The entry state has six bits of
+  count; 14.5 and 14.6 store what the microcode deposits. Experiment: a
+  fixture passing 100 arguments to a FEF with a rest argument, in the
+  reference. Default as given.
+* **CU6. A FEF the decoder refuses.** The microcode enters any word a
+  `DTP-FEF-POINTER` addresses; the runtime refuses a header that fails
+  design 5.2's validation, and at a return a `%LP-FEF` word that is not
+  one (14.8 step 9). Compiled calls are expected never to reach such a
+  word. Experiment: the S1.6/E2 FEF corpus run through the decoder, and
+  the lockstep over boot and Listener showing no such stop. Default:
+  stop with the decoder's report.
+* **CU7. A fast-option FEF with a rest argument and `nloc` = 0.** The
+  fast rest path assumes the rest argument is counted among the locals.
+  Experiment: the S1.8 census of FEF headers, counting fast-option FEFs
+  with a rest bit and `%%FEFHI-MS-LOCAL-BLOCK-LENGTH` 0. Default: stop
+  with a report (14.5).
+* **CU8. Transport traps inside an ADL walk.** A `TRANS-TRAP` from an
+  init option's typed read leaves the CADR in the middle of the walk.
+  Experiment: a fixture FEF whose `FEF-INI-PNTR` init word is an
+  unbound-marker forward, run in the reference to see the trap and its
+  proceed. Default: stop `UNIMPLEMENTED` (14.6).
+* **CQ1. `CALL-TRAP` and `EXIT-TRAP` proceeds.** These debugger traps
+  (`M-TRAP-ON-CALLS`, `%%LP-CLS-TRAP-ON-EXIT`) continue at the step
+  named; the trap package (design 8.3) supplies the continuation.
+* **CQ2. Lexpr and fexpr calls.** `%%LP-ENS-LCTYP` is set only by
+  `%OPEN-CALL-BLOCK` with a call type and by the `%FEXPR-CALL` family
+  (uc-call-return 1680, 1914-1926), and no stage of plan.md names them.
+  The owner decides which package specifies them; this section stops
+  on them (14.5, 14.6).
+
+### 14.14 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives `QICALL CALL` and `QICAL0
+CALL0` with this section as their contract.
+
 ## 15. Special binding (S2.8)
 
 This section gives what binding a special variable and undoing the
@@ -2119,8 +2746,8 @@ None of the three has a destination; `pc` advances by one halfword.
 4. Step A, step B with `v` = `t`.
 
 Deliver `t` (section 6.6): the stored word, with the cell's CDR-code
-bits. With D-RETURN such a `t` does not meet 6.4's precondition; the
-runtime stops as for POPPDL (12.12, 12.15 Q3). Stack effect: pops 2, then the delivery. `%BIND` binds any cell a
+bits. With D-RETURN `lm_return` takes that `t` as it is (section 14.8).
+Stack effect: pops 2, then the delivery. `%BIND` binds any cell a
 locative names, such as `(%BIND (LOCF *PACKAGE*) ...)`
 (`sys/sys/ltop.lisp` 421).
 

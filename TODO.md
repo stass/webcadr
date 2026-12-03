@@ -654,6 +654,10 @@ that falls outside or between its packages.
   (`(return (1+ x))` is MISC D-RETURN). The microcode dispatches on the
   destination before the operation (instruction contract 6.6); S2.7
   replaces the stop with the return and call activation.
+- [Medium] docs/instruction-contract.md 14.13 CQ2: lexpr and fexpr calls
+  (`%%LP-ENS-LCTYP` set by `%OPEN-CALL-BLOCK` and the `%FEXPR-CALL`
+  family) stop at FEF entry, and no plan stage specifies them; assign
+  them a package and specify the entry paths `QLFRA1` and `QREW1`.
 
 ## Security residuals
 
