@@ -428,16 +428,21 @@ resets the bus with the PROM disabled and goes on running.
 **The boot signal** is reset followed by a forced call to location 0, so
 the PROM runs. The signal clears no memory, disk or device register. The
 memo requires the PROM to clear the internal memories and load the
-microcode and main memory from the disk ("Self Bootstrapping"): a cold
-boot. That this PROM does so is checked by H9a's comparison at its exit. The
+microcode and main memory from the disk ("Self Bootstrapping"). This
+PROM loads the microcode only; the band load belongs to the microcode's cold
+path (5.2). That the PROM's load matches is checked by H9a's comparison at
+its exit. The
 signal's sources are power-on and the host (`lm_boot_signal`). A boot signal sent by Chaosnet packets is not
 modelled.
 
-The memo makes the character typed with the keyboard's boot keys
-"available to the bootstrap for selection of software options". Where the
-hardware holds it, which code reads it and what a boot that keeps the
-running world preserves are not established (H20), so `lm_boot_signal`
-takes no character and gives a cold boot only.
+The character typed with the keyboard's boot keys reaches the loaded
+microcode as a keyboard word: the signal sets the keyboard-ready bit of the
+I/O board and the low six bits of the word are 046 for a cold boot and 062
+for a warm boot (H20). `lm_boot_signal` takes cold or warm and presents the
+word before the PROM runs; the microcode at location 6 chooses (5.2). The
+memo's "load the microcode and main memory from the disk" is the
+discrepancy for the PROM: the PROM loads the microcode, and the band load
+belongs to the microcode's cold path.
 
 What reset and the forced call leave in the SPC stack and the registers
 is provisional (H9b), as is the source of the instruction that follows a
@@ -612,7 +617,7 @@ would be unsafe in the runtime (4.2).
 | H17 | The instruction-stream advance after a main-loop return happens in the return's own step, after that step's instruction has read its sources; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | usim's timing, as 3.5 gives it; the memo's following cycle is the discrepancy |
 | H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each such read or map use |
 | H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An address of a device usim models and section 8 does not stops where it is reached; an address no device claims answers as usim's bus does (8.1) |
-| H20 | A boot that keeps the running world is chosen by the character typed with the boot keys. Where the hardware holds the character, whether the PROM or the microcode reads it, and what such a boot clears are not established | The specification role reads `iob.text`, `nboot.text`, the I/O board schematic and the boot entry of the microcode; then the oracle and T0 are warm booted from one checkpoint and compared by frame dump at the Listener | `lm_boot_signal` gives a cold boot only, and `docs/compatibility.md` lists warm boot as a limitation |
+| H20 | A boot signal presents a keyboard word to the microcode: location 6 of the loaded microcode reads CSR bit 5 and the low six bits of the word, takes a cold boot (reload the band) for octal 046 or no word, and a warm boot (no band reload) for any other code, 062 for RETURN (`ukbd.lisp`, `nboot.text`). The I/O board schematic is not in the release tree; that a warm boot of the oracle and of T0 from one checkpoint agree is not compared (`profiles/100/evidence/H20.md`) | The warm-boot comparison of S4.6, which needs a usim fork change (state restore with export, or a clean boot at a boundary); the specification role reads `showmcr` output for a main-memory section of the MCR | usim's behaviour: the signal presents usim's word (077600046 cold, 077600062 warm) and runs the PROM; main memory is kept except word 777 and any MCR main-memory section; if the fork is not changed the default stands uncompared |
 
 ## 5. Boot
 
@@ -655,11 +660,16 @@ recorded in `profiles/100/sources.lock`.
 
 ### 5.2 Booting a running machine
 
-`lm_boot_signal(vm)` raises the boot signal on a machine that has state.
-The PROM runs again and cold boots the current band (3.7). This is how
-the user recovers a machine stuck in a loop. The call is refused on a
-machine stopped `FAULT` (section 10). A warm boot, which keeps the
-running world, is not offered; H20 says what would allow it.
+`lm_boot_signal(vm, kind)` raises the boot signal on a machine that has
+state; `kind` is cold or warm and any other value is refused. The signal
+presents usim's keyboard word to the I/O board (keyboard ready set, word
+077600046 for cold and 077600062 for warm, with the keyboard interrupt as
+usim raises it) and runs the PROM again. The loaded microcode then
+chooses: a cold boot reloads the current band, a warm boot goes to the
+start of the world's initialisation with main memory as it is, and any
+code other than 046 is warm in the microcode (H20). The PROM reloads the control store on
+either path. A cold boot is how the user recovers a machine stuck in a
+loop. The call is refused on a machine stopped `FAULT` (section 10).
 
 The reference's adapter numbers boundaries from one power-on
 (`docs/reference.md`) and is given no boot signal inside a run. A session
@@ -1427,7 +1437,7 @@ Other documents:
 | `docs/device-contract.md` | Register level throughout, with the device record's layout and each device's reset; `%DISK-OP` (2.5), key delivery (3.2), the tick handler (4), `%BEEP` (5.3), mouse tracking (7.2), the unknown-part rule (8) and the Chaosnet interrupt service (13.4, 13.5) go |
 | `docs/lockstep.md`, `docs/fixtures.md`, `docs/reference.md` | Loading by section 6; the record of 7.1; the micro record; version 3 exports; the fork changes of 7.5; the roles of 4.4 |
 | The eight contracts of A.1 | With the code they describe they move to `docs/microcode-notes/`, each headed by one line saying it specifies no code (O1) |
-| `docs/compatibility.md` | Oracle-only facts; tested workloads; the lockstep limit of 5.2; no warm boot (H20); T0 only under a control store other than the release's |
+| `docs/compatibility.md` | Oracle-only facts; tested workloads; the lockstep limit of 5.2; the warm-boot facts of H20; T0 only under a control store other than the release's |
 | `docs/build.md` | `check-seeded`; which tests need the microload; the module build and its reproducibility check |
 | `TODO.md` | Items under the removed contracts and code are deleted with the code (O1) |
 

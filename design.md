@@ -318,9 +318,10 @@ because the PROM did not run is listed by name (engine 5.3).
 ### 5.2 Booting a running machine
 
 `lm_boot_signal` raises the boot signal on a machine that has state: the
-PROM runs again and cold boots the current band. This is how the user
-recovers a machine stuck in a loop. A session that contains a boot signal
-is compared in lockstep up to the signal and checked functionally after
+PROM runs again with a boot code (cold or warm) presented as a keyboard word,
+and the loaded microcode reloads the current band (cold) or keeps main memory
+(warm). A cold boot is how the user recovers a machine stuck in a
+loop. A session that contains a boot signal is compared in lockstep up to the signal and checked functionally after
 it, because main memory is not cleared and time carries over, so no
 reference state exists for it (engine 5.2; `docs/compatibility.md`).
 
