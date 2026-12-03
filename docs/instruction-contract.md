@@ -2416,8 +2416,9 @@ return whose own destination is D-RETURN (step 10).
    cleanups open in the frame and continues this return at step 2.
 2. `c` := the call state at `ap - 3`, read raw.
 3. If `%%LP-CLS-TRAP-ON-EXIT` is set in `c`: trap `EXIT-TRAP` (error
-   table 1616, `QMEX1-TRAP`, 842-847) with nothing changed; the proceed
-   continues at step 4.
+   table 1616, `QMEX1-TRAP`, 842-847) with nothing changed since step 1
+   (step 1 has already unwound the open blocks); the proceed continues
+   at step 4.
 4. If `M-QBBFL` is set, `lm_unbind_block(vm)` pops the frame's binding
    block (`BBLKP`, 2721; 14.10, section 15.9); `t` is preserved.
 5. If the data type of `t` is `DTP-STACK-CLOSURE`, the CADR copies the
