@@ -160,7 +160,8 @@ LM_TEST(mem_read_only_page_refuses_writes)
 	LM_CHECK(lm_mem_write(va_of(2, 4), FIX(5)) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(report_is(LM_MEM_WRITE_FAULT, LM_MEM_RAW_WRITE, va_of(2, 4),
 	    2));
-	LM_CHECK(lm_mem_write_typed(va_of(2, 4), FIX(5)) == LM_MEM_WRITE_FAULT);
+	LM_CHECK(lm_mem_write_typed(va_of(2, 4), LM_KIND_TRANSPORT_WRITE,
+	    FIX(5)) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(lm_mem_read_phys(pa_of(1, 4), &q) == LM_MEM_OK && q == FIX(4));
 	LM_CHECK(lm_mem_store_count() == 1);
 }
@@ -193,8 +194,10 @@ LM_TEST(mem_gap_and_bit_24_aliases_stop)
 	for (size_t i = 0; i < sizeof(gap) / sizeof(gap[0]); i++) {
 		LM_CHECK(lm_mem_read(gap[i], &q) == LM_MEM_GAP);
 		LM_CHECK(lm_mem_write(gap[i], FIX(1)) == LM_MEM_GAP);
-		LM_CHECK(lm_mem_read_typed(gap[i], &q) == LM_MEM_GAP);
-		LM_CHECK(lm_mem_write_typed(gap[i], FIX(1)) == LM_MEM_GAP);
+		LM_CHECK(lm_mem_read_typed(gap[i], LM_KIND_TRANSPORT,
+		    &q) == LM_MEM_GAP);
+		LM_CHECK(lm_mem_write_typed(gap[i], LM_KIND_TRANSPORT_WRITE,
+		    FIX(1)) == LM_MEM_GAP);
 		LM_CHECK(report_is(LM_MEM_GAP, LM_MEM_TYPED_WRITE, gap[i], 0));
 	}
 	LM_CHECK(lm_mem_store_count() == 0);
@@ -292,12 +295,14 @@ LM_TEST(mem_device_page_calls_its_slot)
 	LM_CHECK(lm_mem_set_device(slot, record, &rec) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(9, 4), &q) == LM_MEM_OK && q == FIX(77));
 	LM_CHECK(rec.vaddr == va_of(9, 4));
-	LM_CHECK(lm_mem_read_typed(va_of(9, 4), &q) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_typed(va_of(9, 4), LM_KIND_TRANSPORT,
+	    &q) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(va_of(9, 4), 0) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(rec.calls == 2);
 	LM_CHECK(lm_xlate_set(9, lm_xlate_entry(slot, LM_XLATE_READ_WRITE,
 	    LM_XLATE_DEVICE)) == LM_MEM_OK);
-	LM_CHECK(lm_mem_write_typed(va_of(9, 4), FIX(1)) == LM_MEM_UNSUPPORTED);
+	LM_CHECK(lm_mem_write_typed(va_of(9, 4), LM_KIND_TRANSPORT_WRITE,
+	    FIX(1)) == LM_MEM_UNSUPPORTED);
 	LM_CHECK(report_is(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_WRITE, va_of(9, 4),
 	    slot));
 	LM_CHECK(rec.calls == 2);
@@ -412,7 +417,8 @@ LM_TEST(mem_every_write_path_ends_in_the_store_routine)
 	LM_CHECK(lm_mem_store_count() == 0);
 	LM_CHECK(lm_mem_write(va_of(1, 0), FIX(1)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 1);
-	LM_CHECK(lm_mem_write_typed(va_of(1, 0), FIX(2)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_typed(va_of(1, 0), LM_KIND_TRANSPORT_WRITE,
+	    FIX(2)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 2);
 	LM_CHECK(lm_mem_write_phys(pa_of(1, 1), FIX(3)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 3);
@@ -423,32 +429,12 @@ LM_TEST(mem_every_write_path_ends_in_the_store_routine)
 	/* Reads, code fetches and stopped writes store nothing. */
 	uint16_t h;
 	LM_CHECK(lm_mem_read(va_of(1, 0), &q) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read_typed(va_of(1, 0), &q) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read_typed(va_of(1, 0), LM_KIND_TRANSPORT,
+	    &q) == LM_MEM_OK);
 	LM_CHECK(lm_mem_fetch_code(va_of(1, 0), 0, 1, &h) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(va_of(5, 0), 0) == LM_MEM_PAGE_FAULT);
 	LM_CHECK(lm_mem_write_phys(FRAMES * LM_PAGE_SIZE, 0) == LM_MEM_BAD_PADDR);
 	LM_CHECK(lm_mem_store_count() == 4);
-}
-
-LM_TEST(mem_typed_read_passes_fixnums_only)
-{
-	lm_q_t q = 0;
-
-	setup(1, 1, LM_XLATE_READ_WRITE);
-	for (uint32_t type = 0; type < 32; type++) {
-		lm_q_t word = lm_q_make(LM_CDR_NEXT, type, 0x1234);
-		lm_mem_status_t want = type == LM_DTP_FIX ? LM_MEM_OK :
-		    type < LM_DATA_TYPE_COUNT ? LM_MEM_NEEDS_TRANSPORT :
-		    LM_MEM_BAD_DATA_TYPE;
-
-		LM_CHECK(lm_mem_write(va_of(1, type), word) == LM_MEM_OK);
-		q = 0;
-		LM_CHECK(lm_mem_read_typed(va_of(1, type), &q) == want);
-		LM_CHECK(q == word);
-		if (want != LM_MEM_OK)
-			LM_CHECK(report_is(want, LM_MEM_TYPED_READ, va_of(1, type),
-			    type) && lm_mem_report()->word == word);
-	}
 }
 
 LM_TEST(mem_typed_write_keeps_the_destination_cdr_code)
@@ -458,35 +444,15 @@ LM_TEST(mem_typed_write_keeps_the_destination_cdr_code)
 	setup(1, 1, LM_XLATE_READ_WRITE);
 	LM_CHECK(lm_mem_write(va_of(1, 0), lm_q_make(LM_CDR_NEXT, LM_DTP_FIX, 1)) ==
 	    LM_MEM_OK);
-	LM_CHECK(lm_mem_write_typed(va_of(1, 0),
+	LM_CHECK(lm_mem_write_typed(va_of(1, 0), LM_KIND_TRANSPORT_WRITE,
 	    lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 42)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(1, 0), &q) == LM_MEM_OK);
 	LM_CHECK(q == lm_q_make(LM_CDR_NEXT, LM_DTP_FIX, 42));
 	/* The value's own type is not checked: only the destination's. */
-	LM_CHECK(lm_mem_write_typed(va_of(1, 0),
+	LM_CHECK(lm_mem_write_typed(va_of(1, 0), LM_KIND_TRANSPORT_WRITE,
 	    lm_q_make(LM_CDR_NORMAL, LM_DTP_LIST, 7)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(1, 0), &q) == LM_MEM_OK);
 	LM_CHECK(q == lm_q_make(LM_CDR_NEXT, LM_DTP_LIST, 7));
-}
-
-LM_TEST(mem_typed_write_stops_on_destinations_needing_transport)
-{
-	lm_q_t q = 0;
-
-	setup(1, 1, LM_XLATE_READ_WRITE);
-	for (uint32_t type = 0; type < 32; type++) {
-		lm_q_t dest = lm_q_make(LM_CDR_NORMAL, type, 0x55);
-		lm_mem_status_t want = type < LM_DATA_TYPE_COUNT ?
-		    LM_MEM_NEEDS_TRANSPORT : LM_MEM_BAD_DATA_TYPE;
-
-		if (type == LM_DTP_FIX)
-			continue;
-		LM_CHECK(lm_mem_write(va_of(1, 2), dest) == LM_MEM_OK);
-		LM_CHECK(lm_mem_write_typed(va_of(1, 2), FIX(1)) == want);
-		LM_CHECK(report_is(want, LM_MEM_TYPED_WRITE, va_of(1, 2), type));
-		LM_CHECK(lm_mem_report()->word == dest);
-		LM_CHECK(lm_mem_read(va_of(1, 2), &q) == LM_MEM_OK && q == dest);
-	}
 }
 
 LM_TEST(mem_strerror_names_every_status)

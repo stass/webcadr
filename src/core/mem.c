@@ -39,6 +39,15 @@ _Static_assert(LM_STORE_MAX_FRAMES - 1u <= LM_XLATE_FRAME_MASK &&
     "an xlate entry holds every frame and slot");
 _Static_assert(LM_FEF_HALFWORDS_PER_WORD == 2 && LM_FEF_HALFWORD_SIZE == 16,
     "a code fetch selects one of two 16-bit halves");
+_Static_assert(LM_TRANSPORT_DATA_TYPE_POS == LM_Q_DATA_TYPE_POS &&
+    LM_TRANSPORT_DATA_TYPE_SIZE == LM_Q_DATA_TYPE_SIZE &&
+    LM_TRANSPORT_CODES == 1u << LM_Q_DATA_TYPE_SIZE,
+    "the transport and word tables agree on the data type");
+_Static_assert(LM_PAGED_LIMIT <= (uint32_t)1 << LM_TRANSPORT_INDEX_POS,
+    "a word whose map bit the funnel reads has the index's low bit clear, "
+    "where replacing that bit and ORing the map bit into it agree");
+_Static_assert(LM_MAP_OLDSPACE_META_BIT != LM_MAP_EXTRA_PDL_META_BIT,
+    "meta_flag() tells the two map bits apart");
 
 /* The physical store: its words are written only by store_word(). */
 static lm_q_t store[LM_STORE_MAX_FRAMES * LM_PAGE_SIZE];
@@ -214,20 +223,219 @@ read_word(lm_mem_access_t access, lm_vaddr_t va, lm_q_t *out)
 }
 
 /*
- * Whether a typed access may use q as it is. The word table defines the
- * meaning of one data type only, DTP-FIX (word.json `fixnum`); every
- * other type waits for the transport contract (mem.h, "Typed accesses").
+ * Typed accesses (mem.h, "Typed accesses"). Each word a typed access
+ * reads goes through dispatch(), which picks the access kind's table entry
+ * for it, and follow() acts on the entry: it ends the access, moves it to
+ * the address a forwarding word names, or stops it with stop_on().
+ */
+
+/* Records a stop on the typed word q at va, dispatched on by kind. */
+static lm_mem_status_t
+stop_word(lm_mem_status_t status, lm_mem_access_t access, lm_vaddr_t va,
+    lm_access_kind_t kind, lm_q_t q, const char *name, bool unverified)
+{
+	stop(status, access, va, lm_q_data_type(q), q);
+	report.kind = kind;
+	report.name = name;
+	report.unverified = unverified;
+	return status;
+}
+
+/* Whether two of the table's names, each possibly NULL, are the same. */
+static bool
+same_name(const char *a, const char *b)
+{
+	if (a == NULL || b == NULL)
+		return a == b;
+	while (*a != '\0' && *a == *b) {
+		a++;
+		b++;
+	}
+	return *a == *b;
+}
+
+/* The xlate flag that clears map meta bit `bit`. */
+static uint32_t
+meta_flag(uint32_t bit)
+{
+	return bit == LM_MAP_OLDSPACE_META_BIT ? LM_XLATE_OLDSPACE :
+	    LM_XLATE_EXTRA_PDL;
+}
+
+/*
+ * The entry of `kind` for word q, found at (or, for the write test, to be
+ * stored at) va. The map bit is read only when the entries for map bit
+ * clear and set differ in outcome, so a word whose outcome the map bit
+ * does not decide never faults on the page it points to.
  */
 static lm_mem_status_t
-check_typed(lm_mem_access_t access, lm_vaddr_t va, lm_q_t q)
+dispatch(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
+    lm_q_t q, const lm_transport_entry_t **out)
 {
-	uint32_t type = lm_q_data_type(q);
+	const lm_transport_entry_t *clear =
+	    &lm_transport_actions[kind][lm_q_data_type(q) * 2];
+	const lm_transport_entry_t *set = clear + 1;
+	lm_vaddr_t to = lm_vaddr_of(q);
+	lm_xlate_t e;
 
-	if (!lm_data_type_is_defined(type))
-		return stop(LM_MEM_BAD_DATA_TYPE, access, va, type, q);
-	if (type != LM_DTP_FIX)
-		return stop(LM_MEM_NEEDS_TRANSPORT, access, va, type, q);
+	if (clear->action == set->action && same_name(clear->error, set->error)) {
+		*out = set;
+		return LM_MEM_OK;
+	}
+	if (to >= LM_PAGED_LIMIT)
+		return stop_word(LM_MEM_UNSUPPORTED, access, va, kind, q,
+		    "map bit of an address outside the paged space", false);
+	e = xlate[to >> LM_PAGE_BITS];
+	if ((e & LM_XLATE_ACCESS_MASK) == 0) {
+		stop(LM_MEM_PAGE_FAULT, access, va, to >> LM_PAGE_BITS, q);
+		report.kind = kind;
+		return LM_MEM_PAGE_FAULT;
+	}
+	*out = (e & meta_flag(lm_access_kinds[kind].map_bit)) ? clear : set;
 	return LM_MEM_OK;
+}
+
+/* Stops the access on an entry whose outcome neither returns nor forwards. */
+static lm_mem_status_t
+stop_on(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
+    lm_q_t q, const lm_transport_entry_t *e)
+{
+	lm_mem_status_t status = LM_MEM_UNSUPPORTED;
+	const char *name = e->handler;
+
+	switch ((lm_transport_action_t)e->action) {
+	case LM_ACTION_TRANSPORT:
+		status = LM_MEM_NEEDS_TRANSPORT;
+		break;
+	case LM_ACTION_TRAP:
+		status = LM_MEM_TRAP;
+		name = e->error;
+		break;
+	case LM_ACTION_ILLEGAL:
+		status = LM_MEM_HALT;
+		break;
+	case LM_ACTION_SELF_REFERENCE:
+	case LM_ACTION_EXTRA_PDL_CHECK:
+	case LM_ACTION_STACK_CLOSURE_CHECK:
+		status = LM_MEM_UNIMPLEMENTED;
+		break;
+	case LM_ACTION_RETURN:
+	case LM_ACTION_FORWARD_EXTERNAL_VALUE_CELL:
+	case LM_ACTION_FORWARD_ONE_Q:
+	case LM_ACTION_FORWARD_HEADER:
+	case LM_ACTION_FORWARD_BODY:
+		/* Not stops: follow() acts on them, and the write test has none
+		 * of the forwards (tools/gen-transport-table checks). */
+		name = "outcome not a stop";
+		break;
+	}
+	return stop_word(status, access, va, kind, q, name, e->unverified);
+}
+
+/*
+ * Reads the word at va for a typed access. A typed write stops at a device
+ * on its way: a device read can have side effects, and the write has not
+ * yet decided to happen.
+ */
+static lm_mem_status_t
+read_cell(lm_mem_access_t access, lm_vaddr_t va, lm_q_t *out)
+{
+	target_t t;
+	lm_mem_status_t status = resolve(access, va, false, 0, &t);
+
+	if (status != LM_MEM_OK)
+		return status;
+	if (t.device && access == LM_MEM_TYPED_WRITE)
+		return stop(LM_MEM_UNSUPPORTED, access, va, t.slot, 0);
+	return load(access, va, &t, out);
+}
+
+/*
+ * Where the body-forward q at va leads: its pointer names the object's old
+ * header, which holds a header-forward to the new one, and the word keeps
+ * its offset from the header. This reads profiles/100/README.md ("a
+ * body-forward goes through its object's header-forward"); the table has
+ * no field for the arithmetic, so it is provisional (TODO.md). Anything
+ * else is a structure the table gives no outcome for.
+ */
+static lm_mem_status_t
+body_forward(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
+    lm_q_t q, lm_vaddr_t *next)
+{
+	lm_vaddr_t header = lm_vaddr_of(q);
+	lm_q_t h;
+	lm_mem_status_t status;
+
+	if (header >= va)
+		return stop_word(LM_MEM_UNSUPPORTED, access, va, kind, q,
+		    "body forward whose header is not below it", false);
+	status = read_cell(access, header, &h);
+	if (status != LM_MEM_OK)
+		return status;
+	if (lm_q_data_type(h) != LM_DTP_HEADER_FORWARD)
+		return stop_word(LM_MEM_UNSUPPORTED, access, header, kind, h,
+		    "body forward to a word that is not a header forward", false);
+	/* Below 2^26, so no wrap; resolve() refuses it past the pointer. */
+	*next = lm_vaddr_of(h) + (va - header);
+	return LM_MEM_OK;
+}
+
+/*
+ * Runs kind's outcomes from the word at *va: on LM_MEM_OK, *va and *q are
+ * the address and word the access ends on.
+ */
+static lm_mem_status_t
+follow(lm_mem_access_t access, lm_access_kind_t kind, lm_vaddr_t *va,
+    lm_q_t *q)
+{
+	lm_vaddr_t at = *va;
+
+	for (uint32_t forwards = 0;; forwards++) {
+		const lm_transport_entry_t *e;
+		lm_vaddr_t next = 0;
+		lm_q_t word;
+		lm_mem_status_t status = read_cell(access, at, &word);
+
+		if (status == LM_MEM_OK)
+			status = dispatch(access, at, kind, word, &e);
+		if (status != LM_MEM_OK)
+			return status;
+		switch ((lm_transport_action_t)e->action) {
+		case LM_ACTION_RETURN:
+			*va = at;
+			*q = word;
+			return LM_MEM_OK;
+		case LM_ACTION_FORWARD_EXTERNAL_VALUE_CELL:
+		case LM_ACTION_FORWARD_ONE_Q:
+		case LM_ACTION_FORWARD_HEADER:
+			next = lm_vaddr_of(word);
+			break;
+		case LM_ACTION_FORWARD_BODY:
+			status = body_forward(access, at, kind, word, &next);
+			if (status != LM_MEM_OK)
+				return status;
+			break;
+		case LM_ACTION_TRANSPORT:
+		case LM_ACTION_TRAP:
+		case LM_ACTION_ILLEGAL:
+		case LM_ACTION_SELF_REFERENCE:
+		case LM_ACTION_EXTRA_PDL_CHECK:
+		case LM_ACTION_STACK_CLOSURE_CHECK:
+			return stop_on(access, at, kind, word, e);
+		}
+		if (forwards == LM_MEM_MAX_FORWARDS)
+			return stop_word(LM_MEM_FORWARD_LIMIT, access, at, kind,
+			    word, e->handler, e->unverified);
+		at = next;
+	}
+}
+
+/* Whether kind is a read access kind, as a typed read or write names. */
+static bool
+read_kind(lm_access_kind_t kind)
+{
+	return (uint32_t)kind < LM_ACCESS_KIND_COUNT &&
+	    !lm_access_kinds[kind].written;
 }
 
 const char *
@@ -243,8 +451,11 @@ lm_mem_strerror(lm_mem_status_t status)
 	case LM_MEM_NO_DEVICE: return "no device handler";
 	case LM_MEM_DEVICE_ERROR: return "device handler refused the access";
 	case LM_MEM_CODE_BOUND: return "code fetch outside the FEF";
-	case LM_MEM_BAD_DATA_TYPE: return "data type not in the word table";
-	case LM_MEM_NEEDS_TRANSPORT: return "word needs transport";
+	case LM_MEM_NEEDS_TRANSPORT: return "pointer to old space needs transport";
+	case LM_MEM_TRAP: return "access kind traps on the word";
+	case LM_MEM_HALT: return "access kind halts the microcode";
+	case LM_MEM_FORWARD_LIMIT: return "too many forwarding words";
+	case LM_MEM_UNIMPLEMENTED: return "outcome needs state the tables lack";
 	case LM_MEM_UNSUPPORTED: return "access not defined by the funnel";
 	case LM_MEM_BAD_ARGUMENT: return "argument out of range";
 	}
@@ -338,34 +549,41 @@ lm_mem_write(lm_vaddr_t va, lm_q_t word)
 }
 
 lm_mem_status_t
-lm_mem_read_typed(lm_vaddr_t va, lm_q_t *out)
+lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t *out)
 {
 	lm_q_t q;
-	lm_mem_status_t status = read_word(LM_MEM_TYPED_READ, va, &q);
+	lm_mem_status_t status;
 
-	if (status != LM_MEM_OK)
-		return status;
-	*out = q;
-	return check_typed(LM_MEM_TYPED_READ, va, q);
+	if (!read_kind(kind))
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_TYPED_READ, va,
+		    (uint32_t)kind, 0);
+	status = follow(LM_MEM_TYPED_READ, kind, &va, &q);
+	if (status == LM_MEM_OK)
+		*out = q;
+	return status;
 }
 
 lm_mem_status_t
-lm_mem_write_typed(lm_vaddr_t va, lm_q_t word)
+lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind, lm_q_t word)
 {
+	const lm_transport_entry_t *test;
 	target_t t;
 	lm_q_t dest;
-	lm_mem_status_t status =
-	    resolve(LM_MEM_TYPED_WRITE, va, true, word, &t);
+	lm_mem_status_t status;
 
+	if (!read_kind(kind))
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_TYPED_WRITE, va,
+		    (uint32_t)kind, word);
+	status = follow(LM_MEM_TYPED_WRITE, kind, &va, &dest);
+	if (status == LM_MEM_OK)
+		status = dispatch(LM_MEM_TYPED_WRITE, va, LM_KIND_GC_WRITE_TEST,
+		    word, &test);
 	if (status != LM_MEM_OK)
 		return status;
-	if (t.device)
-		return stop(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_WRITE, va, t.slot,
-		    word);
-	status = load(LM_MEM_TYPED_WRITE, va, &t, &dest);
-	if (status != LM_MEM_OK)
-		return status;
-	status = check_typed(LM_MEM_TYPED_WRITE, va, dest);
+	if (test->action != LM_ACTION_RETURN)
+		return stop_on(LM_MEM_TYPED_WRITE, va, LM_KIND_GC_WRITE_TEST,
+		    word, test);
+	status = resolve(LM_MEM_TYPED_WRITE, va, true, word, &t);
 	if (status != LM_MEM_OK)
 		return status;
 	return put(LM_MEM_TYPED_WRITE, va, &t,

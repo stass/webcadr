@@ -30,15 +30,40 @@
  * describes it. A miss is LM_MEM_PAGE_FAULT, the pager's case (section
  * 8.2); no access ever reads or writes host memory outside the store.
  *
- * Typed accesses. The funnel's typed read and write (design.md 4.5) follow
- * forwarding, trap on unbound and trap markers and transport old-space
- * pointers. The word table (profiles/100/word.json) gives each data type
- * a name and a code but no transport class: which types forward, which
- * are trap markers and which are pointers the read barrier checks. The
- * only type whose meaning the tables define is DTP-FIX, an immediate
- * fixnum (word.json `fixnum`). So a typed access passes a word of type
- * DTP-FIX, stops with LM_MEM_NEEDS_TRANSPORT on any other defined type, and
- * stops with LM_MEM_BAD_DATA_TYPE on a code the table does not define.
+ * Typed accesses (design.md 4.5, 8.1). A typed read names one of the
+ * microcode's access kinds (lm/transport_table.h, generated from
+ * profiles/100/transport.json) and runs the kind's outcome for each word
+ * it reads: lm_transport_actions[kind][data type * 2 + map bit], where the
+ * map bit is the kind's map meta bit of the page the word points to. Map
+ * bit 19 is set unless that page's xlate entry has LM_XLATE_OLDSPACE, map
+ * bit 18 unless it has LM_XLATE_EXTRA_PDL. The funnel reads the map bit
+ * only when the two entries for the word's data type differ in outcome;
+ * then a pointer into the paged space whose page is a miss stops with
+ * LM_MEM_PAGE_FAULT on that page (the pager fills the entry, flags and
+ * all), and a pointer outside the paged space stops with
+ * LM_MEM_UNSUPPORTED (the tables give no map bits for the gap and the
+ * windows). The outcomes:
+ *
+ *   return            the word, and the access ends
+ *   forward           an external-value-cell, one-Q or header forward
+ *                     leads to the address in its pointer; a body forward
+ *                     to the header-forward its pointer names plus the
+ *                     word's offset from it (provisional: the README's
+ *                     prose, not a table field; TODO.md). The word there
+ *                     is dispatched again, at most LM_MEM_MAX_FORWARDS
+ *                     times
+ *   transport         LM_MEM_NEEDS_TRANSPORT: the word points to old space
+ *                     and no collector exists to copy or snap it
+ *   trap              LM_MEM_TRAP, naming the error-table entry
+ *   illegal           LM_MEM_HALT: the microcode halts (ILLOP)
+ *   self_reference, extra_pdl_check, stack_closure_check
+ *                     LM_MEM_UNIMPLEMENTED: the outcome depends on state
+ *                     the tables do not describe (and is UNVERIFIED)
+ *
+ * A typed write follows the destination by the kind its caller names,
+ * runs the write test (LM_KIND_GC_WRITE_TEST) on the word to be stored,
+ * and stores it, with the destination's CDR code, where the destination
+ * led, through the store routine like every other write.
  *
  * State. The memory is one per process (one per Wasm instance), held in
  * module state that lm_mem_init() resets. The functions are not reentrant
@@ -52,6 +77,7 @@
 #include <stdint.h>
 
 #include "lm/address_layout.h"
+#include "lm/transport_table.h"
 #include "lm/word.h"
 
 typedef uint32_t lm_vaddr_t; /* virtual word address, below LM_VADDR_LIMIT */
@@ -66,6 +92,13 @@ typedef uint32_t lm_xlate_t; /* an xlate entry; 0 is a miss */
  * from E15; raise this if E15 needs more.
  */
 #define LM_STORE_MAX_FRAMES (1u << 14)
+
+/*
+ * The most forwarding words one typed access follows: a resource limit of
+ * the runtime, not a guest fact. The microcode follows a loop forever;
+ * the funnel stops with LM_MEM_FORWARD_LIMIT instead.
+ */
+#define LM_MEM_MAX_FORWARDS 32u
 
 /* Device handler slots. Window w uses slot LM_WINDOW_w. */
 #define LM_DEVICE_SLOTS 16u
@@ -84,8 +117,11 @@ typedef enum lm_mem_status {
 	LM_MEM_NO_DEVICE,       /* a device page or window with no handler */
 	LM_MEM_DEVICE_ERROR,    /* the device handler refused the access */
 	LM_MEM_CODE_BOUND,      /* a code fetch at or past the FEF's bound */
-	LM_MEM_BAD_DATA_TYPE,   /* a typed access met an undefined data type */
-	LM_MEM_NEEDS_TRANSPORT, /* a typed access met a word only transport may interpret */
+	LM_MEM_NEEDS_TRANSPORT, /* a typed access met a pointer to old space */
+	LM_MEM_TRAP,            /* the access kind traps on the word */
+	LM_MEM_HALT,            /* the access kind halts the microcode on the word */
+	LM_MEM_FORWARD_LIMIT,   /* more than LM_MEM_MAX_FORWARDS forwarding words */
+	LM_MEM_UNIMPLEMENTED,   /* the word's outcome needs state the tables lack */
 	LM_MEM_UNSUPPORTED,     /* an access the funnel's contract does not define */
 	LM_MEM_BAD_ARGUMENT     /* a setup call's argument is out of range */
 } lm_mem_status_t;
@@ -105,13 +141,28 @@ typedef enum lm_mem_access {
 /*
  * The last stopped access. `address` is the virtual address accessed (the
  * physical one for LM_MEM_PHYS_*, the FEF for a code fetch that stopped
- * before reading, the page for lm_xlate_set(), else 0 for a setup call).
- * `detail` depends on the status: the virtual page for a fault, the store
- * index for LM_MEM_BAD_PADDR, the slot for a device stop or a typed write
- * to a device, the data type for a typed stop, the PC for a code fetch
- * that stopped before reading, and for a setup call the frame count, the
- * entry or the slot it was given. `word` is the word whose type stopped a
- * typed access, else the word to be written for a write, else 0.
+ * before reading, the page for lm_xlate_set(), else 0 for a setup call);
+ * for a typed access, the address of the word that stopped it, which
+ * after forwarding is not the one the caller named. `detail` depends on
+ * the status: the virtual page for a fault (for a map bit, the page the
+ * word points to), the store index for LM_MEM_BAD_PADDR, the slot for a
+ * device stop or a typed write to a device, the data type for a stop on
+ * a typed word, the PC for a code fetch that stopped before reading, and
+ * for a setup call or a typed access's bad kind the frame count, entry,
+ * slot or kind it was given. `word` is the word that stopped a typed
+ * access on its outcome or map bit (the word to be stored for the write
+ * test), 0 when a typed access stopped while reading, else the word to
+ * be written for a write, else 0.
+ *
+ * `name` is set only for a stop on a typed word's outcome: then `kind`
+ * is the access kind that dispatched on it, and `name` is the error-table
+ * entry for LM_MEM_TRAP, the dispatch's handler label for the other
+ * table outcomes, or, for LM_MEM_UNSUPPORTED, what the funnel could not
+ * decide; `unverified` is set when the table marks the outcome
+ * UNVERIFIED. A page fault on a word's map bit sets `kind` and leaves
+ * `name` NULL. On every other stop kind is 0 (which is also
+ * LM_KIND_TRANSPORT: read it only as the above say), name NULL and
+ * unverified false.
  */
 typedef struct lm_mem_report {
 	lm_mem_status_t status;
@@ -119,6 +170,9 @@ typedef struct lm_mem_report {
 	uint32_t address;
 	uint32_t detail;
 	lm_q_t word;
+	lm_access_kind_t kind;
+	const char *name;
+	bool unverified;
 } lm_mem_report_t;
 
 /* A short NUL-terminated description of a status. */
@@ -150,10 +204,11 @@ lm_vaddr_of(lm_q_t q)
 
 /*
  * xlate entries. An entry is a miss (0) or holds a frame, an access
- * permission and the device, oldspace and code flags (design.md 4.3). A
- * device entry's frame field holds the device handler slot instead. The
- * funnel keeps the oldspace and code flags for transport and the
- * compiler and does not act on them itself.
+ * permission and the device, oldspace, extra-PDL and code flags
+ * (design.md 4.3). A device entry's frame field holds the device handler
+ * slot instead. The oldspace and extra-PDL flags are the clear map meta
+ * bits 19 and 18 that the typed accesses dispatch on; the funnel keeps
+ * the code flag for the compiler and does not act on it itself.
  *
  * lm_xlate_entry() builds an entry; an argument that does not fit its
  * field gives LM_XLATE_INVALID, which lm_xlate_set() refuses, so a bad
@@ -165,7 +220,9 @@ lm_vaddr_of(lm_q_t q)
 #define LM_XLATE_DEVICE      0x00040000u
 #define LM_XLATE_OLDSPACE    0x00080000u
 #define LM_XLATE_CODE        0x00100000u
-#define LM_XLATE_FLAGS       (LM_XLATE_DEVICE | LM_XLATE_OLDSPACE | LM_XLATE_CODE)
+#define LM_XLATE_EXTRA_PDL   0x00200000u
+#define LM_XLATE_FLAGS       (LM_XLATE_DEVICE | LM_XLATE_OLDSPACE | \
+				      LM_XLATE_CODE | LM_XLATE_EXTRA_PDL)
 #define LM_XLATE_INVALID     UINT32_MAX
 
 typedef enum lm_xlate_access {
@@ -224,19 +281,26 @@ lm_mem_status_t lm_mem_read(lm_vaddr_t va, lm_q_t *out);
 lm_mem_status_t lm_mem_write(lm_vaddr_t va, lm_q_t word);
 
 /*
- * Typed read: the word, when its type needs no transport (see above). On
- * LM_MEM_NEEDS_TRANSPORT and LM_MEM_BAD_DATA_TYPE *out holds the word read,
- * for the caller's report.
+ * Typed read by access kind `kind` (see "Typed accesses" above): the word
+ * the kind returns, after any forwarding. A write-test kind, or a kind
+ * that is not one, is LM_MEM_BAD_ARGUMENT.
  */
-lm_mem_status_t lm_mem_read_typed(lm_vaddr_t va, lm_q_t *out);
+lm_mem_status_t lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind,
+    lm_q_t *out);
 
 /*
- * Typed write: reads the destination, and when its type needs no transport
- * writes `word` with the destination's CDR code. A device destination is
- * LM_MEM_UNSUPPORTED: the read before the write could have side effects
- * the contract does not define.
+ * Typed write: follows the destination as a typed read by `kind` does
+ * (LM_KIND_TRANSPORT_WRITE for a plain store), runs the write test on
+ * `word`, and writes it with the destination's CDR code where the
+ * destination led. A device on the way is LM_MEM_UNSUPPORTED: reading
+ * it could have side effects the contract does not define. A write-test
+ * kind, or a kind that is not one, is LM_MEM_BAD_ARGUMENT. The order of
+ * the checks (destination, write test, write permission) decides which
+ * stop is reported when several apply; it is the funnel's, provisional
+ * until the lockstep differential (design.md 13.1) compares it.
  */
-lm_mem_status_t lm_mem_write_typed(lm_vaddr_t va, lm_q_t word);
+lm_mem_status_t lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind,
+    lm_q_t word);
 
 /*
  * Code fetch: the 16-bit halfword at `pc` of the FEF at `fef`, when pc is

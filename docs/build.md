@@ -185,6 +185,16 @@ fails rather than write output from a malformed one. The set:
   `profiles/100/catalog/catalog.json`: each catalog row's id and how its
   `encoding` selects instruction words, which `lm census` counts by. It
   refuses an encoding shape the census cannot count.
+* `include/lm/transport_table.h`, which `tools/gen-transport-table`
+  (`tools/lib/lm/gen/transport_table.rb`) writes from
+  `profiles/100/transport.json`: the dispatch index, the map meta bits,
+  the access kinds with their I-ARG, each kind's outcome for every data
+  type and map bit, and the data-type classes and read barriers that the
+  access funnel's typed read and write (`src/core/mem.c`) run on. The
+  generator refuses a table whose index is not five data-type bits over a
+  map bit, whose dispatches or action lists miss or repeat an entry, or
+  that names an outcome, kind, dispatch or map bit the funnel does not
+  implement.
 
 Tables generated from the profile join the same list.
 

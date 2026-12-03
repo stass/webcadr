@@ -394,11 +394,6 @@ that falls outside or between its packages.
 
 ### Guest memory
 
-- [Medium] src/core/mem.c, profiles/100/word.json: the typed read and write
-  pass only DTP-FIX words and stop every other defined type with
-  `LM_MEM_NEEDS_TRANSPORT`. Generate `profiles/100/transport.json`
-  (`actions`, `data_type_classes`) into the core and give each typed
-  access one of its access kinds.
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
   (the PDL-buffer dumper's write test adds bit 0) is not scanned, so such
@@ -426,10 +421,45 @@ that falls outside or between its packages.
   directly (`DEALLOCATE-PAGES`, E4). Drop the affected entries on a write to
   the table's pages (or rebuild them from a frame-to-page reverse map when a
   frame is reused).
-- [Low] src/core/mem.c: a typed write whose destination needs forwarding
-  stops with `LM_MEM_NEEDS_TRANSPORT`, the same status as a read that needs
-  the transporter; split the status when the core takes the `transport`
-  table's outcomes.
+- [Medium] src/core/mem.c `dispatch`, design.md 4.4: the tables give no map
+  meta bits for an address outside the paged space, so a typed access to
+  a word pointing into a window, whose outcome the map bit decides, stops
+  with `LM_MEM_UNSUPPORTED`. The cold load forwards microcode variables'
+  value cells (one-Q forwards) to A-memory window addresses, so reading
+  any of them stops. E4 (or the lockstep differential) gives the map bits
+  the CADR sees for the windows; then route them in `dispatch`.
+- [Medium] src/core/mem.c `dispatch`: when the map bit decides a word's
+  outcome and the page it points to is an xlate miss, the typed access
+  stops with `LM_MEM_PAGE_FAULT` on that page. Whether the CADR's invalid
+  map reads the meta bits clear (and the transporter validates the map) or
+  set (and the word is used without a fault) is unverified; the lockstep
+  differential (design.md 13.1) settles it.
+- [Medium] profiles/100/transport.json `actions`: every `D-TRANSPORT` kind
+  takes `self_reference` for `DTP-SELF-REF-POINTER`, but the `TRANS-SRP`
+  handler's rule sends a kind without I-ARG bit 0 to `TRANS-EVCP-1`
+  (return, or `ILLOP` with bit 2): `TRANSPORT-CDR`, `-HEADER`, `-AC` and
+  `-SCAV` disagree. The funnel follows `actions` and stops with
+  `LM_MEM_UNIMPLEMENTED`. Specification role: re-derive the entries or
+  state why `depends_on_word` overrides the rule.
+- [Medium] src/core/mem.c `body_forward`, profiles/100/transport.json:
+  the new address is the header-forward's pointer plus the body word's
+  offset from the old header, read from the README's "a body-forward goes
+  through its object's header-forward"; the table has no field for the
+  arithmetic, and a read through it succeeds without an unverified mark.
+  A body-forward whose header is not below it, or does not hold a
+  header-forward, stops with `LM_MEM_UNSUPPORTED`. Specification role: add
+  the forward address rule to the table (per forward kind); the lockstep
+  differential confirms it.
+- [Medium] src/core/mem.c, design.md 4.5, 8.1: three table outcomes stop
+  with `LM_MEM_UNIMPLEMENTED` because they depend on state the tables do
+  not describe: `self_reference` (every D-TRANSPORT read of a
+  `DTP-SELF-REF-POINTER`, routine in flavor methods), `stack_closure_check`
+  (every typed store of a `DTP-STACK-CLOSURE`) and `extra_pdl_check` (a
+  stored pointer into an extra-PDL page). Old-space pointers stop with
+  `LM_MEM_NEEDS_TRANSPORT` until the collector exists. Nothing sets
+  `LM_XLATE_OLDSPACE` or `LM_XLATE_EXTRA_PDL` yet: the pager (section 8.2)
+  fills both from the guest's region and area tables (plan S4.4). The lockstep
+  differential and E8 close the outcomes.
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.

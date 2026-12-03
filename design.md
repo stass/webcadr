@@ -207,8 +207,11 @@ microcode does, because Lisp reads them and `DISK-SAVE` depends on them.
 
 The runtime keeps one derived table, `xlate[65536]`, indexed by virtual page
 (`layout.json` `address_space`: 256-word pages, 24 mapped bits):
-frame number, access permission, and three flags (`device`, `oldspace`,
-`code`). It replaces the CADR's two hardware map levels and is a cache:
+frame number, access permission, and four flags (`device`, `oldspace`,
+`extra_pdl`, `code`). `oldspace` and `extra_pdl` are the map meta bits 19
+and 18 the transporter and the write test dispatch on (`transport` table),
+held clear-means-set: a set flag is a clear meta bit. It replaces the
+CADR's two hardware map levels and is a cache:
 it can be rebuilt at any time from the guest's wired tables and the wired
 size, and nothing reads it except the access funnel. A page below
 `%SYS-COM-WIRED-SIZE` is in the frame of the same number and has no page

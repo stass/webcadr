@@ -87,6 +87,7 @@ GENERATED += include/lm/disk_layout.h
 GENERATED += src/isa/decode_tables.h
 GENERATED += include/lm/address_layout.h
 GENERATED += include/lm/fef_layout.h
+GENERATED += include/lm/transport_table.h
 GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
@@ -178,6 +179,11 @@ $(BUILD)/gen/include/lm/address_layout.h: FORCE
 $(BUILD)/gen/include/lm/fef_layout.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-fef-layout profiles/100/fef.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/include/lm/transport_table.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-transport-table profiles/100/transport.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/profiles/100/catalog/catalog.json: FORCE
