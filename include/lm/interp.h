@@ -68,6 +68,13 @@ typedef struct lm_events {
 #define LM_A_MEMORY_WORDS 1024u
 
 /*
+ * The CADR's micro-stack depth, 32 decimal (stack-group contract 4 step
+ * 6): no saved micro-stack block, and no list of pending continuations,
+ * is longer.
+ */
+#define LM_MICRO_STACK_DEPTH 32u
+
+/*
  * A machine: its state and the facts the interpreter needs that are not
  * machine state. The memory is the funnel's, one per process (lm/mem.h).
  *
@@ -133,9 +140,18 @@ typedef struct lm {
 	lm_q_t      true_value;
 	const char *band;
 	const lm_events_t *events;
-	/* Microcode-entry misc runs nested in the host's C stack (callee
-	 * contract 3 step 9; TODO.md); lm_run sets it to 0. */
-	unsigned    u_entry_depth;
+	/*
+	 * Inside one instruction only; lm_run clears them. tokens[0 ..
+	 * ntokens - 1] are the pending microcode continuations, outermost
+	 * first (stack-group contract 7.4), empty at every boundary.
+	 * `activating` is set while the one activation loop runs
+	 * (lm_t0_activate); `activation` is the leave of the activation
+	 * a step inside it has asked for, 0 for none.
+	 */
+	uint16_t    tokens[LM_MICRO_STACK_DEPTH];
+	unsigned    ntokens;
+	bool        activating;
+	unsigned    activation;
 	lm_q_t      a_memory[LM_A_MEMORY_WORDS];
 } lm_t;
 

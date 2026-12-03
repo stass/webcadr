@@ -585,7 +585,7 @@ LM_TEST(call_c9_destinations_4_to_17_stop)
 	setup();
 	returning_frame(call_state(4));
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "D-MICRO with no continuation"));
 	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.ap == AP);
 
 	for (unsigned dest = 5; dest < 8; dest++) {
@@ -943,12 +943,14 @@ LM_TEST(call_return_stops_where_other_packages_begin)
 	poke(05007, FIX(1u | LM_LP_ENS_ENVIRONMENT_POINTER_POINTS_HERE_MASK));
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
-	/* The caller's micro-stack saved: S3.5 and S3.7. */
+	/* The caller's micro-stack saved, but the special PDL is empty: the
+	 * pop would pass its origin (stack-group contract 5 step 8). */
 	setup();
 	returning_frame(call_state(D_IGNORE));
 	poke(04776, FIX(041u | LM_LP_EXS_MICRO_STACK_SAVED_MASK));
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.7") && vm.state.ap == AP);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "below the special PDL") &&
+	    vm.state.ap == AP && peek(04776) == FIX(041u));
 }
 
 LM_TEST(call_adl_initializes_auxiliary_variables_by_their_init_options)

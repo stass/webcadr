@@ -27,6 +27,9 @@ module LM
       Block = Emit::Block
 
       ADDRESS_LIMIT = 1 << 25
+      # A token is a micro-stack word: its pointer-field bits 14-24 are clear
+      # (docs/stack-group-contract.md 7.4).
+      TOKEN_LIMIT = 1 << 14
 
       extend self
 
@@ -49,7 +52,8 @@ module LM
           variable_block(section(ucode, :a_memory_variables), key: :a_memory_variables, prefix: "AVAR",
                                                               memory: "A-memory"),
           variable_block(section(ucode, :m_memory_variables), key: :m_memory_variables, prefix: "MVAR",
-                                                              memory: "M-memory")
+                                                              memory: "M-memory"),
+          token_block(section(ucode, :continuation_tokens))
         ]
         Emit.check_unique(blocks + [Block.new(comment: "", note: nil,
                                               items: [Define.new(name: "LM_INTERP_LAYOUT_H", value: "", note: nil)])])
@@ -96,6 +100,24 @@ module LM
         Block.new(comment: "Virtual word addresses of the Lisp-visible #{memory} variables, " \
                            "#{Emit.heading(variables)}.",
                   note: Emit.find_note(variables), items: defines)
+      end
+
+      # The continuation tokens (stack-group contract 7.4), each as
+      # LM_TOKEN_<name> with "+n" spelled "_n", and the closed set as the
+      # initializer LM_CONTINUATION_TOKENS.
+      def token_block(tokens)
+        defines = Emit.entries(tokens, :continuation_tokens).map do |entry|
+          case entry
+          in {name: String => name, value: Integer => value} if (0...TOKEN_LIMIT).cover?(value)
+            Define.new(name: "LM_TOKEN_#{Emit.c_name(name.sub(/\+(\d+)\z/, '-\\1')).delete_prefix("LM_")}",
+                       value: "#{value}u", note: nil)
+          else
+            raise LM::Error, "continuation_tokens: malformed entry #{entry[:name].inspect}"
+          end
+        end
+        set = Define.new(name: "LM_CONTINUATION_TOKENS", value: "{ #{defines.map(&:name).join(", ")} }", note: nil)
+        Block.new(comment: "The microcode continuation tokens (continuation_tokens).", note: nil,
+                  items: defines + [set])
       end
 
       def render(profile:, blocks:)

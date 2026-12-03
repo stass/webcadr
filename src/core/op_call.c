@@ -195,50 +195,81 @@ bind_slot(lm_t *vm, const insn_t *in, const lm_fef_t *fef, uint32_t *sv,
 }
 
 /*
- * lm_call_open (14.2), for CALL, CALL0, %OPEN-CALL-BLOCK and the
- * multiple-value openers (nonlocal contract 4).
+ * The three words of a call block below its function word, at sp + 1 to
+ * sp + 3 (14.2): the call state with `dest` and the deltas from the
+ * function word's address z = sp + 4 to ipmark and ap, then FIX 0 twice.
  */
-bool
-lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest)
+static bool
+push_call_words(lm_t *vm, const insn_t *in, unsigned dest)
 {
 	lm_state_t *s = &vm->state;
-	lm_vaddr_t z = s->sp + 4;      /* where the function word goes */
+	lm_vaddr_t z = s->sp + 4;
 	uint32_t to_open = z - s->ipmark, to_active = z - s->ap;
 
 	if (to_open > DELTA_MAX || to_active > DELTA_MAX)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "a call block's delta to the open or active block does not fit its 8-bit field (14.13 CU3)",
 		    NULL, z);
-	if (!lm_t0_push(vm, in, fix((dest << LM_LP_CLS_DESTINATION_POS) |
+	return lm_t0_push(vm, in, fix((dest << LM_LP_CLS_DESTINATION_POS) |
 	    (to_open << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) |
-	    (to_active << LM_LP_CLS_DELTA_TO_ACTIVE_BLOCK_POS))) ||
-	    !lm_t0_push(vm, in, fix(0)) || !lm_t0_push(vm, in, fix(0)) ||
-	    !lm_t0_push(vm, in, fn))
+	    (to_active << LM_LP_CLS_DELTA_TO_ACTIVE_BLOCK_POS))) &&
+	    lm_t0_push(vm, in, fix(0)) && lm_t0_push(vm, in, fix(0));
+}
+
+/*
+ * lm_call_open (14.2), for CALL, CALL0, %OPEN-CALL-BLOCK and the
+ * multiple-value openers (nonlocal contract 4).
+ */
+bool
+lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest)
+{
+	if (!push_call_words(vm, in, dest) || !lm_t0_push(vm, in, fn))
 		return false;
-	s->ipmark = s->sp;
+	vm->state.ipmark = vm->state.sp;
 	return true;
 }
 
 /*
- * 14.4 step 3, leaving the caller: its return PC, counted from the word
- * at ap, and qbbfl go to its exit state, and qbbfl is cleared. When the
- * word at ap is not a FEF, the PC's low 15 bits are kept with no range
- * check (callee contract 12.1).
+ * lm_ucall_open (P3ZERO, callee contract 12.3): the block's words with
+ * D-MICRO, and ipmark at the function word the caller pushes next.
  */
 bool
-lm_t0_call_leave(lm_t *vm, const insn_t *in)
+lm_t0_ucall_open(lm_t *vm, const insn_t *in)
+{
+	if (!push_call_words(vm, in, DEST_MICRO))
+		return false;
+	vm->state.ipmark = vm->state.sp + 1;
+	return true;
+}
+
+/*
+ * The leave of an activation. 14.4 step 3 (QLLV) first makes the
+ * tail-recursion test; the micro leave (MLLV, callee contract 12.3)
+ * instead saves the pending continuations as the frame's micro-stack
+ * block. Then both leave the caller (QLLV-NOT-TAIL-REC): its return PC,
+ * counted from the word at ap, and qbbfl go to its exit state, and qbbfl
+ * is cleared. When the word at ap is not a FEF, the PC's low 15 bits are
+ * kept with no range check (callee contract 12.1).
+ */
+bool
+lm_t0_call_leave(lm_t *vm, const insn_t *in, leave_t leave)
 {
 	lm_state_t *s = &vm->state;
 	lm_q_t tail, here, exit_state;
 	int64_t x;
 	bool open;
 
-	if (!variable_read(vm, in, LM_AVAR_TAIL_RECURSION_FLAG, &tail))
-		return false;
-	if (!is_nil(vm, tail))
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "TAIL-RECURSION-FLAG is not NIL: the CADR may reuse the caller's frame (14.13 CU4)",
-		    NULL, 0);
+	if (leave == LEAVE_MICRO) {
+		if (!lm_t0_micro_save(vm, in))
+			return false;
+	} else {
+		if (!variable_read(vm, in, LM_AVAR_TAIL_RECURSION_FLAG, &tail))
+			return false;
+		if (!is_nil(vm, tail))
+			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+			    "TAIL-RECURSION-FLAG is not NIL: the CADR may reuse the caller's frame (14.13 CU4)",
+			    NULL, 0);
+	}
 	if (!frame_read(vm, in, LM_LP_FEF, &here))
 		return false;
 	x = (int64_t)s->pc + 2 * ((int64_t)lm_q_pointer(s->fef) -
@@ -729,9 +760,14 @@ finish_entry(lm_t *vm, const insn_t *in, const entry_t *e)
 	    lm_t0_trap(vm, in, "FUNCTION-ENTRY", 0);
 }
 
-/* 14.4: activate the block at ipmark. */
-bool
-lm_t0_call_activate(lm_t *vm, const insn_t *in)
+/*
+ * 14.4: one activation of the block at ipmark, with the given leave. A FEF
+ * is entered only with no continuation pending: the micro leave has saved
+ * them, and on the CADR the main loop starts with only the micro-stack's
+ * base (stack-group contract 7.4), so a token left over would never run.
+ */
+static bool
+activate_once(lm_t *vm, const insn_t *in, leave_t leave)
 {
 	lm_state_t *s = &vm->state;
 	lm_vaddr_t frame = s->ipmark;
@@ -743,9 +779,17 @@ lm_t0_call_activate(lm_t *vm, const insn_t *in)
 	if (!lm_t0_pdl_read(vm, in, frame, LM_LP_FEF, &e.fn) ||
 	    !nil_t_known(vm, in))
 		return false;
-	callee = lm_t0_callee_dispatch(vm, in, frame, e.r, &e.fn);
+	callee = lm_t0_callee_dispatch(vm, in, frame, e.r, &e.fn, leave);
 	if (callee != CALLEE_FEF)
-		return callee == CALLEE_RETURNED;
+		return callee == CALLEE_DONE;
+	if (vm->activation != 0)
+		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
+		    "an activation asked for by a callee that then reached a FEF",
+		    NULL, frame);
+	if (vm->ntokens != 0)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a FEF entered by 14.4's leave with microcode continuations pending (stack-group contract 7.4: none is pending at the main loop); the address is the innermost token",
+		    NULL, vm->tokens[vm->ntokens - 1]);
 	if (!metering_off(vm, in))
 		return false;
 	s->ap = frame;
@@ -763,6 +807,45 @@ lm_t0_call_activate(lm_t *vm, const insn_t *in)
 	/* The entry state is written: LOCAL addresses are derived (D7). */
 	vm->localp_known = true;
 	return finish_entry(vm, in, &e);
+}
+
+/*
+ * The activation loop (interp_internal.h). Inside it a request is
+ * recorded in vm->activation, at most one at a time: each requester (a
+ * return's D-LAST delivery, lm_t0_ucall) is the last step of the work
+ * that reaches it, so the loop sees the request before another can be
+ * made. Each pass consumes one, so the loop ends when an activation
+ * makes no further request.
+ */
+bool
+lm_t0_activate(lm_t *vm, const insn_t *in, leave_t leave)
+{
+	bool ok;
+
+	if (vm->activating) {
+		if (vm->activation != 0)
+			return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
+			    "a second activation asked for inside one pass of the activation loop",
+			    NULL, vm->state.ipmark);
+		vm->activation = leave;
+		return true;
+	}
+	vm->activating = true;
+	do {
+		vm->activation = 0;
+		ok = activate_once(vm, in, leave);
+		leave = (leave_t)vm->activation;
+	} while (ok && leave != 0);
+	vm->activating = false;
+	vm->activation = 0;
+	return ok;
+}
+
+/* 14.4: activate the block at ipmark, with 14.4 step 3's leave. */
+bool
+lm_t0_call_activate(lm_t *vm, const insn_t *in)
+{
+	return lm_t0_activate(vm, in, LEAVE_CALL);
 }
 
 /*
@@ -793,9 +876,15 @@ pop_frame(lm_t *vm, const insn_t *in, lm_q_t call_state)
 	return true;
 }
 
-/* 14.8 step 9: the caller's qbbfl, FEF and PC from its frame. */
+/*
+ * 14.8 step 9: the caller's qbbfl, its saved micro-stack block (pushed in
+ * front of the pending continuations, callee contract 12.3), and its FEF
+ * and PC. A caller whose slot holds no FEF is returned from again at once
+ * when the destination `dest` is D-RETURN, and its FEF and PC are not
+ * restored (callee contract 12.2); with any other destination it stops.
+ */
 static bool
-restore_caller(lm_t *vm, const insn_t *in)
+restore_caller(lm_t *vm, const insn_t *in, unsigned dest)
 {
 	lm_state_t *s = &vm->state;
 	lm_q_t exit_state, caller;
@@ -805,16 +894,18 @@ restore_caller(lm_t *vm, const insn_t *in)
 	    !lm_t0_set_qbbfl(vm, in,
 	    (exit_state & LM_LP_EXS_BINDING_BLOCK_PUSHED_MASK) != 0))
 		return false;
-	if (exit_state & LM_LP_EXS_MICRO_STACK_SAVED_MASK)
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "the caller waits in a microcode continuation: S3.5 and S3.7 (14.8 step 9)",
-		    NULL, s->ap);
+	if ((exit_state & LM_LP_EXS_MICRO_STACK_SAVED_MASK) &&
+	    !lm_t0_micro_restore(vm, in))
+		return false;
 	if (!frame_read(vm, in, LM_LP_FEF, &caller))
 		return false;
-	if (lm_q_data_type(caller) != LM_DTP_FEF_POINTER)
+	if (lm_q_data_type(caller) != LM_DTP_FEF_POINTER) {
+		if (dest == DEST_RETURN)
+			return true;
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "the frame returned to holds no FEF pointer in its %LP-FEF slot (14.8 step 9)",
+		    "a return other than D-RETURN to a frame whose %LP-FEF slot holds no FEF pointer: the CADR resumes at a PC counted from that word (callee contract 12.2, CE6)",
 		    NULL, s->ap);
+	}
 	if (!lm_t0_fef_open(vm, in, caller, &fef))
 		return false;
 	s->fef = caller;
@@ -834,6 +925,7 @@ lm_t0_return(lm_t *vm, const insn_t *in)
 {
 	lm_state_t *s = &vm->state;
 	lm_q_t call_state, entry;
+	unsigned dest;
 	bool open;
 
 	for (;;) {
@@ -859,10 +951,11 @@ lm_t0_return(lm_t *vm, const insn_t *in)
 		} else {
 			s->sp = s->ap - 4; /* below the call block */
 		}
+		dest = LM_FIELD_GET(call_state, LP_CLS_DESTINATION);
 		if (!pop_frame(vm, in, call_state) || !metering_off(vm, in) ||
-		    !restore_caller(vm, in))
+		    !restore_caller(vm, in, dest))
 			return false;
-		switch (LM_FIELD_GET(call_state, LP_CLS_DESTINATION)) {
+		switch (dest) {
 		case DEST_IGNORE:
 			return true;
 		case DEST_PDL:
@@ -875,8 +968,16 @@ lm_t0_return(lm_t *vm, const insn_t *in)
 			    lm_q_with_cdr_code(typed_pointer(s->t), LM_CDR_NIL)) &&
 			    lm_t0_call_activate(vm, in);
 		case DEST_MICRO:
+			/*
+			 * The value goes to the innermost pending continuation,
+			 * which the run loop runs (lm_t0_run_tokens). With none
+			 * pending the CADR would act as D-IGNORE on a corrupted
+			 * call state; the runtime stops (14.8 step 10).
+			 */
+			if (vm->ntokens != 0)
+				return true;
 			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-			    "a return to the microcode that called the frame (D-MICRO): S3.5 (14.8 step 10)",
+			    "a return to D-MICRO with no continuation pending (14.8 step 10)",
 			    NULL, s->ap);
 		case 5: case 6: case 7:
 			return lm_t0_stop_at(vm, in, LM_STOP_HALT,

@@ -11,7 +11,10 @@
  * its function. A number called traps (10). A microcode entry (3) enters
  * the frame and runs its misc row as a function (lm_t0_misc_apply), whose
  * D-RETURN delivery returns the frame, so its activation completes in the
- * dispatch (CALLEE_RETURNED). The targets of later parts of
+ * dispatch (CALLEE_DONE). An interpreted function (9) finishes its frame,
+ * opens a micro-to-macro block calling APPLY-LAMBDA with the function and
+ * its argument list, and asks the activation loop to activate that block
+ * with the micro leave (CALLEE_DONE). The targets of later parts of
  * plan S3.5 (TODO.md) stop LM_STOP_UNIMPLEMENTED naming their part and
  * section: on the first dispatch before the leave; on a redispatch after
  * what the earlier targets did (the slot rewritten, the frame finished,
@@ -49,6 +52,9 @@
 
 /* A MICRO-CODE-ENTRY-AREA fixnum is its misc number less this (3 step 6). */
 #define U_ENTRY_MISC_BASE 0200u
+
+/* APPLY-LAMBDA's support-vector entry (SVCAPL, 9 step 4). */
+#define SVC_APPLY_LAMBDA 3u
 
 /* %%Q-BOXED-SIGN-BIT: a closure specification entry naming a local (4.2). */
 #define SPEC_LOCAL_BIT (1u << 24)
@@ -217,30 +223,19 @@ area_word(lm_t *vm, const insn_t *in, unsigned origin, uint32_t u,
 }
 
 /*
- * Step 9 under two host guards (TODO.md). A misc run here can reach
- * activation again (a D-LAST return, %ACTIVATE-OPEN-CALL-BLOCK), so the C
- * stack grows with each nested run: past U_ENTRY_NESTING runs it stops
- * instead (vm->u_entry_depth). Only rows marked callable run
- * (lm_t0_misc_apply), and each returns the frame; ap still at s or above
- * afterwards means a row was marked wrongly, which stops.
+ * Step 9. A misc run here can reach activation again (a D-LAST return);
+ * that activation is left to the activation loop (lm_t0_activate), so
+ * the host stack does not grow with nested runs. Only rows marked
+ * callable run (lm_t0_misc_apply), and each returns the frame; ap still
+ * at s or above afterwards means a row was marked wrongly, which stops.
  */
-#define U_ENTRY_NESTING 64u
-
 static bool
 run_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t u, unsigned n,
     uint32_t r, bool *returned)
 {
 	lm_stop_t *stop = &vm->state.stop;
-	bool ok;
 
-	if (vm->u_entry_depth >= U_ENTRY_NESTING)
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "microcode-entry calls nested past the host's bound of 64 (callee contract 3 step 9); the address is the misc number",
-		    NULL, n);
-	vm->u_entry_depth++;
-	ok = lm_t0_misc_apply(vm, in, n, r, DEST_RETURN);
-	vm->u_entry_depth--;
-	if (!ok) {
+	if (!lm_t0_misc_apply(vm, in, n, r, DEST_RETURN)) {
 		/* Name the entry the misc ran for, keeping an inner one. */
 		if (!stop->has_u_entry) {
 			stop->has_u_entry = true;
@@ -332,30 +327,98 @@ later_part(lm_t *vm, const insn_t *in, const char *what, unsigned type)
 	return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED, what, NULL, type);
 }
 
-/* 14.4 step 3's leave, run at most once per activation (1.1). */
+/*
+ * The activation's leave (14.4 step 3, or the micro leave of 12.3), run
+ * at most once per activation (1.1): *leave is 0 once it has run.
+ */
 static bool
-leave_once(lm_t *vm, const insn_t *in, bool *pending)
+leave_once(lm_t *vm, const insn_t *in, unsigned *leave)
 {
-	if (!*pending)
+	const leave_t kind = (leave_t)*leave;
+
+	if (*leave == 0)
 		return true;
-	*pending = false;
-	return lm_t0_call_leave(vm, in);
+	*leave = 0;
+	return lm_t0_call_leave(vm, in, kind);
+}
+
+/*
+ * The interpreted function (9), the caller left. Step 2's argument list:
+ * NIL for no arguments; for a lexpr call (LCTYP in the entry state) of
+ * one argument, that argument, the rest list; otherwise the arguments
+ * themselves from s + 1, a lexpr call's last two CDR codes first set so
+ * that the spread arguments and the rest list form one list.
+ */
+static bool
+argument_list(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
+    lm_q_t *al)
+{
+	lm_q_t entry, q;
+	bool lexpr;
+
+	if (r == 0) {
+		*al = nil(vm);
+		return true;
+	}
+	if (!lm_t0_pdl_read(vm, in, s, LM_LP_ENTRY_STATE, &entry))
+		return false;
+	lexpr = (entry & LM_LP_ENS_LCTYP_MASK) != 0;
+	if (lexpr && r == 1) {
+		if (!lm_t0_pdl_read(vm, in, s, 1, &q))
+			return false;
+		*al = typed_pointer(q);
+		return true;
+	}
+	if (lexpr) {
+		if (!lm_t0_pdl_read(vm, in, s, r, &q) ||
+		    !pdl_write(vm, in, s, r, lm_q_with_cdr_code(q, LM_CDR_ERROR)) ||
+		    !lm_t0_pdl_read(vm, in, s, (int64_t)r - 1, &q) ||
+		    !pdl_write(vm, in, s, (int64_t)r - 1,
+		    lm_q_with_cdr_code(q, LM_CDR_NORMAL)))
+			return false;
+	}
+	*al = lm_q_make(0, LM_DTP_LIST, s + 1);
+	return true;
+}
+
+/*
+ * Steps 1-6 of 9: finish the frame; open a micro-to-macro block (P3ZERO)
+ * and push APPLY-LAMBDA's support-vector word, raw and whole, the
+ * function and the argument list; then MMJCALR with only QMDDR, which
+ * makes the block's destination D-RETURN and asks the activation loop to
+ * activate it with the micro leave, which leaves this frame.
+ */
+static bool
+call_interpreted(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r)
+{
+	static const uint16_t d_return[] = {LM_TOKEN_QMDDR};
+	lm_q_t fn, al, apply;
+
+	return finish(vm, in, s, r) && lm_t0_pdl_read(vm, in, s, 0, &fn) &&
+	    argument_list(vm, in, s, r, &al) && lm_t0_ucall_open(vm, in) &&
+	    area_word(vm, in, LM_AM_A_V_SUPPORT_ENTRY_VECTOR, SVC_APPLY_LAMBDA,
+	    &apply) && lm_t0_push(vm, in, apply) &&
+	    lm_t0_push(vm, in, lm_q_with_cdr_code(typed_pointer(fn),
+	    LM_CDR_NEXT)) &&
+	    lm_t0_push(vm, in, lm_q_with_cdr_code(al, LM_CDR_NIL)) &&
+	    lm_t0_ucall(vm, in, 2, d_return, 1);
 }
 
 /*
  * The dispatch loop: true with *fn a FEF pointer and the caller left, or
- * with *returned set when a microcode entry has run and returned.
+ * with *done set when a microcode entry has run and returned or an
+ * interpreted function has asked for its call of APPLY-LAMBDA.
  */
 static bool
 dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r, lm_q_t *fn,
-    bool *returned)
+    leave_t kind, bool *done)
 {
 	/*
-	 * Whether 14.4 step 3's leave is still to run: each row whose "Leave
-	 * first" column says yes runs it through leave_once before its target,
-	 * so a redispatch never leaves twice.
+	 * The leave still to run, 0 once it has: each row whose "Leave first"
+	 * column says yes runs it through leave_once before its target, so a
+	 * redispatch never leaves twice.
 	 */
-	bool leave = true;
+	unsigned leave = kind;
 
 	for (;;) {
 		unsigned type = lm_q_data_type(*fn);
@@ -384,10 +447,15 @@ dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r, lm_q_t *fn,
 			    number_called(vm, in, s, r, *fn);
 		case LM_DTP_U_ENTRY:
 			ok = leave_once(vm, in, &leave) &&
-			    call_u_entry(vm, in, s, r, fn, returned);
-			if (ok && *returned)
+			    call_u_entry(vm, in, s, r, fn, done);
+			if (ok && *done)
 				return true;
 			break;
+		case LM_DTP_LIST:
+		case LM_DTP_LOCATIVE:
+			*done = true;
+			return leave_once(vm, in, &leave) &&
+			    call_interpreted(vm, in, s, r);
 		case LM_DTP_INSTANCE:
 			return later_part(vm, in,
 			    "a call to an instance: S3.5 part 5 (callee contract 6); the address is its data type",
@@ -399,11 +467,6 @@ dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r, lm_q_t *fn,
 		case LM_DTP_ARRAY_POINTER:
 			return later_part(vm, in,
 			    "a call to an array: S3.5 part 7 (callee contract 8); the address is its data type",
-			    type);
-		case LM_DTP_LIST:
-		case LM_DTP_LOCATIVE:
-			return later_part(vm, in,
-			    "a call to an interpreted function: S3.5 part 3 (callee contract 9); the address is its data type",
 			    type);
 		case LM_DTP_STACK_GROUP:
 			return later_part(vm, in,
@@ -421,13 +484,13 @@ dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r, lm_q_t *fn,
 
 callee_t
 lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
-    lm_q_t *fn)
+    lm_q_t *fn, leave_t leave)
 {
-	bool returned = false;
+	bool done = false;
 
-	if (!dispatch(vm, in, s, r, fn, &returned))
+	if (!dispatch(vm, in, s, r, fn, leave, &done))
 		return CALLEE_STOPPED;
-	return returned ? CALLEE_RETURNED : CALLEE_FEF;
+	return done ? CALLEE_DONE : CALLEE_FEF;
 }
 
 /* MAKE-STACK-CLOSURE's stops: a slot outside the block (CE7), or a frame

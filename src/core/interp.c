@@ -927,7 +927,7 @@ lm_t0_misc_row(unsigned n)
 /*
  * The misc rows callable as functions (callee contract 3 step 9, 17), by
  * number. A row joins once its handler has been read to pop its fixed
- * arguments, set t and deliver once through lm_t0_deliver, with no
+ * arguments, set t and deliver once through lm_t0_deliver as its last step, with no
  * operand, rest argument, activation, call block or extra push: CADDR,
  * CADDDR, NOT, ATOM, NCONS, CONS, XCONS and EQ. Every other row is not
  * callable and stops. *CATCH (310) joins with its rest argument, its count
@@ -1109,7 +1109,8 @@ step(lm_t *vm)
 	in.row = h->info.row;
 	vm->state.pc = in.pc + 1;
 	lm_mem_guard_fetched_word(in.pc % LM_FEF_HALFWORDS_PER_WORD == 0);
-	ran = h->run(vm, &in);
+	/* The continuations the instruction leaves pending are part of it. */
+	ran = h->run(vm, &in) && lm_t0_run_tokens(vm, &in);
 	lm_mem_guard_fetched_word(false);
 	return ran;
 }
@@ -1291,7 +1292,9 @@ lm_run(lm_t *vm, uint32_t budget)
 {
 	vm->state.budget = budget;
 	vm->state.stop = (lm_stop_t){.reason = LM_STOP_BUDGET};
-	vm->u_entry_depth = 0;
+	vm->ntokens = 0;
+	vm->activating = false;
+	vm->activation = 0;
 	/* A run resumed at a boundary with something due stops again there. */
 	if (!state_valid(vm) || (budget > 0 && !nothing_due(vm, true)))
 		return vm->state.stop.reason;

@@ -50,7 +50,11 @@ class TestGenInterpLayout < Minitest::Test
     m_memory_variables: {list: "MINI-M-NAMES", citation: CITATION, status: "derived", rule: "base + a_memory",
                          confirm: "E9", entries: [
                            {name: "%MODE-FLAGS", a_memory: 22, virtual_address: 990}
-                         ]}
+                         ]},
+    continuation_tokens: {entries: [
+      {name: "QMDDR", value: 856},
+      {name: "XUWR1+1", value: 1373}
+    ]}
   }.freeze
 
   def generate(frame: FRAME, ucode: UCODE) = LM::Gen::InterpLayout.call(frame:, ucode:, profile: "mini")
@@ -77,6 +81,18 @@ class TestGenInterpLayout < Minitest::Test
     assert_includes out, "#define LM_AVAR_SELF 1000u\n"
     assert_includes out, "#define LM_AVAR_MINI_VAR 1001u\n"
     assert_includes out, "derived: base + a_memory; confirm: E9"
+  end
+
+  def test_continuation_tokens_give_their_values_and_closed_set
+    out = generate
+    assert_includes out, "#define LM_TOKEN_QMDDR 856u\n"
+    assert_includes out, "#define LM_TOKEN_XUWR1_1 1373u\n"
+    assert_includes out, "#define LM_CONTINUATION_TOKENS { LM_TOKEN_QMDDR, LM_TOKEN_XUWR1_1 }\n"
+  end
+
+  def test_continuation_token_past_14_bits_is_rejected
+    bad = UCODE.merge(continuation_tokens: {entries: [{name: "QMDDR", value: 1 << 14}]})
+    assert_rejected(/continuation_tokens: malformed entry "QMDDR"/, ucode: bad)
   end
 
   def test_mode_flags_fields_give_position_size_and_mask

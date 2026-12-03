@@ -594,14 +594,74 @@ typedef enum callee {
 	CALLEE_STOPPED,  /* it trapped or stopped */
 	CALLEE_FEF,      /* *fn is a FEF pointer and the caller is left:
 	                    14.4 step 4 enters it */
-	CALLEE_RETURNED, /* a microcode entry ran and its frame returned
-	                    (callee contract 3 step 9): the activation is
-	                    complete */
+	CALLEE_DONE,     /* nothing is left for 14.4 step 4: a microcode
+	                    entry ran and its frame returned (callee
+	                    contract 3 step 9), or the target asked the
+	                    activation loop for the next activation
+	                    (section 9, a misc's D-LAST return) */
 } callee_t;
 
-bool lm_t0_call_leave(lm_t *vm, const insn_t *in);
+/*
+ * The two leaves an activation runs (callee contract 1.1, 12.3): 14.4
+ * step 3's (QLLV), and the micro leave (MLLV), which first saves the
+ * pending continuations as the left frame's micro-stack block and makes
+ * no tail-recursion test. Nonzero, so vm->activation can say "none".
+ */
+typedef enum leave {
+	LEAVE_CALL = 1,
+	LEAVE_MICRO,
+} leave_t;
+
+bool lm_t0_call_leave(lm_t *vm, const insn_t *in, leave_t leave);
 callee_t lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s,
-    uint32_t r, lm_q_t *fn);
+    uint32_t r, lm_q_t *fn, leave_t leave);
+
+/*
+ * lm_t0_activate is lm_t0_call_activate with the given leave. Activation
+ * has one loop owner: the outermost call runs the activation and then
+ * each one a step inside it asks for (a D-LAST return from a microcode
+ * entry's misc, section 9's call of APPLY-LAMBDA), so the host stack does
+ * not grow with guest nesting. A call made inside the loop only records
+ * the request and returns true, so it must be the last step of every
+ * caller between it and the loop (each requester is; interp.c
+ * callable_misc states the rule for misc rows).
+ */
+bool lm_t0_activate(lm_t *vm, const insn_t *in, leave_t leave);
+
+/*
+ * The micro-to-macro call (callee contract 12.3; the open in op_call.c
+ * beside lm_t0_call_open, the rest in op_ucall.c), for a routine that
+ * calls Lisp from inside an instruction:
+ *
+ * lm_t0_ucall_open opens a call block whose value goes back to the
+ *   microcode (D-MICRO): the call state with the deltas of 14.2 and two
+ *   FIX 0 words, ipmark one above them, where the routine then pushes the
+ *   function word and its nargs arguments;
+ * lm_t0_ucall activates that block. tokens[0 .. ntokens - 1] are the
+ *   routine's continuations, outermost first, the last its own return
+ *   token: a last QMDDR (1530) is dropped and the block's destination
+ *   becomes D-RETURN (MMJCALR); the rest join the pending list, which
+ *   the micro leave saves as the left frame's micro-stack block. It
+ *   returns to the run loop: the callee runs from there, and its D-MICRO
+ *   return restores the block and the run loop runs the tokens.
+ *
+ * lm_t0_micro_save is the save of MLLV: the pending list as a micro-stack
+ * block on the special PDL, innermost lowest and flagged, and
+ * MICRO-STACK-SAVED set in the exit state at ap - 2; with nothing pending
+ * it does nothing. lm_t0_micro_restore is QMMPOP for the frame at ap
+ * whose exit state has MICRO-STACK-SAVED: the bit cleared, the block
+ * popped and its tokens pushed in front of the pending list.
+ * lm_t0_run_tokens runs the pending list from the innermost token, each
+ * with t, until it is empty (stack-group contract 7.4).
+ *
+ * Each completes (true) or traps or stops with the report filled (false).
+ */
+bool lm_t0_ucall_open(lm_t *vm, const insn_t *in);
+bool lm_t0_ucall(lm_t *vm, const insn_t *in, uint32_t nargs,
+    const uint16_t *tokens, unsigned ntokens);
+bool lm_t0_micro_save(lm_t *vm, const insn_t *in);
+bool lm_t0_micro_restore(lm_t *vm, const insn_t *in);
+bool lm_t0_run_tokens(lm_t *vm, const insn_t *in);
 
 /*
  * The contract's lm_misc_apply (callee contract 17; interp.c): misc n run

@@ -1046,12 +1046,44 @@ that falls outside or between its packages.
   `MICRO-CODE-ENTRY-OUT-OF-RANGE` from the count up. The runtime stops
   where the pointer-field and whole-word readings differ; trap there
   instead, with a test of a `u` at the count.
-- [High] src/core/op_callee.c `run_u_entry`, src/core/op_call.c: a misc
-  run by a microcode entry can reach activation again (a D-LAST return
-  activating the next open block), so host C depth grows with guest
-  nesting, and `vm->u_entry_depth` stops past 64 nested runs. Give
-  activation and D-LAST delivery one loop owner (a trampoline, with
-  S3.6's return path) and drop the bound.
+- [Medium] docs/callee-contract.md 12.2, src/core/op_call.c
+  `restore_caller`: a return to `D-MICRO` into a frame whose slot holds
+  no FEF stops, as 12.2 says for every code but `D-RETURN`. A routine run
+  by a microcode entry (EQUAL through its U-entry, 17.7) that calls
+  `lm_ucall` without the `D-RETURN` form is resumed exactly so, and its
+  continuation never reads the macro PC. Specify `D-MICRO` there (resume
+  the tokens, `fef` and `pc` not restored) before such a routine is
+  marked callable; its `run_u_entry` check (ap below s afterwards) also
+  needs the pending activation of `lm_ucall` then.
+- [Medium] src/core/op_call.c `lm_t0_activate`, src/core/op_ucall.c:
+  inside the activation loop a request is deferred, outside it runs at
+  once, so `lm_t0_ucall` from a misc instruction (EQUAL, INTERNAL-APPLY)
+  runs a microcode-entry callee nested in the routine's host frame,
+  where callee contract 12.3 says it runs from the run loop's dispatch;
+  and deferral is sound only while every requester is the last step of
+  its callers (an enumeration). Make a pending activation one more
+  continuation that `step()` drains with the tokens, so
+  `lm_t0_activate` always records and `vm->activating` goes, before the
+  first instruction routine calls `lm_t0_ucall`.
+- [Low] src/core/interp.c `lm_run`: a stop or trap inside an instruction
+  can leave continuations pending (`vm->tokens`, e.g. the micro leave's
+  `PDL-OVERFLOW` trap); a resumed run clears them silently. The trap
+  package saves them as the trap's block (instruction contract 17.14);
+  until then refuse to resume with tokens pending.
+- [Low] src/core/op_ucall.c, tests/unit/test_callee.c: `special_read` and
+  `special_write` also access the regular PDL's call and exit states
+  (rename, pass the message); "no leave" is a bare 0 beside `leave_t`
+  (add `LEAVE_NONE`); untested: a block past 32 words, the pending-list
+  cap, the `lm_t0_ucall` faults, the micro leave with
+  TAIL-RECURSION-FLAG set and after a symbol's cell read, a QMDDR token
+  run, 12.2 with a saved block, section 9 by redispatch. The D-LAST chain
+  test (60 blocks) passes the removed 64-run bound too: one frame's
+  8-bit delta field holds at most 63 four-word blocks.
+- [Medium] docs/instruction-contract.md 14.8 steps 9-10: the step-9
+  micro-stack stop and the code-4 row still say "stop naming S3.5";
+  callee contract 12.3 now restores the block (`QMMPOP`, stack-group
+  contract 5 step 8) and runs the tokens, and the runtime stops only for
+  `D-MICRO` with nothing pending. Align 14.8's text.
 - [Medium] src/core/interp.c `callable_misc`: only eight misc rows are
   marked callable as microcode-entry functions; audit the remaining
   handlers row by row (one delivery through `lm_t0_deliver`, no
@@ -1213,14 +1245,15 @@ that falls outside or between its packages.
   closure and stack closure (4.1), `MAKE-STACK-CLOSURE` (4.2), entity
   (5) and number (10) rows and the leave from a non-FEF frame (12.1).
   Part 2 adds the microcode entry (3) and `lm_t0_misc_apply` (17) in
-  src/core/interp.c. The parts that remain:
-  3. The micro-to-macro call (12.3): `lm_ucall_open`, `lm_ucall` with the
-     micro leave `MLLV`, the `D-MICRO` return that restores the block and
-     runs its tokens (with stack-group contract 7.4); the interpreted
-     function (9) and the return to a non-FEF frame (12.2).
+  src/core/interp.c. Part 3 adds the micro-to-macro call (12.3) in
+  src/core/op_ucall.c with the pending-token loop of stack-group
+  contract 7.4 (the three misc delivery tokens; the others stop naming
+  their package), the one activation loop (`lm_t0_activate`), the
+  interpreted function (9) and the return to a non-FEF frame (12.2).
+  The parts that remain:
   4. `INTERNAL-APPLY` (12.4, `MISC 284`) with `lm_cont_apply_return`,
-     and the fast-option FEF lexpr entry (11) that replaces 14.5's stop.
-     Needs 3.
+     and the fast-option FEF lexpr entry (11) that replaces 14.5's stop;
+     its token `UAPLY4R+1` joins `lm_t0_run_tokens`.
   5. Instance (6.1, 6.2), SELF-MAPPING-TABLE at FEF entry (6.3, 6.4,
      replacing 14.4 step 4's stop) and `%SET-SELF-MAPPING-TABLE` (6.5,
      `MISC 222`).
@@ -1239,11 +1272,10 @@ that falls outside or between its packages.
   instruction's start (`pc` past it). Rewind as the list-store rows do,
   with a test of a stop in the walk and in the store.
 - [Low] src/core/op_callee.c `lm_t0_callee_dispatch`: the dispatch
-  carries only whether 14.4's leave is pending; parts 3, 5 and 6 need
-  the other fact of callee contract 1.1 (the I-ARG `ia`) and the micro
-  leave `MLLV`. Pass both as one value then, and consider making the
-  "Leave first" column table data rather than a `leave_once` call in
-  each row.
+  carries the leave still to run (`QLLV`, `MLLV` or none); parts 5-7
+  need the other fact of callee contract 1.1, the I-ARG `ia`. Pass both
+  as one value then, and consider making the "Leave first" column table
+  data rather than a `leave_once` call in each row.
 
 - [Medium] docs/device-contract.md 7.2: `TRACK-MOUSE` (button buffer,
   speed scaling, cursor drawing; uc-track-mouse 137-305) is not

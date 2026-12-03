@@ -365,8 +365,7 @@ LM_TEST(callee_rows_of_later_parts_stop_before_the_leave)
 {
 	static const unsigned types[] = {
 		LM_DTP_INSTANCE, LM_DTP_SELECT_METHOD,
-		LM_DTP_ARRAY_POINTER, LM_DTP_LIST, LM_DTP_LOCATIVE,
-		LM_DTP_STACK_GROUP,
+		LM_DTP_ARRAY_POINTER, LM_DTP_STACK_GROUP,
 	};
 
 	for (size_t i = 0; i < sizeof(types) / sizeof(types[0]); i++) {
@@ -893,4 +892,247 @@ LM_TEST(callee_higher_context_address_past_25_bits_stops)
 	LM_CHECK(step_at(CODE, MISC(HC_LOAD, D_IGNORE)) == LM_STOP_FAULT);
 	LM_CHECK(stopped(LM_STOP_FAULT, "does not fit"));
 	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == HC_E(1u, 0u));
+}
+
+/*
+ * A chain of D-LAST activations through microcode entries: 60 open blocks
+ * of NOT, each delivering into the one below (dest D-LAST), the lowest
+ * into the caller's D-IGNORE. Each return activates the next block from
+ * inside the misc run of the one before; the one activation loop runs
+ * them in turn, with no host frame per guest level.
+ */
+LM_TEST(callee_u_entry_d_last_chain_runs_every_block)
+{
+	const unsigned blocks = 60;
+	lm_vaddr_t z = 05010, below = AP;
+
+	setup();
+	u_entry(012, 226, 1, 1);
+	for (unsigned i = 0; i < blocks; i++, below = z, z += 4) {
+		const unsigned dest = i == 0 ? D_IGNORE : D_LAST;
+
+		poke(z - 3, FIX((dest << LM_LP_CLS_DESTINATION_POS) |
+		    ((z - below) << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) |
+		    ((z - AP) << LM_LP_CLS_DELTA_TO_ACTIVE_BLOCK_POS)));
+		poke(z - 2, FIX(0));
+		poke(z - 1, FIX(0));
+		poke(z, UE(012));
+	}
+	vm.state.ipmark = vm.state.sp = below;
+	poke(CALLER + S_FN + 1, NIL);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_FEF_REG, S_FN + 1)) ==
+	    LM_STOP_BUDGET);
+	/* NOT sixty times of NIL. */
+	LM_CHECK(vm.state.t == NIL && vm.state.ap == AP && vm.state.sp == SP);
+	LM_CHECK(vm.state.ipmark == AP && vm.state.fef == FEFP(CALLER));
+}
+
+/*
+ * The interpreted function (9) and the micro-to-macro call (12.3). H is
+ * a fast FEF of two arguments whose one instruction returns its second;
+ * the support vector's APPLY-LAMBDA entry is H.
+ */
+#define H_FEF (G_FEF + FEF_WORDS)
+#define SVEC  (SPEC + 0100)
+
+static void
+setup_h(void)
+{
+	setup();
+	fast_fef(H_FEF, 030, 2, 0);
+	insn(H_FEF, 030, op(OP_MOVE, D_RETURN, R_ARG, 1));
+	vm.a_memory[LM_AM_A_V_SUPPORT_ENTRY_VECTOR] = FIX(SVEC);
+	poke(SVEC + 3, FEFP(H_FEF));
+}
+
+LM_TEST(callee_interpreted_function_calls_apply_lambda_and_returns_twice)
+{
+	setup_h();
+	LM_CHECK(call0(LIST(CLO)) == LM_STOP_BUDGET);
+	/* Frame s = 5010 finished, left with its PC counted from the list
+	 * (12.1); the micro-to-macro block at 5014 holds the support word,
+	 * the function and the argument list NIL, its destination D-RETURN
+	 * (9 steps 3-5); no micro-stack block is saved. */
+	LM_CHECK(peek(04776) == FIX(041) && peek(05007) == FIX(0));
+	LM_CHECK(peek(05006) == FIX(076041));
+	LM_CHECK(peek(05011) == FIX((D_RETURN << LM_LP_CLS_DESTINATION_POS) |
+	    (4u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 4u));
+	LM_CHECK(peek(05014) == FEFP(H_FEF) && peek(05015) == NEXT(LIST(CLO)));
+	LM_CHECK(peek(05016) == LAST(NIL));
+	LM_CHECK(vm.state.ap == 05014 && vm.state.fef == FEFP(H_FEF));
+	LM_CHECK(vm.state.pc == 030 && vm.state.sb == SPDL_O - 1);
+	/* H returns the list to s, which is no FEF frame: D-RETURN returns
+	 * again, to the caller's D-IGNORE (12.2). */
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == NIL && vm.state.ap == AP && vm.state.sp == SP);
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 041);
+}
+
+LM_TEST(callee_interpreted_lexpr_call_joins_the_rest_list)
+{
+	setup_h();
+	poke(CALLER + S_FN, w(0, LM_DTP_LOCATIVE, CLO));
+	poke(CALLER + S_FN + 1, FIX(1));
+	poke(CALLER + S_FN + 2, FIX(2));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_FN)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_PDL, R_FEF_REG, S_FN + 1)) ==
+	    LM_STOP_BUDGET);
+	poke(05007, FIX(LM_LP_ENS_LCTYP_MASK));
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_FEF_REG, S_FN + 2)) ==
+	    LM_STOP_BUDGET);
+	/* 9 step 2: the spread argument CDR-NORMAL, the rest list
+	 * CDR-ERROR, the list from s + 1; the entry state keeps LCTYP. */
+	LM_CHECK(peek(05011) == FIX(1));
+	LM_CHECK(peek(05012) == lm_q_with_cdr_code(FIX(2), LM_CDR_ERROR));
+	LM_CHECK(peek(05007) == FIX(LM_LP_ENS_LCTYP_MASK |
+	    (2u << LM_LP_ENS_NUM_ARGS_SUPPLIED_POS)));
+	LM_CHECK(peek(05017) == NEXT(w(0, LM_DTP_LOCATIVE, CLO)));
+	LM_CHECK(peek(05020) == LAST(LIST(05011)));
+	LM_CHECK(vm.state.ap == 05016 && vm.state.sp == 05020);
+
+	/* With one argument the rest list is the argument itself. */
+	setup_h();
+	poke(CALLER + S_FN, LIST(CLO));
+	poke(CALLER + S_FN + 1, LIST(CLO + 040));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_FN)) ==
+	    LM_STOP_BUDGET);
+	poke(05007, FIX(LM_LP_ENS_LCTYP_MASK));
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_FEF_REG, S_FN + 1)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05017) == LAST(LIST(CLO + 040)));
+}
+
+LM_TEST(callee_return_to_a_frame_without_a_fef_stops_unless_d_return)
+{
+	setup_h();
+	LM_CHECK(call0(LIST(CLO)) == LM_STOP_BUDGET);
+	poke(05011, FIX((D_IGNORE << LM_LP_CLS_DESTINATION_POS) |
+	    (4u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 4u));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "12.2"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.fef == FEFP(H_FEF));
+}
+
+/* The routine's view: an instruction at pc 40 calling H on (5 6). */
+static insn_t ucall_insn;
+
+static bool
+ucall(const uint16_t *tokens, unsigned ntokens)
+{
+	ucall_insn = (insn_t){.fef = vm.state.fef, .pc = CODE};
+	vm.state.pc = CODE + 1;
+	return lm_t0_ucall_open(&vm, &ucall_insn) &&
+	    lm_t0_push(&vm, &ucall_insn, FEFP(H_FEF)) &&
+	    lm_t0_push(&vm, &ucall_insn, NEXT(FIX(5))) &&
+	    lm_t0_push(&vm, &ucall_insn, LAST(FIX(6))) &&
+	    lm_t0_ucall(&vm, &ucall_insn, 2, tokens, ntokens);
+}
+
+#define MICRO_SAVED LM_LP_EXS_MICRO_STACK_SAVED_MASK
+
+LM_TEST(callee_ucall_saves_its_tokens_and_the_d_micro_return_runs_them)
+{
+	static const uint16_t tokens[] = {LM_TOKEN_M_T_TO_STACK};
+
+	setup_h();
+	LM_CHECK(ucall(tokens, 1));
+	/* 12.3: the block opened with D-MICRO, the token saved flagged at
+	 * sb + 1 and the caller left with MICRO-STACK-SAVED; H entered. */
+	LM_CHECK(peek(05005) == FIX((4u << LM_LP_CLS_DESTINATION_POS) |
+	    (010u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 010u));
+	LM_CHECK(peek(SPDL_O) == (FIX(LM_TOKEN_M_T_TO_STACK) | START_BIT));
+	LM_CHECK(vm.state.sb == SPDL_O && peek(AP - 2) == FIX(041 | MICRO_SAVED));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.fef == FEFP(H_FEF));
+	/* H returns 6 to D-MICRO: the block popped, the bit cleared, and
+	 * M-T-TO-STACK pushes the value in the caller's frame. */
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sb == SPDL_O - 1 && peek(AP - 2) == FIX(041));
+	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == NEXT(FIX(6)));
+	LM_CHECK(vm.state.ap == AP && vm.state.fef == FEFP(CALLER));
+	LM_CHECK(vm.state.pc == 041 && vm.ntokens == 0);
+}
+
+LM_TEST(callee_ucall_d_return_form_drops_qmddr_and_saves_nothing)
+{
+	static const uint16_t tokens[] = {LM_TOKEN_QMDDR};
+
+	setup_h();
+	LM_CHECK(ucall(tokens, 1));
+	LM_CHECK(peek(05005) == FIX((D_RETURN << LM_LP_CLS_DESTINATION_POS) |
+	    (010u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 010u));
+	LM_CHECK(vm.state.sb == SPDL_O - 1 && peek(AP - 2) == FIX(041));
+	LM_CHECK(vm.state.ap == 05010 && vm.ntokens == 0);
+}
+
+LM_TEST(callee_ucall_traps_pdl_overflow_before_the_leave)
+{
+	static const uint16_t tokens[] = {LM_TOKEN_M_T_TO_STACK};
+
+	setup_h();
+	vm.state.sb = SPDL_H - 32;
+	LM_CHECK(!ucall(tokens, 1));
+	LM_CHECK(trapped("PDL-OVERFLOW") && vm.state.sb == SPDL_H - 32);
+	LM_CHECK(vm.state.ap == AP && peek(AP - 2) == FIX(0));
+	/* One word more room: the block is saved. */
+	setup_h();
+	vm.state.sb = SPDL_H - 33;
+	LM_CHECK(ucall(tokens, 1) && vm.state.sb == SPDL_H - 32);
+}
+
+LM_TEST(callee_qmddl_token_delivers_d_last_and_activates)
+{
+	static const uint16_t tokens[] = {LM_TOKEN_QMDDL};
+
+	/* NOT's block open below the micro-to-macro block; H returns NIL. */
+	setup_h();
+	u_entry(012, 226, 1, 1);
+	poke(CALLER + S_FN, UE(012));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_FN)) ==
+	    LM_STOP_BUDGET);
+	poke(CALLER + S_FN + 1, NIL);
+	insn(H_FEF, 030, op(OP_MOVE, D_RETURN, R_ARG, 0));
+	LM_CHECK(ucall(tokens, 1));
+	poke(05015, NEXT(NIL));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == T_WORD && vm.state.ap == AP && vm.state.sp == SP);
+	LM_CHECK(vm.state.sb == SPDL_O - 1);
+}
+
+LM_TEST(callee_fef_entry_with_continuations_pending_stops)
+{
+	static const uint16_t tokens[] = {
+		LM_TOKEN_M_T_TO_STACK, LM_TOKEN_QMDDL,
+	};
+
+	setup_h();
+	poke(CALLER + S_FN, FEFP(G_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_FN)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(ucall(tokens, 2) && vm.state.sb == SPDL_O + 1);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "pending"));
+}
+
+LM_TEST(callee_micro_stack_restore_checks_each_token)
+{
+	static const uint16_t other[] = {LM_TOKEN_XUWR1_1};
+	static const uint16_t tokens[] = {LM_TOKEN_M_T_TO_STACK};
+
+	/* A registry token another package runs. */
+	setup_h();
+	LM_CHECK(ucall(other, 1));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "another package"));
+	/* A word that is no registry token stops as it is popped. */
+	setup_h();
+	LM_CHECK(ucall(tokens, 1));
+	poke(SPDL_O, FIX(01234) | START_BIT);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "not a continuation token"));
+	/* A word that is not a fixnum halts (ILLOP). */
+	setup_h();
+	LM_CHECK(ucall(tokens, 1));
+	poke(SPDL_O, LIST(LM_TOKEN_M_T_TO_STACK) | START_BIT);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_HALT);
 }
