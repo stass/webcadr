@@ -114,6 +114,7 @@ generated from the profile and are reproducible. The profile holds facts
 | `fef` | header layout, argument-descriptor fields, binding-descriptor (ADL) fields, start-of-code rules |
 | `frame` | call-block words, call/exit/entry state fields, special-PDL record shapes |
 | `sg` | stack-group structure, saved-state fields, state codes |
+| `transport` | the transporter's access kinds, its dispatches on data type and old-space bit, handler rules, and the outcome of every access kind for every data type |
 | `layout` | fixed areas, system-communication words, scratch-pad words, wired table formats, region bit fields |
 | `ucode` | Lisp-visible microcode variables and their addresses; the microcode-323 symbols and error-table entries the guest depends on |
 | `io` | device address ranges, register layouts, interrupt assignments, display geometry |
@@ -249,8 +250,8 @@ transfers, the debugger interface and host tools goes through one of these:
 | Access | Contract |
 |---|---|
 | Raw read / write | The exact word. Used by low-level primitives. |
-| Typed read | Follows forwarding words, traps on unbound and trap markers, transports old-space pointers (section 8.1). |
-| Typed write | Preserves the CDR code of the destination, follows forwarding. |
+| Typed read | Takes one of the microcode's access kinds (`transport` table): by the word's data type and whether the page it points to is old space, returns the word, follows forwarding words, traps on trap markers, transports old-space pointers (section 8.1), or stops. The kind decides which forwarding is followed and what traps; for example a plain read traps on an unbound (`DTP-NULL`) value, while binding returns it. |
+| Typed write | Reads the destination by the access kind its caller names (the microcode's `TRANSPORT-WRITE` for a plain store; each kind's outcomes are the `transport` table's), preserves the destination's CDR code, and checks the stored word as the microcode's write test does: a pointer into the extra-PDL area or to a stack closure may be copied out first (provisional: the lockstep differential, section 13.1, confirms when). |
 | Code fetch | A 16-bit instruction at a (FEF, halfword index), bounds-checked against the FEF. |
 | Physical | By physical address, for disk transfers and physical-address primitives. |
 
@@ -621,8 +622,16 @@ The System 100 collector is a copying collector split between Lisp (policy,
 flip) and microcode (transport on read, scavenging during allocation) (E8).
 The runtime implements the microcode half and runs the original Lisp half.
 The read barrier is the typed read: a pointer into a page whose `oldspace`
-flag is set is transported before use. While no old space exists the flag is
-clear everywhere and the barrier costs one test.
+flag is set is transported before use. Which data types are pointers to the
+barrier, and what each access kind does with a forwarding word or a trap
+marker, are the `transport` table's (from the microcode's dispatch on data
+type and the old-space map bit); a forwarding word into old space is
+usually transported before it is followed (the table gives the exceptions),
+and a word found in old space is copied, or snapped to its copy, by the
+table's old-space dispatch. The table is
+extracted from the sources; that transport outcomes match the reference
+waits on E8 and the lockstep differential (section 13.1). While no old
+space exists the flag is clear everywhere and the barrier costs one test.
 
 Roots are found the way the microcode finds them, from guest memory. Because
 the runtime and compiled code keep no guest pointers outside guest memory

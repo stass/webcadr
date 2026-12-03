@@ -367,11 +367,15 @@ that falls outside or between its packages.
 
 - [Medium] src/core/mem.c, profiles/100/word.json: the typed read and write
   pass only DTP-FIX words and stop every other defined type with
-  `LM_MEM_NEEDS_TRANSPORT`, because the word table gives data types no
-  transport class. Needs a specification-role table of each type's class
-  (forwarding and which forwarding the typed write follows, unbound and
-  trap markers, pointers the read barrier checks against `oldspace`,
-  immediates) from the transporter, generated into the core.
+  `LM_MEM_NEEDS_TRANSPORT`. Generate `profiles/100/transport.json`
+  (`actions`, `data_type_classes`) into the core and give each typed
+  access one of its access kinds.
+- [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
+  of a transport or write-test dispatch; a site that adds its own I-ARG
+  (the PDL-buffer dumper's write test adds bit 0) is not scanned, so such
+  a site's effective I-ARG is not in the table. Scan every instruction
+  naming an access kind or one of the tables, across the microcode files,
+  and list or refuse each effective I-ARG.
 - [Medium] src/core/mem.c `lm_mem_fetch_code`: the code fetch checks the PC
   against a `limit_pc` its caller supplies, while design 4.5 bounds it
   against the FEF, so every caller must derive the limit correctly. Once
@@ -384,7 +388,8 @@ that falls outside or between its packages.
   the routine can read.
 - [Low] src/core/mem.c: a typed write whose destination needs forwarding
   stops with `LM_MEM_NEEDS_TRANSPORT`, the same status as a read that needs
-  the transporter; split the status when the transport classes land.
+  the transporter; split the status when the core takes the `transport`
+  table's outcomes.
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
