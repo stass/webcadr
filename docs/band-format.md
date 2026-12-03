@@ -234,12 +234,13 @@ DISK-RESTORE and COLD-SWAP-IN (uc-cold-disk.lisp:300-599) load a band:
    physical page, rounded up to a page and at most the space between
    PAGE-TABLE-AREA and PHYSICAL-PAGE-DATA (uc-cold-disk.lisp:567-599).
    What follows, up to the first macroinstruction, is the boot contract
-   (E6).
+   (E6 lists its items).
 
-Provisional (E6): a loader that fills memory directly from the band
-gives the pages a band does not carry (past a free pointer, and any page
-of no region) zero contents. Pages 3-6, the microcode area, are not
-among them: their contents come from the microcode partition and are
-the boot contract's to define (E6). The restore leaves whatever the PAGE
-partition held; whether the guest ever reads such a page is what E6
-settles. If it cannot be settled, zero stays.
+Pages a band does not carry (past a free pointer, and any page of no
+region) are neither written nor zeroed: the restore leaves whatever the
+PAGE partition held, and so does a direct boot. Allocation creates a new
+page without reading it, filled with trap words pointing at themselves;
+any other reference to such a page reads the partition's contents (E6,
+`profiles/100/evidence/E6.md`). Pages 3-6, the microcode symbol area, are
+not in the band: the boot PROM loads them from the microload's
+main-memory section.

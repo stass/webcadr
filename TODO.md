@@ -17,6 +17,14 @@ that falls outside or between its packages.
   date prompt, while the release's 2023 package set the date. Deterministic
   runs type the date from the event log (docs/reference.md); why TIME goes
   unanswered is still unknown.
+- [Medium] usim fork, E4: no run records the addresses the guest reaches
+  through the direct-address paths, so whether anything touches the gap
+  (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
+  alias or a stale map entry, and the histogram of window addresses, are
+  unobserved. An adapter record of the faulting address (and the current
+  FEF) at `PGF-MM0` and `PGF-SPECIAL-A-MEMORY-REFERENCE`, enabled like
+  `trace`, over the S0.11 session would settle both
+  (`profiles/100/evidence/E4.md`).
 - [Medium] usim fork (`adapter-events.c`): deterministic mode ignores the
   mouse, which the SDL3 backend applies by writing `A-MOUSE-X/Y`,
   `A-MOUSE-WAKEUP` and the IOB mouse registers from the main thread. Record
@@ -115,16 +123,16 @@ that falls outside or between its packages.
   fourth copy of the same helper (isa, fef, disassembly): move it into
   `Profile`; `e12` would read better with a small record than positional
   arrays.
-- [Medium] design.md 4.3, src/core/mem.c: the funnel stops every access in
-  the gap from `LM_PAGED_LIMIT` (76776000 octal) to `LM_WINDOW_BASE`
-  (176776000 octal) with `LM_MEM_GAP`, while the page-fault microcode sends
-  the 24-bit window aliases from 76776000 octal to the physical map. E4
-  decides what the gap reaches; route it in `resolve()` once it has.
 - [Medium] tools/lib/lm/profile/layout.rb: the default lowest direct
   address (the initial value of `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, the
   24-bit A-memory value) is not a table fact; extract it with the ucode
   table and record that the `uc-cadr.lisp` comment names the 25-bit value
   instead.
+- [Low] tools/lib/lm/profile/layout.rb: `system_communication` lists the
+  named words 400-432 octal only; the area's page also holds the reverse
+  level-1 map (440-477), the keyboard buffer header, the disk error log and
+  the command-list area (`cold/qcom.lisp` 124-136), which the boot contract
+  names (E4, E6). Add them as ranges.
 - [Low] tools/lib/lm/profile/layout.rb: smaller unchecked cases.
   `address_space` stays derived when its page-number field conflicts with
   `PAGE-VALUES`. `fixed` is not cross-checked against the area the
@@ -386,6 +394,17 @@ that falls outside or between its packages.
   lives on virtual `xlate` entries; a physical write would miss the
   invalidation. The pager and compiler need per-frame code and dirty state
   the routine can read.
+- [Medium] design.md 4.3, src/core/mem.c `resolve()`: the funnel stops
+  every access from `LM_PAGED_LIMIT` (76776000 octal) to `LM_WINDOW_BASE`
+  (176776000 octal) with `LM_MEM_GAP`. E4 routes the 24-bit forms
+  77000000-77377777 and 77400000-77777777 like the X-bus and Unibus
+  windows; only 76776000-76777777 and 100000000-176775777 stay a gap. The
+  A-memory window's writes below offset 40 go to M-memory.
+- [Medium] design.md 4.3, src/core/mem.c: an `xlate` entry must not outlive
+  the page hash table entry it was built from, and Lisp writes the table
+  directly (`DEALLOCATE-PAGES`, E4). Drop the affected entries on a write to
+  the table's pages (or rebuild them from a frame-to-page reverse map when a
+  frame is reused).
 - [Low] src/core/mem.c: a typed write whose destination needs forwarding
   stops with `LM_MEM_NEEDS_TRANSPORT`, the same status as a read that needs
   the transporter; split the status when the core takes the `transport`

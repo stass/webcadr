@@ -147,12 +147,12 @@ answer differs. Experiments are plan stage S0 unless noted.
 
 | ID | Provisional statement | Experiment | If it differs or cannot be answered |
 |---|---|---|---|
-| E1 | Words are a 25-bit pointer field (whose top bit is the fixnum sign), a 5-bit datatype and 2 CDR-code bits, as the extracted `word` table states; paged virtual addresses are 24 bits: the page hash table numbers pages by address bits 8-23, and the page-fault microcode pages only addresses below its lowest direct address, which starts at the A-memory window's 24-bit value 76776000 octal (provisional: read from the microcode's register initialisation, not yet a table fact), so a paged address never has pointer bit 24 set, while the direct windows do (`layout.json` `address_space`, `address_windows`) | Field definitions: extracted from the pinned constants file (`profiles/100/word.json`). Still open: confirm on three known objects in `LOD2`, and what an address with pointer bit 24 set reaches, with the band reader (plan S1.3) and `usim` | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
+| E1 | Words are a 25-bit pointer field (whose top bit is the fixnum sign), a 5-bit datatype and 2 CDR-code bits, as the extracted `word` table states; paged virtual addresses are 24 bits: the page hash table numbers pages by address bits 8-23, and the page-fault microcode pages only addresses below its lowest direct address, which starts at the A-memory window's 24-bit value 76776000 octal (the initial value of `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, unchanged at the first macroinstruction; Lisp may lower it, E4), so a paged address never has pointer bit 24 set, while the direct windows do (`layout.json` `address_space`, `address_windows`) | Field definitions: extracted from the pinned constants file (`profiles/100/word.json`). What an address with pointer bit 24 set reaches is settled by E4 (section 4.3). Still open: confirm on three known objects in `LOD2` with the band reader (plan S1.3) | The `word` table is authoritative; only widths in section 4.1 change. Blocks S1 until known. |
 | E2 | Instructions are 16 bits, as the extracted `isa` table states: a 2-bit destination (bits 14-15), a 5-bit opcode (bits 9-13) dispatched through a 32-entry microcode table, and a 9-bit address of a 3-bit register (bits 6-8) and a 6-bit offset (bits 0-5). The non-destination groups ND1-ND4 and branches select their operation with a 3-bit sub-opcode in bits 13-15, so opcodes 31-34 and 36 octal dispatch like 11-14 and 16. A branch carries a 9-bit displacement; the displacement 777 octal marks a long branch whose following halfword holds a 16-bit displacement, and the operand address 776 octal marks an extended address in the following halfword when the low four opcode bits (bits 9-12) are below 14 octal, that is for opcodes 0-13 and 20-33. A long branch's displacement is the whole following halfword, negative from 100000 octal, and both branch forms go to the PC of their last halfword plus the displacement plus 1. An extended address takes its register from bits 6-8 of the following halfword and a 10-bit offset from its bits 0-5 (offset bits 0-5) and 9-12 (offset bits 6-9). Register 7 with a one-word offset reads SELF's instance variable 0-37, a mapped instance variable for 40-67 (the disassembler names mapped variable offset - 40, while the microcode indexes its mapping table with the offset itself; unverified), and pops the stack at 77; 70-76 are undefined (the microcode traps). With an extended offset it has no pop and offsets from 70 up are undefined. Miscellaneous instructions carry a 9-bit number under opcode 15; numbers from 1000 octal up are encoded under opcode 35 (`MISC1`), which `misc.json` uses up to 1116 octal | Fields, dispatch tables, LAP values, instruction lengths and the misc encoding: extracted from the microcode, compiler, disassembler and loader (`profiles/100/isa.json`). Operation names, operand modes and the second-halfword layouts: read from the disassembler; the long-branch marker and the one-word register 7 bounds agree with the microcode's tests (`long_branch`, `register_7`), while the mapped-variable index, the extended register 7 modes, the branch targets, the long displacement's sign and the misc-range forms rest on the disassembler alone. Still open: compare our disassembly with the guest's `DISASSEMBLE` on a FEF corpus, including the sign of the branch displacement 400 octal, which the disassembler reads as positive and the microcode's sign test (the top displacement bit) reads as negative (`branch_displacement`, unverified) | The `isa` table is authoritative; a displacement whose sign is unsettled follows the microcode. Blocks S1. |
 | E3 | The microcode has one identifiable macroinstruction-fetch address at which no macroinstruction is partially executed | Find the label in the 323 symbol table; trace 10^6 instructions and check PC continuity | Use the set of fetch addresses; if a boundary cannot be isolated, trace at call/return/branch events only and compare state there. |
-| E4 | The level-1/level-2 hardware maps are invisible to Lisp; the page hash table and physical-page data are wired guest memory and visible | Inventory guest readers and writers of map state and primitives taking physical addresses | Add the hardware maps to runtime state as tables with the historical encoding; section 4.3's translation table stays the access path. |
-| E5 | Page faults and `%DISK-OP` complete within the macroinstruction that causes them | Read the disk and fault microcode; trace a guest disk transfer | Completion becomes an event delivered at an instruction boundary (section 11.1); the block store stays synchronous. |
-| E6 | Cold boot loads the band through the pager with a defined initial page-table state | Read the boot microcode and PROM; export state at the first macroinstruction | Section 10.2 follows whatever the export shows; the boot contract is defined by that export. |
+| E4 | The level-1/level-2 hardware maps are invisible to Lisp except through `%PHYSICAL-ADDRESS`, the reverse level-1 map in system-communication words 440-477 and three map-reload meters; the page hash table and physical-page data are wired guest memory, read and written by Lisp; the direct windows are routed by the 25-bit pointer, and the gap below them reaches raw physical memory or, through a shared map entry, the frame of the page that differs from it only in bit 24 | Settled from the page-fault microcode, the map operations and their callers, and the S0.7 images (`profiles/100/evidence/E4.md`). Still open: whether any traced reference reaches the gap, which a usim record of the faulting address at the direct-address paths would show | The gap stops with a precise report (section 4.3); if the record shows the guest using it, it is routed to physical memory as the CADR does. |
+| E5 | Page faults and `%DISK-OP` complete within the macroinstruction that causes them, and no guest code depends on a transfer completing later | Settled from the disk, fault and cold-boot microcode, the Lisp disk code and usim's controller, which completes every transfer at once and boots to the Listener (`profiles/100/evidence/E5.md`) | None: the block store is synchronous (section 11.2). |
+| E6 | Cold boot expands the band into the PAGE partition, reads the wired pages into frames of the same number, builds the page hash table and physical-page data, and pages in seven pages through the ordinary fault path before the first macroinstruction | Settled from the PROM and boot microcode and the S0.7 first-macroinstruction image against `LOD2`, the microload and the base disk (`profiles/100/evidence/E6.md`). Still open: whether the runtime's pager reproduces the boot's frame choice and table placement exactly (S3.1) | If the pager cannot reproduce them, the contract compares the page hash table as a set of (virtual page, status) entries and frames by content. |
 | E7 | Traps hand the error handler a microcode address that it looks up in the 323 error table, and stack groups save microcode return addresses | Read the error-handler and stack-group code; trace one type error and one stack-group switch, and read the special PDL and saved micro-stack words of a group before and after a resume switches it out against `frame.json` (`special_pdl_records`, including its swapped bindings, and `micro_stack_fields`) | See section 5.4. If the address vocabulary is unbounded, the runtime tags trap sites one by one from the error table, which is a closed list. |
 | E8 | Garbage collection is off by default; transport and scavenging are microcode, flip policy is Lisp | Read the GC sources; check the flag in the booted world | Only sequencing changes: collector cooperation moves ahead of the Listener gate. |
 | E9 | Lisp reaches microcode variables through value cells forwarded to fixed virtual addresses | Extract the variable list; follow three value cells in `LOD2` | Variables reached another way get explicit read/write primitives over the same storage. |
@@ -199,8 +199,8 @@ branch. The band and the paging partition live on the virtual disk.
 The guest's own wired tables (page hash table, physical-page data, region
 tables, address-space map) are ordinary guest memory, in the fixed areas at
 the start of the address space (`layout.json` `areas`, `area_layout`; the
-origins are derived from the cold-load builder and E6 confirms them in
-`LOD2`). The runtime maintains them exactly as the
+origins are derived from the cold-load builder, and the area origins the
+boot loads from `LOD2` into A-memory equal them, E6). The runtime maintains them exactly as the
 microcode does, because Lisp reads them and `DISK-SAVE` depends on them.
 
 ### 4.3 Translation
@@ -208,18 +208,43 @@ microcode does, because Lisp reads them and `DISK-SAVE` depends on them.
 The runtime keeps one derived table, `xlate[65536]`, indexed by virtual page
 (`layout.json` `address_space`: 256-word pages, 24 mapped bits):
 frame number, access permission, and three flags (`device`, `oldspace`,
-`code`). It replaces the CADR's two hardware map levels (E4) and is a cache:
-it can be rebuilt at any time from the guest's wired tables, and nothing
-reads it except the access funnel. A miss runs the pager (section 8.2).
+`code`). It replaces the CADR's two hardware map levels and is a cache:
+it can be rebuilt at any time from the guest's wired tables and the wired
+size, and nothing reads it except the access funnel. A page below
+`%SYS-COM-WIRED-SIZE` is in the frame of the same number and has no page
+hash table entry (its physical-page data word is 177777 octal); every other
+resident page is in the frame its table entry names. A miss runs the pager
+(section 8.2). Lisp never reads the hardware maps (E4); what it sees of them
+is `%PHYSICAL-ADDRESS`, whose answer for a paged address is that frame, so
+the runtime computes it from the table and the wired size; for the X-bus
+and Unibus windows it is the bus address below, and for the A-memory
+window, where the CADR returns a stale map entry, it stops with a precise
+report. An
+`xlate` entry never outlives the page hash table entry it was built from:
+Lisp edits the table directly (the collector's page deallocation), and the
+edit takes effect at once, where the CADR keeps a stale map entry until
+its next flush. The two differ only for a reference to freed pages.
 
 One function, `lm_vaddr_of(q)`, turns a pointer field into a virtual
-address, and the funnel routes on it before any table lookup: an address
-at or above the lowest direct address (section 4.4) goes to the window
-handlers, and only the paged space below it indexes `xlate`, so the table
-keeps 2^16 entries and never sees bit 24 (provisional, E4). If E4 shows a
-24-bit alias of a window reaching something other than the physical map,
-that alias is routed in the same function; if E4 cannot answer, an access
-between the paged space and the windows stops with a precise report.
+address, and the funnel routes on it before any table lookup, as the
+page-fault microcode does, comparing the 25-bit pointer (E4):
+
+| Pointer (octal) | Reaches |
+|---|---|
+| below the lowest direct address, 76776000 | the paged space, through `xlate` |
+| 176776000-176777777 | A-memory word pointer bits 0-9, whose words 0-37 are the M-memory registers (the CADR keeps them in both memories). When the binding microcode stores an external-value-cell pointer into the window, the word that pointer addresses is stored instead (E4) |
+| 177000000-177377777, and the 24-bit form 77000000-77377777 | the X-bus at physical 17000000 up: the TV buffer, then device registers |
+| 177400000-177777777, and the 24-bit form 77400000-77777777 | the Unibus: window word n is Unibus byte address 2n |
+| 76776000-76777777 and 100000000-176775777 (the gap) | stops with a precise report |
+
+So `xlate` keeps 2^16 entries and never sees bit 24. A window address no
+device answers stops with a precise report, as does a write that changes
+`%LOWEST-DIRECT-VIRTUAL-ADDRESS` (A 210), which Lisp may lower and which
+moves the paging bound on the CADR. On the CADR the gap does not trap: it
+reaches physical memory modulo 2^22, or, through the shared map entry, the
+frame of the page that differs from it only in bit 24. No Lisp code found
+addresses it, so the runtime reports a reference instead of reproducing
+that aliasing.
 
 ### 4.4 Microcode variables and I/O space
 
@@ -235,12 +260,22 @@ forwards is provisional until E9 follows them in `LOD2`.
 The runtime stores those variables at those addresses and reads them from
 there; `lm_state_t` (section 5.1) holds only state Lisp cannot see. Device
 address ranges are marked `device` in `xlate` and route to device handlers.
-The microcode pages only addresses below its lowest direct address, by
-default 76776000 octal (provisional, E1). The windows start, in the 25-bit pointer, at
-176776000 octal (A-memory), 177000000 (X-bus I/O) and 177400000 (Unibus)
-(`layout.json` `address_windows`); E4 confirms what each window, and an
-address between the paged space and the windows, reaches.
-The TV framebuffer is plain memory that the display host reads.
+The microcode pages only addresses below its lowest direct address,
+`%LOWEST-DIRECT-VIRTUAL-ADDRESS`, which the boot leaves at its initial
+24-bit value 76776000 octal (E4). The windows start, in the 25-bit
+pointer, at 176776000 octal (A-memory), 177000000 (X-bus I/O) and
+177400000 (Unibus) (`layout.json` `address_windows`); section 4.3 routes
+them. Lisp reaches the A-memory window through forwarded variables and
+meters, and devices through the X-bus and Unibus windows, by pointer or
+with `%XBUS-READ`/`%UNIBUS-READ` and their writes, which add a bus
+offset to the window base; the runtime takes the sum as a 25-bit pointer
+and routes it through section 4.3 like any other, never as a device index. The level-1 map reloads also write a reverse
+level-1 map into system-communication words 440-477 and count themselves in
+three meters; nothing in Lisp reads that table, and the runtime, which has
+no hardware map, maintains neither: the meters, which Lisp displays, stay
+as loaded (E4).
+The TV framebuffer is the start of the X-bus window: plain memory that
+the display host reads.
 
 ### 4.5 The access funnel
 
@@ -640,11 +675,14 @@ enumerate. The collector is never replaced by a host collector.
 
 ### 8.2 Paging
 
-The pager implements the microcode's page-fault path over the guest's tables:
+The pager implements the microcode's page-fault path over the guest's tables
+(wired pages, below the wired size, never fault):
 find the page's disk address, choose and write back a victim if no frame is
 free, read the page, update the page hash table and physical-page data, and
 fill `xlate`. Disk transfers are synchronous (E5), so a fault completes
-inside the access that caused it and needs no restart state. Physical memory
+inside the access that caused it and needs no restart state; a swap still
+runs the page ager when the microcode's would, since page ages are guest
+visible. Physical memory
 is configured at the largest size the boot code accepts (E15), which makes
 steady-state faults rare without changing any guest-visible structure.
 
@@ -802,14 +840,17 @@ regionwise (the release calls it compressed): virtual pages 0-2, then each
 non-free region's pages up to its free pointer, region after region, placed
 by the band's own region tables. An incremental band holds only the pages
 that differ from a regionwise base band. The microcode expands a band into
-the PAGE partition, virtual page v at PAGE block v, before it swaps in wired
-memory. [The band format](docs/band-format.md) is the contract;
+the PAGE partition, virtual page v at PAGE block v, for regions 3 up, and
+then reads the wired pages into frames of the same number (E6).
+[The band format](docs/band-format.md) is the contract;
 `profiles/100/disk.json` holds its values and evidence E11 checks `LOD2`
-against it. Provisional (E6): pages a band does not carry (past a region's
-free pointer) are loaded as zero; the boot contract (E6) is to establish
-whether the guest depends on their contents, and zero stays if it cannot
-tell. The microcode area (virtual pages 3-6) is not in the band; the boot
-contract defines it.
+against it. Pages a band does not carry (past a region's free pointer) are
+neither written nor zeroed: they keep what the PAGE partition holds.
+Allocation creates a new page without reading it, filled with trap words
+that point at themselves; any other reference to such a page reads the
+partition's contents, so direct boot expands exactly as the microcode does
+and never zero-fills (E6). The microcode symbol area (virtual pages 3-6) is
+not in the band: it is the microload's main-memory section.
 
 ### 10.2 Direct boot
 
@@ -824,6 +865,24 @@ when it produces that state word for word, except for fields the contract
 lists as unobservable. From there the engine runs the original boot and
 reinitialization code in lockstep with the reference (section 13).
 
+E6 (`profiles/100/evidence/E6.md`) lists the items and how each is made.
+Most are copied (the expanded band, the wired pages, the microload's
+symbol area and A-memory image) or derived without running anything (the
+page hash table and physical-page data from the memory and wired sizes,
+area origins, label and scratch-pad values, the stack limits and the first
+frame: three fixnum 0 words and the FEF, no arguments or bindings, the PC
+the FEF header names). The rest is allocated by running the runtime's own code on
+a fixed sequence: the microcode pages in seven pages (the initial
+function's cell, stack group, both PDLs, `AREA-REGION-LIST`, the FEF and
+the page of a two-word flonum 0.0 it conses for `A-FLOATING-ZERO`), so
+`lm_boot` makes the same references and allocation through the pager and
+the allocator. Free frames' leftovers, microcode temporaries, the reverse
+level-1 map and the disk command-list words are unobservable and not
+compared. Meters are observable (Lisp displays them), and each has a
+defined runtime value: the count of the runtime's equivalent event, or the
+loaded value for events the runtime does not have, such as map reloads and
+PDL-buffer faults; the contract compares them against that definition.
+
 A mid-run export, such as an idle Listener, is a test fixture for reaching
 later code quickly and, in the browser, a startup shortcut (section 11.5).
 It never replaces direct boot and satisfies no gate.
@@ -834,16 +893,17 @@ One versioned, self-describing, little-endian file holds a machine state:
 physical frames, `lm_state_t`, device state, the instruction count, and the
 identity of the disk it belongs to: the base image digest and the overlay's
 identifier and write generation. All-zero frames are omitted; a free frame
-(no page hash table entry names it) may be omitted, and its contents are not
-machine state. The oracle adapter writes it,
+(one the page hash table holds under the dummy virtual page) may be
+omitted, and its contents are not machine state. The oracle adapter writes it,
 `lm` reads and writes it, fixtures are small instances of it, and a host
 checkpoint is one taken at a slice boundary. It contains no host pointers,
 table slots or compiled code. The reader validates every length, address and
 count before use and is fuzzed.
 
 The image holds physical memory, not a virtual-memory view: a virtual page
-is in the frame the guest's page hash table names, or else in the paging
-partition of the disk, which the image identifies and whose written blocks
+is in the frame the guest's page hash table names, a wired page (below
+`%SYS-COM-WIRED-SIZE`) in the frame of the same number, or else in the
+paging partition of the disk, which the image identifies and whose written blocks
 it carries or references. The guest's tables, being guest memory, travel
 in the frames.
 
@@ -962,6 +1022,11 @@ and then advances the overlay generation. A crash loses the writes since
 the last pass and can leave a mix of old and new extents, which is what
 power loss does to a real disk. Because the core never waits on storage,
 no storage API needs to be synchronous and none can stall an instruction.
+Nothing in the guest depends on a transfer completing later than the
+instruction that starts it (E5): the microcode waits for every transfer
+inside one routine and Lisp only sees finished requests, so completion is
+part of the instruction, not an event, and the disk wait-time meters read
+the virtual clock across it.
 
 The overlay is a directory of fixed-size extent files, one per extent that
 differs from the base, not one sparse file: browsers charge a file's full
@@ -1004,7 +1069,7 @@ the machine is running T0.
 
 | Device | Guest-facing contract | Host side |
 |---|---|---|
-| Disk | The disk primitive and its request block, status words and physical transfer addresses; controller registers if Lisp reads them (E5) | Block store |
+| Disk | The disk primitive and its request block, status words and physical transfer addresses. Lisp touches controller registers only for a second controller (units 8-15), which is not modelled: a reference stops with a precise report (E5) | Block store |
 | TV | Framebuffer memory in the Xbus I/O window with the original geometry and bit order; the control register, whose interrupt flag is the frame clock | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
 | Keyboard | Space Cadet key codes stored, as the interrupt microcode stores them, in the buffer of the keyboard's wired Unibus channel; the keyboard CSR Lisp writes (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
 | Mouse | Position, speed and the buttons buffer in A-memory, updated on each frame-clock interrupt as the microcode tracks the mouse registers; the button bits of the mouse register, which Lisp also reads (E12) | Pointer events with capture |
