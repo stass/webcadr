@@ -16,6 +16,7 @@
 #include "fixture_set.h"
 #include "lm/decode.h"
 #include "lm/disk_layout.h"
+#include "lm/fef.h"
 
 /* L: the system communication area's 27 words lie in its first page. */
 _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0,
@@ -236,6 +237,59 @@ add_code(const lm_fixture_view_t *v, uint8_t *set, lm_fixture_message_t *why)
 	    add_halfword(v, pc + 1, set, &second, why);
 }
 
+/* A word reader over a view that adds the frame of each word it reads. */
+typedef struct fef_reads {
+	const lm_fixture_view_t *view;
+	uint8_t *set;
+	bool     failed;    /* a read found no frame ... */
+	uint32_t vaddr;     /* ... for this address */
+} fef_reads_t;
+
+static int
+read_and_add(void *ctx, uint32_t vaddr, lm_q_t *out)
+{
+	fef_reads_t *r = ctx;
+	uint32_t paddr;
+
+	if (!lm_fixture_translate(r->view, vaddr, &paddr)) {
+		r->failed = true;
+		r->vaddr = vaddr;
+		return 1;
+	}
+	add(r->set, paddr >> LM_PAGE_BITS);
+	*out = lm_fixture_word(r->view, paddr);
+	return 0;
+}
+
+/*
+ * The frames of the words an engine reads to open the entry image's FEF
+ * at boundary N: its header words, its last word and its ADL, which the
+ * reference need not read at a boundary inside the function. They are
+ * found by running the engine's own reader, lm_fef_open, over the entry
+ * image, so the set follows the reader. A FEF the reader rejects adds the
+ * words read up to the rejection, all an engine reads before it stops
+ * the same way. A word on a page the entry table gives no frame is
+ * refused: the engine would fault on it.
+ */
+static bool
+add_fef(const lm_fixture_view_t *v, uint8_t *set, lm_fixture_message_t *why)
+{
+	fef_reads_t reads = {.view = v, .set = set};
+	lm_fef_t fef;
+
+	/* An engine opens nothing for a fef register of another type. */
+	if (lm_q_data_type(v->image->mach.fef) != LM_DTP_FEF_POINTER)
+		return true;
+	(void)lm_fef_open((lm_word_reader_t){read_and_add, &reads},
+	    lm_q_pointer(v->image->mach.fef), &fef);
+	if (reads.failed) {
+		refuse(why, "the entry image's FEF word at %" PRIo32 " has no "
+		    "frame", reads.vaddr);
+		return false;
+	}
+	return true;
+}
+
 static uint32_t
 count(const uint8_t *set, uint32_t frames)
 {
@@ -346,7 +400,8 @@ lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
 	}
 	for (uint32_t i = 0; i < w->touched_count; i++)
 		add(ts, w->touched[i]);
-	if (!add_stack(views, w, ts, why) || !add_code(views[0], ts, why))
+	if (!add_stack(views, w, ts, why) || !add_code(views[0], ts, why) ||
+	    !add_fef(views[0], ts, why))
 		goto done;
 	/* T u S is part of F, so a larger one is refused before the scan. */
 	if ((n = count(ts, frames)) > LM_FIXTURE_MAX_FRAMES) {

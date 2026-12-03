@@ -23,7 +23,9 @@ require_relative "../../tools/lib/lm/state_image"
 class TestLmFixture < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   HEADER = File.read(File.join(ROOT, "include/lm/address_layout.h"))
-  def self.define(name) = Integer(HEADER[/^#define #{name} (\d+)u?$/, 1] || raise("no #{name}"))
+  def self.define(name, header = HEADER) =
+    Integer(header[/^#define #{name} ((?:0x)?\h+)u?$/, 1] || raise("no #{name}"))
+  def self.layout(file) = File.read(File.join(ROOT, "include/lm", file))
 
   FRAME_WORDS = 256
   A_WORDS = 1024
@@ -40,6 +42,15 @@ class TestLmFixture < Minitest::Test
   VALID_POS = define("LM_PHT_VALID_POS")
   FRAME_POS = define("LM_PHT_FRAME_POS")
   FRAME_WORD = define("LM_PHT_FRAME_WORD")
+  WORDS = layout("word_table.h")
+  FEF_LAYOUT = layout("fef_layout.h")
+  # A FEF header word: DTP-HEADER, header type FEF, no ADL, code from pc 12.
+  FEF_HEADER = (define("LM_DTP_HEADER", WORDS) << define("LM_Q_DATA_TYPE_POS", WORDS)) |
+               (define("LM_HEADER_TYPE_FEF", WORDS) << define("LM_HEADER_TYPE_FIELD_POS", WORDS)) |
+               define("LM_FEFH_NO_ADL_MASK", FEF_LAYOUT) | (12 << define("LM_FEF_START_PC_POS", FEF_LAYOUT))
+  FEF_LENGTH_WORD = define("LM_FEF_LENGTH_WORD", FEF_LAYOUT)
+  FEF_LENGTH_POS = define("LM_FEF_LENGTH_POS", FEF_LAYOUT)
+  FEF_ODD_PC_POS = define("LM_FEF_ODD_PC_POS", FEF_LAYOUT)
   HASH = %w[HIGH_POS HIGH_SIZE LOW_POS LOW_SIZE CLEAR].to_h { [_1, define("LM_PHT_HASH_#{_1}")] }
 
   # The table: 512 words at word 02000, frames 4 and 5.
@@ -179,6 +190,27 @@ class TestLmFixture < Minitest::Test
                    report: report(frames: [12]))
   end
 
+  # Opening the running FEF reads its last word, on the untouched page 040
+  # (frame 13), which the reference need not read at a boundary inside the
+  # function; its frame and its table entry's frame join F.
+  def test_the_frames_the_running_fef_open_reads_join_f
+    Dir.mktmpdir do |dir|
+      result, out = build(dir, entry_world: with_long_fef(world(sp: ENTRY_SP)))
+      assert result.status.success?, result.err
+      image = LM::StateImage.parse(File.binread(File.join(out, "entry.lmstate")), geometry:)
+      want = [1, 4, 5, 7, 10, 11, 13, (TABLE + hash_index(0o40)) >> 8].uniq.sort
+      assert_equal want, image.memory.frames.keys.sort
+    end
+  end
+
+  def test_refuses_a_running_fef_word_without_a_frame
+    entry = with_long_fef(world(sp: ENTRY_SP))
+    index = TABLE + hash_index(0o40)
+    table = entry.frames.fetch(index >> 8).dup.tap { _1[index & 255] &= ~(1 << VALID_POS) }
+    assert_refused(/the entry image's FEF word at 20003 has no frame/,
+                   entry_world: entry.with(frames: entry.frames.merge(index >> 8 => table)))
+  end
+
   def test_refuses_more_than_64_frames
     big = ->(sp, icount) { world(sp:, icount:).with(configured: 128) }
     assert_refused(/the frame set has 67 frames, more than 64/,
@@ -262,6 +294,18 @@ class TestLmFixture < Minitest::Test
       with_entry(acc, hash_index(page), page, frame)
     end
     World.new(configured: 32, frames:, sp:, icount:, flags:, disk_byte:)
+  end
+
+  # The world with a FEF at FEF of 196 words, whose last word, its odd half
+  # nonzero, is word 3 of page 040, in frame 13.
+  def with_long_fef(w)
+    code = w.frames.fetch(7).dup.tap do
+      _1[FEF & 255] = FEF_HEADER
+      _1[(FEF & 255) + FEF_LENGTH_WORD] = 196 << FEF_LENGTH_POS
+    end
+    last = [0] * FRAME_WORDS
+    last[3] = 1 << FEF_ODD_PC_POS
+    w.with(frames: with_entry(w.frames.merge(7 => code, 13 => last), hash_index(0o40), 0o40, 13))
   end
 
   def pad(bytes, size) = bytes.b.ljust(size, "\0")

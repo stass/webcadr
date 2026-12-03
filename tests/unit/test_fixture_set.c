@@ -13,6 +13,7 @@
 
 #include "../../tools/lm/fixture_set.h"
 #include "lm/decode.h"
+#include "lm/fef_layout.h"
 #include "lm/pht.h"
 #include "lm_test.h"
 
@@ -81,8 +82,8 @@ put_entry(uint32_t index, uint32_t page, uint32_t frame, bool valid)
 
 /*
  * Instruction N is halfword `pc` of a function whose pointer is the first
- * word of `page`. The builder reads the pointer only, so the tag is left
- * zero. Call before the views are made, which copy nothing of it.
+ * word of `page`. The tag is left zero, so the builder opens no FEF there
+ * (put_fef sets it). Call before the views are made, which copy nothing.
  */
 static void
 run_at(uint32_t page, uint32_t pc)
@@ -499,6 +500,75 @@ LM_TEST(frame_set_refuses_an_instruction_page_without_a_frame)
 	LM_CHECK(world_view());
 	LM_CHECK(!frame_set(&w, &set, &why));
 	LM_CHECK(strstr(why.text, "instruction page 300 has no frame") != NULL);
+}
+
+/*
+ * A FEF of `length` words at the first word of page `code`, in frame 50,
+ * with no ADL and code from pc 12; instruction N is its first. Its last
+ * word, the odd half nonzero, is in frame 51, page code + 1, so length is
+ * above one page and at most two.
+ */
+static void
+put_fef(uint32_t code, uint32_t length)
+{
+	lm_q_t *fef = &world.words[50u << LM_PAGE_BITS];
+
+	fef[0] = (LM_DTP_HEADER << LM_Q_DATA_TYPE_POS) |
+	    (LM_HEADER_TYPE_FEF << LM_HEADER_TYPE_FIELD_POS) |
+	    LM_FEFH_NO_ADL_MASK | (12u << LM_FEF_START_PC_POS);
+	fef[LM_FEF_LENGTH_WORD] = length << LM_FEF_LENGTH_POS;
+	world.words[(51u << LM_PAGE_BITS) + length - 1 - LM_PAGE_SIZE] =
+	    (lm_q_t)1 << LM_FEF_ODD_PC_POS;
+	run_at(code, 12);
+	world.image.mach.fef |= (lm_q_t)LM_DTP_FEF_POINTER << LM_Q_DATA_TYPE_POS;
+}
+
+/*
+ * Opening the running FEF reads its last word, on page code + 1 in frame
+ * 51, which the window does not touch. Its frame joins F with the table
+ * frame of its lookup (frame 4).
+ */
+LM_TEST(frame_set_includes_the_frames_the_running_fef_open_reads)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 4, 7, 50, 51};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
+	uint32_t code = page_hashing_to(2, 0);
+
+	world_init();
+	LM_CHECK(lm_pht_hash(&t, code + 1) > 4 &&
+	    lm_pht_hash(&t, code + 1) < 256);
+	put_entry(4, page_hashing_to(4, 0), 7, true);
+	put_entry(2, code, 50, true);
+	put_entry(lm_pht_hash(&t, code + 1), code + 1, 51, true);
+	put_fef(code, LM_PAGE_SIZE + 8);
+	LM_CHECK(world_view());
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, want, 5));
+}
+
+LM_TEST(frame_set_refuses_a_running_fef_word_without_a_frame)
+{
+	static const uint32_t touched[] = {7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	uint32_t code = page_hashing_to(2, 0);
+
+	world_init();
+	put_entry(4, page_hashing_to(4, 0), 7, true);
+	put_entry(2, code, 50, true);
+	put_fef(code, LM_PAGE_SIZE + 8);
+	LM_CHECK(world_view());
+	LM_CHECK(!frame_set(&w, &set, &why));
+	LM_CHECK(strstr(why.text, "FEF word") != NULL);
+	/* With a fef register that is no FEF pointer an engine opens nothing. */
+	world.image.mach.fef = lm_q_pointer(world.image.mach.fef);
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set.count == 4);
 }
 
 LM_TEST(fixture_view_refuses_a_table_outside_memory)

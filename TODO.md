@@ -587,7 +587,10 @@ that falls outside or between its packages.
   (every typed store of a `DTP-STACK-CLOSURE`) and `extra_pdl_check` (a
   stored pointer into an extra-PDL page). Old-space pointers stop with
   `LM_MEM_NEEDS_TRANSPORT` until the collector exists. The lockstep
-  differential and E8 close the outcomes.
+  differential and E8 close the outcomes. The committed fixture
+  call-54349 stops on `self_reference` at its boundary N (MOVE of
+  FEF|20, data type 33 octal; pinned in
+  tests/integration/test_lm_lockstep.rb).
 - [Medium] src/core/mem.c `lookup`, include/lm/mem.h "Resident pages":
   the resident fill takes the oldspace and extra-PDL flags from the
   entry's second word, as the microcode's map reload does (layout.json
@@ -625,15 +628,28 @@ that falls outside or between its packages.
   clock reads, which move virtual time). `lm_run` fetches after the
   boundary. Decide with the pager (S3.2) where the fetch belongs; until
   then such a boundary is a reported divergence at a checkpoint.
-- [Medium] docs/fixtures.md 3, tools/lm/fixture_set.c: T0 opens the
-  running FEF at boundary N (`open_code`, `lm_fef_open`), reading its
-  header words and its last word, which the reference does not read at a
-  mid-function boundary; F holds them only when the touch report does.
-  A window whose FEF spans pages could stop with `FAULT` at N. Derive the
-  frames from the words the engine reads before instruction N (one
-  definition shared with `lm_fef_open`, e.g. a recording word reader)
-  rather than a hand-kept list, then rebuild the fixtures with
-  `tools/fixture-run --rebuild`.
+- [Medium] docs/fixtures.md 3, tools/lm/fixture_set.c: F holds the
+  words T0's open of the running FEF reads at boundary N, but T0 also
+  opens every FEF a CALL activates and the caller's on a return
+  (src/core/op_call.c, `lm_t0_fef_open`), reading the header words and
+  the last word, which the microcode need not read. A window whose callee
+  or caller FEF ends on a page the touch report lacks would stop `FAULT`
+  inside the window. The builder cannot name those FEFs without running
+  the window: the trace's pc is an instruction address, not a FEF. No
+  committed fixture reaches a CALL under `lm compare` yet (all stop at
+  N). Decide, once one does, whether the builder runs T0 over the window
+  with a recording reader or T0 reads only what the microcode reads.
+- [Medium] tools/lm/fixture_set.c `lm_fixture_translate`: the builder
+  maps every page through the page hash table, but the engine maps pages
+  below the wired size straight through (src/core/mem.c `lookup`). An
+  instruction N or a running FEF on a wired page would make the builder
+  refuse the window, or record a table frame the engine does not read
+  while missing the wired frame it does. Share one translation rule with
+  mem.c (the wired size is in the image's system communication area).
+- [Low] tools/lm/fixture_set.c `read_and_add`: a hostile entry image's
+  FEF with a long ADL makes up to about 32K page hash searches before the
+  64-frame count refuses the window. Cache the last page, or refuse once
+  the open alone has added more than 64 frames.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
@@ -678,18 +694,12 @@ that falls outside or between its packages.
   image's A-memory words beside the machine, but no device serves the
   A-memory window, so an instruction that reads an A-memory variable stops
   `UNIMPLEMENTED` ("no device handler" at 176776026, 176776063,
-  176776105, 176776107). Six committed fixtures stop there under
+  176776105, 176776107). Nine committed fixtures stop there under
   `lm compare` (body-11518, body-15587, body-4987, body-40979,
-  call-19862, call-42938; pinned in tests/integration/test_lm_lockstep.rb).
+  call-19862, call-285023226, call-285023745, call-285024168,
+  call-42938; pinned in tests/integration/test_lm_lockstep.rb).
   Decide which layer owns those words before S3.4 and serve the window
   from the loaded image.
-- [High] docs/fixtures.md 3, src/core/interp.c FEF reader: four committed
-  fixtures (call-285023226, call-285023745, call-285024168, call-54349)
-  stop `FAULT` under `lm compare` because the interpreter's FEF read
-  reaches a frame the partial image does not record (frames 2717 and
-  1215): the fixture frame set holds the frames the microcode touched, and
-  the T0 FEF reader reads FEF words the microcode did not. Either the
-  frame set adds the running FEF's frames or the reader reads less.
 - [Medium] tests/unit/test_lockstep.c, docs/lockstep.md 10: the synthetic
   fixture of section 10 is not written, so the X6 (free frame) and X8
   (word above sp) predicates of `tools/lm/checkpoint.c`, the gate case (a

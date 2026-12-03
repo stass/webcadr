@@ -38,11 +38,11 @@ class TestLmLockstep < Minitest::Test
     "body-56610" => ["UNIMPLEMENTED", 56_610],
     "call-19548" => ["UNIMPLEMENTED", 19_548],
     "call-19862" => ["UNIMPLEMENTED", 19_862],
-    "call-285023226" => ["FAULT", 285_023_226],
-    "call-285023745" => ["FAULT", 285_023_745],
-    "call-285024168" => ["FAULT", 285_024_168],
+    "call-285023226" => ["UNIMPLEMENTED", 285_023_226],
+    "call-285023745" => ["UNIMPLEMENTED", 285_023_745],
+    "call-285024168" => ["UNIMPLEMENTED", 285_024_168],
     "call-42938" => ["UNIMPLEMENTED", 42_938],
-    "call-54349" => ["FAULT", 54_349]
+    "call-54349" => ["UNIMPLEMENTED", 54_349]
   }.freeze
 
   Record = Data.define(:count, :upc, :pc, :inst, :sp, :tos, :fp)
