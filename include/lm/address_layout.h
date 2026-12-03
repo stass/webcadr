@@ -86,8 +86,9 @@
 #define LM_M_MEMORY_WORDS 32u
 
 /*
- * A-memory registers the pager uses: the A-memory address of each
- * (address_windows lowest_direct, page_hash_table registers).
+ * A-memory registers the pager and the loader use: the A-memory address of
+ * each (address_windows lowest_direct, page_hash_table registers,
+ * state_registers).
  */
 /* A-LOWEST-DIRECT-VIRTUAL-ADDRESS (sys/ubin/ucadr.sym:117) */
 #define LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS 136u
@@ -97,6 +98,22 @@
 #define LM_A_MEM_PHT_INDEX_MASK 197u
 /* A-PHT-INDEX-LIMIT (sys/ubin/ucadr.sym:1948) */
 #define LM_A_MEM_PHT_INDEX_LIMIT 198u
+/* A-QLPDLO (sys/ubin/ucadr.sym:969) */
+#define LM_A_MEM_QLPDLO 306u
+/* A-QLPDLH (sys/ubin/ucadr.sym:596) */
+#define LM_A_MEM_QLPDLH 307u
+/* A-QLBNDO (sys/ubin/ucadr.sym:1870) */
+#define LM_A_MEM_QLBNDO 303u
+/* A-QLBNDH (sys/ubin/ucadr.sym:1727) */
+#define LM_A_MEM_QLBNDH 304u
+/* A-V-CONSTANTS-AREA (sys/ubin/ucadr.sym:1113) */
+#define LM_A_MEM_V_CONSTANTS_AREA 265u
+/* A-V-NIL (sys/ubin/ucadr.sym:1134) */
+#define LM_A_MEM_V_NIL 98u
+/* A-V-TRUE (sys/ubin/ucadr.sym:1680) */
+#define LM_A_MEM_V_TRUE 99u
+/* A-LOCALP (sys/ubin/ucadr.sym:374) */
+#define LM_A_MEM_LOCALP 283u
 
 /*
  * page_hash_table entry_words: the words of one page hash table entry.

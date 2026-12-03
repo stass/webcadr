@@ -73,7 +73,8 @@ order:
    (`include/lm/interp.h`): the regular PDL's bounds, the constants
    origin, `NIL` and `T`. Provisional (open decision 1): they are taken
    from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
-   `A-V-CONSTANTS-AREA`, `A-V-NIL` and `A-V-TRUE`, which an oracle image
+   `A-V-CONSTANTS-AREA`, `A-V-NIL` and `A-V-TRUE` (`layout.json`
+   `state_registers`, `LM_A_MEM_*`), which an oracle image
    holds as the microcode left them. A zero constants origin, `NIL` or
    `T` leaves that fact unknown, and the interpreter stops `UNIMPLEMENTED`
    at the first instruction that needs it; PDL bounds of zero fail

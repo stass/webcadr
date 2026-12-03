@@ -142,16 +142,6 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
-- [High] profiles/100, docs/lockstep.md 2 step 5: `lm_load` takes the
-  facts of `lm_t` from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
-  `A-V-CONSTANTS-AREA`, `A-V-NIL`, `A-V-TRUE` and `A-LOCALP` (and the
-  special PDL bounds `A-QLBNDO`, `A-QLBNDH`), but no profile table holds
-  their A-memory addresses: docs/state-contract.md 1.2 gives them only as
-  octal ranges in prose (`A-V-CONSTANTS-AREA` only inside the 366-427
-  block of area origins). A specification role adds them, cited from
-  `sys/ubin/ucadr.sym`, to the A-memory registers a generator emits
-  (`LM_A_MEM_*` in include/lm/address_layout.h), before `lm_load` is
-  written.
 - [Medium] profiles/100: the A-memory and M-memory classification of
   docs/state-contract.md 1.1-1.2 (address, name, set, `lm_state_t` field
   or exclusion) is a table in prose; `lm compare` (S2.9) needs it as data.
@@ -388,12 +378,6 @@ that falls outside or between its packages.
   them are refused), so a name moved to the wrong list still passes. Look
   each name up in the list it belongs to if the lists grow.
 
-- [Medium] tools/lib/lm/profile/layout.rb, ucode.rb: the address of
-  `A-LOWEST-DIRECT-VIRTUAL-ADDRESS` is in both layout.json and ucode.json,
-  read from the same `ucadr.sym` line, and nothing checks they agree. Move
-  the symbol-file reader out of the ucode extractor into a shared module
-  that both tables use.
-
 - [Low] profiles/100/frame.json: the closure-binding bit of a special PDL
   record is described as set on bindings made "for the function on
   entry", while entry bindings leave it clear
@@ -603,19 +587,21 @@ that falls outside or between its packages.
   stored pointer into an extra-PDL page). Old-space pointers stop with
   `LM_MEM_NEEDS_TRANSPORT` until the collector exists. The lockstep
   differential and E8 close the outcomes.
-- [Medium] src/core/mem.c `lookup`: the resident-page fill takes the
-  oldspace and extra-PDL flags from the page hash table entry's
-  `%%PHT2-META-BITS` (bits 19 and 18, the positions of
-  `%%REGION-OLDSPACE-META-BIT` and `%%REGION-EXTRA-PDL-META-BIT`), and
-  gives a wired page read/write with neither flag. Both are provisional:
-  no evidence yet says the CADR's map reload takes a resident page's meta
-  bits from its table entry rather than its region's bits (`GET-MAP-BITS`),
-  or what access and meta bits a wired page's map gets. Close with a check
-  over both S0.7 exports that every resident entry's meta bits 19 and 18
-  equal its region's map bits, a citation of the wired map reload (E6), or
-  the lockstep differential; until then a difference is a reported
-  divergence. The pager (plan S4.4) fills the flags of non-resident pages
-  from the region and area tables.
+- [Medium] src/core/mem.c `lookup`, include/lm/mem.h "Resident pages":
+  the resident fill takes the oldspace and extra-PDL flags from the
+  entry's second word and gives a wired page read/write with neither
+  flag. layout.json `map_loads` confirms the wired map (`INIMAP3`:
+  status 4, both meta bits set) and that a map reload copies the
+  entry's second word whole (`PGF-RL`); drop those provisional marks
+  and cite it. Two differences remain: `PGF-RL` halts for map status 0,
+  1 or 7 (`reload` `verify`), where `lookup` returns
+  `LM_MEM_PAGE_FAULT`; and a meta-bit check on a page whose map is not
+  loaded reads the region's bits (`GET-MAP-BITS`), which equal the
+  entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`). Close
+  the second with a check over both S0.7 exports that every resident
+  entry's meta bits 19 and 18 equal its region's map bits, or by taking
+  the unloaded-map check from the region. The pager (plan S4.4) fills
+  the flags of non-resident pages from the region and area tables.
 - [Low] src/core/mem.c `lookup`: a read/write-first page is filled
   read-only, so its first write stops `LM_MEM_WRITE_FAULT`, the status of a
   guest write to a read-only page; the pager (S3.2), which makes the
