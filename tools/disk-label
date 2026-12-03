@@ -1,0 +1,56 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Prints the label and partition table of a raw disk image, read with only
+# the layout in profiles/100/disk.json (evidence E11), and the header words
+# of each partition whose name starts with LOD (the tool's choice of bands,
+# after the release's naming). Partitions that run past the image, or
+# overlap the next, are flagged. Text from the image is printed quoted.
+#
+#   tools/disk-label IMAGE
+
+require_relative "lib/lm/disk_label"
+
+TABLE = File.expand_path("../profiles/100/disk.json", __dir__)
+
+def report(label)
+  label.fields.each { |name, value| puts format("%-20s %s", name, value.inspect) }
+  puts "image blocks         #{label.image_blocks}"
+  puts
+  puts format("%-6s %8s %8s  %s", "name", "start", "size", "comment")
+  label.partitions.each_with_index do |part, index|
+    puts format("%-6s %8d %8d  %-24s%s", part.name.inspect, part.start, part.size, part.comment.inspect,
+                flags(part, label.partitions[index + 1], image_blocks: label.image_blocks))
+  end
+end
+
+def bands(io, label, table:)
+  puts
+  label.partitions.select { _1.name.upcase.start_with?("LOD") }.each do |part|
+    header = LM::DiskLabel.band_header(io, part, image_blocks: label.image_blocks, table:)
+    puts "#{part.name.inspect}: #{header.map { |name, value| "#{name} #{value}" }.join(", ")}"
+  rescue LM::DiskLabel::LabelError => e
+    puts "#{part.name.inspect}: #{e.message}"
+  end
+end
+
+def flags(part, following, image_blocks:)
+  ending = part.start + part.size
+  [(" past the image" if ending > image_blocks),
+   (" overlaps the next" if following && ending > following.start)].compact.join
+end
+
+begin
+  abort "usage: tools/disk-label IMAGE" unless ARGV.size == 1
+  table = JSON.parse(File.read(TABLE))
+  File.open(ARGV.first, "rb") do |io|
+    label = LM::DiskLabel.read(io, size: io.size, table:)
+    report(label)
+    bands(io, label, table:)
+  end
+rescue LM::Error, SystemCallError, JSON::ParserError => e
+  warn "disk-label: #{e.message}"
+  exit 1
+end

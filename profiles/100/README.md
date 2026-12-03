@@ -267,11 +267,43 @@ An entry read directly from the source has no `status`. Otherwise:
   (`words` null) describes its words in `contents`. `discriminator` says
   how a walker tells records apart, and a binding's `swapped` what its
   words hold while its stack group is switched out with them swapped.
+* In the disk table, a label word `w` is word `w` of the label read as
+  one array: `label.blocks` lists the disk blocks READ-DISK-LABEL reads,
+  and the i-th holds label words from i * `block.words`. `word_encoding`
+  says how the disk tools address word `w`: halfwords
+  `halfwords_per_word` * w (low) and the next one (`high_halfword`), and
+  characters from byte `characters_per_word` * w. `character_order`
+  (derived) is the order of a word's characters, from READ-DISK-LABEL's
+  tests of the first halfwords against the check word.
+  `label.fields` are the words LE-INITIALIZE-LABEL writes: `kind`
+  `fixnum` (the whole word) or `string` (`characters` long, trailing NULs
+  dropped on read), `written` when it writes an integer literal, and
+  `editor_name`, the name PRINT-DISK-LABEL-FROM-RQB shows it under. `field`
+  is this table's name for what the word holds: from the editor name, or
+  for the three words without one by role (the word WRITE-DISK-LABEL
+  checks, the word whose low halfword READ-DISK-LABEL tests against a
+  number, the word written as heads times blocks per track). A field the
+  printer reads with another kind or size is unverified. `prom_words` is
+  the bound SET-CURRENT-BAND puts on a microload's descriptor: the boot
+  PROM reads only the label's first block. A partition descriptor starts
+  at `partition_table.first_word` and every `words_per_partition` words
+  after it, `partition_count` of them; its `fields` are at `offset` words
+  in, and a field with `to_end` runs from `from_offset` to the end of the
+  descriptor. `geometry` lists the editor's pack types. `band` gives the
+  block of a band (from its first block) whose words are the
+  system-communication words (`header_block`), the words DESCRIBE-PARTITION
+  reads there (`word` is the index in SYSTEM-COMMUNICATION-AREA-QS),
+  each as its low halfword or as a page number ((word AND `mask`) shifted
+  right by `shift`), the band formats it recognizes by flag, and the
+  floor at or below which it treats a valid size as unset.
+  `tools/disk-label IMAGE` reads an image's label, partitions and band
+  headers with this table alone (evidence/E11.md).
 
 ## Tables
 
 | Table | Source | Content |
 |---|---|---|
+| `disk.json` | `sys/cold/qcom.lisp`, `sys/io/disk.lisp`, `sys/io/dledit.lisp` | block size, label word encoding and character order (derived), pack geometry, label blocks, check word, validity tests and PROM bound, label fields, partition descriptor layout, band header block, system-communication words and band formats, page-number rule, valid-size floor |
 | `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, words after each ADL entry, ADL dispatch tables, boxed-part order, call-microcode references |
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |

@@ -24,7 +24,9 @@ module LM
   #   ".". Every digit 0-9 is a digit in every base and is accumulated as
   #   value*base+digit, so "8" in base 8 is eight. Above base 10 the letters
   #   below the base are digits too.
-  # * "#o", "#x", "#b" read the next integer in base 8, 16, 2. "#/c" and
+  # * "#o", "#x", "#b" read the next integer, or the next list with every
+  #   integer in it, in base 8, 16, 2 (the release reads any form, XR-#O-MACRO
+  #   in sys/io/read.lisp; other forms are refused). "#/c" and
   #   "#\c" are the character c; a letter followed by more token characters
   #   is a character name, returned as the name. "#" then byte 0x1a (the
   #   release's #^Z, XR-#^Z-MACRO in sys/io/read.lisp) skips the next
@@ -35,7 +37,8 @@ module LM
   #   than decided.
   #   "#|...|#" is a nestable comment.
   #
-  # Outside comments only printable ASCII, space, tab, newline, page and
+  # Strings may hold any 7-bit byte. Outside comments and strings only
+  # printable ASCII, space, tab, newline, page and
   # return, and three characters of the Lisp Machine character set are
   # accepted: not-equal, less-or-equal and greater-or-equal (bytes 0x1a,
   # 0x1c, 0x1d), which name the comparison functions. They are not in the
@@ -245,14 +248,23 @@ module LM
 
       def consing_dot? = peek == "." && token_end?(peek(1))
 
+      # A string is data: it may hold any 7-bit byte, as the release's
+      # prompts hold graphics of the Lisp Machine character set.
       def read_string(line)
         out = +""
         loop do
-          char = take_or_fail(line, "unterminated string")
+          char = string_take(line)
           return out if char == "\""
 
-          out << (char == "/" ? take_or_fail(line, "unterminated string") : char)
+          out << (char == "/" ? string_take(line) : char)
         end
+      end
+
+      def string_take(line)
+        char = raw_take || fail_at(line, "unterminated string")
+        return char if char.ord < 0x80
+
+        fail_at(@line, format("byte 0x%02x is outside the supported character set", char.ord))
       end
 
       def read_sharp(line)
@@ -288,7 +300,7 @@ module LM
 
       def read_radix(base, line)
         form = with(base:) { read_form }
-        fail_at(line, "#-radix prefix not followed by an integer") unless form.is_a?(Int)
+        fail_at(line, "#-radix prefix not followed by an integer or a list") unless form.is_a?(Int) || form.is_a?(List)
 
         form
       end

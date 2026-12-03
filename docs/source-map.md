@@ -16,7 +16,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 
 | Path | SHA-256 (prefix) | Role |
 |---|---|---|
-| `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list (word, frame, sg, layout) |
+| `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list, PAGE-SIZE (word, frame, sg, layout, disk) |
 | `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs |
 | `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count; LAP instruction symbol values (QLVAL), the destination field, required destinations (misc, ucode, isa) |
 | `sys/cold/docmic.lisp` | `7ae40baad591de67` | Documentation strings for microcoded functions |
@@ -69,8 +69,9 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table and trap state (E7) |
 | `sys/sys2/gc.lisp` | `2fddc20ad14d34d7` | Garbage-collector policy: flip, scavenge control, GC-ON (E8) |
 | `sys/sys2/band.lisp` | `b5f48e681ba3b2af` | Band transfer over Chaosnet: transfer server, transmit, receive and compare |
-| `sys/io/disk.lisp` | `59b099c7e368aec1` | Disk label, partition table, band reads and writes from Lisp (disk) |
-| `sys/io/dledit.lisp` | `874ed59ad54d8871` | Disk label editor |
+| `sys/io/disk.lisp` | `59b099c7e368aec1` | Disk label, partition table, band reads and writes from Lisp: the label blocks and validity tests, label word access, a band header block and the system-communication words read from it (disk) |
+| `sys/io/dledit.lisp` | `874ed59ad54d8871` | Disk label editor: pack types and their geometry, the label initializer and printer (label field words and names, partition descriptor fields) (disk) |
+| `sys/io/read.lisp` | `07f0f56730256f42` | The reader: reader macros such as `#o` (the profile reader, tools/lib/lm/lisp_reader.rb) |
 | `sys/io/unibus.lisp` | `ca2368cd172d9db5` | Unibus channels: interrupt-buffered device input as Lisp sees it (io, E12) |
 | `sys/io/rtc.lisp` | `14a689acfeaf82cb` | Readtable compiler: builds the reader tables (not a clock) |
 | `sys/sys/qmisc.lisp` | `478d1fd388dcf7f9` | Miscellaneous system functions, including DISK-SAVE; system-communication area use |

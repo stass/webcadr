@@ -109,9 +109,18 @@ class TestLispReader < Minitest::Test
     assert_equal 0x1E5, value("1E5", base: 16)
   end
 
-  def test_radix_prefix_must_be_followed_by_an_integer
-    refuse("#xG1", /#-radix prefix not followed by an integer/)
-    refuse("#o(1)", /#-radix prefix not followed by an integer/)
+  def test_radix_prefix_must_be_followed_by_an_integer_or_a_list
+    refuse("#xG1", /#-radix prefix not followed by an integer or a list/)
+    refuse("#o'(1)", /#-radix prefix not followed by an integer or a list/)
+  end
+
+  # The release reads the whole next form in the radix (XR-#O-MACRO in
+  # sys/io/read.lisp), so a list after #o has its integers read in base 8.
+  def test_radix_prefix_reads_a_following_list_in_its_base
+    list = one("#o(10 (17 9.))", base: 10)
+    assert_equal 8, list.items.first.value
+    assert_equal [15, 9], list.items.last.items.map(&:value)
+    assert_equal 10, value("10", base: 10)
   end
 
   def test_symbols_that_start_like_numbers_stay_symbols
@@ -128,6 +137,13 @@ class TestLispReader < Minitest::Test
   def test_strings_use_slash_as_escape
     assert_equal "a\"b/c", value("\"a/\"b//c\"")
     assert_equal "two\nlines", value("\"two\nlines\"")
+  end
+
+  # A string is data: it may hold any byte of the Lisp Machine character
+  # set, such as the key names the release's prompts print.
+  def test_strings_hold_any_byte
+    assert_equal "a\x7f\x14b".b, value("\"a\x7f\x14b\"").b
+    refuse("\x7f", /byte 0x7f is outside the supported character set/)
   end
 
   def test_quote_backquote_and_commas

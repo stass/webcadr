@@ -32,13 +32,27 @@ that falls outside or between its packages.
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.
-- [Low] tools/lib/lm/lisp_reader.rb: `#o`/`#x`/`#b` before a non-integer
-  form is refused although the release reader accepts it, and `1_3..` reads
-  as a symbol rather than a number.
-- [Low] tools/lib/lm/lisp_reader.rb: of the Lisp Machine graphic
-  characters only not-equal, less-or-equal and greater-or-equal (0x1a,
-  0x1c, 0x1d) are read; any other (such as 0x1b, used by some io files) is
-  refused.
+- [Low] tools/lib/lm/lisp_reader.rb: `#o`/`#x`/`#b` before a form other
+  than an integer or a list (a symbol, a quoted form) is refused although
+  the release reader accepts it, and `1_3..` reads as a symbol rather than
+  a number.
+- [Low] tools/lib/lm/lisp_reader.rb: outside strings and comments, of the
+  Lisp Machine graphic characters only not-equal, less-or-equal and
+  greater-or-equal (0x1a, 0x1c, 0x1d) are read; any other (such as 0x1b,
+  used by some io files) is refused.
+- [Low] tools/lib/lm/profile/disk.rb: some links are assumed, not read:
+  that the k-th DISK-READ of READ-DISK-LABEL fills label words from
+  k * block words (the COPY-ARRAY-PORTION destinations are not read), that
+  the descriptor loop's stride variable is the one set from the
+  words-per-partition field, and that the initializer's descriptor loop
+  starts at the printer's first word. Check them in the extractor.
+- [Low] tools/lib/lm/profile/disk.rb: naming the blocks-per-cylinder word
+  builds a `(* heads blocks)` form and compares it without line numbers
+  (`product_of`, `unlined`); matching the write's value directly would be
+  simpler. `label_reads` skips a GET-DISK-* call of an unexpected shape
+  where `label_writes` refuses one.
+- [Low] tools/lib/lm/disk_label.rb: descriptors of 3 words (no comment),
+  which the release's printer allows, are refused; no known disk has them.
 - [Low] tools/lib/lm/profile/disassembly.rb: `operations` lists the
   destination names of the misc clause without the cases where the
   disassembler prints none (a `(RETURN)` after UNBIND and PDL-POP with
