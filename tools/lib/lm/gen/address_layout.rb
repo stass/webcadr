@@ -109,6 +109,8 @@ module LM
                pht_valid: named_pht_field(layout, VALID_FIELD, entry_words: pht_entry_words(layout), size: 1),
                pht_frame: named_pht_field(layout, FRAME_FIELD, entry_words: pht_entry_words(layout)),
                pht_status: pht_status(layout, entry_words: pht_entry_words(layout)),
+               map_halts: map_halts(layout, status_field: named_pht_field(layout, STATUS_FIELDS.fetch("MAP_STATUS"),
+                                                                          entry_words: pht_entry_words(layout))),
                wired_size: system_communication_word(layout, WIRED_SIZE_WORD, page_size: space.page_size),
                pht_hash: pht_hash(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
@@ -257,6 +259,23 @@ module LM
           Constant.new(name: c_name, value:, citation: "#{name} #{citation(found.first[:citation], name)}")
         end
         {fields:, codes:}
+      end
+
+      # The map statuses at which the map reload halts (map_loads reload
+      # verify halting_map_statuses), as a bit set over the status field's
+      # values.
+      def map_halts(layout, status_field:)
+        reload = json_object(json_object(layout[:map_loads], "map_loads")[:reload], "map_loads reload")
+        verify = json_object(reload[:verify], "map_loads reload verify")
+        statuses = verify[:halting_map_statuses]
+        unless statuses.is_a?(Array) && !statuses.empty? &&
+               statuses.all? { _1.is_a?(Integer) && (0...(1 << status_field.size)).cover?(_1) }
+          raise LM::Error, "map_loads reload verify: halting_map_statuses #{statuses.inspect} are not map statuses"
+        end
+
+        Constant.new(name: text(verify[:dispatch], "map_loads reload verify dispatch"),
+                     value: statuses.uniq.sum { 1 << _1 },
+                     citation: citation(verify[:citation], "map_loads reload verify"))
       end
 
       # A named word of the system communication area: its index, inside
@@ -476,8 +495,8 @@ module LM
       def define(name, value) = "#define #{name} #{value}"
 
       def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, lowest_direct_initial:, a_registers:,
-                 pht_entry_words:, pht_virtual_page:, pht_valid:, pht_frame:, pht_status:, wired_size:,
-                 pht_hash:, fetch:)
+                 pht_entry_words:, pht_virtual_page:, pht_valid:, pht_frame:, pht_status:, map_halts:,
+                 wired_size:, pht_hash:, fetch:)
         unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
@@ -567,6 +586,11 @@ module LM
           },
           *comment("The status codes the fill reads (page_hash_fields)."),
           *pht_status[:codes].flat_map { ["/* #{_1.citation} */", define(_1.name, "#{_1.value}u")] },
+          "",
+          *comment("map_loads reload verify (#{map_halts.name}, #{map_halts.citation}): the map statuses at " \
+                   "which the map reload halts (ILLOP), as a set: status s halts when bit s of " \
+                   "LM_PHT_MAP_HALTING is set."),
+          define("LM_PHT_MAP_HALTING", format("0x%02xu", map_halts.value)),
           "",
           *comment("#{wired_size.name} (#{wired_size.citation}): the word of the system communication area " \
                    "that holds the wired size, in words."),

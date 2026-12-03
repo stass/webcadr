@@ -589,16 +589,11 @@ that falls outside or between its packages.
   differential and E8 close the outcomes.
 - [Medium] src/core/mem.c `lookup`, include/lm/mem.h "Resident pages":
   the resident fill takes the oldspace and extra-PDL flags from the
-  entry's second word and gives a wired page read/write with neither
-  flag. layout.json `map_loads` confirms the wired map (`INIMAP3`:
-  status 4, both meta bits set) and that a map reload copies the
-  entry's second word whole (`PGF-RL`); drop those provisional marks
-  and cite it. Two differences remain: `PGF-RL` halts for map status 0,
-  1 or 7 (`reload` `verify`), where `lookup` returns
-  `LM_MEM_PAGE_FAULT`; and a meta-bit check on a page whose map is not
-  loaded reads the region's bits (`GET-MAP-BITS`), which equal the
-  entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`). Close
-  the second with a check over both S0.7 exports that every resident
+  entry's second word, as the microcode's map reload does (layout.json
+  `map_loads` `reload`). A meta-bit check on a page whose map is not
+  loaded reads the region's bits instead (`GET-MAP-BITS`), which equal
+  the entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`).
+  Close it with a check over both S0.7 exports that every resident
   entry's meta bits 19 and 18 equal its region's map bits, or by taking
   the unloaded-map check from the region. The pager (plan S4.4) fills
   the flags of non-resident pages from the region and area tables.
@@ -645,6 +640,23 @@ that falls outside or between its packages.
 - [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
+- [Medium] src/image/load.c `localp_derived`: M-AP's M-memory index (21
+  octal, docs/state-contract.md 1.1) and the PDL buffer's 1024 words
+  (docs/reference.md, State and digest) are typed in C, not generated
+  from a profile table; a specification pass should add them to
+  layout.json (`state_registers` or beside it) with citations. The
+  derivation also takes the frame from MACH `ap` and the index from
+  A-memory M-AP without checking that they name the same frame; with
+  `A-PDL-BUFFER-VIRTUAL-ADDRESS` and `A-PDL-BUFFER-HEAD` (A 431, 432) in
+  the table, the loader could convert `A-LOCALP` to a virtual address and
+  compare it directly. All 40 s011 fixture images derive it equal.
+- [Low] tools/lib/lm/gen/address_layout.rb `map_halts`: does not check
+  that the halting map statuses are disjoint from those the resident fill
+  loads (2-5); a profile edit listing one would make such pages halt.
+- [Low] src/core/interp.c `state_valid`: does not check `sb <=
+  special_pdl_limit` or `special_pdl_origin <= special_pdl_limit`, so
+  lm_load accepts an image whose A-QLBNDH is below `sb`; a bind checks
+  the limit itself (op_bind.c), so only the refusal is missing.
 
 ### Interpreter
 

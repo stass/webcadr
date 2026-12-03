@@ -75,7 +75,8 @@ module MiniAddressLayout
     state_registers: {entries: [a_register("A-QLPDLO", 30), a_register("A-V-NIL", 31)]},
     page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage, *PHT_OTHER]},
     system_communication: {list: "SYSTEM-COMMUNICATION-AREA-QS",
-                           entries: [{name: "%SYS-COM-WIRED-SIZE", code: 5, value: 5, citation: citation(21)}]}
+                           entries: [{name: "%SYS-COM-WIRED-SIZE", code: 5, value: 5, citation: citation(21)}]},
+    map_loads: {reload: {verify: {dispatch: "D-SWAPAR", citation: citation(22), halting_map_statuses: [0, 1, 7]}}}
   }.freeze
 
   # The io table's aliases: io and bus with bit 12 clear.
@@ -341,7 +342,7 @@ class TestGenAddressLayout < Minitest::Test
      "#define LM_PHT_META_BITS_WORD 1u", "#define LM_PHT_META_BITS_POS 10", "#define LM_PHT_META_BITS_SIZE 2",
      "#define LM_PHT_SWAP_NORMAL 1u", "#define LM_PHT_SWAP_WIRED 3u", "#define LM_PHT_MAP_READ_ONLY 2u",
      "#define LM_PHT_MAP_READ_WRITE_FIRST 3u", "#define LM_PHT_MAP_READ_WRITE 4u", "#define LM_PHT_MAP_PDL_BUFFER 5u",
-     "#define LM_SYS_COM_WIRED_SIZE 5u"].each { assert_includes header, _1 }
+     "#define LM_SYS_COM_WIRED_SIZE 5u", "#define LM_PHT_MAP_HALTING 0x83u"].each { assert_includes header, _1 }
   end
 
   def with_status(name, **changes) =
@@ -357,5 +358,14 @@ class TestGenAddressLayout < Minitest::Test
     assert_rejected(/value: 16 is not an integer in 0\.\.\.16/, with(LAYOUT, :system_communication,
                                      entries: [{name: "%SYS-COM-WIRED-SIZE", value: 16, citation: citation(21)}]))
     assert_rejected(/0 %SYS-COM-WIRED-SIZE words, not 1/, with(LAYOUT, :system_communication, entries: []))
+  end
+
+  def with_halts(statuses) = with(LAYOUT, :map_loads, reload: {verify: LAYOUT.dig(:map_loads, :reload, :verify)
+                                                                       .merge(halting_map_statuses: statuses)})
+
+  def test_halting_map_statuses_outside_the_map_status_field_are_rejected
+    [[], [8], [-1], nil, ["0"]].each do |statuses|
+      assert_rejected(/halting_map_statuses .* are not map statuses/, with_halts(statuses))
+    end
   end
 end

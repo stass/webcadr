@@ -81,6 +81,12 @@ lm_fixture_view(lm_fixture_view_t *v, const lm_state_image_t *image,
 		    "number of entries", v->pht.limit);
 		return false;
 	}
+	/* lm_load declares no table that starts inside an entry (lm/mem.h). */
+	if (v->table % LM_PHT_ENTRY_WORDS != 0) {
+		refuse(why, "A-V-PAGE-TABLE-AREA %" PRIo32 " does not start at "
+		    "an entry", v->table);
+		return false;
+	}
 	/* An odd hash would start a lookup inside an entry. */
 	if (v->pht.mask % LM_PHT_ENTRY_WORDS != 0) {
 		refuse(why, "A-PHT-INDEX-MASK %" PRIo32 " does not select whole "

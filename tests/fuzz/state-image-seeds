@@ -8,10 +8,14 @@
 # The contents are invented, not taken from an export: a profile "100"
 # image of no frames and no blocks (the smallest, 4,640 bytes), one with two
 # frames and two disk blocks, one naming an overlay without deterministic
-# time, and a partial image that records an all-zero frame. The geometry is
+# time, and a partial image that records all-zero frames. The geometry is
 # that of include/lm/state_image.h and include/lm/address_layout.h. The
-# largest seed is 8,768 bytes, so a run needs -max_len above libFuzzer's
-# default of 4096 (docs/build.md).
+# A-memory registers lm_load reads (include/lm/load.h) are consistent with
+# MACH, so every seed loads: PDL bounds around ap, sp and sb, NIL, T and the
+# constants origin as in an export, and a page hash table in frame 9 with no
+# wired pages (frame 1, the system communication area, is zero; the partial
+# seed records frames 1 and 9 as zero). The largest seed is 8,768 bytes, so
+# a run needs -max_len above libFuzzer's default of 4096 (docs/build.md).
 #
 #   tests/fuzz/state-image-seeds DIR
 
@@ -25,6 +29,7 @@ module StateImageSeeds
   A_WINDOW = 33_291_264   # the a_memory window's base
   DETERMINISTIC = 1       # MACH flag bit 0
   PARTIAL = 2             # MACH flag bit 1
+  DTP_SYMBOL = 3
   DTP_FIX = 5
   DTP_FEF_POINTER = 16
   FIX_323 = (DTP_FIX << 25) | 323 # the microcode version word
@@ -62,8 +67,16 @@ module StateImageSeeds
       *m.scons_cache, *m.lcons_cache, m.findcore_scan, m.aging_scan, *m.scav, m.tv_clock_counter,
       m.bus_status].pack("V*")].join
 
+  # The registers lm_load reads, by A-memory address (LM_A_MEM_*): the page
+  # hash table in frame 9 (one frame of entries), the regular and special
+  # PDL bounds, the constants origin, NIL and T.
+  REGISTERS = {254 => 9 * FRAME_WORDS, 197 => FRAME_WORDS - 2, 198 => FRAME_WORDS,
+               306 => 0x1000, 307 => 0x10ff, 303 => 0x2001, 304 => 0x20ff,
+               265 => (DTP_FIX << 25) | 0o132000, 98 => DTP_SYMBOL << 25, 99 => (DTP_SYMBOL << 25) | 5}.freeze
+
   def amem =
-    [[A_WINDOW, A_WORDS, 0, 0].pack("V4"), (0...A_WORDS).map { (_1 * 3) & 0xffff_ffff }.pack("V*")].join
+    [[A_WINDOW, A_WORDS, 0, 0].pack("V4"),
+     (0...A_WORDS).map { REGISTERS.fetch(_1) { |i| (i * 3) & 0xffff_ffff } }.pack("V*")].join
 
   # Each recorded frame holds words that name it, so none is all zero,
   # unless the seed lists it among its zero frames.
@@ -105,7 +118,7 @@ module StateImageSeeds
      empty.with(name: "overlay", overlay: "overlay-0001", generation: 40,
                 mach: RUNNING.with(flags: 0, icount: 99_000, vtime: 0, next_tick: 0, events_delivered: 0,
                                    processor_flags: 1)),
-     empty.with(name: "partial", frames: [3, 9], zero_frames: [9],
+     empty.with(name: "partial", frames: [1, 3, 9], zero_frames: [1, 9],
                 mach: RUNNING.with(flags: DETERMINISTIC | PARTIAL, timer_due: 16_000))]
   end
 

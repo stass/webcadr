@@ -113,6 +113,16 @@ static uint32_t pht_words;
 static uint32_t pht_mask;
 static uint32_t wired_pages;
 
+/* No frame: what pht_word() leaves when it met no absent frame. */
+#define NO_FRAME UINT32_MAX
+
+/* The table starts at an entry (lm_mem_set_page_table), so no entry
+ * spans two frames: an entry's words are all present or all absent. */
+_Static_assert(LM_PAGE_SIZE % LM_PHT_ENTRY_WORDS == 0,
+    "a frame holds whole page hash table entries");
+_Static_assert(LM_PHT_MAP_STATUS_SIZE <= 5,
+    "every map status selects a bit of LM_PHT_MAP_HALTING");
+
 typedef struct device {
 	lm_device_fn_t fn; /* NULL: the default, LM_MEM_NO_DEVICE */
 	void *ctx;
@@ -207,15 +217,30 @@ source_ok(uint32_t page, lm_xlate_t entry, uint32_t pht_entry)
 	if (!backed(page, entry))
 		return pht_entry == LM_XLATE_UNHASHED;
 	return pht_entry < pht_words / LM_PHT_ENTRY_WORDS &&
+	    !frame_absent[(pht_first + pht_entry * LM_PHT_ENTRY_WORDS) >>
+	    LM_PAGE_BITS] &&
 	    pht_page(pht_entry) == page;
 }
 
-/* The declared table's word `index` (below pht_words), for lm_pht_search(). */
+/*
+ * The declared table's word `index` (below pht_words), for lm_pht_search()
+ * and lookup(). A word in an absent frame reads as 0, an invalid entry, so
+ * a search that meets one ends there; the first such frame is kept in
+ * *ctx (a uint32_t, left as it was when every word read is present) for
+ * lookup() to stop on.
+ */
 static lm_q_t
 pht_word(void *ctx, uint32_t index)
 {
-	(void)ctx;
-	return store[pht_first + index];
+	lm_paddr_t pa = pht_first + index;
+	uint32_t *absent = ctx;
+
+	if (frame_absent[pa >> LM_PAGE_BITS]) {
+		if (*absent == NO_FRAME)
+			*absent = pa >> LM_PAGE_BITS;
+		return 0;
+	}
+	return store[pa];
 }
 
 /* The access permission an entry's map status gives (lm/mem.h, "Resident
@@ -245,13 +270,16 @@ map_access(uint32_t map_status)
 static lm_mem_status_t
 lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 {
+	uint32_t absent = NO_FRAME;
 	const lm_pht_t table = {
 		.mask = pht_mask, .limit = pht_words, .word = pht_word,
+		.ctx = &absent,
 	};
 	uint32_t frames = store_words >> LM_PAGE_BITS;
-	uint32_t index, probes, frame, flags = 0;
+	uint32_t index, probes, frame, map_status, flags = 0;
 	lm_q_t swap_word, map_word, frame_word, meta_word;
 	lm_xlate_access_t access;
+	lm_pht_end_t end;
 
 	*detail = page;
 	if (page < wired_pages) {
@@ -265,7 +293,12 @@ lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 	}
 	if (pht_words == 0)
 		return LM_MEM_PAGE_FAULT;
-	switch (lm_pht_search(&table, page, &index, &probes)) {
+	end = lm_pht_search(&table, page, &index, &probes);
+	if (absent != NO_FRAME) {	/* the search ended at a word it lacks */
+		*detail = absent;
+		return LM_MEM_ABSENT;
+	}
+	switch (end) {
 	case LM_PHT_FOUND:
 		break;
 	case LM_PHT_ABSENT:
@@ -275,10 +308,12 @@ lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 	default:
 		return LM_MEM_BAD_TABLE;
 	}
-	swap_word = store[pht_first + index + LM_PHT_SWAP_STATUS_WORD];
-	map_word = store[pht_first + index + LM_PHT_MAP_STATUS_WORD];
-	frame_word = store[pht_first + index + LM_PHT_FRAME_WORD];
-	meta_word = store[pht_first + index + LM_PHT_META_BITS_WORD];
+	swap_word = pht_word(&absent, index + LM_PHT_SWAP_STATUS_WORD);
+	map_word = pht_word(&absent, index + LM_PHT_MAP_STATUS_WORD);
+	frame_word = pht_word(&absent, index + LM_PHT_FRAME_WORD);
+	meta_word = pht_word(&absent, index + LM_PHT_META_BITS_WORD);
+	/* The search read this entry's valid word from a present frame, and
+	 * an entry lies in one frame, so its other words are present too. */
 	switch (LM_PHT_FIELD(swap_word, LM_PHT_SWAP_STATUS_POS,
 	    LM_PHT_SWAP_STATUS_SIZE)) {
 	case LM_PHT_SWAP_NORMAL:
@@ -287,8 +322,11 @@ lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 	default:
 		return LM_MEM_PAGE_FAULT; /* the pager's status update */
 	}
-	access = map_access(LM_PHT_FIELD(map_word, LM_PHT_MAP_STATUS_POS,
-	    LM_PHT_MAP_STATUS_SIZE));
+	map_status = LM_PHT_FIELD(map_word, LM_PHT_MAP_STATUS_POS,
+	    LM_PHT_MAP_STATUS_SIZE);
+	if (((LM_PHT_MAP_HALTING >> map_status) & 1u) != 0)
+		return LM_MEM_HALT;	/* the reload's ILLOP */
+	access = map_access(map_status);
 	if (access == LM_XLATE_NONE)
 		return LM_MEM_PAGE_FAULT;
 	frame = lm_pht_entry_frame(frame_word);
@@ -296,7 +334,7 @@ lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 		*detail = frame << LM_PAGE_BITS;
 		return LM_MEM_BAD_PADDR;
 	}
-	/* Provisional, as the wired access and flags above (TODO.md). */
+	/* The map takes the entry's meta bits whole (map_loads reload). */
 	if (((meta_word >> LM_MAP_OLDSPACE_META_BIT) & 1u) == 0)
 		flags |= LM_XLATE_OLDSPACE;
 	if (((meta_word >> LM_MAP_EXTRA_PDL_META_BIT) & 1u) == 0)
@@ -771,7 +809,7 @@ lm_mem_strerror(lm_mem_status_t status)
 	case LM_MEM_CODE_BOUND: return "code fetch outside the FEF";
 	case LM_MEM_NEEDS_TRANSPORT: return "pointer to old space needs transport";
 	case LM_MEM_TRAP: return "access kind traps on the word";
-	case LM_MEM_HALT: return "access kind halts the microcode";
+	case LM_MEM_HALT: return "the microcode halts on the word or entry";
 	case LM_MEM_FORWARD_LIMIT: return "too many forwarding words";
 	case LM_MEM_UNIMPLEMENTED: return "outcome needs state the tables lack";
 	case LM_MEM_UNSUPPORTED: return "access not defined by the funnel";
@@ -866,15 +904,11 @@ lm_mem_set_page_table(lm_paddr_t first, uint32_t entries, uint32_t mask,
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, wired, 0);
 	if (mask % LM_PHT_ENTRY_WORDS != 0)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, mask, 0);
+	if (first % LM_PHT_ENTRY_WORDS != 0)
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, first, 0);
 	if (entries > store_words / LM_PHT_ENTRY_WORDS ||
 	    first > store_words - entries * LM_PHT_ENTRY_WORDS)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, entries, 0);
-	for (uint32_t pa = first; pa - first < entries * LM_PHT_ENTRY_WORDS;
-	    pa = (pa | FRAME_OFFSET_MASK) + 1u) {
-		if (frame_absent[pa >> LM_PAGE_BITS])
-			return stop(LM_MEM_ABSENT, LM_MEM_SETUP, first,
-			    pa >> LM_PAGE_BITS, 0);
-	}
 	for (uint32_t page = 0; page < PAGED_PAGES; page++) {
 		if ((xlate[page] & LM_XLATE_DEVICE) == 0)
 			xlate[page] = 0;

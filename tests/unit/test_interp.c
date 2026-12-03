@@ -597,6 +597,70 @@ LM_TEST(interp_budget_counts_completed_instructions)
 	LM_CHECK(vm.state.sp == SP + 1 && vm.state.t == FIX(3));
 }
 
+/*
+ * Deterministic time (docs/lockstep.md 4): each completed instruction
+ * advances vtime by one microsecond; without it (next_tick 0) vtime stays.
+ */
+LM_TEST(interp_deterministic_time_advances_one_microsecond_per_instruction)
+{
+	setup();
+	vm.state.vtime = 100;
+	vm.state.next_tick = 200;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.icount == 2 && vm.state.vtime == 102);
+	setup();
+	vm.state.vtime = 0;
+	vm.state.next_tick = 0;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_BUDGET && vm.state.vtime == 0);
+}
+
+/*
+ * A tick or the interval timer due at the new boundary has no device to
+ * take it: the run stops UNIMPLEMENTED after the instruction is counted,
+ * naming the boundary's pc, and no time field is adjusted.
+ */
+LM_TEST(interp_a_due_tick_or_timer_stops_after_the_instruction)
+{
+	setup();
+	vm.state.vtime = 199;
+	vm.state.next_tick = 200;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == 1 && vm.state.vtime == 200 &&
+	    vm.state.next_tick == 200 && vm.state.pc == CODE_PC + 1);
+	LM_CHECK(vm.state.stop.pc == CODE_PC + 1 && vm.state.stop.op.len == 0);
+	LM_CHECK(vm.state.stop.what != NULL &&
+	    strstr(vm.state.stop.what, "tick") != NULL);
+	/* Run again, the tick is still due: nothing more runs. */
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == 1 && vm.state.vtime == 200 &&
+	    vm.state.pc == CODE_PC + 1);
+	setup();
+	vm.state.vtime = 150;
+	vm.state.next_tick = 200;
+	vm.state.timer_due = 151;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == 1 && vm.state.vtime == 151 &&
+	    vm.state.timer_due == 151);
+	LM_CHECK(vm.state.stop.what != NULL &&
+	    strstr(vm.state.stop.what, "timer") != NULL);
+	/* Without deterministic time nothing is due. */
+	setup();
+	vm.state.vtime = 0;
+	vm.state.next_tick = 0;
+	vm.state.timer_due = 1;
+	poke(AP + 1, FIX(3));
+	code(MOVE(D_PDL, 6, 0), MOVE(D_PDL, 7, 077));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_BUDGET);
+}
+
 LM_TEST(interp_running_function_must_be_a_fef)
 {
 	setup();

@@ -180,6 +180,13 @@
 #define LM_PHT_MAP_PDL_BUFFER 5u
 
 /*
+ * map_loads reload verify (D-SWAPAR, sys/ucadr/uc-page-fault.lisp:647):
+ * the map statuses at which the map reload halts (ILLOP), as a set: status
+ * s halts when bit s of LM_PHT_MAP_HALTING is set.
+ */
+#define LM_PHT_MAP_HALTING 0x83u
+
+/*
  * %SYS-COM-WIRED-SIZE (sys/cold/qcom.lisp:178): the word of the system
  * communication area that holds the wired size, in words.
  */

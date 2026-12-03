@@ -50,9 +50,10 @@ Three properties follow and need no further mechanism:
 
 ## 2. Loading an image
 
-`lm_load` fills a freshly initialized core and an `lm_t` from a version 2
-state image, through the validating reader (`include/lm/state_image.h`)
-and nothing else. It lives with the image code in `src/image`, because
+`lm_load` (`include/lm/load.h`) fills a freshly initialized core and an
+`lm_t` from a version 2 state image, through the validating reader
+(`include/lm/state_image.h`) and nothing else. It lives with the image
+code in `src/image`, because
 boot and host checkpoints load the same way (design.md 10.3). It does, in
 order:
 
@@ -65,25 +66,34 @@ order:
    `A-PHT-INDEX-MASK` and `A-PHT-INDEX-LIMIT` and the wired size in the
    system communication area, the frames `docs/fixtures.md` section 3
    calls L; the table is located as the fixture builder locates it
-   (`tools/lm/fixture_set.c`). The translation table starts empty.
+   (`tools/lm/fixture_set.c`). Each register's pointer field is taken;
+   the limit must be a whole number of entries and the wired size, in
+   words, a whole number of pages. The table's frames need not all be
+   present (section 2.1). The translation table starts empty.
 4. Copy the MACH fields into `lm_state_t`, and keep beside the machine
    what the image holds that no layer owns yet: its identity, its A-memory
    words and its disk section. A comparison needs them (section 5.3).
 5. Set the facts `lm_t` holds that are not machine state
-   (`include/lm/interp.h`): the regular PDL's bounds, the constants
-   origin, `NIL` and `T`. Provisional (open decision 1): they are taken
-   from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
-   `A-V-CONSTANTS-AREA`, `A-V-NIL` and `A-V-TRUE` (`layout.json`
-   `state_registers`, `LM_A_MEM_*`), which an oracle image
-   holds as the microcode left them. A zero constants origin, `NIL` or
-   `T` leaves that fact unknown, and the interpreter stops `UNIMPLEMENTED`
-   at the first instruction that needs it; PDL bounds of zero fail
-   `lm_run`'s entry check, which stops `FAULT` before any instruction. `localp_known` is set when the image's `A-LOCALP` equals
-   the local block the interpreter derives from the frame at `ap` (state
-   contract D7).
+   (`include/lm/interp.h`): the regular and special PDLs' bounds, the
+   constants origin, `NIL` and `T`. Provisional (open decision 1): they
+   are taken from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
+   `A-QLBNDO`, `A-QLBNDH`, `A-V-CONSTANTS-AREA` (its pointer field),
+   `A-V-NIL` and `A-V-TRUE` (`layout.json` `state_registers`,
+   `LM_A_MEM_*`), which an oracle image holds as the microcode left them.
+   A zero constants origin, `NIL` or `T` leaves that fact unknown, and the
+   interpreter stops `UNIMPLEMENTED` at the first instruction that needs
+   it. The loaded machine must pass `lm_run`'s entry check, so regular
+   PDL bounds that do not bracket `ap`, `ipmark` and `sp`, or a special
+   PDL origin above `sb` + 1 (zero bounds included), refuse the image. `localp_known` is set when the image's
+   `A-LOCALP` equals the local block the interpreter derives from the
+   frame at `ap` (state contract D7): both are PDL-buffer indexes, so
+   `A-LOCALP` less `M-AP` (M 21, the A-memory word of that number),
+   modulo the buffer's 1024 words, must equal the frame's local block
+   origin, read by `lm_mem_peek`; a frame that cannot be peeked leaves it
+   unknown.
 
-A load failure is the reader's error or the funnel's report, and leaves no
-machine to run.
+A load failure is the reader's error, the funnel's report or a register
+out of range, reported as a `FAULT` stop, and leaves no machine to run.
 
 ### 2.1 What loading requires of the memory layer
 
@@ -115,7 +125,14 @@ disk transfer (section 4).
 translation from its entry, and a wired page's from the wired size,
 without disk traffic (design.md 8.2). A fixture window relies on it for
 every page it uses, since the table starts empty. A miss on a page the
-table does not hold needs the disk and is the pager's stop.
+table does not hold needs the disk and is the pager's stop. A partial
+image records only the table frames its window's lookups read (set P of
+`docs/fixtures.md` section 3), so the table may lie partly in absent
+frames: a lookup that reads a table word there stops like any other
+access to an absent frame. The table must start at a whole entry, so no
+entry spans two frames. An entry whose map status halts the microcode's
+map reload (0, 1 or 7, `layout.json` `map_loads`) stops the access, the
+peek included, with the funnel's halt status.
 
 **A read that changes nothing.** `lm_mem_peek(va, &word)` reads the word
 of a wired or resident page through the guest's table and leaves the
@@ -503,8 +520,8 @@ target already covers the images. Committed fixtures run through
 
 1. **Where `lm_t`'s facts come from before the boot contract exists.**
    Recommended: the image's A-memory words, as section 2 says. It reads
-   five words the state contract calls not modelled, from oracle images
-   only, and stops precisely when they are missing. The alternative, a
+   A-memory words the state contract calls not modelled (the seven facts,
+   `A-LOCALP` and `M-AP`), from oracle images only, and stops precisely when they are missing. The alternative, a
    file of facts beside each fixture, adds a format and a way for it to
    disagree with the image.
 2. **A script for narrowing.** Section 6 is three commands and a windows

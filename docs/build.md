@@ -36,7 +36,11 @@ make check-repro
 | `clean` | removes `build/` |
 
 Run a subset of unit tests by name with
-`build/native/lm-tests TEST...`; with no arguments it runs them all.
+`build/native/lm-tests TEST...`; with no arguments it runs them all. Run
+it from the repository root (the `load_` tests read a committed fixture
+by its path) with `LM_STATE_IMAGE_SEEDS` naming a directory of
+state-image seeds (`tests/fuzz/state-image-seeds DIR`); `make check-unit`
+does both.
 
 Do not combine a build target (`all`, `native`) with `check`,
 `check-native` or `check-asan` in one parallel make: the checks build
@@ -274,7 +278,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-disk-label` | a disk size, then label and partition blocks (`tests/fuzz/fuzz_disk_label.c`); dictionary `tests/fuzz/disk_label.dict` |
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
-| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid version 2 images of 4,640 to 8,768 bytes, so a run needs `-max_len=16384` |
+| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer and either load or be refused with a `FAULT` report (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid version 2 images of 4,640 to 8,768 bytes, so a run needs `-max_len=16384` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
 
 Run a target with finite limits, for example
@@ -330,6 +334,7 @@ lands.
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
 | `src/image/state_image.c`, `src/core/sha256.c`, `tools/lm/state.c`, `tools/lm/state_records.c` | `lm-tests state_image_... sha256_...`, `LM=build/native/lm ruby tests/integration/test_lm_state.rb`, `make check-oracle-state` | `make check`, a `fuzz-state-image` run |
+| `src/image/load.c` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests load_...` (DIR from `tests/fuzz/state-image-seeds DIR`), run from the repository root | `make check`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |

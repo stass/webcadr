@@ -1024,25 +1024,30 @@ LM_TEST(mem_partial_store_body_forward_header_in_absent_frame_stops)
 	    ABSENT) && q == 9);
 }
 
-LM_TEST(mem_partial_store_page_table_must_lie_in_present_frames)
+/*
+ * A partial store's table may lie in absent frames (a fixture records only
+ * the table frames its lookups read): a lookup that reads a word there
+ * stops naming the frame, and no xlate entry comes from an entry there.
+ */
+LM_TEST(mem_partial_store_page_table_may_lie_in_absent_frames)
 {
 	uint32_t per_frame = LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS;
+	lm_q_t q = 0;
 
 	setup_partial();
-	/* One entry past the end of PRESENT reaches ABSENT. */
-	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame + 1, 0, 0) ==
-	    LM_MEM_ABSENT);
-	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_SETUP, pa_of(PRESENT, 0),
-	    ABSENT));
-	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, LM_PHT_ENTRY_WORDS),
-	    per_frame, 0, 0) == LM_MEM_ABSENT);
-	LM_CHECK(lm_mem_set_page_table(0, 1, 0, 0) == LM_MEM_ABSENT);
-	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_SETUP, 0, 0));
-	/* Refused, so the earlier declaration and its xlate entries stand. */
-	LM_CHECK(lm_mem_read(va_of(3, 0), &(lm_q_t){ 0 }) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 0), per_frame, 0, 0) ==
+	/* A table must start at an entry, so no entry spans two frames. */
+	LM_CHECK(lm_mem_set_page_table(pa_of(PRESENT, 1), per_frame, 0, 0) ==
+	    LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_set_page_table(pa_of(ABSENT, 0), per_frame, 0, 0) ==
 	    LM_MEM_OK);
-	LM_CHECK(lm_mem_set_page_table(pa_of(ABSENT, 0), 0, 0, 0) == LM_MEM_OK);
+	/* With mask 0 every lookup starts at the first entry, in ABSENT. */
+	LM_CHECK(lm_mem_read(va_of(40, 0), &q) == LM_MEM_ABSENT);
+	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_RAW_READ, va_of(40, 0),
+	    ABSENT));
+	LM_CHECK(lm_mem_peek(va_of(40, 0), &q) == LM_MEM_ABSENT);
+	LM_CHECK(lm_xlate_set(40, lm_xlate_entry(PRESENT, LM_XLATE_READ_WRITE,
+	    0), 0) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_read(va_of(40, 0), &q) == LM_MEM_ABSENT);
 }
 
 LM_TEST(mem_load_frame_is_checked_and_goes_through_the_store_routine)

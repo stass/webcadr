@@ -49,7 +49,8 @@
  * (A-LOCALP) equals the one derived from the frame (state contract D7).
  * nil is the typed pointer of NIL (A-V-NIL), which the conditional
  * branches test t against, and true_value that of T (A-V-TRUE). All of
- * them come from the boot contract (S3.1); until a caller sets
+ * them come from the boot contract (S3.1), or from a state image's
+ * A-memory through lm_load (lm/load.h); until a caller sets
  * constants_known, localp_known, nil_known or true_known, a register-4
  * operand, a LOCAL address, a NIL test or an operation that may produce
  * NIL or T stops LM_STOP_UNIMPLEMENTED. The interpreter also sets
@@ -80,8 +81,17 @@ typedef struct lm {
  * (pdl_origin <= ap <= ipmark <= sp <= pdl_limit, below LM_PAGED_LIMIT,
  * pdl_origin above 0) and the special PDL's (special_pdl_origin above 0,
  * special_pdl_origin - 1 <= sb, sb below LM_PAGED_LIMIT and
- * special_pdl_limit at most LM_PAGED_LIMIT) and stops LM_STOP_FAULT when they fail; otherwise a
- * budget of 0 returns LM_STOP_BUDGET at once.
+ * special_pdl_limit at most LM_PAGED_LIMIT) and stops LM_STOP_FAULT when
+ * they fail; otherwise a budget of 0 returns LM_STOP_BUDGET at once.
+ *
+ * Time (docs/lockstep.md 4). With deterministic time (next_tick
+ * nonzero), each completed instruction advances vtime by one
+ * microsecond. A tick is due when vtime reaches next_tick, and an armed
+ * interval timer when it reaches timer_due. No device takes either yet:
+ * when one is due after an instruction, the run stops
+ * LM_STOP_UNIMPLEMENTED at that boundary, the instruction counted and no
+ * time field adjusted; a run started with one due stops before running
+ * anything.
  */
 lm_run_t lm_run(lm_t *vm, uint32_t budget);
 

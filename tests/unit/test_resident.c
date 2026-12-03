@@ -101,15 +101,11 @@ LM_TEST(resident_page_with_a_status_the_pager_updates_stays_a_fault)
 	lm_q_t q = 0;
 
 	setup();
-	/* Swap status 0 is neither normal nor wired; map status 0 is
-	 * %PHT-MAP-STATUS-MAP-NOT-VALID (layout.json page_hash_fields). */
+	/* Swap status 0 is neither normal nor wired. */
 	LM_CHECK(test_pht_insert(PAGE, 0, 1, LM_PHT_MAP_READ_WRITE, 0) !=
-	    UINT32_MAX);
-	LM_CHECK(test_pht_insert(PAGE + 1u, LM_PHT_SWAP_NORMAL, 1, 0, 0) !=
 	    UINT32_MAX);
 	LM_CHECK(lm_mem_read(va_of(PAGE, 3), &q) == LM_MEM_PAGE_FAULT);
 	LM_CHECK(lm_mem_report()->detail == PAGE);
-	LM_CHECK(lm_mem_read(va_of(PAGE + 1u, 3), &q) == LM_MEM_PAGE_FAULT);
 	/* An entry naming a frame outside the store stops on that frame. */
 	LM_CHECK(test_pht_map(PAGE + 2u, FRAMES, LM_XLATE_READ_WRITE, 0));
 	LM_CHECK(lm_mem_read(va_of(PAGE + 2u, 3), &q) == LM_MEM_BAD_PADDR);
@@ -255,4 +251,33 @@ LM_TEST(peek_reads_wired_and_resident_words_and_changes_nothing)
 	/* A word changed in the frame changes what the peek returns. */
 	LM_CHECK(lm_mem_write_phys(pa_of(1, 4), FIX(41)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_peek(va_of(PAGE, 4), &q) == LM_MEM_OK && q == FIX(41));
+}
+
+/*
+ * The map reload halts (ILLOP) on an entry whose map status is 0, 1 or 7
+ * (layout.json map_loads reload verify halting_map_statuses), whatever
+ * the swap status that reached it; status 6 is neither loaded by the
+ * fill nor a halt, and stays the pager's fault.
+ */
+LM_TEST(resident_page_with_a_halting_map_status_halts)
+{
+	static const uint32_t halting[] = {0u, 1u, 7u};
+	lm_q_t q = 0;
+
+	for (size_t i = 0; i < sizeof halting / sizeof halting[0]; i++) {
+		uint32_t swap = i % 2u == 0 ? LM_PHT_SWAP_NORMAL :
+		    LM_PHT_SWAP_WIRED;
+
+		setup();
+		LM_CHECK(test_pht_insert(PAGE, swap, 1, halting[i], 0) !=
+		    UINT32_MAX);
+		LM_CHECK(lm_mem_read(va_of(PAGE, 3), &q) == LM_MEM_HALT);
+		LM_CHECK(lm_mem_report()->status == LM_MEM_HALT);
+		LM_CHECK(lm_mem_report()->detail == PAGE);
+		LM_CHECK(lm_mem_peek(va_of(PAGE, 3), &q) == LM_MEM_HALT);
+	}
+	setup();
+	LM_CHECK(test_pht_insert(PAGE, LM_PHT_SWAP_NORMAL, 1, 6u, 0) !=
+	    UINT32_MAX);
+	LM_CHECK(lm_mem_read(va_of(PAGE, 3), &q) == LM_MEM_PAGE_FAULT);
 }

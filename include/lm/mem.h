@@ -44,24 +44,27 @@
  * Resident pages (design.md 4.3, 8.2). An access that misses in xlate on
  * a paged page first fills the entry from the guest's tables, without
  * disk traffic, and goes on. A page below the wired size is in the frame
- * of the same number, read/write, with neither flag. Any other page is
- * looked up in the declared page hash table (lm/pht.h lm_pht_search(),
+ * of the same number, read/write, with neither flag (the boot's wired map
+ * has both meta bits set, layout.json map_loads `wired`). Any other page
+ * is looked up in the declared page hash table (lm/pht.h lm_pht_search(),
  * hashed with the declared mask); the entry it finds is used when its swap
  * status is normal or wired and its map status is read-only or
  * read/write-first (read-only) or read/write or PDL-buffer (read/write,
  * docs/state-contract.md 4). The frame is the entry's, and the oldspace
  * and extra-PDL flags are set when the entry's map meta bits
- * LM_MAP_OLDSPACE_META_BIT and LM_MAP_EXTRA_PDL_META_BIT are clear. The
+ * LM_MAP_OLDSPACE_META_BIT and LM_MAP_EXTRA_PDL_META_BIT are clear: the
+ * microcode's reload copies the entry's second word into the map whole
+ * (map_loads `reload`). Where that reload halts, map status 0, 1 or 7
+ * (LM_PHT_MAP_HALTING), the access is LM_MEM_HALT (detail: the page). The
  * other swap statuses (flushable, prepaged, age trap) change the entry
- * at the first access, and the other map statuses need the fault path;
- * both, and a page the table lacks, stay LM_MEM_PAGE_FAULT for the pager
- * (S3.2). The read/write-first update at the first write (state
+ * at the first access, and the remaining map status (6) needs the fault
+ * path; both, and a page the table lacks, stay LM_MEM_PAGE_FAULT for the
+ * pager (S3.2). The read/write-first update at the first write (state
  * contract 4) is the pager's too: such a page is filled read-only, so its
- * first write stops LM_MEM_WRITE_FAULT. The flags from the meta bits, and
- * a wired page's access and flags, are provisional (TODO.md, Guest
- * memory). A lookup that ends at neither an entry nor a hole is
- * LM_MEM_BAD_TABLE, and an entry or wired page whose frame lies outside
- * the store LM_MEM_BAD_PADDR (detail: the frame's first store index).
+ * first write stops LM_MEM_WRITE_FAULT. A lookup that ends at neither an
+ * entry nor a hole is LM_MEM_BAD_TABLE, and an entry or wired page whose
+ * frame lies outside the store LM_MEM_BAD_PADDR (detail: the frame's
+ * first store index).
  * A filled entry obeys the invariant of lm_mem_set_page_table().
  *
  * Absent frames (docs/state-contract.md 6.2). A store configured by
@@ -73,9 +76,11 @@
  * or write, raw, typed, code fetch or physical (a device handler's or the
  * pager's included), stops with LM_MEM_ABSENT naming the frame. A device
  * handler that refuses after such a stop passes it on, so the report
- * names the frame rather than the device. The page hash table lies in
- * present frames (lm_mem_set_page_table() checks), so the funnel's own
- * reads of it never meet an absent one.
+ * names the frame rather than the device. The page hash table may lie
+ * partly in absent frames (a fixture records only the table frames its
+ * lookups read, docs/fixtures.md 3): a resident-page lookup that reads a
+ * table word in an absent frame stops LM_MEM_ABSENT naming it, and
+ * lm_xlate_set() takes no entry from an absent frame.
  *
  * Typed accesses (design.md 4.5, 8.1). A typed read names one of the
  * microcode's access kinds (lm/transport_table.h, generated from
@@ -178,7 +183,8 @@ typedef enum lm_mem_status {
 	LM_MEM_CODE_BOUND,      /* a code fetch at or past the FEF's bound */
 	LM_MEM_NEEDS_TRANSPORT, /* a typed access met a pointer to old space */
 	LM_MEM_TRAP,            /* the access kind traps on the word */
-	LM_MEM_HALT,            /* the access kind halts the microcode on the word */
+	LM_MEM_HALT,            /* the microcode halts: the access kind on the
+	                           word, or the map reload on the entry */
 	LM_MEM_FORWARD_LIMIT,   /* more than LM_MEM_MAX_FORWARDS forwarding words */
 	LM_MEM_UNIMPLEMENTED,   /* the word's outcome needs state the tables lack */
 	LM_MEM_UNSUPPORTED,     /* an access the funnel's contract does not define */
@@ -206,9 +212,9 @@ typedef enum lm_mem_access {
  * lm_mem_set_page_table(), else 0 for a setup call);
  * for a typed access, the address of the word that stopped it, which
  * after forwarding is not the one the caller named. `detail` depends on
- * the status: the virtual page for a fault (for a map bit, the page the
- * word points to), the store index for LM_MEM_BAD_PADDR, the frame for
- * LM_MEM_ABSENT (whatever the access, setup calls included), the slot for a
+ * the status: the virtual page for a fault or a map-status halt (for a
+ * map bit, the page the word points to), the store index for
+ * LM_MEM_BAD_PADDR, the frame for LM_MEM_ABSENT (whatever the access, setup calls included), the slot for a
  * device stop or a typed write to a device, the data type for a stop on
  * a typed word, the PC for a code fetch that stopped before reading, and
  * for a setup call or a typed access's bad kind the frame count, frame,
@@ -345,10 +351,10 @@ lm_xlate_entry(uint32_t frame, lm_xlate_access_t access, uint32_t flags)
  * device entries; it is declared again whenever the guest moves or
  * resizes the table or changes the wired size. A table that does not fit
  * in the store, a mask that is not a multiple of LM_PHT_ENTRY_WORDS, or a
- * wired size past the paged space, is
- * LM_MEM_BAD_ARGUMENT, and a table with a word in an absent frame is
- * LM_MEM_ABSENT naming the lowest such frame; either changes nothing but
- * the report.
+ * wired size past the paged space, or a table that does not start at a
+ * multiple of LM_PHT_ENTRY_WORDS (so no entry spans two frames), is
+ * LM_MEM_BAD_ARGUMENT and changes nothing but the report. The table's
+ * frames need not be present (see "Absent frames").
  */
 lm_mem_status_t lm_mem_set_page_table(lm_paddr_t first, uint32_t entries,
     uint32_t mask, uint32_t wired);
@@ -453,7 +459,8 @@ lm_mem_status_t lm_mem_fetch_code(lm_vaddr_t fef, uint32_t pc,
  * A read that changes nothing (docs/lockstep.md 2.1): the word at paged
  * address va, through its xlate entry or, on a miss, the entry the
  * resident-page fill would make, with no fill, no report and no device
- * call. A page the fill leaves to the pager is LM_MEM_PAGE_FAULT, a broken
+ * call. A page the fill leaves to the pager is LM_MEM_PAGE_FAULT, an
+ * entry whose map status halts the reload LM_MEM_HALT, a broken
  * table LM_MEM_BAD_TABLE, a frame outside the store LM_MEM_BAD_PADDR, an
  * absent frame LM_MEM_ABSENT, a device page or window LM_MEM_UNSUPPORTED,
  * the gap LM_MEM_GAP and an address past the pointer field

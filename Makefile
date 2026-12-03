@@ -248,9 +248,13 @@ check-asan:
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label,
 # lm disasm, lm band, lm census, lm state and lm fixture, and the check of
-# the committed fixtures, in the current VARIANT.
+# the committed fixtures, in the current VARIANT. The unit tests load the
+# state-image seeds, which are written fresh for each run, and a committed
+# fixture, by its path from the repository root.
 check-unit: $(TEST_BIN) $(LM_BIN)
-	$(TEST_BIN)
+	rm -rf $(O)/state-image-seeds
+	$(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
+	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds $(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
 	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \

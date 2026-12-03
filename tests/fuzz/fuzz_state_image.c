@@ -12,7 +12,9 @@
  * image, the records it delivers must be in order and in range, and the
  * writer must reproduce the image byte for byte from them. The records
  * are collected as `lm state --rewrite` collects them
- * (tools/lm/state_records.h).
+ * (tools/lm/state_records.h). An accepted image is then loaded
+ * (lm/load.h): a load either refuses with a FAULT report or leaves a
+ * machine that passes lm_run's entry check.
  */
 
 #include <stddef.h>
@@ -20,6 +22,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "lm/load.h"
 #include "lm/state_image.h"
 #include "state_records.h"
 
@@ -52,6 +55,22 @@ records_valid(const lm_state_records_t *r, const lm_state_image_t *image)
 	    r->blocks == image->blocks_recorded;
 }
 
+/* Loads an image the reader accepted. */
+static void
+load(const uint8_t *data, size_t size)
+{
+	static lm_state_image_t image;
+	static lm_t vm;
+
+	if (lm_load(&vm, data, size, &image)) {
+		if (lm_run(&vm, 0) != LM_STOP_BUDGET)
+			abort();
+	} else if (vm.state.stop.reason != LM_STOP_FAULT ||
+	    vm.state.stop.what == NULL) {
+		abort();
+	}
+}
+
 static void
 check(const uint8_t *data, size_t size)
 {
@@ -77,6 +96,7 @@ check(const uint8_t *data, size_t size)
 		    written != size || memcmp(out, data, size) != 0)
 			abort();
 		free(out);
+		load(data, size);
 	}
 	lm_state_records_free(&r);
 }

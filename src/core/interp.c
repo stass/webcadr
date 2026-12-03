@@ -824,6 +824,46 @@ state_valid(lm_t *vm)
 	return true;
 }
 
+/*
+ * Whether nothing is due at the current boundary (docs/lockstep.md 4).
+ * With deterministic time (next_tick nonzero exactly then, the state
+ * image reader's rule) a 60 Hz tick is due once vtime reaches next_tick,
+ * and an armed interval timer once it reaches timer_due. No device takes
+ * either yet, so a due one stops the run naming the boundary; replayed
+ * events are the device stages' (plan S3.4).
+ */
+static bool
+nothing_due(lm_t *vm)
+{
+	const insn_t in = {.pc = vm->state.pc};
+	const lm_state_t *s = &vm->state;
+
+	if (s->next_tick == 0)
+		return true;
+	if (s->vtime >= s->next_tick)
+		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
+		    "a 60 Hz tick is due and no clock device takes it", NULL,
+		    s->pc);
+	if (s->timer_due != 0 && s->vtime >= s->timer_due)
+		return lm_t0_stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
+		    "the interval timer is due and no timer device takes it",
+		    NULL, s->pc);
+	return true;
+}
+
+/*
+ * Time at the boundary an instruction has just reached: deterministic
+ * time advances by one microsecond (clock reads, which also advance it,
+ * are a device stage's), then what is due there stops the run.
+ */
+static bool
+advance_time(lm_t *vm)
+{
+	if (vm->state.next_tick != 0)
+		vm->state.vtime++;
+	return nothing_due(vm);
+}
+
 lm_run_t
 lm_run(lm_t *vm, uint32_t budget)
 {
@@ -831,13 +871,16 @@ lm_run(lm_t *vm, uint32_t budget)
 
 	vm->state.budget = budget;
 	vm->state.stop = (lm_stop_t){.reason = LM_STOP_BUDGET};
-	if (!state_valid(vm))
+	/* A run resumed at a boundary with something due stops again there. */
+	if (!state_valid(vm) || (budget > 0 && !nothing_due(vm)))
 		return vm->state.stop.reason;
 	while (vm->state.budget > 0) {
 		if (!step(vm, &code))
 			return vm->state.stop.reason;
 		vm->state.icount++;
 		vm->state.budget--;
+		if (!advance_time(vm))
+			return vm->state.stop.reason;
 	}
 	return LM_STOP_BUDGET;
 }
