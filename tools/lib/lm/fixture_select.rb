@@ -25,6 +25,14 @@ module LM
   # candidates (the lower N on a tie) that hold the row and overlap no
   # window kept so far are kept, up to MAX_WINDOWS in all. A window kept
   # for an earlier row does not count toward a later row's PER_ROW.
+  #
+  # Given a pc range, the selector targets code instead of rows: a
+  # candidate must also have its instruction N in the range, and every
+  # such candidate is kept, in increasing N, unless it overlaps one kept
+  # before, up to MAX_WINDOWS. A session that calls the functions under
+  # test from one driver function names the driver's code and gets a call
+  # window for each of its calls; the required rows are then only
+  # reported.
   module FixtureSelect
     # A trace or row list the selector refuses.
     class FormatError < Error; end
@@ -64,11 +72,13 @@ module LM
     # (LM::Catalog::Build.word_ids; a non-String for a word in no row).
     # allowed, required: lists of row ids (read_rows); required ones must
     # be allowed.
-    def self.call(io, word_rows:, allowed:, required:)
+    # pcs: nil, or a Range of virtual byte addresses (the records' pc)
+    # that instruction N must lie in.
+    def self.call(io, word_rows:, allowed:, required:, pcs: nil)
       stray = required - allowed
       raise FormatError, "required rows not allowed: #{stray.join(', ')}" unless stray.empty?
 
-      scan = Scan.new(word_rows:, allowed:, required:)
+      scan = Scan.new(word_rows:, allowed:, required:, pcs:)
       versioned = false
       Trace.each(io) do |line|
         if versioned
@@ -81,7 +91,16 @@ module LM
       end
       raise FormatError, "the trace does not begin with #{VERSION_LINE.inspect}" unless versioned
 
-      choose(scan.pools, required)
+      pcs ? choose_in_range(scan.in_range, required) : choose(scan.pools, required)
+    end
+
+    # The pc range written `FIRST-LAST`, octal virtual byte addresses,
+    # FIRST <= LAST.
+    def self.parse_pcs(text)
+      first, last = text.match(/\A([0-7]{1,11})-([0-7]{1,11})\z/)&.captures&.map { _1.to_i(8) }
+      raise FormatError, "pc range #{text.inspect} is not FIRST-LAST in octal" unless first && first <= last
+
+      first..last
     end
 
     # The row ids listed in the file at path, one per line; blank lines
@@ -123,17 +142,32 @@ module LM
           picked += 1
         end
       end
+      result(kept, required)
+    end
+
+    # Keeps every candidate in increasing N (the longer first on a tie)
+    # that overlaps none kept before, until MAX_WINDOWS are kept.
+    def self.choose_in_range(candidates, required)
+      kept = candidates.sort_by { [_1.first, -_1.last] }.each_with_object([]) do |window, taken|
+        taken << window unless taken.size == MAX_WINDOWS || taken.any? { _1.overlap?(window) }
+      end
+      result(kept, required)
+    end
+
+    def self.result(kept, required)
       held = required.to_h { |row| [row, kept.count { _1.rows.include?(row) }] }
       Result.new(windows: kept.sort_by(&:first), shortfall: held.select { _2 < PER_ROW })
     end
-    private_class_method :parse_rows, :choose
+    private_class_method :parse_rows, :choose, :choose_in_range, :result
 
     # The streaming pass. It keeps the open activations, each required
     # row's pool, and for the last RING records their words and the
     # running count of spoilers: `X` lines and instructions outside the
     # allowed set. A window N..M is clean and allowed exactly when no
     # spoiler was counted between record N's line and record M's, so it
-    # costs one subtraction to judge.
+    # costs one subtraction to judge. With a pc range, the candidates whose
+    # instruction N lies in it are collected in in_range instead of the
+    # pools.
     class Scan
       RING = MAX_LENGTH + 2
 
@@ -142,14 +176,17 @@ module LM
       # activation opened on top of it.
       Activation = Data.define(:caller_fp, :opened, :nested)
 
-      attr_reader :pools
+      attr_reader :pools, :in_range
 
-      def initialize(word_rows:, allowed:, required:)
+      def initialize(word_rows:, allowed:, required:, pcs:)
         allowed = allowed.to_h { [_1, true] }
         @allowed_word = word_rows.map { allowed.key?(_1) }
         @required_row = word_rows.map { _1 if required.include?(_1) }
         @pools = required.to_h { [_1, []] }
+        @pcs = pcs
+        @in_range = []
         @words = Array.new(RING, 0)
+        @pc_at = Array.new(RING, 0)
         @spoilers_before = Array.new(RING, 0)
         @spoilers = 0
         @stack = []
@@ -160,7 +197,7 @@ module LM
       def add(line)
         case line
         in Trace::Event then @spoilers += 1
-        in Trace::Record(count:, inst:, fp:) then record(count, inst, fp)
+        in Trace::Record(count:, pc:, inst:, fp:) then record(count, pc, inst, fp)
         in Trace::Header | Trace::Digest then nil
         end
       end
@@ -169,13 +206,14 @@ module LM
 
       # A gap in the counts (a windows run's trace) ends every activation
       # and the frame pointer history: no window spans it.
-      def record(count, inst, fp)
+      def record(count, pc, inst, fp)
         if @count && count != @count + 1
           @stack.clear
           @fp = nil
         end
         @count = count
         @words[count % RING] = inst
+        @pc_at[count % RING] = pc
         @spoilers_before[count % RING] = @spoilers
         @spoilers += 1 unless @allowed_word[inst]
         closed_windows(fp, count).each { offer(_1) }
@@ -185,9 +223,20 @@ module LM
 
       # Updates the activation stack for the record at count with frame
       # pointer fp and returns the windows that record closes. A rise
-      # opens an activation; a return to the top one's caller closes it;
-      # any other fall (a throw past several frames, a stack-group switch)
-      # empties the stack.
+      # opens an activation; a return to the top one's caller closes it. A
+      # return to the caller of one further down closes that one and every
+      # one above it: a call whose value its caller returns (D-RETURN)
+      # returns through all such frames at one boundary. Only the lowest
+      # one closed gives windows, since the others' callers never reach a
+      # boundary again. A
+      # fall to between the top one's caller and the top one replaces the
+      # top activation: a call whose value is the last argument of an open
+      # call (D-LAST) returns and activates that call, whose frame lies
+      # below the returning one and above their common caller, at one
+      # boundary. The returning activation gives no window; the one
+      # activated takes its place with the same caller. Any other fall (a
+      # throw past several frames, a stack-group switch) empties the
+      # stack.
       def closed_windows(fp, count)
         return [] if @fp.nil? || fp == @fp
 
@@ -195,11 +244,14 @@ module LM
           @stack[-1] = @stack[-1].with(nested: true) unless @stack.empty?
           @stack.push(Activation.new(caller_fp: @fp, opened: count, nested: false))
           []
-        elsif !@stack.empty? && fp == @stack[-1].caller_fp
-          closed = @stack.pop
+        elsif (at = @stack.rindex { _1.caller_fp == fp })
+          closed = @stack.slice!(at..).first
           call = Window.new(shape: "call", first: closed.opened - 1, last: count, rows: [])
           body = Window.new(shape: "body", first: closed.opened, last: count - 1, rows: [])
           closed.nested ? [call] : [body, call]
+        elsif !@stack.empty? && fp > @stack[-1].caller_fp
+          @stack[-1] = Activation.new(caller_fp: @stack[-1].caller_fp, opened: count, nested: false)
+          []
         else
           @stack.clear
           []
@@ -222,8 +274,12 @@ module LM
         return unless (1..MAX_LENGTH).cover?(window.length)
         return unless @spoilers_before[window.first % RING] == @spoilers_before[window.last % RING]
 
+        return if @pcs && !@pcs.cover?(@pc_at[window.first % RING])
+
         rows = (window.first...window.last).filter_map { @required_row[@words[_1 % RING]] }.uniq.freeze
         candidate = window.with(rows:)
+        return @in_range << candidate if @pcs
+
         rows.each { insert(@pools.fetch(_1), candidate) }
       end
 

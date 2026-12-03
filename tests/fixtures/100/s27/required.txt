@@ -1,0 +1,17 @@
+# The required rows of the second fixture run (docs/fixtures.md section
+# 11): the six forms the S0.11 run executes but no clean window of it
+# holds, then the call, return and binding rows of plan S2.7 and S2.8 and
+# the arithmetic rows of instruction-contract 13.11 (AU2, AU5) that the
+# session's functions exercise.
+AREFI-NEW COMMON-LISP-AR-1
+QIND4 PUSH-CDR-IF-CAR-EQUAL
+QIND1 LOGXOR
+QIND1 /
+QIND4 MAKE-STACK-CLOSURE
+QIND1 LOGIOR
+QICALL CALL
+QICAL0 CALL0
+QIND3 BIND-POP
+QIND3 BIND-NIL
+QIND1 *
+QIND2 SETE-1+

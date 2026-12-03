@@ -1,0 +1,112 @@
+{
+  "disk": {
+    "artifact": "disk-sys-100-0.img.gz",
+    "image": "disk-sys-100-0.img",
+    "sha256": "30c12dba3b0d4c8e992fbd64af1c708a8611143f56e8aff20971469114f980a3"
+  },
+  "fork": {
+    "pin": "reference/usim.pin",
+    "commit": "f8a487566001c5332a29be8bef4d7ea48c894034"
+  },
+  "memory_frames": 8192,
+  "adapter": {
+    "trace_interval": 1000000,
+    "trace_full": 0,
+    "stop_at": 1036000000,
+    "replay": "events.txt"
+  },
+  "events": {
+    "file": "events.txt",
+    "sha256": "66a001c7f2cab754025d755be1c1deb1cf848391684706ebd1c746684c4c1997"
+  },
+  "required": "required.txt",
+  "last_digest": "D 1036000000 7fb7aa7133bfc2b9",
+  "license": "AGPL-3.0-or-later",
+  "windows": [
+    {
+      "name": "call-1035007099",
+      "first": 1035007099,
+      "last": 1035007296
+    },
+    {
+      "name": "call-1035007298",
+      "first": 1035007298,
+      "last": 1035007375
+    },
+    {
+      "name": "call-1035007377",
+      "first": 1035007377,
+      "last": 1035007412
+    },
+    {
+      "name": "call-1035007413",
+      "first": 1035007413,
+      "last": 1035007422
+    },
+    {
+      "name": "call-1035007424",
+      "first": 1035007424,
+      "last": 1035007433
+    },
+    {
+      "name": "call-1035007436",
+      "first": 1035007436,
+      "last": 1035007445
+    },
+    {
+      "name": "call-1035007450",
+      "first": 1035007450,
+      "last": 1035007459
+    },
+    {
+      "name": "call-1035007460",
+      "first": 1035007460,
+      "last": 1035007464
+    },
+    {
+      "name": "call-1035007465",
+      "first": 1035007465,
+      "last": 1035007476
+    },
+    {
+      "name": "call-1035007477",
+      "first": 1035007477,
+      "last": 1035007552
+    },
+    {
+      "name": "call-1035007553",
+      "first": 1035007553,
+      "last": 1035007580
+    },
+    {
+      "name": "call-1035007582",
+      "first": 1035007582,
+      "last": 1035007623
+    },
+    {
+      "name": "call-1035007624",
+      "first": 1035007624,
+      "last": 1035007646
+    },
+    {
+      "name": "call-1035007647",
+      "first": 1035007647,
+      "last": 1035007650
+    },
+    {
+      "name": "call-1035007651",
+      "first": 1035007651,
+      "last": 1035007657
+    },
+    {
+      "name": "call-1035007658",
+      "first": 1035007658,
+      "last": 1035007669
+    },
+    {
+      "name": "call-1035007670",
+      "first": 1035007670,
+      "last": 1035007677
+    }
+  ]
+}

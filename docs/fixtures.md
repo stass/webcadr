@@ -195,8 +195,17 @@ implementation-role tool: its inputs are the trace and the catalog.
 It keeps a stack of open activations. A boundary whose frame pointer is
 above the previous boundary's opens one and remembers the previous frame
 pointer as its caller's; a boundary back at the top activation's caller
-frame pointer closes it. Any other change of frame pointer (a throw past
-several frames, a stack-group switch) empties the stack. A closed
+frame pointer closes it, and a boundary back at the caller frame pointer
+of one further down closes that one and every one above it: a call whose
+value its caller returns (`D-RETURN`) returns through all those frames at
+one boundary, and only the lowest one closed gives windows. A boundary
+whose frame pointer lies between the
+top activation's and its caller's replaces the top activation with one
+opened there, with the same caller: a call whose value is the last
+argument of an open call (`D-LAST`) returns and activates that call,
+whose frame lies between, at one boundary. Any other change of frame
+pointer (a throw past several frames, a stack-group switch) empties the
+stack. A closed
 activation with no nested one gives a body window, and any closed
 activation a call window. A candidate is kept when
 
@@ -223,6 +232,15 @@ remains; a window adding no required row then still adds the most
 instructions to compare.
 The rest are deleted, and a required row left uncovered is reported. Both steps are
 functions of their inputs, so the choice is reproducible.
+
+A purpose-made session targets code rather than rows: given `--pc
+FIRST-LAST` (octal virtual byte addresses), the selector keeps every
+candidate whose instruction N lies in that range, in increasing N, but
+for one overlapping a window kept before, and reports the required rows
+as above. A session that calls the functions under test from one driver
+function names the driver's code and gets a call window for each of its
+calls. The address of the driver's FEF and its size are read from the
+session's own Listener, which prints them after the run's windows.
 
 Seven instruction forms were never executed in the S0.11 run (`ND1-UNUSED`,
 `BIND-OBSOLETE?`, `BR-ILL-7`, three stack-closure forms of `QIND4`,
@@ -421,9 +439,11 @@ The state image fuzz target covers partial images.
    S0.11 run executed plus at least one misc row; twenty fixtures is a
    floor, not a target, which the choice fills (section 5). The forms
    S0.11 executed but no clean window of it holds are listed in the
-   run's `uncovered.txt` and covered by a second, purpose-made run
-   (TODO.md), whose session compiles and calls small functions that
-   use them. Misc rows gain fixtures as S3 implements them
+   run's `uncovered.txt` and covered by a second, purpose-made run,
+   `tests/fixtures/100/s27`, whose session compiles and calls small
+   functions that use them, from one driver whose calls are its windows
+   (`--pc`, section 5). The committed-fixture test checks that another
+   run holds every row of a run's `uncovered.txt`. Misc rows gain fixtures as S3 implements them
    (plan S3.10). The catalog has 56 forms under 15 dispatch entries; the
    seven forms the run never executed are covered by synthetic cases
    (design 13.2) when an S2 package implements them.

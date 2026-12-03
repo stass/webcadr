@@ -22,7 +22,7 @@ class TestFixtureSelect < Minitest::Test
   # activation, so no body window.
   NESTED = [[3, 100], [1, 200], [3, 200], [2, 300], [2, 300], [1, 200], [1, 200], [4, 100]].freeze
 
-  # Steps are [word, fp] records, counted from 1, event kinds, and
+  # Steps are [word, fp] or [word, fp, pc] records, counted from 1, event kinds, and
   # [:skip, n], which leaves out the next n counts.
   def trace(steps, header: FS::VERSION_LINE)
     count = 0
@@ -30,16 +30,17 @@ class TestFixtureSelect < Minitest::Test
       case step
       in [:skip, n] then (count += n) && nil
       in [word, fp] then format("I %d 166 0 %o 0 0 %o", count += 1, word, fp)
+      in [word, fp, pc] then format("I %d 166 %o %o 0 0 %o", count += 1, pc, word, fp)
       in String then "X #{count} #{step}"
       end
     end
     "#{[header, *lines].join("\n")}\n"
   end
 
-  def select(steps, required:, allowed: ALL) = select_text(trace(steps), required:, allowed:)
+  def select(steps, required:, allowed: ALL, pcs: nil) = select_text(trace(steps), required:, allowed:, pcs:)
 
-  def select_text(text, required:, allowed: ALL) =
-    FS.call(StringIO.new(text), word_rows: WORD_ROWS, allowed:, required:)
+  def select_text(text, required:, allowed: ALL, pcs: nil) =
+    FS.call(StringIO.new(text), word_rows: WORD_ROWS, allowed:, required:, pcs:)
 
   def lines(result) = result.windows.map(&:to_s)
 
@@ -84,6 +85,44 @@ class TestFixtureSelect < Minitest::Test
   def test_a_frame_pointer_returning_below_the_caller_empties_the_stack
     steps = NESTED.dup.tap { _1[5] = [1, 150] }
     ALL.each { assert_empty select(steps, required: [_1]).windows }
+  end
+
+  # A (fp 200) opens a call to C, then calls B (fp 300), whose value is
+  # C's last argument: B's return activates C at fp 250 (count 6). C
+  # returns to A at 8, A to its caller at 9.
+  def test_a_return_that_activates_an_open_call_replaces_the_returning_activation
+    steps = [[3, 100], [1, 200], [1, 200], [2, 300], [2, 300], [3, 250], [3, 250], [1, 200], [4, 100]]
+    assert_equal ["1 9 call-1"], lines(select(steps, required: %w[A]))
+    assert_equal ["6 7 body-6"], lines(select(steps, required: %w[C]))
+    assert_empty select(steps, required: %w[B]).windows.select { _1.first == 4 }
+  end
+
+  # A (fp 200) calls B (fp 300), which calls C (fp 400) for its value:
+  # C's return at 8 goes through B's to A. B gives a call window, C none.
+  def test_a_return_past_several_frames_to_a_caller_on_the_stack_closes_the_lowest
+    steps = [[3, 100], [1, 200], [1, 200], [2, 300], [2, 300], [3, 400], [3, 400], [1, 200], [4, 100]]
+    assert_equal ["3 8 call-3"], lines(select(steps, required: %w[B]))
+    assert_empty select(steps, required: %w[C]).windows.select { _1.first == 5 }
+  end
+
+  # A, at pc 20, calls B, at pc 40, twice: call windows 3-6 and 7-9 start
+  # in A; body 4-5 and call 1-10 do not.
+  DRIVER = [[3, 100, 0o10], [1, 200, 0o20], [1, 200, 0o20], [2, 300, 0o40], [2, 300, 0o40], [1, 200, 0o20],
+            [1, 200, 0o20], [2, 300, 0o40], [1, 200, 0o20], [4, 100, 0o10]].freeze
+
+  def test_a_pc_range_keeps_every_window_starting_in_it
+    result = select(DRIVER, required: %w[B C], pcs: 0o20..0o20)
+    assert_equal ["3 6 call-3", "7 9 call-7"], lines(result)
+    assert_equal({"B" => 2, "C" => 0}, result.shortfall)
+  end
+
+  def test_a_pc_range_keeps_the_earlier_of_overlapping_windows
+    assert_equal ["1 10 call-1"], lines(select(DRIVER, required: %w[A], pcs: 0o10..0o20))
+  end
+
+  def test_a_pc_range_is_first_last_in_octal
+    assert_equal 0o10..0o20, FS.parse_pcs("10-20")
+    %w[20-10 8-9 10 -10 10-20-30].each { |text| assert_raises(FS::FormatError, text) { FS.parse_pcs(text) } }
   end
 
   def test_an_instruction_outside_the_allowed_set_rejects_the_windows_that_run_it
@@ -193,6 +232,10 @@ class TestFixtureSelect < Minitest::Test
       assert status.success?, err
       assert_equal "2 3 body-2\n", out
       assert_match(/QIMOVE MOVE: held by 1 kept windows/, err)
+      out, err, status = Open3.capture3(tool, "--allowed", rows, "--required", rows, "--pc", "0-0", profile,
+                                        stdin_data: text)
+      assert status.success?, err
+      assert_equal "1 4 call-1\n", out
     end
   end
 end

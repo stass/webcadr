@@ -18,31 +18,49 @@ require "tmpdir"
 
 class TestLmLockstep < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
-  RUN = File.join(ROOT, "tests/fixtures/100/s011")
-  AGREES = "body-52816"
+  FIXTURES = File.join(ROOT, "tests/fixtures/100")
+  AGREES = "s011/body-52816"
 
-  # Each fixture's result: :agree, or the stop and the boundary it ends at.
+  # Each fixture's result, by run and name: :agree, or the stop and the
+  # boundary it ends at.
   OUTCOMES = {
-    "body-11518" => ["UNIMPLEMENTED", 11_522],
-    "body-14843" => ["UNIMPLEMENTED", 14_845],
-    "body-150026696" => ["UNIMPLEMENTED", 150_026_697],
-    "body-150030546" => :agree,
-    "body-15587" => ["UNIMPLEMENTED", 15_590],
-    "body-160044678" => ["UNIMPLEMENTED", 160_044_680],
-    "body-285023865" => ["UNIMPLEMENTED", 285_023_866],
-    "body-285026339" => ["UNIMPLEMENTED", 285_026_343],
-    "body-40979" => ["UNIMPLEMENTED", 40_990],
-    "body-4987" => ["UNIMPLEMENTED", 4991],
-    "body-52816" => :agree,
-    "body-55299" => ["UNIMPLEMENTED", 55_300],
-    "body-56610" => ["UNIMPLEMENTED", 56_610],
-    "call-19548" => ["UNIMPLEMENTED", 19_548],
-    "call-19862" => ["UNIMPLEMENTED", 19_864],
-    "call-285023226" => ["UNIMPLEMENTED", 285_023_230],
-    "call-285023745" => ["UNIMPLEMENTED", 285_023_749],
-    "call-285024168" => ["UNIMPLEMENTED", 285_024_172],
-    "call-42938" => :agree,
-    "call-54349" => ["UNIMPLEMENTED", 54_349]
+    "s011/body-11518" => ["UNIMPLEMENTED", 11_522],
+    "s011/body-14843" => ["UNIMPLEMENTED", 14_845],
+    "s011/body-150026696" => ["UNIMPLEMENTED", 150_026_697],
+    "s011/body-150030546" => :agree,
+    "s011/body-15587" => ["UNIMPLEMENTED", 15_590],
+    "s011/body-160044678" => ["UNIMPLEMENTED", 160_044_680],
+    "s011/body-285023865" => ["UNIMPLEMENTED", 285_023_866],
+    "s011/body-285026339" => ["UNIMPLEMENTED", 285_026_343],
+    "s011/body-40979" => ["UNIMPLEMENTED", 40_990],
+    "s011/body-4987" => ["UNIMPLEMENTED", 4991],
+    "s011/body-52816" => :agree,
+    "s011/body-55299" => ["UNIMPLEMENTED", 55_300],
+    "s011/body-56610" => ["UNIMPLEMENTED", 56_610],
+    "s011/call-19548" => ["UNIMPLEMENTED", 19_548],
+    "s011/call-19862" => ["UNIMPLEMENTED", 19_864],
+    "s011/call-285023226" => ["UNIMPLEMENTED", 285_023_230],
+    "s011/call-285023745" => ["UNIMPLEMENTED", 285_023_749],
+    "s011/call-285024168" => ["UNIMPLEMENTED", 285_024_172],
+    "s011/call-42938" => :agree,
+    "s011/call-54349" => ["UNIMPLEMENTED", 54_349],
+    "s27/call-1035007099" => :agree,
+    "s27/call-1035007298" => :agree,
+    "s27/call-1035007377" => :agree,
+    "s27/call-1035007413" => :agree,
+    "s27/call-1035007424" => :agree,
+    "s27/call-1035007436" => :agree,
+    "s27/call-1035007450" => :agree,
+    "s27/call-1035007460" => :agree,
+    "s27/call-1035007465" => :agree,
+    "s27/call-1035007477" => :agree,
+    "s27/call-1035007553" => :agree,
+    "s27/call-1035007582" => ["UNIMPLEMENTED", 1_035_007_586],
+    "s27/call-1035007624" => :agree,
+    "s27/call-1035007647" => ["UNIMPLEMENTED", 1_035_007_649],
+    "s27/call-1035007651" => ["UNIMPLEMENTED", 1_035_007_653],
+    "s27/call-1035007658" => ["UNIMPLEMENTED", 1_035_007_661],
+    "s27/call-1035007670" => :agree
   }.freeze
 
   Record = Data.define(:count, :upc, :pc, :inst, :sp, :tos, :fp)
@@ -52,7 +70,7 @@ class TestLmLockstep < Minitest::Test
   end
 
   def test_every_fixture_is_pinned
-    assert_equal OUTCOMES.keys.sort, Dir.children(RUN).select { File.directory?(File.join(RUN, _1)) }.sort
+    assert_equal OUTCOMES.keys.sort, Dir.glob("*/*/", base: FIXTURES).map { _1.chomp("/") }.sort
   end
 
   def test_every_fixture_compares_to_its_pinned_outcome
@@ -231,7 +249,7 @@ class TestLmLockstep < Minitest::Test
 
   private
 
-  def fixture(name) = File.join(RUN, name)
+  def fixture(name) = File.join(FIXTURES, name)
 
   def trace_lines(name) = File.readlines(File.join(fixture(name), "trace.txt"), chomp: true)
 

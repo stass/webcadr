@@ -40,6 +40,16 @@ class TestCommittedFixtures < Minitest::Test
     RUNS.each { assert_equal [], audit(_1), _1 }
   end
 
+  # A run's uncovered.txt names rows another run covers (docs/fixtures.md
+  # sections 7 and 11), so each must be held by a fixture of another run.
+  def test_every_uncovered_row_is_held_by_a_fixture_of_another_run
+    RUNS.each do |run|
+      others = (RUNS - [run]).flat_map { |dir| windows(dir).flat_map { rows_of(File.join(dir, _1["name"])) } }
+      missing = LM::FixtureRun.uncovered_rows(run, known: KNOWN) - others
+      assert_empty missing, "#{run}: uncovered rows no other run holds"
+    end
+  end
+
   def test_every_image_passes_lm_state_as_partial
     lm = ENV.fetch("LM") { skip "LM is not set (make check-unit sets it)" }
     RUNS.flat_map { Dir.glob(File.join(_1, "*", "*.lmstate")) }.each do |image|
