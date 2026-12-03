@@ -605,11 +605,6 @@ that falls outside or between its packages.
 
 ### State image
 
-- [Medium] src/image/state_image.c `decode_mach`: reject a `fef` whose
-  pointer has bit 24 set (docs/state-contract.md 6.2), as `stack_valid`
-  does for `ap`, `ipmark`, `sp` and `sb`; such a pointer aliases a
-  direct window or another page instead of faulting. Needs a reader
-  regression test.
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
   `ap == ipmark == sp`, so no oracle image checks an `ipmark` distinct
   from `ap`; add an export at a boundary with an open call block.
@@ -625,6 +620,26 @@ that falls outside or between its packages.
 - [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
+
+### Interpreter
+
+- [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` are a
+  cache of the current stack group's PDL bounds (A-QLPDLO, A-QLPDLH) that
+  every caller making a stack group current must refresh (boot, state
+  restore, stack-group switch, trap entry); a missed refresh gives wrong
+  D6 or Q1 stops. Derive them in one place from `%CURRENT-STACK-GROUP`
+  (`lm_run` at entry and the switch operation) when the stack-group
+  layout is in the core (S3.1, S3.7).
+- [Low] src/core/interp.c: the stop report's `row` is NULL for an
+  instruction with no handler, because the catalog's row table and the
+  matcher are the `lm` tool's (`tools/lm/catalog_rows.h`,
+  `tools/lm/census.c`). Move them into the core so every report names its
+  row, as design 6 says; until then a host maps `op` to the row.
+- [Low] src/core/interp.c `read_code_word`: the FEF reader refuses the
+  direct windows but cannot see a device entry inside the paged space
+  (xlate is private to `src/core/mem.c`), so a running function placed on
+  a device page would have its header read through the device handler.
+  Give the funnel a side-effect-free read the FEF reader can use.
 
 ## Security residuals
 

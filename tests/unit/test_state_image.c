@@ -493,6 +493,8 @@ LM_TEST(state_image_rejects_bad_mach)
 		{MACH_AT + 64, 0x01000000u, LM_STATE_ESTACK},   /* sb 24 bits */
 		{MACH_AT + 64, 0x00ffffffu, LM_STATE_OK},
 		{MACH_AT + 44, LM_DTP_FIX << 25 | 0x1234u, LM_STATE_EPC},
+		{MACH_AT + 44, LM_DTP_FEF_POINTER << 25 | 0x01001234u, LM_STATE_EPC},
+		{MACH_AT + 44, LM_DTP_FEF_POINTER << 25 | 0x00ffffffu, LM_STATE_OK},
 		{MACH_AT + 48, 1u << 25, LM_STATE_EPC},         /* pc wraps */
 		{MACH_AT + 48, (1u << 25) - 1u, LM_STATE_OK},
 		{MACH_AT + 120, CONFIGURED + 1u, LM_STATE_ESCAN},

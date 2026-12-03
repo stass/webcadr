@@ -30,7 +30,9 @@
       ],
       "allocates": "no; D-LAST and D-RETURN hand over to S2.7, whose rows say",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_move (src/core/interp.c)",
+      "test": "unit: tests/unit/test_interp.c, the interp_e1 to interp_e14 tests and the other fetch, delivery, PDL-bound and stop tests; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 MOVEM": {
       "contract": "docs/instruction-contract.md section 5: t := the word at sp without popping, store it to the address",
@@ -54,7 +56,9 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_movem (src/core/interp.c)",
+      "test": "unit: tests/unit/test_interp.c interp_e16_movem_stores_the_whole_word_without_popping, interp_movem_to_an_argument, interp_store_to_register_4_or_7_stops_after_the_pop; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIND3 POP": {
       "contract": "docs/instruction-contract.md section 5: t := the word at sp, pop 1, store it to the address",
@@ -79,7 +83,9 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_pop (src/core/interp.c)",
+      "test": "unit: tests/unit/test_interp.c interp_e17_pop_to_a_special_keeps_the_target_cdr_code, interp_store_to_register_4_or_7_stops_after_the_pop, interp_store_above_sp_stops; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR": {
       "contract": "docs/instruction-contract.md section 11: always taken; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2)",

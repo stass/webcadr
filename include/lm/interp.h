@@ -1,0 +1,87 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The T0 interpreter (design.md section 6): the executable specification
+ * of the macroinstruction set. lm_run decodes the instruction at the
+ * state's fef and pc through the access funnel's code fetch, runs its
+ * handler, and repeats until the budget is spent or the machine stops.
+ * An instruction with no handler stops LM_STOP_UNIMPLEMENTED with a
+ * report; nothing is substituted for it.
+ *
+ * Operand fetch, stores and destination delivery follow
+ * docs/instruction-contract.md. Every guest word read or written goes
+ * through the funnel (lm/mem.h); every address the interpreter forms is
+ * checked to fit the 25-bit pointer before it is used, and every PDL
+ * address against the regular PDL's bounds below.
+ */
+
+#ifndef LM_INTERP_H
+#define LM_INTERP_H
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "lm/mem.h"
+#include "lm/state.h"
+
+/*
+ * A machine: its state and the facts the interpreter needs that are not
+ * machine state. The memory is the funnel's, one per process (lm/mem.h).
+ *
+ * pdl_origin and pdl_limit bound the current stack group's regular PDL:
+ * the lowest word on it, and the highest word a push may write (the
+ * microcode's A-QLPDLO and A-QLPDLH, which it derives from the stack group
+ * on entry; docs/state-contract.md 1.2). Whoever makes a stack group
+ * current sets them. A read or store of a PDL word must address a word
+ * from pdl_origin to sp; a push past pdl_limit stops (state contract D6).
+ *
+ * constants_origin is the origin of CONSTANTS-AREA (A-V-CONSTANTS-AREA),
+ * and localp_known says that the local block pointer the microcode keeps
+ * (A-LOCALP) equals the one derived from the frame (state contract D7).
+ * Both come from the boot contract (S3.1); until a caller sets
+ * constants_known or localp_known, a register-4 operand or a LOCAL
+ * address stops LM_STOP_UNIMPLEMENTED.
+ *
+ * band names the band the world came from, for reports; it may be NULL.
+ */
+typedef struct lm {
+	lm_state_t  state;
+	lm_vaddr_t  pdl_origin;
+	lm_vaddr_t  pdl_limit;
+	bool        constants_known;
+	lm_vaddr_t  constants_origin;
+	bool        localp_known;
+	const char *band;
+} lm_t;
+
+/*
+ * Runs at most `budget` instructions and returns why it stopped; the
+ * report is vm->state.stop. icount counts completed instructions and
+ * budget the ones left. It first checks the PDL bounds and frame pointers
+ * (pdl_origin <= ap <= ipmark <= sp <= pdl_limit, below LM_PAGED_LIMIT,
+ * pdl_origin above 0) and stops LM_STOP_FAULT when they fail; otherwise a
+ * budget of 0 returns LM_STOP_BUDGET at once.
+ */
+lm_run_t lm_run(lm_t *vm, uint32_t budget);
+
+/*
+ * The interpreter's handlers, one per operation catalog row, and the
+ * encoding each is dispatched on: the row's form, its opcode as the
+ * disassembler reads it (lm_insn_opcode) and, for a form selected by
+ * sub-opcode, the sub-opcode (-1 when the opcode alone selects it).
+ * `function` names the handler, as the catalog's `handler` field does.
+ * lm_handler_info returns entry i, or NULL past the last.
+ */
+typedef struct lm_handler_info {
+	const char *row;
+	const char *function;
+	uint8_t     form;
+	uint8_t     opcode;
+	int8_t      sub;
+} lm_handler_info_t;
+
+const lm_handler_info_t *lm_handler_info(size_t i);
+
+#endif

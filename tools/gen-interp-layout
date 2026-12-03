@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the C header of the frame and A-memory facts
+# the interpreter reads (tools/lib/lm/gen/interp_layout.rb).
+#
+#   tools/gen-interp-layout profiles/100/frame.json profiles/100/ucode.json \
+#     > include/lm/interp_layout.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/gen/interp_layout"
+
+abort "usage: tools/gen-interp-layout FRAME-JSON UCODE-JSON" unless ARGV.size == 2
+paths = ARGV
+begin
+  frame, ucode = paths.map { JSON.parse(File.read(_1), symbolize_names: true) }
+  print LM::Gen::InterpLayout.call(frame:, ucode:, profile: File.basename(File.dirname(paths.first)))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-interp-layout: #{e.message}"
+end

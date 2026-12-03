@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "ccc381feace5e17758a25f58edfc85f122ebed712bca7bd5d2bec720c1a8a7c4"
+      "sha256": "ca22e2d1ea8a683584d282a1e4f550440228b1c8a8b3c2631642673e086053e0"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -140,8 +140,8 @@
       ],
       "allocates": "no; D-LAST and D-RETURN hand over to S2.7, whose rows say",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_move (src/core/interp.c)",
+      "test": "unit: tests/unit/test_interp.c, the interp_e1 to interp_e14 tests and the other fetch, delivery, PDL-bound and stop tests; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -149,7 +149,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 67001315,
         "listener": 20135278
@@ -1497,8 +1497,8 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_movem (src/core/interp.c)",
+      "test": "unit: tests/unit/test_interp.c interp_e16_movem_stores_the_whole_word_without_popping, interp_movem_to_an_argument, interp_store_to_register_4_or_7_stops_after_the_pop; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1506,7 +1506,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 7581575,
         "listener": 2239826
@@ -1551,8 +1551,8 @@
       ],
       "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_pop (src/core/interp.c)",
+      "test": "unit: tests/unit/test_interp.c interp_e17_pop_to_a_special_keeps_the_target_cdr_code, interp_store_to_register_4_or_7_stops_after_the_pop, interp_store_above_sp_stops; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1560,7 +1560,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 23064461,
         "listener": 6602648

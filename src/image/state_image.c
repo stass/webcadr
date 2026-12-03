@@ -332,6 +332,7 @@ decode_mach(const uint8_t *p, size_t length, lm_state_mach_t *out)
 		return LM_STATE_ESTACK;
 	/* That pc lies inside the FEF is the fetch check (design.md 4.5). */
 	if (lm_q_data_type(out->fef) != LM_DTP_FEF_POINTER ||
+	    (lm_q_pointer(out->fef) & ~LM_STATE_ADDRESS_MASK) != 0 ||
 	    out->pc >= LM_STATE_PC_LIMIT)
 		return LM_STATE_EPC;
 	return LM_STATE_OK;

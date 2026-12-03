@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require_relative "../../tools/lib/lm/gen/interp_layout"
+
+# Invented miniature frame and ucode tables: the section names are the real
+# ones, the entries and values are made up.
+class TestGenInterpLayout < Minitest::Test
+  CITATION = {file: "cold/mini.lisp", line: 1, sha256: "0" * 64}.freeze
+
+  FRAME = {
+    table: "frame",
+    call_block: {list: "MINI-QS", citation: CITATION, entries: [
+      {name: "%LP-FEF", code: 0, value: 0, citation: CITATION},
+      {name: "%LP-ENTRY-STATE", code: -1, value: -1, citation: CITATION}
+    ]},
+    call_block_layout: {status: "derived", first_argument: 1, rule: "after the block", confirm: "E0"},
+    state_fields: {list: "MINI-FIELDS", citation: CITATION, entries: [
+      {name: "%%LP-ENS-ORIGIN", value: 8, position: 0, size: 8, word: "%LP-ENTRY-STATE", citation: CITATION}
+    ]}
+  }.freeze
+
+  UCODE = {
+    table: "ucode",
+    a_memory_variables: {list: "MINI-NAMES", citation: CITATION, status: "derived", rule: "base + a_memory",
+                         confirm: "E9", entries: [
+                           {name: "SELF", a_memory: 49, virtual_address: 1000},
+                           {name: "%MINI-VAR", a_memory: 50, virtual_address: 1001}
+                         ]}
+  }.freeze
+
+  def generate(frame: FRAME, ucode: UCODE) = LM::Gen::InterpLayout.call(frame:, ucode:, profile: "mini")
+
+  def assert_rejected(message, **tables)
+    error = assert_raises(LM::Error) { generate(**tables) }
+    assert_match message, error.message
+  end
+
+  def test_call_block_indexes_keep_their_sign
+    out = generate
+    assert_includes out, "#define LM_LP_FEF 0\n"
+    assert_includes out, "#define LM_LP_ENTRY_STATE (-1)\n"
+    assert_includes out, "#define LM_LP_FIRST_ARGUMENT 1\n"
+  end
+
+  def test_state_fields_give_position_size_and_mask
+    assert_includes generate, "#define LM_LP_ENS_ORIGIN_POS 0\n#define LM_LP_ENS_ORIGIN_SIZE 8\n" \
+                              "#define LM_LP_ENS_ORIGIN_MASK 0x000000ffu\n"
+  end
+
+  def test_a_memory_variables_give_their_virtual_addresses
+    out = generate
+    assert_includes out, "#define LM_AVAR_SELF 1000u\n"
+    assert_includes out, "#define LM_AVAR_MINI_VAR 1001u\n"
+    assert_includes out, "derived: base + a_memory; confirm: E9"
+  end
+
+  def test_an_address_past_the_pointer_is_refused
+    bad = UCODE.merge(a_memory_variables: UCODE[:a_memory_variables].merge(
+      entries: [{name: "SELF", a_memory: 49, virtual_address: 1 << 25}]
+    ))
+    assert_rejected(/malformed entry "SELF"/, ucode: bad)
+  end
+
+  def test_colliding_names_are_refused
+    bad = UCODE.merge(a_memory_variables: UCODE[:a_memory_variables].merge(
+      entries: [{name: "SELF", virtual_address: 1}, {name: "%SELF", virtual_address: 2}]
+    ))
+    assert_rejected(/collide/, ucode: bad)
+  end
+
+  def test_a_missing_first_argument_is_refused
+    assert_rejected(/first_argument/, frame: FRAME.merge(call_block_layout: {status: "derived"}))
+  end
+
+  def test_other_tables_are_refused
+    assert_rejected(/not a frame table/, frame: FRAME.merge(table: "word"))
+    assert_rejected(/not a ucode table/, ucode: UCODE.merge(table: "frame"))
+  end
+end

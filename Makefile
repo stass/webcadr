@@ -92,6 +92,7 @@ GENERATED += include/lm/address_layout.h
 GENERATED += include/lm/fef_layout.h
 GENERATED += include/lm/transport_table.h
 GENERATED += include/lm/objects_table.h
+GENERATED += include/lm/interp_layout.h
 GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
@@ -188,6 +189,11 @@ $(BUILD)/gen/include/lm/fef_layout.h: FORCE
 $(BUILD)/gen/include/lm/transport_table.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-transport-table profiles/100/transport.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/include/lm/interp_layout.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-interp-layout profiles/100/frame.json profiles/100/ucode.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/objects_table.h: FORCE
