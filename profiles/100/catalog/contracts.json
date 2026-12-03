@@ -6234,6 +6234,556 @@
       "allocates": "no",
       "external_effects": [],
       "status": "specified"
+    },
+    "MISC 215": {
+      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CAR store (QRAR4: typed TRANSPORT-WRITE store at pointer(x) keeping the cell's CDR code, write test) for a list or locative x, t := x, deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the cell at pointer(x) (typed write)",
+        "M-S, M-T, M-A (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS M-S 0 RPLACA (6333) on any other x, restart RPLACA (6332) reruns the dispatch; r is not recomputed",
+        "RPLACA of an instance stops UNIMPLEMENTED (section 19.11)",
+        "write test of a stack closure stops; the extra-PDL outcome is lm_alloc_write_test (section 5)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 216": {
+      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := x, deliver by section 6.6",
+      "stack_effect": "pops 2 (the forwarding path's pushes are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS cdr-of-symbol mode",
+        "the region representation type and area of the cell (forwarding path)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the cdr cell, or the cell's car word (DTP-HEADER-FORWARD) and a new cons (forwarding path)",
+        "M-S, M-T, M-A, M-I (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS M-S 0 RPLACD (6365, 6366), restart RPLACD (6364)",
+        "BAD-CDR-CODE VMA (6375) on CDR-ERROR, no restart",
+        "RPLACD-WRONG-REPRESENTATION-TYPE M-S (6414) on a CDR-NEXT or CDR-NIL cell outside a list region, no restart",
+        "the allocator's traps in the new cons (docs/allocator-contract.md section 3)",
+        "RPLACD of an instance stops UNIMPLEMENTED (section 19.11)",
+        "write test of a stack closure stops",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 468": {
+      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CAR store (QRAR4: typed TRANSPORT-WRITE store at pointer(x) keeping the cell's CDR code, write test) for a list or locative x, t := v, deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the cell at pointer(x) (typed write)",
+        "M-S, M-T, M-A (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS M-S 0 RPLACA (6333) on any other x, restart RPLACA (6332) reruns the dispatch; r is not recomputed",
+        "SETCAR of an instance stops UNIMPLEMENTED (section 19.11)",
+        "write test of a stack closure stops; the extra-PDL outcome is lm_alloc_write_test (section 5)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 469": {
+      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := v, deliver by section 6.6",
+      "stack_effect": "pops 2 (the forwarding path's pushes are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS cdr-of-symbol mode",
+        "the region representation type and area of the cell (forwarding path)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the cdr cell, or the cell's car word (DTP-HEADER-FORWARD) and a new cons (forwarding path)",
+        "M-S, M-T, M-A, M-I (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS M-S 0 RPLACD (6365, 6366), restart RPLACD (6364)",
+        "BAD-CDR-CODE VMA (6375) on CDR-ERROR, no restart",
+        "RPLACD-WRONG-REPRESENTATION-TYPE M-S (6414) on a CDR-NEXT or CDR-NIL cell outside a list region, no restart",
+        "the allocator's traps in the new cons (docs/allocator-contract.md section 3)",
+        "SETCDR of an instance stops UNIMPLEMENTED (section 19.11)",
+        "write test of a stack closure stops",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "the forwarding path of a CDR-NEXT or CDR-NIL cell: one 2-word cons in the cell's area (lm_alloc LIST)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 241": {
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, t := DTP-LOCATIVE pointer(symbol) + 1 (the value cell), nothing read; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP T (7773) on a non-symbol, not popped, no restart",
+        "stop when the address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 536": {
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, t := DTP-LOCATIVE pointer(symbol) + 4 (the package cell), nothing read; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP T (7773) on a non-symbol, not popped, no restart",
+        "stop when the address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 380": {
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT-IVC read of its function cell, t := NIL if DTP-NULL else T; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP 0 XBOUNP1 (10155), not popped, restart XBOUNP1 (10154)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 235": {
+      "contract": "docs/instruction-contract.md section 19.5: pop x, T for DTP-FIX, DTP-EXTENDED-NUMBER and DTP-SMALL-FLONUM, NIL for other types; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "halt on DTP-TRAP, the forward types, DTP-SELF-REF-POINTER and unused codes (POPJ-IF-NOT-NUMBER)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 512": {
+      "contract": "docs/instruction-contract.md section 19.5: pop x, T if DTP-FIX else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 381": {
+      "contract": "docs/instruction-contract.md section 19.5: pop x; an array pointer whose header has rank 1 and type ART-STRING or ART-FAT-STRING gives T, anything else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "TRANS-TRAP in the TRANSPORT-HEADER read runs section 4.1 protocol (section 18.B5)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 361": {
+      "contract": "docs/instruction-contract.md section 19.6: pop the array, GAHDR (section 16.7), t := FIX S, or for a displaced array FIX of the length word at E + 1; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP ARRAY M-A NIL GAHDR (10767), restart GAHDR (10770)",
+        "halt on a non-header word under GAHDR (section 16.7)",
+        "TRANS-TRAP in the TRANSPORT-HEADER read runs section 4.1 protocol (section 18.B5)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 510": {
+      "contract": "docs/instruction-contract.md section 19.5: pop x; for a named-structure array, the symbol in leader element 1 (leader) or element 0 (no leader), or a closure's symbol function; else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "DATA-TYPE-SCREWUP ARRAY (10471) on a header that is not DTP-ARRAY-HEADER in the element-0 decode, no restart",
+        "indirect array as section 18.B4 (element 0 decode)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 19.10",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)",
+        "TRANS-TRAP in the TRANSPORT-HEADER read runs section 4.1 protocol (section 18.B5)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 210": {
+      "contract": "docs/instruction-contract.md section 19.8: pop alist and key; walk the alist by the CAR-and-CDR step (section 12.5), comparing each element's CAR (section 12.3) with the key; t := the first matching element or NIL; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-D (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR (section 12.2)",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 19.10",
+        "stop after 2^24 links (circular alist)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 408": {
+      "contract": "docs/instruction-contract.md section 19.7: pop p2 and p1, t := FIX (pointer(p1) - pointer(p2)) mod 2^25; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 314": {
+      "contract": "docs/instruction-contract.md section 19.7: pop the pointer, raw read of the whole 32-bit word there, then extract the ppss byte (size 0-25, position 0-32) from it, t := FIX of the byte; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (raw)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "VMA (the address, in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 (6726) on a non-fixnum ppss, no restart",
+        "ARGTYP FIXNUM-FIELD PP 0 (6731) on a size above 25, no restart",
+        "stop UNIMPLEMENTED on a position above 32 (19.12 MQ2)",
+        "raw read faults and stops (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 315": {
+      "contract": "docs/instruction-contract.md section 19.7: pop the pointer, raw read; ppss size 0 gives FIX of the word's pointer and writes nothing; otherwise pop ppss and value, raw write of the word with the byte replaced, t := NIL; deliver by section 6.6",
+      "stack_effect": "pops 3; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory (raw)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the word at the pointer (raw write, no write test)",
+        "VMA (the address, in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 (7112) on a non-fixnum ppss, no restart",
+        "stop UNIMPLEMENTED when size plus position exceeds 32 (19.12 MQ3)",
+        "raw read and write faults and stops (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 350": {
+      "contract": "docs/instruction-contract.md section 19.9: pop n; trap when the frame size (sp - ap - 1) mod 1024 plus n's pointer exceeds 248; t unchanged; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "ap"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (n, at the trap)"
+      ],
+      "traps": [
+        "STACK-FRAME-TOO-LARGE (2604), no restart",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 447": {
+      "contract": "docs/instruction-contract.md section 19.9: pop n; give the n words below it CDR-NEXT and the last CDR-NIL; t := DTP-LIST to the first, or NIL for n = 0; deliver by section 6.6",
+      "stack_effect": "pops 1 (the list stays on the stack); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "ap"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "CDR codes of the n PDL words"
+      ],
+      "traps": [
+        "stop UNIMPLEMENTED when n exceeds sp - ap (19.12 MQ4)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 467": {
+      "contract": "docs/instruction-contract.md section 19.9: as %MAKE-EXPLICIT-STACK-LIST, then the last word CDR-ERROR and the one before CDR-NORMAL (a dotted list); deliver by section 6.6",
+      "stack_effect": "pops 1 (the list stays on the stack); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "ap"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "CDR codes of the n PDL words"
+      ],
+      "traps": [
+        "stop UNIMPLEMENTED when n is below 2 or exceeds sp - ap (19.12 MQ4)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 201": {
+      "contract": "docs/instruction-contract.md section 19.9: pop the list, push each element (CDR-NEXT) by the CAR and CDR steps, trap when the frame would pass 248 words; to D-LAST set the top word's CDR-NIL and lm_call_activate; no misc delivery",
+      "stack_effect": "pops 1, pushes one word per element; D-LAST then activates the open call (S2.7); other destinations deliver nothing",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark (D-LAST)",
+        "the instruction's destination",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the words pushed",
+        "frame state through S2.7 (D-LAST)",
+        "M-A, M-B, M-C, M-D (in the continuation at a trap)"
+      ],
+      "traps": [
+        "STACK-FRAME-TOO-LARGE (2677), no restart",
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR (section 12.2)",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 19.10",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)",
+        "stop on a push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 419": {
+      "contract": "docs/instruction-contract.md section 19.9: pop n and the value into t, then POPPDL by n (section 12.12): lower sp, flush the open call blocks above it; deliver t by section 6.6",
+      "stack_effect": "pops 2 + n; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "ap",
+        "ipmark",
+        "call-state words of the flushed blocks"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "ipmark"
+      ],
+      "traps": [
+        "ILLEGAL-INSTRUCTION when a flush reaches the frame (ap = ipmark), no restart (section 12.12)",
+        "stop when a call-state delta does not move ipmark down to a place at or above ap (section 12.12)",
+        "stop on a pop below the regular PDL origin (section 1)",
+        "stop UNIMPLEMENTED when n exceeds sp - ap (19.12 MQ4)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }

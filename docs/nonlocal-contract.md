@@ -823,15 +823,14 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   a cons with the given car and cdr `NIL` in the default cons area by
   `lm_alloc` (section 3 there), returning its `DTP-LIST` typed pointer
   or trapping as allocation does (6.4).
-* **Section 16 of the instruction contract** (misc primitives), which
-  does not yet give `RPLACD`: `lm_rplacd(vm, x, v)`, the `RPLACD` step
-  `XSETCDR1`, for `x` a `DTP-LIST` (the cons's cdr, by its CDR code) or
-  a `DTP-LOCATIVE`. For a locative the CADR's dispatch `QRDCDT` sends it
-  to the CAR store (`QRAR4`, uc-fctns 885): the word at the locative's
-  pointer gets `v`'s typed pointer and, as that store does, keeps its
-  own CDR code, so M5's slot stays `CDR-NEXT`. Section 16 confirms or
-  corrects this (NU10); 6.4 never passes another type, since the
-  openers build only these two.
+* **Section 19.3 of the instruction contract** (misc primitives):
+  `lm_rplacd(vm, x, v)`, the `RPLACD` step `XSETCDR1`, for `x` a
+  `DTP-LIST` (the cons's cdr, by its CDR code) or a `DTP-LOCATIVE`. For a
+  locative the CADR's dispatch `QRDCDT` sends it to the CAR store
+  (`QRAR4`, uc-fctns 885): the word at the locative's pointer gets `v`'s
+  typed pointer and keeps its own CDR code, so M5's slot stays
+  `CDR-NEXT` (uc-fctns 884, 706-713; NU10's fixture checks it); 6.4 never passes another
+  type, since the openers build only these two.
 * **S3.7** (`docs/stack-group-contract.md`): a throw past a stack
   group's first frame (9.4 step 4, `da` = 0) and frames with a saved
   micro-stack (9.4 step 5).

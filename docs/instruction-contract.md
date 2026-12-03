@@ -5083,3 +5083,529 @@ SET-AR-1 with the value `FIX 7`: the word becomes `FIX 7` with CDR code
 this section as their contract and status `specified`, and the rows of
 section 16 that stopped on an indirect array or a header `TRANS-TRAP`
 point to 18.B4 and 18.B5.
+
+## 19. Misc primitives (S3.10, third group)
+
+This section gives the misc rows that follow section 16 in the boot
+(`PACKAGE-CELL-LOCATION`, `%ASSURE-PDL-ROOM`), the list stores
+`RPLACA`, `RPLACD`, `SETCAR` and `SETCDR` (whose `RPLACD` step the
+nonlocal contract calls as `lm_rplacd`), and the rows among the 30 most
+executed in the boot that no other section gives and need no allocator, stack
+group, closure or number contract of their own. 19.13 names the rows of
+that list left to other packages.
+
+Conventions are section 16's (16 opening paragraphs, 16.2): misc numbers
+are the catalog's (decimal) with the octal `DEFMIC` number after them,
+error-table entries are named by their I-memory address in octal, and
+`FIX n`, `T` and `NIL` are as in 12.2. Citations add `uc-cr`
+(`sys/ucadr/uc-call-return.lisp`), `uc-pf` (`sys/ucadr/uc-page-fault.lisp`),
+`uc-sa` (`sys/ucadr/uc-storage-allocation.lisp`), `uc-par`
+(`sys/ucadr/uc-parameters.lisp`) and `defmic` (`sys/cold/defmic.lisp`).
+Data-type codes are `word.json` `data_types` (decimal).
+
+### 19.1 Rows
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 215` (327) `RPLACA` | `XRPLCA`, `QRAR4` (uc-fctns 694-713) | x, v | x |
+| `MISC 216` (330) `RPLACD` | `XRPLCD`, `QRDR3` (738-807) | x, v | x |
+| `MISC 468` (724) `SETCAR` | `XSETCAR` (827-832) | x, v | v |
+| `MISC 469` (725) `SETCDR` | `XSETCDR` (820-825) | x, v | v |
+| `MISC 241` (361) `VALUE-CELL-LOCATION` | `XVCL`, `XCL1` (2101-2108) | symbol | locative to its value cell |
+| `MISC 536` (1030) `PACKAGE-CELL-LOCATION` | `XPACKAGE-CELL-LOCATION` (2119-2121) | symbol | locative to its package cell |
+| `MISC 380` (574) `FBOUNDP` | `XFCTNP`, `XBOUNP1` (2288-2301) | symbol | `T` or `NIL` |
+| `MISC 235` (353) `NUMBERP` | `XNUMBP` (1118-1122) | x | `T` or `NIL` |
+| `MISC 512` (1000) `FIXNUMP` | `XFIXNUMP` (2274-2277) | x | `T` or `NIL` |
+| `MISC 381` (575) `STRINGP` | `XSTRINGP` (uc-array 930-942) | x | `T` or `NIL` |
+| `MISC 361` (551) `ARRAY-LENGTH` | `XAIXL` (uc-array 824-833) | array | `FIX` length |
+| `MISC 510` (776) `NAMED-STRUCTURE-P` | `XNAMED-STRUCTURE-P` (2317-2353) | x | a symbol or `NIL` |
+| `MISC 210` (322) `ASSQ` | `XASSQ` (1909-1924) | key, alist | the element or `NIL` |
+| `MISC 408` (630) `%POINTER-DIFFERENCE` | `XPDIF` (1688-1692) | p1, p2 | `FIX` |
+| `MISC 314` (472) `%P-LDB` | `XPLDB`, `XLLDB1` (1205-1221) | ppss, pointer | `FIX` |
+| `MISC 315` (473) `%P-DPB` | `XPDPB` (1407-1421), `XDPB-ZERO` (1551-1555) | value, ppss, pointer | `NIL` (or `FIX`, 19.7) |
+| `MISC 350` (536) `%ASSURE-PDL-ROOM` | `XAPDLR` (uc-cr 1711-1720) | n | `t` unchanged |
+| `MISC 447` (677) `%MAKE-EXPLICIT-STACK-LIST` | `XMESL` (uc-cr 1743-1765) | e1 ... en, n | a list on the stack |
+| `MISC 467` (723) `%MAKE-EXPLICIT-STACK-LIST*` | `XMESL*` (uc-cr 1767-1776) | e1 ... en, n | a dotted list on the stack |
+| `MISC 201` (311) `%SPREAD` | `XSPREAD` (uc-cr 1815-1840) | list | pushes the elements |
+| `MISC 419` (643) `SHRINK-PDL-SAVE-TOP` | `XSHRINK-PDL-SAVE-TOP` (uc-cr 2830-2833) | value, n | value |
+
+Every row is a MISC row (`MISC` or `MISC1` by its number, section 6.6).
+Unless a subsection says otherwise the result goes to `t` with CDR code
+0 and is delivered by 6.6.
+
+### 19.2 Shared definitions
+
+Delivery, pops, typed reads, addresses and continuations are 16.2's.
+Two more:
+
+**Frame size.** `d` := `(sp - ap - 1) mod 1024`: the CADR computes the
+frame size in the 10-bit PDL-buffer index (`M-A-1 PDL-POINTER A-AP`,
+uc-cr 1713, 1838), so it is taken modulo 1024. The limit these rows enforce is 248
+words past the function word (370 octal: "fudge factor of 10" for
+compiler pushes, uc-cr 1714-1716); ordinary pushes are not checked
+against it. `d` is the true frame size while the frame is under 1024
+words, which every frame the compiler builds is.
+
+**The list store.** `QRAR4` (uc-fctns 706-713): the funnel's typed write
+`lm_mem_write_typed(pointer(c), LM_KIND_TRANSPORT_WRITE, v)`. It follows
+the cell by the `TRANSPORT-WRITE` outcomes (a `DTP-NULL`, `DTP-TRAP` or
+`DTP-FREE` word is overwritten, 5), stores `v`'s typed pointer with the
+CDR code of the word it replaces, and runs the write test; the write
+test's copying outcomes are 5's (`lm_alloc_write_test` for the extra
+PDL; the stack-closure outcome stops).
+
+### 19.3 RPLACA, SETCAR, RPLACD and SETCDR
+
+Each pops `v`, then `x`, as typed pointers (`M-T`, `M-S`), and sets the
+return value `r` (`M-A`): `x` for RPLACA and RPLACD, `v` for SETCAR and
+SETCDR. Then:
+
+**The CAR store** (`XSETCAR1`, dispatch `QRACDT`, uc-fctns 837-866), on
+`x`'s data type:
+
+* `DTP-LIST` (14), `DTP-LOCATIVE` (13): the list store of 19.2 at
+  `pointer(x)`.
+* `DTP-INSTANCE` (23): the CADR sends the instance the `:SET-CAR`
+  message (`XSETCARCDR-INSTANCE`, 717-726). The runtime stops
+  `UNIMPLEMENTED`, as 12.13 does for CAR of an instance.
+* Any other: trap 6333 `ARGTYP CONS M-S 0 RPLACA`, both arguments
+  popped. The restart `RPLACA` (6332) reruns this dispatch on the
+  replacement in `M-S`; `r` is not recomputed, so RPLACA restarted
+  returns the original `x`.
+
+**The CDR store** (`XSETCDR1`, dispatch `QRDCDT`, 871-900), on `x`'s data
+type. `lm_rplacd(vm, x, v)` is this step with its traps and stops, with
+`r` = `x` on the forwarding path's stack; it
+neither pops nor sets `t`.
+
+* `DTP-LOCATIVE`: the list store at `pointer(x)`, as the CAR store does
+  (the dispatch entry is `QRAR4`, "NOTE CAR!!", 884): the cell keeps its
+  CDR code. A locative's cdr is the cell's contents, as in 12.4.
+* `DTP-SYMBOL` (3), by the cdr-of-symbol mode of 12.2 (`QRDRSY`,
+  `RPLACD-SYM-DISPATCH`, 750-762): mode 3, `x` := a `DTP-LOCATIVE` with
+  pointer `pointer(x) + 3` (the property-list cell; 16.2's address rule)
+  and the CDR store runs again on it (`QRDPRP`, 764-766). `NIL` is not
+  special: in mode 3, `RPLACD` of `NIL` stores into `NIL`'s property
+  cell. Modes 0-2: trap 6366 `ARGTYP CONS M-S 0 RPLACD`, restart `RPLACD`
+  (6364), which reruns the CDR store on the replacement.
+* `DTP-INSTANCE`: the `:SET-CDR` message; the runtime stops
+  `UNIMPLEMENTED`.
+* `DTP-LIST`: the cons store below.
+* Any other: trap 6365 `ARGTYP CONS M-S 0 RPLACD`, restart 6364.
+
+**The cons store** (`QRDR3`, 768-807), for a list `x`:
+
+1. Typed read by `TRANSPORT-CDR` at `pointer(x)`: the word `w` (`M-I`)
+   and its location `L` (12.2, 12.4 step 1).
+2. On `w`'s CDR code (`RPLACD-CDR-DISPATCH`):
+   * 0, `CDR-NORMAL`: the list store of 19.2 at `L + 1` (16.2's address
+     rule) (`RPLACD-FULL-NODE`).
+   * 1, `CDR-ERROR`: trap 6375 `BAD-CDR-CODE VMA`, `VMA` the location
+     `L` with `x`'s data type. No restart.
+   * 2, `CDR-NIL`: if `v` is `NIL` (same object), nothing is stored (the
+     CADR still runs the write test on `w` at `L`, `QRDR2`; the runtime
+     omits it, since `w` was tested when it was stored, 19.12 MQ7)
+     (`RPLACD-NEXT-NIL`). Otherwise as 3.
+   * 3, `CDR-NEXT`: the cell has no cdr word, so it is moved to a new
+     full cons and the old car word forwarded to it (`RPLACD-CDR-NEXT`,
+     789-807):
+     1. Push `r`, then the location word (`L` with `x`'s data type, the
+        CADR's `VMA`), both raw with CDR code 0.
+     2. If the representation type of the page holding `L` is not
+        `LIST` (0; the map's meta bits, `%%REGION-REPRESENTATION-TYPE`,
+        `qcom` 91-92), trap 6414 `RPLACD-WRONG-REPRESENTATION-TYPE M-S`,
+        no restart, the two words pushed (`ARG-POPPED 0 (PP 1) M-T`).
+     3. Push `w` (whole word) and `v`.
+     4. `ar` := the area of `L` as `%AREA-NUMBER` gives it (`XARN`, uc-pf
+        1234-1244): `FIX` of the area number, or `NIL` when `L` is in no
+        region, which `lm_alloc` reads as the default area.
+     5. The cons of the allocator's `CONS` row with area spec `ar`
+        (`QCONS`, uc-sa 121-136; `docs/allocator-contract.md` section 9):
+        `lm_alloc(LIST, ar, 2)` giving `c`; pop `v`, store its typed
+        pointer with `CDR-ERROR` at `c + 1`, write test; pop `w`, store
+        its typed pointer with `CDR-NORMAL` at `c`, write test.
+     6. Pop the location word; raw write at its pointer `L` of the word
+        `DTP-HEADER-FORWARD` (11), pointer `c`, CDR code 0, after the
+        write test (`lm_mem_write_tested`).
+     7. Pop `r` (the CADR returns the popped word, which is `r`).
+
+     The CADR can take a sequence break in the allocation ("THIS CODE
+     CAN SEQUENCE BREAK", 790); the runtime takes them at instruction
+     boundaries only (12.15 U8).
+
+Then `t` := `r`; deliver. Stack effect: pops 2 (the cons store's pushes
+are popped again), then the delivery's.
+
+### 19.4 Symbol cells: VALUE-CELL-LOCATION, PACKAGE-CELL-LOCATION, FBOUNDP
+
+**VALUE-CELL-LOCATION and PACKAGE-CELL-LOCATION** (`XCL1`, uc-fctns
+2102-2108): `k` := 1 (value cell) or 4 (package cell). The word at `sp`
+must be `DTP-SYMBOL`, by `TRAP-UNLESS-SYM` (uc-par 1759-1792: every
+other data type traps), else trap 7773 `ARGTYP SYMBOL PP T`, the argument
+not popped; the entry names no restart. Pop it; `t` := the
+`DTP-LOCATIVE` word with pointer `pointer(symbol) + k` (16.2's address
+rule). Nothing is read: the result is the cell's address, whatever the
+cell holds; an external-value-cell pointer in the value cell is not
+followed. Pops 1. The same entry serves `FUNCTION-CELL-LOCATION` (`k` =
+2) and `PROPERTY-CELL-LOCATION` (`k` = 3), rows outside this group.
+
+**FBOUNDP** (`XFCTNP`, `XBOUNP1`, 2288-2301):
+
+1. The word at `sp` must be `DTP-SYMBOL`, else trap 10155 `ARGTYP SYMBOL
+   PP 0 XBOUNP1`, not popped; restart `XBOUNP1` (10154) reruns the check
+   on the replacement left at `sp`.
+2. Pop it. Typed read by `TRANSPORT-IVC` at `pointer(symbol) + 2` (the
+   function cell): its outcomes are `transport.json`'s for that kind,
+   which return a `DTP-NULL` word without trapping ("not using contents,
+   don't barf if null", 2298).
+3. `t` := `NIL` if the word returned is `DTP-NULL` (1), else `T`.
+
+Pops 1.
+
+### 19.5 Type predicates: NUMBERP, FIXNUMP, STRINGP, NAMED-STRUCTURE-P
+
+**NUMBERP** (`XNUMBP`; dispatch `POPJ-IF-NOT-NUMBER`, uc-par 1795-1827).
+Pop x; on its data type: `DTP-FIX` (5), `DTP-EXTENDED-NUMBER` (6) and
+`DTP-SMALL-FLONUM` (21) give `T`; `DTP-TRAP` (0), the forwards 8-12,
+`DTP-SELF-REF-POINTER` (27) and the unused codes 29-31 halt (`ILLOP`;
+the runtime stops with a report); every other type gives `NIL`. Pops 1.
+
+**FIXNUMP** (`XFIXNUMP`). Pop x; `T` if its data type is `DTP-FIX`, else
+`NIL`, for every data type. Pops 1.
+
+**STRINGP** (`XSTRINGP`, uc-array 930-942). Pop x. If x is not
+`DTP-ARRAY-POINTER` (17), `NIL` (a stack group is not a string).
+Otherwise `TRANSPORT-HEADER` read at `pointer(x)` giving `h`: `T` if
+the rank (bits 12-14) is 1 and the array type (bits 19-23) is
+`ART-STRING` (9) or `ART-FAT-STRING` (16), else `NIL`. The header's own
+data type is not checked. Pops 1.
+
+**NAMED-STRUCTURE-P** (`XNAMED-STRUCTURE-P`, uc-fctns 2317-2353):
+
+1. Pop x (`M-A`). If it is not `DTP-ARRAY-POINTER`, `t` := `NIL`, end.
+2. `TRANSPORT-HEADER` read at `pointer(x)`: `h` and its location `L`.
+   If bit 10 of `h` (`%%ARRAY-NAMED-STRUCTURE-FLAG`) is clear, `NIL`.
+3. If `h` has a leader (bit 17): raw read at `L - 1`; if its pointer
+   (all 25 bits) is at most 1, `NIL` (the leader has no element 1).
+   Otherwise the slot is leader element 1, at `L - 3`.
+4. If `h` has no leader: the slot is element 0, found by the
+   one-dimensional decode of 16.7 entered at its step 2 with the rank
+   forced to 1 (`ARRAY-DECODE-1-FORCE-A-Q`, uc-array 443-462): the
+   header is read again by `TRANSPORT-HEADER`; `E` := `L + 1` for rank
+   0, else `L` plus the rank, so the dimension words are skipped; then
+   16.7 step 3 runs on the header with its rank field replaced by 1
+   (long length: raw read at `L + 1`, `S` := its pointer, `E` := `E +
+   1`; displaced: the displaced setup with this `E`; a header that is
+   not `DTP-ARRAY-HEADER`, trap 10471, which 16.7 names). There is no
+   subscript check (`M-Q` = -1, which the signed compare never finds at
+   or above `S`). If `S` is 0, `NIL`; otherwise the slot is at `E`.
+5. `TRANSPORT` read of the slot, `r` := its typed pointer. `DTP-SYMBOL`:
+   `t` := `r`. `DTP-CLOSURE` (20): `TRANSPORT` read at `pointer(r)` (the
+   closure's function, the CAR step on `r` as a list); `t` := that word's
+   typed pointer if it is a symbol, else `NIL`. Any other: `NIL`.
+
+Pops 1. The leader reads of step 3 are raw (`CHECK-PAGE-READ` with no
+transport dispatch, 2328-2333); the slot read of step 5 is typed.
+
+### 19.6 ARRAY-LENGTH
+
+`XAIXL` (uc-array 824-833). Pop the array into `M-A` and run `GAHDR`
+(16.7), whose trap 10767 restarts by the error-table entry at 10770, resuming at
+`GAHDR` (10771; the
+`CALLS-SUB ARRAY-LENGTH` entry at 11016 attributes the trap to this
+row). If the displaced bit (16) of `h` is clear, `t` := `FIX S`.
+Otherwise raw read at `E + 1` (the displaced length word) and `t` :=
+`FIX` of its pointer. Pops 1. The fill pointer is not consulted
+(`ARRAY-ACTIVE-LENGTH` does that, and so does LENGTH, 16.5 step 5).
+
+### 19.7 Pointer subprimitives: %POINTER-DIFFERENCE, %P-LDB, %P-DPB
+
+None checks a data type of its pointer arguments, and each address is
+the argument's pointer field (bits 0-24).
+
+**%POINTER-DIFFERENCE** (`XPDIF`). Pop p2, then p1. `t` := `FIX` with
+pointer `(pointer(p1) - pointer(p2)) mod 2^25`, which reads as a signed
+fixnum by 13.2 (the CADR subtracts p2's pointer from p1's whole word and
+keeps bits 0-24). No trap. Pops 2.
+
+**%P-LDB** (`(%P-LDB ppss pointer)`; `XPLDB`, `XLLDB1`):
+
+1. Pop the pointer `p`. Raw read at `pointer(p)`: `u` := the whole
+   32-bit word (CDR code and data type included; the word may be
+   unboxed). The CADR keeps the address in `VMA` (`DEFAULT-ARG-LOCATIONS
+   %P-LDB PP VMA`, 6721).
+2. ppss, at `sp`, must pass `TRAP-UNLESS-FIXNUM` (13.3: `DTP-FIX` and
+   `DTP-CHARACTER` pass), else trap 6726 `ARGTYP FIXNUM PP 0`, no
+   restart, `p` popped.
+3. `s` := bits 0-5 of ppss, `p'` := bits 6-11. `s` = 0: pop ppss; `t` :=
+   `FIX 0` (`XLDB-ZERO`).
+4. `s` above 25: trap 6731 `ARGTYP FIXNUM-FIELD PP 0`, no restart, state
+   as at step 2.
+5. Pop ppss. `p'` above 32: the routine's rotation field is negative and
+   would reach other fields of the instruction it builds; the runtime
+   stops `UNIMPLEMENTED` naming the row and `p'` (19.12 MQ2). Otherwise
+   `t` := `FIX` with pointer `rotr32(u, p' mod 32) AND (2^s - 1)`.
+
+This is `%LOGLDB`'s extraction with the whole word in place of a 25-bit
+pointer; 6726 and 6731 are the entries `%LOGLDB` uses. Pops 2.
+
+**%P-DPB** (`(%P-DPB value ppss pointer)`; `XPDPB`):
+
+1. Pop the pointer `p` (whole word). Raw read at `pointer(p)`: `u` :=
+   the whole word (`M-1`); the address stays in `VMA`.
+2. ppss, at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 7112
+   `ARGTYP FIXNUM PP 1`, no restart, `p` popped (`DEFAULT-ARG-LOCATIONS
+   %P-DPB PP PP VMA`, 7106).
+3. `s` := bits 0-5 of ppss. `s` = 0 (`XDPB-ZERO`): `t` := `FIX` with
+   pointer bits 0-24 of `u`; pop ppss and value; nothing is written.
+   The result is then the word's pointer, not `NIL`: the routine shares
+   DPB's zero-size exit.
+4. `p'` := bits 6-11 of ppss; pop ppss. Pop the value (whole word, no
+   type check).
+5. If `s + p'` is above 32, the runtime stops `UNIMPLEMENTED` naming the
+   row, `s` and `p'` (19.12 MQ3). Otherwise raw write at `pointer(p)` of
+   `u` with bits `p'` to `p' + s - 1` replaced by the value's bits 0 to
+   `s - 1`. The write is raw: no transport, no write test, CDR code and
+   data type are bits like any other ("VMA can be left pointing at
+   unboxed data", 1416).
+6. `t` := `NIL`.
+
+Pops 3 in every completed case.
+
+### 19.8 ASSQ
+
+`XASSQ` (uc-fctns 1909-1924). Arguments `(KEY ALIST)`. Pop the alist
+into `t` and the key into `k` (`M-D`), both as typed pointers; the alist
+is also kept as `M-B`. Repeat:
+
+1. If `t` is `NIL`, the result is `NIL`.
+2. Run the CAR-and-CDR step of 12.5 on `t`: the element `e` (`M-A`) and
+   the cdr. Push the cdr (raw push, CDR code 0).
+3. Run the CAR step of 12.3 on `e` (the element's key; an element that
+   is not a list takes the CAR step's error modes, so `NIL` gives
+   `NIL`).
+4. Pop the pushed cdr into `t`. If the key of step 3 is `k` (same
+   object), the result is `e`; else go to 1.
+
+Deliver the result. Pops 2. The walk is bounded as MEMQ's is (12.11): at
+2^24 links the alist is circular and the runtime stops `UNIMPLEMENTED`
+naming ASSQ, with the state as at the instruction's start.
+
+### 19.9 PDL rows: %ASSURE-PDL-ROOM, %MAKE-EXPLICIT-STACK-LIST(*), %SPREAD, SHRINK-PDL-SAVE-TOP
+
+**%ASSURE-PDL-ROOM** (`XAPDLR`, uc-cr 1711-1720). Pop n; `n'` := its
+pointer (25 bits, unsigned; any data type). If `d + n'` (19.2) is above
+248, trap 2604 `STACK-FRAME-TOO-LARGE`, no restart, n popped
+(`ARG-POPPED 0 M-1`: the count is in `M-1`). Otherwise nothing changes:
+`t` is what the previous instruction left, and the delivery delivers it.
+Pops 1.
+
+**%MAKE-EXPLICIT-STACK-LIST** (`XMESL`, uc-cr 1743-1765). The elements
+`e1` ... `en` are on the stack, `en` just below the count n.
+
+1. Pop n; `n'` := its pointer. If `n'` is 0, `t` := `NIL`, end.
+2. If `n'` is above `sp - ap` the list would reach the frame's function
+   word or the frames below: the runtime stops `UNIMPLEMENTED` naming
+   the row and `n'` (19.12 MQ4).
+3. `f` := `sp - n' + 1`, the address of `e1`. Each of the words `f` to
+   `sp - 1` gets CDR code `CDR-NEXT` (3) and the word at `sp` gets
+   `CDR-NIL` (2), keeping each typed pointer (raw rewrites of PDL words;
+   the CADR edits its PDL buffer, no write test).
+4. `t` := `DTP-LIST` with pointer `f`.
+
+Nothing is popped past n: the list stays on the stack, and the frame
+returning frees it. Pops 1.
+
+**%MAKE-EXPLICIT-STACK-LIST*** (`XMESL*`, uc-cr 1767-1776): as above,
+then the word at `sp` gets `CDR-ERROR` (1) and the word at `sp - 1`
+`CDR-NORMAL` (0), so the last element is the cdr of the full cons
+before it: `(e1 ... en-1 . en)`. With `n'` 0 the CADR rewrites a word
+its index register last pointed at, and with `n'` 1 the word below the
+list; the runtime stops `UNIMPLEMENTED` for `n'` below 2 (19.12 MQ4).
+Pops 1.
+
+**%SPREAD** (`XSPREAD`, uc-cr 1815-1840). The routine pushes the
+elements itself and skips the misc delivery (it discards its return to
+the destination store, `MICRO-STACK-DATA-POP`, 1817).
+
+1. Pop the list into `t` (typed pointer); keep it as `M-D` for the error
+   message; `M-C` := the instruction's destination.
+2. `b` := `d - 248` (signed): minus the pushes the frame still allows.
+3. While `t` is not `NIL`: run the CAR step of 12.3 on `t`, keeping `t`
+   as `M-A`; push the car's typed pointer with CDR code `CDR-NEXT`; run
+   the CDR step of 12.4 on `M-A`, into `t`. Then, if `b` is negative,
+   add 1 to it and repeat; otherwise add 1 and trap 2677
+   `STACK-FRAME-TOO-LARGE`, no restart, the element just pushed and `t`
+   the rest of the list.
+4. `t` is `NIL`. If the destination is `D-LAST`, set the CDR code of
+   the word at `sp` to `CDR-NIL` (the rest of the word kept) and
+   activate the open call, `lm_call_activate(vm)` (section 14;
+   `XAOCB`, `QMRCL`, uc-cr 1691-1702). Any other destination: nothing
+   more; in particular `D-RETURN` does not return.
+
+Stack effect: pops 1, pushes one word per element. The CAR and CDR
+steps' traps and stops are 12.3's and 12.4's; a list that ends in an
+atom other than `NIL` takes that atom into the CAR step.
+
+**SHRINK-PDL-SAVE-TOP** (`XSHRINK-PDL-SAVE-TOP`, uc-cr 2830-2833).
+Arguments `(VALUE-TO-MOVE N-SLOTS)`. Pop n (`M-B` := its pointer), then
+the value into `t` (typed pointer). If `M-B` is above `sp - ap`
+the pop would reach the frame's function word: the runtime stops
+`UNIMPLEMENTED` naming the row and `M-B` (19.12 MQ4). Otherwise the
+steps of POPPDL with count `M-B` (12.12, from `XPOPIP-2`): `sp` := `sp - M-B` within section 1's
+bound, and the open call blocks above the new `sp` are flushed with
+12.12's checks. Deliver `t`. Stack effect: pops 2 + `M-B`, then the
+delivery's.
+
+### 19.10 Traps and continuations
+
+As 16.12. The live values each site hands over:
+
+| Row | Trap site | Resumes with | Live values |
+|---|---|---|---|
+| RPLACA, SETCAR | 6333 | the CAR store's dispatch (restart 6332) | `M-S` x, `M-T` v, `M-A` r |
+| RPLACD, SETCDR | 6365, 6366 | the CDR store's dispatch (restart 6364) | `M-S`, `M-T`, `M-A` |
+| RPLACD, SETCDR | 6375 | none | `VMA` the location word, `M-S`, `M-T`, `M-A` |
+| RPLACD, SETCDR | 6414 | none | `M-S`; `r` and the location word pushed |
+| RPLACD, SETCDR | the allocation of 19.3 step 5 | the allocator's restart, then steps 5-7 | `r`, location word, `w`, `v` on the stack (`docs/allocator-contract.md` section 3's traps) |
+| VALUE-, PACKAGE-CELL-LOCATION | 7773 | none | the argument at `sp` |
+| FBOUNDP | 10155 | `XBOUNP1` | the argument at `sp` (the `TRANSPORT-IVC` read does not trap) |
+| NAMED-STRUCTURE-P | `TRANS-TRAP` of the slot read or of the closure's function read (step 5); 10471 | that read, then step 5 (section 4.1); none for 10471 | `M-A` x |
+| ARRAY-LENGTH | 10767 | `GAHDR` | `M-A` |
+| ASSQ | the CAR-and-CDR step | that step, then 2-4 | `t`; `M-D` k; `M-B` the alist |
+| ASSQ | the CAR step of step 3 | that step, then 4 | `t` = `e` (`M-A`); `M-D`; `M-B`; the cdr pushed at `sp` |
+| %P-LDB | 6726, 6731 | none | `VMA` the address, ppss at `sp` |
+| %P-DPB | 7112 | none | `VMA` the address, ppss and value on the stack |
+| %ASSURE-PDL-ROOM | 2604 | none | `M-1` n' |
+| %SPREAD | a CAR or CDR step | that step, then the loop | `t`; `M-A`; `M-B` b; `M-C` the destination; `M-D` the list |
+| %SPREAD | 2677 | none | as above |
+
+`STACK-FRAME-TOO-LARGE` names no restart: the error handler reports it
+and cannot proceed. A `TRANS-TRAP` in the `TRANSPORT-HEADER` read of STRINGP,
+NAMED-STRUCTURE-P or ARRAY-LENGTH (through `GAHDR`) runs 18.B5's
+protocol, and NAMED-STRUCTURE-P's element-0 decode of an indirect array
+is 18.B4's. A `TRANS-TRAP` in a typed read of a value (FBOUNDP's
+function cell, ASSQ's steps, NAMED-STRUCTURE-P's slot) runs section
+4.1's protocol with the continuation above.
+
+### 19.11 Stops and halts
+
+As 13.9: a stop is not guest-visible, and the state is as at the
+instruction's start, `pc` past it.
+
+* **Instances** in the CAR and CDR stores: stop `UNIMPLEMENTED`, as
+  12.13 (instance invocation, S3.5).
+* **%P-LDB with `p'` above 32; %P-DPB with `s + p'` above 32**: stop
+  (19.12 MQ2, MQ3).
+* **%MAKE-EXPLICIT-STACK-LIST with `n'` above `sp - ap`; the starred row
+  with `n'` below 2; SHRINK-PDL-SAVE-TOP with a count above `sp - ap`**:
+  stop (MQ4).
+* **ASSQ past 2^24 links**: stop.
+* **A write test that would copy a stack closure** in the list store or
+  the cons store: stops as the typed write's does (design 4.5).
+* **Halts**: NUMBERP's halt types; `GAHDR`'s non-header word (16.7).
+* **Raw and typed accesses** stop, fault or halt as the funnel's do
+  (section 1); %P-LDB and %P-DPB reach any mapped address, unboxed data
+  included.
+
+### 19.12 Unverified points
+
+* **MQ1. RPLACD of a CDR-NEXT cell.** 19.3's forwarding path rests on
+  reading `RPLACD-CDR-NEXT`; no fixture runs it. Experiment: a fixture
+  doing `RPLACD` on the first cell of a `LIST`-built (CDR-coded) list,
+  compared after the instruction (new cons, its area, the header
+  forward). Default: as specified.
+* **MQ2. %P-LDB with a position above 32.** The built instruction's
+  fields overlap (as section 18, 18.A12 FQ2, says for `%LOGLDB`). Experiment: run
+  `%P-LDB` with ppss `(33 << 6) | 4` in the reference. Default: the stop.
+* **MQ3. %P-DPB with a byte past bit 31.** The CADR's masker with a
+  rotation and width whose sum exceeds 32, and a size field above 32
+  (the routine keeps only the low five bits of `s - 1`), are not
+  derived. Experiment: run `%P-DPB` with `p'` 30 and `s` 4, and with `s`
+  40, in the reference. Default: the stop.
+* **MQ4. Explicit stack lists the compiler does not build.** The
+  microcode does not check `n` against the frame; the bounds of 19.9 are
+  the runtime's. SHRINK-PDL-SAVE-TOP's count is bounded the same way;
+  the CADR lowers its 10-bit PDL pointer and compares modulo the buffer
+  (uc-cr 2819-2822). Experiment: the lockstep reports the counts these rows
+  meet over a boot (the boot runs them 35,558 times). Default: the
+  stops.
+* **MQ5. NAMED-STRUCTURE-P on a long, displaced or multi-dimensional
+  array without a leader.** Step 4 follows `ARRAY-DECODE-1-FORCE-A-Q`
+  and `ARRAY-DECODE-1-UNUSUAL`; named structures in the world have
+  leaders or are short. Experiment: a fixture over a two-dimensional
+  named-structure array. Default: as specified.
+* **MQ7. The write test of the CDR-NIL no-op.** The CADR tests the
+  unchanged car word at `L`; it can only matter for a car holding an
+  extra-PDL pointer or stack closure stored outside the PDL, which the
+  write test of its own store already handled. Experiment: none needed
+  unless the lockstep shows a difference after `RPLACD` with `NIL`.
+  Default: no test.
+* **MQ6. Traps not exercised.** No fixture has a trap in these rows;
+  they rest on the microcode, as 13.11 AU6 says for section 13.
+
+### 19.13 Dependencies and the rows left to other packages
+
+The rows use, from the other contracts:
+
+* `lm_alloc(m, LIST, spec, 2, false, &a)` and `lm_alloc_write_test(m,
+  va, w)` (`docs/allocator-contract.md` sections 3, 7): the cons of
+  19.3 step 5.
+* `lm_area_number(m, va)`, to be added to the allocator contract's
+  interfaces, which own the address-space map and region tables it
+  reads: `%AREA-NUMBER` (`XARN`, uc-pf 1234-1244), `FIX` of the area
+  holding `va`, or `NIL` when no region holds it. It does not trap.
+* `lm_page_representation(m, va)`, to be added to the pager
+  contract's interfaces, which own the page hash table: the
+  representation type in the meta bits of the page holding `va` (PHT2
+  bits 16-17), which the CADR reads from its map after making the map
+  entry valid (`D-GET-MAP-BITS`). The page holding `L` was just read in
+  step 1, so it is mapped; a page with no entry stops with the pager's
+  report.
+* `lm_call_activate(vm)` (section 14): %SPREAD to `D-LAST`.
+
+The rows among the 30 the boot executes most that no other section
+gives and this section does not specify, and their packages:
+
+| Row | Boot executions | Package |
+|---|---|---|
+| `MISC 284 INTERNAL-APPLY` | 3,645,318 | calls: spreads a list into a call and activates it (S2.7, `docs/callee-contract.md`) |
+| `MISC 365 %UNIBUS-READ`, `MISC 416 %XBUS-WRITE`, `MISC 415 %XBUS-READ` | 2,427,294; 402,308; 291 | devices (`docs/device-contract.md`) |
+| `MISC 238 \`, `MISC 232 LSH`, `MISC 446 ASH` | 402,773; 346; 417 | section 18, part A (second fixnum group) |
+| `MISC 333 AS-1`, `MISC 480 SET-AR-1` | 1,347; 3,993 | section 18, part B (array stores) |
+| `MISC 385 AP-1` | 10,044 | arrays: a locative to an element, with the indirect and numeric cases of the array group |
+| `MISC 304 INTERNAL-FLOOR-1` | 5,710 | numbers (S3.11) |
+| `MISC 449 %DRAW-RECTANGLE`, `MISC 448 %DRAW-CHAR` | 1,385; 637 | display (`uc-tv`) |
+| `MISC 511 TYPEP-STRUCTURE-OR-FLAVOR` | 1,624 | calls `GET` and `NTH` from microcode and reads the defstruct description through the support vector: with the property-list rows |
+
+The other rows of the 30 are 19.1's.
+
+### 19.14 Worked examples
+
+**RPLACD of a full cons.** Stack: x = `DTP-LIST` pointer `0x1000`, then
+v = `FIX 7`. The word at `0x1000` has CDR code `CDR-NORMAL`. Pop v and
+x; `r` := x. `TRANSPORT-CDR` read at `0x1000`: `L` = `0x1000`. CDR code
+0: the list store at `0x1001`, whose word `w'` keeps its CDR code
+(`CDR-ERROR`) and gets `FIX 7`. `t` := x. Pops 2.
+
+**SETCDR of a locative.** x = `DTP-LOCATIVE` pointer `0x2005` whose word
+has CDR code `CDR-NEXT`, v = symbol `S`. The CDR store dispatches the
+locative to the list store at `0x2005`: the word becomes `S`'s typed
+pointer with CDR code `CDR-NEXT`. `t` := `S`.
+
+**%P-LDB.** ppss = `FIX 0o3010` (`p'` = 0o30 = 24, `s` = 8), pointer =
+`FIX 0x3000`, whose word is `0xC5001234`. `u` = `0xC5001234`;
+`rotr32(u, 24) AND 0xFF` = `0xC5`. `t` := `FIX 0xC5` (bits 24-31: the CDR code, the data type and pointer bit 24).
+
+**%MAKE-EXPLICIT-STACK-LIST.** `ap` = 500, `sp` = 506, the words at
+504-506 hold `a`, `b`, and `FIX 2`. Pop n: `sp` = 505, `n'` = 2 <= 5.
+`f` = 504: word 504 gets `CDR-NEXT`, word 505 `CDR-NIL`. `t` :=
+`DTP-LIST` 504, the list `(a b)`.
+
+**%ASSURE-PDL-ROOM.** `ap` = 500, `sp` = 521 with `FIX 300` at 521. Pop:
+`sp` = 520, `d` = 19, `d + 300` = 319 > 248: trap 2604.
+
+### 19.15 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 21 rows of 19.1 with
+this section as their contract and status `specified`.

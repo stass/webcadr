@@ -1008,10 +1008,18 @@ that falls outside or between its packages.
   `XFLOAT` reads only the word at `sp`; nothing in the traced runs
   executes it. Decide whether to specify it as the microcode runs it or
   leave it stopping.
-- [Medium] profiles/100/catalog: past section 16's rows the committed
-  fixtures stop on rows with no contract: `PACKAGE-CELL-LOCATION` (`MISC
-  536`, `s011/body-15587`) and `%ASSURE-PDL-ROOM` (`MISC 350`,
-  `s011/call-285023226`, `-285023745`, `-285024168`).
+- [Medium] src/core: the 21 misc rows of docs/instruction-contract.md
+  section 19 (list stores and `lm_rplacd`, symbol cells, type predicates,
+  `ARRAY-LENGTH`, `ASSQ`, the pointer subprimitives and the PDL rows) are
+  specified, not implemented. Until they are, the committed fixtures stop
+  on `PACKAGE-CELL-LOCATION` (`MISC 536`, `s011/body-15587`),
+  `%ASSURE-PDL-ROOM` (`MISC 350`, `s011/call-285023226`, `-285023745`,
+  `-285024168`), `NUMBERP` (`MISC 235`, `s011/body-285023865`) and `ASSQ`
+  (`MISC 210`, `s011/body-4987`). The rows of the boot's top 30 left to
+  other packages are listed in 19.13.
+- [Medium] docs/instruction-contract.md: `INTERNAL-GET-2` (`MISC 208`,
+  `s011/body-150026696`) and `NTH` (`MISC 271`, `s011/body-285026339`)
+  have no contract.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2), their
