@@ -392,7 +392,8 @@ done:
 
 /*
  * A record agrees with its image: pc, sp and frame pointer, and tos is
- * the word at sp through the image's page hash table.
+ * the word at sp, translated as the engine translates it
+ * (lm_fixture_translate).
  */
 static bool
 record_matches(const lm_record_t *rec, const export_t *e)

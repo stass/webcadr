@@ -52,6 +52,7 @@ class TestLmFixture < Minitest::Test
   FEF_LENGTH_POS = define("LM_FEF_LENGTH_POS", FEF_LAYOUT)
   FEF_ODD_PC_POS = define("LM_FEF_ODD_PC_POS", FEF_LAYOUT)
   HASH = %w[HIGH_POS HIGH_SIZE LOW_POS LOW_SIZE CLEAR].to_h { [_1, define("LM_PHT_HASH_#{_1}")] }
+  WIRED_SIZE_WORD = define("LM_SYS_COM_WIRED_SIZE")
 
   # The table: 512 words at word 02000, frames 4 and 5.
   TABLE = 0o2000
@@ -294,12 +295,13 @@ class TestLmFixture < Minitest::Test
     frames.merge(address >> 8 => words)
   end
 
-  # Frame 1 the communication area; 7 the code; 10 and 11 the stack, with
-  # each word naming its address so tos is the word at sp; 12 an untouched
-  # page whose entry joins no probe. The table maps them.
+  # Frame 1 the communication area, with a wired size of 0 (lm_load and the
+  # builder refuse one that is not whole pages); 7 the code; 10 and 11 the
+  # stack, with each word naming its address so tos is the word at sp; 12 an
+  # untouched page whose entry joins no probe. The table maps them.
   def world(sp:, icount: N - 1, flags: DETERMINISTIC, disk_byte: 0x3c)
     stack = ->(page) { (0...FRAME_WORDS).map { tos_at((page << 8) + _1) } }
-    frames = {1 => (0...FRAME_WORDS).map { 0o100 + _1 }, 7 => [0o4444] * FRAME_WORDS,
+    frames = {1 => (0...FRAME_WORDS).map { _1 == WIRED_SIZE_WORD ? 0 : 0o100 + _1 }, 7 => [0o4444] * FRAME_WORDS,
               10 => stack.(0o400), 11 => stack.(0o401), 12 => [0o5555] * FRAME_WORDS}
     frames = [[CODE_PAGE, 7], [0o400, 10], [0o401, 11], [0o50, 12]].reduce(frames) do |acc, (page, frame)|
       with_entry(acc, hash_index(page), page, frame)

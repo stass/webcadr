@@ -13,6 +13,7 @@
 
 #include "../../tools/lm/fixture_set.h"
 #include "lm/decode.h"
+#include "lm/disk_layout.h"
 #include "lm/fef_layout.h"
 #include "lm/pht.h"
 #include "lm_test.h"
@@ -569,6 +570,139 @@ LM_TEST(frame_set_refuses_a_running_fef_word_without_a_frame)
 	world.image.mach.fef = lm_q_pointer(world.image.mach.fef);
 	LM_CHECK(frame_set(&w, &set, &why));
 	LM_CHECK(set.count == 4);
+}
+
+/*
+ * The image's wired size, in pages: the word %SYS-COM-WIRED-SIZE of the
+ * system communication area (frame 1) holds it in words. WIRED pages put
+ * the table (frames 4 and 5) and frames 50 and 51 (decimal; WIRED is 64)
+ * in wired memory.
+ */
+#define WIRED 0100u
+
+static void
+set_wired(uint32_t words)
+{
+	world.words[LM_BAND_SYSTEM_COMMUNICATION_ADDRESS +
+	    LM_SYS_COM_WIRED_SIZE] = words;
+}
+
+/*
+ * Instruction N is on wired page 040, which the table does not name: as
+ * in the engine, the page is frame 040, read without a lookup.
+ */
+LM_TEST(frame_set_maps_an_instruction_on_a_wired_page_to_its_own_frame)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 4, 7, 040};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	world_init();
+	set_wired(WIRED << LM_PAGE_BITS);
+	put_entry(4, page_hashing_to(4, WIRED), 7, true);
+	run_at(040, 6);
+	LM_CHECK(world_view());
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, want, 4));
+}
+
+/*
+ * A wired page past configured memory (FRAMES, 0200) has no frame: the
+ * engine stops there (LM_MEM_BAD_PADDR), so the builder refuses the
+ * window.
+ */
+LM_TEST(frame_set_refuses_a_wired_instruction_page_past_memory)
+{
+	static const uint32_t touched[] = {7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	world_init();
+	set_wired(0400u << LM_PAGE_BITS);
+	put_entry(4, page_hashing_to(4, 0400), 7, true);
+	run_at(0300, 0);
+	LM_CHECK(world_view());
+	LM_CHECK(!frame_set(&w, &set, &why));
+	LM_CHECK(strstr(why.text, "instruction page 300 has no frame") != NULL);
+}
+
+/* An engine maps both images by the entry's wired size, so they agree. */
+LM_TEST(frame_set_refuses_images_whose_wired_sizes_differ)
+{
+	static const uint32_t touched[] = {7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	world_init();
+	put_entry(4, page_hashing_to(4, WIRED), 7, true);
+	run_at(040, 6);
+	LM_CHECK(exit_world_view());
+	set_wired(WIRED << LM_PAGE_BITS);
+	LM_CHECK(world_view());
+	LM_CHECK(!lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
+	    &world.view, &exit_world.view}, &w, &set, &why));
+	LM_CHECK(strstr(why.text, "wired size of 100 pages differs") != NULL);
+}
+
+/*
+ * The running FEF on wired pages 50 and 51 (decimal, below WIRED, 64)
+ * opens from frames 50 and 51.
+ */
+LM_TEST(frame_set_maps_a_running_fef_on_wired_pages_to_their_own_frames)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 4, 7, 50, 51};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	world_init();
+	set_wired(WIRED << LM_PAGE_BITS);
+	put_entry(4, page_hashing_to(4, WIRED), 7, true);
+	put_fef(50, LM_PAGE_SIZE + 8);
+	LM_CHECK(world_view());
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, want, 5));
+}
+
+/*
+ * The frame of wired page 060, which holds the stack and instruction N,
+ * joins F. A table entry that names a wired page (frame 7, at an index
+ * its hash need not reach) is never looked up by an engine, so it adds
+ * no probe path.
+ */
+LM_TEST(frame_set_reads_no_table_for_a_wired_page)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 7, 060};
+	lm_fixture_window_t w = {touched, 1, 060u << LM_PAGE_BITS,
+	    (060u << LM_PAGE_BITS) + 3};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	world_init();
+	set_wired(WIRED << LM_PAGE_BITS);
+	put_entry(6, 010, 7, true);
+	run_at(060, 0);
+	LM_CHECK(world_view());
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, want, 3));
+}
+
+/* lm_load refuses a wired size that is not whole pages; so does a view. */
+LM_TEST(fixture_view_refuses_a_wired_size_that_is_not_whole_pages)
+{
+	lm_fixture_message_t why;
+
+	world_init();
+	set_wired((WIRED << LM_PAGE_BITS) + 1);
+	LM_CHECK(!lm_fixture_view(&world.view, &world.image, &world.records,
+	    &why));
+	LM_CHECK(strstr(why.text, "wired size 40001") != NULL);
 }
 
 LM_TEST(fixture_view_refuses_a_table_outside_memory)

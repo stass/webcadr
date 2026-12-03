@@ -18,6 +18,7 @@
 #include "lm/disk_layout.h"
 #include "lm/pht.h"
 #include "lm/state_layout.h"
+#include "lm/wired.h"
 #include "lm/word.h"
 
 /* The exclusions, numbered as in docs/state-contract.md section 5. */
@@ -25,10 +26,6 @@ enum { X1, X2, X3, X4, X5, X6, X7, X8 };
 
 /* A virtual page field of all ones names no page: a dummy entry. */
 #define DUMMY_PAGE LM_PHT_DUMMY_PAGE
-
-/* The system communication word holding the wired size, in words. */
-#define WIRED_SIZE_WORD \
-	(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS + LM_SYS_COM_WIRED_SIZE)
 
 /* The reference image, as the predicates read it. */
 typedef struct ref {
@@ -42,7 +39,7 @@ typedef struct ref {
 	uint64_t table_first;
 	uint64_t table_limit;
 	bool wired_known;
-	uint64_t wired;
+	uint32_t wired_pages;
 	/* What the table says of each configured frame (map_frames). */
 	struct frame_map *frame_maps;
 } ref_t;
@@ -89,11 +86,16 @@ ref_word(const ref_t *f, uint64_t paddr, lm_q_t *out)
 	return !lm_state_image_partial(f->image);
 }
 
-/* Whether `frame` is wired: its virtual page is its own number. */
+/*
+ * Whether `frame` is wired: the page of its own number is wired, so its
+ * virtual page is that number.
+ */
 static bool
 wired_frame(const ref_t *f, uint32_t frame)
 {
-	return f->wired_known && (uint64_t)frame * LM_PAGE_SIZE < f->wired;
+	uint32_t same;
+
+	return f->wired_known && lm_wired_frame(frame, f->wired_pages, &same);
 }
 
 /*
@@ -195,7 +197,7 @@ claim_mem(const ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
 	 * and the wired size, are never excluded: a checkpoint that changes
 	 * them differs, so it cannot make the exclusions hide a frame.
 	 */
-	if (paddr == WIRED_SIZE_WORD || (paddr >= f->table_first &&
+	if (paddr == LM_WIRED_SIZE_ADDRESS || (paddr >= f->table_first &&
 	    paddr - f->table_first < f->table_limit))
 		return -1;
 	if (paddr >= LM_STATE_X3_FIRST && paddr <= LM_STATE_X3_LAST)
@@ -388,8 +390,8 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 	lm_q_t wired;
 	bool ok;
 
-	f.wired_known = ref_word(&e, WIRED_SIZE_WORD, &wired);
-	f.wired = f.wired_known ? lm_q_pointer(wired) : 0;
+	f.wired_known = ref_word(&e, LM_WIRED_SIZE_ADDRESS, &wired) &&
+	    lm_wired_pages(wired, &f.wired_pages);
 
 	out->refused = NULL;
 	out->differences = 0;

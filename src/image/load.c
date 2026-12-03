@@ -18,6 +18,7 @@
 #include "lm/mem.h"
 #include "lm/state_image.h"
 #include "lm/state_layout.h"
+#include "lm/wired.h"
 #include "lm/word.h"
 
 /*
@@ -74,22 +75,20 @@ declare_page_table(lm_t *vm, const lm_q_t *a)
 	uint32_t first = lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]);
 	uint32_t mask = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_MASK]);
 	uint32_t limit = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT]);
-	uint32_t wired;
+	uint32_t wired_pages;
 	lm_q_t q;
 
 	if (limit == 0 || limit % LM_PHT_ENTRY_WORDS != 0)
 		return refuse(vm, "A-PHT-INDEX-LIMIT is not a whole number of "
 		    "page hash table entries", LM_A_MEM_PHT_INDEX_LIMIT, false);
-	if (lm_mem_read_phys(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS +
-	    LM_SYS_COM_WIRED_SIZE, &q) != LM_MEM_OK)
+	if (lm_mem_read_phys(LM_WIRED_SIZE_ADDRESS, &q) != LM_MEM_OK)
 		return refuse(vm, "the wired size in the system communication "
 		    "area cannot be read", 0, true);
-	wired = lm_q_pointer(q);
-	if (wired % LM_PAGE_SIZE != 0)
-		return refuse(vm, "the wired size is not a whole number of pages",
-		    wired, false);
+	if (!lm_wired_pages(q, &wired_pages))
+		return refuse(vm, "the wired size is not a whole number of pages "
+		    "inside the paged space", lm_q_pointer(q), false);
 	if (lm_mem_set_page_table(first, limit / LM_PHT_ENTRY_WORDS, mask,
-	    wired >> LM_PAGE_BITS) != LM_MEM_OK)
+	    wired_pages) != LM_MEM_OK)
 		return refuse(vm, "the page hash table registers or the wired "
 		    "size do not fit the store", 0, true);
 	return true;

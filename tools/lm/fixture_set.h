@@ -30,23 +30,28 @@ typedef struct lm_fixture_message {
 
 /*
  * A complete export as the builder reads it: its memory (an unrecorded
- * frame is zero) and its page hash table. The table is wired, so its
- * virtual address A-V-PAGE-TABLE-AREA is also its physical word address
- * (design.md 4.3). The three registers are read through their pointer
- * field; bits above it are ignored. `pht` points back at the view: a view
- * is set up in place and not copied.
+ * frame is zero), its wired size and its page hash table. A page below
+ * the wired size is in the frame of its own number, as the engine maps it
+ * (lm/wired.h); any other page is looked up in the table. The table is
+ * wired, so its virtual address A-V-PAGE-TABLE-AREA is also its physical
+ * word address (design.md 4.3). The three registers and the wired size
+ * are read through their pointer field; bits above it are ignored. `pht`
+ * points back at the view: a view is set up in place and not copied.
  */
 typedef struct lm_fixture_view {
 	const lm_state_image_t *image;
 	const lm_state_records_t *records;
+	uint32_t wired;     /* the wired size, in pages */
 	uint32_t table;     /* physical word address of the table */
 	lm_pht_t pht;
 } lm_fixture_view_t;
 
 /*
- * Sets up *v over a complete image and its records. Refuses when the
- * table registers do not describe a table of whole entries inside both
- * configured memory and the paged space, or a mask that selects a word
+ * Sets up *v over a complete image and its records. Refuses what lm_load
+ * refuses of them: a memory that does not hold the wired size word, a
+ * wired size that is not whole pages inside the paged space, table
+ * registers that do not describe a table of whole entries inside both
+ * configured memory and the paged space, and a mask that selects a word
  * inside an entry.
  */
 bool lm_fixture_view(lm_fixture_view_t *v, const lm_state_image_t *image,
@@ -56,9 +61,9 @@ bool lm_fixture_view(lm_fixture_view_t *v, const lm_state_image_t *image,
 lm_q_t lm_fixture_word(const lm_fixture_view_t *v, uint32_t paddr);
 
 /*
- * The physical word address of the paged virtual address vaddr through
- * the view's table; false when the table names no frame of memory for
- * its page.
+ * The physical word address of the paged virtual address vaddr: through
+ * its own frame when its page is wired, else through the view's table;
+ * false when that names no frame of memory.
  */
 bool lm_fixture_translate(const lm_fixture_view_t *v, uint32_t vaddr,
     uint32_t *paddr);
@@ -81,9 +86,11 @@ typedef struct lm_fixture_set {
 /*
  * Computes F = T u S u P u L over the entry and exit views (which have the
  * same configured memory); T is the touch report with the frames of the
- * entry image's instruction at pc. Refuses, naming the page, entry or
- * count, when the instruction's page has no frame in the entry table, when
- * a stack page has no frame in either table, when a probe does not arrive
+ * entry image's instruction at pc. Refuses when the views' wired sizes
+ * differ (an engine declares the entry image's once, at load, and the
+ * builder translates each image by its own), and, naming the page, entry
+ * or count, when the instruction's page has no frame in the entry image,
+ * when a stack page has no frame in either image, when a probe does not arrive
  * at the entry the scan found, when a lookup in either table finds neither
  * its entry nor a hole or runs past the table's limit, or when F has more
  * than LM_FIXTURE_MAX_FRAMES frames.

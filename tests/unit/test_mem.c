@@ -4,7 +4,9 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "lm/disk_layout.h"
 #include "lm/mem.h"
+#include "lm/wired.h"
 #include "lm_test.h"
 
 #define FRAMES 4u
@@ -843,6 +845,43 @@ LM_TEST(mem_page_table_backed_page_needs_an_entry_naming_it)
 	    LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(WIRED, RW(2), LM_XLATE_UNHASHED) ==
 	    LM_MEM_BAD_ARGUMENT);
+}
+
+/*
+ * The wired size word gives whole pages of the paged space through its
+ * pointer field.
+ */
+LM_TEST(wired_pages_are_the_whole_pages_of_the_wired_size_word)
+{
+	uint32_t pages = 7;
+
+	LM_CHECK(LM_WIRED_SIZE_ADDRESS ==
+	    LM_BAND_SYSTEM_COMMUNICATION_ADDRESS + LM_SYS_COM_WIRED_SIZE);
+	LM_CHECK(lm_wired_pages(FIX(0), &pages) && pages == 0);
+	LM_CHECK(lm_wired_pages(FIX(0254u << LM_PAGE_BITS), &pages) &&
+	    pages == 0254u);
+	LM_CHECK(lm_wired_pages(FIX(LM_PAGED_LIMIT), &pages) &&
+	    pages == PAGED_PAGES);
+	pages = 7;
+	LM_CHECK(!lm_wired_pages(FIX(LM_PAGE_SIZE + 1u), &pages) && pages == 7);
+	LM_CHECK(!lm_wired_pages(FIX(LM_PAGE_SIZE - 1u), &pages) && pages == 7);
+	LM_CHECK(!lm_wired_pages(FIX(LM_PAGED_LIMIT + LM_PAGE_SIZE), &pages) &&
+	    pages == 7);
+	LM_CHECK(!lm_wired_pages(FIX(LM_Q_POINTER_MASK & ~(LM_PAGE_SIZE - 1u)),
+	    &pages) && pages == 7);
+}
+
+/* A page below the wired size is its own frame; one at or above is not. */
+LM_TEST(wired_frame_is_the_page_itself_below_the_wired_size)
+{
+	uint32_t frame = 99;
+
+	LM_CHECK(lm_wired_frame(0, 1, &frame) && frame == 0);
+	LM_CHECK(lm_wired_frame(0253u, 0254u, &frame) && frame == 0253u);
+	frame = 99;
+	LM_CHECK(!lm_wired_frame(0254u, 0254u, &frame) && frame == 99);
+	LM_CHECK(!lm_wired_frame(0, 0, &frame) && frame == 99);
+	LM_CHECK(!lm_wired_frame(UINT32_MAX, 0254u, &frame) && frame == 99);
 }
 
 LM_TEST(mem_page_table_first_page_past_the_wired_size_is_backed)

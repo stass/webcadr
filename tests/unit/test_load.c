@@ -407,7 +407,7 @@ LM_TEST(load_refuses_a_wired_size_that_is_not_whole_pages_or_too_large)
 	set_content();
 	frames[0][LM_SYS_COM_WIRED_SIZE] = FIX(LM_PAGED_LIMIT + LM_PAGE_SIZE);
 	LM_CHECK(!load() && refused(NULL) &&
-	    vm.state.stop.mem.status == LM_MEM_BAD_ARGUMENT);
+	    vm.state.stop.address == LM_PAGED_LIMIT + LM_PAGE_SIZE);
 }
 
 /*

@@ -17,6 +17,7 @@
 #include "lm/decode.h"
 #include "lm/disk_layout.h"
 #include "lm/fef.h"
+#include "lm/wired.h"
 
 /* L: the system communication area's 27 words lie in its first page. */
 _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0,
@@ -62,6 +63,7 @@ lm_fixture_view(lm_fixture_view_t *v, const lm_state_image_t *image,
     const lm_state_records_t *records, lm_fixture_message_t *why)
 {
 	const lm_q_t *a = image->a_memory;
+	lm_q_t wired;
 	uint64_t end;
 
 	*v = (lm_fixture_view_t){
@@ -75,6 +77,17 @@ lm_fixture_view(lm_fixture_view_t *v, const lm_state_image_t *image,
 			.ctx = v,
 		},
 	};
+	if (LM_WIRED_SIZE_ADDRESS >= memory_words(image)) {
+		refuse(why, "memory of %" PRIu32 " frames does not hold the wired "
+		    "size", image->configured_frames);
+		return false;
+	}
+	wired = lm_fixture_word(v, LM_WIRED_SIZE_ADDRESS);
+	if (!lm_wired_pages(wired, &v->wired)) {
+		refuse(why, "the wired size %" PRIo32 " is not a whole number of "
+		    "pages inside the paged space", lm_q_pointer(wired));
+		return false;
+	}
 	end = (uint64_t)v->table + v->pht.limit;
 	if (v->pht.limit < LM_PHT_ENTRY_WORDS ||
 	    v->pht.limit % LM_PHT_ENTRY_WORDS != 0) {
@@ -125,12 +138,17 @@ lm_fixture_word(const lm_fixture_view_t *v, uint32_t paddr)
 	return 0;   /* an unrecorded frame of a complete image */
 }
 
-/* The frame the view's table names for a paged page, if it names one. */
+/*
+ * The frame of a paged page, if memory has one: a wired page's own, else
+ * the one the view's table names, as the engine's lookup finds it.
+ */
 static bool
 page_frame(const lm_fixture_view_t *v, uint32_t page, uint32_t *frame)
 {
 	uint32_t entry, probes;
 
+	if (page < PAGED_PAGES && lm_wired_frame(page, v->wired, frame))
+		return *frame < v->image->configured_frames;
 	if (page >= PAGED_PAGES ||
 	    lm_pht_search(&v->pht, page, &entry, &probes) != LM_PHT_FOUND)
 		return false;
@@ -359,8 +377,9 @@ add_lookup(const lm_fixture_view_t *v, const char *which, uint32_t page,
  * frames of the table words that probe reads join F, and so do those a
  * lookup of the page reads in the other image's table, which ends at the
  * page's entry there or, when that image lacks the page, at the hole.
- * Pages at or above the paged limit are never looked up; among them is
- * %PHT-DUMMY-VIRTUAL-ADDRESS, under which the table holds free frames. In
+ * Wired pages, and pages at or above the paged limit, are never looked
+ * up; among the latter is %PHT-DUMMY-VIRTUAL-ADDRESS, under which the
+ * table holds free frames. In
  * a consistent table each frame has one entry, so at most `most` entries
  * match; more are refused, which bounds the searches on an adversarial
  * table.
@@ -377,9 +396,11 @@ add_probes(const lm_fixture_view_t *const views[2], int i, const uint8_t *ts,
 		    v->table + e + LM_PHT_VIRTUAL_PAGE_WORD));
 		uint32_t frame = lm_pht_entry_frame(lm_fixture_word(v,
 		    v->table + e + LM_PHT_FRAME_WORD));
+		uint32_t own;
 
 		if (!lm_pht_entry_valid(lm_fixture_word(v,
 		    v->table + e + LM_PHT_VALID_WORD)) || page >= PAGED_PAGES ||
+		    lm_wired_frame(page, v->wired, &own) ||
 		    frame >= v->image->configured_frames || !has(ts, frame))
 			continue;
 		if (++matched > most) {
@@ -407,6 +428,12 @@ lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
 	uint32_t n;
 	bool ok = false;
 
+	if (views[0]->wired != views[1]->wired) {
+		refuse(why, "the entry image's wired size of %" PRIo32 " pages "
+		    "differs from the exit image's %" PRIo32, views[0]->wired,
+		    views[1]->wired);
+		goto done;
+	}
 	if (ts == NULL || set == NULL) {
 		refuse(why, "out of memory");
 		goto done;

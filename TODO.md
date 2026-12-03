@@ -527,9 +527,8 @@ that falls outside or between its packages.
 - [Low] tools/lm/fixture_set.c: the page hash table is read at
   A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
   `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired
-  pages (design.md 4.3). Read `%SYS-COM-WIRED-SIZE` from the image and
-  refuse a table or communication area above it (the word's index is
-  `LM_SYS_COM_WIRED_SIZE`).
+  pages (design.md 4.3). Refuse a table or communication area above the
+  view's wired size (`lm_fixture_view_t` `wired`, lm/wired.h).
 
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
@@ -641,17 +640,6 @@ that falls outside or between its packages.
   committed fixture reaches a CALL under `lm compare` yet (all stop at
   N). Decide, once one does, whether the builder runs T0 over the window
   with a recording reader or T0 reads only what the microcode reads.
-- [Medium] tools/lm/fixture_set.c `lm_fixture_translate`: the builder
-  maps every page through the page hash table, but the engine maps pages
-  below the wired size straight through (src/core/mem.c `lookup`). An
-  instruction N or a running FEF on a wired page would make the builder
-  refuse the window, or record a table frame the engine does not read
-  while missing the wired frame it does. Share one translation rule with
-  mem.c (the wired size is in the image's system communication area); the
-  rule is private to mem.c `lookup`, so sharing it needs a small helper in
-  include/lm/mem.h. No committed fixture is affected: every entry image's
-  wired size is 126000 (172 pages), and each FEF, instruction and stack
-  page lies far above it.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word

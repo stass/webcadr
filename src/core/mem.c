@@ -31,6 +31,7 @@
 
 #include "lm/mem.h"
 #include "lm/pht.h"
+#include "lm/wired.h"
 
 #define FRAME_OFFSET_MASK (LM_PAGE_SIZE - 1u)
 #define PAGED_PAGES (LM_PAGED_LIMIT >> LM_PAGE_BITS)
@@ -200,8 +201,10 @@ stop_absent(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
 static bool
 backed(uint32_t page, lm_xlate_t entry)
 {
-	return page >= wired_pages && page < PAGED_PAGES && entry != 0 &&
-	    (entry & LM_XLATE_DEVICE) == 0;
+	uint32_t frame;
+
+	return !lm_wired_frame(page, wired_pages, &frame) &&
+	    page < PAGED_PAGES && entry != 0 && (entry & LM_XLATE_DEVICE) == 0;
 }
 
 /*
@@ -294,12 +297,12 @@ lookup(uint32_t page, lm_xlate_t *entry, uint32_t *slot, uint32_t *detail)
 	lm_pht_end_t end;
 
 	*detail = page;
-	if (page < wired_pages) {
-		if (page >= frames) {
-			*detail = page << LM_PAGE_BITS;
+	if (lm_wired_frame(page, wired_pages, &frame)) {
+		if (frame >= frames) {
+			*detail = frame << LM_PAGE_BITS;
 			return LM_MEM_BAD_PADDR;
 		}
-		*entry = lm_xlate_entry(page, LM_XLATE_READ_WRITE, 0);
+		*entry = lm_xlate_entry(frame, LM_XLATE_READ_WRITE, 0);
 		*slot = LM_XLATE_UNHASHED;
 		return LM_MEM_OK;
 	}
