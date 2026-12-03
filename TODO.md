@@ -740,6 +740,23 @@ that falls outside or between its packages.
 
 ### State image
 
+- [Medium] include/lm/state.h, src/image/state_image.c, src/image/load.c
+  (`load_a_memory`), src/image/boot.c, tools/lib/lm/state_image.rb,
+  tools/lm/checkpoint.c: A 440 and A 441 are the hidden fields
+  `catch_count` and `catch_action` (`state.json`; docs/state-contract.md
+  1.2 and 6.1), carried in AMEM at their addresses, but `lm_state_t`
+  has no such fields, the image writer zeroes the two words, the loader
+  drops them and the comparison excludes them (X5). Add the fields
+  (boot value 0), write and read them at AMEM 440-441, and compare them
+  as fields, so an image saved after a throw gives a later break the
+  CADR's A 52 and a throw to an unseen tag the CADR's condition
+  (docs/stack-group-contract.md SG4).
+- [Medium] src/core/alloc.c `lm_alloc_clean_pdl`: a `DTP-STACK-CLOSURE`
+  word reaches the write test, which stops `UNIMPLEMENTED`; the
+  contract (docs/allocator-contract.md 12) passes over it, as the
+  CADR's PDL-buffer dump does, so every stack-group leave with a stack
+  closure on its stack would stop. Skip the word; regression test: a
+  clean over a stack closure completes and leaves it unchanged.
 - [Medium] tools/lib/lm/gen/state_layout.rb `x3_block`, tools/lm/checkpoint.c
   (the comparison's X3 predicate): `state.json` `memory_exclusions` holds
   X3's two ranges, 440-477 and 700-777 (the disk command lists;
@@ -803,14 +820,6 @@ that falls outside or between its packages.
   of it, entry and return push, the boundary asserts it empty), so the
   property holds by construction; revise the interfaces before S3.7
   implementation.
-- [Medium] docs/stack-group-contract.md 3, SG4, docs/state-contract.md
-  row 437-441: the contract keeps A-SG-TEM* in A-memory while the state
-  contract calls them not modelled. Only A 441 leaks (into A 52 at a
-  break or trap); its writers are every alias of 441 in ucadr.sym
-  (A-CATCH-ACTION, A-SG-TEM1, A-COPY-BAND-TEM1, uc-cold-disk 191) and
-  the stack-group call's locative. Model A 441 alone with that writer
-  list and update the state-contract row, or exclude A 52 after a break
-  or trap with a predicate.
 - [Low] docs/stack-group-contract.md review residue: 5 step 3 should
   read the saved block by the TRANSPORT-AC typed read (an old-space
   SG-AC-T or previous group is transported by the CADR); 8.4 step 2 and
@@ -858,6 +867,26 @@ that falls outside or between its packages.
   running-word guard's kind of physical watch if the lockstep shows a
   difference.
 
+- [Medium] include/lm/interp.h, src/core/interp.c, src/core/boot_entry.c,
+  src/core/alloc.c: `pdl_limit` is `A-QLPDLH`, the first address past the
+  regular PDL (docs/state-contract.md section 3), but the code treats it
+  as the last usable word: the push stops only when `sp + 1 >
+  pdl_limit` (interp.c `push`, and the two-word room test), the load
+  check and the `lm_t` invariant allow `sp == pdl_limit`, the boot
+  frame fits when its last word is `pdl_limit`, and the extra-PDL purge
+  and `lm_alloc_clean_pdl` accept `pdl_limit` as a word. With a limit
+  equal to the array length each lets one word past the array be
+  written. Make each test exclusive (`>=`, `<`); regression test: a push
+  at `pdl_limit` stops. The load check's `sb <= special_pdl_limit` is
+  inclusive and against the wrong limit: the bound is the special array's end, `sb` <
+  `A-QLBNDRH`, since a trap leaves `sb` above the soft `A-QLBNDH`
+  (docs/stack-group-contract.md section 11), and `lm_t` does not hold
+  that end yet. The loader also takes `A-QLPDLH` and `A-QLBNDH` from the
+  image unchecked (src/image/load.c 175-177), so a crafted image can set
+  a limit past its stack group's array and let pushes and the leave's
+  micro-stack block write past it (inside guest memory); derive them
+  from A 46 as docs/stack-group-contract.md 5 step 2 does and refuse an
+  image whose words disagree.
 - [Medium] include/lm/interp.h `lm_t`: `pdl_origin` and `pdl_limit` are a
   cache of the current stack group's PDL bounds (A-QLPDLO, A-QLPDLH) that
   every caller making a stack group current must refresh (boot, state

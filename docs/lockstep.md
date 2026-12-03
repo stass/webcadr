@@ -337,7 +337,8 @@ when the engine reaches its count:
 A checkpoint is compared when the engine stands at its boundary, after
 the record: **the full state**, the engine's against the image's, bit for
 bit, less the exclusions of the state contract (section 5) and nothing
-else. In order: every MACH field of contract 6.1; the Lisp-visible and
+else. In order: every field of contract 6.1, from MACH or, for
+`catch_count` and `catch_action`, from AMEM; the Lisp-visible and
 device-model A-memory words (contract 1.2); every frame the image
 records, word by word, and for a whole image every other frame against
 zero; the disk write generation and the blocks it records. The A-memory

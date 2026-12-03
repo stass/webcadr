@@ -163,11 +163,17 @@ runtime needs no state the historical format cannot hold.
 `%CURRENT-STACK-GROUP`), and the derived PDL limits `A-QLPDLO`,
 `A-QLPDLH`, `A-QLBNDO`, `A-QLBNDH`, `A-QLBNDRH` (A 457-463, state
 contract section 1: derived from the current group, section 5 step 2).
-The switch's temporaries `A-SG-TEM` (A 440), `A-SG-TEM1` (A 441) and
-`A-SG-TEM2` (A 437) are not compared (state contract, not modelled),
-but the runtime keeps them in the machine's A-memory and writes them
-where the microcode does, because a sequence break and a trap copy the
-stale `A-SG-TEM1` into the Lisp-visible A 52 (section 10, SG4).
+The switch's temporary `A-SG-TEM2` (A 437) is written before it is
+read (434-437), so it is not modelled (state contract section 1.2).
+`A-SG-TEM` (A 440) and `A-SG-TEM1` (A 441) share their words with the
+throw's `A-CATCH-COUNT` and `A-CATCH-ACTION`, and both outlive the
+instruction that wrote them: a sequence break, a trap and an exhaustion
+copy A 441 into the Lisp-visible A 52 without setting it (section 7,
+SG4), and a throw to a tag that is not found reads both (state contract
+section 1.2). They are the hidden fields `catch_count` (A 440) and
+`catch_action` (A 441) of state contract section 6.1, which a saved
+image carries. Every step of this contract that writes A 440 or A 441
+writes that field.
 
 ## 4. Leave: `lm_sg_leave(vm, state, swap, tokens)`
 
@@ -188,15 +194,20 @@ switching one, or the boundary's instruction for a sequence break.
    A 50 (`SGLV3`-`SGLV4`, 63-100). The walk runs before step 6 adds a
    block, so it never sees the group's own new block.
 5. The values of section 3 are taken now, except `SG-SPECIAL-PDL-POINTER`
-   (step 8): `sp`, `ap`, `ipmark`, `M-FLAGS` with bit 17 set, `t`, before
+   (step 9): `sp`, `ap`, `ipmark`, `M-FLAGS` with bit 17 set, `t`, before
    step 7 clears `M-QBBFL`.
 6. **Save the micro-stack** (`MLLV`, uc-call-return 556-577). If
-   `tokens` is not empty: if more than 100 tokens are pending (the
-   CADR's micro-stack depth), stop with a report; if `sb` + 40 >=
-   `A-QLBNDH` (the 25-bit difference not negative, 559-561), stop
-   (`ILLOP`: `MLLV` calls the trap entry with `M-FLAGS` bit 17 set,
-   which turns the trap into a halt, uc-interrupt 10-11; by then steps
-   2-4 have changed the state word and swapped the bindings).
+   `tokens` is not empty: if more than 40 tokens are pending, stop with
+   a report (40 octal, 32 decimal, is the CADR's micro-stack depth,
+   `CC-MICRO-STACK` in `sys/cc/lcadrd.lisp` 82, so no CADR block is
+   longer; `MLLV` keeps its own return, so the CADR saves at most 37); if `sb` + 40 >= `A-QLBNDH` (the 25-bit difference not
+   negative, 559-561), stop (`ILLOP`: `MLLV` calls the trap entry with
+   `M-FLAGS` bit 17 set, which turns the trap into a halt, uc-interrupt
+   10-11; by then steps 2-4 have changed the state word and swapped the
+   bindings). The two checks together keep the block inside the
+   special PDL array: the `n` <= 40 words go to `sb + 1` to `sb + n` <=
+   `sb` + 40 < `A-QLBNDH` <= `A-QLBNDRH`, the array's end (section 11;
+   `A-QLBNDH` never exceeds it, 5 step 2).
    Otherwise push each token, innermost first, as a raw write at `sb +
    1`, `sb` := `sb + 1`: a `DTP-FIX` whose pointer field is the token,
    with bit 30 (`%%SPECPDL-BLOCK-START-FLAG`, `frame.json`
@@ -211,15 +222,35 @@ switching one, or the boundary's instruction for a sequence break.
    such a frame's PC is not read again, 7.2); bit 16 := `M-FLAGS` bit
    0 (`M-QBBFL`); the other bits are kept. Raw write. `M-QBBFL` := 0
    (601); the entry of the next group reloads `M-FLAGS` anyway.
-8. Write the saved block (`SG-WRITE-BLOCK-FROM-PDL-BUFFER`, 152-159):
+8. **Clean the regular PDL** (`PDL-BUFFER-MAKE-ROOM`, 141-142, which
+   writes the PDL buffer out through the original `sp`, not the words
+   `SGLV` pushed above it, with the dumper's write test on each word,
+   uc-page-fault 1463-1468): `lm_alloc_clean_pdl(vm, A-QLPDLO, sp)`
+   (allocator contract sections 10 and 12), ascending, each word given
+   the write test as a store at its own address, except that a
+   `DTP-STACK-CLOSURE` word is passed over, as the dumper's test lets it
+   through (`STACK-CLOSURE-TRAP-REALLY`, uc-stack-closure 31-34). A
+   pointer into the extra PDL held only on this group's stack is copied
+   out now, before another group's purge can reuse its storage. The
+   CADR dumps only the words still in its buffer, and the runtime
+   cleans from the origin; words below the buffer were tested when they
+   left it, so the two differ only in when a copy is made (allocator
+   contract U1). The order is the CADR's: after the bindings are
+   swapped (step 4, whose writes have their own tests) and after steps
+   6-7, before the saved block (step 9), so a copy the clean makes
+   precedes the copies of step 9's tests. A stop inside the clean (an
+   allocation the allocator cannot make) leaves the group with steps
+   2-7 done.
+9. Write the saved block (`SG-WRITE-BLOCK-FROM-PDL-BUFFER`, 152-159):
    the 31 (decimal) words of section 3 at `g - 2 - 12` down to `g - 2 - 50`, each
    a raw write followed by the typed write's write test (design 4.5).
    `SG-SPECIAL-PDL-POINTER` is the index of `sb` after step 6.
-9. `M-FLAGS` bit 17 := 0 (150).
+10. `M-FLAGS` bit 17 := 0 (150).
 
 The CADR also writes `A-LAST-STACK-GROUP` (34), which only metering
-reads (state contract D3); the runtime does not. The PDL-buffer dump
-of 142 has no runtime counterpart.
+reads (state contract D3); the runtime does not. The rest of the
+PDL-buffer dump (moving words into memory, the phase word) has no
+runtime counterpart: the runtime's PDL words are already in memory.
 
 ## 5. Enter: `lm_sg_enter(vm, g)`
 
@@ -236,7 +267,9 @@ of 142 has no runtime counterpart.
    each must be a `DTP-FIX`. Then `A-QLPDLO` := the regular origin,
    `A-QLPDLH` := origin + limit; `A-QLBNDO` := the special origin,
    `A-QLBNDRH` := origin + length, `A-QLBNDH` := origin + limit. A limit
-   above its array's length stops with a report (SG3). The CADR's
+   above its array's length stops with a report (SG3). Each high limit
+   is the first address past its stack, the convention of state
+   contract section 3. The CADR's
    error-table annotations `SG-REG-PDL` and `SG-SPECIAL-PDL` (181, 195)
    mark the array accesses; a non-array there is a stop.
 3. Read the saved block, leader words 12 to 50, raw (the reads of
@@ -267,8 +300,8 @@ of 142 has no runtime counterpart.
    then pop words from `sb` down, `sb` := `sb - 1` for each, until one
    with bit 30 set has been popped; each must be a `DTP-FIX` (otherwise
    stop, `ILLOP` 915), and must not lie below `A-QLBNDO` (stop with a
-   report). A block of more than 100 words stops with a report (the CADR's
-   micro-stack depth), and each popped word must be a token of 7.4's
+   report). A block of more than 40 words stops with a report (the CADR's
+   micro-stack depth, 4 step 6), and each popped word must be a token of 7.4's
    closed set with pointer-field bits 14-24 clear, checked as it is
    popped. The tokens, listed upward from the flagged (lowest) word, are
    the pending continuations, innermost first (section 7.4).
@@ -620,13 +653,14 @@ Before using them:
   device is a stop).
 * The PDL arrays: `DTP-ARRAY-POINTER` to an array whose data lies in
   mapped memory; limits `DTP-FIX` with 0 <= limit <= length (SG3).
-* Entry (5 step 5): `A-QLPDLO` + 3 <= `ap` <= `ipmark` <= `sp` <
+* Entry (5 step 5), with the exclusive high limits of state contract
+  section 3: `A-QLPDLO` + 3 <= `ap` <= `ipmark` <= `sp` <
   `A-QLPDLH`; `A-QLBNDO` - 1 <= `sb` < `A-QLBNDRH` (the array's end; a trap may
   leave a group above its soft limit `A-QLBNDH`, uc-interrupt 21). A preset group (`ap`
   = 3) meets the first. Otherwise stop with a report.
 * Leave (4): the same bounds hold for the running group by the call and
   binding contracts; the block push of 4 step 6 is bounded by its
-  overflow check.
+  two checks, the token count and the room below `A-QLBNDH`.
 * A micro-stack block popped (5 step 8) stays at or above `A-QLBNDO`.
 * The swap walks (6) stay between `A-QLBNDO` and `sb`; each upper word's
   locative is followed by the typed read, which stops or faults on an
@@ -672,13 +706,19 @@ the misc handlers, `lm_sg_call`, `lm_sg_exhaust` and `lm_return` share.
   `%%SG-ST-PROCESSING-ERROR` and writes the `SG-AC-*` words its error
   table names. `lm_trap_restart(vm, token)` runs an error-table key or
   restart address found in a block (7.4).
+* Allocator contract (`docs/allocator-contract.md`, S3.3):
+  `lm_alloc_clean_pdl(vm, first, last)`, the write test on each regular
+  PDL word from `first` to `last` ascending, never exempt as a store
+  into the stack (its section 12), called by 4 step 8; and
+  `lm_alloc_write_test`, the write test after each raw write of
+  sections 4 and 6.
 * Misc primitives (the instruction contract's array rows):
   `lm_array_decode(vm, a)`, `GAHD1`, the same interface the callee
   contract (section 17) names, giving an array's data origin and length
   as `GAHD1` computes them, here for a PDL array with a leader.
-* Non-local contract (S3.6): writes `A-CATCH-ACTION` (A 441, shared with
-  `A-SG-TEM1`) where the throw microcode does, so the stale word of
-  10 step 8 is the CADR's.
+* Non-local contract (S3.6): writes `catch_action` (A 441, the CADR's
+  `A-CATCH-ACTION`, shared with `A-SG-TEM1`; section 3) where the throw
+  microcode does, so the stale word of 10 step 8 is the CADR's.
 * Device contract (`docs/device-contract.md`, S3.4 and S3.12): its 60
   Hz tick (`lm_devices_tick`, section 4) runs the clock countdown of
   section 9, under its own section 4 conditions, and its
@@ -706,7 +746,7 @@ the call block of `(FUNCALL SCHEDULER-STACK-GROUP)`: call state `FIX
 7745014`, the scheduler. This is 8.3: the caller's leave wrote `FIX
 200135` at index 170 (exit PC 135, bit 16 set: the frame had bound
 `INHIBIT-SCHEDULING-FLAG`), step 1 entered the frame at 202 with
-`r` = 0, and 4 step 6 wrote the exit state of the stack-group frame:
+`r` = 0, and 4 step 7 wrote the exit state of the stack-group frame:
 (135 + 2 x (2332552 - 7745014)) mod 100000 = 53431, as exported. The
 group's state word has bits 20 and 21 set, so 8.3 step 5 swapped: the
 special PDL (data at 10444536) ends with the pair at indices 44-45,
@@ -781,11 +821,22 @@ transmits `t`, leaves the group `EXHAUSTED` and enters A 51.
   the conditional return's reading (202-203) is not certain. No group
   in the exported states has one (every limit is below its length).
   Default: stop with a report.
-* **SG4. The stale `A-SG-TEM1`.** A sequence break and a trap store A
-  441 into A 52 without setting it. It is `NIL` when the last switch
-  was a resume, a return or a call with no arguments; a throw writes
-  `A-CATCH-ACTION` there. The runtime keeps the word and its writers
-  (Dependencies). Experiment: the lockstep over a break after a throw.
+* **SG4. The stale `A-SG-TEM1`.** A sequence break, a trap and an
+  exhaustion (8.4) store A 441 into A 52 without setting it. It is `NIL`
+  when the last switch was a resume, a return or a call with no
+  arguments, a locative after a call with arguments; a throw writes
+  `A-CATCH-ACTION` there (uc-call-return 1245, 1284, 1367, 1400, 1484).
+  The disk save also writes it (`A-COPY-BAND-TEM1`, uc-cold-disk 191,
+  the band's starting track) and does not restore it when it swaps the
+  world in again (175-176), so the next break sees that track. The runtime holds the
+  word as the hidden field `catch_action`, with A 440 as `catch_count`,
+  and these writers
+  (section 3, Dependencies), and a saved image carries it (state
+  contract 6.1), so a break after an image is loaded sees the CADR's
+  value. Experiment: the lockstep over a break after a throw, and over
+  a `THROW-N` to a tag that is not seen (its trap reads both words). If it
+  cannot be run, the default is this contract: the field is kept and
+  compared.
 * **SG6. Binding contents while swapped.** That the lower word of a
   swapped pair holds the group's own value is confirmed for one pair
   (the Keyboard example); `frame.json` `special_pdl_records` remains

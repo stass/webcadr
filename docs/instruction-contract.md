@@ -465,7 +465,8 @@ the same push: the open call block at `ipmark` gains an argument because
 the words above it are its arguments (design.md section 5.3); neither
 `ipmark` nor the block changes. The push is a raw write. A push past the
 regular PDL's limit follows open decision D6 of the state contract (the
-runtime stops with a report where the push would pass `A-QLPDLH`).
+runtime stops with a report where the push's address `sp + 1` would
+not be below `A-QLPDLH`, the exclusive limit of state contract section 3).
 
 ### 6.4 Code 2: return (`D-RETURN`)
 
@@ -2427,8 +2428,8 @@ POPPDL-n leaves after PUSH-NUMBER, therefore returns like any other.
 * Every push of this section (the call block, missing arguments, the
   rest argument, locals, `FIX e`, the D-PDL and D-LAST deliveries) is a
   raw write at `sp + 1` bounded as section 6.3 says: by open decision D6
-  of the state contract, the runtime stops where a push would pass
-  `A-QLPDLH`.
+  of the state contract, the runtime stops where a push's address would
+  not be below `A-QLPDLH` (exclusive, state contract section 3).
 * Every frame word read or written (`ap - 3` to `ap`, the word at
   `ipmark`, the arguments, and the `FEF-INI-EFF-ADR` reads of registers
   5 and 6 in 14.6) lies between the regular PDL's origin and
@@ -3095,10 +3096,11 @@ saved.
   group). Default until then: `h` = the array's data origin plus the
   smaller of the array's length and the pointer of
   `SG-SPECIAL-PDL-LIMIT`. A wrong `h` moves only where the overflow trap
-  is taken; the funnel still bounds every write. The interpreter's entry
-  check also refuses a machine whose `sb` lies above `h`, so a loaded
-  image with a lagging `A-QLBNDH` is refused at load; the experiment
-  looks for such an image (every committed fixture and seed passes).
+  is taken; the funnel still bounds every write. `h` is exclusive (state contract section 3). The
+  interpreter's entry check bounds `sb` by the special PDL array's end,
+  `A-QLBNDRH`, not by `h`, since a trap leaves `sb` above the soft limit
+  (`docs/stack-group-contract.md` section 11); the experiment also looks
+  for a loaded image whose `A-QLBNDH` disagrees with its stack group.
 * **U2. The record layout** is `frame.json`'s, status unverified (E7
   reads a special PDL holding a binding). The microcode routines above
   agree with it word for word.

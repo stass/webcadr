@@ -6367,9 +6367,10 @@
           "line": 1124,
           "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
         },
-        "set": "not_modelled",
+        "set": "hidden",
+        "field": "catch_count",
         "exclusion": "X5",
-        "reason": "temporaries of throw, argument and switch routines"
+        "reason": "the throw count or stack-group transmitted value, read by a later throw to a tag not found"
       },
       {
         "address": 289,
@@ -6404,9 +6405,10 @@
           "line": 1128,
           "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
         },
-        "set": "not_modelled",
+        "set": "hidden",
+        "field": "catch_action",
         "exclusion": "X5",
-        "reason": "temporaries of throw, argument and switch routines"
+        "reason": "the throw action or stack-group argument list, copied into A-SG-CALLING-ARGS-POINTER by a later switch"
       },
       {
         "address": 290,

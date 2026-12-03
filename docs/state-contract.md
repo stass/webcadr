@@ -118,7 +118,8 @@ unused (zero in both S0.7 exports).
 | 433 | `A-LOCALP` | derived | The current frame's local block, `M-AP` plus the entry state's local-block offset, set on entry (`sys/ucadr/uc-call-return.lisp` 2173, 2240, and by the slow entry, which marks it unlocated at 2400 and sets it in `QLLOCB`, 2505), on return (795) and on resuming a stack group into a FEF frame (`QLLENT`, 702); local references read it directly (`uc-macrocode.lisp` 239, 328). At boundary 1 it is the microload's 0 while `M-AP` is 3: the boot enters the initial function without setting it. Decision D7 |
 | 434, 435 | `A-SINF-PAD`, `A-SINF-PDL-BASE` | not modelled | Return values of one structure-info call (uc-parameters 1108-1109) |
 | 436 | `A-LAST-STACK-GROUP` | not modelled, provisional | Written on every switch, read only by the stack-group meter event (`sys/ucadr/uc-meter.lisp` 197); see section 7, decision D3 |
-| 437-441 | `A-CATCH-*`, `A-ARGS-LEFT`, `A-SG-TEM*`, `A-COPY-BAND-TEM*` | not modelled | Temporaries of throw, argument and switch routines (uc-parameters 1119-1128) |
+| 437 | `A-CATCH-TAG`, `A-ARGS-LEFT`, `A-SG-TEM2` | not modelled | Temporaries of throw, argument and switch routines (uc-parameters 1119-1121): every throw writes `A-CATCH-TAG` before reading it, and a stack-group entry writes `A-SG-TEM2` before reading it (`uc-stack-groups.lisp` 434-437) |
+| 440, 441 | `A-SG-TEM`, `A-CATCH-COUNT`, `A-COPY-BAND-TEM`; `A-CATCH-ACTION`, `A-SG-TEM1`, `A-COPY-BAND-TEM1` | hidden: `catch_count`, `catch_action` | The throw's count and action, sharing their words with the stack-group switch's transmitted value and argument list (uc-parameters 1122-1128). Each outlives the instruction that wrote it: a throw to a tag that is not found reads both without setting them into the trap's `SG-AC-B` and `SG-AC-C`, which the error handler puts in its condition object (`uc-call-return.lisp` 1304-1305, 1388-1391; `sys/eh/ehf.lisp` 3019-3023), and a sequence break, a trap and an exhaustion copy A 441 into the Lisp-visible A 52 without setting it (`uc-stack-groups.lisp` 439; `docs/stack-group-contract.md` SG4) |
 | 442-446 | `A-PAGE-TRACE-*` | not modelled | Page-fault tracing, off while `A-PAGE-TRACE-PTR` is 0 (uc-parameters 1132); it records micro-PCs of faults the runtime does not take. See D3 |
 | 447-452 | `A-METER-LENGTH`, `-EVENT`, `-LOCK`, `-START-TIME` | not modelled | Microcode metering, off in both exports. See D3 |
 | 453-455 | `A-PDL-BUFFER-HIGH-WARNING`, `A-PDL-FINAL-VMA`, `A-PDL-LOOP-COUNT` | not modelled | PDL buffer (uc-parameters 1145-1152) |
@@ -216,7 +217,22 @@ call-state deltas chain the older open blocks (`frame.json`
 state word, not held.
 
 The special PDL also grows upward; `sb` is the virtual address of its
-highest valid word. Its records are `frame.json` `special_pdl_records`
+highest valid word.
+
+**The limits are exclusive.** `A-QLPDLH`, `A-QLBNDH` and `A-QLBNDRH`
+are each the first address past the words they allow; `A-QLPDLO` and
+`A-QLBNDO` are the first words of the arrays. `SG-LOAD-STATIC-STATE`
+sets `A-QLPDLH` := origin + min(limit, length) and `A-QLBNDRH` :=
+origin + length, one past the array's last word (`uc-stack-groups.lisp`
+183-203); the stack-closure test counts an address on the stack when it
+is below `A-QLPDLH` (`uc-stack-closure.lisp` 26-28); and the binding
+and micro-stack checks pass only when `sb` + n - `A-QLBNDH` is negative
+(`uc-call-return.lisp` 131-133, 559-561). So `A-QLPDLO` <= `sp` <
+`A-QLPDLH`, `A-QLBNDO` - 1 <= `sb` < `A-QLBNDRH`, and a push whose
+address `sp + 1` is not below `A-QLPDLH` is the overflow of D6. The
+`lm_t` bounds `pdl_limit` and `special_pdl_limit` hold `A-QLPDLH` and
+`A-QLBNDH` with this meaning, and every contract that bounds a PDL
+uses it. Its records are `frame.json` `special_pdl_records`
 (bindings and saved micro-stack blocks); a stack group's PDL arrays,
 limits and saved levels are `sg.json` `regular_pdl_structure`,
 `special_pdl_structure` and `saved_state`, the levels saved as fixnum
@@ -224,7 +240,8 @@ indexes from the array bases.
 
 What the tables lack, and this contract supplies: the open-block chain's
 head (`ipmark`, `sg.json` names only its leader slot); the direction of
-growth and the inclusive meaning of `sp` and `sb`; that the local block
+growth, the inclusive meaning of `sp` and `sb` and the exclusive
+meaning of the limits; that the local block
 pointer is derived; and that the current stack group and the dispatch
 mode are guest words (section 1.2), not processor state.
 
@@ -289,7 +306,7 @@ words and every `lm_state_t` field bit for bit, except:
 | X2 | Meters `A-FIRST-LEVEL-MAP-RELOADS` (146), `A-SECOND-LEVEL-MAP-RELOADS` (147), `A-META-BITS-MAP-RELOADS` (163), `A-PDL-BUFFER-READ-FAULTS` (150), `A-PDL-BUFFER-WRITE-FAULTS` (151), `A-PDL-BUFFER-MEMORY-FAULTS` (152); `%COUNT-ILLOP-DEBUG`, `%COUNT-MICRO-FAULTS`, `%INITIAL-WATCHDOG` (215-217) | The first six count the hardware map and the PDL buffer, which the runtime does not have, and stay as loaded (design 4.4); the last three are microcode temporaries (section 1.2) |
 | X3 | System-communication words 440-477 and 700-777 | The reverse level-1 map, which the runtime does not maintain (design 4.4), and the command lists of the microcode's disk driver (`sys/cold/qcom.lisp` 131, 141-147; swap-in lists start at 740, uc-parameters 984), which the runtime's disk does not build. At boundary 1 word 740 holds the boot's last page-in command (`docs/boot-contract.md` section 8) |
 | X4 | Stack-group leader words `SG-AC-K`, `SG-AC-S`, `SG-AC-J`, `SG-AC-I`, `SG-AC-Q`, `SG-AC-R`, `SG-AC-T`, `SG-AC-E`, `SG-AC-D`, `SG-AC-C`, `SG-AC-B`, `SG-AC-A`, `SG-AC-ZR`, `SG-AC-2`, `SG-AC-1`, `SG-VMA-M1-M2-TAGS`, `SG-SAVED-VMA`, `SG-PDL-PHASE`, and the copies the error handler's `SG-SAVE-STATE` makes of them in a foothold frame (`sys/eh/eh.lisp` 261-270) | The microcode's working registers and the PDL-buffer pointer at the switch (`sg.json` `saved_state`). `SG-PDL-PHASE` depends on the PDL buffer's history and Lisp also computes new values of it (`sys/sys2/proces.lisp` 283, `sys/eh/eh.lisp` 310, `sys/sys/sgfctn.lisp` 95); the runtime ignores it on resume. `SG-AC-T` is excluded as a memory word although the processor's `t` is compared: the runtime writes its `t` there, the CADR the `M-T` of the moment it switched, possibly inside an operation, and the resumed stack group's `t` is compared as a field once it runs again. Of the others, the runtime writes the words of the registers the trap's error-table entry names, with the values that entry gives (design 5.4), because the error handler reads them; the rest have no defined value. The exclusion is provisional (D2) |
-| X5 | AMEM words outside the Lisp-visible and device-model words (sections 1.2, 6.1) | Not machine state; the `lm_state_t` fields among them are compared as MACH fields |
+| X5 | AMEM words outside the Lisp-visible and device-model words (sections 1.2, 6.1) | Not machine state; the `lm_state_t` fields among them are compared as fields, each where section 6.1 carries it (MACH, or AMEM for `catch_count` and `catch_action`) |
 | X6 | Contents of free frames | Not machine state (design 10.3) |
 | X7 | `budget`, `stop` | Run control of one slice, not machine state; not serialized |
 | X8 | Regular-PDL words above `sp`, and above the saved regular-PDL level of each stack group that is not running | Not state: the export flushes only the live buffer words, so the oracle image holds there whatever an earlier dump wrote, while an engine without a buffer leaves popped values in memory |
@@ -328,6 +345,8 @@ address in the low 24 bits, the rest zero.
 | `aging_scan` | word | Next frame for aging | A 310 |
 | `scav` | 6 words | Scavenger pointer, count, skip, region, region origin, PDL base | A 262-267 |
 | `tv_clock_counter` | word | Ticks to the next clock sequence break | A 363 |
+| `catch_count` | word | The last throw's count, or the value the last stack-group switch transmitted | A 440, carried in AMEM |
+| `catch_action` | word | The last throw's action, or the last stack-group argument list (`NIL` after a resume or a return) | A 441, carried in AMEM |
 | `budget` | u32 | Instructions left in this slice | Runtime only, not serialized |
 | `stop` | `lm_stop_t` | Why the last run returned, with its report | Runtime only, not serialized |
 
@@ -342,7 +361,11 @@ supplies time (design 11.1).
 The Chaosnet transmit words, the display's selected-sheet words and the
 mouse tracking words of section 1.2 are hidden state of device models
 (design 11), carried in AMEM at their microcode addresses until the
-device-state record exists. `tv_clock_counter` is an `lm_state_t` field
+device-state record exists. `catch_count` and `catch_action` are `lm_state_t`
+fields carried in AMEM at A 440 and 441 rather than in MACH: the oracle
+export already writes the microcode's A-memory there, so they need no
+MACH offset and no change to the export. The boot leaves them at the
+microload's 0 (uc-parameters 1124, 1128). `tv_clock_counter` is an `lm_state_t` field
 instead, although the microcode keeps it next to the display words: it
 times the clock sequence break, which is processor state (section 1),
 not the state of a device.
@@ -384,7 +407,8 @@ MACH is 160 bytes, little-endian:
 AMEM holds the A-memory window only: u32 window address, u32 A-memory
 words (1024), u32 zero, u32 zero, then the words. M-memory is not
 recorded; it equals A 0-37 (section 1). A reader takes from AMEM the
-Lisp-visible words and the device-model words of section 6.1; an image
+Lisp-visible words, the device-model words of section 6.1 and
+`catch_count` and `catch_action` (A 440, 441); an image
 the runtime writes holds zero in every other word, and an oracle image
 holds what the microcode left there.
 
@@ -516,8 +540,8 @@ table cell to state.
   the buffer's active words reach `A-PDL-BUFFER-HIGH-WARNING` on a frame
   push (`uc-call-return.lisp` 99, 737, 2148), so the instruction at
   which it fires depends on the buffer's history. The runtime has no
-  buffer. Default: the runtime stops with a report where a push would
-  pass `A-QLPDLH` instead of raising the trap, until a policy with an
+  buffer. Default: the runtime stops with a report where a push's address
+  would not be below `A-QLPDLH` (section 3) instead of raising the trap, until a policy with an
   explicit equivalence is chosen and the lockstep over deep recursion
   tests it.
 * D7. `A-LOCALP` at the first macroinstruction of a boot is the

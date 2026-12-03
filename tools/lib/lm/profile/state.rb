@@ -163,8 +163,13 @@ module LM
         row("A-SINF-PAD", "A-SINF-PDL-BASE", set: "not_modelled", reason: "return values of one structure-info call"),
         row("A-LAST-STACK-GROUP", set: "not_modelled", confirm: "contract D3",
                                   reason: "read only by the stack-group meter event"),
-        row("A-CATCH-TAG", "A-CATCH-ACTION", set: "not_modelled",
-                                             reason: "temporaries of throw, argument and switch routines"),
+        row("A-CATCH-TAG", set: "not_modelled", reason: "temporaries of throw, argument and switch routines"),
+        row("A-CATCH-COUNT", set: "hidden", field: "catch_count",
+                              reason: "the throw count or stack-group transmitted value, read by a later " \
+                                      "throw to a tag not found"),
+        row("A-CATCH-ACTION", set: "hidden", field: "catch_action",
+                               reason: "the throw action or stack-group argument list, copied into " \
+                                       "A-SG-CALLING-ARGS-POINTER by a later switch"),
         row("A-PAGE-TRACE-PTR", "A-PAGE-TRACE-UPC", set: "not_modelled", reason: "page-fault tracing, off"),
         row("A-METER-LENGTH", "A-METER-START-TIME", set: "not_modelled", reason: "microcode metering, off"),
         row("A-PDL-BUFFER-HIGH-WARNING", "A-PDL-LOOP-COUNT", set: "not_modelled", reason: "the PDL buffer"),

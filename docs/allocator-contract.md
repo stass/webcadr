@@ -335,7 +335,8 @@ of the funnel and the raw writes the microcode follows with a test
 it, such as `%MAKE-LIST`'s fill, never copy. `lm_alloc_write_test(vm,
 va, w)` is that test for the word `w` just stored at `va`; the stack
 closure outcome of the same dispatch (`DTP-STACK-CLOSURE`) is not this
-contract's and stays a stop.
+contract's and stays a stop, except in `lm_alloc_clean_pdl`, which
+passes over a stack closure (section 12).
 
 **The test** (`EXTRA-PDL-TRAP`, uc-tr 447-514):
 
@@ -696,7 +697,7 @@ carry the `lm_t0_` prefix, in `src/core/interp_internal.h`):
 | `lm_alloc(vm, rep, spec, n, transport, roots, &a)` | Section 3, with sections 4 and 6; completes with the address, traps with an error-table entry, or stops. `rep` is LIST or STRUCTURE; `spec` the area spec word (`NIL`: `A-CNSADF`); `roots` one optional word per CADR register M-ZR, M-A to M-E, M-T, M-R, M-Q, M-I, M-J, which the purge reads and rewrites in that order (section 6), or none |
 | `lm_alloc_write_test(vm, va, w)` | Section 7's test on the word just stored at `va`; may allocate and rewrite `va` |
 | `lm_write_tested(vm, va, w)`, `lm_write_typed(vm, va, kind, w)` | The funnel's raw and typed writes followed by `lm_alloc_write_test`: every store the CADR follows with `GC-WRITE-TEST` goes through one of them |
-| `lm_alloc_clean_pdl(vm, first, last)` | The write test on each regular PDL word from `first` to `last`, ascending, as a store at its own address, with rule 3 of section 7 not applied: what the CADR's PDL-buffer dump does to the words it writes (the dumper moves the buffer's base past each word before testing it, `EXTRA-PDL-TRAP-0`, uc-tr 520-535, so the word is never exempt) |
+| `lm_alloc_clean_pdl(vm, first, last)` | The write test on each regular PDL word from `first` to `last`, ascending, as a store at its own address, with rule 3 of section 7 not applied and a `DTP-STACK-CLOSURE` word passed over (the dumper's `I-ARG 1` drop-through, `STACK-CLOSURE-TRAP-REALLY`, uc-stack-closure 31-34): what the CADR's PDL-buffer dump does to the words it writes (the dumper moves the buffer's base past each word before testing it, `EXTRA-PDL-TRAP-0`, uc-tr 520-535, so the word is never exempt) |
 | `lm_alloc_uncons(vm, a, k)` | Section 8 |
 | `lm_cons(vm, car, cdr)` | The operation of `CONS` (section 9) in the default cons area: the `DTP-LIST` pointer to a new cons of `car` and `cdr`, or the allocation's trap or stop |
 | `lm_region_number(vm, va, &region)` | `%REGION-NUMBER`'s lookup (`XRGN`, uc-pf 1250-1271), for a paged address: the address-space map's byte for `va`'s quantum; a nonzero byte is the region. Byte 0 at or above `A-V-FIRST-UNFIXED-AREA` (`LM_DYNAMIC_ORIGIN`: the last fixed area's origin plus its region length, rounded up to a quantum; `GET-AREA-ORIGINS`, uc-sa 871-878) gives none (`LM_REGION_NONE`); below it, the fixed area (and so region) with the last origin at or below `va` (`LM_FIXED_AREAS` ascends from origin 0), with no check against that area's end, so an address in a gap belongs to the area below it. Never traps; an address outside the paged space stops. `include/lm/region.h`, `src/core/region.c` |

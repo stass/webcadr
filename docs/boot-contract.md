@@ -443,7 +443,9 @@ comparison past the boot would hold.
   held in the window, exclusion X2): the microload's value (0).
 * **Device model** (25 words, `a_memory`, compared): the microload's
   values. The boot writes none.
-* **Hidden**: the MACH fields of section 6.
+* **Hidden**: the MACH fields of section 6, and `catch_count` and
+  `catch_action` (A 440, 441), which keep the microload's 0
+  (uc-parameters 1124, 1128; state contract 6.1).
 * **Derived**: `A-PHT-INDEX-MASK` and `-LIMIT` (B8), the PDL limits
   (B14), `A-LOCALP` (section 7) and the array-register copies (464-471,
   microload values). Not held, not compared.

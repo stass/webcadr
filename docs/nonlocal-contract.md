@@ -44,15 +44,21 @@ interpreter's other operation steps do.
 
 | Name | Where | Use |
 |---|---|---|
-| `catch_tag` | A memory `A-CATCH-TAG` (`state.json`) | the tag a throw looks for |
-| `catch_count` | A memory `A-CATCH-COUNT` | frames left before an `*UNWIND-STACK` resumes, or `NIL` |
-| `catch_action` | A memory `A-CATCH-ACTION` | a function to call instead of resuming, or `NIL` |
+| `catch_tag` | `A-CATCH-TAG` (A 437, `state.json`), a temporary every throw writes before reading | the tag a throw looks for |
+| `catch_count` | `lm_state_t` field `catch_count`, the word `A-CATCH-COUNT` (A 440, `state.json`) | frames left before an `*UNWIND-STACK` resumes, or `NIL` |
+| `catch_action` | `lm_state_t` field `catch_action`, the word `A-CATCH-ACTION` (A 441, `state.json`) | a function to call instead of resuming, or `NIL` |
 | `o` | `A-QLBNDO` | the special PDL's origin (instruction contract 15.2) |
 | call block | `ap - 3` to `ap`, and at `ipmark` | the four words of 14 (call state `cs`, exit state, entry state, function) |
 | ADI | below a call block | section 3 |
 
-The three `A-CATCH-` words are guest-visible machine state; a throw
-leaves them holding the values it ran with. Call-state fields used here
+A throw leaves the three `A-CATCH-` words holding the values it ran
+with. A 440 and A 441 are also the stack-group switch's `A-SG-TEM` and
+`A-SG-TEM1`, and a throw to a tag that is not found reads them without
+setting them (9.2), so `catch_count` and `catch_action` are hidden
+state fields that a saved image carries (state contract 1.2 and 6.1;
+`docs/stack-group-contract.md` section 3 and SG4).
+
+Call-state fields used here
 (`frame.json` `state_fields`, bit position and size in decimal):
 `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` (0, 8) `da`, `%%LP-CLS-DELTA-TO-OPEN-BLOCK`
 (8, 8) `do`, `%%LP-CLS-DESTINATION` (16, 4) `dest`, `%%LP-CLS-ADI-PRESENT`
