@@ -6,12 +6,16 @@
 # Fails if a source or build file holds a byte outside ASCII, printing
 # FILE:LINE for the first such line of each. It reads every file git tracks
 # or would track (untracked files that are not ignored), except Markdown
-# prose, which CLAUDE.md exempts. Run from anywhere in the repository.
+# prose, which CLAUDE.md exempts, and the binary state images of the
+# committed fixtures (docs/fixtures.md section 7). Run from anywhere in
+# the repository.
 #
 #   tools/check-ascii
 
 module CheckAscii
   ROOT = File.expand_path("..", __dir__)
+  # Files that are data, not source.
+  BINARY = "tests/fixtures/**/*.lmstate"
 
   module_function
 
@@ -23,7 +27,9 @@ module CheckAscii
     listing = IO.popen(%W[git -C #{ROOT} ls-files -z --cached --others --exclude-standard]) { _1.binmode.read }
     abort "check-ascii: git ls-files failed" unless $?.success?
 
-    listing.split("\0".b).reject { _1.end_with?(".md".b) }.select { File.file?(File.join(ROOT, _1)) }
+    listing.split("\0".b)
+           .reject { _1.end_with?(".md".b) || File.fnmatch?(BINARY, _1, File::FNM_PATHNAME) }
+           .select { File.file?(File.join(ROOT, _1)) }
   end
 
   def offence(path)

@@ -50,7 +50,7 @@ class TestFixtureRun < Minitest::Test
     narrow = built("narrow", 10, 20, %w[A])
     other = built("other", 30, 40, %w[D])
     choice = FR.choose([narrow, other, wide], required: %w[A B C D])
-    assert_equal [wide, other], choice.chosen
+    assert_equal [wide, other], choice.chosen.first(2)
     assert_empty choice.uncovered
   end
 
@@ -58,15 +58,29 @@ class TestFixtureRun < Minitest::Test
     late_short = built("late", 500, 510, %w[A])
     early_short = built("early", 100, 110, %w[A])
     long = built("long", 1, 50, %w[A])
-    assert_equal [early_short], FR.choose([long, late_short, early_short], required: %w[A]).chosen
+    assert_equal early_short, FR.choose([long, late_short, early_short], required: %w[A]).chosen.first
   end
 
   def test_choice_stops_when_nothing_adds_a_row_and_reports_the_rest
     only_extra = built("x", 1, 5, %w[Z])
     a = built("a", 10, 15, %w[A Z])
     choice = FR.choose([only_extra, a], required: %w[A B])
-    assert_equal [a], choice.chosen
+    assert_equal [a, only_extra], choice.chosen
     assert_equal %w[B], choice.uncovered
+  end
+
+  def test_choice_fills_to_the_floor_with_the_shortest_non_overlapping_fixtures
+    a = built("a", 100, 200, %w[A])
+    inside = built("inside", 150, 151, %w[Z])
+    late = built("late", 900, 905, %w[Z])
+    early = built("early", 10, 15, %w[Z])
+    long = built("long", 300, 400, %w[Z])
+    assert_equal [a, early, late, long], FR.choose([long, late, inside, early, a], required: %w[A]).chosen
+  end
+
+  def test_choice_fill_stops_at_the_floor
+    many = (1..FR::FLOOR + 5).map { built("w#{_1}", _1 * 10, (_1 * 10) + 1, %w[Z]) }
+    assert_equal many.first(FR::FLOOR), FR.choose(many.reverse, required: []).chosen
   end
 
   def test_choice_of_nothing_built_leaves_every_row_uncovered

@@ -19,8 +19,10 @@ module LM
   #
   # A run directory (tests/fixtures/PROFILE/RUN) holds run.json, the
   # replayed events.txt, the required.txt row list the choice covered,
-  # and one directory per chosen window with entry.lmstate, trace.txt and
-  # exit.lmstate.
+  # and one directory per chosen window with entry.lmstate, trace.txt
+  # and exit.lmstate. It may also hold uncovered.txt: the required rows
+  # that no clean window of the run holds and another run covers
+  # (section 11).
   module FixtureRun
     # A windows file, fixture or run directory that is refused.
     class FormatError < Error; end
@@ -34,8 +36,10 @@ module LM
     # A fixture trace is at most a few header lines and 1001 records.
     TRACE_LINES_LIMIT = 1100
     FILES = %w[entry.lmstate trace.txt exit.lmstate].freeze
-    RUN_FILES = %w[run.json events.txt required.txt].freeze
+    RUN_FILES = %w[run.json events.txt required.txt uncovered.txt].freeze
     LICENSE = "AGPL-3.0-or-later"
+    # The floor on the fixtures a run chooses (section 11).
+    FLOOR = 20
 
     # A window of the windows file: boundaries first (N) to last (M).
     Window = Data.define(:name, :first, :last) do
@@ -103,7 +107,9 @@ module LM
 
     # Section 5's final choice: repeatedly the fixture that adds the most
     # required rows not yet covered, the shorter on a tie, then the lower
-    # N, until every required row is covered or none adds one.
+    # N, until every required row is covered or none adds one; then, to
+    # reach FLOOR, the shortest remaining fixtures that overlap no chosen
+    # window, the lower N on a tie.
     def choose(built, required:)
       chosen = []
       left = required
@@ -116,8 +122,20 @@ module LM
         left -= best.rows
         pool -= [best]
       end
-      Choice.new(chosen:, uncovered: left)
+      Choice.new(chosen: fill(chosen, pool), uncovered: left)
     end
+
+    # chosen and then, while fewer than FLOOR, the shortest of pool (the
+    # lower N on a tie) that overlap none of them. The windows of one
+    # windows file never overlap; the test keeps choose total over any
+    # list of fixtures.
+    def fill(chosen, pool)
+      pool.sort_by { [_1.window.length, _1.window.first] }.each_with_object(chosen.dup) do |b, out|
+        out << b if out.size < FLOOR && out.none? { overlap?(_1.window, b.window) }
+      end
+    end
+
+    def overlap?(a, b) = a.first <= b.last && b.first <= a.last
 
     # The run record of section 7 as a Hash for JsonText. windows: the
     # chosen ones, in increasing N. Every value is a fact of the run; no
@@ -146,14 +164,24 @@ module LM
       record = read_record(File.join(dir, "run.json"))
       listed = recorded_windows(record)
       required = FixtureSelect.read_rows(File.join(dir, "required.txt"), known:)
+      uncovered = uncovered_rows(dir, known:)
       present = Dir.children(dir) - RUN_FILES
       found = listed.select { present.include?(_1.name) }
       checked = found.map { audit_fixture(File.join(dir, _1.name), _1, record:, geometry:, word_rows:) }
+      covered = checked.flat_map(&:last)
       run_problems(dir, record) +
         (present - listed.map(&:name)).map { "#{_1}: not in run.json" } +
         (listed - found).map { "#{_1.name}: listed in run.json but absent" } +
         found.zip(checked).flat_map { |window, (problems, _)| problems.map { "#{window.name}: #{_1}" } } +
-        (required - checked.flat_map(&:last)).map { "required row #{_1} is in no fixture" }
+        (required - uncovered - covered).map { "required row #{_1} is in no fixture" } +
+        (uncovered - required).map { "uncovered row #{_1} is not required" } +
+        (uncovered & covered).map { "uncovered row #{_1} is in a fixture" }
+    end
+
+    # The rows of the run's uncovered.txt; none when it is absent.
+    def uncovered_rows(dir, known:)
+      path = File.join(dir, "uncovered.txt")
+      File.exist?(path) ? FixtureSelect.read_rows(path, known:) : []
     end
 
     RECORD_LIMIT = 1 << 16

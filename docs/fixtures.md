@@ -215,8 +215,11 @@ most its 1024 shortest candidates in memory, so it can end with fewer than
 four (the selector reports each such row). After the build, the
 fixtures that built are chosen greedily: the one that adds the most
 required rows not yet covered, the shorter on a tie, then the lower N,
-until every required row is covered or none adds one. The rest are
-deleted, and a required row left uncovered is reported. Both steps are
+until every required row is covered or none adds one. If fewer than
+twenty are chosen (the floor of section 11), the choice continues with
+the shortest remaining fixtures that built and overlap no chosen
+window, the lower N on a tie, until twenty are chosen or none remains.
+The rest are deleted, and a required row left uncovered is reported. Both steps are
 functions of their inputs, so the choice is reproducible.
 
 Seven instruction forms were never executed in the S0.11 run (`ND1-UNUSED`,
@@ -263,16 +266,25 @@ and costs nothing else.
 
 ```
 tests/fixtures/README.md          licence and provenance notice
+tests/fixtures/COPYING.AGPL-3.0   the licence text of the fixture data
 tests/fixtures/100/RUN/run.json   the run record
 tests/fixtures/100/RUN/events.txt the replayed event script
 tests/fixtures/100/RUN/required.txt the required rows the choice covers
+tests/fixtures/100/RUN/uncovered.txt required rows no window holds (optional)
 tests/fixtures/100/RUN/NAME/      entry.lmstate, trace.txt, exit.lmstate
 ```
 
 `tools/fixture-run --stop-at COUNT WINDOWS WORKDIR RUNDIR` reads
 `events.txt` and `required.txt` from RUNDIR, runs the reference and the
 builds in WORKDIR (outside the repository), and copies the chosen
-fixtures and `run.json` into RUNDIR.
+fixtures and `run.json` into RUNDIR. With `--reuse` after COUNT,
+WORKDIR is an earlier run's with the same windows and events, and the
+choice is made again over its builds without running the reference.
+
+`uncovered.txt` lists, with the reason in comments, the required rows
+that the run executes but no clean window of it holds; another run
+covers them (section 11). The audit does not require them of this run
+and reports a listed row that a fixture does hold.
 
 `100` is the profile; RUN names one reference run; NAME is the window's
 name, which the selector forms from the shape and N (`body-265001234`).
@@ -292,7 +304,9 @@ of its trace when asked.
 **Licence.** The images hold words of the System 100 world, and the
 A-memory section words of its microcode's state: data under
 AGPL-3.0-or-later, not project code. `tests/fixtures/README.md` says so,
-names the release and its `sources.lock` entry, and states that nothing
+names the release and its `sources.lock` entry, points at the licence
+text `tests/fixtures/COPYING.AGPL-3.0` (pinned in `sources.lock` as
+`agpl-3.0.txt`), and states that nothing
 under `tests/fixtures` is linked into or shipped with the runtime.
 
 **No private data.** A fixture run replays a committed script and takes no
@@ -304,10 +318,9 @@ recording of a live session is never used.
 **Size.** An image is about 4.7 KB of fixed sections (A-memory is 4.2 KB of
 it) plus 1032 bytes per frame; a trace record is about 56 bytes (S0.11).
 The limits of 64 frames and 1000 instructions bound a fixture at about
-198 KB. The typical size is provisional: no window has been measured, and
-the fork package's first window run supplies the numbers. The limits hold
-whatever it finds: the selector enforces the length and the builder the
-frame count.
+198 KB. The twenty fixtures of the S0.11 run take 20 to 87 KB each,
+749 KB in all with the run files. The limits hold whatever a run
+finds: the selector enforces the length and the builder the frame count.
 
 ## 8. Running a fixture
 
@@ -382,7 +395,7 @@ bytes. Each passing case has a seeded failure showing that the check ran:
 | A window whose stack peaks in a page above the live words of both images builds with that page's frame in F | The same window with that page given no frame in the synthetic table is refused naming the page |
 | The harness passes a synthetic fixture on an engine and reports M - N instructions run | One `tos` changed in record k fails at boundary k naming the field; one word changed in an exit frame fails naming frame and word; a fixture with N = M is refused |
 | The selector finds the body and call windows of a hand-written trace | The trace with an `X` line inside an activation, with a frame pointer that returns below the caller's, and with an instruction outside the allowed set: none is selected |
-| The coverage test decodes every committed trace and finds every required row | With one fixture directory removed from a copy, it names the rows that lost their only fixture |
+| The coverage test decodes every committed trace and finds every required row not in `uncovered.txt` | With one fixture directory removed from a copy, it names the rows that lost their only fixture; a row a fixture holds, added to `uncovered.txt`, is reported |
 | Every committed fixture passes the reader, matches its `run.json` entry (N, M, disk digest) and the size limits | A copy with one byte changed fails the image's digest; a fixture missing from `run.json` is reported |
 
 Rebuilding a run's fixtures from its record and comparing bytes is a
@@ -393,7 +406,11 @@ The state image fuzz target covers partial images.
 
 1. **Coverage for the S2.2 gate.** The required set is the 49 forms the
    S0.11 run executed plus at least one misc row; twenty fixtures is a
-   floor, not a target. Misc rows gain fixtures as S3 implements them
+   floor, not a target, which the choice fills (section 5). The forms
+   S0.11 executed but no clean window of it holds are listed in the
+   run's `uncovered.txt` and covered by a second, purpose-made run
+   (TODO.md), whose session compiles and calls small functions that
+   use them. Misc rows gain fixtures as S3 implements them
    (plan S3.10). The catalog has 56 forms under 15 dispatch entries; the
    seven forms the run never executed are covered by synthetic cases
    (design 13.2) when an S2 package implements them.

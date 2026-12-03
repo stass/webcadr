@@ -6,17 +6,22 @@
 # Runs the window pass of a fixture run (docs/fixtures.md sections 5 to 7;
 # tools/lib/lm/fixture_run.rb):
 #
-#   tools/fixture-run --stop-at COUNT WINDOWS WORKDIR RUNDIR
+#   tools/fixture-run --stop-at COUNT [--reuse] WINDOWS WORKDIR RUNDIR
 #
 # WINDOWS is tools/fixture-select's output for the same session. RUNDIR is
 # the committed run directory, tests/fixtures/PROFILE/RUN, already holding
 # the hand-written event script events.txt and the required rows
-# required.txt. WORKDIR, which must not exist, receives the reference run
-# (reference/run-usim.sh replaying events.txt with the windows, stopped
-# at COUNT) and one `lm fixture` build per window. The fixtures that
-# built are chosen greedily to cover the required rows; the chosen ones
+# required.txt, and optionally uncovered.txt. WORKDIR, which must not
+# exist, receives the reference run (reference/run-usim.sh replaying
+# events.txt with the windows, stopped at COUNT) and one `lm fixture`
+# build per window. The fixtures that built are chosen greedily to cover
+# the required rows, then filled to the floor; the chosen ones
 # are copied into RUNDIR with its run.json. Refusals, the choice and the
 # rows left uncovered are reported on standard error.
+#
+# With --reuse, WORKDIR is an earlier run's, with the same windows and
+# events: the choice is made again over its builds without running the
+# reference or lm fixture, so a change to the choice needs no new run.
 #
 # $LM_REF is the reference build (reference/build-usim.sh), $LM the lm
 # binary (default build/native/lm).
@@ -36,7 +41,7 @@ SECONDS = 7200
 TRACE_INTERVAL = 1_000_000
 DISK = "disk-sys-100-0.img"
 
-def usage = abort("usage: tools/fixture-run --stop-at COUNT WINDOWS WORKDIR RUNDIR")
+def usage = abort("usage: tools/fixture-run --stop-at COUNT [--reuse] WINDOWS WORKDIR RUNDIR")
 
 def adapter_ini(work, stop_at) = <<~INI
   [adapter]
@@ -71,6 +76,18 @@ def build(window, work, lm, word_rows)
   FR::Built.new(window:, rows: FR.executed_rows(records, word_rows:))
 end
 
+# The Built of an earlier run's build, or why there is none.
+def earlier_build(window, work, word_rows)
+  out = File.join(work, "built", window.name)
+  return "no build in WORKDIR" unless FR::FILES.all? { regular?(File.join(out, _1)) }
+
+  records = File.open(File.join(out, "trace.txt"), "rb") { FR.read_records(_1) }
+  FR::Built.new(window:, rows: FR.executed_rows(records, word_rows:))
+end
+
+# A symbolic link would copy a file from elsewhere into RUNDIR.
+def regular?(path) = File.file?(path) && !File.symlink?(path)
+
 # The run's final digest line, which must be at stop_at: a run cut short
 # by the wall-clock limit would otherwise be recorded as complete.
 def last_digest(trace, stop_at)
@@ -97,15 +114,19 @@ def report(refused, choice, required)
   choice.uncovered.each { warn "fixture-run: required row #{_1} is in no fixture" }
 end
 
-usage unless ARGV.size == 5 && ARGV[0] == "--stop-at" && ARGV[1].match?(/\A[1-9][0-9]{0,11}\z/)
-stop_at = Integer(ARGV[1], 10)
-windows_path, work, run_dir = ARGV[2..].map { File.expand_path(_1) }
+reuse = ARGV[2] == "--reuse"
+args = reuse ? ARGV[0, 2] + ARGV[3..] : ARGV
+# A misplaced --reuse would otherwise be taken as a path.
+usage if args[2..].to_a.any? { _1.start_with?("-") }
+usage unless args.size == 5 && args[0] == "--stop-at" && args[1].match?(/\A[1-9][0-9]{0,11}\z/)
+stop_at = Integer(args[1], 10)
+windows_path, work, run_dir = args[2..].map { File.expand_path(_1) }
 begin
   profile_dir = File.join(ROOT, "profiles", File.basename(File.dirname(run_dir)))
   raise LM::Error, "#{run_dir}: no profile #{profile_dir}" unless File.directory?(profile_dir)
   raise LM::Error, "#{run_dir}: run name is not [a-z0-9-]" unless FR::NAME.match?(File.basename(run_dir))
-  stray = Dir.children(run_dir) - %w[events.txt required.txt]
-  raise LM::Error, "#{run_dir} holds more than events.txt and required.txt" unless stray.empty?
+  inputs = FR::RUN_FILES - ["run.json"]
+  raise LM::Error, "#{run_dir} holds more than #{inputs.join(', ')}" unless (Dir.children(run_dir) - inputs).empty?
   # Run data never goes into the working tree, except its ignored var/.
   inside = [work, ROOT].map { File.join(_1, "") }.then { |w, r| w.start_with?(r) && !w.start_with?(File.join(r, "var/")) }
   raise LM::Error, "#{work}: WORKDIR must be outside the repository or under var/" if inside
@@ -119,13 +140,19 @@ begin
   lm = ENV.fetch("LM", File.join(ROOT, "build/native/lm"))
   ref = File.expand_path(ENV.fetch("LM_REF", File.join(ROOT, "var/ref")))
 
-  Dir.mkdir(work)
-  File.write(File.join(work, "windows.txt"), windows_text)
-  FileUtils.cp(File.join(run_dir, "events.txt"), File.join(work, "events.txt"))
-  run_reference(work, stop_at)
-  Dir.mkdir(File.join(work, "built"))
+  if reuse
+    same = %w[windows.txt events.txt].zip([windows_path, File.join(run_dir, "events.txt")])
+                                     .all? { FileUtils.compare_file(File.join(work, _1), _2) }
+    raise LM::Error, "#{work}: not a run of these windows and events" unless same
+  else
+    Dir.mkdir(work)
+    File.write(File.join(work, "windows.txt"), windows_text)
+    FileUtils.cp(File.join(run_dir, "events.txt"), File.join(work, "events.txt"))
+    run_reference(work, stop_at)
+    Dir.mkdir(File.join(work, "built"))
+  end
 
-  results = windows.to_h { [_1, build(_1, work, lm, word_rows)] }
+  results = windows.to_h { [_1, reuse ? earlier_build(_1, work, word_rows) : build(_1, work, lm, word_rows)] }
   built = results.values.grep(FR::Built)
   refused = results.reject { _2.is_a?(FR::Built) }.transform_keys(&:name)
   choice = FR.choose(built, required:)
