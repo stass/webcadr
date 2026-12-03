@@ -622,7 +622,11 @@ that falls outside or between its packages.
   code is in the frame set only when a later fetch reads the same page.
   Add the frame holding the entry image's pc to F (through the page hash
   table) and rebuild the committed fixtures from their window exports
-  before the first fixture runs (`docs/lockstep.md` section 7).
+  before the first fixture runs (`docs/lockstep.md` section 7). In the
+  same rebuild, order the floor fill (docs/fixtures.md 5) by distinct
+  rows held, then length: the shortest-first fill chose five
+  one-instruction windows that add no coverage; and drop its "overlaps no
+  chosen window" test, which windows from one file can never fail.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
