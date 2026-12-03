@@ -60,9 +60,11 @@ WASM_FEATURES := -mcpu=mvp -mbulk-memory -msign-ext -mmutable-globals \
 	-mnontrapping-fptoint
 WASM_VALIDATE_FEATURES := \
 	wasm1,bulk-memory,sign-extension,mutable-global,saturating-float-to-int
-# A frame past 16 KiB would crowd the 64 KiB stack (WASM_LDFLAGS).
+# A frame past 24 KiB would crowd the 64 KiB stack (WASM_LDFLAGS). The
+# largest frame is lm_band_decode's band_t, about 19 KiB, at the top of a
+# boot; a state image (lm_state_image_t, about 136 KiB) never goes on it.
 WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
-	-Wframe-larger-than=16384 \
+	-Wframe-larger-than=24576 \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
