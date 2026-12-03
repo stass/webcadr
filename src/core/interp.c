@@ -1221,6 +1221,30 @@ advance_time(lm_t *vm)
 	return nothing_due(vm, false);
 }
 
+/*
+ * The fetch a boundary follows (docs/lockstep.md 3). The CADR fetches an
+ * instruction's word before it dispatches it, so lm_run reads the word
+ * holding the halfword at fef/pc through the funnel before it returns at
+ * a boundary: a page the word misses is brought in by the pager there,
+ * and the boundary record finds the word resident. The CADR's fetch
+ * checks no bound, so neither does this one (limit UINT32_MAX); step()
+ * checks the FEF's and fetches the word again, normally a hit, and its
+ * fetch is the one whose word runs. A fetch that stops stops at the
+ * boundary, the instruction before it counted.
+ */
+static bool
+fetch_at_boundary(lm_t *vm)
+{
+	insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc};
+	uint16_t word;
+	lm_mem_status_t status;
+
+	status = lm_mem_fetch_code(lm_q_pointer(in.fef), in.pc, UINT32_MAX,
+	    &word);
+	return status == LM_MEM_OK ||
+	    lm_t0_mem_stop(vm, &in, status, "the code fetch stopped");
+}
+
 lm_run_t
 lm_run(lm_t *vm, uint32_t budget)
 {
@@ -1235,7 +1259,7 @@ lm_run(lm_t *vm, uint32_t budget)
 			return vm->state.stop.reason;
 		vm->state.icount++;
 		vm->state.budget--;
-		if (!advance_time(vm))
+		if (!advance_time(vm) || !fetch_at_boundary(vm))
 			return vm->state.stop.reason;
 	}
 	return LM_STOP_BUDGET;

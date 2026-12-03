@@ -1182,6 +1182,92 @@ LM_TEST(interp_b12_second_halfword_page_fault_changes_nothing)
 }
 
 /*
+ * The fetch the boundary follows (docs/lockstep.md 3): a MOVE at 777, the
+ * last halfword of the FEF's first page, then the next instruction at
+ * 1000, on a page that is not resident.
+ */
+static void
+next_instruction_on_a_missing_page(void)
+{
+	setup();
+	/* Three pages long; the last, which lm_fef_open reads, resident. */
+	LM_CHECK(test_pht_map(NEXT_PAGE + 1, 10, LM_XLATE_READ_WRITE, 0));
+	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(3 * BIG_WORDS / 2));
+	poke(FEF_AT + 3 * BIG_WORDS / 2 - 1, 0xffffffffu);
+	poke(AP + 1, FIX(3));
+	half(0777, MOVE(D_PDL, 6, 0));
+	vm.state.pc = 0777;
+}
+
+/* A pager that maps the next page to frame 9 and counts its calls. */
+static unsigned fetch_pager_calls;
+
+static lm_mem_status_t
+fetch_pager_fault(void *ctx, const lm_mem_fault_t *f, bool *written)
+{
+	(void)ctx;
+	fetch_pager_calls++;
+	*written = false;
+	if (f->page != NEXT_PAGE || f->write)
+		return LM_MEM_UNIMPLEMENTED;
+	return test_pht_map(NEXT_PAGE, 9, LM_XLATE_READ_WRITE, 0) ?
+	    LM_MEM_OK : LM_MEM_BAD_TABLE;
+}
+
+static lm_mem_status_t
+fetch_pager_map_bits(void *ctx, uint32_t page, uint32_t *flags)
+{
+	(void)ctx;
+	(void)page;
+	*flags = 0;
+	return LM_MEM_UNIMPLEMENTED;
+}
+
+/*
+ * lm_run returns at a boundary only after the fetch of its instruction:
+ * the pager brings the page in, so the boundary record's peek of the
+ * instruction finds it resident.
+ */
+LM_TEST(interp_boundary_follows_the_fetch_that_pages_the_instruction_in)
+{
+	lm_q_t word;
+
+	next_instruction_on_a_missing_page();
+	LM_CHECK(lm_mem_peek(FEF_AT + 0400, &word) == LM_MEM_PAGE_FAULT);
+	fetch_pager_calls = 0;
+	lm_mem_set_pager(&(lm_mem_pager_t){
+	    fetch_pager_fault, fetch_pager_map_bits, NULL});
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.icount == 1 && vm.state.pc == 01000 &&
+	    vm.state.sp == SP + 1);
+	LM_CHECK(fetch_pager_calls == 1);
+	LM_CHECK(lm_mem_peek(FEF_AT + 0400, &word) == LM_MEM_OK);
+	/* The instruction's own fetch then hits: no further pager call. */
+	half(01000, MOVE(D_PDL, 6, 0));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.icount == 2 && vm.state.pc == 01001 &&
+	    vm.state.sp == SP + 2 && fetch_pager_calls == 1);
+	lm_mem_set_pager(NULL);
+}
+
+/*
+ * Without a pager the fetch the boundary follows stops there, after the
+ * instruction before it is counted, naming the instruction it fetched.
+ */
+LM_TEST(interp_fetch_before_the_boundary_stops_at_it_without_a_pager)
+{
+	next_instruction_on_a_missing_page();
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.icount == 1 && vm.state.pc == 01000 &&
+	    vm.state.sp == SP + 1);
+	LM_CHECK(vm.state.stop.pc == 01000 && vm.state.stop.fef == vm.state.fef);
+	LM_CHECK(vm.state.stop.has_mem &&
+	    vm.state.stop.mem.status == LM_MEM_PAGE_FAULT &&
+	    vm.state.stop.mem.access == LM_MEM_CODE_FETCH &&
+	    vm.state.stop.mem.address == FEF_AT + 0400);
+}
+
+/*
  * Section 12: data movement, list and predicate operations. The memory
  * of 12.14: the CDR-coded list (1 2 3) at LIST_AT, a full node at
  * NODE_AT (FIX 7, then LIST LIST_AT; the contract's 200000 is the FEF

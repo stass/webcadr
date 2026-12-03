@@ -217,9 +217,15 @@ producing digests that look comparable and are not. `lm run` and
 **A word the record cannot read.** When either peek returns no word the
 run ends with `FAULT`, naming the address and the peek's status. The
 reference always has both words: `tos` in its buffer, `inst` already
-fetched. Without a pager the interpreter's own fetch stops at the same
-instruction, so the record ends no run early; section 11 says what a
-pager changes.
+fetched. The engine's boundary follows the fetch as the CADR's does:
+`lm_run` reads the word holding the next instruction through the funnel
+before it returns at a boundary, so a page that word misses is brought
+in by the pager there, and a fetch that stops stops the run at that
+boundary, the instruction before it counted, with the engine's report,
+which the record's `FAULT` does not replace. That fetch checks no FEF
+bound, as the CADR's checks none; the instruction's own fetch checks
+them. A run's first boundary is the image's, which follows no fetch of
+this run.
 
 **Trace text.** `lm trace` writes the adapter's format: `I count upc pc
 inst sp tos fp` (decimal count, the rest octal) and `D count digest`
@@ -626,7 +632,8 @@ target already covers the images. Committed fixtures run through
 | Value | Closed by | Until then |
 |---|---|---|
 | The facts of `lm_t` come from the image's A-memory words (section 2) | For a boot, `docs/boot-contract.md` section 7 gives them, from guest memory and the microload | A zero word leaves the fact unknown and the first use stops |
-| A record's state does not include the fetch of the instruction about to run. On the CADR the boundary follows that fetch (`inst` is the fetched halfword), so the reference's image at a boundary holds whatever the fetch changed: a page hash table word when the fetch is the first reference to its page, and with a pager the page itself and two clock reads. With a pager the peek of `inst` also fails on a page the interpreter's fetch would bring in, so a traced run would stop where an untraced one continues | A window whose last boundary's instruction is the first reference to its page, compared at exit; the pager package (plan S3.2) then places the fetch in `lm_run`, before the boundary, which removes both effects | The difference is a reported divergence on that table word, and the fixture is set aside, not loosened (`docs/fixtures.md` section 8). Without a pager no run stops early |
+| A boundary follows the fetch of the instruction about to run, as on the CADR, where `inst` is the fetched halfword: `lm_run` reads its word through the funnel before it returns at the boundary (section 3), so the engine's image there, like the reference's, holds whatever that fetch changed: a page hash table word when the fetch is the first reference to its page, and with a pager the page itself and two clock reads | A window whose last boundary's instruction is the first reference to its page, compared at exit | A difference there is a reported divergence on that table word, and the fixture is set aside, not loosened (`docs/fixtures.md` section 8) |
+| The fetch follows the boundary's deliveries (section 4), and a delivery that stops the run skips it. With deterministic time a page-in's clock reads can make a tick due, which this order delivers one boundary later than a fetch-first order would | A window in which the fetch's page-in makes the 60 Hz tick due, compared boundary by boundary | The order stands, and a tick one boundary off is a reported divergence; a stopped delivery's boundary follows no fetch, as a run's first boundary does (section 3) |
 | The unit of `events_delivered` as a log position (section 4) | A recorded log and its export, in plan S3.4 | A log is accepted only with `events_delivered` 0 |
 | The predicates for X4 and for X8's stack groups that are not running (section 5.3) | The stack-group layout in the core (plan S3.7) | They claim nothing; a difference there is reported |
 

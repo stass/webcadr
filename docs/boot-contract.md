@@ -412,8 +412,9 @@ memory).
 The first instruction's fetch makes no eighth page-in: `pc` 34 lies in
 the FEF's own page 2479, resident after page-in 7. (Should another
 world's first instruction lie on another page, its fetch belongs to the
-first boundary, as `docs/lockstep.md` section 11 places fetches, not to
-`lm_boot`.)
+first instruction's run, not to `lm_boot`; a run's first boundary follows
+no fetch (`docs/lockstep.md` section 3), so its record's peek of that
+instruction stops `FAULT` until the boot pages it in.)
 
 **`lm_boot` pages them in.** It obtains each value of B13-B16 by an
 ordinary guest access through the funnel, in the order above, so the

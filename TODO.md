@@ -701,14 +701,6 @@ that falls outside or between its packages.
   with a named exclusion set. The same table should give
   tools/lm/checkpoint.c `engine_a` its words: it restates lm_save's
   encoding of `A-DISK-OFFSET` and `A-DISK-MAXIMUM`.
-- [Medium] tools/lm/lockstep_main.c `run_loop`, docs/lockstep.md 11 (first
-  row): the boundary record peeks `inst` before the instruction's fetch,
-  so with a disk attached (`lm run --disk`) a run stops `FAULT` ("the
-  boundary record cannot peek a word it needs") at the first instruction
-  on a page the fetch would bring in. The System 100 boot's image stops
-  so at boundary 13 (fef 04002330000 pc 1000), while `lm_run` itself runs
-  on to icount 20. Place the fetch in `lm_run` before the boundary, as
-  the provisional row says.
 - [Medium] src/host/: the browser host does not attach a loaded image's
   disk. `lm_load_disk` (include/lm/load.h) refuses an image naming a
   persistent overlay, and the IDNT digest is the release image's, not
@@ -794,13 +786,15 @@ that falls outside or between its packages.
   read or write, that touches one stops with `FAULT` naming the block
   (docs/state-contract.md 6.2), as an absent frame does with
   `LM_MEM_ABSENT`.
-- [Medium] src/core/interp.c `lm_run`, docs/lockstep.md 11: on the CADR a
-  macroinstruction boundary follows the fetch of the instruction about to
-  run, so a reference image at a boundary holds what that fetch changed (a
-  page hash table word on a first reference; with a pager the page and two
-  clock reads, which move virtual time). `lm_run` fetches after the
-  boundary. Decide with the pager (S3.2) where the fetch belongs; until
-  then such a boundary is a reported divergence at a checkpoint.
+- [Medium] src/core/interp.c `fetch_at_boundary`, docs/lockstep.md 11:
+  the boundary fetch is unbounded, as the CADR's is, so code that runs
+  off the end of its FEF onto a page that is not resident stops at the
+  boundary with the fetch's page fault (UNIMPLEMENTED) rather than
+  `step()`'s `CODE_BOUND` (FAULT), and with a pager the page past the FEF
+  is paged in first (a device page is read). Only a broken image or frame
+  gets there (`restore_caller` takes the exit pc unbounded). Decide
+  whether the boundary fetch should refuse a pc past the FEF's limit
+  without opening the FEF, for example from the limit `step()` last read.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word

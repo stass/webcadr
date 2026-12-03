@@ -168,6 +168,17 @@ typedef struct lm {
  * nothing first; it stops again on a tick, timer or event no device takes
  * that is still due, or on a requested sequence break. The devices are those
  * lm_devices_attach() installed (lm/devices.h).
+ *
+ * The fetch (docs/lockstep.md 3). A boundary follows the fetch of its
+ * instruction, as on the CADR: after an instruction and its boundary's
+ * deliveries, lm_run reads the word holding the next instruction through
+ * the funnel, so a page that word misses is brought in by the pager
+ * before lm_run returns there. That read checks no FEF bound; the
+ * instruction's own fetch checks them and reads the word again. A read
+ * that stops stops the run at that boundary, the instruction before it
+ * counted, the report naming its fef and pc (nothing is decoded). The
+ * boundary a run starts at, and one whose deliveries stop the run,
+ * follow no such read.
  */
 lm_run_t lm_run(lm_t *vm, uint32_t budget);
 
