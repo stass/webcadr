@@ -949,3 +949,163 @@ LM_TEST(call_adl_entries_the_microcode_halts_on_or_the_contract_leaves_open_stop
 		LM_CHECK(stopped(cases[k].reason, cases[k].part));
 	}
 }
+
+/*
+ * %OPEN-CALL-BLOCK and %ACTIVATE-OPEN-CALL-BLOCK (21.3). The operands
+ * are pushed above the caller's sp: the function, the ADI pair count and
+ * the destination, the last at sp.
+ */
+enum { M_OPEN_CALL_BLOCK = 347, M_ACTIVATE_OPEN_CALL_BLOCK = 349 };
+
+#define ADI_FLAG LM_ADI_PREVIOUS_ADI_FLAG_MASK
+
+static uint16_t
+misc(unsigned number, unsigned dest)
+{
+	return (uint16_t)((dest << 14) | ((number >> 9) << 13) | (13u << 9) |
+	    (number & 0777u));
+}
+
+/* fn, n and d at `at` to at + 2, sp at the last. */
+static void
+open_operands(lm_vaddr_t at, lm_q_t fn, uint32_t n, uint32_t d)
+{
+	poke(at, NEXT(fn));
+	poke(at + 1, NEXT(FIX(n)));
+	poke(at + 2, NEXT(FIX(d)));
+	vm.state.sp = at + 2;
+}
+
+/* 21.3: the block is section 14's; the activation enters the callee. */
+LM_TEST(call_open_call_block_opens_a_block_that_activate_enters)
+{
+	setup();
+	open_operands(05005, FEFP(H_FEF), 0, D_PDL);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(0204010) && peek(05006) == FIX(0));
+	LM_CHECK(peek(05007) == FIX(0) && peek(05010) == FEFP(H_FEF));
+	LM_CHECK(vm.state.ipmark == 05010 && vm.state.sp == 05010);
+	LM_CHECK(vm.state.ap == AP && vm.state.t == FEFP(H_FEF));
+
+	/* The argument, then the activation: its own destination unused. */
+	LM_CHECK(step_at(042, op(OP_MOVE, D_PDL, R_FEF_REG, S_TWO)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(044, misc(M_ACTIVATE_OPEN_CALL_BLOCK, D_PDL)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05011) == LAST(FIX(2)) && vm.state.sp == 05011);
+	LM_CHECK(vm.state.ap == 05010 && vm.state.fef == FEFP(H_FEF));
+	LM_CHECK(vm.state.pc == 024);
+
+	/* The value goes where the block's destination says. */
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(2)));
+	LM_CHECK(vm.state.ap == AP && vm.state.fef == FEFP(CALLER));
+	LM_CHECK(vm.state.pc == 045 && vm.state.t == FIX(2));
+}
+
+/* 21.3 step 7: %OPEN-CALL-BLOCK delivers the function's typed pointer. */
+LM_TEST(call_open_call_block_delivers_the_function)
+{
+	setup();
+	open_operands(05005, FEFP(H_FEF), 0, D_IGNORE);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_PDL)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(04010) && peek(05010) == FEFP(H_FEF));
+	LM_CHECK(vm.state.sp == 05011 && peek(05011) == NEXT(FEFP(H_FEF)));
+	LM_CHECK(vm.state.ipmark == 05010);
+}
+
+/* 21.3: with no argument the function word itself gets CDR-NIL. */
+LM_TEST(call_activate_open_call_block_with_no_argument_marks_the_function)
+{
+	setup();
+	open_operands(05005, FEFP(G_FEF), 0, D_IGNORE);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(042, misc(M_ACTIVATE_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05010) == LAST(FEFP(G_FEF)));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.pc == 030);
+}
+
+/* 21.3 step 1: destination 4 is D-RETURN; 5 and above stop (OQ1). */
+LM_TEST(call_open_call_block_maps_destination_4_and_stops_past_it)
+{
+	setup();
+	open_operands(05005, FEFP(H_FEF), 0, 4);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(0404010));
+
+	setup();
+	open_operands(05005, FEFP(H_FEF), 0, 5);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "21.11 OQ1"));
+	LM_CHECK(vm.state.stop.address == 5 && vm.state.sp == 05007);
+	LM_CHECK(vm.state.t == FIX(1) && vm.state.ipmark == AP);
+	LM_CHECK(peek(05007) == NEXT(FIX(5)));
+}
+
+/*
+ * 21.3 step 6: one ADI pair at 05005 (the value) and 05006 (the info word,
+ * a fexpr call): the flag set in the info word, cleared in the lowest;
+ * LCTYP and ADI-PRESENT set. The activation of K, an ADL entry, then
+ * stops (14.6, 14.13 CQ2).
+ */
+LM_TEST(call_open_call_block_marks_the_adi_and_a_fexpr_call)
+{
+	const lm_q_t info = FIX(LM_ADI_FEXPR_CALL << LM_ADI_TYPE_POS);
+
+	setup();
+	poke(05005, FIX(7) | ADI_FLAG);
+	poke(05006, info);
+	open_operands(05007, FEFP(K_FEF), 1, D_IGNORE);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(7) && peek(05006) == (info | ADI_FLAG));
+	LM_CHECK(peek(05007) == (FIX(05012) | LM_LP_CLS_ADI_PRESENT_MASK));
+	LM_CHECK(peek(05011) == (FIX(0) | LM_LP_ENS_LCTYP_MASK));
+	LM_CHECK(vm.state.ipmark == 05012 && vm.state.sp == 05012);
+	LM_CHECK(step_at(042, misc(M_ACTIVATE_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "14.13 CQ2"));
+
+	/* Another ADI kind leaves LCTYP clear. */
+	setup();
+	poke(05005, FIX(7));
+	poke(05006, FIX(LM_ADI_RETURN_INFO << LM_ADI_TYPE_POS));
+	open_operands(05007, FEFP(H_FEF), 1, D_IGNORE);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05011) == FIX(0) && (peek(05006) & ADI_FLAG) != 0);
+	LM_CHECK((peek(05007) & LM_LP_CLS_ADI_PRESENT_MASK) != 0);
+}
+
+/* 21.3 step 4: an ADI reaching ap stops, the state as at the start. */
+LM_TEST(call_open_call_block_stops_when_the_adi_reaches_ap)
+{
+	setup();
+	open_operands(05005, FEFP(H_FEF), 2, D_IGNORE);
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "21.11 OQ2"));
+	LM_CHECK(vm.state.stop.address == 2 && vm.state.sp == 05007);
+	LM_CHECK(vm.state.ipmark == AP && peek(05006) == NEXT(FIX(2)));
+}
+
+/* 21.10: a stop in lm_call_open restores the three operand words. */
+LM_TEST(call_open_call_block_stop_at_the_pdl_limit_restores_the_operands)
+{
+	setup();
+	open_operands(05005, FEFP(H_FEF), 0, D_PDL);
+	vm.pdl_limit = 05010;
+	LM_CHECK(step_at(CODE, misc(M_OPEN_CALL_BLOCK, D_IGNORE)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "limit"));
+	LM_CHECK(vm.state.sp == 05007 && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.ipmark == AP && peek(05005) == NEXT(FEFP(H_FEF)));
+	LM_CHECK(peek(05006) == NEXT(FIX(0)));
+	LM_CHECK(peek(05007) == NEXT(FIX(D_PDL)));
+}

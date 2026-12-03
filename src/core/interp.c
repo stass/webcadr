@@ -825,6 +825,15 @@ static const handler_t handlers[] = {
 	    LM_FORM_MISC, 13, 511),
 	HANDLER("MISC 448", lm_t0_op_draw_char, LM_FORM_MISC, 13, 448),
 	HANDLER("MISC 449", lm_t0_op_draw_rectangle, LM_FORM_MISC, 13, 449),
+	HANDLER("MISC 347", lm_t0_op_open_call_block, LM_FORM_MISC, 13, 347),
+	HANDLER("MISC 349", lm_t0_op_activate_open_call_block,
+	    LM_FORM_MISC, 13, 349),
+	HANDLER("MISC 415", lm_t0_op_xbus_read, LM_FORM_MISC, 13, 415),
+	HANDLER("MISC 416", lm_t0_op_xbus_write, LM_FORM_MISC, 13, 416),
+	HANDLER("MISC 365", lm_t0_op_unibus_read, LM_FORM_MISC, 13, 365),
+	HANDLER("MISC 366", lm_t0_op_unibus_write, LM_FORM_MISC, 13, 366),
+	HANDLER("MISC 388", lm_t0_op_ap_leader, LM_FORM_MISC, 13, 388),
+	HANDLER("MISC 525", lm_t0_op_indicators_value, LM_FORM_MISC, 13, 525),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))

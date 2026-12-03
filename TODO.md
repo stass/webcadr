@@ -1263,17 +1263,27 @@ that falls outside or between its packages.
   `lm_t0_rewind`), each keyed on `stop.trap == NULL`. Make one shared
   funnel (record sp, t and the argument words; run a body with a context
   pointer; rewind on a non-trap stop) and route the misc rows through it.
-- [Medium] src/core: the 10 misc rows of docs/instruction-contract.md
-  section 21 (`%OPEN-CALL-BLOCK`, `%ACTIVATE-OPEN-CALL-BLOCK`, the four
-  bus rows, `AP-LEADER`, `%DRAW-CHAR`, `%DRAW-RECTANGLE`,
-  `INDICATORS-VALUE`) are specified, not implemented. Until they are, the
-  committed fixtures `s011/call-285023226`, `-285023745` and
-  `-285024168` stop on `%OPEN-CALL-BLOCK` (`MISC 347`, the instruction
-  after `%ASSURE-PDL-ROOM`) and `s27/call-1035007651` on
-  `INDICATORS-VALUE` (`MISC 525`). The experiments of 21.11 (OQ1, OQ2,
-  TQ1-TQ5, BQ1) close the provisional points; TQ2 decides whether the
-  boot's TV rows need the array-sheet path (`SELECT-SHEET-ARRAY`,
-  `BITBLT-DECODE-ARRAY`) before it passes.
+- [Medium] docs/instruction-contract.md 21.11: the experiments of 21.11
+  (OQ1, OQ2, TQ1-TQ5, BQ1) close the provisional points of the section
+  21 rows; TQ2 decides whether the boot's TV rows need the
+  array-sheet path (`SELECT-SHEET-ARRAY`, `BITBLT-DECODE-ARRAY`) before
+  it passes.
+- [Medium] docs/instruction-contract.md 21.2-21.4, src/core/op_bus.c,
+  src/core/op_call.c: contract questions the implementation reads one way
+  and no test against the reference settles. (1) 21.4 step 1 says the bus
+  read offset "must be `DTP-FIX` (`TRAP-UNLESS-FIXNUM`)", but 13.3's
+  `TRAP-UNLESS-FIXNUM` also passes `DTP-CHARACTER`; the reads let a
+  character pass, the writes (traps 101, 106, 110) and GET-32-BITS step 1
+  take `DTP-FIX` only, as their text says. Name the check of each of the
+  five sites, or record it under BQ1. (2) GET-32-BITS step 3 checks the
+  header-type field of `h` whatever its data type; numbers.c halts on a
+  word that is not `DTP-HEADER` there (`header_kind`). (3) 21.3 step 4's
+  formula `2n >= s - ap` stops when the lowest ADI word is at `ap + 1`,
+  while its parenthetical says "at or below `ap`" (`2n > s - ap`); the
+  code follows the formula (OQ2). (4) 21.3 says a fexpr block's
+  activation is where section 14 stops, but 14.5 consults LCTYP only for
+  a callee with a rest argument or an ADL: a fast-option callee without
+  one is entered as an ordinary call.
 - [Low] docs/instruction-contract.md 21: review residuals. The drawing
   limit (21.2) is checked on `h` times the columns before any work, so a
   huge height on a sheet with `LPL` > 0 stops where the CADR would trap

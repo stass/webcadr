@@ -1118,6 +1118,25 @@ lm_t0_op_set_array_leader(lm_t *vm, const insn_t *in)
 	    write_leader(vm, in, &s, q);
 }
 
+/*
+ * AP-LEADER, MISC 388 (21.5): ARRAY-LEADER's index check, pops, GAHDR
+ * and leader address (16.10); t := a locative to the slot, which is not
+ * read.
+ */
+bool
+lm_t0_op_ap_leader(lm_t *vm, const insn_t *in)
+{
+	start_t s = start_of(vm);
+	lm_vaddr_t slot;
+	uint32_t q;
+
+	if (!pop_fixnum_index(vm, in, LEADER_INDEX, &q) ||
+	    !pop_leader_slot(vm, in, &s, q, &slot))
+		return false;
+	vm->state.t = lm_q_make(0, LM_DTP_LOCATIVE, slot);
+	return lm_t0_deliver(vm, in);
+}
+
 bool
 lm_t0_op_arefi_array_leader(lm_t *vm, const insn_t *in)
 {

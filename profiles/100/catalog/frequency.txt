@@ -28,7 +28,7 @@
   25        4041534     3069748      971786  implemented  AREFI-NEW ARRAY-LEADER           ARRAY-LEADER
   26        3924559     2868149     1056410  implemented  QIBRN BR-NIL-POP                 BR-NIL-POP
   27        3071461     2427405      644056  implemented  MISC 206                         DPB
-  28        3071292     2427294      643998  specified   MISC 365                         %UNIBUS-READ
+  28        3071292     2427294      643998  implemented  MISC 365                         %UNIBUS-READ
   29        2795842     2151622      644220  implemented  QICAL0 CALL0                     CALL0
   30        2271042     1734435      536607  implemented  MISC 267                         INTERNAL-=
   31        2059786     1625367      434419  specified   MISC 302                         %CATCH-OPEN
@@ -42,7 +42,7 @@
   39        1000226      677980      322246  implemented  MISC 411                         EQ
   40         526628      414989      111639  implemented  MISC 236                         PLUSP
   41         511097      402773      108324  implemented  MISC 238                         \
-  42         509683      402308      107375  specified   MISC 416                         %XBUS-WRITE
+  42         509683      402308      107375  implemented  MISC 416                         %XBUS-WRITE
   43         509239      401949      107290  implemented  MISC 343                         %P-CONTENTS-OFFSET
   44         509116      401898      107218  implemented  MISC 266                         INTERNAL->
   45         452364      345740      106624  implemented  MISC 217                         ZEROP
@@ -105,7 +105,7 @@
   102           449         329         120  specified   MISC 257                         %RETURN-3
   103           434         346          88  implemented  MISC 232                         LSH
   104           404         235         169  implemented  MISC 512                         FIXNUMP
-  105           383         291          92  specified   MISC 415                         %XBUS-READ
+  105           383         291          92  implemented  MISC 415                         %XBUS-READ
   106           377         127         250  unverified  MISC 322                         %FUNCTION-INSIDE-SELF
   107           356         276          80  implemented  MISC 510                         NAMED-STRUCTURE-P
   108           346         232         114  unverified  MISC 362                         ARRAY-ACTIVE-LENGTH
@@ -115,11 +115,11 @@
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
   113           282         187          95  implemented  MISC 204                         %LOGDPB
   114           277         120         157  specified   MISC 258                         %RETURN-N
-  115           258         208          50  specified   MISC 388                         AP-LEADER
+  115           258         208          50  implemented  MISC 388                         AP-LEADER
   116           231         163          68  unverified  MISC 379                         ARRAYP
   117           230          78         152  implemented  MISC 481                         SET-AR-2
   118           213         176          37  implemented  MISC 215                         RPLACA
-  119           207         181          26  specified   MISC 347                         %OPEN-CALL-BLOCK
+  119           207         181          26  implemented  MISC 347                         %OPEN-CALL-BLOCK
   120           196         144          52  unverified  MISC 219                         INTEGERP
   121           190         187           3  implemented  MISC 420                         SPECIAL-PDL-INDEX
   122           189         109          80  unverified  MISC 328                         INTERNAL-FLOOR-2
@@ -132,7 +132,7 @@
   129           178         178           0  implemented  MISC 431                         %PAGE-STATUS
   130           163         163           0  unverified  MISC 320                         COPY-ARRAY-CONTENTS
   131           157         104          53  implemented  QIND3 SET-ZERO                   SET-ZERO
-  132           153         140          13  specified   MISC 349                         %ACTIVATE-OPEN-CALL-BLOCK
+  132           153         140          13  implemented  MISC 349                         %ACTIVATE-OPEN-CALL-BLOCK
   133           150         150           0  implemented  MISC 268                         INTERNAL-CHAR-EQUAL
   134           150         143           7  implemented  QICDAR CDAR                      CDAR
   135           138          89          49  implemented  MISC 246                         CONS
@@ -229,7 +229,7 @@
   226            11          11           0  implemented  QIND1 /                          /
   227            10           6           4  implemented  MISC 342                         %GC-CONS-WORK
   228            10           6           4  implemented  MISC 357                         %GC-SCAV-RESET
-  229            10          10           0  specified   MISC 366                         %UNIBUS-WRITE
+  229            10          10           0  implemented  MISC 366                         %UNIBUS-WRITE
   230            10          10           0  implemented  MISC 368                         %CHAOS-WAKEUP
   231            10           0          10  unverified  MISC 513                         SMALL-FLOATP
   232            10           2           8  implemented  MISC 530                         INTERNAL-GET-3
@@ -456,7 +456,7 @@
   -               0           0           0  unverified  MISC 522                         CARCDR
   -               0           0           0  unverified  MISC 523                         ENDP
   -               0           0           0  unverified  MISC 524                         CONSP-OR-POP
-  -               0           0           0  specified   MISC 525                         INDICATORS-VALUE
+  -               0           0           0  implemented  MISC 525                         INDICATORS-VALUE
   -               0           0           0  unverified  MISC 526                         %POINTER-TIMES
   -               0           0           0  unverified  MISC 527                         COMMON-LISP-AREF
   -               0           0           0  unverified  MISC 529                         COMMON-LISP-AR-1-FORCE

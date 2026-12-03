@@ -6,8 +6,10 @@
  * 14): CALL and CALL0 open a call block (14.2); D-LAST and CALL0 activate
  * it (14.4), entering the FEF by its fast argument option (14.5) or its
  * argument descriptor list (14.6) and finishing the entry (14.7); D-RETURN
- * pops the frame and delivers t where its call state says (14.8). Section
- * numbers below are the contract's.
+ * pops the frame and delivers t where its call state says (14.8).
+ * %OPEN-CALL-BLOCK and %ACTIVATE-OPEN-CALL-BLOCK (21.3) open and activate
+ * a block whose function and destination are data. Section numbers below
+ * are the contract's.
  *
  * Bounds (14.9). Every push goes through lm_t0_push and its PDL limit, and
  * every frame word is read or written through lm_t0_pdl_address, from
@@ -18,7 +20,8 @@
  * argument count below 100, a local count below 200, an ADL length below
  * 400, 22 bitmap bits) or, for a chain of returns, by ap, which each pass
  * lowers. The supplied argument count, sp - ipmark, is bounded only by the
- * PDL; no loop runs over it.
+ * PDL; no loop runs over it. %OPEN-CALL-BLOCK's ADI rewrite runs over 2n
+ * words it first checks lie above ap (21.3 step 4).
  *
  * What other packages define (14.11) stops LM_STOP_UNIMPLEMENTED naming
  * the package; what the microcode halts on stops LM_STOP_HALT.
@@ -95,17 +98,25 @@ frame_read(lm_t *vm, const insn_t *in, int64_t index, lm_q_t *out)
 	return lm_t0_pdl_read(vm, in, vm->state.ap, index, out);
 }
 
+/* A raw write of the PDL word `index` words from `base` (section 1). */
 static bool
-frame_write(lm_t *vm, const insn_t *in, int64_t index, lm_q_t q)
+pdl_write(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
+    lm_q_t q)
 {
 	lm_vaddr_t va;
 	lm_mem_status_t status;
 
-	if (!lm_t0_pdl_address(vm, in, vm->state.ap, index, &va))
+	if (!lm_t0_pdl_address(vm, in, base, index, &va))
 		return false;
 	if ((status = lm_mem_write(va, q)) != LM_MEM_OK)
 		return lm_t0_mem_stop(vm, in, status, "a frame write stopped");
 	return true;
+}
+
+static bool
+frame_write(lm_t *vm, const insn_t *in, int64_t index, lm_q_t q)
+{
+	return pdl_write(vm, in, vm->state.ap, index, q);
 }
 
 static bool
@@ -907,5 +918,120 @@ lm_t0_op_call0(lm_t *vm, const insn_t *in)
 {
 	return lm_t0_fetch_operand(vm, in) &&
 	    lm_t0_call_open(vm, in, vm->state.t, in->op.dest) &&
+	    lm_t0_call_activate(vm, in);
+}
+
+/*
+ * Sets (on) or clears the bits `mask` of the PDL word `index` words from
+ * `base`, raw.
+ */
+static bool
+pdl_set_bits(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
+    uint32_t mask, bool on)
+{
+	lm_q_t q;
+
+	return lm_t0_pdl_read(vm, in, base, index, &q) &&
+	    pdl_write(vm, in, base, index, on ? q | mask : q & ~mask);
+}
+
+/*
+ * 21.3 step 6, the n ADI pairs from s - 2n + 1 to s below the block just
+ * opened at s + 1: the previous-ADI flag set in every word but the lowest,
+ * cleared in that one; LCTYP in the entry state set when an info word (s,
+ * s - 2, ...) is a fexpr call; ADI-PRESENT set in the call state. Step 4
+ * has checked that the 2n words lie above ap. A funnel stop partway leaves
+ * the words rewritten so far; each was read just before its write.
+ */
+static bool
+mark_adi(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t n)
+{
+	const lm_vaddr_t z = s + 4; /* the block's function word */
+	bool fexpr = false;
+
+	for (uint32_t k = 0; k < 2 * n; k++) {
+		const int64_t index = -(int64_t)k;
+		lm_q_t q;
+
+		if (!lm_t0_pdl_read(vm, in, s, index, &q))
+			return false;
+		if (k % 2 == 0 &&
+		    LM_FIELD_GET(q, ADI_TYPE) == LM_ADI_FEXPR_CALL)
+			fexpr = true;
+		q = k == 2 * n - 1 ? q & ~LM_ADI_PREVIOUS_ADI_FLAG_MASK :
+		    q | LM_ADI_PREVIOUS_ADI_FLAG_MASK;
+		if (!pdl_write(vm, in, s, index, q))
+			return false;
+	}
+	return pdl_set_bits(vm, in, z, LM_LP_ENTRY_STATE, LM_LP_ENS_LCTYP_MASK,
+	    fexpr) &&
+	    pdl_set_bits(vm, in, z, LM_LP_CALL_STATE,
+	    LM_LP_CLS_ADI_PRESENT_MASK, true);
+}
+
+/*
+ * %OPEN-CALL-BLOCK, MISC 347 (21.3): pop the destination d, the ADI pair
+ * count n and the function fn; open a block for fn with destination d
+ * (lm_t0_call_open), mark the ADI below it; t := fn; deliver. No operand
+ * is type-checked and nothing traps. A stop restores the state at the
+ * start (21.10): ipmark, sp, t and the three operand words, which the
+ * block's pushes overwrite.
+ */
+bool
+lm_t0_op_open_call_block(lm_t *vm, const insn_t *in)
+{
+	lm_state_t *st = &vm->state;
+	const lm_vaddr_t sp = st->sp, ipmark = st->ipmark;
+	const lm_q_t t = st->t;
+	lm_q_t ops[3]; /* fn, n and d: the words at sp - 2 to sp */
+	lm_vaddr_t s = sp - 3;
+	unsigned d;
+	uint32_t n;
+
+	for (int k = 0; k < 3; k++)
+		if (!lm_t0_pdl_read(vm, in, sp, k - 2, &ops[k]))
+			return false;
+	d = lm_q_pointer(ops[2]);
+	if (d == DEST_MICRO)
+		d = DEST_RETURN; /* the routine maps the old D-RETURN code */
+	if (d > DEST_LAST)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "%OPEN-CALL-BLOCK with a destination other than 0 to 4 (21.11 OQ1); the address is the destination",
+		    NULL, lm_q_pointer(ops[2]));
+	n = lm_q_pointer(ops[1]);
+	if (n > 0 && 2 * (int64_t)n >= (int64_t)s - st->ap)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "%OPEN-CALL-BLOCK's ADI reaches the current frame at ap (21.11 OQ2); the address is the pair count",
+		    NULL, n);
+	st->sp = s;
+	if (!lm_t0_call_open(vm, in, ops[0], d) ||
+	    (n > 0 && !mark_adi(vm, in, s, n))) {
+		/*
+		 * Each rewind writes one operand back at the sp it is given
+		 * and keeps the report; then sp is the start's again.
+		 */
+		st->ipmark = ipmark;
+		for (int k = 0; k < 3; k++)
+			lm_t0_rewind(vm, in, sp + (lm_vaddr_t)k - 2, t, ops[k]);
+		st->sp = sp;
+		return false;
+	}
+	st->t = typed_pointer(ops[0]);
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * %ACTIVATE-OPEN-CALL-BLOCK, MISC 349 (21.3): the word at sp, the last
+ * argument or the function word, gets CDR-NIL; the open block is
+ * activated. The instruction's destination is not used.
+ */
+bool
+lm_t0_op_activate_open_call_block(lm_t *vm, const insn_t *in)
+{
+	lm_q_t q;
+
+	return lm_t0_pdl_read(vm, in, vm->state.sp, 0, &q) &&
+	    pdl_write(vm, in, vm->state.sp, 0,
+	    lm_q_with_cdr_code(q, LM_CDR_NIL)) &&
 	    lm_t0_call_activate(vm, in);
 }

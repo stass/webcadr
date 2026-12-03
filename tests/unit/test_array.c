@@ -55,7 +55,7 @@ enum { M_AR_1 = 330, M_CL_AR_1 = 528, M_LEADER = 280, M_SET_LEADER = 485,
     M_INSTANCE_REF = 336, M_SET_INSTANCE_REF = 486, M_LENGTH = 212,
     M_AR_2 = 331, M_AR_3 = 332, M_SET_AR_1 = 480, M_SET_AR_2 = 481,
     M_SET_AR_3 = 482, M_AS_1 = 333, M_AS_2 = 334, M_AS_3 = 335,
-    M_OLD_AS_1 = 0100, M_AP_1 = 385 };
+    M_OLD_AS_1 = 0100, M_AP_1 = 385, M_AP_LEADER = 388 };
 enum { R_AR_1, R_LEADER, R_INSTANCE_REF, R_CL_AR_1, R_SET_AR_1,
     R_SET_LEADER, R_SET_INSTANCE_REF };
 
@@ -574,6 +574,52 @@ LM_TEST(array_leader_traps_a_non_fixnum_index_and_one_past_the_leader)
 	LM_CHECK(run_misc(M_LEADER, D_IGNORE, past, 2) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("12125 SUBSCRIPT-OOB M-Q RMD XFLAD1-A"));
 	LM_CHECK(vm.state.sp == SP - 2);
+}
+
+/*
+ * 21.13: AP-LEADER is a locative to the leader slot, CDR code 0. The
+ * slot holds a forward, which a read would follow or trap on: it is not
+ * read.
+ */
+LM_TEST(array_ap_leader_gives_a_locative_to_the_slot_as_the_worked_example)
+{
+	const lm_q_t args[] = {arr(ARR), fix(1)};
+
+	setup();
+	leader(3);
+	poke(ARR - 3, w(0, LM_DTP_GC_FORWARD, DATA));
+	LM_CHECK(run_misc(M_AP_LEADER, D_PDL, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 1);
+	LM_CHECK(vm.state.t == w(0, LM_DTP_LOCATIVE, ARR - 3));
+	LM_CHECK(peek(SP - 1) == w(LM_CDR_NEXT, LM_DTP_LOCATIVE, ARR - 3));
+}
+
+/* 21.5: ARRAY-LEADER's traps, from its index check on (16.10). */
+LM_TEST(array_ap_leader_traps_as_array_leader_does)
+{
+	const lm_q_t sym[] = {arr(ARR), w(0, LM_DTP_SYMBOL, 0)};
+	const lm_q_t past[] = {arr(ARR), fix(3)};
+	const lm_q_t first[] = {arr(ARR), fix(0)};
+
+	setup();
+	leader(3);
+	LM_CHECK(run_misc(M_AP_LEADER, D_IGNORE, sym, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12115 ARGTYP FIXNUM PP 1") && vm.state.sp == SP);
+
+	setup();
+	leader(3);
+	LM_CHECK(run_misc(M_AP_LEADER, D_IGNORE, past, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12125 SUBSCRIPT-OOB M-Q RMD XFLAD1-A"));
+	LM_CHECK(vm.state.sp == SP - 2);
+
+	setup();
+	poke(ARR, header(LM_ART_Q, 1, 0, 4));
+	LM_CHECK(run_misc(M_AP_LEADER, D_IGNORE, first, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12121 ARRAY-HAS-NO-LEADER M-A XFLAD1-RESTART"));
+	LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == T_AT_START);
 }
 
 /* 16.10: SET-ARRAY-LEADER writes the whole word with CDR code 0. */

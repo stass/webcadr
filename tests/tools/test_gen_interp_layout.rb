@@ -28,6 +28,12 @@ class TestGenInterpLayout < Minitest::Test
     ]},
     error_substatus_fields: {list: "MINI-ESUBS", citation: CITATION, entries: [
       {name: "%%M-ESUBS-TOO-MANY-ARGS", value: 65, position: 1, size: 1, citation: CITATION}
+    ]},
+    adi_fields: {list: "MINI-ADI-FIELDS", citation: CITATION, entries: [
+      {name: "%%ADI-TYPE", value: 1283, position: 20, size: 3, citation: CITATION}
+    ]},
+    adi_kinds: {list: "MINI-ADI-KINDS", field: "%%ADI-TYPE", citation: CITATION, entries: [
+      {name: "ADI-FEXPR-CALL", value: 3, citation: CITATION}
     ]}
   }.freeze
 
@@ -84,6 +90,12 @@ class TestGenInterpLayout < Minitest::Test
   def test_error_substatus_fields_give_position_size_and_mask
     assert_includes generate, "#define LM_M_ESUBS_TOO_MANY_ARGS_POS 1\n#define LM_M_ESUBS_TOO_MANY_ARGS_SIZE 1\n" \
                               "#define LM_M_ESUBS_TOO_MANY_ARGS_MASK 0x00000002u\n"
+  end
+
+  def test_adi_fields_and_kinds_give_masks_and_values
+    out = generate
+    assert_includes out, "#define LM_ADI_TYPE_MASK 0x00700000u\n"
+    assert_includes out, "#define LM_ADI_FEXPR_CALL 3\n"
   end
 
   def test_a_missing_specpdl_section_is_refused

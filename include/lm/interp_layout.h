@@ -166,6 +166,39 @@
 #define LM_M_ESUBS_BAD_QUOTE_STATUS_SIZE 1
 #define LM_M_ESUBS_BAD_QUOTE_STATUS_MASK 0x00000020u
 
+/* ADI-FIELD-VALUES (sys/cold/qcom.lisp:375). */
+#define LM_ADI_TYPE_POS 20
+#define LM_ADI_TYPE_SIZE 3
+#define LM_ADI_TYPE_MASK 0x00700000u
+#define LM_ADI_RET_STORING_OPTION_POS 17
+#define LM_ADI_RET_STORING_OPTION_SIZE 3
+#define LM_ADI_RET_STORING_OPTION_MASK 0x000e0000u
+#define LM_ADI_PREVIOUS_ADI_FLAG_POS 30
+#define LM_ADI_PREVIOUS_ADI_FLAG_SIZE 1
+#define LM_ADI_PREVIOUS_ADI_FLAG_MASK 0x40000000u
+#define LM_ADI_RET_SWAP_SV_POS 16
+#define LM_ADI_RET_SWAP_SV_SIZE 1
+#define LM_ADI_RET_SWAP_SV_MASK 0x00010000u
+#define LM_ADI_RET_NUM_VALS_TOTAL_POS 6
+#define LM_ADI_RET_NUM_VALS_TOTAL_SIZE 6
+#define LM_ADI_RET_NUM_VALS_TOTAL_MASK 0x00000fc0u
+#define LM_ADI_RET_NUM_VALS_EXPECTING_POS 0
+#define LM_ADI_RET_NUM_VALS_EXPECTING_SIZE 6
+#define LM_ADI_RET_NUM_VALS_EXPECTING_MASK 0x0000003fu
+#define LM_ADI_RPC_MICRO_STACK_LEVEL_POS 0
+#define LM_ADI_RPC_MICRO_STACK_LEVEL_SIZE 6
+#define LM_ADI_RPC_MICRO_STACK_LEVEL_MASK 0x0000003fu
+
+/* ADI-KINDS (sys/cold/qcom.lisp:356). */
+#define LM_ADI_ERR 0
+#define LM_ADI_RETURN_INFO 1
+#define LM_ADI_RESTART_PC 2
+#define LM_ADI_FEXPR_CALL 3
+#define LM_ADI_LEXPR_CALL 4
+#define LM_ADI_BIND_STACK_LEVEL 5
+#define LM_ADI_UNUSED_6 6
+#define LM_ADI_USED_UP_RETURN_INFO 7
+
 /* Virtual word addresses of the Lisp-visible A-memory variables, A-MEMORY-LOCATION-NAMES (sys/cold/qcom.lisp:967). */
 /* derived: a_memory = first + position in the list; virtual_address = base + a_memory; confirm: E9: in the booted LOD2 world follow the value cells of three listed variables and check each holds the forward to the virtual address given */
 #define LM_AVAR_MICROCODE_VERSION_NUMBER 33291296u

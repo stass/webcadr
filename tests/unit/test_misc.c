@@ -43,7 +43,8 @@
 
 enum { D_IGNORE, D_PDL };
 enum { M_CAAAR = 168, M_CAADR, M_CADAR, M_CDAAR = 172, M_CDADR, M_CDDAR,
-    M_CDDDR, M_DATA_TYPE = 195, M_LENGTH = 212, M_SYMBOLP = 377 };
+    M_CDDDR, M_DATA_TYPE = 195, M_LENGTH = 212, M_SYMBOLP = 377,
+    M_INDICATORS_VALUE = 525 };
 
 static lm_t vm;
 
@@ -133,7 +134,8 @@ setup(void)
 static uint16_t
 misc(unsigned number, unsigned dest)
 {
-	return (uint16_t)((dest << 14) | (13u << 9) | number);
+	return (uint16_t)((dest << 14) | ((number >> 9) << 13) | (13u << 9) |
+	    (number & 0777u));
 }
 
 /* A misc instruction on the one word arg at sp, on the machine as it is. */
@@ -401,4 +403,28 @@ LM_TEST(misc_length_without_t_and_nil_stops)
 	vm.nil_known = false;
 	LM_CHECK(again(M_LENGTH, D_IGNORE, list(LIST_AT)) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, NULL) && vm.state.sp == SP);
+}
+
+/*
+ * INDICATORS-VALUE (21.5): nothing popped or read; t, as the previous
+ * instruction left it, delivered: D-PDL pushes its typed pointer with
+ * CDR-NEXT, D-IGNORE changes nothing.
+ */
+LM_TEST(misc_indicators_value_delivers_t_unchanged_and_pops_nothing)
+{
+	const lm_q_t arg = next(list(UNMAPPED));
+
+	LM_CHECK(run1(M_INDICATORS_VALUE, D_PDL, arg) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP) == arg && peek(SP + 1) == next(T_AT_START));
+	LM_CHECK(vm.state.t == T_AT_START);
+
+	vm.state.t = w(LM_CDR_NIL, LM_DTP_SYMBOL, 0400000u);
+	vm.state.pc = CODE_PC;
+	vm.state.icount = 0;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET && completed());
+	LM_CHECK(peek(SP + 2) == next(NIL_WORD) && vm.state.sp == SP + 2);
+
+	LM_CHECK(run1(M_INDICATORS_VALUE, D_IGNORE, arg) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP && vm.state.t == T_AT_START);
 }

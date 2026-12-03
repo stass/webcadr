@@ -2,9 +2,9 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The misc primitives SYMBOLP, %DATA-TYPE, CAAAR to CDDDR and LENGTH
- * (docs/instruction-contract.md sections 16.3 to 16.5; section numbers
- * below are the contract's). The three-step list rows and LENGTH's walk
+ * The misc primitives SYMBOLP, %DATA-TYPE, CAAAR to CDDDR, LENGTH and
+ * INDICATORS-VALUE (docs/instruction-contract.md sections 16.3 to 16.5
+ * and 21.5; section numbers below are the contract's). The three-step list rows and LENGTH's walk
  * run section 12's list steps (op_list.c); MINUS, ABS, *MAX and *MIN
  * (16.6) are section 13's routines (op_arith.c), and LENGTH of an array
  * is the array group's (lm_t0_array_length). LENGTH's count stays at most
@@ -44,6 +44,16 @@ lm_t0_op_data_type(lm_t *vm, const insn_t *in)
 	if (!lm_t0_pop(vm, in, &x))
 		return false;
 	vm->state.t = lm_q_make(0, LM_DTP_FIX, lm_q_data_type(x));
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * INDICATORS-VALUE (21.5): pops nothing and leaves t as the previous
+ * instruction left it, so the delivery turns the indicators into a value.
+ */
+bool
+lm_t0_op_indicators_value(lm_t *vm, const insn_t *in)
+{
 	return lm_t0_deliver(vm, in);
 }
 

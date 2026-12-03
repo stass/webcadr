@@ -403,6 +403,13 @@ bool lm_t0_op_cdadr(lm_t *vm, const insn_t *in);
 bool lm_t0_op_cddar(lm_t *vm, const insn_t *in);
 bool lm_t0_op_cdddr(lm_t *vm, const insn_t *in);
 bool lm_t0_op_length(lm_t *vm, const insn_t *in);
+bool lm_t0_op_indicators_value(lm_t *vm, const insn_t *in);
+
+/* The bus rows of section 21.4 (op_bus.c), one handler per catalog row. */
+bool lm_t0_op_xbus_read(lm_t *vm, const insn_t *in);
+bool lm_t0_op_xbus_write(lm_t *vm, const insn_t *in);
+bool lm_t0_op_unibus_read(lm_t *vm, const insn_t *in);
+bool lm_t0_op_unibus_write(lm_t *vm, const insn_t *in);
 
 /*
  * LENGTH of an array (16.5 step 5, from GAHDR): `word` is the array
@@ -535,9 +542,11 @@ bool lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest);
 bool lm_t0_call_activate(lm_t *vm, const insn_t *in);
 bool lm_t0_return(lm_t *vm, const insn_t *in);
 
-/* The call handlers (op_call.c), one per catalog row. */
+/* The call handlers (op_call.c, 14 and 21.3), one per catalog row. */
 bool lm_t0_op_call(lm_t *vm, const insn_t *in);
 bool lm_t0_op_call0(lm_t *vm, const insn_t *in);
+bool lm_t0_op_open_call_block(lm_t *vm, const insn_t *in);
+bool lm_t0_op_activate_open_call_block(lm_t *vm, const insn_t *in);
 
 /*
  * Special binding (op_bind.c, section 15). The call package (S2.7) keeps
@@ -601,6 +610,7 @@ bool lm_t0_op_arefi_set_array_leader(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_instance_ref(lm_t *vm, const insn_t *in);
 bool lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in);
 bool lm_t0_op_ap_1(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ap_leader(lm_t *vm, const insn_t *in);
 
 /*
  * The property-list rows, NTH and its relatives and
