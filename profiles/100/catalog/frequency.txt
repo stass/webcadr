@@ -108,8 +108,8 @@
   105           383         291          92  implemented  MISC 415                         %XBUS-READ
   106           377         127         250  unverified  MISC 322                         %FUNCTION-INSIDE-SELF
   107           356         276          80  implemented  MISC 510                         NAMED-STRUCTURE-P
-  108           346         232         114  unverified  MISC 362                         ARRAY-ACTIVE-LENGTH
-  109           333          98         235  unverified  MISC 324                         COPY-ARRAY-PORTION
+  108           346         232         114  specified   MISC 362                         ARRAY-ACTIVE-LENGTH
+  109           333          98         235  specified   MISC 324                         COPY-ARRAY-PORTION
   110           300         190         110  implemented  MISC 303                         %CATCH-OPEN-MV
   111           298         188         110  specified   MISC 429                         %UNWIND-PROTECT-CONTINUE
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
@@ -124,13 +124,13 @@
   121           190         187           3  implemented  MISC 420                         SPECIAL-PDL-INDEX
   122           189         109          80  unverified  MISC 328                         INTERNAL-FLOOR-2
   123           189          37         152  implemented  QIND1 LOGIOR                     LOGIOR
-  124           188         113          75  unverified  MISC 412                         %STORE-CONDITIONAL
+  124           188         113          75  specified   MISC 412                         %STORE-CONDITIONAL
   125           185         105          80  unverified  MISC 252                         POP-M-FROM-UNDER-N
   126           185         134          51  implemented  MISC 272                         NTHCDR
   127           182         108          74  implemented  MISC 200                         %MAKE-POINTER
-  128           179         107          72  unverified  MISC 389                         %P-LDB-OFFSET
+  128           179         107          72  specified   MISC 389                         %P-LDB-OFFSET
   129           178         178           0  implemented  MISC 431                         %PAGE-STATUS
-  130           163         163           0  unverified  MISC 320                         COPY-ARRAY-CONTENTS
+  130           163         163           0  specified   MISC 320                         COPY-ARRAY-CONTENTS
   131           157         104          53  implemented  QIND3 SET-ZERO                   SET-ZERO
   132           153         140          13  implemented  MISC 349                         %ACTIVATE-OPEN-CALL-BLOCK
   133           150         150           0  implemented  MISC 268                         INTERNAL-CHAR-EQUAL
@@ -141,13 +141,13 @@
   138           133         133           0  implemented  MISC 401                         %CHANGE-PAGE-STATUS
   139           127         106          21  implemented  MISC 350                         %ASSURE-PDL-ROOM
   140           122          74          48  unverified  MISC 514                         CHARACTERP
-  141           116          80          36  unverified  MISC 196                         %POINTER
-  142           109         106           3  unverified  MISC 293                         %P-POINTER
-  143           107          60          47  unverified  MISC 410                         %P-CONTENTS-AS-LOCATIVE-OFFSET
+  141           116          80          36  specified   MISC 196                         %POINTER
+  142           109         106           3  specified   MISC 293                         %P-POINTER
+  143           107          60          47  specified   MISC 410                         %P-CONTENTS-AS-LOCATIVE-OFFSET
   144           104          23          81  unverified  MISC 340                         %EXTERNAL-VALUE-CELL
-  145           103         103           0  unverified  MISC 432                         %REGION-NUMBER
+  145           103         103           0  specified   MISC 432                         %REGION-NUMBER
   146            99          67          32  unverified  MISC 384                         FSYMEVAL
-  147            96          96           0  unverified  MISC 409                         %P-CONTENTS-AS-LOCATIVE
+  147            96          96           0  specified   MISC 409                         %P-CONTENTS-AS-LOCATIVE
   148            95          81          14  implemented  MISC 216                         RPLACD
   149            92          83           9  implemented  MISC 244                         NCONS
   150            90          53          37  unverified  MISC 504                         VECTORP
@@ -156,7 +156,7 @@
   153            87          87           0  implemented  MISC 445                         %PAGE-IN
   154            83          74           9  implemented  MISC 129                         UNBIND-1
   155            81          63          18  implemented  AREFI-NEW SET-AR-1               SET-AR-1
-  156            80          80           0  unverified  MISC 281                         STORE-ARRAY-LEADER
+  156            80          80           0  specified   MISC 281                         STORE-ARRAY-LEADER
   157            79          17          62  implemented  MISC 262                         %BIND
   158            79          65          14  unverified  MISC 346                         %ARGS-INFO
   159            79          63          16  implemented  MISC 536                         PACKAGE-CELL-LOCATION
@@ -165,7 +165,7 @@
   162            72          50          22  implemented  MISC 407                         ABS
   163            71          62           9  implemented  MISC 398                         %ALLOCATE-AND-INITIALIZE-ARRAY
   164            70          42          28  unverified  MISC 233                         ROT
-  165            70          42          28  unverified  MISC 323                         ARRAY-HAS-LEADER-P
+  165            70          42          28  specified   MISC 323                         ARRAY-HAS-LEADER-P
   166            70          49          21  specified   MISC 354                         STACK-GROUP-RESUME
   167            68          68           0  unverified  MISC 269                         %STRING-SEARCH-CHAR
   168            68          46          22  unverified  MISC 400                         ^
@@ -204,7 +204,7 @@
   201            26          25           1  implemented  MISC 130                         UNBIND-2
   202            23          13          10  unverified  MISC 496                         COMMON-LISP-LISTP
   203            22          11          11  unverified  MISC 369                         %AREA-NUMBER
-  204            22          22           0  unverified  MISC 490                         ARRAY-RANK
+  204            22          22           0  specified   MISC 490                         ARRAY-RANK
   205            22          22           0  unverified  MISC 532                         INT-CHAR
   206            21          18           3  implemented  MISC 175                         CDDDR
   207            20           0          20  unverified  MISC 181                         CADADR
@@ -225,7 +225,7 @@
   222            12          12           0  implemented  MISC AS-1                        AS-1
   223            11           8           3  unverified  MISC 191                         CDDDDR
   224            11           7           4  implemented  MISC 234                         *BOOLE
-  225            11          11           0  unverified  MISC STORE-ARRAY-LEADER          STORE-ARRAY-LEADER
+  225            11          11           0  specified   MISC STORE-ARRAY-LEADER          STORE-ARRAY-LEADER
   226            11          11           0  implemented  QIND1 /                          /
   227            10           6           4  implemented  MISC 342                         %GC-CONS-WORK
   228            10           6           4  implemented  MISC 357                         %GC-SCAV-RESET
@@ -236,7 +236,7 @@
   233             9           0           9  unverified  MISC 316                         MASK-FIELD
   234             8           2           6  unverified  MISC 297                         %P-STORE-DATA-TYPE
   235             8           2           6  unverified  MISC 298                         %P-STORE-POINTER
-  236             8           8           0  unverified  MISC 489                         ARRAY-LEADER-LENGTH
+  236             8           8           0  specified   MISC 489                         ARRAY-LEADER-LENGTH
   237             7           7           0  unverified  MISC 149                         POPPDL-5
   238             7           7           0  implemented  MISC 439                         %PHYSICAL-ADDRESS
   239             6           6           0  unverified  MISC 147                         POPPDL-3
@@ -245,7 +245,7 @@
   242             5           0           5  unverified  MISC 145                         POPPDL-1
   243             5           5           0  unverified  MISC 337                         %INSTANCE-LOC
   244             5           1           4  implemented  MISC 470                         GET-LOCATION-OR-NIL
-  245             5           5           0  unverified  MISC 491                         ARRAY-DIMENSION
+  245             5           5           0  specified   MISC 491                         ARRAY-DIMENSION
   246             4           4           0  unverified  MISC 179                         CAADDR
   247             4           4           0  implemented  MISC 229                         EVENP
   248             4           0           4  unverified  MISC 352                         AS-2-REVERSE

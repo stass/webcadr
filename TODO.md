@@ -1321,14 +1321,17 @@ that falls outside or between its packages.
   18.A12 (FQ1-FQ10) and 18.B9 (BQ1-BQ7) close the provisional points;
   FQ4 (boot ASH shifts by 7 or more, which stop for S3.11) decides
   whether the bignum ASH path is needed before the boot passes.
-- [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  array rows the boot runs that sections 16 and 18 to 21 do not cover
-  have no contract and stop `UNIMPLEMENTED`: `ARRAY-ACTIVE-LENGTH`
-  (`MISC 362`, 232), `STORE-ARRAY-LEADER` (`MISC 281`, 80),
-  `ARRAY-HAS-LEADER-P` (`MISC 323`, 42), `ARRAY-RANK` (`MISC 490`, 22),
-  `ARRAY-LEADER-LENGTH` (`MISC 489`, 8), `ARRAY-DIMENSION` (`MISC 491`,
-  5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
-  `XSALDR-AREFI`); counts from `profiles/100/catalog/frequency.txt`.
+- [Medium] src/core, docs/instruction-contract.md 16.10, 18.B3, 19.6,
+  19.7: the array and pointer rows specified there for the boot are
+  not implemented and stop `UNIMPLEMENTED`: `STORE-ARRAY-LEADER` (`MISC
+  281` and the old AREFI form), `COPY-ARRAY-CONTENTS`,
+  `COPY-ARRAY-PORTION`, `ARRAY-ACTIVE-LENGTH`, `ARRAY-HAS-LEADER-P`,
+  `ARRAY-RANK`, `ARRAY-LEADER-LENGTH`, `ARRAY-DIMENSION`, `%POINTER`,
+  `%P-POINTER`, `%P-LDB-OFFSET`, `%P-CONTENTS-AS-LOCATIVE` and its
+  OFFSET form, `%STORE-CONDITIONAL`, `%REGION-NUMBER`. The locative
+  rows need the funnel's `lm_mem_old_space` (19.13). No committed
+  fixture runs any of them; 18.B9 BQ8-BQ9 and 19.12 MQ7-MQ8 name the
+  experiments.
 - [Medium] src/core/op_list.c: `FIND-POSITION-IN-LIST` (`MISC 325`,
   instruction contract 12.11, worked example E34) is specified and not
   implemented; `s011/body-150026696` reaches it at boundary 150026718
