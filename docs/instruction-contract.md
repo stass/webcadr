@@ -187,7 +187,7 @@ host local across the trap. The continuation is data:
 Each section states what its trap sites pass as this argument: 4.1
 step 3 (the operand fetch's `TRANS-TRAP`), 12.2, 13.5, 14.7 and 14.8
 (`CALL-TRAP`, `FUNCTION-ENTRY`, `EXIT-TRAP`), 15.8, 16.12, 17.10,
-18.A9, 18.B6 and 19.10.
+18.A9, 18.B6, 19.10 and 20.8.
 
 ## 4. Operand fetch
 
@@ -5675,10 +5675,10 @@ gives and this section does not specify, and their packages:
 | `MISC 365 %UNIBUS-READ`, `MISC 416 %XBUS-WRITE`, `MISC 415 %XBUS-READ` | 2,427,294; 402,308; 291 | devices (`docs/device-contract.md`) |
 | `MISC 238 \`, `MISC 232 LSH`, `MISC 446 ASH` | 402,773; 346; 417 | section 18, part A (second fixnum group) |
 | `MISC 333 AS-1`, `MISC 480 SET-AR-1` | 1,347; 3,993 | section 18, part B (array stores) |
-| `MISC 385 AP-1` | 10,044 | arrays: a locative to an element, with the indirect and numeric cases of the array group |
+| `MISC 385 AP-1` | 10,044 | section 20 (20.6) |
 | `MISC 304 INTERNAL-FLOOR-1` | 5,710 | numbers (S3.11) |
 | `MISC 449 %DRAW-RECTANGLE`, `MISC 448 %DRAW-CHAR` | 1,385; 637 | display (`uc-tv`) |
-| `MISC 511 TYPEP-STRUCTURE-OR-FLAVOR` | 1,624 | calls `GET` and `NTH` from microcode and reads the defstruct description through the support vector: with the property-list rows |
+| `MISC 511 TYPEP-STRUCTURE-OR-FLAVOR` | 1,624 | section 20 (20.7) |
 
 The other rows of the 30 are 19.1's.
 
@@ -5710,4 +5710,470 @@ pointer with CDR code `CDR-NEXT`. `t` := `S`.
 ### 19.15 Catalog rows
 
 `profiles/100/catalog/contracts.json` gives the 21 rows of 19.1 with
+this section as their contract and status `specified`.
+
+## 20. Misc primitives (S3.10, fourth group)
+
+This section gives the property-list rows (`INTERNAL-GET-2` and the rows
+that share its walk), `NTH` and the rows that share its loop, `AP-1`
+(a locative to an array element) and `TYPEP-STRUCTURE-OR-FLAVOR`, which
+runs the `GET` and `NTH` walks from microcode. Conventions are section
+19's (19 opening paragraphs): misc numbers are the catalog's (decimal)
+with the octal `DEFMIC` number after them, error-table entries are named
+by their I-memory address in octal, citations without a file are
+`uc-fctns` (`sys/ucadr/uc-fctns.lisp`), and data-type codes are
+`word.json` `data_types` (decimal).
+
+### 20.1 Rows
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 208` (320) `INTERNAL-GET-2` | `XGET`, `XGET1` (1739-1760) | object, indicator | the property's value or `NIL` |
+| `MISC 530` (1022) `INTERNAL-GET-3` | `XINTERNAL-GET-3` (1733-1737), then `XGET3` | object, indicator, default | the value or the default |
+| `MISC 470` (726) `GET-LOCATION-OR-NIL` | `XGETI` (1790-1808) | object, indicator | locative to the value's cell, or `NIL` |
+| `MISC 209` (321) `GETL` | `XGETL` (1815-1841) | object, indicator list | the plist tail at the first match, or `NIL` |
+| `MISC 272` (420) `NTHCDR` | `XNTHCDR` (589-607) | n, list | the n-th cdr |
+| `MISC 271` (417) `NTH` | `XNTH` (586-588), then `XNTHCDR`, `QCAR` | n, list | the n-th element |
+| `MISC 520` (1010) `NTHCDR-SAFE` | `XNTHCDR-SAFE` (673-690), `CDR-SAFE` (653-655) | n, object | the n-th cdr, a non-list as `NIL` |
+| `MISC 521` (1011) `NTH-SAFE` | `XNTH-SAFE` (670-672), then `XNTHCDR-SAFE`, `CAR-SAFE` (636-638) | n, object | the n-th element, a non-list as `NIL` |
+| `MISC 385` (601) `AP-1` | `XAP-1`, `XAP-1-X`, `XAP-1-A` (uc-array 112-127) | array, index | locative to the element |
+| `MISC 511` (777) `TYPEP-STRUCTURE-OR-FLAVOR` | `XTYPEP-STRUCTURE-OR-FLAVOR` (2356-2406) | object, type | `T` or `NIL` |
+
+The argument lists are `defmic` 76-77, 144-145, 268, 358, 413, 423-424
+and 433. Every row is a MISC row (`MISC` or `MISC1` by its number,
+section 6.6); the result goes to `t` with CDR code 0 and is delivered by
+6.6. None writes guest memory except the stack.
+
+### 20.2 Shared definitions
+
+Delivery, pops, typed reads, addresses and continuations are 16.2's;
+the CAR step, the CDR step and the CAR-and-CDR step are 12.3, 12.4 and
+12.5, with their error modes, traps, restarts and stops. "`a` is `b`" is
+12.2's same object. Three more:
+
+**The walk budget.** Each row counts the links it walks: one per CDR
+step and one per CAR-and-CDR step, nested walks included (TYPEP's `GET`,
+`NTH` and MEMQ walks count toward TYPEP's one budget, in place of MEMQ's
+own bound of 12.11). The count starts at 0 when the instruction starts
+and again when a trap's restart resumes it. When the count reaches 2^24
+the runtime stops `UNIMPLEMENTED` naming the row, the list or object it
+was walking and the count, with the state as at the instruction's start
+(19.11). For one walk this is MEMQ's bound: a list has at most one link
+per word of the virtual address space, so a walk that long is circular.
+GETL's product of two walks and TYPEP's repeated walks can also reach it
+without a cycle, where the CADR would finish; that is a documented limit
+of the runtime, chosen to keep one instruction's work to tens of
+milliseconds (no world is known to hold a plist and an indicator list
+whose product passes 2^24). NTHCDR's count is below 2^24 (20.5 step 2),
+so NTHCDR and NTH reach the budget only inside TYPEP; the safe rows walk
+to the end of the list (20.5) and can reach it on a circular one. The
+CADR can take a sequence break inside `QCDR-SB` and the CAR-and-CDR
+read; the runtime takes them only at instruction boundaries (12.15 U8).
+
+**The property list of an object** (`PLGET`, 1849-1882). Input the
+object `o`; the result is one of: a property list `p`, or **invoke**,
+meaning the CADR would send `o` a message. On `o`'s data type:
+
+* `DTP-SYMBOL` (3), `NIL` included: `TRANSPORT` read at `pointer(o) +
+  3` (the property cell; 16.2's address rule), `p` := the typed pointer
+  of the word returned (`PLGET2`, 1878-1882). The cdr-of-symbol mode is
+  not consulted.
+* `DTP-LIST` (14), `DTP-LOCATIVE` (13): a disembodied property list. `p`
+  := the CDR step (12.4) on `o`: for a list its cdr, for a locative the
+  contents of the cell.
+* `DTP-INSTANCE` (23): invoke (`PLGET1`).
+* `DTP-ARRAY-POINTER` (17): push `M-A`, `M-E`, `M-D`, `M-B` in that
+  order (raw pushes of the whole registers), then `o`; run
+  NAMED-STRUCTURE-P (19.5), which pops `o`; pop the four words back
+  (1864-1874). If it gives `NIL`, `p` := `NIL`; otherwise invoke. For
+  INTERNAL-GET-2 and -3 the four registers hold the row's values (20.3).
+  GETL never sets `M-D` or `M-E`, and GET-LOCATION-OR-NIL never sets
+  `M-E`, so in those rows the CADR pushes whatever earlier instructions
+  left there: a trap inside the check (19.10) would hand the error
+  handler stack words no state defines. The runtime stops
+  `UNIMPLEMENTED` at such a trap in GETL and GET-LOCATION-OR-NIL, as
+  18.B4 does for its unset `M-D`; without a trap the words are above
+  `sp` afterwards and are not state.
+* Any other data type: `p` := `NIL` (`XFALSE`, as Maclisp does).
+
+The CADR marks invoke by returning the object with both CDR-code bits
+set, and each row tests bit 30 of the result (`JUMP-IF-BIT-SET
+(BYTE-FIELD 1 36)`); a property list is a typed pointer, CDR code 0, so
+the test is exactly the invoke case.
+
+**Invoke stops.** Where the CADR invokes, it calls `o` with the
+row's operation keyword from the instance-invoke vector
+(`INSTANCE-INVOKE-1`, 1884-1900; `:GET`, `:GET-LOCATION-OR-NIL` and
+`:GETL` by the `INSTANCE-INVOKE-...` index the row names) and the
+registers the row's routine pushes, through `MMCALL` (INTERNAL-GET-2
+and -3 send `k` and `e`, so INTERNAL-GET-2 sends a `NIL` default it was
+not given; GET-LOCATION-OR-NIL sends `k`; GETL sends `M-D`, which it
+never sets, not its indicator list, 1843-1847): an instance runs its flavor's
+method, a named structure its `NAMED-STRUCTURE-INVOKE` handler. The
+runtime stops `UNIMPLEMENTED` naming the row, `o`'s data type and the
+operation, as 12.13 does for CAR of an instance (instance invocation and
+calls of named structures, S3.5).
+
+### 20.3 INTERNAL-GET-2, INTERNAL-GET-3 and GET-LOCATION-OR-NIL
+
+**INTERNAL-GET-2 and INTERNAL-GET-3** (`XGET`, `XGET3`). The compiler
+emits INTERNAL-GET-2 for `GET` with two arguments and INTERNAL-GET-3 for
+three (the error table names the row `GET`, `DEFAULT-ARG-LOCATIONS GET
+M-B M-D`).
+
+1. INTERNAL-GET-3 pops the default into `e` (`M-E`); INTERNAL-GET-2 sets
+   `e` := `NIL`.
+2. Pop the indicator into `k` (`M-D`), then the object into `o` (`M-B`),
+   both as typed pointers.
+3. The property list of `o` (20.2). Invoke: the invoke stop. Otherwise
+   `t` := `p`.
+4. If `t` is `NIL`, the result is `e` (`XGET-NOT-FOUND`).
+5. The CAR-and-CDR step (12.5) on `t`: the car `i` (`M-A`) and the cdr
+   into `t`.
+6. If `i` is `k`: the CAR step (12.3) on `t`; its result is the result
+   (`JUMP-EQUAL M-A A-D QCAR`). A plist of odd length whose last
+   indicator matches gives the CAR of `NIL`: `NIL` under car-of-symbol
+   mode 1 or 2, the argument-type trap under 0 or 3 (12.3).
+7. Otherwise the CDR step (12.4) on `t`, into `t`, and go to 4.
+
+Deliver the result. Pops 2 (INTERNAL-GET-2) or 3 (INTERNAL-GET-3); the
+named-structure check's pushes are popped again. A plist link that is
+not a list takes the CAR-and-CDR step's non-list path (12.5), whose CAR
+step runs first: a plist ending in a symbol other than `NIL` at step 5
+traps or not by the car-of-symbol mode (in the default mode 1 it traps),
+and one ending there at step 7 by the cdr-of-symbol mode.
+
+**GET-LOCATION-OR-NIL** (`XGETI`). Steps 2 to 5 and 7 as above; the
+not-found result is the `NIL` in `t` (`M-E` is not set). At a match (step 6)
+the result is the `DTP-LOCATIVE` (13) word with pointer `pointer(t)`,
+the cell holding the value; nothing is read. When the matching
+indicator is the last element of an odd-length plist, `t` is `NIL` and
+the result is a locative with `NIL`'s pointer: the CADR builds it the
+same way (`XGETI2`, 1806-1808). Pops 2.
+
+### 20.4 GETL
+
+`XGETL`. Arguments `(OBJECT INDICATOR-LIST)`; the error table names
+them in `M-B` and `M-S`.
+
+1. Pop the indicator list into `M-A`, then the object into `o` (`M-B`),
+   both typed pointers.
+2. The property list of `o` (20.2). Invoke: the invoke stop. Otherwise
+   `t` := `p`; `s` (`M-S`) := the indicator list.
+3. If `t` is `NIL`, the result is `NIL`.
+4. Push `t` (raw push, CDR code 0): the current plist link `l`. The CAR
+   step on `t`: the indicator `i` (`M-A`).
+5. `t` := `s`. Repeat:
+   1. If `t` is `NIL`, go to 6.
+   2. Push `t` (raw, CDR code 0). The CAR step on `t`.
+   3. If that car is `i`: pop the pushed indicator-list link and
+      discard it, pop `l` into `t`; the result is `t`, the plist from
+      the matching indicator (`POP1TJ`, 1902-1904).
+   4. Otherwise pop the pushed link into `t` and run the CDR step on it
+      (`QCDR-SB`), into `t`; repeat.
+6. Pop `l` into `t` (as a typed pointer); the CDR step on `t`, then the
+   CDR step again (past the value), into `t`; go to 3.
+
+Deliver the result. Pops 2; the words pushed are popped again. The
+indicator list is walked once per plist entry, so the walk budget
+(20.2) bounds the product.
+
+### 20.5 NTHCDR, NTH, NTHCDR-SAFE and NTH-SAFE
+
+**NTHCDR** (`XNTHCDR`, `XNTHCDR-0`, `XNTHCDR-1`):
+
+1. Pop the list into `t` (typed pointer). The count n, at `sp`, must
+   pass `TRAP-UNLESS-FIXNUM` (13.3: `DTP-FIX` and `DTP-CHARACTER`
+   pass), else trap 6257 `ARGTYP POSITIVE-FIXNUM PP 0 XNTHCDR0`; and
+   bit 24 of its pointer (`BOXED-SIGN-BIT`) must be clear, else trap
+   6261, the same entry. At either trap n is at `sp` and the list in
+   `t`; the restart `XNTHCDR0` (6257, the check itself; 6256 pops the
+   list) runs this step's check again on the replacement at `sp`. `M-B` := n's typed pointer.
+2. Pop n; `c` (`M-1`) := its pointer, 0 to 2^24 - 1.
+3. `M-A` := `t` (the list as popped; the error table reports it with
+   `M-B`). If `c` is 0 the result is `t`, whatever its type.
+4. Repeat: if `t` is `NIL`, the result is `NIL`. Otherwise the CDR step
+   (12.4; `QCDR-SB`) on `t`, into `t`. If `c` is above 1, `c` := `c -
+   1` and repeat; otherwise the result is `t`.
+
+So the result is the `c`-th cdr, or `NIL` as soon as the walk reaches
+`NIL`. A trap in the CDR step is annotated `CALLS-SUB NTHCDR` with
+`ARG-POPPED 0 M-B M-A` (6266).
+
+**NTH** (`XNTH`): NTHCDR's steps, then the CAR step (12.3) on the result
+(the CADR pushes `QCAR` as the return of the NTHCDR walk, so a restart
+of step 1 still ends in the CAR step).
+
+**NTHCDR-SAFE** (`XNTHCDR-SAFE`): steps 1 to 3 as NTHCDR with the traps
+6315 and 6317 (`ARGTYP POSITIVE-FIXNUM PP 0 XNTHCDR-SAFE-0`, restart
+`XNTHCDR-SAFE-0`, 6315) and the annotation `CALLS-SUB NTHCDR-SAFE` at
+6324. Step 4 uses the **safe CDR** (`CDR-SAFE`, 653-655): `M-1` := the
+data type of `t`; if it is not `DTP-LIST` (14), `t` := `NIL`; otherwise
+the CDR step on `t`. A locative or a symbol is a non-list here. The safe
+CDR keeps its type test in `M-1`, the register that holds the count, so
+after the first safe CDR the loop compares the data type of the link
+just walked with 1, not the count: for a list (14) it repeats, and a
+non-list's safe CDR is `NIL`, which ends the walk at the next test. For
+every n of 1 or more the walk therefore runs to the end of the list and
+the result is `NIL` (or the walk budget stops it, on a circular list);
+only n = 0 returns the object. The documented meaning of the row is the
+n-th cdr; the contract follows the microcode (20.10 PQ6).
+
+**NTH-SAFE** (`XNTH-SAFE`): NTHCDR-SAFE's steps, then the **safe CAR**
+(`CAR-SAFE`, 636-638) on the result: `NIL` if it is not `DTP-LIST`,
+otherwise the CAR step. With the walk above, the result is the safe CAR
+of the object for n = 0 and `NIL` for every other n.
+
+The safe rows still take the list part of the steps: a `CDR-ERROR` code
+traps `BAD-CDR-CODE` (12.4), a `TRANSPORT` read can take the transport
+trap, and an instance is a non-list, so they never invoke. Every row
+pops 2.
+
+### 20.6 AP-1
+
+`XAP-1` (uc-array 112-127). The index is at `sp`, the array below it.
+
+1. The index must pass `TRAP-UNLESS-FIXNUM`, else trap 10326 `ARGTYP
+   FIXNUM PP 1 XAP-1`, nothing popped; restart `XAP-1` (10326).
+2. Pop the index (`q` := its pointer), pop the array, the
+   one-dimensional decode (16.7) on the array and `q`, with an indirect
+   array's walk (18.B4); its subscript trap is 10330 (16.9's trap,
+   restart `XAREF-RECHECK-INDEX`, 10311).
+3. On the type of the array the instruction named (bits 19-23 of its
+   header, `M-B`), by `SKIP-IF-NUMERIC-ARRAY` (uc-parameters 1650-1675):
+   * `ART-Q` (7), `ART-Q-LIST` (8), `ART-STACK-GROUP-HEAD` (10),
+     `ART-SPECIAL-PDL` (11), `ART-REG-PDL` (13): `t` := the
+     `DTP-LOCATIVE` word with pointer `E + q` (16.2's address rule;
+     `XAP-1-A`).
+   * The numeric types 1-6, 9, 12 and 14-19 (the bit, byte, string,
+     half-fix, float and complex types; `ART-COMPLEX` is numeric here
+     though its words are boxed): trap 10333 `NUMBER-ARRAY-NOT-ALLOWED
+     M-A`, no restart, both arguments popped.
+   * Type 0 and 20-31: the dispatch calls `TRAP` from an instruction
+     with no error-table entry; the runtime stops `UNIMPLEMENTED` naming
+     the row and the type (20.10 PQ4).
+
+Nothing is read at the element: the locative is an address, as
+VALUE-CELL-LOCATION's is (19.4). For an indirect array `E` and `q` are
+those the walk leaves (18.B4), so the locative can point into the
+target array or past it. Deliver by 6.6. Pops 2.
+
+### 20.7 TYPEP-STRUCTURE-OR-FLAVOR
+
+`XTYPEP-STRUCTURE-OR-FLAVOR` (2356-2406). Arguments `(OBJECT TYPE)`.
+Pop the type into `y` (`M-I`), then the object into `x` (`M-A`), both
+typed pointers. On `x`'s data type: `DTP-ARRAY-POINTER`, the structure
+path; `DTP-INSTANCE`, the flavor path; any other, `t` := `NIL`.
+
+**The structure path** (`XTYPEP-STRUCTURE`, `XTYPEP-STRUCTURE-1`,
+`XTYPEP-STRUCTURE-2`):
+
+1. `n` := NAMED-STRUCTURE-P's result (19.5) on `x`, entered after its
+   type check (`XNAMED-STRUCTURE-P-0`): a symbol, or `NIL`.
+2. If `n` is `y`, `t` := `T`; end. (With `y` = `NIL` an array that is
+   not a named structure gives `T`.)
+3. Push `x`, then `y` (raw pushes of the typed pointers, CDR code 0).
+4. The `GET` of 20.3 with object `n`, indicator `ds` and default `NIL`,
+   where `ds` is support-vector entry 2, `SVC-DEFSTRUCT-DESCRIPTION`
+   (uc-parameters 183; 17.2's support vector): a `TRANSPORT` read at
+   `A-V-SUPPORT-ENTRY-VECTOR` + 2. The System 100 band holds the symbol
+   `DEFSTRUCT-DESCRIPTION` there (read from the S0.7 v2 Listener image;
+   the runtime reads the entry each time). The CADR passes `n` and `ds`
+   on the stack and `GET` pops them; `GET` of a symbol or `NIL` reads
+   its property cell, and a later `n` (step 6) can be any object, so the
+   property list of 20.2 runs in full, invoke stop included. `d` := the
+   result.
+5. If `d` is `NIL`, `t` := `NIL`. Otherwise the steps of `NTH` (20.5)
+   with count `FIX 13` and list `d`, then the CAR step on the result:
+   `t` := `(CAR (NTH 13 d))`.
+6. Pop `y`, then `x`. If `t` is `NIL`, the result is `NIL`. Otherwise
+   `n` := `t` and go to 2.
+
+The loop is bounded by the walk budget (20.2): an include chain that
+cycles stops there. The microcode does not check
+`DEFSTRUCT-DESCRIPTION-NAMED-P`, which its comment lists (2367-2371).
+
+**Element 13 is not the include slot in System 100.** The microcode's
+comment calls element 13 `DEFSTRUCT-DESCRIPTION-INCLUDE`, but System
+100's description is a list whose element 10 is the name, 11 the include
+slot, 12 the initial offset and 13 an unused `DUMMY` slot
+(`sys/sys2/struct.lisp` 302-330; the comment there says the microcode
+knows the include index). The S0.7 v2 Listener image agrees: the
+descriptions of `DEFSTRUCT-DESCRIPTION`, `PACKAGE` and `READTABLE` hold
+their own name at 10, `NIL` at 11, `FIX 0` at 12 and `NIL` at 13. The
+contract follows the microcode: element 13, so on a world whose element
+13 is `NIL` the structure path answers `T` only for the object's own
+type (20.10 PQ2).
+
+**The flavor path** (`XTYPEP-FLAVOR`, 2394-2406):
+
+1. `TRANSPORT-HEADER` read at `pointer(x)`: the instance header `h`.
+   `b` := `pointer(h)`, the instance descriptor (the CADR gives it
+   `DTP-ARRAY-POINTER`; only the pointer is used). The data type of `h`
+   is not checked.
+2. `TRANSPORT` read at `b + 14` (`%INSTANCE-DESCRIPTOR-DEPENDS-ON-ALL`,
+   position 14 of `INSTANCE-DESCRIPTOR-OFFSETS`, counting from 0,
+   `sys/cold/qcom.lisp` 1354-1386, the list of the names of all the
+   flavor's components, kept for this row): the word `w`.
+3. If `w` is not `DTP-LIST`, `t` := `NIL`. Otherwise MEMQ (12.11) of
+   `y` in `w`: `t` := `T` if it finds `y`, else `NIL`.
+
+Deliver `t`. Pops 2 in every case; the words pushed are popped again.
+
+### 20.8 Traps and continuations
+
+As 16.12 and 12.2: each trap site hands the trap package the row, the
+next step and the live values. The CADR keeps the remaining walk in its
+micro-stack, which the stack group saves; the runtime's continuation
+names the step instead.
+
+| Row | Trap site | Resumes with | Live values |
+|---|---|---|---|
+| GET rows, GETL | a step of the property list (20.2) | that step, then the row's walk | `M-A`, `M-B`, `M-D`, `M-E` (GET rows); `M-A`, `M-B` (GETL); in the named-structure check of INTERNAL-GET-2 and -3, the four saved words on the stack and `M-A` = `o` (GETL and GET-LOCATION-OR-NIL stop there, 20.2) |
+| INTERNAL-GET-2, -3, GET-LOCATION-OR-NIL | the CAR-and-CDR step of 20.3 step 5 | that step, then step 6 | `t`; `M-B` o; `M-D` k; `M-E` e (INTERNAL-GET-2 and -3 only) |
+| INTERNAL-GET-2, -3 | the CAR step of step 6 | that step, the delivery | as above, `M-A` i |
+| INTERNAL-GET-2, -3, GET-LOCATION-OR-NIL | the CDR step of step 7 | that step, then step 4 | as above |
+| GETL | the CAR step of step 4 or 5.2 | that step, then the rest of the walk | `t`; `M-B` o; `M-S` s; `M-A` i (step 5.2); `l` and, in 5.2, the indicator-list link pushed |
+| GETL | a CDR step of 5.4 or 6 | that step, then the walk | as above, without the popped words |
+| NTHCDR, NTH | 6257, 6261 | `XNTHCDR0` (6257), then the walk (and the CAR step for NTH) | `t` the list; n at `sp`; for NTH the pending CAR step |
+| NTHCDR, NTH | the CDR step of step 4 | that step, the rest of the walk (and the CAR step) | `t`; `M-1` c; `M-A` the list; `M-B` n; the pending CAR step (NTH) |
+| NTH | the final CAR step | that step, the delivery | `t`; `M-A`; `M-B` |
+| NTHCDR-SAFE, NTH-SAFE | 6315, 6317; the safe CDR's and safe CAR's list steps | as for NTHCDR and NTH, restart `XNTHCDR-SAFE-0` (6315) | as for NTHCDR and NTH, except that `M-1` holds the count only until the first safe CDR runs, and the data type of the link it walked from then on (20.5); the continuation saves `M-1` as it is |
+| AP-1 | 10326 | `XAP-1` | none beyond the stack |
+| AP-1 | the decode's traps, `SUBSCRIPT-OOB` 10330, a `TRANS-TRAP` of a header or descriptor read (18.B5) | as 16.12 for AR-1 (restart `XAREF-RECHECK-INDEX` for 10330), then step 3 | as 16.12 |
+| AP-1 | 10333 | none (no restart) | `M-A`, `M-B` |
+| TYPEP | a trap in NAMED-STRUCTURE-P (19.10) | as 19.10, then step 2 | `M-A` x, `M-I` y |
+| TYPEP | a trap in the `GET` or `NTH` walk, or the CAR step of 20.7 step 5 | as for those rows, then the rest of 20.7 | as for those rows, and `x`, `y` pushed on the stack below the walk's own words |
+| TYPEP | a `TRANS-TRAP` of the support-vector read or of the flavor path's descriptor read; of the flavor path's `TRANSPORT-HEADER` read | that read (section 4.1; 18.B5's protocol for the header read), then the rest | `M-A`, `M-I`; on the structure path `x`, `y` pushed |
+| TYPEP | a trap in the flavor path's MEMQ | as 12.2's MEMQ row, then step 3 | as 12.2, and `M-I` y |
+
+The argument-type, `BAD-CDR-CODE` and `TRANS-TRAP` traps of the steps
+are 12.2's, with their restarts (`RESTART CAR`, `RESTART CDR`, none for
+`BAD-CDR-CODE`). The trap package also receives the `DEFAULT-ARG-LOCATIONS`
+annotations of these rows (`ucode.json`): `GET M-B M-D` (7415),
+`GET-LOCATION-OR-NIL M-B M-D`, `GETL M-B M-S` (7500), `INTERNAL-GET-3
+M-B M-D M-E`, `NTH PP M-T`, `NTHCDR PP M-T`, `NTH-SAFE PP M-T` and
+`NTHCDR-SAFE PP M-T`.
+
+### 20.9 Stops and halts
+
+As 13.9: a stop is not guest-visible, and the state is as at the
+instruction's start, `pc` past it. Words a row pushed above the
+restored `sp` are not machine state (section 1).
+
+* **Invoke**: the property list of an instance or of a named structure
+  (20.2), in the GET rows, GETL and TYPEP's `GET`.
+* **Instances in the CAR and CDR steps** (NTH, NTHCDR, the GET walks,
+  TYPEP's `NTH`): as 12.13.
+* **The walk budget**: 2^24 links (20.2).
+* **A trap inside the named-structure check of GETL or
+  GET-LOCATION-OR-NIL** (20.2).
+* **AP-1 on an array type 0 or 20-31** (20.6; PQ4).
+* **The decode's stops and halts** (16.13, 18.B7) for AP-1, and
+  NAMED-STRUCTURE-P's (19.11) for the property list of an array and for
+  TYPEP.
+* **Raw and typed accesses** stop, fault or halt as the funnel's do
+  (section 1).
+
+### 20.10 Unverified points
+
+* **PQ1. Named structures and instances in GET.** The boot's 198
+  INTERNAL-GET-2 and 43 GETL executions are not known to stay off the
+  invoke path. Experiment: the lockstep reports the data type of the
+  object at each GET row over a boot (`s011/body-150026696` is one
+  INTERNAL-GET-2). Default: the invoke stop, which names S3.5.
+* **PQ2. TYPEP's include walk.** 20.7 follows the microcode's element
+  13, which the System 100 layout and image say is not the include slot.
+  Experiment: a fixture running `TYPEP-STRUCTURE-OR-FLAVOR` on an
+  instance of a structure that includes another, asking for the included
+  type, in the reference (the Lisp definition answers `T`; the
+  microcode's reading of element 13 answers `NIL` when that slot is
+  `NIL`). Default: as specified (element 13).
+* **PQ3. The flavor descriptor offset.** Offset 14 is derived by
+  counting `INSTANCE-DESCRIPTOR-OFFSETS` (the `ASSIGN-VALUES` of
+  `qcom` 1386 gives each name its position; the repeated `IGNORE` names
+  do not shift the later ones); no fixture reads it. Experiment: the
+  boot's TYPEP rows on instances (1624 boot executions in all),
+  compared word for word. Default: as specified.
+* **PQ4. AP-1 on an undefined array type.** `SKIP-IF-NUMERIC-ARRAY`
+  calls `TRAP` for type 0 and 20-31 from 10331, where the error table
+  has no entry. Experiment: AP-1 on an array whose header type was set
+  to 0 with `%P-DPB`, in the reference. Default: the stop.
+* **PQ5. Traps not exercised.** No fixture has a trap in these rows;
+  they rest on the microcode, as 13.11 AU6 says for section 13.
+  Experiment: a reference fixture per trap site of 20.8 (6257, 6261, a
+  CDR-step trap in NTHCDR and in a GET walk, 10333), compared after the
+  error handler's restart. Default: as specified.
+* **PQ6. NTHCDR-SAFE and NTH-SAFE.** 20.5 follows the microcode's reuse
+  of `M-1`, which makes every count of 1 or more walk to the end of the
+  list. Experiment: `(NTHCDR-SAFE 1 '(A B C))` and `(NTH-SAFE 1 '(A B
+  C))` in the reference (the documented results are `(B C)` and `B`;
+  the microcode reading gives `NIL` and `NIL`). Neither row runs in the
+  boot or the Listener traces. Default: as specified.
+
+### 20.11 Dependencies and the rows left to other packages
+
+The rows need no interface beyond those of sections 12, 16, 18 and 19.
+The invoke stop and the instance stops of the steps are replaced when
+S3.5 gives instance invocation and calls of named structures
+(`docs/callee-contract.md`): a misc row then calls the object with the
+operation keyword and the row's arguments and takes the value in `t`,
+as 17.7's guest call does for `EQUAL`.
+
+Rows that share code with this section and are not specified here:
+
+| Row | Boot executions | Why |
+|---|---|---|
+| `MISC 253 GET-LEXICAL-VALUE-CELL` (375) | 0 | shares `XGETI1`, but first scans a list in the PDL buffer word by word, a fast path whose result differs from the plist walk when a value equals the key (1769-1788) |
+| `MISC 417 ELT` (641), `SETELT` | 0 | share the NTHCDR walk with reversed arguments (`XNTHCDR-REVERSE`, 555-581), and dispatch an array to `COMMON-LISP-AR-1` and `SET-AR-1` |
+| `MISC 462 AP-1-FORCE` (716) | 0 | shares `XAP-1-X` after `ARRAY-DECODE-1-FORCE`, the rank-forced decode (uc-array 430-462) |
+| `MISC 386 AP-2`, `MISC 387 AP-3`, `MISC 388 AP-LEADER` | 0; 0; 208 | the multi-dimensional decode (18.B3) and the leader; an arrays package |
+| `MISC 231 GET-PNAME` (347) | 39 | a symbol cell read (`XGPN`, 1994), with section 19.4's rows |
+
+### 20.12 Worked examples
+
+The plist in these examples is CDR-coded at `0o20000`: words
+`0o20000` = symbol `A` (`CDR-NEXT`), `0o20001` = `FIX 5` (`CDR-NEXT`),
+`0o20002` = symbol `B` (`CDR-NEXT`), `0o20003` = `FIX 7` (`CDR-NIL`). The
+symbol `S` is at `0o10000`, and its property cell `0o10003` holds
+`DTP-LIST 0o20000`.
+
+**INTERNAL-GET-2 S B.** Pop `k` = `B`, `o` = `S`. The property list:
+`TRANSPORT` read at `0o10003`, `t` := `DTP-LIST 0o20000`. Step 5: car
+`A`, cdr `DTP-LIST 0o20001` (`CDR-NEXT`). `A` is not `B`: the CDR step
+on `0o20001` (`CDR-NEXT`) gives `DTP-LIST 0o20002`. Step 5: car `B`, cdr
+`DTP-LIST 0o20003`; a match: the CAR step on `0o20003` gives `FIX 7`.
+`t` := `FIX 7`. Pops 2. With INTERNAL-GET-3 S C `FIX 0`, the walk ends at
+`NIL` after the CDR step on `0o20003` (`CDR-NIL`) and `t` := `FIX 0`.
+
+**GET-LOCATION-OR-NIL S B.** As above to the match; `t` := `DTP-LOCATIVE
+0o20003`.
+
+**GETL S (C B).** The walk pushes `l` = `DTP-LIST 0o20000`, takes `i` =
+`A`, finds neither `C` nor `B` equal to it, pops `l` and steps twice to
+`0o20002`; then `i` = `B` matches the list's second element, and `t` :=
+`l` = `DTP-LIST 0o20002`, the plist `(B 7)`.
+
+**NTH 2 of the list at `0o20000`.** n = `FIX 2`: `c` = 2. CDR step:
+`0o20001`; `c` > 1, `c` := 1; CDR step: `0o20002`; `c` is 1: the walk
+ends. The CAR step on `0o20002` gives `B`. NTHCDR 5 of the same list:
+four CDR steps reach `NIL` (`0o20003` is `CDR-NIL`), and the next
+iteration returns `NIL`. NTH with n = `FIX -1` (pointer `0o177777777`)
+traps 6261.
+
+**AP-1.** Array `DTP-ARRAY-POINTER 0o30000` whose header is `ART-Q`,
+rank 1, short length 10; index `FIX 3`. The decode gives `E` =
+`0o30001`, `S` = 10; 3 < 10. `ART-Q` is not numeric: `t` :=
+`DTP-LOCATIVE 0o30004`. On an `ART-8B` array the same operands trap
+10333.
+
+**TYPEP-STRUCTURE-OR-FLAVOR.** `x` a named structure whose name is
+`FOO`, `y` = `BAR`. NAMED-STRUCTURE-P gives `FOO`, not `BAR`. Push `x`,
+`y`; `GET` of `FOO`'s `DEFSTRUCT-DESCRIPTION` gives the description `d`;
+`NTH 13 d` is `NIL` (the `DUMMY` slot) and its CAR is `NIL`; pop `y`,
+`x`; `t` := `NIL`. With `y` = `FOO`, step 2 gives `T` at once.
+
+### 20.13 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 10 rows of 20.1 with
 this section as their contract and status `specified`.

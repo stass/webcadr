@@ -1076,10 +1076,10 @@ that falls outside or between its packages.
   FQ4 (boot ASH shifts by 7 or more, which stop for S3.11) decides
   whether the bignum ASH path is needed before the boot passes.
 - [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  array rows the boot runs that sections 16 and 18 do not cover have no
-  contract and stop `UNIMPLEMENTED`: `AP-1` (`MISC 385`, 10044 boot
-  executions), `ARRAY-LENGTH` (`MISC 361`, 770), `ARRAY-ACTIVE-LENGTH`
-  (`MISC 362`, 232), `STORE-ARRAY-LEADER` (`MISC 281`, 80),
+  array rows the boot runs that sections 16 and 18 to 20 do not cover
+  have no contract and stop `UNIMPLEMENTED`: `ARRAY-ACTIVE-LENGTH`
+  (`MISC 362`, 232), `AP-LEADER` (`MISC 388`, 208), `STORE-ARRAY-LEADER`
+  (`MISC 281`, 80),
   `ARRAY-HAS-LEADER-P` (`MISC 323`, 42), `ARRAY-RANK` (`MISC 490`, 22),
   `ARRAY-LEADER-LENGTH` (`MISC 489`, 8), `ARRAY-DIMENSION` (`MISC 491`,
   5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
@@ -1155,11 +1155,17 @@ that falls outside or between its packages.
   `s011/body-15587`), `NUMBERP` (`MISC 235`, `s011/body-285023865`) and
   `ASSQ` (`MISC 210`, `s011/body-4987`). The rows of the boot's top 30
   left to other packages are listed in 19.13.
-- [Medium] docs/instruction-contract.md: `INTERNAL-GET-2` (`MISC 208`,
-  `s011/body-150026696`), `NTH` (`MISC 271`, `s011/body-285026339`) and
-  `%OPEN-CALL-BLOCK` (`MISC 347`, `s011/call-285023226`, `-285023745`,
-  `-285024168`, the instruction after `%ASSURE-PDL-ROOM`) have no
-  contract.
+- [Medium] src/core: the 10 misc rows of docs/instruction-contract.md
+  section 20 (the `GET` rows and `GETL`, `NTH`, `NTHCDR` and their safe
+  forms, `AP-1`, `TYPEP-STRUCTURE-OR-FLAVOR`) are specified, not
+  implemented. Until they are, the committed fixtures stop on
+  `INTERNAL-GET-2` (`MISC 208`, `s011/body-150026696`) and `NTH` (`MISC
+  271`, `s011/body-285026339`). The experiments of 20.10 (PQ1-PQ5) close
+  the provisional points; PQ1 decides whether the boot needs `GET` of an
+  instance or named structure (S3.5) before it passes.
+- [Medium] docs/instruction-contract.md: `%OPEN-CALL-BLOCK` (`MISC 347`,
+  `s011/call-285023226`, `-285023745`, `-285024168`, the instruction
+  after `%ASSURE-PDL-ROOM`) has no contract.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
   without a fixture, the fixnum boundaries of `*` and `/` (AU2), their

@@ -688,9 +688,10 @@ may push, set indicators, extend a call or return). The order is observable
 and is never rearranged. [The instruction contract](docs/instruction-contract.md)
 fixes what the fetch reads, pops and traps on for every address mode,
 what each destination changes, and what the branches test in `t`.
-Its sections 16 and 18 give the misc primitives of S3.10 (section 18:
+Its sections 16 and 18 to 20 give the misc primitives of S3.10 (section 18:
 shifts, remainder and raw byte rows; array stores, multi-dimensional and
-indirect arrays).
+indirect arrays; section 19: list stores, symbol cells, predicates and PDL
+rows; section 20: property lists, NTH, AP-1 and TYPEP-STRUCTURE-OR-FLAVOR).
 
 All 65,536 encodings are classified as legal, undefined (the tables give
 no operation or operand mode) or invalid (the microcode's dispatch traps)

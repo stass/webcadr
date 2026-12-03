@@ -6826,6 +6826,318 @@
       "handler": "lm_t0_op_shrink_pdl_save_top (src/core/op_pdl.c), POPPDL's steps lm_t0_poppdl",
       "test": "unit: tests/unit/test_pdl.c, pdl_shrink_save_top_pops_n_words_and_delivers_the_value, pdl_shrink_save_top_flushes_the_open_call_blocks_above_sp, pdl_shrink_save_top_stops_leave_the_state_at_its_start; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
       "status": "implemented"
+    },
+    "MISC 208": {
+      "contract": "docs/instruction-contract.md section 20.3: INTERNAL-GET-2: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; the CAR of the link after the matching indicator, or NIL; deliver by section 6.6",
+      "stack_effect": "pops 2 (the pushes of the named-structure check are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the words the named-structure check pushes above sp",
+        "M-A, M-B, M-D, M-E (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
+        "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 530": {
+      "contract": "docs/instruction-contract.md section 20.3: INTERNAL-GET-3: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; the CAR of the link after the matching indicator, or the default; deliver by section 6.6",
+      "stack_effect": "pops 3 (the pushes of the named-structure check are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the words the named-structure check pushes above sp",
+        "M-A, M-B, M-D, M-E (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
+        "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 470": {
+      "contract": "docs/instruction-contract.md section 20.3: GET-LOCATION-OR-NIL: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; a DTP-LOCATIVE to the link after the matching indicator, or NIL; deliver by section 6.6",
+      "stack_effect": "pops 2 (the pushes of the named-structure check are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the words the named-structure check pushes above sp",
+        "M-A, M-B, M-D (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
+        "a trap inside the named-structure check stops UNIMPLEMENTED (the CADR would push registers the row never set, section 20.2)",
+        "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 209": {
+      "contract": "docs/instruction-contract.md section 20.4: GETL: pop the indicator list and the object, take the object's property list, and for each indicator in turn walk the indicator list with EQ; the plist tail at the first match, or NIL; deliver by section 6.6",
+      "stack_effect": "pops 2 (the words the walk pushes are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the words the walk pushes above sp",
+        "M-A, M-B, M-S (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
+        "a trap inside the named-structure check stops UNIMPLEMENTED (the CADR would push registers the row never set, section 20.2)",
+        "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 272": {
+      "contract": "docs/instruction-contract.md section 20.5: NTHCDR: pop the list, check the count is a non-negative fixnum, take the CDR step count times, stopping at NIL; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1, M-A, M-B (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP POSITIVE-FIXNUM PP 0 (6257, 6261 restart XNTHCDR0 (6257)) when the count is not a fixnum or is negative, the list popped",
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 271": {
+      "contract": "docs/instruction-contract.md section 20.5: NTH: pop the list, check the count is a non-negative fixnum, take the CDR step count times, stopping at NIL, then the CAR step; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1, M-A, M-B (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP POSITIVE-FIXNUM PP 0 (6257, 6261 restart XNTHCDR0 (6257)) when the count is not a fixnum or is negative, the list popped",
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 520": {
+      "contract": "docs/instruction-contract.md section 20.5: NTHCDR-SAFE: pop the list, check the count is a non-negative fixnum; n = 0 returns the object; for n >= 1 the safe CDR overwrites the count register (M-1) with the link's data type, so the walk runs to the end of the list and gives NIL (section 20.10 PQ6); deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1, M-A, M-B (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP POSITIVE-FIXNUM PP 0 (6315, 6317 restart XNTHCDR-SAFE-0 (6315)) when the count is not a fixnum or is negative, the list popped",
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "stop UNIMPLEMENTED at 2^24 links walked, reachable on a circular list (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 521": {
+      "contract": "docs/instruction-contract.md section 20.5: NTH-SAFE: pop the list, check the count is a non-negative fixnum; n = 0 returns the object, then the safe CAR; for n >= 1 the safe CDR overwrites the count register (M-1) with the link's data type, so the walk runs to the end of the list and gives NIL (NIL after the safe CAR) (section 20.10 PQ6); deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1, M-A, M-B (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP POSITIVE-FIXNUM PP 0 (6315, 6317 restart XNTHCDR-SAFE-0 (6315)) when the count is not a fixnum or is negative, the list popped",
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "stop UNIMPLEMENTED at 2^24 links walked, reachable on a circular list (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 385": {
+      "contract": "docs/instruction-contract.md section 20.6: AP-1: check the index, pop it and the array, the one-dimensional decode (section 16.7, the indirect walk of 18.B4); t := DTP-LOCATIVE to E + q for a boxed array type; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "the array's header and descriptor words",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-E, M-Q, M-S (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 XAP-1 (10326), nothing popped, restart XAP-1",
+        "SUBSCRIPT-OOB (10330), restart XAREF-RECHECK-INDEX (section 16.9)",
+        "NUMBER-ARRAY-NOT-ALLOWED M-A (10333) on a numeric array type, no restart",
+        "the decode's traps and TRANS-TRAP restart (sections 16.12, 18.B5); the indirect walk's stops (18.B4)",
+        "stop UNIMPLEMENTED on array type 0 or 20-31 (section 20.10 PQ4)",
+        "halt on a non-header word under GAHDR (section 16.7)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 511": {
+      "contract": "docs/instruction-contract.md section 20.7: TYPEP-STRUCTURE-OR-FLAVOR: pop the type and the object; a named structure compares its name with the type and follows (CAR (NTH 13 description)) from the DEFSTRUCT-DESCRIPTION property (support vector entry 2); an instance MEMQs the type in word 14 of its instance descriptor; T or NIL; deliver by section 6.6",
+      "stack_effect": "pops 2 (the words the walk pushes are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "A-V-SUPPORT-ENTRY-VECTOR and support vector entry 2",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the words the walk pushes above sp",
+        "M-A, M-I and the GET and NTH registers (in the continuation at a trap)"
+      ],
+      "traps": [
+        "NAMED-STRUCTURE-P's traps on an array object (section 19.10)",
+        "ARGTYP CONS in the CAR or CDR step, restart CAR or CDR; BAD-CDR-CODE on CDR-ERROR, no restart (section 12.2)",
+        "TRANS-TRAP in a TRANSPORT read of a value: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 20.8",
+        "the property list of an instance or a named structure stops UNIMPLEMENTED (invoke, section 20.2; S3.5)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop UNIMPLEMENTED at 2^24 links walked (section 20.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }

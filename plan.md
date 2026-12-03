@@ -227,7 +227,7 @@ and off by default, and the stage ends with the report.
 | `docs/build.md` | Build, test, sanitizer and fuzz commands | S1.1 |
 | `docs/state-contract.md` | Machine state, layouts, comparison exclusions | S2.1 |
 | `docs/fixtures.md` | Fixture files, the builder and selector, how a fixture runs | S2.2 |
-| `docs/instruction-contract.md` | Operand fetch, stores and destination delivery; the data, call, binding and misc-primitive operations (misc primitives: sections 16 to 18; EQUAL and its guest call, section 17) | S2.3, S3.10 |
+| `docs/instruction-contract.md` | Operand fetch, stores and destination delivery; the data, call, binding and misc-primitive operations (misc primitives: sections 16 to 20; EQUAL and its guest call, section 17; property lists, NTH and AP-1, section 20) | S2.3, S3.10 |
 | `docs/numbers-contract.md` | Bignum, flonum and small-flonum layouts, generic dispatch, arithmetic, conversions and conses | S3.11 |
 | `docs/callee-contract.md` | Activation of every non-FEF callee; lexpr entry | S3.5 |
 | `docs/lockstep.md` | `lm run`, `lm trace`, `lm compare`; the engine's record and digest; narrowing a divergence | S2.9 |
