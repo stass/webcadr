@@ -298,6 +298,35 @@ An entry read directly from the source has no `status`. Otherwise:
   floor at or below which it treats a valid size as unset.
   `tools/disk-label IMAGE` reads an image's label, partitions and band
   headers with this table alone (evidence/E11.md).
+* The sg table:
+  - `leader`, `regular_pdl_leader`, `special_pdl_leader`: a leader word's
+    `code` is its leader index (each list must be numbered 0, 1, 2, ...).
+  - `structure`, `regular_pdl_structure`, `special_pdl_structure`: the
+    guest's DEFSTRUCT of that leader. An unnamed `:ARRAY-LEADER` structure
+    keeps slot i in leader word i, and the accessor is its `:CONC-NAME`
+    (empty by default) followed by the slot name (sys/sys2/struct.lisp). A
+    word with byte fields lists them in `fields`, each with `position` and
+    `size`, and `byte_specifier` when the source names one.
+  - Disagreements: each structure is compared word by word with its leader
+    list, and the state word's fields with `state_fields` by position and
+    size; each side names its counterpart (`accessor`, `field`). A word or
+    field whose name differs or that has no counterpart is unverified on
+    each side that has it, with the other side's name and citation in
+    `conflicts_with` (the other list's own when it has no such word).
+  - `states`, `inst_dispatches`: each names the state `field` its values
+    are stored in.
+  - `saved_block` (derived): the `first` through `last` leader words the
+    switch microcode writes and reads as one block, `words` long. Leader
+    word i of a stack group at address a is at a - (`leader_offset` + i).
+  - `saved_state`: what each word of the saved block holds, and the
+    micro-stack state kept outside it. Each entry gives its `leader_words`
+    (from `list` when given), whether it is `microcode` state, what it
+    `holds` (prose written from the cited lines) and the `sites` that set,
+    save or restore it, each the one instruction under `label` containing
+    `symbols`. The entries' leader words are the block's words, each once.
+  - `microcode_references`: as in the fef table, every symbol in the
+    stack-group microcode and the trap entry naming something the table
+    defines.
 
 ## Tables
 
@@ -308,4 +337,5 @@ An entry read directly from the source has no `status`. Otherwise:
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
+| `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

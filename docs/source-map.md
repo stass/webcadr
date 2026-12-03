@@ -28,7 +28,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
 | `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields (ucode, layout, isa, fef, frame) |
 | `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches; call-block open, special binding (isa, frame, E2, E3) |
-| `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding (frame, fef) |
+| `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding, the frame-leave routine that saves the micro-stack (frame, fef, sg) |
 | `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC |
 | `sys/ucadr/uc-arith.lisp` | `491e9e546801f8d0` | Fixnum, bignum and flonum arithmetic (E10) |
 | `sys/ucadr/uc-logical.lisp` | `5ff1d894f9d23c79` | Logical and shift primitives |
@@ -42,7 +42,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (E6) |
 | `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (sg, frame, E7) |
 | `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures |
-| `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus interrupts, keyboard and mouse buffering, sequence breaks (E12) |
+| `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus interrupts, keyboard and mouse buffering, sequence breaks, the trap entry that records the trap micro-PC (E12, sg, E7) |
 | `sys/ucadr/uc-tv.lisp` | `134594b037c04641` | TV/bit-block-transfer primitives (io) |
 | `sys/ucadr/uc-chaos.lisp` | `6f74c15b8998c08d` | Chaosnet interface microcode (io) |
 | `sys/ucadr/uc-track-mouse.lisp` | `38ca491fe7e8b0fc` | Microcode mouse tracking |
@@ -64,6 +64,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/sys/qcfasd.lisp` | `c0d6994bff6e55d0` | QFASL writer |
 | `sys/sys/qfasl.lisp` | `d6e657cea0554361` | QFASL loader (untrusted input in S7); instruction length (FEF-INSTRUCTION-LENGTH), halfword fetch (FEF-INSTRUCTION) and end of code (FEF-LIMIT-PC) (isa, fef) |
 | `sys/sys2/sgdefs.lisp` | `c073fb430e2181ec` | STACK-GROUP, REGULAR-PDL and SPECIAL-PDL structure definitions; FEF header accessors (sg, frame, fef) |
+| `sys/sys2/struct.lisp` | `2f4f754bfdb73a5f` | DEFSTRUCT: structure types and how slots map to array-leader words and accessor names (sg) |
 | `sys/sys2/describe.lisp` | `d7623e17f325bb46` | DESCRIBE, including an ADL walker (DESCRIBE-FEF-ADL) (fef, E2) |
 | `sys/sys/sgfctn.lisp` | `bb2bac5a2cdefd4f` | Stack-group functions |
 | `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table and trap state (E7) |

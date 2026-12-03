@@ -30,6 +30,19 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [Medium] profiles/100/sg.json: the constants file and sgdefs disagree on
+  names at the same leader index: word 6 is `SG-UCODE` versus `SG-PLIST`,
+  and each PDL leader word is `*-SG-HEAD-POINTER` versus `*-SG`. Both are
+  marked unverified. `%%SG-ST-MICRO-STACK-SAVED` is in the constants file
+  only, and no microcode uses it. Settle these with E7, or record a
+  same-index name difference as an alias rather than as unverified.
+- [Low] tools/lib/lm/profile/sg.rb: `saved_state.micro_stack` cites the
+  switch and the call-into-Lisp (MMCAL4) uses of the frame-leave routine,
+  but not the one in sys/ucadr/uc-array.lisp (around line 742), which
+  needs that file read as a source.
+- [Low] tools/lib/lm/profile/sg.rb, fef.rb: the labelled-instruction walk
+  and `microcode_references` are written twice; move them into `Profile`.
+
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.
 - [Low] tools/lib/lm/lisp_reader.rb: `#o`/`#x`/`#b` before a form other

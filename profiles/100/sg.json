@@ -1,0 +1,2502 @@
+{
+  "table": "sg",
+  "archive": {
+    "name": "sys-100-0.tar.gz",
+    "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d"
+  },
+  "leader": {
+    "list": "STACK-GROUP-HEAD-LEADER-QS",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 841,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1438,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "SG-NAME",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 842,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 843,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL-LIMIT",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 844,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 845,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL-LIMIT",
+        "code": 4,
+        "value": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 846,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-INITIAL-FUNCTION-INDEX",
+        "code": 5,
+        "value": 5,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 847,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-UCODE",
+        "code": 6,
+        "value": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 848,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "SG-PLIST",
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 25,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      },
+      {
+        "name": "SG-TRAP-TAG",
+        "code": 7,
+        "value": 7,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 850,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-RECOVERY-HISTORY",
+        "code": 8,
+        "value": 8,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 855,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-FOOTHOLD-DATA",
+        "code": 9,
+        "value": 9,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 857,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "code": 10,
+        "value": 10,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 861,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-PREVIOUS-STACK-GROUP",
+        "code": 11,
+        "value": 11,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 862,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-CALLING-ARGS-POINTER",
+        "code": 12,
+        "value": 12,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 863,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-CALLING-ARGS-NUMBER",
+        "code": 13,
+        "value": 13,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 864,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-TRAP-AP-LEVEL",
+        "code": 14,
+        "value": 14,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 866,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL-POINTER",
+        "code": 15,
+        "value": 15,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 870,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL-POINTER",
+        "code": 16,
+        "value": 16,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 871,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AP",
+        "code": 17,
+        "value": 17,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 872,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-IPMARK",
+        "code": 18,
+        "value": 18,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 872,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-TRAP-MICRO-PC",
+        "code": 19,
+        "value": 19,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 873,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SAVED-QLARYH",
+        "code": 20,
+        "value": 20,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 878,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SAVED-QLARYL",
+        "code": 21,
+        "value": 21,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 879,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SAVED-M-FLAGS",
+        "code": 22,
+        "value": 22,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 880,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-K",
+        "code": 23,
+        "value": 23,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 881,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-S",
+        "code": 24,
+        "value": 24,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 882,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-J",
+        "code": 25,
+        "value": 25,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 883,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-I",
+        "code": 26,
+        "value": 26,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 884,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-Q",
+        "code": 27,
+        "value": 27,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 885,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-R",
+        "code": 28,
+        "value": 28,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 886,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-T",
+        "code": 29,
+        "value": 29,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 887,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-E",
+        "code": 30,
+        "value": 30,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 888,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-D",
+        "code": 31,
+        "value": 31,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 889,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-C",
+        "code": 32,
+        "value": 32,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 890,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-B",
+        "code": 33,
+        "value": 33,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 891,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-A",
+        "code": 34,
+        "value": 34,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 892,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-ZR",
+        "code": 35,
+        "value": 35,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 893,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-2",
+        "code": 36,
+        "value": 36,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 894,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-AC-1",
+        "code": 37,
+        "value": 37,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 895,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-VMA-M1-M2-TAGS",
+        "code": 38,
+        "value": 38,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 896,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SAVED-VMA",
+        "code": 39,
+        "value": 39,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 897,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-PDL-PHASE",
+        "code": 40,
+        "value": 40,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 898,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "structure": {
+    "structure": "STACK-GROUP",
+    "citation": {
+      "file": "sys/sys2/sgdefs.lisp",
+      "line": 17,
+      "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+    },
+    "conc_name": "SG-",
+    "entries": [
+      {
+        "name": "SG-NAME",
+        "index": 0,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 18,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL",
+        "index": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 19,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL-LIMIT",
+        "index": 2,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 20,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL",
+        "index": 3,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 21,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL-LIMIT",
+        "index": 4,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 22,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-INITIAL-FUNCTION-INDEX",
+        "index": 5,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 23,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-PLIST",
+        "index": 6,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 25,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "SG-UCODE",
+            "citation": {
+              "file": "sys/cold/qcom.lisp",
+              "line": 848,
+              "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      },
+      {
+        "name": "SG-TRAP-TAG",
+        "index": 7,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 26,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-RECOVERY-HISTORY",
+        "index": 8,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 29,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-FOOTHOLD-DATA",
+        "index": 9,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 32,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "index": 10,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 35,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        },
+        "fields": [
+          {
+            "name": "SG-CURRENT-STATE",
+            "position": 0,
+            "size": 6,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 36,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-CURRENT-STATE"
+          },
+          {
+            "name": "SG-FOOTHOLD-EXECUTING-FLAG",
+            "position": 6,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 37,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-FOOTHOLD-EXECUTING"
+          },
+          {
+            "name": "SG-PROCESSING-ERROR-FLAG",
+            "position": 7,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 38,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-PROCESSING-ERROR"
+          },
+          {
+            "name": "SG-PROCESSING-INTERRUPT-FLAG",
+            "position": 8,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 40,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-PROCESSING-INTERRRUPT-REQUEST"
+          },
+          {
+            "name": "SG-SAFE",
+            "position": 9,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 41,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-SAFE"
+          },
+          {
+            "name": "SG-INST-DISP",
+            "position": 10,
+            "size": 2,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 42,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-INST-DISP"
+          },
+          {
+            "name": "SG-IN-SWAPPED-STATE",
+            "position": 22,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 43,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-IN-SWAPPED-STATE"
+          },
+          {
+            "name": "SG-SWAP-SV-ON-CALL-OUT",
+            "position": 21,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 45,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-SWAP-SV-ON-CALL-OUT"
+          },
+          {
+            "name": "SG-SWAP-SV-OF-SG-THAT-CALLS-ME",
+            "position": 20,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 47,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            },
+            "field": "%%SG-ST-SWAP-SV-OF-SG-THAT-CALLS-ME"
+          }
+        ]
+      },
+      {
+        "name": "SG-PREVIOUS-STACK-GROUP",
+        "index": 11,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 49,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-CALLING-ARGS-POINTER",
+        "index": 12,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 50,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-CALLING-ARGS-NUMBER",
+        "index": 13,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 52,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-TRAP-AP-LEVEL",
+        "index": 14,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 53,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL-POINTER",
+        "index": 15,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 55,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL-POINTER",
+        "index": 16,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 57,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AP",
+        "index": 17,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 59,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-IPMARK",
+        "index": 18,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 60,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-TRAP-MICRO-PC",
+        "index": 19,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 61,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SAVED-QLARYH",
+        "index": 20,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 65,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SAVED-QLARYL",
+        "index": 21,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 66,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SAVED-M-FLAGS",
+        "index": 22,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 67,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        },
+        "fields": [
+          {
+            "name": "SG-FLAGS-QBBFL",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-QBBFL",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 481,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 0,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 68,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-CAR-SYM-MODE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-CAR-SYM-MODE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 482,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 1,
+            "size": 2,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 69,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-CAR-NUM-MODE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-CAR-NUM-MODE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 484,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 3,
+            "size": 2,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 70,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-CDR-SYM-MODE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-CDR-SYM-MODE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 485,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 5,
+            "size": 2,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 71,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-CDR-NUM-MODE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-CDR-NUM-MODE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 487,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 7,
+            "size": 2,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 72,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-DONT-SWAP-IN",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-DONT-SWAP-IN",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 488,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 9,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 73,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-TRAP-ENABLE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-TRAP-ENABLE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 489,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 10,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 74,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-MAR-MODE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-MAR-MODE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 490,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 11,
+            "size": 2,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 75,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-PGF-WRITE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-PGF-WRITE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 491,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 13,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 76,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-METER-ENABLE",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-METER-ENABLE",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 497,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 19,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 77,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          },
+          {
+            "name": "SG-FLAGS-TRAP-ON-CALL",
+            "byte_specifier": {
+              "name": "%%M-FLAGS-TRAP-ON-CALL",
+              "citation": {
+                "file": "sys/cold/qcom.lisp",
+                "line": 498,
+                "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+              }
+            },
+            "position": 20,
+            "size": 1,
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 78,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          }
+        ]
+      },
+      {
+        "name": "SG-AC-K",
+        "index": 23,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 80,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-S",
+        "index": 24,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 81,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-J",
+        "index": 25,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 82,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-I",
+        "index": 26,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 83,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-Q",
+        "index": 27,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 84,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-R",
+        "index": 28,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 85,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-T",
+        "index": 29,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 86,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-E",
+        "index": 30,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 87,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-D",
+        "index": 31,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 88,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-C",
+        "index": 32,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 89,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-B",
+        "index": 33,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 90,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-A",
+        "index": 34,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 91,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-ZR",
+        "index": 35,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 92,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-2",
+        "index": 36,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 93,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-AC-1",
+        "index": 37,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 94,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-VMA-M1-M2-TAGS",
+        "index": 38,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 95,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-SAVED-VMA",
+        "index": 39,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 96,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "SG-PDL-PHASE",
+        "index": 40,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 97,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      }
+    ]
+  },
+  "state_fields": {
+    "list": "SG-STATE-FIELD-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 902,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%SG-ST-CURRENT-STATE",
+        "value": 6,
+        "position": 0,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 903,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-CURRENT-STATE"
+      },
+      {
+        "name": "%%SG-ST-FOOTHOLD-EXECUTING",
+        "value": 385,
+        "position": 6,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 904,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-FOOTHOLD-EXECUTING-FLAG"
+      },
+      {
+        "name": "%%SG-ST-PROCESSING-ERROR",
+        "value": 449,
+        "position": 7,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 905,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-PROCESSING-ERROR-FLAG"
+      },
+      {
+        "name": "%%SG-ST-PROCESSING-INTERRRUPT-REQUEST",
+        "value": 513,
+        "position": 8,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 906,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-PROCESSING-INTERRUPT-FLAG"
+      },
+      {
+        "name": "%%SG-ST-SAFE",
+        "value": 577,
+        "position": 9,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 907,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-SAFE"
+      },
+      {
+        "name": "%%SG-ST-INST-DISP",
+        "value": 642,
+        "position": 10,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 908,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-INST-DISP"
+      },
+      {
+        "name": "%%SG-ST-IN-SWAPPED-STATE",
+        "value": 1409,
+        "position": 22,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 909,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-IN-SWAPPED-STATE"
+      },
+      {
+        "name": "%%SG-ST-SWAP-SV-ON-CALL-OUT",
+        "value": 1345,
+        "position": 21,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 910,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-SWAP-SV-ON-CALL-OUT"
+      },
+      {
+        "name": "%%SG-ST-SWAP-SV-OF-SG-THAT-CALLS-ME",
+        "value": 1281,
+        "position": 20,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 911,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "accessor": "SG-SWAP-SV-OF-SG-THAT-CALLS-ME"
+      },
+      {
+        "name": "%%SG-ST-MICRO-STACK-SAVED",
+        "value": 1217,
+        "position": 19,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 914,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "SG-STATE",
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 35,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      }
+    ]
+  },
+  "states": {
+    "list": "SG-STATES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 926,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1435,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "SG-STATE-ERROR",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 927,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-ACTIVE",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 928,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-RESUMABLE",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 929,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-RETURN",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 932,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-INVOKE-CALL-ON-RETURN",
+        "code": 4,
+        "value": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 935,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-INTERRUPTED-DIRTY",
+        "code": 5,
+        "value": 5,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 939,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-ERROR-RECOVERY",
+        "code": 6,
+        "value": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 941,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-CALL",
+        "code": 7,
+        "value": 7,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 942,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-INITIAL-CALL",
+        "code": 8,
+        "value": 8,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 943,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-STATE-EXHAUSTED",
+        "code": 9,
+        "value": 9,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 944,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "field": "%%SG-ST-CURRENT-STATE"
+  },
+  "inst_dispatches": {
+    "list": "SG-INST-DISPATCHES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 918,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1436,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "SG-MAIN-DISPATCH",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 919,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-DEBUG-DISPATCH",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 920,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SINGLE-STEP-DISPATCH",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 921,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "SG-SINGLE-STEP-TRAP",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 922,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "field": "%%SG-ST-INST-DISP"
+  },
+  "regular_pdl_leader": {
+    "list": "REG-PDL-LEADER-QS",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 948,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1440,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "REG-PDL-SG-HEAD-POINTER",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 948,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "REGULAR-PDL-SG",
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 121,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      }
+    ]
+  },
+  "regular_pdl_structure": {
+    "structure": "REGULAR-PDL",
+    "citation": {
+      "file": "sys/sys2/sgdefs.lisp",
+      "line": 120,
+      "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+    },
+    "conc_name": "",
+    "entries": [
+      {
+        "name": "REGULAR-PDL-SG",
+        "index": 0,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 121,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "REG-PDL-SG-HEAD-POINTER",
+            "citation": {
+              "file": "sys/cold/qcom.lisp",
+              "line": 948,
+              "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      }
+    ]
+  },
+  "special_pdl_leader": {
+    "list": "SPECIAL-PDL-LEADER-QS",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 947,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1437,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "SPECIAL-PDL-SG-HEAD-POINTER",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 947,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "SPECIAL-PDL-SG",
+            "citation": {
+              "file": "sys/sys2/sgdefs.lisp",
+              "line": 124,
+              "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      }
+    ]
+  },
+  "special_pdl_structure": {
+    "structure": "SPECIAL-PDL",
+    "citation": {
+      "file": "sys/sys2/sgdefs.lisp",
+      "line": 123,
+      "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+    },
+    "conc_name": "",
+    "entries": [
+      {
+        "name": "SPECIAL-PDL-SG",
+        "index": 0,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 124,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "SPECIAL-PDL-SG-HEAD-POINTER",
+            "citation": {
+              "file": "sys/cold/qcom.lisp",
+              "line": 947,
+              "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+            }
+          }
+        ],
+        "confirm": "E7: in the booted System 100 world, read a stack group's leader through the guest's accessors and compare each word's name, index and byte fields with the constants file"
+      }
+    ]
+  },
+  "saved_block": {
+    "status": "derived",
+    "first": {
+      "name": "SG-STATE",
+      "index": 10
+    },
+    "last": {
+      "name": "SG-PDL-PHASE",
+      "index": 40
+    },
+    "words": 31,
+    "leader_offset": 2,
+    "rule": "the switch routines write and read leader words first through last as one block; leader word i of the stack group at address a is at a - (leader_offset + i)",
+    "derived_from": [
+      {
+        "label": "SGLV1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 147,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SGENT",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 226,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SGLV1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 145,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SG-LOAD-STATIC-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 176,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SG-LOAD-STATIC-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 182,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SG-LOAD-STATIC-STATE-1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 190,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SG-LOAD-STATIC-STATE-1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 196,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SGENT",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 218,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SGENT0",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 344,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "GET-SG-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 363,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      }
+    ],
+    "confirm": "E7: in usim, switch stack groups and take one error trap, then compare the saved leader words with the registers, micro-PC and micro-stack the microcode held"
+  },
+  "saved_state": {
+    "entries": [
+      {
+        "name": "linkage",
+        "leader_words": [
+          "SG-STATE",
+          "SG-PREVIOUS-STACK-GROUP",
+          "SG-CALLING-ARGS-POINTER",
+          "SG-CALLING-ARGS-NUMBER",
+          "SG-TRAP-AP-LEVEL"
+        ],
+        "microcode": false,
+        "holds": "values the microcode keeps in A-memory while the stack group runs and copies to and from the leader: the state word (whose current-state and swapped-state fields the switch updates on the way), the previous stack group, the calling arguments' pointer and count, and A-TRAP-AP-LEVEL",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV2",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "A-SG-STATE"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 137,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT",
+            "symbols": [
+              "A-SG-STATE",
+              "C-PDL-BUFFER-POINTER-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 228,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "pdl_positions",
+        "leader_words": [
+          "SG-REGULAR-PDL-POINTER",
+          "SG-SPECIAL-PDL-POINTER",
+          "SG-AP",
+          "SG-IPMARK"
+        ],
+        "microcode": false,
+        "holds": "the regular-PDL level, the special-PDL level (A-QLBNDP), M-AP and A-IPMARK, each as a fixnum index from the base of its PDL array, not as a PDL-buffer address",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV2",
+            "symbols": [
+              "M-K",
+              "A-IPMARK"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 111,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT",
+            "symbols": [
+              "A-IPMARK",
+              "M-K"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 245,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "trap_micro_pc",
+        "leader_words": [
+          "SG-TRAP-MICRO-PC"
+        ],
+        "microcode": true,
+        "holds": "the micro-PC of the microcode call to TRAP: the trap entry pops its return address from the micro-stack and keeps that address less one",
+        "sites": [
+          {
+            "role": "set",
+            "label": "TRAP",
+            "symbols": [
+              "MICRO-STACK-DATA-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-interrupt.lisp",
+              "line": 15,
+              "sha256": "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435"
+            }
+          },
+          {
+            "role": "set",
+            "label": "TRAP",
+            "symbols": [
+              "A-TRAP-MICRO-PC"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-interrupt.lisp",
+              "line": 17,
+              "sha256": "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435"
+            }
+          },
+          {
+            "role": "saved",
+            "label": "SGLV2",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "A-TRAP-MICRO-PC"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 104,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT1",
+            "symbols": [
+              "A-TRAP-MICRO-PC",
+              "C-PDL-BUFFER-POINTER-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 280,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "array_registers",
+        "leader_words": [
+          "SG-SAVED-QLARYH",
+          "SG-SAVED-QLARYL"
+        ],
+        "microcode": true,
+        "holds": "the A-memory registers A-QLARYH and A-QLARYL",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV2",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "A-QLARYH"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 102,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT1",
+            "symbols": [
+              "A-QLARYH",
+              "C-PDL-BUFFER-POINTER-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 282,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "saved_m_flags",
+        "leader_words": [
+          "SG-SAVED-M-FLAGS"
+        ],
+        "microcode": true,
+        "holds": "the pointer field of M-FLAGS as a fixnum, taken after the switch has set M-FLAGS's stack-group-switch flag, so that flag is set in every saved word",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV0",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "M-FLAGS"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 64,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT1",
+            "symbols": [
+              "M-FLAGS",
+              "C-PDL-BUFFER-POINTER-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 284,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "accumulators",
+        "leader_words": [
+          "SG-AC-K",
+          "SG-AC-S",
+          "SG-AC-J",
+          "SG-AC-I",
+          "SG-AC-Q",
+          "SG-AC-R",
+          "SG-AC-T",
+          "SG-AC-E",
+          "SG-AC-D",
+          "SG-AC-C",
+          "SG-AC-B",
+          "SG-AC-A",
+          "SG-AC-ZR"
+        ],
+        "list": "SG-ACCUMULATORS",
+        "microcode": true,
+        "holds": "the M-memory registers M-ZR through M-K, by loops over their M-memory addresses; in leader order the words run from M-K down to M-ZR",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV0",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "M-GARBAGE"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 59,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT0",
+            "symbols": [
+              "M-GARBAGE",
+              "C-PDL-BUFFER-POINTER-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 329,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "vma_m1_m2",
+        "leader_words": [
+          "SG-AC-2",
+          "SG-AC-1",
+          "SG-VMA-M1-M2-TAGS",
+          "SG-SAVED-VMA"
+        ],
+        "microcode": true,
+        "holds": "the registers M-2, M-1 and VMA split into words: SG-AC-2 and SG-AC-1 the pointer fields of M-2 and M-1, SG-VMA-M1-M2-TAGS the tags of VMA, M-1 and M-2 in bits 0-7, 8-15 and 16-23, SG-SAVED-VMA the pointer field of VMA with a locative tag",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "DTP-LOCATIVE"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 45,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT0",
+            "symbols": [
+              "M-1",
+              "C-PDL-BUFFER-POINTER-POP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 336,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "pdl_phase",
+        "leader_words": [
+          "SG-PDL-PHASE"
+        ],
+        "microcode": true,
+        "holds": "the PDL-buffer pointer register itself, so that PDL-buffer addresses keep their values across the switch",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV",
+            "symbols": [
+              "C-PDL-BUFFER-POINTER-PUSH",
+              "M-4"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 43,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT",
+            "symbols": [
+              "PDL-BUFFER-POINTER",
+              "READ-MEMORY-DATA"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 220,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "name": "micro_stack",
+        "leader_words": [],
+        "microcode": true,
+        "holds": "no leader word: when a frame is left with micro-stack entries above the base (by a stack-group switch or a microcode call into Lisp), the frame-leave routine moves them, except its own return and the switch routine's, to the special PDL as one block of fixnums and sets %%LP-EXS-MICRO-STACK-SAVED in that frame's exit-state word; the block comes back when the stack group resumes in that frame, or when the frame returns or is thrown through, so a saved stack group may hold such blocks in any frame",
+        "sites": [
+          {
+            "role": "saved",
+            "label": "SGLV2",
+            "symbols": [
+              "MLLV"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 107,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "saved",
+            "label": "MMCAL4",
+            "symbols": [
+              "MLLV"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2129,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          },
+          {
+            "role": "saved",
+            "label": "MLLV1",
+            "symbols": [
+              "%%LP-EXS-MICRO-STACK-SAVED"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 574,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT1",
+            "symbols": [
+              "%%LP-EXS-MICRO-STACK-SAVED",
+              "QMMPOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 276,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "QMEX1A",
+            "symbols": [
+              "%%LP-EXS-MICRO-STACK-SAVED",
+              "QMMPOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 798,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "XTHRW1B",
+            "symbols": [
+              "%%LP-EXS-MICRO-STACK-SAVED",
+              "QMMPOP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 1639,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          }
+        ]
+      },
+      {
+        "name": "micro_stack_base",
+        "leader_words": [],
+        "microcode": true,
+        "holds": "not saved: on resume the bottom micro-stack entry is rebuilt as the contents of the A-memory word whose address is A-MAIN-DISPATCH's plus the state word's instruction-dispatch field",
+        "sites": [
+          {
+            "role": "restored",
+            "label": "SGENT1",
+            "symbols": [
+              "%%SG-ST-INST-DISP"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 269,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "role": "restored",
+            "label": "SGENT1",
+            "symbols": [
+              "A-MAIN-DISPATCH"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 270,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "microcode_references": {
+    "entries": [
+      {
+        "name": "%%SG-ST-CURRENT-STATE",
+        "label": "SGLV",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 40,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-IN-SWAPPED-STATE",
+        "label": "SGLV4",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 100,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "label": "SGLV1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 145,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-PDL-PHASE",
+        "label": "SGLV1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 147,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "label": "SGLV1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 147,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL",
+        "label": "SG-LOAD-STATIC-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 176,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-REGULAR-PDL-LIMIT",
+        "label": "SG-LOAD-STATIC-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 182,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL",
+        "label": "SG-LOAD-STATIC-STATE-1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 190,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL",
+        "label": "SG-LOAD-STATIC-STATE-1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 195,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-SPECIAL-PDL-LIMIT",
+        "label": "SG-LOAD-STATIC-STATE-1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 196,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-PDL-PHASE",
+        "label": "SGENT",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 218,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-PDL-PHASE",
+        "label": "SGENT",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 226,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "label": "SGENT",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 226,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-INST-DISP",
+        "label": "SGENT1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 269,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-IN-SWAPPED-STATE",
+        "label": "SGENT1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 287,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-IN-SWAPPED-STATE",
+        "label": "SGENT4",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 325,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "label": "SGENT0",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 344,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-ACTIVE",
+        "label": "SGENT0",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 345,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-CURRENT-STATE",
+        "label": "SGENT0",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 347,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-CURRENT-STATE",
+        "label": "SGENT0",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 354,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE",
+        "label": "GET-SG-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 363,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-CURRENT-STATE",
+        "label": "GET-SG-STATE",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 367,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-SAFE",
+        "label": "SG-CALL",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 395,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-CALL",
+        "label": "SG-CALL",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 396,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-SAFE",
+        "label": "SG-CALL",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 398,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-INITIAL-CALL",
+        "label": "SG-CALL",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 399,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-RETURN",
+        "label": "SG-CALL-2",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 413,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-SWAP-SV-ON-CALL-OUT",
+        "label": "SG-CALL-2",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 415,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-SWAP-SV-OF-SG-THAT-CALLS-ME",
+        "label": "SG-CALL-2",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 416,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-CALL",
+        "label": "SG-RESUME",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 489,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-SAFE",
+        "label": "SG-RETURN",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 497,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-CALL",
+        "label": "SG-RETURN",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 502,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-INITIAL-CALL",
+        "label": "SG-RETURN",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 504,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-CALL",
+        "label": "SG-RETURN-1",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 511,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "name": "%%SG-ST-PROCESSING-ERROR",
+        "label": "TRAP",
+        "citation": {
+          "file": "sys/ucadr/uc-interrupt.lisp",
+          "line": 13,
+          "sha256": "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435"
+        }
+      },
+      {
+        "name": "%%SG-ST-PROCESSING-ERROR",
+        "label": "TRAP",
+        "citation": {
+          "file": "sys/ucadr/uc-interrupt.lisp",
+          "line": 14,
+          "sha256": "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435"
+        }
+      },
+      {
+        "name": "SG-STATE-AWAITING-ERROR-RECOVERY",
+        "label": "TRAP",
+        "citation": {
+          "file": "sys/ucadr/uc-interrupt.lisp",
+          "line": 24,
+          "sha256": "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435"
+        }
+      }
+    ]
+  }
+}

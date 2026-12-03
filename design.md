@@ -401,6 +401,31 @@ places (E7): stack groups save it, and the error handler receives the trap's
 microcode address, looks it up in the microcode-323 error table to classify
 the error, and resumes by naming a microcode restart address.
 
+A stack group holds microcode addresses in two forms (`sg` table,
+`saved_state`). The leader word `SG-TRAP-MICRO-PC` holds the micro-PC of
+the last call to the trap entry. The second form is per frame. When a
+frame is left with micro-stack entries above the base, the frame-leave
+routine moves them to the special PDL as one block of fixnums and flags
+that frame's exit-state word (`%%LP-EXS-MICRO-STACK-SAVED`). Both a
+stack-group switch and a microcode call into Lisp leave frames this way.
+The block comes back when the stack group resumes in that frame, or when
+the frame returns or is thrown through. A saved stack group can therefore
+carry such blocks in any frame, the band's stack groups included. The base
+entry is not saved: it is rebuilt from the state word's
+instruction-dispatch field. The runtime reads each address in a block as
+a continuation token from the closed set below, like a restart address.
+
+Provisional until the E7 trace:
+
+* which addresses occur in blocks;
+* whether the System 100 band holds any;
+* whether the error handler's foothold copies of the saved state carry
+  further addresses.
+
+If E7 cannot settle these, the runtime writes no block of its own. A block
+it meets is then treated as an address outside the closed set, and the
+machine stops with a report.
+
 The runtime therefore uses the same vocabulary. Every continuation and trap
 site in the runtime carries the address its counterpart has in microcode 323,
 taken from the `ucode` table. A saved stack group contains values the
