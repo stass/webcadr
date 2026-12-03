@@ -59,6 +59,17 @@ class TestCommittedFixtures < Minitest::Test
     end
   end
 
+  # The size budget is checked from the file sizes before any fixture is
+  # read, so an oversized image is never read into memory.
+  def test_a_run_over_its_size_budget_is_reported_before_any_fixture_is_read
+    with_copy do |dir, name|
+      File.open(File.join(dir, name, "entry.lmstate"), "ab") { _1.write("\0" * LM::FixtureRun::RUN_BYTES_LIMIT) }
+      problems = audit(dir)
+      assert_equal 1, problems.size, problems.inspect
+      assert_match(/\Arun directory is \d+ bytes, over #{LM::FixtureRun::RUN_BYTES_LIMIT}\z/, problems.first)
+    end
+  end
+
   def test_a_fixture_missing_from_the_run_record_is_reported
     with_copy do |dir, name|
       FileUtils.cp_r(File.join(dir, name), File.join(dir, "stray-1"))

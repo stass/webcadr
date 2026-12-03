@@ -320,8 +320,12 @@ passed: a trace of `D` lines read without its seed is the usual case.
 Each exclusion is one predicate, named X1 to X8 as in the contract, that
 decides from the reference image whether a location is excluded. The
 words that select the excluded locations (`sp` for X8, the page hash
-table's dummy entries for X6) are themselves compared, so an engine that
-disagrees about what is excluded fails on those words. A predicate is
+table's dummy entries for X6, the table's place in A-memory and the wired
+size for both) are themselves compared and never excluded, so an engine
+that disagrees about what is excluded fails on those words. The
+predicates read the table at the place the engine declared from its
+entry, so a checkpoint cannot point them at a frame they would then
+hide. A predicate is
 asked only about a location that differs, and the summary counts the
 differences each exclusion absorbed, which for X4 is the evidence the
 contract's open decision D2 waits for. A difference no predicate claims is a

@@ -227,7 +227,7 @@ lm_trace_read_t
 lm_trace_next(lm_trace_reader_t *r, lm_trace_line_t *line,
     const char **rule)
 {
-	char buf[LM_TRACE_LINE_MAX + 1];
+	char *buf = r->text;
 	bool eof;
 
 	for (;;) {
@@ -249,12 +249,18 @@ lm_trace_next(lm_trace_reader_t *r, lm_trace_line_t *line,
 				    "\" or \"" LM_TRACE_MAGIC_LM "\"";
 				return LM_TRACE_REFUSED;
 			}
+			*line = (lm_trace_line_t){.kind = LM_TRACE_COMMENT};
+			if (r->comments)
+				return LM_TRACE_LINE;
 			continue;
 		}
 		if ((*rule = lm_trace_parse(buf, line)) != NULL)
 			return LM_TRACE_REFUSED;
-		if (line->kind == LM_TRACE_COMMENT)
+		if (line->kind == LM_TRACE_COMMENT) {
+			if (r->comments)
+				return LM_TRACE_LINE;
 			continue;
+		}
 		if (r->any_count && line->count < r->last_count) {
 			*rule = "a count decreases";
 			return LM_TRACE_REFUSED;

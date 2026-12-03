@@ -119,11 +119,22 @@ class TestLmFixture < Minitest::Test
 
   def test_refuses_a_gap_and_unknown_lines
     assert_refused(/record #{N + 2} where #{N + 1} is due/, trace: trace_lines - [records[N + 1]])
-    assert_refused(/is not a trace line/, trace: trace_lines.insert(3, "Q 1 2"))
-    assert_refused(/is not a trace line/, trace: trace_lines.insert(3, "X 5 earthquake"))
-    assert_refused(/not an LF-terminated line of at most 128/, trace: trace_lines.insert(3, "D #{'1' * 130}"))
+    assert_refused(/line 4: not a D, I or X line/, trace: trace_lines.insert(3, "Q 1 2"))
+    assert_refused(/line 4: an X line's kind is not one of the six/, trace: trace_lines.insert(3, "X 5 earthquake"))
+    assert_refused(/line 4: a line is longer than 128 bytes/, trace: trace_lines.insert(3, "D #{'1' * 130}"))
     assert_refused(/the trace ends before record #{M}/, trace: trace_lines.take(trace_lines.index(records[M])))
-    assert_refused(/the header is not/, trace: trace_lines.drop(1))
+    assert_refused(/line 1: the first line is not/, trace: trace_lines.drop(1))
+    assert_refused(/the header is not "# usim adapter trace 2"/, trace: ["# lm trace 2", *trace_lines.drop(1)])
+  end
+
+  # The builder reads the trace with lm compare's reader, so a trace it
+  # takes is one lm compare takes.
+  def test_refuses_a_trace_lm_compare_refuses
+    interior = records[N + 1]
+    assert_refused(/not a decimal count/, trace: trace_lines.map { _1 == interior ? _1.sub(/^I /, "I 00") : _1 })
+    assert_refused(/within their widths/,
+                   trace: trace_lines.map { _1 == interior ? _1.sub(/^(I \d+ \d+) \d+/, '\1 400000000') : _1 })
+    assert_refused(/a count decreases/, trace: trace_lines.insert(trace_lines.index(records[N]), "D #{M + 5} 0123456789abcdef"))
   end
 
   def test_refuses_records_that_disagree_with_the_images

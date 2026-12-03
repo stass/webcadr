@@ -46,9 +46,9 @@ module LM
 
     # Yields each line of io parsed, or returns an Enumerator of them.
     # Record counts increase from 1; a trace from a run with fixture
-    # windows has gaps between them. An event line's count is the
-    # boundaries dispatched when it was written, so it is not below the
-    # count of any line before it, and a record after it counts higher.
+    # windows has gaps between them. An event or digest line's count is
+    # the boundaries dispatched when it was written, so it is not below
+    # the count of any line before it, and a record after it counts higher.
     def self.each(io)
       return enum_for(:each, io) unless block_given?
 
@@ -64,8 +64,9 @@ module LM
           raise FormatError, "record #{line.count} follows count #{last}" unless line.count > last
 
           last = line.count
-        when Event
-          raise FormatError, "event at count #{line.count} follows count #{last}" unless line.count >= last
+        when Event, Digest
+          what = line.is_a?(Event) ? "event" : "digest"
+          raise FormatError, "#{what} at count #{line.count} follows count #{last}" unless line.count >= last
 
           last = line.count
         end

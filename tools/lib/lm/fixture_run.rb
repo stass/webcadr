@@ -151,11 +151,41 @@ module LM
 
     def record_text(record) = "#{JsonText.call(record)}\n"
 
+    # What made a WORKDIR's reference exports: the fork commit the
+    # reference was built from and the adapter configuration it ran with.
+    # The run writes it beside the exports, and a reused WORKDIR's
+    # run.json takes it from there, not from the pin at hand.
+    Producer = Data.define(:fork_commit, :adapter)
+    PRODUCER_FILE = "producer.json"
+
+    def producer_text(producer) = "#{JsonText.call(producer.to_h.transform_keys(&:to_s))}\n"
+
+    # The producer a WORKDIR records; a malformed one raises FormatError.
+    def read_producer(path)
+      case JSON.parse(read_bounded(path, RECORD_LIMIT), symbolize_names: true)
+      in {fork_commit: /\A\h{40}\z/ => fork_commit,
+          adapter: {trace_interval: Integer, trace_full: 0, stop_at: Integer, replay: "events.txt", **nil} => adapter,
+          **nil}
+        Producer.new(fork_commit:, adapter: adapter.transform_keys(&:to_s))
+      else
+        raise FormatError, "#{path}: not a fork commit and an adapter configuration"
+      end
+    rescue JSON::ParserError => e
+      raise FormatError, "#{path}: #{e.message}"
+    end
+
+    # The trace's last digest line, or nil; one line is held at a time.
+    def last_digest(io) = Trace.each(io).reduce(nil) { |last, line| line.is_a?(Trace::Digest) ? line : last }
+
     # The problems of a committed run directory (docs/fixtures.md section
     # 10), as messages; none when it is sound. known: the catalog's row
     # ids; word_rows: as for executed_rows.
-    # A run.json that is itself malformed raises FormatError.
+    # A run.json that is itself malformed raises FormatError. A run over
+    # its size budget reports that alone: no fixture is read.
     def audit(dir, geometry:, word_rows:, known:)
+      oversize = size_problems(dir)
+      return oversize unless oversize.empty?
+
       record = read_record(File.join(dir, "run.json"))
       listed = recorded_windows(record)
       required = FixtureSelect.read_rows(File.join(dir, "required.txt"), known:)
@@ -182,20 +212,29 @@ module LM
     RECORD_LIMIT = 1 << 16
 
     def read_record(path)
-      text = File.open(path, "rb") { _1.read(RECORD_LIMIT + 1) } || ""
-      raise FormatError, "#{path}: over #{RECORD_LIMIT} bytes" if text.bytesize > RECORD_LIMIT
-
-      JSON.parse(text).tap { raise FormatError, "#{path}: not an object" unless _1.is_a?(Hash) }
+      JSON.parse(read_bounded(path, RECORD_LIMIT)).tap { raise FormatError, "#{path}: not an object" unless _1.is_a?(Hash) }
     rescue JSON::ParserError => e
       raise FormatError, "#{path}: #{e.message}"
     end
 
-    # The run-wide checks: the size cap, the event script's digest, the licence.
-    def run_problems(dir, record)
+    # The file's bytes, read no further than one past `limit`; over it raises.
+    def read_bounded(path, limit)
+      bytes = File.open(path, "rb") { _1.read(limit + 1) } || "".b
+      raise FormatError, "#{path}: over #{limit} bytes" if bytes.bytesize > limit
+
+      bytes
+    end
+
+    # The size budget, from the file sizes alone.
+    def size_problems(dir)
       size = Dir.glob("**/*", base: dir).sum { File.file?(File.join(dir, _1)) ? File.size(File.join(dir, _1)) : 0 }
+      [("run directory is #{size} bytes, over #{RUN_BYTES_LIMIT}" if size > RUN_BYTES_LIMIT)].compact
+    end
+
+    # The run-wide checks: the event script's digest, the licence.
+    def run_problems(dir, record)
       events = Digest::SHA256.file(File.join(dir, "events.txt")).hexdigest
-      [("run directory is #{size} bytes, over #{RUN_BYTES_LIMIT}" if size > RUN_BYTES_LIMIT),
-       ("events.txt digest #{events} differs from run.json" if events != record.dig("events", "sha256")),
+      [("events.txt digest #{events} differs from run.json" if events != record.dig("events", "sha256")),
        ("license is not #{LICENSE}" if record["license"] != LICENSE)].compact
     end
 
@@ -204,7 +243,10 @@ module LM
       extra = Dir.children(path) - FILES
       return [["unexpected files #{extra.join(', ')}"], []] unless extra.empty?
 
-      entry, exit_image = %w[entry exit].map { StateImage.parse(File.binread(File.join(path, "#{_1}.lmstate")), geometry:) }
+      # No image is over the run's budget, so none is read past it.
+      entry, exit_image = %w[entry exit].map do
+        StateImage.parse(read_bounded(File.join(path, "#{_1}.lmstate"), RUN_BYTES_LIMIT), geometry:)
+      end
       records = File.open(File.join(path, "trace.txt"), "rb") { read_records(_1) }
       problems = image_problems(entry, exit_image, window, record) + trace_problems(records, window)
       [problems, executed_rows(records, word_rows:)]

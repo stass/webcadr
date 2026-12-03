@@ -4,6 +4,7 @@
 
 require "minitest/autorun"
 require "stringio"
+require "tmpdir"
 require_relative "../../tools/lib/lm/fixture_run"
 
 # The pure parts of the fixture run on invented windows, rows and traces:
@@ -103,6 +104,39 @@ class TestFixtureRun < Minitest::Test
   def test_records_of_an_overlong_trace_are_refused
     trace = (1..FR::TRACE_LINES_LIMIT + 1).map { "I #{_1} 166 100 1 200 0 200\n" }.join
     assert_raises(FR::FormatError) { FR.read_records(StringIO.new(trace)) }
+  end
+
+  def test_a_digest_line_whose_count_goes_back_is_refused
+    trace = "# usim adapter trace 2\nD 10 0000000000000000\nI 1 0 0 0 0 0 0\n"
+    error = assert_raises(LM::Trace::FormatError) { LM::Trace.each(StringIO.new(trace)).to_a }
+    assert_match(/record 1 follows count 10/, error.message)
+    trace = "# usim adapter trace 2\nI 5 0 0 0 0 0 0\nD 4 0000000000000000\n"
+    error = assert_raises(LM::Trace::FormatError) { LM::Trace.each(StringIO.new(trace)).to_a }
+    assert_match(/digest at count 4 follows count 5/, error.message)
+  end
+
+  def test_last_digest_is_the_final_d_line_and_holds_only_it
+    trace = ["# usim adapter trace 2", "D 5 0000000000000001", "I 6 0 0 0 0 0 0", "D 7 0000000000000002",
+             "X 7 tick"].join("\n") + "\n"
+    assert_equal LM::Trace::Digest.new(count: 7, digest: "0000000000000002"), FR.last_digest(StringIO.new(trace))
+    assert_nil FR.last_digest(StringIO.new("# usim adapter trace 2\nI 1 0 0 0 0 0 0\n"))
+  end
+
+  def test_the_producer_of_the_exports_round_trips_and_is_checked
+    producer = FR::Producer.new(fork_commit: "f" * 40,
+                                adapter: {"trace_interval" => 1000, "trace_full" => 0, "stop_at" => 99,
+                                          "replay" => "events.txt"})
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, FR::PRODUCER_FILE)
+      File.write(path, FR.producer_text(producer))
+      assert_equal producer, FR.read_producer(path)
+      File.write(path, FR.producer_text(producer.with(fork_commit: "c0ffee")))
+      assert_raises(FR::FormatError) { FR.read_producer(path) }
+      File.write(path, FR.producer_text(producer.with(adapter: producer.adapter.merge("replay" => "other.txt"))))
+      assert_raises(FR::FormatError) { FR.read_producer(path) }
+      File.write(path, "{}\n")
+      assert_raises(FR::FormatError) { FR.read_producer(path) }
+    end
   end
 
   def test_run_record_lists_chosen_windows_by_n_with_relative_files

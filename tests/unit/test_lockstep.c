@@ -21,6 +21,7 @@
 #include "../../tools/lm/state_records.h"
 #include "lm/address_layout.h"
 #include "lm/load.h"
+#include "lm/pht.h"
 #include "lm_test.h"
 
 #define FIXTURE "tests/fixtures/100/s011/body-52816/"
@@ -289,14 +290,21 @@ static void seed_x5(lm_state_image_t *c, lm_state_records_t *r)
 static void seed_visible(lm_state_image_t *c, lm_state_records_t *r)
 { (void)r; c->a_memory[040]++; }
 
+/* The words of a recorded frame, or NULL. */
+static lm_q_t *
+frame_words(lm_state_records_t *r, uint32_t frame)
+{
+	for (uint32_t i = 0; i < r->frames; i++)
+		if (r->frame_numbers[i] == frame)
+			return &r->words[(size_t)i * LM_STATE_FRAME_WORDS];
+	return NULL;
+}
+
 /* Frame 1, the system communication area, is always recorded. */
 static lm_q_t *
 sys_com(lm_state_records_t *r)
 {
-	for (uint32_t i = 0; i < r->frames; i++)
-		if (r->frame_numbers[i] == 1)
-			return &r->words[(size_t)i * LM_STATE_FRAME_WORDS];
-	return NULL;
+	return frame_words(r, 1);
 }
 
 static void seed_x3(lm_state_image_t *c, lm_state_records_t *r)
@@ -305,6 +313,61 @@ static void seed_memory(lm_state_image_t *c, lm_state_records_t *r)
 { (void)c; sys_com(r)[0437 - 0400]++; }
 static void seed_presence(lm_state_image_t *c, lm_state_records_t *r)
 { (void)c; r->frames--; }
+
+/*
+ * A checkpoint that moves the page hash table selectors (A-memory, X5's)
+ * onto the last recorded frame, above the wired size, and writes there a
+ * dummy entry naming that frame and a changed word: the selectors and the
+ * table compare, so nothing in the frame is absorbed as free (X6).
+ */
+static void
+seed_selectors(lm_state_image_t *c, lm_state_records_t *r)
+{
+	uint32_t at = r->frames - 1u;
+	uint32_t frame = r->frame_numbers[at];
+	lm_q_t *w = &r->words[(size_t)at * LM_STATE_FRAME_WORDS];
+
+	LM_CHECK((uint64_t)frame * LM_PAGE_SIZE >=
+	    lm_q_pointer(sys_com(r)[LM_SYS_COM_WIRED_SIZE]));
+	c->a_memory[LM_A_MEM_V_PAGE_TABLE_AREA] =
+	    (lm_q_t)frame << LM_PAGE_BITS;
+	c->a_memory[LM_A_MEM_PHT_INDEX_LIMIT] = LM_PHT_ENTRY_WORDS;
+	w[LM_PHT_VALID_WORD] = (lm_q_t)1 << LM_PHT_VALID_POS |
+	    (lm_q_t)LM_PHT_DUMMY_PAGE << LM_PHT_VIRTUAL_PAGE_POS;
+	w[LM_PHT_FRAME_WORD] = (lm_q_t)frame << LM_PHT_FRAME_POS;
+	w[LM_PHT_ENTRY_WORDS]++;
+}
+
+/*
+ * A checkpoint that leaves the table's place alone but sets the wired
+ * size to 0 and writes, over an entry of a recorded table frame, a dummy
+ * entry naming frame 1: the wired-size word and the table compare, so
+ * frame 1 is not absorbed as free (X6).
+ */
+static void
+seed_wired_and_self_named_table(lm_state_image_t *c, lm_state_records_t *r)
+{
+	uint32_t first = lm_q_pointer(c->a_memory[LM_A_MEM_V_PAGE_TABLE_AREA]);
+	uint32_t limit = lm_q_pointer(c->a_memory[LM_A_MEM_PHT_INDEX_LIMIT]);
+	uint32_t pa = first;
+	lm_q_t *w = NULL;
+
+	/* The first table word of a recorded frame; entries do not span frames. */
+	while (w == NULL && pa - first < limit) {
+		w = frame_words(r, pa >> LM_PAGE_BITS);
+		if (w != NULL)
+			w += pa & (LM_PAGE_SIZE - 1u);
+		else
+			pa = (pa | (LM_PAGE_SIZE - 1u)) + 1u;
+	}
+	LM_CHECK(w != NULL);
+	if (w == NULL)
+		return;
+	sys_com(r)[LM_SYS_COM_WIRED_SIZE] = 0;
+	w[LM_PHT_VALID_WORD] = (lm_q_t)1 << LM_PHT_VALID_POS |
+	    (lm_q_t)LM_PHT_DUMMY_PAGE << LM_PHT_VIRTUAL_PAGE_POS;
+	w[LM_PHT_FRAME_WORD] = (lm_q_t)1 << LM_PHT_FRAME_POS;
+}
 
 LM_TEST(lockstep_checkpoint_compares_mach_amem_memory_less_exclusions)
 {
@@ -335,4 +398,10 @@ LM_TEST(lockstep_checkpoint_compares_mach_amem_memory_less_exclusions)
 	    res.shown[0].address == 0437);
 	res = self_compare(seed_presence);
 	LM_CHECK(res.refused != NULL);
+	res = self_compare(seed_selectors);
+	LM_CHECK(res.refused == NULL && res.absorbed[5] == 0 &&
+	    res.differences >= 3 && res.shown[0].where == LM_DIFF_AMEM);
+	res = self_compare(seed_wired_and_self_named_table);
+	LM_CHECK(res.refused == NULL && res.absorbed[5] == 0 &&
+	    res.differences >= 1);
 }

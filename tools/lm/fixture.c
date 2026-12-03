@@ -26,14 +26,12 @@
 #include "fixture.h"
 #include "fixture_set.h"
 #include "lm/state_image.h"
+#include "lockstep.h"
 #include "state.h"
 #include "state_records.h"
 
 /* The longest window, M - N (docs/fixtures.md section 9). */
 #define MAX_WINDOW 1000u
-
-/* A trace line is at most 128 bytes before its LF (section 6). */
-#define TRACE_LINE_BYTES 128u
 
 /* Header lines kept for trace.txt; the adapter writes a handful. */
 #define MAX_HEADER_LINES 64u
@@ -41,14 +39,7 @@
 /* A touch report line holds at most "window " and two 20-digit counts. */
 #define REPORT_LINE_BYTES 64u
 
-static const char trace_magic[] = "# usim adapter trace 2";
 static const char report_magic[] = "# usim adapter frames 1";
-
-/* One boundary's I record (docs/reference.md, Trace file). */
-typedef struct record {
-	uint64_t count;
-	uint32_t pc, sp, tos, fp;
-} record_t;
 
 /* An export read and validated, with its frames. */
 typedef struct export {
@@ -306,141 +297,96 @@ done:
 
 /* --- Trace ---------------------------------------------------------------- */
 
-static bool
-parse_record(const char *line, record_t *rec)
-{
-	const char *p = line + 2;
-	uint32_t upc, inst;
-
-	return number(&p, 10, UINT64_MAX, ' ', &rec->count) &&
-	    number32(&p, 8, ' ', &upc) && number32(&p, 8, ' ', &rec->pc) &&
-	    number32(&p, 8, ' ', &inst) && inst <= 0xffffu &&
-	    number32(&p, 8, ' ', &rec->sp) && number32(&p, 8, ' ', &rec->tos) &&
-	    number32(&p, 8, '\0', &rec->fp);
-}
-
-static bool
-parse_digest(const char *line)
-{
-	const char *p = line + 2;
-	uint64_t count;
-	size_t n;
-
-	if (!number(&p, 10, UINT64_MAX, ' ', &count))
-		return false;
-	n = strspn(p, "0123456789abcdef");
-	return n == 16 && p[n] == '\0';
-}
-
-static const char *
-event_kind(const char *line)
-{
-	static const char *const kinds[] = {"disk", "device", "tick", "timer",
-	    "input", "pending"};
-	const char *p = line + 2;
-	uint64_t count;
-
-	if (!number(&p, 10, UINT64_MAX, ' ', &count))
-		return NULL;
-	for (size_t i = 0; i < sizeof kinds / sizeof kinds[0]; i++)
-		if (strcmp(p, kinds[i]) == 0)
-			return kinds[i];
-	return NULL;
-}
-
 /*
- * Reads the trace to record M: keeps the header lines and records N to M
- * in *out and the two records in *first and *last, and the stack range of
- * records N to M in w. A line of a kind the trace does not define, a bad
- * field, a gap in the records or an X line between I N and I M refuses.
+ * Reads the trace to record M with lm compare's reader (lockstep.h), so a
+ * trace the builder takes is one the comparison takes: keeps the header
+ * lines and records N to M in *out and the two records in *first and
+ * *last, and the stack range of records N to M in w. A line the reader
+ * refuses, a first line not the adapter's, a gap in the records or an X
+ * line between I N and I M refuses.
  */
 static bool
-read_trace(const char *path, const report_t *r, text_t *out, record_t *first,
-    record_t *last, lm_fixture_window_t *w)
+read_trace(const char *path, const report_t *r, text_t *out,
+    lm_record_t *first, lm_record_t *last, lm_fixture_window_t *w)
 {
-	char line[TRACE_LINE_BYTES + 1];
-	FILE *f = open_regular(path);
-	uint64_t lineno = 0, next = r->n;
+	lm_trace_reader_t t = {.f = open_regular(path), .path = path,
+	    .comments = true};
+	uint64_t next = r->n;
 	uint32_t headers = 0;
 	bool header = true, ok = false;
 
-	if (f == NULL)
+	if (t.f == NULL)
 		return false;
 	w->stack_low = UINT32_MAX;
 	w->stack_high = 0;
 	for (;;) {
-		line_result_t got = read_line(f, line, TRACE_LINE_BYTES);
+		lm_trace_line_t l;
+		const char *rule;
 		bool inside = next > r->n;
-		record_t rec;
-		const char *kind;
 
-		lineno++;
-		if (got == LINE_EOF) {
+		switch (lm_trace_next(&t, &l, &rule)) {
+		case LM_TRACE_END:
 			fail("%s: the trace ends before record %" PRIu64, path,
 			    next);
 			goto done;
+		case LM_TRACE_REFUSED:
+			fail("%s: line %" PRIu64 ": %s", path, t.lineno, rule);
+			goto done;
+		case LM_TRACE_LINE:
+			break;
 		}
-		if (got == LINE_BAD) {
-			fail("%s: line %" PRIu64 " is not an LF-terminated line "
-			    "of at most %u printable bytes", path, lineno,
-			    TRACE_LINE_BYTES);
+		if (t.lineno == 1 && strcmp(t.text, LM_TRACE_MAGIC_USIM) != 0) {
+			fail("%s: the header is not \"%s\"", path,
+			    LM_TRACE_MAGIC_USIM);
 			goto done;
 		}
-		if (lineno == 1 && strcmp(line, trace_magic) != 0) {
-			fail("%s: the header is not \"%s\"", path, trace_magic);
-			goto done;
-		}
-		if (line[0] == '#' && header) {
+		if (l.kind == LM_TRACE_COMMENT) {
+			if (!header)
+				continue;
 			if (++headers > MAX_HEADER_LINES) {
 				fail("%s: more than %u header lines", path,
 				    MAX_HEADER_LINES);
 				goto done;
 			}
-			if (!append(out, line, strlen(line)))
+			if (!append(out, t.text, strlen(t.text)))
 				goto done;
 			continue;
 		}
 		header = false;
-		if (strncmp(line, "D ", 2) == 0 && parse_digest(line))
+		if (l.kind == LM_TRACE_D)
 			continue;
-		if (strncmp(line, "X ", 2) == 0 &&
-		    (kind = event_kind(line)) != NULL) {
+		if (l.kind == LM_TRACE_X) {
 			if (inside) {
 				fail("%s: line %" PRIu64 ": an X %s event inside "
-				    "the window", path, lineno, kind);
+				    "the window", path, t.lineno, l.event);
 				goto done;
 			}
 			continue;
 		}
-		if (strncmp(line, "I ", 2) != 0 || !parse_record(line, &rec)) {
-			fail("%s: line %" PRIu64 " is not a trace line", path,
-			    lineno);
-			goto done;
-		}
-		if (!inside && rec.count < r->n)
+		if (!inside && l.count < r->n)
 			continue;
-		if (rec.count != next) {
+		if (l.count != next) {
 			fail("%s: line %" PRIu64 ": record %" PRIu64 " where %"
-			    PRIu64 " is due", path, lineno, rec.count, next);
+			    PRIu64 " is due", path, t.lineno, l.count, next);
 			goto done;
 		}
-		if (!append(out, line, strlen(line)))
+		if (!append(out, t.text, strlen(t.text)))
 			goto done;
-		if (rec.fp < w->stack_low)
-			w->stack_low = rec.fp;
-		if (rec.sp > w->stack_high)
-			w->stack_high = rec.sp;
-		if (rec.count == r->n)
-			*first = rec;
-		if (rec.count == r->m) {
-			*last = rec;
+		if (l.record.fp < w->stack_low)
+			w->stack_low = l.record.fp;
+		if (l.record.sp > w->stack_high)
+			w->stack_high = l.record.sp;
+		if (l.count == r->n)
+			*first = l.record;
+		if (l.count == r->m) {
+			*last = l.record;
 			ok = true;
 			goto done;
 		}
 		next++;
 	}
 done:
-	fclose(f);
+	fclose(t.f);
 	return ok;
 }
 
@@ -449,7 +395,7 @@ done:
  * the word at sp through the image's page hash table.
  */
 static bool
-record_matches(const record_t *rec, const export_t *e)
+record_matches(const lm_record_t *rec, const export_t *e)
 {
 	const lm_state_mach_t *m = &e->image.mach;
 	/* The reader bounds pc, so the byte address cannot wrap. */
@@ -598,7 +544,7 @@ build(export_t ex[2], const char *frames_path, const char *trace_path,
 {
 	report_t report = {0};
 	text_t trace = {0};
-	record_t first = {0}, last = {0};
+	lm_record_t first = {0}, last = {0};
 	lm_fixture_window_t w = {0};
 	lm_fixture_set_t set;
 	lm_fixture_message_t why;

@@ -6,7 +6,7 @@
 # Runs the window pass of a fixture run (docs/fixtures.md sections 5 to 7;
 # tools/lib/lm/fixture_run.rb):
 #
-#   tools/fixture-run --stop-at COUNT [--reuse | --rebuild] WINDOWS WORKDIR RUNDIR
+#   tools/fixture-run --stop-at COUNT [--reuse | --rebuild [--current-pin]] WINDOWS WORKDIR RUNDIR
 #
 # WINDOWS is tools/fixture-select's output for the same session. RUNDIR is
 # the committed run directory, tests/fixtures/PROFILE/RUN, already holding
@@ -24,7 +24,11 @@
 # reference or lm fixture, so a change to the choice needs no new run.
 # With --rebuild, WORKDIR is likewise an earlier run's: its builds are
 # deleted and every window is built again from the reference run's
-# exports, so a change to the builder needs no new run.
+# exports, so a change to the builder needs no new run. A run writes the
+# fork commit and adapter configuration its exports came from to
+# WORKDIR/producer.json, and run.json takes them from there under either
+# option, not from the pin at hand; a WORKDIR without it is refused
+# unless --current-pin says to record the current pin and configuration.
 #
 # $LM_REF is the reference build (reference/build-usim.sh), $LM the lm
 # binary (default build/native/lm).
@@ -44,7 +48,7 @@ SECONDS = 7200
 TRACE_INTERVAL = 1_000_000
 DISK = "disk-sys-100-0.img"
 
-def usage = abort("usage: tools/fixture-run --stop-at COUNT [--reuse | --rebuild] WINDOWS WORKDIR RUNDIR")
+def usage = abort("usage: tools/fixture-run --stop-at COUNT [--reuse | --rebuild [--current-pin]] WINDOWS WORKDIR RUNDIR")
 
 def adapter_ini(work, stop_at) = <<~INI
   [adapter]
@@ -94,7 +98,7 @@ def regular?(path) = File.file?(path) && !File.symlink?(path)
 # The run's final digest line, which must be at stop_at: a run cut short
 # by the wall-clock limit would otherwise be recorded as complete.
 def last_digest(trace, stop_at)
-  line = File.open(trace, "rb") { |io| LM::Trace.each(io).grep(LM::Trace::Digest).last }
+  line = File.open(trace, "rb") { FR.last_digest(_1) }
   raise LM::Error, "#{trace} ends before count #{stop_at}" unless line&.count == stop_at
 
   format("D %d %s", line.count, line.digest)
@@ -117,14 +121,46 @@ def report(refused, choice, required)
   choice.uncovered.each { warn "fixture-run: required row #{_1} is in no fixture" }
 end
 
-mode = ARGV[2] if %w[--reuse --rebuild].include?(ARGV[2])
+# The pin and configuration a fresh run's reference runs with.
+def current_producer(stop_at)
+  commit = File.read(File.join(ROOT, "reference/usim.pin"))[/^commit=(\h{40})$/, 1] ||
+           raise(LM::Error, "reference/usim.pin names no commit")
+  FR::Producer.new(fork_commit: commit, adapter: {"trace_interval" => TRACE_INTERVAL, "trace_full" => 0,
+                                                  "stop_at" => stop_at, "replay" => "events.txt"})
+end
+
+# The producer an earlier run recorded in work; with --current-pin, and
+# only when it recorded none, the current pin and configuration.
+def earlier_producer(work, stop_at, current_pin)
+  path = File.join(work, FR::PRODUCER_FILE)
+  unless File.exist?(path) || File.symlink?(path)
+    raise LM::Error, "#{work}: no #{FR::PRODUCER_FILE}; --current-pin takes reference/usim.pin's" unless current_pin
+
+    warn "fixture-run: #{work} records no producer; run.json records the current pin and configuration"
+    return current_producer(stop_at)
+  end
+  raise LM::Error, "#{work}: --current-pin, but it records its producer" if current_pin
+
+  raise LM::Error, "#{path} is not a regular file" unless regular?(path)
+
+  producer = FR.read_producer(path)
+  raise LM::Error, "#{work}: its run stopped at #{producer.adapter['stop_at']}, not #{stop_at}" if
+    producer.adapter["stop_at"] != stop_at
+
+  producer
+end
+
+# --stop-at COUNT, then the options, then the three paths; a misplaced
+# option would otherwise be taken as a path.
+usage unless ARGV.size >= 5 && ARGV[0] == "--stop-at" && ARGV[1].match?(/\A[1-9][0-9]{0,11}\z/)
+stop_at = Integer(ARGV[1], 10)
+options = ARGV.drop(2).take_while { _1.start_with?("-") }
+paths = ARGV.drop(2 + options.size)
+usage unless [[], ["--reuse"], ["--rebuild"], ["--reuse", "--current-pin"], ["--rebuild", "--current-pin"]]
+             .include?(options) && paths.size == 3 && paths.none? { _1.start_with?("-") }
+mode = options.first
 reuse = mode == "--reuse"
-args = mode ? ARGV[0, 2] + ARGV[3..] : ARGV
-# A misplaced --reuse or --rebuild would otherwise be taken as a path.
-usage if args[2..].to_a.any? { _1.start_with?("-") }
-usage unless args.size == 5 && args[0] == "--stop-at" && args[1].match?(/\A[1-9][0-9]{0,11}\z/)
-stop_at = Integer(args[1], 10)
-windows_path, work, run_dir = args[2..].map { File.expand_path(_1) }
+windows_path, work, run_dir = paths.map { File.expand_path(_1) }
 begin
   profile_dir = File.join(ROOT, "profiles", File.basename(File.dirname(run_dir)))
   raise LM::Error, "#{run_dir}: no profile #{profile_dir}" unless File.directory?(profile_dir)
@@ -149,6 +185,7 @@ begin
                                      .all? { FileUtils.compare_file(File.join(work, _1), _2) }
     raise LM::Error, "#{work}: not a run of these windows and events" unless same
 
+    producer = earlier_producer(work, stop_at, options.include?("--current-pin"))
     unless reuse
       # The earlier builds go only once the new ones can be made.
       raise LM::Error, "#{lm} is not executable" unless File.executable?(lm)
@@ -161,7 +198,10 @@ begin
     Dir.mkdir(work)
     File.write(File.join(work, "windows.txt"), windows_text)
     FileUtils.cp(File.join(run_dir, "events.txt"), File.join(work, "events.txt"))
+    producer = current_producer(stop_at)
     run_reference(work, stop_at)
+    # Written once the exports exist, for a later --reuse or --rebuild.
+    File.write(File.join(work, FR::PRODUCER_FILE), FR.producer_text(producer))
     Dir.mkdir(File.join(work, "built"))
   end
 
@@ -184,10 +224,9 @@ begin
 
   record = FR.record(
     disk: {"artifact" => disk_entry(profile_dir).fetch("name"), "image" => DISK, "sha256" => booted},
-    fork_commit: File.read(File.join(ROOT, "reference/usim.pin"))[/^commit=(\h{40})$/, 1] ||
-                 raise(LM::Error, "reference/usim.pin names no commit"),
+    fork_commit: producer.fork_commit,
     memory_frames: sample.memory.total,
-    adapter: {"trace_interval" => TRACE_INTERVAL, "trace_full" => 0, "stop_at" => stop_at, "replay" => "events.txt"},
+    adapter: producer.adapter,
     events_sha256: Digest::SHA256.file(File.join(run_dir, "events.txt")).hexdigest,
     last_digest: last_digest(File.join(work, "usim/trace.txt"), stop_at),
     windows: choice.chosen.map(&:window)

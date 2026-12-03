@@ -55,7 +55,7 @@ bool lm_record_take(const lm_t *vm, lm_record_t *r, lm_vaddr_t *va,
 #define LM_TRACE_INTERVAL UINT64_C(1000000)
 
 typedef enum lm_trace_kind {
-	LM_TRACE_COMMENT,   /* a `#` line other than the first */
+	LM_TRACE_COMMENT,   /* a `#` line; the first only with `comments` */
 	LM_TRACE_I,
 	LM_TRACE_D,
 	LM_TRACE_X,
@@ -77,11 +77,15 @@ const char *lm_trace_parse(const char *line, lm_trace_line_t *out);
 
 /*
  * A trace read as a stream, in constant memory. Counts never decrease and
- * I counts increase. `path` names the file in messages.
+ * I counts increase. `path` names the file in messages. With `comments`
+ * set the reader also returns the first line and the comment lines, as
+ * LM_TRACE_COMMENT; `text` holds the line last read, without its LF.
  */
 typedef struct lm_trace_reader {
 	FILE *f;
 	const char *path;
+	bool comments;
+	char text[LM_TRACE_LINE_MAX + 1];
 	uint64_t lineno;
 	bool any_count;
 	uint64_t last_count;
@@ -96,8 +100,8 @@ typedef enum lm_trace_read {
 } lm_trace_read_t;
 
 /*
- * Reads the next I, D or X line, skipping comment lines and checking the
- * header on the first line.
+ * Reads the next I, D or X line, checking the header on the first line
+ * and skipping it and the comment lines unless r->comments is set.
  */
 lm_trace_read_t lm_trace_next(lm_trace_reader_t *r, lm_trace_line_t *line,
     const char **rule);

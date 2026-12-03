@@ -30,8 +30,8 @@ enum { X1, X2, X3, X4, X5, X6, X7, X8 };
 /*
  * docs/state-contract.md 1.1 and 1.2: the Lisp-visible M and A words and
  * the device-model (hidden device record) A words. Every other A-memory
- * word is X5's; the lm_state_t fields among them are compared as MACH
- * fields.
+ * word but the page hash table's registers (claim_a) is X5's; the
+ * lm_state_t fields among them are compared as MACH fields.
  */
 static const struct { uint16_t first, last; } compared_a[] = {
 	{026, 026},       /* %MODE-FLAGS */
@@ -56,10 +56,23 @@ static const uint16_t x2_words[] = {0146, 0147, 0150, 0151, 0152, 0163,
 /* A virtual page field of all ones names no page: a dummy entry. */
 #define DUMMY_PAGE LM_PHT_DUMMY_PAGE
 
+/* The system communication word holding the wired size, in words. */
+#define WIRED_SIZE_WORD \
+	(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS + LM_SYS_COM_WIRED_SIZE)
+
 /* The reference image, as the predicates read it. */
 typedef struct ref {
 	const lm_state_image_t *image;
 	const lm_state_records_t *records;
+	/*
+	 * The engine's page hash table and wired size, which lm_load declared
+	 * from the entry: what X6 and X8 consult is placed by the engine, not
+	 * by the checkpoint.
+	 */
+	uint64_t table_first;
+	uint64_t table_limit;
+	bool wired_known;
+	uint64_t wired;
 	/* The last frame the predicates looked up, and what they found. */
 	bool memo;
 	uint32_t memo_frame;
@@ -111,11 +124,8 @@ ref_word(const ref_t *f, uint64_t paddr, lm_q_t *out)
 static void
 look_up_frame(ref_t *f, uint32_t frame)
 {
-	const lm_q_t *a = f->image->a_memory;
-	uint64_t first = lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]);
-	uint64_t limit = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT]);
+	uint64_t first = f->table_first, limit = f->table_limit;
 	uint64_t memory = (uint64_t)f->image->configured_frames * LM_PAGE_SIZE;
-	lm_q_t wired;
 
 	if (f->memo && f->memo_frame == frame)
 		return;
@@ -123,9 +133,7 @@ look_up_frame(ref_t *f, uint32_t frame)
 	f->memo_frame = frame;
 	f->memo_free = false;
 	f->memo_mapped = false;
-	if (ref_word(f, LM_BAND_SYSTEM_COMMUNICATION_ADDRESS +
-	    LM_SYS_COM_WIRED_SIZE, &wired) &&
-	    (uint64_t)frame * LM_PAGE_SIZE < lm_q_pointer(wired)) {
+	if (f->wired_known && (uint64_t)frame * LM_PAGE_SIZE < f->wired) {
 		f->memo_mapped = true;
 		f->memo_vpage = frame;
 		return;
@@ -157,6 +165,10 @@ claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
 
 	if (i == MODE_FLAGS && (ref ^ engine) == PGF_WRITE)
 		return X1;
+	/* The engine's table registers: a checkpoint that moves them differs. */
+	if (i == LM_A_MEM_V_PAGE_TABLE_AREA || i == LM_A_MEM_PHT_INDEX_LIMIT ||
+	    i == LM_A_MEM_PHT_INDEX_MASK)
+		return -1;
 	for (size_t k = 0; k < sizeof x2_words / sizeof x2_words[0]; k++)
 		if (i == x2_words[k])
 			return X2;
@@ -176,6 +188,14 @@ claim_mem(ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
 {
 	uint32_t va;
 
+	/*
+	 * The words that select what X6 and X8 exclude, the table's entries
+	 * and the wired size, are never excluded: a checkpoint that changes
+	 * them differs, so it cannot make the exclusions hide a frame.
+	 */
+	if (paddr == WIRED_SIZE_WORD || (paddr >= f->table_first &&
+	    paddr - f->table_first < f->table_limit))
+		return -1;
 	if (paddr >= X3_FIRST && paddr <= X3_LAST)
 		return X3;
 	look_up_frame(f, paddr >> LM_PAGE_BITS);
@@ -349,7 +369,15 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
     const lm_state_records_t *entry_records, const lm_state_image_t *ck,
     const lm_state_records_t *ck_records, lm_checkpoint_result_t *out)
 {
-	ref_t f = {.image = ck, .records = ck_records};
+	const lm_q_t *a = entry->a_memory;
+	const ref_t e = {.image = entry, .records = entry_records};
+	ref_t f = {.image = ck, .records = ck_records,
+	    .table_first = lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]),
+	    .table_limit = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT])};
+	lm_q_t wired;
+
+	f.wired_known = ref_word(&e, WIRED_SIZE_WORD, &wired);
+	f.wired = f.wired_known ? lm_q_pointer(wired) : 0;
 
 	out->refused = NULL;
 	out->differences = 0;

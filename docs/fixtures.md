@@ -284,7 +284,13 @@ WORKDIR is an earlier run's with the same windows and events, and the
 choice is made again over its builds without running the reference.
 With `--rebuild` in its place, WORKDIR is likewise an earlier run's, and
 every window is built again from that run's exports before the choice,
-so a change to the builder needs no new reference run.
+so a change to the builder needs no new reference run. A run records in
+WORKDIR's `producer.json` the fork commit and adapter configuration its
+exports came from, and `run.json` takes them from there under either
+option, so advancing `reference/usim.pin` cannot relabel earlier exports.
+A WORKDIR without `producer.json` is refused unless `--current-pin`
+follows the option; the tool then records the current pin and
+configuration and says so.
 
 `uncovered.txt` lists, with the reason in comments, the required rows
 that the run executes but no clean window of it holds; another run

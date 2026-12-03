@@ -715,6 +715,14 @@ that falls outside or between its packages.
   replaces that stop's report; the located instruction prints branch
   targets from the absolute halfword address where the stop report uses
   the FEF-relative pc.
+- [Low] tests/fuzz/fuzz_trace.c: the target builds its reader without
+  `comments`, so the path of `lm_trace_next` that returns the header and
+  comment lines (the one `lm fixture` uses) is not fuzzed; take the flag
+  from an input byte.
+- [Low] tools/lib/lm/fixture_run.rb `size_problems`: the run's size
+  budget globs `**/*`, which skips dotfiles; count every regular file.
+  Reads stay bounded per file (`read_bounded`, the line-limited trace
+  reader), so this is a budget gap, not a memory one.
 - [Medium] body-56610: SET-NIL FEF|7 stops `UNIMPLEMENTED` with "outcome
   needs state the tables lack" at 16077114 under `lm compare`; find which
   table fact the store needs.
