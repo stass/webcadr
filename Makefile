@@ -17,6 +17,8 @@ WASM_CC    ?= /usr/local/opt/llvm/bin/clang
 WASM_LD    ?= /usr/local/opt/lld/bin/wasm-ld
 WASM_TOOLS ?= wasm-tools
 NODE       ?= node
+# libFuzzer ships with Homebrew LLVM, not with Apple clang.
+FUZZ_CC    ?= $(WASM_CC)
 RUBY       ?= ruby
 
 # Apple's ar and ld record file modification times unless this is set;
@@ -61,7 +63,7 @@ WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
-CORE_SRCS := $(wildcard src/core/*.c)
+CORE_SRCS := $(wildcard src/core/*.c src/image/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
@@ -79,11 +81,11 @@ WASM_CORE  := $(W)/lm-core.wasm
 # Committed files produced by a generator. Each has a rule below that
 # writes it under $(BUILD)/gen; `make generate` copies the results into the
 # tree and `make check-generated` fails while any committed copy differs.
-GENERATED := src/core/profile_id.h include/lm/word_table.h
+GENERATED := src/core/profile_id.h include/lm/word_table.h include/lm/disk_layout.h
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
-.PHONY: check-generated check-tools check-repro FORCE
+.PHONY: check-generated check-tools check-repro check-release-disk fuzz FORCE
 
 all: native wasm
 
@@ -149,6 +151,11 @@ $(BUILD)/gen/include/lm/word_table.h: FORCE
 	$(RUBY) tools/gen-word-table profiles/100/word.json > $@.tmp
 	mv $@.tmp $@
 
+$(BUILD)/gen/include/lm/disk_layout.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-disk-layout profiles/100/disk.json > $@.tmp
+	mv $@.tmp $@
+
 generate: $(GENERATED:%=$(BUILD)/gen/%)
 	@for f in $(GENERATED); do \
 		cmp -s $(BUILD)/gen/$$f $$f || cp $(BUILD)/gen/$$f $$f; \
@@ -175,11 +182,13 @@ check-native:
 check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
-# The unit tests and a smoke run of lm, in the current VARIANT.
+# The unit tests, a smoke run of lm and lm label's host-side tests, in the
+# current VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_lm_label.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -207,6 +216,33 @@ check-repro:
 		cmp $(BUILD)/repro/a/$$f $(BUILD)/repro/b/$$f || exit 1; \
 	done
 	@echo "check-repro: $(REPRO_OUTPUTS) are byte-identical"
+
+# lm label on the unpacked release disk, checked against the facts in
+# profiles/100/evidence/E11.md. Not part of check: the image is not in the
+# repository. Skipped, with a message, when RELEASE_DISK does not exist.
+RELEASE_DISK ?= var/ref/disk-sys-100-0.img
+
+check-release-disk: $(LM_BIN)
+	@if [ -f "$(RELEASE_DISK)" ]; then \
+		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" \
+			$(RUBY) tests/integration/test_release_label.rb; \
+	else \
+		echo "check-release-disk: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
+	fi
+
+# libFuzzer targets, built with ASan and UBSan from the core sources. They
+# are built, not run; docs/build.md gives the run command and its limits.
+F := $(BUILD)/fuzz
+FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
+	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
+FUZZ_TARGETS := $(F)/fuzz-disk-label
+
+fuzz: $(FUZZ_TARGETS)
+
+$(F)/fuzz-disk-label: tests/fuzz/fuzz_disk_label.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_disk_label.c $(CORE_SRCS)
 
 clean:
 	rm -rf $(BUILD)

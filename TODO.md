@@ -269,3 +269,17 @@ that falls outside or between its packages.
   public URL yet (`reference/usim.pin`).
 
 ## Planned features
+
+- [Medium] src/image/disk.c, profiles/100/disk.json: band pages in the
+  compressed (512) and incremental (513) formats are not decoded;
+  `lm_band_check_page_format` reports them as unsupported. `LOD2` is
+  compressed, so direct boot needs this. Needs a specification-role table
+  of the page formats (from the band reader in the release) and a decoder
+  implemented from it.
+- [Low] tools/lm/label.c, profiles/100/disk.json: `lm label` prints band
+  headers for partitions named `LOD...`, the release disk's naming. The
+  table does not say how the system tells a band partition from others;
+  extract that rule and use it instead of the prefix.
+- [Low] tools/gen-disk-layout: no `tests/tools` test feeds it altered
+  tables to exercise its refusals (word encoding, check word against
+  READ-DISK-LABEL's tests, field overlap, band read rules).

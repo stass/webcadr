@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# libFuzzer dictionary for fuzz-disk-label: the check word and the words
+# of include/lm/disk_layout.h, least significant byte first.
+check="LABL"
+version="\x01\x00\x00\x00"
+cylinders_815="\x2f\x03\x00\x00"
+cylinders_842="\x4a\x03\x00\x00"
+heads_5="\x05\x00\x00\x00"
+heads_19="\x13\x00\x00\x00"
+heads_20="\x14\x00\x00\x00"
+bpt_17="\x11\x00\x00\x00"
+bpt_25="\x19\x00\x00\x00"
+bpc_85="\x55\x00\x00\x00"
+bpc_323="\x43\x01\x00\x00"
+bpc_500="\xf4\x01\x00\x00"
+stride_7="\x07\x00\x00\x00"
+format_compressed="\x00\x02\x00\x00"
+format_incremental="\x01\x02\x00\x00"

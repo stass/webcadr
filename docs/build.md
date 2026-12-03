@@ -29,6 +29,8 @@ make check-repro
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
+| `check-release-disk` | runs `lm label` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` (`tests/integration/test_release_label.rb`); prints a message and passes when the image is absent. Not part of `check` |
+| `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see below); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
 | `clean` | removes `build/` |
 
@@ -59,6 +61,8 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `WASM_TOOLS` | `wasm-tools` | module validator and printer |
 | `WASM_FEATURES` | see below | the Wasm instruction set the core is compiled for |
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
+| `FUZZ_CC` | `$(WASM_CC)` | Clang with libFuzzer (Homebrew LLVM; Apple clang has none) |
+| `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
@@ -69,10 +73,11 @@ All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 
 | Path | Content |
 |---|---|
-| `build/VARIANT/liblm-core.a` | the core library (`src/core/`) |
+| `build/VARIANT/liblm-core.a` | the core library (`src/core/`, `src/image/`) |
 | `build/VARIANT/lm` | the command line tool (`tools/lm/`) |
 | `build/VARIANT/lm-tests` | the unit-test runner (`tests/unit/`) |
-| `build/wasm/lm-core.wasm` | the Wasm32 core (`src/core/` and `src/host/wasm.c`) |
+| `build/wasm/lm-core.wasm` | the Wasm32 core (`src/core/`, `src/image/` and `src/host/wasm.c`) |
+| `build/fuzz/` | the libFuzzer targets |
 | `build/gen/` | freshly generated copies of the committed generated files |
 
 ## The Wasm32 core
@@ -146,6 +151,13 @@ fails rather than write output from a malformed one. The set:
   word, header and array fields, the fixnum range and array element sizes.
   `include/lm/word.h` builds and reads words with it. The header states
   its naming rule and how entries the table marks unverified appear.
+* `include/lm/disk_layout.h`, which `tools/gen-disk-layout` writes from
+  `profiles/100/disk.json`: the block size, pack types, label and
+  partition-descriptor layout and band-header words the label reader
+  (`src/image/disk.c`) uses. The generator also checks the table's own
+  consistency and refuses a layout the reader does not implement.
+
+Tables generated from the profile join the same list.
 
 ## Reproducibility
 
@@ -185,6 +197,7 @@ lands.
 | `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |
 | `src/host/wasm.c`, `src/host/wasm-imports.txt` | `make check-wasm` | `make check` |
 | `tools/lm/` | `make check-unit` | `make check` |
+| `src/image/disk.c`, `tools/lm/label.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb` or `test_gen_*.rb` | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |
