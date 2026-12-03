@@ -151,10 +151,19 @@ class TestProfileMisc < Minitest::Test
     refuse(MINI.sub("(LEFT RIGHT)", "LEFT"), /arglist is not a proper list of unqualified symbols/)
   end
 
+  # Forms the reader keeps without interpreting them are never taken as
+  # the value they would produce.
+  def test_opaque_reader_forms_are_refused_where_a_value_is_needed
+    ["1.5", "#.(+ 1 2)", "#,X", "#(1)", "#/A", "#\x03/A", "#\x10F 1\x11"].each do |opaque|
+      refuse(MINI.sub("HIGH 1777", "HIGH #{opaque}"), /number is not an integer/)
+    end
+  end
+
   def test_a_defmic_that_is_conditional_quoted_or_nested_is_refused
     refuse("#{MINI}#+LAMBDA (DEFMIC LATER 310 (X) T)\n", /:13: DEFMIC is conditional, quoted or nested/)
     refuse("#{MINI}(SETQ L '((DEFMIC LATER 310 (X) T)))\n", /DEFMIC is conditional, quoted or nested/)
     refuse("#{MINI}(PROGN (DEFMIC LATER 310 (X) T))\n", /DEFMIC is conditional, quoted or nested/)
+    refuse("#{MINI}#\x10F (DEFMIC LATER 310 (X) T)\x11\n", /DEFMIC is conditional, quoted or nested/)
   end
 
   def test_a_file_without_defmic_forms_has_no_entries

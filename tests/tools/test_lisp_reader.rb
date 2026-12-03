@@ -109,9 +109,23 @@ class TestLispReader < Minitest::Test
     assert_equal 0x1E5, value("1E5", base: 16)
   end
 
-  def test_radix_prefix_must_be_followed_by_an_integer_or_a_list
-    refuse("#xG1", /#-radix prefix not followed by an integer or a list/)
-    refuse("#o'(1)", /#-radix prefix not followed by an integer or a list/)
+  # The release reads any form in the radix: a symbol stays a symbol, and
+  # a quoted list has its integers read in the radix.
+  def test_radix_prefix_reads_any_following_form_in_its_base
+    assert_equal sym("G1"), one("#xG1")
+    quoted = one("#o'(17)", base: 10)
+    assert_equal [:quote, 15], [quoted.kind, quoted.form.items.first.value]
+  end
+
+  def test_sharp_digits_r_reads_the_next_form_in_that_base
+    assert_equal [5, 17, 255], read("#2r101 #10R 17 #16R ff").map(&:value)
+    assert_equal [8, 9], one("#10r(8 9)").items.map(&:value)
+    assert_equal sym("ZZ"), one("#36R/ZZ")
+    refuse("#37R1", /unsupported syntax #37R/)
+    refuse("#1R1", /unsupported syntax #1R/)
+    refuse("#1000R1", /unsupported syntax #100/)
+    refuse("#2x1", /unsupported syntax #2x/)
+    refuse("#10", /end of file after #10/)
   end
 
   # The release reads the whole next form in the radix (XR-#O-MACRO in
@@ -128,10 +142,12 @@ class TestLispReader < Minitest::Test
                  read("1+ 1- + - ... 1_ 1d 2s")
   end
 
-  def test_floats_ratios_and_complexes_are_refused
-    ["1.5", ".5", "1E5", "2.5S0", "1\\2", "2I", "1+2I"].each do |text|
-      refuse(text, /unsupported number syntax/)
-    end
+  # Floats, ratios and complex numbers are kept as written: the reader
+  # converts only integers.
+  def test_other_numbers_are_kept_as_text
+    assert_equal ["1.5", ".5", "-1E5", "2.5S0", "1F21", "3.0D-2", "1\\2", "2I", "0+0I", "1.5S0-2.0S0I"],
+                 read("1.5 .5 -1e5 2.5s0 1f21 3.0d-2 1\\2 2i 0+0i 1.5s0-2.0s0i").map(&:text)
+    assert_equal R::NumberText.new(text: "1.5", line: 2), one("1.5", base: 16)
   end
 
   def test_strings_use_slash_as_escape
@@ -183,7 +199,13 @@ class TestLispReader < Minitest::Test
     assert_equal [R::CharName.new(name: "SPACE", line: 2), R::Char.new(char: "x", line: 2)], read("#/space #/x")
     assert_equal R::List.new(items: [sym("F"), R::CharName.new(name: "C-Q", line: 2)], tail: nil, line: 2),
                  one("(f #/c-q)")
-    refuse("#/a#{"b" * R::MAX_TOKEN}", /character name longer than/)
+    refuse("#/a#{"b" * (R::MAX_TOKEN + 1)}", /token longer than/)
+  end
+
+  # A character name is a token: "/" escapes the next character.
+  def test_character_names_honour_escapes
+    assert_equal [R::CharName.new(name: "M-'", line: 2), R::CharName.new(name: "C-x", line: 2)], read("#/m-/' #\\c-/x")
+    refuse("#/si:foo", /character name with a package prefix/)
   end
 
   def test_feature_conditionals_are_kept_as_nodes
@@ -195,9 +217,72 @@ class TestLispReader < Minitest::Test
     assert_equal 10, one("#-(or lambda 10) x").feature.items[2].value
   end
 
+  # "#(" is a vector of the forms up to ")".
+  def test_vectors_are_marked_lists
+    vector = one("#(a 1)")
+    assert_equal :vector, vector.kind
+    assert_equal [sym("A"), R::Int.new(value: 1, line: 2)], vector.form.items
+    refuse("#(a . b)", /dotted vector/)
+  end
+
+  # "#" 0x10 flavor forms... 0x11 is an instance, kept as its flavor and forms.
+  def test_instances_keep_their_flavor_and_forms
+    instance = one("#\x10fs:pathname \"a; b\"\n 1\x11")
+    assert_equal R::Instance.new(flavor: sym("PATHNAME", package: "FS"),
+                                 forms: [R::Str.new(value: "a; b", line: 2), R::Int.new(value: 1, line: 3)], line: 2),
+                 instance
+    assert_equal [sym("A"), sym("B")], one("(#\x10x a\x11 b)").then { [_1.items.first.forms.first, _1.items.last] }
+    refuse("#\x10x a", /t.lisp:2: unterminated instance/)
+    refuse("(a \x11)", /unmatched 0x11/)
+    refuse("a\x11", /unmatched 0x11/)
+  end
+
+  # Control-bit characters between "#" and "/" or "\" add their bits
+  # (0x02: 1, 0x03: 2, 0x06: 3, 0x07: 4) to the character.
+  def test_bit_prefixes_mark_a_character
+    meta = one("#\x03/)")
+    assert_equal R::CharBits.new(bits: 2, char: R::Char.new(char: ")", line: 2), line: 2), meta
+    assert_equal 5, one("#\x02\x07\\rubout").bits
+    assert_equal R::CharName.new(name: "RUBOUT", line: 2), one("#\x07\x07\\rubout").char
+    refuse("#\x02\x03x", /unsupported syntax #0x02 0x03 x/)
+    refuse("#\x03", /end of file after #/)
+    refuse("#\e", /unsupported syntax #0x1b/)
+  end
+
+  # Bit bytes are read in a loop, so a long run cannot exhaust the stack.
+  def test_a_long_run_of_bit_prefixes_reads
+    assert_equal 1, one("##{"\x02" * 20_000}/a").bits
+  end
+
   def test_unsupported_sharp_syntax_is_refused
-    refuse("#2r101", /unsupported syntax #2/)
-    refuse("#.(foo)", /unsupported syntax #\./)
+    refuse("#*101", /unsupported syntax #\*/)
+    refuse("#n(foo)", /unsupported syntax #n/)
+  end
+
+  # "#." and "#," evaluate their form at read or load time; the reader
+  # keeps the form instead.
+  def test_evaluated_forms_are_kept_unevaluated
+    assert_equal %i[read_eval load_eval], read("#.(foo 1) #,bar").map(&:kind)
+    assert_equal sym("BAR"), read("#.(foo 1) #,bar").last.form
+  end
+
+  # The release reads the form after "#Q" and discards the one after "#M",
+  # whatever the features.
+  def test_sharp_q_keeps_its_form_and_sharp_m_drops_it
+    assert_equal [sym("A"), sym("B"), sym("D")], one("(a #Q b #M (c 1) d)").items
+    assert_equal [R::Int.new(value: 5, line: 3)], read("#m x\n5")
+    assert_equal sym("Y"), one("'#M x y").form
+    assert_equal sym("C"), one("(a . #M b c)").tail
+    assert_empty read("#M x")
+    refuse("(a #M)", /unmatched close parenthesis/)
+  end
+
+  # "PKG#:" is a package prefix like "PKG:"; an escaped "#" is part of the
+  # name.
+  def test_sharp_package_prefix_names_the_package_before_the_sharp
+    assert_equal sym("BAR", package: "FOO"), one("foo#:bar")
+    assert_equal [sym("A", package: "FOO")], one("FOO#:(A)").items
+    assert_equal sym("BAR", package: "FOO#"), one("foo/#:bar")
   end
 
   def test_unterminated_forms_name_the_line_they_start_on
@@ -228,15 +313,18 @@ class TestLispReader < Minitest::Test
   end
 
   def test_bytes_outside_the_character_set_are_refused_except_in_comments
-    refuse("a\x1bb", /byte 0x1b is outside the supported character set/)
+    refuse("a\x16b", /byte 0x16 is outside the supported character set/)
     refuse("\"\xC3\xA9\"", /byte 0xc3/)
     assert_equal [sym("A", line: 3)], read("; caf\xC3\xA9 \x1b\nA")
   end
 
-  def test_comparison_characters_are_symbol_constituents
+  # Graphics of the Lisp Machine character set (bytes below 0x20 other
+  # than whitespace) are symbol constituents, as in the traditional
+  # readtable.
+  def test_graphic_characters_are_symbol_constituents
     assert_equal R::List.new(items: [sym("\x1d"), sym("X"), sym("\x1aY")], tail: nil, line: 2),
                  one("(\x1d x \x1ay)")
-    assert_equal sym("A\x1cB"), one("a\x1cb")
+    assert_equal [sym("A\x1cB"), sym("\x00\x06\x10\x1b"), sym("Q\x0bR\x19")], read("a\x1cb \x00\x06\x10\x1b q\x0br\x19")
   end
 
   def test_a_given_base_reads_a_file_without_a_base_attribute

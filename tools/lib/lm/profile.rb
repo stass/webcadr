@@ -260,14 +260,18 @@ module LM
     end
 
     # Yields form and every node inside it, outermost first, each with
-    # whether it is plain: reached through lists alone.
+    # whether it is plain: reached through lists alone. Every reader node
+    # class is named, so a new one fails here until its children are walked.
     def each_node(form, plain: true, &)
       yield form, plain
       case form
       in LispReader::List then [*form.items, form.tail].compact.each { each_node(_1, plain:, &) }
       in LispReader::Prefixed then each_node(form.form, plain: false, &)
       in LispReader::Conditional then [form.feature, form.form].each { each_node(_1, plain: false, &) }
-      else nil
+      in LispReader::Instance then [form.flavor, *form.forms].each { each_node(_1, plain: false, &) }
+      in LispReader::CharBits then each_node(form.char, plain: false, &)
+      in LispReader::Sym | LispReader::Int | LispReader::NumberText | LispReader::Str | LispReader::Char |
+         LispReader::CharName then nil
       end
     end
 

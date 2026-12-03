@@ -76,14 +76,15 @@ that falls outside or between its packages.
   needs that file read as a source.
 - [Low] tools/lib/lm/profile/sg.rb, fef.rb: the labelled-instruction walk
   and `microcode_references` are written twice; move them into `Profile`.
-- [Medium] tools/lib/lm/lisp_reader.rb, profiles/100/io.json: the reader
-  refuses floats (`sys/window/shwarm.lisp`, `sys/window/mouse.lisp`), `#.`
-  (shwarm), `#1...` (`sys/io1/time.lisp`) and byte 0x19
-  (`sys/network/chaos/chsncp.lisp`), so the io table cannot read the main
-  screen geometry (width, height, locations per line, buffer length: marked
-  unverified) or the Lisp-side mouse, clock and Chaosnet register uses
-  (named in `e12` rules only). Decide whether the reader keeps such tokens
-  as opaque nodes; then extract them.
+- [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
+  does not read the main screen geometry (width, height, locations per
+  line, buffer length: marked unverified) or the Lisp-side mouse, clock and
+  Chaosnet register uses (named in `e12` rules only). Their files
+  (`sys/window/shwarm.lisp`, `sys/window/mouse.lisp`, `sys/io1/time.lisp`,
+  `sys/network/chaos/chsncp.lisp`) read; floats and `#.` forms in them are
+  opaque reader nodes (`NumberText`, `Prefixed` `:read_eval`), which the
+  extractor must refuse or decide explicitly. Extract them, and reword
+  the io.rb reasons that say the profile reader does not read these files.
 - [Medium] tools/lib/lm/profile/io.rb `keyboard_channel`: a top-level
   `%P-DPB` into the channel whose value is neither an integer nor
   `(VIRTUAL-UNIBUS-ADDRESS n)` is skipped instead of refused; every store
@@ -99,9 +100,6 @@ that falls outside or between its packages.
   fourth copy of the same helper (isa, fef, disassembly): move it into
   `Profile`; `e12` would read better with a small record than positional
   arrays.
-- [Low] tools/lib/lm/lisp_reader.rb: `Char#char` may now hold any byte,
-  which JSON cannot emit if a table ever writes one; the release's 0x7f
-  followed by a newline is untested.
 - [Medium] design.md 4.3, src/core/mem.c: the funnel stops every access in
   the gap from `LM_PAGED_LIMIT` (76776000 octal) to `LM_WINDOW_BASE`
   (176776000 octal) with `LM_MEM_GAP`, while the page-fault microcode sends
@@ -124,10 +122,9 @@ that falls outside or between its packages.
   are not paired. The control- and dispatch-memory sizes in `constants`
   have no layout consumer.
 - [Low] tools/lib/lm/profile/ucode.rb: the error-table annotation names
-  (`ANNOTATIONS`) are written by hand from ASSURE-TABLE-PROCESSED because
-  the reader refuses `#.` (sys/eh/eh.lisp:2370) and so cannot read
-  `sys/eh/eh.lisp`; once it can, read the names from that function's
-  `SELECTQ` and cite it with a digest.
+  (`ANNOTATIONS`) are written by hand from ASSURE-TABLE-PROCESSED; read
+  the names from that function's `SELECTQ` in `sys/eh/eh.lisp` and cite it
+  with a digest.
 - [Low] tools/lib/lm/profile/ucode.rb: `cold_load_stores` walks into
   feature conditionals and quoted data, so a store or loop under `#+LAMBDA`
   would count as a CADR forward; require the calls and loops to be plain
@@ -140,14 +137,20 @@ that falls outside or between its packages.
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.
-- [Low] tools/lib/lm/lisp_reader.rb: `#o`/`#x`/`#b` before a form other
-  than an integer or a list (a symbol, a quoted form) is refused although
-  the release reader accepts it, and `1_3..` reads as a symbol rather than
-  a number.
-- [Low] tools/lib/lm/lisp_reader.rb: outside strings and comments, of the
-  Lisp Machine graphic characters only not-equal, less-or-equal and
-  greater-or-equal (0x1a, 0x1c, 0x1d) are read; any other (such as 0x1b,
-  used by some io files) is refused.
+- [Low] tools/lib/lm/lisp_reader.rb: 628 of the 638 `.lisp` files of the
+  release read. Refused: `#*` (sys/patch/system-99-18.lisp), `#1A`
+  (sys/tape/rmunit.lisp), `` #` `` (sys/ucadr/obsolete-cold-load-maker.lisp),
+  the Common Lisp readtable (sys/io/random-walk.lisp), a stray close
+  parenthesis (sys/file2/server.lisp, sys/network/server.lisp,
+  sys/network/ip/hostsnic.lisp) or a missing one (sys/tape/new/tmunit.lisp),
+  which the release's compiler recovers from by indentation
+  (READ-CHECK-INDENTATION), prose (sys/doc/common.lisp), and byte 0x7f
+  before a newline inside a symbol (sys/demo/colorhack.lisp). Byte 0x7f
+  appears to be the file encoding's quote for a Lisp Machine graphic that
+  shares its code with an ASCII format effector; the reader honours it only
+  after `#/`. Decoding the file into Lisp Machine character codes before
+  reading would handle it everywhere. Until then `Char#char` holds the
+  bytes written, which JSON cannot emit if a table ever writes one.
 - [Low] tools/lib/lm/profile/disk.rb: some links are assumed, not read:
   that the k-th DISK-READ of READ-DISK-LABEL fills label words from
   k * block words (the COPY-ARRAY-PORTION destinations are not read), that
@@ -233,9 +236,9 @@ that falls outside or between its packages.
   Comparing them needs the handlers' control flow (QREDT1's optional
   handler is QBOPNP's dispatch label; QBDT2's optional and aux handlers
   reach QBOPTT's through jumps).
-- [Low] tools/lib/lm/lisp_reader.rb: `#.` and `#M` are refused, so
-  sys/sys/qev.lisp and sys/sys/qcp2.lisp, whose ADL walkers would be
-  further witnesses for `adl_entry_words`, cannot be read.
+- [Low] tools/lib/lm/profile/fef.rb: the ADL walkers of sys/sys/qev.lisp
+  and sys/sys/qcp2.lisp, further witnesses for `adl_entry_words`, are not
+  read.
 - [Medium] profiles/100/frame.json: the guest accessor
   RP-DOWNWARD-CLOSURE-PUSHED (sys/sys2/sgdefs.lisp line 154) reads
   `%%LP-CLS-DOWNWARD-CLOSURE-PUSHED`, which the constants file does not
