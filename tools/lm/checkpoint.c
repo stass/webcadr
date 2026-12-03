@@ -16,42 +16,11 @@
 #include "lm/address_layout.h"
 #include "lm/disk_layout.h"
 #include "lm/pht.h"
+#include "lm/state_layout.h"
 #include "lm/word.h"
 
 /* The exclusions, numbered as in docs/state-contract.md section 5. */
 enum { X1, X2, X3, X4, X5, X6, X7, X8 };
-
-/* A-memory indexes and ranges below are octal, as the contract writes them. */
-
-/* X1: bit 13 (M-PGF-WRITE) of %MODE-FLAGS, M 26. */
-#define MODE_FLAGS 026u
-#define PGF_WRITE (UINT32_C(1) << 13)
-
-/*
- * docs/state-contract.md 1.1 and 1.2: the Lisp-visible M and A words and
- * the device-model (hidden device record) A words. Every other A-memory
- * word but the page hash table's registers (claim_a) is X5's; the
- * lm_state_t fields among them are compared as MACH fields.
- */
-static const struct { uint16_t first, last; } compared_a[] = {
-	{026, 026},       /* %MODE-FLAGS */
-	{034, 035},       /* %SEQUENCE-BREAK-SOURCE-ENABLE, %METER-MICRO-ENABLES */
-	{040, 0141},      /* the forwarded variables */
-	{0146, 0214},     /* the meters */
-	{0257, 0260},     /* Chaosnet device record */
-	{0355, 0362},     /* display device record */
-	{0542, 0553},     /* mouse device record, less A-MOUSE-HARDWARE-ADDRESS */
-	{0555, 0563},     /* and the A-MOUSE-SAVE temporaries */
-	{01600, 01737},   /* mouse arrays */
-};
-
-/* X2: the hardware meters and the microcode temporaries 215-217. */
-static const uint16_t x2_words[] = {0146, 0147, 0150, 0151, 0152, 0163,
-    0215, 0216, 0217};
-
-/* X3: system-communication words 440-477, the reverse level-1 map. */
-#define X3_FIRST 0440u
-#define X3_LAST 0477u
 
 /* A virtual page field of all ones names no page: a dummy entry. */
 #define DUMMY_PAGE LM_PHT_DUMMY_PAGE
@@ -157,25 +126,37 @@ look_up_frame(ref_t *f, uint32_t frame)
 	}
 }
 
-/* The exclusion that claims A-memory word i, or -1. */
+/* Whether A-memory word i is in the compared set (lm/state_layout.h). */
+static bool
+compared_a(uint32_t i)
+{
+	for (size_t k = 0; k < LM_STATE_COMPARED_A_RANGES; k++)
+		if (i >= lm_state_compared_a[k].first &&
+		    i <= lm_state_compared_a[k].last)
+			return true;
+	return false;
+}
+
+/*
+ * The exclusion that claims A-memory word i, or -1: X1 (M-PGF-WRITE of
+ * M-FLAGS), X2, or X5 for a word outside the compared set
+ * (docs/state-contract.md 1.1 and 1.2); the lm_state_t fields among the
+ * X5 words are compared as MACH fields. The page hash table's registers
+ * are never claimed.
+ */
 static int
 claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
 {
-	bool compared = false;
-
-	if (i == MODE_FLAGS && (ref ^ engine) == PGF_WRITE)
+	if (i == LM_STATE_X1_WORD && (ref ^ engine) == LM_STATE_X1_MASK)
 		return X1;
 	/* The engine's table registers: a checkpoint that moves them differs. */
 	if (i == LM_A_MEM_V_PAGE_TABLE_AREA || i == LM_A_MEM_PHT_INDEX_LIMIT ||
 	    i == LM_A_MEM_PHT_INDEX_MASK)
 		return -1;
-	for (size_t k = 0; k < sizeof x2_words / sizeof x2_words[0]; k++)
-		if (i == x2_words[k])
+	for (size_t k = 0; k < LM_STATE_X2_COUNT; k++)
+		if (i == lm_state_x2_words[k])
 			return X2;
-	for (size_t k = 0; k < sizeof compared_a / sizeof compared_a[0]; k++)
-		compared = compared || (i >= compared_a[k].first &&
-		    i <= compared_a[k].last);
-	return compared ? -1 : X5;
+	return compared_a(i) ? -1 : X5;
 }
 
 /*
@@ -196,7 +177,7 @@ claim_mem(ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
 	if (paddr == WIRED_SIZE_WORD || (paddr >= f->table_first &&
 	    paddr - f->table_first < f->table_limit))
 		return -1;
-	if (paddr >= X3_FIRST && paddr <= X3_LAST)
+	if (paddr >= LM_STATE_X3_FIRST && paddr <= LM_STATE_X3_LAST)
 		return X3;
 	look_up_frame(f, paddr >> LM_PAGE_BITS);
 	if (f->memo_free)
@@ -268,19 +249,28 @@ compare_mach(const lm_t *vm, const lm_state_mach_t *entry,
 	mach_field(out, "bus_status", m->bus_status, entry->bus_status);
 }
 
-/* The engine's A-memory is the entry's: no layer owns it yet. */
+/*
+ * The engine's A-memory against the checkpoint's: a compared word is the
+ * machine's (lm_t's a_memory), any other the entry image's, which the
+ * engine holds elsewhere (lm_state_t, lm_t's facts, the funnel's table)
+ * or not at all.
+ */
 static void
-compare_a(const lm_state_image_t *entry, const lm_state_image_t *ck,
-    lm_checkpoint_result_t *out)
+compare_a(const lm_t *vm, const lm_state_image_t *entry,
+    const lm_state_image_t *ck, lm_checkpoint_result_t *out)
 {
 	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++) {
-		lm_q_t r = ck->a_memory[i], e = entry->a_memory[i];
+		lm_q_t r = ck->a_memory[i];
+		lm_q_t e = compared_a(i) ? vm->a_memory[i] : entry->a_memory[i];
 
 		if (r != e)
 			differ(out, claim_a(i, r, e),
 			    (lm_diff_t){LM_DIFF_AMEM, NULL, i, r, e});
 	}
 }
+
+_Static_assert(LM_STATE_A_WORDS == LM_A_MEMORY_WORDS,
+    "the checkpoint's A-memory is the machine's size");
 
 /*
  * The present frames of an image: all of them for a complete image, else
@@ -387,7 +377,7 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 		return;
 	}
 	compare_mach(vm, &entry->mach, &ck->mach, out);
-	compare_a(entry, ck, out);
+	compare_a(vm, entry, ck, out);
 	if (!compare_memory(&f, vm->pdl_limit, out))
 		return;
 	compare_disk(entry, entry_records, ck, ck_records, out);

@@ -38,6 +38,9 @@ typedef struct lm_events {
 	void *ctx;
 } lm_events_t;
 
+/* The A-memory's words, the A-memory window's size (lm/address_layout.h). */
+#define LM_A_MEMORY_WORDS 1024u
+
 /*
  * A machine: its state and the facts the interpreter needs that are not
  * machine state. The memory is the funnel's, one per process (lm/mem.h).
@@ -68,6 +71,15 @@ typedef struct lm_events {
  * NIL or T stops LM_STOP_UNIMPLEMENTED. The interpreter also sets
  * localp_known itself when a frame is entered (14.4) or returns (14.8).
  *
+ * a_memory is the machine's A-memory, indexed by A-memory address, the
+ * M-memory words 0-37 at their own indexes (docs/state-contract.md 1).
+ * It holds the compared set (lm_state_compared_a of lm/state_layout.h):
+ * the window set, whose one home it is and which the A-memory window's
+ * device (lm/a_memory.h) reads and writes there, and the device-model
+ * words, held as loaded. Every other index is zero: the machine keeps
+ * that state elsewhere (lm_state_t, the facts below, the funnel's page
+ * table) or not at all. lm_load fills it from a state image's AMEM.
+ *
  * band names the band the world came from, for reports; it may be NULL.
  * events is the run's event source, NULL for a run with no log.
  */
@@ -86,6 +98,7 @@ typedef struct lm {
 	lm_q_t      true_value;
 	const char *band;
 	const lm_events_t *events;
+	lm_q_t      a_memory[LM_A_MEMORY_WORDS];
 } lm_t;
 
 /*

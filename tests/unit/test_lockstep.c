@@ -405,3 +405,31 @@ LM_TEST(lockstep_checkpoint_compares_mach_amem_memory_less_exclusions)
 	LM_CHECK(res.refused == NULL && res.absorbed[5] == 0 &&
 	    res.differences >= 1);
 }
+
+/*
+ * The comparison reads the engine's A-memory, which the window serves: a
+ * word the engine writes through the funnel differs from the unchanged
+ * checkpoint, the engine's value shown.
+ */
+LM_TEST(lockstep_checkpoint_compares_the_a_memory_the_engine_wrote)
+{
+	static lm_state_image_t ck;
+	static lm_state_records_t rec;
+	lm_state_sink_t sink;
+	lm_checkpoint_result_t res = {0};
+	lm_q_t was = 0, word;
+
+	lm_state_records_free(&rec);
+	rec = (lm_state_records_t){0};
+	sink = lm_state_records_sink(&rec);
+	LM_CHECK(load_fixture());
+	LM_CHECK(lm_state_image_read(entry_bytes, entry_size, &ck, &sink) ==
+	    LM_STATE_OK);
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &was) == LM_MEM_OK);
+	word = was ^ 1u;
+	LM_CHECK(lm_mem_write(LM_WINDOW_BASE + 040, word) == LM_MEM_OK);
+	lm_checkpoint_compare(&vm, &entry, &entry_records, &ck, &rec, &res);
+	LM_CHECK(res.refused == NULL && res.differences == 1 &&
+	    res.shown[0].where == LM_DIFF_AMEM && res.shown[0].address == 040 &&
+	    res.shown[0].ref == was && res.shown[0].engine == word);
+}

@@ -23,25 +23,25 @@ class TestLmLockstep < Minitest::Test
 
   # Each fixture's result: :agree, or the stop and the boundary it ends at.
   OUTCOMES = {
-    "body-11518" => ["UNIMPLEMENTED", 11_519],
+    "body-11518" => ["UNIMPLEMENTED", 11_522],
     "body-14843" => ["UNIMPLEMENTED", 14_845],
     "body-150026696" => ["UNIMPLEMENTED", 150_026_697],
     "body-150030546" => :agree,
-    "body-15587" => ["UNIMPLEMENTED", 15_587],
+    "body-15587" => ["UNIMPLEMENTED", 15_590],
     "body-160044678" => ["UNIMPLEMENTED", 160_044_680],
     "body-285023865" => ["UNIMPLEMENTED", 285_023_866],
     "body-285026339" => ["UNIMPLEMENTED", 285_026_343],
-    "body-40979" => ["UNIMPLEMENTED", 40_980],
-    "body-4987" => ["UNIMPLEMENTED", 4988],
+    "body-40979" => ["UNIMPLEMENTED", 40_990],
+    "body-4987" => ["UNIMPLEMENTED", 4991],
     "body-52816" => :agree,
     "body-55299" => ["UNIMPLEMENTED", 55_300],
     "body-56610" => ["UNIMPLEMENTED", 56_610],
     "call-19548" => ["UNIMPLEMENTED", 19_548],
-    "call-19862" => ["UNIMPLEMENTED", 19_862],
-    "call-285023226" => ["UNIMPLEMENTED", 285_023_226],
-    "call-285023745" => ["UNIMPLEMENTED", 285_023_745],
-    "call-285024168" => ["UNIMPLEMENTED", 285_024_168],
-    "call-42938" => ["UNIMPLEMENTED", 42_938],
+    "call-19862" => ["UNIMPLEMENTED", 19_864],
+    "call-285023226" => ["UNIMPLEMENTED", 285_023_230],
+    "call-285023745" => ["UNIMPLEMENTED", 285_023_749],
+    "call-285024168" => ["UNIMPLEMENTED", 285_024_172],
+    "call-42938" => ["UNIMPLEMENTED", 42_940],
     "call-54349" => ["UNIMPLEMENTED", 54_349]
   }.freeze
 

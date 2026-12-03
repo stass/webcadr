@@ -318,8 +318,9 @@ them as untyped words at the A-memory virtual address plus the counter-block
 index one forwarded variable holds, and they keep that address. That is the
 cold-load builder's mechanism; that the booted band still holds those
 forwards is provisional until E9 follows them in `LOD2`.
-The runtime stores those variables at those addresses and reads them from
-there; `lm_state_t` (section 5.1) holds only state Lisp cannot see. Device
+The runtime stores those variables at those addresses, in the machine's
+A-memory that the A-memory window's device serves (state contract 1), and
+reads them from there; `lm_state_t` (section 5.1) holds only state Lisp cannot see. Device
 address ranges are marked `device` in `xlate` and route to device handlers.
 The microcode pages only addresses below its lowest direct address,
 `%LOWEST-DIRECT-VIRTUAL-ADDRESS`, which the boot leaves at its initial

@@ -11,24 +11,24 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "lm/a_memory.h"
 #include "lm/address_layout.h"
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
 #include "lm/state_image.h"
+#include "lm/state_layout.h"
 #include "lm/word.h"
 
 /*
- * M-AP, the current frame as a PDL-buffer index, is M-memory word 21
- * octal (docs/state-contract.md 1.1), which the image records as the
- * A-memory word of the same number (lm/state_image.h). PDL-buffer indexes
- * wrap at the buffer's 1024 words (docs/reference.md, State and digest:
- * the conversion is modulo 1024).
+ * M-AP, the current frame as a PDL-buffer index, is an M-memory word
+ * (docs/state-contract.md 1.1), which the image records as the A-memory
+ * word of the same number (lm/state_image.h). PDL-buffer indexes wrap at
+ * the buffer's words (docs/reference.md, State and digest).
  */
-#define M_AP 021u
-#define PDL_BUFFER_WORDS 1024u
-
-_Static_assert(M_AP < LM_M_MEMORY_WORDS, "M-AP is an M-memory word");
+_Static_assert(LM_M_MEM_AP < LM_M_MEMORY_WORDS, "M-AP is an M-memory word");
+_Static_assert(LM_STATE_A_WORDS == LM_A_MEMORY_WORDS,
+    "AMEM is the machine's A-memory");
 _Static_assert(LM_A_MEM_V_PAGE_TABLE_AREA < LM_STATE_A_WORDS &&
     LM_A_MEM_PHT_INDEX_MASK < LM_STATE_A_WORDS &&
     LM_A_MEM_PHT_INDEX_LIMIT < LM_STATE_A_WORDS &&
@@ -91,6 +91,20 @@ declare_page_table(lm_t *vm, const lm_q_t *a)
 	return true;
 }
 
+/*
+ * The machine's A-memory: the image's words of the compared set
+ * (lm_state_compared_a), the window set among them; every other index
+ * stays zero, its state held elsewhere or not at all (lm/interp.h).
+ */
+static void
+load_a_memory(lm_t *vm, const lm_q_t *a)
+{
+	for (size_t r = 0; r < LM_STATE_COMPARED_A_RANGES; r++)
+		for (uint32_t i = lm_state_compared_a[r].first;
+		    i <= lm_state_compared_a[r].last && i < LM_A_MEMORY_WORDS; i++)
+			vm->a_memory[i] = a[i];
+}
+
 static void
 load_state(lm_state_t *s, const lm_state_mach_t *m)
 {
@@ -131,7 +145,8 @@ static bool
 localp_derived(const lm_t *vm, const lm_q_t *a)
 {
 	lm_q_t entry;
-	uint32_t offset = (a[LM_A_MEM_LOCALP] - a[M_AP]) % PDL_BUFFER_WORDS;
+	uint32_t offset = (a[LM_A_MEM_LOCALP] - a[LM_M_MEM_AP]) %
+	    LM_PDL_BUFFER_WORDS;
 
 	if (lm_mem_peek(vm->state.ap + (uint32_t)(int32_t)LM_LP_ENTRY_STATE,
 	    &entry) != LM_MEM_OK)
@@ -156,6 +171,10 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 		    LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS, false);
 	if (!declare_page_table(vm, a))
 		return false;
+	load_a_memory(vm, a);
+	if (lm_a_memory_attach(vm) != LM_MEM_OK)
+		return refuse(vm, "the A-memory window's device cannot be "
+		    "installed", 0, true);
 	load_state(&vm->state, &image->mach);
 	vm->pdl_origin = a[LM_A_MEM_QLPDLO];
 	vm->pdl_limit = a[LM_A_MEM_QLPDLH];

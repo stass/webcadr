@@ -26,6 +26,7 @@
 #include "lm/interp_layout.h"
 #include "lm/load.h"
 #include "lm/pht.h"
+#include "lm/state_layout.h"
 #include "lm_test.h"
 
 #define CONFIGURED 16u
@@ -38,7 +39,7 @@
 #define PDL_PAGE (AP >> LM_PAGE_BITS)
 #define WIRED_WORDS (2u * LM_PAGE_SIZE)
 #define LOCAL_ORIGIN 2u
-#define M_AP 021u
+
 #define FIX(n) lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, (n))
 #define SYMBOL(n) lm_q_make(LM_CDR_NORMAL, LM_DTP_SYMBOL, (n))
 #define MAX_FRAMES 3u
@@ -159,7 +160,7 @@ set_content(void)
 	a[LM_A_MEM_V_TRUE] = SYMBOL(5);
 	a[LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS] = LM_PAGED_LIMIT;
 	/* PDL-buffer indexes: M-AP 1020, A-LOCALP two above, wrapped. */
-	a[M_AP] = 1020u;
+	a[LM_M_MEM_AP] = 1020u;
 	a[LM_A_MEM_LOCALP] = (1020u + LOCAL_ORIGIN) % 1024u;
 	content.configured_frames = CONFIGURED;
 	content.frames_recorded = MAX_FRAMES;
@@ -283,6 +284,39 @@ LM_TEST(load_refuses_an_image_the_reader_rejects)
 	LM_CHECK(!lm_load(&vm, bytes, size, &loaded));
 	LM_CHECK(refused(lm_state_strerror(LM_STATE_EDIGEST)) &&
 	    !vm.state.stop.has_mem);
+}
+
+/*
+ * The loaded machine serves the A-memory window's words from the image's
+ * AMEM, M-memory words in the window set included, and writes them
+ * whole; a word outside the set (here M-AP and A 300) stops.
+ */
+LM_TEST(load_serves_the_a_memory_window_from_amem)
+{
+	lm_q_t q = 0;
+
+	set_content();
+	content.a_memory[040] = FIX(0777);
+	content.a_memory[026] = FIX(026);
+	content.a_memory[01737] = SYMBOL(1);
+	content.a_memory[0300] = FIX(1);
+	LM_CHECK(load());
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK &&
+	    q == FIX(0777));
+	LM_CHECK(lm_mem_read(LM_MVAR_MODE_FLAGS, &q) == LM_MEM_OK &&
+	    q == FIX(026));
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 01737, &q) == LM_MEM_OK &&
+	    q == SYMBOL(1));
+	LM_CHECK(lm_mem_write(LM_WINDOW_BASE + 040, 0xfedcba98u) == LM_MEM_OK);
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK &&
+	    q == 0xfedcba98u);
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 0300, &q) == LM_MEM_DEVICE_ERROR &&
+	    lm_mem_report()->address == LM_WINDOW_BASE + 0300);
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + LM_M_MEM_AP, &q) ==
+	    LM_MEM_DEVICE_ERROR);
+	/* Only the compared set is copied; the rest is held elsewhere. */
+	LM_CHECK(vm.a_memory[0300] == 0 && vm.a_memory[LM_A_MEM_V_NIL] == 0 &&
+	    vm.nil == SYMBOL(0));
 }
 
 /*

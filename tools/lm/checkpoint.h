@@ -9,11 +9,11 @@
  * engine's state against a reference image at the same boundary, bit for
  * bit, less the exclusions X1 to X8 of docs/state-contract.md section 5.
  *
- * The engine's state is the machine (lm_t and the store of lm/mem.h) and
- * what lm_load kept beside it from the entry image and no layer owns yet:
- * the A-memory words, the MACH words lm_state_t has no field for (flags,
- * bus status) and the disk section. In order: every MACH field; every
- * A-memory word; every frame the checkpoint records, and for a complete
+ * The engine's state is the machine (lm_t, its A-memory included, and the
+ * store of lm/mem.h) and what lm_load kept beside it from the entry image
+ * and no layer owns yet: the MACH words lm_state_t has no field for
+ * (flags, bus status) and the disk section. In order: every MACH field;
+ * every A-memory word; every frame the checkpoint records, and for a complete
  * checkpoint every other frame against zero; the disk write generation,
  * overlay and recorded blocks.
  *

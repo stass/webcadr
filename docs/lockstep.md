@@ -70,9 +70,13 @@ order:
    the limit must be a whole number of entries and the wired size, in
    words, a whole number of pages. The table's frames need not all be
    present (section 2.1). The translation table starts empty.
-4. Copy the MACH fields into `lm_state_t`, and keep beside the machine
-   what the image holds that no layer owns yet: its identity, its A-memory
-   words and its disk section. A comparison needs them (section 5.3).
+4. Copy the compared AMEM words (state contract 1.2) into the machine's
+   A-memory (`lm_t` `a_memory`), install the A-memory window's device on
+   it (`include/lm/a_memory.h`; state contract 1), and copy the MACH
+   fields into `lm_state_t`.
+   Keep beside the machine what the image holds that no layer owns yet:
+   its identity and its disk section. A comparison needs them (section
+   5.3).
 5. Set the facts `lm_t` holds that are not machine state
    (`include/lm/interp.h`): the regular and special PDLs' bounds, the
    constants origin, `NIL` and `T`. Provisional (open decision 1): they
@@ -302,10 +306,12 @@ else. In order: every MACH field of contract 6.1; the Lisp-visible and
 device-model A-memory words (contract 1.2); every frame the image
 records, word by word, and for a whole image every other frame against
 zero; the disk write generation and the blocks it records. The A-memory
-words and the disk are the ones `lm_load` kept (section 2) until a layer
-owns them (plan S3.4, and the disk with the devices). The engine cannot
-change what no layer owns, since an instruction that would stops, so a
-difference there means the reference changed it during the run.
+words are the machine's, which the A-memory window's device reads and
+writes; the disk is the one `lm_load` kept (section 2) until a layer owns
+it (the disk with the devices). The engine cannot change what no layer
+owns, since an instruction that would stops, so a difference there means
+the reference changed it during the run. The A-memory words outside the
+window set are such words: the window refuses them (state contract D4).
 
 A partial checkpoint covers the frames it records, which is all of memory
 for an engine loaded from a partial image with the same frames, since

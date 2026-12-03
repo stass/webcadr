@@ -142,11 +142,6 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
-- [Medium] tools/lm/checkpoint.c: `lm compare` still copies the state
-  table by hand (`MODE_FLAGS`, `PGF_WRITE`, `compared_a`, `x2_words`,
-  `X3_FIRST`, `X3_LAST`); use `LM_STATE_X1_WORD`, `LM_STATE_X1_MASK`,
-  `lm_state_compared_a`, `lm_state_x2_words` and `LM_STATE_X3_FIRST`,
-  `LM_STATE_X3_LAST` from the generated `include/lm/state_layout.h`.
 - [Low] tools/lib/lm/profile/sg.rb, profiles/100/sg.json: the constants
   file and sgdefs name some leader words differently (word 6 `SG-UCODE`
   versus `SG-PLIST`; the PDL leader word `REG-PDL-SG-HEAD-POINTER` or
@@ -607,6 +602,21 @@ that falls outside or between its packages.
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
 
+- [Medium] src/core/mem.c `read_cell`: a typed write stops
+  `LM_MEM_UNSUPPORTED` at any device on its way, because a device read
+  may have side effects. A store into a variable whose value cell
+  forwards into the A-memory window therefore stops, though that device's
+  reads have none: call-42938 stops so at boundary 42940 (`MOVEM FEF|6`
+  into 176776130, A 130; pinned in tests/integration/test_lm_lockstep.rb).
+  Let a device declare its reads free of side effects when installed, and
+  let the typed write read the cell through such a device.
+- [Low] src/core/a_memory.c, src/image/load.c: the A-memory window's
+  device holds its `lm_t` until `lm_mem_init` runs, so an `lm_load` that
+  the reader refuses before the store sink starts leaves an earlier
+  machine's device installed. Clear both slots at the start of `lm_load`,
+  or keep the A-memory beside the store in src/core/mem.c, which removes
+  the pointer and the rule that the machine must not move.
+
 ### State image
 
 - [Low] profiles/100/evidence/S0.7.md: both version 2 exports have
@@ -655,15 +665,12 @@ that falls outside or between its packages.
 - [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
   handler updates them; find out whether the reference runs that path.
-- [Medium] src/image/load.c `localp_derived`: M-AP's M-memory index and
-  the PDL buffer's 1024 words are typed in C (`M_AP`, `PDL_BUFFER_WORDS`);
-  use `LM_M_MEM_AP` and `LM_PDL_BUFFER_WORDS` from the generated
-  `include/lm/state_layout.h` (profiles/100/state.json `registers`). The
-  derivation also takes the frame from MACH `ap` and the index from
-  A-memory M-AP without checking that they name the same frame; with
-  `A-PDL-BUFFER-VIRTUAL-ADDRESS` and `A-PDL-BUFFER-HEAD` (A 431, 432) in
-  the table, the loader could convert `A-LOCALP` to a virtual address and
-  compare it directly. All 40 s011 fixture images derive it equal.
+- [Low] src/image/load.c `localp_derived`: the derivation takes the
+  frame from MACH `ap` and the index from A-memory M-AP without checking
+  that they name the same frame; with `A-PDL-BUFFER-VIRTUAL-ADDRESS` and
+  `A-PDL-BUFFER-HEAD` (A 431, 432) in the table, the loader could convert
+  `A-LOCALP` to a virtual address and compare it directly. All 40 s011
+  fixture images derive it equal.
 - [Low] tools/lib/lm/gen/address_layout.rb `map_halts`: does not check
   that the halting map statuses are disjoint from those the resident fill
   loads (2-5); a profile edit listing one would make such pages halt.
@@ -712,16 +719,6 @@ that falls outside or between its packages.
   `tools/lm/census.c`). Move them into the core so every report names its
   row, as design 6 says; until then a host maps `op` to the row (`lm run`
   and `lm compare` do, through `lm_catalog_row`).
-- [High] src/image/load.c, docs/lockstep.md 2 step 4: `lm_load` keeps an
-  image's A-memory words beside the machine, but no device serves the
-  A-memory window, so an instruction that reads an A-memory variable stops
-  `UNIMPLEMENTED` ("no device handler" at 176776026, 176776063,
-  176776105, 176776107). Nine committed fixtures stop there under
-  `lm compare` (body-11518, body-15587, body-4987, body-40979,
-  call-19862, call-285023226, call-285023745, call-285024168,
-  call-42938; pinned in tests/integration/test_lm_lockstep.rb).
-  Decide which layer owns those words before S3.4 and serve the window
-  from the loaded image.
 - [Medium] tests/unit/test_lockstep.c, docs/lockstep.md 10: the synthetic
   fixture of section 10 is not written, so the X6 (free frame) and X8
   (word above sp) predicates of `tools/lm/checkpoint.c`, the gate case (a
@@ -732,10 +729,6 @@ that falls outside or between its packages.
   checkpoint whose frames all differ costs a page-table scan per frame
   (about 2^35 probes at the limits). Build a frame-to-(free, page) table
   once per checkpoint instead of the last-frame memo.
-- [Low] tools/lm/checkpoint.c `compare_a`: the engine's A-memory is the
-  entry image's array; when a handler serves the A-memory window it must
-  write that same array, or the comparison reads stale words. Name the
-  owner in checkpoint.h or pass the engine's A-memory in.
 - [Low] tools/lm/lockstep_main.c: a record fault after a counted stop
   replaces that stop's report; the located instruction prints branch
   targets from the absolute halfword address where the stop report uses

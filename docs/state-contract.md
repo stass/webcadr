@@ -136,9 +136,23 @@ unused (zero in both S0.7 exports).
 The A-memory window serves the Lisp-visible words and the Lisp-named
 temporaries 215-217, which the runtime keeps as guest words it never
 writes (`lm_state_window_a`). A guest access to a window word outside
-that set has no defined value in the runtime and stops with a report. That the
-System 100 world makes none is provisional: an adapter watch on window
-accesses outside the set over a boot and Listener session confirms it.
+that set has no defined value in the runtime and stops with a report.
+That the System 100 world makes none is provisional: an adapter watch on
+window accesses outside the set over a boot and Listener session
+confirms it.
+
+The window set's words live in one place, the machine's A-memory: the
+1024-word array `a_memory` of `lm_t`, indexed by A-memory address, the M
+words 0-37 at their own indexes. Every guest access to them goes through
+the funnel to the A-memory window's device (`include/lm/a_memory.h`),
+which is installed in the A-memory window's slot and the M-memory's slot
+(design 4.3), gives a read the stored word, stores a write's exact word,
+and refuses any other word of the window and a write of any other word
+to `%LOWEST-DIRECT-VIRTUAL-ADDRESS` (A 210, design 4.3). The array also
+holds the device-model words of section 1.2, as loaded; its other words
+are zero, their state held elsewhere (`lm_state_t`, the loader's facts)
+or not at all. The loader fills the array from a state image's AMEM, and
+a comparison reads the compared words there.
 
 ### 1.3 Hardware registers
 

@@ -17,6 +17,9 @@
  *     %SYS-COM-WIRED-SIZE of the system communication area read through
  *     the physical funnel (in words, a whole number of pages); the pointer
  *     field of each word is taken;
+ *   - vm->a_memory from AMEM's compared words (lm/interp.h), with the
+ *     A-memory window's device installed for vm (lm/a_memory.h), so vm
+ *     must stay where it is while it runs;
  *   - vm->state from MACH;
  *   - the facts of lm_t from A-memory (profiles/100/README.md,
  *     state_registers): the regular PDL's bounds A-QLPDLO and A-QLPDLH and
@@ -38,8 +41,9 @@
  * LM_PAGED_LIMIT, where the funnel's paged space ends (design.md 4.3).
  *
  * *image receives the image's fixed sections: its identity, MACH, the
- * A-memory words and the record headers, which a comparison needs beside
- * the machine (docs/lockstep.md 5.3). vm->band is left NULL.
+ * A-memory words and the record headers; a comparison reads from it the
+ * MACH words lm_state_t has no field for and the disk section
+ * (docs/lockstep.md 5.3). vm->band is left NULL.
  *
  * Returns true when the machine is ready to run. On a refusal it returns
  * false, vm->state.stop is an LM_STOP_FAULT report and the machine must

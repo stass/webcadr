@@ -16,6 +16,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "lm/a_memory.h"
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
@@ -50,9 +51,6 @@
 #define INITIAL_MODES ((1u << LM_M_FLAGS_CAR_SYM_MODE_POS) | \
 	(1u << LM_M_FLAGS_CDR_SYM_MODE_POS))
 
-/* The A-memory window's two words the interpreter reads. */
-static lm_q_t self_word, mapping_table_word, mode_flags;
-
 static lm_t vm;
 
 static lm_q_t
@@ -61,21 +59,11 @@ w(uint32_t cdr, uint32_t type, uint32_t pointer)
 	return lm_q_make(cdr, type, pointer);
 }
 
-static bool
-a_memory(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
+/* The machine's A-memory word at window address va. */
+static lm_q_t *
+a_word(lm_vaddr_t va)
 {
-	(void)ctx;
-	if (op != LM_DEVICE_READ)
-		return false;
-	if (vaddr == LM_AVAR_SELF)
-		*word = self_word;
-	else if (vaddr == LM_AVAR_SELF_MAPPING_TABLE)
-		*word = mapping_table_word;
-	else if (vaddr == LM_MVAR_MODE_FLAGS)
-		*word = mode_flags;
-	else
-		return false;
-	return true;
+	return &vm.a_memory[va - LM_WINDOW_BASE];
 }
 
 static void
@@ -120,13 +108,6 @@ setup_store(void)
 	LM_CHECK(test_pht_declare(FRAMES - 1));
 	for (uint32_t i = 0; i < SETUP_PAGES; i++)
 		LM_CHECK(test_pht_map(pages[i], i + 1, LM_XLATE_READ_WRITE, 0));
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
-	    LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, NULL) ==
-	    LM_MEM_OK);
-	mode_flags = INITIAL_MODES;
-	self_word = w(0, LM_DTP_INSTANCE, INST_AT);
-	mapping_table_word = w(0, LM_DTP_ARRAY_POINTER, MAP_AT);
 
 	/* The FEF: no ADL, code from PC 60 to the limit PC 100. */
 	poke(FEF_AT + LM_FEFHI_IPC, w(0, LM_DTP_HEADER,
@@ -157,6 +138,10 @@ setup_store(void)
 		.true_known = true, .true_value = T_SYM,
 		.band = "LOD9",
 	};
+	*a_word(LM_MVAR_MODE_FLAGS) = INITIAL_MODES;
+	*a_word(LM_AVAR_SELF) = w(0, LM_DTP_INSTANCE, INST_AT);
+	*a_word(LM_AVAR_SELF_MAPPING_TABLE) = w(0, LM_DTP_ARRAY_POINTER, MAP_AT);
+	LM_CHECK(lm_a_memory_attach(&vm) == LM_MEM_OK);
 }
 
 static void
@@ -417,7 +402,7 @@ LM_TEST(interp_e8_self_reads_the_instance_slot)
 LM_TEST(interp_e9_self_not_an_instance_traps)
 {
 	setup();
-	self_word = w(0, LM_DTP_SYMBOL, SYMBOL_AT);
+	*a_word(LM_AVAR_SELF) = w(0, LM_DTP_SYMBOL, SYMBOL_AT);
 	LM_CHECK(run1(MOVE(D_IGNORE, 7, 4), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("SELF-NOT-INSTANCE"));
 	LM_CHECK(vm.state.t == w(0, LM_DTP_SYMBOL, 0) && vm.state.sp == SP);
@@ -426,7 +411,7 @@ LM_TEST(interp_e9_self_not_an_instance_traps)
 LM_TEST(interp_self_with_a_cdr_code_is_not_an_instance)
 {
 	setup();
-	self_word = w(LM_CDR_NEXT, LM_DTP_INSTANCE, INST_AT);
+	*a_word(LM_AVAR_SELF) = w(LM_CDR_NEXT, LM_DTP_INSTANCE, INST_AT);
 	LM_CHECK(run1(MOVE(D_IGNORE, 7, 4), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("SELF-NOT-INSTANCE"));
 	LM_CHECK(vm.state.t == w(LM_CDR_NEXT, LM_DTP_INSTANCE, 0));
@@ -473,7 +458,7 @@ LM_TEST(interp_e11_undefined_offset_traps_illegal_instruction)
 	LM_CHECK(vm.state.t == w(0, LM_DTP_INSTANCE, 0) && vm.state.sp == SP);
 	/* The SELF check comes first. */
 	setup();
-	self_word = FIX(5);
+	*a_word(LM_AVAR_SELF) = FIX(5);
 	LM_CHECK(run1(MOVE(D_IGNORE, 7, 072), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("SELF-NOT-INSTANCE") && vm.state.t == FIX(0));
 }
@@ -1313,7 +1298,9 @@ LM_TEST(list_e23_one_q_forward_cdr_takes_the_forwards_cdr_code)
 static void
 set_mode(uint32_t pos, uint32_t mask, uint32_t mode)
 {
-	mode_flags = (mode_flags & ~mask) | (mode << pos);
+	lm_q_t *flags = a_word(LM_MVAR_MODE_FLAGS);
+
+	*flags = (*flags & ~mask) | (mode << pos);
 }
 
 LM_TEST(list_e24_car_of_nil_and_of_a_number_by_the_error_modes)

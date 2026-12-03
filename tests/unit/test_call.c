@@ -13,6 +13,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "lm/a_memory.h"
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
@@ -59,10 +60,6 @@ enum { OP_CALL = 0, OP_CALL0 = 1, OP_MOVE = 2 };
 enum { S_G = 6, S_H = 7, S_K = 010, S_ONE = 011, S_TWO = 012, S_FOUR = 013,
     S_F = 014, S_G2 = 015, S_L = 016, S_S = 017 };
 
-/* The A-memory window, M-memory included, as plain words. */
-#define WINDOW_WORDS 02000u
-static lm_q_t window[WINDOW_WORDS];
-
 static lm_t vm;
 
 static lm_q_t
@@ -71,25 +68,10 @@ w(uint32_t cdr, uint32_t type, uint32_t pointer)
 	return lm_q_make(cdr, type, pointer);
 }
 
-static bool
-a_memory(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
-{
-	uint32_t i = vaddr - LM_WINDOW_BASE;
-
-	(void)ctx;
-	if (vaddr < LM_WINDOW_BASE || i >= WINDOW_WORDS)
-		return false;
-	if (op == LM_DEVICE_READ)
-		*word = window[i];
-	else
-		window[i] = *word;
-	return true;
-}
-
 static lm_q_t *
 a_word(lm_vaddr_t va)
 {
-	return &window[va - LM_WINDOW_BASE];
+	return &vm.a_memory[va - LM_WINDOW_BASE];
 }
 
 static void
@@ -189,13 +171,6 @@ setup(void)
 	LM_CHECK(test_pht_declare(FRAMES - 1));
 	for (uint32_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
 		LM_CHECK(test_pht_map(pages[i], i + 1, LM_XLATE_READ_WRITE, 0));
-	memset(window, 0, sizeof(window));
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
-	    LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, NULL) ==
-	    LM_MEM_OK);
-	*a_word(LM_AVAR_TAIL_RECURSION_FLAG) = NIL;
-	*a_word(LM_AVAR_INHIBIT_SCHEDULING_FLAG) = NIL;
 
 	fef(CALLER, CODE, LM_FEFH_NO_ADL_MASK, FIX(0), FIX(0));
 	poke(CALLER + S_G, FEFP(G_FEF));
@@ -244,6 +219,9 @@ setup(void)
 		.localp_known = true, .nil_known = true, .nil = NIL,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};
+	*a_word(LM_AVAR_TAIL_RECURSION_FLAG) = NIL;
+	*a_word(LM_AVAR_INHIBIT_SCHEDULING_FLAG) = NIL;
+	LM_CHECK(lm_a_memory_attach(&vm) == LM_MEM_OK);
 }
 
 /* Runs n instructions; true when all of them completed. */
