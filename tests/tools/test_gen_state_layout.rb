@@ -35,6 +35,16 @@ class TestGenStateLayout < Minitest::Test
     assert_includes out, "#define LM_PDL_BUFFER_WORDS 1024u\n"
   end
 
+  def test_every_name_of_a_word_defines_its_index
+    out = generate
+    assert_includes out, "#define LM_AM_M_FLAGS 03\n"
+    assert_includes out, "#define LM_AM_A_DEV 013\n#define LM_AM_A_DEV_TOO 013\n"
+  end
+
+  def test_a_name_without_a_c_form_is_rejected
+    assert_rejected(/does not make a C identifier/, with_word(8, names: [{name: "a var"}]))
+  end
+
   def test_x1_is_a_word_and_a_mask_and_x3_a_physical_range
     out = generate
     assert_includes out, "#define LM_STATE_X1_WORD 03\n#define LM_STATE_X1_MASK 0x00002000u\n"

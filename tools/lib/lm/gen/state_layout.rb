@@ -18,7 +18,10 @@ module LM
     #   Lisp-named words the runtime keeps but never writes;
     # * the compared set, the Lisp-visible and device-model words, which
     #   include the X2 words; a comparison tests X2 first;
-    # * the X2 words, X1's word and bit, and the X3 physical words.
+    # * the X2 words, X1's word and bit, and the X3 physical words;
+    # * each named word's index, LM_AM_ and its ucadr.sym name in C form
+    #   (A-V-NIL is LM_AM_A_V_NIL, M-FLAGS LM_AM_M_FLAGS), one define per
+    #   name, so code names a word as the sources do.
     #
     # Every other A-memory word is X5's. Indexes below the M-memory size
     # are the M words (the table's shadow rule), so the M entries join the
@@ -59,7 +62,8 @@ module LM
                   range_block(words.select { COMPARED.include?(_1.set) }, "COMPARED_A",
                               "Compared AMEM words: Lisp-visible and device-model (contract 1.1-1.2); " \
                               "X2 is tested first; every other word outside is X5's."),
-                  x2_block(words.select { _1.exclusion == "X2" })]
+                  x2_block(words.select { _1.exclusion == "X2" }),
+                  names_block(state)]
         Emit.check_unique(blocks + [Block.new(comment: "", note: nil,
                                               items: [Define.new(name: "LM_STATE_LAYOUT_H", value: "", note: nil)])])
         render(profile:, blocks:)
@@ -177,6 +181,21 @@ module LM
         Block.new(comment: "X2: meters of hardware the runtime lacks, and microcode temporaries.", note: nil,
                   items: [Define.new(name: "LM_STATE_X2_COUNT", value: rows.size.to_s, note: nil),
                           Table.new(name: "lm_state_x2_words", c_type: "uint16_t", size: "LM_STATE_X2_COUNT", rows:)])
+      end
+
+      # One define per name of each single-word entry, M entries first.
+      def names_block(state)
+        defines = %i[m_memory a_memory].flat_map { Emit.entries(section(state, _1), :entries) }
+                                        .flat_map { entry_names(_1) }
+        Block.new(comment: "A/M-memory words by their ucadr.sym names.", note: nil, items: defines)
+      end
+
+      def entry_names(entry)
+        case entry
+        in {address: Integer => address, names: Array => names}
+          names.map { Define.new(name: Emit.c_name(_1.fetch(:name)).sub("LM_", "LM_AM_"), value: octal(address), note: nil) }
+        else []
+        end
       end
 
       def cite(entry)
