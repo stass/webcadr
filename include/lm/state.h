@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The machine state (design.md 5.1, docs/state-contract.md section 6.1)
+ * The machine state (design.md 5.1, docs/state-contract.md section 2.1)
  * and the stop reasons and report of lm_run (design.md section 6).
  *
  * Every field but `budget` and `stop` is machine state, the state image's
@@ -50,18 +50,18 @@ typedef enum lm_run {
  * is about: a trap's argument (BAD-CDR-CODE's VMA) or the object an
  * operation could not take (a typed pointer). When a memory access
  * stopped, `has_mem` is set and `mem` is the funnel's report of it.
- * An arithmetic row (docs/microcode-notes/instruction-contract.md 13.9) gives its
- * operand words in `operands`, in argument order, `noperands` of them;
- * where its trap leaves an operand's value in the microcode register M-1
- * (13.5, 13.8), `has_m1` is set and `m1` is that value.
- * When the stop came in step 9 of a microcode entry's call
- * (docs/microcode-notes/callee-contract.md 3: the misc run as its function, or the run's
- * own checks, after the entry's frame is entered), `has_u_entry` is set
- * and `u_entry` is the entry's number u, the innermost when such runs
- * nest; `fef` and `pc` are then the calling instruction's.
- * The state is as far as the instruction got: a trap's stop leaves it as
- * at the trap's entry (docs/microcode-notes/instruction-contract.md), any other stop as
- * the instruction left it when it stopped.
+ * An arithmetic row (docs/microcode-notes/instruction-contract.md 13.9) gives
+ * its operand words in `operands`, in argument order, `noperands` of them;
+ * where its trap leaves an operand's value in the microcode register M-1 (13.5,
+ * 13.8), `has_m1` is set and `m1` is that value. When the stop came in step 9
+ * of a microcode entry's call (docs/microcode-notes/callee-contract.md 3: the
+ * misc run as its function, or the run's own checks, after the entry's frame is
+ * entered), `has_u_entry` is set and `u_entry` is the entry's number u, the
+ * innermost when such runs nest; `fef` and `pc` are then the calling
+ * instruction's. The state is as far as the instruction got: a trap's stop
+ * leaves it as at the trap's entry
+ * (docs/microcode-notes/instruction-contract.md), any other stop as the
+ * instruction left it when it stopped.
  */
 typedef struct lm_stop {
 	lm_run_t        reason;
@@ -83,7 +83,7 @@ typedef struct lm_stop {
 	uint32_t        u_entry;
 } lm_stop_t;
 
-/* The machine state; the field list is docs/state-contract.md 6.1. */
+/* The machine state; the field list is docs/state-contract.md 2.1. */
 typedef struct lm_state {
 	uint64_t   icount;           /* macroinstructions completed */
 	uint64_t   vtime;            /* virtual microseconds (design 11.1) */

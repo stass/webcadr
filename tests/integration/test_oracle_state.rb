@@ -5,7 +5,7 @@
 # Runs `lm state` on the two S0.7 oracle exports, state image version 2
 # from the pinned fork (profiles/100/evidence/S0.7.md, Fork `f8a4875`),
 # checks each file's SHA-256 and the facts the evidence note and the
-# state contract (sections 2 and 3) record for it, then has
+# state contract (sections 2 and 3 at tag macro-interpreter) record for it, then has
 # `lm state --rewrite` write each again and requires the same bytes.
 # `make check-oracle-state` runs it with LM and ORACLE_TRACES set, and
 # skips it when the images are absent.

@@ -24,7 +24,8 @@
 #include "lm/wired.h"
 #include "lm/word.h"
 
-/* The exclusions, numbered as in docs/state-contract.md section 5. */
+/* The exclusions, numbered as in docs/state-contract.md section 5 at the
+ * git tag macro-interpreter. */
 enum { X1, X2, X3, X4, X5, X6, X7, X8 };
 
 /* A virtual page field of all ones names no page: a dummy entry. */
@@ -166,7 +167,7 @@ compared_a(uint32_t i)
  * The exclusion that claims A-memory word i, or -1: X1 (M-PGF-WRITE of
  * M-FLAGS), X2, or X5 for a word outside the compared set
  * (docs/state-contract.md 1.1 and 1.2); the lm_state_t fields among the
- * X5 words are compared as MACH fields, and the catch fields (6.1) as
+ * X5 words are compared as MACH fields, and the catch fields (2.1) as
  * their AMEM words. The page hash table's registers and the paging
  * partition's are never claimed.
  */
@@ -413,7 +414,7 @@ devs_field(lm_checkpoint_result_t *out, const char *name, uint32_t index,
 
 /*
  * The checkpoint's device record against the engine's device state, field
- * by field (state contract 6.3); false, refusing, when a part of the
+ * by field (state contract 2.3); false, refusing, when a part of the
  * engine's is unknown. The record is static: it holds the TV memory.
  */
 static bool
@@ -470,7 +471,7 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 	}
 	compare_mach(vm, &entry->mach, &ck->mach, out);
 	compare_a(vm, entry, ck, out);
-	/* A checkpoint without DEVS does not compare device state (6.3). */
+	/* A checkpoint without DEVS does not compare device state (2.3). */
 	if (ck->has_devices && !compare_devs(&ck->devices, out))
 		return;
 	if (!map_frames(&f)) {

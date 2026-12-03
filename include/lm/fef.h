@@ -87,13 +87,11 @@ typedef struct lm_fef {
 	/*
 	 * The ADL (fef.json adl_location), read and walked (adl_read) unless
 	 * both NO-ADL and FAST-ARG are set; entry by the ADL
-	 * (docs/microcode-notes/instruction-contract.md 14.6) reads it whenever FAST-ARG is
-	 * clear:
-	 * its origin, in words from the FEF's first word
+	 * (docs/microcode-notes/instruction-contract.md 14.6) reads it whenever
+	 * FAST-ARG is clear: its origin, in words from the FEF's first word
 	 * (%%FEFHI-MS-ARG-DESC-ORG); its length, in entries
-	 * (%%FEFHI-MS-BIND-DESC-LENGTH); and the word index one past the
-	 * walk's last word, the origin when the ADL is empty. All 0 when
-	 * not read.
+	 * (%%FEFHI-MS-BIND-DESC-LENGTH); and the word index one past the walk's
+	 * last word, the origin when the ADL is empty. All 0 when not read.
 	 */
 	bool     adl_read;
 	uint16_t adl_origin;
@@ -114,10 +112,10 @@ typedef struct lm_fef {
  * virtual address; the length leaves at least one word after the fixed
  * header and the FEF ends at or below the last virtual address;
  * the start PC lies after the fixed header and below the limit PC; unless
- * both NO-ADL and FAST-ARG are set, a nonempty ADL starts after the fixed header and its
- * walk (lm_fef_walk_adl) reads every entry, name and init word before the
- * word holding the start PC. Returns the first check that fails; *fef is
- * set only on LM_FEF_OK.
+ * both NO-ADL and FAST-ARG are set, a nonempty ADL starts after the fixed
+ * header and its walk (lm_fef_walk_adl) reads every entry, name and init word
+ * before the word holding the start PC. Returns the first check that fails;
+ * *fef is set only on LM_FEF_OK.
  */
 lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr,
     lm_fef_t *fef);
@@ -185,8 +183,8 @@ lm_fef_error_t lm_fef_insn(const lm_fef_t *fef, uint32_t pc, lm_op_t *op);
  * newline: the PC in octal, two spaces, the instruction as lm_insn_format
  * prints it, then the FEF's annotations, each after " ; ": the word a FEF
  * operand addresses (the header word's name for a fixed header word, its
- * data type and pointer, or that it is outside the FEF or unreadable), and a branch
- * target outside the code. A truncated instruction prints its first
+ * data type and pointer, or that it is outside the FEF or unreadable), and a
+ * branch target outside the code. A truncated instruction prints its first
  * halfword and " ; truncated".
  *
  * Writes into `buf` as lm_insn_format does, stores the line's full length

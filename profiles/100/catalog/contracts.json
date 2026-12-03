@@ -30,9 +30,9 @@
       ],
       "allocates": "no; D-LAST and D-RETURN hand over to the call and return operations, an allocation point (profiles/100/README.md)",
       "external_effects": [],
-      "handler": "lm_t0_op_move (src/core/interp.c)",
-      "test": "unit: tests/unit/test_interp.c, the interp_e1 to interp_e14 tests and the other fetch, delivery, PDL-bound and stop tests; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 MOVEM": {
       "contract": "docs/microcode-notes/instruction-contract.md section 5: t := the word at sp without popping, store it to the address",
@@ -56,9 +56,9 @@
       ],
       "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_movem (src/core/interp.c)",
-      "test": "unit: tests/unit/test_interp.c interp_e16_movem_stores_the_whole_word_without_popping, interp_movem_to_an_argument, interp_store_to_register_4_or_7_stops_after_the_pop; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 POP": {
       "contract": "docs/microcode-notes/instruction-contract.md section 5: t := the word at sp, pop 1, store it to the address",
@@ -83,9 +83,9 @@
       ],
       "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_pop (src/core/interp.c)",
-      "test": "unit: tests/unit/test_interp.c interp_e17_pop_to_a_special_keeps_the_target_cdr_code, interp_store_to_register_4_or_7_stops_after_the_pop, interp_store_above_sp_stops; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: always taken; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2)",
@@ -104,9 +104,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_b1_br_short_forward, interp_b6_br_short_backward, interp_b7_displacement_400_follows_the_microcode, interp_b8_long_branch_taken, interp_b11_taken_target_outside_the_code_stops, interp_branch_to_itself_runs_until_the_budget, interp_long_branch_second_halfword_past_the_limit_stops, interp_branch_target_on_the_next_code_page, interp_b12_second_halfword_page_fault_changes_nothing; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-NIL": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -127,9 +127,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_nil (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_b2_br_nil_taken_ignores_the_cdr_code, interp_b3_br_nil_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_nil_test_without_nil_stops; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-NOT-NIL": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -150,9 +150,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_not_nil (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_br_not_nil_is_taken_unless_t_is_nil; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-NIL-POP": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
@@ -177,9 +177,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_nil_pop (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_b4_br_nil_pop_pops_only_when_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_branch_pop_below_the_pdl_origin_stops, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-NOT-NIL-POP": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
@@ -204,9 +204,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_not_nil_pop (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_b5_br_not_nil_pop_pops_only_when_not_taken; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-ATOM": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: taken when the data type of t is an atom; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -227,9 +227,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_atom (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_b10_br_atom_tests_the_data_type, interp_atom_branches_halt_on_every_type_the_dispatch_does; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-NOT-ATOM": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11: taken when the data type of t is DTP-LIST; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -250,9 +250,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_not_atom (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_atom_branches_halt_on_every_type_the_dispatch_does, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIBRN BR-ILL-7": {
       "contract": "docs/microcode-notes/instruction-contract.md section 11.6: the microcode halts (ILLOP); the runtime stops with a report naming the halfword and P, nothing changes",
@@ -265,9 +265,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_br_ill_7 (src/core/op_branch.c)",
-      "test": "unit: tests/unit/test_interp.c interp_b13_br_ill_7_halts_unchanged, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICAR CAR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -299,9 +299,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_car (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e18, list_e22 to list_e24, list_car_of_a_symbol_by_the_car_of_symbol_mode and the other list_ step, trap and stop tests; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICDR CDR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -335,9 +335,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cdr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e19 to list_e25, list_cdr_of_a_symbol_by_the_cdr_of_symbol_mode, list_cdr_of_a_number_by_the_cdr_of_number_mode and the other list_ step tests; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICAAR CAAR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR, CAR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -369,9 +369,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_caar (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICADR CADR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR, CAR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -405,9 +405,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cadr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order, list_transport_trap_in_a_step_keeps_the_steps_input; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICDAR CDAR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR, CDR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -441,9 +441,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cdar (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_caar_cadr_and_cdar_run_their_steps_in_order; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICDDR CDDR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR, CDR (sections 12.3, 12.4) on t, deliver by section 6",
@@ -477,9 +477,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cddr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e20_cddr_then_cdr_nil; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 171": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.7: pop the argument, run the steps CDR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -509,9 +509,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_caddr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 183": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.7: pop the argument, run the steps CDR, CDR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -541,9 +541,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cadddr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_caddr_and_cadddr_pop_their_argument; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 SETE-CDR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.8: fetch by section 4, run CDR on t, store t to the same address by section 5; no destination",
@@ -576,9 +576,9 @@
       ],
       "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_sete_cdr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back, list_sete_cdr_to_a_fef_slot_keeps_its_cdr_code; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 SETE-CDDR": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.8: fetch by section 4, run CDR, CDR on t, store t to the same address by section 5; no destination",
@@ -611,9 +611,9 @@
       ],
       "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_sete_cddr (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e26_sete_cdr_stores_the_cdr_back; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 SET-NIL": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.9: t := NIL, store it to the address by section 5",
@@ -636,9 +636,9 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "handler": "lm_t0_op_set_nil (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 SET-ZERO": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.9: t := DTP-FIX 0, store it to the address by section 5",
@@ -660,9 +660,9 @@
       ],
       "allocates": "no (the stored constant needs no GC write test copy)",
       "external_effects": [],
-      "handler": "lm_t0_op_set_zero (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_set_nil_and_set_zero_store_without_a_fetch; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 PUSH-E": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.9: push a CDR-NEXT locative to the address (FEF slot through TRANSPORT-WRITE forwards, or the LOCAL or ARG slot, then set the frame's unsafe-rest-arg bit); t unchanged",
@@ -687,9 +687,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_push_e (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e29_push_e_pushes_a_locative_and_marks_the_frame, list_push_e_of_a_fef_slot_follows_its_forwards_without_trapping, list_push_e_of_registers_4_and_7_traps_without_pushing; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND4 PUSH-NUMBER": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.10: push CDR-NEXT DTP-FIX with pointer bits 0-8 of the instruction; t := that word, CDR code included",
@@ -708,9 +708,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_push_number (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e28_push_number_pushes_and_sets_t_with_cdr_next; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND4 PUSH-CDR-STORE-CAR-IF-CONS": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.10: pop; if a list, push its cdr (CDR code 0), store its car to the address by section 5 and t := T; else t := NIL",
@@ -742,9 +742,9 @@
       ],
       "allocates": "yes: the FEF store's write test copies an extra-PDL object out (instruction contract 5; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_push_cdr_store_car_if_cons (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_push_cdr_store_car_if_cons; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 EQ": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.11: fetch by section 4, pop; t := T if the typed pointers are equal, else NIL; no destination",
@@ -770,9 +770,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_eq (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e27_eq_compares_the_operand_with_the_popped_word; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 411": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.11: pop two arguments; t := T if their typed pointers are equal, else NIL; deliver by section 6.6",
@@ -794,9 +794,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_misc_eq (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 226": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.11: pop the argument; t := T if it is NIL, else NIL; deliver by section 6.6",
@@ -818,9 +818,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_not (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 227": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.11: pop the argument; t := NIL for DTP-LIST, T for an atom data type (section 7); deliver by section 6.6",
@@ -843,9 +843,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_atom (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_misc_eq_not_and_atom_deliver_t_or_nil; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 264": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.11: pop LIST, then X; walk the list by the CAR-and-CDR step (section 12.5) until a car is X (result: that link) or the list is NIL (result: NIL); deliver by section 6.6",
@@ -878,9 +878,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_memq (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e30 and the other list_memq_ tests, the circular-list bound included; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 325": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.11: pop LIST, then ELEMENT; m := FIX 0; walk the list by the CAR-and-CDR step (section 12.5), adding 1 to the whole word m before each step, until a car is ELEMENT (result: the word m - 1, FIX n - 1 for n links counted) or the list is NIL (result: NIL); deliver by section 6.6",
@@ -940,9 +940,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_p_contents_offset (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e32_p_contents_offset_reads_from_the_header; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 292": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.12: pop the pointer; raw read there; t := DTP-FIX of the word's data type; deliver by section 6.6",
@@ -964,9 +964,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_p_data_type (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e33_p_data_type_reads_raw; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 146": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.12: sp := sp - 2, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
@@ -991,9 +991,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_poppdl (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 148": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.12: sp := sp - 4, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
@@ -1018,9 +1018,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_poppdl (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 153": {
       "contract": "docs/microcode-notes/instruction-contract.md section 12.12: sp := sp - 9, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
@@ -1045,9 +1045,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_poppdl (src/core/op_list.c)",
-      "test": "unit: tests/unit/test_interp.c, list_e31_poppdl_flushes_the_open_call_block, list_poppdl_below_the_frame_traps_and_bad_deltas_stop; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 ND1-UNUSED": {
       "contract": "docs/microcode-notes/instruction-contract.md section 13.4: the operand fetch of section 4 runs, then the dispatch halts (ILLOP); the runtime stops with a report",
@@ -1068,9 +1068,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_nd1_unused (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_nd1_unused_halts_after_the_fetch; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 +": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a + b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1102,9 +1102,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_add (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n1_add_pushes_the_sum_with_cdr_next_in_t, arith_n3_overflow_by_one_stops_with_the_state_after_the_fetch, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_character_operand_is_a_fixnum_and_gives_a_fixnum, arith_n10_wrong_first_operand_traps_with_nothing_popped, arith_n11_wrong_second_operand_traps_with_a_in_m1, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 -": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a - b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1136,9 +1136,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_sub (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n2_subtract_takes_the_pushed_operand_first, arith_n4_add_and_subtract_at_the_most_negative_fixnum, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 *": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a * b packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1170,9 +1170,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_mul (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n5_multiply_is_a_fixnum_exactly_when_bits_24_to_55_agree, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 /": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a / b truncated toward zero packed as a fixnum with CDR-NEXT, pushed; t keeps that word, CDR code included (section 13.2)",
@@ -1205,9 +1205,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_div (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n6_divide_truncates_toward_zero_for_each_sign_pair, arith_n7_divide_by_zero_traps_with_a_popped, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 LOGAND": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a AND b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
@@ -1238,9 +1238,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_logand (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 LOGXOR": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a XOR b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
@@ -1271,9 +1271,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_logxor (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND1 LOGIOR": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := a OR b packed as a fixnum, push it with CDR-NEXT; t keeps CDR code 0",
@@ -1304,9 +1304,9 @@
       ],
       "allocates": "no; a number-class operand stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_logior (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n8_logic_leaves_t_with_cdr_code_zero, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 =": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a = b (signed fixnum values) else NIL; nothing pushed",
@@ -1337,9 +1337,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_eql (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_comparison_without_t_and_nil_stops_unchanged, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 >": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a > b (signed fixnum values) else NIL; nothing pushed",
@@ -1370,9 +1370,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_greater (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 <": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4 and 13.4: fetch b into t, a is the word at sp; pop a, t := T if a < b (signed fixnum values) else NIL; nothing pushed",
@@ -1403,9 +1403,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_less (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n9_comparisons_pop_a_and_leave_t_or_nil, arith_every_two_operand_row_names_its_argtyp_entries, arith_operand_classes_follow_the_dispatch_tables, arith_n12_flonum_or_bignum_operand_stops_naming_s3_11, arith_n13_halt_class_first_operand_halts_before_the_second, arith_pdl_pop_address_moves_sp_by_one_more, arith_wrong_first_operand_traps_before_a_number_second, arith_number_operand_stops_the_logical_and_comparison_rows; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 SETE-1+": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4, 5 and 13.6: fetch the operand into t, t := operand + 1 packed as a fixnum, store t to the same address by section 5",
@@ -1435,9 +1435,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2), and the FEF store's write test copies an extra-PDL result out (instruction contract 5; allocator contract 7)",
       "external_effects": [],
-      "handler": "lm_t0_op_sete_1plus (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n14_sete_1plus_stores_with_cdr_code_zero, arith_sete_wrong_type_traps_with_the_copy_pushed, arith_sete_1plus_of_a_character_stores_a_fixnum, arith_sete_1plus_into_a_fef_slot_keeps_its_cdr_code, arith_sete_1plus_to_pdl_pop_reaches_the_register_7_store_stop, arith_sete_push_at_the_pdl_limit_stops; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND2 SETE-1-": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 4, 5 and 13.6: fetch the operand into t, t := operand - 1 packed as a fixnum, store t to the same address by section 5",
@@ -1467,9 +1467,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2), and the FEF store's write test copies an extra-PDL result out (instruction contract 5; allocator contract 7)",
       "external_effects": [],
-      "handler": "lm_t0_op_sete_1minus (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_sete_1minus_decrements_and_stops_below_the_range, arith_sete_wrong_type_traps_with_the_copy_pushed; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 267": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a = b (signed fixnum values) else NIL; deliver t by section 6.6",
@@ -1496,9 +1496,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_eql (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 266": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a > b (signed fixnum values) else NIL; deliver t by section 6.6",
@@ -1525,9 +1525,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_greater (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 265": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6, 13.4 and 13.7: pop b into t, classify a then b, pop a, t := T if a < b (signed fixnum values) else NIL; deliver t by section 6.6",
@@ -1554,9 +1554,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_less (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n16_internal_less_pops_both_arguments, arith_internal_comparison_traps_as_the_nd2_routine, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 213": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := value + 1 packed as a fixnum; deliver t by section 6.6",
@@ -1581,9 +1581,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_1plus (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 214": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := value - 1 packed as a fixnum; deliver t by section 6.6",
@@ -1608,9 +1608,9 @@
       ],
       "allocates": "yes: an overflow or a number-class operand conses the result (numbers contract 9.2; a bignum quotient also its temporaries, 5.4, 9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_1minus (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_one_plus_and_one_minus_at_the_range_ends, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 217": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is 0 else NIL; deliver t by section 6.6",
@@ -1635,9 +1635,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_zerop (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped, arith_predicate_without_t_and_nil_stops_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 236": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is above 0 else NIL; deliver t by section 6.6",
@@ -1662,9 +1662,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_plusp (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n15_plusp_to_d_pdl_pushes_nil, arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 237": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.7: classify the word at sp, pop it, t := T if the value is below 0 else NIL; deliver t by section 6.6",
@@ -1689,9 +1689,9 @@
       ],
       "allocates": "no: a number-class operand is compared without a cons (numbers contract 6.2, 6.3); a rational or complex operand calls out to Lisp (6.5), which may allocate",
       "external_effects": [],
-      "handler": "lm_t0_op_minusp (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_sign_predicates, arith_one_operand_rows_trap_with_nothing_popped; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 205": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.8: pop the word and the byte specifier, t := FIX of the byte (size bits 0-5, position bits 6-23) of the word's value, sign extended without limit; deliver t by section 6.6",
@@ -1718,9 +1718,9 @@
       ],
       "allocates": "no; a number-class word stops UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_ldb (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n17_ldb_examples, arith_ldb_field_edges, arith_ldb_traps_and_stops, arith_ldb_halt_class_word_halts_unchanged, arith_ldb_non_fixnum_byte_specifier_traps_before_size_zero, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 206": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 6.6 and 13.8: pop the word, the byte specifier and the new byte, t := the word's value with the byte replaced, as FIX (CHARACTER for a character word); deliver t by section 6.6",
@@ -1749,9 +1749,9 @@
       ],
       "allocates": "no; the bignum cases stop UNIMPLEMENTED (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_dpb (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c arith_n18_dpb_examples, arith_dpb_field_edges, arith_dpb_traps_in_the_microcode_order, arith_misc_arguments_below_the_pdl_origin_fault_unchanged; no reference fixture (S2.2; 13.11 AU2 and AU6 name the fixtures)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 BIND-OBSOLETE?": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.4 and 15.5: locate the cell by QADCM6, read it by TRANSPORT-NO-EVCP-READ-WRITE, push a special PDL binding of its old value; the cell and t are unchanged",
@@ -1782,9 +1782,9 @@
       ],
       "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_bind_obsolete (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, bind_obsolete_saves_the_value_and_changes_neither_cell_nor_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 BIND-NIL": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.4 and 15.5: locate the cell by QADCM6, push a special PDL binding of its old value, store NIL with the cell's CDR code; t := the stored word",
@@ -1817,9 +1817,9 @@
       ],
       "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_bind_nil (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, bind_nil_stores_nil_with_the_cells_cdr_code; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND3 BIND-POP": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.4 and 15.5: locate the cell by QADCM6, push a special PDL binding of its old value, pop the new value and store it with the cell's CDR code; t := the stored word",
@@ -1854,9 +1854,9 @@
       ],
       "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_bind_pop (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, bind_e1_bind_pop_through_the_fef; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 262": {
       "contract": "docs/microcode-notes/instruction-contract.md section 15.5: pop the value into t, check and pop the locative, bind its cell as BIND-POP does; t := the stored word, delivered by section 6.6",
@@ -1888,9 +1888,9 @@
       ],
       "allocates": "yes: the write test on the special-PDL words and on the new value copies an extra-PDL object out (instruction contract 15.2, 15.4; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_misc_bind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, misc_bind_binds_the_located_cell_and_delivers_the_stored_word; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 420": {
       "contract": "docs/microcode-notes/instruction-contract.md section 15.7: t := DTP-LOCATIVE with pointer sb, CDR code 0, delivered by section 6.6",
@@ -1907,9 +1907,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_special_pdl_index (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, special_pdl_index_pushes_a_locative_to_sb; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 128": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-0 undoes 1 binding, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -1941,9 +1941,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 129": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-1 undoes 2 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -1975,9 +1975,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_e3_unbind_1_restores_both_and_requests_the_deferred_break; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 130": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-2 undoes 3 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2009,9 +2009,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_e3_a_third_unbind_halts_on_qbbfl_clear; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 131": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-3 undoes 4 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2043,9 +2043,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 132": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-4 undoes 5 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2077,9 +2077,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 133": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-5 undoes 6 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2111,9 +2111,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 134": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-6 undoes 7 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2145,9 +2145,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 135": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-7 undoes 8 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2179,9 +2179,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 136": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-10 undoes 9 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2213,9 +2213,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 137": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-11 undoes 10 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2247,9 +2247,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 138": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-12 undoes 11 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2281,9 +2281,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 139": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-13 undoes 12 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2315,9 +2315,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 140": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-14 undoes 13 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2349,9 +2349,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 141": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-15 undoes 14 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2383,9 +2383,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 142": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-16 undoes 15 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2417,9 +2417,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_0_delivers_t_unchanged and unbind_17_undoes_sixteen_bindings (the handler takes the count from the misc number); no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 143": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 15.6 and 15.7: UNBIND-17 undoes 16 bindings, each after the qbbfl check, restoring the old value with the cell's CDR code; t unchanged, delivered by section 6.6",
@@ -2451,9 +2451,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_17_undoes_sixteen_bindings; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 421": {
       "contract": "docs/microcode-notes/instruction-contract.md section 15.7: pop the index d, then while pointer(d) < sb unbind one binding after the qbbfl check; t unchanged, delivered by section 6.6",
@@ -2488,9 +2488,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind_to_index (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_to_index_unbinds_to_an_earlier_index; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 422": {
       "contract": "docs/microcode-notes/instruction-contract.md section 15.7: pop the value into t (typed pointer), then as UNBIND-TO-INDEX; t delivered by section 6.6",
@@ -2526,9 +2526,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind_to_index_move (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_to_index_move_moves_the_value_into_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 261": {
       "contract": "docs/microcode-notes/instruction-contract.md section 15.7: pop the count m, remove the index word at sp - m by moving the m words above it down one, then unbind to its pointer as UNBIND-TO-INDEX; t unchanged, delivered by section 6.6",
@@ -2566,9 +2566,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_unbind_to_index_under_n (src/core/op_bind.c)",
-      "test": "unit: tests/unit/test_bind.c, unbind_to_index_under_n_removes_the_index_under_the_values; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICALL CALL": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 14.2 and 14.3: fetch the function into t by section 4, push the call state (destination and deltas to the previous open and active blocks), FIX 0 exit and entry states and the function; ipmark := the address of the function word. The destination is delivered by the callee's return (14.8)",
@@ -2593,9 +2593,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_call (src/core/op_call.c)",
-      "test": "unit: tests/unit/test_call.c, call_c3_one_argument_returns_to_d_ignore, call_c6_nested_call_delivers_to_d_last, call_block_deltas_must_fit_eight_bits; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QICAL0 CALL0": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 14.2 and 14.4 to 14.7: open a call block as CALL, then activate it with no arguments: leave the caller, enter the FEF by its fast argument option or its ADL, start at its start PC with ipmark = ap",
@@ -2632,9 +2632,9 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": "lm_t0_op_call0 (src/core/op_call.c)",
-      "test": "unit: tests/unit/test_call.c, call_c1_call0_enters_a_fast_fef, call_c8_fast_entry_argument_count_traps, call_activation_stops_where_other_packages_begin; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 273": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a + b, any kinds of section 6.1, result in t",
@@ -2664,9 +2664,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_plus (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 274": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a - b, result in t",
@@ -2696,9 +2696,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_dif (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 275": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a * b, result in t",
@@ -2728,9 +2728,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_times (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 276": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a / b, integers truncated, floats by FDIV; result in t",
@@ -2761,9 +2761,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_quo (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 168": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CAR, CAR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2793,9 +2793,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_caaar (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 169": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CDR, CAR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2825,9 +2825,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_caadr (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 170": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CAR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2857,9 +2857,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cadar (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 172": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CAR, CAR, CDR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2889,9 +2889,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cdaar (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 173": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CDR, CAR, CDR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2921,9 +2921,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cdadr (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 174": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CAR, CDR, CDR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2953,9 +2953,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cddar (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 175": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.4: pop the argument, run the steps CDR, CDR, CDR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -2985,9 +2985,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_cdddr (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 377": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.3: pop x; t := T if its data type is DTP-SYMBOL, else NIL; deliver by section 6.6",
@@ -3008,9 +3008,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_symbolp (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_symbolp_is_t_for_a_symbol_and_nil_for_every_other_type, misc_symbolp_without_t_and_nil_stops; fixtures: s011/body-40979 (agrees), s011/body-15587 (runs past it)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 195": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.3: pop x; t := FIX of its data type; deliver by section 6.6",
@@ -3031,9 +3031,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_data_type (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c, misc_data_type_gives_the_data_type_as_a_fixnum; fixture: s011/body-150026696 (runs past it)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 212": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.5: pop x; a list: count its links by the CDR step with the count pushed at sp, pop the count into t; an array: its fill pointer, index length or displaced length; deliver by section 6.6",
@@ -3065,9 +3065,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_length (src/core/op_misc.c), the array case lm_t0_array_length",
-      "test": "unit: tests/unit/test_misc.c, misc_length_of_a_dotted_list_counts_its_links, misc_length_of_an_atom_traps_with_the_argument_pushed_back, misc_length_of_an_array_takes_the_array_part, misc_length_of_a_forward_or_unused_type_halts_unchanged, misc_length_trap_in_a_cdr_step_keeps_the_count_at_sp, misc_length_of_a_circular_list_stops_as_at_its_start, misc_length_stop_in_a_cdr_step_leaves_the_state_at_its_start; tests/unit/test_array.c, array_length_gives_the_fill_pointer_or_the_index_length, array_length_of_a_displaced_array_is_its_displaced_length, array_length_halts_on_a_non_header; fixtures: s011/body-285023865, s011/call-285023226, -285023745, -285024168 (run past it)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 239": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.6: classify and pop a, t := FIX of -a; deliver by section 6.6",
@@ -3092,9 +3092,9 @@
       ],
       "allocates": "yes: a bignum or flonum result, and the bignum of the overflow at -2^24, are consed (numbers contract 5.6, 5.7, 6.3, 9.2)",
       "external_effects": [],
-      "handler": "lm_t0_op_minus (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_minus_and_abs_negate_and_take_the_magnitude, arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged, arith_minus_and_abs_trap_with_nothing_popped; fixture: s27/call-1035007582 (agrees, 8 executions)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 228": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 5.6, 6.3 and 7: T if odd",
@@ -3120,9 +3120,9 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": "lm_t0_op_oddp (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_oddp_evenp_of_integers, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 229": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 5.6, 6.3 and 7: T if even",
@@ -3148,9 +3148,9 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": "lm_t0_op_evenp (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_oddp_evenp_of_integers, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 396": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 5.6, 6.3 and 7: significant bits of the magnitude",
@@ -3176,9 +3176,9 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": "lm_t0_op_haulong (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_haulong_counts_significant_bits, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 423": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 5.6, 6.3 and 7: the floor of a float (7.3), an integer itself",
@@ -3203,9 +3203,9 @@
       ],
       "allocates": "yes: a bignum for a float of 25 or more integer bits",
       "external_effects": [],
-      "handler": "lm_t0_op_fix (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_f12_fix_floors_and_truncates_large_floats; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 199": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 5.6, 6.3 and 7: the operand as a new flonum",
@@ -3232,9 +3232,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_float (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_f4_b5_internal_float; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 425": {
       "contract": "docs/microcode-notes/numbers-contract.md sections 5.6, 6.3 and 7: the operand as a small flonum (rounded)",
@@ -3261,9 +3261,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_small_float (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_f9_f11_small_float_rounds_and_traps; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 299": {
       "contract": "docs/microcode-notes/numbers-contract.md section 7.4: the exponent less 2000, a fixnum",
@@ -3287,9 +3287,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_float_exponent (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_float_exponent_and_fraction; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 300": {
       "contract": "docs/microcode-notes/numbers-contract.md section 7.4: the fraction with exponent 2000, a flonum",
@@ -3315,9 +3315,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": "lm_t0_op_float_fraction (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_float_exponent_and_fraction; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 301": {
       "contract": "docs/microcode-notes/numbers-contract.md section 7.4: x * 2^n in x's float format (a flonum for an integer x)",
@@ -3345,9 +3345,9 @@
       ],
       "allocates": "yes for a flonum result: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": "lm_t0_op_scale_float (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_scale_float_keeps_the_format; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 407": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.6: classify and pop a, t := FIX of the magnitude of a; deliver by section 6.6",
@@ -3372,9 +3372,9 @@
       ],
       "allocates": "yes: a bignum or flonum result, and the bignum of the overflow at -2^24, are consed (numbers contract 5.6, 5.7, 6.3, 9.2)",
       "external_effects": [],
-      "handler": "lm_t0_op_abs (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_minus_and_abs_negate_and_take_the_magnitude, arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged, arith_minus_and_abs_trap_with_nothing_popped; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 370": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.6: pop b into t, classify and pop a, classify b; t := FIX of the larger value (*MAX); deliver by section 6.6",
@@ -3400,9 +3400,9 @@
       ],
       "allocates": "yes: a flonum result is consed (numbers contract 4.4, 9.2)",
       "external_effects": [],
-      "handler": "lm_t0_op_max (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_max_and_min_choose_and_pack_as_a_fixnum, arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 371": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.6: pop b into t, classify and pop a, classify b; t := FIX of the smaller value (*MIN); deliver by section 6.6",
@@ -3428,9 +3428,9 @@
       ],
       "allocates": "yes: a flonum result is consed (numbers contract 4.4, 9.2)",
       "external_effects": [],
-      "handler": "lm_t0_op_min (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_max_and_min_choose_and_pack_as_a_fixnum, arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 329": {
       "contract": "docs/microcode-notes/numbers-contract.md section 8: NIL for different data types, EQ for non-extended words, FEQL or BEQL for extended numbers with equal headers",
@@ -3456,9 +3456,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_xeql (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_b7_eql_never_converts; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 305": {
       "contract": "docs/microcode-notes/numbers-contract.md section 7.6: a / b as a rational in lowest terms, an integer when exact; floats by FDIV",
@@ -3492,9 +3492,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words for a rational, preceded by 2 words for a part equal to 2^24 (section 7.6 step 5); 2 for a flonum",
       "external_effects": [],
-      "handler": "lm_t0_op_ratio_div (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_r1_ratio_in_lowest_terms, numbers_ratio_traps_stops_and_floats; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 541": {
       "contract": "docs/microcode-notes/numbers-contract.md section 7.6: cons a rational from the two argument words, unchecked",
@@ -3514,9 +3514,9 @@
       "traps": [],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words",
       "external_effects": [],
-      "handler": "lm_t0_op_ratio_cons (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_numbers.c, numbers_ratio_cons_keeps_the_words_whole; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 330": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 16.7-16.9: check the index is a fixnum, pop the index and the array, decode the one-dimensional array, read the element by the AR-1 column of section 16.8, deliver by section 6.6",
@@ -3548,9 +3548,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, the array_ar_1 and array_misc_ar_1 tests, array_ar_1_walks_an_indirect_array_with_an_offset_as_the_worked_example and the array_indirect_walk tests; fixture s011/body-14843 (agrees through an AR-1 of an indirect array)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 528": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 16.7-16.9: check the index is a fixnum, pop the index and the array, decode the one-dimensional array, read the element by the COMMON-LISP column (strings as characters) of section 16.8, deliver by section 6.6",
@@ -3582,9 +3582,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_common_lisp_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_common_lisp_ar_1_reads_a_string_as_characters and the array_ar_1 trap tests; no reference fixture runs it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "AREFI-NEW AR-1": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 16.7-16.9: pop the array, decode it with the immediate index k (bits 0-5), read the element by the AR-1 column of section 16.8, deliver through QMDTBD",
@@ -3616,9 +3616,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_arefi_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_arefi_ar_1_reads_an_art_q_element_as_the_worked_example, array_ar_1_traps_an_index_at_or_past_the_length_in_each_form; fixtures s011/call-19548 (agrees), s011/call-19862",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "AREFI-NEW COMMON-LISP-AR-1": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 16.7-16.9: pop the array, decode it with the immediate index k (bits 0-5), read the element by the COMMON-LISP column (strings as characters) of section 16.8, deliver through QMDTBD",
@@ -3650,9 +3650,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_arefi_common_lisp_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_common_lisp_ar_1_reads_a_string_as_characters, array_ar_1_traps_an_index_at_or_past_the_length_in_each_form, array_ar_1_traps_a_bad_type_and_stops_on_a_float_type; fixture s27/call-1035007647 (agrees)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 280": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.10: check the index is a fixnum, pop the index and the array, GAHDR, the leader address, TRANSPORT read of the slot into t, deliver by section 6.6",
@@ -3683,9 +3683,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_array_leader (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_misc_array_leader_reads_a_leader_element, array_leader_without_a_leader_traps_as_the_worked_example, array_leader_traps_a_non_fixnum_index_and_one_past_the_leader, array_gahdr_traps_on_a_non_array_and_halts_on_a_non_header; fixture s011/body-14843",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 485": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.10: pop the value into t, then as ARRAY-LEADER to the leader address; write t (CDR code 0) at the slot by the raw write after the write test; deliver by section 6.6",
@@ -3717,9 +3717,9 @@
       ],
       "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_set_array_leader (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_set_array_leader_writes_the_value_with_cdr_code_zero, array_set_array_leader_traps_with_the_value_in_t, array_set_array_leader_write_fault_stops_after_the_pops; no reference fixture runs it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "AREFI-NEW ARRAY-LEADER": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.10: pop the array, GAHDR, the leader address of the immediate index k, TRANSPORT read of the slot into t, deliver through QMDTBD",
@@ -3749,9 +3749,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_arefi_array_leader (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/call-19548 (agrees)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "AREFI-NEW SET-ARRAY-LEADER": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.10: pop the value into t, pop the array, GAHDR, the leader address of the immediate index k; write t (CDR code 0) at the slot by the raw write after the write test; deliver through QMDTBD",
@@ -3782,9 +3782,9 @@
       ],
       "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_arefi_set_array_leader (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_arefi_leader_forms_read_and_write_element_k; fixture s011/body-160044678 (agrees, the checkpoint included)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 336": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.11: pop the index (its pointer, no type check), check and pop the instance, the slot locative, TRANSPORT read of the slot into t, deliver by section 6.6",
@@ -3814,9 +3814,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_instance_ref (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, instance_misc_instance_ref_reads_a_slot, instance_ref_traps_slot_zero_and_a_slot_past_the_size, instance_ref_traps_a_non_instance_and_a_bad_header; no reference fixture runs it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 486": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.11: pop the value, then as %INSTANCE-REF to the slot locative; store the value by the TRANSPORT-WRITE typed write, keeping the slot's CDR code; t := the value; deliver by section 6.6",
@@ -3848,9 +3848,9 @@
       ],
       "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_set_instance_ref (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, instance_misc_set_instance_ref_keeps_the_slot_cdr_code; no reference fixture runs it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "AREFI-NEW %INSTANCE-REF": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.11: check and pop the instance, the slot locative of slot k + 1, TRANSPORT read of the slot into t, deliver through QMDTBD",
@@ -3879,9 +3879,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_arefi_instance_ref (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, instance_arefi_instance_ref_reads_slot_k_plus_one, instance_ref_transport_trap_leaves_the_slot_locative_in_t, instance_ref_traps_a_non_instance_and_a_bad_header; fixture s011/body-55299 (agrees)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "AREFI-NEW SET-%INSTANCE-REF": {
       "contract": "docs/microcode-notes/instruction-contract.md section 16.11: pop the value, check and pop the instance, the slot locative of slot k + 1; write the value (CDR code 0) at the slot by the raw write after the write test; t := the value; deliver through QMDTBD",
@@ -3911,9 +3911,9 @@
       ],
       "allocates": "yes: the write test after the store copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_arefi_set_instance_ref (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, instance_arefi_set_instance_ref_writes_cdr_code_zero_as_the_worked_example; fixtures s011/body-4987 and s011/body-11518 (their boundaries agree through the store; each stops on a later row before its checkpoint)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 438": {
       "contract": "docs/device-contract.md section 2.5: pop the RQB, find its data origin as GAHDR does, read command, CLP and disk address (RQB words 1-3), run the transfer of section 2.4, clear the run light, write status, memory address, final address and ECC (words 4-7) and the completion word (word 0), deliver NIL",
@@ -3946,9 +3946,9 @@
       "external_effects": [
         "disk blocks written (write): the write generation advances by one per block and the block is recorded (design 10.3 DISK)"
       ],
-      "handler": "lm_t0_op_disk_op (src/dev/disk.c)",
-      "test": "unit: tests/unit/test_dev_disk.c, dev_disk_op_reads_a_block_and_completes_the_request and the dev_disk_op_* refusals; no reference fixture: no fixture window reaches %DISK-OP and a fixture records no disk blocks (docs/fixtures.md 8)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 441": {
       "contract": "docs/device-contract.md section 5.3: pop the duration d and the half-wavelength w (pointer fields), read the microsecond clock until it reaches the start time plus d, writing the beeper at each click, deliver NIL",
@@ -3975,9 +3975,9 @@
       "external_effects": [
         "beeper clicks (host beep requests; none guest-visible)"
       ],
-      "handler": "lm_t0_op_beep (src/dev/devices.c)",
-      "test": "unit: tests/unit/test_dev_disk.c, dev_beep_advances_virtual_time_in_closed_form (the latch and the no-host-clock stop); no reference fixture: no fixture window reaches %BEEP",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 368": {
       "contract": "docs/device-contract.md section 13.5: the Chaosnet interrupt exit of 13.4: set the interface's receive interrupt enable when the free list (word 420) is not NIL and its transmit interrupt enable when A-CHAOS-TRANSMIT-ABORTED >= 0 and the transmit list (word 421) is not NIL, clear each otherwise, deliver NIL; a request it raises is serviced at the next boundary",
@@ -4003,9 +4003,9 @@
       ],
       "allocates": false,
       "external_effects": [],
-      "handler": "lm_t0_op_chaos_wakeup (src/dev/chaos.c)",
-      "test": "unit: tests/unit/test_dev_chaos.c, dev_chaos_wakeup_sets_the_enables_from_the_lists_and_pushes_nil, dev_chaos_example_2_transmit_then_complete; no reference fixture: no fixture window reaches %CHAOS-WAKEUP",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 244": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (the cons rows): pushes NIL as the CDR, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4041,9 +4041,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": "lm_t0_op_ncons (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 245": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (the cons rows): pops the area, pushes NIL as the CDR; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4079,9 +4079,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": "lm_t0_op_ncons_in_area (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 246": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (the cons rows): area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4117,9 +4117,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": "lm_t0_op_cons (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_worked_example_cons_of_a_flonum_copies_the_car; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 247": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (the cons rows): pops the area first; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4155,9 +4155,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": "lm_t0_op_cons_in_area (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_makes_a_new_region_and_links_it_first; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 248": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (the cons rows): exchanges the two arguments, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4193,9 +4193,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": "lm_t0_op_xcons (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 249": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (the cons rows): pops the area, exchanges the two arguments; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",
@@ -4231,9 +4231,9 @@
       ],
       "allocates": "yes: 2 list words in the area; the write test may copy an extra-PDL number",
       "external_effects": [],
-      "handler": "lm_t0_op_xcons_in_area (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_xcons_and_ncons_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 285": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%MAKE-LIST): check LENGTH, pop LENGTH and AREA, NIL for 0, else lm_alloc(LIST, AREA, n) and fill with the initial value (CDR-NEXT, last CDR-NIL), no write test",
@@ -4268,9 +4268,9 @@
       ],
       "allocates": "yes: n list words",
       "external_effects": [],
-      "handler": "lm_t0_op_make_list (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_worked_example_make_list_walks_and_refills_the_cache; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 286": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9: as a MISC instruction it stops UNIMPLEMENTED (no argument count); as a microcode function (S3.5 entry) LIST: c = 0 gives NIL; else lm_alloc(LIST, NIL, c), arguments stored last first, CDR-NIL then CDR-NEXT, a write test after each",
@@ -4457,9 +4457,9 @@
       ],
       "allocates": "yes: NQS structure words",
       "external_effects": [],
-      "handler": "lm_t0_op_allocate_and_initialize (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_allocate_and_initialize_makes_a_flonum; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 398": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%ALLOCATE-AND-INITIALIZE-ARRAY): XALLB, pop LEADER-LENGTH, INDEX-LENGTH and HEADER, leader header and length when the leader bit is set, array header, zero fill for numeric types (fixnum 0 for ART-COMPLEX), long length word, t = DTP-ARRAY-POINTER to the header; no write test",
@@ -4496,9 +4496,9 @@
       ],
       "allocates": "yes: NQS structure words",
       "external_effects": [],
-      "handler": "lm_t0_op_allocate_and_initialize_array (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_allocate_and_initialize_array_with_a_leader; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 200": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%MAKE-POINTER): pop ADDRESS and DTP; t = ADDRESS's typed pointer with bits 25-29 from bits 0-4 of DTP, CDR 0",
@@ -4515,9 +4515,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_make_pointer (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 399": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%MAKE-POINTER-OFFSET): pop OFFSET (typed pointer o) and POINTER (whole word w); t = (w + o mod 2^32) with bits 25-29 from bits 0-4 of NEW-DTP",
@@ -4534,9 +4534,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_make_pointer_offset (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 342": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%GC-CONS-WORK): A-CONS-WORK-DONE += (NQS sign-extended from bit 24, bits 0-29) shifted left 2; t = NIL",
@@ -4554,9 +4554,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_gc_cons_work (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 357": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%GC-SCAV-RESET): both cons caches' area words become 0; if REGION is the scavenger's region its count becomes 0 and t = T, else t = NIL",
@@ -4575,9 +4575,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_gc_scav_reset (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_pointer_and_gc_rows; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 436": {
       "contract": "docs/microcode-notes/allocator-contract.md section 9 (%MAKE-REGION): pop SIZE and BITS, MAKE-REGION (section 4) without linking it into an area; t = fixnum region number",
@@ -4601,9 +4601,9 @@
       ],
       "allocates": "yes: a region",
       "external_effects": [],
-      "handler": "lm_t0_op_make_region (src/core/alloc.c)",
-      "test": "unit: tests/unit/test_alloc.c, alloc_make_region_row_links_nothing; no reference fixture (a lockstep fixture that allocates needs the pager, S3.2; the worked examples of docs/microcode-notes/allocator-contract.md section 14 are unit tests)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND4 MAKE-STACK-CLOSURE": {
       "contract": "docs/microcode-notes/callee-contract.md section 4.2: pop the function, mark the frame unsafe, push DTP-STACK-CLOSURE to local slot k = localp + index; unless built before, build the frame's closure vector from the FEF's specification and fill the four slots (function, list head, vector, LEXICAL-ENVIRONMENT)",
@@ -4631,9 +4631,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_make_stack_closure (src/core/op_callee.c)",
-      "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 192": {
       "contract": "docs/microcode-notes/callee-contract.md section 4.3: go up n = bits 12-23 of e environments from LEXICAL-ENVIRONMENT by the second word of each cons, pop e, take the car (the closure vector), read element i = bits 0-11 of e by TRANSPORT and leave its typed pointer in t; deliver t",
@@ -4657,9 +4657,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_load_from_higher_context (src/core/op_callee.c)",
-      "test": "unit: tests/unit/test_callee.c, callee_e4_load_from_higher_context_reads_the_creating_frames_variable (worked example E4) and the other higher_context tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees: its closure runs the instruction",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 193": {
       "contract": "docs/microcode-notes/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does and leave in t a DTP-LOCATIVE to the location of the word the element's TRANSPORT read returned; deliver t",
@@ -4683,9 +4683,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_locate_in_higher_context (src/core/op_callee.c)",
-      "test": "unit: tests/unit/test_callee.c, callee_locate_in_higher_context_gives_a_locative_to_the_cell and callee_higher_context_reads_a_forwarded_element_through_its_forward; no reference fixture yet (callee contract 15's two-level fixture)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 194": {
       "contract": "docs/microcode-notes/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does, pop the value v as a whole word, store its typed pointer in the variable's cell keeping the cell's CDR code (instruction contract 19.2's list store, with the write test) and leave v in t; deliver t",
@@ -4712,9 +4712,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_store_in_higher_context (src/core/op_callee.c)",
-      "test": "unit: tests/unit/test_callee.c, callee_store_in_higher_context_stores_v_keeping_the_cells_cdr_code and callee_higher_context_trap_at_the_element_has_e_popped; no reference fixture yet (callee contract 15's two-level fixture)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 222": {
       "contract": "docs/microcode-notes/callee-contract.md section 6.5: SELF-MAPPING-TABLE := the popped argument; with a nonzero destination pop the call's last argument into t; unless the open call's function is a symbol, set %%LP-CLS-SELF-MAP-PROVIDED in its call state; deliver t",
@@ -4783,9 +4783,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_page_status (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 401": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.2: if the page is in the table, store bits 0-2 of the swap status into PHT1 and bits 0-9 of the access-status-meta bits into PHT2 bits 14-23 (NIL leaves either); return T, else NIL",
@@ -4806,9 +4806,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_change_page_status (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 363": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.3: the page hash (layout.json page_hash_table hash) of the argument's pointer, as a fixnum",
@@ -4825,9 +4825,9 @@
       "traps": [],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_compute_page_hash (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 402": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.4: put a dummy entry (1277777502, PHT2 1250000000 + frame) for the argument's frame at the first hole from index 0 and point its PPD word at it; return T",
@@ -4849,9 +4849,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_create_physical_page (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 403": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.5: NIL when the frame's PPD index is 177777; else evict the frame's page (section 7: write-back with appends, PPD freed, entry deleted) and return T",
@@ -4885,9 +4885,9 @@
       "external_effects": [
         "disk write of the victim and appended pages through lm_disk_swap"
       ],
-      "handler": "lm_t0_op_delete_physical_page (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 444": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.6: find a frame by the replacement scan (section 6), evict its page (section 7), return the frame number as a fixnum",
@@ -4923,9 +4923,9 @@
       "external_effects": [
         "disk write of the victim and appended pages through lm_disk_swap"
       ],
-      "handler": "lm_t0_op_findcore (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 445": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.7: NIL if the virtual page is in the table; else enter it with swap status normal, the region's map bits (MAR check) and the given frame, point the frame's PPD word at it, return T; no transfer",
@@ -4949,9 +4949,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_page_in (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 439": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.8: a raw read of the address (which may fault the page in), then the page's frame x 400 plus the address's bits 0-7 as a fixnum; the A-memory window stops (design.md 4.3)",
@@ -4976,9 +4976,9 @@
       "external_effects": [
         "a device read for an X-bus or Unibus address"
       ],
-      "handler": "lm_t0_op_physical_address (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 294": {
       "contract": "docs/microcode-notes/pager-contract.md section 12.9: NIL returns NIL and changes nothing; any other argument stops UNIMPLEMENTED (U2: the trace records micro-PCs)",
@@ -4996,9 +4996,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_page_trace (src/core/op_page.c)",
-      "test": "unit: tests/unit/test_pager.c, tests/unit/test_interp.c page_misc_rows_pop_and_deliver; no reference fixture (a fixture with a fault or a table operation needs the S3.10 lockstep boot)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 354": {
       "contract": "docs/microcode-notes/stack-group-contract.md sections 4, 5, 6, 7 and 8.1: pop the value and the stack group, check its state, leave the current group AWAITING-CALL with its bindings swapped and the destination's token saved, enter the target without setting its previous group, and continue by its state",
@@ -5097,9 +5097,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_call_mult_value (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_call_mult_value_opens_the_block, call_mv_opener_checks_its_count; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 255": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 4.3: as %CALL-MULT-VALUE, then activate the block with no arguments (instruction contract 14.4)",
@@ -5126,9 +5126,9 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": "lm_t0_op_call0_mult_value (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_m1_return_2_fills_both_slots, call_mv_m4_values_pass_through_a_d_return_frame, call_mv_count_t_forwards_values_to_the_frames_receiver, call_mv_count_t_without_a_receiver_links_to_nil; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 355": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 4.4: pop the function, push a NIL list slot and a make-list receiver pair, open a call block with ADI-present",
@@ -5150,9 +5150,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_call_mult_value_list (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_call_mult_value_list_opens_the_block; no reference fixture: no committed fixture reaches the row (the contract's M5 as a reference fixture closes NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 356": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 4.4: as %CALL-MULT-VALUE-LIST, then activate the block with no arguments",
@@ -5176,9 +5176,9 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": "lm_t0_op_call0_mult_value_list (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_m5_call0_mult_value_list_lists_the_values, nl_return_list_to_a_make_list_receiver, nl_make_list_trap_has_no_restart; no reference fixture: no committed fixture reaches the row (the contract's M5 as a reference fixture closes NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 302": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 4.1: pop the restart PC, push the bind-level and restart pairs, open a *CATCH block (DTP-U-ENTRY 0) with the instruction's destination and ADI-present",
@@ -5201,9 +5201,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_catch_open (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_n1_catch_opens_and_completes, nl_catch_open_stores_an_empty_special_pdl_as_177777777; no reference fixture: no committed fixture reaches the row (the contract's N1 as a reference fixture closes NU1 and NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 303": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 4.2: pop the count and restart PC, push the value slots or indirect receiver, the bind-level, restart and receiver pairs, open a *CATCH block",
@@ -5229,9 +5229,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_catch_open_mv (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_n5_catch_open_mv_fills_the_first_of_four_slots, nl_catch_open_mv_checks_its_count, nl_catch_open_mv_count_t_links_to_the_frames_receiver; no reference fixture: no committed fixture reaches the row (the contract's N5 as a reference fixture closes NU9); a count of NIL stops for S3.6 part (c)'s search",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 309": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 4.2: pop the restart PC, push a NIL list slot, the bind-level, restart and make-list pairs, open a *CATCH block",
@@ -5254,9 +5254,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_catch_open_mv_list (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_catch_open_mv_list_collects_the_value; no reference fixture: no committed fixture reaches the row",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 310": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 5: pop the value into t and discard the tag; reached as the *CATCH microcode entry it returns t (14.8 with 8.2), executed directly it delivers t by instruction contract 6.6",
@@ -5280,9 +5280,9 @@
       ],
       "allocates": "yes: conses one cell for a make-list receiver (%CATCH-OPEN-MV-LIST, S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_catch (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_catch_executed_directly_delivers_the_value, nl_catch_entry_called_as_a_function, nl_n1_catch_opens_and_completes; no reference fixture: no committed fixture reaches the row",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 256": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.1: offer the second word from the top to the receiver; return the value at which it stops, else the top word",
@@ -5309,9 +5309,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_2 (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_m1_return_2_fills_both_slots, call_mv_m3_return_2_to_a_single_value_caller, call_mv_m4_values_pass_through_a_d_return_frame, call_mv_receiver_chain_with_no_delta_halts; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 257": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.1: offer the third and second words from the top to the receiver; return the value at which it stops, else the top word",
@@ -5338,9 +5338,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_3 (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_return_3_returns_the_value_the_receiver_stops_at; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 258": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.2: pop the count n; offer the first n - 1 values to the receiver, return the value at which it stops or the last; without a receiver return the first",
@@ -5368,9 +5368,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_n (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_return_n_offers_all_but_the_last, call_mv_return_n_checks_its_count; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 259": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.3: pop a value and offer it to the receiver; if it takes more, deliver it by instruction contract 6.6, else return it",
@@ -5397,9 +5397,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_next_value (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_return_next_value_delivers_then_returns; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 260": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.4: pop a list; offer its elements to the receiver, delivering the last or the one at which it stops by instruction contract 6.6 (compiled with D-RETURN); NIL offers no values",
@@ -5428,9 +5428,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_list (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_return_list_offers_the_elements, nl_return_list_to_a_make_list_receiver, nl_return_list_trap_after_an_offer_stops; no reference fixture: no committed fixture reaches the row (NU10's fixture would)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 295": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.5: find the catch for the tag under the n values, offer the first n - 1 values to its receiver, leave the tag and one value",
@@ -5486,9 +5486,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_n_keep_control (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c call_mv_return_n_keep_control_leaves_the_last_value; no reference fixture: no committed fixture reaches the row (the contract's M1 to M4 as reference fixtures close NU9)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 364": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 7.6: pop a list; offer all but its last element to the receiver of the catch for the tag on the stack, push the last",
@@ -5545,9 +5545,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": "lm_t0_op_return_spread_keep_control (src/core/op_nonlocal.c)",
-      "test": "unit: tests/unit/test_call.c nl_return_spread_keep_control_pushes_the_value_it_stops_at; no reference fixture: no committed fixture reaches the row",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 312": {
       "contract": "docs/microcode-notes/nonlocal-contract.md section 9: pop value and tag; search for the catch (9.2), unwind frames and skip open blocks (9.3, 9.4), resume the catch or an unwind-protect on the way at its restart PC with bindings restored (9.5)",
@@ -5700,9 +5700,9 @@
       ],
       "allocates": "no; a bignum argument stops (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_rem (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_x1_remainder_takes_the_sign_of_the_dividend, arith_remainder_traps_with_both_arguments_popped, arith_remainder_of_a_bignum_stops_unchanged; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 277": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A4: pop b into t, run the QIAND0 (LOGAND) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
@@ -5727,9 +5727,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_logand (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 278": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A4: pop b into t, run the QIXOR0 (LOGXOR) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
@@ -5754,9 +5754,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_logxor (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 279": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A4: pop b into t, run the QIIOR0 (LOGIOR) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
@@ -5781,9 +5781,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_m_logior (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 232": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A5: check and pop nbits and n (fixnum or character), shift n's 25-bit pointer left by k (0-24) or logically right by m (1-24), else 0; deliver by section 6.6",
@@ -5807,9 +5807,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_lsh (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_x3_lsh_examples, arith_lsh_counts_across_and_beyond_the_25_bit_word, arith_lsh_traps_on_the_count_then_on_the_number; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 446": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A6: check and pop the count, classify and pop n, shift arithmetically: right by min(-c, 31), left by c from 1 to 6 within the fixnum range; deliver by section 6.6",
@@ -5835,9 +5835,9 @@
       ],
       "allocates": "no; the bignum cases stop (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_ash (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_x4_ash_examples, arith_ash_right_shifts_clamp_and_left_shifts_stop_outside_the_range, arith_ash_traps_on_the_count_then_classifies_the_number; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 234": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A7: pop b and a, check and pop fn, push a back, classify and pop a, classify b, t := FIX of the CADR ALU boolean function fn mod 16 of a (A) and b (M); deliver by section 6.6",
@@ -5863,9 +5863,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": "lm_t0_op_boole (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_boole_computes_all_sixteen_functions, arith_x5_boole_examples_and_ignored_function_bits, arith_boole_traps_in_the_microcode_order; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 203": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A8: pop the word (any type, its 25-bit pointer), check and pop ppss, t := FIX of s bits (s 1-25) of the pointer rotated right by p (p 0-32); deliver by section 6.6",
@@ -5890,9 +5890,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_logldb (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_x6_logldb_examples, arith_logldb_positions_0_to_32_and_sizes_to_25, arith_logldb_traps_and_stops_above_position_32; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 204": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.A8: pop the word (any type) and ppss (unchecked), check and pop value, replace bits p to min(p+s, 25)-1 of the word's pointer with value's low bits, keeping the word's data type; deliver by section 6.6",
@@ -5915,9 +5915,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_logdpb (src/core/op_arith.c)",
-      "test": "unit: tests/unit/test_arith.c, arith_x7_logdpb_examples, arith_logdpb_positions_sizes_and_kept_data_type, arith_logdpb_traps_on_the_value_with_word_and_specifier_popped; no reference fixture (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 480": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 18.B2-18.B3: pop the value into t, check the index is a fixnum, pop the index and the array, decode the one-dimensional array (section 16.7), store the element by section 18.B2, deliver by section 6.6",
@@ -5952,9 +5952,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_set_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_set_ar_1_stores_a_byte_as_the_worked_example, array_set_ar_1_stores_each_byte_type_by_its_width, array_set_ar_1_keeps_the_cdr_code_only_in_an_art_q_list, array_set_ar_1_writes_an_art_32b_word_whole, array_byte_store_of_a_non_fixnum_traps_with_the_value_in_t, array_set_ar_1_traps_on_a_non_fixnum_index_with_the_value_popped, array_set_ar_1_traps_a_subscript_and_a_bad_type_and_stops_on_a_float, array_set_ar_1_stores_through_an_indirect_array, array_indirect_walk_stops_on_a_damaged_chain; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 333": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 18.B2-18.B3: check the index is a fixnum, pop the index and the array, decode the one-dimensional array (section 16.7), pop the value into t, store the element by section 18.B2, deliver by section 6.6",
@@ -5989,9 +5989,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_as_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_as_1_stores_the_value_below_the_array_and_index; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "AREFI-NEW SET-AR-1": {
       "contract": "docs/microcode-notes/instruction-contract.md sections 18.B2-18.B3: pop the value into t, pop the array, decode the one-dimensional array with the immediate index k (section 16.7), store the element by section 18.B2, deliver through QMDTBD",
@@ -6025,9 +6025,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_arefi_set_ar_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_arefi_set_ar_1_stores_at_k; fixture s011/call-19862 (agrees through its AREFI-NEW SET-AR-1)"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC AS-1": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3 (old AREFI form): pop the array, decode the one-dimensional array with the immediate index k (bits 0-3 of the misc number), pop the value into t, store the element by section 18.B2, deliver through QMDTBD",
@@ -6061,9 +6061,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_old_arefi_as_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_old_arefi_misc_as_1_stores_at_its_misc_number_bits_0_to_3; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 331": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, read the element by the COMMON-LISP column of section 16.8, deliver by section 6.6",
@@ -6094,9 +6094,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_ar_2 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_ar_2_reads_by_the_index_order_as_the_worked_example, array_ar_2_reads_characters_and_checks_only_the_combined_index, array_ar_2_and_ar_3_trap_on_the_array_the_rank_and_a_subscript, array_ar_2_of_a_displaced_array_reads_at_its_displacement; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 332": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, read the element by the COMMON-LISP column of section 16.8, deliver by section 6.6",
@@ -6127,9 +6127,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_ar_3 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_ar_3_combines_three_subscripts_by_the_index_order, array_ar_2_and_ar_3_trap_on_the_array_the_rank_and_a_subscript; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 481": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3: pop the value into t, pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, store the element by section 18.B2, deliver by section 6.6",
@@ -6163,9 +6163,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_set_ar_2 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 482": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3: pop the value into t, pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, store the element by section 18.B2, deliver by section 6.6",
@@ -6199,9 +6199,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_set_ar_3 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 334": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, pop the value into t, store the element by section 18.B2, deliver by section 6.6",
@@ -6235,9 +6235,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_as_2 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 335": {
       "contract": "docs/microcode-notes/instruction-contract.md section 18.B3: pop the subscripts and the array in the order A-ARRAY-INDEX-ORDER selects, GAHDR, check the rank and the subscripts, combine them with the dimension words into one index (section 18.B3 step 5), the displaced setup, pop the value into t, store the element by section 18.B2, deliver by section 6.6",
@@ -6271,9 +6271,9 @@
       ],
       "allocates": "yes: the write test after an ART-Q-like store (none for ART-32B) copies an extra-PDL object out (allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "status": "implemented",
-      "handler": "lm_t0_op_as_3 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_set_ar_and_as_rows_of_rank_2_and_3_store_their_element; no committed fixture executes it; the unit tests include the worked examples of 18.B8"
+      "status": "specified",
+      "handler": null,
+      "test": null
     },
     "MISC 221": {
       "contract": "docs/microcode-notes/instruction-contract.md section 17.4: pop x (the second argument), pop y; compare structurally: same object T; different types NIL; lists by car then cdr with the pending pairs on the PDL; one-dimensional strings by %STRING-EQUAL with case mattering; two bit vectors through SVC-EQUALP-ARRAY; other atoms NIL; at micro-stack depth 10 the cars go to the guest's EQUAL (section 17.7); deliver by section 6.6",
@@ -6308,9 +6308,9 @@
       ],
       "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
       "external_effects": [],
-      "handler": "lm_t0_op_equal (src/core/op_equal.c)",
-      "test": "unit: tests/unit/test_equal.c, the equal_ tests",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 466": {
       "contract": "docs/microcode-notes/instruction-contract.md section 17.4: as EQUAL in mode EQUALP: numbers by = (two fixnums NIL unless the same; others S3.11), characters equal ignoring font, bucky bits and case, strings by the case variable, other arrays of equal rank through SVC-EQUALP-ARRAY, the depth-10 call through SVC-EQUALP; after any guest call the comparison continues in mode EQUAL (section 17.8); deliver by section 6.6",
@@ -6345,9 +6345,9 @@
       ],
       "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
       "external_effects": [],
-      "handler": "lm_t0_op_equalp (src/core/op_equal.c)",
-      "test": "unit: tests/unit/test_equal.c, the equalp_ tests and the EQUALP cases of the equal_ tests",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "QIND4 PUSH-CDR-IF-CAR-EQUAL": {
       "contract": "docs/microcode-notes/instruction-contract.md section 17.9: fetch the operand by section 4; if the word at sp is not a list, pop it and t := NIL; else pop it, take its car and cdr (section 12.5), push the cdr, and t := EQUAL of the operand and the car (section 17.4, entry token 641); when that is NIL pop the cdr",
@@ -6382,9 +6382,9 @@
       ],
       "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
       "external_effects": [],
-      "handler": "lm_t0_op_push_cdr_if_car_equal (src/core/op_equal.c)",
-      "test": "unit: tests/unit/test_equal.c, the push_cdr_if_car_equal tests",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 270": {
       "contract": "docs/microcode-notes/instruction-contract.md section 17.6: pop count, index2, string2, index1, string1; from the indices compare count characters (for count NIL, the active lengths less the indices, which must be equal), equal when the whole pointers match or, when the case variable is NIL, bits 0-7 match or match ignoring case; t := T or NIL; deliver by section 6.6",
@@ -6414,9 +6414,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_string_equal (src/core/op_equal.c)",
-      "test": "unit: tests/unit/test_equal.c, the string_equal tests",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 268": {
       "contract": "docs/microcode-notes/instruction-contract.md section 17.5: pop ch2, check and pop ch1 (fixnums or characters); t := T when bits 0-7 are equal or the two codes are the same letter in the other case, else NIL; deliver by section 6.6",
@@ -6440,9 +6440,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_char_equal (src/core/op_equal.c)",
-      "test": "unit: tests/unit/test_equal.c, the internal_char_equal tests",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 215": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.3: pop v and x, the CAR store (QRAR4: typed TRANSPORT-WRITE store at pointer(x) keeping the cell's CDR code, write test) for a list or locative x, t := x, deliver by section 6.6",
@@ -6470,9 +6470,9 @@
       ],
       "allocates": "yes: the list store's write test copies an extra-PDL object out (instruction contract 19.2; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_rplaca (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 216": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing stored, the write test on the unchanged car; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := x, deliver by section 6.6",
@@ -6505,9 +6505,9 @@
       ],
       "allocates": "yes: the forwarding path of a CDR-NEXT cell, or of a CDR-NIL cell given a value other than NIL, conses one 2-word cell in the cell's area (lm_alloc LIST); the list store's write tests, and the write test on the car of a CDR-NIL cell given NIL, copy an extra-PDL object out (instruction contract 19.3; allocator contract 7)",
       "external_effects": [],
-      "handler": "lm_t0_op_rplacd (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_worked_example_rplacd_of_a_full_cons, store_rplacd_of_a_symbol_stores_its_property_cell_in_mode_3, store_rplacd_traps_on_another_type_and_a_cdr_error_cell, store_rplacd_of_a_cdr_nil_cell_with_nil_stores_nothing, store_rplacd_after_the_forward_follows_it, store_rplacd_of_a_cell_on_a_structure_page_traps_6414, store_rplacd_forwarding_without_pdl_room_stops_as_at_its_start, store_rplacd_of_a_cell_in_no_region_conses_in_the_default_area, store_lm_rplacd_neither_pops_nor_sets_t, store_rplacd_conses_in_the_area_of_the_cell; tests/unit/test_alloc.c, alloc_rplacd_of_nil_on_a_cdr_nil_cell_copies_an_extra_pdl_car; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 468": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.3: pop v and x, the CAR store (QRAR4: typed TRANSPORT-WRITE store at pointer(x) keeping the cell's CDR code, write test) for a list or locative x, t := v, deliver by section 6.6",
@@ -6535,9 +6535,9 @@
       ],
       "allocates": "yes: the list store's write test copies an extra-PDL object out (instruction contract 19.2; allocator contract 7); a stack closure stops UNIMPLEMENTED",
       "external_effects": [],
-      "handler": "lm_t0_op_setcar (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_rplaca_and_setcar_store_the_car_keeping_its_cdr_code, store_rplaca_of_another_type_traps_and_of_an_instance_stops; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 469": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing stored, the write test on the unchanged car; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := v, deliver by section 6.6",
@@ -6570,9 +6570,9 @@
       ],
       "allocates": "yes: the forwarding path of a CDR-NEXT cell, or of a CDR-NIL cell given a value other than NIL, conses one 2-word cell in the cell's area (lm_alloc LIST); the list store's write tests, and the write test on the car of a CDR-NIL cell given NIL, copy an extra-PDL object out (instruction contract 19.3; allocator contract 7)",
       "external_effects": [],
-      "handler": "lm_t0_op_setcdr (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_worked_example_setcdr_of_a_locative, store_rplacd_of_a_cdr_next_cell_forwards_it_to_a_new_cons, store_rplacd_traps_on_another_type_and_a_cdr_error_cell; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 241": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, t := DTP-LOCATIVE pointer(symbol) + 1 (the value cell), nothing read; deliver by section 6.6",
@@ -6595,9 +6595,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_value_cell_location (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_cell_locations_give_locatives_and_trap_unpopped; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 536": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, t := DTP-LOCATIVE pointer(symbol) + 4 (the package cell), nothing read; deliver by section 6.6",
@@ -6620,9 +6620,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_package_cell_location (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_cell_locations_give_locatives_and_trap_unpopped; reference fixture s011/body-15587 runs the row (its partial store then lacks the page the next instruction reads)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 340": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT-IVC read of its value cell, t := DTP-LOCATIVE to the location the read ended at (after any external-value-cell pointer or forward); deliver by section 6.6",
@@ -6697,9 +6697,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_fboundp (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_fboundp_tests_the_function_cell_for_null; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 251": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT read of its value cell (external-value-cell pointers followed), t := the typed pointer read; deliver by section 6.6",
@@ -6832,9 +6832,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_numberp (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_numberp_and_fixnump_over_every_data_type; reference fixture s011/body-285023865 (agrees)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 512": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.5: pop x, T if DTP-FIX else NIL; deliver by section 6.6",
@@ -6855,9 +6855,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_fixnump (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_numberp_and_fixnump_over_every_data_type, store_rows_without_nil_and_t_stop; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 381": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.5: pop x; an array pointer whose header has rank 1 and type ART-STRING or ART-FAT-STRING gives T, anything else NIL; deliver by section 6.6",
@@ -6881,9 +6881,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_stringp (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_stringp_reads_rank_and_type; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 379": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.5: pop x, T if DTP-ARRAY-POINTER else NIL; deliver by section 6.6",
@@ -6999,9 +6999,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_array_length (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_array_length_ignores_the_fill_pointer, store_array_length_of_a_non_header_halts_as_at_its_start; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 510": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.5: pop x; for a named-structure array, the symbol in leader element 1 (leader) or element 0 (no leader), or a closure's symbol function; else NIL; deliver by section 6.6",
@@ -7028,9 +7028,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_named_structure_p (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_named_structure_p_reads_the_leader_or_element_0, store_named_structure_p_of_a_closure_or_another_type; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 210": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.8: pop alist and key; walk the alist by the CAR-and-CDR step (section 12.5), comparing each element's CAR (section 12.3) with the key; t := the first matching element or NIL; deliver by section 6.6",
@@ -7060,9 +7060,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_assq (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_assq_finds_the_first_element_with_the_key, store_assq_of_a_circular_alist_stops_as_at_its_start; reference fixtures s011/body-4987 and s011/body-11518 reach the row (their partial stores lack the alist's frame)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 408": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.7: pop p2 and p1, t := FIX (pointer(p1) - pointer(p2)) mod 2^25; deliver by section 6.6",
@@ -7083,9 +7083,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_pointer_difference (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_pointer_difference_wraps_in_25_bits; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 314": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.7: pop the pointer, raw read of the whole 32-bit word there, then extract the ppss byte (size 0-25, position 0-32) from it, t := FIX of the byte; deliver by section 6.6",
@@ -7112,9 +7112,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_p_ldb (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_worked_example_p_ldb, store_p_ldb_and_p_dpb_at_their_bounds; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 315": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.7: pop the pointer, raw read; ppss size 0 gives FIX of the word's pointer and writes nothing; otherwise pop ppss and value, raw write of the word with the byte replaced, t := NIL; deliver by section 6.6",
@@ -7141,9 +7141,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_p_dpb (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_p_dpb_replaces_the_byte_by_a_raw_write, store_p_ldb_and_p_dpb_at_their_bounds; no reference fixture runs the row (S2.2)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 350": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.9: pop n; trap when the frame size (sp - ap - 1) mod 1024 plus n's pointer exceeds 248; t unchanged; deliver by section 6.6",
@@ -7167,9 +7167,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_assure_pdl_room (src/core/op_pdl.c)",
-      "test": "unit: tests/unit/test_pdl.c, pdl_assure_room_within_the_limit_delivers_t_unchanged, pdl_assure_room_past_the_limit_traps_with_n_popped, pdl_assure_room_takes_the_frame_size_modulo_1024; fixtures: s011/call-285023226, -285023745, -285024168 (run past it)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 447": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.9: pop n; give the n words below it CDR-NEXT and the last CDR-NIL; t := DTP-LIST to the first, or NIL for n = 0; deliver by section 6.6",
@@ -7193,9 +7193,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_make_explicit_stack_list (src/core/op_pdl.c)",
-      "test": "unit: tests/unit/test_pdl.c, pdl_make_explicit_stack_list_links_the_words_below_the_count, pdl_make_explicit_stack_list_of_no_elements_is_nil, pdl_make_explicit_stack_list_reaching_the_function_word_stops, pdl_make_explicit_stack_list_takes_the_count_from_any_data_type; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 467": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.9: as %MAKE-EXPLICIT-STACK-LIST, then the last word CDR-ERROR and the one before CDR-NORMAL (a dotted list); deliver by section 6.6",
@@ -7219,9 +7219,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_make_explicit_stack_list_star (src/core/op_pdl.c)",
-      "test": "unit: tests/unit/test_pdl.c, pdl_make_explicit_stack_list_star_makes_a_dotted_list, pdl_make_explicit_stack_list_star_of_fewer_than_two_stops; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 201": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.9: pop the list, push each element (CDR-NEXT) by the CAR and CDR steps, trap when the frame would pass 248 words; to D-LAST set the top word's CDR-NIL and lm_call_activate; no misc delivery",
@@ -7254,9 +7254,9 @@
       ],
       "allocates": "no; to D-LAST, the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": "lm_t0_op_spread (src/core/op_pdl.c), the CAR and CDR steps lm_t0_car_step and lm_t0_cdr_step, D-LAST lm_t0_call_activate",
-      "test": "unit: tests/unit/test_pdl.c, pdl_spread_pushes_the_elements_and_delivers_nothing, pdl_spread_to_d_last_ends_the_arguments_and_activates_the_call, pdl_spread_past_the_frame_limit_traps_after_the_push, pdl_spread_of_a_dotted_list_takes_the_atom_into_the_car_step, pdl_spread_stop_in_a_step_leaves_the_state_at_its_start, pdl_spread_traps_on_the_first_push_of_a_full_frame, pdl_spread_trap_in_a_cdr_step_keeps_the_pushed_element; fixtures: no committed fixture runs it (the lockstep over a boot, which runs it 6,612 times by frequency.txt, is its reference check)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 419": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.9: pop n and the value into t, then POPPDL by n (section 12.12): lower sp, flush the open call blocks above it; deliver t by section 6.6",
@@ -7284,9 +7284,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_shrink_pdl_save_top (src/core/op_pdl.c), POPPDL's steps lm_t0_poppdl",
-      "test": "unit: tests/unit/test_pdl.c, pdl_shrink_save_top_pops_n_words_and_delivers_the_value, pdl_shrink_save_top_flushes_the_open_call_blocks_above_sp, pdl_shrink_save_top_stops_leave_the_state_at_its_start; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 252": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.9: pop k, then n; stop unless sp >= ap + n + k; flush the open call blocks above b = sp - k - n (section 12.12); copy c = k (1 when k is 0) words from sp - k + 1 up to b + 1, sp := b + c; t unchanged; deliver by section 6.6",
@@ -7345,9 +7345,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_get_2 (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_internal_get_finds_the_value_as_the_worked_example, plist_internal_get_of_a_list_or_locative_walks_its_cdr, plist_internal_get_of_an_instance_stops_naming_the_operation, plist_of_an_array_is_nil_unless_it_is_a_named_structure, plist_internal_get_of_a_dotted_plist_traps_in_the_car_step, plist_trap_inside_the_named_structure_check_stops_as_at_the_start, plist_rows_without_t_and_nil_stop; fixture: s011/body-150026696 (reaches it; its locative plist leads to a page the fixture lacks)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 530": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.3: INTERNAL-GET-3: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; the CAR of the link after the matching indicator, or the default; deliver by section 6.6",
@@ -7379,9 +7379,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_internal_get_3 (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_internal_get_finds_the_value_as_the_worked_example, plist_internal_get_of_a_fixnum_gives_the_default, plist_internal_get_of_an_instance_stops_naming_the_operation; no fixture: the boot runs it on no committed fixture's window",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 470": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.3: GET-LOCATION-OR-NIL: pop the arguments, take the object's property list (symbol property cell, cdr of a list or locative, NIL for other types), walk it two links at a time comparing indicators with EQ; a DTP-LOCATIVE to the link after the matching indicator, or NIL; deliver by section 6.6",
@@ -7414,9 +7414,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_get_location_or_nil (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_get_location_or_nil_gives_the_value_cell, plist_trap_inside_the_named_structure_check_stops_as_at_the_start; no fixture: the boot runs it on no committed fixture's window",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 209": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.4: GETL: pop the indicator list and the object, take the object's property list, and for each indicator in turn walk the indicator list with EQ; the plist tail at the first match, or NIL; deliver by section 6.6",
@@ -7449,9 +7449,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_getl (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_getl_gives_the_tail_at_the_first_match_as_the_worked_example, plist_getl_stop_after_its_pushes_restores_the_arguments, plist_of_an_array_is_nil_unless_it_is_a_named_structure; no fixture: the boot runs it on no committed fixture's window",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 272": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.5: NTHCDR: pop the list, check the count is a non-negative fixnum, take the CDR step count times, stopping at NIL; deliver by section 6.6",
@@ -7481,9 +7481,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_nthcdr (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_nth_and_nthcdr_walk_as_the_worked_example; fixtures: s011/body-4987, s011/body-11518 (agree)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 271": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.5: NTH: pop the list, check the count is a non-negative fixnum, take the CDR step count times, stopping at NIL, then the CAR step; deliver by section 6.6",
@@ -7513,9 +7513,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_nth (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_nth_and_nthcdr_walk_as_the_worked_example, plist_nth_of_a_negative_or_non_fixnum_count_traps_with_n_at_sp; fixture: s011/body-285026339 (agrees)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 520": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.5: NTHCDR-SAFE: pop the list, check the count is a non-negative fixnum; n = 0 returns the object; for n >= 1 the safe CDR overwrites the count register (M-1) with the link's data type, so the walk runs to the end of the list and gives NIL (section 20.10 PQ6); deliver by section 6.6",
@@ -7544,9 +7544,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_nthcdr_safe (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_safe_rows_give_nil_for_a_count_of_one_or_more, plist_nth_of_a_negative_or_non_fixnum_count_traps_with_n_at_sp, plist_walk_of_2_to_the_24_links_stops_as_at_the_start; no fixture: neither the boot nor the Listener traces run it (20.10 PQ6)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 521": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.5: NTH-SAFE: pop the list, check the count is a non-negative fixnum; n = 0 returns the object, then the safe CAR; for n >= 1 the safe CDR overwrites the count register (M-1) with the link's data type, so the walk runs to the end of the list and gives NIL (NIL after the safe CAR) (section 20.10 PQ6); deliver by section 6.6",
@@ -7575,9 +7575,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_nth_safe (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_safe_rows_give_nil_for_a_count_of_one_or_more; no fixture: neither the boot nor the Listener traces run it (20.10 PQ6)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 385": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.6: AP-1: check the index, pop it and the array, the one-dimensional decode (section 16.7, the indirect walk of 18.B4); t := DTP-LOCATIVE to E + q for a boxed array type; deliver by section 6.6",
@@ -7608,9 +7608,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_ap_1 (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c, array_ap_1_gives_a_locative_to_the_element_as_the_worked_example, array_ap_1_of_a_numeric_array_traps_with_both_popped, array_ap_1_traps_on_its_index_and_stops_on_an_undefined_type; no fixture: the boot runs it on no committed fixture's window",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 511": {
       "contract": "docs/microcode-notes/instruction-contract.md section 20.7: TYPEP-STRUCTURE-OR-FLAVOR: pop the type and the object; a named structure compares its name with the type and follows (CAR (NTH 13 description)) from the DEFSTRUCT-DESCRIPTION property (support vector entry 2); an instance MEMQs the type in word 14 of its instance descriptor; T or NIL; deliver by section 6.6",
@@ -7643,9 +7643,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_typep_structure_or_flavor (src/core/op_plist.c)",
-      "test": "unit: tests/unit/test_plist.c, plist_typep_of_another_type_is_nil, plist_typep_of_an_instance_looks_in_its_component_names, plist_typep_of_a_named_structure_follows_element_13, plist_typep_include_cycle_reaches_the_shared_walk_budget; no fixture: the boot runs it on no committed fixture's window",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 347": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.3: %OPEN-CALL-BLOCK: pop the destination (4 maps to D-RETURN), the ADI pair count and the function; lm_call_open (section 14.2); with ADI, set the previous-ADI flags, LCTYP for a fexpr pair and ADI-PRESENT; t := the function; deliver by section 6.6",
@@ -7674,9 +7674,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_open_call_block (src/core/op_call.c)",
-      "test": "unit: tests/unit/test_call.c call_open_call_block_opens_a_block_that_activate_enters, call_open_call_block_delivers_the_function, call_open_call_block_maps_destination_4_and_stops_past_it, call_open_call_block_marks_the_adi_and_a_fexpr_call, call_open_call_block_stops_when_the_adi_reaches_ap, call_open_call_block_takes_an_adi_whose_lowest_word_is_above_ap, call_open_call_block_stop_at_the_pdl_limit_restores_the_operands; fixtures s011/call-285023226, s011/call-285023745, s011/call-285024168 (the open agrees with the trace; each fixture then stops on a frame it does not hold)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 349": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.3: %ACTIVATE-OPEN-CALL-BLOCK: CDR-NIL on the word at sp, then lm_call_activate (section 14.4); the instruction's destination is not used",
@@ -7696,9 +7696,9 @@
       ],
       "allocates": "no; its activation (lm_call_activate) is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": "lm_t0_op_activate_open_call_block (src/core/op_call.c)",
-      "test": "unit: tests/unit/test_call.c call_open_call_block_opens_a_block_that_activate_enters, call_activate_open_call_block_with_no_argument_marks_the_function, call_open_call_block_marks_the_adi_and_a_fexpr_call; no fixture: no committed fixture's window reaches it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 415": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.4: %XBUS-READ: fixnum offset; raw read at 177000000 + offset through the funnel's device windows; t := the word as a fixnum or the overflow bignum (numbers contract 5.7); deliver by section 6.6",
@@ -7725,9 +7725,9 @@
       "external_effects": [
         "device register read"
       ],
-      "handler": "lm_t0_op_xbus_read (src/core/op_bus.c)",
-      "test": "unit: tests/unit/test_bus.c bus_xbus_read_of_the_tv_control_register_as_the_worked_example, bus_xbus_read_gives_a_fixnum_or_the_overflow_bignum, bus_xbus_read_out_of_the_window_stops_as_at_the_start, bus_read_of_an_unlisted_register_stops_as_at_the_start, bus_reads_trap_a_non_fixnum_with_nothing_popped, bus_xbus_read_stop_in_the_overflow_bignum_rewinds; no fixture: no committed fixture's window reaches it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 416": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.4: %XBUS-WRITE: the word as 32 bits (fixnum or bignum), fixnum offset; raw write at 177000000 + offset through the funnel's device windows; t := the offset word plus 177000000; deliver by section 6.6",
@@ -7756,9 +7756,9 @@
       "external_effects": [
         "device register write"
       ],
-      "handler": "lm_t0_op_xbus_write (src/core/op_bus.c)",
-      "test": "unit: tests/unit/test_bus.c bus_xbus_write_of_a_fixnum_as_the_worked_example, bus_xbus_write_of_a_bignum_writes_its_low_32_bits, bus_xbus_write_traps_on_the_word_then_the_offset, bus_xbus_write_takes_a_character_offset_but_not_a_character_word, bus_xbus_write_runs_the_transport_trap_protocol_on_the_header, bus_xbus_write_out_of_the_window_stops_as_at_the_start; no fixture: no committed fixture's window reaches it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 365": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.4: %UNIBUS-READ: fixnum byte address; raw read at 177400000 + bits 1-17 of it through the funnel's Unibus window; t := FIX of the 16-bit register; deliver by section 6.6",
@@ -7785,9 +7785,9 @@
       "external_effects": [
         "device register read"
       ],
-      "handler": "lm_t0_op_unibus_read (src/core/op_bus.c)",
-      "test": "unit: tests/unit/test_bus.c bus_unibus_read_of_the_clock_as_the_worked_example, bus_read_of_an_unlisted_register_stops_as_at_the_start, bus_reads_trap_a_non_fixnum_with_nothing_popped; no fixture: no committed fixture's window reaches it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 366": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.4: %UNIBUS-WRITE: fixnum word, fixnum byte address; raw write of the word at 177400000 + bits 1-17 of the address; t := the word; deliver by section 6.6",
@@ -7814,9 +7814,9 @@
       "external_effects": [
         "device register write"
       ],
-      "handler": "lm_t0_op_unibus_write (src/core/op_bus.c)",
-      "test": "unit: tests/unit/test_bus.c bus_unibus_write_writes_the_register_and_delivers_the_word, bus_unibus_write_traps_on_the_word_then_the_address, bus_unibus_write_takes_a_character_word_and_address; no fixture: no committed fixture's window reaches it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 388": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.5: AP-LEADER: the leader address of section 16.10 (fixnum index, GAHDR, leader bit and length checks); t := DTP-LOCATIVE to the slot; deliver by section 6.6",
@@ -7844,9 +7844,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_ap_leader (src/core/op_array.c)",
-      "test": "unit: tests/unit/test_array.c array_ap_leader_gives_a_locative_to_the_slot_as_the_worked_example, array_ap_leader_traps_as_array_leader_does; no fixture: no committed fixture's window reaches it",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 448": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.7: %DRAW-CHAR: select the sheet and position (section 21.6); read the font's raster shape from its leader; for each raster row combine its bits with the TV word(s) by the ALU function, skipping words outside the sheet; t := NIL; deliver by section 6.6",
@@ -7885,9 +7885,9 @@
       "external_effects": [
         "TV memory writes"
       ],
-      "handler": "lm_t0_op_draw_char (src/core/op_tv.c)",
-      "test": "unit: tests/unit/test_tv.c, tv_draw_char_draws_the_worked_example; fixtures: none (no fixture executes the row; 21.11 BQ1)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 449": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.8: %DRAW-RECTANGLE: select the sheet and position (section 21.6); combine a mask with each word of the rectangle's columns by the ALU function; TV-ERASE-OFF-SCREEN off the sheet; t := NIL; deliver by section 6.6",
@@ -7925,9 +7925,9 @@
       "external_effects": [
         "TV memory writes"
       ],
-      "handler": "lm_t0_op_draw_rectangle (src/core/op_tv.c)",
-      "test": "unit: tests/unit/test_tv.c, tv_rectangle_draws_the_worked_example_and_loads_the_sheet; fixtures: none (no fixture executes the row; 21.11 BQ1)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 525": {
       "contract": "docs/microcode-notes/instruction-contract.md section 21.5: INDICATORS-VALUE: a lone POPJ; pops nothing and leaves t as the previous instruction left it; deliver t by section 6.6",
@@ -7948,9 +7948,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": "lm_t0_op_indicators_value (src/core/op_misc.c)",
-      "test": "unit: tests/unit/test_misc.c misc_indicators_value_delivers_t_unchanged_and_pops_nothing; fixture s27/call-1035007651 (agrees)",
-      "status": "implemented"
+      "handler": null,
+      "test": null,
+      "status": "specified"
     },
     "MISC 362": {
       "contract": "docs/microcode-notes/instruction-contract.md section 19.6: pop the array, GAHDR; with a leader whose element 0 (raw read at L - 2) is a fixnum, t := FIX of it; otherwise ARRAY-LENGTH's result; deliver by section 6.6",

@@ -3,10 +3,10 @@
 
 /*
  * The state image reader and writer (design.md section 10.3, version 2;
- * MACH is docs/state-contract.md section 6.2). Only version 2 is read.
+ * MACH is docs/state-contract.md section 2.2). Only version 2 is read.
  * An image is a little-endian byte string: a 32-byte header, then the
  * sections IDNT, MACH, AMEM, PMEM, DISK, the optional device record DEVS
- * (docs/state-contract.md 6.3) and END, each a 16-byte section header,
+ * (docs/state-contract.md 2.3) and END, each a 16-byte section header,
  * its payload and zero padding to a multiple of 8. END holds the
  * SHA-256 of every byte before its section header.
  *
@@ -66,7 +66,7 @@
  */
 #define LM_STATE_A_WORDS 1024u
 
-/* The A-memory word groups MACH carries (docs/state-contract.md 6.1). */
+/* The A-memory word groups MACH carries (docs/state-contract.md 2.1). */
 #define LM_STATE_CONS_CACHE_WORDS 5u
 #define LM_STATE_SCAV_WORDS 6u
 
@@ -125,7 +125,7 @@ typedef struct lm_state_ident {
 
 /*
  * MACH: the serialized fields of the machine state, in the order and with
- * the meaning of docs/state-contract.md section 6.1. A "word" is a guest
+ * the meaning of docs/state-contract.md section 2.1. A "word" is a guest
  * word with its tag bits; an address is a 24-bit virtual word address.
  */
 typedef struct lm_state_mach {
@@ -202,7 +202,7 @@ typedef enum lm_state_error {
 	LM_STATE_EOVERLAY,       /* overlay identifier disagrees with the
 	                            records, or names one in a partial image */
 	LM_STATE_EDEVICES,       /* DEVS's record version or a field out of
-	                            range (docs/state-contract.md 6.3) */
+	                            range (docs/state-contract.md 2.3) */
 	/* The caller's side. */
 	LM_STATE_EPARTIAL,       /* a partial image for a sink without absence */
 	LM_STATE_ESINK,          /* a sink callback refused */
@@ -214,7 +214,7 @@ typedef enum lm_state_error {
 const char *lm_state_strerror(lm_state_error_t error);
 
 /*
- * Whether the image is partial (flag bit 1, docs/state-contract.md 6.2).
+ * Whether the image is partial (flag bit 1, docs/state-contract.md 2.2).
  * In a partial image the recorded frames and disk blocks are the present
  * ones: every other frame below configured_frames and every other block
  * of the disk is absent, and an engine that reaches one stops with FAULT

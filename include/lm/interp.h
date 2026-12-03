@@ -75,40 +75,40 @@ typedef struct lm_events {
  * stack group on entry; docs/state-contract.md 1.2, and section 3 for the
  * exclusive limit). Whoever makes a stack group current sets them. A read
  * or store of a PDL word must address a word from pdl_origin to sp; a
- * push at or past pdl_limit stops (state contract D6).
+ * push at or past pdl_limit stops (state contract D6 at tag macro-interpreter).
  *
  * special_pdl_origin, special_pdl_limit and special_pdl_end bound its
- * special PDL (docs/microcode-notes/instruction-contract.md 15.2). special_pdl_origin
- * (A-QLBNDO) is the lowest word on it, so an empty special PDL has sb =
- * special_pdl_origin - 1; an unbind that would read below it stops.
- * special_pdl_limit (A-QLBNDH) is the soft limit a bind checks sb
+ * special PDL (docs/microcode-notes/instruction-contract.md 15.2).
+ * special_pdl_origin (A-QLBNDO) is the lowest word on it, so an empty special
+ * PDL has sb = special_pdl_origin - 1; an unbind that would read below it
+ * stops. special_pdl_limit (A-QLBNDH) is the soft limit a bind checks sb
  * against; its derivation is provisional (15.12 U1). special_pdl_end
  * (A-QLBNDRH) is the end of the special PDL's array: the soft limit never
- * exceeds it, and sb stays below it even when a trap has let sb pass the
- * soft limit. Both high limits are the first address past the words they
- * allow (state contract 3). Whoever makes a stack group current sets all
- * three.
+ * exceeds it, and sb stays below it even when a trap has let sb pass the soft
+ * limit. Both high limits are the first address past the words they allow
+ * (state contract 3 at tag macro-interpreter). Whoever makes a stack group
+ * current sets all three.
  *
  * constants_origin is the origin of CONSTANTS-AREA (A-V-CONSTANTS-AREA),
  * and localp_known says that the local block pointer the microcode keeps
- * (A-LOCALP) equals the one derived from the frame (state contract D7).
- * nil is the typed pointer of NIL (A-V-NIL), which the conditional
- * branches test t against, and true_value that of T (A-V-TRUE). All of
- * them come from the boot contract (S3.1), or from a state image's
- * A-memory through lm_load (lm/load.h); until a caller sets
- * constants_known, localp_known, nil_known or true_known, a register-4
- * operand, a LOCAL address, a NIL test or an operation that may produce
- * NIL or T stops LM_STOP_UNIMPLEMENTED. The interpreter also sets
- * localp_known itself when a frame is entered (14.4) or returns (14.8).
+ * (A-LOCALP) equals the one derived from the frame (state contract D7 at tag
+ * macro-interpreter). nil is the typed pointer of NIL (A-V-NIL), which the
+ * conditional branches test t against, and true_value that of T (A-V-TRUE). All
+ * of them come from the boot contract (S3.1), or from a state image's A-memory
+ * through lm_load (lm/load.h); until a caller sets constants_known,
+ * localp_known, nil_known or true_known, a register-4 operand, a LOCAL address,
+ * a NIL test or an operation that may produce NIL or T stops
+ * LM_STOP_UNIMPLEMENTED. The interpreter also sets localp_known itself when a
+ * frame is entered (14.4) or returns (14.8).
  *
  * a_memory is the machine's A-memory, indexed by A-memory address, the
  * M-memory words 0-37 at their own indexes (docs/state-contract.md 1).
- * It holds the window set (lm_state_window_a of lm/state_layout.h), and the rest of the compared set
- * (lm_state_compared_a), the device-model words, held as loaded; A
- * 215-217 are window words a comparison leaves out (X2). Every other
- * index is zero: the machine keeps that state elsewhere (lm_state_t, the
- * facts below, the funnel's page table) or not at all. lm_load fills it
- * from a state image's AMEM.
+ * It holds the window set (lm_state_window_a of lm/state_layout.h), and the
+ * rest of the compared set (lm_state_compared_a), the device-model words, held
+ * as loaded; A 215-217 are window words a comparison leaves out (X2). Every
+ * other index is zero: the machine keeps that state elsewhere (lm_state_t, the
+ * facts below, the funnel's page table) or not at all. lm_load fills it from a
+ * state image's AMEM.
  *
  * band names the band the world came from, for reports; it may be NULL.
  * events is the run's event source, NULL for a run with no log.

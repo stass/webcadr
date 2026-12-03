@@ -113,7 +113,7 @@ print_flags(uint32_t flags)
 	putchar('\n');
 }
 
-/* DEVS (docs/state-contract.md 6.3): its fields, and the TV memory's
+/* DEVS (docs/state-contract.md 2.3): its fields, and the TV memory's
  * nonzero words counted. */
 static void
 print_devices(const lm_state_image_t *img)

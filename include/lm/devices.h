@@ -17,7 +17,7 @@
  * register's bits 0-3, the IOB CSR and whether it has been written, the
  * two mouse registers, the Chaosnet interface (13.2) and the clock latch
  * (5.1): the device record of lm/device_record.h. A machine loaded from a
- * state image without a device record (state contract 6.3) knows none of
+ * state image without a device record (state contract 2.3) knows none of
  * them, and a use of an unknown part stops (contract 8): every TV memory
  * access; a read of the TV control register and the tick's test of its
  * bit 3, until a write of it; a read of either mouse register; a read of
@@ -67,7 +67,7 @@ void lm_devices_detach(void);
 void lm_devices_power_on(void);
 
 /*
- * Installs a device record (state contract 6.3) as the device state,
+ * Installs a device record (state contract 2.3) as the device state,
  * every part known, and returns true; call it after the attach. Returns
  * false, changing nothing, for a record lm_device_record_valid()
  * refuses. The configured Chaosnet address is kept for a later reset
@@ -160,14 +160,15 @@ typedef struct lm_disk_config {
  * at most LM_DISK_MAX_BLOCKS) or does not fit the disk address fields
  * (at most 10000 cylinders, 400 heads and 400 blocks per track, octal),
  * or the base image is larger than the label, or the paging partition
- * (lm_disk_paging) does not lie inside the label's blocks (docs/state-contract.md 6.2, A 314-315).
- * The config's memory must outlive the attachment.
+ * (lm_disk_paging) does not lie inside the label's blocks
+ * (docs/state-contract.md 2.2, A 314-315). The config's memory must outlive the
+ * attachment.
  */
 bool lm_disk_attach(const lm_disk_config_t *config);
 
 /*
  * The paging partition (A-DISK-OFFSET and A-DISK-MAXIMUM, from a state
- * image's loader words; docs/state-contract.md 6.2): its first block and
+ * image's loader words; docs/state-contract.md 2.2): its first block and
  * its size in pages, one block each. lm_disk_set_paging declares it,
  * or none for NULL or a size of 0; lm_disk_paging returns it, or NULL
  * when none is declared. Attaching or detaching the disk leaves it.
@@ -196,12 +197,12 @@ bool lm_disk_record(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES]);
 
 /*
  * A block outside a transfer, for the boot's raw disk accesses
- * (docs/microcode-notes/boot-contract.md B3, B5, B6). lm_disk_read_block() gives the
- * block as last written, or the base image's; lm_disk_write_block() writes
- * it as a write transfer does: into the overlay, the write generation
- * advanced by one. False, changing nothing, when no disk is attached, the
- * block is past the disk or absent, the base image cannot read it, or the
- * overlay is full.
+ * (docs/microcode-notes/boot-contract.md B3, B5, B6). lm_disk_read_block()
+ * gives the block as last written, or the base image's; lm_disk_write_block()
+ * writes it as a write transfer does: into the overlay, the write generation
+ * advanced by one. False, changing nothing, when no disk is attached, the block
+ * is past the disk or absent, the base image cannot read it, or the overlay is
+ * full.
  */
 bool lm_disk_read_block(uint32_t block, uint8_t bytes[LM_DISK_BLOCK_BYTES]);
 bool lm_disk_write_block(uint32_t block,

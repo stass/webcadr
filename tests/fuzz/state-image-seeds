@@ -4,7 +4,7 @@
 # frozen_string_literal: true
 # Writes the seed corpus of build/fuzz/fuzz-state-image into DIR: state
 # images of version 2 laid out as design.md section 10.3 and
-# docs/state-contract.md section 6.2 give them, which the reader accepts.
+# docs/state-contract.md section 2.2 give them, which the reader accepts.
 # The contents are invented, not taken from an export: a profile "100"
 # image of no frames and no blocks (the smallest, 4,640 bytes), one with two
 # frames and two disk blocks, one naming an overlay without deterministic
@@ -35,12 +35,12 @@ module StateImageSeeds
   FIX_323 = (DTP_FIX << 25) | 323 # the microcode version word
 
   Partition = Data.define(:name, :first, :blocks, :fill)
-  # The MACH fields of docs/state-contract.md 6.2, in their order; the
+  # The MACH fields of docs/state-contract.md 2.2, in their order; the
   # cons caches and scav are arrays of 5 and 6 words.
   Mach = Data.define(:icount, :vtime, :next_tick, :timer_due, :events_delivered, :flags, :fef, :pc,
                      :ap, :ipmark, :sp, :sb, :t, :trap_ap_level, :processor_flags, :scons_cache,
                      :lcons_cache, :findcore_scan, :aging_scan, :scav, :tv_clock_counter, :bus_status)
-  # The device record of docs/state-contract.md 6.3, the scalar fields in
+  # The device record of docs/state-contract.md 2.3, the scalar fields in
   # their order; rx and tx are the buffers' words, tv the nonzero TV words
   # as {index => word}.
   Devices = Data.define(:tv_control, :iob_csr, :mouse1, :mouse2, :address, :enables, :rx_next,

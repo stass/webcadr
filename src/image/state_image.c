@@ -13,7 +13,7 @@
 
 #include "../core/profile_id.h"
 
-/* The sections in file order; DEVS is optional (state contract 6.3). */
+/* The sections in file order; DEVS is optional (state contract 2.3). */
 enum { IDNT, MACH, AMEM, PMEM, DISK, DEVS, END };
 
 static const uint8_t magic[8] = {'L', 'M', 'S', 'T', 'A', 'T', 'E', 0};
@@ -47,7 +47,7 @@ _Static_assert(A_WINDOW_LIMIT - A_WINDOW_LOWEST == LM_STATE_A_WORDS,
 #define DISK_HEAD 32u
 #define BLOCK_RECORD (8u + LM_STATE_BLOCK_BYTES)
 
-/* DEVS's payload offsets, decimal (state contract 6.3). */
+/* DEVS's payload offsets, decimal (state contract 2.3). */
 #define DEVS_RX_WORDS 48u
 #define DEVS_TX_WORDS 560u
 #define DEVS_TV 1072u
@@ -288,7 +288,7 @@ put_words(uint8_t *p, const lm_q_t *words, uint32_t n)
 }
 
 /*
- * The time rules of docs/state-contract.md 6.2. Without deterministic time
+ * The time rules of docs/state-contract.md 2.2. Without deterministic time
  * every time field is zero. With it, vtime counts every instruction, the
  * next tick is the first multiple of the tick period after vtime, and an
  * armed timer is still ahead: the boundary's delivery has run, so whatever

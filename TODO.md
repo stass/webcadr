@@ -8,7 +8,6 @@ items are deleted; git history is the record.
 The plan's stages are tracked in [plan.md](plan.md); this file holds work
 that falls outside or between its packages.
 
-
 ## Bugs by subsystem
 
 ### Reference simulator (usim fork)
@@ -73,11 +72,6 @@ that falls outside or between its packages.
   upstream's removed host-wide server. Packets move in the reference (the
   fork's level Chaosnet interrupt); how far `make-system` gets without a
   server is in E11 part 3.
-- [Medium] profile (`profiles/100/io.json`): record the microcode's
-  readers of the microsecond clock (`%BEEP`, the page swap, timestamped
-  Unibus input, the timed-output wait, mouse tracking, metering) with the reads each makes per operation
-  and its citation, so T0 advances virtual time as the reference does
-  (design 11.1 at 52fa4de).
 - [Low] usim fork: deterministic mode raises interval-timer vector 274
   16 v microseconds of virtual time after a write of v (v = 0 fires at the next boundary);
   no source or run confirms the hardware semantics. System 100 never
@@ -128,7 +122,7 @@ that falls outside or between its packages.
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
 - [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
-  section (docs/state-contract.md 6.3: TV memory and control register,
+  section (docs/state-contract.md 2.3: TV memory and control register,
   IOB CSR, mouse registers, Chaosnet interface, clock latch), so every
   export loads with that state unknown and stops at its first keyboard
   event, TV access, tick, mouse read or Chaosnet access (device contract
@@ -152,7 +146,6 @@ that falls outside or between its packages.
   runs sharing a directory can race on a `.tmp` name (as the single export
   can), and an unreached `export_at` exits before the windows report and
   the final `D` line.
-
 
 ### Profile extractors
 
@@ -481,14 +474,6 @@ that falls outside or between its packages.
   compile-to-core allocation in qclap.lisp. A name census (no release
   file but the constants file and its patch names a fast-FEF type or
   field) would replace them and hold by construction.
-- [Low] src/isa/decode.c: an AREFI word with displacement 0776 (register 7,
-  k 62, such as `020776`) counts as two halfwords and takes its register
-  and index from the second, so a stop report or a disassembly names it
-  AR-1. The microcode runs AREFI-NEW from the first halfword alone
-  (docs/microcode-notes/instruction-contract.md 16.1), and the interpreter selects its row
-  from `raw` (`arefi_row`), so it stops as the unused row. Whether the
-  guest disassembler reads it as extended is unverified; settle that and
-  make the decoder agree.
 - [Low] src/isa/decode.c: misc numbers 128-143 decode as UNBIND with the
   disassembler's count, number - 127 (`operations`), while misc.json names
   number 128 `UNBIND-0`; the PDL-POP range agrees with its names
@@ -509,9 +494,17 @@ that falls outside or between its packages.
   DISASSEMBLE text by design (register 4 shown as `QAQT|n` instead of the
   constant, `(none)`, the ` ; ` status marks, `#` misc numbers); E2's
   comparison must normalise these.
+- [Low] src/isa/decode.c: an AREFI word with displacement 0776 (register 7,
+  k 62, such as `020776`) counts as two halfwords and takes its register
+  and index from the second, so a stop report or a disassembly names it
+  AR-1. The microcode runs AREFI-NEW from the first halfword alone; decode
+  it so.
 - [Low] src/isa/decode.c: `required_destinations` (isa.json) is not
   applied: a misc instruction with a destination its entry does not allow
-  decodes legal. Decide in S2 whether the interpreter checks it.
+  decodes legal.
+- [Low] docs/device-contract.md 2.4: "a list of more than 177777 CCWs stops
+  before CCW 200000" is ambiguous by one; settle the wording when the
+  transfer is specified (S2.2a).
 
 ### Build
 
@@ -533,7 +526,6 @@ that falls outside or between its packages.
   except an explicitly named one, or emit a separate "has entry" table.
 
 ### Guest memory
-
 
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
@@ -566,18 +558,6 @@ that falls outside or between its packages.
   the constant's register to the map write or bound it by the field;
   nothing checks that every `forward` kind has an address rule; only a
   `(LISP-BYTE f) MD` test counts as testing the word.
-- [Medium] src/core/mem.c, design.md 4.5 and 8.1 at 52fa4de: three table outcomes stop
-  with `LM_MEM_UNIMPLEMENTED` because they depend on state the tables do
-  not describe: `self_reference` (every D-TRANSPORT read of a
-  `DTP-SELF-REF-POINTER`, routine in flavor methods; the word decides
-  `TRANS-SRP`, README transport `handlers`), `stack_closure_check`
-  (every typed store of a `DTP-STACK-CLOSURE`) and `extra_pdl_check` (a
-  stored pointer into an extra-PDL page). Old-space pointers stop with
-  `LM_MEM_NEEDS_TRANSPORT` until the collector exists. The lockstep
-  differential and E8 close the outcomes. The committed fixture
-  call-54349 stops on `self_reference` at its boundary N (MOVE of
-  FEF|20, data type 33 octal; pinned in
-  tests/integration/test_lm_lockstep.rb).
 - [Medium] src/core/mem.c `lookup`, include/lm/mem.h "Resident pages":
   the resident fill takes the oldspace and extra-PDL flags from the
   entry's second word, as the microcode's map reload does (layout.json
@@ -603,8 +583,7 @@ that falls outside or between its packages.
   stop as after the JUMP executes.
 - [Medium] src/image/save.c `save_a_memory` and src/image/load.c: the
   A-memory registers lm_load reads facts from and lm_save writes are two
-  hand-kept lists, and tests/unit/test_save.c compares lm_t fields by
-  hand; a fact added to one side round-trips as 0 unnoticed. Put the pair
+  hand-kept lists; a fact added to one side round-trips as 0 unnoticed. Put the pair
   side by side (one register table both walk) and compare whole structs
   with a named exclusion set. The same table should give
   tools/lm/checkpoint.c `engine_a` its words: it restates lm_save's
@@ -634,14 +613,13 @@ that falls outside or between its packages.
   runtime has no disk layer to take the DISK section's blocks. When it
   lands, a partial image's unrecorded blocks are absent and a transfer,
   read or write, that touches one stops with `FAULT` naming the block
-  (docs/state-contract.md 6.2), as an absent frame does with
+  (docs/state-contract.md 2.2), as an absent frame does with
   `LM_MEM_ABSENT`.
 - [Low] src/image/load.c `localp_derived`: the derivation takes the
   frame from MACH `ap` and the index from A-memory M-AP without checking
   that they name the same frame; with `A-PDL-BUFFER-VIRTUAL-ADDRESS` and
   `A-PDL-BUFFER-HEAD` (A 431, 432) in the table, the loader could convert
-  `A-LOCALP` to a virtual address and compare it directly. All 40 s011
-  fixture images derive it equal.
+  `A-LOCALP` to a virtual address and compare it directly.
 
 ### Machine description and load
 
@@ -662,17 +640,15 @@ that falls outside or between its packages.
 - [Medium] src/image/load.c (`lm_load`): the PDL bounds `A-QLPDLO`,
   `A-QLPDLH`, `A-QLBNDO`, `A-QLBNDH` and `A-QLBNDRH` come from the image's
   A-memory, checked only for order, the paged space and the frame
-  pointers (lm_run's entry check), so a crafted image can set a limit
+  pointers, so a crafted image can set a limit
   past its stack group's array and let pushes and the leave's micro-stack
   block write past it (inside guest memory). Derive them from A 46 as
-  docs/microcode-notes/stack-group-contract.md 5 step 2 does (boot_entry.c `pdl_bounds`
-  already does for B14) and refuse an image whose words disagree,
+  docs/microcode-notes/stack-group-contract.md 5 step 2 does and refuse an image whose words disagree,
   accepting `A-QLBNDH` equal to `A-QLBNDRH` (a trap raises it). Open:
   whether the load's reads may fault (no disk is attached at
   load) or must peek, and whether an image whose stack-group pages are
   not resident is refused or loaded unverified; every synthetic test
-  image (test_load.c, test_save.c, test_lm_fixture.rb, the state-image
-  seeds) then needs a stack group. The bound is origin + min(length,
+  image and state-image seed then needs a stack group. The bound is origin + min(length,
   limit) for both PDLs, the rule of boot contract B14 and stack-group
   contract 5 step 2 (uc-stack-groups 186-188, 200-204).
 
@@ -683,26 +659,29 @@ that falls outside or between its packages.
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer
   have one. Specify and add it with the browser host.
-- [Medium] src/dev/disk.c `move_page`: a physical access that stops in
-  the middle of a page (an absent frame of a partial store, the running
-  word guard) leaves that page partly moved; contract 2.4 allows a stop
-  only between pages. Check the page's frame before moving it.
-- [Low] docs/device-contract.md 2.4: "a list of more than 177777 CCWs
-  stops before CCW 200000" is ambiguous by one; src/dev/disk.c stops
-  before CCW index 200000 (so 200000 CCWs complete). Settle the wording
-  and add a test at the limit.
-- [Low] src/dev/devices.c `AVAR_TV_CLOCK_RATE` is written as
-  `LM_WINDOW_BASE + 120` from profiles/100/state.json; have
-  tools/gen-interp-layout emit `LM_AVAR_TV_CLOCK_RATE` instead.
 
-### Residue of the interpreter removal
+### Kept code awaiting its rewrite
 
+- [Medium] src/core/mem.c `lm_mem_set_device`, src/dev/devices.c: a device
+  installed with `LM_DEVICE_READS_PURE` (the X-bus handler) is trusted:
+  the funnel does not stop a handler that writes from inside such a read.
+  Check the declaration, or drop the flag, in S2.6a's rewrite of mem.c.
+- [Low] src/dev/disk.c `lm_disk_set_paging`, `lm_disk_attach`: that the
+  paging partition lies inside the disk is not checked when the
+  partition is declared after the disk is attached; check in both orders.
+- [Low] src/core/mem.c `lm_mem_write_tested`, `lm_mem_write_test`: which
+  raw stores run the write test is a list of call sites each caller must
+  remember. S2.6a's rewrite gives the memory layer one tested store and
+  one untested store, named for what they do.
+- [Low] profiles/100/evidence/S0.7.md: `A-TV-CLOCK-COUNTER` and
+  `A-DISK-IDLE-TIME` are zero in both S0.7 exports, although the 60 Hz
+  handler updates them; find out whether the reference runs that path.
 - [High] src/image/save.c, src/image/load.c, tools/lm/checkpoint.c,
   tools/lm/state.c: kept image-parsing and comparison code has no test
   until S2.3a: `lm_save_describe` and `lm_save_write`, `lm_load_disk`,
   `lm_checkpoint_compare` with `lm_record_take`, and the detach-on-refusal
-  path in `lm_load`. Their tests booted through `lm_boot` or read the
-  removed fixtures. Write them against the version 3 sections.
+  path in `lm_load`. Nothing in the tree boots an image or
+  holds a version 2 fixture to test them with. Write them against the version 3 sections.
 - [Medium] tools/lm/lockstep.c, tools/lm/checkpoint.c: the comparison
   library has no caller until S2.7c returns `lm compare`.
 - [Low] src/core/mem.c, include/lm/mem.h: the pager hooks
@@ -716,7 +695,7 @@ that falls outside or between its packages.
   `LM_MICRO_STACK_DEPTH`, the tokens and the activation in interp.h; the
   enum named `lm_run` and the unused `lm_stop_t` fields in state.h;
   includes that nothing uses in save.c, disk.c, chaos.c, devices.c and
-  test_lockstep.c; comments that still describe removed behaviour in
+  test_lockstep.c; comments that describe behaviour the code no longer has in
   devices.h, events.h, lockstep.h, pht.h and load.c. Remove them.
 
 ## Security residuals
@@ -727,12 +706,6 @@ that falls outside or between its packages.
 
 ## Planned features
 
-
-  Activation is bounded by instruction contract 3.2's work budget (1.1,
-  CE1): a circular function-cell chain or closure binding list loops in
-  the runtime as on the CADR until the funnel's work count (above)
-  lands.
-
 - [Low] docs/device-contract.md 13.9, src/dev/chaos.c: no Chaosnet medium
   can be attached (`lm_chaos_medium_t`, `lm_chaos_attach_medium`): a
   medium answers through `lm_event_queue_t`, the event package's queue
@@ -742,8 +715,6 @@ that falls outside or between its packages.
   indexes only, so the kept event of tools/lm/events.c (the same index
   again, a lower index while one is kept) is not fuzzed. Drive the index
   sequence from the fuzz input.
-
-
 
 - [Low] profiles/100/catalog: `MISC 424 FLOAT` is declared with two
   arguments (`defmic` 308, "exist only for old code") but its routine

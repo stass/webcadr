@@ -37,7 +37,7 @@ class TestStateImage < Minitest::Test
     padded_text(s[:profile], 16) + u32(0o1200000503, s[:block_bytes], s[:disk_blocks], 0) + ("\x11" * 32) +
     partition(s[:band]) + partition(s[:microload])
 
-  # MACH as state contract 6.2 lays it out; ap, ipmark and sp are :stack.
+  # MACH as state contract 2.2 lays it out; ap, ipmark and sp are :stack.
   def mach(s) =
     u64(*s[:time]) + u32(s[:flags], s[:fef], s[:pc], *s[:stack], s[:sb], 0o600000000, 0o3200000000,
                          s[:processor_flags]) +

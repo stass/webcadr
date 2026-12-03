@@ -4,7 +4,7 @@
 /*
  * The device record: the device state that outlives an operation and has
  * no A-memory word (docs/device-contract.md 8, 13.2), as a state image's
- * DEVS section carries it (docs/state-contract.md 6.3, record version 1).
+ * DEVS section carries it (docs/state-contract.md 2.3, record version 1).
  * The state image reader (lm/state_image.h) decodes and validates it;
  * lm_devices_save() and lm_devices_restore() (lm/devices.h) move it out of
  * and into the device models. Numbers are octal unless marked decimal.
@@ -32,7 +32,7 @@
 
 /*
  * One device state, every part known. Each field holds the values the
- * reader accepts (state contract 6.3): tv_control bits 0-3; iob_csr 0
+ * reader accepts (state contract 2.3): tv_control bits 0-3; iob_csr 0
  * while unwritten since the run's origin, else the stored 4 or 5; the
  * mouse registers bits 0-15; the Chaosnet address 1-177777, enables 0,
  * 20, 40 or 60, rx_next at most rx_len, and every buffer slot from its

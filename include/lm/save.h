@@ -3,14 +3,14 @@
 
 /*
  * Saving a machine as a state image (design.md 10.3, docs/state-contract.md
- * 6.2): the inverse of lm_load (lm/load.h). lm_load of the image gives
+ * 2.2): the inverse of lm_load (lm/load.h). lm_load of the image gives
  * back the MACH fields, the facts, the A-memory, the page hash table and
  * the store and the paging partition; not what an image does not carry
  * (lm/load.h): the disk layer and band, which the caller attaches with
  * lm_load_disk (lm/load.h). The device record
  * (DEVS) is written when every part of the device state is known
- * (lm_devices_save, docs/state-contract.md 6.3). It reads the machine, the store of lm/mem.h and
- * the disk layer of lm/devices.h, and changes nothing.
+ * (lm_devices_save, docs/state-contract.md 2.3). It reads the machine, the
+ * store of lm/mem.h and the disk layer of lm/devices.h, and changes nothing.
  *
  * The image is complete: the store's frames that are not all zero, every
  * one present (a store with an absent frame cannot be saved), and the
@@ -40,18 +40,19 @@
  *     pointer field: the load takes them from pointer fields;
  *   - A-CATCH-COUNT and A-CATCH-ACTION, the catch fields, whole words;
  *   - M-AP and A-LOCALP, PDL-buffer indexes, of which lm_load uses only
- *     the difference (docs/state-contract.md D7). M-AP is ap's offset from
- *     A-QLPDLO modulo the buffer's words. A-LOCALP is M-AP plus the local
- *     block origin of the frame at ap when localp_known and that frame's
- *     entry state can be peeked, else M-AP plus 0400, which no 8-bit
+ *     the difference (docs/state-contract.md D7 at tag macro-interpreter). M-AP
+ *     is ap's offset from A-QLPDLO modulo the buffer's words. A-LOCALP is M-AP
+ *     plus the local block origin of the frame at ap when localp_known and that
+ *     frame's entry state can be peeked, else M-AP plus 0400, which no 8-bit
  *     origin equals, so lm_load reads it back as unknown.
  *
  * Each word carries the tag the CADR's does in both S0.7 exports, as the
- * loader-words table of docs/state-contract.md 6.2 lists them; lm_load
+ * loader-words table of docs/state-contract.md 2.2 lists them; lm_load
  * takes the pointer field of the table registers and A-V-CONSTANTS-AREA.
- * M-AP is 3 at the first instruction of a boot (docs/microcode-notes/boot-contract.md 9),
- * which these rules reproduce; A-LOCALP is derived and not compared (X5).
- * The CADR's M-AP elsewhere is unverified, and lm_load does not see it.
+ * M-AP is 3 at the first instruction of a boot
+ * (docs/microcode-notes/boot-contract.md 9), which these rules reproduce;
+ * A-LOCALP is derived and not compared (X5). The CADR's M-AP elsewhere is
+ * unverified, and lm_load does not see it.
  *
  * The functions build freestanding and do no I/O but the base image's
  * read function.

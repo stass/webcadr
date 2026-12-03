@@ -211,7 +211,7 @@ lm_dev_chaos_restore(const lm_device_record_t *r)
 		chaos.tx_words[i] = r->tx_words[i];
 }
 
-/* The words past each length are zero in the record (state contract 6.3). */
+/* The words past each length are zero in the record (state contract 2.3). */
 bool
 lm_dev_chaos_save(lm_device_record_t *r)
 {

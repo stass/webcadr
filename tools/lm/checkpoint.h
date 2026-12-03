@@ -5,9 +5,10 @@
 #define LM_TOOL_CHECKPOINT_H
 
 /*
- * The full-state comparison of a checkpoint (docs/lockstep.md 5.3): the
- * engine's state against a reference image at the same boundary, bit for
- * bit, less the exclusions X1 to X8 of docs/state-contract.md section 5.
+ * The full-state comparison of a checkpoint (docs/lockstep.md 5.3 at the
+ * git tag macro-interpreter): the engine's state against a reference
+ * image at the same boundary, bit for bit, less the exclusions X1 to X8
+ * of docs/state-contract.md section 5 at that tag.
  *
  * The engine's state is the machine (lm_t, its A-memory included, and the
  * store of lm/mem.h) and what lm_load kept beside it from the entry image
@@ -69,7 +70,7 @@ typedef struct lm_checkpoint_result {
  * checkpoint with other configured memory or other present frames than
  * the engine's sets `refused`, and so does a checkpoint holding a device
  * record (DEVS) when a part of the engine's device state is unknown; one
- * without DEVS compares no device state (docs/state-contract.md 6.3).
+ * without DEVS compares no device state (docs/state-contract.md 2.3).
  */
 void lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
     const lm_state_records_t *entry_records, const lm_state_image_t *ck,

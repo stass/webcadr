@@ -3,7 +3,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Validates a state image of version 2 (design 10.3, state contract 6.2)
+# Validates a state image of version 2 (design 10.3, state contract 2.2)
 # against the profile in profiles/100 and prints a summary. Exits 1 with
 # the first problem found when the image is malformed.
 #
@@ -30,7 +30,7 @@ def identity(id)
   puts "microload     #{partition(id.microload)}"
 end
 
-# The byte address of state contract section 2; the pointer field is the
+# The byte address of state contract section 2 at tag macro-interpreter; the pointer field is the
 # bits below the data type.
 def byte_address(mach) = (4 * (mach.fef & ((1 << GEOMETRY.data_type_field.begin) - 1))) + (2 * mach.pc)
 

@@ -31,22 +31,22 @@
  *     state_registers): the regular PDL's bounds A-QLPDLO and A-QLPDLH and
  *     the special PDL's A-QLBNDO, A-QLBNDH and A-QLBNDRH (its array's
  *     end), untyped words taken whole, each high limit the first address
- *     past its words (docs/state-contract.md section 3);
- *     the constants origin, the pointer field of A-V-CONSTANTS-AREA; NIL
- *     and T, the words A-V-NIL and A-V-TRUE. A fact whose word (for the
- *     constants origin, its pointer) is zero stays unknown. localp_known
- *     is set when A-LOCALP equals the local block derived from the frame
- *     at ap (docs/state-contract.md D7), compared as
- *     PDL-buffer indexes, relative to M-AP; when the frame's entry state
- *     cannot be peeked it stays unknown.
+ *     past its words (docs/state-contract.md section 3 at tag
+ *     macro-interpreter); the constants origin, the pointer field of
+ *     A-V-CONSTANTS-AREA; NIL and T, the words A-V-NIL and A-V-TRUE. A fact
+ *     whose word (for the constants origin, its pointer) is zero stays unknown.
+ *     localp_known is set when A-LOCALP equals the local block derived from the
+ *     frame at ap (docs/state-contract.md D7 at tag macro-interpreter),
+ *     compared as PDL-buffer indexes, relative to M-AP; when the frame's entry
+ *     state cannot be peeked it stays unknown.
  *
  * The image is untrusted: every register is bounded before use. A regular PDL
  * whose bounds do not satisfy 0 < A-QLPDLO <= ap <= ipmark <= sp <
  * A-QLPDLH <= LM_PAGED_LIMIT refuses the image (the checkpoint comparison
  * bounds an exclusion by A-QLPDLH); the special PDL's bounds are copied
  * unchecked. An A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
- * LM_PAGED_LIMIT refuses the image, where the funnel's paged space ends (design.md 4.3),
- * and Chaosnet transmit words the runtime does not implement
+ * LM_PAGED_LIMIT refuses the image, where the funnel's paged space ends
+ * (design.md 4.3), and Chaosnet transmit words the runtime does not implement
  * (lm_chaos_a_memory_valid, docs/device-contract.md 13.8).
  *
  * *image receives the image's fixed sections: its identity, MACH, the
@@ -55,13 +55,13 @@
  * (docs/lockstep.md 5.3). vm->band is left NULL.
  *
  * Returns true when the machine is loaded. On a refusal it returns
- * false, and vm->state.stop is an LM_STOP_FAULT report. `what` says what was refused; the reader's refusal is
- * lm_state_strerror() of its error. When the funnel refused, `has_mem` is
- * set and `mem` is its report. Otherwise `address` names what was
- * refused, as `what` says: the A-memory address of a register or the
- * wired size. The store is then unspecified, but the device models, the
- * disk and the paging partition are detached, so a refused vm may be
- * freed or moved.
+ * false, and vm->state.stop is an LM_STOP_FAULT report. `what` says what was
+ * refused; the reader's refusal is lm_state_strerror() of its error. When the
+ * funnel refused, `has_mem` is set and `mem` is its report. Otherwise `address`
+ * names what was refused, as `what` says: the A-memory address of a register or
+ * the wired size. The store is then unspecified, but the device models, the
+ * disk and the paging partition are detached, so a refused vm may be freed or
+ * moved.
  */
 
 #ifndef LM_LOAD_H

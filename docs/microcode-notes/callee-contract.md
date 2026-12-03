@@ -143,7 +143,7 @@ binding block, which its return pops (14.8 step 4). Three forms:
 2. The word at `s` := `g`, the whole word the read returned, CDR-code
    bits included. When `g` is a FEF, 14.7 step 1 sets `fef` from this
    word, CDR code included, so `fef` equals the word at `ap` after the
-   entry, as docs/state-contract.md section 2 defines it (the oracle
+   entry, as docs/state-contract.md section 2 at tag macro-interpreter defines it (the oracle
    export takes `fef` from the word at `M-AP`); nothing reads `fef`'s
    CDR code, but a state comparison does.
 3. Dispatch again on `g` with the I-ARG and the leave of the dispatch

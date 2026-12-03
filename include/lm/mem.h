@@ -37,9 +37,9 @@
  *
  * Results. Every access returns an lm_mem_status_t. Anything but LM_MEM_OK
  * is a defined stop: the access had no effect (but LM_MEM_BARRIER, which
- * follows a completed store), and lm_mem_report() describes it. A miss the funnel cannot fill (below) is
- * LM_MEM_PAGE_FAULT, the pager's case (section 8.2); no access ever reads
- * or writes host memory outside the store.
+ * follows a completed store), and lm_mem_report() describes it. A miss the
+ * funnel cannot fill (below) is LM_MEM_PAGE_FAULT, the pager's case (section
+ * 8.2); no access ever reads or writes host memory outside the store.
  *
  * Resident pages (design.md 4.3, 8.2). An access that misses in xlate on
  * a paged page first fills the entry from the guest's tables, without
@@ -50,24 +50,23 @@
  * hashed with the declared mask); the entry it finds is used when its swap
  * status is normal or wired and its map status is read-only or
  * read/write-first (read-only) or read/write or PDL-buffer (read/write,
- * docs/state-contract.md 4). The frame is the entry's, and the oldspace
- * and extra-PDL flags are set when the entry's map meta bits
+ * docs/state-contract.md 4 at tag macro-interpreter). The frame is the entry's,
+ * and the oldspace and extra-PDL flags are set when the entry's map meta bits
  * LM_MAP_OLDSPACE_META_BIT and LM_MAP_EXTRA_PDL_META_BIT are clear: the
  * microcode's reload copies the entry's second word into the map whole
  * (map_loads `reload`). Where that reload halts, map status 0, 1 or 7
- * (LM_PHT_MAP_HALTING), the access is LM_MEM_HALT (detail: the page). The
- * other swap statuses (flushable, prepaged, age trap) change the entry
- * at the first access, and the remaining map status (6) needs the fault
- * path; both, and a page the table lacks, are LM_MEM_PAGE_FAULT, the
- * pager's (see "The pager" below). The read/write-first update at the
- * first write (state contract 4) is the pager's too: such a page is
- * filled read-only, so its first write is LM_MEM_WRITE_FAULT. A lookup that ends at neither an
- * entry nor a hole is LM_MEM_BAD_TABLE, and an entry or wired page whose
- * frame lies outside the store LM_MEM_BAD_PADDR (detail: the frame's
- * first store index).
- * A filled entry obeys the invariant of lm_mem_set_page_table().
+ * (LM_PHT_MAP_HALTING), the access is LM_MEM_HALT (detail: the page). The other
+ * swap statuses (flushable, prepaged, age trap) change the entry at the first
+ * access, and the remaining map status (6) needs the fault path; both, and a
+ * page the table lacks, are LM_MEM_PAGE_FAULT, the pager's (see "The pager"
+ * below). The read/write-first update at the first write (state contract 4 at
+ * tag macro-interpreter) is the pager's too: such a page is filled read-only,
+ * so its first write is LM_MEM_WRITE_FAULT. A lookup that ends at neither an
+ * entry nor a hole is LM_MEM_BAD_TABLE, and an entry or wired page whose frame
+ * lies outside the store LM_MEM_BAD_PADDR (detail: the frame's first store
+ * index). A filled entry obeys the invariant of lm_mem_set_page_table().
  *
- * Absent frames (docs/state-contract.md 6.2). A store configured by
+ * Absent frames (docs/state-contract.md 2.2). A store configured by
  * lm_mem_init() has every frame present. One configured by
  * lm_mem_init_partial(), for a partial state image, starts with every
  * frame absent, and lm_mem_load_frame() makes a frame present with all
@@ -93,12 +92,12 @@
  * then a pointer into the paged space whose page is a miss the fill
  * cannot fill takes the bit from the pager's map_bits (its region's,
  * docs/microcode-notes/pager-contract.md 13), or without a pager stops with
- * LM_MEM_PAGE_FAULT on that page. A pointer whose 24-bit form is at or above LM_PAGED_LIMIT, the
- * lowest direct address (a window, either form, or the 24-bit A-memory
- * alias), has map bit LM_DIRECT_MAP_BIT (transport.json
- * `direct_addresses`); a gap pointer at or above 2^LM_MAPPED_BITS, whose
- * map entry on the CADR is its ordinary twin's, stops with
- * LM_MEM_UNSUPPORTED. The outcomes:
+ * LM_MEM_PAGE_FAULT on that page. A pointer whose 24-bit form is at or above
+ * LM_PAGED_LIMIT, the lowest direct address (a window, either form, or the
+ * 24-bit A-memory alias), has map bit LM_DIRECT_MAP_BIT (transport.json
+ * `direct_addresses`); a gap pointer at or above 2^LM_MAPPED_BITS, whose map
+ * entry on the CADR is its ordinary twin's, stops with LM_MEM_UNSUPPORTED. The
+ * outcomes:
  *
  *   return            the word, and the access ends
  *   forward           the next address, by the table's forward_addresses
@@ -124,16 +123,15 @@
  * and stores it, with the destination's CDR code, where the destination
  * led, through the store routine like every other write.
  *
- * The extra-PDL barrier (docs/microcode-notes/allocator-contract.md section 7). The write
- * test's extra_pdl_check outcome is rule 1 and the first half of rule 2:
- * the word is an extended number, locative or array pointer into a page
- * whose extra-PDL flag is set. The funnel decides the rest of rule 2
- * itself: a destination page with the flag set (or a device) needs
- * nothing. Otherwise a tested write given a barrier stores the word, then
- * calls the barrier with the stored word and the address it went to; the
- * barrier runs rules 3-7, which may copy the object and rewrite that
- * address. Given no barrier (NULL), such a write stops
- * LM_MEM_UNIMPLEMENTED before writing.
+ * The extra-PDL barrier (docs/microcode-notes/allocator-contract.md section 7).
+ * The write test's extra_pdl_check outcome is rule 1 and the first half of rule
+ * 2: the word is an extended number, locative or array pointer into a page
+ * whose extra-PDL flag is set. The funnel decides the rest of rule 2 itself: a
+ * destination page with the flag set (or a device) needs nothing. Otherwise a
+ * tested write given a barrier stores the word, then calls the barrier with the
+ * stored word and the address it went to; the barrier runs rules 3-7, which may
+ * copy the object and rewrite that address. Given no barrier (NULL), such a
+ * write stops LM_MEM_UNIMPLEMENTED before writing.
  *
  * State. The memory is one per process (one per Wasm instance), held in
  * module state that lm_mem_init() resets. The functions are not reentrant
@@ -232,29 +230,28 @@ typedef enum lm_mem_access {
  * after forwarding is not the one the caller named. `detail` depends on
  * the status: the virtual page for a fault or a map-status halt (for a
  * map bit, the page the word points to), the store index for
- * LM_MEM_BAD_PADDR, the frame for LM_MEM_ABSENT (whatever the access, setup calls included), the slot for a
- * device stop or a typed write to a device, the data type for a stop on
- * a typed word, the PC for a code fetch that stopped before reading, and
- * for a setup call or a typed access's bad kind the frame count, frame,
- * entry, entry count, wired size, slot or kind it was given. `word` is the word
- * that stopped a typed access on its outcome or map bit (the word to be
- * stored for the write test; for a body forward whose header is not a
- * header-forward, the header word), 0 when a typed access stopped while
+ * LM_MEM_BAD_PADDR, the frame for LM_MEM_ABSENT (whatever the access, setup
+ * calls included), the slot for a device stop or a typed write to a device, the
+ * data type for a stop on a typed word, the PC for a code fetch that stopped
+ * before reading, and for a setup call or a typed access's bad kind the frame
+ * count, frame, entry, entry count, wired size, slot or kind it was given.
+ * `word` is the word that stopped a typed access on its outcome or map bit (the
+ * word to be stored for the write test; for a body forward whose header is not
+ * a header-forward, the header word), 0 when a typed access stopped while
  * reading, else the word to be written for a write, else 0.
  *
  * A stop the pager reports (lm_mem_stop_pager) has access LM_MEM_PAGER,
  * the address and page (detail) it names and its condition in `name`.
  *
- * Otherwise `name` is set only for a stop on a typed word's outcome: then `kind`
- * is the access kind that dispatched on it, and `name` is the error-table
- * entry for LM_MEM_TRAP, the dispatch's handler label for the other
- * table outcomes, or, for LM_MEM_UNSUPPORTED, what the funnel could not
- * decide; `unverified` is set when the table marks the outcome
- * UNVERIFIED. Any stop of the translation that reads a word's map bit
- * sets `kind` and leaves `name` NULL; the map bit of a gap address is an
- * LM_MEM_UNSUPPORTED outcome, as above. On every other stop kind is 0 (which is also
- * LM_KIND_TRANSPORT: read it only as the above say), name NULL and
- * unverified false.
+ * Otherwise `name` is set only for a stop on a typed word's outcome: then
+ * `kind` is the access kind that dispatched on it, and `name` is the
+ * error-table entry for LM_MEM_TRAP, the dispatch's handler label for the other
+ * table outcomes, or, for LM_MEM_UNSUPPORTED, what the funnel could not decide;
+ * `unverified` is set when the table marks the outcome UNVERIFIED. Any stop of
+ * the translation that reads a word's map bit sets `kind` and leaves `name`
+ * NULL; the map bit of a gap address is an LM_MEM_UNSUPPORTED outcome, as
+ * above. On every other stop kind is 0 (which is also LM_KIND_TRANSPORT: read
+ * it only as the above say), name NULL and unverified false.
  */
 typedef struct lm_mem_report {
 	lm_mem_status_t status;
@@ -278,8 +275,8 @@ const lm_mem_report_t *lm_mem_report(void);
  * to LM_STORE_MAX_FRAMES, with every xlate entry a miss, every device slot
  * empty, no page hash table and a wired size of 0, so lm_xlate_set()
  * refuses every paged entry but a miss or a device entry until
- * lm_mem_set_page_table(). Anything else is LM_MEM_BAD_ARGUMENT and changes nothing
- * but the report.
+ * lm_mem_set_page_table(). Anything else is LM_MEM_BAD_ARGUMENT and changes
+ * nothing but the report.
  */
 lm_mem_status_t lm_mem_init(uint32_t frames);
 
@@ -489,8 +486,8 @@ lm_mem_status_t lm_mem_write_test(lm_vaddr_t va, lm_q_t word, bool *check);
  * the kind returns, after any forwarding, in *out, and, when `where` is
  * not NULL, its location in *where: the address the word was read from,
  * which after a forward is the last forward's address, not va (the
- * microcode's VMA; docs/microcode-notes/instruction-contract.md 12.2). A stop leaves both
- * unchanged. A write-test kind, or a kind that is not one, is
+ * microcode's VMA; docs/microcode-notes/instruction-contract.md 12.2). A stop
+ * leaves both unchanged. A write-test kind, or a kind that is not one, is
  * LM_MEM_BAD_ARGUMENT.
  */
 lm_mem_status_t lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind,
@@ -532,7 +529,8 @@ lm_mem_status_t lm_mem_fetch_code(lm_vaddr_t fef, uint32_t pc,
  * LM_MEM_RUNNING_WORD before writing. With `on` false, or when the last
  * fetch read no store word, nothing is guarded. The interpreter arms it
  * for an instruction in a word's first halfword, right after its fetch,
- * and disarms it when the instruction ends; lm_mem_init and lm_mem_init_partial disarm it.
+ * and disarms it when the instruction ends; lm_mem_init and lm_mem_init_partial
+ * disarm it.
  */
 void lm_mem_guard_fetched_word(bool on);
 
@@ -555,22 +553,20 @@ lm_mem_status_t lm_mem_read_phys(lm_paddr_t pa, lm_q_t *out);
 lm_mem_status_t lm_mem_write_phys(lm_paddr_t pa, lm_q_t word);
 
 /*
- * The pager (docs/microcode-notes/pager-contract.md section 3). Without one installed, a
- * miss the resident-page fill cannot fill stops LM_MEM_PAGE_FAULT and a
- * write to a page mapped read-only LM_MEM_WRITE_FAULT, as above. With
- * one, either result calls `fault` and the translation of the word is
- * repeated, as the CADR restarts the memory cycle: at most
- * LM_MEM_PAGER_CALLS calls for one word, and a further fault is
- * LM_MEM_BAD_TABLE. `fault` returns LM_MEM_OK when it changed the tables
- * (*written set when it wrote the word itself and the write is complete,
- * which happens only for a read-only fault), or a stop it has recorded
- * through lm_mem_stop_pager() or a nested access recorded. A typed
- * access that needs the map meta bit of a page the fill cannot fill calls
- * `map_bits` instead, which gives the page's xlate flags
- * (LM_XLATE_OLDSPACE, LM_XLATE_EXTRA_PDL) and changes no table. While
- * either runs, a fault of a nested access stops as without a pager, so
- * the pager is never reentered. lm_mem_init and lm_mem_init_partial
- * remove the pager.
+ * The pager (docs/microcode-notes/pager-contract.md section 3). Without one
+ * installed, a miss the resident-page fill cannot fill stops LM_MEM_PAGE_FAULT
+ * and a write to a page mapped read-only LM_MEM_WRITE_FAULT, as above. With
+ * one, either result calls `fault` and the translation of the word is repeated,
+ * as the CADR restarts the memory cycle: at most LM_MEM_PAGER_CALLS calls for
+ * one word, and a further fault is LM_MEM_BAD_TABLE. `fault` returns LM_MEM_OK
+ * when it changed the tables (*written set when it wrote the word itself and
+ * the write is complete, which happens only for a read-only fault), or a stop
+ * it has recorded through lm_mem_stop_pager() or a nested access recorded. A
+ * typed access that needs the map meta bit of a page the fill cannot fill calls
+ * `map_bits` instead, which gives the page's xlate flags (LM_XLATE_OLDSPACE,
+ * LM_XLATE_EXTRA_PDL) and changes no table. While either runs, a fault of a
+ * nested access stops as without a pager, so the pager is never reentered.
+ * lm_mem_init and lm_mem_init_partial remove the pager.
  */
 #define LM_MEM_PAGER_CALLS 2u
 

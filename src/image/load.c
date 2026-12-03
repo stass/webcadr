@@ -207,19 +207,19 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	load_a_memory(vm, a);
 	if (lm_devices_attach(vm) != LM_MEM_OK)
 		return refuse(vm, "the device models cannot be installed", 0, true);
-	/* Without DEVS the attach left the no-record state (state contract 6.3). */
+	/* Without DEVS the attach left the no-record state (state contract 2.3). */
 	if (image->has_devices && !lm_devices_restore(&image->devices))
 		return refuse(vm, "the device record is invalid (state contract "
-		    "6.3)", 0, false);
+		    "2.3)", 0, false);
 	/* The paging partition: the pointer fields of A-DISK-OFFSET and
-	 * A-DISK-MAXIMUM, none when the size is 0 (state contract 6.2). A
+	 * A-DISK-MAXIMUM, none when the size is 0 (state contract 2.2). A
 	 * disk attached later refuses one outside it (lm/devices.h). */
 	lm_disk_set_paging(&(lm_paging_partition_t){
 		.offset = lm_q_pointer(a[LM_AM_A_DISK_OFFSET]),
 		.pages = lm_q_pointer(a[LM_AM_A_DISK_MAXIMUM]),
 	});
 	load_state(&vm->state, &image->mach);
-	/* Hidden fields carried in AMEM as whole words (state contract 6.1). */
+	/* Hidden fields carried in AMEM as whole words (state contract 2.1). */
 	vm->state.catch_count = a[LM_AM_A_CATCH_COUNT];
 	vm->state.catch_action = a[LM_AM_A_CATCH_ACTION];
 	vm->pdl_origin = a[LM_A_MEM_QLPDLO];

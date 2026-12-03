@@ -159,7 +159,7 @@ lm_save_describe(const lm_t *vm, const lm_state_ident_t *ident,
 	image->write_generation = lm_disk_write_generation();
 	save_mach(&vm->state, &image->mach);
 	save_a_memory(vm, image->a_memory);
-	/* DEVS when every part of the device state is known (contract 6.3). */
+	/* DEVS when every part of the device state is known (contract 2.3). */
 	image->has_devices = lm_devices_save(&image->devices);
 	for (uint32_t f = 0; f < image->configured_frames; f++) {
 		if (!read_frame(f, words))

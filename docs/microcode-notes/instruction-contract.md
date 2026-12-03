@@ -28,7 +28,7 @@ Citations name files of the System 100 release by path and line:
 `defmic` `sys/cold/defmic.lisp`. Microcode labels are given with them
 so the reader can find the routine; the labels are the names the `isa`
 and `transport` tables already use. Numbers are octal unless marked
-decimal. State fields are those of `docs/state-contract.md` section 6.1
+decimal. State fields are those of `docs/state-contract.md` section 2.1
 (`fef`, `pc`, `ap`, `ipmark`, `sp`, `t`); word fields are those of
 `profiles/100/word.json`.
 
@@ -2731,7 +2731,7 @@ slots the walk consumed (14.13, CU1). The ADL path does not read
 
 1. `fef` := `fn`, the whole word at `s`, CDR code included (a function
    cell's word keeps its own, callee contract section 2), so `fef` is
-   the word at `ap` (state contract section 2); `pc` := `j`. The
+   the word at `ap` (state contract section 2 at tag macro-interpreter); `pc` := `j`. The
    callee's entry points are therefore the header's start PC and the
    alternate start of each `FEF-INI-OPT-SA` optional argument; when
    several such arguments are supplied, the last one's start wins.

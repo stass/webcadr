@@ -26,7 +26,7 @@ Citations name files of the System 100 release by path and line:
 reference simulator name the usim fork's file (`docs/reference.md`).
 Numbers are octal unless marked decimal; bit positions are decimal, bit 0
 the least significant. State fields are those of
-`docs/state-contract.md` section 6.1.
+`docs/state-contract.md` section 2.1.
 
 What the browser host supplies (design 11.2: the disk's base image and
 overlay storage, display posting, input capture) is out of scope beyond
@@ -190,7 +190,7 @@ word; the other bits are ignored. A page is 400 words, one block.
 
 ### 2.4 The transfer
 
-`lm_disk_transfer` (section 9) performs one controller command started
+The disk transfer performs one controller command started
 with command c, CLP p and disk address a, as the reference completes it
 at once (E5; usim `disk-controller.c` `perform_xfer`). Checks come
 first, in this order, and each stops the run before any word or block
@@ -223,7 +223,7 @@ and stops without moving that page:
   uc-disk 198-205);
 * b below the disk's block count, else `UNIMPLEMENTED` as check 3;
 * for a partial image, b present, else `FAULT` naming the block
-  (state contract 6.2), for reads and writes alike;
+  (state contract 2.2), for reads and writes alike;
 * a host block-store failure stops `FAULT` naming the block. The
   runtime never fabricates an error status.
 
@@ -240,14 +240,11 @@ reads them and writes the block.
 
 **Recording.** Each block a write stores advances the disk's write
 generation by one and makes the block one of the blocks the state image
-records (design 10.3, DISK section; state contract 6.2). A read takes
+records (design 10.3, DISK section; state contract 2.2). A read takes
 the block as last written, or the base image's block when none was.
 A read-compare changes nothing. Transfers charge no virtual time
-(design 11.2); the slice budget is charged one unit per block, which no
-guest state shows. Before each page moves, the transfer of `%DISK-OP`
-charges one work unit (instruction contract 3.2, `lm_mem_charge`); a
-refusal stops the transfer there, the pages already moved staying
-moved, as at any stop of this section.
+(design 11.2). A refusal stops the transfer there, the pages already
+moved staying moved, as at any stop of this section.
 
 **Result.** After the last CCW the controller's four read registers
 hold, as the reference leaves them:
@@ -294,9 +291,8 @@ has no pending disk interrupt and no busy state.
 The keyboard is a microcode-buffered device (design 11.3; `io.json`
 `e12`, confirmed by E12): the Unibus interrupt microcode reads each key
 code from the keyboard registers and stores it in a wired buffer that
-Lisp reads; Lisp never reads the keyboard registers. The runtime
-performs that microcode's effect at a boundary instead of modelling the
-registers.
+Lisp reads; Lisp never reads the keyboard registers. A device model
+reproduces that microcode's effect instead of the registers.
 
 Lisp sets the path up at boot (`INITIALIZE-WIRED-KBD-BUFFER`, cold
 546-569; `io.json` `keyboard_channel`): a channel at virtual 500 whose
@@ -331,38 +327,25 @@ the microcode (`READ-MICROSECOND-CLOCK`, uc-cadr 215-224;
 included: the swap's two reads, each read of `%BEEP` and
 `READ-USEC-TIME` set the latch as a read of 764120 does.
 
-The clock device owns the one clock read, `lm_clock_read_us(vm, &us)`
-(section 9), for the machine `lm_devices_attach` bound, and every
-reader goes through it: the Unibus handler's read of 764120, `%BEEP`,
-and the pager's swap, including the boot's page-ins (pager contract 9
-steps 4 and 6). With deterministic time it sets `us` to `vtime` modulo
-2^32 as an unsigned 32-bit value, which is what the microcode's
-low-then-high pair (`READ-MICROSECOND-CLOCK`) assembles; sets the latch
-to that value; then advances `vtime` by one, and returns true. A read
-of 764120 returns that value's bits 0-15. A runtime reader that needs
-the 32-bit value (the swap, `%BEEP`) uses `us` and makes no read of
-764122: the result is the microcode's pair, whose second read changes
-nothing, so the pair costs one unit of `vtime`, as a Lisp low-then-high
-pair does.
+The device models own one clock read. With deterministic time it takes
+the value `vtime` modulo 2^32 as an unsigned 32-bit value, which is what
+the microcode's low-then-high pair (`READ-MICROSECOND-CLOCK`) assembles;
+sets the latch to that value; then advances `vtime` by one. A read of
+764120 returns that value's bits 0-15; the swap's and `%BEEP`'s reads of
+the same registers take the same value. Plan packages S2.2a and S2.2b
+state which readers the engine has.
 
 Without deterministic time the value is the host's monotonic
 microseconds modulo 2^32, the latch is set to it and nothing advances,
-but no interface supplies a host clock (boot contract 2): the call
-records a stop `UNIMPLEMENTED` naming the missing host clock, changes
-nothing and returns false. The swap must not stop between its reads,
-so the pager checks for deterministic time before it acts (pager
-contract 19), and `%BEEP` makes its check before popping.
+but no interface supplies a host clock (boot contract 2): the read
+stops `UNIMPLEMENTED` naming the missing host clock and changes nothing.
 
 Lisp's readers are two `%UNIBUS-READ` instructions, so a boundary, or a
 swap from a page fault, can fall between the low and the high read;
 the swap's reads then move the latch, and the high read returns the
 swap's high half, as on the CADR, whose microcode reads the same two
 Unibus registers (uc-cadr 215-224). The latch is device state and travels in the device
-record (state contract 6.3).
-
-Microcode readers inside an operation advance `vtime` by their reads,
-as the runtime's operation for them does (design 11.1): `%BEEP`
-the swap (two reads per swap, the pager contract's).
+record (state contract 2.3).
 
 ### 5.2 The 60-cycle counter
 
@@ -458,68 +441,23 @@ origin, the two mouse registers and the clock latch (5.1). The disk has
 none beyond the block store and its write generation; the keyboard none
 (an event waits in the log until delivered); the clock only its latch
 (`vtime` is machine state). They travel in the state image's device
-record, the DEVS section of state contract 6.3, which gives its layout,
+record, the DEVS section of state contract 2.3, which gives its layout,
 its validation and when the runtime writes it; the microcode's
-device-model words in A-memory travel in AMEM (state contract 6.2), and
-the bus interface status in MACH. A run that boots the band (`lm_boot`)
+device-model words in A-memory travel in AMEM (state contract 2.2), and
+the bus interface status in MACH. A machine started from power-on
 starts them at zero with the CSR marked unwritten, and a key event
 waits while the CSR is unwritten.
 
-
 ## 9. Interfaces
 
-The device state is module state of `src/dev`: one machine at a time,
-the one `lm_devices_attach` bound, so the calls that act on the devices
-alone take no machine. The interpreter's calls take the instruction
-whose report a stop fills (design 7) and record the stop themselves.
-The runtime exposes (`include/lm/devices.h`; the interpreter's in
-`src/core/interp_internal.h`):
-
-| Function | Contract |
-|---|---|
-| `lm_devices_attach(vm)` | installs the X-bus handler (reads pure) and the Unibus handler (reads may act) in their window slots for `vm`, with the state of a loaded machine that has no device record (section 8); returns the funnel's status, nothing installed on a failure |
-| `lm_devices_detach()` | removes both handlers, so the windows stop `LM_MEM_NO_DEVICE`, and resets the device state |
-| `lm_devices_power_on()` | sets the device state to a booted machine's (section 8), after the attach |
-| `lm_devices_refusal()` | the reason for the last refused device access, or none |
-| `lm_devices_restore(record)` | installs a state image's device record (state contract 6.3, already validated by the reader) as the device state, every part known, after the attach |
-| `lm_devices_save(&record)` | fills a device record from the device state and returns true; returns false, filling nothing, when a part is unknown (section 8, 13.8), so the image is written without DEVS |
-| `lm_tv_memory()` | the TV memory, read without the funnel; none when its contents are unknown (section 8) |
-| `lm_disk_attach(config)`, `lm_disk_detach()` | the disk of section 2.4: the label's geometry over a read-only base image and a write overlay in caller-owned memory (`lm_disk_config_t`); a block's content is its overlay copy when it has one; attach refuses an inconsistent geometry, one the disk address fields cannot hold, a base larger than the label, or a disk the declared paging partition (pager contract 18, `lm_pager_partition`) does not lie inside (state contract 6.2) |
-| `lm_disk_record(block, bytes)`, `lm_disk_write_generation()`, `lm_disk_find_overlay(block)` | a state image's DISK section in and out (state contract): record a block in the overlay without counting a write, the write generation, and a block's overlay copy |
-| `lm_disk_transfer(vm, in, command, clp, da, &out)` | section 2.4: checks, moves the pages, records writes, fills status, memory address, final address and ECC in `out`; on a stop changes what 2.4 says, stops the run and returns false |
-| `lm_clock_read_us(vm, &us)` | section 5.1: the one microsecond clock read, for the Unibus handler, `%BEEP` and the pager's swap, on the machine `lm_devices_attach` bound; with deterministic time sets `us` to `vtime` modulo 2^32, sets the clock latch to it, advances `vtime` by one and returns true; without it records a stop naming the missing host clock, changes nothing and returns false |
-| `lm_devices_charge(vm, n)` | takes up to `n` units from the slice budget for work inside the running instruction (the `%BEEP` wait), leaving the unit the run loop takes when it completes |
-| `lm_tv_dump(vm, out)` | section 6.3, reading the machine only (`const`); native tool side (`tools/lm/tv_dump.c`), false on a write error or when the TV memory is unknown (section 8) |
-
-The host supplies the base image and the overlay's memory; it never
-runs inside a transfer. The browser host persists the overlay and
-supplies display posting and input capture behind the same interfaces,
-and none of them carries Lisp semantics.
+The interfaces of the device models follow from the register-level text
+above; plan packages S2.2a and S2.2b states them with the device record's layout.
 
 ## 10. Dependencies
 
-* Pager contract (plan S3.2): a call that says, before acting,
-  whether resolving a fault on a virtual address needs any disk
-  transfer (`lm_pager_fault_needs_disk(vm, va, &needs)`, a pager
-  operation that returns the funnel's status, the service limit's
-  included, which stops the caller as any funnel status does), so
-  `%DISK-OP` and keyboard delivery stop where the microcode would halt
-  or may not swap; and the swap path runs the
-  transfer of 2.4 through `lm_pager_disk_transfer(vm, command, clp,
-  da)` (pager contract 19), which returns the funnel's status, as a
-  fault has no instruction of its own. The swap's own run-light writes
-  and clock reads are made by the pager (its clock reads through
-  `lm_clock_read_us`, 5.1), not by the transfer.
-* Misc-primitive contract (plan S3.10, the misc primitives of the
-  instruction contract):
-  the `ARGTYP` trap whose continuation restarts at `GAHDR`
-  (`lm_trap(vm, key, continuation)`, the trap package of design 8.3),
-  and, in its section 21.4, which owns them, the `%UNIBUS-READ`,
-  `%UNIBUS-WRITE`, `%XBUS-READ`, `%XBUS-WRITE` rows that reach the
-  handlers of section 1.
-* The Chaosnet interface's own dependencies are in section 13.10.
-* State contract 6.3: the device record (DEVS) for section 8's state
-  and 13.8's.
+The models depend on the memory layer's device slots and on the state
+image's device record (state contract 2.3); plan packages S2.2a and S2.2b lists
+them.
 
 ## 11. Unverified points
 
@@ -577,7 +515,7 @@ and a replay reproduces it: the medium's only sanctioned output is the
 event queue it is handed (13.9).
 
 **The interface's address** is a boot parameter: a 16-bit value, not
-0 (`lm_boot` refuses another), default 3050 (MIT-LISPM-1, subnet 6 host 50; hosts line 3), the
+0 (a larger value is refused), default 3050 (MIT-LISPM-1, subnet 6 host 50; hosts line 3), the
 reference's machine (`docs/reference.md`, Configuration). Lisp names
 itself from it (`SETUP-MY-ADDRESS`, chsncp 748-779; the banner's
 "MIT-LISPM-1"); an address without a host-table entry gives an unnamed
@@ -613,11 +551,11 @@ chatst 47; the transmitter is never busy here, so either reading gives
 6 (transmit abort: nothing collides), 8 (transmitter clear, a strobe),
 9-12 (lost count: an event waits while a packet is in the buffer, so
 none is lost), 13 (reset, a strobe) and 14 (CRC error: an in-process
-medium has no CRC). At `lm_boot` the fields other than `address` are 0
+medium has no CRC). At power-on the fields other than `address` are 0
 and the buffers empty, so the CSR reads 200.
 
 The microcode's transmit words in A-memory are hidden state of the
-interface (state contract 1.2, 6.2; carried in AMEM, not in the device
+interface (state contract 1.2, 2.2; carried in AMEM, not in the device
 record): `A-CHAOS-TRANSMIT-RETRY-COUNT` (A 257) is 3 from the
 start of a transmission to its completion and 0 otherwise;
 `A-CHAOS-TRANSMIT-ABORTED` (A 260) is 0. Since no transmission aborts,
@@ -753,7 +691,7 @@ ten `%CHAOS-WAKEUP`s in the boot and none in the Listener session
 (`catalog.json` counts). The order of the writes and the address read
 below are derived from the source.
 
-**Example 1: reset and enable.** From `lm_boot` (CSR 200):
+**Example 1: reset and enable.** From power-on (CSR 200):
 
 | Step | Access | Effect | CSR after |
 |---|---|---|---|
@@ -820,12 +758,12 @@ paths.
 
 ### 13.8 What the state image records
 
-The device record (section 8; state contract 6.3) holds, for the
+The device record (section 8; state contract 2.3) holds, for the
 interface: `address`; `enables`; `rx_len`, `rx_next` and the
 `rx_len` words; `tx_len` and its words. At a boundary System 100
 leaves `tx_len` 0, since a service writes and starts a packet within
 itself; it is recorded so that the record states the interface whole.
-A 257, A 260 and A 164 travel in AMEM (state contract 6.2). An image
+A 257, A 260 and A 164 travel in AMEM (state contract 2.2). An image
 is refused when `address` is 0 or above 177777, `enables` other than
 0, 20, 40 or 60, `rx_len` above 255 (decimal),
 `rx_next` above `rx_len`, `tx_len` above 253 (decimal), A 260 not 0, or A 257
@@ -836,46 +774,18 @@ An image loaded without the device record has no known interface
 state until a CSR write with bit 13 (reset) set: that write makes every
 field known (13.3 step 3 empties both buffers; `enables` comes from the
 written value) and `address` comes from the run's configuration, as
-for `lm_boot`. Until then a Chaosnet register access other than such a
+for power-on. Until then a Chaosnet register access other than such a
 write, `%CHAOS-WAKEUP` and a due `chaos` event stop `UNIMPLEMENTED`
 naming the missing device record, and the request is taken as not
 holding. An export without the record therefore stops at its first
 Chaosnet access unless that access is a reset write, and in any case
 at its first tick or TV access (section 8), until the oracle export
-writes the record (state contract 6.3).
+writes the record (state contract 2.3).
 
 ### 13.9 Interfaces
 
-The runtime exposes, with the `lm_` prefix:
-
-| Function or type | Contract |
-|---|---|
-| `lm_chaos_medium_t` | `{ void *ctx; void (*transmit)(void *ctx, const uint16_t *words, size_t n, lm_event_queue_t *answers); }`: receives each transmitted packet (13.3), n 2-254, `words` valid only during the call; it may only append `chaos` events to `answers` and calls no `lm_` function on the machine |
-| `lm_chaos_attach_medium(vm, m)` | attaches m, or detaches with null; none is attached by default (13.1); refused while the run replays a log, whose recorded answers are the inputs |
-| `lm_chaos_set_address(address)` | the boot parameter of 13.1: refuses 0 and values above 177777; 3050 after `lm_devices_attach` |
-| `lm_chaos_request(vm)` | whether the interrupt request holds (13.2) |
-| `lm_chaos_a_memory_valid(a_memory)` | whether a loaded A-memory's hidden Chaosnet words hold values the runtime implements (13.2, 13.8): A 260 is 0 and A 257 is 0 or 3; the load refuses an image otherwise |
-| `lm_chaos_receive(vm, in, words, n)` | 13.6: delivers one `chaos` event and returns `LM_DELIVERY_DONE`; returns `LM_DELIVERY_WAITS`, changing nothing, when it is not deliverable; on n outside 1-255 stops `UNIMPLEMENTED` and returns `LM_DELIVERY_STOPPED` (`lm_delivery_t`, section 9) |
-
-`lm_chaos_service` and `lm_chaos_receive` are the interpreter's (as the
-keyboard's delivery is, section 3.2): `in` names the boundary their stop
-reports. The registers are served by the Unibus handler that
-`lm_devices_attach` installs (section 9); the address comes from the
-boot's configuration (`lm_chaos_set_address`, for `lm_boot`).
-
-### 13.10 Dependencies
-
-* State contract: the interface fields of 13.8 in the MACH device
-  record, and the refusal of A 257 and A 260 values at load.
-* Event package (plan S3.4): the `chaos` event's parse and its word
-  bounds (1-255 words of at most 177777, refused at parse, 13.6),
-  `events_delivered` counting it, and `lm_event_queue_t`, the queue a
-  medium appends answers to.
-* Plan S4.4a, the in-process peer: an `lm_chaos_medium_t` that answers
-  by queuing `chaos` events with the trailer of 13.6, and the rule for
-  the count at which an answer falls due.
-* Instruction contract section 21.4: the `%UNIBUS-READ` and
-  `%UNIBUS-WRITE` rows that reach 13.3's registers (section 10).
+The Chaosnet interface is served by the Unibus handler at 764140 to
+764156 (13.3); plan packages S2.2a and S2.2b states its interfaces and dependencies.
 
 ### 13.11 Unverified points
 

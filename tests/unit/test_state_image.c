@@ -739,7 +739,7 @@ LM_TEST(state_image_loads_frames_into_the_store)
 
 /*
  * The store loads a partial image's recorded frames, and every other frame
- * of configured memory is absent (docs/state-contract.md 6.2).
+ * of configured memory is absent (docs/state-contract.md 2.2).
  */
 LM_TEST(state_image_store_loads_a_partial_image_with_absent_frames)
 {
@@ -955,7 +955,7 @@ LM_TEST(state_image_max_bytes_counts_the_device_record)
 	LM_CHECK(lm_state_image_size(&content) == LM_STATE_IMAGE_MAX_BYTES);
 }
 
-/* --- DEVS (docs/state-contract.md 6.3) ----------------------------------- */
+/* --- DEVS (docs/state-contract.md 2.3) ----------------------------------- */
 
 /* The DEVS payload of the image devs_image() writes: where END was. */
 #define DEVS_AT END_AT

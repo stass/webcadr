@@ -9,7 +9,7 @@ require_relative "error"
 module LM
   # Reads and validates a state image of version 2 (design 10.3, state
   # contract 6.2): the header, the six sections in their fixed order (seven
-  # with the optional device record DEVS, state contract 6.3), every
+  # with the optional device record DEVS, state contract 2.3), every
   # count, length, address and reserved field, the MACH rules, the order of
   # frame and block records, and the closing SHA-256. The image is untrusted: every length is checked against the
   # bytes that remain before anything is read or allocated, and the whole
@@ -53,7 +53,7 @@ module LM
     Partition = Data.define(:name, :start, :size, :sha256)
     Identity = Data.define(:profile, :microcode_version, :block_bytes, :disk_blocks, :disk_sha256,
                            :band, :microload)
-    # The state contract's section 6.1 fields; the flag bits are booleans.
+    # The state contract's section 2.1 fields; the flag bits are booleans.
     Machine = Data.define(:icount, :vtime, :next_tick, :timer_due, :events_delivered, :deterministic, :partial,
                           :fef, :pc, :ap, :ipmark, :sp, :sb, :t, :trap_ap_level, :sb_request, :scons_cache,
                           :lcons_cache, :findcore_scan, :aging_scan, :scav, :tv_clock_counter, :bus_status)
@@ -63,7 +63,7 @@ module LM
     # blocks: block number => bytes; generation: block writes since the base
     # image; identifier: the host overlay's (hex), nil when the blocks are here.
     Overlay = Data.define(:block_bytes, :generation, :identifier, :blocks)
-    # The device record of state contract 6.3, record version 1: rx and tx
+    # The device record of state contract 2.3, record version 1: rx and tx
     # are the Chaosnet buffers' words up to their lengths, tv the TV memory.
     Devices = Data.define(:tv_control, :iob_csr, :mouse, :chaos_address, :chaos_enables, :rx_next,
                           :clock_latch, :rx, :tx, :tv)
@@ -239,7 +239,7 @@ module LM
 
     # Without deterministic time every time field is zero; with it, vtime
     # counts every instruction, next_tick is the first tick after vtime and
-    # an armed timer is still ahead (state contract 6.2).
+    # an armed timer is still ahead (state contract 2.2).
     def check_time(time, deterministic:)
       unless deterministic
         set = time.except(:icount).reject { _2.zero? }.keys

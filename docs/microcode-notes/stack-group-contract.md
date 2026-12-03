@@ -23,7 +23,7 @@ Citations name files of the System 100 release by path and line:
 `sys/ucadr/uc-parameters.lisp`, `proces` `sys/sys2/proces.lisp`,
 `sgfctn` `sys/sys/sgfctn.lisp`, `ltop` `sys/sys/ltop.lisp`, `ucadr.sym`
 `sys/ubin/ucadr.sym`. Numbers are octal unless marked decimal. State
-fields are those of `docs/state-contract.md` section 6.1; `A n` (and
+fields are those of `docs/state-contract.md` section 2.1; `A n` (and
 `M n`, the same word for n below 40) is the
 word at A-memory address n of the machine's A-memory (`lm_t`
 `a_memory`; its words 0-37 are the M-memory); word fields are those of
@@ -173,7 +173,7 @@ instruction that wrote them: a sequence break, a trap and an exhaustion
 copy A 441 into the Lisp-visible A 52 without setting it (section 7,
 SG4), and a throw to a tag that is not found reads both (state contract
 section 1.2). They are the hidden fields `catch_count` (A 440) and
-`catch_action` (A 441) of state contract section 6.1, which a saved
+`catch_action` (A 441) of state contract section 2.1, which a saved
 image carries. Every step of this contract that writes A 440 or A 441
 writes that field.
 

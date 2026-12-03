@@ -747,7 +747,7 @@ The runtime exposes, in `src/core/pager.c` and `include/lm/pager.h`
 - **`lm_pager_partition()`**: the declared partition, or none; the
   allocator (section 4 of the allocator contract), the disk layer's
   attach (device contract 2.4) and the state image writer
-  (state contract 6.2) read it.
+  (state contract 2.2) read it.
 - **`lm_pager_fault(vm, f, modifiers, forced, &written)`**: section 3
   for the funnel's fault report `f` (page, read or write); `modifiers`
   holds fresh and scavenging, `forced` makes a write to a read-only page

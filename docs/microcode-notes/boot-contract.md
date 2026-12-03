@@ -455,7 +455,7 @@ comparison past the boot would hold.
 * **Device model** (25 words, `a_memory`, compared): the microload's
   values. The boot writes none.
 * **Hidden**: the MACH fields of section 6, and `catch_count` and
-  `catch_action` (A 440, 441; state contract 6.1). A 440 is also
+  `catch_action` (A 440, 441; state contract 2.1). A 440 is also
   `A-COPY-BAND-TEM` (uc-parameters 1122-1124), and the restore of a
   compressed band (`DISK-RESTORE-REGIONWISE-SUBR`, which B4 and B5 run)
   stores in it the band partition's first block plus its length from
