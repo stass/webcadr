@@ -26,6 +26,7 @@ conversion, with history, of the upstream fossil repository
 | Add a state image export | State image export below (`adapter-export.c`, `sha256.c`), off unless configured |
 | Raise the Chaosnet interrupt as a level | See Chaosnet interrupt below |
 | Let deterministic time pass at clock reads; deterministic TIME | Deterministic mode below: clock reads advance virtual time, the local TIME server answers `start_time`, TIME and UPTIME answers are 4 bytes |
+| Check the event log header, tighten start_time, name the accepted bit | Deterministic mode below: replay refuses a recorded log whose header differs from this build's, `start_time` is parsed exactly and ignored with a warning in live mode |
 | Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
@@ -124,14 +125,27 @@ enables from the transmit and free lists, and the interrupt that follows,
 with transmit-done already set, sends the packet; the interrupt exit stops
 a request by clearing an enable (`sys/ucadr/uc-chaos.lisp`, `CHAOS-WAKEUP`,
 `CHAOS-INTR-EXIT`, `CHAOS-XMT-INTR`; `sys/network/chaos/chsncp.lisp`, the
-callers of `%CHAOS-WAKEUP`). Upstream usim set transmit-done when
-transmit-enable was written but raised nothing, so no packet ever left
-the machine. The fork presents the request whenever the bus interface
-holds no accepted Unibus interrupt: after every CSR write, on receive and
-transmit completion, and after the microcode's writes to 766040 and 766042
-that free the bus interface at the end of every Unibus interrupt
-(`uc-interrupt.lisp`, `UB-INTR-RET-0`). Other devices still raise their
-interrupts as single events that overwrite the latched vector (`TODO.md`).
+callers of `%CHAOS-WAKEUP`). Upstream usim sets transmit-done when
+transmit-enable is written but raises no interrupt for it:
+
+- Upstream before its check-in "Read back LOCAL ENABLE at 0766040" (git
+  conversion `8c844b9`) reads LOCAL ENABLE (bit 1 of the interrupt status
+  register, 766040) as 0. The microcode's interrupt handler then takes its
+  non-local path, which polls the Chaosnet CSR on every interrupt that
+  reaches it and enters `CHAOS-INTR` when a done bit and its enable are
+  both set (`uc-interrupt.lisp`, `INTR`, `INNL0`). That packets moved this
+  way is inferred from the source; no run on such a build was made.
+- From that check-in on, including the upstream base of this fork, usim
+  reads LOCAL ENABLE as 1, as on a standalone CADR, the microcode leaves
+  that path, and without a level interrupt no packet leaves the machine
+  (E12, fork commit `66d15bf`).
+
+The fork therefore presents the request whenever the bus interface holds
+no accepted Unibus interrupt: after every CSR write, on receive and
+transmit completion, and after the microcode's writes to 766040 and 766042 that free the bus interface at
+the end of every Unibus interrupt (`uc-interrupt.lisp`, `UB-INTR-RET-0`).
+Other devices raise their interrupts as single events that overwrite the
+latched vector (`TODO.md`).
 
 ## Observed boot
 
@@ -216,7 +230,7 @@ function of the disk, the configuration and the event log
   The reads let time pass inside a macroinstruction, so a microcode loop
   that waits on the clock (`BEEP-WAIT` in `%BEEP`,
   `INTR-OUTDEV-BUSY-WAIT`) ends, after a time that depends only on what it
-  waits for: `%BEEP` with duration d advances the clock by d + 1 however
+  waits for: `%BEEP` with duration d >= 1 advances the clock by d + 1 however
   many microinstructions its loop costs. The clock reads virtual time; the
   60 Hz TV interrupt and 60-cycle counter tick at each multiple of 16667
   us, at the first boundary that reaches it (several ticks due at one
@@ -227,13 +241,19 @@ function of the disk, the configuration and the event log
 - **Time of day is configured.** `start_time = YYYY-MM-DD HH:MM:SS` (GMT,
   1900-2035) in the `[adapter]` section is the time the local TIME server
   reports at virtual time 0; it answers `start_time` plus the virtual
-  seconds since. Without `start_time` it does not answer and the boot asks
-  for the date. The host clock never reaches the machine. The answer is a
-  received packet and goes into the record like any other, so a replay
+  seconds since. The value is exactly that shape (two-digit fields, a
+  four-digit year, no signs or blanks); with record or replay anything
+  else stops usim. The TIME answer is 32 bits of seconds since 1900, so it
+  wraps at 2036-02-07 06:28:16 GMT: a start_time late in 2035 followed by
+  a long run answers a time near 1900. Without `start_time` the TIME
+  server does not answer and the boot asks for the date. In
+  deterministic mode the host clock never reaches the machine. The
+  answer is a received packet and goes into the record like any other, so a replay
   needs no `start_time`. Replay does not poll the local backend, so a replayed
   script gets no TIME answer: copy the `chaos` line of the answer from a
   record run into the script (the boot's request and its connection index
-  are the same in every run).
+  are the same in every run). In live mode `start_time` is ignored with a
+  warning, and TIME answers the host clock.
 - **Inputs arrive at boundaries.** Keyboard codes and received Chaosnet
   packets are delivered just before a macroinstruction is dispatched,
   when the device can take them (keyboard buffer or receive buffer empty).
@@ -262,7 +282,7 @@ An event waits at or after its count until its device can take it, and
 later events wait behind it. A recorded log therefore replays each event at
 exactly its count; a script only needs counts late enough. To boot to the
 Listener with a date typed at the prompt (no `start_time`; the prompt is up
-by instruction 150000000):
+by instruction 150000000, E14 run 9):
 
 ```sh
 cat >date.txt <<'EOF'
@@ -282,12 +302,17 @@ reference/run-usim.sh "$LM_REF/runs/date" 600 adapter.ini
 
 With `start_time = 2026-12-03 00:00:00` instead of the typed date, the
 same boot reaches the Listener by instruction 200000000 with the status
-line clock at `12/02/26 19:03:19` (the site's time zone is US Eastern).
+line clock at `12/02/26 19:03:19` (the site's time zone is US Eastern;
+E14 run 8).
 
 Two runs with the same disk, configuration and log give the same trace.
-The record's first line names the time rule (`# usim adapter events 2:`);
-replay refuses a log recorded under the earlier rule (`events 1`, one
-microsecond per macroinstruction only), which must be recorded again.
+The record's first line is a header naming the event log version and the
+time rule: `# usim adapter events 2: virtual time 1 us per
+macroinstruction and per clock read, 60 Hz tick every 16667 us`. Replay
+refuses a log whose first line starts with `# usim adapter events ` but
+is not exactly that line (a version-1 log, one microsecond per
+macroinstruction only, or any other rule or tick); such a log must be
+recorded again. A script written by hand may omit the header.
 
 The keyboard device takes a character as soon as the guest has moved the
 previous one to its own buffer, so a long `type` line arrives faster than

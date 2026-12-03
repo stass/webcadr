@@ -1206,7 +1206,7 @@ counter) and the source of the time of day.
 The microcode's mouse tracking and Chaosnet receive-buffer paths are
 provisional. The reference never delivers the frame interrupt, so mouse
 tracking does not run there; it delivers the Chaosnet interrupt (E12), but
-no observed run follows the receive-buffer path. Until each path is
+no watched run follows the receive-buffer path. Until each path is
 observed, its registers and buffers are modelled as the sources describe
 them, and the runtime raises the frame interrupt at 60 Hz whatever the
 control register's enable bit says, as the microcode's handler expects;
