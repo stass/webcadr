@@ -295,15 +295,39 @@ that falls outside or between its packages.
 
 ### Decoder
 
-- [Medium] src/isa/fef.c: `lm_fef_open` checks that origin plus length
-  lies between the fixed header and the code, a lower bound on the ADL's
-  extent since the length counts entries, but does not walk the ADL. The
-  walk (design.md 5.2) starts at `adl_location`'s origin, a word index
-  from the FEF's first word, reads `length` entries, each stepped past
-  its name and init words by `adl_entry_words`, and must end before the
-  code. The comments at include/lm/fef.h (ADL fields; fast FEFs) and
-  src/isa/fef.c (fast-FEF refusal) still say the table gives no ADL unit
-  and no fast-FEF layout; point them at `adl_location` and `fast_fef`.
+- [Medium] profiles/100/layout.json, tools/lm/census.c: no table records
+  how a region's area is found (the REGION-LIST-THREAD and
+  AREA-REGION-LIST encodings) or where one object ends in a structure
+  region, so `lm census` scans every live region's used words for FEF
+  headers instead of walking MACRO-COMPILED-PROGRAM object by object
+  (evidence/S1.8.md). Its header-type counts include unboxed words that
+  look like headers (header types 12-31, which no object has, occur), so
+  they cannot confirm `fast_fef`'s "unused": the 21,476 fast-FEF-type
+  header words all fail `lm_fef_open`, but whether any is an object
+  header needs those facts. Record them (spec role) and walk objects.
+- [Medium] tools/lm/census.c: the census reads the region tables itself
+  (table addresses, pointer and space-type fields, free test) beside
+  src/image/band.c, which validates the same tables. Have
+  `lm_band_decode` hand each live region (origin, used words, space type)
+  to the caller, so the census scans exactly what the decoder vouched
+  for. The decoder also accepts overlapping live regions in a page-image
+  band; the census scans each word once, but the decoder should refuse
+  them.
+- [Low] tools/lm/census.c: `print_report` also matches halfwords to rows,
+  in a function-level static array; move the matching into its own step
+  with the counts in `census_t`.
+- [Low] Makefile: `catalog_rows.h` is generated from the committed
+  catalog.json, so one `make generate` after a catalog change leaves it
+  stale (`check-generated` catches it); read the `$(BUILD)/gen` copy.
+- [Low] tools/lib/lm/gen/fef_layout.rb: `adl_walk_block` does not check
+  that the name code and init codes fit their fields; tools/lib/lm/gen/
+  catalog_rows.rb exposes its helpers through `module_function` rather
+  than only `call`.
+- [Low] tools/lm/census.c: the census decodes each counted halfword alone,
+  as the catalog does, so an AREFI word with an extended address is
+  counted under register 0's row (the decoder takes its register from the
+  second halfword). None occurs in LOD2 (no word is in other than one
+  row), but the rule should read the first halfword's register.
 - [Medium] tools/lib/lm/profile/fef.rb: `adl_location`'s checks do not
   test what tells entries from words. `adl_walk` checks that each
   counter step follows an entry read, not that the name and init skips
@@ -322,9 +346,6 @@ that falls outside or between its packages.
   compile-to-core allocation in qclap.lisp. A name census (no release
   file but the constants file and its patch names a fast-FEF type or
   field) would replace them and hold by construction.
-- [Low] plan.md S1.8: the census counts instruction words; `fast_fef` and
-  design.md 5.2 confirm with it extended to count each FEF's header
-  type. Add that to S1.8's deliverable.
 - [Low] tools/lib/lm/profile/fef.rb: `adl_walk` indexes items
   (`each_index`, ranges) and looks up the label before an item twice;
   a `label_before` helper and `find` for the bad step would read better.
@@ -440,13 +461,11 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [Medium] tools/lm/disasm.c: `lm disasm` reads only the word file
-  (docs/build.md). Band input waits for the band loader, which needs the
-  band page-format table (the band-page item below). State-image input
-  needs a virtual view of the image: its frames are physical
-  (`lm/state_image.h`), so a word reader must find each page through the
-  guest's page hash table, which the pager work (design 8.2) defines.
-  Both plug in as an `lm_word_reader_t`.
+- [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
+  (docs/build.md). State-image input needs a virtual view of the image:
+  its frames are physical (`lm/state_image.h`), so a word reader must find
+  each page through the guest's page hash table, which the pager work
+  (design 8.2) defines. It plugs in as an `lm_word_reader_t`.
 - [Medium] usim fork (`adapter.c`), profiles/100/catalog: the dynamic
   counts (evidence/S0.11.md) cannot say which microcode entries were
   reached by CALL: the trace records macroinstruction boundaries only, and

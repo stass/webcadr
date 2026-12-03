@@ -49,20 +49,21 @@ typedef enum lm_fef_error {
 	LM_FEF_EADDRESS,     /* the address is not a virtual address */
 	LM_FEF_EDATA_TYPE,   /* the first word is not a DTP-HEADER */
 	LM_FEF_EHEADER_TYPE, /* the header type is not %HEADER-TYPE-FEF */
-	LM_FEF_EFAST_FEF,    /* a fast-FEF header type: the fef table gives
-	                        no layout for one */
+	LM_FEF_EFAST_FEF,    /* a fast-FEF header type, which System 100 does
+	                        not use (fef.json fast_fef) */
 	LM_FEF_ESHORT,       /* the length leaves no word after the fixed
 	                        header */
 	LM_FEF_EEXTENT,      /* the FEF runs past the last virtual address */
 	LM_FEF_ESTART_PC,    /* the start PC is in the fixed header or not
 	                        below the limit PC */
-	LM_FEF_EADL,         /* the ADL is not inside the boxed words after
-	                        the fixed header and before the code */
+	LM_FEF_EADL_ORIGIN,  /* a nonempty ADL starts in the fixed header */
+	LM_FEF_EADL_END,     /* an ADL entry, or a word after one, is at or
+	                        past the word holding the start PC */
 	LM_FEF_EPC,          /* a PC outside the code */
 	LM_FEF_EINDEX,       /* a word index outside the FEF */
 	LM_FEF_ETRUNCATED,   /* a two-halfword instruction whose second
 	                        halfword is at the limit PC */
-	LM_FEF_ESTOPPED,     /* the line callback stopped the walk */
+	LM_FEF_ESTOPPED,     /* a callback stopped the walk */
 	LM_FEF_ERROR_COUNT
 } lm_fef_error_t;
 
@@ -84,14 +85,16 @@ typedef struct lm_fef {
 	uint8_t  local_block_length; /* %%FEFHI-MS-LOCAL-BLOCK-LENGTH */
 
 	/*
-	 * The ADL's origin and length (%%FEFHI-MS-ARG-DESC-ORG and
-	 * %%FEFHI-MS-BIND-DESC-LENGTH), read and checked unless no_adl. The
-	 * fef table does not give their unit; they are taken as words from
-	 * the FEF's first word, and the bounds check holds whether the length
-	 * counts words or entries (an entry is at least one word).
+	 * The ADL (fef.json adl_location), read and walked unless no_adl:
+	 * its origin, in words from the FEF's first word
+	 * (%%FEFHI-MS-ARG-DESC-ORG); its length, in entries
+	 * (%%FEFHI-MS-BIND-DESC-LENGTH); and the word index one past the
+	 * walk's last word, the origin when the ADL is empty. All 0 with
+	 * no_adl.
 	 */
 	uint16_t adl_origin;
 	uint16_t adl_length;
+	uint32_t adl_end;
 
 	/*
 	 * Opening the FEF used a fact the fef table marks unverified: the ADL
@@ -107,12 +110,42 @@ typedef struct lm_fef {
  * virtual address; the length leaves at least one word after the fixed
  * header and the FEF ends at or below the last virtual address;
  * the start PC lies after the fixed header and below the limit PC; unless
- * the FEF has no ADL, a nonempty ADL lies after the fixed header and ends
- * at or before the word holding the start PC. Returns the first check
- * that fails; *fef is set only on LM_FEF_OK.
+ * the FEF has no ADL, a nonempty ADL starts after the fixed header and its
+ * walk (lm_fef_walk_adl) reads every entry, name and init word before the
+ * word holding the start PC. Returns the first check that fails; *fef is
+ * set only on LM_FEF_OK.
  */
 lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr,
     lm_fef_t *fef);
+
+/* One ADL entry and the words after it (fef.json adl_entry_words). */
+typedef struct lm_fef_adl_entry {
+	uint32_t number;   /* 0 for the first entry */
+	uint32_t index;    /* the entry's word index in the FEF */
+	lm_q_t   entry;    /* the binding descriptor */
+	bool     has_name; /* %%FEF-NAME-PRESENT holds FEF-NM-YES ... */
+	lm_q_t   name;     /* ... and this word, after the entry, names it */
+	bool     has_init; /* an optional or aux entry whose init option
+	                      carries data ... */
+	lm_q_t   init;     /* ... in this word, after the entry and name */
+} lm_fef_adl_entry_t;
+
+/* Called with each ADL entry; returns 0 to go on, nonzero to stop. */
+typedef int (*lm_fef_adl_t)(void *ctx, const lm_fef_adl_entry_t *entry);
+
+/*
+ * Walks the ADL of a FEF lm_fef_open accepted: from the origin, reads an
+ * entry, then its name word when its name field holds FEF-NM-YES's code,
+ * then its init word when its argument syntax and init option are ones
+ * adl_entry_words lists, and stops after adl_length entries. Returns
+ * LM_FEF_OK after the last entry (at once with no_adl or an empty ADL),
+ * LM_FEF_ESTOPPED when `visit` stopped it, LM_FEF_EREAD, or
+ * LM_FEF_EADL_END when a word to read is at or past the word holding the
+ * start PC (possible only when the reader's words changed since
+ * lm_fef_open).
+ */
+lm_fef_error_t lm_fef_walk_adl(const lm_fef_t *fef, lm_fef_adl_t visit,
+    void *ctx);
 
 /* Reads word `index` of the FEF: LM_FEF_EINDEX unless index < length. */
 lm_fef_error_t lm_fef_word(const lm_fef_t *fef, uint32_t index, lm_q_t *out);

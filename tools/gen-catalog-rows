@@ -1,0 +1,22 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the census row table of an operation catalog
+# (tools/lib/lm/gen/catalog_rows.rb):
+#
+#   tools/gen-catalog-rows profiles/100/catalog/catalog.json > tools/lm/catalog_rows.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/gen/catalog_rows"
+
+abort "usage: tools/gen-catalog-rows CATALOG-JSON" unless ARGV.size == 1
+begin
+  print LM::Gen::CatalogRows.call(JSON.parse(File.read(ARGV.first), symbolize_names: true))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-catalog-rows: #{e.message}"
+end

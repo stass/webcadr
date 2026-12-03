@@ -23,6 +23,13 @@ int lm_image_open(const char *tool, const char *path, lm_disk_t *disk,
 int lm_image_read_label(const char *tool, const char *path,
     const lm_disk_t *disk, lm_disk_label_t *label);
 
+/*
+ * Finds the partition named `name` in `label` and stores its index; else
+ * prints a message naming `tool` and `path` on stderr and returns -1.
+ */
+int lm_image_find_partition(const char *tool, const char *path,
+    const lm_disk_label_t *label, const char *name, uint32_t *index);
+
 /* Prints a label string in double quotes, escaping all but printable
  * ASCII. */
 void lm_image_print_string(const lm_disk_label_t *label, lm_disk_string_t s);

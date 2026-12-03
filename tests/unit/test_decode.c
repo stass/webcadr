@@ -468,3 +468,22 @@ LM_TEST(format_fits_every_encoding_in_a_line)
 	}
 	LM_CHECK(bad == 0);
 }
+
+LM_TEST(insn_opcode_is_the_disassembler_opcode)
+{
+	/* The narrow field from 9 up; the wide field below 9 (AREFI is 16). */
+	LM_CHECK(lm_insn_opcode((uint16_t)(2u << 9)) == 2);
+	LM_CHECK(lm_insn_opcode((uint16_t)(16u << 9)) == 16);
+	LM_CHECK(lm_insn_opcode((uint16_t)(24u << 9)) == 24);
+	LM_CHECK(lm_insn_opcode((uint16_t)(9u << 9)) == 9);
+	LM_CHECK(lm_insn_opcode((uint16_t)(25u << 9)) == 9);
+	LM_CHECK(lm_insn_opcode((uint16_t)((29u << 9) | 0777u)) == 13);
+	for (uint32_t w = 0; w < 0x10000u; w++) {
+		lm_op_t op = lm_decode((uint16_t)w, 0);
+
+		if (op.form == LM_FORM_AREFI)
+			LM_CHECK(lm_insn_opcode((uint16_t)w) == 16);
+		if (op.form == LM_FORM_MISC)
+			LM_CHECK(lm_insn_opcode((uint16_t)w) == 13);
+	}
+}

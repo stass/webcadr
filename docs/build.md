@@ -23,13 +23,13 @@ make check-repro
 | `check` | `check-dev` and `check-asan` |
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
-| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm` and `lm band` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
-| `check-release-disk` | runs `lm label` and `lm band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`); prints a message and passes when the image is absent. Not part of `check` |
+| `check-release-disk` | runs `lm label`, `lm band`, `lm census` and `lm disasm --band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` and `S1.8.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`, `test_release_census.rb`); prints a message and passes when the image is absent. Not part of `check` |
 | `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md`, then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
@@ -174,10 +174,17 @@ fails rather than write output from a malformed one. The set:
 * `include/lm/fef_layout.h`, which `tools/gen-fef-layout`
   (`tools/lib/lm/gen/fef_layout.rb`) writes from `profiles/100/fef.json`:
   the FEF header word indexes and fields, the start PC, halfword fetch and
-  limit PC, the fast argument option and the ADL bounds that the FEF reader
-  (`src/isa/fef.c`) uses. The generator refuses a table whose start PC,
-  fetch or limit rule is not the one the reader implements, and marks the
-  ADL bounds unverified while the table marks the guest's ADL accessors so.
+  limit PC, the fast argument option, the ADL bounds, and the ADL entry
+  fields and codes of the ADL walk that the FEF reader (`src/isa/fef.c`)
+  uses. The generator refuses a table whose start PC, fetch, limit, ADL
+  location or ADL entry-word rule is not the one the reader implements,
+  and marks the ADL bounds unverified while the table marks the guest's
+  ADL accessors so.
+* `tools/lm/catalog_rows.h`, which `tools/gen-catalog-rows`
+  (`tools/lib/lm/gen/catalog_rows.rb`) writes from
+  `profiles/100/catalog/catalog.json`: each catalog row's id and how its
+  `encoding` selects instruction words, which `lm census` counts by. It
+  refuses an encoding shape the census cannot count.
 
 Tables generated from the profile join the same list.
 
@@ -191,13 +198,30 @@ An address is a virtual address (at most 25 bits), a word fits in 32
 bits, no address appears twice, a line is at most 254 bytes before its newline and a
 file holds at most 2^20 words. Any address the file does not list cannot
 be read. `tests/integration/fef-sample.words` is an example. The format
-exists so the disassembler can run before band and state-image readers
-do; it is not a guest format.
+is a test input, not a guest format.
 
-All numbers `lm disasm` prints are octal. A line is the PC, the
+`lm disasm --band IMAGE BAND ADDRESS` reads the FEF from the words band
+partition `BAND` of disk image `IMAGE` carries instead (`tools/lm/pages.h`);
+a word on a page the band does not carry cannot be read.
+
+All numbers `lm disasm` prints are octal. After the header facts come the
+ADL's origin, length and end word, then one line per entry: its number,
+word index, the entry word, its argument syntax and init option, and the
+name and init words that follow it. A code line is the PC, the
 instruction as the decoder prints it (`include/lm/decode.h`), and the
 FEF's annotations after ` ; `: the word a FEF operand addresses, and a
 branch target outside the code.
+
+## The census
+
+`lm census IMAGE BAND` decodes a band and prints the S1.8 FEF census as
+`name: count` lines in a fixed order, the same for the same band: regions and words
+scanned, header words by header type, FEF candidates, accepted FEFs and
+their words and ADL entries, refusals by `lm_fef_open` error, instructions
+by status, instruction words by catalog row (`row ID: N`), misc numbers
+(`misc N: N`), and every undefined or invalid instruction word. Counts are
+decimal, addresses and words octal. `tools/lm/census.c` says how FEFs are
+found; `profiles/100/evidence/S1.8.md` records the release band's census.
 
 ## Fuzzing
 

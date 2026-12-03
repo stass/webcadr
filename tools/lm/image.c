@@ -94,6 +94,21 @@ lm_image_read_label(const char *tool, const char *path,
 	return -1;
 }
 
+int
+lm_image_find_partition(const char *tool, const char *path,
+    const lm_disk_label_t *label, const char *name, uint32_t *index)
+{
+	for (uint32_t i = 0; i < label->partition_count; i++) {
+		if (lm_disk_string_equals(label, label->partitions[i].name,
+		    name)) {
+			*index = i;
+			return 0;
+		}
+	}
+	fprintf(stderr, "%s: %s: no partition named %s\n", tool, path, name);
+	return -1;
+}
+
 void
 lm_image_print_string(const lm_disk_label_t *label, lm_disk_string_t s)
 {

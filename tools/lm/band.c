@@ -100,20 +100,6 @@ skip_page(void *ctx, uint32_t page, const uint32_t *words)
 	return 0;
 }
 
-static int
-find_partition(const lm_disk_label_t *label, const char *name,
-    uint32_t *index)
-{
-	for (uint32_t i = 0; i < label->partition_count; i++) {
-		if (lm_disk_string_equals(label, label->partitions[i].name,
-		    name)) {
-			*index = i;
-			return 0;
-		}
-	}
-	return -1;
-}
-
 static void
 print_summary(const lm_disk_label_t *label, uint32_t index,
     const lm_band_info_t *info)
@@ -230,13 +216,10 @@ lm_band_main(const char *image, const char *name, const char *pages_path)
 	int status = 1;
 
 	if (lm_image_open("lm band", image, &disk, &fd) != 0 ||
-	    lm_image_read_label("lm band", image, &disk, &label) != 0)
+	    lm_image_read_label("lm band", image, &disk, &label) != 0 ||
+	    lm_image_find_partition("lm band", image, &label, name,
+	    &index) != 0)
 		goto out;
-	if (find_partition(&label, name, &index) != 0) {
-		fprintf(stderr, "lm band: %s: no partition named %s\n", image,
-		    name);
-		goto out;
-	}
 	if (pages_path != NULL) {
 		if (open_page_file(pages_path, fd, &pages) != 0)
 			goto out;

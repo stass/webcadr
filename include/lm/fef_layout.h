@@ -121,6 +121,38 @@ static const char *const lm_fef_header_word_names[LM_FEF_HEADER_WORDS] = {
 #define LM_ARG_DESC_MAX_ARGS_SIZE 6
 #define LM_ARG_DESC_MAX_ARGS_MASK 0x0000003fu
 
+/* ARG-DESC-FIELD-VALUES (sys/cold/qcom.lisp:537). */
+#define LM_FEF_ARG_SYNTAX 112
+#define LM_FEF_QUOTE_STATUS 384
+#define LM_FEF_DES_DT 7680
+#define LM_FEF_INIT_OPTION 15
+#define LM_FEF_SPECIAL_BIT 16384
+#define LM_FEF_NAME_PRESENT 65536
+#define LM_FEF_NAME_PRESENT_POS 16
+#define LM_FEF_NAME_PRESENT_SIZE 1
+#define LM_FEF_NAME_PRESENT_MASK 0x00010000u
+#define LM_FEF_SPECIAL_BIT_POS 14
+#define LM_FEF_SPECIAL_BIT_SIZE 1
+#define LM_FEF_SPECIAL_BIT_MASK 0x00004000u
+#define LM_FEF_SPECIALNESS_POS 14
+#define LM_FEF_SPECIALNESS_SIZE 2
+#define LM_FEF_SPECIALNESS_MASK 0x0000c000u
+#define LM_FEF_FUNCTIONAL_POS 13
+#define LM_FEF_FUNCTIONAL_SIZE 1
+#define LM_FEF_FUNCTIONAL_MASK 0x00002000u
+#define LM_FEF_DES_DT_POS 9
+#define LM_FEF_DES_DT_SIZE 4
+#define LM_FEF_DES_DT_MASK 0x00001e00u
+#define LM_FEF_QUOTE_STATUS_POS 7
+#define LM_FEF_QUOTE_STATUS_SIZE 2
+#define LM_FEF_QUOTE_STATUS_MASK 0x00000180u
+#define LM_FEF_ARG_SYNTAX_POS 4
+#define LM_FEF_ARG_SYNTAX_SIZE 3
+#define LM_FEF_ARG_SYNTAX_MASK 0x00000070u
+#define LM_FEF_INIT_OPTION_POS 0
+#define LM_FEF_INIT_OPTION_SIZE 4
+#define LM_FEF_INIT_OPTION_MASK 0x0000000fu
+
 /* The start PC: header word and field. */
 /* derived: the start PC, in halfwords from the FEF's first word (as FEF-INSTRUCTION counts them), is the field FEF-INITIAL-PC reads; %%FEFH-PC-IN-WORDS is that PC halved; confirm: E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world */
 #define LM_FEF_START_PC_WORD 0
@@ -144,5 +176,11 @@ static const char *const lm_fef_header_word_names[LM_FEF_HEADER_WORDS] = {
 #define LM_FEF_ADL_WORD 5
 /* UNVERIFIED; confirm: E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world; %%FEFHI-ARG-DESC-ORG is not defined in sys/cold/qcom.lisp */
 #define LM_FEF_ADL_BOUNDS_UNVERIFIED 1
+
+/* The ADL walk: the codes that put a name word and an init word after an entry. */
+/* derived: an entry is one word; a name word follows when name_word's field holds its code; then an init word follows when the entry's syntax is one of init_word.syntaxes and its init option one of init_word.options; nothing else follows; confirm: E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world */
+#define LM_FEF_ADL_NAME_PRESENT_CODE 1
+#define LM_FEF_ADL_INIT_SYNTAXES 0x0000000au
+#define LM_FEF_ADL_INIT_OPTIONS 0x0000005cu
 
 #endif

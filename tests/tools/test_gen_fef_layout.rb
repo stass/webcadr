@@ -90,6 +90,28 @@ class TestGenFefLayout < Minitest::Test
     end
   end
 
+  def test_generates_the_adl_walk_codes_and_entry_fields
+    out = generate(table)
+    assert_includes out, "#define LM_FEF_NAME_PRESENT_POS 16\n"
+    assert_includes out, "#define LM_FEF_ARG_SYNTAX_MASK 0x00000070u\n"
+    assert_includes out, "#define LM_FEF_ADL_NAME_PRESENT_CODE 1\n"
+    assert_includes out, "#define LM_FEF_ADL_INIT_SYNTAXES 0x0000000au\n"
+    assert_includes out, "#define LM_FEF_ADL_INIT_OPTIONS 0x0000005cu\n"
+  end
+
+  def test_refuses_an_adl_walk_the_reader_does_not_implement
+    assert_refused(/adl_location: the rule/) { _1[:adl_location][:rule] += "." }
+    assert_refused(/adl_location: the origin/) { _1[:adl_location][:length][:unit] = "words" }
+    assert_refused(/adl_location: the origin/) { _1[:adl_location][:origin][:name] = "%%FEFHI-MS-LOCAL-BLOCK-LENGTH" }
+    assert_refused(/adl_entry_words: the order/) { _1[:adl_entry_words][:order].reverse! }
+    assert_refused(/adl_entry_words: the name and init words/) do
+      _1[:adl_entry_words][:init_word][:field] = "%%FEF-DES-DT"
+    end
+    assert_refused(/adl_entry_words: options: "X" has no code below 32/) do
+      _1[:adl_entry_words][:init_word][:options] << {name: "X", code: 32}
+    end
+  end
+
   def test_refuses_a_boxed_layout_not_ending_in_the_code
     assert_refused(/boxed_layout/) { _1[:boxed_layout][:parts].pop }
     assert_refused(/boxed_layout/) { _1[:boxed_layout][:parts].last[:conditional] = true }

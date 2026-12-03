@@ -2,15 +2,20 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * `lm disasm WORDS ADDRESS`: prints the header facts and the disassembly
- * of the FEF at ADDRESS. The file I/O is here; reading and checking the
- * FEF are the core's (lm/fef.h).
+ * `lm disasm WORDS ADDRESS` and `lm disasm --band IMAGE BAND ADDRESS`:
+ * print the header facts, the ADL and the disassembly of the FEF at
+ * ADDRESS. The file I/O is here; reading and checking the FEF are the
+ * core's (lm/fef.h).
  *
  * WORDS is a word file, a text file of guest words (docs/build.md, "The
  * word file"): one "ADDRESS WORD" pair per line in octal, blank lines and
  * text from "#" to the end of a line ignored. Every address is a virtual
  * address, every word fits in 32 bits, and no address appears twice.
  * Addresses not in the file cannot be read.
+ *
+ * With --band the words are those band partition BAND of disk image IMAGE
+ * carries (pages.h); a word on a page the band does not carry cannot be
+ * read.
  */
 
 #include <errno.h>
@@ -21,6 +26,8 @@
 
 #include "disasm.h"
 #include "lm/fef.h"
+#include "lm/fef_layout.h"
+#include "pages.h"
 
 /* The most words a word file may hold, and the longest line. */
 #define MAX_WORDS (1u << 20)
@@ -179,7 +186,28 @@ print_line(void *ctx, uint32_t pc, const char *line)
 	return puts(line) < 0;
 }
 
-static void
+/* One ADL entry: number, word index, the entry word and its syntax and
+ * init option, then the name and init words that follow it. */
+static int
+print_adl_entry(void *ctx, const lm_fef_adl_entry_t *e)
+{
+	(void)ctx;
+	printf("ADL %" PRIo32 " at %" PRIo32 ": %011" PRIo32 " syntax %" PRIo32
+	    " init option %" PRIo32, e->number, e->index, e->entry,
+	    LM_FIELD_GET(e->entry, FEF_ARG_SYNTAX),
+	    LM_FIELD_GET(e->entry, FEF_INIT_OPTION));
+	if (e->has_name)
+		printf(" ; name: dtp %" PRIo32 " pointer %" PRIo32,
+		    lm_q_data_type(e->name), lm_q_pointer(e->name));
+	if (e->has_init)
+		printf(" ; init: dtp %" PRIo32 " pointer %" PRIo32,
+		    lm_q_data_type(e->init), lm_q_pointer(e->init));
+	putchar('\n');
+	return 0;
+}
+
+/* The header facts and the ADL; LM_FEF_OK unless the ADL walk fails. */
+static lm_fef_error_t
 print_header(const lm_fef_t *fef)
 {
 	printf("FEF at %" PRIo32 ": length %" PRIo32 ", start PC %" PRIo32
@@ -197,32 +225,24 @@ print_header(const lm_fef_t *fef)
 		printf("fast argument option: min %o max %o\n",
 		    fef->fast_min_args, fef->fast_max_args);
 	printf("local block length: %o\n", fef->local_block_length);
-	if (!fef->no_adl)
-		printf("ADL: origin %o length %o%s\n", fef->adl_origin,
-		    fef->adl_length, fef->unverified ? " ; unverified" : "");
+	if (fef->no_adl)
+		return LM_FEF_OK;
+	printf("ADL: origin %o length %o end %" PRIo32 "%s\n", fef->adl_origin,
+	    fef->adl_length, fef->adl_end, fef->unverified ? " ; unverified" : "");
+	return lm_fef_walk_adl(fef, print_adl_entry, NULL);
 }
 
-int
-lm_disasm_main(const char *path, const char *address)
+/* Prints the FEF at `addr`; returns the exit status. */
+static int
+disassemble(lm_word_reader_t reader, uint32_t addr)
 {
-	words_t words;
 	lm_fef_t fef;
-	lm_fef_error_t error;
-	uint32_t addr;
-	const char *end = parse_octal(address, UINT32_MAX, &addr);
+	lm_fef_error_t error = lm_fef_open(reader, addr, &fef);
 
-	if (end == NULL || *end != '\0') {
-		fprintf(stderr, "lm disasm: %s: not an octal address\n", address);
-		return 1;
-	}
-	if (load_words(path, &words) != 0)
-		return 1;
-	error = lm_fef_open((lm_word_reader_t){read_words, &words}, addr, &fef);
-	if (error == LM_FEF_OK) {
-		print_header(&fef);
+	if (error == LM_FEF_OK)
+		error = print_header(&fef);
+	if (error == LM_FEF_OK)
 		error = lm_fef_disassemble(&fef, print_line, NULL);
-	}
-	free(words.entries);
 	if (fflush(stdout) != 0 || ferror(stdout)) {
 		fprintf(stderr, "lm disasm: write error\n");
 		return 1;
@@ -233,4 +253,45 @@ lm_disasm_main(const char *path, const char *address)
 		return 1;
 	}
 	return 0;
+}
+
+static int
+parse_address(const char *address, uint32_t *addr)
+{
+	const char *end = parse_octal(address, UINT32_MAX, addr);
+
+	if (end == NULL || *end != '\0') {
+		fprintf(stderr, "lm disasm: %s: not an octal address\n", address);
+		return -1;
+	}
+	return 0;
+}
+
+int
+lm_disasm_main(const char *path, const char *address)
+{
+	words_t words;
+	uint32_t addr;
+	int status;
+
+	if (parse_address(address, &addr) != 0 || load_words(path, &words) != 0)
+		return 1;
+	status = disassemble((lm_word_reader_t){read_words, &words}, addr);
+	free(words.entries);
+	return status;
+}
+
+int
+lm_disasm_band_main(const char *image, const char *band, const char *address)
+{
+	lm_pages_t *pages;
+	uint32_t addr;
+	int status;
+
+	if (parse_address(address, &addr) != 0 ||
+	    (pages = lm_pages_load("lm disasm", image, band)) == NULL)
+		return 1;
+	status = disassemble(lm_pages_reader(pages), addr);
+	lm_pages_free(pages);
+	return status;
 }

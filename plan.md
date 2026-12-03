@@ -85,7 +85,7 @@ before S2 starts.
 | S1.5 | State image reader and writer in C | Round-trips the S0.7 exports; fuzz target; malformed images rejected |
 | S1.6 | FEF validation and decoder; `lm disasm` | Exhaustive 65,536-encoding classification test; disassembly equals the guest's on a corpus exported in S0 |
 | S1.7 | Linking spike (E13): a hand-emitted module imports core memory and one core function, is installed over a reserved stub slot of the core's table and called from C, in Node and three browsers; synchronous compile time, first-call time and memory after eviction measured against module size | Evidence note written; design 9.3 confirmed or revised. The spike code is not kept |
-| S1.8 | FEF census: walk the compiled-code areas of `LOD2`, classify every instruction word against the catalog, report forms and miscellaneous numbers by count | A sorted text report, diffable between runs; it and the S0.11 dynamic counts order the work in S2 and S3 |
+| S1.8 | FEF census: walk the compiled-code areas of `LOD2`, classify every instruction word against the catalog, report forms and miscellaneous numbers by count, and the header type of every FEF header word (design.md 5.2, `fast_fef`) | A sorted text report, diffable between runs; it and the S0.11 dynamic counts order the work in S2 and S3 |
 
 ## 4. S2 to S7
 

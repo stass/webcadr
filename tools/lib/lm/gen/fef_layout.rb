@@ -34,11 +34,17 @@ module LM
         limit_pc: "the limit PC is twice the length in words, less one when the halfword before that is zero",
         header_length: "the number of FEFHI-INDEXES less one",
         fast_argument_option: "when %%FEFH-FAST-ARG is set in the header, word %FEFHI-FAST-ARG-OPT is an argument " \
-                              "descriptor: its fast-option fields are the argument descriptor's minimum and maximum fields"
+                              "descriptor: its fast-option fields are the argument descriptor's minimum and maximum fields",
+        adl_location: "the ADL's first entry is the word origin words after the FEF's first word; the ADL is length " \
+                      "entries, each one word followed by the words adl_entry_words gives, so a walk reads an entry, " \
+                      "steps past its name and init words to the next entry and stops after length entries",
+        adl_entry_words: "an entry is one word; a name word follows when name_word's field holds its code; then an " \
+                         "init word follows when the entry's syntax is one of init_word.syntaxes and its init option " \
+                         "one of init_word.options; nothing else follows"
       }.freeze
 
       # Byte-specifier sections emitted whole.
-      FIELD_SECTIONS = %i[header_fields header_word_fields argument_descriptor].freeze
+      FIELD_SECTIONS = %i[header_fields header_word_fields argument_descriptor adl_fields].freeze
 
       HALVES = {even_pc: [0, 16], odd_pc: [16, 16]}.freeze
       ADL_WORD = "%FEFHI-MISC"
@@ -47,6 +53,9 @@ module LM
       # fast-option field that is each argument-descriptor field it uses.
       ADL_ACCESSORS = {"FEF-ADL-ORIGIN" => "%%FEFHI-MS-ARG-DESC-ORG",
                        "FEF-ADL-LENGTH" => "%%FEFHI-MS-BIND-DESC-LENGTH"}.freeze
+      # The ADL entry fields the walk reads (adl_entry_words).
+      ADL_ENTRY_FIELDS = {name_word: "%%FEF-NAME-PRESENT", init_option: "%%FEF-INIT-OPTION",
+                          init_syntax: "%%FEF-ARG-SYNTAX"}.freeze
       FAST_FIELDS = {"%%FEFHI-FSO-MIN-ARGS" => "%%ARG-DESC-MIN-ARGS",
                      "%%FEFHI-FSO-MAX-ARGS" => "%%ARG-DESC-MAX-ARGS"}.freeze
 
@@ -74,7 +83,8 @@ module LM
           limit_block(section(table, :limit_pc), words:, accessors:),
           fast_arg_block(section(table, :fast_argument_option), words:, fields: all_fields,
                                                                    format: section(table, :argument_descriptor)[:list]),
-          adl_block(table, words:, fields: all_fields, accessors:)
+          adl_block(table, words:, fields: all_fields, accessors:),
+          adl_walk_block(section(table, :adl_location), section(table, :adl_entry_words), fields: all_fields)
         ]
         W.check_unique(blocks + [Block.new(comment: "", note: nil, items: [Define.new(name: "LM_FEF_LAYOUT_H", value: "", note: nil)])])
         render(profile:, blocks:)
@@ -243,6 +253,48 @@ module LM
                   note: nil,
                   items: [Define.new(name: "LM_FEF_ADL_WORD", value: word.to_s, note: nil),
                           Define.new(name: "LM_FEF_ADL_BOUNDS_UNVERIFIED", value: unverified ? "1" : "0", note: unverified)])
+      end
+
+      # The walk src/isa/fef.c implements: the origin counts words from the
+      # FEF's first word, the length counts entries, and an entry is
+      # followed by a name word and an init word as adl_entry_words says.
+      # The codes that select those words are emitted as bit sets.
+      def adl_walk_block(location, entry_words, fields:)
+        check_rule(:adl_location, location)
+        check_rule(:adl_entry_words, entry_words)
+        unless location in {origin: {name: ^(ADL_FIELDS[0]), unit: "words", from: "the FEF's first word"},
+                            length: {name: ^(ADL_FIELDS[1]), unit: "entries"}}
+          raise LM::Error, "adl_location: the origin is not #{ADL_FIELDS[0]} in words or the length not " \
+                           "#{ADL_FIELDS[1]} in entries"
+        end
+        raise LM::Error, "adl_entry_words: the order is not entry, name, init" unless entry_words[:order] == %w[entry name init]
+
+        name, init = entry_words.values_at(:name_word, :init_word)
+        unless (name in {field: ^(ADL_ENTRY_FIELDS[:name_word]), code: Integer}) &&
+               (init in {field: ^(ADL_ENTRY_FIELDS[:init_option]), syntax_field: ^(ADL_ENTRY_FIELDS[:init_syntax]),
+                         syntaxes: [_, *], options: [_, *]})
+          raise LM::Error, "adl_entry_words: the name and init words are not read with " \
+                           "#{ADL_ENTRY_FIELDS.values.join(", ")}"
+        end
+        ADL_ENTRY_FIELDS.each_value { W.fetch_field(fields, _1) }
+        Block.new(comment: "The ADL walk: the codes that put a name word and an init word after an entry.",
+                  note: W.find_note(entry_words),
+                  items: [Define.new(name: "LM_FEF_ADL_NAME_PRESENT_CODE", value: name[:code].to_s, note: nil),
+                          Define.new(name: "LM_FEF_ADL_INIT_SYNTAXES", value: code_set(:syntaxes, init[:syntaxes]), note: nil),
+                          Define.new(name: "LM_FEF_ADL_INIT_OPTIONS", value: code_set(:options, init[:options]), note: nil)])
+      end
+
+      # Codes below 32 as the bits of a C unsigned constant.
+      def code_set(key, entries)
+        codes = entries.map do |entry|
+          case entry
+          in {code: Integer => code} if (0...32).cover?(code) then code
+          else raise LM::Error, "adl_entry_words: #{key}: #{entry[:name].inspect} has no code below 32"
+          end
+        end
+        raise LM::Error, "adl_entry_words: #{key}: a code is listed twice" unless codes.uniq.size == codes.size
+
+        format("0x%08xu", codes.sum { 1 << _1 })
       end
 
       def render(profile:, blocks:)

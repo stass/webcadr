@@ -30,6 +30,10 @@ _Static_assert(((LM_FEF_START_PC_MASK | LM_FEFH_NO_ADL_MASK |
     LM_FEFH_GET_SELF_MAPPING_TABLE_MASK) & ~LM_HEADER_REST_FIELD_MASK) == 0,
     "a FEF header field overlaps the header type");
 
+/* An ADL entry's syntax and init option index 32-bit code sets. */
+_Static_assert(LM_FEF_ARG_SYNTAX_SIZE <= 5 && LM_FEF_INIT_OPTION_SIZE <= 5,
+    "an ADL code is too wide for its code set");
+
 /* A start PC fits in uint32_t arithmetic with any length. */
 _Static_assert(LM_FEF_START_PC_MASK <= 0xffffu, "the start PC is wider than 16 bits");
 
@@ -44,7 +48,10 @@ static int read_word(const lm_word_reader_t *reader, uint32_t vaddr, lm_q_t *out
 	return reader->read(reader->ctx, vaddr, out);
 }
 
-/* The header type: FEF, a fast-FEF type, or anything else. */
+/*
+ * The header type: FEF, a fast-FEF type (unused in System 100, fef.json
+ * fast_fef: the microcode stops on one), or anything else.
+ */
 static lm_fef_error_t check_header_type(lm_q_t header)
 {
 	if (lm_q_data_type(header) != LM_DTP_HEADER)
@@ -75,18 +82,58 @@ static uint32_t limit_pc(uint32_t length, lm_q_t last)
 	return limit;
 }
 
-/*
- * The ADL lies in the boxed words: after the fixed header, and ending at
- * or before the word that holds the start PC. Origin and length are under
- * 2^15 (asserted above), so the sum cannot overflow.
- */
-static bool adl_in_bounds(const lm_fef_t *fef)
+/* Whether an init word follows the ADL entry (fef.json adl_entry_words). */
+static bool adl_has_init(lm_q_t entry)
 {
-	uint32_t end = (uint32_t)fef->adl_origin + fef->adl_length;
+	uint32_t syntax = LM_FIELD_GET(entry, FEF_ARG_SYNTAX);
+	uint32_t option = LM_FIELD_GET(entry, FEF_INIT_OPTION);
 
-	if (fef->adl_length == 0)
-		return true;
-	return fef->adl_origin >= LM_FEF_HEADER_LENGTH && end <= fef->start_pc / 2;
+	return ((LM_FEF_ADL_INIT_SYNTAXES >> syntax) & 1u) != 0 &&
+	    ((LM_FEF_ADL_INIT_OPTIONS >> option) & 1u) != 0;
+}
+
+/* Reads ADL word `*at`, which must lie before `code`, and steps past it. */
+static lm_fef_error_t adl_word(const lm_fef_t *f, uint32_t code, uint32_t *at,
+    lm_q_t *out)
+{
+	if (*at >= code)
+		return LM_FEF_EADL_END;
+	if (read_word(&f->reader, f->addr + *at, out) != 0)
+		return LM_FEF_EREAD;
+	(*at)++;
+	return LM_FEF_OK;
+}
+
+/*
+ * The ADL walk (fef.json adl_location, adl_entry_words): from the origin,
+ * length entries, each one word, then a name word and an init word when
+ * the entry calls for them, every word before the word that holds the
+ * start PC. That word lies inside the FEF, so f->addr + at never
+ * overflows. Stores the index one past the last word in *end.
+ */
+static lm_fef_error_t walk_adl(const lm_fef_t *f, lm_fef_adl_t visit,
+    void *ctx, uint32_t *end)
+{
+	uint32_t at = f->adl_origin, code = f->start_pc / 2;
+	lm_fef_adl_entry_t e;
+	lm_fef_error_t error;
+
+	for (uint32_t n = 0; n < f->adl_length; n++) {
+		e = (lm_fef_adl_entry_t){.number = n, .index = at};
+		if ((error = adl_word(f, code, &at, &e.entry)) != LM_FEF_OK)
+			return error;
+		e.has_name = LM_FIELD_GET(e.entry, FEF_NAME_PRESENT) ==
+		    LM_FEF_ADL_NAME_PRESENT_CODE;
+		if (e.has_name && (error = adl_word(f, code, &at, &e.name)) != LM_FEF_OK)
+			return error;
+		e.has_init = adl_has_init(e.entry);
+		if (e.has_init && (error = adl_word(f, code, &at, &e.init)) != LM_FEF_OK)
+			return error;
+		if (visit != NULL && visit(ctx, &e) != 0)
+			return LM_FEF_ESTOPPED;
+	}
+	*end = at;
+	return LM_FEF_OK;
 }
 
 lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef)
@@ -142,12 +189,25 @@ lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr, lm_fef_t *fef
 			return LM_FEF_EREAD;
 		f.adl_origin = (uint16_t)LM_FIELD_GET(word, FEFHI_MS_ARG_DESC_ORG);
 		f.adl_length = (uint16_t)LM_FIELD_GET(word, FEFHI_MS_BIND_DESC_LENGTH);
-		if (!adl_in_bounds(&f))
-			return LM_FEF_EADL;
+		f.adl_end = f.adl_origin;
+		if (f.adl_length != 0 && f.adl_origin < LM_FEF_HEADER_LENGTH)
+			return LM_FEF_EADL_ORIGIN;
+		error = walk_adl(&f, NULL, NULL, &f.adl_end);
+		if (error != LM_FEF_OK)
+			return error;
 		f.unverified = LM_FEF_ADL_BOUNDS_UNVERIFIED != 0;
 	}
 	*fef = f;
 	return LM_FEF_OK;
+}
+
+lm_fef_error_t lm_fef_walk_adl(const lm_fef_t *fef, lm_fef_adl_t visit, void *ctx)
+{
+	uint32_t end;
+
+	if (fef->no_adl)
+		return LM_FEF_OK;
+	return walk_adl(fef, visit, ctx, &end);
 }
 
 lm_fef_error_t lm_fef_word(const lm_fef_t *fef, uint32_t index, lm_q_t *out)
@@ -285,11 +345,12 @@ const char *lm_fef_strerror(lm_fef_error_t error)
 		[LM_FEF_EADDRESS] = "the address is not a virtual address",
 		[LM_FEF_EDATA_TYPE] = "the first word is not a header",
 		[LM_FEF_EHEADER_TYPE] = "the header is not a FEF header",
-		[LM_FEF_EFAST_FEF] = "a fast-FEF header, whose layout the fef table does not give",
+		[LM_FEF_EFAST_FEF] = "a fast-FEF header type, which System 100 does not use",
 		[LM_FEF_ESHORT] = "the length leaves no word after the fixed header",
 		[LM_FEF_EEXTENT] = "the FEF runs past the last virtual address",
 		[LM_FEF_ESTART_PC] = "the start PC is in the fixed header or not below the limit PC",
-		[LM_FEF_EADL] = "the ADL is not between the fixed header and the code",
+		[LM_FEF_EADL_ORIGIN] = "the ADL starts in the fixed header",
+		[LM_FEF_EADL_END] = "the ADL runs into the code",
 		[LM_FEF_EPC] = "the PC is outside the code",
 		[LM_FEF_EINDEX] = "the word index is outside the FEF",
 		[LM_FEF_ETRUNCATED] = "the last instruction's second halfword is past the code",

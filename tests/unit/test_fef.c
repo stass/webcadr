@@ -229,14 +229,138 @@ LM_TEST(fef_open_rejects_an_adl_outside_the_boxed_words)
 	image_t im = sample();
 
 	im.words[LM_FEF_ADL_WORD] = misc_word(0, LM_FEF_HEADER_LENGTH - 1, 1);
-	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_ORIGIN);
 	im.words[LM_FEF_ADL_WORD] = misc_word(0, 6, 2);
-	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
 	im.words[LM_FEF_ADL_WORD] = misc_word(0, 0377, 0377);
-	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
 	/* An empty ADL's origin is not used. */
 	im.words[LM_FEF_ADL_WORD] = misc_word(0, 0377, 0);
 	LM_CHECK(open_with(im, 01000) == LM_FEF_OK);
+}
+
+/* ADL entry codes (fef.json adl_arg_syntax, adl_init_options). */
+#define SYNTAX_REQ 0u
+#define SYNTAX_OPT 1u /* FEF-ARG-OPT */
+#define SYNTAX_AUX 3u /* FEF-ARG-AUX */
+#define INIT_NIL 1u   /* FEF-INI-NIL: no init word */
+#define INIT_PNTR 2u  /* FEF-INI-PNTR: an init word */
+#define INIT_OPT_SA 4u
+
+static lm_q_t adl_entry(bool named, uint32_t syntax, uint32_t init)
+{
+	return q(LM_DTP_FIX, (named ? LM_FEF_ADL_NAME_PRESENT_CODE << LM_FEF_NAME_PRESENT_POS : 0u) |
+	    (syntax << LM_FEF_ARG_SYNTAX_POS) | (init << LM_FEF_INIT_OPTION_POS));
+}
+
+/*
+ * A sixteen-word FEF at 01000 whose ADL at word 6 has three entries: a
+ * named required argument (words 6-7), a named optional argument with an
+ * initial value (8-10) and an unnamed aux variable initialized to NIL
+ * (11). The code runs from word 12, PC 24, to PC 32.
+ */
+static image_t adl_sample(void)
+{
+	image_t im = {.base = 01000, .count = 16};
+
+	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 24, 0);
+	im.words[LM_FEFHI_STORAGE_LENGTH] = q(LM_DTP_FIX, 16);
+	im.words[LM_FEFHI_FCTN_NAME] = q(LM_DTP_SYMBOL, 01234);
+	im.words[LM_FEFHI_MISC] = misc_word(0, 6, 3);
+	im.words[6] = adl_entry(true, SYNTAX_REQ, 0);
+	im.words[7] = q(LM_DTP_SYMBOL, 0100);
+	im.words[8] = adl_entry(true, SYNTAX_OPT, INIT_PNTR);
+	im.words[9] = q(LM_DTP_SYMBOL, 0200);
+	im.words[10] = q(LM_DTP_FIX, 7);
+	im.words[11] = adl_entry(false, SYNTAX_AUX, INIT_NIL);
+	for (uint32_t w = 12; w < 16; w++)
+		im.words[w] = halves(MOVE_PDL_FEF(1), MOVE_PDL_FEF(1));
+	return im;
+}
+
+typedef struct adl_seen {
+	lm_fef_adl_entry_t entries[4];
+	uint32_t count;
+	uint32_t stop_after; /* 0: never stop */
+} adl_seen_t;
+
+static int record_adl(void *ctx, const lm_fef_adl_entry_t *e)
+{
+	adl_seen_t *seen = ctx;
+
+	if (seen->count < 4)
+		seen->entries[seen->count] = *e;
+	seen->count++;
+	return seen->stop_after != 0 && seen->count == seen->stop_after;
+}
+
+LM_TEST(fef_adl_walk_steps_past_name_and_init_words)
+{
+	image_t im = adl_sample();
+	adl_seen_t seen = {0};
+	lm_fef_t fef;
+
+	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
+	LM_CHECK(fef.adl_origin == 6 && fef.adl_length == 3 && fef.adl_end == 12);
+	LM_CHECK(lm_fef_walk_adl(&fef, record_adl, &seen) == LM_FEF_OK);
+	LM_CHECK(seen.count == 3);
+	LM_CHECK(seen.entries[0].number == 0 && seen.entries[0].index == 6);
+	LM_CHECK(seen.entries[0].has_name && !seen.entries[0].has_init);
+	LM_CHECK(seen.entries[0].name == q(LM_DTP_SYMBOL, 0100));
+	LM_CHECK(seen.entries[1].index == 8 && seen.entries[1].has_name && seen.entries[1].has_init);
+	LM_CHECK(seen.entries[1].name == q(LM_DTP_SYMBOL, 0200));
+	LM_CHECK(seen.entries[1].init == q(LM_DTP_FIX, 7));
+	LM_CHECK(seen.entries[2].index == 11 && !seen.entries[2].has_name && !seen.entries[2].has_init);
+	LM_CHECK(seen.entries[2].entry == adl_entry(false, SYNTAX_AUX, INIT_NIL));
+
+	/* An init option with data takes no word for a required argument. */
+	im.words[11] = adl_entry(false, SYNTAX_REQ, INIT_PNTR);
+	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK && fef.adl_end == 12);
+}
+
+LM_TEST(fef_adl_walk_must_end_before_the_code)
+{
+	image_t im = adl_sample();
+
+	/* One entry more, or a name or init word more, reaches word 12. */
+	im.words[LM_FEFHI_MISC] = misc_word(0, 6, 4);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
+	im = adl_sample();
+	im.words[11] = adl_entry(true, SYNTAX_AUX, INIT_NIL);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
+	im.words[11] = adl_entry(false, SYNTAX_AUX, INIT_OPT_SA);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
+	/* The same walk fits once the code starts a word later. */
+	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 26, 0);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_OK);
+
+	im = adl_sample();
+	im.words[LM_FEFHI_MISC] = misc_word(0, LM_FEF_HEADER_LENGTH - 1, 3);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_ORIGIN);
+	im.words[LM_FEFHI_MISC] = misc_word(0, 12, 1);
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EADL_END);
+}
+
+LM_TEST(fef_adl_walk_reports_an_unreadable_word_and_a_stop)
+{
+	image_t im = adl_sample();
+	adl_seen_t seen = {.stop_after = 2};
+	lm_fef_t fef;
+
+	im.fails = true;
+	im.fail = 01000 + 10;
+	LM_CHECK(open_with(im, 01000) == LM_FEF_EREAD);
+
+	im.fails = false;
+	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
+	LM_CHECK(lm_fef_walk_adl(&fef, record_adl, &seen) == LM_FEF_ESTOPPED);
+	LM_CHECK(seen.count == 2);
+
+	/* With no ADL the walk visits nothing. */
+	im.words[LM_FEFHI_IPC] = header(LM_HEADER_TYPE_FEF, 24, LM_FEFH_NO_ADL_MASK);
+	seen = (adl_seen_t){0};
+	LM_CHECK(lm_fef_open(reader(&im), 01000, &fef) == LM_FEF_OK);
+	LM_CHECK(lm_fef_walk_adl(&fef, record_adl, &seen) == LM_FEF_OK && seen.count == 0);
 }
 
 LM_TEST(fef_open_reports_each_unreadable_header_word)
@@ -250,10 +374,11 @@ LM_TEST(fef_open_reports_each_unreadable_header_word)
 		im.fails = true;
 		im.fail = 01000 + w;
 		e = open_with(im, 01000);
-		/* Read: the header, length, name and misc words and the last word;
-		 * the fast argument option only when the header flags it. */
-		LM_CHECK(e == ((w <= LM_FEFHI_FCTN_NAME || w == LM_FEFHI_MISC || w == 11) ?
-		    LM_FEF_EREAD : LM_FEF_OK));
+		/* Read: the header, length, name and misc words, the ADL's one
+		 * entry (word 6) and the last word; the fast argument option only
+		 * when the header flags it. */
+		LM_CHECK(e == ((w <= LM_FEFHI_FCTN_NAME || w == LM_FEFHI_MISC ||
+		    w == 6 || w == 11) ? LM_FEF_EREAD : LM_FEF_OK));
 	}
 }
 

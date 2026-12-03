@@ -25,7 +25,8 @@ class TestLmDisasm < Minitest::Test
       name: dtp 3 pointer 1234
       flags: none
       local block length: 2
-      ADL: origin 6 length 1 ; unverified
+      ADL: origin 6 length 1 end 7 ; unverified
+      ADL 0 at 6: 01200000000 syntax 0 init option 0
       16  042002        MOVE D-PDL FEF|2 ; FEF|2 %FEFHI-FCTN-NAME: dtp 3 pointer 1234
       17  042776 012574 MOVE D-PDL LOCAL|1274
       21  014777 177776 BR 21

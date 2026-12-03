@@ -83,6 +83,15 @@ static unsigned field(unsigned word, unsigned pos, unsigned bits)
 	return (word >> pos) & (LM_FIELD_VALUES(bits) - 1u);
 }
 
+unsigned lm_insn_opcode(uint16_t word)
+{
+	unsigned narrow = field(word, LM_ISA_OP_POS, LM_ISA_OP_BITS);
+
+	if (narrow < LM_ISA_WIDEN_BELOW)
+		return field(word, LM_ISA_OP_WIDE_POS, LM_ISA_OP_WIDE_BITS);
+	return narrow;
+}
+
 unsigned lm_insn_length(uint16_t word)
 {
 	unsigned narrow = field(word, LM_ISA_OP_POS, LM_ISA_OP_BITS);

@@ -89,6 +89,7 @@ GENERATED += include/lm/address_layout.h
 GENERATED += include/lm/fef_layout.h
 GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
+GENERATED += tools/lm/catalog_rows.h
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
@@ -189,6 +190,11 @@ $(BUILD)/gen/profiles/100/catalog/frequency.txt: FORCE
 	$(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
 	mv $@.tmp $@
 
+$(BUILD)/gen/tools/lm/catalog_rows.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-catalog-rows profiles/100/catalog/catalog.json > $@.tmp
+	mv $@.tmp $@
+
 generate: $(GENERATED:%=$(BUILD)/gen/%)
 	@for f in $(GENERATED); do \
 		cmp -s $(BUILD)/gen/$$f $$f || cp $(BUILD)/gen/$$f $$f; \
@@ -215,15 +221,15 @@ check-native:
 check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
-# The unit tests, a smoke run of lm and the host-side tests of lm label and
-# lm disasm and lm band, in the current VARIANT.
+# The unit tests, a smoke run of lm and the host-side tests of lm label,
+# lm disasm, lm band and lm census, in the current VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
 	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
-		tests/integration/test_lm_band.rb
+		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -262,7 +268,8 @@ check-release-disk: $(LM_BIN)
 		LM=$(LM_BIN) RELEASE_DISK="$(RELEASE_DISK)" $(RUBY) -e \
 			'ARGV.each { require File.expand_path(_1) }' \
 			tests/integration/test_release_label.rb \
-			tests/integration/test_release_band.rb; \
+			tests/integration/test_release_band.rb \
+			tests/integration/test_release_census.rb; \
 	else \
 		echo "check-release-disk: skipped: no image at $(RELEASE_DISK) (set RELEASE_DISK)"; \
 	fi
