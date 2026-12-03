@@ -8,6 +8,28 @@ items are deleted; git history is the record.
 The plan's stages are tracked in [plan.md](plan.md); this file holds work
 that falls outside or between its packages.
 
+- [High] plan S3.6, docs/nonlocal-contract.md, src/core/op_nonlocal.c:
+  the nonlocal contract is open but for a return's unwind of the blocks
+  open in its frame (8.1), which stops at an unwind-protect it would
+  resume (9.5). The rest, in parts sized for one change each:
+  (a) multiple values at a return: flushing ADI (3.3), finding the
+  receiver and offering values to block and indirect receivers (6.1-6.3,
+  6.5), the return's ADI (8.2, removing the 14.8 step 6 stop),
+  `%CALL-MULT-VALUE`, `%CALL0-MULT-VALUE` with counts and `T` (4.3, 4.5),
+  `%RETURN-2`, `%RETURN-3`, `%RETURN-N`, `RETURN-NEXT-VALUE`,
+  `RETURN-N-KEEP-CONTROL` (7.1-7.3, 7.5);
+  (b) catches and lists: `%CATCH-OPEN`, `%CATCH-OPEN-MV`,
+  `%CATCH-OPEN-MV-LIST` (4.1, 4.2), the `*CATCH` entry and misc 466 (5),
+  the make-list receiver (6.4), `%CALL-MULT-VALUE-LIST` and its `0` form
+  (4.4), `RETURN-LIST` and `RETURN-SPREAD-KEEP-CONTROL` (7.4, 7.6);
+  (c) throws: `*THROW`, `*UNWIND-STACK` (9.1), the search and its
+  `THROW-TRAP` continuation (9.2), unwinding frames (9.4 steps 2-6),
+  resuming a catch or unwind-protect (9.5, also the unwind-protect a return meets), `THROW-N`,
+  `THROW-SPREAD` and a count of `NIL` (4.5, 7.5, 7.6);
+  (d) unwind-protect exits and actions: `POP-OPEN-CALL` (10.2),
+  `%UNWIND-PROTECT-CONTINUE` (10.3), the action call and token 2535
+  (9.6).
+
 ## Bugs by subsystem
 
 ### Reference simulator (usim fork)

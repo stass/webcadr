@@ -307,6 +307,13 @@ bool lm_t0_op_poppdl(lm_t *vm, const insn_t *in);
  * not touched; nothing is delivered.
  */
 bool lm_t0_poppdl(lm_t *vm, const insn_t *in, uint32_t n);
+/*
+ * Close the open call block at ipmark without running it (12.12): ipmark
+ * moves down by the block's delta, checked to stay below the old ipmark and
+ * at or above ap. POPPDL calls this flushing a block, a throw or return
+ * skipping it (nonlocal contract 9.3 step 3).
+ */
+bool lm_t0_close_open_block(lm_t *vm, const insn_t *in);
 bool lm_t0_op_p_contents_offset(lm_t *vm, const insn_t *in);
 bool lm_t0_op_p_data_type(lm_t *vm, const insn_t *in);
 
@@ -541,6 +548,15 @@ bool lm_t0_named_structure_name(lm_t *vm, const insn_t *in, lm_q_t x,
 bool lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest);
 bool lm_t0_call_activate(lm_t *vm, const insn_t *in);
 bool lm_t0_return(lm_t *vm, const insn_t *in);
+
+/*
+ * Nonlocal exits (op_nonlocal.c, docs/nonlocal-contract.md), the contract's
+ * lm_return_open: lm_t0_return_open unwinds the call blocks still open in
+ * the frame a return leaves (8.1, 14.8 step 1). True means ap has reached
+ * ipmark and the return goes on at 14.8 step 2; false that it trapped or
+ * stopped.
+ */
+bool lm_t0_return_open(lm_t *vm, const insn_t *in);
 
 /* The call handlers (op_call.c, 14 and 21.3), one per catalog row. */
 bool lm_t0_op_call(lm_t *vm, const insn_t *in);

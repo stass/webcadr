@@ -17,6 +17,7 @@
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
+#include "lm/state_layout.h"
 #include "lm_test.h"
 #include "test_pht.h"
 
@@ -763,14 +764,166 @@ LM_TEST(call_lexpr_calls_stop_at_a_rest_or_adl_entry)
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "CU7"));
 }
 
-LM_TEST(call_return_stops_where_other_packages_begin)
+/* The *CATCH function word, DTP-U-ENTRY 0 (nonlocal contract 1). */
+#define CATCH_WORD w(0, LM_DTP_U_ENTRY, 0)
+
+/*
+ * Opens a call block whose function word `fn` is at `at` above G's frame of
+ * returning_frame, with `do` the delta down to the block below it; a catch
+ * block's tag goes at `at` + 1.
+ */
+static void
+open_block(lm_vaddr_t at, uint32_t to_open, lm_q_t fn)
 {
-	/* Call blocks still open in the frame: S3.6. */
+	poke(at - 3, FIX((to_open << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) |
+	    (at - 05010)));
+	poke(at - 2, FIX(0));
+	poke(at - 1, FIX(0));
+	poke(at, fn);
+	vm.state.ipmark = vm.state.sp = at;
+}
+
+static void
+open_catch(lm_vaddr_t at, uint32_t to_open, lm_q_t tag)
+{
+	open_block(at, to_open, CATCH_WORD);
+	poke(at + 1, tag);
+	vm.state.sp = at + 1;
+}
+
+static bool
+catch_words(lm_q_t tag, lm_q_t count, lm_q_t action)
+{
+	return vm.a_memory[LM_AM_A_CATCH_TAG] == tag &&
+	    vm.state.catch_count == count && vm.state.catch_action == action;
+}
+
+LM_TEST(call_return_drops_the_open_blocks_of_its_frame)
+{
+	/*
+	 * 8.1: a catch-all at 5015 (tag NIL at 5016) and an ordinary block at
+	 * 5022 are both skipped by a return's tag FIX 0; the return goes on.
+	 */
 	setup();
 	returning_frame(call_state(D_IGNORE));
-	vm.state.ipmark = 05011;
+	open_catch(05015, 5, NEXT(NIL));
+	open_block(05022, 5, FEFP(H_FEF));
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP && vm.state.sp == SP);
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 041);
+	LM_CHECK(vm.state.t == FIX(1));
+	LM_CHECK(catch_words(FIX(0), NIL, NIL));
+	/* An ordinary catch's tag is not compared with a return's. */
+	setup();
+	returning_frame(call_state(D_PDL));
+	open_catch(05015, 5, NEXT(FIX(0)));
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.ap == AP && vm.state.sp == 05005);
+	LM_CHECK(peek(05005) == NEXT(FIX(1)));
+}
+
+LM_TEST(call_return_stops_at_an_unwind_protect_open_in_its_frame)
+{
+	/* The inner block is skipped; the unwind-protect (tag T) is resumed. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_catch(05015, 5, NEXT(T_WORD));
+	open_block(05022, 5, FEFP(H_FEF));
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.6"));
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "9.5"));
+	LM_CHECK(vm.state.stop.address == 05015 && vm.state.sp == 05022);
+	LM_CHECK(vm.state.ap == 05010 && vm.state.ipmark == 05015);
+	LM_CHECK(catch_words(FIX(0), NIL, NIL));
+	/* The function word is compared by its typed pointer (section 1). */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_catch(05015, 5, T_WORD);
+	poke(05015, NEXT(CATCH_WORD));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "9.5"));
+	/* Another microcode entry is an ordinary block, skipped. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_catch(05015, 5, T_WORD);
+	poke(05015, w(0, LM_DTP_U_ENTRY, 1));
+	LM_CHECK(run(1) && vm.state.ap == AP && vm.state.sp == SP);
+}
+
+LM_TEST(call_return_unwinds_the_open_blocks_of_each_frame_it_returns_from)
+{
+	/*
+	 * The caller at 5000 holds an unwind-protect at 5010 (tag T at 5011);
+	 * G, its block at 5015, returns to D-RETURN. The caller's return
+	 * meets the unwind-protect.
+	 */
+	setup();
+	poke(05005, FIX((010u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 010u));
+	poke(05006, FIX(0));
+	poke(05007, FIX(0));
+	poke(05010, CATCH_WORD);
+	poke(05011, NEXT(T_WORD));
+	poke(05012, FIX((D_RETURN << LM_LP_CLS_DESTINATION_POS) |
+	    (5u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 015u));
+	poke(05013, FIX(0));
+	poke(05014, FIX(1));
+	poke(05015, FEFP(G_FEF));
+	poke(05016, NIL);
+	poke(G_FEF + 011, FIX(1));
+	insn(G_FEF, 030, op(OP_MOVE, D_RETURN, R_FEF_REG, 011));
+	vm.state.ap = vm.state.ipmark = 05015;
+	vm.state.sp = 05016;
+	vm.state.fef = FEFP(G_FEF);
+	vm.state.pc = 030;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "9.5"));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == 05010);
+	LM_CHECK(vm.state.sp == 05011 && catch_words(FIX(0), NIL, NIL));
+}
+
+LM_TEST(call_return_unwinds_its_open_blocks_before_its_exit_trap)
+{
+	/* 14.8 step 1 runs before step 3's EXIT-TRAP. */
+	setup();
+	returning_frame(call_state(D_IGNORE) | LM_LP_CLS_TRAP_ON_EXIT_MASK);
+	open_block(05015, 5, FEFP(H_FEF));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("EXIT-TRAP") && vm.state.ipmark == 05010);
+	LM_CHECK(vm.state.ap == 05010 && catch_words(FIX(0), NIL, NIL));
+	/* Without NIL and T it stops before writing the A-CATCH- words. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_block(05015, 5, FEFP(H_FEF));
+	vm.nil_known = false;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NIL and T"));
+	LM_CHECK(vm.state.ipmark == 05015 && catch_words(0, 0, 0));
+}
+
+LM_TEST(call_return_checks_the_open_blocks_it_walks)
+{
+	/* A catch block whose tag lies above sp (NU11). */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_block(05015, 5, CATCH_WORD);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU11"));
+	LM_CHECK(vm.state.stop.address == 05015);
+	/* A delta of 0, and one leading below ap (12.12). */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_block(05015, 0, FEFP(H_FEF));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "12.12"));
+	LM_CHECK(vm.state.ipmark == 05015);
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	open_block(05015, 6, FEFP(H_FEF));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "12.12"));
+}
+
+LM_TEST(call_return_stops_where_other_packages_begin)
+{
 	/* Trap on exit, with nothing changed. */
 	setup();
 	returning_frame(call_state(D_IGNORE) | LM_LP_CLS_TRAP_ON_EXIT_MASK);

@@ -584,16 +584,39 @@ lm_t0_op_memq(lm_t *vm, const insn_t *in)
 }
 
 /*
+ * Close the open call block at ipmark without running it (12.12):
+ * ipmark := ipmark minus the delta to the open block in its call state.
+ * The new ipmark must lie below the old one and not below ap.
+ */
+bool
+lm_t0_close_open_block(lm_t *vm, const insn_t *in)
+{
+	lm_q_t call_state;
+	int64_t next;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.ipmark, LM_LP_CALL_STATE,
+	    &call_state))
+		return false;
+	next = (int64_t)vm->state.ipmark -
+	    LM_FIELD_GET(call_state, LP_CLS_DELTA_TO_OPEN_BLOCK);
+	if (next >= (int64_t)vm->state.ipmark || next < (int64_t)vm->state.ap)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "an open call block's delta does not lead down to the frame (instruction contract 12.12)",
+		    NULL, vm->state.ipmark);
+	vm->state.ipmark = (lm_vaddr_t)next;
+	return true;
+}
+
+/*
  * The steps of POPPDL (12.12): pop n words, then flush each open call
- * block left above sp. Each new ipmark must lie below the old one and not
- * below ap; the call-state words read lie at or below sp on entry.
+ * block left above sp. The call-state words read lie at or below sp on
+ * entry; sp is lowered before a trap or a stop in the flush (a raw PDL
+ * read stops, it never traps, so the instruction is not run again).
  */
 bool
 lm_t0_poppdl(lm_t *vm, const insn_t *in, uint32_t n)
 {
 	lm_vaddr_t sp, last;
-	lm_q_t call_state;
-	int64_t next;
 
 	if (n > 0 && !lm_t0_pdl_address(vm, in, vm->state.sp,
 	    -(int64_t)(n - 1), &last))
@@ -604,19 +627,10 @@ lm_t0_poppdl(lm_t *vm, const insn_t *in, uint32_t n)
 			vm->state.sp = sp;
 			return lm_t0_trap(vm, in, "ILLEGAL-INSTRUCTION", 0);
 		}
-		if (!lm_t0_pdl_read(vm, in, vm->state.ipmark, LM_LP_CALL_STATE,
-		    &call_state))
-			return false;
-		next = (int64_t)vm->state.ipmark -
-		    LM_FIELD_GET(call_state, LP_CLS_DELTA_TO_OPEN_BLOCK);
-		if (next >= (int64_t)vm->state.ipmark ||
-		    next < (int64_t)vm->state.ap) {
+		if (!lm_t0_close_open_block(vm, in)) {
 			vm->state.sp = sp;
-			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-			    "an open call block's delta does not lead down to the frame (12.12)",
-			    NULL, vm->state.ipmark);
+			return false;
 		}
-		vm->state.ipmark = (lm_vaddr_t)next;
 	}
 	vm->state.sp = sp;
 	return true;

@@ -850,10 +850,8 @@ lm_t0_return(lm_t *vm, const insn_t *in)
 	bool open;
 
 	for (;;) {
-		if (s->ap != s->ipmark)
-			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-			    "a return with call blocks open in the frame: their unwind is S3.6's (14.8 step 1)",
-			    NULL, s->ipmark);
+		if (s->ap != s->ipmark && !lm_t0_return_open(vm, in))
+			return false;
 		if (!frame_read(vm, in, LM_LP_CALL_STATE, &call_state))
 			return false;
 		if (call_state & LM_LP_CLS_TRAP_ON_EXIT_MASK)
