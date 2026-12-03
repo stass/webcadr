@@ -51,6 +51,8 @@ module LM
       # with the bits of `clear` cleared. A probe steps `stride` words.
       PageHash = Data.define(:high, :low, :clear, :stride, :citation, :end_citation, :status, :confirm)
       ByteField = Data.define(:position, :size)
+      # A fixed area: its number is its index in the area list.
+      Area = Data.define(:number, :name, :origin, :words)
 
       MAX_POINTER_BITS = 31
       MAX_A_MEMORY_WORDS = 1 << 16
@@ -83,6 +85,15 @@ module LM
       PROFILE_NAME = /\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/
       CITATION_FILE = %r{\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z}
       COMMENT_WIDTH = 72
+      AREA_LIST_SOURCE = "AREA-LIST"
+      LISP_NAME = /\A%{0,2}[A-Z0-9]+(?:-[A-Z0-9#]+)*\z/
+      REGION_BYTE_PREFIX = "%%REGION-"
+      REGION_VALUE_PREFIX = "%REGION-"
+      # The system communication words the allocator reads and writes.
+      ALLOCATOR_SYS_COM_WORDS = %w[%SYS-COM-TEMPORARY %SYS-COM-FREE-REGION#-LIST].freeze
+      # The constants the allocator sizes its tables with.
+      ALLOCATOR_CONSTANTS = %w[SIZE-OF-AREA-ARRAYS %ADDRESS-SPACE-QUANTUM-SIZE %ADDRESS-SPACE-MAP-BYTE-SIZE
+                               SIZE-OF-HARDWARE-PDL-BUFFER].freeze
 
       extend self
 
@@ -111,7 +122,8 @@ module LM
                pht_status: pht_status(layout, entry_words: pht_entry_words(layout)),
                map_halts: map_halts(layout, status: pht_status(layout, entry_words: pht_entry_words(layout))),
                wired_size: system_communication_word(layout, WIRED_SIZE_WORD, page_size: space.page_size),
-               pht_hash: pht_hash(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
+               pht_hash: pht_hash(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef),
+               allocator: allocator_lines(layout, page_size: space.page_size))
       end
 
       private
@@ -287,6 +299,133 @@ module LM
       # The map statuses whose pages the resident fill loads: the values of
       # the MAP_STATUS codes among pht_status's `codes`.
       def loaded_map_statuses(codes) = codes.select { STATUS_CODES.fetch(_1.name).last == "MAP_STATUS" }.map(&:value)
+
+      # The allocator's constants as header lines: the fixed areas, the
+      # region bits, two system communication words and four constants.
+      def allocator_lines(layout, page_size:)
+        areas = fixed_areas(layout)
+        words = ALLOCATOR_SYS_COM_WORDS.map { system_communication_word(layout, _1, page_size:) }
+        constants = ALLOCATOR_CONSTANTS.map { named_constant(layout, _1) }
+        [*area_lines(layout, areas, dynamic_origin(layout, areas)), "", *region_lines(layout), "", *sys_com_lines(words), "",
+         *constant_lines(constants)]
+      end
+
+      # The area_layout entries in list order, which is area number order:
+      # origins ascend and the areas do not overlap.
+      def fixed_areas(layout)
+        entries = json_object(layout[:area_layout], "area_layout")[:entries]
+        raise LM::Error, "area_layout: entries is not a non-empty list" unless entries.is_a?(Array) && !entries.empty?
+
+        areas = entries.each_with_index.map { |entry, number|
+          json_object(entry, "area_layout entry #{number}")
+          Area.new(number:, name: lisp_name(entry[:name], "area_layout entry #{number}"),
+                   origin: int(entry, :origin, within: 0..), words: int(entry, :words, within: 1..))
+        }
+        areas.each_cons(2) do |before, after|
+          next if before.origin + before.words <= after.origin
+
+          raise LM::Error, "area_layout: #{after.name} at #{after.origin} does not follow #{before.name}, " \
+                           "which ends at #{before.origin + before.words}"
+        end
+        check_distinct_names(areas.map { c_name(_1.name) }, "area_layout")
+        areas
+      end
+
+      def dynamic_origin(layout, areas)
+        origin = int(layout[:area_layout], :dynamic_origin, within: 0..)
+        last = areas.last
+        return origin if origin >= last.origin + last.words
+
+        raise LM::Error, "area_layout: dynamic_origin #{origin} is inside #{last.name}, which ends at #{last.origin + last.words}"
+      end
+
+      def area_lines(layout, areas, dynamic_origin)
+        section = layout[:area_layout]
+        derived = section[:derived_from]
+        listed = derived.is_a?(Array) && derived.find { _1.is_a?(Hash) && _1[:list] == AREA_LIST_SOURCE }
+        raise LM::Error, "area_layout: derived_from does not cite #{AREA_LIST_SOURCE}" unless listed
+
+        [*comment("area_layout (#{text(section[:status], "area_layout status")}, #{AREA_LIST_SOURCE} " \
+                  "#{citation(listed[:citation], AREA_LIST_SOURCE)}): the fixed areas in area number order, " \
+                  "each from its origin for its words; LM_AREA_ORIGIN_<name> is the origin; " \
+                  "the area number is lm/objects_table.h LM_AREA_<name>. The dynamic areas start at LM_DYNAMIC_ORIGIN. " \
+                  "Confirm: #{text(section[:confirm], "area_layout confirm")}"),
+         *areas.map { define("LM_AREA_ORIGIN_#{c_name(_1.name)}", "#{_1.origin}u") },
+         define("LM_FIXED_AREA_COUNT", "#{areas.size}u"),
+         *comment("X(area number, origin, words) for each fixed area."),
+         "#define LM_FIXED_AREAS(X) \\",
+         *areas.each_with_index.map { |a, i| "    X(#{a.number}u, #{a.origin}u, #{a.words}u)#{" \\" unless i == areas.size - 1}" },
+         define("LM_DYNAMIC_ORIGIN", "#{dynamic_origin}u")]
+      end
+
+      # The region word's fields (`%%REGION-<name>`: a byte field, as
+      # LM_REGION_<name>_POS and _SIZE) and values (`%REGION-<name>`:
+      # LM_REGION_<name>).
+      def region_lines(layout)
+        section = json_object(layout[:region_bits], "region_bits")
+        entries = section[:entries]
+        raise LM::Error, "region_bits: entries is not a list" unless entries.is_a?(Array)
+
+        regions = entries.map { region_entry(_1) }
+        check_distinct_names(regions.map(&:first), "region_bits")
+        [*comment("region_bits (#{text(section[:list], "region_bits list")} #{citation(section[:citation], "region_bits")}): " \
+                  "the fields (LM_REGION_<name>_POS, LM_REGION_<name>_SIZE) and values (LM_REGION_<name>) of a " \
+                  "region bits word."),
+         *regions.flat_map(&:last)]
+      end
+
+      # [C name stem, define lines] of one region_bits entry.
+      def region_entry(entry)
+        name = lisp_name(json_object(entry, "region_bits entry")[:name], "region_bits entry")
+        if entry.key?(:position)
+          stem = region_stem(name, REGION_BYTE_PREFIX)
+          size = int(entry, :size, within: 1..WORD_BITS)
+          position = int(entry, :position, within: 0..(WORD_BITS - size))
+          [stem, [define("LM_REGION_#{stem}_POS", "#{position}u"), define("LM_REGION_#{stem}_SIZE", "#{size}u")]]
+        else
+          stem = region_stem(name, REGION_VALUE_PREFIX)
+          [stem, [define("LM_REGION_#{stem}", "#{int(entry, :value, within: 0..)}u")]]
+        end
+      end
+
+      def region_stem(name, prefix)
+        raise LM::Error, "region_bits: #{name} does not start with #{prefix}" unless name.start_with?(prefix)
+
+        c_name(name.delete_prefix(prefix))
+      end
+
+      def sys_com_lines(words)
+        [*comment("#{words.map(&:name).join(", ")} (#{words.map(&:citation).join(", ")}): the words of the " \
+                  "system communication area that the allocator uses."),
+         *words.map { define("LM_SYS_COM_#{c_name(_1.name.delete_prefix("%SYS-COM-"))}", "#{_1.value}u") }]
+      end
+
+      def constant_lines(constants)
+        [*comment("constants (#{constants.map { "#{_1.name} #{_1.citation}" }.join("; ")}): the allocator's table sizes."),
+         *constants.map { define("LM_#{c_name(_1.name)}", "#{_1.value}u") }]
+      end
+
+      def named_constant(layout, name)
+        entry = constant(layout, name)
+        Constant.new(name:, value: int(entry, :value, within: 0..), citation: citation(entry[:citation], name))
+      end
+
+      # A Lisp symbol name from the tables: upper case letters, digits and
+      # hyphens, with the % and # characters the C names rewrite.
+      def lisp_name(value, what)
+        raise LM::Error, "#{what}: #{value.inspect} is not a symbol name" unless value.is_a?(String) && value.match?(LISP_NAME)
+
+        value
+      end
+
+      # The C identifier part of a Lisp name: "-" is "_", "%" is dropped and
+      # "#" is "_NUM" (REGION#-LIST is REGION_NUM_LIST).
+      def c_name(name) = name.delete("%").gsub("#", "-NUM").tr("-", "_")
+
+      def check_distinct_names(names, what)
+        duplicate = names.tally.find { _2 > 1 }
+        raise LM::Error, "#{what}: two entries are named #{duplicate.first} in C" if duplicate
+      end
 
       # A named word of the system communication area: its index, inside
       # the area's first page.
@@ -506,7 +645,7 @@ module LM
 
       def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, lowest_direct_initial:, a_registers:,
                  pht_entry_words:, pht_virtual_page:, pht_valid:, pht_frame:, pht_status:, map_halts:,
-                 wired_size:, pht_hash:, fetch:)
+                 wired_size:, pht_hash:, fetch:, allocator:)
         unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
@@ -628,6 +767,8 @@ module LM
           define("LM_FEF_HALFWORD_SIZE", fetch.size),
           define("LM_FEF_EVEN_PC_POS", fetch.even),
           define("LM_FEF_ODD_PC_POS", fetch.odd),
+          "",
+          *allocator,
           "",
           "#endif"
         ]

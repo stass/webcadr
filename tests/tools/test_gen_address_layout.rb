@@ -56,7 +56,11 @@ module MiniAddressLayout
     archive: {name: "mini.tar.gz", sha256: "0" * 64},
     constants: {form: "DEFCONST", entries: [{name: "PAGE-SIZE", value: 16, citation: citation(1)},
                                            {name: "SIZE-OF-HARDWARE-A-MEMORY", value: 64, citation: citation(4)},
-                                           {name: "SIZE-OF-HARDWARE-M-MEMORY", value: 4, citation: citation(3)}]},
+                                           {name: "SIZE-OF-HARDWARE-M-MEMORY", value: 4, citation: citation(3)},
+                                           {name: "SIZE-OF-AREA-ARRAYS", value: 15, citation: citation(30)},
+                                           {name: "%ADDRESS-SPACE-QUANTUM-SIZE", value: 64, citation: citation(31)},
+                                           {name: "%ADDRESS-SPACE-MAP-BYTE-SIZE", value: 8, citation: citation(32)},
+                                           {name: "SIZE-OF-HARDWARE-PDL-BUFFER", value: 32, citation: citation(33)}]},
     address_space: {status: "derived", page_size: 16, page_bits: 4, pointer_bits: 13, mapped_bits: 12, pages: 256,
                     rule: "pages", derived_from: [], confirm: "E4: compare"},
     address_windows: {form: "DEFCONST", confirm: "E4: reference each window",
@@ -75,7 +79,15 @@ module MiniAddressLayout
     state_registers: {entries: [a_register("A-QLPDLO", 30), a_register("A-V-NIL", 31)]},
     page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage, *PHT_OTHER]},
     system_communication: {list: "SYSTEM-COMMUNICATION-AREA-QS",
-                           entries: [{name: "%SYS-COM-WIRED-SIZE", code: 5, value: 5, citation: citation(21)}]},
+                           entries: [{name: "%SYS-COM-WIRED-SIZE", code: 5, value: 5, citation: citation(21)},
+                                     {name: "%SYS-COM-TEMPORARY", code: 11, value: 11, citation: citation(34)},
+                                     {name: "%SYS-COM-FREE-REGION#-LIST", code: 13, value: 13, citation: citation(35)}]},
+    area_layout: {status: "derived", dynamic_origin: 96, rule: "areas", confirm: "E6: compare",
+                  derived_from: [{list: "AREA-LIST", citation: citation(36)}],
+                  entries: [{name: "REGION-ORIGIN", origin: 0, words: 16}, {name: "EXTRA-PDL-AREA", origin: 32, words: 64}]},
+    region_bits: {list: "REGION-BITS-VALUES", citation: citation(37),
+                  entries: [{name: "%%REGION-SPACE-TYPE", value: 580, position: 9, size: 4},
+                            {name: "%REGION-SPACE-COPY", value: 12}]},
     map_loads: {reload: {verify: {dispatch: "D-SWAPAR", citation: citation(22), halting_map_statuses: [0, 1, 7]}}}
   }.freeze
 
@@ -131,6 +143,53 @@ class TestGenAddressLayout < Minitest::Test
     header = generate
     refute_includes header, "X(OTHER_BUS"
     assert_match(/not routed: other_bus\./, header)
+  end
+
+  def test_fixed_areas_are_numbered_by_list_position
+    header = generate
+    assert_match(/^#define LM_AREA_ORIGIN_EXTRA_PDL_AREA 32u$/, header)
+    refute_match(/_NUMBER /, header)
+    assert_match(/^#define LM_FIXED_AREA_COUNT 2u$/, header)
+    assert_includes header, "#define LM_FIXED_AREAS(X) \\\n    X(0u, 0u, 16u) \\\n    X(1u, 32u, 64u)\n"
+    assert_match(/^#define LM_DYNAMIC_ORIGIN 96u$/, header)
+  end
+
+  def test_region_bits_system_words_and_constants_are_defined
+    header = generate
+    assert_match(/^#define LM_REGION_SPACE_TYPE_POS 9u$/, header)
+    assert_match(/^#define LM_REGION_SPACE_TYPE_SIZE 4u$/, header)
+    assert_match(/^#define LM_REGION_SPACE_COPY 12u$/, header)
+    assert_match(/^#define LM_SYS_COM_TEMPORARY 11u$/, header)
+    assert_match(/^#define LM_SYS_COM_FREE_REGION_NUM_LIST 13u$/, header)
+    assert_match(/^#define LM_SIZE_OF_AREA_ARRAYS 15u$/, header)
+    assert_match(/^#define LM_ADDRESS_SPACE_QUANTUM_SIZE 64u$/, header)
+    assert_match(/^#define LM_ADDRESS_SPACE_MAP_BYTE_SIZE 8u$/, header)
+    assert_match(/^#define LM_SIZE_OF_HARDWARE_PDL_BUFFER 32u$/, header)
+  end
+
+  def with_areas(*entries, **changes) = with(LAYOUT, :area_layout, entries:, **changes)
+
+  def test_malformed_area_lists_are_rejected
+    assert_rejected(/not a non-empty list/, with_areas)
+    assert_rejected(/does not follow REGION-ORIGIN/,
+                    with_areas({name: "REGION-ORIGIN", origin: 0, words: 16}, {name: "REGION-LENGTH", origin: 8, words: 4}))
+    assert_rejected(/not a symbol name/, with_areas({name: "bad name", origin: 0, words: 16}))
+    assert_rejected(/two entries are named/,
+                    with_areas({name: "A-B", origin: 0, words: 1}, {name: "%A-B", origin: 1, words: 1}))
+    assert_rejected(/dynamic_origin 40 is inside/, with_areas({name: "A", origin: 0, words: 64}, dynamic_origin: 40))
+  end
+
+  def test_malformed_region_bits_are_rejected
+    bits = ->(*entries) { with(LAYOUT, :region_bits, entries:) }
+    assert_rejected(/does not start with %%REGION-/, bits.call({name: "%%OTHER-X", value: 1, position: 0, size: 1}))
+    assert_rejected(/does not start with %REGION-/, bits.call({name: "%OTHER-X", value: 1}))
+    assert_rejected(/position/, bits.call({name: "%%REGION-X", value: 1, position: 31, size: 2}))
+  end
+
+  def test_missing_allocator_words_and_constants_are_rejected
+    assert_rejected(/no SIZE-OF-AREA-ARRAYS/, with(LAYOUT, :constants, entries: LAYOUT[:constants][:entries].first(3)))
+    assert_rejected(/0 %SYS-COM-TEMPORARY words/,
+                    with(LAYOUT, :system_communication, entries: LAYOUT[:system_communication][:entries].first(1)))
   end
 
   def test_fef_halves_are_defined

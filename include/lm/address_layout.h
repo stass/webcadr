@@ -224,4 +224,139 @@
 #define LM_FEF_EVEN_PC_POS 0
 #define LM_FEF_ODD_PC_POS 16
 
+/*
+ * area_layout (derived, AREA-LIST sys/cold/qcom.lisp:221): the fixed areas
+ * in area number order, each from its origin for its words;
+ * LM_AREA_ORIGIN_<name> is the origin; the area number is
+ * lm/objects_table.h LM_AREA_<name>. The dynamic areas start at
+ * LM_DYNAMIC_ORIGIN. Confirm: E6: compare with REGION-ORIGIN and
+ * REGION-LENGTH of the fixed areas in LOD2, whose cold load may have used
+ * other sizes
+ */
+#define LM_AREA_ORIGIN_RESIDENT_SYMBOL_AREA 0u
+#define LM_AREA_ORIGIN_SYSTEM_COMMUNICATION_AREA 256u
+#define LM_AREA_ORIGIN_SCRATCH_PAD_INIT_AREA 512u
+#define LM_AREA_ORIGIN_MICRO_CODE_SYMBOL_AREA 768u
+#define LM_AREA_ORIGIN_REGION_ORIGIN 1792u
+#define LM_AREA_ORIGIN_REGION_LENGTH 2048u
+#define LM_AREA_ORIGIN_REGION_BITS 2304u
+#define LM_AREA_ORIGIN_REGION_FREE_POINTER 2560u
+#define LM_AREA_ORIGIN_PAGE_TABLE_AREA 2816u
+#define LM_AREA_ORIGIN_PHYSICAL_PAGE_DATA 35584u
+#define LM_AREA_ORIGIN_ADDRESS_SPACE_MAP 43776u
+#define LM_AREA_ORIGIN_REGION_GC_POINTER 44032u
+#define LM_AREA_ORIGIN_REGION_LIST_THREAD 44288u
+#define LM_AREA_ORIGIN_AREA_NAME 44544u
+#define LM_AREA_ORIGIN_AREA_REGION_LIST 44800u
+#define LM_AREA_ORIGIN_AREA_REGION_BITS 45056u
+#define LM_AREA_ORIGIN_AREA_REGION_SIZE 45312u
+#define LM_AREA_ORIGIN_AREA_MAXIMUM_SIZE 45568u
+#define LM_AREA_ORIGIN_SUPPORT_ENTRY_VECTOR 45824u
+#define LM_AREA_ORIGIN_CONSTANTS_AREA 46080u
+#define LM_AREA_ORIGIN_EXTRA_PDL_AREA 46336u
+#define LM_AREA_ORIGIN_MICRO_CODE_ENTRY_AREA 65536u
+#define LM_AREA_ORIGIN_MICRO_CODE_ENTRY_NAME_AREA 66560u
+#define LM_AREA_ORIGIN_MICRO_CODE_ENTRY_ARGS_INFO_AREA 67584u
+#define LM_AREA_ORIGIN_MICRO_CODE_ENTRY_MAX_PDL_USAGE 68608u
+#define LM_AREA_ORIGIN_MICRO_CODE_PAGING_AREA 69632u
+#define LM_AREA_ORIGIN_PAGE_GC_BITS 200704u
+#define LM_AREA_ORIGIN_MICRO_CODE_ENTRY_ARGLIST_AREA 208896u
+#define LM_AREA_ORIGIN_MICRO_CODE_SYMBOL_NAME_AREA 209920u
+#define LM_AREA_ORIGIN_LINEAR_PDL_AREA 210944u
+#define LM_AREA_ORIGIN_LINEAR_BIND_PDL_AREA 227328u
+#define LM_AREA_ORIGIN_INIT_LIST_AREA 229376u
+#define LM_FIXED_AREA_COUNT 32u
+/*
+ * X(area number, origin, words) for each fixed area.
+ */
+#define LM_FIXED_AREAS(X) \
+    X(0u, 0u, 256u) \
+    X(1u, 256u, 256u) \
+    X(2u, 512u, 256u) \
+    X(3u, 768u, 1024u) \
+    X(4u, 1792u, 256u) \
+    X(5u, 2048u, 256u) \
+    X(6u, 2304u, 256u) \
+    X(7u, 2560u, 256u) \
+    X(8u, 2816u, 32768u) \
+    X(9u, 35584u, 8192u) \
+    X(10u, 43776u, 256u) \
+    X(11u, 44032u, 256u) \
+    X(12u, 44288u, 256u) \
+    X(13u, 44544u, 256u) \
+    X(14u, 44800u, 256u) \
+    X(15u, 45056u, 256u) \
+    X(16u, 45312u, 256u) \
+    X(17u, 45568u, 256u) \
+    X(18u, 45824u, 256u) \
+    X(19u, 46080u, 256u) \
+    X(20u, 46336u, 19200u) \
+    X(21u, 65536u, 1024u) \
+    X(22u, 66560u, 1024u) \
+    X(23u, 67584u, 1024u) \
+    X(24u, 68608u, 1024u) \
+    X(25u, 69632u, 131072u) \
+    X(26u, 200704u, 8192u) \
+    X(27u, 208896u, 1024u) \
+    X(28u, 209920u, 1024u) \
+    X(29u, 210944u, 16384u) \
+    X(30u, 227328u, 2048u) \
+    X(31u, 229376u, 65536u)
+#define LM_DYNAMIC_ORIGIN 294912u
+
+/*
+ * region_bits (Q-REGION-BITS-VALUES sys/cold/qcom.lisp:84): the fields
+ * (LM_REGION_<name>_POS, LM_REGION_<name>_SIZE) and values
+ * (LM_REGION_<name>) of a region bits word.
+ */
+#define LM_REGION_MAP_BITS_POS 14u
+#define LM_REGION_MAP_BITS_SIZE 10u
+#define LM_REGION_OLDSPACE_META_BIT_POS 19u
+#define LM_REGION_OLDSPACE_META_BIT_SIZE 1u
+#define LM_REGION_EXTRA_PDL_META_BIT_POS 18u
+#define LM_REGION_EXTRA_PDL_META_BIT_SIZE 1u
+#define LM_REGION_REPRESENTATION_TYPE_POS 16u
+#define LM_REGION_REPRESENTATION_TYPE_SIZE 2u
+#define LM_REGION_REPRESENTATION_TYPE_LIST 0u
+#define LM_REGION_REPRESENTATION_TYPE_STRUCTURE 1u
+#define LM_REGION_SPACE_TYPE_POS 9u
+#define LM_REGION_SPACE_TYPE_SIZE 4u
+#define LM_REGION_SPACE_FREE 0u
+#define LM_REGION_SPACE_OLD 1u
+#define LM_REGION_SPACE_NEW 2u
+#define LM_REGION_SPACE_NEW1 3u
+#define LM_REGION_SPACE_NEW2 4u
+#define LM_REGION_SPACE_NEW3 5u
+#define LM_REGION_SPACE_NEW4 6u
+#define LM_REGION_SPACE_NEW5 7u
+#define LM_REGION_SPACE_NEW6 8u
+#define LM_REGION_SPACE_STATIC 9u
+#define LM_REGION_SPACE_FIXED 10u
+#define LM_REGION_SPACE_EXTRA_PDL 11u
+#define LM_REGION_SPACE_COPY 12u
+#define LM_REGION_SCAVENGE_ENABLE_POS 8u
+#define LM_REGION_SCAVENGE_ENABLE_SIZE 1u
+#define LM_REGION_SWAPIN_QUANTUM_POS 0u
+#define LM_REGION_SWAPIN_QUANTUM_SIZE 5u
+
+/*
+ * %SYS-COM-TEMPORARY, %SYS-COM-FREE-REGION#-LIST (sys/cold/qcom.lisp:173,
+ * sys/cold/qcom.lisp:176): the words of the system communication area that
+ * the allocator uses.
+ */
+#define LM_SYS_COM_TEMPORARY 11u
+#define LM_SYS_COM_FREE_REGION_NUM_LIST 13u
+
+/*
+ * constants (SIZE-OF-AREA-ARRAYS sys/cold/qcom.lisp:790;
+ * %ADDRESS-SPACE-QUANTUM-SIZE sys/cold/qcom.lisp:794;
+ * %ADDRESS-SPACE-MAP-BYTE-SIZE sys/cold/qcom.lisp:793;
+ * SIZE-OF-HARDWARE-PDL-BUFFER sys/cold/qcom.lisp:961): the allocator's
+ * table sizes.
+ */
+#define LM_SIZE_OF_AREA_ARRAYS 255u
+#define LM_ADDRESS_SPACE_QUANTUM_SIZE 16384u
+#define LM_ADDRESS_SPACE_MAP_BYTE_SIZE 8u
+#define LM_SIZE_OF_HARDWARE_PDL_BUFFER 1024u
+
 #endif
