@@ -48,7 +48,7 @@ address plus u/2 (`io.json` `windows.unibus.byte_address`; cold 585).
 The funnel routes either form to the window's handler with the 25-bit
 address (`include/lm/mem.h`). `%XBUS-READ`, `%UNIBUS-READ` and their
 writes reach the same handlers through the same routing (uc-cadr
-122-167); their catalog rows belong to the misc-primitive contract.
+122-167); their catalog rows are section 21.4 of the instruction contract.
 
 The runtime installs one handler per window. The X-bus handler's reads
 are pure (every X-bus read it serves returns a word and changes

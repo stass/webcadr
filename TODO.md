@@ -1138,10 +1138,9 @@ that falls outside or between its packages.
   FQ4 (boot ASH shifts by 7 or more, which stop for S3.11) decides
   whether the bignum ASH path is needed before the boot passes.
 - [Medium] profiles/100/catalog, docs/instruction-contract.md 16.13: the
-  array rows the boot runs that sections 16 and 18 to 20 do not cover
+  array rows the boot runs that sections 16 and 18 to 21 do not cover
   have no contract and stop `UNIMPLEMENTED`: `ARRAY-ACTIVE-LENGTH`
-  (`MISC 362`, 232), `AP-LEADER` (`MISC 388`, 208), `STORE-ARRAY-LEADER`
-  (`MISC 281`, 80),
+  (`MISC 362`, 232), `STORE-ARRAY-LEADER` (`MISC 281`, 80),
   `ARRAY-HAS-LEADER-P` (`MISC 323`, 42), `ARRAY-RANK` (`MISC 490`, 22),
   `ARRAY-LEADER-LENGTH` (`MISC 489`, 8), `ARRAY-DIMENSION` (`MISC 491`,
   5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
@@ -1229,13 +1228,28 @@ that falls outside or between its packages.
   `lm_t0_rewind`), each keyed on `stop.trap == NULL`. Make one shared
   funnel (record sp, t and the argument words; run a body with a context
   pointer; rewind on a non-trap stop) and route the misc rows through it.
-- [Medium] docs/instruction-contract.md: `%OPEN-CALL-BLOCK` (`MISC 347`,
-  `s011/call-285023226`, `-285023745`, `-285024168`, the instruction
-  after `%ASSURE-PDL-ROOM`) has no contract.
-- [Medium] docs/instruction-contract.md: `INDICATORS-VALUE` (`MISC 525`,
-  `s27/call-1035007651`, the instruction after `PUSH-CDR-IF-CAR-EQUAL`)
-  has no contract; the catalog has it `unverified`, and the traced boot
-  does not run it.
+- [Medium] src/core: the 10 misc rows of docs/instruction-contract.md
+  section 21 (`%OPEN-CALL-BLOCK`, `%ACTIVATE-OPEN-CALL-BLOCK`, the four
+  bus rows, `AP-LEADER`, `%DRAW-CHAR`, `%DRAW-RECTANGLE`,
+  `INDICATORS-VALUE`) are specified, not implemented. Until they are, the
+  committed fixtures `s011/call-285023226`, `-285023745` and
+  `-285024168` stop on `%OPEN-CALL-BLOCK` (`MISC 347`, the instruction
+  after `%ASSURE-PDL-ROOM`) and `s27/call-1035007651` on
+  `INDICATORS-VALUE` (`MISC 525`). The experiments of 21.11 (OQ1, OQ2,
+  TQ1-TQ5, BQ1) close the provisional points; TQ2 decides whether the
+  boot's TV rows need the array-sheet path (`SELECT-SHEET-ARRAY`,
+  `BITBLT-DECODE-ARRAY`) before it passes.
+- [Low] docs/instruction-contract.md 21: review residuals. The drawing
+  limit (21.2) is checked on `h` times the columns before any work, so a
+  huge height on a sheet with `LPL` > 0 stops where the CADR would trap
+  22521 after the buffer's last line; applying it to `min(h, rows before
+  END)` would keep the stop for `LPL` = 0 only (the product needs 64-bit
+  arithmetic). 21.9 omits the `TRANS-TRAP`s of the displaced setup's two
+  reads in `SELECT-SHEET` (uc-array 1073-1079). 21.2 step 2 of integer to
+  32 bits makes no read for a non-number where the CADR starts one at the
+  word's pointer. `INDICATORS-VALUE` would read better as its own
+  subsection, and `c`/`C` are reused for different values in 21.3 and
+  21.8.
 - [Medium] src/core/op_store.c, op_misc.c, op_equal.c: three handlers
   rewind to the instruction's start "unless stop.trap is set", which
   holds only while every stop leaves `trap` NULL. The allocator's

@@ -7190,6 +7190,291 @@
       "handler": "lm_t0_op_typep_structure_or_flavor (src/core/op_plist.c)",
       "test": "unit: tests/unit/test_plist.c, plist_typep_of_another_type_is_nil, plist_typep_of_an_instance_looks_in_its_component_names, plist_typep_of_a_named_structure_follows_element_13, plist_typep_include_cycle_reaches_the_shared_walk_budget; no fixture: the boot runs it on no committed fixture's window",
       "status": "implemented"
+    },
+    "MISC 347": {
+      "contract": "docs/instruction-contract.md section 21.3: %OPEN-CALL-BLOCK: pop the destination (4 maps to D-RETURN), the ADI pair count and the function; lm_call_open (section 14.2); with ADI, set the previous-ADI flags, LCTYP for a fexpr pair and ADI-PRESENT; t := the function; deliver by section 6.6",
+      "stack_effect": "pops 3, pushes the 4 call-block words; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "the ADI words below the arguments"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "ipmark",
+        "the call block words",
+        "bit 30 of the ADI words"
+      ],
+      "traps": [
+        "stop UNIMPLEMENTED on a destination other than 0 to 4 (section 21.11 OQ1)",
+        "stop when the ADI reaches ap (section 21.11 OQ2)",
+        "lm_call_open's stops (sections 14.2, 14.9)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 349": {
+      "contract": "docs/instruction-contract.md section 21.3: %ACTIVATE-OPEN-CALL-BLOCK: CDR-NIL on the word at sp, then lm_call_activate (section 14.4); the instruction's destination is not used",
+      "stack_effect": "pops 0; the activation (S2.7); no delivery",
+      "state_read": [
+        "sp",
+        "ipmark",
+        "the open call block"
+      ],
+      "state_written": [
+        "the CDR code of the word at sp",
+        "frame state through S2.7"
+      ],
+      "traps": [
+        "lm_call_activate's traps and stops (section 14.4, docs/callee-contract.md)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "as the activation",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 415": {
+      "contract": "docs/instruction-contract.md section 21.4: %XBUS-READ: fixnum offset; raw read at 177000000 + offset through the funnel's device windows; t := the word as a fixnum or the overflow bignum (numbers contract 5.7); deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "the X-bus or Unibus register addressed"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 (51), nothing popped, no restart",
+        "stop on an address of 2^25 or more (section 1); LM_MEM_DEVICE_ERROR for an unlisted register (device contract 1)",
+        "stop UNIMPLEMENTED naming S3.11 for a word outside the fixnum range until overflow bignums exist",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "a bignum for a word outside the fixnum range",
+      "external_effects": [
+        "device register read"
+      ],
+      "status": "specified"
+    },
+    "MISC 416": {
+      "contract": "docs/instruction-contract.md section 21.4: %XBUS-WRITE: the word as 32 bits (fixnum or bignum), fixnum offset; raw write at 177000000 + offset through the funnel's device windows; t := the offset word plus 177000000; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "a bignum argument's words"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the X-bus or Unibus register addressed (TV memory, TV control)"
+      ],
+      "traps": [
+        "ARGTYP (FIXNUM BIGNUM) M-I NIL (13273, 13301), the word popped, no restart",
+        "ARGTYP FIXNUM PP 0 (101), the word popped, no restart",
+        "stop on an address of 2^25 or more (section 1); LM_MEM_DEVICE_ERROR for an unlisted register (device contract 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "device register write"
+      ],
+      "status": "specified"
+    },
+    "MISC 365": {
+      "contract": "docs/instruction-contract.md section 21.4: %UNIBUS-READ: fixnum byte address; raw read at 177400000 + bits 1-17 of it through the funnel's Unibus window; t := FIX of the 16-bit register; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "the Unibus register addressed"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "device state a read acts on (device contract 1.2)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 (56), nothing popped, no restart",
+        "LM_MEM_DEVICE_ERROR for an unlisted or stopping register (device contract 1.2)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "device register read"
+      ],
+      "status": "specified"
+    },
+    "MISC 366": {
+      "contract": "docs/instruction-contract.md section 21.4: %UNIBUS-WRITE: fixnum word, fixnum byte address; raw write of the word at 177400000 + bits 1-17 of the address; t := the word; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the Unibus register addressed"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 (106), nothing popped, no restart",
+        "ARGTYP FIXNUM PP 0 (110), the word popped and in t, no restart",
+        "LM_MEM_DEVICE_ERROR for an unlisted or stopping register (device contract 1.2)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "device register write"
+      ],
+      "status": "specified"
+    },
+    "MISC 388": {
+      "contract": "docs/instruction-contract.md section 21.5: AP-LEADER: the leader address of section 16.10 (fixnum index, GAHDR, leader bit and length checks); t := DTP-LOCATIVE to the slot; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "the array's header and leader length word"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-A, M-B, M-Q (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 1 (12115), nothing popped, no restart",
+        "ARRAY-HAS-NO-LEADER (12121) and SUBSCRIPT-OOB (12125) with their restarts (section 16.10)",
+        "GAHDR's trap 10767 and TRANS-TRAP of the header read (sections 16.7, 18.B5)",
+        "halt on a non-header word under GAHDR (section 16.7)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 448": {
+      "contract": "docs/instruction-contract.md section 21.7: %DRAW-CHAR: select the sheet and position (section 21.6); read the font's raster shape from its leader; for each raster row combine its bits with the TV word(s) by the ALU function, skipping words outside the sheet; t := NIL; deliver by section 6.6",
+      "stack_effect": "pops 6; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "A-TV-CURRENT-SHEET (A 102) and the sheet parameters (A 355-362)",
+        "A-CURRENTLY-PREPARED-SHEET",
+        "the sheet instance and its screen array header",
+        "guest and TV memory",
+        "the font array header, leader and raster words"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the sheet parameters and A-TV-CURRENT-SHEET (on a sheet load)",
+        "TV memory or the sheet array's words in [ADDRESS, END)"
+      ],
+      "traps": [
+        "TURD-ALERT M-C (22237) when an instance sheet is not CURRENTLY-PREPARED-SHEET, no restart",
+        "ARGTYP NUMERIC-ARRAY M-A (22261) and ARRAY-NUMBER-DIMENSIONS M-D 2 M-A (22262) on the screen array, no restart",
+        "ARGTYP FIXNUM PP NIL (22455, 22457) on y and x, no restart",
+        "GAHDR's ARGTYP ARRAY 10767 (restart GAHDR) and TRANS-TRAP of the header or instance-variable read (sections 4.1, 18.B5)",
+        "stop UNIMPLEMENTED on an array sheet, an indirect screen array, array type 0 or another sheet data type (section 21.11 TQ2-TQ4)",
+        "stop UNIMPLEMENTED past the drawing limit of 2^24 (section 21.2)",
+        "halt on a non-header word under GAHDR (section 16.7)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)",
+        "stop on a raster width of 0, of 32 with more than one row (section 21.11 TQ3), or above 32 (the CADR halts)"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "TV memory writes"
+      ],
+      "status": "specified"
+    },
+    "MISC 449": {
+      "contract": "docs/instruction-contract.md section 21.8: %DRAW-RECTANGLE: select the sheet and position (section 21.6); combine a mask with each word of the rectangle's columns by the ALU function; TV-ERASE-OFF-SCREEN off the sheet; t := NIL; deliver by section 6.6",
+      "stack_effect": "pops 6 (the word it pushes is popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "A-TV-CURRENT-SHEET (A 102) and the sheet parameters (A 355-362)",
+        "A-CURRENTLY-PREPARED-SHEET",
+        "the sheet instance and its screen array header",
+        "guest and TV memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the sheet parameters and A-TV-CURRENT-SHEET (on a sheet load)",
+        "TV memory or the sheet array's words in [ADDRESS, END)"
+      ],
+      "traps": [
+        "TURD-ALERT M-C (22237) when an instance sheet is not CURRENTLY-PREPARED-SHEET, no restart",
+        "ARGTYP NUMERIC-ARRAY M-A (22261) and ARRAY-NUMBER-DIMENSIONS M-D 2 M-A (22262) on the screen array, no restart",
+        "ARGTYP FIXNUM PP NIL (22455, 22457) on y and x, no restart",
+        "GAHDR's ARGTYP ARRAY 10767 (restart GAHDR) and TRANS-TRAP of the header or instance-variable read (sections 4.1, 18.B5)",
+        "stop UNIMPLEMENTED on an array sheet, an indirect screen array, array type 0 or another sheet data type (section 21.11 TQ2-TQ4)",
+        "stop UNIMPLEMENTED past the drawing limit of 2^24 (section 21.2)",
+        "halt on a non-header word under GAHDR (section 16.7)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)",
+        "TV-ERASE-OFF-SCREEN (22514, 22515, 22521), no restart"
+      ],
+      "allocates": "no",
+      "external_effects": [
+        "TV memory writes"
+      ],
+      "status": "specified"
+    },
+    "MISC 525": {
+      "contract": "docs/instruction-contract.md section 21.5: INDICATORS-VALUE: a lone POPJ; pops nothing and leaves t as the previous instruction left it; deliver t by section 6.6",
+      "stack_effect": "pops 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "t",
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "none of its own; the delivery's (section 6.6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }

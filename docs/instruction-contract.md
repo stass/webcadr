@@ -2056,7 +2056,8 @@ and `RETURN-NEXT-VALUE` return multiple values, and the `%CATCH-OPEN`
 and `%CALL-MULT-VALUE` families open blocks with ADI
 (`docs/nonlocal-contract.md`); `%OPEN-CALL-BLOCK`,
 `%ACTIVATE-OPEN-CALL-BLOCK` and the `%FEXPR-CALL` family open blocks
-with a call type that this section stops on (14.11, CQ2). Each reaches
+with a call type that this section stops on (14.11, CQ2; section 21.3
+gives the first two). Each reaches
 `lm_call_activate` and `lm_return` as given here.
 
 ### 14.2 CALL and CALL0: opening a call block
@@ -5747,12 +5748,12 @@ gives and this section does not specify, and their packages:
 | Row | Boot executions | Package |
 |---|---|---|
 | `MISC 284 INTERNAL-APPLY` | 3,645,318 | calls: spreads a list into a call and activates it (S2.7, `docs/callee-contract.md`) |
-| `MISC 365 %UNIBUS-READ`, `MISC 416 %XBUS-WRITE`, `MISC 415 %XBUS-READ` | 2,427,294; 402,308; 291 | devices (`docs/device-contract.md`) |
+| `MISC 365 %UNIBUS-READ`, `MISC 416 %XBUS-WRITE`, `MISC 415 %XBUS-READ` | 2,427,294; 402,308; 291 | section 21 (21.4), over the device windows of `docs/device-contract.md` |
 | `MISC 238 \`, `MISC 232 LSH`, `MISC 446 ASH` | 402,773; 346; 417 | section 18, part A (second fixnum group) |
 | `MISC 333 AS-1`, `MISC 480 SET-AR-1` | 1,347; 3,993 | section 18, part B (array stores) |
 | `MISC 385 AP-1` | 10,044 | section 20 (20.6) |
 | `MISC 304 INTERNAL-FLOOR-1` | 5,710 | numbers (S3.11) |
-| `MISC 449 %DRAW-RECTANGLE`, `MISC 448 %DRAW-CHAR` | 1,385; 637 | display (`uc-tv`) |
+| `MISC 449 %DRAW-RECTANGLE`, `MISC 448 %DRAW-CHAR` | 1,385; 637 | section 21 (21.7, 21.8) |
 | `MISC 511 TYPEP-STRUCTURE-OR-FLAVOR` | 1,624 | section 20 (20.7) |
 
 The other rows of the 30 are 19.1's.
@@ -6202,7 +6203,7 @@ Rows that share code with this section and are not specified here:
 | `MISC 253 GET-LEXICAL-VALUE-CELL` (375) | 0 | shares `XGETI1`, but first scans a list in the PDL buffer word by word, a fast path whose result differs from the plist walk when a value equals the key (1769-1788) |
 | `MISC 417 ELT` (641), `SETELT` | 0 | share the NTHCDR walk with reversed arguments (`XNTHCDR-REVERSE`, 555-581), and dispatch an array to `COMMON-LISP-AR-1` and `SET-AR-1` |
 | `MISC 462 AP-1-FORCE` (716) | 0 | shares `XAP-1-X` after `ARRAY-DECODE-1-FORCE`, the rank-forced decode (uc-array 430-462) |
-| `MISC 386 AP-2`, `MISC 387 AP-3`, `MISC 388 AP-LEADER` | 0; 0; 208 | the multi-dimensional decode (18.B3) and the leader; an arrays package |
+| `MISC 386 AP-2`, `MISC 387 AP-3` | 0; 0 | the multi-dimensional decode (18.B3); an arrays package (`AP-LEADER` is 21.5) |
 | `MISC 231 GET-PNAME` (347) | 39 | a symbol cell read (`XGPN`, 1994), with section 19.4's rows |
 
 ### 20.12 Worked examples
@@ -6252,3 +6253,580 @@ rank 1, short length 10; index `FIX 3`. The decode gives `E` =
 
 `profiles/100/catalog/contracts.json` gives the 10 rows of 20.1 with
 this section as their contract and status `specified`.
+
+## 21. Misc primitives (S3.10, fifth group)
+
+This section gives `%OPEN-CALL-BLOCK` and `%ACTIVATE-OPEN-CALL-BLOCK`
+(a call block opened from data), the four bus rows that reach the device
+windows (`%XBUS-READ`, `%XBUS-WRITE`, `%UNIBUS-READ`, `%UNIBUS-WRITE`),
+`AP-LEADER` (a locative to a leader slot), `INDICATORS-VALUE` (`t` as a
+value) and the two TV rows
+`%DRAW-CHAR` and `%DRAW-RECTANGLE`. Conventions are section 19's: misc
+numbers are the catalog's (decimal) with the octal `DEFMIC` number after
+them, error-table entries are named by their I-memory address in octal
+(`ucode.json` `error_table`), and data-type codes are `word.json`
+`data_types` (decimal). Routine line numbers are of the file each row
+names. Addresses, offsets and word values are octal; bit numbers, bit
+counts and other counts are decimal.
+
+### 21.1 Rows
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 347` (533) `%OPEN-CALL-BLOCK` | `XOCB`, then `CBM0` (uc-call-return 1662-1692; uc-macrocode 466-484) | function, ADI pair count, destination | the function word |
+| `MISC 349` (535) `%ACTIVATE-OPEN-CALL-BLOCK` | `XAOCB` (uc-call-return 1694-1703) | none | none: activates the open block |
+| `MISC 415` (637) `%XBUS-READ` | `XXBR`, `XUBR0` (uc-cadr 121-130) | X-bus word offset | the word read, as an integer |
+| `MISC 416` (640) `%XBUS-WRITE` | `XXBW` (uc-cadr 163-172) | X-bus word offset, word | the address word |
+| `MISC 365` (555) `%UNIBUS-READ` | `XUBR`, `XUBR0` (uc-cadr 132-137) | Unibus byte address | the word read, as an integer |
+| `MISC 366` (556) `%UNIBUS-WRITE` | `XUBW` (uc-cadr 174-184) | Unibus byte address, word | the word |
+| `MISC 388` (604) `AP-LEADER` | `XAPLD`, `XFLAD1` (uc-array 1712-1733, 1747-1751) | array, index | locative to the leader slot |
+| `MISC 525` (1015) `INDICATORS-VALUE` | `XPUSH-CDR-STORE-INDS` (uc-macrocode 785-786) | none on the stack (`defmic` lists `OBJECT`) | `t` unchanged |
+| `MISC 448` (700) `%DRAW-CHAR` | `X-DRAW-CHAR` (uc-tv 144-263), `SELECT-SHEET`, `TVXYADR` | font, character code, x, y, ALU function, sheet | `NIL` |
+| `MISC 449` (701) `%DRAW-RECTANGLE` | `X-DRAW-RECTANGLE` (uc-tv 298-345), `SELECT-SHEET`, `TVXYADR` | width, height, x, y, ALU function, sheet | `NIL` |
+
+The argument lists are `defmic` 228, 230, 248-249, 271, 298-299,
+332-333 and 428. Every row is a MISC row (section 6.6); the result goes to `t`
+and is delivered by 6.6, except `%ACTIVATE-OPEN-CALL-BLOCK`, which
+delivers nothing (21.3).
+
+### 21.2 Shared definitions
+
+Delivery, pops, typed and raw reads, addresses and continuations are
+16.2's; the array header and `GAHDR` are 16.7's. A raw write is the
+funnel's `lm_mem_write`, with no write test: these routines store with
+`VMA-START-WRITE` and `CHECK-PAGE-WRITE` and no `GC-WRITE-TEST`. Four
+more definitions:
+
+**Integer to 32 bits** (`GET-32-BITS`, uc-arith 395-415). Input the word
+`v` at `sp`; the result `u` is 32 bits:
+
+1. `v` is `DTP-FIX`: pop it; `u` := its value sign-extended from 25 bits
+   (`FXUNPK-P-1`, 611-616).
+2. Otherwise pop `v` into `M-I`. If its data type is not
+   `DTP-EXTENDED-NUMBER` (6), trap 13273 `ARGTYP (FIXNUM BIGNUM) M-I
+   NIL`, no restart (`ASSURE-BIGNUM`, 382-393); no memory is read.
+3. `TRANSPORT-HEADER` read at `pointer(v)`: the header `h` at the
+   transported location `L`. If `h`'s header type is not the bignum type
+   (numbers contract 2), trap 13301 with the same entry.
+4. `n` := `BIGNUM-HEADER-LENGTH` of `h` (bits 0-17). Raw read at `L + 1`:
+   `u` := that word (all 32 bits, though a digit uses 31). If `n` is 2 or
+   more, raw read at `L + 2` and set bit 31 of `u` to bit 0 of that word.
+   If `BIGNUM-HEADER-SIGN` (bit 18) is set, `u` := `-u` modulo 2^32.
+
+**32 bits to an integer** (`RETURN-M-1`, uc-arith 629-633; 13.2). For a
+32-bit word `r` read as a two's-complement value: in -2^24 to 2^24 - 1,
+`t` := `FIX` of `r` (CDR code 0); otherwise `t` := the overflow bignum of
+numbers contract 5.7 (one digit when |r| < 2^31, else two), consed as its
+9.2 says with no roots. Until the numbers contract's overflow bignums are
+implemented the runtime stops there `UNIMPLEMENTED` naming S3.11, as
+18.A2 says.
+
+**The bus windows.** `LOWEST-IO-SPACE-VIRTUAL-ADDRESS` is 177000000 and
+`LOWEST-UNIBUS-VIRTUAL-ADDRESS` 177400000 (uc-cadr 10-11), the first
+addresses of the X-bus I/O and Unibus windows (`docs/device-contract.md`
+section 1). A bus row forms a 25-bit address as section 1 says and hands
+it to the funnel, which routes it to the window's device handler like any
+other address in the window: a listed register does what the device
+contract's tables say, and an unlisted one stops `LM_MEM_DEVICE_ERROR`
+naming the window, the address and the direction. The rows never form a
+host address; no argument reaches anything but the funnel.
+
+**The ALU function.** The TV rows take the ALU function `f` as bits 0-3
+of the popped word (`DPB ... OAL-ALUF`, a 4-bit field at bit 3 of the
+microinstruction, uc-parameters 275; the routines OR it into a `SETZ`
+instruction, whose ALU-op field is 0, `sys/sys/cadsym.lisp` 264). The
+data type is not checked; bits 4-31 are ignored. The new word is `f(m,
+a)`, bitwise over all 32 bits, where `m` is the old word (the
+instruction's M source, `READ-MEMORY-DATA`) and `a` the row's pattern
+(the A source). The 16 codes are the assembler's names (`cadsym`
+264-279):
+
+| `f` | Name | Result | `f` | Name | Result |
+|---|---|---|---|---|---|
+| 0 | `SETZ` | 0 | 10 | `ANDCB` | `~m & ~a` |
+| 1 | `AND` | `m & a` | 11 | `EQV` | `~(m ^ a)` |
+| 2 | `ANDCA` | `m & ~a` | 12 | `SETCA` | `~a` |
+| 3 | `SETM` | `m` | 13 | `ORCA` | `m \| ~a` |
+| 4 | `ANDCM` | `~m & a` | 14 | `SETCM` | `~m` |
+| 5 | `SETA` | `a` | 15 | `ORCM` | `~m \| a` |
+| 6 | `XOR` | `m ^ a` | 16 | `ORCB` | `~m \| ~a` |
+| 7 | `IOR` | `m \| a` | 17 | `SETO` | all ones |
+
+`ANDCA` complements its A operand: `XOCB` clears a flag with `ANDCA` of
+the word and a mask (uc-call-return 1685-1686). The other names follow
+the same rule, `C` complementing the operand named after it (21.11
+TQ1). Lisp passes `ALU-IOR`, `ALU-ANDCA`, `ALU-XOR` and `ALU-SETA`
+(`cold/docmic.lisp` 1393, `window/sheet.lisp` 1281). Bits of the word
+outside the pattern are rewritten too: `f(m, 0)` is `m` for `IOR`, `XOR`
+and `ANDCA` and 0 for `SETA`.
+
+**The drawing limit.** A TV row's work is bounded before it writes: at
+most 2^24 rows for `%DRAW-CHAR` and 2^24 column words (rows times
+columns) for `%DRAW-RECTANGLE` (21.7, 21.8). Past the limit the runtime
+stops `UNIMPLEMENTED` naming the row and the counts, with the state of
+21.10. The CADR would finish, or trap partway; the limit is a documented
+bound of the runtime that keeps one instruction's work to tens of
+milliseconds, as the walk budget of 20.2 does. A whole 768 by 963 screen
+is 23,112 words.
+
+Comparisons in the TV rows are of 32-bit two's-complement values, as the
+CADR's conditional jumps are; sums are modulo 2^32 and become addresses
+by section 1's rule.
+
+### 21.3 %OPEN-CALL-BLOCK and %ACTIVATE-OPEN-CALL-BLOCK
+
+These rows open a call block whose function and destination are data,
+for calls whose argument count is not known when the code is compiled;
+the arguments are then pushed and `%ACTIVATE-OPEN-CALL-BLOCK` activates
+the block. The block is section 14's: the opening is `lm_call_open`
+(14.2) and the activation `lm_call_activate` (14.4) with the callee
+contract (`docs/callee-contract.md`), which this section does not
+restate.
+
+**%OPEN-CALL-BLOCK** (`XOCB`). No operand is type-checked.
+
+1. Pop the destination: `d` := its pointer. If `d` = 4, `d` := 2
+   (`D-RETURN`, uc-parameters 173; the routine maps the old code). If
+   `d` is then not 0 to 3 the runtime stops `UNIMPLEMENTED` naming the
+   row and `d` (21.11 OQ1).
+2. Pop the ADI pair count: `n` := its pointer.
+3. Pop the function: `fn` := its typed pointer.
+4. If `n` > 0, the ADI is the `2n` words from `s - 2n + 1` to `s`, where
+   `s` is `sp` now. If `2n >= s - ap` (the lowest ADI word at or below
+   `ap`; computed without wrapping, `n` being up to 2^25 - 1), the runtime stops
+   with a report: those words would be the current frame's own or lie
+   below it, which the CADR reaches through its 10-bit PDL-buffer index,
+   aliasing words that are not in the buffer (21.11 OQ2).
+5. **Open**: `lm_call_open(vm, fn, d)` (14.2): the four block words at
+   `s + 1` to `s + 4`, the function word `fn` with CDR code 0, `ipmark`
+   := `s + 4`. Its stops (the deltas, the PDL bound) come before any
+   write of step 6.
+6. If `n` > 0 (`XOCB1`-`XOCB3`): set bit 30 (`%%ADI-PREVIOUS-ADI-FLAG`,
+   `frame.json` `adi_fields`) in each word from `s - 2n + 2` to `s`, and
+   clear it in the word at `s - 2n + 1`, the last word of the ADI. `c` :=
+   1 if the info word of any pair (`s`, `s - 2`, ..., `s - 2n + 2`) has
+   `%%ADI-TYPE` (bits 20-22) equal to `ADI-FEXPR-CALL` (3, `frame.json`
+   `adi_kinds`), else 0. Set `%%LP-ENS-LCTYP` (bit 16) to `c` in the
+   entry state at `s + 3`, and set `%%LP-CLS-ADI-PRESENT` (bit 20) in the
+   call state at `s + 1`. The ADI words are rewritten in place, raw,
+   within section 1's PDL bound; only bit 30 changes.
+7. `t` := `fn`. Deliver by 6.6 (`defmic` 738 allows only `D-IGNORE`).
+   Pops 3, pushes 4.
+
+The CADR makes step 6's changes to the ADI words before it opens the
+block and sets the two state bits after; nothing between reads them, so
+the order above gives the same words and lets a stop in step 5 leave the
+ADI unchanged. A block with `%%LP-ENS-LCTYP` set is a fexpr call: its
+activation is the callee contract's section 11 (14.13 CQ2), where
+section 14 stops.
+
+**%ACTIVATE-OPEN-CALL-BLOCK** (`XAOCB`). The word at `sp` (section 1's
+bound) gets CDR code `CDR-NIL` (2), its other bits kept: the last
+argument, or the function word itself when no argument was pushed. Then
+`lm_call_activate(vm)` (14.4) activates the block at `ipmark`. The
+instruction's destination is not used: the CADR's misc dispatch pushes a
+return address for every destination but `D-IGNORE` (uc-macrocode
+508-518), and `XAOCB` pops the micro-stack empty before it activates
+(1695-1699, marked as a workaround for a compiler bug), so no delivery
+runs. The call's value goes where the block's own destination says.
+Pops 0.
+
+### 21.4 The bus rows
+
+**%XBUS-READ** (`XXBR`). The offset `o` is at `sp`.
+
+1. `o` must be `DTP-FIX` (`TRAP-UNLESS-FIXNUM`), else trap 51 `ARGTYP
+   FIXNUM PP 0`, nothing popped, no restart.
+2. Pop `o`. The address is `pointer(o) + 177000000`. Offsets 0 to 377777
+   reach the X-bus window, and 400000 to 777777 the Unibus window (the
+   word for Unibus byte address `2 (pointer(o) - 400000)`); every other
+   offset, a negative one included, gives a sum of 2^25 or more, which
+   stops by section 1's rule.
+3. Raw read at the address: the word `r`. `t` := `r` as an integer (21.2).
+   Deliver by 6.6. Pops 1.
+
+**%UNIBUS-READ** (`XUBR`). As %XBUS-READ, with trap 56 and the address
+`177400000 + ((a >> 1) & 377777)`, where `a` is the whole argument word:
+bits 1-17 of the byte address, so every argument addresses a word of the
+Unibus window, and the sign and bit 0 are ignored. A Unibus register
+reads 16 bits (device contract 1.2), so `t` is always a fixnum.
+
+The read is the last step that can fail (only the cons of an X-bus word
+outside the fixnum range follows, and an X-bus read is pure), so no
+restart repeats a read that acts. The CADR takes no sequence break
+between the read and the return (uc-cadr 128-130); the runtime takes
+none inside an instruction.
+
+**%XBUS-WRITE** (`XXBW`). The word is at `sp`, the offset below it.
+
+1. Integer to 32 bits (21.2) on the word, which pops it: `u`. Its traps
+   13273 and 13301 name no restart.
+2. The offset `o` must be `DTP-FIX`, else trap 101 `ARGTYP FIXNUM PP 0`
+   with the word already popped; no restart.
+3. Pop `o`. The address is formed as for %XBUS-READ. `t` := the whole
+   popped word plus 177000000, modulo 2^32: whenever the address fits,
+   `o`'s CDR code, `DTP-FIX` and the address as the pointer (`M-T`; the
+   source calls it a random fixnum, uc-cadr 169).
+4. Raw write of `u` at the address. Deliver by 6.6. Pops 2.
+
+**%UNIBUS-WRITE** (`XUBW`). The word `v` is at `sp`, the address below.
+
+1. `v` must be `DTP-FIX`, else trap 106 `ARGTYP FIXNUM PP 1`, nothing
+   popped; no restart.
+2. Pop `v`: `t` := its typed pointer.
+3. The address word must be `DTP-FIX`, else trap 110 `ARGTYP FIXNUM PP
+   0` with `v` popped and in `t`; no restart (the source notes the entry
+   is not continuable, uc-cadr 178).
+4. Pop it; the address is formed as for %UNIBUS-READ. Raw write of `t`
+   at the address; the register takes bits 0-15 (device contract 1.2).
+   Deliver by 6.6. Pops 2.
+
+What the device does with each read or write, and which registers stop,
+is the device contract's (sections 1.1, 1.2, 6 and 13.3): the keyboard
+data and bus-interface registers stop there, and Lisp reaches the mouse,
+clock, beeper, IOB control, TV memory and control, and Chaosnet
+registers.
+
+### 21.5 AP-LEADER and INDICATORS-VALUE
+
+`XAPLD` (uc-array 1747-1751) calls `XFLAD1`, the start of `MISC
+ARRAY-LEADER` (16.10): the index at `sp` must pass `TRAP-UNLESS-FIXNUM`,
+else trap 12115 `ARGTYP FIXNUM PP 1`, nothing popped, no restart; pop the
+index (`q` its pointer), pop the array, `GAHDR` (16.7) and the leader
+address of 16.10, with its traps 12121 and 12125 and their restarts.
+Then `t` := the `DTP-LOCATIVE` word with pointer `L - (q + 2)`, the
+slot's address, CDR code 0 (`XAP1B`). Nothing is read at the slot.
+Deliver by 6.6. Pops 2.
+
+**INDICATORS-VALUE** (`XPUSH-CDR-STORE-INDS`, uc-macrocode 785-786) is a
+lone `POPJ` ("Return the contents of M-T"): it pops nothing, reads
+nothing and leaves `t` as the previous instruction left it, so the
+delivery of 6.6 turns the indicators (section 7) into a value: `D-PDL`
+pushes `t`'s typed pointer with `CDR-NEXT`, `D-IGNORE` changes nothing.
+The `defmic` entry (428) names an argument `OBJECT`, but the routine
+takes none from the stack; its last flag keeps the compiler from
+treating it as an ordinary call. The compiler emits it after an
+instruction that sets `t` as a predicate, such as
+`PUSH-CDR-IF-CAR-EQUAL` (uc-macrocode 742-756; fixture
+`s27/call-1035007651`). It has no trap and no stop of its own.
+
+### 21.6 The sheet and the position
+
+Both TV rows first select the sheet they draw on, then turn x and y into
+a word address and a bit.
+
+**The sheet parameters** are machine state: `A-TV-CURRENT-SHEET` (A 102,
+Lisp-visible as `%CURRENT-SHEET`), the key, and six cached words (A
+355-362, state contract section 1, hidden in the display record):
+`ADDRESS` (`A-TV-SCREEN-BUFFER-ADDRESS`), `END`
+(`-BUFFER-END-ADDRESS`), `LPL` (`-LOCATIONS-PER-LINE`), `BITOFF`
+(`-BUFFER-BIT-OFFSET`), `P` (`-BUFFER-PIXEL-SIZE-MROT`, the log2 of the
+bits per pixel) and `WIDTH` (`A-TV-SCREEN-WIDTH`). While the key equals
+the sheet the rows use the cached words, not the sheet's; Lisp clears
+the key when a sheet's array changes (state contract, A 355-362).
+
+**Selecting the sheet** (`SELECT-SHEET`, uc-tv 63-123). Pop the sheet:
+`x` := its typed pointer.
+
+1. `x` is `DTP-INSTANCE` (23):
+   1. If `x` differs from the word `A-CURRENTLY-PREPARED-SHEET` (all 32
+      bits; the forwarded variable `CURRENTLY-PREPARED-SHEET`), trap
+      22237 `TURD-ALERT M-C`, `x` in `M-C`, no restart.
+   2. If `x` equals `A-TV-CURRENT-SHEET`, done.
+   3. Raw read at `pointer(x) + 2` (instance variable 2): `LPL` := its
+      pointer. Raw read at `pointer(x) + 16` (decimal 14): `WIDTH` := its
+      pointer. `TRANSPORT` read at `pointer(x) + 1`: the screen array
+      word `A`, whole.
+   4. `GAHDR` (16.7) on `A`: `h`, `L`, `D`, `E`, `S`. `q` := 0. If the
+      displaced bit of `h` is set, the displaced setup of 16.7 gives `E`
+      and `S`; an indirect array (displaced to an array pointer) stops
+      `UNIMPLEMENTED` naming the row (21.11 TQ2).
+   5. `y` := the array type (bits 19-23 of `h`). If `y` is 0 the runtime
+      stops `UNIMPLEMENTED` (21.11 TQ3). `P` := `y - 1`. If `P` > 5,
+      trap 22261 `ARGTYP NUMERIC-ARRAY M-A`, no restart. If `D` is not
+      2, trap 22262 `ARRAY-NUMBER-DIMENSIONS M-D 2 M-A`, no restart.
+      (`LPL`, `WIDTH` and `P` are already written at these traps; the key
+      is not.)
+   6. `BITOFF` := `(q mod 2^27) << P` (0 here); `ADDRESS` := `E`; `END`
+      := `E + ((S >> (5 - P)) mod 2^27)`, the data's length in words;
+      `A-TV-CURRENT-SHEET` := `x`.
+2. `x` is `DTP-ARRAY-POINTER` (17), an array sheet
+   (`SELECT-SHEET-ARRAY`, which decodes the array as a two-dimensional
+   `AREF` through `BITBLT-DECODE-ARRAY`, uc-tv 708-732): the runtime
+   stops `UNIMPLEMENTED` naming the row and the array sheet (21.11 TQ2).
+3. Any other data type: the CADR executes a `CALL-NOT-EQUAL` with no
+   target (uc-tv 104), though error-table entry 22274 `ARGTYP (INSTANCE
+   ARRAY) M-C NIL SELECT-SHEET` follows it. The runtime stops
+   `UNIMPLEMENTED` naming the row and the data type (21.11 TQ4).
+
+**The position** (`TVXYADR`, uc-tv 276-294), after the ALU function is
+popped:
+
+1. `y` at `sp` must be `DTP-FIX`, else trap 22455 `ARGTYP FIXNUM PP NIL`,
+   no restart. Pop it; `y'` := `sext20(pointer(y) mod 2^20)`, where
+   `sext20` sign-extends from bit 19.
+2. `x` at `sp` must be `DTP-FIX`, else trap 22457 with the same entry,
+   `y` popped. Pop it.
+3. `v` := `((pointer(x) << P) + BITOFF) mod 2^32`. `e` := `ADDRESS + y'
+   * (LPL mod 2^12) + sext20((v >> 5) mod 2^20)`, modulo 2^32. `MPY12`
+   (uc-tv 267-270) multiplies a signed 20-bit multiplicand by the low 12
+   bits of `LPL`: its multiply steps shift right duplicating the sign
+   bit, so the product is exact and fits 32 bits (21.11 TQ5). `b` := `v
+   mod 32`. `e` is the word holding the pixel and `b` its bit: pixel x is
+   bit x mod 32 of its word (device contract 6.1). A negative x or y
+   reaches the words left of or above the sheet's origin, which the rows'
+   range checks skip (21.7) or trap on (21.8), so a cursor can sit partly
+   off the sheet (uc-tv 127-141).
+
+### 21.7 %DRAW-CHAR
+
+`X-DRAW-CHAR` (uc-tv 144-263). The font is an array whose leader holds
+the raster's shape (uc-tv 21-33): element 5 the raster height, 6 the
+raster width, 7 the rows per word, 8 the words per character. Each data
+word holds rows of the character's raster, the first row in the low
+bits.
+
+1. Select the sheet (21.6). Pop the ALU function `f` (21.2). The
+   position (21.6): `e`, `b`.
+2. Pop the character code: `k` := its pointer (no check).
+3. Pop the font `F`; `GAHDR` (16.7) on it, with its trap 10767 and
+   restart `GAHDR`: `L`, `E_F`.
+4. Raw reads at `L - 12`, `L - 10`, `L - 11`, `L - 7` (leader elements
+   8, 6, 7, 5, in that order; no transport, and no check that the leader
+   exists or is that long): `o` := `sext20(bits 0-19 of the first) * (k
+   mod 2^12)` modulo 2^32 (`MPY12`, signed as in 21.6), `w` := the
+   pointer of the second, `R` := the
+   pointer of the third, `H` := the pointer of the fourth.
+5. If `w` > 32 the CADR halts (`ILLOP`); the runtime stops with a
+   report. If `w` is 0, or `w` is 32 and more than one row is drawn, the
+   run-time byte instructions get fields outside their range (the source
+   notes the `w` = 32 case, uc-tv 164-165); the runtime stops
+   `UNIMPLEMENTED` (21.11 TQ3).
+6. Rows `n` := `H`, or 1 if `H` <= 1: the first row is drawn before the
+   count is tested. Rows per word `R'` := `R`, or 1 if `R` is 0. If `n`
+   > 2^24, the drawing limit (21.2).
+7. For row `i` from 0 to `n - 1`, with `c_i` := `e + i * LPL` (the whole
+   `LPL`):
+   * At `i mod R'` = 0, raw read the font word at `E_F + o + i / R'`
+     (integer division) into `m`. Otherwise `m` := `m >> w` (logical),
+     the next row.
+   * `r` := the low `w` bits of `m`, the row's pixels.
+   * If `b + w` <= 32: if `ADDRESS` <= `c_i` < `END`, raw read the word
+     at `c_i` and raw write `f(old, r << b)` there.
+   * Otherwise the row crosses a word boundary (`b` >= 1): if `ADDRESS`
+     <= `c_i` < `END`, raw read and write `c_i` with `f(old, (r << b) mod
+     2^32)`; then, if `ADDRESS` <= `c_i + 1` < `END`, raw read and write
+     `c_i + 1` with `f(old, r >> (32 - b))`.
+   A word outside the range is neither read nor written, and the loop
+   goes on.
+8. `t` := `NIL`. Deliver by 6.6. Pops 6.
+
+The font reads are not checked against the font array: like every access
+they go through the funnel, so a malformed font reads other guest memory
+or stops as the funnel says, never host memory. No font word is read
+after the last row.
+
+### 21.8 %DRAW-RECTANGLE
+
+`X-DRAW-RECTANGLE` (uc-tv 298-345): a rectangle `W` bits wide and `h`
+rows high with its top-left pixel at (x, y), combined with the sheet by
+`f`.
+
+1. Select the sheet (21.6). Pop the ALU function `f`. The position: `e`,
+   `b`.
+2. Pop the height: `h` := its pointer. Pop the width: `W` := `(pointer
+   << P) mod 2^25`, in bits. Neither is type-checked.
+3. If `h` = 0 or `W` = 0: `t` := `NIL`; deliver by 6.6; pops 6.
+4. Push the word `z` := `(DTP-FIX in bits 25-29, W in bits 0-24) + b`,
+   modulo 2^32, CDR code 0 (raw push, section 6.3's bound). `C` := bits
+   5-24 of `z`, the columns after the first; `j` := bits 0-4, the bits in
+   the last column. With `C` = 0 there is one column, bits `b` to `j - 1`.
+   Otherwise the first column has bits `b` to 31, the next `C - 1` all
+   bits, and, if `j` > 0, a last one bits 0 to `j - 1`.
+5. If `h` times the number of columns is above 2^24, the drawing limit
+   (21.2).
+6. For each column `k` in order, at word `e_k` := `e + k` with its mask
+   `a`:
+   1. If `e_k` < `ADDRESS` (trap 22514) or `e_k` >= `END` (22515), trap
+      `TV-ERASE-OFF-SCREEN`, no restart.
+   2. For row `i` from 0 to `h - 1`, `c` := `e_k + i * LPL`: raw read at
+      `c`; if `c` >= `END`, trap `TV-ERASE-OFF-SCREEN` (22521); raw write
+      `f(old, a)` at `c`.
+   3. Raw read at `e_k + h * LPL`, the word below the column, whose value
+      is not used: the CADR starts the next row's read before it tests the
+      count (`XTVERS1`). That address is not checked against `END`.
+7. `t` := `NIL`. Deliver by 6.6. The six arguments are popped; `z` was
+   pushed and is popped again, so `sp` ends 6 below its start.
+
+`z` is popped at `XTVERS3` (uc-tv 340-345), after the columns drawn with
+`C` counted down and before the column drawn from there: the only column
+when `C` = 0, and the last column when `C` > 0 and `j` > 0. The row loop
+checks only the end of the buffer and the column loop also its start, as
+the CADR does. At a `TV-ERASE-OFF-SCREEN` trap the words already written
+stay written, and `z` is on the stack unless the trapping column is the
+one drawn after `XTVERS3`.
+
+### 21.9 Traps and continuations
+
+As 16.12 and 12.2: each trap site hands the trap package the row, the
+next step and the live values. An entry that names no restart ends the
+instruction for the error handler, with the state the table gives.
+
+| Row | Trap site | Resumes with | Live values |
+|---|---|---|---|
+| %ACTIVATE-OPEN-CALL-BLOCK | the activation's (14.4, callee contract) | as those say | as those say |
+| %XBUS-READ, %UNIBUS-READ | 51, 56 | none (no restart) | the argument at `sp` |
+| %XBUS-WRITE | 13273, 13301 | none | `M-I` the popped word |
+| %XBUS-WRITE | a `TRANS-TRAP` of the bignum's header read | 18.B5's protocol, then 21.2 step 4 | `M-I` |
+| %XBUS-WRITE | 101 | none | `M-1` the 32 bits; the offset at `sp` |
+| %UNIBUS-WRITE | 106; 110 | none | the arguments on the stack; at 110 `t` the word |
+| AP-LEADER | 12115, 12121, 12125, `GAHDR`'s 10767 and its header read | as 16.12 for ARRAY-LEADER (restarts `XFLAD1-RESTART`, `XFLAD1-A`, `GAHDR`), then `XAP1B` | as 16.12 |
+| %DRAW-* | 22237, 22261, 22262 | none | `M-C` the sheet; at 22261 and 22262 `M-A` the screen array and `M-D` its rank, with `LPL`, `WIDTH` and `P` written |
+| %DRAW-* | a `TRANS-TRAP` of the read of instance variable 1, or of `GAHDR`'s header read or trap 10767 on the screen array | that read (section 4.1; 18.B5 for the header), or `GAHDR`; then the rest of 21.6 | `M-C` the sheet, `M-A` the array |
+| %DRAW-* | 22455; 22457 | none | the sheet and `f` popped (`M-J` holds `f` in bits 3-6); at 22457 `y` popped |
+| %DRAW-CHAR | the font's `GAHDR` (10767 and its header read) | `GAHDR` on `M-A`, then 21.7 step 4 | `M-A` the font, `M-C` `e`, `M-T` `b`, `M-I` `k`, `M-J` |
+| %DRAW-RECTANGLE | 22514, 22515, 22521 | none | `M-E` the column's word, `M-B` the rows left, `M-C` the columns left, `M-K` the mask, `M-J`; `z` on the stack except in the column drawn after `XTVERS3` (21.8) |
+| every row | a fault or a funnel status of a read or write | section 1 | as section 1 |
+
+%OPEN-CALL-BLOCK has no trap of its own. The CADR takes no sequence
+break inside the TV rows (uc-tv 46-47) and reads the TV words with
+`CHECK-PAGE-READ-NO-INTERRUPT`; the runtime takes breaks only at
+instruction boundaries.
+
+### 21.10 Stops and halts
+
+As 13.9: a stop is not guest-visible, and the state is as at the
+instruction's start, `pc` past it, the sheet parameters (21.6) included.
+Words a row pushed above the restored `sp` are not machine state.
+
+* **%OPEN-CALL-BLOCK**: a destination other than 0 to 4 (OQ1); an ADI
+  that reaches `ap` (OQ2); `lm_call_open`'s stops (14.2, 14.9).
+* **%ACTIVATE-OPEN-CALL-BLOCK**: `lm_call_activate`'s stops (14.11 and
+  the callee contract), a fexpr block included.
+* **The bus rows**: an address of 2^25 or more (section 1); a device stop
+  (`LM_MEM_DEVICE_ERROR`; a TV memory whose contents are unknown, device
+  contract 8); an X-bus word outside the fixnum range until S3.11's
+  overflow bignums exist (21.2).
+* **AP-LEADER**: `GAHDR`'s stop on a non-header word (16.7).
+* **The TV rows**: an array sheet, an indirect screen array, array type
+  0 or a sheet of another data type (TQ2-TQ4); a raster width of 0, of
+  32 with more than one row (TQ3) or above 32 (the CADR's `ILLOP`); the
+  drawing limit (21.2); `GAHDR`'s stop.
+* **Raw and typed accesses** stop, fault or halt as the funnel's do
+  (section 1), and a pop below the regular PDL's origin stops (section
+  1).
+
+### 21.11 Unverified points
+
+* **OQ1. %OPEN-CALL-BLOCK destinations.** The CADR stores the low four
+  bits of any other destination in the call state, which 14.8 step 10
+  then delivers by or halts on. The three fixtures pass 1. Experiment:
+  the lockstep reports the destination operand of every
+  %OPEN-CALL-BLOCK over the boot and the Listener session (181 and 26
+  executions). Default: the stop.
+* **OQ2. ADI through %OPEN-CALL-BLOCK.** No fixture passes ADI (the three
+  pass 0 pairs), so step 4's bound and step 6 rest on the microcode.
+  Experiment: a reference fixture that calls through `%OPEN-CALL-BLOCK`
+  with an ADI pair, compared word for word after the activation.
+  Default: as specified.
+* **TQ1. The ALU codes.** The A and M roles of the asymmetric codes other
+  than `ANDCA` (`ANDCM`, `ORCA`, `ORCM`, `SETCA`, `SETCM`) follow the
+  naming rule, not an observed use. Experiment: `%DRAW-RECTANGLE` with
+  each of the 16 codes on a known TV word in the reference. Default: as
+  specified.
+* **TQ2. Array sheets and indirect screen arrays.** Experiment: the
+  lockstep reports the sheet's data type and its array's displacement at
+  every TV row over the boot (637 `%DRAW-CHAR`, 1,385 `%DRAW-RECTANGLE`)
+  and the Listener session. Default: the stops; the array path then
+  needs the two-dimensional decode (18.B3) and `BITBLT-DECODE-ARRAY`.
+* **TQ3. Degenerate rasters and array type 0.** A raster width of 0, of
+  32 with more than one row, and a screen array of type 0 make the
+  microcode build byte or rotate fields out of range. Experiment: each
+  in the reference, comparing the TV words and the registers after.
+  Default: the stops.
+* **TQ4. A sheet of another data type.** Experiment: `%DRAW-RECTANGLE`
+  with a fixnum sheet in the reference. Default: the stop.
+* **TQ5. The signed `MPY12`.** 21.6 and 21.7 read the multiplicand of
+  `MPY12` as signed, from the multiply step's sign-duplicating shift
+  (`sys/doc/cons.text` 365-366, which documents CONS, the CADR's
+  predecessor). Experiment: `%DRAW-CHAR` at y = -1 with a raster height of
+  3 in the reference (signed: rows 1 and 2 drawn; unsigned: none).
+  Default: as specified (signed).
+* **BQ1. Traps not exercised.** No fixture has a trap in these rows; they
+  rest on the microcode, as 13.11 AU6 says for section 13. Experiment: a
+  reference fixture per trap site of 21.9. Default: as specified.
+
+### 21.12 Dependencies and the rows left to other packages
+
+* `lm_call_open(vm, fn, dest)` and `lm_call_activate(vm)` (section 14);
+  the fexpr activation is the callee contract's section 11.
+* The device handlers of `docs/device-contract.md` section 1, reached
+  through the funnel only; its TV memory (section 6).
+* The overflow bignum of numbers contract 5.7, consed by its 9.2.
+* The sheet parameters and `A-CURRENTLY-PREPARED-SHEET` as state words
+  (state contract section 1, A 76, 102 and 355-362).
+
+Rows that share code with this section and are not specified here:
+
+| Row | Boot executions | Why |
+|---|---|---|
+| `MISC 313 %XBUS-WRITE-SYNC` | 0 | waits on a device register in an unbounded loop before `XXBW` (uc-cadr 139-162) |
+| `MISC 450 %DRAW-LINE`, `MISC 451 %DRAW-TRIANGLE` | 0; 0 | the other `SELECT-SHEET` users (uc-tv 349; uc-hacks 32) |
+
+### 21.13 Worked examples
+
+**%OPEN-CALL-BLOCK** (fixture `s011/call-285023226`, instruction
+`015533` at boundary 285023238). Before: `sp` = 634566, `ap` = 634555;
+634564 holds the function `34015650165` (`CDR-NEXT`, `DTP-FEF-POINTER`,
+pointer 15650165), 634565 `FIX 0` and 634566 `FIX 1`, both `CDR-NEXT`.
+Pop `d` = 1, `n` = 0, `fn` = `4015650165` (the typed pointer).
+`lm_call_open(vm, fn, 1)`: the call state at 634564 (`FIX` with
+destination 1, `da` = 634567 - 634555 = 12, `do` from `ipmark`), `FIX 0`
+at 634565 and 634566, `fn` at 634567; `ipmark` := 634567, which is `sp`.
+`t` := `fn`; `D-IGNORE`. After: `sp` = 634567 with `4015650165` on top,
+as the trace shows at 285023239.
+
+**%UNIBUS-READ 764120** (the microsecond clock's low half). `a` = `FIX
+764120`: `(764120 >> 1) & 377777` = 372050; the address 177772050 is
+device contract 1.2's row: `t` := `FIX` of the latched low 16 bits. `FIX
+764121` gives the same address.
+
+**%XBUS-READ 377760.** Address 177377760, the TV control register: `t`
+:= `FIX` of its bits 0-3. With offset 0 the read is the screen's first
+TV word: a word 37777777777 is -1 as 32 bits and gives `FIX -1`
+(pointer 177777777); a word 100000000 is 2^24 and gives the one-digit
+bignum 2^24 (numbers contract 5.7). With offset 1000000 the sum
+200000000 does not fit 25 bits: stop.
+
+**%XBUS-WRITE 0, FIX -1.** `u` = 37777777777; the address 177000000;
+the first TV word := 37777777777; `t` := `o` plus 177000000, `FIX
+177000000` with `o`'s CDR code.
+
+**AP-LEADER.** An array with header at `L` = 30000, leader length 3 (the
+word at 27777), index `FIX 1`: 1 < 3; `t` := `DTP-LOCATIVE 27775`.
+
+**%DRAW-RECTANGLE** on the screen: `ADDRESS` 177000000, `END`
+177055110, `LPL` 30 (24 decimal), `P` 0, `BITOFF` 0. Width `FIX 40`
+(32 bits), height `FIX 2`, x `FIX 10` (pixel 8), y `FIX 1`, `f` 7
+(`IOR`). `v` = 10: `e` = 177000030 and `b` = 8. `W` = 40; `z` = `FIX
+50` (40 decimal), so `C` = 1 and `j` = 8: two columns. Column 0 at
+177000030, mask bits 8-31, 37777777400: the words 177000030 and
+177000060 := old `IOR` mask, then a raw read at 177000110. Column 1 at
+177000031, mask 377: the words 177000031 and 177000061, then a read at
+177000111. Pop `z`; `t` := `NIL`. With `f` 2 (`ANDCA`) the same bits
+are cleared.
+
+**%DRAW-CHAR.** A font with raster width `w` = 6, height `H` = 2, `R` =
+5 rows per word and 2 words per character; character code `FIX 101`:
+`o` = 2 * 101 = 202. At `b` = 3 a row fits one word (`b + w` = 9 <=
+32). Row 0: read the font word `m` at `E_F + 202`; `r` = `m & 77` (bits
+0-5); the TV word at `e` := `f(old, r << 3)`. Row 1: `m` := `m >> 6`,
+so `r` is bits 6-11 of the font word; the word at `e + LPL` := `f(old,
+r << 3)`. `n` = 2: done, `t` := `NIL`. At `b` = 28 the rows cross (`b +
+w` = 34): bits 0-3 of `r` go to bits 28-31 of `c_i` and bits 4-5 to
+bits 0-1 of `c_i + 1`.
+
+### 21.14 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 10 rows of 21.1 with this
+section as their contract and status `specified`.
