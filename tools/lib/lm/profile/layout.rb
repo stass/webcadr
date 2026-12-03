@@ -3,13 +3,14 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
+require_relative "ucode"
 
 module LM
   module Profile
     # The layout table: the virtual address space, the areas and where the
     # fixed ones lie, the system-communication and scratch-pad words, the
     # region bits, the page hash table and physical-page data, and the
-    # directly mapped address windows, from five release files
+    # directly mapped address windows, from seven release files
     # (docs/source-map.md).
     #
     # * The constants file (sys/cold/qcom.lisp): the integer constants, the
@@ -30,16 +31,24 @@ module LM
     #   probe and maintain the tables.
     # * The first CADR microcode file (sys/ucadr/uc-cadr.lisp): the ASSIGNs
     #   of the lowest virtual address of each direct window.
+    # * The microcode parameters (sys/ucadr/uc-parameters.lisp): the initial
+    #   value of A-LOWEST-DIRECT-VIRTUAL-ADDRESS.
+    # * The assembled symbol table (sys/ubin/ucadr.sym), read as the ucode
+    #   table reads it: the A-memory addresses of the page hash table
+    #   registers and of A-LOWEST-DIRECT-VIRTUAL-ADDRESS.
     module Layout
       CONSTANTS = "sys/cold/qcom.lisp"
       COLD_LOAD = "sys/cold/qdefs.lisp"
       BUILDER = "sys/cold/coldut.lisp"
       PAGE_FAULT = "sys/ucadr/uc-page-fault.lisp"
       MACHINE = "sys/ucadr/uc-cadr.lisp"
+      PARAMETERS = "sys/ucadr/uc-parameters.lisp"
+      SYMBOLS = Ucode::SYMBOLS
       # The microcode assembler reads in base 8 (Isa); the microcode files
-      # have no Base attribute.
+      # mostly have no Base attribute. The symbol file has none either; its
+      # reader binds the base to 8.
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, BUILDER => {}, PAGE_FAULT => { base: 8 },
-                  MACHINE => { base: 8 } }.freeze
+                  MACHINE => { base: 8 }, PARAMETERS => { base: 8 }, SYMBOLS => { base: 8 } }.freeze
       ORDER = %w[constants address_space areas area_layout system_communication scratch_pad region_bits
                  page_hash_fields page_hash_table physical_page_data address_windows a_memory_arrays].freeze
 
@@ -77,6 +86,11 @@ module LM
       PHT_DELETE_BLOCK = "PHTDEL6"
       VPN_FIELD = "PHT1-VIRTUAL-PAGE-NUMBER"
       HASH_REGISTERS = %w[A-PHT-INDEX-MASK A-PHT-INDEX-LIMIT].freeze
+      # The A-memory registers that locate and size the page hash table: the
+      # table's virtual address, then the hash registers.
+      PHT_REGISTERS = ["A-V-PAGE-TABLE-AREA", *HASH_REGISTERS].freeze
+      # The A-memory variable holding the lowest directly mapped address.
+      LOWEST_DIRECT = "A-LOWEST-DIRECT-VIRTUAL-ADDRESS"
       PHT_FIELD = /\A%%PHT(\d)-/
       # Bound on a word field and on the words an area layout may span.
       WORD_BITS = 32
@@ -102,10 +116,14 @@ module LM
         missing = SOURCES.keys - by_path.keys
         raise ExtractError, "layout needs #{missing.join(", ")}" unless missing.empty?
 
-        qcom, qdefs, coldut, fault, machine = by_path.values_at(CONSTANTS, COLD_LOAD, BUILDER, PAGE_FAULT, MACHINE)
+        qcom, qdefs, coldut, fault, machine, parameters, sym =
+          by_path.values_at(CONSTANTS, COLD_LOAD, BUILDER, PAGE_FAULT, MACHINE, PARAMETERS, SYMBOLS)
         fault_items, machine_items = [fault, machine].map { Profile.microcode_items(_1) }
         constants = CONSTANT_NAMES.flat_map { |path, names| names.map { integer_constant(by_path.fetch(path), _1) } }
         value = constants.to_h { [_1.fetch("name"), _1.fetch("value")] }.method(:fetch)
+        symbols = Ucode.symbol_table(sym, sizes: Ucode.memory_sizes(qcom))
+        a_memory = ->(name) { Ucode.fetch_symbol(symbols, name, memory: "A-MEM") }
+        lowest_direct = { symbol: a_memory.(LOWEST_DIRECT), file: parameters, items: Profile.microcode_items(parameters) }
         pht_fields = page_hash_fields(qcom, file: fault, items: fault_items)
         space = address_space(qcom, pht_fields:, constants:)
         areas = areas(qcom, qdefs:, coldut:)
@@ -117,9 +135,10 @@ module LM
           "scratch_pad" => scratch_pad(qdefs, coldut, value:),
           "region_bits" => Profile.alternating(qcom, "Q-REGION-BITS-VALUES"),
           "page_hash_fields" => pht_fields,
-          "page_hash_table" => page_hash_table(fault, fault_items, fields: pht_fields, areas:, value:),
+          "page_hash_table" => page_hash_table(fault, fault_items, fields: pht_fields, areas:, value:)
+                               .merge("registers" => PHT_REGISTERS.map { a_memory.(_1).to_h }),
           "physical_page_data" => physical_page_data(fault, fault_items, areas:, value:),
-          "address_windows" => address_windows(qcom, file: machine, items: machine_items, space:),
+          "address_windows" => address_windows(qcom, file: machine, items: machine_items, space:, lowest_direct:),
           "a_memory_arrays" => Profile.alternating(qcom, "A-MEMORY-ARRAY-LOCATIONS")
         }
         ORDER.to_h { [_1, sections.fetch(_1)] }
@@ -509,8 +528,9 @@ module LM
       # PPSS selects of the literal, which the release loads from the
       # literal's first bignum digit), with the microcode's ASSIGNs of the
       # address and of the address below mapped_bits. Unverified when they
-      # disagree.
-      def address_windows(qcom, file:, items:, space:)
+      # disagree. lowest_direct is the symbol of A-LOWEST-DIRECT-VIRTUAL-ADDRESS
+      # with the parameters file and items that give its initial value.
+      def address_windows(qcom, file:, items:, space:, lowest_direct:)
         assigns = items.each_with_object({}) do |item, out|
           next unless item in LispReader::List[items: [LispReader::Sym[name: "ASSIGN"], LispReader::Sym => name,
                                                        LispReader::Int => assigned], tail: nil]
@@ -529,7 +549,27 @@ module LM
           { "window" => window, **address, "microcode" => assigned[lowest], "internal" => assigned[internal],
             **(wrong.empty? ? {} : { "status" => "unverified", "conflicts_with" => wrong }) }
         end
-        { "form" => "DEFCONST", "confirm" => WINDOW_CONFIRM, "entries" => entries }
+        { "form" => "DEFCONST", "confirm" => WINDOW_CONFIRM, "entries" => entries,
+          "lowest_direct" => lowest_direct_address(**lowest_direct, assigns:) }
+      end
+
+      # The variable's A-memory address and its initial value: the (name)
+      # after its label in the parameters, where name is one of the window
+      # ASSIGNs in WINDOWS.
+      def lowest_direct_address(symbol:, file:, items:, assigns:)
+        at = Profile.label_index(file, items, label: symbol.name)
+        initial = items[at + 1]
+        unless initial in LispReader::List[items: [LispReader::Sym => name], tail: nil]
+          raise ExtractError, "#{file.path}:#{items[at].line}: #{symbol.name} is not followed by (name)"
+        end
+
+        window_names = WINDOWS.flat_map { |_, _, lowest, internal| [lowest, internal] }.compact
+        unless window_names.include?(name.name)
+          raise ExtractError, "#{file.path}:#{initial.line}: #{name.name} is not a window ASSIGN"
+        end
+
+        { **symbol.to_h, "initial" => assigns.fetch(name.name).fetch("value"), "initial_form" => name.name,
+          "initial_citation" => file.cite(initial) }
       end
 
       def window_constant(qcom, name)
@@ -549,7 +589,7 @@ module LM
                            :symbol, :area_values, :area_set, :last_fixed_area, :area_layout, :system_communication_origin,
                            :system_communication, :scratch_pad, :words, :page_hash_fields, :data_fields,
                            :page_hash_table, :hash_shape?, :physical_page_data, :overlap?, :single, :cold_load_pages, :block,
-                           :byte_field, :address_windows, :window_constant
+                           :byte_field, :address_windows, :lowest_direct_address, :window_constant
     end
   end
 end

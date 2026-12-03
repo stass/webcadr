@@ -9,9 +9,11 @@ require_relative "../../tools/lib/lm/gen/address_layout"
 # real ones, the geometry and the windows are made up. Pages of 16 words, 12
 # mapped bits of a 13-bit pointer, windows at 7680 (internal 3584), 7936
 # and 8064, the last two with 24-bit-style aliases at 3840 and 3968, an
-# unrouted window sharing the last address, an M-memory of 4 words and
-# page hash table entries of 2 words, whose first word holds the virtual
-# page number at bit 4.
+# unrouted window sharing the last address, an M-memory of 4 words, an
+# A-memory of 64 words holding the lowest direct address (initially 3584)
+# at 10 and two page hash table registers at 20 and 21, and page hash
+# table entries of 2 words, whose first word holds the virtual page number
+# at bit 4.
 module MiniAddressLayout
   module_function
 
@@ -26,6 +28,9 @@ module MiniAddressLayout
     internal: microcode ? assignment("INTERNAL-LOWEST-#{name.upcase}", address - 4096) : nil
   }
 
+  def a_register(name, value) =
+    {name:, memory: "A-MEM", value:, citation: {file: "ubin/mini.sym", line: value, sha256: "0" * 64}}
+
   def half(name, position) = {name:, position:, size: 16}
 
   def vpage(name = "%%PHT1-VIRTUAL-PAGE-NUMBER", position: 4, size: 8) =
@@ -36,13 +41,17 @@ module MiniAddressLayout
     table: "layout",
     archive: {name: "mini.tar.gz", sha256: "0" * 64},
     constants: {form: "DEFCONST", entries: [{name: "PAGE-SIZE", value: 16, citation: citation(1)},
+                                           {name: "SIZE-OF-HARDWARE-A-MEMORY", value: 64, citation: citation(4)},
                                            {name: "SIZE-OF-HARDWARE-M-MEMORY", value: 4, citation: citation(3)}]},
     address_space: {status: "derived", page_size: 16, page_bits: 4, pointer_bits: 13, mapped_bits: 12, pages: 256,
                     rule: "pages", derived_from: [], confirm: "E4: compare"},
     address_windows: {form: "DEFCONST", confirm: "E4: reference each window",
                       entries: [window("io", 7936), window("a_memory", 7680), window("bus", 8064),
-                                window("other_bus", 8064, microcode: false)]},
-    page_hash_table: {status: "derived", entry_words: 2},
+                                window("other_bus", 8064, microcode: false)],
+                      lowest_direct: a_register("A-LOWEST-DIRECT", 10).merge(initial: 3584, initial_form: "INTERNAL-LOWEST-A-MEMORY",
+                                                                              initial_citation: citation(6))},
+    page_hash_table: {status: "derived", entry_words: 2,
+                      registers: [a_register("A-PHT-MASK", 20), a_register("A-PHT-LIMIT", 21)]},
     page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage]}
   }.freeze
 
@@ -206,8 +215,8 @@ class TestGenAddressLayout < Minitest::Test
   end
 
   def test_bad_m_memory_and_page_hash_entry_sizes_are_rejected
-    page_size = LAYOUT[:constants][:entries].first
-    constants = ->(*m) { {form: "DEFCONST", entries: [page_size, *m]} }
+    page_size, a_memory = LAYOUT[:constants][:entries].first(2)
+    constants = ->(*m) { {form: "DEFCONST", entries: [page_size, a_memory, *m]} }
     assert_rejected(/no SIZE-OF-HARDWARE-M-MEMORY/, LAYOUT.merge(constants: constants.call))
     assert_rejected(/value: 256 is not an integer in 1...256/,
                     LAYOUT.merge(constants: constants.call({name: "SIZE-OF-HARDWARE-M-MEMORY", value: 256,
@@ -236,5 +245,33 @@ class TestGenAddressLayout < Minitest::Test
                     with_vpage(vpage.merge(position: 5, value: (5 << 6) | 8)))
     assert_rejected(/NUMBER value is 520, not 264/, with_vpage(vpage.merge(value: 520)))
     assert_rejected(/page_hash_fields: not an object/, LAYOUT.merge(page_hash_fields: nil))
+  end
+
+  def test_a_memory_registers_are_defined_by_name
+    header = generate
+    ["#define LM_A_MEM_LOWEST_DIRECT 10u", "#define LM_A_MEM_PHT_MASK 20u",
+     "#define LM_A_MEM_PHT_LIMIT 21u"].each { assert_includes header, _1 }
+    assert_includes header, "/* A-PHT-MASK (ubin/mini.sym:20) */"
+    assert_includes header.gsub("\n * ", " "), "A-LOWEST-DIRECT-VIRTUAL-ADDRESS (cold/mini.lisp:6)"
+  end
+
+  def with_lowest_direct(**changes) =
+    with(LAYOUT, :address_windows, lowest_direct: LAYOUT[:address_windows][:lowest_direct].merge(changes))
+
+  def with_registers(*registers) = with(LAYOUT, :page_hash_table, registers:)
+
+  def test_a_lowest_direct_address_other_than_the_paged_limit_is_rejected
+    assert_rejected(/lowest_direct initial is 3600, not 3584/, with_lowest_direct(initial: 3600))
+    assert_rejected(/address_windows lowest_direct: not an object/, with(LAYOUT, :address_windows, lowest_direct: nil))
+  end
+
+  def test_a_memory_registers_the_pager_cannot_use_are_rejected
+    assert_rejected(/A-PHT-MASK: value 64 is not an A-memory address in 0...64/, with_registers(a_register("A-PHT-MASK", 64)))
+    assert_rejected(/memory is "M-MEM", not "A-MEM"/, with_registers(a_register("A-PHT-MASK", 20).merge(memory: "M-MEM")))
+    assert_rejected(/bad name "M-PHT-MASK"/, with_registers(a_register("M-PHT-MASK", 20)))
+    assert_rejected(/name A-PHT-MASK appears twice/,
+                    with_registers(a_register("A-PHT-MASK", 20), a_register("A-PHT-MASK", 21)))
+    assert_rejected(/value 10 appears twice/, with_registers(a_register("A-PHT-MASK", 10)))
+    assert_rejected(/registers is not a list/, with(LAYOUT, :page_hash_table, registers: nil))
   end
 end

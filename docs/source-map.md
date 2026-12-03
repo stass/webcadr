@@ -50,7 +50,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-hacks.lisp` | `50413b8cc8194aae` | Audio (beep) microcode; also the `%DRAW-TRIANGLE`, `%AOS-TRIANGLE` and `%COLOR-TRANSFORM` miscellaneous instructions (misc, io) |
 | `sys/ucadr/uc-meter.lisp` | `8f62a2a62696da04` | Metering microcode |
 | `sys/ucadr/promh.text` | `305d367e86b17029` | Boot PROM source (E6) |
-| `sys/ubin/ucadr.sym` | `9071decf16fa8f11` | Assembled symbol table for the microcode in the release: version, addresses of labels and A/M-memory variables (ucode, E3, E7, E9) |
+| `sys/ubin/ucadr.sym` | `9071decf16fa8f11` | Assembled symbol table for the microcode in the release: version, addresses of labels and A/M-memory variables (ucode, layout, E3, E7, E9) |
 | `sys/ubin/ucadr.tbl` | `2011a5fb25d712be` | Microcode error table: trap address to error description, restart and annotation entries (ucode, E7) |
 | `sys/sys2/usymld.lisp` | `03c44095b3cde0a6` | The guest's microcode symbol and error-table loader: symbol-file block layout and base (SYM-HEADER-DISPATCH, READ-OCTAL) (ucode) |
 | `sys/sys/cadrlp.lisp` | `1e4373d9fee4d273` | The microcode assembler: error-table pseudo-op and writer (WRITE-ERROR-TABLE), dispatch tables, field placement (ucode, isa, frame) |

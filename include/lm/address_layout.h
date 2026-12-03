@@ -32,8 +32,10 @@
 /*
  * The paged space ends at the lowest direct address, the lowest window
  * address the microcode assigns below LM_MAPPED_BITS
- * (INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS sys/ucadr/uc-cadr.lisp:15): the
- * microcode pages only below it (E4).
+ * (INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS sys/ucadr/uc-cadr.lisp:15), the
+ * initial value of A-LOWEST-DIRECT-VIRTUAL-ADDRESS
+ * (sys/ucadr/uc-parameters.lisp:844): the microcode pages only below it
+ * (E4).
  */
 #define LM_PAGED_LIMIT 16514048u
 #define LM_WINDOW_BASE 33291264u
@@ -82,6 +84,19 @@
  * (design.md 4.3).
  */
 #define LM_M_MEMORY_WORDS 32u
+
+/*
+ * A-memory registers the pager uses: the A-memory address of each
+ * (address_windows lowest_direct, page_hash_table registers).
+ */
+/* A-LOWEST-DIRECT-VIRTUAL-ADDRESS (sys/ubin/ucadr.sym:117) */
+#define LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS 136u
+/* A-V-PAGE-TABLE-AREA (sys/ubin/ucadr.sym:1005) */
+#define LM_A_MEM_V_PAGE_TABLE_AREA 254u
+/* A-PHT-INDEX-MASK (sys/ubin/ucadr.sym:909) */
+#define LM_A_MEM_PHT_INDEX_MASK 197u
+/* A-PHT-INDEX-LIMIT (sys/ubin/ucadr.sym:1948) */
+#define LM_A_MEM_PHT_INDEX_LIMIT 198u
 
 /*
  * page_hash_table entry_words: the words of one page hash table entry.

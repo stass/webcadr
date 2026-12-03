@@ -403,7 +403,11 @@ An entry read directly from the source has no `status`. Otherwise:
   the byte fields (a size may be `{"name", "minus"}`, the named assembler
   value less `minus`), constants and `A-PHT-` registers of
   `COMPUTE-PAGE-HASH`, combined as its `rule` says (unverified when the
-  block lacks that shape). `physical_page_data`
+  block lacks that shape). Its `registers` are the A-memory registers
+  that locate and size the table, `A-V-PAGE-TABLE-AREA` (the table's virtual
+  address) and the two hash registers, each a `ucadr.sym` symbol as
+  `ucode.json` `symbols` records one: `memory` `A-MEM` and `value` its
+  A-memory address. `physical_page_data`
   (derived) gives the fields of a frame's word: `pht_index`, the byte field
   `FINDCORE1` reads, `no_entry` its all-ones value that the block compares
   with, and `gc_data`, the other field `PHTDEL6` keeps; the cold-load size
@@ -413,6 +417,17 @@ An entry read directly from the source has no `status`. Otherwise:
   digit), the microcode's `ASSIGN` of it (`microcode`) and of it below
   `mapped_bits` (`internal`); a window is unverified when they
   disagree. The Multibus window has no microcode counterpart on the CADR.
+  `lowest_direct` is `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, the address from
+  which the microcode treats a reference as direct rather than paged: its
+  A-memory address (`value`, from `ucadr.sym`) and its initial value.
+  `initial_form` is the name in the `(name)` after the variable in
+  `uc-parameters.lisp` (`initial_citation`), and `initial` is the value
+  of its `ASSIGN` in `uc-cadr.lisp`; a name that is not one of the window
+  `ASSIGN`s, or a literal, is refused. The initial value is the `internal` (24-bit) A-memory window
+  address, although the comment above the window `ASSIGN`s in
+  `uc-cadr.lisp` says the variable normally holds the 25-bit
+  `LOWEST-A-MEM-VIRTUAL-ADDRESS`. The address layout generator requires
+  `initial` to equal the paged limit it derives from the windows.
 
 * The objects table says how to find an area's regions, where each object
   in a region ends, and how a symbol and its print name are laid out, so
@@ -717,7 +732,7 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
-| `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry and hash (derived), physical-page data (derived), direct address windows, A-memory arrays |
+| `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ubin/ucadr.sym` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry, hash (derived) and A-memory registers, physical-page data (derived), direct address windows and the lowest direct address, A-memory arrays |
 | `objects.json` | `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |

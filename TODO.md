@@ -202,11 +202,6 @@ that falls outside or between its packages.
   fourth copy of the same helper (isa, fef, disassembly): move it into
   `Profile`; `e12` would read better with a small record than positional
   arrays.
-- [Medium] tools/lib/lm/profile/layout.rb: the default lowest direct
-  address (the initial value of `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, the
-  24-bit A-memory value) is not a table fact; extract it with the ucode
-  table and record that the `uc-cadr.lisp` comment names the 25-bit value
-  instead.
 - [Low] tools/lib/lm/profile/layout.rb: `system_communication` lists the
   named words 400-432 octal only; the area's page also holds the reverse
   level-1 map (440-477), the keyboard buffer header, the disk error log and
@@ -564,13 +559,6 @@ that falls outside or between its packages.
   swapping the page in, so the CADR takes no fault there. Take the bit
   from the region instead; the lockstep differential (design.md 13.1)
   confirms that a level-2 miss reads clear too.
-- [Low] profiles/100/layout.json, tools/lib/lm/gen/address_layout.rb: the
-  funnel takes the lowest direct address (`transport.json`
-  `direct_addresses` `lowest`, `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`) to be
-  `LM_PAGED_LIMIT`, the A-memory window's internal address. Their equality
-  (the variable's initial value, 76776000) is stated only in E4's prose.
-  Record the initial value with its citation in a table and have the
-  generator check it against the paged limit.
 - [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
   reports only the page and entry, the same as a bad entry.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
@@ -625,10 +613,6 @@ that falls outside or between its packages.
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
   comparison of those entries rests on it.
-- [Low] profiles/100/layout.json: `A-V-PAGE-TABLE-AREA`, `A-PHT-INDEX-MASK`
-  and `A-PHT-INDEX-LIMIT` appear by name only; extract their A-memory
-  addresses (376, 305, 306) from `ucadr.sym` as `ucode.json` does, so the
-  state contract (1.2) and the pager cite one table.
 - [Low] docs/reference.md, State image export: describes the fork's
   version 1 export (all of A- and M-memory, the PDL buffer fields); update
   it when the version 2 export lands.

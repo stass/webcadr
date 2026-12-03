@@ -521,10 +521,11 @@ module LM
         found.compact
       end
 
-      private_class_method :datum, :memory_sizes, :hardware_size, :for_cadr, :symbol_table, :microcode_symbol,
-                           :fetch_symbol, :version, :symbol_file, :a_memory_virtual_address, :cold_load_stores,
-                           :one_loop, :store_call?, :a_memory_loop, :m_memory_loop, :forwarding, :other_forwarded,
-                           :listed, :meters, :m_memory_variables, :forwarding_properties, :entry,
+      # memory_sizes, symbol_table and fetch_symbol are public: the layout
+      # table reads A-memory register addresses from the same symbol file.
+      private_class_method :datum, :hardware_size, :for_cadr, :microcode_symbol, :version, :symbol_file,
+                           :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
+                           :m_memory_loop, :forwarding, :other_forwarded, :listed, :meters, :m_memory_variables, :forwarding_properties, :entry,
                            :labels_by_address, :pointer?, :unique_names, :named_symbols, :error_table, :error_entry,
                            :list_symbol, :defconst, :defun, :cite_defun, :nodes_in
     end

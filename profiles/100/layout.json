@@ -2460,7 +2460,39 @@
         }
       }
     ],
-    "confirm": "E15: read A-PHT-INDEX-MASK, A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE after boot and compare %COMPUTE-PAGE-HASH with the rule"
+    "confirm": "E15: read A-PHT-INDEX-MASK, A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE after boot and compare %COMPUTE-PAGE-HASH with the rule",
+    "registers": [
+      {
+        "name": "A-V-PAGE-TABLE-AREA",
+        "memory": "A-MEM",
+        "value": 254,
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1005,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "A-PHT-INDEX-MASK",
+        "memory": "A-MEM",
+        "value": 197,
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 909,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      },
+      {
+        "name": "A-PHT-INDEX-LIMIT",
+        "memory": "A-MEM",
+        "value": 198,
+        "citation": {
+          "file": "sys/ubin/ucadr.sym",
+          "line": 1948,
+          "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+        }
+      }
+    ]
   },
   "physical_page_data": {
     "status": "derived",
@@ -2626,7 +2658,24 @@
         "microcode": null,
         "internal": null
       }
-    ]
+    ],
+    "lowest_direct": {
+      "name": "A-LOWEST-DIRECT-VIRTUAL-ADDRESS",
+      "memory": "A-MEM",
+      "value": 136,
+      "citation": {
+        "file": "sys/ubin/ucadr.sym",
+        "line": 117,
+        "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+      },
+      "initial": 16514048,
+      "initial_form": "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS",
+      "initial_citation": {
+        "file": "sys/ucadr/uc-parameters.lisp",
+        "line": 844,
+        "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+      }
+    }
   },
   "a_memory_arrays": {
     "list": "A-MEMORY-ARRAY-LOCATIONS",

@@ -6,7 +6,7 @@ require "digest"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/layout"
 
-# Runs the layout extractor on invented miniatures of its five source files:
+# Runs the layout extractor on invented miniatures of its seven source files:
 # the list, constant, function, field and label names are the ones the
 # extractor looks for; the areas, words, values and order are made up to
 # exercise each rule.
@@ -16,7 +16,7 @@ class TestProfileLayout < Minitest::Test
   Member = Data.define(:path, :bytes, :sha256)
 
   HARDWARE = %w[CONTROL-MEMORY DISPATCH-MEMORY A-MEMORY PDL-BUFFER MICRO-STACK LEVEL-1-MAP LEVEL-2-MAP UNIBUS-MAP]
-             .each_with_index.map { |name, index| "(DEFCONST SIZE-OF-HARDWARE-#{name} #{index + 1})" }.join("\n")
+             .each_with_index.map { |name, index| "(DEFCONST SIZE-OF-HARDWARE-#{name} #{(index + 1) * 10})" }.join("\n")
 
   CONSTANTS = <<~LISP
     ;-*- Mode:LISP; Package:SYSTEM-INTERNALS; Base:8; Readtable:ZL -*-
@@ -105,8 +105,31 @@ class TestProfileLayout < Minitest::Test
     ))
   LISP
 
+  PARAMETERS = <<~LISP
+    ;-*-MIDAS-*-
+    (SETQ UC-MINI-PARAMETERS '(
+    (LOCALITY A-MEM)
+    A-SOMETHING (0)
+    A-LOWEST-DIRECT-VIRTUAL-ADDRESS (INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS)
+    ))
+  LISP
+
+  # The assembled symbols, in base 8: A-memory holds 30 (octal) words.
+  SYMBOLS = <<~SYM
+    -4
+    (MINI-STATE)
+    -2
+    SOME-LABEL I-MEM 1
+    A-LOWEST-DIRECT-VIRTUAL-ADDRESS A-MEM 2
+    A-PHT-INDEX-MASK A-MEM 5
+    A-V-PAGE-TABLE-AREA A-MEM 4
+    A-PHT-INDEX-LIMIT A-MEM 6
+    -1
+  SYM
+
   TEXTS = { L::CONSTANTS => CONSTANTS, L::COLD_LOAD => COLD_LOAD, L::BUILDER => BUILDER,
-            L::PAGE_FAULT => PAGE_FAULT, L::MACHINE => MACHINE }.freeze
+            L::PAGE_FAULT => PAGE_FAULT, L::MACHINE => MACHINE, L::PARAMETERS => PARAMETERS,
+            L::SYMBOLS => SYMBOLS }.freeze
 
   def files(changes = {})
     TEXTS.merge(changes).map do |path, text|
@@ -258,5 +281,31 @@ class TestProfileLayout < Minitest::Test
     refuse(edit(L::MACHINE, "(ASSIGN LOWEST-UNIBUS-VIRTUAL-ADDRESS 17774000)", ""), /no ASSIGN LOWEST-UNIBUS/)
     refuse(edit(L::MACHINE, "(ASSIGN INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS 34000)", "(ASSIGN LOWEST-UNIBUS-VIRTUAL-ADDRESS 1)"),
            /LOWEST-UNIBUS-VIRTUAL-ADDRESS is assigned twice/)
+  end
+
+  def test_page_hash_table_registers_are_the_symbol_file_a_memory_addresses
+    registers = table.dig("page_hash_table", "registers")
+    assert_equal [["A-V-PAGE-TABLE-AREA", "A-MEM", 4, 7], ["A-PHT-INDEX-MASK", "A-MEM", 5, 6],
+                  ["A-PHT-INDEX-LIMIT", "A-MEM", 6, 8]],
+                 registers.map { [*_1.values_at("name", "memory", "value"), _1.dig("citation", "line")] }
+    assert_equal [L::SYMBOLS], registers.map { _1.dig("citation", "file") }.uniq
+    refuse(edit(L::SYMBOLS, "A-PHT-INDEX-MASK A-MEM 5", "A-PHT-INDEX-MASK M-MEM 1"), /A-PHT-INDEX-MASK is not a symbol in A-MEM/)
+    refuse(edit(L::SYMBOLS, "A-V-PAGE-TABLE-AREA A-MEM 4\n", ""), /A-V-PAGE-TABLE-AREA is not a symbol in A-MEM/)
+    refuse(edit(L::SYMBOLS, "A-PHT-INDEX-LIMIT A-MEM 6", "A-PHT-INDEX-LIMIT A-MEM 30"), /24 is not an address in A-MEM/)
+  end
+
+  def test_lowest_direct_address_starts_at_the_window_assign_its_parameter_names
+    lowest = table.dig("address_windows", "lowest_direct")
+    assert_equal ["A-LOWEST-DIRECT-VIRTUAL-ADDRESS", "A-MEM", 2, 0o20000, "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS"],
+                 lowest.values_at("name", "memory", "value", "initial", "initial_form")
+    assert_equal [L::PARAMETERS, 5], lowest.fetch("initial_citation").values_at("file", "line")
+    refuse(edit(L::PARAMETERS, "(INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS)", "(1234)"), /is not followed by \(name\)/)
+    other = edit(L::MACHINE, "))", "(ASSIGN OTHER-ADDRESS 1)\n))")
+    refuse(other.merge(edit(L::PARAMETERS, "(INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS)", "(OTHER-ADDRESS)")),
+           /OTHER-ADDRESS is not a window ASSIGN/)
+    refuse(edit(L::PARAMETERS, "(INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS)", "(A-SOMETHING)"),
+           /A-SOMETHING is not a window ASSIGN/)
+    refuse(edit(L::PARAMETERS, "(INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS)", "(1 2)"), /is not followed by \(name\)/)
+    refuse(edit(L::PARAMETERS, "A-LOWEST-DIRECT-VIRTUAL-ADDRESS (", "A-OTHER ("), /0 labels A-LOWEST-DIRECT/)
   end
 end

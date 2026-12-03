@@ -19,7 +19,8 @@ module LM
     #   [window base, 2^pointer)    the direct windows, one after another
     #
     # The paged limit is the lowest window address the microcode assigns
-    # below mapped_bits (`internal`), the lowest direct address; the window
+    # below mapped_bits (`internal`), the lowest direct address, and must
+    # be the initial value of A-LOWEST-DIRECT-VIRTUAL-ADDRESS; the window
     # base is the lowest window address. A window with no microcode
     # counterpart (the Multibus window) is not routed. A window's 24-bit
     # form is routed to it when the io table gives it an alias bit.
@@ -30,7 +31,10 @@ module LM
     # with bit mapped_bits clear, the M-memory fits in the first window, a
     # page hash table entry is a few words whose virtual page number field
     # numbers exactly the pages xlate is indexed by, and the halfword rule
-    # selects the two 16-bit halves of a word.
+    # selects the two 16-bit halves of a word. The header also gives the
+    # A-memory addresses of the registers the pager uses
+    # (LM_A_MEM_<name>): A-LOWEST-DIRECT-VIRTUAL-ADDRESS and the page hash
+    # table registers, each distinct and inside the A-memory.
     module AddressLayout
       Space = Data.define(:page_bits, :page_size, :mapped_bits, :pointer_bits, :pages, :status, :confirm)
       Window = Data.define(:name, :address, :limit, :sources)
@@ -40,10 +44,12 @@ module LM
       VirtualPage = Data.define(:name, :word, :position, :size, :citation)
 
       MAX_POINTER_BITS = 31
+      MAX_A_MEMORY_WORDS = 1 << 16
       HALFWORD_BITS = 16
       WORD_BITS = 32 # lm_q_t
       BYTE_SIZE_BITS = 6 # a byte specifier's value is position * 64 + size
       VIRTUAL_PAGE_FIELD = /\A%%PHT([1-9])-VIRTUAL-PAGE-NUMBER\z/
+      A_REGISTER = /\AA-[A-Z0-9]+(?:-[A-Z0-9]+)*\z/
       WINDOW_NAME = /\A[a-z][a-z0-9_]*\z/
       PROFILE_NAME = /\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/
       CITATION_FILE = %r{\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z}
@@ -61,8 +67,14 @@ module LM
         section = json_object(layout[:address_windows], "address_windows")
         routed = routed_windows(section, space)
         unrouted = section[:entries].select { _1[:microcode].nil? }.map { _1[:window] }
+        a_memory_words = int(constant(layout, "SIZE-OF-HARDWARE-A-MEMORY"), :value, within: 1..MAX_A_MEMORY_WORDS)
+        lowest_direct = json_object(section[:lowest_direct], "address_windows lowest_direct")
+        expect(int(lowest_direct, :initial, within: 0..), wanted: paged_limit(routed, space),
+               what: "address_windows lowest_direct initial")
         render(profile:, space:, windows: routed, unrouted:, confirm: text(section[:confirm], "address_windows confirm"),
                aliases: aliases(io, windows: routed, space:), m_memory: m_memory(layout, routed),
+               lowest_direct_initial: citation(lowest_direct[:initial_citation], "address_windows lowest_direct"),
+               a_registers: a_registers([lowest_direct, *pht_registers(layout)], a_memory_words:),
                pht_entry_words: pht_entry_words(layout),
                pht_virtual_page: pht_virtual_page(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
@@ -129,6 +141,44 @@ module LM
         Constant.new(name: entry[:name], value: int(entry, :value, within: 1...(window.limit - window.address)),
                      citation: citation(entry[:citation], entry[:name]))
       end
+
+      # The paged space ends at the lowest window address below mapped_bits.
+      def paged_limit(windows, space) = windows.first.address - (1 << space.mapped_bits)
+
+      def pht_registers(layout)
+        registers = json_object(layout[:page_hash_table], "page_hash_table")[:registers]
+        raise LM::Error, "page_hash_table: registers is not a list" unless registers.is_a?(Array)
+
+        registers
+      end
+
+      # A-memory registers by their microcode symbols: each an A-MEM symbol
+      # of a distinct name and address inside the A-memory, named in C as
+      # LM_A_MEM_ and its name less the A- prefix.
+      def a_registers(entries, a_memory_words:)
+        registers = entries.map do |entry|
+          symbol = json_object(entry, "A-memory register")
+          name = symbol[:name]
+          raise LM::Error, "A-memory register: bad name #{name.inspect}" unless name.is_a?(String) && name.match?(A_REGISTER)
+          raise LM::Error, "#{name}: memory is #{symbol[:memory].inspect}, not \"A-MEM\"" unless symbol[:memory] == "A-MEM"
+
+          Constant.new(name:, value: a_memory_address(symbol, name, a_memory_words), citation: citation(symbol[:citation], name))
+        end
+        %i[name value].each do |key|
+          dup = registers.map(&key).tally.find { _2 > 1 }
+          raise LM::Error, "A-memory registers: #{key} #{dup.first} appears twice" if dup
+        end
+        registers
+      end
+
+      def a_memory_address(symbol, name, a_memory_words)
+        value = symbol[:value]
+        return value if value.is_a?(Integer) && (0...a_memory_words).cover?(value)
+
+        raise LM::Error, "#{name}: value #{value.inspect} is not an A-memory address in 0...#{a_memory_words}"
+      end
+
+      def a_register_macro(name) = "LM_A_MEM_#{name.delete_prefix("A-").tr("-", "_")}"
 
       def pht_entry_words(layout) = int(json_object(layout[:page_hash_table], "page_hash_table"), :entry_words, within: 1..16)
 
@@ -292,7 +342,8 @@ module LM
 
       def define(name, value) = "#define #{name} #{value}"
 
-      def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, pht_entry_words:, pht_virtual_page:, fetch:)
+      def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, lowest_direct_initial:, a_registers:,
+                 pht_entry_words:, pht_virtual_page:, fetch:)
         unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
@@ -320,9 +371,9 @@ module LM
           define("LM_VADDR_LIMIT", "#{1 << space.pointer_bits}u"),
           "",
           *comment("The paged space ends at the lowest direct address, the lowest window address the microcode " \
-                   "assigns below LM_MAPPED_BITS (#{windows.first.sources.last}): the microcode pages only " \
-                   "below it (E4)."),
-          define("LM_PAGED_LIMIT", "#{windows.first.address - (1 << space.mapped_bits)}u"),
+                   "assigns below LM_MAPPED_BITS (#{windows.first.sources.last}), the initial value of " \
+                   "A-LOWEST-DIRECT-VIRTUAL-ADDRESS (#{lowest_direct_initial}): the microcode pages only below it (E4)."),
+          define("LM_PAGED_LIMIT", "#{paged_limit(windows, space)}u"),
           define("LM_WINDOW_BASE", "#{windows.first.address}u"),
           "",
           *comment("address_windows, ascending: X(NAME, lowest address, address past the end). Each window runs " \
@@ -346,6 +397,10 @@ module LM
           *comment("#{m_memory.name} (#{m_memory.citation}): the first LM_M_MEMORY_WORDS words of the " \
                    "a_memory window are the M-memory (design.md 4.3)."),
           define("LM_M_MEMORY_WORDS", "#{m_memory.value}u"),
+          "",
+          *comment("A-memory registers the pager uses: the A-memory address of each (address_windows " \
+                   "lowest_direct, page_hash_table registers)."),
+          *a_registers.flat_map { ["/* #{_1.name} (#{_1.citation}) */", define(a_register_macro(_1.name), "#{_1.value}u")] },
           "",
           *comment("page_hash_table entry_words: the words of one page hash table entry."),
           define("LM_PHT_ENTRY_WORDS", "#{pht_entry_words}u"),

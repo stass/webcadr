@@ -110,10 +110,11 @@ the same rule in two exports.
 
 The table's place and size are in three A-memory registers,
 `A-V-PAGE-TABLE-AREA`, `A-PHT-INDEX-MASK` and `A-PHT-INDEX-LIMIT`, which
-the image carries in AMEM. The profile names them but does not record
-their A-memory addresses (`ucode.json` lists the Lisp-visible variables
-only); a specification-role extraction from `sys/ubin/ucadr.sym` adds them
-before the builder is written. The engine's pager needs the same three.
+the image carries in AMEM. Their A-memory addresses come from
+`sys/ubin/ucadr.sym` (`layout.json` `page_hash_table` `registers`), and
+the builder and the engine's pager read them as the generated constants
+`LM_A_MEM_V_PAGE_TABLE_AREA`, `LM_A_MEM_PHT_INDEX_MASK` and
+`LM_A_MEM_PHT_INDEX_LIMIT` (`include/lm/address_layout.h`).
 
 Whole-table inclusion was weighed and rejected: the table is 128 pages
 (`cold_load_pages`; E15 confirms the running size), 132 KB per image
