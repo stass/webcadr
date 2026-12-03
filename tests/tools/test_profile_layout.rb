@@ -94,6 +94,30 @@ class TestProfileLayout < Minitest::Test
       (JUMP-IF-BIT-CLEAR PHT1-VALID-BIT READ-MEMORY-DATA DONE)
     PHTDEL6 ((WRITE-MEMORY-DATA) SELECTIVE-DEPOSIT READ-MEMORY-DATA (BYTE-FIELD 14 12) A-TEM)
     DONE (POPJ)
+    (DEF-DATA-FIELD MAP-WRITE-SECOND-LEVEL-MAP 20 0)
+    (DEF-DATA-FIELD MAP-ACCESS-STATUS-AND-META-BITS 6 12)
+    (DEF-DATA-FIELD MAP-META-BITS 3 12)
+    (DEF-DATA-FIELD MAP-REPRESENTATION-TYPE 1 12)
+    (DEF-DATA-FIELD MAP-EXTRA-PDL-META-BIT 1 13)
+    (DEF-DATA-FIELD MAP-OLDSPACE-META-BIT 1 14)
+    (DEF-DATA-FIELD MAP-STATUS-CODE 3 15)
+    (DEF-DATA-FIELD MAP-ACCESS-CODE 1 17)
+    (DEF-DATA-FIELD MAP-WRITE-ENABLE-SECOND-LEVEL-WRITE 1 20)
+    (DEF-DATA-FIELD PHT2-ACCESS-STATUS-AND-META-BITS 6 12)
+    (START-DISPATCH 1)
+    D-PGF-PHT (SWAPIN)
+      (PGF-RL)
+    (END-DISPATCH)
+    PGF-RL ((MD) A-PGF-VMA)
+      (DISPATCH PHT2-MAP-STATUS-CODE READ-MEMORY-DATA D-SWAPAR)
+      ((VMA) MAP-WRITE-SECOND-LEVEL-MAP READ-MEMORY-DATA (A-CONSTANT 1))
+      (POPJ)
+    (START-DISPATCH 2 INHIBIT-XCT-NEXT-BIT)
+    D-SWAPAR (P-BIT ILLOP)
+      (P-BIT R-BIT)
+      (P-BIT R-BIT)
+      (P-BIT ILLOP)
+    (END-DISPATCH)
     ))
   LISP
 
@@ -118,6 +142,19 @@ class TestProfileLayout < Minitest::Test
     ))
   LISP
 
+  # The wired map at boot: access code 1 and meta bits 6, with the write
+  # enable above the 16-bit map word (MAP-WRITE-SECOND-LEVEL-MAP).
+  COLD_DISK = <<~LISP
+    ;-*-MIDAS-*-
+    (SETQ UC-MINI-COLD-DISK '(
+    INITIAL-MAP ((M-A) Q-POINTER MD)
+    INIMAP3 ((VMA-WRITE-MAP) VMA-PHYS-PAGE-ADDR-PART MD
+              (A-CONSTANT (PLUS (BYTE-VALUE MAP-ACCESS-CODE 1) (BYTE-VALUE MAP-META-BITS 6)
+                                (BYTE-VALUE MAP-WRITE-ENABLE-SECOND-LEVEL-WRITE 1))))
+      (POPJ)
+    ))
+  LISP
+
   # The assembled symbols, in base 8: A-memory holds 30 (octal) words.
   SYMBOLS = <<~SYM
     -4
@@ -128,12 +165,20 @@ class TestProfileLayout < Minitest::Test
     A-PHT-INDEX-MASK A-MEM 5
     A-V-PAGE-TABLE-AREA A-MEM 4
     A-PHT-INDEX-LIMIT A-MEM 6
+    A-QLPDLO A-MEM 7
+    A-QLPDLH A-MEM 10
+    A-QLBNDO A-MEM 11
+    A-QLBNDH A-MEM 12
+    A-V-CONSTANTS-AREA A-MEM 13
+    A-V-NIL A-MEM 14
+    A-V-TRUE A-MEM 15
+    A-LOCALP A-MEM 16
     -1
   SYM
 
   TEXTS = { L::CONSTANTS => CONSTANTS, L::COLD_LOAD => COLD_LOAD, L::BUILDER => BUILDER,
             L::PAGE_FAULT => PAGE_FAULT, L::MACHINE => MACHINE, L::PARAMETERS => PARAMETERS,
-            L::SYMBOLS => SYMBOLS }.freeze
+            L::COLD_DISK => COLD_DISK, L::SYMBOLS => SYMBOLS }.freeze
 
   def files(changes = {})
     TEXTS.merge(changes).map do |path, text|
@@ -234,7 +279,7 @@ class TestProfileLayout < Minitest::Test
     assert_equal [0, 1], valid.fetch("microcode").values_at("position", "size")
     refute valid.key?("status")
     refute named(section.fetch("entries"), "%%PHT2-META").key?("microcode")
-    assert_equal ["PHT2-EXTRA"], section.fetch("microcode_only").map { _1.fetch("name") }
+    assert_equal %w[PHT2-EXTRA PHT2-ACCESS-STATUS-AND-META-BITS], section.fetch("microcode_only").map { _1.fetch("name") }
 
     moved = table(edit(L::PAGE_FAULT, "PHT1-VALID-BIT 1 0", "PHT1-VALID-BIT 1 3")).fetch("page_hash_fields")
     assert_equal "unverified", named(moved.fetch("entries"), "%%PHT1-VALID-BIT").fetch("status")
@@ -321,5 +366,52 @@ class TestProfileLayout < Minitest::Test
            /A-SOMETHING is not a window ASSIGN/)
     refuse(edit(L::PARAMETERS, "(INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS)", "(1 2)"), /is not followed by \(name\)/)
     refuse(edit(L::PARAMETERS, "A-LOWEST-DIRECT-VIRTUAL-ADDRESS (", "A-OTHER ("), /0 labels A-LOWEST-DIRECT/)
+  end
+
+  def test_state_registers_are_the_symbol_file_a_memory_addresses
+    registers = table.dig("state_registers", "entries")
+    assert_equal L::STATE_REGISTERS, registers.map { _1.fetch("name") }
+    assert_equal [7, 8, 9, 10, 11, 12, 13, 14], registers.map { _1.fetch("value") }
+    assert_equal [[L::SYMBOLS, 9]], [registers.first.fetch("citation").values_at("file", "line")]
+    refuse(edit(L::SYMBOLS, "A-V-NIL A-MEM 14", "A-V-NIL NUMBER 14"), /A-V-NIL is not a symbol in A-MEM/)
+  end
+
+  def test_map_reload_writes_the_entry_second_word_whole
+    reload = table.dig("map_loads", "reload")
+    assert_equal "derived", reload.fetch("status")
+    assert_equal [0, 3], reload.dig("verify", "halting_map_statuses")
+    assert_equal [1], reload.fetch("swap_statuses")
+    assert_equal [L::PAGE_FAULT, 41], reload.fetch("citation").values_at("file", "line")
+    assert_equal "D-PGF-PHT", reload.dig("dispatch", "dispatch")
+    assert_equal [0, 16], reload.fetch("word").values_at("position", "size")
+
+    moved = table(edit(L::PAGE_FAULT, "PHT2-ACCESS-STATUS-AND-META-BITS 6 12", "PHT2-ACCESS-STATUS-AND-META-BITS 6 11"))
+    assert_equal "unverified", moved.dig("map_loads", "reload", "status")
+    short = table(edit(L::PAGE_FAULT, "MAP-WRITE-SECOND-LEVEL-MAP 20 0", "MAP-WRITE-SECOND-LEVEL-MAP 17 1"))
+    assert_equal "unverified", short.dig("map_loads", "reload", "status")
+    refuse(edit(L::PAGE_FAULT, "MAP-WRITE-SECOND-LEVEL-MAP READ-MEMORY-DATA", "MAP-WRITE-SECOND-LEVEL-MAP M-T"),
+           /PGF-RL is not a D-PGF-PHT entry that checks/)
+    refuse(edit(L::PAGE_FAULT, "(DISPATCH PHT2-MAP-STATUS-CODE", "(DISPATCH PHT2-OTHER"), /PGF-RL is not a D-PGF-PHT entry/)
+    refuse(edit(L::PAGE_FAULT, "(DEF-DATA-FIELD OTHER-FIELD 3 0)", "(DEF-DATA-FIELD MAP-META-BITS 3 0)"),
+           /DEF-DATA-FIELD MAP-META-BITS is defined twice/)
+    refuse(edit(L::PAGE_FAULT, "MAP-OLDSPACE-META-BIT 1 14", "MAP-OLDSPACE-META-BIT 1 20"),
+           /MAP-OLDSPACE-META-BIT lies outside MAP-WRITE-SECOND-LEVEL-MAP/)
+    refuse(edit(L::PAGE_FAULT, "  (PGF-RL)\n", "  (SWAPIN)\n"), /PGF-RL is not a D-PGF-PHT entry/)
+    refuse(edit(L::PAGE_FAULT, "(DEF-DATA-FIELD MAP-ACCESS-STATUS-AND-META-BITS 6 12)\n", ""),
+           /no DEF-DATA-FIELD MAP-ACCESS-STATUS-AND-META-BITS/)
+  end
+
+  def test_wired_pages_map_to_their_own_frame_with_the_boot_constant_bits
+    wired = table.dig("map_loads", "wired")
+    assert_equal 0o114000, wired.fetch("map_bits")
+    assert_equal({ "access_code" => 1, "status_code" => 4, "meta_bits" => 6, "representation_type" => 0,
+                   "extra_pdl_meta_bit" => 1, "oldspace_meta_bit" => 1 },
+                 wired.slice(*L::MAP_FIELDS.keys))
+    assert_equal [L::COLD_DISK, 4], wired.fetch("citation").values_at("file", "line")
+    assert_equal [L::COLD_DISK, 3], wired.dig("wired_size", "citation").values_at("file", "line")
+    refuse(edit(L::COLD_DISK, "(BYTE-VALUE MAP-META-BITS 6)", "(BYTE-VALUE MAP-META-BITS 10)"),
+           /8 does not fit MAP-META-BITS/)
+    refuse(edit(L::COLD_DISK, "(BYTE-VALUE MAP-META-BITS 6)", "6"), /constant term is not \(BYTE-VALUE field n\)/)
+    refuse(edit(L::COLD_DISK, "VMA-PHYS-PAGE-ADDR-PART MD", "M-ZERO MD"), /INIMAP3 does not start by mapping a page/)
   end
 end
