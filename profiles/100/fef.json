@@ -1,0 +1,1924 @@
+{
+  "table": "fef",
+  "archive": {
+    "name": "sys-100-0.tar.gz",
+    "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d"
+  },
+  "header_words": {
+    "list": "FEFHI-INDEXES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 760,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1428,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "%FEFHI-IPC",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 761,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-STORAGE-LENGTH",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 762,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-FCTN-NAME",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 763,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-FAST-ARG-OPT",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 764,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-SV-BITMAP",
+        "code": 4,
+        "value": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 765,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-MISC",
+        "code": 5,
+        "value": 5,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 766,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-SPECIAL-VALUE-CELL-PNTRS",
+        "code": 6,
+        "value": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 767,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "header_length": {
+    "status": "derived",
+    "names": [
+      "IFEFOFF",
+      "%FEF-HEADER-LENGTH"
+    ],
+    "words": 6,
+    "rule": "the number of FEFHI-INDEXES less one",
+    "derived_from": [
+      {
+        "name": "IFEFOFF",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 770,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEF-HEADER-LENGTH",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 771,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEFHI-INDEXES",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 760,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
+  "header_fields": {
+    "list": "FEFH-CONSTANT-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 726,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%FEFH-PC",
+        "value": 32767,
+        "mask_of": "%%FEFH-PC",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 727,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFH-NO-ADL",
+        "value": 262144,
+        "mask_of": "%%FEFH-NO-ADL",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 728,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFH-FAST-ARG",
+        "value": 131072,
+        "mask_of": "%%FEFH-FAST-ARG",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 729,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFH-SV-BIND",
+        "value": 65536,
+        "mask_of": "%%FEFH-SV-BIND",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 730,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-PC",
+        "value": 15,
+        "position": 0,
+        "size": 15,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 731,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-PC-IN-WORDS",
+        "value": 78,
+        "position": 1,
+        "size": 14,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 732,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-NO-ADL",
+        "value": 1153,
+        "position": 18,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 733,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-GET-SELF-MAPPING-TABLE",
+        "value": 961,
+        "position": 15,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 734,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-FAST-ARG",
+        "value": 1089,
+        "position": 17,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 735,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-SV-BIND",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 736,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "header_word_fields": {
+    "list": "FEFHI-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 773,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%FEFHI-FSO-MIN-ARGS",
+        "value": 390,
+        "position": 6,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 774,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-FSO-MAX-ARGS",
+        "value": 6,
+        "position": 0,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 775,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-LOCAL-BLOCK-LENGTH",
+        "value": 7,
+        "position": 0,
+        "size": 7,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 776,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-ARG-DESC-ORG",
+        "value": 456,
+        "position": 7,
+        "size": 8,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 777,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-BIND-DESC-LENGTH",
+        "value": 968,
+        "position": 15,
+        "size": 8,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 778,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-DEBUG-INFO-PRESENT",
+        "value": 1473,
+        "position": 23,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 779,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-ACTIVE",
+        "value": 1409,
+        "position": 22,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 780,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEFHI-SVM-ACTIVE",
+        "value": 4194304,
+        "mask_of": "%%FEFHI-SVM-ACTIVE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 781,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-BITS",
+        "value": 22,
+        "position": 0,
+        "size": 22,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 782,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-HIGH-BIT",
+        "value": 1345,
+        "position": 21,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 783,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "accessors": {
+    "form": "DEFINE-OFFSET-BYTE-MACROS",
+    "entries": [
+      {
+        "name": "FEF-INITIAL-PC",
+        "word": 0,
+        "word_name": "%FEFHI-IPC",
+        "field": "%%FEFH-PC",
+        "position": 0,
+        "size": 15,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 190,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-NO-ADL-P",
+        "word": 0,
+        "word_name": "%FEFHI-IPC",
+        "field": "%%FEFH-NO-ADL",
+        "position": 18,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 191,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-FAST-ARGUMENT-OPTION-P",
+        "word": 0,
+        "word_name": "%FEFHI-IPC",
+        "field": "%%FEFH-FAST-ARG",
+        "position": 17,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 192,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-SPECIALS-BOUND-P",
+        "word": 0,
+        "word_name": "%FEFHI-IPC",
+        "field": "%%FEFH-SV-BIND",
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 193,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-LENGTH",
+        "word": 1,
+        "word_name": "%FEFHI-STORAGE-LENGTH",
+        "field": "%%Q-POINTER",
+        "position": 0,
+        "size": 25,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 194,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-FAST-ARGUMENT-OPTION-WORD",
+        "word": 3,
+        "word_name": "%FEFHI-FAST-ARG-OPT",
+        "field": "%%Q-POINTER",
+        "position": 0,
+        "size": 25,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 196,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-BIT-MAP-P",
+        "word": 4,
+        "word_name": "%FEFHI-SV-BITMAP",
+        "field": "%%FEFHI-SVM-ACTIVE",
+        "position": 22,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 197,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-BIT-MAP",
+        "word": 4,
+        "word_name": "%FEFHI-SV-BITMAP",
+        "field": "%%FEFHI-SVM-BITS",
+        "position": 0,
+        "size": 22,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 198,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-NUMBER-OF-REAL-LOCALS",
+        "word": 5,
+        "word_name": "%FEFHI-MISC",
+        "field": "%%FEFHI-MS-LOCAL-BLOCK-LENGTH",
+        "position": 0,
+        "size": 7,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 199,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-ADL-ORIGIN",
+        "word": 5,
+        "word_name": "%FEFHI-MISC",
+        "field": "%%FEFHI-ARG-DESC-ORG",
+        "status": "unverified",
+        "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world; %%FEFHI-ARG-DESC-ORG is not defined in sys/cold/qcom.lisp",
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 200,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "FEF-ADL-LENGTH",
+        "word": 5,
+        "word_name": "%FEFHI-MISC",
+        "field": "%%FEFHI-BIND-DESC-LENGTH",
+        "status": "unverified",
+        "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world; %%FEFHI-BIND-DESC-LENGTH is not defined in sys/cold/qcom.lisp",
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 201,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      }
+    ]
+  },
+  "start_pc": {
+    "status": "derived",
+    "word": 0,
+    "word_name": "%FEFHI-IPC",
+    "field": "%%FEFH-PC",
+    "position": 0,
+    "size": 15,
+    "in_words_field": "%%FEFH-PC-IN-WORDS",
+    "rule": "the start PC, in halfwords from the FEF's first word (as FEF-INSTRUCTION counts them), is the field FEF-INITIAL-PC reads; %%FEFH-PC-IN-WORDS is that PC halved",
+    "derived_from": [
+      {
+        "name": "FEF-INITIAL-PC",
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 190,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "%%FEFH-PC-IN-WORDS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 732,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-PC",
+        "label": "QLENTR",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2158,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      }
+    ],
+    "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
+  "instruction_fetch": {
+    "function": "FEF-INSTRUCTION",
+    "halfwords_per_word": 2,
+    "even_pc": {
+      "name": "%%Q-LOW-HALF",
+      "position": 0,
+      "size": 16
+    },
+    "odd_pc": {
+      "name": "%%Q-HIGH-HALF",
+      "position": 16,
+      "size": 16
+    },
+    "rule": "the halfword at PC is in word PC/2 (rounded down) of the FEF, in field even_pc when PC is even and odd_pc when it is odd",
+    "citation": {
+      "file": "sys/sys/qfasl.lisp",
+      "line": 947,
+      "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+    }
+  },
+  "limit_pc": {
+    "function": "FEF-LIMIT-PC",
+    "length": {
+      "name": "FEF-LENGTH",
+      "word": 1,
+      "word_name": "%FEFHI-STORAGE-LENGTH",
+      "field": "%%Q-POINTER"
+    },
+    "halfwords_per_word": 2,
+    "rule": "the limit PC is twice the length in words, less one when the halfword before that is zero",
+    "citation": {
+      "file": "sys/sys/qfasl.lisp",
+      "line": 980,
+      "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+    }
+  },
+  "argument_descriptor": {
+    "list": "NUMERIC-ARG-DESC-INFO",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 518,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%ARG-DESC-QUOTED-REST",
+        "value": 2097152,
+        "mask_of": "%%ARG-DESC-QUOTED-REST",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 519,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-QUOTED-REST",
+        "value": 1345,
+        "position": 21,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 520,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%ARG-DESC-EVALED-REST",
+        "value": 1048576,
+        "mask_of": "%%ARG-DESC-EVALED-REST",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 521,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-EVALED-REST",
+        "value": 1281,
+        "position": 20,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 522,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-ANY-REST",
+        "value": 1282,
+        "position": 20,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 523,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%ARG-DESC-FEF-QUOTE-HAIR",
+        "value": 524288,
+        "mask_of": "%%ARG-DESC-FEF-QUOTE-HAIR",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 524,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-FEF-QUOTE-HAIR",
+        "value": 1217,
+        "position": 19,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 525,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%ARG-DESC-INTERPRETED",
+        "value": 262144,
+        "mask_of": "%%ARG-DESC-INTERPRETED",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 526,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-INTERPRETED",
+        "value": 1153,
+        "position": 18,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 527,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%ARG-DESC-FEF-BIND-HAIR",
+        "value": 131072,
+        "mask_of": "%%ARG-DESC-FEF-BIND-HAIR",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 528,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-FEF-BIND-HAIR",
+        "value": 1089,
+        "position": 17,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 529,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MIN-ARGS",
+        "value": 390,
+        "position": 6,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 530,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MAX-ARGS",
+        "value": 6,
+        "position": 0,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 531,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "fast_argument_option": {
+    "status": "derived",
+    "word": 3,
+    "word_name": "%FEFHI-FAST-ARG-OPT",
+    "format": "NUMERIC-ARG-DESC-INFO",
+    "flag": "%%FEFH-FAST-ARG",
+    "rule": "when %%FEFH-FAST-ARG is set in the header, word %FEFHI-FAST-ARG-OPT is an argument descriptor: its fast-option fields are the argument descriptor's minimum and maximum fields",
+    "derived_from": [
+      {
+        "name": "%%FEFHI-FSO-MIN-ARGS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 774,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MIN-ARGS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 530,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFHI-FSO-MAX-ARGS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 775,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MAX-ARGS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 531,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEFH-FAST-ARG",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2166,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-FAST-ARG-OPT",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2167,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-QUOTED-REST",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2171,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-EVALED-REST",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2172,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      }
+    ],
+    "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
+  "adl_fields": {
+    "list": "ARG-DESC-FIELD-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 537,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%FEF-ARG-SYNTAX",
+        "value": 112,
+        "mask_of": "%%FEF-ARG-SYNTAX",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 538,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEF-QUOTE-STATUS",
+        "value": 384,
+        "mask_of": "%%FEF-QUOTE-STATUS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 539,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEF-DES-DT",
+        "value": 7680,
+        "mask_of": "%%FEF-DES-DT",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 540,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEF-INIT-OPTION",
+        "value": 15,
+        "mask_of": "%%FEF-INIT-OPTION",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 541,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEF-SPECIAL-BIT",
+        "value": 16384,
+        "mask_of": "%%FEF-SPECIAL-BIT",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 542,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%FEF-NAME-PRESENT",
+        "value": 65536,
+        "mask_of": "%%FEF-NAME-PRESENT",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 543,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-NAME-PRESENT",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 545,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "value": 897,
+        "position": 14,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 546,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIALNESS",
+        "value": 898,
+        "position": 14,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 547,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-FUNCTIONAL",
+        "value": 833,
+        "position": 13,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 548,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-DES-DT",
+        "value": 580,
+        "position": 9,
+        "size": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 549,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-QUOTE-STATUS",
+        "value": 450,
+        "position": 7,
+        "size": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 550,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-ARG-SYNTAX",
+        "value": 259,
+        "position": 4,
+        "size": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 551,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%FEF-INIT-OPTION",
+        "value": 4,
+        "position": 0,
+        "size": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 552,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_name_present": {
+    "list": "FEF-NAME-PRESENT",
+    "field": "%%FEF-NAME-PRESENT",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 559,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 16,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1425,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-NM-NO",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 560,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-NM-YES",
+        "code": 1,
+        "value": 65536,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 561,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_specialness": {
+    "list": "FEF-SPECIALNESS",
+    "field": "%%FEF-SPECIALNESS",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 563,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 14,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1427,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-LOCAL",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 564,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-SPECIAL",
+        "code": 1,
+        "value": 16384,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 565,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-SPECIALNESS-UNUSED",
+        "code": 2,
+        "value": 32768,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 566,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-REMOTE",
+        "code": 3,
+        "value": 49152,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 567,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_functional": {
+    "list": "FEF-FUNCTIONAL",
+    "field": "%%FEF-FUNCTIONAL",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 569,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 13,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1423,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-FUNCTIONAL-DONTKNOW",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 570,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-FUNCTIONAL-ARG",
+        "code": 1,
+        "value": 8192,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 571,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_data_types": {
+    "list": "FEF-DES-DT",
+    "field": "%%FEF-DES-DT",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 573,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 9,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1422,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-DT-DONTCARE",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 574,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-DT-NUMBER",
+        "code": 1,
+        "value": 512,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 575,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-DT-FIXNUM",
+        "code": 2,
+        "value": 1024,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 576,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-DT-SYM",
+        "code": 3,
+        "value": 1536,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 577,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-DT-ATOM",
+        "code": 4,
+        "value": 2048,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 578,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-DT-LIST",
+        "code": 5,
+        "value": 2560,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 579,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-DT-FRAME",
+        "code": 6,
+        "value": 3072,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 580,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_quote_status": {
+    "list": "FEF-QUOTE-STATUS",
+    "field": "%%FEF-QUOTE-STATUS",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 582,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 7,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1426,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-QT-DONTCARE",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 583,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-QT-EVAL",
+        "code": 1,
+        "value": 128,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 584,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-QT-QT",
+        "code": 2,
+        "value": 256,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 585,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_arg_syntax": {
+    "list": "FEF-ARG-SYNTAX",
+    "field": "%%FEF-ARG-SYNTAX",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 587,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 4,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1421,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-ARG-REQ",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 588,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-ARG-OPT",
+        "code": 1,
+        "value": 16,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 589,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-ARG-REST",
+        "code": 2,
+        "value": 32,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 590,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-ARG-AUX",
+        "code": 3,
+        "value": 48,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 591,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-ARG-FREE",
+        "code": 4,
+        "value": 64,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 592,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-ARG-INTERNAL",
+        "code": 5,
+        "value": 80,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 593,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-ARG-INTERNAL-AUX",
+        "code": 6,
+        "value": 96,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 594,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adl_init_options": {
+    "list": "FEF-INIT-OPTION",
+    "field": "%%FEF-INIT-OPTION",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 596,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1424,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "FEF-INI-NONE",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 597,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-NIL",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 598,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-PNTR",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 599,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-C-PNTR",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 600,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-OPT-SA",
+        "code": 4,
+        "value": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 601,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-COMP-C",
+        "code": 5,
+        "value": 5,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 602,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-EFF-ADR",
+        "code": 6,
+        "value": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 603,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "FEF-INI-SELF",
+        "code": 7,
+        "value": 7,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 604,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "microcode_references": {
+    "entries": [
+      {
+        "name": "%%ARG-DESC-MIN-ARGS",
+        "label": "QME1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 729,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MAX-ARGS",
+        "label": "QME1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 731,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-QUOTED-REST",
+        "label": "UAPLY",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2051,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-EVALED-REST",
+        "label": "UAPLY",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2052,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFH-GET-SELF-MAPPING-TABLE",
+        "label": "QLENTR",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2156,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFH-PC",
+        "label": "QLENTR",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2158,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFH-FAST-ARG",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2166,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-FAST-ARG-OPT",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2167,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-FSO-MAX-ARGS",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2170,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-QUOTED-REST",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2171,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-EVALED-REST",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2172,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-FSO-MIN-ARGS",
+        "label": "QLENTR-NOT-METHOD",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2178,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-MISC",
+        "label": "QFL1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2186,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-LOCAL-BLOCK-LENGTH",
+        "label": "QFL1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2188,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFH-SV-BIND",
+        "label": "QFL1A",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2196,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-FSO-MIN-ARGS",
+        "label": "QLFOA1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2224,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-MISC",
+        "label": "QLFOA6",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2244,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-LOCAL-BLOCK-LENGTH",
+        "label": "QLFOA6",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2246,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-MISC",
+        "label": "QLENTR-GET-SELF-MAPPING-TABLE",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2295,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-ARG-DESC-ORG",
+        "label": "QLENTR-GET-SELF-MAPPING-TABLE",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2297,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-MISC",
+        "label": "QRENT",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2391,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-SPECIAL-VALUE-CELL-PNTRS",
+        "label": "QRENT",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2395,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-ARG-DESC-ORG",
+        "label": "QRENT",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2397,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-MS-BIND-DESC-LENGTH",
+        "label": "QRENT",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2399,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-NAME-PRESENT",
+        "label": "QBINDL",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2411,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-ARG-SYNTAX",
+        "label": "QBNDL1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2413,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-NAME-PRESENT",
+        "label": "QREW1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2421,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-ARG-SYNTAX",
+        "label": "QBNDL2",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2423,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBNDL2",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2427,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-INIT-OPTION",
+        "label": "QBROP1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2454,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBRQA",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2463,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBRA",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2485,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-NAME-PRESENT",
+        "label": "QBD1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2495,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-ARG-SYNTAX",
+        "label": "QBD2A",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2497,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBD1A",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2513,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBDINT",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2519,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBDFRE",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2528,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-INIT-OPTION",
+        "label": "QBOPT4",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2535,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBOPT3",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2546,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-SPECIAL-BIT",
+        "label": "QBOPT3",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2560,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEF-ARG-SYNTAX",
+        "label": "QBTMA2",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2606,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-HIGH-BIT",
+        "label": "QBSPCL",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2656,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-SV-BITMAP",
+        "label": "FRMBN1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2704,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-SPECIAL-VALUE-CELL-PNTRS",
+        "label": "FRMBN1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2707,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-ACTIVE",
+        "label": "FRMBN1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2708,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-BITS",
+        "label": "FRMBN1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2712,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%FEFHI-SVM-HIGH-BIT",
+        "label": "FRMBN2",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 2714,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-INTERPRETED",
+        "label": "XARGI0",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 3012,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MAX-ARGS",
+        "label": "XARGI0",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 3013,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MAX-ARGS",
+        "label": "XAGISG",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 3016,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%%ARG-DESC-MIN-ARGS",
+        "label": "XAGAR1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 3041,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "name": "%FEFHI-FAST-ARG-OPT",
+        "label": "XAGM1",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 3044,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      }
+    ]
+  }
+}

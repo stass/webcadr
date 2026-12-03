@@ -11,11 +11,11 @@ module LM
     #
     # * Microcode (uc-parameters.lisp, uc-macrocode.lisp). Each file is one
     #   (SETQ name '(...)) whose items the microcode assembler processes in
-    #   order (CONS-LAP-PASS1 in sys/sys/cadrlp.lisp). The items are taken as
-    #   that assembler takes them for the CADR: a feature conditional keeps
-    #   its form when the feature is CADR (present) or LAMBDA (absent), any
-    #   other feature is refused, and everything from a (BEGIN-COMMENT ...)
-    #   through the next (END-COMMENT) is dropped.
+    #   order (CONS-LAP-PASS1 in sys/sys/cadrlp.lisp). Profile.microcode_items
+    #   takes the items as that assembler takes them for the CADR: a feature
+    #   conditional keeps its form when the feature is CADR (present) or
+    #   LAMBDA (absent), any other feature is refused, and everything from a
+    #   (BEGIN-COMMENT ...) through the next (END-COMMENT) is dropped.
     #   - fields: every (DEF-BIT-FIELD-IN-REG name size position register)
     #     whose register mentions M-INST-BUFFER, the macroinstruction
     #     buffer. cadrlp.lisp defines the argument order: size, then
@@ -68,9 +68,6 @@ module LM
       # sys/sys/cadrlp.lisp); uc-macrocode.lisp has no Base attribute.
       SOURCES = { DEFMIC => {}, PARAMETERS => { base: 8 }, MACROCODE => { base: 8 },
                   DISASSEMBLER => {}, ASSEMBLER => {}, LOADER => {} }.freeze
-      # Whether each feature a microcode conditional may test is present
-      # when assembling for the CADR.
-      FEATURES = { "CADR" => true, "LAMBDA" => false }.freeze
       INSTRUCTION_BUFFER = "M-INST-BUFFER"
       OPCODE_FIELD = "M-INST-OP"
       REGISTER_FIELD = "M-INST-REGISTER"
@@ -107,7 +104,7 @@ module LM
         instruction = instruction(reads)
         layout = fields.select { _1.fetch("position") + _1.fetch("size") <= instruction.fetch("bits") }
         decoder = Decoder.new(layout:, bits: instruction.fetch("bits"))
-        items = assembled_items(file[MACROCODE])
+        items = Profile.microcode_items(file[MACROCODE])
         opcodes = dispatch(file[MACROCODE], items, "OPDTB", field: field(fields, OPCODE_FIELD))
         lap = lap_symbols(file[DEFMIC], decoder)
         { "instruction" => instruction,
@@ -139,7 +136,7 @@ module LM
       # -- Microcode --------------------------------------------------------
 
       def fields(file)
-        forms = assembled_items(file).select do |item|
+        forms = Profile.microcode_items(file).select do |item|
           head?(item, "DEF-BIT-FIELD-IN-REG") && nodes(item).any? { _1 in LispReader::Sym[name: INSTRUCTION_BUFFER] }
         end
         entries = forms.map do |form|
@@ -155,46 +152,6 @@ module LM
         raise ExtractError, "#{file.path}: no field of #{INSTRUCTION_BUFFER}" if entries.empty?
 
         mark_repeated(entries, file:, key: "name")
-      end
-
-      # The items of the file's assembly list, as the assembler takes them
-      # for the CADR (see the module comment).
-      def assembled_items(file)
-        items = assembly_list(file).items.filter_map { decide(_1, file:) }
-        kept = items.each_with_object({ out: [], commenting: false }) do |item, state|
-          if state[:commenting]
-            state[:commenting] = !(item in LispReader::List[items: [LispReader::Sym[name: "END-COMMENT"]], tail: nil])
-          elsif head?(item, "BEGIN-COMMENT")
-            state[:commenting] = true
-          else
-            state[:out] << item
-          end
-        end
-        raise ExtractError, "#{file.path}: ends inside a (BEGIN-COMMENT)" if kept[:commenting]
-
-        kept[:out]
-      end
-
-      def assembly_list(file)
-        case file.forms
-        in [LispReader::List[items: [LispReader::Sym[name: "SETQ"], LispReader::Sym,
-                                     LispReader::Prefixed[kind: :quote, form: LispReader::List[tail: nil] => list]],
-                             tail: nil]]
-          list
-        else raise ExtractError, "#{file.path}: is not one (SETQ name '(...)) form"
-        end
-      end
-
-      # item with its feature conditionals decided for the CADR; nil when
-      # a conditional drops it.
-      def decide(item, file:)
-        return item unless item.is_a?(LispReader::Conditional)
-
-        present = case item.feature
-                  in LispReader::Sym[name:] if FEATURES.key?(name) then FEATURES.fetch(name)
-                  else raise ExtractError, "#{file.path}:#{item.line}: feature is not one of #{FEATURES.keys.join(", ")}"
-                  end
-        decide(item.form, file:) if present == item.if_present
       end
 
       # The dispatch table labelled label among items, one entry per value
@@ -498,7 +455,7 @@ module LM
         end
       end
 
-      private_class_method :field, :fields, :assembled_items, :assembly_list, :decide, :dispatch, :dispatch_entry,
+      private_class_method :field, :fields, :dispatch, :dispatch_entry,
                            :lap_symbols, :destination_field, :branch_conditions, :required_destinations,
                            :disassembler_fields, :instruction, :instruction_length, :sign_extensions, :misc_encoding,
                            :misc_extension, :comparison, :defun, :nodes, :head?, :symbol_list?, :mark_repeated

@@ -38,7 +38,6 @@ module LM
         "array_elements_per_q" => "ARRAY-ELEMENTS-PER-Q",
         "array_bits_per_element" => "ARRAY-BITS-PER-ELEMENT"
       }.freeze
-      ASSIGNERS = %w[ASSIGN-VALUES ASSIGN-VALUES-INIT-DELTA].freeze
       ORDER = %w[data_types cdr_codes q_fields fixnum header_types header_fields array_types
                  array_fields array_leader_fields array_misc array_elements_per_q
                  array_bits_per_element].freeze
@@ -49,7 +48,7 @@ module LM
 
       # The table's sections, in a fixed order, from the read qcom file.
       def extract(file)
-        fields = ALTERNATING.transform_values { alternating(file, _1) }
+        fields = ALTERNATING.transform_values { Profile.alternating(file, _1) }
         fixnum = fixnum(fields.fetch("q_fields"))
         enumerations = ENUMERATIONS.transform_values { enumeration(file, _1, fixnum:) }
         array_types = enumerations.fetch("array_types").fetch("entries").map { _1.fetch("name") }
@@ -58,36 +57,20 @@ module LM
         ORDER.to_h { [_1, sections.fetch(_1)] }
       end
 
+      # An enumeration whose values must be fixnums: the release shifts with
+      # LSH on a fixnum, which this models only for non-negative codes whose
+      # result stays a fixnum.
       def enumeration(file, name, fixnum:)
-        list = Profile.defconst_list(file, name)
-        assignment = assignment(file, name)
-        shift = assignment.fetch("shift")
-        entries = list.items.each_with_index.map do |item, index|
-          symbol = expect_symbol(item, file:, list: name)
-          code = assignment.fetch("init") + (index * assignment.fetch("delta"))
-          value = code << shift
-          # The release shifts with LSH on a fixnum, which this models only
-          # for non-negative codes whose result stays a fixnum.
-          unless code >= 0 && value <= fixnum.fetch("max")
-            raise ExtractError, "#{file.path}:#{symbol.line}: #{name}: #{code} shifted by #{shift} is not a fixnum"
+        Profile.enumeration(file, name).tap do |section|
+          shift = section.dig("assignment", "shift")
+          section.fetch("entries").each do |entry|
+            code = entry.fetch("code")
+            next if code >= 0 && entry.fetch("value") <= fixnum.fetch("max")
+
+            raise ExtractError, "#{file.path}:#{entry.dig("citation", "line")}: #{name}: #{code} shifted by #{shift} " \
+                                "is not a fixnum"
           end
-
-          { "name" => symbol.name, "code" => code, "value" => value, "citation" => file.cite(symbol) }
         end
-        { "list" => name, "citation" => file.cite(list), "assignment" => assignment, "entries" => entries }
-      end
-
-      def alternating(file, name)
-        list = Profile.defconst_list(file, name)
-        raise ExtractError, "#{file.path}:#{list.line}: #{name} has an odd length" if list.items.size.odd?
-
-        entries = list.items.each_slice(2).map do |key, value|
-          symbol = expect_symbol(key, file:, list: name)
-          number = expect_integer(value, file:, list: name)
-          { "name" => symbol.name, "value" => number, **byte_fields(symbol.name, number),
-            "citation" => file.cite(symbol) }
-        end
-        { "list" => name, "citation" => file.cite(list), "entries" => entries }
       end
 
       def array_alist(file, name, array_types:)
@@ -125,48 +108,14 @@ module LM
           "confirm" => FIXNUM_CONFIRM }
       end
 
-      # The one ASSIGN-VALUES call for list name, as shift, init, delta and
-      # citation. ASSIGN-VALUES takes up to three of them, defaulting the
-      # rest; ASSIGN-VALUES-INIT-DELTA takes all three.
-      def assignment(file, name)
-        call = Profile.single_call(file, heads: ASSIGNERS, name:)
-        args = call.items.drop(2)
-        arity = call.items.first.name == "ASSIGN-VALUES" ? (0..3) : (3..3)
-        unless arity.cover?(args.size) && call.tail.nil?
-          raise ExtractError, "#{file.path}:#{call.line}: unexpected ASSIGN-VALUES arguments for #{name}"
-        end
-
-        shift, init, delta = args.map { expect_integer(_1, file:, list: name) }
-        { "shift" => shift || 0, "init" => init || 0, "delta" => delta || 1, "citation" => file.cite(call) }
-      end
-
-      def byte_fields(name, value)
-        return {} unless name.start_with?("%%")
-
-        Profile.byte_spec(value).then { { "position" => _1.position, "size" => _1.size } }
-      end
-
       # NIL (no value, as for Q-type arrays) becomes null.
       def alist_value(node, file:, list:)
         return nil if node in LispReader::Sym[name: "NIL"]
 
-        expect_integer(node, file:, list:)
+        Profile.expect_integer(node, file:, list:)
       end
 
-      def expect_symbol(node, file:, list:)
-        return node if node.is_a?(LispReader::Sym)
-
-        raise ExtractError, "#{file.path}:#{node.line}: #{list}: expected a symbol"
-      end
-
-      def expect_integer(node, file:, list:)
-        return node.value if node.is_a?(LispReader::Int)
-
-        raise ExtractError, "#{file.path}:#{node.line}: #{list}: expected an integer"
-      end
-
-      private_class_method :enumeration, :alternating, :array_alist, :fixnum, :assignment, :byte_fields,
-                           :alist_value, :expect_symbol, :expect_integer
+      private_class_method :enumeration, :array_alist, :fixnum, :alist_value
     end
   end
 end

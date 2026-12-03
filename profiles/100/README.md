@@ -109,10 +109,34 @@ An entry read directly from the source has no `status`. Otherwise:
   destinations. A `destination_field` that disagrees with the microcode's
   `M-INST-DEST` lists that field, with its citation, in `conflicts_with`.
 
+* In the fef table, PCs count halfwords from a FEF's first word.
+  `header_words` gives each fixed header word's index; `header_length` is
+  the number of fixed header words. An alternating-list entry `%X` whose
+  list also defines the byte specifier `%%X` is that field's mask: it has
+  `mask_of` naming the field when its value is the field's bits set in
+  place, and is marked unverified, with the field in `conflicts_with`,
+  when it is not. Each `adl_*` section is the set of values of one
+  binding-descriptor (ADL) field, named in `field` (the list `FEF-X` for
+  the field `%%FEF-X`); `code` is the field value and `value` the code in
+  place, and a section whose `ASSIGN-VALUES` shift is not the field's
+  position is marked unverified. `accessors` are the guest's header
+  accessors: each reads `field` of header word `word` (`word_name`), with
+  the field's `position` and `size` when the constants file defines it; an
+  accessor of an undefined field is marked unverified. What the accessor
+  macro means (one list per header word, from word 0) is taken from its
+  cited definition, not checked. `start_pc`, `instruction_fetch` and
+  `limit_pc` say where code starts, how a PC selects a halfword and where
+  code ends, each with a `rule`. `microcode_references` lists every symbol
+  in the call microcode that names something the table defines, read as
+  the isa table reads microcode, with the last microcode `label` before it
+  (`null` before the first). A name with no entry has no symbolic
+  reference there; a use written as a number is not found.
+
 ## Tables
 
 | Table | Source | Content |
 |---|---|---|
+| `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, call-microcode references |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, misc-number encoding (derived), misc-instruction required destinations |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

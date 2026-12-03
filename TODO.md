@@ -77,6 +77,16 @@ that falls outside or between its packages.
   instruction words, which reads oddly; consider decoding only opcode
   symbols. `dispatch` and `dispatch_entry` take three positional
   parameters.
+- [Medium] profiles/100/fef.json: the table lacks the words that follow
+  each ADL entry (the name word when %%FEF-NAME-PRESENT is set, the
+  initialization word per init option, the optional-argument start PC of
+  FEF-INI-OPT-SA) and the microcode's handling of each arg syntax and init
+  option (dispatch tables QBOPNP, QBOPTT, QREDT1, QBDT2 in
+  sys/ucadr/uc-call-return.lisp), and the compiler's order of the FEF's
+  boxed parts (value-cell pointers, self-flavor name, ADL, literals,
+  lexical-closure codes, debugging information; QCOMPILE0's OUTF sequence
+  in sys/sys/qcp1.lisp, which the Lisp reader cannot read yet). Extract
+  them before the S1.6 FEF decoder needs them.
 
 ## Security residuals
 

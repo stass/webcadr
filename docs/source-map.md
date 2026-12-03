@@ -61,8 +61,8 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/sys/qcdefs.lisp` | `dfa6613fd83ea40f` | Compiler definitions shared by passes |
 | `sys/sys/qcp2.lisp` | `8dcfecf521d1b9b4` | Compiler pass 2: code generation, destinations, MISC use |
 | `sys/sys/qcfasd.lisp` | `c0d6994bff6e55d0` | QFASL writer |
-| `sys/sys/qfasl.lisp` | `d6e657cea0554361` | QFASL loader (untrusted input in S7); instruction length (FEF-INSTRUCTION-LENGTH) (isa) |
-| `sys/sys2/sgdefs.lisp` | `c073fb430e2181ec` | STACK-GROUP, REGULAR-PDL and SPECIAL-PDL structure definitions (sg, frame) |
+| `sys/sys/qfasl.lisp` | `d6e657cea0554361` | QFASL loader (untrusted input in S7); instruction length (FEF-INSTRUCTION-LENGTH), halfword fetch (FEF-INSTRUCTION) and end of code (FEF-LIMIT-PC) (isa, fef) |
+| `sys/sys2/sgdefs.lisp` | `c073fb430e2181ec` | STACK-GROUP, REGULAR-PDL and SPECIAL-PDL structure definitions; FEF header accessors (sg, frame, fef) |
 | `sys/sys/sgfctn.lisp` | `bb2bac5a2cdefd4f` | Stack-group functions |
 | `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table and trap state (E7) |
 | `sys/sys2/gc.lisp` | `2fddc20ad14d34d7` | Garbage-collector policy: flip, scavenge control, GC-ON (E8) |

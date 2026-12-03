@@ -24,6 +24,15 @@ module LM
     ByteSpec = Data.define(:position, :size)
 
     MAX_BYTE_SPEC = 0o7777
+    # The calls that number an enumerated list (sys/sys/qmisc.lisp).
+    ASSIGNERS = %w[ASSIGN-VALUES ASSIGN-VALUES-INIT-DELTA].freeze
+    # Bound on an ASSIGN-VALUES shift: values live in a 32-bit word, and a
+    # hostile shift must not build a huge number.
+    MAX_SHIFT = 31
+
+    # Whether each feature a microcode conditional may test is present
+    # when assembling for the CADR.
+    MICROCODE_FEATURES = { "CADR" => true, "LAMBDA" => false }.freeze
 
     module_function
 
@@ -53,6 +62,74 @@ module LM
       raise ExtractError, "#{file.path}:#{call.line}: #{name} is not a quoted proper list"
     end
 
+    # The section for an enumerated list (DEFCONST name '(A B C ...)) numbered
+    # by its ASSIGN-VALUES call: the i-th symbol has code init + i*delta and
+    # value code << shift. Callers check the range their use allows.
+    def enumeration(file, name)
+      list = defconst_list(file, name)
+      assignment = assignment(file, name)
+      entries = list.items.each_with_index.map do |item, index|
+        symbol = expect_symbol(item, file:, list: name)
+        code = assignment.fetch("init") + (index * assignment.fetch("delta"))
+        { "name" => symbol.name, "code" => code, "value" => code << assignment.fetch("shift"),
+          "citation" => file.cite(symbol) }
+      end
+      { "list" => name, "citation" => file.cite(list), "assignment" => assignment, "entries" => entries }
+    end
+
+    # The one ASSIGN-VALUES call for list name, as shift, init, delta and
+    # citation. ASSIGN-VALUES takes up to three of them, defaulting the
+    # rest; ASSIGN-VALUES-INIT-DELTA takes all three.
+    def assignment(file, name)
+      call = single_call(file, heads: ASSIGNERS, name:)
+      args = call.items.drop(2)
+      arity = call.items.first.name == "ASSIGN-VALUES" ? (0..3) : (3..3)
+      unless arity.cover?(args.size) && call.tail.nil?
+        raise ExtractError, "#{file.path}:#{call.line}: unexpected ASSIGN-VALUES arguments for #{name}"
+      end
+
+      shift, init, delta = args.map { expect_integer(_1, file:, list: name) }
+      unless (0..MAX_SHIFT).cover?(shift || 0)
+        raise ExtractError, "#{file.path}:#{call.line}: #{name}: shift #{shift} is outside 0..#{MAX_SHIFT}"
+      end
+
+      { "shift" => shift || 0, "init" => init || 0, "delta" => delta || 1, "citation" => file.cite(call) }
+    end
+
+    # The section for an alternating list (DEFCONST name '(key value ...)).
+    # A key starting with "%%" is a byte specifier and is also decoded into
+    # position and size.
+    def alternating(file, name)
+      list = defconst_list(file, name)
+      raise ExtractError, "#{file.path}:#{list.line}: #{name} has an odd length" if list.items.size.odd?
+
+      entries = list.items.each_slice(2).map do |key, value|
+        symbol = expect_symbol(key, file:, list: name)
+        number = expect_integer(value, file:, list: name)
+        { "name" => symbol.name, "value" => number, **byte_fields(symbol.name, number),
+          "citation" => file.cite(symbol) }
+      end
+      { "list" => name, "citation" => file.cite(list), "entries" => entries }
+    end
+
+    def byte_fields(name, value)
+      return {} unless name.start_with?("%%")
+
+      byte_spec(value).then { { "position" => _1.position, "size" => _1.size } }
+    end
+
+    def expect_symbol(node, file:, list:)
+      return node if node.is_a?(LispReader::Sym)
+
+      raise ExtractError, "#{file.path}:#{node.line}: #{list}: expected a symbol"
+    end
+
+    def expect_integer(node, file:, list:)
+      return node.value if node.is_a?(LispReader::Int)
+
+      raise ExtractError, "#{file.path}:#{node.line}: #{list}: expected an integer"
+    end
+
     # The one form (HEAD name ...) in file with HEAD in heads. Every node is
     # searched, so a second one under a conditional or in quoted data is
     # refused; the one found must itself be a plain node (a top-level form
@@ -66,6 +143,52 @@ module LM
       return call if allowed.any? { _1.equal?(call) }
 
       raise ExtractError, "#{file.path}:#{call.line}: #{heads.first} for #{name} is conditional, quoted or nested"
+    end
+
+    # The items of a microcode file's assembly list, as the microcode
+    # assembler (CONS-LAP-PASS1 in sys/sys/cadrlp.lisp) takes them for the
+    # CADR. The file is one (SETQ name '(...)); a feature conditional item
+    # keeps its form when the feature is CADR (present) or LAMBDA (absent),
+    # any other feature is refused, and everything from a (BEGIN-COMMENT
+    # ...) through the next (END-COMMENT) is dropped. Conditionals inside an
+    # item are left as they are.
+    def microcode_items(file)
+      items = assembly_list(file).items.filter_map { decide(_1, file:) }
+      kept = items.each_with_object({ out: [], commenting: false }) do |item, state|
+        if state[:commenting]
+          state[:commenting] = !(item in LispReader::List[items: [LispReader::Sym[name: "END-COMMENT"]], tail: nil])
+        elsif item in LispReader::List[items: [LispReader::Sym[name: "BEGIN-COMMENT"], *]]
+          state[:commenting] = true
+        else
+          state[:out] << item
+        end
+      end
+      raise ExtractError, "#{file.path}: ends inside a (BEGIN-COMMENT)" if kept[:commenting]
+
+      kept[:out]
+    end
+
+    def assembly_list(file)
+      case file.forms
+      in [LispReader::List[items: [LispReader::Sym[name: "SETQ"], LispReader::Sym,
+                                   LispReader::Prefixed[kind: :quote, form: LispReader::List[tail: nil] => list]],
+                           tail: nil]]
+        list
+      else raise ExtractError, "#{file.path}: is not one (SETQ name '(...)) form"
+      end
+    end
+
+    # item with its feature conditionals decided for the CADR; nil when
+    # a conditional drops it.
+    def decide(item, file:)
+      return item unless item.is_a?(LispReader::Conditional)
+
+      present = case item.feature
+                in LispReader::Sym[name:] if MICROCODE_FEATURES.key?(name) then MICROCODE_FEATURES.fetch(name)
+                else
+                  raise ExtractError, "#{file.path}:#{item.line}: feature is not one of #{MICROCODE_FEATURES.keys.join(", ")}"
+                end
+      decide(item.form, file:) if present == item.if_present
     end
 
     # Every node of file the block accepts. Each must be a top-level form,
@@ -104,5 +227,7 @@ module LM
       { "table" => table, "archive" => { "name" => archive.name, "sha256" => archive.sha256 } }.merge(sections)
 
     def dump(document) = "#{JSON.pretty_generate(document)}\n"
+
+    private_class_method :assignment, :byte_fields, :expect_symbol, :assembly_list, :decide
   end
 end

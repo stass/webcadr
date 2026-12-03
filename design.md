@@ -271,12 +271,32 @@ it exports, so the two views compare word for word.
 
 ### 5.2 FEFs
 
-A FEF is the original object: header, argument and binding descriptors,
-literals and value-cell references, then packed instructions. It is never
-replaced by a host handle. Before a FEF is executed or compiled its header
-is validated: total length, start of code and argument descriptors must be
-consistent and inside the object. Code is found only from a FEF header,
-never by scanning memory.
+A FEF is the original object, laid out as `fef.json` describes. Its fixed
+header of six words (`header_length`) holds the start PC and flags, the
+total length in words, the function name, the fast argument option, the
+special-variable bitmap, and a word giving the local-block length and the
+origin and length of the binding descriptors (ADL). The special value-cell
+pointers follow the fixed header (`header_words`). The ADL, literals and
+debugging information come next, in the compiler's order; then the packed
+16-bit instructions. The decoder does not rely on the compiler's order: it
+finds the ADL and the code from the header alone.
+
+Instructions run from the start PC up to the limit PC, both in halfwords
+from the FEF's first word, two to a word with the even PC in the low half
+(`start_pc`, `limit_pc`, `instruction_fetch`). The fast argument option is
+an argument descriptor (`fast_argument_option`). Both are derived from the
+guest's accessors, loader and call microcode and stay provisional until
+E2/S1.6 compares our decoder with the guest's DISASSEMBLE and DESCRIBE on
+a FEF corpus; if a FEF disagrees, the guest's reading wins and the table
+is corrected. The decoder reads the ADL's origin and length with the
+fields the call microcode refers to (`microcode_references`); the guest's
+own accessors for them name fields the constants file does not define
+(`accessors`, unverified until the same E2/S1.6 comparison).
+
+A FEF is never replaced by a host handle. Before a FEF is executed or
+compiled its header is validated: total length, start of code and argument
+descriptors must be consistent and inside the object. Code is found only
+from a FEF header, never by scanning memory.
 
 ### 5.3 Call protocol
 
@@ -299,7 +319,16 @@ Activation dispatches on the function's datatype: FEF (argument checking,
 optional/rest handling and bindings driven by its descriptors), microcode
 entry (a primitive, section 7), interpreted function (transfers to the
 guest's evaluator entry), closure, entity and instance, select-method, array
-called as a function, stack group. Every frame is a guest frame. A primitive
+called as a function, stack group. A FEF whose header has `%%FEFH-FAST-ARG`
+set is entered through its fast argument option, the argument descriptor
+in its header (`fef.json` `fast_argument_option`, provisional as section
+5.2 says); any other FEF is entered through its ADL. The call microcode
+refers to no ADL data-type, quote-status or functional field by name
+(`microcode_references`), so activation does not check them. This is
+provisional, since a use written as a number is not found, until the
+lockstep differential (section 13.1) covers FEF entry; if the reference
+checks a field, activation checks it the same way. Every frame is a guest
+frame. A primitive
 that must call back into Lisp does so by pushing a frame and a continuation
 (section 5.4) and returning to the dispatcher. No tier removes a frame the
 debugger could see.
