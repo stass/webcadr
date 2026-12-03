@@ -230,5 +230,6 @@ and off by default, and the stage ends with the report.
 | `docs/instruction-contract.md` | Operand fetch, stores and destination delivery | S2.3 |
 | `docs/lockstep.md` | `lm run`, `lm trace`, `lm compare`; the engine's record and digest; narrowing a divergence | S2.9 |
 | `docs/boot-contract.md` | Initial state and how boot constructs it | S3.1 |
+| `docs/device-contract.md` | Device registers, the disk primitive and transfer, keyboard delivery, the 60 Hz tick, the framebuffer dump | S3.9, S3.12 |
 | `docs/compatibility.md` | Catalog status summary, tested workloads, known gaps | S3.10 |
 | `docs/design-jit.md` | Compiler design | S6.1 |

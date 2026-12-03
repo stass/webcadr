@@ -1226,7 +1226,7 @@ the machine is running T0.
 | Device | Guest-facing contract | Host side |
 |---|---|---|
 | Disk | The disk primitive and its request block, status words and physical transfer addresses. Lisp touches controller registers only for a second controller (units 8-15), which is not modelled: a reference stops with a precise report (E5) | Block store |
-| TV | Framebuffer memory at the start of the Xbus I/O window (virtual octal 177000000): 768 x 963 one-bit pixels, 24 words per line, the main screen the top 939 lines and the who-line the rest as the window system lays them out, in the original bit order; the control register, whose interrupt-request bit is the frame clock (provisional: the reference never raises it, E12) | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
+| TV | Framebuffer memory at the start of the Xbus I/O window (virtual octal 177000000): 768 x 963 one-bit pixels, 24 words per line, the main screen the top 939 lines and the who-line the rest as the window system lays them out, in the original bit order; the control register, whose interrupt-request bit is the frame clock (provisional: the reference never raises it, E12) | Changed rows posted to the page; integer scaling with unsmoothed pixels; PBM dump natively |
 | Keyboard | Space Cadet key codes stored, as the interrupt microcode stores them, in the buffer of the keyboard's wired Unibus channel; the IOB CSR Lisp writes once at boot. Lisp never reads the keyboard registers (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
 | Mouse | Position, speed and the buttons buffer in A-memory, updated on each frame-clock interrupt as the microcode tracks the mouse registers (provisional, E12); the button bits of mouse register 1, which Lisp reads directly when the buttons buffer is empty (E12) | Pointer events with capture |
 | Clock | The frame-clock interrupt that drives sequence breaks (provisional, E12); the microsecond counter, which Lisp reads directly, low word then high, and the microcode reads too; the interval timer, which System 100 never writes in a boot and session, stops with a report if written. Time of day is not a device register: Lisp asks the network time server and, failing that, prompts the user at boot (E12) | Event queue, host clock |
@@ -1234,7 +1234,10 @@ the machine is running T0.
 
 Where Lisp reads device registers directly, the device is modelled at
 register level; where the microcode buffers for it, the runtime maintains the
-same guest-visible buffer; several devices are both. Register layouts,
+same guest-visible buffer; several devices are both. The device contract
+([docs/device-contract.md](docs/device-contract.md)) gives each register,
+the disk primitive and transfer, keyboard delivery, the tick and the
+headless framebuffer dump. Register layouts,
 interrupt assignments and geometry are profile data (`io.json`), and its
 `e12` section records each device's path. E12 observed which registers Lisp
 itself touches (the IOB and Chaosnet CSRs, mouse register 1, the microsecond
@@ -1245,10 +1248,10 @@ provisional. The reference never delivers the frame interrupt, so mouse
 tracking does not run there; it delivers the Chaosnet interrupt (E12), but
 no watched run follows the receive-buffer path. Until each path is
 observed, its registers and buffers are modelled as the sources describe
-them, and the runtime raises the frame interrupt at 60 Hz whatever the
-control register's enable bit says, as the microcode's handler expects;
-lockstep comparison with the reference then ends at the first frame
-interrupt.
+them, and the runtime raises the frame interrupt at 60 Hz only when
+the control register's enable bit is set, as the reference does; no
+System 100 code sets it, so the 60-cycle handler does not run
+(`docs/device-contract.md` section 4).
 
 The time of day reaches the guest through the network time service of
 section 11.4. In interactive mode it answers the host's clock. In

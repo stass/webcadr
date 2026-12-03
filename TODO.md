@@ -786,6 +786,21 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Medium] docs/device-contract.md 7.2: `TRACK-MOUSE` (button buffer,
+  speed scaling, cursor drawing; uc-track-mouse 137-305) is not
+  specified; the runtime stops `UNIMPLEMENTED` there. No System 100
+  session reaches it while the frame interrupt needs TV control bit 3;
+  specify it if the CADR TV evidence shows the interrupt runs without it.
+- [High] docs/device-contract.md 10: the Chaosnet registers
+  (764140-764156), `%CHAOS-WAKEUP` and the tick's transmit-abort wake-up
+  have no contract; the boot writes the CSR before instruction 35,951
+  (decimal, E12), so a boot to the Listener needs it. Write the Chaosnet
+  device contract (design 11.4).
+- [Medium] docs/device-contract.md 8, docs/state-contract.md 6.2: the
+  device state that outlives an operation (TV control bits 0-3, IOB CSR,
+  mouse registers) has no MACH record, so an image loaded after the boot
+  wrote the IOB CSR cannot take keyboard events. Add a device record.
+
 - [Medium] docs/instruction-contract.md 12.13: CAR and CDR of an
   instance send it a message (`INSTANCE-INVOKE-1`), and
   `PUSH-CDR-IF-CAR-EQUAL` calls `EQUAL`; no plan stage specifies
