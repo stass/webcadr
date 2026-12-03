@@ -3,8 +3,9 @@
 
 /*
  * libFuzzer target for the lockstep trace reader (tools/lm/lockstep.h,
- * docs/lockstep.md 9): the input is read as a whole trace, line by line,
- * to its end or its first refusal.
+ * docs/lockstep.md 9): the first input byte's low bit sets `comments`,
+ * so both modes are fuzzed, and the rest is read as a whole trace, line by
+ * line, to its end or its first refusal.
  */
 
 #include <stddef.h>
@@ -23,7 +24,10 @@ LLVMFuzzerTestOneInput(const uint8_t *data, size_t size)
 	lm_trace_line_t line;
 	const char *rule;
 
-	if (size == 0 || (f = fmemopen((void *)(uintptr_t)data, size, "r")) ==
+	if (size < 2)
+		return 0;
+	r.comments = (data[0] & 1u) != 0;
+	if ((f = fmemopen((void *)(uintptr_t)(data + 1), size - 1, "r")) ==
 	    NULL)
 		return 0;
 	r.f = f;

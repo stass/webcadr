@@ -277,8 +277,10 @@ run_loop(lm_t *vm, uint64_t m, const observer_t *obs, lm_record_t *last)
 		lm_vaddr_t va;
 		lm_mem_status_t status;
 
+		/* After a counted stop the engine's report stands. */
 		if (!lm_record_take(vm, &r, &va, &status)) {
-			record_fault(vm, va, status);
+			if (!stopped)
+				record_fault(vm, va, status);
 			return LOOP_STOPPED;
 		}
 		*last = r;
@@ -466,6 +468,8 @@ typedef struct comparer {
 	uint64_t x_line;           /* an X line after a checked line, or 0 */
 	bool have_prev;
 	lm_record_t prev;          /* the record of the previous boundary */
+	lm_q_t prev_fef;           /* its function and pc in it */
+	uint32_t prev_pc;
 
 	uint64_t skipped, checked_i, checked_d, unchecked_d, x_lines;
 	uint64_t checked_above;    /* I and D lines checked above N */
@@ -538,22 +542,29 @@ print_engine_state(const lm_t *vm, uint64_t b)
 	}
 }
 
-/* The instruction dispatched at the previous boundary (section 5.4). */
+/*
+ * The instruction dispatched at the previous boundary (section 5.4), its
+ * branch targets FEF-relative as in the stop report.
+ */
 static void
-print_located(const lm_record_t *g)
+print_located(const comparer_t *c)
 {
-	uint32_t next_byte = g->pc + 2u;
+	const lm_record_t *g = &c->prev;
+	uint32_t next_pc = c->prev_pc + 1u;
 	lm_q_t word;
 	uint16_t next = 0;
 	lm_op_t op;
 
-	if (lm_mem_peek(next_byte >> 2, &word) == LM_MEM_OK)
-		next = (uint16_t)(((next_byte >> 1) & 1u) != 0 ? word >> 16 :
+	/* As lm_record_take addresses the instruction (lockstep.c). */
+	if (lm_mem_peek(lm_q_pointer(c->prev_fef) + (next_pc >> 1), &word) ==
+	    LM_MEM_OK)
+		next = (uint16_t)((next_pc & 1u) != 0 ? word >> 16 :
 		    word & 0xffffu);
 	op = lm_decode((uint16_t)g->inst, next);
 	printf("located instruction: boundary %" PRIu64 ", pc %" PRIo32
-	    ", inst %06" PRIo32 ": ", g->count, g->pc, g->inst);
-	print_op(stdout, &op, g->pc >> 1);
+	    ", fef %011" PRIo32 " pc %" PRIo32 ", inst %06" PRIo32 ": ",
+	    g->count, g->pc, c->prev_fef, c->prev_pc, g->inst);
+	print_op(stdout, &op, c->prev_pc);
 	putchar('\n');
 }
 
@@ -593,7 +604,7 @@ diverged(comparer_t *c, const lm_t *vm, const lm_record_t *r)
 	}
 	printf("bracket (%" PRIu64 ", %" PRIu64 "]\n", g, b);
 	if (b == g + 1u && c->have_prev && c->prev.count == g)
-		print_located(&c->prev);
+		print_located(c);
 	print_engine_state(vm, b);
 	printf("reference state at %" PRIu64 ": ", b);
 	if (l->kind == LM_TRACE_I)
@@ -771,6 +782,8 @@ compare_at(void *ctx, const lm_t *vm, const lm_record_t *r)
 	}
 	c->have_prev = true;
 	c->prev = *r;
+	c->prev_fef = vm->state.fef;
+	c->prev_pc = vm->state.pc;
 	return c->pending ? SEEN_GO : SEEN_END;
 }
 

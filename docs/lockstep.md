@@ -359,8 +359,9 @@ values in octal, and the total.
   last line that agreed (for a failing `D` line, the last agreeing `D`
   line or the seed);
 - when b = g + 1, the located instruction: the one dispatched at boundary
-  g, from the engine's record there, with its `pc`, `inst`, disassembly
-  and catalog row. It is the first instruction after which a record
+  g, from the engine's record there, with its `pc`, its FEF and
+  FEF-relative pc, `inst`, disassembly (branch targets FEF-relative, as
+  in the stop report) and catalog row. It is the first instruction after which a record
   differs; section 6 tells a wrong instruction from one handed wrong
   state;
 - the engine's state at b: the `lm_state_t` fields and the current

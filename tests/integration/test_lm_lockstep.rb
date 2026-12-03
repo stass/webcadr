@@ -133,6 +133,20 @@ class TestLmLockstep < Minitest::Test
     end
   end
 
+  def test_the_located_instruction_names_its_fef_and_fef_relative_pc
+    k = records(AGREES)[5]
+    out, = with_trace(AGREES, ->(r) { r.count == k.count ? r.with(sp: r.sp ^ 1) : r })
+    line = out.lines.grep(/^located instruction: /).first
+    m = /, pc (\d+), fef (\d+) pc (\d+), inst \d+: /.match(line)
+    refute_nil m, line
+    byte_pc, fef, pc = m.captures.map { Integer(_1, 8) }
+    assert_equal byte_pc, (4 * fef + 2 * pc) & ((1 << 26) - 1)
+    # The instruction at this boundary is a branch; its target is a
+    # halfword pc in the FEF, as the stop report prints it.
+    target = Integer(line[/ BR\S* (\d+);/, 1], 8)
+    assert_operator target, :<, 1 << 16, line
+  end
+
   def test_a_changed_upc_still_agrees
     _, _, status = with_trace(AGREES, ->(r) { r.with(upc: r.upc + 1) })
     assert_equal 0, status

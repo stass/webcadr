@@ -647,11 +647,11 @@ that falls outside or between its packages.
   instruction N or a running FEF on a wired page would make the builder
   refuse the window, or record a table frame the engine does not read
   while missing the wired frame it does. Share one translation rule with
-  mem.c (the wired size is in the image's system communication area).
-- [Low] tools/lm/fixture_set.c `read_and_add`: a hostile entry image's
-  FEF with a long ADL makes up to about 32K page hash searches before the
-  64-frame count refuses the window. Cache the last page, or refuse once
-  the open alone has added more than 64 frames.
+  mem.c (the wired size is in the image's system communication area); the
+  rule is private to mem.c `lookup`, so sharing it needs a small helper in
+  include/lm/mem.h. No committed fixture is affected: every entry image's
+  wired size is 126000 (172 pages), and each FEF, instruction and stack
+  page lies far above it.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
@@ -719,18 +719,6 @@ that falls outside or between its packages.
   seeded entry word located to its instruction), `lm trace --full` with a
   seeded entry, a partial fixture missing a frame, the checkpoint-above-M
   refusal and a tick due through `lm` have no test.
-- [Low] tools/lm/checkpoint.c `look_up_frame`: a crafted complete
-  checkpoint whose frames all differ costs a page-table scan per frame
-  (about 2^35 probes at the limits). Build a frame-to-(free, page) table
-  once per checkpoint instead of the last-frame memo.
-- [Low] tools/lm/lockstep_main.c: a record fault after a counted stop
-  replaces that stop's report; the located instruction prints branch
-  targets from the absolute halfword address where the stop report uses
-  the FEF-relative pc.
-- [Low] tests/fuzz/fuzz_trace.c: the target builds its reader without
-  `comments`, so the path of `lm_trace_next` that returns the header and
-  comment lines (the one `lm fixture` uses) is not fuzzed; take the flag
-  from an input byte.
 - [Low] tools/lib/lm/fixture_run.rb `size_problems`: the run's size
   budget globs `**/*`, which skips dotfiles; count every regular file.
   Reads stay bounded per file (`read_bounded`, the line-limited trace

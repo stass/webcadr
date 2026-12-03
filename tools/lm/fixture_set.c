@@ -237,27 +237,40 @@ add_code(const lm_fixture_view_t *v, uint8_t *set, lm_fixture_message_t *why)
 	    add_halfword(v, pc + 1, set, &second, why);
 }
 
-/* A word reader over a view that adds the frame of each word it reads. */
+/*
+ * A word reader over a view that adds the frame of each word it reads.
+ * It remembers the last page it translated: the reader reads the ADL in
+ * order, so a long ADL costs a hash search per page, not per word.
+ */
 typedef struct fef_reads {
 	const lm_fixture_view_t *view;
 	uint8_t *set;
 	bool     failed;    /* a read found no frame ... */
 	uint32_t vaddr;     /* ... for this address */
+	bool     cached;    /* last_page lies in last_frame */
+	uint32_t last_page;
+	uint32_t last_frame;
 } fef_reads_t;
 
 static int
 read_and_add(void *ctx, uint32_t vaddr, lm_q_t *out)
 {
 	fef_reads_t *r = ctx;
-	uint32_t paddr;
+	uint32_t page = vaddr >> LM_PAGE_BITS, paddr;
 
-	if (!lm_fixture_translate(r->view, vaddr, &paddr)) {
-		r->failed = true;
-		r->vaddr = vaddr;
-		return 1;
+	if (!r->cached || r->last_page != page) {
+		if (!lm_fixture_translate(r->view, vaddr, &paddr)) {
+			r->failed = true;
+			r->vaddr = vaddr;
+			return 1;
+		}
+		r->cached = true;
+		r->last_page = page;
+		r->last_frame = paddr >> LM_PAGE_BITS;
+		add(r->set, r->last_frame);
 	}
-	add(r->set, paddr >> LM_PAGE_BITS);
-	*out = lm_fixture_word(r->view, paddr);
+	*out = lm_fixture_word(r->view, r->last_frame << LM_PAGE_BITS |
+	    (vaddr & (LM_PAGE_SIZE - 1u)));
 	return 0;
 }
 

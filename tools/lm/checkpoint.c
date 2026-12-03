@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "checkpoint.h"
@@ -42,13 +43,16 @@ typedef struct ref {
 	uint64_t table_limit;
 	bool wired_known;
 	uint64_t wired;
-	/* The last frame the predicates looked up, and what they found. */
-	bool memo;
-	uint32_t memo_frame;
-	bool memo_free;          /* a dummy entry holds it (X6) */
-	bool memo_mapped;        /* its virtual page is known */
-	uint32_t memo_vpage;
+	/* What the table says of each configured frame (map_frames). */
+	struct frame_map *frame_maps;
 } ref_t;
+
+/* What the reference's page hash table says of one frame. */
+typedef struct frame_map {
+	bool free;          /* a dummy entry holds it (X6) */
+	bool mapped;        /* vpage is known */
+	uint32_t vpage;
+} frame_map_t;
 
 static bool
 recorded_index(const lm_state_records_t *r, uint32_t frame, uint32_t *at)
@@ -85,45 +89,61 @@ ref_word(const ref_t *f, uint64_t paddr, lm_q_t *out)
 	return !lm_state_image_partial(f->image);
 }
 
+/* Whether `frame` is wired: its virtual page is its own number. */
+static bool
+wired_frame(const ref_t *f, uint32_t frame)
+{
+	return f->wired_known && (uint64_t)frame * LM_PAGE_SIZE < f->wired;
+}
+
 /*
- * What the reference's page hash table says of `frame`: whether a dummy
- * entry holds it, and the virtual page of a wired frame (where a virtual
- * address is the physical one) or of the valid entry that maps it.
+ * What the reference's page hash table says of each configured frame:
+ * whether a dummy entry holds it, and the virtual page of a wired frame
+ * (where a virtual address is the physical one) or of the first valid
+ * entry that maps it. One scan of the table per checkpoint, so a
+ * checkpoint whose differing words lie in many frames costs no more.
+ * False when out of memory.
  */
-static void
-look_up_frame(ref_t *f, uint32_t frame)
+static bool
+map_frames(ref_t *f)
 {
 	uint64_t first = f->table_first, limit = f->table_limit;
-	uint64_t memory = (uint64_t)f->image->configured_frames * LM_PAGE_SIZE;
+	uint32_t frames = f->image->configured_frames;
+	uint64_t memory = (uint64_t)frames * LM_PAGE_SIZE;
 
-	if (f->memo && f->memo_frame == frame)
-		return;
-	f->memo = true;
-	f->memo_frame = frame;
-	f->memo_free = false;
-	f->memo_mapped = false;
-	if (f->wired_known && (uint64_t)frame * LM_PAGE_SIZE < f->wired) {
-		f->memo_mapped = true;
-		f->memo_vpage = frame;
-		return;
-	}
+	/* The reader refuses an image of no frames. */
+	f->frame_maps = calloc(frames, sizeof *f->frame_maps);
+	if (f->frame_maps == NULL)
+		return false;
+	for (uint32_t frame = 0; frame < frames; frame++)
+		if (wired_frame(f, frame))
+			f->frame_maps[frame] = (frame_map_t){.mapped = true,
+			    .vpage = frame};
 	if (first + limit > memory)
-		return;
+		return true;
 	for (uint64_t e = 0; e + LM_PHT_ENTRY_WORDS <= limit;
 	    e += LM_PHT_ENTRY_WORDS) {
 		lm_q_t w0, w1;
+		uint32_t frame;
+		frame_map_t *m;
 
 		if (!ref_word(f, first + e + LM_PHT_VALID_WORD, &w0) ||
 		    !ref_word(f, first + e + LM_PHT_FRAME_WORD, &w1) ||
-		    !lm_pht_entry_valid(w0) || lm_pht_entry_frame(w1) != frame)
+		    !lm_pht_entry_valid(w0) ||
+		    (frame = lm_pht_entry_frame(w1)) >= frames)
+			continue;
+		m = &f->frame_maps[frame];
+		/* A wired frame is not looked up in the table. */
+		if (wired_frame(f, frame))
 			continue;
 		if (lm_pht_entry_page(w0) == DUMMY_PAGE) {
-			f->memo_free = true;
-		} else if (!f->memo_mapped) {
-			f->memo_mapped = true;
-			f->memo_vpage = lm_pht_entry_page(w0);
+			m->free = true;
+		} else if (!m->mapped) {
+			m->mapped = true;
+			m->vpage = lm_pht_entry_page(w0);
 		}
 	}
+	return true;
 }
 
 /* Whether A-memory word i is in the compared set (lm/state_layout.h). */
@@ -165,8 +185,9 @@ claim_a(uint32_t i, lm_q_t ref, lm_q_t engine)
  * lm_run checks, not a checkpoint word no comparison checks.
  */
 static int
-claim_mem(ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
+claim_mem(const ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
 {
+	const frame_map_t *m;
 	uint32_t va;
 
 	/*
@@ -179,12 +200,12 @@ claim_mem(ref_t *f, uint32_t paddr, lm_vaddr_t pdl_limit)
 		return -1;
 	if (paddr >= LM_STATE_X3_FIRST && paddr <= LM_STATE_X3_LAST)
 		return X3;
-	look_up_frame(f, paddr >> LM_PAGE_BITS);
-	if (f->memo_free)
+	m = &f->frame_maps[paddr >> LM_PAGE_BITS];
+	if (m->free)
 		return X6;
-	if (!f->memo_mapped)
+	if (!m->mapped)
 		return -1;
-	va = f->memo_vpage << LM_PAGE_BITS | (paddr & (LM_PAGE_SIZE - 1u));
+	va = m->vpage << LM_PAGE_BITS | (paddr & (LM_PAGE_SIZE - 1u));
 	/* X8, the running stack group: regular-PDL words above sp. */
 	if (va > f->image->mach.sp && va <= pdl_limit)
 		return X8;
@@ -294,7 +315,7 @@ same_presence(const lm_state_image_t *a, const lm_state_records_t *ar,
 }
 
 static bool
-compare_memory(ref_t *f, lm_vaddr_t pdl_limit, lm_checkpoint_result_t *out)
+compare_memory(const ref_t *f, lm_vaddr_t pdl_limit, lm_checkpoint_result_t *out)
 {
 	const lm_state_image_t *ck = f->image;
 	const lm_state_records_t *r = f->records;
@@ -365,6 +386,7 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 	    .table_first = lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]),
 	    .table_limit = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT])};
 	lm_q_t wired;
+	bool ok;
 
 	f.wired_known = ref_word(&e, WIRED_SIZE_WORD, &wired);
 	f.wired = f.wired_known ? lm_q_pointer(wired) : 0;
@@ -378,7 +400,13 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 	}
 	compare_mach(vm, &entry->mach, &ck->mach, out);
 	compare_a(vm, entry, ck, out);
-	if (!compare_memory(&f, vm->pdl_limit, out))
+	if (!map_frames(&f)) {
+		out->refused = "out of memory";
+		return;
+	}
+	ok = compare_memory(&f, vm->pdl_limit, out);
+	free(f.frame_maps);
+	if (!ok)
 		return;
 	compare_disk(entry, entry_records, ck, ck_records, out);
 }
