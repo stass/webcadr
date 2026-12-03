@@ -418,7 +418,7 @@ An oracle image holds every word as the microcode left it. An image the
 runtime writes holds the Lisp-visible and device-model words, the two
 catch fields and the loader words, each written as the table says so
 that the loader takes back the same values, and zero in every other
-word. "Untyped" is a word whose bits above the 24-bit pointer field are
+word. "Untyped" is a word whose bits above the 25-bit pointer field are
 all zero (data type 0, `DTP-TRAP`); `DTP-FIX` is data type 5 in bits
 25-29 (`word.json`) with the other non-pointer bits zero; a whole word
 is copied with its tag. Each tag written is the CADR's in both S0.7
@@ -496,7 +496,7 @@ A version 2 reader rejects, besides version 1's checks:
   that is not a multiple of 16667 in the range `vtime` + 1 to
   `vtime` + 16667, or a nonzero `timer_due` not above `vtime` (the boundary's
   delivery has run, so anything due has fired);
-* an `ap`, `ipmark`, `sp` or `sb` with bits above the 24-bit pointer, or
+* an `ap`, `ipmark`, `sp` or `sb` with bits above the 25-bit pointer, or
   `ap <= ipmark <= sp` false;
 * a `fef` whose data type is not `DTP-FEF-POINTER` (`word.json`) or
   whose pointer has bit 24 set, or a
