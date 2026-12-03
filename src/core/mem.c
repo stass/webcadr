@@ -28,11 +28,11 @@
 #include <stdint.h>
 
 #include "lm/mem.h"
+#include "lm/pht.h"
 
 #define FRAME_OFFSET_MASK (LM_PAGE_SIZE - 1u)
 #define PAGED_PAGES (LM_PAGED_LIMIT >> LM_PAGE_BITS)
 #define MAPPED_MASK ((UINT32_C(1) << LM_MAPPED_BITS) - 1u)
-#define PHT_PAGE_MASK ((UINT32_C(1) << LM_PHT_VIRTUAL_PAGE_SIZE) - 1u)
 
 _Static_assert(LM_POINTER_BITS == LM_Q_POINTER_SIZE,
     "the layout and word tables agree on the pointer field");
@@ -149,7 +149,7 @@ pht_page(uint32_t slot)
 	lm_q_t q = store[pht_first + slot * LM_PHT_ENTRY_WORDS +
 	    LM_PHT_VIRTUAL_PAGE_WORD];
 
-	return (q >> LM_PHT_VIRTUAL_PAGE_POS) & PHT_PAGE_MASK;
+	return lm_pht_entry_page(q);
 }
 
 /*

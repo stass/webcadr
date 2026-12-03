@@ -37,6 +37,10 @@ module MiniAddressLayout
     {name:, value: (position << 6) | size, position:, size:, citation: citation(7),
      microcode: {name: name.delete("%"), position:, size:, citation: citation(8)}}
 
+  # The valid bit and the frame field the fixture builder's probe reads.
+  PHT_OTHER = [{name: "%%PHT1-VALID-BIT", value: (3 << 6) | 1, position: 3, size: 1, citation: citation(15)},
+               {name: "%%PHT2-PHYSICAL-PAGE-NUMBER", value: 10, position: 0, size: 10, citation: citation(16)}].freeze
+
   LAYOUT = {
     table: "layout",
     archive: {name: "mini.tar.gz", sha256: "0" * 64},
@@ -50,9 +54,14 @@ module MiniAddressLayout
                                 window("other_bus", 8064, microcode: false)],
                       lowest_direct: a_register("A-LOWEST-DIRECT", 10).merge(initial: 3584, initial_form: "INTERNAL-LOWEST-A-MEMORY",
                                                                               initial_citation: citation(6))},
-    page_hash_table: {status: "derived", entry_words: 2,
+    page_hash_table: {status: "derived", entry_words: 2, probe_stride: {value: 2, citation: citation(10)},
+                      hash: {block: "HASH", citation: citation(11),
+                             byte_fields: [{position: 6, size: 6, citation: citation(12)},
+                                           {position: 2, size: {name: "Q-POINTER-WIDTH", minus: 2}, citation: citation(13)}],
+                             constants: [{value: 3, citation: citation(14)}], registers: %w[A-PHT-MASK A-PHT-LIMIT]},
+                      confirm: "E15: compare the hash",
                       registers: [a_register("A-PHT-MASK", 20), a_register("A-PHT-LIMIT", 21)]},
-    page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage]}
+    page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage, *PHT_OTHER]}
   }.freeze
 
   # The io table's aliases: io and bus with bit 12 clear.
@@ -225,7 +234,35 @@ class TestGenAddressLayout < Minitest::Test
     assert_rejected(/page_hash_table: not an object/, LAYOUT.merge(page_hash_table: nil))
   end
 
-  def with_vpage(*fields) = with(LAYOUT, :page_hash_fields, entries: fields)
+  def with_vpage(*fields) = with(LAYOUT, :page_hash_fields, entries: [*fields, *PHT_OTHER])
+
+  def with_pht(**changes) = with(LAYOUT, :page_hash_table, **changes)
+
+  def hash_with(**changes) = LAYOUT[:page_hash_table][:hash].merge(changes)
+
+  def test_page_hash_and_probe_are_defined
+    header = generate
+    ["#define LM_PHT_HASH_HIGH_POS 6", "#define LM_PHT_HASH_HIGH_SIZE 6", "#define LM_PHT_HASH_LOW_POS 2",
+     "#define LM_PHT_HASH_LOW_SIZE 11", "#define LM_PHT_HASH_CLEAR 3u", "#define LM_PHT_PROBE_STRIDE 2u",
+     "#define LM_PHT_VALID_WORD 0u", "#define LM_PHT_VALID_POS 3", "#define LM_PHT_FRAME_WORD 1u",
+     "#define LM_PHT_FRAME_POS 0", "#define LM_PHT_FRAME_SIZE 10"].each { assert_includes header, _1 }
+    assert_match(/Confirm: E15: compare the hash/, header)
+  end
+
+  def test_page_hashes_of_another_shape_are_rejected
+    assert_rejected(/probe_stride is 3, not 2/, with_pht(probe_stride: {value: 3}))
+    assert_rejected(/byte_fields: not a list of 2/, with_pht(hash: hash_with(byte_fields: [{position: 1, size: 1}])))
+    assert_rejected(/constants: not a list of 1/, with_pht(hash: hash_with(constants: [])))
+    assert_rejected(/size "8" is not a width/,
+                    with_pht(hash: hash_with(byte_fields: [{position: 6, size: 6}, {position: 2, size: "8"}])))
+    assert_rejected(/field of 12 bits at 2 is outside the pointer/,
+                    with_pht(hash: hash_with(byte_fields: [{position: 6, size: 6}, {position: 2, size: 12}])))
+    assert_rejected(/hash registers \["A-OTHER"\] are not among/, with_pht(hash: hash_with(registers: ["A-OTHER"])))
+    assert_rejected(/0 %%PHT1-VALID-BIT fields, not 1/, with(LAYOUT, :page_hash_fields, entries: [vpage, PHT_OTHER[1]]))
+    assert_rejected(/VALID-BIT size is 2, not 1/,
+                    with(LAYOUT, :page_hash_fields,
+                         entries: [vpage, PHT_OTHER[0].merge(size: 2, value: (3 << 6) | 2), PHT_OTHER[1]]))
+  end
 
   def test_page_hash_virtual_page_field_is_defined
     header = generate

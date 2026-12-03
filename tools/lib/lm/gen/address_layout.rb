@@ -30,7 +30,9 @@ module LM
     # distinct and inside the pointer, each alias is exactly a routed window
     # with bit mapped_bits clear, the M-memory fits in the first window, a
     # page hash table entry is a few words whose virtual page number field
-    # numbers exactly the pages xlate is indexed by, and the halfword rule
+    # numbers exactly the pages xlate is indexed by, the valid bit and frame
+    # field lie in one entry word each, the page hash has the rule's shape
+    # (two byte fields, one constant, a stride of one entry), and the halfword rule
     # selects the two 16-bit halves of a word. The header also gives the
     # A-memory addresses of the registers the pager uses
     # (LM_A_MEM_<name>): A-LOWEST-DIRECT-VIRTUAL-ADDRESS and the page hash
@@ -41,7 +43,13 @@ module LM
       Fetch = Data.define(:even, :odd, :size, :per_word, :citation)
       Alias = Data.define(:window, :address, :limit)
       Constant = Data.define(:name, :value, :citation)
-      VirtualPage = Data.define(:name, :word, :position, :size, :citation)
+      # A field of a page hash table entry: `size` bits at `position` of its
+      # word `word`.
+      Field = Data.define(:name, :word, :position, :size, :citation)
+      # The page hash: byte field `high` of an address XOR byte field `low`
+      # with the bits of `clear` cleared. A probe steps `stride` words.
+      PageHash = Data.define(:high, :low, :clear, :stride, :citation, :status, :confirm)
+      ByteField = Data.define(:position, :size)
 
       MAX_POINTER_BITS = 31
       MAX_A_MEMORY_WORDS = 1 << 16
@@ -49,6 +57,10 @@ module LM
       WORD_BITS = 32 # lm_q_t
       BYTE_SIZE_BITS = 6 # a byte specifier's value is position * 64 + size
       VIRTUAL_PAGE_FIELD = /\A%%PHT([1-9])-VIRTUAL-PAGE-NUMBER\z/
+      PHT_FIELD = /\A%%PHT([1-9])-/
+      VALID_FIELD = "%%PHT1-VALID-BIT"
+      FRAME_FIELD = "%%PHT2-PHYSICAL-PAGE-NUMBER"
+      POINTER_WIDTH = "Q-POINTER-WIDTH"
       A_REGISTER = /\AA-[A-Z0-9]+(?:-[A-Z0-9]+)*\z/
       WINDOW_NAME = /\A[a-z][a-z0-9_]*\z/
       PROFILE_NAME = /\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/
@@ -76,7 +88,10 @@ module LM
                lowest_direct_initial: citation(lowest_direct[:initial_citation], "address_windows lowest_direct"),
                a_registers: a_registers([lowest_direct, *pht_registers(layout)], a_memory_words:),
                pht_entry_words: pht_entry_words(layout),
-               pht_virtual_page: pht_virtual_page(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
+               pht_virtual_page: pht_virtual_page(layout, space:, entry_words: pht_entry_words(layout)),
+               pht_valid: named_pht_field(layout, VALID_FIELD, entry_words: pht_entry_words(layout), size: 1),
+               pht_frame: named_pht_field(layout, FRAME_FIELD, entry_words: pht_entry_words(layout)),
+               pht_hash: pht_hash(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
 
       private
@@ -189,26 +204,85 @@ module LM
       # pages xlate is indexed by, lie in one word, and agree with its byte
       # specifier value and its microcode counterpart.
       def pht_virtual_page(layout, space:, entry_words:)
+        found = pht_entries(layout).select { _1[:name].match?(VIRTUAL_PAGE_FIELD) }
+        raise LM::Error, "page_hash_fields: #{found.size} virtual page number fields, not 1" unless found.size == 1
+
+        pht_field(found.first, entry_words:, size: space.mapped_bits - space.page_bits)
+      end
+
+      # The entry fields the fixture builder's probe reads (docs/fixtures.md
+      # section 3): the valid bit and the physical page number.
+      def named_pht_field(layout, name, entry_words:, size: nil)
+        found = pht_entries(layout).select { _1[:name] == name }
+        raise LM::Error, "page_hash_fields: #{found.size} #{name} fields, not 1" unless found.size == 1
+
+        pht_field(found.first, entry_words:, size:)
+      end
+
+      def pht_entries(layout)
         entries = json_object(layout[:page_hash_fields], "page_hash_fields")[:entries]
         raise LM::Error, "page_hash_fields: entries is not a list" unless entries.is_a?(Array)
 
-        found = entries.select { _1.is_a?(Hash) && _1[:name].is_a?(String) && _1[:name].match?(VIRTUAL_PAGE_FIELD) }
-        raise LM::Error, "page_hash_fields: #{found.size} virtual page number fields, not 1" unless found.size == 1
-
-        virtual_page_field(found.first, space:, entry_words:)
+        entries.select { _1.is_a?(Hash) && _1[:name].is_a?(String) }
       end
 
-      def virtual_page_field(entry, space:, entry_words:)
+      # A field lies in one word of the entry and, when `size` is given, has
+      # that many bits.
+      def pht_field(entry, entry_words:, size: nil)
         name = entry[:name]
-        word = name[VIRTUAL_PAGE_FIELD, 1].to_i - 1
+        word = name[PHT_FIELD, 1].to_i - 1
         raise LM::Error, "#{name}: word #{word} is past an entry of #{entry_words} words" unless word < entry_words
 
-        size = int(entry, :size, within: 1..WORD_BITS)
-        expect(size, wanted: space.mapped_bits - space.page_bits, what: "#{name} size")
-        position = int(entry, :position, within: 0..(WORD_BITS - size))
-        expect(int(entry, :value, within: 0..), wanted: (position << BYTE_SIZE_BITS) | size, what: "#{name} value")
-        check_microcode_field(entry, name:, position:, size:)
-        VirtualPage.new(name:, word:, position:, size:, citation: citation(entry[:citation], name))
+        bits = int(entry, :size, within: 1..WORD_BITS)
+        expect(bits, wanted: size, what: "#{name} size") if size
+        position = int(entry, :position, within: 0..(WORD_BITS - bits))
+        expect(int(entry, :value, within: 0..), wanted: (position << BYTE_SIZE_BITS) | bits, what: "#{name} value")
+        check_microcode_field(entry, name:, position:, size: bits)
+        Field.new(name:, word:, position:, size: bits, citation: citation(entry[:citation], name))
+      end
+
+      # The page hash of the page_hash_table rule: two byte fields of the
+      # address and one constant, the probe stepping one entry. The rule is
+      # unverified in any other shape, so another shape is refused. A field
+      # size given as Q-POINTER-WIDTH less n is the pointer width less n.
+      def pht_hash(layout, space:, entry_words:)
+        table = json_object(layout[:page_hash_table], "page_hash_table")
+        hash = json_object(table[:hash], "page_hash_table hash")
+        stride = int(json_object(table[:probe_stride], "page_hash_table probe_stride"), :value, within: 1..)
+        expect(stride, wanted: entry_words, what: "page_hash_table probe_stride")
+        fields = list(hash[:byte_fields], "page_hash_table hash byte_fields", size: 2)
+        clear = int(list(hash[:constants], "page_hash_table hash constants", size: 1).first, :value, within: 0...(1 << WORD_BITS))
+        check_hash_registers(hash[:registers], pht_registers(layout))
+        PageHash.new(high: byte_field(fields[0], space), low: byte_field(fields[1], space), clear:, stride:,
+                     citation: citation(hash[:citation], "page_hash_table hash"),
+                     status: text(table[:status], "page_hash_table status"),
+                     confirm: text(table[:confirm], "page_hash_table confirm"))
+      end
+
+      def list(value, what, size:)
+        raise LM::Error, "#{what}: not a list of #{size}" unless value.is_a?(Array) && value.size == size && value.all?(Hash)
+
+        value
+      end
+
+      def check_hash_registers(names, registers)
+        known = registers.map { _1.is_a?(Hash) ? _1[:name] : nil }
+        # The rule names two: the index mask and the index limit.
+        return if names.is_a?(Array) && names.size == 2 && names.uniq.size == 2 && names.all? { known.include?(_1) }
+
+        raise LM::Error, "page_hash_table hash registers #{names.inspect} are not among the table's registers"
+      end
+
+      def byte_field(entry, space)
+        position = int(entry, :position, within: 0...space.pointer_bits)
+        size = case entry[:size]
+               in Integer => bits then bits
+               in {name: POINTER_WIDTH, minus: Integer => minus} then space.pointer_bits - minus
+               else raise LM::Error, "page_hash_table hash: size #{entry[:size].inspect} is not a width"
+               end
+        return ByteField.new(position:, size:) if size.positive? && position + size <= space.pointer_bits
+
+        raise LM::Error, "page_hash_table hash: field of #{size} bits at #{position} is outside the pointer"
       end
 
       # A field's microcode counterpart, when the table records one, is the
@@ -343,7 +417,7 @@ module LM
       def define(name, value) = "#define #{name} #{value}"
 
       def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, lowest_direct_initial:, a_registers:,
-                 pht_entry_words:, pht_virtual_page:, fetch:)
+                 pht_entry_words:, pht_virtual_page:, pht_valid:, pht_frame:, pht_hash:, fetch:)
         unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
@@ -411,6 +485,30 @@ module LM
           define("LM_PHT_VIRTUAL_PAGE_WORD", "#{pht_virtual_page.word}u"),
           define("LM_PHT_VIRTUAL_PAGE_POS", pht_virtual_page.position),
           define("LM_PHT_VIRTUAL_PAGE_SIZE", pht_virtual_page.size),
+          "",
+          *comment("#{pht_valid.name} (#{pht_valid.citation}): an entry is in use when bit LM_PHT_VALID_POS " \
+                   "of its word LM_PHT_VALID_WORD is set."),
+          define("LM_PHT_VALID_WORD", "#{pht_valid.word}u"),
+          define("LM_PHT_VALID_POS", pht_valid.position),
+          "",
+          *comment("#{pht_frame.name} (#{pht_frame.citation}): the frame an entry names is the " \
+                   "LM_PHT_FRAME_SIZE-bit field at bit LM_PHT_FRAME_POS of its word LM_PHT_FRAME_WORD."),
+          define("LM_PHT_FRAME_WORD", "#{pht_frame.word}u"),
+          define("LM_PHT_FRAME_POS", pht_frame.position),
+          define("LM_PHT_FRAME_SIZE", pht_frame.size),
+          "",
+          *comment("page_hash_table hash (#{pht_hash.status}, #{pht_hash.citation}): the hash of a virtual " \
+                   "address is its LM_PHT_HASH_HIGH_SIZE-bit field at LM_PHT_HASH_HIGH_POS XOR its " \
+                   "LM_PHT_HASH_LOW_SIZE-bit field at LM_PHT_HASH_LOW_POS with the bits of LM_PHT_HASH_CLEAR " \
+                   "cleared, ANDed with the index mask register and less the index limit register when not " \
+                   "below it: the word index of the first entry a lookup reads. A probe moves by " \
+                   "LM_PHT_PROBE_STRIDE words and wraps at the limit. Confirm: #{pht_hash.confirm}"),
+          define("LM_PHT_HASH_HIGH_POS", pht_hash.high.position),
+          define("LM_PHT_HASH_HIGH_SIZE", pht_hash.high.size),
+          define("LM_PHT_HASH_LOW_POS", pht_hash.low.position),
+          define("LM_PHT_HASH_LOW_SIZE", pht_hash.low.size),
+          define("LM_PHT_HASH_CLEAR", "#{pht_hash.clear}u"),
+          define("LM_PHT_PROBE_STRIDE", "#{pht_hash.stride}u"),
           "",
           *comment("fef instruction_fetch (#{fetch.citation}): the halfword at PC is in word PC / " \
                    "LM_FEF_HALFWORDS_PER_WORD of the FEF, at LM_FEF_EVEN_PC_POS when PC is even and " \

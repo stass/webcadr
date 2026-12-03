@@ -530,6 +530,19 @@ that falls outside or between its packages.
 
 ### Guest memory
 
+- [Medium] profiles/100/layout.json `page_hash_table`: the rule gives
+  where a lookup starts and how it steps, not when the guest's search
+  gives up. `lm_pht_search` (src/core/pht.c) steps past invalid entries
+  and stops after one pass, marked unverified in include/lm/pht.h. The
+  specification role records the not-found condition (with E15) and the
+  generator emits it; the pager and `lm fixture` then follow it.
+- [Low] tools/lm/fixture_set.c: the page hash table is read at
+  A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
+  `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired
+  pages (design.md 4.3). Read `%SYS-COM-WIRED-SIZE` from the image and
+  refuse a table or communication area above it, once the profile
+  generates the system communication word offsets.
+
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
   (the PDL-buffer dumper's write test adds bit 0) is not scanned, so such

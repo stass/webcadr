@@ -9,6 +9,7 @@
 #include "band.h"
 #include "census.h"
 #include "disasm.h"
+#include "fixture.h"
 #include "label.h"
 #include "state.h"
 #include "lm/core.h"
@@ -23,7 +24,8 @@ usage(void)
 	    "       lm band IMAGE NAME [PAGES]\n"
 	    "       lm census IMAGE BAND\n"
 	    "       lm state IMAGE\n"
-	    "       lm state --rewrite IN OUT\n", stderr);
+	    "       lm state --rewrite IN OUT\n"
+	    "       lm fixture ENTRY EXIT FRAMES TRACE DIR\n", stderr);
 	return 2;
 }
 
@@ -50,6 +52,9 @@ run(int argc, char **argv)
 	if (argc == 5 && strcmp(argv[1], "state") == 0 &&
 	    strcmp(argv[2], "--rewrite") == 0)
 		return lm_state_rewrite_main(argv[3], argv[4]);
+	if (argc == 7 && strcmp(argv[1], "fixture") == 0)
+		return lm_fixture_main(argv[2], argv[3], argv[4], argv[5],
+		    argv[6]);
 	return usage();
 }
 

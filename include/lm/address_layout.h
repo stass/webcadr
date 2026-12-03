@@ -114,6 +114,40 @@
 #define LM_PHT_VIRTUAL_PAGE_SIZE 16
 
 /*
+ * %%PHT1-VALID-BIT (sys/cold/qcom.lisp:818): an entry is in use when bit
+ * LM_PHT_VALID_POS of its word LM_PHT_VALID_WORD is set.
+ */
+#define LM_PHT_VALID_WORD 0u
+#define LM_PHT_VALID_POS 6
+
+/*
+ * %%PHT2-PHYSICAL-PAGE-NUMBER (sys/cold/qcom.lisp:835): the frame an entry
+ * names is the LM_PHT_FRAME_SIZE-bit field at bit LM_PHT_FRAME_POS of its
+ * word LM_PHT_FRAME_WORD.
+ */
+#define LM_PHT_FRAME_WORD 1u
+#define LM_PHT_FRAME_POS 0
+#define LM_PHT_FRAME_SIZE 14
+
+/*
+ * page_hash_table hash (derived, sys/ucadr/uc-page-fault.lisp:681): the
+ * hash of a virtual address is its LM_PHT_HASH_HIGH_SIZE-bit field at
+ * LM_PHT_HASH_HIGH_POS XOR its LM_PHT_HASH_LOW_SIZE-bit field at
+ * LM_PHT_HASH_LOW_POS with the bits of LM_PHT_HASH_CLEAR cleared, ANDed
+ * with the index mask register and less the index limit register when not
+ * below it: the word index of the first entry a lookup reads. A probe
+ * moves by LM_PHT_PROBE_STRIDE words and wraps at the limit. Confirm: E15:
+ * read A-PHT-INDEX-MASK, A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE
+ * after boot and compare %COMPUTE-PAGE-HASH with the rule
+ */
+#define LM_PHT_HASH_HIGH_POS 14
+#define LM_PHT_HASH_HIGH_SIZE 10
+#define LM_PHT_HASH_LOW_POS 4
+#define LM_PHT_HASH_LOW_SIZE 21
+#define LM_PHT_HASH_CLEAR 15u
+#define LM_PHT_PROBE_STRIDE 2u
+
+/*
  * fef instruction_fetch (sys/sys/qfasl.lisp:947): the halfword at PC is in
  * word PC / LM_FEF_HALFWORDS_PER_WORD of the FEF, at LM_FEF_EVEN_PC_POS
  * when PC is even and LM_FEF_ODD_PC_POS when it is odd,

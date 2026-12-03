@@ -70,7 +70,10 @@ WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
 
 CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
 LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
-TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o
+# The unit tests also cover the fixture builder's frame set (tools/lm).
+TEST_TOOL_SRCS := tools/lm/fixture_set.c tools/lm/state_records.c
+TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
+	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
 
 CORE_LIB   := $(O)/liblm-core.a
@@ -236,7 +239,8 @@ check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label,
-# lm disasm, lm band, lm census and lm state, in the current VARIANT.
+# lm disasm, lm band, lm census, lm state and lm fixture, in the current
+# VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
@@ -244,7 +248,7 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
-		tests/integration/test_lm_state.rb \
+		tests/integration/test_lm_state.rb tests/integration/test_lm_fixture.rb \
 		tests/integration/test_state_image_seeds.rb
 
 check-wasm: $(WASM_CORE)

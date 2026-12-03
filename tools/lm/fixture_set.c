@@ -1,0 +1,296 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * The frame set of docs/fixtures.md section 3. Sets of frames are bitmaps
+ * over configured memory, so a large touch report costs a bitmap, and the
+ * frame count is checked last, as the builder's table orders it.
+ */
+
+#include <inttypes.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "fixture_set.h"
+#include "lm/disk_layout.h"
+
+/* L: the system communication area's 27 words lie in its first page. */
+_Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0,
+    "the system communication area starts a page");
+#define SYSTEM_COMMUNICATION_FRAME \
+	(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS >> LM_PAGE_BITS)
+
+#define PAGED_PAGES (LM_PAGED_LIMIT >> LM_PAGE_BITS)
+
+static void
+refuse(lm_fixture_message_t *why, const char *fmt, ...)
+    __attribute__((format(printf, 2, 3)));
+
+
+static void
+refuse(lm_fixture_message_t *why, const char *fmt, ...)
+{
+	va_list ap;
+
+	va_start(ap, fmt);
+	vsnprintf(why->text, sizeof why->text, fmt, ap);
+	va_end(ap);
+}
+
+static lm_q_t
+table_word(void *ctx, uint32_t index)
+{
+	const lm_fixture_view_t *v = ctx;
+
+	return lm_fixture_word(v, v->table + index);
+}
+
+static uint32_t
+memory_words(const lm_state_image_t *image)
+{
+	/* The reader bounds configured_frames by the store's limit, so the
+	 * product fits 32 bits. */
+	return image->configured_frames * LM_PAGE_SIZE;
+}
+
+bool
+lm_fixture_view(lm_fixture_view_t *v, const lm_state_image_t *image,
+    const lm_state_records_t *records, lm_fixture_message_t *why)
+{
+	const lm_q_t *a = image->a_memory;
+	uint64_t end;
+
+	*v = (lm_fixture_view_t){
+		.image = image,
+		.records = records,
+		.table = lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]),
+		.pht = {
+			.mask = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_MASK]),
+			.limit = lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT]),
+			.word = table_word,
+			.ctx = v,
+		},
+	};
+	end = (uint64_t)v->table + v->pht.limit;
+	if (v->pht.limit < LM_PHT_ENTRY_WORDS ||
+	    v->pht.limit % LM_PHT_ENTRY_WORDS != 0) {
+		refuse(why, "A-PHT-INDEX-LIMIT %" PRIo32 " is not a whole "
+		    "number of entries", v->pht.limit);
+		return false;
+	}
+	/* An odd hash would start a lookup inside an entry. */
+	if (v->pht.mask % LM_PHT_ENTRY_WORDS != 0) {
+		refuse(why, "A-PHT-INDEX-MASK %" PRIo32 " does not select whole "
+		    "entries", v->pht.mask);
+		return false;
+	}
+	if (end > memory_words(image) || end > LM_PAGED_LIMIT) {
+		refuse(why, "A-V-PAGE-TABLE-AREA %" PRIo32 " with A-PHT-INDEX-"
+		    "LIMIT %" PRIo32 " runs past memory", v->table,
+		    v->pht.limit);
+		return false;
+	}
+	return true;
+}
+
+lm_q_t
+lm_fixture_word(const lm_fixture_view_t *v, uint32_t paddr)
+{
+	const lm_state_records_t *r = v->records;
+	uint32_t frame = paddr >> LM_PAGE_BITS;
+	uint32_t lo = 0, hi = r->frames;
+
+	/* The reader delivers frames in increasing order. */
+	while (lo < hi) {
+		uint32_t mid = lo + (hi - lo) / 2;
+
+		if (r->frame_numbers[mid] < frame)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	if (lo < r->frames && r->frame_numbers[lo] == frame)
+		return r->words[(size_t)lo * LM_STATE_FRAME_WORDS +
+		    (paddr & (LM_PAGE_SIZE - 1u))];
+	return 0;   /* an unrecorded frame of a complete image */
+}
+
+/* The frame the view's table names for a paged page, if it names one. */
+static bool
+page_frame(const lm_fixture_view_t *v, uint32_t page, uint32_t *frame)
+{
+	uint32_t entry, probes;
+
+	if (page >= PAGED_PAGES ||
+	    !lm_pht_search(&v->pht, page, &entry, &probes))
+		return false;
+	*frame = lm_pht_entry_frame(lm_fixture_word(v,
+	    v->table + entry + LM_PHT_FRAME_WORD));
+	return *frame < v->image->configured_frames;
+}
+
+bool
+lm_fixture_translate(const lm_fixture_view_t *v, uint32_t vaddr,
+    uint32_t *paddr)
+{
+	uint32_t frame;
+
+	if (!page_frame(v, vaddr >> LM_PAGE_BITS, &frame))
+		return false;
+	*paddr = frame << LM_PAGE_BITS | (vaddr & (LM_PAGE_SIZE - 1u));
+	return true;
+}
+
+static bool
+has(const uint8_t *set, uint32_t frame)
+{
+	return (set[frame / 8] >> (frame % 8)) & 1u;
+}
+
+static void
+add(uint8_t *set, uint32_t frame)
+{
+	set[frame / 8] |= (uint8_t)(1u << (frame % 8));
+}
+
+/* S: the frames of the stack pages, in both tables. */
+static bool
+add_stack(const lm_fixture_view_t *const views[2], const lm_fixture_window_t *w,
+    uint8_t *set, lm_fixture_message_t *why)
+{
+	uint32_t first = w->stack_low >> LM_PAGE_BITS;
+	uint32_t last = w->stack_high >> LM_PAGE_BITS;
+
+	if (w->stack_low > w->stack_high)
+		return true;
+	/* Each page adds a frame, so a longer range cannot fit F. */
+	if (last - first >= LM_FIXTURE_MAX_FRAMES) {
+		refuse(why, "the stack spans %" PRIu32 " pages, more than %u "
+		    "frames", last - first + 1, LM_FIXTURE_MAX_FRAMES);
+		return false;
+	}
+	for (uint32_t page = first; page <= last; page++) {
+		for (int i = 0; i < 2; i++) {
+			uint32_t frame;
+
+			if (!page_frame(views[i], page, &frame)) {
+				refuse(why, "stack page %" PRIo32 " has no frame "
+				    "in the %s image", page, i ? "exit" : "entry");
+				return false;
+			}
+			add(set, frame);
+		}
+	}
+	return true;
+}
+
+static uint32_t
+count(const uint8_t *set, uint32_t frames)
+{
+	uint32_t n = 0;
+
+	for (uint32_t f = 0; f < frames; f++)
+		n += has(set, f) ? 1u : 0u;
+	return n;
+}
+
+/*
+ * P for one table: every valid entry naming a paged page in a frame of
+ * T u S is found again by a probe from the page's hash, and the frames of
+ * the table words that probe read join F. Pages at or above the paged
+ * limit are never looked up; among them is %PHT-DUMMY-VIRTUAL-ADDRESS,
+ * under which the table holds free frames. In a consistent table each
+ * frame has one entry, so at most `most` entries match; more are refused,
+ * which bounds the searches on an adversarial table.
+ */
+static bool
+add_probes(const lm_fixture_view_t *v, const char *which, const uint8_t *ts,
+    uint32_t most, uint8_t *set, lm_fixture_message_t *why)
+{
+	uint32_t matched = 0;
+
+	for (uint32_t i = 0; i < v->pht.limit; i += LM_PHT_ENTRY_WORDS) {
+		lm_q_t page_word = lm_fixture_word(v,
+		    v->table + i + LM_PHT_VIRTUAL_PAGE_WORD);
+		uint32_t page = lm_pht_entry_page(page_word);
+		uint32_t frame = lm_pht_entry_frame(lm_fixture_word(v,
+		    v->table + i + LM_PHT_FRAME_WORD));
+		uint32_t found, probes;
+
+		if (!lm_pht_entry_valid(lm_fixture_word(v,
+		    v->table + i + LM_PHT_VALID_WORD)) || page >= PAGED_PAGES ||
+		    frame >= v->image->configured_frames || !has(ts, frame))
+			continue;
+		if (++matched > most) {
+			refuse(why, "the %s image's table has more entries for "
+			    "the %" PRIu32 " frames touched or on the stack than "
+			    "frames", which, most);
+			return false;
+		}
+		if (!lm_pht_search(&v->pht, page, &found, &probes) ||
+		    found != i) {
+			refuse(why, "the %s image's probe for page %" PRIo32
+			    " does not reach its entry at %" PRIu32, which, page,
+			    i);
+			return false;
+		}
+		for (uint32_t k = lm_pht_hash(&v->pht, page); probes > 0;
+		    k = lm_pht_next(&v->pht, k), probes--)
+			for (uint32_t word = 0; word < LM_PHT_ENTRY_WORDS; word++)
+				add(set, (v->table + k + word) >> LM_PAGE_BITS);
+	}
+	return true;
+}
+
+bool
+lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
+    const lm_fixture_window_t *w, lm_fixture_set_t *out,
+    lm_fixture_message_t *why)
+{
+	uint32_t frames = views[0]->image->configured_frames;
+	size_t bytes = frames / 8u + 1u;
+	uint8_t *ts = calloc(bytes, 1), *set = calloc(bytes, 1);
+	uint32_t n;
+	bool ok = false;
+
+	if (ts == NULL || set == NULL) {
+		refuse(why, "out of memory");
+		goto done;
+	}
+	for (uint32_t i = 0; i < w->touched_count; i++)
+		add(ts, w->touched[i]);
+	if (!add_stack(views, w, ts, why))
+		goto done;
+	/* T u S is part of F, so a larger one is refused before the scan. */
+	if ((n = count(ts, frames)) > LM_FIXTURE_MAX_FRAMES) {
+		refuse(why, "the frame set has %" PRIu32 " frames, more than %u",
+		    n, LM_FIXTURE_MAX_FRAMES);
+		goto done;
+	}
+	memcpy(set, ts, bytes);
+	if (!add_probes(views[0], "entry", ts, n, set, why) ||
+	    !add_probes(views[1], "exit", ts, n, set, why))
+		goto done;
+	if (SYSTEM_COMMUNICATION_FRAME < frames)
+		add(set, SYSTEM_COMMUNICATION_FRAME);
+	out->count = 0;
+	for (uint32_t f = 0; f < frames; f++) {
+		if (!has(set, f))
+			continue;
+		if (out->count < LM_FIXTURE_MAX_FRAMES)
+			out->frames[out->count] = f;
+		out->count++;
+	}
+	if (out->count > LM_FIXTURE_MAX_FRAMES) {
+		refuse(why, "the frame set has %" PRIu32 " frames, more than %u",
+		    out->count, LM_FIXTURE_MAX_FRAMES);
+		goto done;
+	}
+	ok = true;
+done:
+	free(ts);
+	free(set);
+	return ok;
+}

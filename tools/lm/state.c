@@ -22,18 +22,8 @@
 #include "state.h"
 #include "state_records.h"
 
-/* A file read whole into memory. */
-typedef struct file_bytes {
-	uint8_t *bytes;
-	size_t size;
-} file_bytes_t;
-
-/*
- * Reads the regular file at path, refusing one larger than any valid
- * image. Prints the problem and returns false on failure.
- */
-static bool
-read_file(const char *path, file_bytes_t *out)
+bool
+lm_state_read_file(const char *path, uint64_t max, lm_file_bytes_t *out)
 {
 	struct stat st;
 	size_t got = 0;
@@ -47,9 +37,9 @@ read_file(const char *path, file_bytes_t *out)
 		return false;
 	}
 	if (!S_ISREG(st.st_mode) || st.st_size < 0 ||
-	    (uint64_t)st.st_size > LM_STATE_IMAGE_MAX_BYTES) {
+	    (uint64_t)st.st_size > max) {
 		fprintf(stderr, "lm: %s: not a regular file of at most %" PRIu64
-		    " bytes\n", path, (uint64_t)LM_STATE_IMAGE_MAX_BYTES);
+		    " bytes\n", path, max);
 		close(fd);
 		return false;
 	}
@@ -68,6 +58,7 @@ read_file(const char *path, file_bytes_t *out)
 	if (out->bytes == NULL || got != out->size) {
 		fprintf(stderr, "lm: %s: read failed\n", path);
 		free(out->bytes);
+		*out = (lm_file_bytes_t){NULL, 0};
 		return false;
 	}
 	return true;
@@ -173,14 +164,8 @@ print_summary(const lm_state_image_t *img, size_t size)
 	putchar('\n');
 }
 
-/*
- * Writes `size` bytes to path, readable by its owner only: an image's
- * memory holds whatever was typed. The bytes go to a new temporary file
- * beside path (mkstemp creates it 0600), which replaces path only when
- * complete, so a failed write leaves path as it was.
- */
-static bool
-write_file(const char *path, const uint8_t *bytes, size_t size)
+bool
+lm_state_write_file(const char *path, const uint8_t *bytes, size_t size)
 {
 	static const char suffix[] = ".XXXXXX";
 	size_t done = 0;
@@ -221,11 +206,11 @@ write_file(const char *path, const uint8_t *bytes, size_t size)
 int
 lm_state_main(const char *path)
 {
-	file_bytes_t in;
+	lm_file_bytes_t in;
 	lm_state_image_t img;
 	lm_state_error_t e;
 
-	if (!read_file(path, &in))
+	if (!lm_state_read_file(path, LM_STATE_IMAGE_MAX_BYTES, &in))
 		return 1;
 	e = lm_state_image_read(in.bytes, in.size, &img, NULL);
 	if (e == LM_STATE_OK)
@@ -239,7 +224,7 @@ lm_state_main(const char *path)
 int
 lm_state_rewrite_main(const char *in_path, const char *out_path)
 {
-	file_bytes_t in;
+	lm_file_bytes_t in;
 	lm_state_image_t img;
 	lm_state_records_t r = {0};
 	lm_state_sink_t sink = lm_state_records_sink(&r);
@@ -249,7 +234,7 @@ lm_state_rewrite_main(const char *in_path, const char *out_path)
 	lm_state_error_t e;
 	bool ok = false;
 
-	if (!read_file(in_path, &in))
+	if (!lm_state_read_file(in_path, LM_STATE_IMAGE_MAX_BYTES, &in))
 		return 1;
 	e = lm_state_image_read(in.bytes, in.size, &img, &sink);
 	if (e != LM_STATE_OK) {
@@ -267,7 +252,7 @@ lm_state_rewrite_main(const char *in_path, const char *out_path)
 		fprintf(stderr, "lm: %s: %s\n", in_path, lm_state_strerror(e));
 		goto done;
 	}
-	ok = write_file(out_path, out, size);
+	ok = lm_state_write_file(out_path, out, size);
 done:
 	free(out);
 	lm_state_records_free(&r);
