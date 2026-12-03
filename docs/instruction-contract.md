@@ -6,8 +6,9 @@ delivery to each destination changes, and the order of the phases
 (design.md section 6); for the data movement, list and predicate
 operations, what they do between fetch and delivery (section 12); for
 fixnum arithmetic, comparison and logic, what they compute and where
-they stop (section 13); and for the branches, which carry neither, what
-they test and where they go (section 11). It is written for the
+they stop (section 13); for special binding, what binding and
+unbinding read and write (section 15); and for the branches, which
+carry neither, what they test and where they go (section 11). It is written for the
 implementer of the T0 interpreter, who works from it and the profile
 tables alone; every statement cites the System 100 microcode or compiler
 it comes from.
@@ -27,10 +28,10 @@ The contract covers the address modes of `isa.json` `address_modes`
 (one-word and extended), the store side of the same addresses, the four
 destination codes, and what `t` means to the conditional branches.
 Section 11 gives the branches themselves (S2.6), section 12 the data
-movement, list and predicate operations (S2.4) and section 13 the fixnum
-arithmetic, comparison and logic (S2.5). The other operations (calls,
-binding) are later packages; where a destination hands over to the call
-and return package, the contract stops at that interface and says "S2.7".
+movement, list and predicate operations (S2.4), section 13 the fixnum
+arithmetic, comparison and logic (S2.5) and section 15 special binding
+(S2.8). Calls are a later package; where a destination hands over to the
+call and return package, the contract stops at that interface and says "S2.7".
 
 ## 1. Words and the typed pointer
 
@@ -1923,3 +1924,478 @@ this section as their contract. The misc rows of the same family that
 are not among them (`*MAX`, `*MIN`, `\`, `ASH`, `LSH`, `ABS`, `MINUS`,
 `%LOGLDB`, `%LOGDPB`, `*BOOLE` and the never-executed `*PLUS` to `*QUO`,
 `%DIV`) are outside this section (`TODO.md`).
+
+## 15. Special binding (S2.8)
+
+This section gives what binding a special variable and undoing the
+binding read and write: the special PDL record, the binding-block bit,
+the instructions that bind and unbind, the binding a function's entry
+makes for its special arguments and locals, and the unbinding at
+function exit. The call and return package (S2.7) calls the
+interface of 15.9 at entry, at exit and on activation; this section
+states what those calls do and where S2.7 makes them.
+
+### 15.1 Rows
+
+Counts are executions in the boot and Listener reference runs
+(`catalog/frequency.txt`). Misc numbers are decimal, as in the catalog
+ids.
+
+| Catalog id | Name | Routine | Boot | Listener |
+|---|---|---|---|---|
+| `QIND3 BIND-OBSOLETE?` | `BIND-OBSOLETE?` (sub-opcode 0) | `QIBND`, `QBND1` to `QBND3` (uc-macrocode 685-723) | 0 | 0 |
+| `QIND3 BIND-NIL` | `BIND-NIL` (sub-opcode 1) | `QIBNDN`, `QIBDN1` (645-651) | 281 | 537 |
+| `QIND3 BIND-POP` | `BIND-POP` (sub-opcode 2) | `QIBNDP` (653-655) | 4877314 | 1510229 |
+| `MISC 128` to `MISC 143` | `UNBIND-0` to `UNBIND-17` | `XUB`, `XUB1` (uc-call-return 2772-2793) | 3656308 for `UNBIND-0` | 1185384 for `UNBIND-0` |
+| `MISC 262` | `%BIND` | `XBIND`, `XBIND1` (uc-macrocode 661-669) | 17 | 62 |
+| `MISC 420` | `SPECIAL-PDL-INDEX` | `XSPECIAL-PDL-INDEX` (uc-call-return 2835-2838) | 187 | 3 |
+| `MISC 421` | `UNBIND-TO-INDEX` | `XUNBIND-TO-INDEX` (2843-2850) | 27 | 1 |
+| `MISC 422` | `UNBIND-TO-INDEX-MOVE` | `XUNBIND-TO-INDEX-MOVE` (2841-2842) | 0 | 1 |
+| `MISC 261` | `UNBIND-TO-INDEX-UNDER-N` | `XUNBIND-TO-INDEX-UNDER-N` (2852-2869) | 0 | 0 |
+
+The other `UNBIND-n` counts: `UNBIND-1` 74 and 9, `UNBIND-2` 25 and 1,
+`UNBIND-3` 0 and 3, `UNBIND-10` 0 and 1; the rest 0. The disassembler
+prints `UNBIND-n` as `UNBIND` with the count of bindings it undoes, the
+misc number minus 177 octal (`isa.json`, `sys/sys2/disass.lisp` 105):
+`UNBIND-0` undoes one binding (15.7).
+
+### 15.2 The special PDL
+
+**Records.** The special PDL grows upward and `sb` is the address of its
+highest valid word (`docs/state-contract.md` section 3). A binding is
+two words (`frame.json` `special_pdl_records`; `QBND3`, uc-macrocode
+714-723):
+
+| Word | Address after the bind | Contents |
+|---|---|---|
+| lower | `sb - 1` | bits 0-29: the typed pointer of the word the cell held before the bind (its old value). Bit 30, `%%SPECPDL-BLOCK-START-FLAG`: set on the first binding of a block. Bit 31, `%%SPECPDL-CLOSURE-BINDING`: set on a binding made for a closure or instance call rather than by the function's code (15.10); clear on every binding of this section |
+| upper | `sb` | CDR code 0, data type `DTP-LOCATIVE`, pointer the bound cell's address |
+
+The flag bits are the CDR-code bits of the lower word (`frame.json`
+`specpdl_fields`: positions 30 and 31). The cell itself keeps its own CDR
+code throughout: neither binding nor unbinding changes bits 30-31 of the
+cell (15.3, 15.6).
+
+**Bounds.** Two addresses bound the special PDL:
+
+* The **origin** `o`: the data origin of the current stack group's
+  special PDL array (`A-QLBNDO`, set by `SG-LOAD-STATIC-STATE`,
+  `sys/ucadr/uc-stack-groups.lisp` 190-198; `sg.json`
+  `special_pdl_structure`). An empty special PDL has `sb = o - 1`
+  (`XTHRW6`, uc-call-return 1544-1546, treats level -1 as empty).
+* The **limit** `h`: `A-QLBNDH`, which the same routine derives from the
+  array and the stack group's `SG-SPECIAL-PDL-LIMIT` (uc-stack-groups
+  198-203). The state contract keeps it derived, not held (section 1.1,
+  A 457-463); its derivation belongs to the stack-group package (S3.7)
+  and is provisional here (15.12, U1).
+
+**Overflow check.** Before it writes a binding, a bind computes
+`sb + 24 - h` (24 decimal, `Q-POINTER-WIDTH` minus 1 used as a margin)
+and traps when bit 24 of the result is clear (`BOXED-SIGN-BIT`,
+uc-parameters 106, 125; uc-macrocode 701-705). For addresses below
+2^24 apart this is: **trap when `sb + 24 >= h`**, and the runtime
+uses that comparison, not the bit test. The trap is
+`PDL-OVERFLOW SPECIAL` (15.8) and nothing of the binding has been
+written. The margin leaves room for the trap path, which raises the
+limit to the array's end before it saves state (`uc-interrupt.lisp` 21).
+
+**Underflow.** The CADR has no check: an unbind reads below the origin if
+the bits that end a block are missing. The runtime stops with a report
+when an unbind would read a word below `o` (that is, when `sb - 1 < o`
+at the start of 15.6), so every unbinding loop is bounded by
+construction: each step lowers `sb` by 2 and stops at the origin. No
+compiled code reaches the stop; a guest that has overwritten its special
+PDL can.
+
+**Writes to the special PDL** are raw writes (`lm_mem_write`) of the
+words above. The CADR runs the GC write test after each (`GC-WRITE-TEST`,
+uc-macrocode 717, 722); its outcomes that copy an object out first (a
+`DTP-STACK-CLOSURE`, or a `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE` or
+`DTP-ARRAY-POINTER` into the extra-PDL area, `transport.json` `actions`
+for `GC-WRITE-TEST`) allocate, and the runtime stops `UNIMPLEMENTED` on
+them as section 5 does for a FEF store. The test applies to both
+words: the upper word is a locative, and `%BIND` can bind a cell in the
+extra-PDL area.
+
+### 15.3 The binding-block bit
+
+Bit 0 of `M-FLAGS`, `%%M-FLAGS-QBBFL` (`M-QBBFL`; `frame.json`
+`m_flags_fields`), is set while the current frame has bindings on the
+special PDL. `M-FLAGS` is the Lisp-visible word `%MODE-FLAGS`
+(`docs/state-contract.md` section 1.1, M 26); the runtime reads and
+writes the bit there. Call it `qbbfl`.
+
+* A bind with `qbbfl` clear sets bit 30 of its lower word and sets
+  `qbbfl` (uc-macrocode 706, 712-713; uc-call-return 2660-2663 for
+  entry). A bind with `qbbfl` set leaves bit 30 clear. So the bindings
+  of one frame form one block whose lowest record carries the flag.
+* An unbind that pops a lower word with bit 30 set clears `qbbfl`
+  (`BBLKP2`, uc-call-return 2750-2752).
+* A frame records the bit across a call: when a call is activated, the
+  caller's `qbbfl` is saved into bit 16 of the caller's exit-state word
+  (`%%LP-EXS-BINDING-BLOCK-PUSHED`, the same bit the microcode names
+  `%%LP-EXS-PC-STATUS`; `frame.json` `state_fields`) and `qbbfl` is
+  cleared for the callee (`QLLV-NOT-TAIL-REC`, uc-call-return 590-601).
+  A return restores `qbbfl` from that bit of the frame returned to
+  (uc-call-return 796-797). These are S2.7's steps (15.9).
+
+### 15.4 Binding a cell
+
+Every bind of this section runs the same two steps on a **cell
+address** `c` and a **new value** `v` (absent for `BIND-OBSOLETE?`):
+
+**Step A, read the cell.** Typed read with location (12.2) of `c` by
+`TRANSPORT-NO-EVCP-READ-WRITE` (`LM_KIND_TRANSPORT_NO_EVCP_READ_WRITE`;
+`QBND2` and `QBND4`, uc-macrocode 690-700): the old word `w` and its
+location `L`. By `transport.json` `actions` for that access, it follows
+one-Q, header and body forwards (so a symbol whose value cell is
+forwarded into the A-memory window binds the A-memory word), returns an
+external-value-cell pointer without following it, returns `DTP-NULL`,
+`DTP-TRAP` and `DTP-FREE` without trapping (an unbound variable binds
+like any other), and halts on `DTP-GC-FORWARD`. `L` is the cell bound
+(uc-macrocode 707-711).
+
+**Step B, push and store.**
+
+1. Overflow check (15.2). Trap `PDL-OVERFLOW SPECIAL` at I-memory 600
+   octal (384 decimal in `ucode.json` `error_table`).
+2. Lower word: bits 0-29 of `w`, bit 31 clear; if `qbbfl` is clear, set
+   bit 30 and set `qbbfl`.
+3. Raw write the lower word at `sb + 1`, then the upper word
+   (`DTP-LOCATIVE`, pointer `L`, CDR code 0) at `sb + 2`; `sb` := `sb + 2`.
+4. If there is a new value: raw write at `L` the word made of bits 30-31
+   of `w` and bits 0-29 of `v`, with the GC write test of section 5 on
+   it (`QIBDN1`, uc-macrocode 647-651). `t` := that word, CDR-code bits
+   included: the microcode writes the word through `M-T`.
+
+The order of the writes matters only at a stop between them; the runtime
+keeps it.
+
+### 15.5 The BIND forms and %BIND
+
+**Locating the cell (`QADCM6`).** The ND3 BIND forms take a cell
+address from the instruction's address field without fetching the
+operand, by the dispatch `QADCM6` (uc-macrocode 194-206):
+
+* Register 0-3 (FEF): **one indirection through the FEF** (`QBAFE`,
+  727-737). Typed read by `TRANSPORT-NO-EVCP` (`LM_KIND_TRANSPORT_NO_EVCP`)
+  at section 4.1's address, `pointer(word at ap) + index`. The word
+  returned must have data type `DTP-EXTERNAL-VALUE-CELL-POINTER`; any
+  other word halts the CADR (`ILLOP`) and the runtime stops with a
+  report. `c` := its pointer, the symbol's value cell.
+* Register 5 (LOCAL) and 6 (ARG): `c` := the slot's address by section
+  4.3 or 4.4, and bit 15 of the entry-state word at `ap - 1` is set,
+  exactly as PUSH-E does (12.9; the same `QVMALCL` and `QVMAARG`). The
+  locative those routines push is popped again at once (`QBND2`), so the
+  stack is unchanged.
+* Register 4 and 7: trap `ILLEGAL-INSTRUCTION` at I-memory 570 octal
+  (376 decimal), no restart, nothing changed.
+
+**`BIND-OBSOLETE?`** (sub-opcode 0, `QIBND`). Locate `c`, step A, step B
+without a new value. The cell and `t` are unchanged; the binding saves
+the current value so a later unbind restores it.
+
+**`BIND-NIL`** (sub-opcode 1, `QIBNDN`). Locate `c`, step A, step B with
+`v` = `NIL` (12.2).
+
+**`BIND-POP`** (sub-opcode 2, `QIBNDP`). Locate `c`, step A, steps B1-B3,
+then pop `v` (the whole word at `sp`; `sp` := `sp - 1`), then B4. The
+value is popped after the record is written, so at an overflow trap it
+is still at `sp`. Stack effect: pops 1.
+
+None of the three has a destination; `pc` advances by one halfword.
+
+**`%BIND`, MISC 262** (`XBIND`, uc-macrocode 661-669). Arguments
+`(POINTER VALUE)`.
+
+1. Pop `v` into `t` (the whole word).
+2. If the data type of the word at `sp` is not `DTP-LOCATIVE`, trap
+   `ARGTYP LOCATIVE PP 0 XBIND` at I-memory 557 octal (367 decimal). The
+   restart, `RESTART XBIND` (`ucode.json`, restart address 556 octal),
+   resumes at this check with `t` still holding `v`; the error handler
+   replaces the word at `sp`.
+3. Pop it; `c` := its pointer. No external-value-cell check: `%BIND`
+   binds whatever cell the locative names.
+4. Step A, step B with `v` = `t`.
+
+Deliver `t` (section 6.6): the stored word, with the cell's CDR-code
+bits. With D-RETURN such a `t` does not meet 6.4's precondition; the
+runtime stops as for POPPDL (12.12, 12.15 Q3). Stack effect: pops 2, then the delivery. `%BIND` binds any cell a
+locative names, such as `(%BIND (LOCF *PACKAGE*) ...)`
+(`sys/sys/ltop.lisp` 421).
+
+### 15.6 Unbinding
+
+**Unbind one binding** (`QUNBND`, uc-call-return 2724-2748). With `sb`
+at an upper word:
+
+1. If `sb - 1 < o`, stop with a report (15.2).
+2. Typed read by `TRANSPORT-NO-EVCP` at `sb`: the upper word `u`.
+3. `sb` := `sb - 2`.
+4. Typed read by `TRANSPORT-NO-EVCP` at `sb + 1`: the lower word `w`,
+   flag bits included.
+5. If the data type of `u` is not `DTP-LOCATIVE`, the CADR halts
+   (`ILLOP`, 2735); the runtime stops with a report. `sb` is already
+   lowered.
+6. Restore: let `a` = pointer of `u`.
+   * Normally: raw read at `a` (no transport dispatch: the read is there
+     only to keep the cell's CDR code), then raw write at `a` of bits
+     30-31 of the word read and bits 0-29 of `w`. No GC write test
+     (2738-2743).
+   * When `a` is in the A-memory window, the 2000 octal words from
+     `ucode.json` `a_memory_virtual_address` (`LOWEST-A-MEM-VIRTUAL-ADDRESS`):
+     no read; write bits 0-29 of `w` with CDR code 0 (`BBLKP-PG-FAULT`,
+     2761-2770: the A-memory word's CDR code is not kept).
+   Both writes go through the funnel, which stops on a window word
+   outside the Lisp-visible set (`docs/state-contract.md` D4).
+7. If bit 30 of `w` is set, `qbbfl` := 0.
+
+**Unbind a block** (`BBLKP`, 2721-2722). Repeat "unbind one" until it
+pops a lower word with bit 30 set. Its precondition is `qbbfl` set; S2.7
+calls it only then.
+
+**Sequence-break reinstatement.** After "unbind one" when called alone,
+and once after "unbind a block" (the loop skips it between bindings,
+2745), the CADR tests `M-DEFERRED-SEQUENCE-BREAK-FLAG`, bit 18 of
+`M-FLAGS` (`frame.json` `m_flags_fields`; uc-parameters 479). If it is
+set and the typed pointer of `INHIBIT-SCHEDULING-FLAG` (A 63,
+`ucode.json` `a_memory_variables`, where `a_memory` is 51 decimal) is `NIL`, set `sb_request`
+(interrupt-control bit 26) and clear bit 18 (`SB-REINSTATE`, 2753-2759).
+Otherwise nothing changes. So unbinding `INHIBIT-SCHEDULING-FLAG` back
+to `NIL` requests a sequence break that was deferred while it was set
+(the deferral, `SBSER` and `SB-DEFER`, `uc-page-fault.lisp` 104-124); where the runtime takes
+`sb_request` is the state contract's open decision D8.
+
+### 15.7 The UNBIND rows and SPECIAL-PDL-INDEX
+
+**`UNBIND-0` to `UNBIND-17`, MISC 128 to 143** (`XUB`, `XUB1`). Let `k`
+be the low four bits of the misc number (the name's octal suffix). Do
+`k + 1` times: if `qbbfl` is clear, the CADR halts (an
+unbind past the frame's block, `ILLOP`, 2789) and the runtime stops with a report; otherwise
+unbind one binding (15.6, with its reinstatement test). An instruction
+cannot unbind past its frame's block: popping the block's first binding
+clears `qbbfl`, and a further iteration stops. `t` is unchanged and is
+delivered by section 6.6, as POPPDL's is (12.12, including its D-RETURN
+note). Stack effect: 0 before the delivery.
+
+**`SPECIAL-PDL-INDEX`, MISC 420** (2835-2838). `t` := CDR code 0,
+`DTP-LOCATIVE`, pointer `sb`. Deliver. Stack effect: 0 before the
+delivery.
+
+**`UNBIND-TO-INDEX`, MISC 421** (2843-2850). Pop `i` (whole word, no type
+check); `d` := pointer of `i`. While `d < sb`: the `qbbfl` check above,
+then unbind one binding. `t` unchanged; deliver. Stack effect: pops 1.
+For a `d` that an earlier `SPECIAL-PDL-INDEX` in the same frame
+returned, the loop ends with `sb = d`; a `d` below the frame's block
+start stops at the `qbbfl` check.
+
+**`UNBIND-TO-INDEX-MOVE`, MISC 422** (2841-2842). Arguments
+`(SPECIAL-PDL-INDEX VALUE-TO-MOVE)`. Pop `v`; `t` := its typed pointer.
+Then as `UNBIND-TO-INDEX`. Deliver `t`. Stack effect: pops 2.
+
+**`UNBIND-TO-INDEX-UNDER-N`, MISC 261** (2852-2869). Pop `n`; `m` :=
+pointer of `n`. The index is the word at `sp - m`; `d` := its pointer.
+Remove that word: copy the `m` words at `sp - m + 1` to `sp` down by
+one, then `sp` := `sp - 1`. Then as `UNBIND-TO-INDEX` from the loop.
+`t` unchanged; deliver. Stack effect: pops 2 (the count and the index).
+When `sp - m` is below the regular PDL origin (section 1) the runtime
+stops with a report. With `m = 0` the CADR
+copies the word above `sp` into the index's place (the copy loop runs
+once), which is not machine state (exclusion X8): the runtime stops with
+a report. No compiled code executes this row in the reference runs.
+
+### 15.8 Traps and stops
+
+| Row | Trap or stop | State at it | Restart |
+|---|---|---|---|
+| BIND forms | `ILLEGAL-INSTRUCTION` (register 4 or 7), 570 octal | nothing changed | none |
+| BIND forms | stop: FEF slot not an external-value-cell pointer | nothing changed | - |
+| all binds | transport stops of step A (old space, `DTP-GC-FORWARD`) | as the funnel reports | - |
+| all binds | `PDL-OVERFLOW SPECIAL`, 600 octal (entry: 3620 octal, 15.9) | nothing of the binding written; `BIND-POP`'s value still at `sp`; `%BIND`'s value in `t` | proceeds after the check |
+| all binds | stop: GC write test outcome that copies (15.2, 15.4) | as written so far | - |
+| `%BIND` | `ARGTYP LOCATIVE PP 0 XBIND`, 557 octal | value popped into `t`; locative at `sp` | `XBIND`, the type check |
+| unbinds | stop: below the origin; upper word not a locative; `qbbfl` clear before an unbind | as left so far | - |
+| `UNBIND-TO-INDEX-UNDER-N` | stop: `m = 0`, or `sp - m` below the regular PDL origin | count popped | - |
+
+**Proceeding from `PDL-OVERFLOW SPECIAL`.** The error handler grows the
+special PDL and proceeds with `:GROW-PDL`, which continues the microcode
+after its room check (`sys/eh/ehf.lisp` 2373-2381,
+`SG-PROCEED-MICRO-PC` with no tag; `sys/eh/eh.lisp` 2512-2516 grows the
+PDL before signalling). The runtime's continuation (12.2) is the row,
+step B2 onward (for entry, 15.9 step 3 onward), and the live values: `L`
+(the CADR's `VMA`), the old word `w` (the CADR's `MD`), the new value,
+and for entry the S-V pointer and slot. The limit `h` is recomputed from
+the grown stack group on resume.
+
+### 15.9 Entry, exit and the interface for S2.7
+
+S2.7 uses these operations; each returns as the
+interpreter's other operation steps do (completed, trapped with a
+continuation, or stopped with a report).
+
+**`lm_bind_entry(vm, s, v)`**: bind a special argument or local on
+entry (`QBSPCL`, uc-call-return 2636-2670). `s` is the address of an S-V
+slot in the callee's FEF, `v` the word in the argument or local slot.
+
+1. Raw read at `s`: the slot word `e`.
+2. Overflow check (15.2); the trap is `PDL-OVERFLOW SPECIAL` at
+   I-memory 3620 octal (1936 decimal).
+3. `e` := the outcome of `TRANSPORT-NO-EVCP-READ-WRITE` on `e` at `s`
+   (a typed read of `s` by that kind). Its data type is not checked;
+   `c` := its pointer.
+4. Typed read with location of `c` by `TRANSPORT-NO-EVCP`: old word `w`,
+   location `L`.
+5. Raw write at `L`: bits 30-31 of `w`, bits 0-29 of `v`; GC write test
+   on it (2649-2658).
+6. Steps B2-B3 of 15.4 with `w` and `L` (lower word bits 0-29 of `w`,
+   block start when `qbbfl` is clear).
+
+Unlike step B, the cell is written before the record, and `t` is not
+changed.
+
+**Where entry binds.** S2.7 calls `lm_bind_entry` before the first
+instruction, once the slot to bind holds its value (after the whole
+frame is set up on fast entry, as each descriptor is processed on
+descriptor entry), in the
+order of the slots, each special taking the next S-V slot: `s` starts at
+`FEF + 6` (`%FEFHI-SPECIAL-VALUE-CELL-PNTRS`, `fef.json`) and advances
+by one per S-V slot consumed.
+
+* Fast entry, when the FEF header has `%%FEFH-SV-BIND` (bit 16) set
+  (`QFL1A`, uc-call-return 2195-2196; `FRMBN1`, 2704-2719): read the
+  word at `FEF + 4` (`%FEFHI-SV-BITMAP`); if `%%FEFHI-SVM-ACTIVE` (bit
+  22) is clear the CADR halts and the runtime stops. Bits 0-21
+  (`%%FEFHI-SVM-BITS`) map the frame's slots from `ap + 1` upward, bit
+  21 for `ap + 1`, bit 20 for `ap + 2`, and so on: for each set bit,
+  `lm_bind_entry(vm, s, word at the slot)` and `s` := `s + 1`. The walk
+  ends when no set bits remain.
+* Descriptor entry (`QRENT`, 2387 onward): each argument descriptor with
+  `%%FEF-SPECIAL-BIT` (bit 14) set binds its slot as it is processed
+  (`QBRQA` 2463, `QBLSPCL` 2427, 2485, 2513, 2560); `INTERNAL` and `FREE`
+  special descriptors consume an S-V slot without binding (`QBDINT`,
+  `QBDFRE`, 2519-2530). An absent special optional or aux binds to the
+  variable's current value, read by `TRANSPORT-NO-TRAP` through its S-V
+  slot (`QBOPT3`, 2546-2563). The descriptor walk is S2.7's.
+
+**`lm_unbind_block(vm)`**: "unbind a block" with its reinstatement test
+(15.6). S2.7 calls it at function exit (`QMDDR0`, uc-call-return 757-760):
+after the trap-on-exit check and before the caller's state is restored,
+if `qbbfl` is set. Then S2.7 restores `qbbfl` from bit 16 of the exit
+state of the frame returned to (796-797).
+
+The property S2.7 keeps is that **every frame pop runs one routine,
+which calls `lm_unbind_block` when `qbbfl` is set**, so no exit path can
+leave a frame's bindings behind. The paths that pop a frame are the
+return (`QMDDR0`), each frame a throw unwinds (`XTHRW1B`, uc-call-return
+1621), and the catch frame a throw ends at, which leaves through
+`QMEX1` without a block pop because `XTHRW6` has already unbound to the
+catch level (808-810). A tail call is refused while `qbbfl` is set
+(`QLLV-TAIL-REC`, 604): the frame it would replace still owns a block.
+
+**`lm_unbind_to(vm, d)`**: the loop of `UNBIND-TO-INDEX` (15.7): while
+`d < sb`, the `qbbfl` check, then unbind one. The rows of 15.7 use it;
+the throw and unwind package uses it with the catch frame's saved level
+(`XTHRW6`, 1537-1555, which unbinds until `sb` equals the level and
+halts if the level is above `sb`), then stores `qbbfl` back into the
+catch frame's exit state. The two loops differ only for a level that
+is not a record boundary, which a corrupted catch frame alone produces:
+`lm_unbind_to` stops one word below it, the CADR's loop runs on to the
+origin stop. The runtime uses `lm_unbind_to` for both.
+
+**On activation** S2.7 saves `qbbfl` into bit 16 of the caller's exit
+state and clears it (15.3).
+
+### 15.10 Out of scope
+
+* Bindings made for a call rather than by the function's code, which
+  set `%%SPECPDL-CLOSURE-BINDING`: closures (`QBND4-CLOSURE`,
+  uc-macrocode 674-682), `SELF` and `SELF-MAPPING-TABLE` for instance
+  calls (`BIND-SELF`, `BIND-SELF-MAP`, uc-call-return 129-170), the
+  lexical environment (430-450), and `%USING-BINDING-INSTANCES` and
+  `%BINDING-INSTANCES`. They use this section's record and block bit;
+  their rows belong to the closure and instance work.
+* Saved micro-stack blocks on the special PDL (`MLLV`, `QMMPOP`) and the
+  micro-stack return bit that pops a block (`%%-PPBSPC`, uc-parameters
+  146, 159): the runtime has no micro-stack (design 5.4).
+* Stack groups: swapping a group's bindings out and in on a switch
+  (`%%SG-ST-IN-SWAPPED-STATE`, `frame.json` `special_pdl_records`
+  `swapped`), the limits' derivation and the special PDL's growth by the
+  error handler belong to S3.7.
+
+### 15.11 Worked examples
+
+Values are invented; addresses are octal.
+
+**`BIND-POP` of a special through the FEF.** `ap` = 40100, the word at
+`ap` is `DTP-FEF-POINTER` 3000000, `qbbfl` = 0, `sb` = 5000177 with
+`o` = 5000000 and `h` = 5001000, and the word at `sp` is `T` with
+`CDR-NEXT`. The instruction's address is register 0, offset 12. The
+typed read at 3000012 returns `DTP-EXTERNAL-VALUE-CELL-POINTER` 2000501,
+so `c` = 2000501. Step A reads `DTP-FIX` 7 with `CDR-NIL` there, `L` =
+2000501. Overflow: 5000177 + 30 (24 decimal) = 5000227 < 5001000, no
+trap. The lower word, written at 5000200, is `DTP-FIX` 7 with bit 30 set
+and bit 31 clear; the upper word, at 5000201, is `DTP-LOCATIVE` 2000501
+with CDR code 0; `sb` = 5000201, `qbbfl` = 1. Pop `T`. The cell becomes
+`T` with `CDR-NIL` (its own CDR code), and so does `t`.
+
+**A second bind into the A-memory window.** In the same frame,
+`BIND-POP` of `INHIBIT-SCHEDULING-FLAG` with `T` at `sp`. Its FEF slot
+leads to the value cell 2000600, which holds a `DTP-ONE-Q-FORWARD` to the
+A-memory window word for A 63. Step A follows the forward: `w` = `NIL`,
+`L` = the window address. `qbbfl` is set, so the lower word at 5000202
+is `NIL` with bits 30-31 clear; the upper word at 5000203 is
+`DTP-LOCATIVE` to the window address; `sb` = 5000203. The window word
+becomes `T`.
+
+**`UNBIND-1` (MISC 129), two bindings.** Bit 18 of `M-FLAGS` is set: a
+sequence break arrived while scheduling was inhibited. First iteration:
+`qbbfl` = 1; `u` at 5000203 is the locative to the window, `sb` =
+5000201, `w` at 5000202 is `NIL`. The window word becomes `NIL`, CDR
+code 0. Bit 30 of `w` is clear, `qbbfl` stays 1. The reinstatement test
+finds bit 18 set and `INHIBIT-SCHEDULING-FLAG` `NIL`: `sb_request` := 1,
+bit 18 := 0. Second iteration: `qbbfl` = 1; `u` at 5000201 locates
+2000501, `sb` = 5000177, `w` at 5000200 is `DTP-FIX` 7 with bit 30 set.
+The raw read at 2000501 gives `T` with `CDR-NIL`; the write stores
+`DTP-FIX` 7 with `CDR-NIL`. Bit 30 is set: `qbbfl` := 0. The test finds
+bit 18 clear. `t` is unchanged and delivered. A third iteration
+(`UNBIND-2`) would stop: `qbbfl` is clear.
+
+**Exit with a block open.** A function bound two specials on entry and
+returns with `qbbfl` = 1. S2.7 calls `lm_unbind_block`, which pops both
+records, the second carrying bit 30, and clears `qbbfl`; S2.7 then sets
+`qbbfl` from bit 16 of the caller's exit state, which the activation
+saved.
+
+### 15.12 Unverified points
+
+* **U1. The limit `h`.** `SG-LOAD-STATIC-STATE` sets `A-QLBNDH` from the
+  array length and `SG-SPECIAL-PDL-LIMIT` (uc-stack-groups 196-203) with a
+  conditional return whose exact effect this contract does not settle.
+  Experiment: in the reference, read `A-QLBNDH` together with the current
+  stack group's special PDL array and limit (E7's read of a stack
+  group). Default until then: `h` = the array's data origin plus the
+  smaller of the array's length and the pointer of
+  `SG-SPECIAL-PDL-LIMIT`. A wrong `h` moves only where the overflow trap
+  is taken; the funnel still bounds every write.
+* **U2. The record layout** is `frame.json`'s, status unverified (E7
+  reads a special PDL holding a binding). The microcode routines above
+  agree with it word for word.
+* **U3. The A-memory window on unbind** writes CDR code 0, on bind the
+  window keeps whatever the write stores. Experiment: a lockstep slice
+  across `WITHOUT-INTERRUPTS` comparing A 63 bit for bit after the bind
+  and after the unbind. Default: as 15.4 and 15.6 state.
+* **U4. The old word across a `PDL-OVERFLOW SPECIAL` proceed.** The
+  CADR holds it in `MD`, which is not among a stack group's saved
+  registers (`sys/sys2/sgdefs.lisp` 96-117). Whether its resume
+  recovers it is not settled. Experiment: force the trap in the
+  reference (bind in a loop under a small limit), proceed, and read the
+  record written. Default: the runtime's continuation keeps `w`, which
+  is the binding the instruction intended.
+* **U5. GC write test on special PDL words** (15.2): the copying
+  outcomes stop `UNIMPLEMENTED` until S3 defines the copy. No reference
+  run is known to bind a stack closure or an extra-PDL number.
+
+### 15.13 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the 24 rows of 15.1 with this
+section as their contract.

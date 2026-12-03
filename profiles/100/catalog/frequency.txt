@@ -15,11 +15,11 @@
   12        8361194     6595244     1765950  implemented  QIND3 SET-NIL                    SET-NIL
   13        7627991     6013462     1614529  implemented  QIND4 PUSH-NUMBER                PUSH-NUMBER
   14        6391247     4847261     1543986  unverified  AREFI-NEW %INSTANCE-REF          %INSTANCE-REF
-  15        6387543     4877314     1510229  unverified  QIND3 BIND-POP                   BIND-POP
+  15        6387543     4877314     1510229  specified   QIND3 BIND-POP                   BIND-POP
   16        6385060     4875408     1509652  specified   QIND2 =                          =
   17        6347819     5012899     1334920  specified   MISC 205                         LDB
   18        5072469     3833606     1238863  unverified  AREFI-NEW SET-%INSTANCE-REF      SET-%INSTANCE-REF
-  19        4841692     3656308     1185384  unverified  MISC 128                         UNBIND-0
+  19        4841692     3656308     1185384  specified   MISC 128                         UNBIND-0
   20        4824855     3645318     1179537  unverified  MISC 284                         INTERNAL-APPLY
   21        4818066     3638241     1179825  implemented  QICADR CADR                      CADR
   22        4817604     3638076     1179528  implemented  MISC 171                         CADDR
@@ -87,7 +87,7 @@
   84           1103         627         476  unverified  MISC 235                         NUMBERP
   85            997         792         205  unverified  MISC 381                         STRINGP
   86            878         637         241  unverified  MISC 448                         %DRAW-CHAR
-  87            818         281         537  unverified  QIND3 BIND-NIL                   BIND-NIL
+  87            818         281         537  specified   QIND3 BIND-NIL                   BIND-NIL
   88            783         601         182  unverified  MISC 423                         FIX
   89            779         327         452  unverified  MISC 256                         %RETURN-2
   90            665         417         248  unverified  MISC 446                         ASH
@@ -121,7 +121,7 @@
   118           213         176          37  unverified  MISC 215                         RPLACA
   119           207         181          26  unverified  MISC 347                         %OPEN-CALL-BLOCK
   120           196         144          52  unverified  MISC 219                         INTEGERP
-  121           190         187           3  unverified  MISC 420                         SPECIAL-PDL-INDEX
+  121           190         187           3  specified   MISC 420                         SPECIAL-PDL-INDEX
   122           189         109          80  unverified  MISC 328                         INTERNAL-FLOOR-2
   123           189          37         152  specified   QIND1 LOGIOR                     LOGIOR
   124           188         113          75  unverified  MISC 412                         %STORE-CONDITIONAL
@@ -154,10 +154,10 @@
   151            89          14          75  unverified  MISC 312                         *THROW
   152            87          87           0  unverified  MISC 444                         %FINDCORE
   153            87          87           0  unverified  MISC 445                         %PAGE-IN
-  154            83          74           9  unverified  MISC 129                         UNBIND-1
+  154            83          74           9  specified   MISC 129                         UNBIND-1
   155            81          63          18  unverified  AREFI-NEW SET-AR-1               SET-AR-1
   156            80          80           0  unverified  MISC 281                         STORE-ARRAY-LEADER
-  157            79          17          62  unverified  MISC 262                         %BIND
+  157            79          17          62  specified   MISC 262                         %BIND
   158            79          65          14  unverified  MISC 346                         %ARGS-INFO
   159            79          63          16  unverified  MISC 536                         PACKAGE-CELL-LOCATION
   160            78          38          40  unverified  MISC 469                         SETCDR
@@ -199,9 +199,9 @@
   196            31          30           1  unverified  MISC 325                         FIND-POSITION-IN-LIST
   197            31          18          13  unverified  MISC 358                         %P-STORE-CONTENTS-OFFSET
   198            28          28           0  unverified  MISC 203                         %LOGLDB
-  199            28          27           1  unverified  MISC 421                         UNBIND-TO-INDEX
+  199            28          27           1  specified   MISC 421                         UNBIND-TO-INDEX
   200            28           0          28  unverified  MISC 434                         %STRUCTURE-BOXED-SIZE
-  201            26          25           1  unverified  MISC 130                         UNBIND-2
+  201            26          25           1  specified   MISC 130                         UNBIND-2
   202            23          13          10  unverified  MISC 496                         COMMON-LISP-LISTP
   203            22          11          11  unverified  MISC 369                         %AREA-NUMBER
   204            22          22           0  unverified  MISC 490                         ARRAY-RANK
@@ -252,7 +252,7 @@
   249             4           0           4  unverified  MISC 397                         %ALLOCATE-AND-INITIALIZE
   250             4           4           0  unverified  MISC 414                         *UNWIND-STACK
   251             4           4           0  unverified  MISC 438                         %DISK-OP
-  252             3           0           3  unverified  MISC 131                         UNBIND-3
+  252             3           0           3  specified   MISC 131                         UNBIND-3
   253             3           0           3  unverified  MISC 253                         GET-LEXICAL-VALUE-CELL
   254             3           3           0  unverified  MISC 435                         %STRUCTURE-TOTAL-SIZE
   255             3           3           0  unverified  MISC 437                         BITBLT
@@ -263,13 +263,13 @@
   260             2           2           0  unverified  MISC 546                         LOWER-CASE-P
   261             2           2           0  specified   QIND1 LOGXOR                     LOGXOR
   262             1           0           1  unverified  AREFI-NEW COMMON-LISP-AR-1       COMMON-LISP-AR-1
-  263             1           0           1  unverified  MISC 136                         UNBIND-10
+  263             1           0           1  specified   MISC 136                         UNBIND-10
   264             1           1           0  unverified  MISC 177                         CAAADR
   265             1           0           1  unverified  MISC 190                         CDDDAR
   266             1           0           1  unverified  MISC 194                         %STORE-IN-HIGHER-CONTEXT
   267             1           1           0  unverified  MISC 376                         NLISTP
   268             1           1           0  unverified  MISC 413                         %STACK-FRAME-POINTER
-  269             1           0           1  unverified  MISC 422                         UNBIND-TO-INDEX-MOVE
+  269             1           0           1  specified   MISC 422                         UNBIND-TO-INDEX-MOVE
   270             1           1           0  unverified  MISC 455                         %SET-MOUSE-SCREEN
   271             1           1           0  unverified  MISC 466                         EQUALP
   272             1           1           0  unverified  MISC 537                         MEMBER-EQL
@@ -278,17 +278,17 @@
   -               0           0           0  unverified  AREFI-NEW UNUSED-AREFI           UNUSED-AREFI
   -               0           0           0  unverified  MISC %INSTANCE-REF               %INSTANCE-REF
   -               0           0           0  unverified  MISC %INSTANCE-SET               %INSTANCE-SET
-  -               0           0           0  unverified  MISC 132                         UNBIND-4
-  -               0           0           0  unverified  MISC 133                         UNBIND-5
-  -               0           0           0  unverified  MISC 134                         UNBIND-6
-  -               0           0           0  unverified  MISC 135                         UNBIND-7
-  -               0           0           0  unverified  MISC 137                         UNBIND-11
-  -               0           0           0  unverified  MISC 138                         UNBIND-12
-  -               0           0           0  unverified  MISC 139                         UNBIND-13
-  -               0           0           0  unverified  MISC 140                         UNBIND-14
-  -               0           0           0  unverified  MISC 141                         UNBIND-15
-  -               0           0           0  unverified  MISC 142                         UNBIND-16
-  -               0           0           0  unverified  MISC 143                         UNBIND-17
+  -               0           0           0  specified   MISC 132                         UNBIND-4
+  -               0           0           0  specified   MISC 133                         UNBIND-5
+  -               0           0           0  specified   MISC 134                         UNBIND-6
+  -               0           0           0  specified   MISC 135                         UNBIND-7
+  -               0           0           0  specified   MISC 137                         UNBIND-11
+  -               0           0           0  specified   MISC 138                         UNBIND-12
+  -               0           0           0  specified   MISC 139                         UNBIND-13
+  -               0           0           0  specified   MISC 140                         UNBIND-14
+  -               0           0           0  specified   MISC 141                         UNBIND-15
+  -               0           0           0  specified   MISC 142                         UNBIND-16
+  -               0           0           0  specified   MISC 143                         UNBIND-17
   -               0           0           0  unverified  MISC 144                         POPPDL-0
   -               0           0           0  unverified  MISC 151                         POPPDL-7
   -               0           0           0  unverified  MISC 152                         POPPDL-10
@@ -330,7 +330,7 @@
   -               0           0           0  unverified  MISC 250                         %SPREAD-N
   -               0           0           0  unverified  MISC 259                         RETURN-NEXT-VALUE
   -               0           0           0  unverified  MISC 260                         RETURN-LIST
-  -               0           0           0  unverified  MISC 261                         UNBIND-TO-INDEX-UNDER-N
+  -               0           0           0  specified   MISC 261                         UNBIND-TO-INDEX-UNDER-N
   -               0           0           0  unverified  MISC 273                         *PLUS
   -               0           0           0  unverified  MISC 274                         *DIF
   -               0           0           0  unverified  MISC 275                         *TIMES
@@ -490,7 +490,7 @@
   -               0           0           0  unverified  MISC UNUSED-AREFI-7              UNUSED-AREFI-7
   -               0           0           0  implemented  QIBRN BR-ILL-7                   BR-ILL-7
   -               0           0           0  specified   QIND1 ND1-UNUSED                 ND1-UNUSED
-  -               0           0           0  unverified  QIND3 BIND-OBSOLETE?             BIND-OBSOLETE?
+  -               0           0           0  specified   QIND3 BIND-OBSOLETE?             BIND-OBSOLETE?
   -               0           0           0  unverified  QIND4 STACK-CLOSURE-DISCONNECT   STACK-CLOSURE-DISCONNECT
   -               0           0           0  unverified  QIND4 STACK-CLOSURE-DISCONNECT-FIRST STACK-CLOSURE-DISCONNECT-FIRST
   -               0           0           0  unverified  QIND4 STACK-CLOSURE-UNSHARE      STACK-CLOSURE-UNSHARE
