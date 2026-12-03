@@ -1273,8 +1273,7 @@ word read (bits 25-29, 0 to 37). Deliver. Pops 1.
   `UNIMPLEMENTED` naming the row.
 * **`QIND4 PUSH-CDR-IF-CAR-EQUAL`** (uc-macrocode 742-760; one
   execution in S0.11) calls `EQUAL` (`XEQUAL`), a structural comparison
-  specified with the `EQUAL` row (16.13, `TODO.md`). It stays
-  `unverified`.
+  that can call Lisp: section 17 gives both.
 * **Pointer and byte subprimitives** among the 40 most executed MISC
   rows, `%POINTER-DIFFERENCE`, `%MAKE-POINTER-OFFSET` and `%P-LDB`,
   compute on pointer fields or bytes rather than move data; they belong
@@ -3543,14 +3542,6 @@ Rows of the same fixtures left to later packages, which stay
 `unverified` and stop `UNIMPLEMENTED` as an operation with no handler
 does:
 
-* **`QIND4 PUSH-CDR-IF-CAR-EQUAL`** (uc-macrocode 742-760) calls `EQUAL`
-  (`XEQUAL`, uc-fctns 911-1040). EQUAL recurses on the micro-stack and,
-  when that is deep (`MICRO-STACK-PNTR-AND-DATA` above 10 entries),
-  calls the guest's `EQUAL` through the support vector (`SVC-EQUAL`);
-  it compares arrays and extended numbers by routines of their own. It
-  needs a defined micro-stack depth and a call from the microcode into
-  S2.7, so it is a package of its own: the S3.10 group "EQUAL and
-  EQUALP" (`TODO.md`).
 * **`QIND4 MAKE-STACK-CLOSURE`** and the other stack-closure rows of ND4
   make a stack closure in the frame: S3.5 (the closure callee type),
   with the extra-PDL and stack-closure write tests of S3.3a.
@@ -3650,6 +3641,619 @@ unchanged.
 ### 16.16 Catalog rows
 
 `profiles/100/catalog/contracts.json` gives the 26 rows of 16.1 with
+this section as their contract and status `specified`.
+
+## 17. EQUAL and EQUALP (S3.10)
+
+This section gives the structural comparisons: `EQUAL`, `EQUALP` and
+`PUSH-CDR-IF-CAR-EQUAL`, which call one microcode routine, and the two
+comparison primitives that routine uses and that are also misc rows of
+their own, `%STRING-EQUAL` and `INTERNAL-CHAR-EQUAL`. No other row calls
+the routine: in microcode 323 `XEQUAL` is entered only from its two misc
+entries and from `PUSH-CDR-IF-CAR-EQUAL` (uc-macrocode 753).
+
+The routine recurses on the CADR's micro-stack and, when that stack is
+deep, finishes the comparison by calling a Lisp function through the
+support vector. The call leaves the micro-stack on the special PDL as a
+saved block (design 5.4), so the depth at which it happens, and what the
+block holds, are guest-visible. 17.3 defines the depth without a
+micro-stack; 17.7 defines the call.
+
+Citations are as in section 16, with `uc-string`
+(`sys/ucadr/uc-string.lisp`) and `uc-call-return`
+(`sys/ucadr/uc-call-return.lisp`). Microcode addresses (continuation
+tokens, error-table entries and restarts) are I-memory addresses in
+octal, from `sys/ubin/ucadr.sym` and `ucode.json` `error_table`; misc
+numbers, data types and bit positions are decimal; character codes are
+octal, as the microcode writes them.
+
+### 17.1 Rows
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 221` (335) `EQUAL` | `XEQUAL`, `X-EQUAL-EQUALP` (uc-fctns 911-1059) | first, second | `T` or `NIL` (17.4), or what a guest call returns (17.7) |
+| `MISC 466` (722) `EQUALP` | `XEQUALP` (uc-fctns 907-909), the same routine, `XEQUALP-0`, `XEQUALP-1` (1064-1081) | first, second | as EQUAL |
+| `QIND4 PUSH-CDR-IF-CAR-EQUAL` | `PUSH-CDR-IF-CAR-EQUAL` (uc-macrocode 742-760) | a list at `sp`; the operand by the address mode | 17.9 |
+| `MISC 270` (416) `%STRING-EQUAL` | `XSTRING-EQUAL` (uc-string 248-311) | string1, index1, string2, index2, count | `T` or `NIL` (17.6) |
+| `MISC 268` (414) `INTERNAL-CHAR-EQUAL` | `XCHAR-EQUAL` (uc-string 6-31), `FXGTPP`, `FIXGET` (uc-arith 8-24) | ch1, ch2 | `T` or `NIL` (17.5) |
+
+The argument lists are `defmic` 90, 141, 143 and 354. In 17.4 `x` is the
+second argument (the word at `sp`) and `y` the first. The routine's
+mode, `EQUAL` or `EQUALP`, is the CADR's `M-C` (`T` for EQUAL, `NIL` for
+EQUALP, uc-fctns 909-915). It is live across a trap. It does not survive a guest call: after one
+it holds a call-state word and the comparison goes on in mode EQUAL
+(17.8).
+
+### 17.2 Shared definitions
+
+**Delivery, pops, typed reads.** As 16.2. The two operands of a
+comparison are named `x` and `y` after the registers that hold them,
+`M-T` and `M-B`; which object is in which register changes at each list
+level (17.4, C7), and it fixes the order of the reads, of the halt
+checks, of the arguments of `%STRING-EQUAL` and of the guest call.
+
+**Number types.** `DTP-FIX` (5), `DTP-EXTENDED-NUMBER` (6) and
+`DTP-SMALL-FLONUM` (21) (`POPJ-IF-NOT-NUMBER`, uc-parameters
+1795-1828). The **number-halt types** of that dispatch are `DTP-TRAP`
+(0), the forwards `DTP-GC-FORWARD` to `DTP-BODY-FORWARD` (8-12),
+`DTP-SELF-REF-POINTER` (27) and the unused codes 29-31; every other type
+is not a number.
+
+**Atom-halt types.** The dispatch `SKIP-IF-NO-ATOM` (uc-parameters
+1388-1421) halts on `DTP-TRAP` (0), `DTP-NULL` (1), `DTP-FREE` (2),
+`DTP-SYMBOL-HEADER` (4), `DTP-HEADER` (7), the forwards (8-12),
+`DTP-ARRAY-HEADER` (18), `DTP-INSTANCE-HEADER` (24),
+`DTP-SELF-REF-POINTER` (27) and the unused codes 29-31; it selects the
+list path for `DTP-LIST` (14) and `NIL` for every other type.
+
+**The case variable.** `ALPHABETIC-CASE-AFFECTS-STRING-COMPARISON`, the
+forwarded A-memory word 69 (`state.json`; uc-parameters 721). "Case
+matters" means its typed pointer is not `NIL`. The idle Listener image
+holds `NIL` there.
+
+**The support vector.** The word at `A-V-SUPPORT-ENTRY-VECTOR` (an
+A-memory constant, `state.json`; 131400 octal in the band) plus `i` is
+entry `i` (`REF-SUPPORT-VECTOR`, uc-call-return 86-89; the list is
+`SUPPORT-VECTOR-CONTENTS`, `sys/cold/qdefs.lisp` 292-306). The entries
+used here (`SVC-...`, uc-parameters 186, 193-194):
+
+| `i` | Name | Entry in the System 100 band | Its function cell |
+|---|---|---|---|
+| 4 | `SVC-EQUAL` | the symbol `EQUAL` | `DTP-U-ENTRY` 450 octal (the misc row itself) |
+| 12 | `SVC-EQUALP` | the symbol `EQUALP` | `DTP-U-ENTRY` 131 octal |
+| 13 | `SVC-EQUALP-ARRAY` | the symbol `EQUALP-ARRAY` | a FEF (`sys/sys/qfctns.lisp` 628-638) |
+
+`i` is decimal (the source assigns 4, 14 and 15 octal). The entries and
+cells were read from the S0.7 v2 Listener image
+(`/Volumes/Optaine/lispm/traces/s07v2-listener/listener.lmstate`) by
+reading the words at 131400 octal plus `i` and each symbol's word 2. The runtime reads the entry each
+time; it does not assume these contents.
+
+**Character comparison** (`XCHAR-EQUAL-IGNORE-CASE`, uc-string 24-31).
+For two 8-bit codes `c1` and `c2` (`%%CH-CHAR`, bits 0-7, `word.json`):
+they **match ignoring case** when `c1 XOR c2` is 40 and `c1` is a letter,
+101 to 132 or 141 to 172 (`A`-`Z`, `a`-`z`). Only `c1` is tested; with the
+XOR of 40 that makes `c2` the same letter in the other case.
+
+### 17.3 Depth and the entry continuation
+
+The CADR keeps the comparison's recursion on its micro-stack and tests
+the stack pointer before each nested comparison of two cars
+(`MICRO-STACK-PNTR-AND-DATA`, uc-fctns 943): the routine calls Lisp
+instead of recursing when the value is greater than 10 shifted left
+24. The functional source holds the stack pointer in bits 24-28 and the
+top entry's return address in the low bits (uc-cold-disk 754 compares
+it with `37_24. + 1 + BEG06`), and the top entry is never 0 there, so
+the test is "pointer at least 10" (17.13 EQ1). The pointer counts the
+entries above the base entry that the instruction loop pushes
+(`QMLP`, uc-macrocode 9-13; `MLLV` treats pointer 1 as "nothing to
+save", uc-call-return 556-557).
+
+The runtime has no micro-stack. It keeps two numbers for a comparison
+in progress:
+
+* `d0`, the **entry depth**: the entries above the base when the routine
+  is entered, fixed by how it was entered (the table below);
+* `n`, the **level**: how many comparisons of two cars are pending, each
+  of which is a CADR `CALL XEQUAL-0` whose return address, `XEQUAL-CDR`
+  (6466), is on the micro-stack.
+
+The CADR's pointer at the test is `d0 + n`. The pending pairs live on
+the guest's regular PDL, two words a level (17.4, C7), as on the CADR;
+the runtime runs the recursion as a loop over `n` with no host
+recursion, so nothing of it is in host state across a guest call or a
+trap. Since a nested comparison starts only when `d0 + n < 10`, `n` never
+exceeds `10 - d0`.
+
+**Entry continuations** (the micro-stack entries below the routine, a
+closed set; each address is the return address of the call that
+entered the routine):
+
+| Entered by | `d0` | Token (octal) | What follows the result `r` |
+|---|---|---|---|
+| a MISC row with `D-IGNORE` | 0 | none (`D-MISC-DEST` code 0 falls through with no return address, uc-macrocode 489-491, 509) | `t` := `r`; the instruction ends |
+| a MISC row with `D-PDL` | 1 | 444 `M-T-TO-STACK` (`MISC-TO-STACK`, 516-520) | push `r` with `CDR-NEXT` (6.6) |
+| a MISC row with `D-RETURN` | 1 | 1530 `QMDDR` (`MISC-TO-RETURN`, uc-call-return 752-756) | return from the frame with `r` (14.8) |
+| a MISC row with `D-LAST` | 1 | 665 `QMDDL` (`MISC-TO-LAST`, uc-macrocode 797-799) | push `r` with `CDR-NIL` and activate (6.5) |
+| a call of the `DTP-U-ENTRY` of EQUAL or EQUALP (17.7) | 1 | 1530 `QMDDR` (`QME1` drops into `MISC-TO-RETURN`, uc-call-return 716-753) | return from the U-entry's frame with `r` |
+| `PUSH-CDR-IF-CAR-EQUAL` | 1 | 641 (its `CALL XEQUAL`, uc-macrocode 753) | 17.9 step 5 |
+
+The **result** of the routine is `r` when the level-0 comparison ends.
+A comparison at level `n > 0` that ends with `r` hands `r` to the pending
+comparison at level `n - 1` (17.4, C9).
+
+### 17.4 The comparison
+
+`XEQUAL-0` (uc-fctns 920-976), comparing `x` and `y` at level `n` in mode
+`m`. The first step that decides ends the comparison with its result.
+
+* **C1. Same object.** If `x` is `y` (12.2): `T`.
+* **C2. EQUALP numbers and characters** (`XEQUALP-0`, `XEQUALP-1`). Mode
+  EQUALP only.
+  1. If `x`'s data type is a number-halt type, halt. If `x` is a number:
+     if `y`'s type is a number-halt type, halt; if `y` is a number too,
+     then if both are `DTP-FIX` the result is `NIL` (they differ, by C1),
+     and otherwise (an extended number or a small flonum on either side)
+     the comparison is the generic `=` (`QMEQL`, uc-arith 1353-1366): stop
+     `UNIMPLEMENTED` naming S3.11. If either is not a number, go on.
+  2. If the data types differ: `NIL`.
+  3. If both are `DTP-CHARACTER` (28): `T` if bits 0-7 of `x` and `y` are
+     equal or the two codes match ignoring case (17.2), else `NIL`. (The
+     routine pushes `y` and `x` and runs `INTERNAL-CHAR-EQUAL`, 17.5, on
+     them; both pass its type checks, and its pops leave `sp` as it was.)
+  4. Otherwise go to C4.
+* **C3. EQUAL types.** Mode EQUAL only. If the data types differ: `NIL`.
+  If both are `DTP-EXTENDED-NUMBER`, go to C5.
+* **C4. Arrays and lists** (`XEQUALP-COMMON`). If the type is
+  `DTP-ARRAY-POINTER` (17), go to C6. Otherwise dispatch on `x`'s type by
+  `SKIP-IF-NO-ATOM`: an atom-halt type halts; `DTP-LIST` goes to C7;
+  any other type gives `NIL`. So two distinct fixnums, characters (in
+  EQUAL), symbols, small flonums, locatives, stack groups, instances or
+  closures are not equal, whatever their contents.
+* **C5. Extended numbers** (`XEQUAL-XNUM`, uc-fctns 993-1002). Read the
+  headers (below). If their `%%HEADER-TYPE-FIELD` (bits 19-23) differ:
+  `NIL`. Otherwise the comparison is the generic `=` of two extended
+  numbers: stop `UNIMPLEMENTED` naming S3.11. So EQUAL of a bignum and a
+  flonum is `NIL` here, without S3.11.
+* **C6. Arrays** (`XEQUAL-ARRAY`, uc-fctns 1006-1059). Read the headers.
+  Let `rx`, `ry` be their bits 12-14 (the rank) and `tx`, `ty` their bits
+  19-23 (the array type; `x`'s header gives `rx` and `tx`).
+  1. If `rx` != `ry`: `NIL`.
+  2. If `rx` = 1, `tx` is 9 or 16 (`ART-STRING`, `ART-FAT-STRING`) and
+     `ty` is 9 or 16: the string comparison of 17.6 with string1 `x`,
+     string2 `y`, both indices 0 and count `NIL`, with case mattering in
+     mode EQUAL and the case variable deciding in mode EQUALP. Its result
+     is the comparison's.
+  3. If `rx` = 1 and `tx` = `ty` = 1 (`ART-1B`, two bit vectors): the guest
+     call of 17.7 to `SVC-EQUALP-ARRAY`, in either mode.
+  4. Otherwise (rank not 1, or one-dimensional arrays that are not two
+     strings and not two bit vectors): mode EQUAL gives `NIL`; mode EQUALP
+     makes the guest call of 17.7 to `SVC-EQUALP-ARRAY`.
+* **C7. Lists.** Push `x`, then `y` (raw pushes of the typed pointers,
+  CDR code 0). Run the CAR step's list row (12.3, `QCAR3`) on `x`, giving
+  `a`; then on `y`, giving `b`. If `d0 + n >= 10`, compare the cars by the
+  guest call of 17.7 to `SVC-EQUAL` (mode EQUAL) or `SVC-EQUALP` (mode
+  EQUALP), with `x` := `b` and `y` := `a`. Otherwise compare them at level
+  `n + 1` from C1, with `x` := `b` and `y` := `a` (the CADR's
+  `CALL XEQUAL-0`). Either way the result `r` of the cars goes to C8 at
+  level `n`.
+* **C8. The cdrs** (`XEQUAL-CDR`, `XEQUAL-DIFFERENT-CARS`). If `r` is
+  `NIL`: `sp` := `sp - 2` (the pair is dropped) and the comparison's
+  result is `NIL`. Otherwise pop `p` (the pair's `y`) and run the CDR
+  step (12.4, `QCDR-SB`) on it, giving `e`; pop `q` (the pair's `x`) and
+  run the CDR step on it, giving `f`; continue at C1 at the same level
+  with `x` := `f` and `y` := `e`. Any `r` other than `NIL` counts as equal
+  cars.
+* **C9. Ending a level.** When the comparison at level `n` ends with `r`:
+  if `n` = 0, the routine's result is `r` (17.3); otherwise C8 runs at
+  level `n - 1` with `r`.
+
+**Reading the headers** (`XEQUAL-READ-HEADERS`, uc-fctns 981-989): a
+`TRANSPORT-HEADER` read at `pointer(x)`, then one at `pointer(y)`.
+Their data types are not checked: whatever word the read returns, its
+bits supply the fields. A `TRANS-TRAP` outcome stops `UNIMPLEMENTED`: 18.B5 gives restarts
+for the header reads of 16.7 and 16.11, not for this one.
+
+**The order of the operands.** At the top `x` is the second argument
+(the word at `sp`) and `y` the first. A car comparison takes `x` from the
+car of the pair's `y` and `y` from the car of the pair's `x`; a cdr
+comparison takes `x` from the cdr of the pair's `x`. The cars are read
+`x`'s first; the cdrs `y`'s first.
+
+**Bounds.** Each level holds two PDL words, so the routine uses at most
+`2 (11 - d0)` words of regular PDL before a guest call; its pushes stop
+as section 1's pushes do (D6). A comparison of circular lists in their
+cdrs loops at one level: the CADR takes a sequence break at the CDR
+step's read (`QCDR-SB`), and the runtime, which takes sequence breaks
+at instruction boundaries only (12.15 U8), bounds each level's walk as
+MEMQ's (12.11): it counts the cdr steps of each level (at most 11
+counters), and at 2^24 steps in one level it stops `UNIMPLEMENTED`
+naming EQUAL and the arguments. A level's count starts at 0 when the
+level starts and when the routine resumes from a token list (17.8); the
+counts are the only host state of the routine, and they bound the work
+but never change a result. Shared structure can make the total walk
+longer than 2^24 steps without any one level reaching it. Circularity in the cars
+reaches the guest call at depth 10 and recurses through Lisp, as on the
+CADR, until the regular or special PDL overflows.
+
+### 17.5 INTERNAL-CHAR-EQUAL
+
+`XCHAR-EQUAL`, `FXGTPP`, `FIXGET` (uc-string 6-12; uc-arith 8-24):
+
+1. Pop ch2 into `t` (the whole word).
+2. ch1, the word at `sp`, must pass `TRAP-UNLESS-FIXNUM` (13.3: `DTP-FIX`
+   or `DTP-CHARACTER`), else trap 12654 `ARGTYP FIXNUM PP 0 FIXGET`,
+   restart `FIXGET` (12654), which checks the word at `sp` again, ch2
+   popped and in `t`.
+3. Pop ch1. `t` must pass `TRAP-UNLESS-FIXNUM`, else trap 12656 `ARGTYP
+   FIXNUM M-T 1 FIXGET0`, restart `FIXGET0` (12656), which checks `t`
+   (the replacement) again; ch1 is kept in `M-1` as the whole word.
+4. `c1` := bits 0-7 of ch1, `c2` := bits 0-7 of ch2 (font and bucky bits
+   dropped). `t` := `T` if `c1` = `c2` or they match ignoring case (17.2),
+   else `NIL`. The case variable is not read: case never matters here.
+
+Deliver by 6.6. Stack effect: pops 2, then the delivery's. The entries
+12654 and 12656 also carry `ARG-POPPED 0 PP M-T` (`ucode.json`).
+
+### 17.6 %STRING-EQUAL
+
+`XSTRING-EQUAL` (uc-string 248-311). As a misc row the case variable
+decides whether case matters; called from C6 the mode decides (17.4).
+Arithmetic on the lengths is on whole 32-bit words, as the microcode's
+ALU does, and a comparison of two words is a signed 32-bit comparison.
+
+1. Pop count into `M-J` (its typed pointer).
+2. index2, at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 17463
+   `ARGTYP FIXNUM PP 3 XSTRING-EQUAL`, restart `XSTRING-EQUAL` (17463),
+   which checks the word at `sp` again, count popped and in `M-J`.
+3. Pop index2; `q2` := its pointer. Pop string2 and take its active
+   length as `ARRAY-ACTIVE-LENGTH` does (`XAAIXL`, uc-array 835-844: the
+   array read of 16.5 step 5 by `GAHDR`, 16.7, with its trap 10767 and
+   restart; the fill pointer, else the index length or the displaced
+   length): `L2`, a `DTP-FIX` word. If the rank `D` is not 1, trap 17466
+   `ARRAY-NUMBER-DIMENSIONS M-D 1 M-A` (no restart).
+4. `c2` := `L2 - q2` (the word minus the pointer). If the array is
+   displaced (bit 16 of the header), the displaced setup of 16.7 sets its
+   data origin `E2` (an indirect array by the walk of 18.B4);
+   otherwise `E2` is `GAHDR`'s `E`. Keep `q2`, `E2` and the header `h2`.
+5. index1, now at `sp`, must pass `TRAP-UNLESS-FIXNUM`, else trap 17474
+   `ARGTYP FIXNUM PP 1` (no restart).
+6. Pop index1 (`q1`), pop string1 and take its active length `L1` as in
+   step 3 (rank trap 17477, no restart); `c1` := `L1 - q1`; `E1` and `h1` as
+   in step 4.
+7. If `M-J` is `NIL`: if `c1` != `c2`, `t` := `NIL` and end; otherwise `k`
+   := bits 0-24 of `c2`. Otherwise `M-J` must pass `TRAP-UNLESS-FIXNUM`,
+   else trap 17503 `ARGTYP FIXNUM M-J 4` (no restart); if `M-J > c2` or
+   `M-J > c1`, `t` := `NIL` and end; otherwise `k` := bits 0-24 of `M-J`.
+8. If `k` = 0, `t` := `T`. Otherwise, for `i` = 0 to `k - 1`: read element `q1 + i` of string1 and element `q2 + i` of string2 by
+   16.8 (the `AR-1` column, by each header's own type, from `E1` and
+   `E2`); `m1`, `m2` := their pointers. If `m1` = `m2` they are equal; else
+   if case matters they differ; else they are equal when bits 0-7 of `m1`
+   and `m2` are equal or match ignoring case (`XCHAR-EQUAL-1-2`, uc-string
+   17-31). The indices `q1 + i` and `q2 + i` are not reduced to 25 bits; an
+   address that does not fit follows section 1's rule. At the first pair that differs `t` := `NIL` and end. If none
+   differs, `t` := `T`.
+
+Deliver by 6.6. Stack effect: pops 5, then the delivery's.
+
+Notes:
+
+* With fat strings and case mattering (EQUAL), all 16 bits of each
+  character are compared, font included; with case not mattering
+  (EQUALP with the variable `NIL`), only bits 0-7, case folded.
+* The reads are not checked against the arrays: a start index above the
+  length makes `c` wrap below the `DTP-FIX` tag, and a fill pointer above
+  the index length reads past the data, as on the CADR. Each read is the
+  funnel's and is bounded by section 1; `k` is below 2^25, so the loop is
+  finite.
+* The element read for a Q-type array (the `TRANSPORT` read of 16.8) has
+  no continuation in this loop: a `TRANS-TRAP` outcome there stops
+  `UNIMPLEMENTED`. The float types stop naming S3.11, as 16.8 says. The
+  bad and unused array types reach a trap with no error-table entry at
+  this call site (uc-string 292, 297): the runtime stops with a report.
+  None of these is reachable from C6, which passes only strings.
+* From C6 the CADR saves `M-C` and the case variable on the regular PDL,
+  sets the variable to `T` in mode EQUAL, pushes the five arguments, runs
+  this routine and restores both (uc-fctns 1026-1041). Nothing can observe
+  the variable meanwhile (no trap, guest call or sequence break is
+  reachable inside, and the pushed words are above `sp` afterwards, which
+  is not state: `docs/state-contract.md` X8). The runtime therefore
+  passes "case matters" to the comparison and does not write the
+  variable or push the words.
+
+### 17.7 The guest call
+
+`XEQUAL-SLOW-RECURSE` and `XEQUAL-ARRAY-BOTH-BITVEC` (uc-fctns 962-976,
+1051-1059). A comparison at level `n` that calls Lisp (C6 steps 3 and 4,
+C7):
+
+1. Open a call block with destination `D-MICRO` (4): `P3ZERO`
+   (uc-call-return 11-28) pushes the call state (destination 4, the
+   deltas to `ipmark` and `ap` as section 14.2 computes them for `CALL`),
+   then `FIX 0` and `FIX 0`, and sets `ipmark` to the address of the next
+   word. (`lm_ucall_open`, S3.5.)
+2. `TRANSPORT` read of the support vector entry `i` (4 `SVC-EQUAL`, 12
+   `SVC-EQUALP`, 13 `SVC-EQUALP-ARRAY`): the function word `f`. A
+   `TRANS-TRAP` outcome (a damaged vector) stops `UNIMPLEMENTED` naming
+   the entry, with the three words of step 1 pushed.
+3. Push `f` as a whole word (its CDR code as read), then `x`, then `y`
+   (typed pointers, CDR code 0). The Lisp function receives `x` as its
+   first argument and `y` as its second.
+4. Activate the block with 2 arguments, leaving the current frame with
+   the micro-stack saved (`MMCALL`, `MLLV`; `lm_ucall`, S3.5). The block
+   the CADR saves, innermost entry first (the word `MLLV` writes lowest,
+   with `%%SPECPDL-BLOCK-START-FLAG`), is the **token list**:
+   * `SVC-EQUAL` or `SVC-EQUALP`: 6511 (the return of the `MMCALL` call,
+     the instruction `JUMP XEQUAL-CDR`), then 6466 `XEQUAL-CDR` `n` times,
+     then the entry token if there is one (17.3). Since this call happens
+     at `d0 + n = 10`, the list always has 11 tokens.
+   * `SVC-EQUALP-ARRAY`: 6572 (the return of its `MMCALL`, a `POPJ`), then
+     6466 `n` times, then the entry token: `1 + n + d0` tokens, at most
+     11.
+5. When the callee returns to `D-MICRO`, S3.5 restores the block and
+   resumes its innermost token with `t` := the value returned (17.8).
+
+With the function cells of the System 100 band, the callee of
+`SVC-EQUAL` and `SVC-EQUALP` is the misc routine itself, entered through
+its `DTP-U-ENTRY` (`QME1`, uc-call-return 716-753): it runs as a MISC
+row with `D-RETURN` in the new frame, so with `d0` = 1 and the entry
+token 1530, pops its two arguments as `y` then `x` (so its `x` is the
+caller's `y`, a swap that changes no result), and returns through
+`QMDDR`. `SVC-EQUALP-ARRAY` is a FEF and runs as macrocode. A
+function word that is a symbol is called through its function cell, and
+that cell's read and its traps are S3.5's (`QMRCL1`, uc-call-return
+116-125). A callee that is an array (`QARYR`) is entered without
+leaving the frame (`D-QMRCL` inhibits the `MLLV` in `MMCALL`'s delay
+slot, uc-parameters 1476-1493): no block is written, and the `D-MICRO`
+delivery returns into the same token list directly; S3.5 resumes it
+without a special-PDL round trip. A guest that
+redefines `EQUAL` (or `EQUALP`, or `EQUALP-ARRAY`) gets its own
+function called, and its value used as described in 17.8.
+
+What the call writes is guest state: the call block and arguments on
+the regular PDL above the pending pairs, the saved block on the special
+PDL, the exit state and `%%LP-EXS-MICRO-STACK-SAVED` of the frame left,
+and whatever the callee does. `MLLV` checks the special PDL for 32 words
+of room first and traps 1365 `PDL-OVERFLOW SPECIAL` (uc-call-return
+559-562); that check, the frame leave and the activation are S3.5's.
+
+### 17.8 Resuming from a token list
+
+A token list whose innermost token is 6511 or 6572 belongs to this
+routine. S3.5 (at a `D-MICRO` return) and the trap package (at a proceed,
+17.10) hand it here with `t`. The trap package hands it the routine's part of a trap site's list
+(17.10) the same way, once the trapped step has finished, with `t` its
+result. The runtime checks the shape before using it, since the
+special PDL is guest-writable: the innermost token (6511, 6572, 6461,
+6464, 6471 or 6474), then a run of 6466 whose length is `n`, then nothing
+or exactly one entry token from the table of 17.3, which gives `d0`;
+`n` is at most `10 - d0`, and for 6511 the list has 11 tokens. Any other
+shape stops with a report naming the block. Then:
+
+* **6511** (after a car comparison by the guest): C8 at level `n` with `r`
+  := `t` and the pair at the top of the regular PDL, in mode EQUAL
+  (below).
+* **6572** (after `SVC-EQUALP-ARRAY`): the comparison at level `n` ends with
+  `r` := `t` (C9). Its result is whatever the function returned, which
+  for the band's `EQUALP-ARRAY` is `T` or `NIL`.
+
+* **6461, 6464, 6471, 6474** (after a trap in a step, 17.10): the step's
+  result is `t`, and the comparison goes on as that row of 17.10 says,
+  with `M-B` and `M-C` as the trap package restores them.
+
+The value can be any object; only "is it `NIL`" is tested in C8, and a
+6572 result or a level-0 result is delivered as it is.
+
+**The mode after a guest call.** Every return to `D-MICRO` delivers
+through `QIMOVE-EXIT`, which dispatches on the returned frame's call
+state held in `M-C` (uc-call-return 757-758, 803-805), so when 6511 or
+6572 resumes, `M-C` holds that call-state word (`DTP-FIX`, destination
+4 and the block's deltas), not `NIL`. The runtime keeps that word as
+`M-C`, and a later trap in the comparison saves it as it is.
+The rest of the comparison, at this level and every enclosing one, runs
+in mode EQUAL even when it began as EQUALP: strings compare with case
+mattering, characters and numbers by C3, arrays other than strings and
+bit vectors give `NIL`. The runtime reproduces this (17.13 EQ7).
+
+### 17.9 PUSH-CDR-IF-CAR-EQUAL
+
+`PUSH-CDR-IF-CAR-EQUAL` (uc-macrocode 742-760), an ND4 instruction (no
+destination):
+
+1. Fetch the operand by section 4 (`QADCM4`) into `t`; it is kept as the
+   comparison's first argument (`M-B`).
+2. If the word at `sp` is not `DTP-LIST`: pop it (raw), `t` := `NIL`, and
+   the instruction ends.
+3. Pop it into `t`; run the CAR-and-CDR step (12.5) on `t`, giving the car
+   and the cdr (the step's sequence-break point is the CADR's only; U8).
+4. Push the cdr (raw, CDR code 0, the word as the step leaves it), then
+   the car, then the operand, and run the routine as EQUAL with entry
+   token 641 (`d0` = 1): it pops `x` := the operand and `y` := the car.
+5. With the result `r`: if `r` is not `NIL`, `t` := `r` and the
+   instruction ends, the cdr left at `sp`. Otherwise pop the cdr and `t`
+   := `NIL`.
+
+Stack effect: the fetch's (PDL-POP pops 1); then pops 1, and pushes the
+cdr when the list's car is EQUAL to the operand. `t` is the result (the
+compiler's "indicators").
+
+### 17.10 Traps and continuations
+
+The routine's own steps trap only through the CAR and CDR steps of C7 and
+C8 and a guest call (17.7); the argument and `GAHDR` traps of 17.5 and
+17.6 occur only in those misc rows (from C2 and C6 their operands always
+pass). A trap inside the routine switches stack groups with the
+micro-stack deep, so the CADR saves a block on the special PDL as at a
+guest call (design 5.4): the step's own continuation (12.2), then the
+routine's tokens. The trap package receives the continuation and writes
+that block; a proceed resumes through 17.8's shape check, with these
+sites:
+
+| Trap site | Routine's tokens, innermost first | Resumes with | Live values |
+|---|---|---|---|
+| C7, the CAR step on `x` | 6461, 6466 (`n` times), the entry token | `a` := the step's result, then the CAR step on `y` | `M-T` (the step's input), `M-B` = `y`, `M-C`; the pair at `sp - 1`, `sp` |
+| C7, the CAR step on `y` | 6464, 6466 (`n` times), entry | `b`; the depth test; C1 or 17.7 | `M-T`, `M-B` = `a`, `M-C`; the pair |
+| C8, the CDR step on `p` | 6471, 6466 (`n` times), entry | `e`; pop `q`, its CDR step | `M-T`, `M-C`; `q` at `sp` |
+| C8, the CDR step on `q` | 6474, 6466 (`n` times), entry | `f`; C1 | `M-T`, `M-B` = `e`, `M-C` |
+| 17.5 12654, 12656 | none (misc row) | the restart named | `t` = ch2; `M-1` = ch1, the whole word (12656) |
+| 17.6 17463 | none (misc row) | the restart named | `M-J` the count |
+| 17.6 10767 in string2's `XAAIXL` (returns to 17466) | none (misc row) | `GAHDR` (10771), then step 3 | `M-J`, `M-Q` = `q2`, `M-A` |
+| 17.6 10767 in string1's `XAAIXL` (returns to 17477) | none (misc row) | `GAHDR` (10771), then step 6 | `M-J`, `M-Q` = `q1`, `M-A`; `M-C` = `c2`, `M-I` = `q2`, `M-K` = `E2`, `M-ZR` = `h2` |
+| 17.6 17466, 17474, 17477, 17503 | none (misc row) | no restart | as at 10767 for the same step |
+| 17.9, the CAR-and-CDR step | 635 (the return of its `CALL CARCDR`) | the step, then 17.9 step 4 | `t`, `M-B` = the operand |
+| 17.7 1365 | as at the guest call | S3.5 | S3.5 |
+
+The tokens 6461, 6464, 6471 and 6474 are the return addresses of the
+four `CALL-XCT-NEXT`s of C7 and C8 (uc-fctns 937-955), each two past
+the call, since the instruction after a call with `XCT-NEXT` runs before
+the callee. The CDR step's `BAD-CDR-CODE` names no restart; the error
+handler reports it and the block is discarded when the frame is thrown
+through.
+
+`CALLS-SUB ARRAY-ACTIVE-LENGTH` and `ARG-POPPED 0 M-A` annotate the
+`XAAIXL` call (uc-array 837-838) and name `ARRAY-ACTIVE-LENGTH` for a
+`GAHDR` trap in 17.6, as the CADR's error handler shows it.
+
+### 17.11 Stops and halts
+
+Neither is guest-visible; the runtime reports the row, the
+instruction's `pc` and the reason (13.9). Unlike 13.9, the state is as
+the steps so far have left it: the pending pairs, a call block of 17.7
+step 1 and any earlier guest call are not undone, since the machine does
+not continue. `%STRING-EQUAL` and `INTERNAL-CHAR-EQUAL` stop with the
+state as at the instruction's start, as 13.9 says.
+
+* **S3.11**: C2 step 1 with a number that is not a fixnum, and C5 with
+  matching header types.
+* **Header transport traps** in C5 and C6's header reads (17.4); in
+  17.6 the reads of 16.7, with an indirect array, follow 18.B4 and 18.B5.
+* **17.6's element reads** of a Q-type array that transport-trap, and of
+  a bad array type (17.6 notes).
+* **A token list of the wrong shape** (17.8).
+* **2^24 cdr steps** in one invocation (17.4, Bounds).
+* **Halts**: the number-halt types in C2 and the atom-halt types in C4.
+  The CAR and CDR steps' halts are section 12's.
+
+### 17.12 Worked examples
+
+Each starts with the operands on the stack, the last at `sp`. Lists are
+built of `CDR-NORMAL` cells unless said otherwise.
+
+**EQUAL of two fixnums.** `FIX 5`, `FIX 5` (`EQUAL D-PDL`): `x` = `y`, C1:
+`t` := `T`; push `T`. `FIX 5`, `FIX 6`: same type, not an extended number
+or array; `SKIP-IF-NO-ATOM` on `DTP-FIX` gives `NIL`. EQUALP of the same
+pair: C2 step 1, both `DTP-FIX`: `NIL`. EQUAL of `FIX 65` and the
+character `#\A` (pointer 101 octal): types differ, `NIL`.
+
+**EQUAL of `(A B)` and a copy.** Stack: `X` = `(A B)`, then `Y` = its copy.
+The instruction is `EQUAL D-PDL` (`d0` = 1, token 444). Pop `x` := `Y`, `y` := `X`. Level 0, C7: push `Y`, push `X`;
+the cars are `A` (of `Y`) and `A` (of `X`); `d0 + n` = 1 < 10: level 1 with
+`x` = `A` of `X`, `y` = `A` of `Y`: C1, `T`. C9 hands `T` to level 0: C8
+pops `X`, its CDR step gives `(B)`; pops `Y`, `(B)` of the copy; C1 on the
+two `(B)` cells fails, C7 again (push, cars `B` and `B`, level 1 gives
+`T`), C8: the cdrs are `NIL` and `NIL`: C1, `T`. Level 0 ends with `T`;
+push `T` with `CDR-NEXT`. Net stack effect: pops 2, pushes 1.
+
+**The depth.** `X` and `Y` are distinct lists nested 12 deep in their
+cars, `((((((((((((Z))))))))))))`, with the same atom `Z`. With `D-PDL`
+(`d0` = 1) the routine nests while `1 + n < 10`: levels 0 to 9 push their
+pairs (20 words), and at level 9 the cars, two lists nested 2 deep, go
+to the guest: `P3ZERO` pushes 3 words, the support vector's entry 4 (the
+symbol `EQUAL`) and the two cars are pushed, and the block saved is
+6511, 6466 nine times, 444. In the U-entry frame the routine starts
+again with `d0` = 1 and finishes the two levels left without a further
+call; `QMDDR` returns `T` to `D-MICRO`; the block comes back and 6511
+resumes C8 at level 9. With `D-IGNORE` (`d0` = 0) the routine nests one
+level further: the call is made at level 10, its block 6511 and 6466 ten
+times.
+
+**Strings and case.** `"abc"` and `"ABC"`, two `ART-STRING` arrays of
+length 3 with no leader. EQUAL: C6, rank 1 and both type 9: 17.6 with
+case mattering. `c1` = `c2` = `FIX 3`, `k` = 3; the first characters 141
+and 101 differ and case matters: `NIL`. EQUALP with the case variable
+`NIL`: 141 XOR 101 = 40 and 141 is a letter: equal; likewise `b` and
+`c`: `T`.
+
+**EQUALP of characters.** `#\a` (pointer 141) and `#\A` (pointer 101):
+not the same object, not numbers, same type `DTP-CHARACTER`: they match
+ignoring case, `T`. With font bits set in one of them (pointer 1141),
+bits 0-7 are still 141: `T`. EQUAL of the same pair: `NIL`.
+
+**PUSH-CDR-IF-CAR-EQUAL.** The word at `sp` is `((1 2) . R)`, the
+operand `(1 2)` (another list with equal elements). Pop the list; the
+CAR-and-CDR step gives the car `(1 2)` and the cdr `R`; push `R`, the car
+and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
+`sp`. Had the car been `(1 3)`: the result is `NIL`, `R` is popped, `t` =
+`NIL`. Had the word at `sp` been `NIL`: it is popped and `t` := `NIL`.
+
+### 17.13 Unverified points
+
+* **EQ1. The depth test.** That `MICRO-STACK-PNTR-AND-DATA` puts the
+  pointer in bits 24-28 rests on `BEG06` (uc-cold-disk 754); that the
+  pointer at a misc routine is 1 (0 for `D-IGNORE`) rests on the
+  dispatch's push and fall-through bits and the comments of uc-macrocode
+  485-491 and 509. Together they put the guest call at `d0 + n` = 10.
+  Experiment: a fixture running EQUAL and EQUALP with `D-PDL` and
+  `D-IGNORE` on lists nested 9 to 12 deep in their cars, compared in
+  the lockstep at the first frame entered (its depth on the PDL and the
+  saved block). Default: as specified.
+* **EQ2. The block at a guest call.** The tokens 6511 and 6572 and the
+  count of 6466 follow from the routine's calls and `MLLV`
+  (uc-call-return 556-577); no export has caught one. Experiment: the
+  same fixture, exporting the special PDL while the guest EQUAL runs (a
+  breakpoint in the U-entry call is not available; stop the run at the
+  first instruction of `EQUALP-ARRAY` on two bit vectors instead, whose
+  frame is a FEF). Default: as specified.
+* **EQ3. The trap-site tokens.** 6461, 6464, 6471 and 6474 assume the
+  return address of a `CALL-XCT-NEXT` is two past the call, which the
+  code needs to work (the instruction after the slot is the
+  continuation). Experiment: a list whose cdr cell holds a `DTP-NULL`
+  word, compared by EQUAL, the trap taken and the special PDL exported.
+  Default: as specified.
+* **EQ4. The U-entry callee.** That the guest call of the band's
+  `EQUAL` re-enters the routine with `d0` = 1 and token 1530 rests on
+  `QME1` (uc-call-return 716-753); S3.5 specifies the U-entry call.
+* **EQ5. Coverage.** The traced sessions execute EQUAL 77 times,
+  `%STRING-EQUAL` 57, `INTERNAL-CHAR-EQUAL` 150, EQUALP once and
+  PUSH-CDR-IF-CAR-EQUAL once (`frequency.txt`); none is known to reach a
+  guest call, an array other than a string, or a trap. The lockstep
+  counts the C-steps taken. Default: as specified.
+* **EQ6. 32-bit length arithmetic in 17.6.** The wrap of `c` below the
+  tag for a start index past the length is read from the ALU
+  operations; no fixture has one. Experiment: `%STRING-EQUAL` with
+  index1 above the length and count `NIL`, in the reference. Default: as
+  specified.
+* **EQ7. EQUALP after a guest call runs as EQUAL.** Read from the
+  return path (17.8); it looks like a CADR defect, and the runtime keeps
+  it because the guest sees the result. Experiment: EQUALP with `D-PDL`
+  of two lists nested 11 deep in their cars whose last cdrs hold `"abc"`
+  and `"ABC"`, run in the reference: `NIL` confirms (the same lists nested
+  3 deep give `T`). Default: as specified (mode EQUAL after the call).
+
+### 17.14 Dependencies
+
+* **S3.5** (`docs/callee-contract.md`):
+  * `lm_ucall_open(vm)`: `P3ZERO`; push the call state with destination
+    4 and the deltas of 14.2, then `FIX 0` twice, and set `ipmark`.
+  * `lm_ucall(vm, nargs, tokens, ntokens)`: `MMCALL`; leave the current
+    frame with the token list saved as a micro-stack block (`MLLV`, its
+    special-PDL check and trap 1365) and activate the open block,
+    whatever the function word is (a symbol through its function cell, a
+    `DTP-U-ENTRY`, a FEF).
+  * The U-entry callee (callee-contract section 9, `lm_misc_apply`) runs
+    the routine with `d0` = 1 and token 1530, as a MISC with `D-RETURN`.
+  * A `D-MICRO` return restores the block and calls
+    `lm_equal_resume(vm, tokens, ntokens, t)` (17.8) when the innermost
+    token is 6511 or 6572; the callee contract leaves this continuation
+    to S3.7 (`docs/stack-group-contract.md`).
+* **The trap package** (design 8.3) and **S3.7** (stack-group switch):
+  write a trap site's token list (17.10) as the saved block, and hand a
+  proceed's block back through `lm_equal_resume`.
+* **S3.11**: the generic `=` of C2 and C5.
+
+### 17.15 Catalog rows
+
+`profiles/100/catalog/contracts.json` gives the five rows of 17.1 with
 this section as their contract and status `specified`.
 
 ## 18. Misc primitives (S3.10, second group)

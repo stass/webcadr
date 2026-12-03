@@ -6004,6 +6004,165 @@
       "allocates": "no; a write test that would copy stops (S3.3a)",
       "external_effects": [],
       "status": "specified"
+    },
+    "MISC 221": {
+      "contract": "docs/instruction-contract.md section 17.4: pop x (the second argument), pop y; compare structurally: same object T; different types NIL; lists by car then cdr with the pending pairs on the PDL; one-dimensional strings by %STRING-EQUAL with case mattering; two bit vectors through SVC-EQUALP-ARRAY; other atoms NIL; at micro-stack depth 10 the cars go to the guest's EQUAL (section 17.7); deliver by section 6.6",
+      "stack_effect": "pops 2 (the pending pairs are pushed and popped within); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "A-V-SUPPORT-ENTRY-VECTOR and the support vector (guest call)",
+        "ALPHABETIC-CASE-AFFECTS-STRING-COMPARISON (A 69, EQUALP of strings)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the pending pairs on the regular PDL (two words a level)",
+        "M-C (the mode) and M-B, in the continuation at a trap",
+        "at a guest call: the call block and arguments, the saved micro-stack block on the special PDL, the frame's exit state (S3.5)"
+      ],
+      "traps": [
+        "the CAR and CDR steps' traps on list cells (sections 12.3, 12.4): TRANS-TRAP restartable through the token lists of section 17.10; BAD-CDR-CODE, no restart",
+        "guest call at micro-stack depth 10 (section 17.7) through SVC-EQUAL, SVC-EQUALP or SVC-EQUALP-ARRAY: call block, special-PDL block, PDL-OVERFLOW SPECIAL (1365) through S3.5",
+        "stop UNIMPLEMENTED naming S3.11 on the generic = of extended numbers or small flonums (section 17.4 C2, C5)",
+        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or 2^24 cdr steps (section 17.11)",
+        "halt on the number-halt and atom-halt types (section 17.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
+        "sequence break point at each CDR step on the CADR; boundaries only in the runtime (U8)"
+      ],
+      "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 466": {
+      "contract": "docs/instruction-contract.md section 17.4: as EQUAL in mode EQUALP: numbers by = (two fixnums NIL unless the same; others S3.11), characters equal ignoring font, bucky bits and case, strings by the case variable, other arrays of equal rank through SVC-EQUALP-ARRAY, the depth-10 call through SVC-EQUALP; after any guest call the comparison continues in mode EQUAL (section 17.8); deliver by section 6.6",
+      "stack_effect": "pops 2 (the pending pairs are pushed and popped within); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "A-V-SUPPORT-ENTRY-VECTOR and the support vector (guest call)",
+        "ALPHABETIC-CASE-AFFECTS-STRING-COMPARISON (A 69, EQUALP of strings)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "the pending pairs on the regular PDL (two words a level)",
+        "M-C (the mode) and M-B, in the continuation at a trap",
+        "at a guest call: the call block and arguments, the saved micro-stack block on the special PDL, the frame's exit state (S3.5)"
+      ],
+      "traps": [
+        "the CAR and CDR steps' traps on list cells (sections 12.3, 12.4): TRANS-TRAP restartable through the token lists of section 17.10; BAD-CDR-CODE, no restart",
+        "guest call at micro-stack depth 10 (section 17.7) through SVC-EQUAL, SVC-EQUALP or SVC-EQUALP-ARRAY: call block, special-PDL block, PDL-OVERFLOW SPECIAL (1365) through S3.5",
+        "stop UNIMPLEMENTED naming S3.11 on the generic = of extended numbers or small flonums (section 17.4 C2, C5)",
+        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or 2^24 cdr steps (section 17.11)",
+        "halt on the number-halt and atom-halt types (section 17.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
+        "sequence break point at each CDR step on the CADR; boundaries only in the runtime (U8)"
+      ],
+      "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "QIND4 PUSH-CDR-IF-CAR-EQUAL": {
+      "contract": "docs/instruction-contract.md section 17.9: fetch the operand by section 4; if the word at sp is not a list, pop it and t := NIL; else pop it, take its car and cdr (section 12.5), push the cdr, and t := EQUAL of the operand and the car (section 17.4, entry token 641); when that is NIL pop the cdr",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; pops 1; pushes the cdr when the car is EQUAL to the operand",
+      "state_read": [
+        "ap",
+        "sp",
+        "the operand's address mode state (section 4)",
+        "%MODE-FLAGS error modes",
+        "A-V-SUPPORT-ENTRY-VECTOR and the support vector (guest call)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp",
+        "the pending pairs on the regular PDL",
+        "at a guest call: as EQUAL (section 17.7)"
+      ],
+      "traps": [
+        "operand fetch traps and stops of section 4",
+        "the CAR-and-CDR step's traps (section 12.5)",
+        "the CAR and CDR steps' traps on list cells (sections 12.3, 12.4): TRANS-TRAP restartable through the token lists of section 17.10; BAD-CDR-CODE, no restart",
+        "guest call at micro-stack depth 10 (section 17.7) through SVC-EQUAL or SVC-EQUALP-ARRAY: call block, special-PDL block, PDL-OVERFLOW SPECIAL (1365) through S3.5",
+        "stop UNIMPLEMENTED naming S3.11 on the generic = of extended numbers or small flonums (section 17.4 C2, C5)",
+        "stop UNIMPLEMENTED on a TRANS-TRAP in a header read, an indirect string, a token list of the wrong shape, or 2^24 cdr steps (section 17.11)",
+        "halt on the number-halt and atom-halt types (section 17.2)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
+        "sequence break point at each CDR step on the CADR; boundaries only in the runtime (U8)"
+      ],
+      "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 270": {
+      "contract": "docs/instruction-contract.md section 17.6: pop count, index2, string2, index1, string1; from the indices compare count characters (for count NIL, the active lengths less the indices, which must be equal), equal when the whole pointers match or, when the case variable is NIL, bits 0-7 match or match ignoring case; t := T or NIL; deliver by section 6.6",
+      "stack_effect": "pops 5; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "ALPHABETIC-CASE-AFFECTS-STRING-COMPARISON (A 69)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-J (the count, in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 3 XSTRING-EQUAL (17463) on index2, count popped; restart XSTRING-EQUAL (17463)",
+        "GAHDR's ARGTYP ARRAY M-A NIL GAHDR (10767) on either string, restart GAHDR (10771) (section 16.7)",
+        "ARRAY-NUMBER-DIMENSIONS M-D 1 M-A (17466, 17477), no restart",
+        "ARGTYP FIXNUM PP 1 (17474) on index1 and ARGTYP FIXNUM M-J 4 (17503) on the count, no restart",
+        "stop UNIMPLEMENTED on an indirect array, a header TRANS-TRAP, a TRANS-TRAP of a Q-type element, a float element (S3.11) or a bad array type (section 17.6)",
+        "halt on a non-header word under GAHDR (section 16.7)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 268": {
+      "contract": "docs/instruction-contract.md section 17.5: pop ch2, check and pop ch1 (fixnums or characters); t := T when bits 0-7 are equal or the two codes are the same letter in the other case, else NIL; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (ch1, in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP FIXNUM PP 0 FIXGET (12654) on ch1, ch2 popped into t; restart FIXGET (12654)",
+        "ARGTYP FIXNUM M-T 1 FIXGET0 (12656) on ch2; restart FIXGET0 (12656)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     }
   }
 }

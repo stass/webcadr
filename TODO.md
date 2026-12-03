@@ -870,13 +870,17 @@ that falls outside or between its packages.
   Chaosnet reset stops at its first Chaosnet access. Add a device record.
 
 - [Medium] docs/instruction-contract.md 12.13: CAR and CDR of an
-  instance send it a message (`INSTANCE-INVOKE-1`), and
-  `PUSH-CDR-IF-CAR-EQUAL` calls `EQUAL`; no plan stage specifies
-  instance invocation yet, so the runtime stops `UNIMPLEMENTED` on them.
-  `EQUAL` is the S3.10 group "EQUAL and EQUALP" (instruction-contract
-  16.13): it needs a defined micro-stack depth, past which the microcode
-  calls the guest's `EQUAL` (`SVC-EQUAL`), and the S2.7 call from the
-  microcode. The `s27/call-1035007651` fixture stops on it.
+  instance send it a message (`INSTANCE-INVOKE-1`); no plan stage
+  specifies instance invocation yet, so the runtime stops
+  `UNIMPLEMENTED` on them.
+
+- [Medium] docs/instruction-contract.md 17: EQUAL, EQUALP,
+  `%STRING-EQUAL`, `INTERNAL-CHAR-EQUAL` and `PUSH-CDR-IF-CAR-EQUAL` are
+  specified, not implemented. The comparison needs no other package; its
+  guest call (17.7) needs `lm_ucall_open`, `lm_ucall` and the `D-MICRO`
+  resume of S3.5, and its trap continuations the trap package's token
+  blocks (17.14); until then a guest call stops `UNIMPLEMENTED`. The
+  `s27/call-1035007651` fixture stops on `PUSH-CDR-IF-CAR-EQUAL`.
 
 - [Medium] src/core, docs/instruction-contract.md 18: the 9 rows of part
   A and the 10 rows of part B are `specified`; they need handlers, unit

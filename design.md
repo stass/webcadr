@@ -631,6 +631,9 @@ What the guest holds (E7, `profiles/100/evidence/E7.md`):
 The runtime writes a block wherever the microcode would, with the token of
 the continuation it stands for, so the error handler's walk and its
 proceed see the shapes they expect.
+[EQUAL and EQUALP](docs/instruction-contract.md) (section 17) call
+into Lisp this way past a fixed micro-stack depth; that section gives
+the blocks they leave.
 
 The runtime uses the same vocabulary. Every continuation and trap
 site in the runtime carries the address its counterpart has in microcode 323,
