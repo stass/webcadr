@@ -24,23 +24,7 @@
 #include "lm/mem.h"
 #include "lm/word.h"
 
-/* The instruction being run. */
-typedef struct insn {
-	lm_op_t     op;
-	uint32_t    pc;  /* the PC of its first halfword */
-	const char *row; /* its handler's catalog row */
-} insn_t;
-
-/*
- * The running function's code bounds, read by lm_fef_open when it became
- * the running one: its address and the PCs its code runs from and to.
- */
-typedef struct code {
-	bool     open;
-	uint32_t addr;
-	uint32_t start_pc;
-	uint32_t limit_pc;
-} code_t;
+#include "interp_internal.h"
 
 /* Destination codes (section 6.1). */
 enum { DEST_IGNORE, DEST_PDL, DEST_RETURN, DEST_LAST };
@@ -61,7 +45,7 @@ lm_run_name(lm_run_t reason)
 	return "?";
 }
 
-static bool
+bool
 stop_at(lm_t *vm, const insn_t *in, lm_run_t reason, const char *what,
     const char *trap, uint32_t address)
 {
@@ -102,7 +86,7 @@ mem_reason(lm_mem_status_t status)
 	return LM_STOP_FAULT;
 }
 
-static bool
+bool
 mem_stop(lm_t *vm, const insn_t *in, lm_mem_status_t status, const char *what)
 {
 	const lm_mem_report_t *r = lm_mem_report();
@@ -118,13 +102,6 @@ static bool
 trap(lm_t *vm, const insn_t *in, const char *name)
 {
 	return stop_at(vm, in, LM_STOP_UNIMPLEMENTED, TRAP_PENDING, name, 0);
-}
-
-/* The typed pointer: bits 0-29, the CDR code zero (section 1). */
-static lm_q_t
-typed_pointer(lm_q_t q)
-{
-	return q & (LM_Q_DATA_TYPE_MASK | LM_Q_POINTER_MASK);
 }
 
 /* base + disp as a 25-bit pointer; a wider sum stops (section 1). */
@@ -146,7 +123,7 @@ form_address(lm_t *vm, const insn_t *in, uint32_t base, uint32_t disp,
  * to sp (section 1). The sum is taken in int64_t; one in that range is a
  * virtual address, since lm_run keeps sp below LM_PAGED_LIMIT.
  */
-static bool
+bool
 pdl_address(lm_t *vm, const insn_t *in, lm_vaddr_t base, int64_t index,
     lm_vaddr_t *va)
 {
@@ -524,6 +501,18 @@ static const handler_t handlers[] = {
 	{{"QIMOVE MOVE", "op_move", LM_FORM_MAIN, 2, -1}, op_move},
 	{{"QIND3 MOVEM", "op_movem", LM_FORM_ND3, 11, 6}, op_movem},
 	{{"QIND3 POP", "op_pop", LM_FORM_ND3, 11, 7}, op_pop},
+	{{"QIBRN BR", "op_br", LM_FORM_BRANCH, 12, 0}, op_br},
+	{{"QIBRN BR-NIL", "op_br_nil", LM_FORM_BRANCH, 12, 1}, op_br_nil},
+	{{"QIBRN BR-NOT-NIL", "op_br_not_nil", LM_FORM_BRANCH, 12, 2},
+	    op_br_not_nil},
+	{{"QIBRN BR-NIL-POP", "op_br_nil_pop", LM_FORM_BRANCH, 12, 3},
+	    op_br_nil_pop},
+	{{"QIBRN BR-NOT-NIL-POP", "op_br_not_nil_pop", LM_FORM_BRANCH, 12, 4},
+	    op_br_not_nil_pop},
+	{{"QIBRN BR-ATOM", "op_br_atom", LM_FORM_BRANCH, 12, 5}, op_br_atom},
+	{{"QIBRN BR-NOT-ATOM", "op_br_not_atom", LM_FORM_BRANCH, 12, 6},
+	    op_br_not_atom},
+	{{"QIBRN BR-ILL-7", "op_br_ill_7", LM_FORM_BRANCH, 12, 7}, op_br_ill_7},
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))
@@ -535,15 +524,17 @@ lm_handler_info(size_t i)
 }
 
 /*
- * Whether the operation runs: a legal encoding, or one undefined only in
- * its address, on which the microcode traps (4.8, 4.9) inside the
- * operation's own handler.
+ * Whether the operation runs: a legal encoding; one undefined only in its
+ * address, on which the microcode traps (4.8, 4.9) inside the operation's
+ * own handler; or a branch, whose invalid kind 7 halts in its own handler
+ * (11.6).
  */
 static bool
 runs(const lm_op_t *op)
 {
-	return op->status == LM_OP_LEGAL || (op->status == LM_OP_UNDEFINED &&
-	    has_address(op) && run_mode(op) == LM_AMODE_UNDEFINED);
+	return op->status == LM_OP_LEGAL || op->form == LM_FORM_BRANCH ||
+	    (op->status == LM_OP_UNDEFINED && has_address(op) &&
+	    run_mode(op) == LM_AMODE_UNDEFINED);
 }
 
 /* The handler of a decoded instruction, by its row's encoding, or NULL. */
@@ -623,16 +614,16 @@ no_handler_reason(const lm_op_t *op)
 /*
  * One instruction: fetch and decode at fef/pc, advance pc past the first
  * halfword (the CADR's location counter at dispatch, section 2), run the
- * handler. The second halfword of a two-halfword instruction is fetched
- * only for a form that reads it: the microcode never reads an extended
- * address's (4.9). A handler that uses it advances pc again.
+ * handler. The second halfword of a two-halfword instruction is not
+ * fetched here: the microcode never reads an extended address's (4.9),
+ * and a long branch reads its own after deciding its test (11.3).
  */
 static bool
 step(lm_t *vm, code_t *code)
 {
-	insn_t in = {.pc = vm->state.pc};
+	insn_t in = {.pc = vm->state.pc, .code = code};
 	const handler_t *h;
-	uint16_t word, next = 0;
+	uint16_t word;
 	lm_mem_status_t status;
 
 	if (!open_code(vm, &in, code))
@@ -644,13 +635,6 @@ step(lm_t *vm, code_t *code)
 	    &word)) != LM_MEM_OK)
 		return mem_stop(vm, &in, status, "the code fetch stopped");
 	in.op = lm_decode(word, 0);
-	if (in.op.len == 2 && !has_address(&in.op)) {
-		if ((status = lm_mem_fetch_code(code->addr, in.pc + 1,
-		    code->limit_pc, &next)) != LM_MEM_OK)
-			return mem_stop(vm, &in, status,
-			    "the fetch of an instruction's second halfword stopped");
-		in.op = lm_decode(word, next);
-	}
 	if ((h = find_handler(&in.op)) == NULL)
 		return stop_at(vm, &in, LM_STOP_UNIMPLEMENTED,
 		    no_handler_reason(&in.op), NULL, 0);

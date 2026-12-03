@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "61698ed31abcadff1b4e0df8aecacbd247665a18a6c679e01622ce789bdccd66"
+      "sha256": "a432e05fba8fe13aa11e717f8f637426116bad8d7e30bbf29cdba2010948ef83"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -1865,8 +1865,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b1_br_short_forward, interp_b6_br_short_backward, interp_b7_displacement_400_follows_the_microcode, interp_b8_long_branch_taken, interp_b11_taken_target_outside_the_code_stops, interp_branch_to_itself_runs_until_the_budget, interp_long_branch_second_halfword_past_the_limit_stops, interp_branch_target_on_the_next_code_page, interp_b12_second_halfword_page_fault_changes_nothing; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1874,7 +1874,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 8241758,
         "listener": 2413464
@@ -1915,8 +1915,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_nil (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b2_br_nil_taken_ignores_the_cdr_code, interp_b3_br_nil_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_nil_test_without_nil_stops; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1924,7 +1924,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 21936064,
         "listener": 6584375
@@ -1965,8 +1965,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_not_nil (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_br_not_nil_is_taken_unless_t_is_nil; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -1974,7 +1974,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 9428924,
         "listener": 2815049
@@ -2019,8 +2019,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_nil_pop (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b4_br_nil_pop_pops_only_when_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_branch_pop_below_the_pdl_origin_stops, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2028,7 +2028,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2868149,
         "listener": 1056410
@@ -2073,8 +2073,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_not_nil_pop (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b5_br_not_nil_pop_pops_only_when_not_taken; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2082,7 +2082,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2911762,
         "listener": 1132558
@@ -2123,8 +2123,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_atom (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b10_br_atom_tests_the_data_type, interp_atom_branches_halt_on_every_type_the_dispatch_does; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2132,7 +2132,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 262,
         "listener": 320
@@ -2173,8 +2173,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_not_atom (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_atom_branches_halt_on_every_type_the_dispatch_does, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2182,7 +2182,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2147,
         "listener": 1013
@@ -2215,8 +2215,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "op_br_ill_7 (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b13_br_ill_7_halts_unchanged, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -2224,7 +2224,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0

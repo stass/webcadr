@@ -40,9 +40,11 @@
  * constants_origin is the origin of CONSTANTS-AREA (A-V-CONSTANTS-AREA),
  * and localp_known says that the local block pointer the microcode keeps
  * (A-LOCALP) equals the one derived from the frame (state contract D7).
- * Both come from the boot contract (S3.1); until a caller sets
- * constants_known or localp_known, a register-4 operand or a LOCAL
- * address stops LM_STOP_UNIMPLEMENTED.
+ * nil is the typed pointer of NIL (A-V-NIL), which the conditional
+ * branches test t against. All three come from the boot contract (S3.1);
+ * until a caller sets constants_known, localp_known or nil_known, a
+ * register-4 operand, a LOCAL address or a NIL test stops
+ * LM_STOP_UNIMPLEMENTED.
  *
  * band names the band the world came from, for reports; it may be NULL.
  */
@@ -53,6 +55,8 @@ typedef struct lm {
 	bool        constants_known;
 	lm_vaddr_t  constants_origin;
 	bool        localp_known;
+	bool        nil_known;
+	lm_q_t      nil;
 	const char *band;
 } lm_t;
 

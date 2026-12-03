@@ -104,7 +104,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b1_br_short_forward, interp_b6_br_short_backward, interp_b7_displacement_400_follows_the_microcode, interp_b8_long_branch_taken, interp_b11_taken_target_outside_the_code_stops, interp_branch_to_itself_runs_until_the_budget, interp_long_branch_second_halfword_past_the_limit_stops, interp_branch_target_on_the_next_code_page, interp_b12_second_halfword_page_fault_changes_nothing; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-NIL": {
       "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -125,7 +127,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_nil (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b2_br_nil_taken_ignores_the_cdr_code, interp_b3_br_nil_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_nil_test_without_nil_stops; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-NOT-NIL": {
       "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -146,7 +150,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_not_nil (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_br_not_nil_is_taken_unless_t_is_nil; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-NIL-POP": {
       "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t equal NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
@@ -171,7 +177,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_nil_pop (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b4_br_nil_pop_pops_only_when_not_taken, interp_b9_long_branch_not_taken_skips_the_second_halfword, interp_branch_pop_below_the_pdl_origin_stops, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-NOT-NIL-POP": {
       "contract": "docs/instruction-contract.md section 11: taken when bits 0-29 of t differ from NIL, without a pop; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); otherwise pop 1 and not taken: pc = P + len",
@@ -196,7 +204,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_not_nil_pop (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b5_br_not_nil_pop_pops_only_when_not_taken; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-ATOM": {
       "contract": "docs/instruction-contract.md section 11: taken when the data type of t is an atom; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -217,7 +227,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_atom (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b10_br_atom_tests_the_data_type, interp_atom_branches_halt_on_every_type_the_dispatch_does; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-NOT-ATOM": {
       "contract": "docs/instruction-contract.md section 11: taken when the data type of t is DTP-LIST; taken: pc = P + branch_target (short P + 1 + d, long P + 2 + d; section 11.2); not taken: pc = P + len",
@@ -238,7 +250,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_not_atom (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_atom_branches_halt_on_every_type_the_dispatch_does, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QIBRN BR-ILL-7": {
       "contract": "docs/instruction-contract.md section 11.6: the microcode halts (ILLOP); the runtime stops with a report naming the halfword and P, nothing changes",
@@ -251,7 +265,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "op_br_ill_7 (src/core/op_branch.c)",
+      "test": "unit: tests/unit/test_interp.c interp_b13_br_ill_7_halts_unchanged, interp_competing_branch_stops_come_in_the_microcode_order; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICAR CAR": {
       "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR (sections 12.3, 12.4) on t, deliver by section 6",

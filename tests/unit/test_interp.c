@@ -37,6 +37,7 @@
 #define MAP_AT   0700000u
 
 #define FIX(n) w(0, LM_DTP_FIX, (n))
+#define NIL    w(0, LM_DTP_SYMBOL, SYMBOL_AT)
 
 /* The A-memory window's two words the interpreter reads. */
 static lm_q_t self_word, mapping_table_word;
@@ -134,7 +135,8 @@ setup(void)
 		},
 		.pdl_origin = 04700, .pdl_limit = 05377,
 		.constants_known = true, .constants_origin = CONSTS,
-		.localp_known = true, .band = "LOD9",
+		.localp_known = true, .nil_known = true, .nil = NIL,
+		.band = "LOD9",
 	};
 }
 
@@ -543,9 +545,8 @@ LM_TEST(interp_operation_without_handler_stops_unchanged)
 LM_TEST(interp_invalid_encoding_stops)
 {
 	setup();
-	/* A branch kind the microcode's dispatch traps on (test_fef.c). */
-	LM_CHECK(run1((uint16_t)((7u << 13) | (12u << 9) | 3u), 0) ==
-	    LM_STOP_UNIMPLEMENTED);
+	/* Opcode 15, on which the microcode's opcode dispatch traps. */
+	LM_CHECK(run1(main_op(15, D_PDL, 0, 077), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED));
 	LM_CHECK(vm.state.stop.op.status == LM_OP_INVALID && vm.state.pc == CODE_PC);
 }
@@ -649,5 +650,391 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 3);
+	LM_CHECK(n == 11);
+}
+
+/*
+ * Branches (section 11). A branch halfword is sub * 20000 + 14000 + D
+ * (11.7). The examples' PCs that do not fit the 40-word FEF of setup()
+ * run in a FEF of BIG_WORDS words, which reaches into the next page.
+ */
+#define BIG_WORDS 01000u
+#define NEXT_PAGE ((FEF_AT >> LM_PAGE_BITS) + 1u)
+
+enum { BR, BR_NIL, BR_NOT_NIL, BR_NIL_POP, BR_NOT_NIL_POP, BR_ATOM,
+    BR_NOT_ATOM, BR_ILL_7 };
+
+static uint16_t
+br(unsigned sub, unsigned d)
+{
+	return (uint16_t)((sub << 13) | (12u << 9) | d);
+}
+
+/* Puts halfword hw at pc of the running FEF. */
+static void
+half(uint32_t pc, uint16_t hw)
+{
+	lm_vaddr_t va = FEF_AT + pc / 2;
+	unsigned shift = (pc & 1u) * 16u;
+	lm_q_t q = peek(va);
+
+	poke(va, (q & ~((lm_q_t)0xffffu << shift)) | ((lm_q_t)hw << shift));
+}
+
+/* Makes the running FEF BIG_WORDS long (limit PC 2000), its second page resident. */
+static void
+big_fef(void)
+{
+	LM_CHECK(lm_xlate_set(NEXT_PAGE, lm_xlate_entry(9, LM_XLATE_READ_WRITE, 0),
+	    LM_XLATE_UNHASHED) == LM_MEM_OK);
+	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(BIG_WORDS));
+	poke(FEF_AT + BIG_WORDS - 1, 0xffffffffu);
+}
+
+/* Runs the branch halfwords at pc for one instruction. */
+static lm_run_t
+run_at(uint32_t pc, uint16_t first, uint16_t second)
+{
+	half(pc, first);
+	half(pc + 1, second);
+	vm.state.pc = pc;
+	return lm_run(&vm, 1);
+}
+
+/* One instruction completed at pc; t and sp as the frame left them. */
+static bool
+went(uint32_t pc)
+{
+	return vm.state.icount == 1 && vm.state.pc == pc &&
+	    vm.state.stop.reason == LM_STOP_BUDGET && vm.state.t == FIX(1) &&
+	    vm.state.sp == SP;
+}
+
+/* It stopped at the branch at p, with pc, sp and t as it found them. */
+static bool
+stopped_at(uint32_t p, lm_run_t reason, lm_q_t t)
+{
+	const lm_stop_t *s = &vm.state.stop;
+
+	return s->reason == reason && vm.state.icount == 0 && s->pc == p &&
+	    vm.state.pc == p + 1 && vm.state.sp == SP && vm.state.t == t &&
+	    s->what != NULL && s->fef == vm.state.fef;
+}
+
+LM_TEST(interp_b1_br_short_forward)
+{
+	setup();
+	LM_CHECK(run1(br(BR, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(went(CODE_PC + 1 + 012));
+}
+
+LM_TEST(interp_b2_br_nil_taken_ignores_the_cdr_code)
+{
+	setup();
+	vm.state.t = NIL;
+	LM_CHECK(run1(br(BR_NIL, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 013 && vm.state.t == NIL);
+	setup();
+	vm.state.t = w(LM_CDR_NIL, LM_DTP_SYMBOL, SYMBOL_AT);
+	LM_CHECK(run1(br(BR_NIL, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 013);
+	LM_CHECK(vm.state.t == w(LM_CDR_NIL, LM_DTP_SYMBOL, SYMBOL_AT));
+}
+
+LM_TEST(interp_b3_br_nil_not_taken)
+{
+	setup();
+	vm.state.t = FIX(0);
+	LM_CHECK(run1(br(BR_NIL, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 1 && vm.state.sp == SP);
+	/* NIL's pointer with another data type is not NIL. */
+	setup();
+	vm.state.t = w(0, LM_DTP_LIST, SYMBOL_AT);
+	LM_CHECK(run1(br(BR_NIL, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 1);
+}
+
+LM_TEST(interp_br_not_nil_is_taken_unless_t_is_nil)
+{
+	setup();
+	LM_CHECK(run1(br(BR_NOT_NIL, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(went(CODE_PC + 013));
+	setup();
+	vm.state.t = NIL;
+	LM_CHECK(run1(br(BR_NOT_NIL, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 1 && vm.state.sp == SP);
+}
+
+LM_TEST(interp_b4_br_nil_pop_pops_only_when_not_taken)
+{
+	setup();
+	vm.state.t = FIX(3);
+	LM_CHECK(run1(br(BR_NIL_POP, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 1 && vm.state.sp == SP - 1);
+	LM_CHECK(vm.state.t == FIX(3) && peek(SP) == w(LM_CDR_NEXT, LM_DTP_FIX, 7));
+	setup();
+	vm.state.t = NIL;
+	LM_CHECK(run1(br(BR_NIL_POP, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 013 && vm.state.sp == SP);
+}
+
+LM_TEST(interp_b5_br_not_nil_pop_pops_only_when_not_taken)
+{
+	setup();
+	vm.state.t = FIX(3);
+	LM_CHECK(run1(br(BR_NOT_NIL_POP, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 013 && vm.state.sp == SP);
+	setup();
+	vm.state.t = NIL;
+	LM_CHECK(run1(br(BR_NOT_NIL_POP, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 1 && vm.state.sp == SP - 1);
+	LM_CHECK(vm.state.t == NIL);
+}
+
+LM_TEST(interp_branch_pop_below_the_pdl_origin_stops)
+{
+	setup();
+	/* One word on the PDL: the first pop takes it, the second stops. */
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP;
+	vm.state.t = FIX(3);
+	/* A short BR-NIL-POP, then a long one, both not taken. */
+	code(br(BR_NIL_POP, 012), br(BR_NIL_POP, 0777));
+	half(CODE_PC + 2, 3);
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_FAULT && vm.state.icount == 1);
+	LM_CHECK(vm.state.stop.pc == CODE_PC + 1 && vm.state.pc == CODE_PC + 2);
+	LM_CHECK(vm.state.sp == SP - 1 && vm.state.stop.address == SP - 1);
+	LM_CHECK(vm.state.stop.op.len == 2 && vm.state.t == FIX(3));
+	LM_CHECK(vm.state.stop.op.ext == 3 && vm.state.stop.op.branch_target == 5);
+	LM_CHECK(same(vm.state.stop.row, "QIBRN BR-NIL-POP"));
+}
+
+LM_TEST(interp_b6_br_short_backward)
+{
+	setup();
+	LM_CHECK(run_at(072, br(BR, 0770), 0) == LM_STOP_BUDGET);
+	LM_CHECK(went(072 + 1 - 010));
+}
+
+LM_TEST(interp_b7_displacement_400_follows_the_microcode)
+{
+	setup();
+	big_fef();
+	LM_CHECK(run_at(0600, br(BR, 0400), 0) == LM_STOP_BUDGET);
+	LM_CHECK(went(0201));
+}
+
+LM_TEST(interp_b8_long_branch_taken)
+{
+	setup();
+	big_fef();
+	LM_CHECK(run_at(01000, br(BR, 0777), 0177400) == LM_STOP_BUDGET);
+	LM_CHECK(went(0402));
+}
+
+LM_TEST(interp_b9_long_branch_not_taken_skips_the_second_halfword)
+{
+	setup();
+	big_fef();
+	vm.state.t = FIX(3);
+	LM_CHECK(run_at(01000, br(BR_NIL_POP, 0777), 0600) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == 01002 && vm.state.sp == SP - 1);
+	setup();
+	big_fef();
+	vm.state.t = NIL;
+	LM_CHECK(run_at(01000, br(BR_NIL_POP, 0777), 0600) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == 01602 && vm.state.sp == SP);
+	setup();
+	big_fef();
+	vm.state.t = FIX(3);
+	LM_CHECK(run_at(01000, br(BR_NIL, 0777), 0600) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == 01002 && vm.state.sp == SP);
+}
+
+LM_TEST(interp_b10_br_atom_tests_the_data_type)
+{
+	setup();
+	vm.state.t = w(0, LM_DTP_LIST, 0123456);
+	LM_CHECK(run1(br(BR_ATOM, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 1);
+	setup();
+	vm.state.t = FIX(5);
+	LM_CHECK(run1(br(BR_ATOM, 012), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == CODE_PC + 013);
+	setup();
+	vm.state.t = w(0, LM_DTP_NULL, 0300077);
+	LM_CHECK(run1(br(BR_ATOM, 012), 0) == LM_STOP_HALT);
+	LM_CHECK(stopped_at(CODE_PC, LM_STOP_HALT, w(0, LM_DTP_NULL, 0300077)));
+	LM_CHECK(same(vm.state.stop.row, "QIBRN BR-ATOM"));
+}
+
+/* Every data type code: atoms branch, DTP-LIST does not, the rest halt. */
+LM_TEST(interp_atom_branches_halt_on_every_type_the_dispatch_does)
+{
+	static const unsigned atoms[] = {
+		LM_DTP_SYMBOL, LM_DTP_FIX, LM_DTP_EXTENDED_NUMBER, LM_DTP_LOCATIVE,
+		LM_DTP_U_ENTRY, LM_DTP_FEF_POINTER, LM_DTP_ARRAY_POINTER,
+		LM_DTP_STACK_GROUP, LM_DTP_CLOSURE, LM_DTP_SMALL_FLONUM,
+		LM_DTP_SELECT_METHOD, LM_DTP_INSTANCE, LM_DTP_ENTITY,
+		LM_DTP_STACK_CLOSURE, LM_DTP_CHARACTER,
+	};
+
+	for (unsigned type = 0; type < 32; type++) {
+		bool atom = false;
+
+		for (size_t i = 0; i < sizeof(atoms) / sizeof(atoms[0]); i++)
+			atom = atom || atoms[i] == type;
+		for (unsigned sub = BR_ATOM; sub <= BR_NOT_ATOM; sub++) {
+			lm_q_t t = w(LM_CDR_NEXT, type, 0123);
+			lm_run_t r;
+
+			setup();
+			vm.state.t = t;
+			r = run1(br(sub, 012), 0);
+			if (atom || type == LM_DTP_LIST) {
+				bool taken = atom == (sub == BR_ATOM);
+
+				LM_CHECK(r == LM_STOP_BUDGET && vm.state.t == t);
+				LM_CHECK(vm.state.pc == CODE_PC + (taken ? 013u : 1u));
+			} else {
+				LM_CHECK(r == LM_STOP_HALT);
+				LM_CHECK(stopped_at(CODE_PC, LM_STOP_HALT, t));
+			}
+		}
+	}
+}
+
+LM_TEST(interp_b11_taken_target_outside_the_code_stops)
+{
+	/* At or past the limit PC 100. */
+	setup();
+	LM_CHECK(run_at(070, br(BR, 010), 0) == LM_STOP_FAULT);
+	LM_CHECK(stopped_at(070, LM_STOP_FAULT, FIX(1)));
+	LM_CHECK(vm.state.stop.address == 0101);
+	setup();
+	LM_CHECK(run_at(070, br(BR, 07), 0) == LM_STOP_FAULT);
+	LM_CHECK(stopped_at(070, LM_STOP_FAULT, FIX(1)));
+	LM_CHECK(vm.state.stop.address == 0100);
+	/* The last halfword of the code is a legal target. */
+	setup();
+	LM_CHECK(run_at(070, br(BR, 06), 0) == LM_STOP_BUDGET);
+	LM_CHECK(went(077));
+	/* Below the start PC 60, in the FEF's header. */
+	setup();
+	LM_CHECK(run1(br(BR, 0776), 0) == LM_STOP_FAULT);
+	LM_CHECK(stopped_at(CODE_PC, LM_STOP_FAULT, FIX(1)));
+	LM_CHECK(vm.state.stop.address == CODE_PC - 1);
+	/* Negative, from a long displacement; the report's op carries it. */
+	setup();
+	LM_CHECK(run1(br(BR, 0777), 0100000) == LM_STOP_FAULT);
+	LM_CHECK(stopped_at(CODE_PC, LM_STOP_FAULT, FIX(1)));
+	LM_CHECK(vm.state.stop.address == 0);
+	LM_CHECK(vm.state.stop.op.branch_target == 2 - 0100000);
+	/* A not-taken branch does not check its target. */
+	setup();
+	vm.state.t = FIX(0);
+	LM_CHECK(run_at(070, br(BR_NIL, 010), 0) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == 071);
+}
+
+LM_TEST(interp_branch_to_itself_runs_until_the_budget)
+{
+	setup();
+	code(br(BR, 0777), 0177776);
+	LM_CHECK(lm_run(&vm, 5) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.icount == 5 && vm.state.pc == CODE_PC);
+	LM_CHECK(vm.state.budget == 0 && vm.state.sp == SP);
+}
+
+LM_TEST(interp_long_branch_second_halfword_past_the_limit_stops)
+{
+	setup();
+	LM_CHECK(run_at(077, br(BR, 0777), 0) == LM_STOP_FAULT);
+	LM_CHECK(stopped_at(077, LM_STOP_FAULT, FIX(1)));
+	LM_CHECK(vm.state.stop.has_mem &&
+	    vm.state.stop.mem.status == LM_MEM_CODE_BOUND);
+}
+
+/* 11.3: BR-ILL-7, the atom halt, the second halfword, then the pop. */
+LM_TEST(interp_competing_branch_stops_come_in_the_microcode_order)
+{
+	/* BR-ILL-7 with D = 777, its second halfword past the limit. */
+	setup();
+	LM_CHECK(run_at(077, br(BR_ILL_7, 0777), 0) == LM_STOP_HALT);
+	LM_CHECK(stopped_at(077, LM_STOP_HALT, FIX(1)) &&
+	    !vm.state.stop.has_mem);
+	/* The atom halt before the second halfword past the limit. */
+	setup();
+	vm.state.t = w(0, LM_DTP_TRAP, 0);
+	LM_CHECK(run_at(077, br(BR_NOT_ATOM, 0777), 0) == LM_STOP_HALT);
+	LM_CHECK(stopped_at(077, LM_STOP_HALT, w(0, LM_DTP_TRAP, 0)) &&
+	    !vm.state.stop.has_mem);
+	/* The second halfword past the limit before the pop of an empty PDL. */
+	setup();
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP;
+	vm.state.t = FIX(3);
+	half(076, br(BR_NIL_POP, 012));
+	half(077, br(BR_NIL_POP, 0777));
+	vm.state.pc = 076;
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_FAULT && vm.state.icount == 1);
+	LM_CHECK(vm.state.stop.pc == 077);
+	LM_CHECK(vm.state.stop.has_mem &&
+	    vm.state.stop.mem.status == LM_MEM_CODE_BOUND);
+	LM_CHECK(vm.state.sp == SP - 1 && vm.state.pc == 0100);
+}
+
+LM_TEST(interp_b13_br_ill_7_halts_unchanged)
+{
+	setup();
+	LM_CHECK(run1(br(BR_ILL_7, 012), 0) == LM_STOP_HALT);
+	LM_CHECK(stopped_at(CODE_PC, LM_STOP_HALT, FIX(1)));
+	LM_CHECK(vm.state.stop.op.raw == br(BR_ILL_7, 012));
+	LM_CHECK(vm.state.stop.op.status == LM_OP_INVALID);
+	LM_CHECK(same(vm.state.stop.row, "QIBRN BR-ILL-7"));
+}
+
+LM_TEST(interp_nil_test_without_nil_stops)
+{
+	setup();
+	vm.nil_known = false;
+	LM_CHECK(run1(br(BR_NIL_POP, 012), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_at(CODE_PC, LM_STOP_UNIMPLEMENTED, FIX(1)));
+}
+
+LM_TEST(interp_branch_target_on_the_next_code_page)
+{
+	setup();
+	big_fef();
+	poke(AP + 1, FIX(3));
+	/* BR at 60 to 1000, the first halfword of the FEF's second page. */
+	half(01000, MOVE(D_PDL, 6, 0));
+	LM_CHECK(run_at(CODE_PC, br(BR, 0777), 01000 - CODE_PC - 2) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(went(01000));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.pc == 01001 && vm.state.sp == SP + 1);
+	LM_CHECK(vm.state.t == FIX(3));
+}
+
+/* B12: the second halfword on a page that is not resident. */
+LM_TEST(interp_b12_second_halfword_page_fault_changes_nothing)
+{
+	setup();
+	/* Three pages long; the last, which lm_fef_open reads, resident. */
+	LM_CHECK(lm_xlate_set(NEXT_PAGE + 1, lm_xlate_entry(10,
+	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	poke(FEF_AT + LM_FEFHI_STORAGE_LENGTH, FIX(3 * BIG_WORDS / 2));
+	poke(FEF_AT + 3 * BIG_WORDS / 2 - 1, 0xffffffffu);
+	half(0777, br(BR, 0777));
+	vm.state.pc = 0777;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_at(0777, LM_STOP_UNIMPLEMENTED, FIX(1)));
+	LM_CHECK(vm.state.stop.has_mem &&
+	    vm.state.stop.mem.status == LM_MEM_PAGE_FAULT);
+	/* The pager brings the page in; the branch runs again from its PC. */
+	LM_CHECK(lm_xlate_set(NEXT_PAGE, lm_xlate_entry(9, LM_XLATE_READ_WRITE,
+	    0), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	half(01000, (uint16_t)(0100 - 0777 - 2));
+	vm.state.pc = 0777;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_BUDGET);
+	LM_CHECK(went(0100));
 }
