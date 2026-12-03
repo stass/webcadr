@@ -1041,6 +1041,27 @@ cons(lm_t *vm, const insn_t *in, lm_q_t spec)
 	return lm_t0_deliver(vm, in);
 }
 
+/*
+ * NCONS's operation on car, for a caller that holds car in no PDL word. A
+ * list allocation never purges (section 6), so car needs no root, as for
+ * cons(). The words are written as cons() writes them.
+ */
+bool
+lm_t0_ncons(lm_t *vm, const insn_t *in, lm_q_t car, lm_q_t *out)
+{
+	lm_vaddr_t a;
+
+	if (!nil_t_known(vm, in) ||
+	    !lm_t0_alloc(vm, in, ALLOC_LIST, nil(vm), 2, false, NULL, &a) ||
+	    !lm_t0_write_tested(vm, in, a + 1u,
+	    lm_q_with_cdr_code(nil(vm), LM_CDR_ERROR), STORE) ||
+	    !lm_t0_write_tested(vm, in, a,
+	    lm_q_with_cdr_code(typed_pointer(car), LM_CDR_NORMAL), STORE))
+		return false;
+	*out = lm_q_make(0, LM_DTP_LIST, a);
+	return true;
+}
+
 /* Exchanges the two words at the top of the stack (XCONS). */
 static bool
 exchange(lm_t *vm, const insn_t *in)

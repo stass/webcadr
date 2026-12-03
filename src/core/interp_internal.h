@@ -564,14 +564,23 @@ bool lm_t0_return(lm_t *vm, const insn_t *in);
 bool lm_t0_return_open(lm_t *vm, const insn_t *in);
 bool lm_t0_return_adi(lm_t *vm, const insn_t *in);
 
-/* The multiple-value handlers (op_nonlocal.c), one per catalog row. */
+/* The catch and multiple-value handlers (op_nonlocal.c), one per catalog
+ * row; lm_t0_op_catch is the contract's lm_catch_entry. */
 bool lm_t0_op_call_mult_value(lm_t *vm, const insn_t *in);
 bool lm_t0_op_call0_mult_value(lm_t *vm, const insn_t *in);
+bool lm_t0_op_call_mult_value_list(lm_t *vm, const insn_t *in);
+bool lm_t0_op_call0_mult_value_list(lm_t *vm, const insn_t *in);
+bool lm_t0_op_catch_open(lm_t *vm, const insn_t *in);
+bool lm_t0_op_catch_open_mv(lm_t *vm, const insn_t *in);
+bool lm_t0_op_catch_open_mv_list(lm_t *vm, const insn_t *in);
+bool lm_t0_op_catch(lm_t *vm, const insn_t *in);
 bool lm_t0_op_return_2(lm_t *vm, const insn_t *in);
 bool lm_t0_op_return_3(lm_t *vm, const insn_t *in);
 bool lm_t0_op_return_n(lm_t *vm, const insn_t *in);
 bool lm_t0_op_return_next_value(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_list(lm_t *vm, const insn_t *in);
 bool lm_t0_op_return_n_keep_control(lm_t *vm, const insn_t *in);
+bool lm_t0_op_return_spread_keep_control(lm_t *vm, const insn_t *in);
 
 /*
  * Between the two (op_call.c and op_callee.c): lm_t0_call_leave is 14.4
@@ -821,6 +830,12 @@ bool lm_t0_alloc_clean_pdl(lm_t *vm, const insn_t *in, lm_vaddr_t first,
     lm_vaddr_t last);
 bool lm_t0_alloc_uncons(lm_t *vm, const insn_t *in, lm_vaddr_t a,
     uint32_t k);
+/*
+ * NCONS's operation on car (section 12's lm_cons with cdr NIL): *out :=
+ * the DTP-LIST pointer to a new cons of car and NIL in the default cons
+ * area, or the allocation's or write test's trap or stop.
+ */
+bool lm_t0_ncons(lm_t *vm, const insn_t *in, lm_q_t car, lm_q_t *out);
 bool lm_t0_write_tested(lm_t *vm, const insn_t *in, lm_vaddr_t va,
     lm_q_t word, const char *what);
 lm_mem_status_t lm_t0_write_tested_status(lm_t *vm, const insn_t *in,

@@ -5150,7 +5150,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_call_mult_value_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_call_mult_value_list_opens_the_block; no reference fixture: no committed fixture reaches the row (the contract's M5 as a reference fixture closes NU9)",
+      "status": "implemented"
     },
     "MISC 356": {
       "contract": "docs/nonlocal-contract.md section 4.4: as %CALL-MULT-VALUE-LIST, then activate the block with no arguments",
@@ -5174,7 +5176,9 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_call0_mult_value_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_m5_call0_mult_value_list_lists_the_values, nl_return_list_to_a_make_list_receiver, nl_make_list_trap_has_no_restart; no reference fixture: no committed fixture reaches the row (the contract's M5 as a reference fixture closes NU9)",
+      "status": "implemented"
     },
     "MISC 302": {
       "contract": "docs/nonlocal-contract.md section 4.1: pop the restart PC, push the bind-level and restart pairs, open a *CATCH block (DTP-U-ENTRY 0) with the instruction's destination and ADI-present",
@@ -5197,7 +5201,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_catch_open (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_n1_catch_opens_and_completes, nl_catch_open_stores_an_empty_special_pdl_as_177777777; no reference fixture: no committed fixture reaches the row (the contract's N1 as a reference fixture closes NU1 and NU9)",
+      "status": "implemented"
     },
     "MISC 303": {
       "contract": "docs/nonlocal-contract.md section 4.2: pop the count and restart PC, push the value slots or indirect receiver, the bind-level, restart and receiver pairs, open a *CATCH block",
@@ -5223,7 +5229,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_catch_open_mv (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_n5_catch_open_mv_fills_the_first_of_four_slots, nl_catch_open_mv_checks_its_count, nl_catch_open_mv_count_t_links_to_the_frames_receiver; no reference fixture: no committed fixture reaches the row (the contract's N5 as a reference fixture closes NU9); a count of NIL stops for S3.6 part (c)'s search",
+      "status": "implemented"
     },
     "MISC 309": {
       "contract": "docs/nonlocal-contract.md section 4.2: pop the restart PC, push a NIL list slot, the bind-level, restart and make-list pairs, open a *CATCH block",
@@ -5246,7 +5254,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_catch_open_mv_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_catch_open_mv_list_collects_the_value; no reference fixture: no committed fixture reaches the row",
+      "status": "implemented"
     },
     "MISC 310": {
       "contract": "docs/nonlocal-contract.md section 5: pop the value into t and discard the tag; reached as the *CATCH microcode entry it returns t (14.8 with 8.2), executed directly it delivers t by instruction contract 6.6",
@@ -5270,7 +5280,9 @@
       ],
       "allocates": "yes: conses one cell for a make-list receiver (%CATCH-OPEN-MV-LIST, S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_catch (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_catch_executed_directly_delivers_the_value, nl_catch_entry_called_as_a_function, nl_n1_catch_opens_and_completes; no reference fixture: no committed fixture reaches the row",
+      "status": "implemented"
     },
     "MISC 256": {
       "contract": "docs/nonlocal-contract.md section 7.1: offer the second word from the top to the receiver; return the value at which it stops, else the top word",
@@ -5416,7 +5428,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_return_list_offers_the_elements, nl_return_list_to_a_make_list_receiver, nl_return_list_trap_after_an_offer_stops; no reference fixture: no committed fixture reaches the row (NU10's fixture would)",
+      "status": "implemented"
     },
     "MISC 295": {
       "contract": "docs/nonlocal-contract.md section 7.5: find the catch for the tag under the n values, offer the first n - 1 values to its receiver, leave the tag and one value",
@@ -5531,7 +5545,9 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_return_spread_keep_control (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_return_spread_keep_control_pushes_the_value_it_stops_at; no reference fixture: no committed fixture reaches the row",
+      "status": "implemented"
     },
     "MISC 312": {
       "contract": "docs/nonlocal-contract.md section 9: pop value and tag; search for the catch (9.2), unwind frames and skip open blocks (9.3, 9.4), resume the catch or an unwind-protect on the way at its restart PC with bindings restored (9.5)",

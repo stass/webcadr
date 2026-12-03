@@ -844,6 +844,16 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 259", lm_t0_op_return_next_value, LM_FORM_MISC, 13, 259),
 	HANDLER("MISC 494", lm_t0_op_return_n_keep_control,
 	    LM_FORM_MISC, 13, 494),
+	HANDLER("MISC 355", lm_t0_op_call_mult_value_list, LM_FORM_MISC, 13, 355),
+	HANDLER("MISC 356", lm_t0_op_call0_mult_value_list,
+	    LM_FORM_MISC, 13, 356),
+	HANDLER("MISC 302", lm_t0_op_catch_open, LM_FORM_MISC, 13, 302),
+	HANDLER("MISC 303", lm_t0_op_catch_open_mv, LM_FORM_MISC, 13, 303),
+	HANDLER("MISC 309", lm_t0_op_catch_open_mv_list, LM_FORM_MISC, 13, 309),
+	HANDLER("MISC 310", lm_t0_op_catch, LM_FORM_MISC, 13, 310),
+	HANDLER("MISC 260", lm_t0_op_return_list, LM_FORM_MISC, 13, 260),
+	HANDLER("MISC 495", lm_t0_op_return_spread_keep_control,
+	    LM_FORM_MISC, 13, 495),
 	HANDLER("MISC 415", lm_t0_op_xbus_read, LM_FORM_MISC, 13, 415),
 	HANDLER("MISC 416", lm_t0_op_xbus_write, LM_FORM_MISC, 13, 416),
 	HANDLER("MISC 365", lm_t0_op_unibus_read, LM_FORM_MISC, 13, 365),
@@ -920,11 +930,36 @@ lm_t0_misc_row(unsigned n)
  * arguments, set t and deliver once through lm_t0_deliver, with no
  * operand, rest argument, activation, call block or extra push: CADDR,
  * CADDDR, NOT, ATOM, NCONS, CONS, XCONS and EQ. Every other row is not
- * callable and stops.
+ * callable and stops. *CATCH (310) joins with its rest argument, its count
+ * given by popped_counts.
  */
 static const uint16_t callable_misc[] = {
-	171, 183, 226, 227, 244, 246, 248, 411,
+	171, 183, 226, 227, 244, 246, 248, 310, 411,
 };
+
+/*
+ * The callable rows whose handler pops a count other than the misc
+ * table's fixed arguments, the count it must be called with: *CATCH,
+ * (tag &rest body) in the table, pops the tag and the value (nonlocal
+ * contract 5).
+ */
+static const struct {
+	uint16_t n;
+	uint8_t  k;
+} popped_counts[] = {
+	{ 310, 2 },
+};
+
+/* The argument count misc row n, callable, is run with. */
+static unsigned
+popped_count(unsigned n, const lm_misc_info_t *info)
+{
+	for (size_t i = 0; i < sizeof(popped_counts) / sizeof(popped_counts[0]);
+	    i++)
+		if (popped_counts[i].n == n)
+			return popped_counts[i].k;
+	return info->arguments;
+}
 
 static bool
 misc_callable(unsigned n)
@@ -949,7 +984,7 @@ lm_t0_misc_apply(lm_t *vm, const insn_t *in, unsigned n, uint32_t k,
 		    "a misc row not marked callable as a function (callee contract 17, interp.c callable_misc); the address is the number",
 		    NULL, n);
 	misc.op = misc_op(n, dest);
-	if (info->arguments != k)
+	if (popped_count(n, info) != k)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "the misc's argument count differs from the count its args-info allowed (callee contract 3 step 9); the address is the count",
 		    NULL, k);

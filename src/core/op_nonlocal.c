@@ -19,7 +19,17 @@
  * flushes the ADI (3.3). A block receiver (6.3) stores each value in the
  * next of the slots its opener pushed; an indirect receiver (6.5) links to
  * another frame's receiver, which is how a frame forwards the values of a
- * call to its own caller (4.5, count T).
+ * call to its own caller (4.5, count T). A make-list receiver (6.4) conses
+ * each value onto the end of a list whose head its opener's slot holds
+ * (4.2, 4.4); RETURN-LIST and RETURN-SPREAD-KEEP-CONTROL offer the
+ * elements of a list (7.4, 7.6).
+ *
+ * Catches (4.1, 4.2, 5). A catch opener pushes the special PDL's level and
+ * the restart PC as ADI pairs, any receiver pair, and a block whose
+ * function word is the *CATCH microcode entry. The body's value activates
+ * the block; the entry runs *CATCH (misc 466) as a function, which returns
+ * the value, so the block's ADI receives it (8.2) and the frame that
+ * opened the catch goes on at the restart PC.
  *
  * Bounds (12). Every frame and ADI word is read and written raw within
  * the PDL bound of lm_t0_pdl_address, pdl_origin to sp; a value stored in
@@ -57,6 +67,57 @@
 
 /* The largest count a block receiver takes (4.5, NU4): 77 octal. */
 #define COUNT_MAX 077u
+
+/*
+ * The list slot a make-list opener pushes (4.2, 4.4): DTP-SYMBOL pointer
+ * 0, CDR-NEXT, as given whatever NIL is (NU6).
+ */
+#define LIST_SLOT lm_q_make(LM_CDR_NEXT, LM_DTP_SYMBOL, 0)
+
+/*
+ * The micro-stack level a restart pair records (4.1 step 3, NU1). The
+ * runtime keeps no micro-stack and never reads it back (9.5 step 2);
+ * provisional value 0, a misc run from the instruction loop.
+ */
+#define MICRO_STACK_LEVEL 0u
+
+/* An ADI info word (3.1): FIX, bit 30, %%ADI-TYPE `type`. */
+static lm_q_t
+adi_info(uint32_t type)
+{
+	return lm_q_make(1, LM_DTP_FIX, type << LM_ADI_TYPE_POS);
+}
+
+/* A return-info word (3.2) with storing option `option`. */
+static lm_q_t
+return_info(uint32_t option)
+{
+	return adi_info(LM_ADI_RETURN_INFO) |
+	    (option << LM_ADI_RET_STORING_OPTION_POS);
+}
+
+/* The info word w with %%ADI-TYPE 7: the pair has taken its values. */
+static lm_q_t
+used_up(lm_q_t w)
+{
+	return (w & ~LM_ADI_TYPE_MASK) |
+	    ((uint32_t)LM_ADI_USED_UP_RETURN_INFO << LM_ADI_TYPE_POS);
+}
+
+/*
+ * 12.1, NU10: a trap after an offer has changed a receiver cannot be
+ * proceeded by running the instruction again, and no continuation is
+ * defined, so its report becomes a stop. The report keeps the trap's name;
+ * any other stop is left as it is.
+ */
+static bool
+no_restart(lm_t *vm)
+{
+	if (vm->state.stop.trap != NULL)
+		vm->state.stop.what =
+		    "a trap after a multiple-value offer changed the receiver has no restart (nonlocal contract 12.1, NU10)";
+	return false;
+}
 
 /*
  * 9.3 step 2: whether the loop, throwing `catch_tag`, resumes a catch
@@ -234,8 +295,7 @@ store_block(lm_t *vm, const insn_t *in, lm_vaddr_t k, lm_q_t w, lm_q_t x,
 	w = (w & ~LM_ADI_RET_NUM_VALS_EXPECTING_MASK) |
 	    (m << LM_ADI_RET_NUM_VALS_EXPECTING_POS);
 	if (m == 0)
-		w = (w & ~LM_ADI_TYPE_MASK) |
-		    ((uint32_t)LM_ADI_USED_UP_RETURN_INFO << LM_ADI_TYPE_POS);
+		w = used_up(w);
 	if (!pdl_write(vm, in, k, 0, w) ||
 	    !lm_t0_pdl_read(vm, in, k, -1, &p))
 		return false;
@@ -256,16 +316,51 @@ store_block(lm_t *vm, const insn_t *in, lm_vaddr_t k, lm_q_t w, lm_q_t x,
 }
 
 /*
+ * 6.4: the make-list receiver whose info word w is at k. Its datum at
+ * k - 1 locates where the next value goes: a locative to the list slot
+ * before the first value, then the list's last cons. A value is consed
+ * (cdr NIL), the datum moves to the new cons, and the RPLACD of the old
+ * datum links it in; for a locative that stores it into the slot, whose
+ * CDR code stays. An offer of no values (mode none) only marks the pair
+ * used up. The receiver always takes more. Its traps have no restart
+ * (mv_offer). The cons comes first and the datum's check after it, in
+ * the contract's order, so a bad datum stops with the cons made.
+ */
+static bool
+store_list(lm_t *vm, const insn_t *in, lm_vaddr_t k, lm_q_t w, lm_q_t x,
+    mv_mode_t mode, bool *more)
+{
+	lm_vaddr_t at;
+	lm_q_t c, d;
+
+	*more = true;
+	if (mode == MV_NONE)
+		return pdl_write(vm, in, k, 0, used_up(w));
+	if (!lm_t0_ncons(vm, in, x, &c) ||
+	    !lm_t0_pdl_address(vm, in, k, -1, &at) ||
+	    !lm_t0_read_typed(vm, in, at, LM_KIND_TRANSPORT, vm->state.t, &d,
+	    NULL))
+		return false;
+	if (lm_q_data_type(d) != LM_DTP_LOCATIVE &&
+	    lm_q_data_type(d) != LM_DTP_LIST)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a make-list receiver's datum is neither a locative nor a list: the openers build only these (nonlocal contract 6.4, 13)",
+		    NULL, at);
+	return pdl_write(vm, in, at, 0, (d & LM_Q_CDR_CODE_MASK) |
+	    typed_pointer(c)) && lm_t0_rplacd(vm, in, typed_pointer(d), c);
+}
+
+/*
  * 6.2: offer x to the ADI of the block whose call state is at cs, which
  * has ADI-PRESENT. The walk goes down the pairs from the highest info
  * word at cs - 1 to the first return-info pair, whose storing option
  * takes the value; an indirect pair (6.5) moves the walk to the info word
  * its datum locates, lower on the PDL. *more: the receiver takes another
- * value. x is not changed.
+ * value. x is not changed. Callers use mv_offer.
  */
 static bool
-mv_offer(lm_t *vm, const insn_t *in, lm_vaddr_t cs, lm_q_t x, mv_mode_t mode,
-    bool *more)
+offer_walk(lm_t *vm, const insn_t *in, lm_vaddr_t cs, lm_q_t x,
+    mv_mode_t mode, bool *more)
 {
 	lm_vaddr_t k;
 	lm_q_t w, d;
@@ -289,9 +384,7 @@ mv_offer(lm_t *vm, const insn_t *in, lm_vaddr_t cs, lm_q_t x, mv_mode_t mode,
 			case LM_ADI_ST_BLOCK:
 				return store_block(vm, in, k, w, x, more);
 			case LM_ADI_ST_MAKE_LIST:
-				return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-				    "a make-list receiver is S3.6 part (b)'s (nonlocal contract 6.4)",
-				    NULL, k);
+				return store_list(vm, in, k, w, x, mode, more);
 			case LM_ADI_ST_INDIRECT:
 				/*
 				 * 6.5: the return's own value is not forwarded;
@@ -330,6 +423,18 @@ mv_offer(lm_t *vm, const insn_t *in, lm_vaddr_t cs, lm_q_t x, mv_mode_t mode,
 		if (!lm_t0_pdl_address(vm, in, k, -2, &k))
 			return false;
 	}
+}
+
+/*
+ * 6.2, the contract's lm_mv_offer: the walk, with any trap inside it made
+ * a stop (no_restart). Every trap inside an offer comes during or after
+ * the change it makes to a receiver, whichever receiver it reaches.
+ */
+static bool
+mv_offer(lm_t *vm, const insn_t *in, lm_vaddr_t cs, lm_q_t x, mv_mode_t mode,
+    bool *more)
+{
+	return offer_walk(vm, in, cs, x, mode, more) || no_restart(vm);
 }
 
 /*
@@ -547,9 +652,7 @@ plan_receiver(lm_t *vm, const insn_t *in, lm_q_t n, lm_q_t *dk, lm_q_t *di,
 		if (!frame_receiver(vm, in, &m, &wants))
 			return false;
 		*dk = wants ? lm_q_make(0, LM_DTP_LOCATIVE, m - 1) : nil(vm);
-		*di = lm_q_make(1, LM_DTP_FIX,
-		    ((uint32_t)LM_ADI_RETURN_INFO << LM_ADI_TYPE_POS) |
-		    ((uint32_t)LM_ADI_ST_INDIRECT << LM_ADI_RET_STORING_OPTION_POS));
+		*di = return_info(LM_ADI_ST_INDIRECT);
 		return true;
 	}
 	if (lm_q_data_type(n) != LM_DTP_FIX || lm_q_pointer(n) == 0 ||
@@ -560,11 +663,39 @@ plan_receiver(lm_t *vm, const insn_t *in, lm_q_t n, lm_q_t *dk, lm_q_t *di,
 	*slots = lm_q_pointer(n);
 	/* The first slot: sp - 1 while the two operands are still pushed. */
 	*dk = lm_q_make(0, LM_DTP_LOCATIVE, vm->state.sp - 1);
-	*di = lm_q_make(1, LM_DTP_FIX,
-	    ((uint32_t)LM_ADI_RETURN_INFO << LM_ADI_TYPE_POS) |
-	    ((uint32_t)LM_ADI_ST_BLOCK << LM_ADI_RET_STORING_OPTION_POS) |
+	*di = return_info(LM_ADI_ST_BLOCK) |
 	    (*slots << LM_ADI_RET_NUM_VALS_TOTAL_POS) |
-	    (*slots << LM_ADI_RET_NUM_VALS_EXPECTING_POS));
+	    (*slots << LM_ADI_RET_NUM_VALS_EXPECTING_POS);
+	return true;
+}
+
+/* 4.5: the n value slots of a block receiver, NIL/NEXT each. */
+static bool
+push_slots(lm_t *vm, const insn_t *in, uint32_t n)
+{
+	for (uint32_t i = 0; i < n; i++)
+		if (!lm_t0_push(vm, in, lm_q_with_cdr_code(nil(vm), LM_CDR_NEXT)))
+			return false;
+	return true;
+}
+
+/*
+ * 4's open: the block for fn, its word whole, with the instruction's
+ * destination as the block's; ADI-PRESENT set in its call state (the
+ * deltas count from the function word, so the ADI below changes nothing);
+ * t := fn.
+ */
+static bool
+open_with_adi(lm_t *vm, const insn_t *in, lm_q_t fn)
+{
+	lm_state_t *s = &vm->state;
+	lm_q_t cs;
+
+	if (!lm_t0_call_open(vm, in, fn, in->op.dest) ||
+	    !lm_t0_pdl_read(vm, in, s->sp, -3, &cs) ||
+	    !pdl_write(vm, in, s->sp, -3, cs | LM_LP_CLS_ADI_PRESENT_MASK))
+		return false;
+	s->t = fn;
 	return true;
 }
 
@@ -573,14 +704,13 @@ plan_receiver(lm_t *vm, const insn_t *in, lm_q_t n, lm_q_t *dk, lm_q_t *di,
  * function and the count (top). The count is decoded before either is
  * popped, so its stops change nothing. Then: the value slots, the
  * receiver pair (datum bit 30 clear), the block opened with the popped
- * function word whole and the instruction's destination, ADI-PRESENT set
- * in its call state; t := the function word.
+ * function word.
  */
 static bool
 call_mult_value(lm_t *vm, const insn_t *in, bool activate)
 {
 	lm_state_t *s = &vm->state;
-	lm_q_t n, fn, dk, di, cs;
+	lm_q_t n, fn, dk, di;
 	uint32_t slots;
 
 	if (!nil_t_known(vm, in) || !lm_t0_pdl_read(vm, in, s->sp, 0, &n) ||
@@ -588,15 +718,9 @@ call_mult_value(lm_t *vm, const insn_t *in, bool activate)
 	    !plan_receiver(vm, in, typed_pointer(n), &dk, &di, &slots))
 		return false;
 	s->sp -= 2;
-	for (uint32_t i = 0; i < slots; i++)
-		if (!lm_t0_push(vm, in, lm_q_with_cdr_code(nil(vm), LM_CDR_NEXT)))
-			return false;
-	if (!lm_t0_push(vm, in, dk) || !lm_t0_push(vm, in, di) ||
-	    !lm_t0_call_open(vm, in, fn, in->op.dest) ||
-	    !lm_t0_pdl_read(vm, in, s->sp, -3, &cs) ||
-	    !pdl_write(vm, in, s->sp, -3, cs | LM_LP_CLS_ADI_PRESENT_MASK))
+	if (!push_slots(vm, in, slots) || !lm_t0_push(vm, in, dk) ||
+	    !lm_t0_push(vm, in, di) || !open_with_adi(vm, in, fn))
 		return false;
-	s->t = fn;
 	return !activate || lm_t0_call_activate(vm, in);
 }
 
@@ -612,4 +736,221 @@ bool
 lm_t0_op_call0_mult_value(lm_t *vm, const insn_t *in)
 {
 	return call_mult_value(vm, in, true);
+}
+
+/*
+ * 4.4: %CALL-MULT-VALUE-LIST and %CALL0-MULT-VALUE-LIST. Pop the function
+ * word; push the list slot and a make-list receiver pair locating it
+ * (datum bit 30 clear), then open the block.
+ */
+static bool
+call_mult_value_list(lm_t *vm, const insn_t *in, bool activate)
+{
+	lm_q_t fn;
+	lm_vaddr_t slot;
+
+	if (!lm_t0_pop(vm, in, &fn))
+		return false;
+	slot = vm->state.sp + 1;
+	if (!lm_t0_push(vm, in, LIST_SLOT) ||
+	    !lm_t0_push(vm, in, lm_q_make(0, LM_DTP_LOCATIVE, slot)) ||
+	    !lm_t0_push(vm, in, return_info(LM_ADI_ST_MAKE_LIST)) ||
+	    !open_with_adi(vm, in, fn))
+		return false;
+	return !activate || lm_t0_call_activate(vm, in);
+}
+
+/* %CALL-MULT-VALUE-LIST, MISC 355 (4.4). */
+bool
+lm_t0_op_call_mult_value_list(lm_t *vm, const insn_t *in)
+{
+	return call_mult_value_list(vm, in, false);
+}
+
+/* %CALL0-MULT-VALUE-LIST, MISC 356 (4.4): the block is activated. */
+bool
+lm_t0_op_call0_mult_value_list(lm_t *vm, const insn_t *in)
+{
+	return call_mult_value_list(vm, in, true);
+}
+
+/*
+ * 4.1 steps 2 and 3: the bind-level pair, the special PDL's level sb - o
+ * in the datum's 25-bit pointer (an empty special PDL, level -1, is
+ * 177777777; 9.5 step 3 sign-extends it back), then the restart pair, the
+ * restart PC r (a typed pointer) with bit 30.
+ */
+static bool
+push_catch_pairs(lm_t *vm, const insn_t *in, lm_q_t r)
+{
+	uint32_t level = (vm->state.sb - vm->special_pdl_origin) &
+	    LM_Q_POINTER_MASK;
+
+	return lm_t0_push(vm, in, lm_q_make(0, LM_DTP_FIX, level)) &&
+	    lm_t0_push(vm, in, adi_info(LM_ADI_BIND_STACK_LEVEL)) &&
+	    lm_t0_push(vm, in, r | ADI_FLAG) &&
+	    lm_t0_push(vm, in, adi_info(LM_ADI_RESTART_PC) | MICRO_STACK_LEVEL);
+}
+
+/* %CATCH-OPEN, MISC 302 (4.1): pop the restart PC, the pairs, the block. */
+bool
+lm_t0_op_catch_open(lm_t *vm, const insn_t *in)
+{
+	lm_q_t r;
+
+	return lm_t0_pop(vm, in, &r) &&
+	    push_catch_pairs(vm, in, typed_pointer(r)) &&
+	    open_with_adi(vm, in, CATCH_WORD);
+}
+
+/*
+ * %CATCH-OPEN-MV, MISC 303 (4.2): the stack holds the restart PC and the
+ * count (top). As 4.3, the count is decoded before either is popped. The
+ * value slots, the catch's two pairs, the receiver pair (datum bit 30
+ * set: the restart pair lies below), the block.
+ */
+bool
+lm_t0_op_catch_open_mv(lm_t *vm, const insn_t *in)
+{
+	lm_state_t *s = &vm->state;
+	lm_q_t n, r, dk, di;
+	uint32_t slots;
+
+	if (!nil_t_known(vm, in) || !lm_t0_pdl_read(vm, in, s->sp, 0, &n) ||
+	    !lm_t0_pdl_read(vm, in, s->sp, -1, &r) ||
+	    !plan_receiver(vm, in, typed_pointer(n), &dk, &di, &slots))
+		return false;
+	s->sp -= 2;
+	return push_slots(vm, in, slots) &&
+	    push_catch_pairs(vm, in, typed_pointer(r)) &&
+	    lm_t0_push(vm, in, dk | ADI_FLAG) && lm_t0_push(vm, in, di) &&
+	    open_with_adi(vm, in, CATCH_WORD);
+}
+
+/*
+ * %CATCH-OPEN-MV-LIST, MISC 309 (4.2): pop the restart PC; the list slot,
+ * the catch's two pairs, a make-list receiver pair locating the slot
+ * (datum bit 30 set), the block.
+ */
+bool
+lm_t0_op_catch_open_mv_list(lm_t *vm, const insn_t *in)
+{
+	lm_q_t r;
+	lm_vaddr_t slot;
+
+	if (!lm_t0_pop(vm, in, &r))
+		return false;
+	slot = vm->state.sp + 1;
+	return lm_t0_push(vm, in, LIST_SLOT) &&
+	    push_catch_pairs(vm, in, typed_pointer(r)) &&
+	    lm_t0_push(vm, in, lm_q_make(0, LM_DTP_LOCATIVE, slot) | ADI_FLAG) &&
+	    lm_t0_push(vm, in, return_info(LM_ADI_ST_MAKE_LIST)) &&
+	    open_with_adi(vm, in, CATCH_WORD);
+}
+
+/*
+ * *CATCH, MISC 310 (5), the contract's lm_catch_entry: t := the popped
+ * value; the tag below it is popped and discarded; t is delivered. Run as
+ * the *CATCH microcode entry (lm_t0_misc_apply with D-RETURN) the
+ * delivery is the catch block's return, whose ADI receives t (8.2).
+ */
+bool
+lm_t0_op_catch(lm_t *vm, const insn_t *in)
+{
+	lm_q_t value, tag;
+
+	if (!lm_t0_pop(vm, in, &value) || !lm_t0_pop(vm, in, &tag))
+		return false;
+	vm->state.t = typed_pointer(value);
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * The loop of 7.4 and 7.6 on the non-empty list in t: offer each element
+ * but the last to the receiver rv (mode next) until it answers done; t :=
+ * the element it stops at, or the last. A CAR-and-CDR trap before the
+ * first offer is the step's own, the list still in t (12.3's continuation);
+ * after it there is no restart (12.1, NU10). The funnel's work budget
+ * bounds the loop (instruction contract 3.2). `a` is not read after an
+ * offer that may allocate: a make-list receiver never answers done.
+ */
+static bool
+spread(lm_t *vm, const insn_t *in, lm_vaddr_t rv)
+{
+	bool more = true, offered = false;
+	lm_q_t a;
+
+	for (;;) {
+		if (!lm_t0_car_and_cdr_step(vm, in, &a))
+			return offered ? no_restart(vm) : false;
+		if (is_nil(vm, vm->state.t))
+			break;
+		if (!mv_offer(vm, in, rv, a, MV_NEXT, &more))
+			return false;
+		offered = true;
+		if (!more)
+			break;
+	}
+	vm->state.t = a;
+	return true;
+}
+
+/*
+ * RETURN-LIST, MISC 260 (7.4): pop a list and give its elements to the
+ * current frame's receiver, delivering (the compiler's D-RETURN returns)
+ * the one it stops at. NIL offers no values (mode none) and delivers NIL;
+ * a receiver that does not want gets the first element.
+ */
+bool
+lm_t0_op_return_list(lm_t *vm, const insn_t *in)
+{
+	lm_state_t *s = &vm->state;
+	lm_vaddr_t rv;
+	bool wants, more;
+	lm_q_t l;
+
+	if (!nil_t_known(vm, in) || !frame_receiver(vm, in, &rv, &wants) ||
+	    !lm_t0_pop(vm, in, &l))
+		return false;
+	s->t = typed_pointer(l);
+	if (is_nil(vm, s->t)) {
+		if (wants && !mv_offer(vm, in, rv, s->t, MV_NONE, &more))
+			return false;
+	} else if (!(wants ? spread(vm, in, rv) : lm_t0_car_step(vm, in)))
+		return false;
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * RETURN-SPREAD-KEEP-CONTROL, MISC 495 (7.6 with a := ap): as RETURN-LIST,
+ * but the value it stops at is pushed (CDR code 0) for the return that
+ * follows, not delivered, and its tests run in 7.6's order, which differs
+ * from 7.4's: a receiver that does not want gets the CAR step even of
+ * NIL (which can trap by the CAR-of-symbol mode, where RETURN-LIST takes
+ * NIL without a step). Then, as every keep-control row, t is delivered to
+ * the instruction's destination (section 2; the compiler's D-IGNORE
+ * delivers nothing).
+ */
+bool
+lm_t0_op_return_spread_keep_control(lm_t *vm, const insn_t *in)
+{
+	lm_state_t *s = &vm->state;
+	lm_vaddr_t rv;
+	bool wants, more;
+	lm_q_t l;
+
+	if (!nil_t_known(vm, in) || !frame_receiver(vm, in, &rv, &wants) ||
+	    !lm_t0_pop(vm, in, &l))
+		return false;
+	s->t = typed_pointer(l);
+	if (!wants) {
+		if (!lm_t0_car_step(vm, in))
+			return false;
+	} else if (is_nil(vm, s->t)) {
+		if (!mv_offer(vm, in, rv, s->t, MV_NONE, &more))
+			return false;
+	} else if (!spread(vm, in, rv))
+		return false;
+	return lm_t0_push(vm, in, typed_pointer(s->t)) &&
+	    lm_t0_deliver(vm, in);
 }

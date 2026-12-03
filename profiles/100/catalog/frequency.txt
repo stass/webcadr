@@ -31,7 +31,7 @@
   28        3071292     2427294      643998  implemented  MISC 365                         %UNIBUS-READ
   29        2795842     2151622      644220  implemented  QICAL0 CALL0                     CALL0
   30        2271042     1734435      536607  implemented  MISC 267                         INTERNAL-=
-  31        2059786     1625367      434419  specified   MISC 302                         %CATCH-OPEN
+  31        2059786     1625367      434419  implemented  MISC 302                         %CATCH-OPEN
   32        2059392     1625153      434239  implemented  MISC 153                         POPPDL-11
   33        1785301     1405406      379895  implemented  QICALL CALL                      CALL
   34        1543506     1219427      324079  implemented  QIND2 <                          <
@@ -110,7 +110,7 @@
   107           356         276          80  implemented  MISC 510                         NAMED-STRUCTURE-P
   108           346         232         114  unverified  MISC 362                         ARRAY-ACTIVE-LENGTH
   109           333          98         235  unverified  MISC 324                         COPY-ARRAY-PORTION
-  110           300         190         110  specified   MISC 303                         %CATCH-OPEN-MV
+  110           300         190         110  implemented  MISC 303                         %CATCH-OPEN-MV
   111           298         188         110  specified   MISC 429                         %UNWIND-PROTECT-CONTINUE
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
   113           282         187          95  implemented  MISC 204                         %LOGDPB
@@ -215,7 +215,7 @@
   212            18           0          18  implemented  MISC 245                         NCONS-IN-AREA
   213            16           0          16  implemented  MISC 169                         CAADR
   214            16          16           0  unverified  MISC 311                         %BLT
-  215            15           0          15  specified   MISC 355                         %CALL-MULT-VALUE-LIST
+  215            15           0          15  implemented  MISC 355                         %CALL-MULT-VALUE-LIST
   216            14           0          14  unverified  MISC 283                         ARRAY-PUSH
   217            14           0          14  unverified  MISC 483                         SET-AR-1-FORCE
   218            12           0          12  unverified  MISC 240                         %SXHASH-STRING
@@ -329,7 +329,7 @@
   -               0           0           0  implemented  MISC 249                         XCONS-IN-AREA
   -               0           0           0  unverified  MISC 250                         %SPREAD-N
   -               0           0           0  implemented  MISC 259                         RETURN-NEXT-VALUE
-  -               0           0           0  specified   MISC 260                         RETURN-LIST
+  -               0           0           0  implemented  MISC 260                         RETURN-LIST
   -               0           0           0  implemented  MISC 261                         UNBIND-TO-INDEX-UNDER-N
   -               0           0           0  implemented  MISC 273                         *PLUS
   -               0           0           0  implemented  MISC 274                         *DIF
@@ -353,8 +353,8 @@
   -               0           0           0  unverified  MISC 306                         %FEXPR-CALL
   -               0           0           0  unverified  MISC 307                         %FEXPR-CALL-MV
   -               0           0           0  unverified  MISC 308                         %FEXPR-CALL-MV-LIST
-  -               0           0           0  specified   MISC 309                         %CATCH-OPEN-MV-LIST
-  -               0           0           0  specified   MISC 310                         *CATCH
+  -               0           0           0  implemented  MISC 309                         %CATCH-OPEN-MV-LIST
+  -               0           0           0  implemented  MISC 310                         *CATCH
   -               0           0           0  unverified  MISC 313                         %XBUS-WRITE-SYNC
   -               0           0           0  unverified  MISC 317                         %P-MASK-FIELD
   -               0           0           0  unverified  MISC 318                         DEPOSIT-FIELD
@@ -372,7 +372,7 @@
   -               0           0           0  unverified  MISC 348                         %PUSH
   -               0           0           0  specified   MISC 351                         STACK-GROUP-RETURN
   -               0           0           0  unverified  MISC 353                         %MAKE-STACK-LIST
-  -               0           0           0  specified   MISC 356                         %CALL0-MULT-VALUE-LIST
+  -               0           0           0  implemented  MISC 356                         %CALL0-MULT-VALUE-LIST
   -               0           0           0  unverified  MISC 359                         %GC-FREE-REGION
   -               0           0           0  unverified  MISC 360                         %GC-FLIP
   -               0           0           0  implemented  MISC 363                         %COMPUTE-PAGE-HASH
@@ -435,7 +435,7 @@
   -               0           0           0  unverified  MISC 492                         ARRAY-IN-BOUNDS-P
   -               0           0           0  unverified  MISC 493                         ARRAY-ROW-MAJOR-INDEX
   -               0           0           0  implemented  MISC 494                         RETURN-N-KEEP-CONTROL
-  -               0           0           0  specified   MISC 495                         RETURN-SPREAD-KEEP-CONTROL
+  -               0           0           0  implemented  MISC 495                         RETURN-SPREAD-KEEP-CONTROL
   -               0           0           0  unverified  MISC 497                         %NUBUS-READ
   -               0           0           0  unverified  MISC 498                         %NUBUS-WRITE
   -               0           0           0  unverified  MISC 499                         %MICROSECOND-TIME

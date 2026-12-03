@@ -11,17 +11,21 @@ that falls outside or between its packages.
 - [High] plan S3.6, docs/nonlocal-contract.md, src/core/op_nonlocal.c:
   the nonlocal contract is open but for a return's unwind of the blocks
   open in its frame (8.1), which stops at an unwind-protect it would
-  resume (9.5), and multiple values to block and indirect receivers
-  (3.3, 4.3, 4.5 counts and `T`, 6.1-6.3, 6.5, 7.1-7.3, 7.5, 8.2), where
-  a make-list receiver (6.4) and a count of `NIL` (4.5) stop.
-  `RETURN-N-KEEP-CONTROL` also stops on a destination other than
-  `D-IGNORE`, which 7.5 step 6 delivers like any misc row (section 2,
-  "The keep-control rows deliver"): deliver `t` by 6.6 instead, with a
-  test per destination. The rest, in parts sized for one change each:
-  (b) catches and lists: `%CATCH-OPEN`, `%CATCH-OPEN-MV`,
-  `%CATCH-OPEN-MV-LIST` (4.1, 4.2), the `*CATCH` entry and misc 466 (5),
-  the make-list receiver (6.4), `%CALL-MULT-VALUE-LIST` and its `0` form
-  (4.4), `RETURN-LIST` and `RETURN-SPREAD-KEEP-CONTROL` (7.4, 7.6);
+  resume (9.5), multiple values (3.3, 4.3-4.5 but a count of `NIL`,
+  6.1-6.5, 7.1-7.4, 7.5 and 7.6 without a catch, 8.2), and catch
+  openers and normal completion (4.1, 4.2, 5), where a count of `NIL`
+  (4.5) stops. `RETURN-N-KEEP-CONTROL` also stops on a destination
+  other than `D-IGNORE`, which 7.5 step 6 delivers like any misc row
+  (section 2, "The keep-control rows deliver"): deliver `t` by 6.6
+  instead, with a test per destination. Every trap
+  inside an offer (6.2), including a make-list's allocation trap before
+  its datum is rewritten, stops as NU10's (12.1 lists only the traps
+  after the rewrite); 12.1 also does not name the car as live at a trap
+  in the cdr half of `RETURN-LIST`'s first CAR-and-CDR step. Guest words
+  held in C locals across a make-list offer's allocation (`x` in
+  `RETURN-NEXT-VALUE`, `c` in `store_list`, the rest of the list in `t`)
+  are safe only while a list allocation never purges or moves objects
+  (design 7). The rest, in parts sized for one change each:
   (c) throws: `*THROW`, `*UNWIND-STACK` (9.1), the search and its
   `THROW-TRAP` continuation (9.2), unwinding frames (9.4 steps 2-6),
   resuming a catch or unwind-protect (9.5, also the unwind-protect a return meets), `THROW-N`,
@@ -1057,10 +1061,11 @@ that falls outside or between its packages.
   misc row has no handler or no argument count stop, so `(FUNCALL #'CAR
   X)` (section 15's first fixture) stops at misc 162 (`CAR`, no catalog
   row: the compiler emits `QICAR`), and a rest-argument row (`LIST`,
-  `AREF`, and `*CATCH`, entry 0, whose operation nonlocal contract 5
-  gives as `lm_catch_entry`) stops for want of a count. Specify the misc-only CXR
-  rows and how a rest-argument row takes `k` (allocator contract 9 for
-  `LIST`), then implement them.
+  `AREF`) stops for want of a count; `*CATCH` (entry 0) is special-cased
+  to exactly two arguments (nonlocal contract 5 pops two), and another
+  count its args-info allows stops. Specify the misc-only CXR rows and
+  how a rest-argument row takes `k` (allocator contract 9 for `LIST`),
+  then implement them and fold `*CATCH` into that rule.
 - [Low] docs/callee-contract.md 11: a lexpr call with `r` = 0 (LCTYP set,
   no rest list) reaches the fast path with `sp_n` = -1, where the CADR
   takes the CAR of the function word; state it or stop on it. Also

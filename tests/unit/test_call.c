@@ -1684,13 +1684,10 @@ LM_TEST(call_mv_return_stops_on_an_adi_the_openers_never_build)
 	LM_CHECK(return_with_adi(LOC(05002), LOC(0), o) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU5"));
-	/* Storing options 0, 2 and 5 halt; a make-list receiver is 6.4's. */
+	/* Storing options 0, 2 and 5 halt. */
 	LM_CHECK(return_with_adi(LOC(05002), 011204000000u, o) == LM_STOP_HALT);
 	LM_CHECK(return_with_adi(LOC(05002), 011205000000u, o) == LM_STOP_HALT);
 	LM_CHECK(return_with_adi(LOC(05002), 011206400000u, o) == LM_STOP_HALT);
-	LM_CHECK(return_with_adi(LOC(05002), 011205400000u, o) ==
-	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "6.4"));
 	/* A block receiver with no value left halts. */
 	LM_CHECK(return_with_adi(LOC(05002), 011204400000u, o) == LM_STOP_HALT);
 	/* Its datum must be a locative from the PDL's origin to sp (NU11). */
@@ -1722,4 +1719,434 @@ LM_TEST(call_mv_receiver_chain_with_no_delta_halts)
 	poke(05005, FIX((uint32_t)D_RETURN << LM_LP_CLS_DESTINATION_POS));
 	LM_CHECK(lm_run(&vm, 3) == LM_STOP_HALT);
 	LM_CHECK(stopped(LM_STOP_HALT, "6.1"));
+}
+
+/*
+ * Catches and lists (docs/nonlocal-contract.md 4.1, 4.2, 4.4, 5, 6.4, 7.4,
+ * 7.6), laid out as its worked examples N1, N5 and M5: the special PDL at
+ * level 11, the restart PC in the caller's slot S_RPC, the *CATCH entry
+ * (microcode entry 0, misc 466) taking two arguments. A make-list
+ * receiver conses from 2000770 through the list cons cache, whose region
+ * 100's free pointer lies at 5100.
+ */
+enum { M_RETURN_LIST = 260, M_CATCH_OPEN = 302, M_CATCH_OPEN_MV = 303,
+    M_CATCH_OPEN_MV_LIST = 309, M_CATCH = 310, M_CALL_MV_LIST = 355,
+    M_CALL0_MV_LIST = 356, M_RETURN_SPREAD_KEEP_CONTROL = 495 };
+enum { S_RPC = 032, S_FOO = 033, S_7 = 034, S_4 = 035, S_T = 036,
+    S_CATCH = 037 };
+
+#define CATCH_FN  w(0, LM_DTP_U_ENTRY, 0)
+#define FOO       w(0, LM_DTP_SYMBOL, SYM + 010)
+#define SLOT0     NEXT(w(0, LM_DTP_SYMBOL, 0)) /* the list slot (NU6) */
+#define LST(a)    w(0, LM_DTP_LIST, (a))
+#define NL_UENT   (SYM + 0100)
+#define NL_UARGS  (SYM + 0140)
+#define NL_CONS   02000770u
+#define NL_LIST   (CELL + 0100)
+
+/* The *CATCH entry taking min to max arguments. */
+static void
+catch_entry_args(uint32_t min, uint32_t max)
+{
+	poke(NL_UARGS, FIX((min << LM_ARG_DESC_MIN_ARGS_POS) | max));
+}
+
+static void
+nl_setup(uint32_t rpc)
+{
+	mv_setup();
+	vm.state.sb = SPDL_O + 011;
+	vm.state.lcons_cache[0] = FIX(040);
+	vm.state.lcons_cache[1] = 0100;
+	vm.state.lcons_cache[2] = FIX(NL_CONS);
+	vm.state.lcons_cache[3] = FIX(02001000);
+	vm.state.lcons_cache[4] = 02000000;
+	vm.a_memory[042] = FIX(040);
+	vm.a_memory[LM_AM_A_AMCENT] = FIX(1);
+	vm.a_memory[LM_AM_A_V_MICRO_CODE_ENTRY_AREA] = FIX(NL_UENT);
+	vm.a_memory[LM_AM_A_V_MICRO_CODE_ENTRY_ARGS_INFO_AREA] = FIX(NL_UARGS);
+	poke(NL_UENT, FIX(M_CATCH - 0200));
+	catch_entry_args(2, 2);
+	poke(CALLER + S_RPC, FIX(rpc));
+	poke(CALLER + S_FOO, FOO);
+	poke(CALLER + S_7, FIX(7));
+	poke(CALLER + S_4, FIX(4));
+	poke(CALLER + S_T, T_WORD);
+	poke(CALLER + S_CATCH, CATCH_FN);
+	/* (1 2 3), CDR-coded, in MV_F's and MV_H's slot V_5. */
+	poke(NL_LIST, NEXT(FIX(1)));
+	poke(NL_LIST + 1, NEXT(FIX(2)));
+	poke(NL_LIST + 2, LAST(FIX(3)));
+	poke(MV_F + V_5, LST(NL_LIST));
+	poke(MV_H + V_5, LST(NL_LIST));
+}
+
+/* The caller's code from pc 40, its pc set there. */
+#define CALLER_CODE(...) do { \
+	const uint16_t h_[] = { __VA_ARGS__ }; \
+	for (size_t i_ = 0; i_ < sizeof(h_) / sizeof(h_[0]); i_++) \
+		insn(CALLER, CODE + (uint32_t)i_, h_[i_]); \
+	vm.state.pc = CODE; \
+} while (0)
+
+/* The typed pointer of the word at va. */
+static lm_q_t
+peek_tp(lm_vaddr_t va)
+{
+	return lm_q_with_cdr_code(peek(va), 0);
+}
+
+/* N1: (CATCH 'FOO 7) to D-PDL opens, completes and leaves 7 at 5005. */
+LM_TEST(nl_n1_catch_opens_and_completes)
+{
+	nl_setup(044);
+	CALLER_CODE(op(OP_MOVE, D_PDL, R_FEF_REG, S_RPC),
+	    misc(M_CATCH_OPEN, D_PDL), op(OP_MOVE, D_PDL, R_FEF_REG, S_FOO),
+	    op(OP_MOVE, D_LAST, R_FEF_REG, S_7));
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05005) == FIX(011) && peek(05006) == 011224000000u);
+	LM_CHECK(peek(05007) == 011200000044u && peek(05010) == 011210000000u);
+	LM_CHECK(peek(05011) == 01204206014u && peek(05014) == CATCH_FN);
+	LM_CHECK(vm.state.ipmark == 05014 && vm.state.sp == 05014);
+	LM_CHECK(vm.state.ap == AP && vm.state.t == CATCH_FN);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP);
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(7)));
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 044);
+}
+
+/* An empty special PDL is level -1, stored in 25 bits (9.5 step 3). */
+LM_TEST(nl_catch_open_stores_an_empty_special_pdl_as_177777777)
+{
+	nl_setup(044);
+	vm.state.sb = SPDL_O - 1;
+	CALLER_CODE(op(OP_MOVE, D_PDL, R_FEF_REG, S_RPC),
+	    misc(M_CATCH_OPEN, D_IGNORE));
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05005) == FIX(0177777777) && peek(05011) == 01204006014u);
+}
+
+/* 5: misc 466 executed directly pops the value and the tag, delivers. */
+LM_TEST(nl_catch_executed_directly_delivers_the_value)
+{
+	nl_setup(044);
+	poke(05005, NEXT(FOO));
+	poke(05006, NEXT(FIX(7)));
+	vm.state.sp = 05006;
+	LM_CHECK(step_at(CODE, misc(M_CATCH, D_PDL)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(7)));
+	LM_CHECK(vm.state.t == FIX(7) && vm.state.ap == AP);
+}
+
+/*
+ * 5 with callee contract 3: *CATCH called as a function with no ADI
+ * returns its value; a count other than two, which its args-info allowed,
+ * stops in the entered frame.
+ */
+LM_TEST(nl_catch_entry_called_as_a_function)
+{
+	nl_setup(044);
+	CALLER_CODE(op(OP_CALL, D_PDL, R_FEF_REG, S_CATCH),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_FOO),
+	    op(OP_MOVE, D_LAST, R_FEF_REG, S_7));
+	LM_CHECK(run(3));
+	LM_CHECK(vm.state.ap == AP && vm.state.sp == 05005);
+	LM_CHECK(peek(05005) == NEXT(FIX(7)) && vm.state.pc == 043);
+
+	nl_setup(044);
+	catch_entry_args(1, 3);
+	CALLER_CODE(op(OP_CALL, D_PDL, R_FEF_REG, S_CATCH),
+	    op(OP_MOVE, D_LAST, R_FEF_REG, S_7));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "argument count"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05011);
+
+	nl_setup(044);
+	catch_entry_args(1, 3);
+	CALLER_CODE(op(OP_CALL, D_PDL, R_FEF_REG, S_CATCH),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_FOO),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_FOO),
+	    op(OP_MOVE, D_LAST, R_FEF_REG, S_7));
+	LM_CHECK(lm_run(&vm, 4) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "argument count"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05013);
+}
+
+/* 4.2 with 4.5: count T links the catch's receiver to the frame's (bit 30). */
+LM_TEST(nl_catch_open_mv_count_t_links_to_the_frames_receiver)
+{
+	nl_setup(045);
+	poke(CALLER + S_4, T_WORD);
+	CALLER_CODE(op(OP_MOVE, D_PDL, R_FEF_REG, S_RPC),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_4),
+	    misc(M_CATCH_OPEN_MV, D_PDL));
+	LM_CHECK(run(3));
+	/* The caller's caller wants one value: the link is NIL|P. */
+	LM_CHECK(peek(05011) == (NIL | ADI_FLAG) && peek(05012) == 011206000000u);
+	LM_CHECK(peek(05013) == 01204207016u && vm.state.ipmark == 05016);
+}
+
+/* 12.1, NU10: a RPLACD trap inside a make-list offer has no restart. */
+LM_TEST(nl_make_list_trap_has_no_restart)
+{
+	nl_setup(044);
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	poke(05005, NEXT(FEFP(MV_F)));
+	vm.state.sp = 05005;
+	LM_CHECK(step_at(CODE, misc(M_CALL0_MV_LIST, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	/* The datum names a cell whose CDR code is CDR-ERROR. */
+	poke(NL_LIST + 020, w(LM_CDR_ERROR, LM_DTP_FIX, 1));
+	poke(05006, LST(NL_LIST + 020));
+	LM_CHECK(lm_run(&vm, 3) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU10"));
+	LM_CHECK(vm.state.stop.trap != NULL);
+	LM_CHECK(peek(05006) == LST(NL_CONS));
+}
+
+/* N5: an unwind-protect's normal exit stores the value in its first slot. */
+LM_TEST(nl_n5_catch_open_mv_fills_the_first_of_four_slots)
+{
+	nl_setup(045);
+	CALLER_CODE(op(OP_MOVE, D_PDL, R_FEF_REG, S_RPC),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_4),
+	    misc(M_CATCH_OPEN_MV, D_IGNORE),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_T),
+	    op(OP_MOVE, D_LAST, R_FEF_REG, S_7));
+	LM_CHECK(run(3));
+	for (lm_vaddr_t a = 05005; a <= 05010; a++)
+		LM_CHECK(peek(a) == NEXT(NIL));
+	LM_CHECK(peek(05011) == FIX(011) && peek(05012) == 011224000000u);
+	LM_CHECK(peek(05013) == 011200000045u && peek(05014) == 011210000000u);
+	LM_CHECK(peek(05015) == 013200005005u && peek(05016) == 011204400404u);
+	LM_CHECK(peek(05017) == 01204011022u && peek(05022) == CATCH_FN);
+	LM_CHECK(vm.state.ipmark == 05022 && vm.state.sp == 05022);
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05005) == NEXT(FIX(7)) && peek(05006) == NEXT(NIL));
+	LM_CHECK(peek(05016) == 011204400403u && peek(05015) == 013200005006u);
+	LM_CHECK(vm.state.sp == 05010 && vm.state.ap == AP);
+	LM_CHECK(vm.state.ipmark == AP && vm.state.pc == 045);
+}
+
+/* 4.2, 4.5: a count of NIL (part c's search) or 0 stops, nothing popped. */
+LM_TEST(nl_catch_open_mv_checks_its_count)
+{
+	const lm_q_t counts[] = { NIL, FIX(0) };
+
+	for (size_t i = 0; i < 2; i++) {
+		nl_setup(045);
+		poke(CALLER + S_4, counts[i]);
+		CALLER_CODE(op(OP_MOVE, D_PDL, R_FEF_REG, S_RPC),
+		    op(OP_MOVE, D_PDL, R_FEF_REG, S_4),
+		    misc(M_CATCH_OPEN_MV, D_IGNORE));
+		LM_CHECK(lm_run(&vm, 3) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, i == 0 ? "9.2" : "NU4"));
+		LM_CHECK(vm.state.sp == 05006 && vm.state.ipmark == AP);
+	}
+}
+
+/* 4.2, 6.4: (MULTIPLE-VALUE-LIST (CATCH 'FOO 7)) leaves the list (7). */
+LM_TEST(nl_catch_open_mv_list_collects_the_value)
+{
+	nl_setup(044);
+	CALLER_CODE(op(OP_MOVE, D_PDL, R_FEF_REG, S_RPC),
+	    misc(M_CATCH_OPEN_MV_LIST, D_IGNORE),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, S_FOO),
+	    op(OP_MOVE, D_LAST, R_FEF_REG, S_7));
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05005) == SLOT0 && peek(05006) == FIX(011));
+	LM_CHECK(peek(05007) == 011224000000u && peek(05010) == 011200000044u);
+	LM_CHECK(peek(05011) == 011210000000u && peek(05012) == 013200005005u);
+	LM_CHECK(peek(05013) == 011205400000u && peek(05014) == 01204007417u);
+	LM_CHECK(peek(05017) == CATCH_FN && vm.state.sp == 05017);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.sp == 05005 && vm.state.ap == AP && vm.state.pc == 044);
+	LM_CHECK(peek(05005) == NEXT(LST(NL_CONS)));
+	LM_CHECK(peek_tp(NL_CONS) == FIX(7) && peek_tp(NL_CONS + 1) == NIL);
+	LM_CHECK(peek(05012) == (LST(NL_CONS) | ADI_FLAG));
+	LM_CHECK(peek(05013) == 011205400000u);
+}
+
+/* 4.4: %CALL-MULT-VALUE-LIST opens the block without activating it. */
+LM_TEST(nl_call_mult_value_list_opens_the_block)
+{
+	nl_setup(044);
+	poke(05005, NEXT(FEFP(MV_F)));
+	vm.state.sp = 05005;
+	LM_CHECK(step_at(CODE, misc(M_CALL_MV_LIST, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == SLOT0 && peek(05006) == LOC(05005));
+	LM_CHECK(peek(05007) == 011205400000u && peek(05010) == 01204005413u);
+	LM_CHECK(peek(05013) == NEXT(FEFP(MV_F)));
+	LM_CHECK(vm.state.ipmark == 05013 && vm.state.sp == 05013);
+	LM_CHECK(vm.state.ap == AP && vm.state.t == NEXT(FEFP(MV_F)));
+}
+
+/* M5: %CALL0-MULT-VALUE-LIST of F, which returns 1 and 2, leaves (1 2). */
+LM_TEST(nl_m5_call0_mult_value_list_lists_the_values)
+{
+	nl_setup(044);
+	poke(05005, NEXT(FEFP(MV_F)));
+	vm.state.sp = 05005;
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_1),
+	    op(OP_MOVE, D_PDL, R_FEF_REG, V_2), misc(M_RETURN_2, D_IGNORE));
+	LM_CHECK(step_at(CODE, misc(M_CALL0_MV_LIST, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.ap == 05013 && vm.state.pc == 030);
+	LM_CHECK(run(3));
+	LM_CHECK(vm.state.sp == 05005 && vm.state.ap == AP && vm.state.pc == 041);
+	LM_CHECK(peek(05005) == NEXT(LST(NL_CONS)));
+	LM_CHECK(peek_tp(NL_CONS) == FIX(1));
+	LM_CHECK(peek_tp(NL_CONS + 1) == LST(NL_CONS + 2));
+	LM_CHECK(peek_tp(NL_CONS + 2) == FIX(2) && peek_tp(NL_CONS + 3) == NIL);
+	LM_CHECK(peek(05006) == LST(NL_CONS + 2));
+}
+
+/* F: (VALUES-LIST l) with l in V_5, compiled RETURN-LIST D-RETURN. */
+static void
+f_returns_list(lm_q_t l)
+{
+	poke(MV_F + V_5, l);
+	CODE_OF(MV_F, op(OP_MOVE, D_PDL, R_FEF_REG, V_5),
+	    misc(M_RETURN_LIST, D_RETURN));
+}
+
+/* 7.4: RETURN-LIST offers the elements, returning the one it stops at. */
+LM_TEST(nl_return_list_offers_the_elements)
+{
+	/* (1 2 3) to two slots: full at 2. */
+	nl_setup(044);
+	f_returns_list(LST(NL_LIST));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+	LM_CHECK(vm.state.t == FIX(2));
+
+	/* (2 3) to three slots: the last returned, the third slot NIL. */
+	nl_setup(044);
+	f_returns_list(LST(NL_LIST + 1));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(3)) == LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05005) == NEXT(FIX(2)) && peek(05006) == NEXT(FIX(3)));
+	LM_CHECK(peek(05007) == NEXT(NIL) && vm.state.sp == 05007);
+	LM_CHECK(vm.state.ap == AP && vm.state.pc == 041);
+
+	/* A caller that wants one value gets the first. */
+	nl_setup(044);
+	f_returns_list(LST(NL_LIST));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MF)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+	LM_CHECK(vm.state.ap == AP);
+}
+
+/* 7.4 with 6.4: (MULTIPLE-VALUE-LIST (VALUES-LIST l)) and of (VALUES). */
+LM_TEST(nl_return_list_to_a_make_list_receiver)
+{
+	nl_setup(044);
+	f_returns_list(LST(NL_LIST + 1));
+	poke(05005, NEXT(FEFP(MV_F)));
+	vm.state.sp = 05005;
+	LM_CHECK(step_at(CODE, misc(M_CALL0_MV_LIST, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(LST(NL_CONS)));
+	LM_CHECK(peek_tp(NL_CONS) == FIX(2));
+	LM_CHECK(peek_tp(NL_CONS + 1) == LST(NL_CONS + 2));
+	LM_CHECK(peek_tp(NL_CONS + 2) == FIX(3) && peek_tp(NL_CONS + 3) == NIL);
+
+	/* NIL: the receiver is used up (mode none), the slot untouched. */
+	nl_setup(044);
+	f_returns_list(NIL);
+	poke(05005, NEXT(FEFP(MV_F)));
+	vm.state.sp = 05005;
+	LM_CHECK(step_at(CODE, misc(M_CALL0_MV_LIST, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == SLOT0);
+	LM_CHECK(peek(05007) == 011235400000u && vm.state.t == NIL);
+	LM_CHECK(vm.state.lcons_cache[2] == FIX(NL_CONS));
+
+	/* A datum other than a locative or a list stops (6.4, 13). */
+	nl_setup(044);
+	f_returns_list(LST(NL_LIST + 1));
+	poke(05005, NEXT(FEFP(MV_F)));
+	vm.state.sp = 05005;
+	LM_CHECK(step_at(CODE, misc(M_CALL0_MV_LIST, D_IGNORE)) ==
+	    LM_STOP_BUDGET);
+	poke(05006, FIX(05005));
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "neither a locative"));
+	LM_CHECK(peek(05006) == FIX(05005));
+}
+
+/* 12.1, NU10: a CAR trap after an offer changed the receiver stops. */
+LM_TEST(nl_return_list_trap_after_an_offer_stops)
+{
+	nl_setup(044);
+	poke(NL_LIST + 010, w(LM_CDR_NORMAL, LM_DTP_FIX, 1));
+	poke(NL_LIST + 011, w(LM_CDR_ERROR, LM_DTP_FIX, 5));
+	f_returns_list(LST(NL_LIST + 010));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "NU10"));
+	LM_CHECK(peek(05005) == NEXT(FIX(1)));
+
+	/* Before any offer the trap is the CAR step's own. */
+	nl_setup(044);
+	f_returns_list(FIX(5));
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_F), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(lm_run(&vm, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.stop.trap != NULL &&
+	    !stopped(LM_STOP_UNIMPLEMENTED, "NU10"));
+}
+
+/* H: (MULTIPLE-VALUE-PROG1 (VALUES-LIST l) ...) forwarding to its caller. */
+static void
+h_spreads(unsigned dest)
+{
+	CODE_OF(MV_H, op(OP_MOVE, D_PDL, R_FEF_REG, V_5),
+	    misc(M_RETURN_SPREAD_KEEP_CONTROL, dest),
+	    op(OP_MOVE, D_RETURN, POP_REG));
+}
+
+/* 7.6: RETURN-SPREAD-KEEP-CONTROL offers, then pushes the last value. */
+LM_TEST(nl_return_spread_keep_control_pushes_the_value_it_stops_at)
+{
+	nl_setup(044);
+	h_spreads(D_IGNORE);
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.ap == 05014 && vm.state.sp == 05015);
+	LM_CHECK(peek(05015) == FIX(2) && peek(05005) == NEXT(FIX(1)));
+	LM_CHECK(run(1));
+	LM_CHECK(two_slots_hold(FIX(1), FIX(2)));
+
+	/* A caller that wants one value: the first, pushed. */
+	nl_setup(044);
+	h_spreads(D_IGNORE);
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_MH)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05011);
+	LM_CHECK(peek(05011) == FIX(1));
+
+	/* NIL: no values; NIL pushed. */
+	nl_setup(044);
+	h_spreads(D_IGNORE);
+	poke(MV_H + V_5, NIL);
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(peek(05015) == NIL && peek(05005) == NEXT(NIL));
+	LM_CHECK(peek(05010) == 011204400201u);
+
+	/* Section 2: the row delivers t; D-PDL pushes it again, CDR-NEXT. */
+	nl_setup(044);
+	h_spreads(D_PDL);
+	LM_CHECK(mv_call(M_CALL0_MV, FEFP(MV_H), FIX(2)) == LM_STOP_BUDGET);
+	LM_CHECK(run(2));
+	LM_CHECK(vm.state.sp == 05016 && peek(05015) == FIX(2));
+	LM_CHECK(peek(05016) == NEXT(FIX(2)));
 }

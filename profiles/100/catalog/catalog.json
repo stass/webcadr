@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "4d1d985cabff121228734ea543862553e2a97a8285c0ff6be6089b17545f30a9"
+      "sha256": "0f12e924784750588dbc1877886299f64ce715d6bb3a6d70b0d768374dd19fcf"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -10871,8 +10871,8 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_return_list_offers_the_elements, nl_return_list_to_a_make_list_receiver, nl_return_list_trap_after_an_offer_stops; no reference fixture: no committed fixture reaches the row (NU10's fixture would)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -10885,7 +10885,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13320,8 +13320,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_catch_open (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_n1_catch_opens_and_completes, nl_catch_open_stores_an_empty_special_pdl_as_177777777; no reference fixture: no committed fixture reaches the row (the contract's N1 as a reference fixture closes NU1 and NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13334,7 +13334,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1625367,
         "listener": 434419
@@ -13381,8 +13381,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_catch_open_mv (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_n5_catch_open_mv_fills_the_first_of_four_slots, nl_catch_open_mv_checks_its_count, nl_catch_open_mv_count_t_links_to_the_frames_receiver; no reference fixture: no committed fixture reaches the row (the contract's N5 as a reference fixture closes NU9); a count of NIL stops for S3.6 part (c)'s search",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13395,7 +13395,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 190,
         "listener": 110
@@ -13692,8 +13692,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_catch_open_mv_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_catch_open_mv_list_collects_the_value; no reference fixture: no committed fixture reaches the row",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13706,7 +13706,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13752,8 +13752,8 @@
       ],
       "allocates": "yes: conses one cell for a make-list receiver (%CATCH-OPEN-MV-LIST, S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_catch (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_catch_executed_directly_delivers_the_value, nl_catch_entry_called_as_a_function, nl_n1_catch_opens_and_completes; no reference fixture: no committed fixture reaches the row",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13771,7 +13771,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -16181,8 +16181,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_call_mult_value_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_call_mult_value_list_opens_the_block; no reference fixture: no committed fixture reaches the row (the contract's M5 as a reference fixture closes NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16195,7 +16195,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 15
@@ -16240,8 +16240,8 @@
       ],
       "allocates": "no; the call activation it ends with is an allocation point whatever the callee (a function: make-list conses and binding write tests; a stack group: SG-CALL's leave cleans and tests the outgoing stack group, stack-group contract 8.3 and 4), not counted here (profiles/100/README.md)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_call0_mult_value_list (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_m5_call0_mult_value_list_lists_the_values, nl_return_list_to_a_make_list_receiver, nl_make_list_trap_has_no_restart; no reference fixture: no committed fixture reaches the row (the contract's M5 as a reference fixture closes NU9)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16254,7 +16254,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -23456,8 +23456,8 @@
       ],
       "allocates": "yes: conses one cell per value for a make-list receiver (S3.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_return_spread_keep_control (src/core/op_nonlocal.c)",
+      "test": "unit: tests/unit/test_call.c nl_return_spread_keep_control_pushes_the_value_it_stops_at; no reference fixture: no committed fixture reaches the row",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -23470,7 +23470,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
