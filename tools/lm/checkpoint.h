@@ -11,8 +11,9 @@
  *
  * The engine's state is the machine (lm_t, its A-memory included, and the
  * store of lm/mem.h) and what lm_load kept beside it from the entry image
- * and no layer owns yet: the MACH words lm_state_t has no field for
- * (flags, bus status) and the disk section. In order: every MACH field;
+ * and no layer owns yet: the MACH flags, which lm_state_t has no field
+ * for, the A-memory words outside the compared set, the page hash table's
+ * place and the disk section. In order: every MACH field;
  * every A-memory word; every frame the checkpoint records, and for a complete
  * checkpoint every other frame against zero; the disk write generation,
  * overlay and recorded blocks.
@@ -27,6 +28,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "lm/interp.h"
 #include "lm/state_image.h"
@@ -69,5 +71,12 @@ typedef struct lm_checkpoint_result {
 void lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
     const lm_state_records_t *entry_records, const lm_state_image_t *ck,
     const lm_state_records_t *ck_records, lm_checkpoint_result_t *out);
+
+/* Prints d as one indented line: where, the reference's value, the engine's. */
+void lm_checkpoint_print_diff(FILE *out, const lm_diff_t *d);
+
+/* Prints `absorbed:` and the count of each exclusion, X1 to X8, as a line. */
+void lm_checkpoint_print_absorbed(FILE *out,
+    const lm_checkpoint_result_t *r);
 
 #endif

@@ -170,17 +170,17 @@ first page-in, TV access or `%DISK-OP`.
   clear.
 * AMEM is the machine's A-memory, which holds the window and compared
   words and zero elsewhere, with the registers of steps 3 and 5 written
-  from what they describe: the declared page hash table, as fixnums; the
-  PDL bounds, untyped; the constants origin as a fixnum, `NIL` and `T`,
+  from what they describe: the declared page hash table, its origin a
+  fixnum and its index mask and limit untyped; the PDL bounds, untyped; the constants origin as a fixnum, `NIL` and `T`,
   each zero while unknown; `M-AP`, `ap`'s offset from `A-QLPDLO` modulo
   the buffer's 1024 words, and `A-LOCALP`, `M-AP` plus the frame's local
   block origin while `localp_known`, else `M-AP` plus 0400, which no
   8-bit origin equals, so the loader reads it back as unknown (state
   contract D7). The loader uses only the difference of the two, so this
   choice of `M-AP` is unobservable to it; it gives the S0.7 export's
-  `M-AP` 3 at the first instruction of a boot (`docs/boot-contract.md` section 9). The tags of the page-table
-  registers are unverified against an export, and the loader takes only
-  their pointers.
+  `M-AP` 3 at the first instruction of a boot (`docs/boot-contract.md` section 9). Each tag is the CADR's
+  in both S0.7 exports (`docs/state-contract.md` 6.2, loader words); the
+  loader takes only the pointers of the page-table registers.
 
 ## 3. The boundary record and the digest
 
@@ -287,7 +287,7 @@ with and without devices.
 ## 5. The commands
 
 ```
-lm boot    DISK [--state OUT]
+lm boot    DISK [--state OUT] [--compare REF]
 lm run     [--replay LOG] IMAGE M
 lm trace   [--replay LOG] [--full] IMAGE M
 lm compare [--replay LOG] TRACE IMAGE [CHECKPOINT...]
@@ -443,6 +443,32 @@ commands refuse one (not a regular file, not whole blocks, larger than
 the largest pack) and a failed write are status 2; a disk `lm_boot`
 refuses is reported as its stop, with status 1. The image holds guest words; like a trace it
 is run data and stays outside the repository.
+
+With `--compare REF` it compares the booted machine with `REF`, a
+reference state image of the same disk at the same boundary (a `usim`
+export at boundary 1), under `docs/boot-contract.md` section 8. It is
+section 5.3's checkpoint comparison with the booted machine as the
+engine and the image `--state` would write as its entry: every MACH
+field; every A-memory word, those outside the compared set absorbed by
+X5 and the X2 words by X2, except the page hash table's registers
+(`A-V-PAGE-TABLE-AREA`, `A-PHT-INDEX-MASK`, `A-PHT-INDEX-LIMIT`), which
+are compared whole as section 5.3's selector words, so the image `lm_save`
+writes carries the CADR's tags for them (`docs/state-contract.md` 6.2,
+loader words); every word of every frame, the X3 words of
+frame 1 absorbed, the free frames (a dummy entry of the reference's page
+hash table holds them; at boundary 1 every frame from the findcore scan
+pointer on) by X6, and regular-PDL words above `sp` by X8; and the disk
+section, its write generation, overlay identifier, recorded block
+numbers and contents. It prints `compare REF: agrees` or
+`compare REF: differs in N locations; the first K:` and the first 16
+differences in section 5.3's form (where, the reference's value, then
+the boot's as the engine's), then what each exclusion absorbed. Status
+is 0 when they agree and 1 when they differ. A reference the state
+image reader refuses, one whose IDNT differs from the boot's (another
+disk, band or microload) or that stands at another boundary, and one
+with other configured memory are status 2. `REF` is read whole before
+the boot and before `OUT` is written, so with both options the
+comparison is with `REF` as it was, even when `OUT` names the same file.
 
 ## 6. Narrowing a divergence
 

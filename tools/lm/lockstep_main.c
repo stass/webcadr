@@ -703,29 +703,6 @@ check_line(comparer_t *c, const lm_t *vm, const lm_record_t *r)
 	return SEEN_GO;
 }
 
-static void
-print_diff(const lm_diff_t *d)
-{
-	switch (d->where) {
-	case LM_DIFF_MACH:
-		printf("  MACH %s: reference %" PRIo64 ", engine %" PRIo64 "\n",
-		    d->name, d->ref, d->engine);
-		break;
-	case LM_DIFF_AMEM:
-		printf("  A-memory %" PRIo32 ": reference %011" PRIo64
-		    ", engine %011" PRIo64 "\n", d->address, d->ref, d->engine);
-		break;
-	case LM_DIFF_MEM:
-		printf("  memory %08" PRIo32 ": reference %011" PRIo64
-		    ", engine %011" PRIo64 "\n", d->address, d->ref, d->engine);
-		break;
-	case LM_DIFF_DISK:
-		printf("  disk %s %" PRIo32 ": reference %" PRIo64 ", engine %"
-		    PRIo64 "\n", d->name, d->address, d->ref, d->engine);
-		break;
-	}
-}
-
 /* Reads a checkpoint whole, with its records; false when refused. */
 static bool
 read_checkpoint(const comparer_t *c, const char *path, lm_file_bytes_t *f,
@@ -787,7 +764,7 @@ compare_checkpoint(comparer_t *c, const lm_t *vm, const checkpoint_t *k)
 	    " locations; the first %" PRIu32 ":\n", k->path, k->boundary,
 	    res->differences, res->shown_count);
 	for (uint32_t i = 0; i < res->shown_count; i++)
-		print_diff(&res->shown[i]);
+		lm_checkpoint_print_diff(stdout, &res->shown[i]);
 	c->status = STATUS_ENGINE;
 done:
 	lm_state_records_free(&rec);
@@ -894,9 +871,6 @@ skip_to_image(comparer_t *c)
 static void
 print_summary(const comparer_t *c, const lm_record_t *last)
 {
-	static const char *const names[LM_EXCLUSIONS] = {"X1", "X2", "X3", "X4",
-	    "X5", "X6", "X7", "X8"};
-
 	printf("agree: boundaries %" PRIu64 " to %" PRIu64 ", %" PRIu64
 	    " instructions\n", c->m->n, last->count, last->count - c->m->n);
 	printf("lines checked: I %" PRIu64 ", D %" PRIu64 "; D unchecked %"
@@ -908,10 +882,7 @@ print_summary(const comparer_t *c, const lm_record_t *last)
 	else
 		printf("digests not checked: no seed\n");
 	printf("checkpoints compared: %" PRIu32 "\n", c->compared);
-	printf("absorbed:");
-	for (unsigned i = 0; i < LM_EXCLUSIONS; i++)
-		printf(" %s %" PRIu64, names[i], c->result.absorbed[i]);
-	putchar('\n');
+	lm_checkpoint_print_absorbed(stdout, &c->result);
 }
 
 int

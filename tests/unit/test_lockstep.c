@@ -356,8 +356,21 @@ sys_com(lm_state_records_t *r)
 	return frame_words(r, 1);
 }
 
+/* X3's ends. */
 static void seed_x3(lm_state_image_t *c, lm_state_records_t *r)
-{ (void)c; sys_com(r)[0440 - 0400]++; }
+{
+	(void)c;
+	sys_com(r)[0440 - 0400]++;
+	sys_com(r)[0477 - 0400]++;
+}
+/* Words of frame 1 above X3, which are compared; 740 is in the disk
+ * command lists. */
+static void seed_past_x3(lm_state_image_t *c, lm_state_records_t *r)
+{
+	(void)c;
+	sys_com(r)[0500 - 0400]++;
+	sys_com(r)[0740 - 0400]++;
+}
 static void seed_memory(lm_state_image_t *c, lm_state_records_t *r)
 { (void)c; sys_com(r)[0437 - 0400]++; }
 static void seed_presence(lm_state_image_t *c, lm_state_records_t *r)
@@ -441,7 +454,10 @@ LM_TEST(lockstep_checkpoint_compares_mach_amem_memory_less_exclusions)
 	LM_CHECK(res.differences == 1 && res.shown[0].address == 040);
 	LM_CHECK(sys_com(&entry_records) != NULL);
 	res = self_compare(seed_x3);
-	LM_CHECK(res.differences == 0 && res.absorbed[2] == 1);
+	LM_CHECK(res.differences == 0 && res.absorbed[2] == 2);
+	res = self_compare(seed_past_x3);
+	LM_CHECK(res.differences == 2 && res.absorbed[2] == 0 &&
+	    res.shown[0].address == 0500 && res.shown[1].address == 0740);
 	res = self_compare(seed_memory);
 	LM_CHECK(res.differences == 1 && res.shown[0].where == LM_DIFF_MEM &&
 	    res.shown[0].address == 0437);

@@ -6,7 +6,8 @@
 # (tests/unit/boot_disk.h), which the unit test
 # save_writes_the_disk_the_lm_boot_test_boots writes to LM_BOOT_DISK: the
 # entry it prints, the state image it writes and that `lm state` and
-# `lm run` read, and its refusals. `make check-unit` runs it with LM and
+# `lm run` read, its comparison with a reference image (here its own, as
+# written and with words changed), and its refusals. `make check-unit` runs it with LM and
 # LM_BOOT_DISK set, after the unit tests.
 #
 #   LM=build/native/lm LM_BOOT_DISK=build/native/boot-disk.img \
@@ -20,6 +21,11 @@ require "tmpdir"
 class TestLmBoot < Minitest::Test
   BLOCK = 1024
   BAND_START = 40 # the band's first block (boot_disk.h)
+  END_BYTES = 16 + 32 # END's section header and SHA-256
+  IDNT_DISK_DIGEST_AT = 32 + 16 + 32 # the base disk's SHA-256 in IDNT
+  # MACH's first two u64 fields, after the header and IDNT (each with its
+  # section header) and MACH's section header; the low words, little-endian.
+  MACH_AT = { icount: 32 + 16 + 160 + 16, vtime: 32 + 16 + 160 + 16 + 8 }.freeze
   Result = Data.define(:out, :err, :status)
 
   def test_boots_the_disk_and_prints_the_entry
@@ -70,11 +76,87 @@ class TestLmBoot < Minitest::Test
     end
   end
 
+  def test_compares_with_its_own_state_image_and_agrees
+    Dir.mktmpdir do |dir|
+      ref = File.join(dir, "ref.lmstate")
+      assert run_lm("boot", disk, "--state", ref).status.success?
+      result = run_lm("boot", "--compare", ref, disk)
+      assert_equal 0, result.status.exitstatus, result.err
+      assert_equal ["compare #{ref}: agrees", "absorbed: X1 0 X2 0 X3 0 X4 0 X5 0 X6 0 X7 0 X8 0"],
+                   result.out.lines(chomp: true).last(2)
+      both = run_lm("boot", disk, "--state", File.join(dir, "again"), "--compare", ref)
+      assert_equal 0, both.status.exitstatus, both.err
+      assert_equal File.binread(ref), File.binread(File.join(dir, "again"))
+    end
+  end
+
+  # REF is read before OUT is written, so naming one file for both
+  # compares with the file as it was, then replaces it.
+  def test_compares_with_the_reference_as_it_was_when_out_names_it_too
+    Dir.mktmpdir do |dir|
+      ref = File.join(dir, "ref.lmstate")
+      assert run_lm("boot", disk, "--state", ref).status.success?
+      own = File.binread(ref)
+      File.binwrite(ref, reseal(add_to_word(own, a_word(0o40), 1)))
+      result = run_lm("boot", disk, "--state", ref, "--compare", ref)
+      assert_equal 1, result.status.exitstatus, result.err
+      assert_includes result.out, "differs in 1 locations"
+      assert_equal own, File.binread(ref)
+    end
+  end
+
+  # A-memory 40 is compared (A-VERSION); 300 lies outside the compared set
+  # and is X5's.
+  def test_prints_a_difference_and_counts_an_excluded_one
+    Dir.mktmpdir do |dir|
+      ref = File.join(dir, "ref.lmstate")
+      assert run_lm("boot", disk, "--state", ref).status.success?
+      bytes = File.binread(ref)
+      File.binwrite(ref, reseal(add_to_word(add_to_word(bytes, a_word(0o40), 1), a_word(0o300), 1)))
+      result = run_lm("boot", disk, "--compare", ref)
+      assert_equal 1, result.status.exitstatus, result.err
+      version = bytes.byteslice(a_word(0o40), 4).unpack1("L<")
+      assert_equal ["compare #{ref}: differs in 1 locations; the first 1:",
+                    format("  A-memory 40: reference %011o, engine %011o", version + 1, version),
+                    "absorbed: X1 0 X2 0 X3 0 X4 0 X5 1 X6 0 X7 0 X8 0"],
+                   result.out.lines(chomp: true).last(3)
+    end
+  end
+
+  def test_refuses_a_reference_of_another_disk_or_not_an_image
+    Dir.mktmpdir do |dir|
+      ref = File.join(dir, "ref.lmstate")
+      assert run_lm("boot", disk, "--state", ref).status.success?
+      bytes = File.binread(ref)
+      File.binwrite(ref, reseal(add_to_word(bytes, IDNT_DISK_DIGEST_AT, 1)))
+      result = run_lm("boot", disk, "--compare", ref)
+      assert_equal 2, result.status.exitstatus
+      assert_equal "lm: #{ref}: its IDNT differs from the boot's\n", result.err
+      result = run_lm("boot", disk, "--compare", disk)
+      assert_equal 2, result.status.exitstatus
+      assert_match(/\Alm: #{Regexp.escape(disk)}: /, result.err)
+    end
+  end
+
+  # One instruction later: icount and vtime each one more.
+  def test_refuses_a_reference_at_another_boundary
+    Dir.mktmpdir do |dir|
+      ref = File.join(dir, "ref.lmstate")
+      assert run_lm("boot", disk, "--state", ref).status.success?
+      bytes = %i[icount vtime].reduce(File.binread(ref)) { |b, field| add_to_word(b, MACH_AT.fetch(field), 1) }
+      File.binwrite(ref, reseal(bytes))
+      result = run_lm("boot", disk, "--compare", ref)
+      assert_equal 2, result.status.exitstatus
+      assert_equal "lm: #{ref}: it stands at boundary 2, the boot at 1\n", result.err
+    end
+  end
+
   def test_refuses_bad_arguments_with_the_usage
-    [[], %w[--state], %w[a b], %w[--state x], %w[--dump x a], %w[a --state x --state y]].each do |args|
+    [[], %w[--state], %w[a b], %w[--state x], %w[--dump x a], %w[a --state x --state y],
+     %w[a --compare], %w[a --compare x --compare y]].each do |args|
       result = run_lm("boot", *args)
       assert_equal 2, result.status.exitstatus, args.inspect
-      assert_equal "usage: lm boot DISK [--state OUT]\n", result.err
+      assert_equal "usage: lm boot DISK [--state OUT] [--compare REF]\n", result.err
     end
   end
 
@@ -101,6 +183,24 @@ class TestLmBoot < Minitest::Test
   private
 
   def disk = ENV.fetch("LM_BOOT_DISK")
+
+  # The byte offset of A-memory word index in a state image: the 32-byte
+  # header, IDNT and MACH (each a 16-byte section header and 160 bytes),
+  # AMEM's section header and its 16 bytes before the words
+  # (include/lm/state_image.h).
+  def a_word(index) = 32 + (2 * (16 + 160)) + 16 + 16 + (4 * index)
+
+  def add_to_word(bytes, offset, delta)
+    word = bytes.byteslice(offset, 4).unpack1("L<")
+    bytes.byteslice(0, offset) + [word + delta].pack("L<") + bytes.byteslice((offset + 4)..)
+  end
+
+  # The image with END's SHA-256, its last 32 bytes, made again over every
+  # byte before END's 16-byte section header.
+  def reseal(bytes)
+    covered = bytes.byteslice(0, bytes.bytesize - END_BYTES)
+    covered + bytes.byteslice(covered.bytesize, 16) + Digest::SHA256.digest(covered)
+  end
 
   def digest(first, blocks) =
     Digest::SHA256.hexdigest(File.binread(disk, blocks * BLOCK, first * BLOCK))

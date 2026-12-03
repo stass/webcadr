@@ -761,7 +761,11 @@ that falls outside or between its packages.
   (docs/state-contract.md 6.2, loader-words table), and compare them
   as fields, so an image saved after a throw gives a later break the
   CADR's A 52 and a throw to an unseen tag the CADR's condition
-  (docs/stack-group-contract.md SG4).
+  (docs/stack-group-contract.md SG4). At boundary 1 the `s07v2-first`
+  export holds 341116 in A 440 and 0 in A 441, while `lm_boot` leaves
+  both 0 (`lm boot --compare`, docs/compatibility.md): the boot
+  contract (sections 5 and 6) has to give `catch_count`'s boot value
+  and its origin before the field is compared.
 - [Medium] src/core/alloc.c `lm_alloc_clean_pdl`: a `DTP-STACK-CLOSURE`
   word reaches the write test, which stops `UNIMPLEMENTED`; the
   contract (docs/allocator-contract.md 12) passes over it, as the

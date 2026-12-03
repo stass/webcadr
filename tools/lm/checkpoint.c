@@ -8,8 +8,10 @@
  * makes a predicate claim nothing.
  */
 
+#include <inttypes.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -411,4 +413,37 @@ lm_checkpoint_compare(const lm_t *vm, const lm_state_image_t *entry,
 	if (!ok)
 		return;
 	compare_disk(entry, entry_records, ck, ck_records, out);
+}
+
+void
+lm_checkpoint_print_diff(FILE *out, const lm_diff_t *d)
+{
+	switch (d->where) {
+	case LM_DIFF_MACH:
+		fprintf(out, "  MACH %s: reference %" PRIo64 ", engine %" PRIo64
+		    "\n", d->name, d->ref, d->engine);
+		break;
+	case LM_DIFF_AMEM:
+		fprintf(out, "  A-memory %" PRIo32 ": reference %011" PRIo64
+		    ", engine %011" PRIo64 "\n", d->address, d->ref, d->engine);
+		break;
+	case LM_DIFF_MEM:
+		fprintf(out, "  memory %08" PRIo32 ": reference %011" PRIo64
+		    ", engine %011" PRIo64 "\n", d->address, d->ref, d->engine);
+		break;
+	case LM_DIFF_DISK:
+		fprintf(out, "  disk %s %" PRIo32 ": reference %" PRIo64
+		    ", engine %" PRIo64 "\n", d->name, d->address, d->ref,
+		    d->engine);
+		break;
+	}
+}
+
+void
+lm_checkpoint_print_absorbed(FILE *out, const lm_checkpoint_result_t *r)
+{
+	fputs("absorbed:", out);
+	for (unsigned i = 0; i < LM_EXCLUSIONS; i++)
+		fprintf(out, " X%u %" PRIu64, i + 1u, r->absorbed[i]);
+	fputc('\n', out);
 }

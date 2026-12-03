@@ -28,7 +28,7 @@ usage(void)
 	    "       lm state IMAGE\n"
 	    "       lm state --rewrite IN OUT\n"
 	    "       lm fixture ENTRY EXIT FRAMES TRACE DIR\n"
-	    "       lm boot DISK [--state OUT]\n"
+	    "       lm boot DISK [--state OUT] [--compare REF]\n"
 	    "       lm run [--replay LOG] IMAGE M\n"
 	    "       lm trace [--replay LOG] [--full] IMAGE M\n"
 	    "       lm compare [--replay LOG] TRACE IMAGE [CHECKPOINT...]\n",
