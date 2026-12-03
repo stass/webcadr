@@ -1415,9 +1415,10 @@ numeric comparisons and the increment forms of the ND2 group (opcode
 12), and the misc instructions of the same kind that ran most often in
 the traced run. Each runs the microcode's fixnum path exactly. Every
 other number (bignum, flonum, small flonum) and every result that does
-not fit in a fixnum leaves the fixnum path; the runtime stops there
-`UNIMPLEMENTED`, naming S3.11 (13.9). Operands of a non-numeric type
-take the microcode's argument-type trap (13.5).
+not fit in a fixnum leaves the fixnum path for the bignum and flonum
+paths of `docs/numbers-contract.md` (S3.11); a runtime without those
+paths stops there `UNIMPLEMENTED`, naming S3.11 (13.9). Operands of a
+non-numeric type take the microcode's argument-type trap (13.5).
 
 Citations in this section add `uc-arith` (`sys/ucadr/uc-arith.lisp`),
 `uc-logical` (`sys/ucadr/uc-logical.lisp`), `uc-fctns`
@@ -1523,7 +1524,7 @@ same way:
 | Class | Data types | What happens |
 |---|---|---|
 | fixnum | `DTP-FIX` (5), `DTP-CHARACTER` (28) | the value of 13.2; the fixnum path continues |
-| number | `DTP-EXTENDED-NUMBER` (6), `DTP-SMALL-FLONUM` (21) | the microcode's bignum and flonum paths (`ARITH-XNM-ANY`, `ARITH-SFL-ANY`, `ARITH-ANY-XNM`, `ARITH-FIX-SFL`, `ARITH-XNM`, `ARITH-SFL`); the runtime stops `UNIMPLEMENTED` naming S3.11, whatever the other operand is (13.9) |
+| number | `DTP-EXTENDED-NUMBER` (6), `DTP-SMALL-FLONUM` (21) | the microcode's bignum and flonum paths (`ARITH-XNM-ANY`, `ARITH-SFL-ANY`, `ARITH-ANY-XNM`, `ARITH-FIX-SFL`, `ARITH-XNM`, `ARITH-SFL`), specified in `docs/numbers-contract.md`; without them the runtime stops `UNIMPLEMENTED` naming S3.11, whatever the other operand is (13.9) |
 | wrong type | `DTP-SYMBOL` (3), `DTP-LOCATIVE` (13), `DTP-LIST` (14), `DTP-U-ENTRY` (15), `DTP-FEF-POINTER` (16), `DTP-ARRAY-POINTER` (17), `DTP-STACK-GROUP` (19), `DTP-CLOSURE` (20), `DTP-SELECT-METHOD` (22), `DTP-INSTANCE` (23), `DTP-INSTANCE-HEADER` (24), `DTP-ENTITY` (25), `DTP-STACK-CLOSURE` (26) | `TRAP` with the routine's `ARGTYP` entry (13.5) |
 | halt | `DTP-TRAP` (0), `DTP-NULL` (1), `DTP-FREE` (2), `DTP-SYMBOL-HEADER` (4), `DTP-HEADER` (7), `DTP-GC-FORWARD` (8), `DTP-EXTERNAL-VALUE-CELL-POINTER` (9), `DTP-ONE-Q-FORWARD` (10), `DTP-HEADER-FORWARD` (11), `DTP-BODY-FORWARD` (12), `DTP-ARRAY-HEADER` (18), `DTP-SELF-REF-POINTER` (27), codes 29-31 | `ILLOP`: the CADR halts; the runtime stops with a report (13.9) |
 
@@ -1794,7 +1795,9 @@ instruction's `P` and the reason:
 * **`UNIMPLEMENTED`, S3.11:** an operand of the number class (13.3); an
   overflow of `+`, `-`, `*`, `/`, `1+`, `1-`, `SETE-1+`, `SETE-1-`
   (13.2, 13.4); DPB's bignum cases (13.8, steps 6-8). The report also
-  gives the operands.
+  gives the operands. `docs/numbers-contract.md` replaces the first two
+  with the bignum and flonum paths; DPB's bignum cases stay stops
+  (that contract's section 1).
 * **halt:** an operand of the halt class (13.3); `ND1-UNUSED`.
 
 Neither is a guest-visible event, so the runtime chooses the state it
@@ -3218,15 +3221,19 @@ code 0.
 
 The operands are classified as in 13.3 (`D-NUMARG`, `D-NUMARG1`,
 `D-FIXNUM-NUMARG2`) and their values are those of 13.2; the number class
-stops `UNIMPLEMENTED` naming S3.11 and the halt class halts, as 13.9 says.
+takes the paths of `docs/numbers-contract.md` (bignums 5.5 and 5.6,
+floats 3.3, 4.4 and 6.3, dispatch 6)
+or, without them, stops `UNIMPLEMENTED` naming S3.11, and the halt class
+halts, as 13.9 says.
 
 * **MINUS.** Classify the word at `sp`; a wrong type traps 13616
   `ARGTYP NUMBER PP T XMINUS`, nothing popped, restart `XMINUS` (13616).
   Pop it; `r = -x`, packed by `FIXPACK-T` (13.2). `r` overflows only for
-  `x = -2^24`; the runtime stops as 13.9 says for an overflow.
+  `x = -2^24`, to the bignum 2^24 of `docs/numbers-contract.md` 5.7;
+  without that path the runtime stops as 13.9 says for an overflow.
 * **ABS.** As MINUS with entry 13611 `ARGTYP NUMBER PP T XABS`, restart
   `XABS` (13611); `r = x` when `x >= 0`, else `-x`; overflow only for
-  `x = -2^24`.
+  `x = -2^24`, as for MINUS.
 * **\*MAX, \*MIN.** `b` is the word at `sp`, `a` the word below it. Pop
   `b` into `t` (typed pointer). Classify `a` (the word now at `sp`); a
   wrong type traps 14221 (`*MAX`) or 14230 (`*MIN`) `ARGTYP NUMBER PP 0`,

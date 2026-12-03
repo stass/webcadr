@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "59b39feee401f2964e833ddde92f5a3f1ec1fe11f1e7dcaf707e15e7e2d002dc"
+      "sha256": "137049b8784ab160b2eff16bec8f6b3cceb4a2ce77949381af5485dcfcb5044d"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7302,7 +7302,7 @@
         "halt class or halt-kind operand: stop with a report (section 11)",
         "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
       ],
-      "allocates": "yes: lm_alloc_number, 2 words",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -9438,8 +9438,8 @@
       ],
       "traps": [
         "ARGTYP NUMBER PP T XMINUS (13616), restart XMINUS",
-        "overflow at a = -2^24 stops UNIMPLEMENTED, S3.11",
-        "number class (bignum, flonum, small flonum) stops UNIMPLEMENTED, S3.11 (section 13.9)",
+        "overflow at a = -2^24: the bignum 2^24 of docs/numbers-contract.md section 5.7; a runtime without that path stops UNIMPLEMENTED (section 13.9)",
+        "number class (bignum, flonum, small flonum): the S3.11 path, docs/numbers-contract.md sections 3.3, 4.4, 5.5, 5.6, 6, 6.3 and 6.4; a runtime without that path stops UNIMPLEMENTED (section 13.9)",
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -11388,12 +11388,13 @@
       ],
       "traps": [
         "13717/13721 as QIADD (wrong-type a, b; section 6.4)",
+        "14420/14515/15062 ARGTYP NUMBER M-T 1 (wrong-type b after a small-flonum, flonum or bignum a; section 6.4)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
         "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
         "halt class or halt-kind operand: stop with a report (section 11)",
         "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
       ],
-      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -11452,12 +11453,13 @@
       ],
       "traps": [
         "13726/13730 as QISUB (wrong-type a, b; section 6.4)",
+        "14420/14515/15062 ARGTYP NUMBER M-T 1 (wrong-type b after a small-flonum, flonum or bignum a; section 6.4)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
         "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
         "halt class or halt-kind operand: stop with a report (section 11)",
         "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
       ],
-      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -11516,12 +11518,13 @@
       ],
       "traps": [
         "13735/13737 as QIMUL (wrong-type a, b; section 6.4)",
+        "14420/14515/15062 ARGTYP NUMBER M-T 1 (wrong-type b after a small-flonum, flonum or bignum a; section 6.4)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
         "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
         "halt class or halt-kind operand: stop with a report (section 11)",
         "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
       ],
-      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -11580,13 +11583,14 @@
       ],
       "traps": [
         "13752/13754 as QIDIV (wrong-type a, b; section 6.4)",
+        "14420/14515/15062 ARGTYP NUMBER M-T 1 (wrong-type b after a small-flonum, flonum or bignum a; section 6.4)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
         "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
         "halt class or halt-kind operand: stop with a report (section 11)",
         "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)",
-        "*QUO: DIVIDE-BY-ZERO (sections 4.3, 5.4)"
+        "*QUO: 14670 DIVIDE-BY-ZERO (float, section 4.3), 16702 DIVIDE-BY-ZERO (bignum by FIX 0, section 5.4)"
       ],
-      "allocates": "yes: lm_alloc_number for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_unalloc when a bignum result shrinks (9.3)",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -12874,9 +12878,8 @@
         "guest memory (consed results)"
       ],
       "traps": [
-        "13552 ARGTYP NUMBER PP T GET-FLONUM (wrong type, nothing popped)",
-        "halt class or halt-kind operand: stop with a report (section 11)",
-        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+        "13552 ARGTYP NUMBER PP T GET-FLONUM, nothing popped, restart GET-FLONUM: every data type other than DTP-FIX, DTP-CHARACTER, DTP-SMALL-FLONUM and DTP-EXTENDED-NUMBER, the halt class included (section 7.4)",
+        "an extended number whose header type is neither flonum nor bignum (rational and complex included): halt, stop with a report (sections 7.4, 11)"
       ],
       "allocates": "no",
       "external_effects": [],
@@ -12934,13 +12937,12 @@
         "guest memory (consed results)"
       ],
       "traps": [
-        "13552 ARGTYP NUMBER PP T GET-FLONUM (wrong type, nothing popped)",
+        "13552 ARGTYP NUMBER PP T GET-FLONUM, nothing popped, restart GET-FLONUM: every data type other than DTP-FIX, DTP-CHARACTER, DTP-SMALL-FLONUM and DTP-EXTENDED-NUMBER, the halt class included (section 7.4)",
+        "an extended number whose header type is neither flonum nor bignum (rational and complex included): halt, stop with a report (sections 7.4, 11)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
-        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
-        "halt class or halt-kind operand: stop with a report (section 11)",
-        "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)"
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)"
       ],
-      "allocates": "yes: lm_alloc_number, 2 words",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -12998,12 +13000,12 @@
       ],
       "traps": [
         "13600 ARGTYP FIXNUM M-T 2 (n not a fixnum)",
-        "13552 ARGTYP NUMBER PP T GET-FLONUM",
+        "13552 ARGTYP NUMBER PP T GET-FLONUM, nothing popped, restart GET-FLONUM: every data type other than DTP-FIX, DTP-CHARACTER, DTP-SMALL-FLONUM and DTP-EXTENDED-NUMBER, the halt class included (section 7.4)",
+        "an extended number whose header type is neither flonum nor bignum (rational and complex included): halt, stop with a report (sections 7.4, 11)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
-        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)",
-        "halt class or halt-kind operand: stop with a report (section 11)"
+        "13504/13514 FLOATING-EXPONENT-OVERFLOW (no restart)"
       ],
-      "allocates": "yes for a flonum result: lm_alloc_number, 2 words",
+      "allocates": "yes for a flonum result: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -13231,6 +13233,7 @@
       "traps": [
         "14065 ARGTYP NUMBER PP 0 QDIV",
         "14067 ARGTYP NUMBER M-T 1 QDIV0",
+        "14420/14515/15062 ARGTYP NUMBER M-T 1 (wrong-type b after a small-flonum, flonum or bignum a; section 6.4)",
         "12732 DIVIDE-BY-ZERO",
         "14670 DIVIDE-BY-ZERO (float)",
         "13501/13530 FLOATING-EXPONENT-UNDERFLOW (when A-ZUNDERFLOW is NIL; continues with zero)",
@@ -13239,7 +13242,7 @@
         "rational or complex operand: call out to the support vector (SVCNUM1/SVCNUM2, section 6.5)",
         "bignum operand: stop UNIMPLEMENTED (bignum GCD, TODO.md)"
       ],
-      "allocates": "yes: lm_alloc_number, 3 words for a rational, 2 for a flonum",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words for a rational, preceded by 2 words for a part equal to 2^24 (section 7.6 step 5); 2 for a flonum",
       "external_effects": [],
       "handler": null,
       "test": null,
@@ -16584,7 +16587,7 @@
       "traps": [
         "ARGTYP NUMBER PP 0 XMAX (14221) with b popped",
         "ARGTYP NUMBER M-T 1 XMAX0 (14223) with a's value in M-1",
-        "number class (bignum, flonum, small flonum) stops UNIMPLEMENTED, S3.11 (section 13.9)",
+        "number class (bignum, flonum, small flonum): the S3.11 path, docs/numbers-contract.md sections 3.3, 4.4, 5.5, 5.6, 6, 6.3 and 6.4; a runtime without that path stops UNIMPLEMENTED (section 13.9)",
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -16645,7 +16648,7 @@
       "traps": [
         "ARGTYP NUMBER PP 0 XMIN (14230) with b popped",
         "ARGTYP NUMBER M-T 1 XMIN0 (14232) with a's value in M-1",
-        "number class (bignum, flonum, small flonum) stops UNIMPLEMENTED, S3.11 (section 13.9)",
+        "number class (bignum, flonum, small flonum): the S3.11 path, docs/numbers-contract.md sections 3.3, 4.4, 5.5, 5.6, 6, 6.3 and 6.4; a runtime without that path stops UNIMPLEMENTED (section 13.9)",
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -18373,8 +18376,8 @@
       ],
       "traps": [
         "ARGTYP NUMBER PP T XABS (13611), restart XABS",
-        "overflow at a = -2^24 stops UNIMPLEMENTED, S3.11",
-        "number class (bignum, flonum, small flonum) stops UNIMPLEMENTED, S3.11 (section 13.9)",
+        "overflow at a = -2^24: the bignum 2^24 of docs/numbers-contract.md section 5.7; a runtime without that path stops UNIMPLEMENTED (section 13.9)",
+        "number class (bignum, flonum, small flonum): the S3.11 path, docs/numbers-contract.md sections 3.3, 4.4, 5.5, 5.6, 6, 6.3 and 6.4; a runtime without that path stops UNIMPLEMENTED (section 13.9)",
         "halt class halts (section 13.3)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -24872,7 +24875,7 @@
         "guest memory (consed results)"
       ],
       "traps": [],
-      "allocates": "yes: lm_alloc_number, 3 words",
+      "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words",
       "external_effects": [],
       "handler": null,
       "test": null,

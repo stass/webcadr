@@ -7,9 +7,12 @@ operation computes bit for bit, which results are consed and through
 which interface, and where an operation traps, calls out to Lisp or
 stops (design.md section 7, plan S3.11). It continues
 `docs/instruction-contract.md` section 13 at the points where the
-fixnum path leaves for "the bignum and flonum paths" (13.3, 13.9): every
-`UNIMPLEMENTED` stop that section names for a number-class operand or a
-fixnum overflow is replaced by the behaviour given here. It is written
+fixnum path leaves for "the bignum and flonum paths" (13.3, 13.9, 16.6):
+every `UNIMPLEMENTED` stop those sections name for a number-class
+operand, or for the overflow of `+ - * /`, `1+`, `1-`, `SETE-1+`,
+`SETE-1-`, `MINUS` and `ABS`, is replaced by the behaviour given here.
+DPB's bignum cases (13.8 steps 6-8) are not: they stay stops (section
+1). It is written
 for the implementer of the T0 interpreter, who works from it and the
 profile tables alone.
 
@@ -34,9 +37,9 @@ mantissa.
 |---|---|---|
 | `QIND1 + - * /`, `QIND2 = > <`, `SETE-1+`, `SETE-1-`, `MISC 213 1+`, `214 1-`, `217 ZEROP`, `236 PLUSP`, `237 MINUSP`, `265`-`267 INTERNAL-< > =` | as in instruction contract 13.1 | the non-fixnum operands and the fixnum overflows of those rows (sections 6, 7) |
 | `MISC 273 *PLUS`, `274 *DIF`, `275 *TIMES`, `276 *QUO` | `XMADD`, `XMSUB`, `XMMUL`, `XMDIV` (uc-arith 1019-1091) | `a + b`, `a - b`, `a * b`, `a / b` truncated, result in `t` |
-| `MISC 370 *MAX`, `371 *MIN` | `XMAX`, `XMIN` (1402-1430) | the larger, the smaller |
+| `MISC 370 *MAX`, `371 *MIN` | `XMAX`, `XMIN` (1402-1430) | the larger, the smaller (the number-class operands; the fixnum path is instruction contract 16.6) |
 | `MISC 329 EQL` | `XEQL` (1318-1348) | EQ, or `=` for numbers of the same kind (section 8) |
-| `MISC 407 ABS`, `239 MINUS` | `XABS`, `XMINUS` (887-902) | the absolute value of `a`, `-a` |
+| `MISC 407 ABS`, `239 MINUS` | `XABS`, `XMINUS` (887-902) | the absolute value of `a`, `-a` (the number-class operand and the overflow at `-2^24`, 5.7; the fixnum path is instruction contract 16.6) |
 | `MISC 228 ODDP`, `229 EVENP` | `XODDP`, `XEVENP` (934-950) | T if `a` odd, even |
 | `MISC 396 HAULONG` | `XHAUL` (998-1014) | the number of significant bits of `a`'s magnitude |
 | `MISC 423 FIX` | `XFIX` (970-975) | the floor of `a`, an integer |
@@ -57,7 +60,10 @@ holds neither argument.
 Outside this contract, each listed in `TODO.md`: the remainder `\`
 (`XREM`), `INTERNAL-\\` (GCD) and every bignum GCD (`uc-hacks`), `^`
 (`XUPARROW`), `ASH`, the logical rows and `*BOOLE` with a bignum or a
-float operand, LDB and DPB of a bignum, `INTERNAL-FLOOR-1` and
+float operand, LDB and DPB of a bignum, DPB's bignum results on a
+fixnum word (instruction contract 13.8 steps 6-8: a byte past bit 31
+`XDPB2A`, a byte that changes the sign, a result outside the fixnum
+range at `RETURN-M-1`), `INTERNAL-FLOOR-1` and
 `INTERNAL-FLOOR-2`, `%FLOAT-DOUBLE`, `%MULTIPLY-FRACTIONS`,
 `%DIVIDE-DOUBLE`, `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`,
 `ARRAY-TO-BIGNUM`, `%COMPLEX-CONS` (`uc-array` 1359) and the obsolete
@@ -193,15 +199,20 @@ bit 31 into `m`'s bit 0 and shifts a 0 into `q`.
    = 2^31 exactly and `m` is even, done. Otherwise `m = m + 1`
    computed in 33 bits, then renormalized: if the sum is 2^31 the pair
    becomes `(2^30, E + 1)`; if it is no longer normalized (`m` was
-   `101...1` and became `-2^30`), it becomes `(-2^31 + 1, E - 1)`: the
-   renormalizing left shift brings in the discarded bit that the
-   rounding add shifted into `q` (always 1 on this path), so the result
-   is not `-2^31` (example F13); otherwise `(m + 1, E)`.
+   `101...1` and became `-2^30`), it becomes `(-2^31 + 1, E - 1)`
+   (example F13). The mechanism (`FRND2`, `FRND3`, `FRND4`): the
+   rounding add shifts the 33-bit sum right once, its bit 0 going into
+   `q`'s bit 31 and the old `q` shifted right below it; the
+   renormalization then shifts left twice, the first restoring the
+   sum's bit 0 (0 here, the sum being `-2^30`) and the second bringing
+   in the old `q`'s bit 31, the round bit, which is 1 on this path. So
+   the result is not `-2^31`. Otherwise `(m + 1, E)`.
 
 So, for an input whose discarded bits are all in `q`, the result is
 the exact value rounded to the nearest 32-bit normalized mantissa,
 ties to even, except when rounding a negative mantissa up reaches -1/2
-(step 3's `-2^31 + 1`) (`FRND`'s comment, 598). Overflow and underflow are not
+(step 3's `-2^31 + 1`). The microcode's comment (uc-arith 590-598) claims
+proper rounding and does not mention this case. Overflow and underflow are not
 checked here; `E` may leave 1 to 3777, and packing checks it (3.4).
 
 ### 3.3 Negation (`FNEG1`, `FNEG2`, 2249-2275)
@@ -356,23 +367,34 @@ otherwise; the result is the exact sum or difference.
 * **Subtracting magnitudes:** compare the magnitudes; equal gives `FIX
   0`. The smaller is subtracted from the larger, the result's sign is
   the larger's sign as seen by the operation (for `a - b` with `|b| >
-  |a|` the sign is flipped). The result is consed with as many digits
-  as the larger magnitude's significant extent and made canonical by
-  5.1 (it may become a fixnum).
+  |a|` the sign is flipped). Lengths `i` > `j` (or `j` > `i`): cons
+  `max(i, j) + 1` words (`BSUB-OK`, `BSUB-SWITCH`, 2932-2948). Equal
+  lengths: find the highest digit index `d` at which the magnitudes
+  differ (`BSUB-L`, 2918-2927, counting down from the top) and cons
+  `d + 1` words, the digits above `d` being equal and cancelling; so
+  `(2^62 + 5) - (2^62 + 3)` conses 2 words. The difference is made
+  canonical by 5.1 (it may become a fixnum).
 
-**Fixnum with bignum** (`FXBADD`, `BFXADD`, 3510-3552): a fixnum
-operand of 0 returns the bignum operand itself (no new object); a
-non-zero fixnum `x` takes the magnitude path above with `|x|` as a
-one-digit magnitude (consing `n + 2` words to add, `n + 1` to
-subtract). `1+` and `1-` of a bignum are the same with `x` = 1 and -1.
+**Fixnum with bignum** (`FXBADD`, `BFXADD`, `BFXSUB`, `FXBSUB`,
+3510-3552): for `x + b`, `b + x` and `b - x`, a fixnum `x` of 0 returns
+the bignum operand itself (no new object, `FXBRETQ`). Every other case
+takes the magnitude path above with `|x|` as a one-digit magnitude,
+consing `n + 2` words to add and `n + 1` to subtract. `x - b` is
+`x + (-b)`: `FXBSUB` flips `b`'s sign and enters past the zero test, so
+`0 - b` conses a negated copy: for a positive `b` the subtraction path
+(`n + 1` words, then 5.1); for a negative `b` the addition path (`n + 2`
+words, then the final carry is 0 and one word is returned, `BADD4`).
+`1+` and `1-` of a bignum are the same with `x` = 1 and -1.
 
 ### 5.3 Multiplication (`BMPY`, 2985-3054; `BFXMPY`, 3561-3613)
 
 The exact product. Bignum times bignum: cons `i + j + 1` words, sign
 the XOR of the signs; if the top digit is 0, the length becomes `i + j
 - 1` and one word is returned. Fixnum `x` times bignum (either order):
-`x` = 0 gives `FIX 0`; `x` = -1 and the bignum is `+2^24` (one digit)
-gives `FIX -2^24` (`FIX 100000000`); otherwise cons `n + 2` words, sign
+`x` = 0 gives `FIX 0`; `x` = -1 and the bignum has one digit equal to
+2^24 gives `FIX -2^24` (`FIX 100000000`) without looking at the
+bignum's sign (a canonical such bignum is `+2^24`; a non-canonical
+`-2^24` gives the same word); otherwise cons `n + 2` words, sign
 flipped when `x` < 0, length reduced by one (one word returned) when
 the top digit is 0.
 
@@ -384,8 +406,8 @@ canonical by 5.1; the remainder is discarded.
 
 * **Fixnum by bignum:** `FIX 0`, except `-2^24` divided by the positive
   one-digit bignum 2^24, which is `FIX -1`.
-* **Bignum by fixnum** `y`: `y` = 0 traps `DIVIDE-BY-ZERO` (the entry at
-  `BFXDIV1`, after 15102); otherwise cons `n + 1` words for the quotient
+* **Bignum by fixnum** `y`: `y` = 0 traps 16702 `DIVIDE-BY-ZERO`
+  (`BFXDIV1`, `ARG-POPPED M-Q M-T`), nothing consed; otherwise cons `n + 1` words for the quotient
   and make it canonical.
 * **Bignum by bignum:** if the divisor is longer, `FIX 0`. A one-digit
   divisor takes the bignum-by-fixnum path with that digit as `y`.
@@ -395,10 +417,12 @@ canonical by 5.1; the remainder is discarded.
   quotient, `i - j + 2` words; a working copy of the dividend, `i + 2`
   words (header length `i + 1`); and, unless the divisor's top digit
   already has 31 significant bits, a normalized copy of the divisor,
-  `j + 1` words. Afterwards the dividend copy is returned to the
-  allocator (section 9.3; since the divisor copy follows it, this
-  usually leaves a dead array in its place), the divisor copy is left
-  as garbage, and the quotient is made canonical by 5.1.
+  `j + 1` words. Afterwards both temporaries are returned to the
+  allocator, last consed first (section 9.3): the divisor copy, `j + 1`
+  words, if it was made (`BIDIV-REMAINDER-COMMON`'s end, 3367-3373),
+  then the dividend copy, `i + 2` words (`BIDIV-1`, 3082-3085). Each is
+  then the last block of its region, so the free pointer moves back and
+  no filler is written. The quotient is made canonical by 5.1.
 
 ### 5.5 Comparisons, minimum and maximum (2729-2842, 3792-3814)
 
@@ -432,12 +456,15 @@ canonical by 5.1; the remainder is discarded.
 
 A fixnum result `r` outside the fixnum range (instruction contract
 13.2, 13.4) becomes a bignum of `|r|`'s magnitude and `r`'s sign: one
-digit when `|r|` < 2^31, else two (only a product reaches two). Cons
+digit when `|r|` < 2^31, else two (only a product reaches two). The
+overflows of `MINUS` and `ABS` at `-2^24` (instruction contract 16.6)
+and of `%DIV`'s parts (7.6) are among them: each gives the one-digit
+bignum 2^24. Cons
 `digits + 1` words; digit 1 is `|r|`'s bits 0-30 and digit 2 the bits
 above. The new bignum is the row's result and is delivered exactly as
 the fixnum result would have been (pushed with `CDR-NEXT` and in `t`
 for the ND1 rows; in `t` for the misc rows, and stored by `SETE-1+` and
-`SETE-1-`).
+`SETE-1-`), except that a `%DIV` part is pushed as 7.6 says.
 
 ## 6. Generic dispatch
 
@@ -523,7 +550,7 @@ kind:
 |---|---|---|
 | fixnum | the row's `M-T 1` entry of 13.5 | 13.5 |
 | small flonum | 14420 `ARGTYP NUMBER M-T 1 ARITH-SFL-ANY` | `a` not popped; restart at `ARITH-SFL-ANY` reclassifies `t` |
-| flonum | 14515 `ARGTYP NUMBER M-T 1 ARITH-FLO-ANY` | `a` popped; restart at `ARITH-FLO-ANY` rereads the flonum (it keeps `a`'s header address and rest field and the operation code, section 10) |
+| flonum | 14515 `ARGTYP NUMBER M-T 1 ARITH-FLO-ANY` | `a` popped; the restart at 14514 reclassifies `t` and completes `a`'s mantissa from the flonum's second word, which it finds in `MD` (registers in section 10) |
 | bignum | 15062 `ARGTYP NUMBER M-T 1`, no restart | `a` popped |
 | out | none: the call-out of 6.5 is made without looking at `b` | |
 
@@ -551,11 +578,23 @@ the transporting read, with arguments:
    `HAULONG` 12, `ODDP` 16, `EVENP` 17; for two `ARITH-2ARG-ADD` 0,
    `SUB` 1, `MUL` 2, `IDIV` 3, `=` 4, `>` 5, `<` 6, `MIN` 7, `MAX` 10,
    `DIV` 12, `EQL` 13 (uc-arith 505-544);
-2. the operand(s) as typed pointers: one operand `CDR-NIL`; two
-   operands `a` `CDR-NEXT` and `b` `CDR-NIL`. A fixnum `a` is reboxed
-   as `DTP-FIX` from its value (a character becomes `DTP-FIX`); every
-   other operand is passed as the word it was (for an extended number,
-   the original word, not the transported address).
+2. the operand(s) as typed pointers (data type and pointer of the word
+   named here, with a new CDR code): one operand `CDR-NIL`; two
+   operands `a` `CDR-NEXT` and `b` `CDR-NIL`.
+   * One operand: the original word (`M-I`, `ARITH-XNM` 1595, pushed at
+     1641).
+   * `a`: a fixnum `a` is reboxed as `DTP-FIX` from its value (a
+     character becomes `DTP-FIX`, `ARITH-ANY-OUT` 2066-2071); any other
+     `a` is the original word (`M-J`: `ARITH-XNM-ANY` 1950 for an
+     extended number, `ARITH-SFL-ANY` 1825 for a small flonum).
+   * `b` when `a` is of the out kind (`ARITH-OUT-ANY`, 1999-2012): the
+     word in `t`, which was not read.
+   * `b` of the out kind after a fixnum, small-flonum, flonum or bignum
+     `a` (`ARITH-ANY-XNM`, 2033-2038): `b`'s data type with the address
+     the transporting header read ended at (`M-T` := `VMA`); for a
+     forwarded number that is the new address, not the original
+     pointer (the transporter replaces only the pointer field of `VMA`,
+     uc-transporter 241-244, 256-268).
 
 The call is the micro-to-macro call of the call package (Dependencies):
 the arguments of the instruction have been consumed as the routine's
@@ -563,9 +602,13 @@ own pops say (two-operand rows: `a` popped, `b` taken from `t`), and
 when the Lisp function returns, its value finishes the instruction as
 the routine's result would have: for `+ - * /` and `%DIV` it is pushed
 with `CDR-NEXT` and is `t` (the misc forms then pop it), for the other
-rows it is `t` and goes to the destination. `NUMERIC-ONE-ARGUMENT` and
-`NUMERIC-TWO-ARGUMENTS` (`rat` 223, 297) are the System 100 functions
-the vector holds; the runtime calls whatever the vector holds.
+rows it is `t` and goes to the destination. The vector holds the
+symbols `NUMERIC-ONE-ARGUMENT` and `NUMERIC-TWO-ARGUMENTS`
+(`SUPPORT-VECTOR-CONTENTS`, `sys/cold/qdefs.lisp` 292-301; the
+functions are `rat` 223 and 297); the word read is pushed as the
+function, so the call goes through the symbol's function cell as any
+call of a symbol does. The runtime calls whatever word the vector
+holds.
 
 ## 7. Conversions
 
@@ -604,11 +647,20 @@ A bignum gives itself. A float `(m, E)`, with `k = E - 2000` (decimal
 
 ### 7.4 `FLOAT-EXPONENT`, `FLOAT-FRACTION`, `SCALE-FLOAT`
 
-These coerce their operand with `GET-FLONUM` (824-861): a fixnum,
-character, small flonum, flonum or bignum gives its pair (3.1); any
-other number-class or wrong-type word traps 13552 `ARGTYP NUMBER PP T
-GET-FLONUM`, restart `GET-FLONUM`; an extended number whose header type
-is neither flonum nor bignum halts (`ILLOP`, 851): the runtime stops.
+These coerce their operand with `GET-FLONUM` (824-861), which looks
+only at the word's data type, not at the classes of 6.1:
+
+1. `DTP-EXTENDED-NUMBER`: the header is read by the transporting header
+   read; its header-type field decides, whatever the header word's own
+   data type (the routine does not check that it is `DTP-HEADER`).
+   Flonum or bignum: the pair of 3.1. Any other header type, rational
+   and complex included, halts (`ILLOP`, 851): the runtime stops
+   (section 11).
+2. `DTP-SMALL-FLONUM`, `DTP-CHARACTER`, `DTP-FIX`: the pair of 3.1.
+3. Every other data type, the halt class of instruction contract 13.3
+   (`DTP-NULL`, `DTP-HEADER` and the rest) included, traps 13552
+   `ARGTYP NUMBER PP T GET-FLONUM` (839-843), nothing popped, restart
+   `GET-FLONUM`. There is no halt for these words and no call-out.
 
 * **`FLOAT-EXPONENT`:** `DTP-FIX` with value `E - 2000` (zero gives
   -2000).
@@ -638,9 +690,15 @@ is neither flonum nor bignum halts (`ILLOP`, 851): the runtime stops.
    `FIXPACK-P` (only `-2^24 / -1` overflows, to the bignum 2^24 of
    5.7).
 5. Otherwise `g` = gcd(`y`, remainder) = gcd(`|x|`, `y`); the numerator
-   is `x / g` and the denominator `y / g` (positive), and the result is
-   a rational consed by `MAKE-RATIONAL` (below) from the two fixnum
-   words, each with `CDR-NEXT`.
+   is `x / g` and the denominator `y / g` (positive). Each is packed by
+   `FIXPACK-P` (`QDIV-REL-PRIME-1`, 1268-1271), the denominator first,
+   and pushed with `CDR-NEXT`. A part equal to 2^24 overflows (5.7):
+   it becomes the one-digit bignum 2^24, consed (2 words) before the
+   rational, and its `EXTENDED-NUMBER` word is pushed instead. This
+   happens only with `g` = 1 and step 3's negation of `-2^24`: `%DIV 1
+   -2^24` gives the denominator bignum 2^24 and `%DIV -2^24 -3` the
+   numerator bignum 2^24. The result is a rational consed by
+   `MAKE-RATIONAL` (below) from the two pushed words.
 
 The result is pushed (CDR code 0) and popped again (`POP-PP-J`): it is
 `t`. A float operand: `FDIV` (4.3), packed as 6.1 says. A bignum
@@ -692,26 +750,58 @@ mapped memory ends in such a fault, not in an unchecked read.
 ### 9.2 Conses
 
 Every object this contract makes (flonum, bignum, rational, the
-division temporaries) is consed by `lm_alloc_number` (Dependencies),
-which is `SCONS-T` (uc-alloc 196): `words` contiguous structure words
+division temporaries) is consed by `lm_alloc` (Dependencies) as
+`SCONS-T` does (uc-alloc 196-199): `words` contiguous structure words
 in the area named by `A-NUM-CNSADF` (uc-parameters 636, the extra-PDL
-area or a regular area, as the guest sets it). The order of conses
+area or a regular area, as the guest sets it), or, when
+`A-NUM-CNSADF` is NIL, in the default area `A-CNSADF`. The order of conses
 within one operation is as stated in sections 3.4, 5 and 7, and each
 object's words are written only after its cons returns. A cons may
 trap, transport or switch stack groups as the allocator contract says;
 no operand is held as a host pointer across it: the routine keeps
-operands as guest words (on the stack or in the saved registers of
-section 10) and rereads them after the cons.
+operands as guest words and rereads them after the cons.
+
+**Roots.** A cons in the extra PDL may overflow it, and the allocator
+then purges the extra PDL (allocator contract section 6), copying out
+every object a live word points to. The words on the stack are purged
+there anyway. Every other extended-number pointer the operation still
+uses after the cons is passed to `lm_alloc` as a named root, tagged
+with the CADR register that holds it at that cons, and read back from
+the root afterwards; the purge order (and so where copies land) follows
+the tags. The roots of each cons:
+
+| Cons | Roots |
+|---|---|
+| a bignum result of two bignums (`BADD2`, `BSUB-OK`, `BMPY`; uc-arith 2857-2859, 2947, 2985-2988) | `M-Q` and `M-R`: the two operands as the routine has arranged them at that point (adding: `M-R` the longer, `b` at equal lengths, and `M-Q` the other; subtracting: `M-Q` the larger magnitude, `M-R` the smaller; multiplying: `M-Q` = `a`, `M-R` = `b`) |
+| a bignum result of a bignum and a fixnum, and the one-operand copies (`BFXADD-SUB`, `BFXADD-ADD`, `BFXMPY-1`, `BFXIDIV-1`, `BIGNUM-COPY`, `BIGNUM-COPY-EXPAND`; 3526, 3536, 3578, 3736, 2561, 2588) | `M-Q`: the bignum operand |
+| the `BIDIV` quotient (3076) | `M-Q` the dividend, `M-R` the divisor |
+| the dividend copy (3179) | the same, and `M-A` the quotient |
+| the divisor copy (3198) | the same, and `M-D` the dividend copy |
+| a flonum, small-flonum or overflow bignum, `FIX`'s bignum, a rational | none: the operands are unpacked into numbers before the cons, and a rational's parts are on the stack |
+
+A cons that names no roots holds none across the allocation.
 
 ### 9.3 Returns (`UN-CONS`, uc-alloc 1619-1662)
 
 Words a result no longer needs (5.1, 5.2, 5.3, 5.4) are handed back by
-`lm_alloc_unalloc` (Dependencies) with their address and count. That
+`lm_alloc_uncons` (Dependencies) with their address and count. That
 interface either moves the region's free pointer back (when the words
 are the last allocated) or overwrites the first returned word with an
 `ART-32B` array header covering the rest, so the region stays
 parseable. Which it does is the allocator's; this contract only says
-when and with what words.
+when and with what words. Every return here is of the end of the
+object consed last in its region: the words after a result's top
+digit (5.1, 5.2, 5.3), the two division temporaries in the reverse of
+their consing, then the trim of the quotient, which is last again once
+they are gone (5.4). So the free pointer moves back, unless something
+else was allocated in that region after the block. Within one
+operation only an extra-PDL purge does that (allocator contract
+section 6: the objects it copies out are consed in the region after
+the ones it copies first, so a copied-out temporary may no longer be
+last). Only then is the filler written, and a returned block longer
+than 2000 words (index length above `%ARRAY-MAX-SHORT-INDEX-LENGTH`,
+1777) makes the CADR halt (`UN-CONS-FILL`, uc-alloc 1653-1656): the
+allocator stops there (allocator contract section 8 step 3).
 
 ## 10. Traps
 
@@ -726,7 +816,7 @@ entry describes. The entries this contract adds:
 | 13514 `FLOATING-EXPONENT-OVERFLOW FLO` | 3.4 flonum step 2 | none |
 | 13530 `FLOATING-EXPONENT-UNDERFLOW FLO` | 3.4 flonum step 1 | continues with zero |
 | 14670 `DIVIDE-BY-ZERO` | 4.3 step 1 | none |
-| `DIVIDE-BY-ZERO` at `BFXDIV1` | 5.4 bignum by fixnum 0 | none |
+| 16702 `DIVIDE-BY-ZERO`, `ARG-POPPED M-Q M-T` | 5.4 bignum by fixnum 0 (`BFXDIV1`) | none |
 | 12732 `DIVIDE-BY-ZERO` | 7.6 step 4 | none |
 | 13714 `ARGTYP INTEGER PP T` | 6.3 `HAULONG`, `ODDP`, `EVENP` of a float | none |
 | 13552 `ARGTYP NUMBER PP T GET-FLONUM` | 7.4 | `GET-FLONUM` |
@@ -741,6 +831,14 @@ has popped `a` (except a small-flonum `a` at entry 14420) and holds
 code, `M-Q` and `M-C` a flonum `a`'s header address and rest field,
 `M-1` and `M-I` an unpacked pair) are saved by the trap package as for
 13.5 (`docs/state-contract.md` X4); the runtime hands it those values.
+At 14515 (`ARITH-FLO-ANY`, a flonum `a`, wrong-type `b`) `a` is only
+partly unpacked: `M-I` holds its exponent and `M-1` only the
+mantissa's high bits from the header (the trap entry suppresses the
+instruction that deposits the low bits, uc-arith 2019-2023). The
+restart at 14514 deposits them from `MD`, which holds the flonum's
+second word because resuming the stack group rereads memory at the
+saved `VMA` (uc-stack-groups 349). So the saved state for this entry
+also has `VMA` = `M-Q + 1`, the address of `a`'s second word.
 A continued underflow trap resumes the pack with zero and finishes the
 instruction.
 
@@ -751,11 +849,16 @@ operands, in the state at the instruction's start after its operand
 fetch (as instruction contract 13.9), for:
 
 * **halt:** an operand of the halt class (13.3) or the halt kind
-  (6.1); `GET-FLONUM` on a rational or complex number (7.4).
+  (6.1), except on the rows of 7.4: there a halt-class word traps
+  13552 and an extended number is decided by its header type alone
+  (7.4 item 1), halting for a header type other than flonum or
+  bignum, rationals and complex numbers included; a returned block too
+  long for the filler (9.3).
 * **`UNIMPLEMENTED`:** the operations listed outside this contract in
   section 1 when they reach a non-fixnum path; `%DIV` with a bignum
   operand.
-* **result too long:** a bignum result whose header length would exceed
+* **result too long:** a bignum result, or the dividend copy of 5.4
+  (header length `i + 1`), whose header length would exceed
   777777 (2^18 - 1, the width of `BIGNUM-HEADER-LENGTH`), checked
   before the cons: the microcode would deposit the length over the sign
   and header-type bits and leave an unparseable object. So no cons here
@@ -875,14 +978,15 @@ mantissas E10 decoded (E10 records no packed second word).
   `m2` odd. Default: as written.
 * **NU3. `FIX` of a large negative float.** 7.3 step 3's truncation is
   read from `FLONUM-BIGFIX`; the fixture runs F12. Default: as written.
-* **NU4. Words the division leaves.** 5.4 fixes the objects consed and
-  returned; the digits left in the dividend copy (the normalized
-  remainder in its low digits, zeros above) and in the divisor copy (the
-  normalized divisor) are dead words whose contents rest on reading
-  Knuth's algorithm as the microcode runs it. Experiment: the fixture
-  divides `(expt 2 100)` by `(+ (expt 2 40) 1)` and compares the region
-  word for word. Default: those contents; if the reference differs, the
-  lockstep excludes the dead words of the two temporaries from the
+* **NU4. Words the division leaves.** 5.4 returns both temporaries, so
+  the words they occupied lie above the region's free pointer: the
+  dividend copy's (the normalized remainder in its low digits, zeros
+  above) and the divisor copy's (the normalized divisor). Their
+  contents rest on reading Knuth's algorithm as the microcode runs it.
+  Experiment: the fixture divides `(expt 2 100)` by `(+ (expt 2 40) 1)`
+  and compares the region word for word, the words above the free
+  pointer included. Default: those contents; if the reference differs,
+  the lockstep excludes the words above the free pointer from the
   comparison, and this point records it.
 * **NU5. CDR codes of a rational's parts.** 7.6 reads `MAKE-RATIONAL`
   as writing the pushed words whole, so `%DIV`'s numerator and
@@ -896,26 +1000,30 @@ mantissas E10 decoded (E10 records no packed second word).
 
 ## 14. Catalog rows
 
-`profiles/100/catalog/contracts.json` gives the misc rows of section 1
-that have no fixnum-path implementation yet (`*PLUS`, `*DIF`,
-`*TIMES`, `*QUO`, `*MAX`, `*MIN`, `EQL`, `ABS`, `MINUS`, `ODDP`,
-`EVENP`, `HAULONG`, `FIX`, `INTERNAL-FLOAT`, `SMALL-FLOAT`,
-`FLOAT-EXPONENT`, `FLOAT-FRACTION`, `SCALE-FLOAT`, `%DIV`,
-`%RATIO-CONS`) with this document as their contract, status
-`specified`. The rows of instruction contract 13.1 keep their status
-for the fixnum path; their stops naming S3.11 are specified here.
+`profiles/100/catalog/contracts.json` gives 16 misc rows of section 1 with
+this document as their contract, status `specified`: `*PLUS`, `*DIF`,
+`*TIMES`, `*QUO`, `EQL`, `ODDP`, `EVENP`, `HAULONG`, `FIX`,
+`INTERNAL-FLOAT`, `SMALL-FLOAT`, `FLOAT-EXPONENT`, `FLOAT-FRACTION`,
+`SCALE-FLOAT`, `%DIV` and `%RATIO-CONS`. The rows whose fixnum path is
+another contract keep that contract and its status, and their stops
+naming S3.11 are specified here: the rows of instruction contract 13.1,
+and `*MAX`, `*MIN`, `ABS` and `MINUS` (`MISC 370`, `371`, `407`, `239`),
+whose contract is instruction contract 16.6 and whose traps name this
+document for their number-class operands and their overflow.
 
 ## 15. Dependencies
 
 From the allocator contract (`docs/allocator-contract.md`, S3.3):
 
-* `lm_alloc_number(state, words) -> address`: `SCONS-T`; cons `words`
-  contiguous structure words in the area `A-NUM-CNSADF` names. May
-  trap, transport or switch stack groups; the caller holds no host
-  pointer across it.
-* `lm_alloc_unalloc(state, address, words)`: `UN-CONS`; hand back the
-  last `words` words of an object consed by `lm_alloc_number`, as 9.3
-  says.
+* `lm_alloc(m, STRUCTURE, spec, words, false, &a)` with the named,
+  register-tagged roots of 9.2 (allocator contract section 6):
+  `SCONS-T`; cons `words` contiguous structure words in the area
+  `spec` names, `spec` being `A-NUM-CNSADF`, or `A-CNSADF` when that
+  is NIL (9.2). May trap, transport or switch stack groups; the caller
+  holds no host pointer across it and rereads its roots after it.
+* `lm_alloc_uncons(m, a, k)`: `UN-CONS`; hand back the `k` words at
+  `a`, the last words of an object consed by `lm_alloc`, as 9.3 says
+  (allocator contract section 8).
 
 From the access funnel (design 4.5): the transporting header read and
 raw word reads and writes, as the other contracts use them.

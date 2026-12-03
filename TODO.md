@@ -943,19 +943,23 @@ that falls outside or between its packages.
   GCD `INTERNAL-\\` with bignums (`XREM`, `REMAINDER-BIG-BIG`, the
   bignum GCD in uc-hacks), `%DIV` with a bignum (needs that GCD), `^`
   (`XUPARROW` and its `SVCEXPT` call-out), `ASH` and the logical rows of
-  a bignum, LDB and DPB of a bignum, `INTERNAL-FLOOR-1` and
+  a bignum, LDB and DPB of a bignum, DPB's bignum results on a fixnum
+  word (instruction contract 13.8 steps 6-8), `INTERNAL-FLOOR-1` and
   `INTERNAL-FLOOR-2` (the destination field chooses the rounding),
   `%FLOAT-DOUBLE`, `%MULTIPLY-FRACTIONS`, `%DIVIDE-DOUBLE`,
   `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`, `ARRAY-TO-BIGNUM` and
   `%COMPLEX-CONS`. Specify them in the same contract when a workload
   needs them; `\` and `INTERNAL-FLOOR-1` run often in the boot.
-- [Medium] docs/numbers-contract.md section 15: the interfaces it
-  depends on (`lm_alloc_number`, `lm_alloc_unalloc`, `lm_call_micro`)
-  are forward references to the allocator and callee contracts, and
+- [Medium] docs/numbers-contract.md section 15: `lm_call_micro` is a
+  forward reference to the callee contract, which names no interface
+  for the micro-to-macro call yet, and
   `A-ZUNDERFLOW` and `A-NUM-CNSADF` are not yet described in
   docs/state-contract.md; section 10 lists the registers a restart needs
   but not per trap entry. Reconcile the names and add a per-entry
   register table when those contracts land.
+- [Medium] docs/allocator-contract.md section 12: the `lm_alloc`
+  signature has no argument for the register-tagged roots that section
+  6 and docs/numbers-contract.md 9.2 require of a number cons; add it.
 - [Medium] docs/numbers-contract.md section 11: a bignum multiply or
   divide of two long operands can run about 2^36 digit steps inside one
   instruction. Define how such work is counted against the run's CPU
