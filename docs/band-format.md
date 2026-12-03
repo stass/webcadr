@@ -5,9 +5,10 @@ section 10.1). This contract states how its blocks map to virtual pages,
 so that a loader can rebuild the virtual memory image from the partition
 alone. The numbers are in the `band` section of `profiles/100/disk.json`,
 each with its citation; this document names them by their keys and cites
-the release for the rules that are not single values. `tools/band-decode`
-and `LM::Band` (`tools/lib/lm/band.rb`) implement it, and
-`profiles/100/evidence/E11.md` part 2 records the release disk decoded
+the release for the rules that are not single values. The runtime decoder
+`src/image/band.c` (`include/lm/band.h`) and the specification-role tools
+`tools/band-decode` and `LM::Band` (`tools/lib/lm/band.rb`) implement it,
+and `profiles/100/evidence/E11.md` part 2 records the release disk decoded
 with it. Paths are inside `sys-100-0.tar.gz`; numbers are decimal unless
 marked octal.
 
@@ -91,16 +92,70 @@ image.
    page_field(origin) to page_field(origin) + P - 1, held by the next P
    blocks in order (DISK-RR-1, uc-cold-disk.lisp:391-416). The region's
    pages from P up to its length are not in the band.
-5. The valid size is the number of blocks the walk consumed, counting the
-   low pages (uc-cold-disk.lisp:216-218). It is always below the
-   partition size: the restore stops when the walk reaches the band's last
-   block, after any region (uc-cold-disk.lisp:404, 410), and the save
-   refuses a band that would (uc-cold-disk.lisp:205-206).
-6. A loader also refuses a band whose low pages or table window lie
-   past its end, whose REGION-ORIGIN entry 4 is not T, or whose walk
-   places a page of the region tables on another block than the one
-   step 3 read it from: the restore would run with tables that the
-   decoded memory does not hold.
+5. Let S be the partition size and n the number of blocks the walk
+   consumes, the low pages included. The valid size is n
+   (uc-cold-disk.lisp:216-218). The restore skips the low pages' three
+   blocks (354-355), computes the band's end, block S from its start
+   (390), and stops (ILLOP) when the next block to read is S or more. It
+   tests this before (404) and after (410) every non-free region, whatever
+   the region's page count; a free region is not tested. After the last
+   non-free region (region 3 and REGION-ORIGIN's region 4 guarantee one in
+   a band step 6 accepts) the next block to read is n, so n is at most
+   S - 1, and no page is placed on block S - 1, the partition's last
+   block. A walk that consumes S - 1 blocks is
+   accepted; one that consumes S is not. A page may sit on block S - 2.
+   The save makes the same test on the block after each region
+   (206, 258). In `LOD2` n is 21,342 and S is 24,225.
+6. A loader also refuses a band whose low pages or table window do not
+   lie below its last block (S at most 12), whose REGION-ORIGIN entry 4 is not T, or whose walk places a
+   page of the region tables on another block than the one step 3 read it
+   from: the restore would run with tables that the decoded memory does
+   not hold. The restore itself makes none of these tests (it reads the
+   window from blocks 3-11 without comparing against S, 373-383), and the
+   release bands satisfy them (E11).
+
+A loader may refuse further, as input validation the restore does not
+make; the release bands satisfy every item (E11 part 2). For each, what
+the restore does instead:
+
+* The format word and its low halfword name different layouts. The
+  restore reads the whole word and DESCRIBE-PARTITION the low halfword
+  (see Formats); a disagreeing word has no single reading.
+* REGION-ORIGIN entry 1 is not `system_communication_address`. The
+  restore copies the fixed areas' origins out of the table without
+  comparing (GET-AREA-ORIGINS, uc-storage-allocation.lisp:858-868), and
+  its own accesses to the header use the fixed address (uc-cold-disk.lisp:
+  337-338, 342-343, 569-570).
+* A region's origin or page count is wider than `page_field`, or its
+  origin page plus page count passes page 65,535. The restore takes the
+  16-bit page field of the origin and of the rounded free pointer
+  (396-403), so a wider value wraps silently and places pages at other
+  addresses; a loader refuses instead of reproducing the wrap.
+* The REGION-ORIGIN table holds fewer than the eight regions the fixed
+  tables need (regions 0-7). The restore ends its walk at the count
+  origin(REGION-LENGTH) - T (412-415) without a minimum; a smaller count
+  leaves no entry for the tables themselves.
+* Two regions place one virtual page. The restore does not test; each
+  block is written to its page's PAGE block, so the later region
+  overwrites the earlier.
+* A page of the region tables is never placed (the same reason as step
+  6): the PAGE partition would keep what it held for that page.
+* In a regionwise band, the header's valid size differs from the blocks
+  the walk consumes, or %SYS-COM-HIGHEST-VIRTUAL-ADDRESS from the highest
+  region end (the release's page image `LOD1` leaves the second 0). The
+  restore reads neither from a regionwise band (the valid size only for a
+  page image, 342-349); DISK-SAVE writes the first as the walk's count
+  (216-218) and DESCRIBE-PARTITION prints both (sys/io/disk.lisp:1128-1133,
+  1147-1149).
+* In any layout, a valid size above 8 pages that exceeds the partition
+  size. The restore (uc-cold-disk.lisp:344-346) and DESCRIBE-PARTITION
+  (sys/io/disk.lisp:1129-1131) use the smaller of the two instead.
+* A page image whose table window, tables or regions the image does not
+  hold. The restore copies the smaller of the valid size and the partition
+  size and reads no table at that point (342-349); the tables are read
+  later (GET-AREA-ORIGINS, 567-599). A loader needs them to describe the
+  world, so a band with no pages, such as the release's empty `LOD3`, is
+  refused as not a world.
 
 Regions 0-2 are one page each at virtual pages 0-2, so the walk from
 region 0 gives the same placement as steps 1 and 4; DISK-SAVE writes
@@ -165,9 +220,12 @@ DISK-RESTORE and COLD-SWAP-IN (uc-cold-disk.lisp:300-599) load a band:
 2. Read band blocks 0-2 into physical pages 0-2 and dispatch on the
    format word.
 3. Expand the band into the PAGE partition: virtual page v goes to PAGE
-   block v. A page image is copied whole; a regionwise band is walked as
-   above. The restore stops (ILLOP) when a region runs past the band or
-   past the PAGE partition (uc-cold-disk.lisp:404-410).
+   block v. A page image is copied up to the smaller of its valid size and
+   the partition size, and the restore stops (ILLOP) when that count
+   exceeds the PAGE partition's size (uc-cold-disk.lisp:344-348); a
+   regionwise band is walked as above. The walk stops (ILLOP) when it
+   reaches the band's end (step 5) or when a region's end page, origin
+   page plus P, is the PAGE partition's size or more (405-407).
 4. Read virtual pages 7 to W - 1 from PAGE into the same physical pages,
    W the wired size (%SYS-COM-WIRED-SIZE, word 15, in words), so
    physical page p holds virtual page p below W; store the memory size in
