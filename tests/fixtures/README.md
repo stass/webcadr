@@ -8,6 +8,11 @@ window uses. `entry.lmstate` and `exit.lmstate` are state images
 `trace.txt` holds the reference's boundary records between them. The T0
 interpreter's tests replay them.
 
+`100/microload/` is not a run: it holds the boot PROM and the `MCR1`
+control-store and dispatch-memory contents every such test starts from,
+with its own README giving their licence (also AGPL-3.0-or-later) and
+provenance.
+
 ## Licence
 
 The fixtures are **data from the System 100.0 release, not project code**.

@@ -73,5 +73,47 @@
       "license": "verbatim copying permitted, changing not allowed (Free Software Foundation)",
       "role": "licence text for committed fixtures; tests/fixtures/COPYING.AGPL-3.0 is a byte-identical copy"
     }
+  ],
+  "fixtures": [
+    {
+      "path": "tests/fixtures/100/microload/promh.mcr",
+      "source": "sys-100-0.tar.gz",
+      "input": "sys/ubin/promh.mcr",
+      "input_sha256": "2c667f99f014a7130a55b255d31df02588d9396beace78abfe9325269e4ff3e6",
+      "sha256": "2c667f99f014a7130a55b255d31df02588d9396beace78abfe9325269e4ff3e6",
+      "size": 20480,
+      "license": "AGPL-3.0-or-later",
+      "role": "test fixture: the boot PROM image, the release file unchanged"
+    },
+    {
+      "path": "tests/fixtures/100/microload/mcr1.imem",
+      "source": "disk-sys-100-0.img.gz",
+      "input": "partition MCR1, blocks 17-164",
+      "input_sha256": "5e1fd85286afdb2345bb1fe079b0f715be951743f98ff8b6e252e7300557360e",
+      "sha256": "c007209ab6ef7e633fd8c5f9c868c4085f8e7637251c084f53a5a13e5d658465",
+      "size": 131072,
+      "license": "AGPL-3.0-or-later",
+      "role": "test fixture: MCR1 control-store contents, 16384 words as little-endian 64-bit values"
+    },
+    {
+      "path": "tests/fixtures/100/microload/mcr1.dmem",
+      "source": "disk-sys-100-0.img.gz",
+      "input": "partition MCR1, blocks 17-164",
+      "input_sha256": "5e1fd85286afdb2345bb1fe079b0f715be951743f98ff8b6e252e7300557360e",
+      "sha256": "ace3a777f3a631a54ba2000683996d1611e50655a8e6a1a8c0fb4d6f7ee82314",
+      "size": 8192,
+      "license": "AGPL-3.0-or-later",
+      "role": "test fixture: MCR1 dispatch-memory contents, 2048 words as little-endian 32-bit values"
+    },
+    {
+      "path": "tests/fixtures/100/microload/mcr1.sections",
+      "source": "disk-sys-100-0.img.gz",
+      "input": "partition MCR1, blocks 17-164",
+      "input_sha256": "5e1fd85286afdb2345bb1fe079b0f715be951743f98ff8b6e252e7300557360e",
+      "sha256": "4036feef64a55b3da30aedd064bd94fe83ec5c466ec6915c6b00d8a0921b8942",
+      "size": 121,
+      "license": "AGPL-3.0-or-later",
+      "role": "test fixture: MCR1 section list, one line per section"
+    }
   ]
 }

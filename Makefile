@@ -107,12 +107,13 @@ GENERATED += include/lm/state_layout.h
 GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
+GENERATED += profiles/100/evidence/H12-census.md
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-oracle-state fuzz FORCE
+.PHONY: check-oracle-state check-microload-fixtures fuzz FORCE
 
 all: native wasm
 
@@ -233,6 +234,11 @@ $(BUILD)/gen/profiles/100/catalog/frequency.txt: FORCE
 $(BUILD)/gen/tools/lm/catalog_rows.h: $(BUILD)/gen/profiles/100/catalog/catalog.json
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-catalog-rows $< > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/profiles/100/evidence/H12-census.md: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)
@@ -357,6 +363,21 @@ check-oracle-state: $(LM_BIN)
 			$(RUBY) tests/integration/test_oracle_state.rb; \
 	else \
 		echo "check-oracle-state: skipped: no S0.7 images under $(ORACLE_TRACES) (set ORACLE_TRACES)"; \
+	fi
+
+# tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
+# tests/fixtures/100/microload from the pinned release artifacts in
+# LM_SOURCES and requires them and their sources.lock entries to match the
+# committed copies byte for byte. Not part of check: the artifacts are not
+# in the repository. Skipped, with a message, when either is absent.
+LM_SOURCES ?= var/sources
+
+check-microload-fixtures:
+	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ] && \
+	    [ -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
+		$(RUBY) tools/extract-microload --sources "$(LM_SOURCES)" --check; \
+	else \
+		echo "check-microload-fixtures: skipped: no release artifacts in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi
 
 # libFuzzer targets, built with ASan and UBSan from the core sources. They

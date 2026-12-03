@@ -31,6 +31,10 @@ module LM
     NAME = /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/
     SHA256 = /\A[0-9a-f]{64}\z/
     FIELDS = %i[name url sha256 size license role].freeze
+    FIXTURE_FIELDS = %i[path source input input_sha256 sha256 size license role].freeze
+    # A committed fixture lives under tests/fixtures; no path component may
+    # start with a dot, so none is "." or "..".
+    FIXTURE_PATH = %r{\Atests/fixtures(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)+\z}
     REDIRECTS = [301, 302, 303, 307, 308].freeze
     # Transport failures that mean "this download did not happen".
     NETWORK_ERRORS = [SocketError, IOError, Timeout::Error, Net::HTTPBadResponse,
@@ -38,7 +42,12 @@ module LM
 
     # One pinned file. sha256 and size are nil only in a lock being pinned.
     Artifact = Data.define(*FIELDS)
-    Lock = Data.define(:comment, :artifacts)
+    # A file committed under tests/fixtures that a tool extracts from the
+    # pinned artifact named by source: input says what was read from it (a
+    # member path or a partition) and input_sha256 is that input's digest;
+    # sha256 and size are the committed file's. Fixtures are never fetched.
+    Fixture = Data.define(*FIXTURE_FIELDS)
+    Lock = Data.define(:comment, :artifacts, :fixtures)
 
     module_function
 
@@ -56,12 +65,15 @@ module LM
       duplicates = artifacts.map(&:name).tally.select { |_, n| n > 1 }.keys
       raise LockError, "duplicate artifact names: #{duplicates.join(", ")}" unless duplicates.empty?
 
-      Lock.new(comment: data["comment"], artifacts:)
+      Lock.new(comment: data["comment"], artifacts:, fixtures: fixtures_from(data.fetch("fixtures", []), artifacts))
     end
 
-    def dump_lock(lock) =
-      "#{JsonText.call({ "comment" => lock.comment,
-                          "artifacts" => lock.artifacts.map { _1.to_h.transform_keys(&:to_s) } })}\n"
+    # The lock as committed; a lock without fixtures has no fixtures member.
+    def dump_lock(lock)
+      data = { "comment" => lock.comment, "artifacts" => lock.artifacts.map { _1.to_h.transform_keys(&:to_s) } }
+      data["fixtures"] = lock.fixtures.map { _1.to_h.transform_keys(&:to_s) } unless lock.fixtures.empty?
+      "#{JsonText.call(data)}\n"
+    end
 
     # Ensures dest/<name> holds the pinned bytes. An existing file that
     # verifies is kept; anything else is downloaded to a fresh temporary
@@ -197,6 +209,43 @@ module LM
 
       raise LockError, "#{artifact.name.inspect}: bad #{bad.map { "#{_1} #{artifact.public_send(_1).inspect}" }.join(", ")}"
     end
+
+    # The lock's fixture entries. Each names an artifact of the lock as its
+    # source, and no path repeats.
+    private_class_method def fixtures_from(entries, artifacts)
+      raise LockError, "fixtures must be a list" unless entries.is_a?(Array)
+
+      fixtures = entries.map { fixture_from(_1, sources: artifacts.map(&:name)) }
+      duplicates = fixtures.map(&:path).tally.select { |_, n| n > 1 }.keys
+      raise LockError, "duplicate fixture paths: #{duplicates.join(", ")}" unless duplicates.empty?
+
+      fixtures
+    end
+
+    private_class_method def fixture_from(entry, sources:)
+      raise LockError, "fixture entry must be an object" unless entry.is_a?(Hash)
+
+      unknown = entry.keys - FIXTURE_FIELDS.map(&:to_s)
+      raise LockError, "unknown fixture fields: #{unknown.join(", ")}" unless unknown.empty?
+
+      fixture = Fixture.new(**FIXTURE_FIELDS.to_h { [_1, entry[_1.to_s]] })
+      bad = bad_fixture_fields(fixture, sources:)
+      return fixture if bad.empty?
+
+      raise LockError, "fixture #{fixture.path.inspect}: bad #{bad.map { "#{_1} #{fixture.public_send(_1).inspect}" }.join(", ")}"
+    end
+
+    private_class_method def bad_fixture_fields(fixture, sources:) =
+      {
+        path: fixture.path.is_a?(String) && FIXTURE_PATH.match?(fixture.path),
+        source: sources.include?(fixture.source),
+        input: nonempty?(fixture.input),
+        input_sha256: fixture.input_sha256.is_a?(String) && SHA256.match?(fixture.input_sha256),
+        sha256: fixture.sha256.is_a?(String) && SHA256.match?(fixture.sha256),
+        size: fixture.size.is_a?(Integer) && (1..MAX_SIZE).cover?(fixture.size),
+        license: nonempty?(fixture.license),
+        role: nonempty?(fixture.role)
+      }.reject { |_, ok| ok }.keys
 
     # Names of the fields of artifact that do not hold a valid value.
     private_class_method def bad_fields(artifact, for_pinning:)

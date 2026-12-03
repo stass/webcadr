@@ -242,10 +242,15 @@ but gives a function. It stops `UNIMPLEMENTED`, naming the address, the
 * an access to a diagnostic-interface register other than the mode
   register (3.7), and any Unibus-map access.
 
-The first three are provisional until the microload census shows whether
-the PROM or microcode 323 uses the form (H12); the last until a histogram
-of bus addresses shows what is reached (H19). A form or address in use is
-specified and implemented before the gate that needs it. Parity is not
+The microload census (H12, `profiles/100/evidence/H12.md`) shows that no
+loaded word of the PROM or microcode 323 sets bit 46 or reads functional
+source 4, and that some use miscellaneous function 1 in JUMP (the halt
+addresses of H10) and reserved functional sources 13 and 22 (one word of
+microcode 323 each, H2). Whether byte mode is ever set, and whether a word
+OA modification builds has one of these forms, is for the T0 counter of
+4.5; the last item stays provisional until a histogram of bus addresses
+shows what is reached (H19). A form or address in use is specified and
+implemented before the gate that needs it. Parity is not
 modelled: the memories hold no parity bits, no parity error occurs, and
 the hardware's error halt cannot fire. The ILONG bit and the clock speed
 have no effect.

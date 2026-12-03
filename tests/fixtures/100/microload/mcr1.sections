@@ -1,0 +1,4 @@
+imem address 0 count 12449
+dmem address 0 count 2048
+main blocks 4 first_block 110 address 768
+amem address 0 count 1024

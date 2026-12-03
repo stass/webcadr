@@ -144,8 +144,9 @@ that falls outside or between its packages.
   past the array, and with bit 25 clear bit 24 turns the functional
   destination into an unknown code that is dropped. The memo makes bit 24
   unused (`profiles/100/cadr.json`, `dest_unused_24`). Mask the A index to
-  10 bits and the functional code to 5. A word reaches it when the
-  microload sets the bit or an OA-REG-LOW value ORs it in at run time.
+  10 bits and the functional code to 5. No loaded word of the PROM or
+  `MCR1` sets the bit (H12); only an OA-REG-LOW value ORed in at run time
+  reaches it.
 - [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
   4096-word packets) are far above what a boot needs; tighten them if logs
   grow.
@@ -842,6 +843,15 @@ that falls outside or between its packages.
 
 ### Interpreter
 
+- [Medium] profiles/100/cadr.json, `m_sources` 13 and 22: `MCR1` reads
+  reserved functional source 13 at control-store address 8541 and 22 at
+  8645 (profiles/100/evidence/H12.md). Specify what the hardware reads
+  (H2 vectors), and whether either word executes (T0 counter), before the
+  gate that runs past them; until then T0 stops there.
+- [Medium] profiles/100/cadr.json, `misc_functions` 1 (HALT-CONS): the
+  PROM (15 words) and `MCR1` (addresses 0, 19 `ILLOP` and 112 `XHALT`)
+  carry it in JUMP words, so the halt behaviour must be specified with
+  H10 before the PROM boot gate (S3.4).
 - [Medium] docs/state-contract.md D7, docs/boot-contract.md 7: the
   local-block pointer (`A-LOCALP`) is read not only by `LOCAL` operands
   but, for example, by stack closures (`uc-stack-closure` 328-619), the

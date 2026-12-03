@@ -30,9 +30,41 @@ class TestSources < Minitest::Test
     [downloader, calls]
   end
 
+  FIXTURE = {
+    "path" => "tests/fixtures/100/x/band.part", "source" => "band.gz", "input" => "member band",
+    "input_sha256" => "a" * 64, "sha256" => "b" * 64, "size" => 4,
+    "license" => "AGPL-3.0-or-later", "role" => "test fixture"
+  }.freeze
+
+  def fixture_lock(*fixtures) = JSON.generate({ "comment" => "c", "artifacts" => [ENTRY], "fixtures" => fixtures })
+
   def test_lock_round_trips_through_dump
     lock = LM::Sources.parse_lock(lock_text(ENTRY))
     assert_equal lock, LM::Sources.parse_lock(LM::Sources.dump_lock(lock))
+    refute_includes LM::Sources.dump_lock(lock), "fixtures"
+  end
+
+  def test_lock_fixtures_round_trip_and_are_never_artifacts
+    lock = LM::Sources.parse_lock(fixture_lock(FIXTURE))
+
+    assert_equal ["tests/fixtures/100/x/band.part"], lock.fixtures.map(&:path)
+    assert_equal ["band.gz"], lock.artifacts.map(&:name)
+    assert_equal lock, LM::Sources.parse_lock(LM::Sources.dump_lock(lock))
+  end
+
+  def test_lock_rejects_fixtures_outside_tests_fixtures_or_with_dot_components
+    ["profiles/100/x", "tests/fixtures/../x", "tests/fixtures/./x", "tests/fixtures/.hidden", "tests/fixtures//x", "tests/fixtures"].each do |path|
+      assert_raises(LM::Sources::LockError, path) { LM::Sources.parse_lock(fixture_lock(FIXTURE.merge("path" => path))) }
+    end
+  end
+
+  def test_lock_rejects_fixtures_with_an_unknown_source_bad_fields_or_repeats
+    assert_raises(LM::Sources::LockError) { LM::Sources.parse_lock(fixture_lock(FIXTURE.merge("source" => "other.gz"))) }
+    assert_raises(LM::Sources::LockError) { LM::Sources.parse_lock(fixture_lock(FIXTURE.merge("input_sha256" => "x"))) }
+    assert_raises(LM::Sources::LockError) { LM::Sources.parse_lock(fixture_lock(FIXTURE.merge("size" => 0))) }
+    assert_raises(LM::Sources::LockError) { LM::Sources.parse_lock(fixture_lock(FIXTURE.merge("extra" => 1))) }
+    assert_raises(LM::Sources::LockError) { LM::Sources.parse_lock(fixture_lock(FIXTURE, FIXTURE)) }
+    assert_raises(LM::Sources::LockError) { LM::Sources.parse_lock(JSON.generate({ "artifacts" => [ENTRY], "fixtures" => {} })) }
   end
 
   def test_lock_rejects_names_that_leave_the_destination

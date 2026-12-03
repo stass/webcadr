@@ -1,0 +1,80 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Builds the microload fixtures of tests/fixtures/100/microload (the boot
+# PROM and the MCR1 control-store and dispatch-memory contents) from the
+# pinned release artifacts, and records them in the fixtures list of
+# profiles/100/sources.lock. With --check it writes nothing and fails unless
+# the committed files and lock entries are byte-identical to a rebuild.
+#
+#   tools/extract-microload [--sources DIR] [--check]
+#
+# DIR holds sys-100-0.tar.gz and disk-sys-100-0.img.gz as tools/fetch
+# leaves them (default $LM_SOURCES, else ./var/sources); both are verified
+# against the lock before use.
+
+require "json"
+require "optparse"
+require_relative "lib/lm/microload_fixtures"
+require_relative "lib/lm/source_archive"
+
+ROOT = File.expand_path("..", __dir__)
+LOCK = File.join(ROOT, "profiles/100/sources.lock")
+DISK_TABLE = File.join(ROOT, "profiles/100/disk.json")
+Fixtures = LM::MicroloadFixtures
+
+def artifact(lock, name) =
+  lock.artifacts.find { _1.name == name } || raise(LM::Sources::LockError, "sources.lock does not pin #{name}")
+
+def build(lock, sources:)
+  prom = LM::SourceArchive.open(artifact(lock, Fixtures::ARCHIVE), dir: sources).fetch(Fixtures::PROM_MEMBER).bytes
+  disk = LM::SourceArchive.verified_bytes(artifact(lock, Fixtures::DISK), dir: sources)
+  partition, partition_input = Fixtures.partition(disk, table: JSON.parse(File.read(DISK_TABLE)))
+  Fixtures.files(prom:, partition:, partition_input:)
+end
+
+# The lock with its microload entries replaced by entries, others kept.
+def updated_lock(lock, entries)
+  others = lock.fixtures.reject { _1.path.start_with?("#{Fixtures::DIR}/") }
+  lock.with(fixtures: others + entries)
+end
+
+def write(files, lock)
+  dir = File.join(ROOT, Fixtures::DIR)
+  files.each { |file| LM::Sources.staged(File.join(dir, file.name)) { _1.write(file.bytes) } }
+  LM::Sources.staged(LOCK) { _1.write(LM::Sources.dump_lock(updated_lock(lock, Fixtures.lock_entries(files)))) }
+  files.each { puts "wrote #{Fixtures::DIR}/#{_1.name} (#{_1.bytes.bytesize} bytes)" }
+end
+
+def stale(files, lock)
+  dir = File.join(ROOT, Fixtures::DIR)
+  differing = files.reject do |file|
+    path = File.join(dir, file.name)
+    File.file?(path) && File.binread(path) == file.bytes
+  end
+  committed = lock.fixtures.select { _1.path.start_with?("#{Fixtures::DIR}/") }
+  lock_ok = committed.sort_by(&:path) == Fixtures.lock_entries(files).sort_by(&:path)
+  differing.map { "#{Fixtures::DIR}/#{_1.name}" } + (lock_ok ? [] : ["profiles/100/sources.lock fixtures"])
+end
+
+begin
+  options = { sources: ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources")), check: false }
+  OptionParser.new do |o|
+    o.banner = "usage: tools/extract-microload [--sources DIR] [--check]"
+    o.on("--sources DIR", "directory holding the pinned release artifacts") { options[:sources] = _1 }
+    o.on("--check", "compare with the committed fixtures instead of writing") { options[:check] = true }
+  end.parse!
+  lock = LM::Sources.parse_lock(File.read(LOCK))
+  files = build(lock, sources: options[:sources])
+  if options[:check]
+    out_of_date = stale(files, lock)
+    abort "out of date: #{out_of_date.join(", ")}; run tools/extract-microload" unless out_of_date.empty?
+    puts "microload fixtures match the release"
+  else
+    write(files, lock)
+  end
+rescue LM::Error, OptionParser::ParseError, SystemCallError => e
+  abort "extract-microload: #{e.message}"
+end

@@ -27,7 +27,12 @@ module LM
     attr_reader :name, :sha256
 
     # Opens dir/<artifact.name> and verifies it against artifact.
-    def self.open(artifact, dir:)
+    def self.open(artifact, dir:) =
+      new(name: artifact.name, sha256: artifact.sha256, bytes: verified_bytes(artifact, dir:))
+
+    # The bytes of dir/<artifact.name>, after checking them against the
+    # artifact's pinned size and SHA-256.
+    def self.verified_bytes(artifact, dir:)
       path = File.join(dir, artifact.name)
       raise ArchiveError, "#{path}: missing; run tools/fetch" unless File.file?(path)
 
@@ -38,7 +43,7 @@ module LM
       digest = Digest::SHA256.hexdigest(bytes)
       raise ArchiveError, "#{path}: sha256 #{digest}, expected #{artifact.sha256}" unless digest == artifact.sha256
 
-      new(name: artifact.name, sha256: digest, bytes:)
+      bytes
     end
 
     def initialize(name:, sha256:, bytes:)
