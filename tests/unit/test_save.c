@@ -419,6 +419,7 @@ LM_TEST(save_writes_devs_and_lm_load_restores_it)
 LM_TEST(load_without_devs_saves_no_device_record)
 {
 	static lm_device_record_t got;
+	lm_q_t q = 0;
 
 	LM_CHECK(boot());
 	LM_CHECK(lm_save_ident(&vm, &boot_disk_base, &info, &ident));
@@ -430,6 +431,14 @@ LM_TEST(load_without_devs_saves_no_device_record)
 	LM_CHECK(!read_back.has_devices);
 	/* The no-record state: unknown parts, so no DEVS is written. */
 	LM_CHECK(!lm_devices_save(&got) && lm_tv_memory() == NULL);
+	/* The TV control, the mouse registers and the latch are unknown too. */
+	LM_CHECK(lm_mem_read(0177377760u, &q) == LM_MEM_DEVICE_ERROR);
+	LM_CHECK(lm_mem_read(0177400000u + 0764104u / 2u, &q) ==
+	    LM_MEM_DEVICE_ERROR);
+	LM_CHECK(lm_mem_read(0177400000u + 0764106u / 2u, &q) ==
+	    LM_MEM_DEVICE_ERROR);
+	LM_CHECK(lm_mem_read(0177400000u + 0764122u / 2u, &q) ==
+	    LM_MEM_DEVICE_ERROR);
 	LM_CHECK(lm_save_describe(&loaded, &ident, &image));
 	LM_CHECK(!image.has_devices);
 }

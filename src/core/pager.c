@@ -15,6 +15,7 @@
 
 #include "interp_internal.h"
 
+#include "lm/devices.h"
 #include "lm/interp_layout.h"
 #include "lm/pht.h"
 #include "lm/region.h"
@@ -378,16 +379,17 @@ delete_entry(const pg_t *g, uint32_t h)
 	}
 }
 
-/* The microsecond clock as READ-MICROSECOND-CLOCK sees it with
- * deterministic time, which check_transfer() requires (device
- * contract 5.1): vtime modulo 2^32, then vtime advances by one. */
-static uint32_t
-clock_read_us(lm_t *vm)
+/*
+ * A swap clock read, READ-MICROSECOND-CLOCK (device contract 5.1),
+ * through the clock device. check_transfer() has required deterministic
+ * time, so a failure here is a runtime bug, not a guest outcome.
+ */
+static lm_mem_status_t
+clock_read_us(const pg_t *g, uint32_t *us)
 {
-	uint32_t t = (uint32_t)vm->state.vtime;
-
-	vm->state.vtime++;
-	return t;
+	return lm_clock_read_us(g->vm, us) ? LM_MEM_OK :
+	    lm_mem_stop_pager(LM_MEM_BAD_ARGUMENT, g->page << LM_PAGE_BITS,
+	    g->page, "a swap clock read failed after check_transfer");
 }
 
 /*
@@ -463,10 +465,10 @@ transfer(const pg_t *g, uint32_t command, uint32_t p0, uint32_t clp)
 		return halt(g, "H13: the CPU run light is not in the X-bus window");
 	TRY(disk.transfer(vm, command, clp, da));
 	TRY(lm_mem_write(light, 0));
-	t1 = clock_read_us(vm);
+	TRY(clock_read_us(g, &t1));
 	if (vm->state.aging_scan != vm->state.findcore_scan)
 		TRY(ager(g, vm->state.aging_scan));
-	t2 = clock_read_us(vm);
+	TRY(clock_read_us(g, &t2));
 	*a_word(g, A_DISK_WAIT_TIME) += t2 - t1;
 	return lm_mem_write(light, 037777777777u);	/* all ones */
 }

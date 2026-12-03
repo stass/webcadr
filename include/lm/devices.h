@@ -17,12 +17,16 @@
  * register's bits 0-3, the IOB CSR and whether it has been written, the
  * two mouse registers, the Chaosnet interface (13.2) and the clock latch
  * (5.1): the device record of lm/device_record.h. A machine loaded from a
- * state image without a device record (state contract 6.3) has its IOB
- * CSR unknown, so a keyboard event that falls due stops, and every TV
- * memory access stops; its Chaosnet interface is unknown until a CSR
- * write with the reset bit (13.8). Every other register starts at 0. lm_devices_power_on() gives the state a booted
- * machine starts from: all zero, the CSR unwritten, the Chaosnet
- * interface reset (CSR 200) with its configured address.
+ * state image without a device record (state contract 6.3) knows none of
+ * them, and a use of an unknown part stops (contract 8): every TV memory
+ * access; a read of the TV control register and the tick's test of its
+ * bit 3, until a write of it; a read of either mouse register; a read of
+ * 764122 (the latch's high half), until a clock read sets the latch; a
+ * keyboard event that falls due, until a write of the IOB CSR. Its
+ * Chaosnet interface is unknown until a CSR write with the reset bit
+ * (13.8). lm_devices_power_on() gives the state a booted machine starts
+ * from: all zero, the CSR unwritten, the Chaosnet interface reset (CSR
+ * 200) with its configured address.
  */
 
 #ifndef LM_DEVICES_H
@@ -101,6 +105,18 @@ bool lm_chaos_request(const lm_t *vm);
  * has LM_A_MEMORY_WORDS words; a loaded image fails without them.
  */
 bool lm_chaos_a_memory_valid(const lm_q_t *a_memory);
+
+/*
+ * The microsecond clock read (contract 5.1), the one every reader goes
+ * through: the Unibus read of 764120, %BEEP and the pager's swap. With
+ * deterministic time (vm->state.next_tick nonzero) sets *us to vtime
+ * modulo 2^32, sets the clock latch to it, advances vtime by one and
+ * returns true. Without it no host clock is attached: records a stop
+ * UNIMPLEMENTED naming the missing host clock in vm->state.stop, changes
+ * nothing else and returns false. vm is the machine lm_devices_attach()
+ * bound.
+ */
+bool lm_clock_read_us(lm_t *vm, uint32_t *us);
 
 /*
  * Why the last refused device access was refused: a static sentence, or

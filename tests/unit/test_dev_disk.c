@@ -310,6 +310,8 @@ LM_TEST(dev_disk_op_traps_argtyp_and_halts_on_a_bad_header)
 
 LM_TEST(dev_beep_advances_virtual_time_in_closed_form)
 {
+	static lm_device_record_t record;
+
 	setup();
 	LM_CHECK(run_misc(M_BEEP, fix(100), fix(10), 2) == LM_STOP_BUDGET &&
 	    vm.state.vtime == 100 + 11 + 1 && vm.state.t == NIL_WORD &&
@@ -317,10 +319,28 @@ LM_TEST(dev_beep_advances_virtual_time_in_closed_form)
 	setup();
 	LM_CHECK(run_misc(M_BEEP, fix(100), fix(0), 2) == LM_STOP_BUDGET &&
 	    vm.state.vtime == 100 + 2 + 1);
+	/* The latch ends at the last read's value, t0 + d, and is known. */
+	setup();
+	vm.state.vtime = 0xfff8u;
+	vm.state.next_tick = 0x10000u + 16667u;
+	LM_CHECK(run_misc(M_BEEP, fix(100), fix(10), 2) == LM_STOP_BUDGET &&
+	    vm.state.vtime == 0xfff8u + 11 + 1);
+	LM_CHECK(peek(0177400000u + 0764122u / 2u) == 1);
+	/* Exactly: t0 + d, and t0 + 1 for d = 0 (its two reads). */
+	setup();
+	lm_devices_power_on();
+	LM_CHECK(run_misc(M_BEEP, fix(100), fix(10), 2) == LM_STOP_BUDGET &&
+	    lm_devices_save(&record) && record.clock_latch == 100 + 10);
+	setup();
+	lm_devices_power_on();
+	LM_CHECK(run_misc(M_BEEP, fix(100), fix(0), 2) == LM_STOP_BUDGET &&
+	    lm_devices_save(&record) && record.clock_latch == 100 + 1);
+	/* Without deterministic time it stops before popping anything. */
 	setup();
 	vm.state.next_tick = 0;
-	LM_CHECK(run_misc(M_BEEP, fix(100), fix(5000), 2) == LM_STOP_BUDGET &&
-	    vm.state.vtime == 100);
+	LM_CHECK(run_misc(M_BEEP, fix(100), fix(5000), 2) ==
+	    LM_STOP_UNIMPLEMENTED && vm.state.vtime == 100 &&
+	    vm.state.sp == SP && strstr(vm.state.stop.what, "host clock") != NULL);
 }
 
 /* --- The run loop delivers a due key event (section 4) --------------------- */

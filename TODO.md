@@ -622,20 +622,6 @@ that falls outside or between its packages.
   write kind (contract 18, 19), so the transporter's
   `CHECK-PAGE-WRITE-FORCE` path of `lm_pager_fault` is unreachable; add it
   with the transporter.
-- [Medium] src/core/pager.c `clock_read_us`, the `%BEEP` closed form:
-  repeat the device contract's 5.1 clock read (deterministic time only)
-  instead of sharing the device model's, and do not set the latch that
-  5.1 says every read sets (src/dev/devices.c sets it only for a Unibus
-  read), so a Lisp `MICROSECOND-TIME` split by a swap reads a stale high
-  half, and a checkpoint with DEVS (state contract 6.3) reports the latch
-  after a swap or `%BEEP`. Declare `bool lm_clock_read_us(vm, &us)` in
-  include/lm/devices.h and implement it in src/dev (docs/device-contract.md
-  5.1 and 9: gives `vtime` modulo 2^32, sets the latch to it, advances
-  `vtime` by one; without deterministic time stops naming the missing
-  host clock and returns false), keep `%BEEP`'s closed form its only
-  other writer of the latch, and route the Unibus read of 764120, `%BEEP`'s closed
-  form (latch left at the last read's value) and the pager's two swap
-  reads through it.
 - [Low] src/core/pager.c `lm_pager_fault_needs_disk`: meant to change
   nothing, but a broken table records its stop in the funnel's report.
   It also answers true on any lookup stop, an absent frame included, so
@@ -1085,24 +1071,6 @@ that falls outside or between its packages.
   host's last pass (a dirty mark a write sets and the host clears between
   slices); neither the device contract's interfaces nor the disk layer
   have one. Specify and add it with the browser host.
-- [Medium] src/dev/devices.c (`reset`, the X-bus and Unibus handlers,
-  `tick_handler`), include/lm/devices.h: a machine loaded without a
-  device record gets TV control 0, mouse registers 0 and latch 0
-  (`reset` with `power_on` false), so its reads return values a guest
-  write before the export may have changed. docs/device-contract.md 8
-  makes them unknown: a read of 377760 and the tick's test of control
-  bit 3 stop `UNIMPLEMENTED` naming the missing device record until a
-  write of 377760; reads of 764104 and 764106 always stop; a read of
-  764122 stops until the next clock read sets the latch. Track a known
-  mark per part, and change include/lm/devices.h's comment ("Every other
-  register starts at 0"). Tests that use the no-record state's zeros
-  must power the devices on first: tests/unit/test_interp.c
-  `interp_a_due_tick_is_delivered_and_a_due_timer_stops` (crosses a
-  tick), and in tests/unit/test_dev_devices.c
-  `dev_tv_control_keeps_bits_0_to_3`,
-  `dev_clock_reads_latch_and_advance_virtual_time` (reads 764122 before
-  any latch), `dev_mouse_beeper_timer_and_other_unibus_registers` and
-  the tick tests.
 - [Medium] src/dev/disk.c `move_page`: a physical access that stops in
   the middle of a page (an absent frame of a partial store, the running
   word guard) leaves that page partly moved; contract 2.4 allows a stop

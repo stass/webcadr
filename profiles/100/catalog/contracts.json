@@ -3923,23 +3923,27 @@
       "state_read": [
         "sp",
         "ipmark (D-LAST)",
-        "vtime"
+        "vtime",
+        "next_tick (deterministic time)"
       ],
       "state_written": [
         "t",
         "sp",
         "pc",
-        "vtime (advances d + 1, 2 for d = 0, with deterministic time)",
+        "vtime (advances d + 1, 2 for d = 0)",
+        "clock latch (the last read's value: t0 + d, t0 + 1 for d = 0, modulo 2^32)",
         "word at the new sp (D-PDL, D-LAST)",
         "frame state through S2.7 (D-RETURN, D-LAST)"
       ],
-      "traps": [],
+      "traps": [
+        "stop UNIMPLEMENTED: no deterministic time and no host clock attached, before popping (5.1, 5.3)"
+      ],
       "allocates": false,
       "external_effects": [
         "beeper clicks (host beep requests; none guest-visible)"
       ],
       "handler": "lm_t0_op_beep (src/dev/devices.c)",
-      "test": "unit: tests/unit/test_dev_disk.c, dev_beep_advances_virtual_time_in_closed_form; no reference fixture: no fixture window reaches %BEEP",
+      "test": "unit: tests/unit/test_dev_disk.c, dev_beep_advances_virtual_time_in_closed_form (the latch and the no-host-clock stop); no reference fixture: no fixture window reaches %BEEP",
       "status": "implemented"
     },
     "MISC 368": {

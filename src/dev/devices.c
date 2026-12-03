@@ -66,10 +66,27 @@ typedef enum csr_state {
 	CSR_WRITTEN
 } csr_state_t;
 
-/* The device state (section 8) and the clock latch (5.1). */
+/*
+ * The parts of section 8's table that a loaded machine without a device
+ * record does not know, as bits of `known`; the IOB CSR's is CSR_UNKNOWN.
+ * Once unknown, a part stays so until its "defined by" event.
+ */
+enum {
+	KNOWN_TV_MEMORY  = 1u << 0, /* defined by nothing */
+	KNOWN_TV_CONTROL = 1u << 1, /* defined by a write of 377760 */
+	KNOWN_MOUSE      = 1u << 2, /* defined by nothing the runtime models */
+	KNOWN_LATCH      = 1u << 3, /* defined by any clock read */
+	KNOWN_ALL = KNOWN_TV_MEMORY | KNOWN_TV_CONTROL | KNOWN_MOUSE |
+	    KNOWN_LATCH
+};
+
+/*
+ * The device state (section 8) and the clock latch (5.1). A use of a part
+ * whose bit is clear in `known` stops (section 8's table).
+ */
 static struct devices {
 	lm_t *vm;
-	bool tv_known;
+	unsigned known;
 	lm_q_t tv[LM_TV_MEMORY_WORDS];
 	uint32_t tv_control;
 	csr_state_t csr_state;
@@ -80,10 +97,28 @@ static struct devices {
 } dev;
 
 static bool
+is_known(unsigned part)
+{
+	return (dev.known & part) != 0;
+}
+
+#define NO_RECORD(part) \
+	part ": the state has no device record (device contract 8)"
+#define NO_HOST_CLOCK "the microsecond clock without deterministic time " \
+	"needs a host clock, and none is attached (device contract 5.1)"
+
+static bool
 refuse(const char *why)
 {
 	dev.refusal = why;
 	return false;
+}
+
+/* Whether every part of the device state is known (section 8). */
+static bool
+every_part_known(void)
+{
+	return dev.known == KNOWN_ALL && dev.csr_state != CSR_UNKNOWN;
 }
 
 /* --- The X-bus window ------------------------------------------------------ */
@@ -96,9 +131,8 @@ xbus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 	(void)ctx;
 	dev.refusal = NULL;
 	if (offset < LM_TV_MEMORY_WORDS) {
-		if (!dev.tv_known)
-			return refuse("TV memory: the state has no device record "
-			    "(device contract 8)");
+		if (!is_known(KNOWN_TV_MEMORY))
+			return refuse(NO_RECORD("TV memory"));
 		if (op == LM_DEVICE_READ)
 			*word = dev.tv[offset];
 		else
@@ -106,10 +140,14 @@ xbus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 		return true;
 	}
 	if (offset == XBUS_TV_CONTROL) {
-		if (op == LM_DEVICE_READ)
-			*word = dev.tv_control;
-		else
+		if (op == LM_DEVICE_WRITE) {
 			dev.tv_control = *word & TV_CONTROL_BITS;
+			dev.known |= KNOWN_TV_CONTROL;
+		} else if (!is_known(KNOWN_TV_CONTROL)) {
+			return refuse(NO_RECORD("the TV control register"));
+		} else {
+			*word = dev.tv_control;
+		}
 		return true;
 	}
 	return refuse("an X-bus address no device model serves "
@@ -118,16 +156,19 @@ xbus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 
 /* --- The Unibus window ----------------------------------------------------- */
 
-static bool
-clock_read(lm_q_t *word)
+bool
+lm_clock_read_us(lm_t *vm, uint32_t *us)
 {
-	lm_state_t *s = &dev.vm->state;
+	lm_state_t *s = &vm->state;
 
-	if (s->next_tick == 0)
-		return refuse("the microsecond clock without deterministic time "
-		    "needs a host clock, and none is attached");
-	*word = (uint32_t)(s->vtime & 0xffffu);
-	dev.clock_latch = (uint32_t)s->vtime;
+	if (s->next_tick == 0) {
+		s->stop = (lm_stop_t){.reason = LM_STOP_UNIMPLEMENTED,
+		    .what = NO_HOST_CLOCK, .band = vm->band};
+		return false;
+	}
+	*us = (uint32_t)s->vtime;
+	dev.clock_latch = *us;
+	dev.known |= KNOWN_LATCH;
 	s->vtime++;
 	return true;
 }
@@ -135,16 +176,23 @@ clock_read(lm_q_t *word)
 static bool
 unibus_read(uint32_t u, lm_q_t *word)
 {
+	uint32_t us;
+
 	switch (u) {
 	case UB_MOUSE_1:
-		*word = dev.mouse[0];
-		return true;
 	case UB_MOUSE_2:
-		*word = dev.mouse[1];
+		if (!is_known(KNOWN_MOUSE))
+			return refuse(NO_RECORD("a mouse register"));
+		*word = dev.mouse[u == UB_MOUSE_2];
 		return true;
 	case UB_CLOCK_LOW:
-		return clock_read(word);
+		if (!lm_clock_read_us(dev.vm, &us))
+			return refuse(NO_HOST_CLOCK);
+		*word = us & 0xffffu;
+		return true;
 	case UB_CLOCK_HIGH:
+		if (!is_known(KNOWN_LATCH))
+			return refuse(NO_RECORD("the clock latch"));
 		*word = dev.clock_latch >> 16;
 		return true;
 	case UB_TIMER:
@@ -201,14 +249,13 @@ unibus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 /*
  * The device state of section 8 for vm: a booted machine's (all zero, the
  * CSR unwritten, the Chaosnet interface reset with its configured address)
- * or, for a loaded machine without a device record, the same with the CSR,
- * the TV memory and the Chaosnet interface unknown.
+ * or, for a loaded machine without a device record, every part unknown.
  */
 static void
 reset(lm_t *vm, bool booted)
 {
 	dev.vm = vm;
-	dev.tv_known = booted;
+	dev.known = booted ? KNOWN_ALL : 0;
 	for (size_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
 		dev.tv[i] = 0;
 	dev.tv_control = 0;
@@ -285,7 +332,7 @@ lm_devices_restore(const lm_device_record_t *r)
 {
 	if (!lm_device_record_valid(r))
 		return false;
-	dev.tv_known = true;
+	dev.known = KNOWN_ALL;
 	for (size_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
 		dev.tv[i] = r->tv[i];
 	dev.tv_control = r->tv_control & TV_CONTROL_BITS;
@@ -302,8 +349,7 @@ lm_devices_restore(const lm_device_record_t *r)
 bool
 lm_devices_save(lm_device_record_t *r)
 {
-	if (!dev.tv_known || dev.csr_state == CSR_UNKNOWN ||
-	    !lm_dev_chaos_save(r))
+	if (!every_part_known() || !lm_dev_chaos_save(r))
 		return false;
 	for (size_t i = 0; i < LM_TV_MEMORY_WORDS; i++)
 		r->tv[i] = dev.tv[i];
@@ -324,7 +370,7 @@ lm_devices_refusal(void)
 const lm_q_t *
 lm_tv_memory(void)
 {
-	return dev.tv_known ? dev.tv : NULL;
+	return is_known(KNOWN_TV_MEMORY) ? dev.tv : NULL;
 }
 
 /* --- Internal state for the keyboard (dev_internal.h) ---------------------- */
@@ -372,6 +418,10 @@ tick_handler(lm_t *vm, const insn_t *in)
 	lm_state_t *s = &vm->state;
 	lm_q_t cursor, rate, enable;
 
+	if (!is_known(KNOWN_TV_CONTROL))
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    NO_RECORD("the TV control register (the 60 Hz tick's test of "
+		    "bit 3)"), NULL, 0);
 	if ((dev.tv_control & TV_CONTROL_INTERRUPT_ENABLE) == 0)
 		return true;
 	if (!read_word(vm, in, LM_AVAR_MOUSE_CURSOR_STATE, &cursor))
@@ -405,9 +455,11 @@ lm_devices_tick(lm_t *vm, const insn_t *in)
 /*
  * %BEEP, MISC 441 (5.3): pops the duration d, then the half-wavelength w,
  * each as its pointer field, and returns NIL. Its d + 1 clock reads (2 for
- * d = 0) advance vtime by as much, in closed form; the clicks between
- * them have no guest-visible effect, so w is not used. Without
- * deterministic time no virtual time passes.
+ * d = 0) take place in closed form, with the effect of that many
+ * lm_clock_read_us() calls: vtime advances by their number and the latch
+ * holds the last one's value. The clicks between them have no
+ * guest-visible effect, so w is not used. Without deterministic time it
+ * stops before popping, as its first clock read would.
  */
 bool
 lm_t0_op_beep(lm_t *vm, const insn_t *in)
@@ -415,12 +467,16 @@ lm_t0_op_beep(lm_t *vm, const insn_t *in)
 	lm_q_t dq, wq;
 	uint64_t reads;
 
+	if (vm->state.next_tick == 0)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED, NO_HOST_CLOCK,
+		    NULL, 0);
 	if (!nil_t_known(vm, in) || !lm_t0_pop(vm, in, &dq) ||
 	    !lm_t0_pop(vm, in, &wq))
 		return false;
 	reads = lm_q_pointer(dq) == 0 ? 2u : (uint64_t)lm_q_pointer(dq) + 1u;
-	if (vm->state.next_tick != 0)
-		vm->state.vtime += reads;
+	dev.clock_latch = (uint32_t)(vm->state.vtime + reads - 1u);
+	dev.known |= KNOWN_LATCH;
+	vm->state.vtime += reads;
 	lm_devices_charge(vm, reads / 2000u);
 	vm->state.t = nil(vm);
 	return lm_t0_deliver(vm, in);

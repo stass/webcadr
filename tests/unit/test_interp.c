@@ -669,6 +669,7 @@ LM_TEST(interp_a_due_tick_is_delivered_and_a_due_timer_stops)
 {
 	setup();
 	LM_CHECK(lm_devices_attach(&vm) == LM_MEM_OK);
+	lm_devices_power_on();
 	vm.state.vtime = 199;
 	vm.state.next_tick = 200;
 	poke(AP + 1, FIX(3));

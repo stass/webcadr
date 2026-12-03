@@ -97,6 +97,7 @@ LM_TEST(dev_tv_memory_stores_exact_words_in_either_address_form)
 LM_TEST(dev_tv_control_keeps_bits_0_to_3)
 {
 	setup();
+	lm_devices_power_on();
 	LM_CHECK(peek(XBUS + 0377760) == 0);
 	poke(XBUS + 0377760, 0xfffffff4u);
 	LM_CHECK(peek(XBUS + 0377760) == 4);
@@ -122,6 +123,7 @@ LM_TEST(dev_clock_reads_latch_and_advance_virtual_time)
 	lm_q_t q = 0;
 
 	setup();
+	lm_devices_power_on();
 	vm.state.vtime = 0x123456789ull;
 	LM_CHECK(peek(UB(0764122)) == 0);
 	LM_CHECK(peek(UB(0764120)) == 0x6789u && vm.state.vtime == 0x12345678aull);
@@ -131,6 +133,25 @@ LM_TEST(dev_clock_reads_latch_and_advance_virtual_time)
 	vm.state.next_tick = 0;
 	LM_CHECK(refused(lm_mem_read(UB(0764120), &q), LM_WINDOW_UNIBUS));
 	LM_CHECK(refused(lm_mem_write(UB(0764120), 0), LM_WINDOW_UNIBUS));
+}
+
+LM_TEST(dev_clock_read_us_gives_vtime_sets_the_latch_and_advances)
+{
+	uint32_t us = 0;
+
+	setup();
+	vm.state.vtime = 0x123456789ull;
+	LM_CHECK(lm_clock_read_us(&vm, &us) && us == 0x23456789u &&
+	    vm.state.vtime == 0x12345678aull);
+	LM_CHECK(peek(UB(0764122)) == 0x2345u);
+	/* Without deterministic time: a stop, nothing changed. */
+	vm.state.next_tick = 0;
+	us = 7;
+	LM_CHECK(!lm_clock_read_us(&vm, &us) && us == 7 &&
+	    vm.state.vtime == 0x12345678aull &&
+	    vm.state.stop.reason == LM_STOP_UNIMPLEMENTED &&
+	    strstr(vm.state.stop.what, "host clock") != NULL);
+	LM_CHECK(peek(UB(0764122)) == 0x2345u);
 }
 
 LM_TEST(dev_unibus_reads_may_act_so_a_typed_write_is_unsupported)
@@ -159,6 +180,7 @@ LM_TEST(dev_mouse_beeper_timer_and_other_unibus_registers)
 	lm_q_t q = 1;
 
 	setup();
+	lm_devices_power_on();
 	LM_CHECK(peek(UB(0764104)) == 0 && peek(UB(0764106)) == 0);
 	LM_CHECK(refused(lm_mem_write(UB(0764104), 0), LM_WINDOW_UNIBUS));
 	LM_CHECK(refused(lm_mem_write(UB(0764106), 0), LM_WINDOW_UNIBUS));
@@ -173,11 +195,48 @@ LM_TEST(dev_mouse_beeper_timer_and_other_unibus_registers)
 	}
 }
 
+/*
+ * Without a device record (section 8) the TV control register, the mouse
+ * registers and the clock latch are unknown: their uses stop until a write
+ * of 377760, never for the mouse, until a clock read for the latch.
+ */
+LM_TEST(dev_without_a_device_record_control_mouse_and_latch_stop_until_defined)
+{
+	static lm_device_record_t record;
+	lm_q_t q = 0;
+
+	setup();
+	LM_CHECK(refused(lm_mem_read(XBUS + 0377760, &q), LM_WINDOW_IO_SPACE) &&
+	    strstr(lm_devices_refusal(), "device record") != NULL);
+	LM_CHECK(refused(lm_mem_read(UB(0764104), &q), LM_WINDOW_UNIBUS) &&
+	    strstr(lm_devices_refusal(), "device record") != NULL);
+	LM_CHECK(refused(lm_mem_read(UB(0764106), &q), LM_WINDOW_UNIBUS));
+	LM_CHECK(refused(lm_mem_read(UB(0764122), &q), LM_WINDOW_UNIBUS) &&
+	    strstr(lm_devices_refusal(), "device record") != NULL);
+	/* The tick's test of bit 3 stops, and the tick stays due. */
+	vm.state.vtime = 16667u;
+	LM_CHECK(!lm_devices_tick(&vm, &in) &&
+	    vm.state.stop.reason == LM_STOP_UNIMPLEMENTED &&
+	    strstr(vm.state.stop.what, "device record") != NULL &&
+	    vm.state.next_tick == 16667u);
+	/* A clock read sets the latch; a write of 377760 stores the control. */
+	vm.state.vtime = 0x12345678u;
+	LM_CHECK(peek(UB(0764120)) == 0x5678u && peek(UB(0764122)) == 0x1234u);
+	poke(XBUS + 0377760, 4);
+	LM_CHECK(peek(XBUS + 0377760) == 4);
+	LM_CHECK(lm_devices_tick(&vm, &in) &&
+	    vm.state.next_tick == (0x12345679u / 16667u + 1u) * 16667u);
+	/* The mouse stays unknown, and so does the TV memory: no record. */
+	LM_CHECK(refused(lm_mem_read(UB(0764104), &q), LM_WINDOW_UNIBUS));
+	LM_CHECK(!lm_devices_save(&record));
+}
+
 /* --- The tick -------------------------------------------------------------- */
 
 LM_TEST(dev_tick_without_the_frame_interrupt_only_moves_next_tick)
 {
 	setup();
+	lm_devices_power_on();
 	vm.state.vtime = 3u * 16667u;
 	vm.state.next_tick = 16667u;
 	vm.state.tv_clock_counter = 5;

@@ -11,6 +11,7 @@
 
 #include <string.h>
 
+#include "lm/devices.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
 #include "lm/pager.h"
@@ -198,6 +199,30 @@ LM_TEST(pager_swap_in_matches_the_worked_example)
 	LM_CHECK(P(PPD + 04321u) == 047002u);
 	LM_CHECK(vm.a_memory[0153] == 1u && vm.a_memory[0176] == 1u);
 	LM_CHECK(vm.a_memory[0205] == 1u && vm.state.vtime == 2u);
+}
+
+/*
+ * The swap's two clock reads are the clock device's (device contract
+ * 5.1): each sets the latch, so it holds the second read's value. The
+ * device models replace the test's X-bus handler; the run light is TV
+ * memory word 2.
+ */
+LM_TEST(pager_swap_clock_reads_set_the_latch)
+{
+	static lm_device_record_t record;
+	lm_q_t q;
+
+	setup();
+	LM_CHECK(lm_devices_attach(&vm) == LM_MEM_OK);
+	lm_devices_power_on();
+	vm.state.vtime = 0x1234fffeu;
+	put(0100000u, 1, false, FIELD_RW, 04320u);
+	put_dummy(03010u, 04321u);
+	vm.state.findcore_scan = vm.state.aging_scan = 04320u;
+	LM_CHECK(lm_mem_read(05162400u, &q) == LM_MEM_OK);
+	LM_CHECK(vm.state.vtime == 0x12350000u);
+	LM_CHECK(lm_devices_save(&record) && record.clock_latch == 0x1234ffffu);
+	lm_devices_detach();
 }
 
 /*
