@@ -654,6 +654,20 @@ static const handler_t handlers[] = {
 	    LM_FORM_MISC, 13, 266),
 	HANDLER("MISC 267", lm_t0_op_internal_eql,
 	    LM_FORM_MISC, 13, 267),
+	HANDLER("MISC 168", lm_t0_op_caaar, LM_FORM_MISC, 13, 168),
+	HANDLER("MISC 169", lm_t0_op_caadr, LM_FORM_MISC, 13, 169),
+	HANDLER("MISC 170", lm_t0_op_cadar, LM_FORM_MISC, 13, 170),
+	HANDLER("MISC 172", lm_t0_op_cdaar, LM_FORM_MISC, 13, 172),
+	HANDLER("MISC 173", lm_t0_op_cdadr, LM_FORM_MISC, 13, 173),
+	HANDLER("MISC 174", lm_t0_op_cddar, LM_FORM_MISC, 13, 174),
+	HANDLER("MISC 175", lm_t0_op_cdddr, LM_FORM_MISC, 13, 175),
+	HANDLER("MISC 195", lm_t0_op_data_type, LM_FORM_MISC, 13, 195),
+	HANDLER("MISC 212", lm_t0_op_length, LM_FORM_MISC, 13, 212),
+	HANDLER("MISC 239", lm_t0_op_minus, LM_FORM_MISC, 13, 239),
+	HANDLER("MISC 370", lm_t0_op_max, LM_FORM_MISC, 13, 370),
+	HANDLER("MISC 371", lm_t0_op_min, LM_FORM_MISC, 13, 371),
+	HANDLER("MISC 377", lm_t0_op_symbolp, LM_FORM_MISC, 13, 377),
+	HANDLER("MISC 407", lm_t0_op_abs, LM_FORM_MISC, 13, 407),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))

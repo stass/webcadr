@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "2dd0d771721e24e856f3d2f6692373769ec743ee4c902c45b7457a93608a7cd4"
+      "sha256": "0cd32c7de0687603910400e168cbd2806113d3facad085a37ae368a579184ebf"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -5648,8 +5648,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_caaar (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5662,7 +5662,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -5713,8 +5713,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_caadr (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5727,7 +5727,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 16
@@ -5778,8 +5778,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cadar (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5792,7 +5792,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 43,
         "listener": 6
@@ -5908,8 +5908,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cdaar (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5922,7 +5922,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -5973,8 +5973,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cdadr (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -5987,7 +5987,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -6038,8 +6038,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cddar (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -6052,7 +6052,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 41,
         "listener": 2
@@ -6103,8 +6103,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_cdddr (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_three_step_rows_run_their_steps_innermost_first, misc_three_step_row_traps_in_the_step_that_cannot_take_t; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -6117,7 +6117,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 18,
         "listener": 3
@@ -7034,8 +7034,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_data_type (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_data_type_gives_the_data_type_as_a_fixnum; fixture: s011/body-150026696 (runs past it)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7048,7 +7048,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1835,
         "listener": 458
@@ -7881,8 +7881,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_length (src/core/op_misc.c), the array case lm_t0_array_length",
+      "test": "unit: tests/unit/test_misc.c, misc_length_of_a_dotted_list_counts_its_links, misc_length_of_an_atom_traps_with_the_argument_pushed_back, misc_length_of_an_array_takes_the_array_part, misc_length_of_a_forward_or_unused_type_halts_unchanged, misc_length_trap_in_a_cdr_step_keeps_the_count_at_sp, misc_length_of_a_circular_list_stops_as_at_its_start, misc_length_stop_in_a_cdr_step_leaves_the_state_at_its_start; fixtures: s011/body-285023865, s011/call-285023226, -285023745, -285024168 (run past it)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7895,7 +7895,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 361,
         "listener": 133
@@ -9274,8 +9274,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_minus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_minus_and_abs_negate_and_take_the_magnitude, arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged, arith_minus_and_abs_trap_with_nothing_popped; fixture: s27/call-1035007582 (agrees, 8 executions)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9288,7 +9288,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 45,
         "listener": 14
@@ -16209,8 +16209,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_max (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_max_and_min_choose_and_pack_as_a_fixnum, arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16223,7 +16223,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 199250,
         "listener": 60191
@@ -16270,8 +16270,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_min (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_max_and_min_choose_and_pack_as_a_fixnum, arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16284,7 +16284,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 8260,
         "listener": 2936
@@ -16506,8 +16506,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_symbolp (src/core/op_misc.c)",
+      "test": "unit: tests/unit/test_misc.c, misc_symbolp_is_t_for_a_symbol_and_nil_for_every_other_type, misc_symbolp_without_t_and_nil_stops; fixtures: s011/body-40979 (agrees), s011/body-15587 (runs past it)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16520,7 +16520,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1009,
         "listener": 468
@@ -17999,8 +17999,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_abs (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_minus_and_abs_negate_and_take_the_magnitude, arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged, arith_minus_and_abs_trap_with_nothing_popped; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -18013,7 +18013,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 50,
         "listener": 22

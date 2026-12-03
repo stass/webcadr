@@ -47,7 +47,7 @@
   44         509116      401898      107218  implemented  MISC 266                         INTERNAL->
   45         452364      345740      106624  implemented  MISC 217                         ZEROP
   46         284296      218012       66284  implemented  QIND1 -                          -
-  47         259441      199250       60191  specified   MISC 370                         *MAX
+  47         259441      199250       60191  implemented  MISC 370                         *MAX
   48         233235      180133       53102  implemented  MISC 264                         MEMQ
   49          26287       19724        6563  implemented  QIND2 SETE-1-                    SETE-1-
   50          24534       18706        5828  implemented  MISC 237                         MINUSP
@@ -59,7 +59,7 @@
   56          15699       11967        3732  implemented  MISC 292                         %P-DATA-TYPE
   57          13915       10394        3521  specified   MISC 399                         %MAKE-POINTER-OFFSET
   58          13405       10044        3361  unverified  MISC 385                         AP-1
-  59          11196        8260        2936  specified   MISC 371                         *MIN
+  59          11196        8260        2936  implemented  MISC 371                         *MIN
   60           7824        5710        2114  unverified  MISC 304                         INTERNAL-FLOOR-1
   61           7796        7697          99  specified   AREFI-NEW AR-1                   AR-1
   62           6612        5033        1579  unverified  MISC 201                         %SPREAD
@@ -71,7 +71,7 @@
   68           2564        1443        1121  implemented  QIND2 >                          >
   69           2544        1347        1197  unverified  MISC 333                         AS-1
   70           2300        1353         947  specified   MISC 254                         %CALL-MULT-VALUE
-  71           2293        1835         458  specified   MISC 195                         %DATA-TYPE
+  71           2293        1835         458  implemented  MISC 195                         %DATA-TYPE
   72           2162        1616         546  implemented  MISC 227                         ATOM
   73           2104        1624         480  unverified  MISC 511                         TYPEP-STRUCTURE-OR-FLAVOR
   74           1880         636        1244  implemented  QIND1 LOGAND                     LOGAND
@@ -81,7 +81,7 @@
   78           1623         498        1125  unverified  MISC 210                         ASSQ
   79           1516         974         542  implemented  QIND1 *                          *
   80           1493         863         630  implemented  QICDR CDR                        CDR
-  81           1477        1009         468  specified   MISC 377                         SYMBOLP
+  81           1477        1009         468  implemented  MISC 377                         SYMBOLP
   82           1148         857         291  specified   MISC 528                         COMMON-LISP-AR-1
   83           1140         194         946  unverified  MISC 331                         AR-2
   84           1103         627         476  unverified  MISC 235                         NUMBERP
@@ -98,7 +98,7 @@
   95            537         377         160  specified   MISC 255                         %CALL0-MULT-VALUE
   96            532         374         158  unverified  MISC 468                         SETCAR
   97            525         374         151  unverified  MISC 380                         FBOUNDP
-  98            494         361         133  specified   MISC 212                         LENGTH
+  98            494         361         133  implemented  MISC 212                         LENGTH
   99            490         335         155  unverified  MISC 315                         %P-DPB
   100           476         283         193  implemented  MISC 214                         1-
   101           475         198         277  unverified  MISC 208                         INTERNAL-GET-2
@@ -162,7 +162,7 @@
   159            79          63          16  unverified  MISC 536                         PACKAGE-CELL-LOCATION
   160            78          38          40  unverified  MISC 469                         SETCDR
   161            77          32          45  unverified  MISC 221                         EQUAL
-  162            72          50          22  specified   MISC 407                         ABS
+  162            72          50          22  implemented  MISC 407                         ABS
   163            71          62           9  specified   MISC 398                         %ALLOCATE-AND-INITIALIZE-ARRAY
   164            70          42          28  unverified  MISC 233                         ROT
   165            70          42          28  unverified  MISC 323                         ARRAY-HAS-LEADER-P
@@ -175,19 +175,19 @@
   172            64          64           0  unverified  MISC 202                         %P-STORE-CONTENTS
   173            63          33          30  unverified  MISC 382                         BOUNDP
   174            62          39          23  unverified  MISC 231                         GET-PNAME
-  175            59          45          14  specified   MISC 239                         MINUS
+  175            59          45          14  implemented  MISC 239                         MINUS
   176            58          44          14  unverified  MISC 182                         CADDAR
   177            57          53           4  unverified  MISC 270                         %STRING-EQUAL
   178            53          51           2  unverified  MISC 327                         G-L-P
   179            52          52           0  unverified  MISC 487                         VECTOR-PUSH
-  180            49          43           6  specified   MISC 170                         CADAR
+  180            49          43           6  implemented  MISC 170                         CADAR
   181            48          48           0  specified   MISC 280                         ARRAY-LEADER
   182            48          28          20  implemented  QIND3 PUSH-E                     PUSH-E
   183            47          40           7  unverified  MISC 150                         POPPDL-6
   184            45           0          45  unverified  MISC 374                         AR-2-REVERSE
   185            44          44           0  unverified  MISC 218                         SET
   186            44          44           0  implemented  QIND2 SETE-CDDR                  SETE-CDDR
-  187            43          41           2  specified   MISC 174                         CDDAR
+  187            43          41           2  implemented  MISC 174                         CDDAR
   188            43          43           0  unverified  MISC 209                         GETL
   189            42          42           0  specified   MISC 485                         SET-ARRAY-LEADER
   190            41          33           8  unverified  MISC 531                         CHAR-INT
@@ -206,14 +206,14 @@
   203            22          11          11  unverified  MISC 369                         %AREA-NUMBER
   204            22          22           0  unverified  MISC 490                         ARRAY-RANK
   205            22          22           0  unverified  MISC 532                         INT-CHAR
-  206            21          18           3  specified   MISC 175                         CDDDR
+  206            21          18           3  implemented  MISC 175                         CDDDR
   207            20           0          20  unverified  MISC 181                         CADADR
   208            20          20           0  unverified  MISC 458                         %BLT-TYPED
   209            19          13           6  unverified  MISC 456                         %OPEN-MOUSE-CURSOR
   210            19           4          15  specified   QIND4 MAKE-STACK-CLOSURE         MAKE-STACK-CLOSURE
   211            19          19           0  implemented  QIND4 PUSH-CDR-STORE-CAR-IF-CONS PUSH-CDR-STORE-CAR-IF-CONS
   212            18           0          18  specified   MISC 245                         NCONS-IN-AREA
-  213            16           0          16  specified   MISC 169                         CAADR
+  213            16           0          16  implemented  MISC 169                         CAADR
   214            16          16           0  unverified  MISC 311                         %BLT
   215            15           0          15  specified   MISC 355                         %CALL-MULT-VALUE-LIST
   216            14           0          14  unverified  MISC 283                         ARRAY-PUSH
@@ -303,9 +303,9 @@
   -               0           0           0  unverified  MISC 165                         CADR
   -               0           0           0  unverified  MISC 166                         CDAR
   -               0           0           0  unverified  MISC 167                         CDDR
-  -               0           0           0  specified   MISC 168                         CAAAR
-  -               0           0           0  specified   MISC 172                         CDAAR
-  -               0           0           0  specified   MISC 173                         CDADR
+  -               0           0           0  implemented  MISC 168                         CAAAR
+  -               0           0           0  implemented  MISC 172                         CDAAR
+  -               0           0           0  implemented  MISC 173                         CDADR
   -               0           0           0  unverified  MISC 176                         CAAAAR
   -               0           0           0  unverified  MISC 178                         CAADAR
   -               0           0           0  unverified  MISC 180                         CADAAR

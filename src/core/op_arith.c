@@ -5,7 +5,9 @@
  * Fixnum arithmetic, comparison and logic: the ND1 group, the ND2
  * comparisons and SETE-1+/SETE-1-, and the misc rows INTERNAL-= > <, 1+,
  * 1-, ZEROP, PLUSP, MINUSP, LDB and DPB (docs/instruction-contract.md
- * section 13; section numbers below are the contract's).
+ * section 13), and MINUS, ABS, *MAX and *MIN, which section 16.6 defines
+ * by the same operand classes, traps and stops. Section numbers below are
+ * the contract's.
  *
  * Each handler reads its operand words, decides the outcome from them
  * without touching the machine (classify, then compute), and only then
@@ -33,15 +35,15 @@ typedef enum numclass {
 	NUM_HALT,   /* ILLOP: the CADR halts */
 } numclass_t;
 
-/* The two-operand operations (13.4). */
+/* The two-operand operations (13.4, 16.6). */
 typedef enum binop {
 	OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_AND, OP_XOR, OP_IOR,
-	OP_EQL, OP_GRP, OP_LSP,
+	OP_EQL, OP_GRP, OP_LSP, OP_MAX, OP_MIN,
 } binop_t;
 
-/* The one-operand operations (13.6, 13.7). */
+/* The one-operand operations (13.6, 13.7, 16.6). */
 typedef enum unop {
-	OP_1PLUS, OP_1MINUS, OP_ZEROP, OP_PLUSP, OP_MINUSP,
+	OP_1PLUS, OP_1MINUS, OP_ZEROP, OP_PLUSP, OP_MINUSP, OP_MINUS, OP_ABS,
 } unop_t;
 
 /* The outcome of a computation on fixnum values. */
@@ -78,15 +80,21 @@ static const argtyp2_t binop_traps[] = {
 	    "14205 ARGTYP NUMBER M-T 1 QIGRP0"},
 	[OP_LSP] = {"14212 ARGTYP NUMBER PP 0 QILSP",
 	    "14214 ARGTYP NUMBER M-T 1 QILSP0"},
+	[OP_MAX] = {"14221 ARGTYP NUMBER PP 0 XMAX",
+	    "14223 ARGTYP NUMBER M-T 1 XMAX0"},
+	[OP_MIN] = {"14230 ARGTYP NUMBER PP 0 XMIN",
+	    "14232 ARGTYP NUMBER M-T 1 XMIN0"},
 };
 
-/* The ARGTYP entry of a one-operand operation (13.5). */
+/* The ARGTYP entry of a one-operand operation (13.5, 16.6). */
 static const char *const unop_traps[] = {
 	[OP_1PLUS]  = "13653 ARGTYP NUMBER PP T X1PLS",
 	[OP_1MINUS] = "13657 ARGTYP NUMBER PP T X1MNS",
 	[OP_ZEROP]  = "13622 ARGTYP NUMBER PP T XZEROP",
 	[OP_PLUSP]  = "13627 ARGTYP NUMBER PP T XPLUSP",
 	[OP_MINUSP] = "13634 ARGTYP NUMBER PP T XMINUSP",
+	[OP_MINUS]  = "13616 ARGTYP NUMBER PP T XMINUS",
+	[OP_ABS]    = "13611 ARGTYP NUMBER PP T XABS",
 };
 
 static const char DIVIDE_BY_ZERO[] = "12732 DIVIDE-BY-ZERO";
@@ -190,6 +198,8 @@ binop_value(binop_t op, int32_t x, int32_t y, int64_t *r)
 	case OP_EQL: *r = x == y; break;
 	case OP_GRP: *r = x > y; break;
 	case OP_LSP: *r = x < y; break;
+	case OP_MAX: *r = x >= y ? x : y; break;
+	case OP_MIN: *r = x <= y ? x : y; break;
 	}
 	return lm_fixnum_in_range(*r) ? FIX_DONE : FIX_OVERFLOW;
 }
@@ -203,6 +213,8 @@ unop_value(unop_t op, int32_t x, int64_t *r)
 	case OP_ZEROP:  *r = x == 0; break;
 	case OP_PLUSP:  *r = x > 0; break;
 	case OP_MINUSP: *r = x < 0; break;
+	case OP_MINUS:  *r = -(int64_t)x; break;
+	case OP_ABS:    *r = x < 0 ? -(int64_t)x : x; break;
 	}
 	return lm_fixnum_in_range(*r) ? FIX_DONE : FIX_OVERFLOW;
 }
@@ -490,47 +502,80 @@ lm_t0_op_sete_1minus(lm_t *vm, const insn_t *in)
 	return sete_step(vm, in, OP_1MINUS);
 }
 
+/* Whether a two-operand operation answers T or NIL. */
+static bool
+is_comparison(binop_t op)
+{
+	return op == OP_EQL || op == OP_GRP || op == OP_LSP;
+}
+
 /*
- * INTERNAL-= > < (13.7): b is the word at sp, a the word below it. The
- * entry pops b into t; then the ND2 routine pops a and compares.
+ * INTERNAL-= > < (13.7), *MAX and *MIN (16.6): b is the word at sp, a the
+ * word below it. The entry pops b into t; then the routine pops a and
+ * compares, giving T or NIL, or chooses one, packed as DTP-FIX.
  */
 static bool
-misc_compare(lm_t *vm, const insn_t *in, binop_t op)
+misc_binary(lm_t *vm, const insn_t *in, binop_t op)
 {
-	lm_q_t a, b;
+	lm_q_t a, b, result;
 	int64_t r;
 
 	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &b) ||
 	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &a) ||
-	    !binary(vm, in, op, vm->state.sp - 1, a, b, &r) ||
-	    !nil_t_known(vm, in))
+	    !binary(vm, in, op, vm->state.sp - 1, a, b, &r))
+		return false;
+	if (!is_comparison(op))
+		result = fix_word(LM_DTP_FIX, r);
+	else if (nil_t_known(vm, in))
+		result = truth(vm, r != 0);
+	else
 		return false;
 	vm->state.sp -= 2;
-	vm->state.t = truth(vm, r != 0);
+	vm->state.t = result;
 	return lm_t0_deliver(vm, in);
 }
 
 bool
 lm_t0_op_internal_eql(lm_t *vm, const insn_t *in)
 {
-	return misc_compare(vm, in, OP_EQL);
+	return misc_binary(vm, in, OP_EQL);
 }
 
 bool
 lm_t0_op_internal_greater(lm_t *vm, const insn_t *in)
 {
-	return misc_compare(vm, in, OP_GRP);
+	return misc_binary(vm, in, OP_GRP);
 }
 
 bool
 lm_t0_op_internal_less(lm_t *vm, const insn_t *in)
 {
-	return misc_compare(vm, in, OP_LSP);
+	return misc_binary(vm, in, OP_LSP);
+}
+
+bool
+lm_t0_op_max(lm_t *vm, const insn_t *in)
+{
+	return misc_binary(vm, in, OP_MAX);
+}
+
+bool
+lm_t0_op_min(lm_t *vm, const insn_t *in)
+{
+	return misc_binary(vm, in, OP_MIN);
+}
+
+/* Whether a one-operand operation answers T or NIL. */
+static bool
+is_predicate(unop_t op)
+{
+	return op == OP_ZEROP || op == OP_PLUSP || op == OP_MINUSP;
 }
 
 /*
- * 1+, 1-, ZEROP, PLUSP, MINUSP (13.7): pop the word at sp, deliver t: the
- * number for 1+ and 1-, T or NIL for the predicates.
+ * 1+, 1-, ZEROP, PLUSP, MINUSP (13.7), MINUS and ABS (16.6): pop the word
+ * at sp, deliver t: the number, packed as DTP-FIX, or T or NIL for the
+ * predicates.
  */
 static bool
 misc_unary(lm_t *vm, const insn_t *in, unop_t op)
@@ -548,7 +593,7 @@ misc_unary(lm_t *vm, const insn_t *in, unop_t op)
 	case UNARY_STOPPED:
 		return false;
 	}
-	if (op == OP_1PLUS || op == OP_1MINUS)
+	if (!is_predicate(op))
 		result = fix_word(LM_DTP_FIX, r);
 	else if (nil_t_known(vm, in))
 		result = truth(vm, r != 0);
@@ -587,6 +632,18 @@ bool
 lm_t0_op_minusp(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_MINUSP);
+}
+
+bool
+lm_t0_op_minus(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_MINUS);
+}
+
+bool
+lm_t0_op_abs(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_ABS);
 }
 
 /*

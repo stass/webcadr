@@ -754,13 +754,15 @@ that falls outside or between its packages.
   (xlate is private to `src/core/mem.c`), so a running function placed on
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
-- [Medium] src/core/op_list.c, src/core/op_bind.c: a trap inside CADDR,
-  CADDDR, MEMQ, %P-CONTENTS-OFFSET or a bind's `PDL-OVERFLOW SPECIAL`
-  stops without the continuation of docs/instruction-contract.md 12.2
-  and 15.8: the live values (`M-A` the argument; `M-B`, `M-C`, `M-D` of
+- [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c: a
+  trap inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH, MEMQ,
+  %P-CONTENTS-OFFSET or a bind's `PDL-OVERFLOW SPECIAL`
+  stops without the continuation of docs/instruction-contract.md 12.2,
+  15.8 and 16.12: the live values (`M-A` the argument; `M-B`, `M-C`, `M-D` of
   MEMQ; `M-B` and `VMA` of %P-CONTENTS-OFFSET; a bind's `L`, old word and
   new value, and entry's S-V pointer and slot) stay in host locals, and
-  in the op_list.c rows the transport trap's two pushed words overwrite
+  in the list rows the transport trap's two pushed words (and in LENGTH
+  the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
   With the S3 trap package, make the continuation (row, next step, live
   values) a required argument of `lm_t0_trap` and `lm_t0_read_typed`, so no trap site
@@ -871,13 +873,13 @@ that falls outside or between its packages.
   AREFI-NEW form, `ARRAY-TYPE-STORE-DISPATCH`), the multi-dimensional
   rows, and the restart of a `TRANS-TRAP` in an array or instance header
   read. The runtime stops `UNIMPLEMENTED` on each meanwhile.
-- [Medium] src/core, docs/instruction-contract.md 16: the 26 rows of
-  section 16 are `specified`; they need handlers, unit tests and the
-  committed fixtures that stop on them (`s011/body-4987`, `-11518`,
-  `-14843`, `-15587`, `-40979`, `-55299`, `-150026696`, `-160044678`,
-  `-285023865`, `-285026339`, `s011/call-19548`, `-19862`,
-  `-285023226`, `-285023745`, `-285024168`, `s27/call-1035007582`,
-  `-1035007647`) to run past them. `s27/call-1035007658` stops on
+- [Medium] src/core, docs/instruction-contract.md 16.5, 16.7-16.11: the
+  12 array and instance rows of section 16 are `specified`, and LENGTH of
+  an array (`lm_t0_array_length`, src/core/op_misc.c) stops
+  `UNIMPLEMENTED`; they need handlers, unit tests and the committed
+  fixtures that stop on them (`s011/body-4987`, `-11518`, `-14843`,
+  `-55299`, `-160044678`, `s011/call-19548`, `-19862`,
+  `s27/call-1035007647`) to run past them. `s27/call-1035007658` stops on
   `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
   S3.3a.
 - [Medium] docs/numbers-contract.md section 1: the number paths left
@@ -907,15 +909,26 @@ that falls outside or between its packages.
   `XFLOAT` reads only the word at `sp`; nothing in the traced runs
   executes it. Decide whether to specify it as the microcode runs it or
   leave it stopping.
+- [Medium] profiles/100/catalog: past section 16's rows the committed
+  fixtures stop on rows with no contract: `PACKAGE-CELL-LOCATION` (`MISC
+  536`, `s011/body-15587`) and `%ASSURE-PDL-ROOM` (`MISC 350`,
+  `s011/call-285023226`, `-285023745`, `-285024168`).
+- [Medium] tests/fixtures/100/s011, docs/fixtures.md set P: `body-150026696`
+  (`MOVE D-PDL FEF|12`), `-285023865` (`CAR D-PDL LOCAL|5`) and
+  `-285026339` (`CADAR`) stop `FAULT` on a typed read that reaches a frame
+  their partial store lacks (frames 14, 127 and 13). In `body-150026696`
+  the word read lies on the running FEF's own page, which the fixture
+  holds, so the absent frame is most likely one the funnel's map-bit
+  lookup of the page the word points to reaches (the `dispatch` item
+  above), which the reference, reading its hardware map, never touched.
+  Unconfirmed: check which page the absent frame holds, then either give
+  set P those lookups or take the map bit as the `dispatch` item says.
 - [Medium] tests/fixtures/100/s27, docs/instruction-contract.md 13.11
   (AU2-AU4): the purpose-made run covers the six forms S0.11 left
-  without a fixture, the fixnum boundaries of `*` and `/` (AU2) and
-  `SETE-1+` into a local (AU5), but not yet: the sign pairs of `/` and
-  `*` (session function `ar`; its window stops first at `MISC 239`
-  `MINUS`, which the compiler made of `(- 0 a)`, so it runs through once
-  `MINUS` has a handler, or after a rerun with negative literals in
-  place of the subtractions), and `x / 0` and the wrong-type operands of
-  13.5 with a fixnum proceed (AU3, AU4). Those trap into the error
+  without a fixture, the fixnum boundaries of `*` and `/` (AU2), their
+  sign pairs (session function `ar`, `s27/call-1035007582`) and
+  `SETE-1+` into a local (AU5), but not yet `x / 0` and the wrong-type
+  operands of 13.5 with a fixnum proceed (AU3, AU4). Those trap into the error
   handler's stack group, and the selector's windows end only at a
   return, so they need a window shape that ends at the trapping
   instruction, or a synthetic case.

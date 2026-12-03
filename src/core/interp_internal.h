@@ -190,6 +190,36 @@ atom_class(lm_q_t q)
 	return (ATOM_TYPES >> type) & 1u ? ATOM_YES : ATOM_HALTS;
 }
 
+/*
+ * The most links a list walk (MEMQ, 12.11; LENGTH, 16.5) follows: one per
+ * word of the 2^24-word virtual address space, so a walk that reaches it
+ * is on a circular list.
+ */
+#define LIST_MAX_LINKS (1u << 24)
+
+/* The data-type codes above DTP-CHARACTER are unused (word.json). */
+_Static_assert(LM_DTP_CHARACTER == 28, "the unused data-type codes are 29-31");
+
+/*
+ * Whether the microcode's list dispatch (SKIP-IF-LIST, 12.5) halts
+ * (ILLOP) on the data type of q: the forwards and the unused codes.
+ */
+static inline bool
+list_dispatch_halts(lm_q_t q)
+{
+	switch (lm_q_data_type(q)) {
+	case LM_DTP_GC_FORWARD:
+	case LM_DTP_EXTERNAL_VALUE_CELL_POINTER:
+	case LM_DTP_ONE_Q_FORWARD:
+	case LM_DTP_HEADER_FORWARD:
+	case LM_DTP_BODY_FORWARD:
+	case LM_DTP_SELF_REF_POINTER:
+		return true;
+	default:
+		return lm_q_data_type(q) > LM_DTP_CHARACTER;
+	}
+}
+
 /* The branch handlers (op_branch.c), one per QIBRN catalog row. */
 bool lm_t0_op_br(lm_t *vm, const insn_t *in);
 bool lm_t0_op_br_nil(lm_t *vm, const insn_t *in);
@@ -226,6 +256,14 @@ bool lm_t0_op_p_contents_offset(lm_t *vm, const insn_t *in);
 bool lm_t0_op_p_data_type(lm_t *vm, const insn_t *in);
 
 /*
+ * The list steps section 16 shares: the CDR step (12.4) on t, and a misc
+ * row of CAR ('a') and CDR ('d') steps, in the order written, on its
+ * popped argument (12.7).
+ */
+bool lm_t0_cdr_step(lm_t *vm, const insn_t *in);
+bool lm_t0_misc_cxr(lm_t *vm, const insn_t *in, const char *steps);
+
+/*
  * Fixnum arithmetic, comparison and logic (op_arith.c, section 13), one
  * handler per catalog row.
  */
@@ -252,6 +290,37 @@ bool lm_t0_op_plusp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_minusp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_ldb(lm_t *vm, const insn_t *in);
 bool lm_t0_op_dpb(lm_t *vm, const insn_t *in);
+bool lm_t0_op_minus(lm_t *vm, const insn_t *in);
+bool lm_t0_op_abs(lm_t *vm, const insn_t *in);
+bool lm_t0_op_max(lm_t *vm, const insn_t *in);
+bool lm_t0_op_min(lm_t *vm, const insn_t *in);
+
+/*
+ * The misc primitives of section 16 outside the array and arithmetic
+ * groups (op_misc.c), one handler per catalog row.
+ */
+bool lm_t0_op_symbolp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_data_type(lm_t *vm, const insn_t *in);
+bool lm_t0_op_caaar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_caadr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cadar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cdaar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cdadr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cddar(lm_t *vm, const insn_t *in);
+bool lm_t0_op_cdddr(lm_t *vm, const insn_t *in);
+bool lm_t0_op_length(lm_t *vm, const insn_t *in);
+
+/*
+ * LENGTH of an array (16.5 step 5, from GAHDR): `word` is the array
+ * pointer LENGTH has pushed back and popped again (t holds its typed
+ * pointer). Reads the length into *out, a DTP-FIX word with CDR code 0,
+ * and returns true; or returns false after a guest trap (lm_t0_trap, or
+ * a transport trap of lm_t0_read_typed: the state as the trap defines it)
+ * or a stop (any other report: LENGTH then restores the state at the
+ * instruction's start).
+ */
+bool lm_t0_array_length(lm_t *vm, const insn_t *in, lm_q_t word,
+    lm_q_t *out);
 
 /*
  * Calls and returns (op_call.c, section 14), the contract's lm_call_open,

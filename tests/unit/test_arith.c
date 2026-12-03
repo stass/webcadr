@@ -45,7 +45,8 @@ enum { SUB_UNUSED, SUB_ADD, SUB_SUB, SUB_MUL, SUB_DIV, SUB_AND, SUB_XOR,
 enum { SUB_EQL, SUB_GRP, SUB_LSP, SUB_SETE_1PLUS = 6, SUB_SETE_1MINUS };
 enum { M_LDB = 205, M_DPB = 206, M_1PLUS = 213, M_1MINUS = 214,
     M_ZEROP = 217, M_PLUSP = 236, M_MINUSP = 237, M_LESS = 265,
-    M_GREATER = 266, M_EQUAL = 267 };
+    M_GREATER = 266, M_EQUAL = 267, M_MINUS = 239, M_ABS = 407,
+    M_MAX = 370, M_MIN = 371 };
 
 static lm_t vm;
 
@@ -919,4 +920,133 @@ LM_TEST(arith_ldb_and_dpb_trap_before_reading_later_operands)
 	LM_CHECK(run1(misc(M_DPB, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("7124 ARGTYP FIXNUM (PP -2) 0 XDPB") &&
 	    vm.state.sp == 05400);
+}
+
+/* MINUS and ABS (16.6): the value packed as a fixnum, pops 1. */
+LM_TEST(arith_minus_and_abs_negate_and_take_the_magnitude)
+{
+	static const struct {
+		unsigned misc;
+		int32_t value, result;
+	} cases[] = {
+		{M_MINUS, 5, -5}, {M_MINUS, -5, 5}, {M_MINUS, 0, 0},
+		{M_MINUS, MOST_POSITIVE, MOST_NEGATIVE + 1},
+		{M_ABS, -7, 7}, {M_ABS, 7, 7}, {M_ABS, 0, 0},
+		{M_ABS, MOST_NEGATIVE + 1, MOST_POSITIVE},
+	};
+	lm_q_t arg;
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		arg = next(fix(cases[i].value));
+		LM_CHECK(misc_run(cases[i].misc, D_IGNORE, &arg, 1) ==
+		    LM_STOP_BUDGET);
+		LM_CHECK(completed() && vm.state.t == fix(cases[i].result) &&
+		    vm.state.sp == SP - 1);
+	}
+	/* A character is a fixnum operand and gives a DTP-FIX result. */
+	arg = w(LM_CDR_NEXT, LM_DTP_CHARACTER, 0101);
+	LM_CHECK(misc_run(M_MINUS, D_PDL, &arg, 1) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(-0101) && peek(SP) == next(fix(-0101)));
+	LM_CHECK(misc_run(M_ABS, D_IGNORE, &arg, 1) == LM_STOP_BUDGET &&
+	    vm.state.t == fix(0101));
+}
+
+LM_TEST(arith_minus_and_abs_of_the_most_negative_fixnum_stop_unchanged)
+{
+	const lm_q_t arg = fix(MOST_NEGATIVE);
+
+	LM_CHECK(misc_run(M_MINUS, D_IGNORE, &arg, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(s311(&arg, 1) && vm.state.sp == SP && peek(SP) == arg &&
+	    vm.state.t == T_AT_START);
+	LM_CHECK(same(vm.state.stop.row, "MISC 239"));
+	LM_CHECK(misc_run(M_ABS, D_IGNORE, &arg, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(s311(&arg, 1) && vm.state.sp == SP && vm.state.t == T_AT_START);
+	LM_CHECK(same(vm.state.stop.row, "MISC 407"));
+}
+
+LM_TEST(arith_minus_and_abs_trap_with_nothing_popped)
+{
+	static const struct {
+		unsigned misc;
+		const char *entry;
+	} rows[] = {
+		{M_MINUS, "13616 ARGTYP NUMBER PP T XMINUS"},
+		{M_ABS, "13611 ARGTYP NUMBER PP T XABS"},
+	};
+	const lm_q_t sym = NIL_WORD, null = w(0, LM_DTP_NULL, 0);
+	const lm_q_t flonum = w(0, LM_DTP_SMALL_FLONUM, 4);
+
+	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		LM_CHECK(misc_run(rows[i].misc, D_PDL, &sym, 1) ==
+		    LM_STOP_UNIMPLEMENTED && trapped(rows[i].entry));
+		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
+		LM_CHECK(misc_run(rows[i].misc, D_PDL, &null, 1) == LM_STOP_HALT);
+		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
+		LM_CHECK(misc_run(rows[i].misc, D_PDL, &flonum, 1) ==
+		    LM_STOP_UNIMPLEMENTED && s311(&flonum, 1));
+		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
+	}
+}
+
+/* *MAX and *MIN (16.6): a below b, the chosen value as a fixnum, pops 2. */
+LM_TEST(arith_max_and_min_choose_and_pack_as_a_fixnum)
+{
+	static const struct {
+		unsigned misc;
+		int32_t a, b, result;
+	} cases[] = {
+		{M_MAX, 3, 5, 5}, {M_MAX, 5, 3, 5}, {M_MAX, -1, -1, -1},
+		{M_MAX, MOST_NEGATIVE, MOST_POSITIVE, MOST_POSITIVE},
+		{M_MIN, 3, 5, 3}, {M_MIN, 5, 3, 3}, {M_MIN, -1, 2, -1},
+		{M_MIN, MOST_NEGATIVE, MOST_POSITIVE, MOST_NEGATIVE},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		const lm_q_t args[] = {next(fix(cases[i].a)), next(fix(cases[i].b))};
+
+		LM_CHECK(misc_run(cases[i].misc, D_IGNORE, args, 2) ==
+		    LM_STOP_BUDGET);
+		LM_CHECK(completed() && vm.state.t == fix(cases[i].result) &&
+		    vm.state.sp == SP - 2);
+	}
+	/* The chosen character comes back as DTP-FIX, pushed by D-PDL. */
+	LM_CHECK(misc_run(M_MAX, D_PDL, (const lm_q_t[]){fix(2),
+	    w(LM_CDR_NIL, LM_DTP_CHARACTER, 0101)}, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(0101) && vm.state.sp == SP - 1 &&
+	    peek(SP - 1) == next(fix(0101)));
+	LM_CHECK(misc_run(M_MIN, D_IGNORE, (const lm_q_t[]){
+	    w(0, LM_DTP_CHARACTER, 0101), fix(0102)}, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(0101));
+}
+
+LM_TEST(arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1)
+{
+	static const struct {
+		unsigned misc;
+		const char *a_wrong, *b_wrong;
+	} rows[] = {
+		{M_MAX, "14221 ARGTYP NUMBER PP 0 XMAX",
+		    "14223 ARGTYP NUMBER M-T 1 XMAX0"},
+		{M_MIN, "14230 ARGTYP NUMBER PP 0 XMIN",
+		    "14232 ARGTYP NUMBER M-T 1 XMIN0"},
+	};
+	const lm_q_t a_wrong[] = {NIL_WORD, next(fix(4))};
+	const lm_q_t b_wrong[] = {fix(-3), next(NIL_WORD)};
+	const lm_q_t halt[] = {fix(3), w(0, LM_DTP_NULL, 0)};
+	const lm_q_t number[] = {w(0, LM_DTP_EXTENDED_NUMBER, 0400000), fix(4)};
+
+	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, a_wrong, 2) ==
+		    LM_STOP_UNIMPLEMENTED && trapped(rows[i].a_wrong));
+		LM_CHECK(vm.state.sp == SP - 1 && vm.state.t == fix(4));
+		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, b_wrong, 2) ==
+		    LM_STOP_UNIMPLEMENTED && trapped(rows[i].b_wrong));
+		LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == NIL_WORD &&
+		    vm.state.stop.has_m1 && vm.state.stop.m1 == -3);
+		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, halt, 2) == LM_STOP_HALT);
+		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
+		LM_CHECK(misc_run(rows[i].misc, D_IGNORE, number, 2) ==
+		    LM_STOP_UNIMPLEMENTED && s311(number, 2));
+		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
+	}
 }

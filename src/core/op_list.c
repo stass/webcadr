@@ -25,17 +25,8 @@
 
 #include "interp_internal.h"
 
-/*
- * The most links MEMQ follows: one per word of the 2^24-word virtual
- * address space, so a walk that reaches it is on a circular list (12.11).
- */
-#define MEMQ_MAX_LINKS (1u << 24)
-
 /* A symbol's property-list cell, from its pointer (12.4, QCDPRP). */
 #define SYMBOL_PLIST_CELL 3u
-
-/* The data-type codes above DTP-CHARACTER are unused (word.json). */
-_Static_assert(LM_DTP_CHARACTER == 28, "the unused data-type codes are 29-31");
 
 /* Whether a and b are the same object: their typed pointers (12.2). */
 static bool
@@ -246,33 +237,23 @@ car_and_cdr_step(lm_t *vm, const insn_t *in, lm_q_t *car)
 	lm_q_t t = vm->state.t, w;
 	lm_vaddr_t loc;
 
-	switch (lm_q_data_type(t)) {
-	case LM_DTP_LIST:
+	if (list_dispatch_halts(t))
+		return lm_t0_stop_at(vm, in, LM_STOP_HALT,
+		    "the CAR and CDR of a forward or an unused data type: the microcode halts (ILLOP)",
+		    NULL, t);
+	if (lm_q_data_type(t) == LM_DTP_LIST) {
 		if (!lm_t0_read_typed(vm, in, lm_q_pointer(t),
 		    LM_KIND_TRANSPORT, t, &w, &loc))
 			return false;
 		*car = typed_pointer(w);
 		return loc == lm_q_pointer(t) ? cdr_by_code(vm, in, w, loc) :
 		    cdr_step(vm, in);
-	case LM_DTP_GC_FORWARD:
-	case LM_DTP_EXTERNAL_VALUE_CELL_POINTER:
-	case LM_DTP_ONE_Q_FORWARD:
-	case LM_DTP_HEADER_FORWARD:
-	case LM_DTP_BODY_FORWARD:
-	case LM_DTP_SELF_REF_POINTER:
-		break;
-	default:
-		if (lm_q_data_type(t) > LM_DTP_CHARACTER) /* unused codes */
-			break;
-		/* CARCDR-NOT-LIST: t saved on the stack across the CAR step. */
-		if (!lm_t0_push(vm, in, t) || !car_step(vm, in))
-			return false;
-		*car = vm->state.t;
-		return pop_into_t(vm, in) && cdr_step(vm, in);
 	}
-	return lm_t0_stop_at(vm, in, LM_STOP_HALT,
-	    "the CAR and CDR of a forward or an unused data type: the microcode halts (ILLOP)",
-	    NULL, t);
+	/* CARCDR-NOT-LIST: t saved on the stack across the CAR step. */
+	if (!lm_t0_push(vm, in, t) || !car_step(vm, in))
+		return false;
+	*car = vm->state.t;
+	return pop_into_t(vm, in) && cdr_step(vm, in);
 }
 
 /* Runs CAR ('a') and CDR ('d') steps on t, in the order written. */
@@ -329,9 +310,15 @@ lm_t0_op_cddr(lm_t *vm, const insn_t *in)
 	return main_cxr(vm, in, "dd");
 }
 
+bool
+lm_t0_cdr_step(lm_t *vm, const insn_t *in)
+{
+	return cdr_step(vm, in);
+}
+
 /* CADDR and CADDDR (12.7): pop the argument, the steps, deliver. */
-static bool
-misc_cxr(lm_t *vm, const insn_t *in, const char *steps)
+bool
+lm_t0_misc_cxr(lm_t *vm, const insn_t *in, const char *steps)
 {
 	return nil_t_known(vm, in) && pop_into_t(vm, in) &&
 	    run_steps(vm, in, steps) && lm_t0_deliver(vm, in);
@@ -340,13 +327,13 @@ misc_cxr(lm_t *vm, const insn_t *in, const char *steps)
 bool
 lm_t0_op_caddr(lm_t *vm, const insn_t *in)
 {
-	return misc_cxr(vm, in, "dda");
+	return lm_t0_misc_cxr(vm, in, "dda");
 }
 
 bool
 lm_t0_op_cadddr(lm_t *vm, const insn_t *in)
 {
-	return misc_cxr(vm, in, "ddda");
+	return lm_t0_misc_cxr(vm, in, "ddda");
 }
 
 /* SETE-CDR and SETE-CDDR (12.8): fetch, the steps, store to the operand. */
@@ -554,7 +541,7 @@ memq_unbounded(lm_t *vm, const insn_t *in, const memq_start_t *start)
 
 /*
  * MEMQ, MISC 264 (12.11): the first link of LIST whose car is X, or NIL.
- * A walk of MEMQ_MAX_LINKS links does not end (a circular list): it stops
+ * A walk of LIST_MAX_LINKS links does not end (a circular list): it stops
  * with the state as at the instruction's start, the two arguments written
  * back where CARCDR-NOT-LIST's push may have overwritten them.
  */
@@ -570,7 +557,7 @@ lm_t0_op_memq(lm_t *vm, const insn_t *in)
 		return false;
 	vm->state.t = typed_pointer(list);
 	for (uint32_t links = 0; !is_nil(vm, vm->state.t); links++) {
-		if (links == MEMQ_MAX_LINKS)
+		if (links == LIST_MAX_LINKS)
 			return memq_unbounded(vm, in, &(memq_start_t){
 			    .sp = sp, .t = t, .x = x, .list = list});
 		link = vm->state.t;
