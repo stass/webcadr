@@ -3004,7 +3004,10 @@ saved.
   group). Default until then: `h` = the array's data origin plus the
   smaller of the array's length and the pointer of
   `SG-SPECIAL-PDL-LIMIT`. A wrong `h` moves only where the overflow trap
-  is taken; the funnel still bounds every write.
+  is taken; the funnel still bounds every write. The interpreter's entry
+  check also refuses a machine whose `sb` lies above `h`, so a loaded
+  image with a lagging `A-QLBNDH` is refused at load; the experiment
+  looks for such an image (every committed fixture and seed passes).
 * **U2. The record layout** is `frame.json`'s, status unverified (E7
   reads a special PDL holding a binding). The microcode routines above
   agree with it word for word.
