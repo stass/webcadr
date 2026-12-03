@@ -58,19 +58,12 @@ that falls outside or between its packages.
   also removes the live-mode race in which the SDL keyboard thread's
   assert falls between the CPU thread's bit-15 test and its Chaosnet
   assert and the key is lost.
-- [Medium] usim fork, state export (design 10.3 MACH): the next-tick and
-  interval-timer fields are now virtual-time microseconds (the instruction
-  count plus the clock reads), while design.md calls them instruction
-  counts, and the clock-read count itself is not exported, so a consumer
-  resuming from an export starts its clock early by the number of reads.
-  Export the clock-read count (or virtual time), bump the image version,
+- [Medium] usim fork, state export (design 10.3 MACH): the export carries
+  the next-tick and interval-timer deadlines in virtual microseconds but
+  not the clock-read count, so a consumer resuming from an export starts
+  its clock early by the number of reads. Export the clock-read count (or
+  virtual time) in MACH, bump the state image version for the new field,
   and update design.md and `tools/state-image`.
-- [Medium] usim fork: a replayed script gets no answers from the local
-  Chaosnet backend, because replay does not poll it; scripts carry the
-  TIME answer copied from a record run (docs/reference.md). In
-  deterministic mode the local backend is itself deterministic (TIME from
-  `start_time`, STATUS and UPTIME fixed), so it could run in replay too and
-  its answers need not be logged.
 - [Medium] usim fork: add an adapter record of device register accesses
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
@@ -78,11 +71,16 @@ that falls outside or between its packages.
 - [Medium] reference: E11 part 3 (create, write, read and reboot a local
   file system in `FILE`) needs a file server the guest can reach to load
   `LOCAL-FILE`: a confined peer serving the release tree as MIT-OZ, not
-  upstream's removed host-wide server. Packets now move (the fork's level
-  Chaosnet interrupt); how far `make-system` gets without a server is in
-  E11 part 3.
+  upstream's removed host-wide server. Packets move in the reference (the
+  fork's level Chaosnet interrupt); how far `make-system` gets without a
+  server is in E11 part 3.
+- [Medium] profile (`profiles/100/io.json`): record the microcode's
+  readers of the microsecond clock (`%BEEP`, the page swap, timestamped
+  Unibus input, the timed-output wait, mouse tracking, metering) with the reads each makes per operation
+  and its citation, so T0 advances virtual time as the reference does
+  (design 11.1).
 - [Low] usim fork: deterministic mode raises interval-timer vector 274
-  16 v instructions after a write of v (v = 0 fires at the next boundary);
+  16 v microseconds of virtual time after a write of v (v = 0 fires at the next boundary);
   no source or run confirms the hardware semantics. System 100 never
   writes the timer in a boot and session (E12), so this matters only for a
   workload that does.
@@ -99,10 +97,9 @@ that falls outside or between its packages.
   before `memmove(..., ret - sizeof header)`; a short datagram to the bound
   UDP port wraps the length and crashes usim or reads out of bounds. Not
   reachable with the local backend that `run-usim.sh` configures.
-- [Low] usim fork (`adapter-events.c`): the Chaosnet record/replay path has
-  not carried a packet (the boot receives none); exercise it with a run that
-  gets a STATUS answer. Event limits (2^24 events, 4096-word packets) are
-  far above what a boot needs; tighten them if logs grow.
+- [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
+  4096-word packets) are far above what a boot needs; tighten them if logs
+  grow.
 - [Low] usim fork: the 60 Hz interval timer keeps running while the exit
   dump is written; disarm it before `usim_quit()` so timer-driven state
   cannot change mid-save.

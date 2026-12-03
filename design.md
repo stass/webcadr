@@ -1021,7 +1021,7 @@ after END; it checks the digest before it interprets the sections.
 | Section | Payload |
 |---|---|
 | IDNT (160 bytes) | profile name (16 bytes, NUL-padded printable ASCII); the microcode version word (`%MICROCODE-VERSION-NUMBER`, the microcode's `A-VERSION`); u32 bytes per disk block; u32 disk blocks; u32 zero; SHA-256 of the base disk image; then for the current band and the current microload the disk label names: name (4 bytes), u32 first block, u32 blocks, u32 zero, SHA-256 of the partition in the base image |
-| MACH (88 bytes) | u64 instructions completed; u32 each: pc (virtual byte address of the instruction about to be dispatched), fef (the word at the frame pointer), ap and sp (virtual addresses), sb and sg (the A-memory words of the special PDL pointer and the current stack group), PDL buffer base address and live word count, LC, interrupt control register, bus interrupt status, flags (bit 0: deterministic time); u64 each: next 60 Hz tick count, interval timer count (0 when not armed), replayed events delivered; u32 each: PDL buffer pointer and head |
+| MACH (88 bytes) | u64 instructions completed; u32 each: pc (virtual byte address of the instruction about to be dispatched), fef (the word at the frame pointer), ap and sp (virtual addresses), sb and sg (the A-memory words of the special PDL pointer and the current stack group), PDL buffer base address and live word count, LC, interrupt control register, bus interrupt status, flags (bit 0: deterministic time); u64 each: virtual time (11.1, in microseconds) of the next 60 Hz tick and of the interval timer's expiry (0 when not armed), replayed events delivered; u32 each: PDL buffer pointer and head. The clock-read count, which with the instruction count makes up virtual time, is not in this version of the record (`TODO.md`) |
 | AMEM | u32 A-memory window address, u32 A-memory words (1024), u32 M-memory words (32), u32 zero, then the words |
 | PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count; an all-zero frame is not recorded |
 | DISK | u32 bytes per block, u32 blocks recorded, u64 write generation (block writes since the base image, counting each write), a 16-byte overlay identifier, then per recorded block: u32 block number, u32 zero, the bytes. Block numbers increase strictly and are below the disk's block count. An all-zero identifier means the recorded blocks are every block written since the base image, as they are now (oracle exports, fixtures); otherwise it names the host's persistent overlay (section 11.5) at that write generation and no blocks are recorded |
@@ -1089,8 +1089,27 @@ loader over Chaosnet (section 11.4); it is a later gate than booting `LOD2`.
 The host queues events between slices: key transitions, mouse motion, clock
 ticks, received packets. The core delivers them at instruction boundaries.
 In deterministic mode every event carries the instruction count at which it
-is delivered and every clock read returns a recorded value, so a run is a
-pure function of the disk, the configuration and the event log. In
+is delivered, and time is virtual: it advances one microsecond at each
+macroinstruction boundary and one microsecond at each read of the
+microsecond clock (764120, the low word, which latches the high one),
+including the reads the microcode makes inside an operation. A clock read
+returns virtual time before the read's own advance. The 60 Hz tick falls
+at each multiple of 16667 virtual microseconds, at the first boundary that
+reaches it. This is the reference's rule (`docs/reference.md`,
+Deterministic mode), and T0 keeps the same clock: for each operation it
+advances virtual time by the number of clock reads the microcode for that
+operation makes, so both engines return the same value at every read in
+lockstep. The microcode's readers form a closed set: `%BEEP` (11.3), the
+page swap (two reads per swap, whose difference also accumulates in
+`A-DISK-WAIT-TIME`; uc-disk), the timestamp of a Unibus input from a
+timestamped device and the timed-output wait (uc-interrupt `INTR-1`,
+`INTR-OUTDEV-BUSY-WAIT`), mouse tracking and metering (uc-track-mouse,
+uc-meter); the profile records each with its read count (`TODO.md`). The
+reference also raises the interval timer interrupt 16 v virtual
+microseconds after a write of v, a provisional policy that no source or
+run confirms (`TODO.md`); T0 stops with a report if the timer is written
+(11.3). A run is a pure function of the disk, the configuration and the
+event log. In
 interactive mode the host supplies monotonic time; a throttled tab produces
 fewer ticks, not a burst.
 
@@ -1182,18 +1201,35 @@ same guest-visible buffer; several devices are both. Register layouts,
 interrupt assignments and geometry are profile data (`io.json`), and its
 `e12` section records each device's path. E12 observed which registers Lisp
 itself touches (the IOB and Chaosnet CSRs, mouse register 1, the microsecond
-counter) and the source of the time of day. The microcode's mouse tracking
-and Chaosnet buffer paths are provisional: the reference never delivers the
-frame interrupt and never delivers a Chaosnet interrupt, so neither runs
-there. Until they are observed, the registers and the buffers are both
-modelled as the sources describe them, and the runtime raises the frame
-interrupt at 60 Hz whatever the control register's enable bit says, as the
-microcode's handler expects; lockstep comparison with the reference then
-ends at the first frame interrupt. The time of day reaches the guest as the host's clock through
-the network time service of section 11.4; the boot prompt is the fallback
-the guest already has. The beeper's operation, whose microcode spins on the
-microsecond counter, waits for its duration without reading the counter, so
-it ends in deterministic mode too.
+counter) and the source of the time of day.
+
+The microcode's mouse tracking and Chaosnet receive-buffer paths are
+provisional. The reference never delivers the frame interrupt, so mouse
+tracking does not run there; it delivers the Chaosnet interrupt (E12), but
+no observed run follows the receive-buffer path. Until each path is
+observed, its registers and buffers are modelled as the sources describe
+them, and the runtime raises the frame interrupt at 60 Hz whatever the
+control register's enable bit says, as the microcode's handler expects;
+lockstep comparison with the reference then ends at the first frame
+interrupt.
+
+The time of day reaches the guest through the network time service of
+section 11.4. In interactive mode it answers the host's clock. In
+deterministic mode it answers the configured start time plus the virtual
+seconds elapsed, never the host clock, and with no start time configured
+it does not answer; the boot prompt is the fallback the guest already
+has. Differential runs against the reference do not compute the answer:
+both engines receive the TIME answer the oracle's event log records, at
+the instruction count it records. The reference delivers it at one of its
+1024-instruction Chaosnet polls (the first after the request, inferred in
+E12), an artefact of the oracle rather than of the machine, so the logged
+answer is an input replayed like a key, not a response our engine times.
+
+The beeper's operation, whose microcode reads the microsecond counter once
+and then spins reading it until its duration d has passed (uc-hacks
+`BEEP-WAIT`), advances virtual time by d + 1 microseconds for d >= 1 (2
+for d = 0) and reads no host clock; it ends in deterministic mode and
+stays in lockstep with the reference.
 
 ### 11.4 Files and network
 
