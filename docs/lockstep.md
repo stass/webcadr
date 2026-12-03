@@ -409,15 +409,6 @@ to a fixture and not to a comparison: that both images are partial and
 that the directory matches its `run.json` entry. The unit tests call the
 same C function on synthetic fixtures (section 10).
 
-The engine peeks `inst` at boundary N, so the frame holding instruction
-N's code must be in the fixture's frame set. The reference fetched that
-instruction before boundary N, where the touch log starts
-(`docs/fixtures.md` section 4), so the log holds the frame only if a
-later fetch in the window reads the same page. A window in which none
-does stops at its first record with `FAULT` naming the frame, and by the
-rule of `docs/fixtures.md` section 3 the frame set gains that class of
-frame.
-
 ## 8. Stops, refusals and results
 
 | Status | Case | Printed |

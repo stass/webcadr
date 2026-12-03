@@ -14,6 +14,7 @@
 #include <string.h>
 
 #include "fixture_set.h"
+#include "lm/decode.h"
 #include "lm/disk_layout.h"
 
 /* L: the system communication area's 27 words lie in its first page. */
@@ -186,6 +187,49 @@ add_stack(const lm_fixture_view_t *const views[2], const lm_fixture_window_t *w,
 	return true;
 }
 
+/*
+ * The frames holding instruction N, which an engine reads at boundary N:
+ * the entry image's halfword at pc in its function and, when that makes
+ * the instruction two halfwords long, the next halfword, which may lie on
+ * the next page. The reference fetched the instruction before boundary
+ * N, where the touch report starts, so T holds these frames only when a
+ * later fetch in the window reads the same page. A page the entry table
+ * gives no frame is refused: the engine would fault on it. The second
+ * halfword is included even where an engine reads it only for a long
+ * branch, a conservative choice that costs at most one frame.
+ */
+static bool
+add_halfword(const lm_fixture_view_t *v, uint32_t pc, uint8_t *set,
+    uint16_t *halfword, lm_fixture_message_t *why)
+{
+	/* The reader bounds pc, so the sum cannot wrap (lm/state_image.h). */
+	uint32_t vaddr = lm_q_pointer(v->image->mach.fef) +
+	    pc / LM_FEF_HALFWORDS_PER_WORD;
+	unsigned pos = (pc & 1u) != 0 ? LM_FEF_ODD_PC_POS : LM_FEF_EVEN_PC_POS;
+	uint32_t paddr;
+
+	if (!lm_fixture_translate(v, vaddr, &paddr)) {
+		refuse(why, "the entry image's instruction page %" PRIo32
+		    " has no frame", vaddr >> LM_PAGE_BITS);
+		return false;
+	}
+	add(set, paddr >> LM_PAGE_BITS);
+	*halfword = (uint16_t)(lm_fixture_word(v, paddr) >> pos);
+	return true;
+}
+
+static bool
+add_code(const lm_fixture_view_t *v, uint8_t *set, lm_fixture_message_t *why)
+{
+	uint32_t pc = v->image->mach.pc;
+	uint16_t first, second;
+
+	if (!add_halfword(v, pc, set, &first, why))
+		return false;
+	return lm_insn_length(first) == 1 ||
+	    add_halfword(v, pc + 1, set, &second, why);
+}
+
 static uint32_t
 count(const uint8_t *set, uint32_t frames)
 {
@@ -296,7 +340,7 @@ lm_fixture_frame_set(const lm_fixture_view_t *const views[2],
 	}
 	for (uint32_t i = 0; i < w->touched_count; i++)
 		add(ts, w->touched[i]);
-	if (!add_stack(views, w, ts, why))
+	if (!add_stack(views, w, ts, why) || !add_code(views[0], ts, why))
 		goto done;
 	/* T u S is part of F, so a larger one is refused before the scan. */
 	if ((n = count(ts, frames)) > LM_FIXTURE_MAX_FRAMES) {

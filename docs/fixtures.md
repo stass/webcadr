@@ -95,7 +95,7 @@ report:
 
 | Set | Frames |
 |---|---|
-| T | those the reference read or wrote between boundaries N and M (the touch report) |
+| T | those the reference read or wrote between boundaries N and M (the touch report), and those holding instruction N: the entry image's halfword at pc (word `pointer(fef) + pc / 2` of the function) and, when that halfword makes the instruction two halfwords long, the next one, each page found through the entry image's page hash table. The reference fetched instruction N before boundary N, where the touch report starts (section 4), so the report holds its frame only when a later fetch reads the same page; an engine reads it at boundary N. A page of the instruction the table gives no frame is refused |
 | S | those of the stack pages the window uses: every page from the lowest frame pointer (`fp`) up to the highest `sp` among records N to M. The microcode keeps these words in the buffer, so it need not touch their frames; the export writes the live ones into the frames the page hash table names (design.md 10.3) |
 | P | for every virtual page that the entry or exit image's page hash table maps to a frame of T or S: the frames holding the table words a lookup of that page reads in each image's table, from the hash's first slot to where the lookup ends (`layout.json` `page_hash_table` `end`): the page's entry, or the first invalid entry, the hole, when that image lacks the page. A table in which the lookup reaches neither is refused, since an engine stops there with `FAULT`. An engine starts with an empty translation table (design.md 4.3) and looks up each page on first reference, where the microcode mostly hit its hardware map |
 | L | those an engine reads while loading an image: the system communication area, for the wired size (`layout.json` `system_communication`) |
@@ -217,8 +217,10 @@ fixtures that built are chosen greedily: the one that adds the most
 required rows not yet covered, the shorter on a tie, then the lower N,
 until every required row is covered or none adds one. If fewer than
 twenty are chosen (the floor of section 11), the choice continues with
-the shortest remaining fixtures that built and overlap no chosen
-window, the lower N on a tie, until twenty are chosen or none remains.
+the remaining fixtures that built holding the most distinct rows, the
+shorter on a tie, then the lower N, until twenty are chosen or none
+remains; a window adding no required row then still adds the most
+instructions to compare.
 The rest are deleted, and a required row left uncovered is reported. Both steps are
 functions of their inputs, so the choice is reproducible.
 
@@ -245,7 +247,7 @@ It validates before it writes, and refuses with the first problem found:
 | the trace from `I N` to `I M` is those records in order with no `X` line between them (`D` lines are skipped), each line at most 128 bytes with every field in range | the `X` line's kind, the gap or the bad field |
 | record N equals the entry image's pc, sp and frame pointer, and its `tos` the word at sp in the image; likewise record M and the exit image | the field that differs |
 | every touch-report frame is below the configured frame count, strictly increasing | the frame |
-| the page table registers describe a table inside memory; every stack page of S has a frame; each probe reaches its scanned entry, and every lookup of P ends at an entry or a hole, within the table's length | the register, page or entry |
+| the page table registers describe a table inside memory; instruction N's pages and every stack page of S have a frame; each probe reaches its scanned entry, and every lookup of P ends at an entry or a hole, within the table's length | the register, page or entry |
 | F has at most 64 frames | the count |
 
 Then it writes each image with the fixed sections copied unchanged but for
@@ -280,6 +282,9 @@ builds in WORKDIR (outside the repository), and copies the chosen
 fixtures and `run.json` into RUNDIR. With `--reuse` after COUNT,
 WORKDIR is an earlier run's with the same windows and events, and the
 choice is made again over its builds without running the reference.
+With `--rebuild` in its place, WORKDIR is likewise an earlier run's, and
+every window is built again from that run's exports before the choice,
+so a change to the builder needs no new reference run.
 
 `uncovered.txt` lists, with the reason in comments, the required rows
 that the run executes but no clean window of it holds; another run
@@ -318,8 +323,8 @@ recording of a live session is never used.
 **Size.** An image is about 4.7 KB of fixed sections (A-memory is 4.2 KB of
 it) plus 1032 bytes per frame; a trace record is about 56 bytes (S0.11).
 The limits of 64 frames and 1000 instructions bound a fixture at about
-198 KB. The twenty fixtures of the S0.11 run take 20 to 87 KB each,
-749 KB in all with the run files. The limits hold whatever a run
+198 KB. The twenty fixtures of the S0.11 run take 25 to 87 KB each,
+896 KB in all with the run files. The limits hold whatever a run
 finds: the selector enforces the length and the builder the frame count.
 
 ## 8. Running a fixture
@@ -393,6 +398,7 @@ bytes. Each passing case has a seeded failure showing that the check ran:
 | A synthetic export pair builds; both images pass the reader, are partial and hold exactly T, S, P and L | The same pair with one touched frame left out of the report: the harness stops with `FAULT` naming that frame, where a zero read would have passed |
 | Each row of the builder's check table accepts a correct input | One input per row seeded with that row's fault (an `X` line inside the window, a record that disagrees with MACH, a differing IDNT, 65 frames, a probe that misses its entry) is refused with that row's message |
 | A window whose stack peaks in a page above the live words of both images builds with that page's frame in F | The same window with that page given no frame in the synthetic table is refused naming the page |
+| A window whose instruction N lies on a page no other frame of T holds builds with that page's frame in F, and with the next page's too when a two-halfword instruction ends there | The same window with that page given no frame in the entry table is refused naming the page |
 | The harness passes a synthetic fixture on an engine and reports M - N instructions run | One `tos` changed in record k fails at boundary k naming the field; one word changed in an exit frame fails naming frame and word; a fixture with N = M is refused |
 | The selector finds the body and call windows of a hand-written trace | The trace with an `X` line inside an activation, with a frame pointer that returns below the caller's, and with an instruction outside the allowed set: none is selected |
 | The coverage test decodes every committed trace and finds every required row not in `uncovered.txt` | With one fixture directory removed from a copy, it names the rows that lost their only fixture; a row a fixture holds, added to `uncovered.txt`, is reported |

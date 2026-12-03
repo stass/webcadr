@@ -157,6 +157,28 @@ class TestLmFixture < Minitest::Test
                    entry_world: entry.with(frames: entry.frames.merge(index >> 8 => table)))
   end
 
+  # The reference fetched instruction N before the touch report starts, so
+  # a report without the code frame 7 still yields it, through the entry
+  # image's pc.
+  def test_the_frame_of_instruction_n_joins_f_untouched
+    Dir.mktmpdir do |dir|
+      result, out = build(dir, report: report(frames: [12]))
+      assert result.status.success?, result.err
+      image = LM::StateImage.parse(File.binread(File.join(out, "entry.lmstate")), geometry:)
+      assert_equal [1, 4, 5, 7, 10, 11, 12], image.memory.frames.keys.sort
+    end
+  end
+
+  def test_refuses_an_instruction_page_without_a_frame
+    entry = world(sp: ENTRY_SP)
+    index = TABLE + hash_index(CODE_PAGE)
+    # The entry stays, marked invalid, so its table frame is not all zero.
+    table = entry.frames.fetch(index >> 8).dup.tap { _1[index & 255] &= ~(1 << VALID_POS) }
+    assert_refused(/the entry image's instruction page 37 has no frame/,
+                   entry_world: entry.with(frames: entry.frames.merge(index >> 8 => table)),
+                   report: report(frames: [12]))
+  end
+
   def test_refuses_more_than_64_frames
     big = ->(sp, icount) { world(sp:, icount:).with(configured: 128) }
     assert_refused(/the frame set has 67 frames, more than 64/,

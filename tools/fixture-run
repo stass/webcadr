@@ -6,7 +6,7 @@
 # Runs the window pass of a fixture run (docs/fixtures.md sections 5 to 7;
 # tools/lib/lm/fixture_run.rb):
 #
-#   tools/fixture-run --stop-at COUNT [--reuse] WINDOWS WORKDIR RUNDIR
+#   tools/fixture-run --stop-at COUNT [--reuse | --rebuild] WINDOWS WORKDIR RUNDIR
 #
 # WINDOWS is tools/fixture-select's output for the same session. RUNDIR is
 # the committed run directory, tests/fixtures/PROFILE/RUN, already holding
@@ -22,6 +22,9 @@
 # With --reuse, WORKDIR is an earlier run's, with the same windows and
 # events: the choice is made again over its builds without running the
 # reference or lm fixture, so a change to the choice needs no new run.
+# With --rebuild, WORKDIR is likewise an earlier run's: its builds are
+# deleted and every window is built again from the reference run's
+# exports, so a change to the builder needs no new run.
 #
 # $LM_REF is the reference build (reference/build-usim.sh), $LM the lm
 # binary (default build/native/lm).
@@ -41,7 +44,7 @@ SECONDS = 7200
 TRACE_INTERVAL = 1_000_000
 DISK = "disk-sys-100-0.img"
 
-def usage = abort("usage: tools/fixture-run --stop-at COUNT [--reuse] WINDOWS WORKDIR RUNDIR")
+def usage = abort("usage: tools/fixture-run --stop-at COUNT [--reuse | --rebuild] WINDOWS WORKDIR RUNDIR")
 
 def adapter_ini(work, stop_at) = <<~INI
   [adapter]
@@ -114,9 +117,10 @@ def report(refused, choice, required)
   choice.uncovered.each { warn "fixture-run: required row #{_1} is in no fixture" }
 end
 
-reuse = ARGV[2] == "--reuse"
-args = reuse ? ARGV[0, 2] + ARGV[3..] : ARGV
-# A misplaced --reuse would otherwise be taken as a path.
+mode = ARGV[2] if %w[--reuse --rebuild].include?(ARGV[2])
+reuse = mode == "--reuse"
+args = mode ? ARGV[0, 2] + ARGV[3..] : ARGV
+# A misplaced --reuse or --rebuild would otherwise be taken as a path.
 usage if args[2..].to_a.any? { _1.start_with?("-") }
 usage unless args.size == 5 && args[0] == "--stop-at" && args[1].match?(/\A[1-9][0-9]{0,11}\z/)
 stop_at = Integer(args[1], 10)
@@ -140,10 +144,19 @@ begin
   lm = ENV.fetch("LM", File.join(ROOT, "build/native/lm"))
   ref = File.expand_path(ENV.fetch("LM_REF", File.join(ROOT, "var/ref")))
 
-  if reuse
+  if mode
     same = %w[windows.txt events.txt].zip([windows_path, File.join(run_dir, "events.txt")])
                                      .all? { FileUtils.compare_file(File.join(work, _1), _2) }
     raise LM::Error, "#{work}: not a run of these windows and events" unless same
+
+    unless reuse
+      # The earlier builds go only once the new ones can be made.
+      raise LM::Error, "#{lm} is not executable" unless File.executable?(lm)
+      raise LM::Error, "#{work}: no reference trace" unless regular?(File.join(work, "usim/trace.txt"))
+
+      FileUtils.rm_rf(File.join(work, "built"))
+      Dir.mkdir(File.join(work, "built"))
+    end
   else
     Dir.mkdir(work)
     File.write(File.join(work, "windows.txt"), windows_text)

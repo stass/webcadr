@@ -629,16 +629,15 @@ that falls outside or between its packages.
   clock reads, which move virtual time). `lm_run` fetches after the
   boundary. Decide with the pager (S3.2) where the fetch belongs; until
   then such a boundary is a reported divergence at a checkpoint.
-- [Medium] docs/fixtures.md 3, tools/lm/fixture_set.c: the touch log
-  starts after the reference fetched instruction N, so the frame of N's
-  code is in the frame set only when a later fetch reads the same page.
-  Add the frame holding the entry image's pc to F (through the page hash
-  table) and rebuild the committed fixtures from their window exports
-  before the first fixture runs (`docs/lockstep.md` section 7). In the
-  same rebuild, order the floor fill (docs/fixtures.md 5) by distinct
-  rows held, then length: the shortest-first fill chose five
-  one-instruction windows that add no coverage; and drop its "overlaps no
-  chosen window" test, which windows from one file can never fail.
+- [Medium] docs/fixtures.md 3, tools/lm/fixture_set.c: T0 opens the
+  running FEF at boundary N (`open_code`, `lm_fef_open`), reading its
+  header words and its last word, which the reference does not read at a
+  mid-function boundary; F holds them only when the touch report does.
+  A window whose FEF spans pages could stop with `FAULT` at N. Derive the
+  frames from the words the engine reads before instruction N (one
+  definition shared with `lm_fef_open`, e.g. a recording word reader)
+  rather than a hand-kept list, then rebuild the fixtures with
+  `tools/fixture-run --rebuild`.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word

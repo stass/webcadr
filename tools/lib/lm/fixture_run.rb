@@ -108,8 +108,8 @@ module LM
     # Section 5's final choice: repeatedly the fixture that adds the most
     # required rows not yet covered, the shorter on a tie, then the lower
     # N, until every required row is covered or none adds one; then, to
-    # reach FLOOR, the shortest remaining fixtures that overlap no chosen
-    # window, the lower N on a tie.
+    # reach FLOOR, the remaining fixtures that hold the most distinct rows,
+    # the shorter on a tie, then the lower N.
     def choose(built, required:)
       chosen = []
       left = required
@@ -125,17 +125,12 @@ module LM
       Choice.new(chosen: fill(chosen, pool), uncovered: left)
     end
 
-    # chosen and then, while fewer than FLOOR, the shortest of pool (the
-    # lower N on a tie) that overlap none of them. The windows of one
-    # windows file never overlap; the test keeps choose total over any
-    # list of fixtures.
-    def fill(chosen, pool)
-      pool.sort_by { [_1.window.length, _1.window.first] }.each_with_object(chosen.dup) do |b, out|
-        out << b if out.size < FLOOR && out.none? { overlap?(_1.window, b.window) }
-      end
-    end
-
-    def overlap?(a, b) = a.first <= b.last && b.first <= a.last
+    # chosen and then, while fewer than FLOOR, those of pool holding the
+    # most distinct rows, the shorter on a tie, then the lower N. The
+    # windows of one windows file never overlap, so none is tested.
+    def fill(chosen, pool) =
+      chosen + pool.sort_by { [-_1.rows.size, _1.window.length, _1.window.first] }
+                   .take([FLOOR - chosen.size, 0].max)
 
     # The run record of section 7 as a Hash for JsonText. windows: the
     # chosen ones, in increasing N. Every value is a fact of the run; no

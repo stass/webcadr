@@ -65,7 +65,8 @@ bool lm_fixture_translate(const lm_fixture_view_t *v, uint32_t vaddr,
 
 /* What the set is computed from besides the two exports. */
 typedef struct lm_fixture_window {
-	const uint32_t *touched;    /* T: increasing, below configured frames */
+	const uint32_t *touched;    /* the touch report: increasing, below
+	                               configured frames */
 	uint32_t touched_count;
 	uint32_t stack_low;         /* the lowest fp of records N to M */
 	uint32_t stack_high;        /* the highest sp of records N to M */
@@ -79,7 +80,9 @@ typedef struct lm_fixture_set {
 
 /*
  * Computes F = T u S u P u L over the entry and exit views (which have the
- * same configured memory). Refuses, naming the page, entry or count, when
+ * same configured memory); T is the touch report with the frames of the
+ * entry image's instruction at pc. Refuses, naming the page, entry or
+ * count, when the instruction's page has no frame in the entry table, when
  * a stack page has no frame in either table, when a probe does not arrive
  * at the entry the scan found, when a lookup in either table finds neither
  * its entry nor a hole or runs past the table's limit, or when F has more

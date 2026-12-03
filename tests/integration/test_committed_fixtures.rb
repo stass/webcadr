@@ -67,11 +67,15 @@ class TestCommittedFixtures < Minitest::Test
   end
 
   def test_a_removed_fixture_names_the_rows_that_lost_their_only_fixture
-    with_copy do |dir, name|
+    with_copy do |dir, _|
       rows = windows(dir).map { _1["name"] }.to_h { [_1, rows_of(File.join(dir, _1))] }
       required = LM::FixtureSelect.read_rows(File.join(dir, "required.txt"), known: KNOWN)
-      lost = (rows.fetch(name) & required) - rows.except(name).values.flatten
-      refute_empty lost, "#{name} holds no required row alone; the seeded removal would prove nothing"
+      lost_without = ->(name) { (rows.fetch(name) & required) - rows.except(name).values.flatten }
+      # The first fixture holding a required row alone; the floor fill adds
+      # fixtures that hold none.
+      name = rows.keys.find { lost_without.(_1).any? }
+      refute_nil name, "no fixture holds a required row alone; the seeded removal would prove nothing"
+      lost = lost_without.(name)
       FileUtils.rm_r(File.join(dir, name))
       problems = audit(dir)
       assert_includes problems, "#{name}: listed in run.json but absent"

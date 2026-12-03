@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "../../tools/lm/fixture_set.h"
+#include "lm/decode.h"
 #include "lm/pht.h"
 #include "lm_test.h"
 
@@ -76,6 +77,18 @@ put_entry(uint32_t index, uint32_t page, uint32_t frame, bool valid)
 	if (valid)
 		e[LM_PHT_VALID_WORD] |= UINT32_C(1) << LM_PHT_VALID_POS;
 	e[LM_PHT_FRAME_WORD] |= frame << LM_PHT_FRAME_POS;
+}
+
+/*
+ * Instruction N is halfword `pc` of a function whose pointer is the first
+ * word of `page`. The builder reads the pointer only, so the tag is left
+ * zero. Call before the views are made, which copy nothing of it.
+ */
+static void
+run_at(uint32_t page, uint32_t pc)
+{
+	world.image.mach.fef = page << LM_PAGE_BITS;
+	world.image.mach.pc = pc;
 }
 
 /* The first page from `from` whose lookup starts at `index`. */
@@ -220,6 +233,7 @@ LM_TEST(frame_set_is_touched_stack_probe_paths_and_communication_area)
 	world_init();
 	put_entry(LIMIT - 2, page_hashing_to(LIMIT - 2, page + 1), 30, true);
 	put_entry(0, page, 7, true);
+	run_at(page, 0);
 	put_entry(lm_pht_hash(&t, 0400), 0400, 10, true);
 	put_entry(lm_pht_hash(&t, 0401), 0401, 11, true);
 	LM_CHECK(lm_pht_hash(&t, 0400) < 256 && lm_pht_hash(&t, 0401) < 256);
@@ -237,22 +251,24 @@ LM_TEST(frame_set_is_touched_stack_probe_paths_and_communication_area)
 LM_TEST(frame_set_includes_an_absent_page_probe_up_to_its_hole)
 {
 	static const uint32_t touched[] = {7};
-	static const uint32_t want[] = {1, 4, 5, 7};
+	static const uint32_t want[] = {1, 4, 5, 7, 30};
 	lm_fixture_window_t w = {touched, 1, 1, 0};
 	lm_fixture_set_t set;
 	lm_fixture_message_t why;
 	uint32_t page = page_hashing_to(LIMIT - 2, 0);
+	uint32_t other = page_hashing_to(LIMIT - 2, page + 1);
 
 	world_init();
 	put_entry(LIMIT - 2, page, 7, true);
 	LM_CHECK(exit_world_view());
 	memset(&world.words[TABLE + LIMIT - 2], 0,
 	    LM_PHT_ENTRY_WORDS * sizeof world.words[0]);
-	put_entry(LIMIT - 2, page_hashing_to(LIMIT - 2, page + 1), 30, true);
+	put_entry(LIMIT - 2, other, 30, true);
+	run_at(other, 0);
 	LM_CHECK(world_view());
 	LM_CHECK(lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
 	    &world.view, &exit_world.view}, &w, &set, &why));
-	LM_CHECK(set_is(&set, want, 4));
+	LM_CHECK(set_is(&set, want, 5));
 }
 
 /*
@@ -264,7 +280,7 @@ LM_TEST(frame_set_includes_an_absent_page_probe_up_to_its_hole)
 LM_TEST(frame_set_includes_the_other_image_path_to_its_entry)
 {
 	static const uint32_t touched[] = {7};
-	static const uint32_t want[] = {1, 4, 5, 7};
+	static const uint32_t want[] = {1, 4, 5, 7, 31};
 	lm_fixture_window_t w = {touched, 1, 1, 0};
 	lm_fixture_set_t set;
 	lm_fixture_message_t why;
@@ -277,10 +293,11 @@ LM_TEST(frame_set_includes_the_other_image_path_to_its_entry)
 	    LM_PHT_ENTRY_WORDS * sizeof world.words[0]);
 	put_entry(LIMIT - 2, page_hashing_to(LIMIT - 2, page + 1), 30, true);
 	put_entry(0, page, 31, true);
+	run_at(page, 0);
 	LM_CHECK(world_view());
 	LM_CHECK(lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
 	    &world.view, &exit_world.view}, &w, &set, &why));
-	LM_CHECK(set_is(&set, want, 4));
+	LM_CHECK(set_is(&set, want, 5));
 }
 
 LM_TEST(frame_set_refuses_a_table_without_a_hole)
@@ -293,13 +310,14 @@ LM_TEST(frame_set_refuses_a_table_without_a_hole)
 
 	world_init();
 	put_entry(lm_pht_hash(&t, 0300), 0300, 7, true);
+	run_at(0300, 0);
 	LM_CHECK(exit_world_view());
 	for (uint32_t i = 0; i < LIMIT; i += LM_PHT_ENTRY_WORDS)
 		put_entry(i, 0301, 40, true);
 	LM_CHECK(world_view());
 	LM_CHECK(!lm_fixture_frame_set((const lm_fixture_view_t *const[2]){
-	    &world.view, &exit_world.view}, &w, &set, &why));
-	LM_CHECK(strstr(why.text, "entry image's probe for page 300 finds "
+	    &exit_world.view, &world.view}, &w, &set, &why));
+	LM_CHECK(strstr(why.text, "exit image's probe for page 300 finds "
 	    "neither its entry nor a hole") != NULL);
 }
 
@@ -310,10 +328,14 @@ LM_TEST(frame_set_refuses_a_hole_before_the_scanned_entry)
 	lm_fixture_set_t set;
 	lm_fixture_message_t why;
 	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
+	uint32_t code = page_hashing_to(0200, 0);
 
 	world_init();
+	LM_CHECK(lm_pht_hash(&t, 0300) + 2 < 0200);
 	put_entry(lm_pht_hash(&t, 0300), 0300, 30, false);
 	put_entry(lm_pht_hash(&t, 0300) + 2, 0300, 7, true);
+	put_entry(0200, code, 9, true);
+	run_at(code, 0);
 	LM_CHECK(world_view());
 	LM_CHECK(!frame_set(&w, &set, &why));
 	LM_CHECK(strstr(why.text, "probe for page 300 does not reach") != NULL);
@@ -326,11 +348,15 @@ LM_TEST(frame_set_refuses_a_probe_that_misses_the_scanned_entry)
 	lm_fixture_set_t set;
 	lm_fixture_message_t why;
 	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
+	uint32_t code = page_hashing_to(0200, 0);
 
 	world_init();
+	LM_CHECK(lm_pht_hash(&t, 0300) + 2 < 0200);
 	/* An earlier valid entry for the same page hides the one in T. */
 	put_entry(lm_pht_hash(&t, 0300), 0300, 30, true);
 	put_entry(lm_pht_hash(&t, 0300) + 2, 0300, 7, true);
+	put_entry(0200, code, 9, true);
+	run_at(code, 0);
 	LM_CHECK(world_view());
 	LM_CHECK(!frame_set(&w, &set, &why));
 	LM_CHECK(strstr(why.text, "probe for page 300 does not reach") != NULL);
@@ -347,6 +373,7 @@ LM_TEST(frame_set_refuses_more_entries_than_frames_touched)
 	world_init();
 	put_entry(lm_pht_hash(&t, 0300), 0300, 7, true);
 	put_entry(lm_pht_hash(&t, 0301), 0301, 7, true);
+	run_at(0300, 0);
 	LM_CHECK(world_view());
 	LM_CHECK(!frame_set(&w, &set, &why));
 	LM_CHECK(strstr(why.text, "more entries") != NULL);
@@ -373,10 +400,16 @@ LM_TEST(frame_set_refuses_more_than_64_frames)
 	lm_fixture_window_t w = {touched, 63, 1, 0};
 	lm_fixture_set_t set;
 	lm_fixture_message_t why;
+	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
 
-	for (uint32_t i = 0; i < 64; i++)
+	/* Frame 4 holds the code page's probe path, so it is touched too. */
+	touched[0] = 4;
+	for (uint32_t i = 1; i < 64; i++)
 		touched[i] = 32 + i;
 	world_init();
+	LM_CHECK(lm_pht_hash(&t, 0300) < 256);
+	put_entry(lm_pht_hash(&t, 0300), 0300, 33, true);
+	run_at(0300, 0);
 	LM_CHECK(world_view());
 	/* 63 touched frames and the communication area fit... */
 	LM_CHECK(frame_set(&w, &set, &why) && set.count == 64);
@@ -384,6 +417,88 @@ LM_TEST(frame_set_refuses_more_than_64_frames)
 	w.touched_count = 64;
 	LM_CHECK(!frame_set(&w, &set, &why));
 	LM_CHECK(strstr(why.text, "65 frames") != NULL);
+}
+
+/* The first halfword the isa table makes two halfwords long. */
+static uint16_t
+long_instruction(void)
+{
+	uint16_t word = 0;
+
+	while (lm_insn_length(word) != 2)
+		word++;
+	return word;
+}
+
+/*
+ * The entry image's instruction at pc is on page `code` in frame 50,
+ * which no later fetch touches. Its frame joins F, and with it the table
+ * frame its lookup reads (frame 4, as for the touched page 7).
+ */
+LM_TEST(frame_set_includes_the_frame_of_the_instruction_at_pc)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t want[] = {1, 4, 7, 50};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	uint32_t code = page_hashing_to(2, 0);
+
+	world_init();
+	put_entry(4, page_hashing_to(4, 0), 7, true);
+	put_entry(2, code, 50, true);
+	run_at(code, 6);
+	LM_CHECK(world_view());
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, want, 4));
+}
+
+/*
+ * pc is odd and its word is the last of page `code` (frame 50): a
+ * one-halfword instruction there needs that frame alone, and a
+ * two-halfword one also the frame of the next page (51), which holds its
+ * second halfword.
+ */
+LM_TEST(frame_set_includes_both_frames_of_an_instruction_across_pages)
+{
+	static const uint32_t touched[] = {7};
+	static const uint32_t one[] = {1, 4, 7, 50};
+	static const uint32_t two[] = {1, 4, 7, 50, 51};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+	lm_pht_t t = {MASK, LIMIT, NULL, NULL};
+	uint32_t code = page_hashing_to(2, 0);
+	lm_q_t *last = &world.words[(50u << LM_PAGE_BITS) + LM_PAGE_SIZE - 1];
+
+	world_init();
+	LM_CHECK(lm_pht_hash(&t, code + 1) > 4 &&
+	    lm_pht_hash(&t, code + 1) < 256);
+	put_entry(4, page_hashing_to(4, 0), 7, true);
+	put_entry(2, code, 50, true);
+	put_entry(lm_pht_hash(&t, code + 1), code + 1, 51, true);
+	run_at(code, 2 * LM_PAGE_SIZE - 1);
+	LM_CHECK(world_view());
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, one, 4));
+	*last = (lm_q_t)long_instruction() << LM_FEF_ODD_PC_POS;
+	LM_CHECK(frame_set(&w, &set, &why));
+	LM_CHECK(set_is(&set, two, 5));
+}
+
+LM_TEST(frame_set_refuses_an_instruction_page_without_a_frame)
+{
+	static const uint32_t touched[] = {7};
+	lm_fixture_window_t w = {touched, 1, 1, 0};
+	lm_fixture_set_t set;
+	lm_fixture_message_t why;
+
+	world_init();
+	put_entry(4, page_hashing_to(4, 0), 7, true);
+	run_at(0300, 0);
+	LM_CHECK(world_view());
+	LM_CHECK(!frame_set(&w, &set, &why));
+	LM_CHECK(strstr(why.text, "instruction page 300 has no frame") != NULL);
 }
 
 LM_TEST(fixture_view_refuses_a_table_outside_memory)

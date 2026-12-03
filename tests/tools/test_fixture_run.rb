@@ -69,13 +69,17 @@ class TestFixtureRun < Minitest::Test
     assert_equal %w[B], choice.uncovered
   end
 
-  def test_choice_fills_to_the_floor_with_the_shortest_non_overlapping_fixtures
+  # The fill takes the most distinct rows first, the shorter on a tie,
+  # then the lower N: a one-instruction window adds least.
+  def test_choice_fills_to_the_floor_by_most_rows_then_length_then_lower_n
     a = built("a", 100, 200, %w[A])
-    inside = built("inside", 150, 151, %w[Z])
-    late = built("late", 900, 905, %w[Z])
-    early = built("early", 10, 15, %w[Z])
-    long = built("long", 300, 400, %w[Z])
-    assert_equal [a, early, late, long], FR.choose([long, late, inside, early, a], required: %w[A]).chosen
+    one = built("one", 250, 251, %w[Z])
+    wide = built("wide", 900, 950, %w[X Y Z])
+    early = built("early", 10, 15, %w[Y Z])
+    late = built("late", 600, 605, %w[X Z])
+    long = built("long", 300, 400, %w[X Z])
+    assert_equal [a, wide, early, late, long, one],
+                 FR.choose([long, late, one, early, wide, a], required: %w[A]).chosen
   end
 
   def test_choice_fill_stops_at_the_floor
