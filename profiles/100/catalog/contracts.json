@@ -6131,7 +6131,9 @@
       ],
       "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_equal (src/core/op_equal.c)",
+      "test": "unit: tests/unit/test_equal.c, the equal_ tests",
+      "status": "implemented"
     },
     "MISC 466": {
       "contract": "docs/instruction-contract.md section 17.4: as EQUAL in mode EQUALP: numbers by = (two fixnums NIL unless the same; others S3.11), characters equal ignoring font, bucky bits and case, strings by the case variable, other arrays of equal rank through SVC-EQUALP-ARRAY, the depth-10 call through SVC-EQUALP; after any guest call the comparison continues in mode EQUAL (section 17.8); deliver by section 6.6",
@@ -6166,7 +6168,9 @@
       ],
       "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_equalp (src/core/op_equal.c)",
+      "test": "unit: tests/unit/test_equal.c, the equalp_ tests and the EQUALP cases of the equal_ tests",
+      "status": "implemented"
     },
     "QIND4 PUSH-CDR-IF-CAR-EQUAL": {
       "contract": "docs/instruction-contract.md section 17.9: fetch the operand by section 4; if the word at sp is not a list, pop it and t := NIL; else pop it, take its car and cdr (section 12.5), push the cdr, and t := EQUAL of the operand and the car (section 17.4, entry token 641); when that is NIL pop the cdr",
@@ -6201,7 +6205,9 @@
       ],
       "allocates": "no; a guest call runs Lisp, which may (section 17.7)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_push_cdr_if_car_equal (src/core/op_equal.c)",
+      "test": "unit: tests/unit/test_equal.c, the push_cdr_if_car_equal tests",
+      "status": "implemented"
     },
     "MISC 270": {
       "contract": "docs/instruction-contract.md section 17.6: pop count, index2, string2, index1, string1; from the indices compare count characters (for count NIL, the active lengths less the indices, which must be equal), equal when the whole pointers match or, when the case variable is NIL, bits 0-7 match or match ignoring case; t := T or NIL; deliver by section 6.6",
@@ -6231,7 +6237,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_string_equal (src/core/op_equal.c)",
+      "test": "unit: tests/unit/test_equal.c, the string_equal tests",
+      "status": "implemented"
     },
     "MISC 268": {
       "contract": "docs/instruction-contract.md section 17.5: pop ch2, check and pop ch1 (fixnums or characters); t := T when bits 0-7 are equal or the two codes are the same letter in the other case, else NIL; deliver by section 6.6",
@@ -6255,7 +6263,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_internal_char_equal (src/core/op_equal.c)",
+      "test": "unit: tests/unit/test_equal.c, the internal_char_equal tests",
+      "status": "implemented"
     },
     "MISC 215": {
       "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CAR store (QRAR4: typed TRANSPORT-WRITE store at pointer(x) keeping the cell's CDR code, write test) for a list or locative x, t := x, deliver by section 6.6",

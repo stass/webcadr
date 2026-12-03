@@ -311,9 +311,21 @@ lm_t0_op_cddr(lm_t *vm, const insn_t *in)
 }
 
 bool
+lm_t0_car_step(lm_t *vm, const insn_t *in)
+{
+	return car_step(vm, in);
+}
+
+bool
 lm_t0_cdr_step(lm_t *vm, const insn_t *in)
 {
 	return cdr_step(vm, in);
+}
+
+bool
+lm_t0_car_and_cdr_step(lm_t *vm, const insn_t *in, lm_q_t *car)
+{
+	return car_and_cdr_step(vm, in, car);
 }
 
 /* CADDR and CADDDR (12.7): pop the argument, the steps, deliver. */

@@ -133,7 +133,7 @@
   130           163         163           0  unverified  MISC 320                         COPY-ARRAY-CONTENTS
   131           157         104          53  implemented  QIND3 SET-ZERO                   SET-ZERO
   132           153         140          13  unverified  MISC 349                         %ACTIVATE-OPEN-CALL-BLOCK
-  133           150         150           0  specified   MISC 268                         INTERNAL-CHAR-EQUAL
+  133           150         150           0  implemented  MISC 268                         INTERNAL-CHAR-EQUAL
   134           150         143           7  implemented  QICDAR CDAR                      CDAR
   135           138          89          49  implemented  MISC 246                         CONS
   136           137          62          75  unverified  MISC 544                         CHAR-UPCASE
@@ -161,7 +161,7 @@
   158            79          65          14  unverified  MISC 346                         %ARGS-INFO
   159            79          63          16  specified   MISC 536                         PACKAGE-CELL-LOCATION
   160            78          38          40  specified   MISC 469                         SETCDR
-  161            77          32          45  specified   MISC 221                         EQUAL
+  161            77          32          45  implemented  MISC 221                         EQUAL
   162            72          50          22  implemented  MISC 407                         ABS
   163            71          62           9  implemented  MISC 398                         %ALLOCATE-AND-INITIALIZE-ARRAY
   164            70          42          28  unverified  MISC 233                         ROT
@@ -177,7 +177,7 @@
   174            62          39          23  unverified  MISC 231                         GET-PNAME
   175            59          45          14  implemented  MISC 239                         MINUS
   176            58          44          14  unverified  MISC 182                         CADDAR
-  177            57          53           4  specified   MISC 270                         %STRING-EQUAL
+  177            57          53           4  implemented  MISC 270                         %STRING-EQUAL
   178            53          51           2  unverified  MISC 327                         G-L-P
   179            52          52           0  unverified  MISC 487                         VECTOR-PUSH
   180            49          43           6  implemented  MISC 170                         CADAR
@@ -271,10 +271,10 @@
   268             1           1           0  unverified  MISC 413                         %STACK-FRAME-POINTER
   269             1           0           1  implemented  MISC 422                         UNBIND-TO-INDEX-MOVE
   270             1           1           0  unverified  MISC 455                         %SET-MOUSE-SCREEN
-  271             1           1           0  specified   MISC 466                         EQUALP
+  271             1           1           0  implemented  MISC 466                         EQUALP
   272             1           1           0  unverified  MISC 537                         MEMBER-EQL
   273             1           1           0  unverified  MISC 540                         COMPLEXP
-  274             1           0           1  specified   QIND4 PUSH-CDR-IF-CAR-EQUAL      PUSH-CDR-IF-CAR-EQUAL
+  274             1           0           1  implemented  QIND4 PUSH-CDR-IF-CAR-EQUAL      PUSH-CDR-IF-CAR-EQUAL
   -               0           0           0  unverified  AREFI-NEW UNUSED-AREFI           UNUSED-AREFI
   -               0           0           0  unverified  MISC %INSTANCE-REF               %INSTANCE-REF
   -               0           0           0  unverified  MISC %INSTANCE-SET               %INSTANCE-SET

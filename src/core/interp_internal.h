@@ -101,6 +101,16 @@ bool lm_t0_pop(lm_t *vm, const insn_t *in, lm_q_t *out);
 bool lm_t0_read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
     lm_access_kind_t kind, lm_q_t t_at_trap, lm_q_t *q, lm_vaddr_t *where);
 
+/*
+ * A typed read of va by `kind` into *q at a site whose TRANS-TRAP has no
+ * continuation (17.4's header reads, 17.6's element reads): the trap
+ * stops LM_STOP_UNIMPLEMENTED with `what` and the funnel's report, no
+ * trap name (it is not a guest trap) and nothing pushed; the address is
+ * va.
+ */
+bool lm_t0_read_no_restart(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+    lm_access_kind_t kind, const char *what, lm_q_t *q);
+
 /* The address mode the microcode runs (4.9 for an extended address). */
 lm_amode_t lm_t0_run_mode(const lm_op_t *op);
 /* The FEF, LOCAL and ARG addresses (4.1, 4.3, 4.4). */
@@ -306,11 +316,14 @@ bool lm_t0_op_physical_address(lm_t *vm, const insn_t *in);
 bool lm_t0_op_page_trace(lm_t *vm, const insn_t *in);
 
 /*
- * The list steps section 16 shares: the CDR step (12.4) on t, and a misc
- * row of CAR ('a') and CDR ('d') steps, in the order written, on its
- * popped argument (12.7).
+ * The list steps sections 16 and 17 share: the CAR step (12.3) and the
+ * CDR step (12.4) on t; the CAR-and-CDR step (12.5), *car := the car of
+ * t, t := its cdr; and a misc row of CAR ('a') and CDR ('d') steps, in
+ * the order written, on its popped argument (12.7).
  */
+bool lm_t0_car_step(lm_t *vm, const insn_t *in);
 bool lm_t0_cdr_step(lm_t *vm, const insn_t *in);
+bool lm_t0_car_and_cdr_step(lm_t *vm, const insn_t *in, lm_q_t *car);
 bool lm_t0_misc_cxr(lm_t *vm, const insn_t *in, const char *steps);
 
 /*
@@ -380,6 +393,43 @@ bool lm_t0_op_length(lm_t *vm, const insn_t *in);
  */
 bool lm_t0_array_length(lm_t *vm, const insn_t *in, lm_q_t word,
     lm_q_t *out);
+
+/*
+ * A string operand of %STRING-EQUAL (17.6): its header, the origin of its
+ * data and its active length.
+ */
+typedef struct string_operand {
+	lm_q_t     h;      /* the header word */
+	lm_vaddr_t e;      /* where the data begin, after the displaced setup */
+	uint32_t   start;  /* the start index, as an indirect walk leaves it */
+	lm_q_t     length; /* the active length, a DTP-FIX word, CDR code 0 */
+} string_operand_t;
+
+/*
+ * lm_t0_string_operand decodes `word` as 17.6 steps 3-4 (or 6) do: GAHDR
+ * (trap 10767), the active length, `rank_trap` unless the rank is 1, and
+ * the displaced setup of 16.7 with the start index q, which the
+ * indirect walk of 18.B4 may move (out->start).
+ * lm_t0_string_element reads element q of it by the AR-1 column of 16.8
+ * with no index check (17.6 step 8) into *out; a TRANS-TRAP on a Q
+ * element and a bad array type stop, having no continuation there.
+ * Each completes (true) or traps or stops with the report filled (false);
+ * a stop of 16.13 restores sp and t to their values at the call.
+ */
+bool lm_t0_string_operand(lm_t *vm, const insn_t *in, lm_q_t word,
+    uint32_t q, const char *rank_trap, string_operand_t *out);
+bool lm_t0_string_element(lm_t *vm, const insn_t *in,
+    const string_operand_t *str, uint32_t q, lm_q_t *out);
+
+/*
+ * The comparisons of section 17 (op_equal.c), one handler per catalog
+ * row.
+ */
+bool lm_t0_op_equal(lm_t *vm, const insn_t *in);
+bool lm_t0_op_equalp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_push_cdr_if_car_equal(lm_t *vm, const insn_t *in);
+bool lm_t0_op_string_equal(lm_t *vm, const insn_t *in);
+bool lm_t0_op_internal_char_equal(lm_t *vm, const insn_t *in);
 
 /*
  * Calls and returns (op_call.c, section 14), the contract's lm_call_open,

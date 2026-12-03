@@ -5,8 +5,9 @@
  * The array element reads and stores of one to three dimensions, the
  * array leader and the instance slot accessors of
  * docs/instruction-contract.md sections 16 and 18 part B, in their MISC,
- * AREFI-NEW and old AREFI misc forms, and LENGTH's array case (16.5 step
- * 5). Section numbers below are the contract's.
+ * AREFI-NEW and old AREFI misc forms, LENGTH's array case (16.5 step 5),
+ * and the string operands and element reads of %STRING-EQUAL (17.6).
+ * Section numbers below are the contract's.
  *
  * Every row reads its array through one of three header decodes: the
  * one-dimensional decode (decode_1, 16.7: the rank-1 element rows), the
@@ -64,13 +65,16 @@ typedef struct array {
  * index is the immediate k (AREFI-NEW, old AREFI). A value_below row (AS)
  * finds its value under the array and pops it only at the store (18.B3
  * MISC AS-1 step 3); the other store rows (SET) pop it into t first.
+ * %STRING-EQUAL's element read (17.6) has no continuation: a TRANS-TRAP
+ * on a Q element and a bad array type stop there instead of trapping.
  */
 typedef struct ar_row {
 	const char *index;
 	const char *subscript;
 	const char *bad_type;
-	bool        common_lisp; /* the COMMON-LISP column of 16.8 */
+	bool        common_lisp;     /* the COMMON-LISP column of 16.8 */
 	bool        value_below;
+	bool        no_continuation; /* %STRING-EQUAL's read (17.6) */
 } ar_row_t;
 
 static const ar_row_t MISC_AR_1 = {
@@ -145,6 +149,12 @@ static const char *const SUBSCRIPT_TYPE_TRAP[4][3] = {
 #define WALK_LIMIT  (LM_Q_POINTER_MASK + 1u)
 #define WALK_OFFSET (1u << 24)
 #define WALK_LINKS  (1u << 24)
+/*
+ * The AR-1 column, read by %STRING-EQUAL with no index check (17.6). It
+ * names no trap entries: read_element must test no_continuation before
+ * using bad_type, and never reach subscript (decode_1's) for it.
+ */
+static const ar_row_t STRING_EQUAL_READ = {.no_continuation = true};
 
 /* The instance-type traps of the MISC and AREFI-NEW forms (16.11). */
 #define MISC_NOT_INSTANCE  "4074 ARGTYP INSTANCE PP 0 XINSTANCE-LOC %INSTANCE-LOC"
@@ -642,10 +652,17 @@ read_element(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
 	case LM_ART_STACK_GROUP_HEAD:
 	case LM_ART_SPECIAL_PDL:
 	case LM_ART_REG_PDL:
-		if (!address_at(vm, in, ar->e, q, &va) ||
-		    !lm_t0_read_typed(vm, in, va, LM_KIND_TRANSPORT, vm->state.t,
-		    &w, NULL))
+		if (!address_at(vm, in, ar->e, q, &va))
 			return false;
+		if (row->no_continuation) {
+			if (!lm_t0_read_no_restart(vm, in, va, LM_KIND_TRANSPORT,
+			    "a TRANS-TRAP in %STRING-EQUAL's element read has no continuation (instruction contract 17.6)",
+			    &w))
+				return false;
+		} else if (!lm_t0_read_typed(vm, in, va, LM_KIND_TRANSPORT,
+		    vm->state.t, &w, NULL)) {
+			return false;
+		}
 		vm->state.t = typed_pointer(w);
 		return true;
 	case LM_ART_FLOAT:
@@ -658,6 +675,10 @@ read_element(lm_t *vm, const insn_t *in, const start_t *s, const ar_row_t *row,
 		    type);
 	default:
 		/* ART-ERROR and the unused codes 20-31 */
+		if (row->no_continuation)
+			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+			    "a bad array type in %STRING-EQUAL reaches a trap with no error-table entry (instruction contract 17.6)",
+			    NULL, type);
 		return lm_t0_trap(vm, in, row->bad_type, lm_q_pointer(ar->h));
 	}
 }
@@ -1163,37 +1184,97 @@ lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in)
 }
 
 /*
- * LENGTH of an array (16.5 step 5), the hook interp_internal.h declares:
- * GAHDR on `word`, which LENGTH has pushed back and popped again, and the
- * fill pointer, the index length or the displaced length into *out as a
- * fixnum. It fails after a guest trap (a TRANS-TRAP in the header read,
- * 18.B5) or a stop; LENGTH keeps a trap's state and restores the state
- * at the instruction's start after a stop.
+ * The active length of the array GAHDR read (16.5 step 5, ARRAY-ACTIVE-
+ * LENGTH): the fill pointer when the leader's word 0 is a fixnum, else
+ * the index length, or the displaced length for a displaced array, into
+ * *out as a fixnum.
  */
-bool
-lm_t0_array_length(lm_t *vm, const insn_t *in, lm_q_t word, lm_q_t *out)
+static bool
+active_length(lm_t *vm, const insn_t *in, const array_t *ar, lm_q_t *out)
 {
-	start_t s = start_of(vm);
-	array_t ar;
 	lm_vaddr_t va;
 	lm_q_t q;
 
-	if (!gahdr(vm, in, &s, typed_pointer(word), &ar))
-		return false;
-	if (ar.h & LM_ARRAY_LEADER_BIT_MASK) {
-		if (!address_at(vm, in, ar.l, -2, &va) || !raw_read(vm, in, va, &q))
+	if (ar->h & LM_ARRAY_LEADER_BIT_MASK) {
+		if (!address_at(vm, in, ar->l, -2, &va) || !raw_read(vm, in, va, &q))
 			return false;
 		if (lm_q_data_type(q) == LM_DTP_FIX) {
 			*out = lm_q_make(0, LM_DTP_FIX, lm_q_pointer(q));
 			return true;
 		}
 	}
-	if (!(ar.h & LM_ARRAY_DISPLACED_BIT_MASK)) {
-		*out = lm_q_make(0, LM_DTP_FIX, ar.s);
+	if (!(ar->h & LM_ARRAY_DISPLACED_BIT_MASK)) {
+		*out = lm_q_make(0, LM_DTP_FIX, ar->s);
 		return true;
 	}
-	if (!address_at(vm, in, ar.e, 1, &va) || !raw_read(vm, in, va, &q))
+	if (!address_at(vm, in, ar->e, 1, &va) || !raw_read(vm, in, va, &q))
 		return false;
 	*out = lm_q_make(0, LM_DTP_FIX, lm_q_pointer(q));
+	return true;
+}
+
+/*
+ * LENGTH of an array (16.5 step 5), the hook interp_internal.h declares:
+ * GAHDR on `word`, which LENGTH has pushed back and popped again, and its
+ * active length. It fails after a guest trap (a TRANS-TRAP in the header
+ * read, 18.B5) or a stop; LENGTH keeps a trap's state and restores the
+ * state at the instruction's start after a stop.
+ */
+bool
+lm_t0_array_length(lm_t *vm, const insn_t *in, lm_q_t word, lm_q_t *out)
+{
+	start_t s = start_of(vm);
+	array_t ar;
+
+	return gahdr(vm, in, &s, typed_pointer(word), &ar) &&
+	    active_length(vm, in, &ar, out);
+}
+
+/*
+ * A string operand of %STRING-EQUAL (17.6 steps 3 and 4, or 6), the hook
+ * interp_internal.h declares: GAHDR on `word` (trap 10767), its active
+ * length, the rank check (`rank_trap`, whose argument is the rank), then
+ * the data origin by the displaced setup of 16.7 for a displaced array,
+ * whose indirect walk (18.B4) may move the start index q.
+ */
+bool
+lm_t0_string_operand(lm_t *vm, const insn_t *in, lm_q_t word, uint32_t q,
+    const char *rank_trap, string_operand_t *out)
+{
+	start_t s = start_of(vm);
+	array_t ar;
+	unsigned rank;
+
+	if (!gahdr(vm, in, &s, typed_pointer(word), &ar) ||
+	    !active_length(vm, in, &ar, &out->length))
+		return false;
+	rank = LM_FIELD_GET(ar.h, ARRAY_NUMBER_DIMENSIONS);
+	if (rank != 1)
+		return lm_t0_trap(vm, in, rank_trap, rank);
+	ar.q = q;
+	if ((ar.h & LM_ARRAY_DISPLACED_BIT_MASK) &&
+	    !displaced_setup(vm, in, &s, &ar))
+		return false;
+	out->h = ar.h;
+	out->e = ar.e;
+	out->start = ar.q;
+	return true;
+}
+
+/*
+ * Element q of a string operand by the AR-1 column of 16.8, with no index
+ * check (17.6 step 8), into *out; t is left as it was.
+ */
+bool
+lm_t0_string_element(lm_t *vm, const insn_t *in, const string_operand_t *str,
+    uint32_t q, lm_q_t *out)
+{
+	start_t s = start_of(vm);
+	array_t ar = {.h = str->h, .e = str->e, .q = q};
+
+	if (!read_element(vm, in, &s, &STRING_EQUAL_READ, &ar))
+		return false;
+	*out = vm->state.t;
+	vm->state.t = s.t;
 	return true;
 }

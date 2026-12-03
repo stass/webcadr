@@ -58,7 +58,7 @@ class TestLmLockstep < Minitest::Test
     "s27/call-1035007582" => :agree,
     "s27/call-1035007624" => :agree,
     "s27/call-1035007647" => :agree,
-    "s27/call-1035007651" => ["UNIMPLEMENTED", 1_035_007_653],
+    "s27/call-1035007651" => ["FAULT", 1_035_007_653],
     "s27/call-1035007658" => ["UNIMPLEMENTED", 1_035_007_661],
     "s27/call-1035007670" => :agree
   }.freeze

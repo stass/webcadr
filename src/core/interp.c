@@ -219,6 +219,23 @@ lm_t0_read_typed(lm_t *vm, const insn_t *in, lm_vaddr_t va,
 	return lm_t0_mem_stop(vm, in, LM_MEM_TRAP, TRAP_PENDING);
 }
 
+bool
+lm_t0_read_no_restart(lm_t *vm, const insn_t *in, lm_vaddr_t va,
+    lm_access_kind_t kind, const char *what, lm_q_t *q)
+{
+	lm_mem_status_t status = lm_mem_read_typed(va, kind, q, NULL);
+
+	if (status == LM_MEM_OK)
+		return true;
+	if (status != LM_MEM_TRAP)
+		return lm_t0_mem_stop(vm, in, status, "a typed read stopped");
+	/* Not a guest trap: the funnel's report says what trapped. */
+	lm_t0_mem_stop(vm, in, status, what);
+	vm->state.stop.trap = NULL;
+	vm->state.stop.address = va;
+	return false;
+}
+
 /*
  * A typed (TRANSPORT) operand read of va into t, as its typed pointer; a
  * transport trap leaves t_at_trap, what the mode had set before the read.
@@ -743,6 +760,12 @@ static const handler_t handlers[] = {
 	HANDLER("MISC 234", lm_t0_op_boole, LM_FORM_MISC, 13, 234),
 	HANDLER("MISC 203", lm_t0_op_logldb, LM_FORM_MISC, 13, 203),
 	HANDLER("MISC 204", lm_t0_op_logdpb, LM_FORM_MISC, 13, 204),
+	HANDLER("MISC 221", lm_t0_op_equal, LM_FORM_MISC, 13, 221),
+	HANDLER("MISC 466", lm_t0_op_equalp, LM_FORM_MISC, 13, 466),
+	HANDLER("QIND4 PUSH-CDR-IF-CAR-EQUAL", lm_t0_op_push_cdr_if_car_equal,
+	    LM_FORM_ND4, 14, 5),
+	HANDLER("MISC 270", lm_t0_op_string_equal, LM_FORM_MISC, 13, 270),
+	HANDLER("MISC 268", lm_t0_op_internal_char_equal, LM_FORM_MISC, 13, 268),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))

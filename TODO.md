@@ -809,24 +809,29 @@ that falls outside or between its packages.
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
 - [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c,
-  src/core/op_array.c, src/core/op_arith.c: a trap inside CADDR, CADDDR,
-  CAAAR to CDDDR, LENGTH, MEMQ, %P-CONTENTS-OFFSET, a bind's
-  `PDL-OVERFLOW SPECIAL`, an array, leader or instance row, or section 18
-  part A's `\`, LSH, `*BOOLE` and `%LOGDPB` stops without the continuation
-  of docs/instruction-contract.md 12.2, 15.8, 16.12 and 18.A9: the live
+  src/core/op_array.c, src/core/op_arith.c, src/core/op_equal.c: a trap
+  inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH, MEMQ, %P-CONTENTS-OFFSET, a
+  bind's `PDL-OVERFLOW SPECIAL`, an array, leader or instance row, section
+  18 part A's `\`, LSH, `*BOOLE` and `%LOGDPB`, `%STRING-EQUAL` or
+  `INTERNAL-CHAR-EQUAL` stops without the continuation
+  of docs/instruction-contract.md 12.2, 15.8, 16.12, 17.10 and 18.A9: the live
   values (`M-A` the argument; `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA`
   of %P-CONTENTS-OFFSET; a bind's `L`, old word and new value, and entry's
   S-V pointer and slot; the array rows' `M-A`, `M-B`, `M-E`, `M-Q`, `M-S`,
   the instance rows' `M-1`, `M-2` and the SET value; `\`'s `M-C`, `M-I`
   and `M-2`, LSH's `M-K`, `*BOOLE`'s `M-A` and `M-S`, `%LOGDPB`'s `M-2`,
-  `M-K` and `M-E`, where the stop report carries only `M-1`) stay in host
-  locals, and
+  `M-K` and `M-E`, where the stop report carries only `M-1`;
+  `%STRING-EQUAL`'s `M-J`, `M-Q`, `M-A`; `INTERNAL-CHAR-EQUAL`'s `M-1`) stay
+  in host locals, and
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.
   With the S3 trap package, make the continuation (row, next step, live
   values) a required argument of `lm_t0_trap` and `lm_t0_read_typed`, so no trap site
-  can omit it (state contract D1, contract U10).
+  can omit it (state contract D1, contract U10). The traps inside EQUAL's
+  routine and `PUSH-CDR-IF-CAR-EQUAL` (17.10, a saved token block) are
+  marked only by their report text today, with `stop.trap` set as for a
+  plain trap; that continuation argument must carry their token list.
 - [Low] src/core/op_bind.c: a bind or unbind of a cell in the IO or
   Unibus window reads the device (step A's typed read, the unbind's raw
   read for the CDR code) and writes it by a raw write, which the typed
@@ -924,6 +929,13 @@ that falls outside or between its packages.
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
   needs the usim fork to be reachable from another machine; it has no
   public URL yet (`reference/usim.pin`).
+- [Medium] src/core/op_equal.c, docs/instruction-contract.md 17.4
+  Bounds: EQUAL's walk is bounded per level (2^24 cdr steps), and a
+  level's count restarts each time the level starts, so lists of N cells
+  whose cars nest 10 levels deep (about 40K words at N = 1000) cost N^10
+  steps inside one instruction, which the run budget cannot interrupt.
+  Spec role: replace the 11 per-level counts with one cap on the steps of
+  an invocation (17.4), so the bound holds by construction.
 
 ## Planned features
 
@@ -958,13 +970,20 @@ that falls outside or between its packages.
   specifies instance invocation yet, so the runtime stops
   `UNIMPLEMENTED` on them.
 
-- [Medium] docs/instruction-contract.md 17: EQUAL, EQUALP,
-  `%STRING-EQUAL`, `INTERNAL-CHAR-EQUAL` and `PUSH-CDR-IF-CAR-EQUAL` are
-  specified, not implemented. The comparison needs no other package; its
-  guest call (17.7) needs `lm_ucall_open`, `lm_ucall` and the `D-MICRO`
-  resume of S3.5, and its trap continuations the trap package's token
-  blocks (17.14); until then a guest call stops `UNIMPLEMENTED`. The
-  `s27/call-1035007651` fixture stops on `PUSH-CDR-IF-CAR-EQUAL`.
+- [Medium] src/core/op_equal.c, docs/instruction-contract.md 17.7-17.10:
+  the guest call of EQUAL and EQUALP (depth 10, and arrays through
+  `SVC-EQUALP-ARRAY`) needs `lm_ucall_open`, `lm_ucall` and the
+  `D-MICRO` resume of S3.5, the resume from a token list
+  (`lm_equal_resume`, 17.8) S3.5 and S3.7, and a trap inside the routine
+  or in `PUSH-CDR-IF-CAR-EQUAL`'s CAR-and-CDR step the trap package's
+  token blocks (17.10, 17.14); each stops `UNIMPLEMENTED` with a report
+  naming 17.7 or the block's innermost token. Spec role: 17.10 says C6's
+  string operands always pass, but the displaced setup's two TRANSPORT
+  reads (16.7) can trap there; give that site its continuation or state
+  why it is unreachable. No fixture reaches the five
+  rows yet: `s27/call-1035007651`'s `PUSH-CDR-IF-CAR-EQUAL` stops in its
+  operand fetch (`FEF|6`), whose TRANSPORT map lookup meets a frame the
+  fixture's partial store lacks; recapture it with that frame.
 
 - [Medium] src/core, docs/instruction-contract.md 18: the rows of parts
   A and B are implemented; of part B's, only AREFI-NEW SET-AR-1 and an
