@@ -340,12 +340,16 @@
 #define LM_REGION_SWAPIN_QUANTUM_SIZE 5u
 
 /*
- * %SYS-COM-TEMPORARY, %SYS-COM-FREE-REGION#-LIST (sys/cold/qcom.lisp:173,
- * sys/cold/qcom.lisp:176): the words of the system communication area that
- * the allocator uses.
+ * %SYS-COM-TEMPORARY, %SYS-COM-FREE-REGION#-LIST,
+ * %SYS-COM-PAGE-TABLE-SIZE, %SYS-COM-MEMORY-SIZE (sys/cold/qcom.lisp:173,
+ * sys/cold/qcom.lisp:176, sys/cold/qcom.lisp:154, sys/cold/qcom.lisp:177):
+ * the words of the system communication area that the allocator and the
+ * boot use.
  */
 #define LM_SYS_COM_TEMPORARY 11u
 #define LM_SYS_COM_FREE_REGION_NUM_LIST 13u
+#define LM_SYS_COM_PAGE_TABLE_SIZE 3u
+#define LM_SYS_COM_MEMORY_SIZE 14u
 
 /*
  * constants (SIZE-OF-AREA-ARRAYS sys/cold/qcom.lisp:790;

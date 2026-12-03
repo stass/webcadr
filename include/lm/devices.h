@@ -143,6 +143,19 @@ void lm_disk_detach(void);
  */
 bool lm_disk_record(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES]);
 
+/*
+ * A block outside a transfer, for the boot's raw disk accesses
+ * (docs/boot-contract.md B3, B5, B6). lm_disk_read_block() gives the
+ * block as last written, or the base image's; lm_disk_write_block() writes
+ * it as a write transfer does: into the overlay, the write generation
+ * advanced by one. False, changing nothing, when no disk is attached, the
+ * block is past the disk or absent, the base image cannot read it, or the
+ * overlay is full.
+ */
+bool lm_disk_read_block(uint32_t block, uint8_t bytes[LM_DISK_BLOCK_BYTES]);
+bool lm_disk_write_block(uint32_t block,
+    const uint8_t bytes[LM_DISK_BLOCK_BYTES]);
+
 /* The write generation; 0 when no disk is attached. */
 uint64_t lm_disk_write_generation(void);
 

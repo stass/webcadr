@@ -90,7 +90,8 @@ module LM
       REGION_BYTE_PREFIX = "%%REGION-"
       REGION_VALUE_PREFIX = "%REGION-"
       # The system communication words the allocator reads and writes.
-      ALLOCATOR_SYS_COM_WORDS = %w[%SYS-COM-TEMPORARY %SYS-COM-FREE-REGION#-LIST].freeze
+      ALLOCATOR_SYS_COM_WORDS = %w[%SYS-COM-TEMPORARY %SYS-COM-FREE-REGION#-LIST %SYS-COM-PAGE-TABLE-SIZE
+                                   %SYS-COM-MEMORY-SIZE].freeze
       # The constants the allocator sizes its tables with.
       ALLOCATOR_CONSTANTS = %w[SIZE-OF-AREA-ARRAYS %ADDRESS-SPACE-QUANTUM-SIZE %ADDRESS-SPACE-MAP-BYTE-SIZE
                                SIZE-OF-HARDWARE-PDL-BUFFER].freeze
@@ -396,7 +397,7 @@ module LM
 
       def sys_com_lines(words)
         [*comment("#{words.map(&:name).join(", ")} (#{words.map(&:citation).join(", ")}): the words of the " \
-                  "system communication area that the allocator uses."),
+                  "system communication area that the allocator and the boot use."),
          *words.map { define("LM_SYS_COM_#{c_name(_1.name.delete_prefix("%SYS-COM-"))}", "#{_1.value}u") }]
       end
 

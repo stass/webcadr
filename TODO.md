@@ -361,8 +361,6 @@ that falls outside or between its packages.
   whether `EXTRA-PDL-PURGE` stores every purged word into
   `%SYS-COM-TEMPORARY` or only a copied or forwarded one (the runtime
   writes it only then; uc-sa 604-612 settles it).
-- [Medium] include/lm/interp.h `disk_known`, `disk_maximum`: the boot
-  contract (S3.1) must set A-DISK-MAXIMUM; until then a new region stops.
 - [Medium] docs/allocator-contract.md section 9: the call entry of the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA`, `LIST*-IN-AREA`
   (callee contract section 12) is not implemented; their MISC rows stop.
@@ -660,6 +658,64 @@ that falls outside or between its packages.
   Serving the A-memory window from storage the funnel owns in
   src/core/mem.c would remove the pointer, the detach and those rules,
   and leave the flag only if a second pure device appears.
+
+### Boot
+
+- [Medium] docs/boot-contract.md sections 2, 5 and 6 (spec role): `vtime`
+  and `%DISK-WAIT-TIME` are given "else 0" for a boot without
+  deterministic time, but the page-ins' clock reads then need a host
+  clock (device contract 5.1), which the runtime does not attach, so
+  src/image/boot.c refuses such a boot in phase 1 (`UNIMPLEMENTED`). State
+  that refusal in section 2, or the host clock the boot uses.
+- [Medium] docs/boot-contract.md section 2 (spec role): every ILLOP
+  condition is refused with `FAULT`, which src/image/boot.c applies to
+  the pager's H stops during phase 5 too (they reach the run loop as
+  `HALT`). Confirm the contract means the pager's halts as well.
+- [Medium] src/image/boot.c phase 4: `lm_boot` marks `constants_known`,
+  `nil_known` and `true_known` unconditionally, while `lm_load` takes a
+  zero word as unknown; a microload whose `A-V-NIL` or `A-V-TRUE` is 0
+  boots with that 0 as a known fact. Pick one rule for both loaders (the
+  boot contract section 7 says only that the three values are set).
+- [Low] src/image/boot.c B4: a page-image band (format word 0) stops
+  `LM_STOP_UNIMPLEMENTED`, while `docs/boot-contract.md` P2 refuses only
+  an incremental band and `docs/band-format.md` describes the page-image
+  layout. Either expand page-image bands as band-format.md describes, or
+  have the contract (spec role) state the stop.
+- [Low] src/image/boot.c B2: a microload with a second main-memory section
+  is refused; the contract names one section (frames 3-6) and is silent
+  on more. Confirm what the PROM does with a second one.
+- [Low] src/image/boot.c section 5: `A-DISK-RECALIBRATE-COUNT` := 2 is
+  written untyped, as the pager writes the other meters; confirm against
+  a usim export at boundary 1 that the CADR's word is untyped.
+- [Low] src/image/boot.c: the microcode area's frame count (B2) and other
+  fixed-area sizes are derived from the next area's origin rather than
+  from `layout.json`'s area sizes; generate the sizes and use them.
+- [Low] src/core/boot_entry.c B14: the stack-group leader indices
+  (`SG-REGULAR-PDL` 1 to `SG-SPECIAL-PDL-LIMIT` 4) are written by hand
+  from `profiles/100/sg.json`; generate them with the other layouts.
+- [Low] src/core/pager.c: `lm_mem_set_pager(NULL)` (src/image/machine.c
+  `lm_machine_detach`) removes the funnel hook but leaves the pager's
+  static paging partition declared; a direct pager entry point called
+  after a refused boot without `lm_pager_attach` would see it. Add an
+  `lm_pager_detach` that clears both.
+- [Low] src/image/boot.c B2: the microload walk is bounded by the
+  partition's size only; a large partition of empty sections costs about
+  a third of its words in iterations. Cap the section count.
+- [Low] src/image/boot.c readability: the wired-range test in B8 spells
+  `r < LM_AREA_ORIGIN_REGION_GC_POINTER` as a sum; B5 bounds a region
+  number by `LM_PAGE_SIZE` where the region-table size is meant; section
+  2's overlap test uses `LM_BAND_LOW_PAGES` for "blocks 0-2"; B4 reads the
+  band header twice (decoder, then the raw format word); `copy_ranges`
+  (boot) and `load_a_memory` (load.c) fill `a_memory` from different sets
+  without saying why; and A-memory words have two generated name
+  families (`LM_A_MEM_*` decimal in address_layout.h, `LM_AM_*` octal in
+  state_layout.h). Drop one family; rename
+  `ALLOCATOR_SYS_COM_WORDS` (tools/lib/lm/gen/address_layout.rb), which
+  now holds the boot's words too.
+- [Low] src/core/boot_entry.c B16: the FEF's header word is read for its
+  `%%FEFH-PC` without checking its data type (the contract checks only
+  `A-INITIAL-FEF`'s); a non-header word gives some PC, which the first
+  fetch bounds. Have the contract say whether the CADR checks it.
 
 ### State image
 

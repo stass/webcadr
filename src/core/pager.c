@@ -370,7 +370,8 @@ delete_entry(const pg_t *g, uint32_t h)
 	}
 }
 
-/* The microsecond clock as READ-MICROSECOND-CLOCK sees it (device
+/* The microsecond clock as READ-MICROSECOND-CLOCK sees it with
+ * deterministic time, which check_transfer() requires (device
  * contract 5.1): vtime modulo 2^32, then vtime advances by one. */
 static uint32_t
 clock_read_us(lm_t *vm)
@@ -419,7 +420,29 @@ in_xbus(uint32_t a)
 	return false;
 }
 
-/* Section 9: one transfer of the CCW list at clp from partition page p0. */
+/*
+ * Whether a transfer can run (section 9), checked before a swap-in or
+ * write-back changes anything: the paging partition declared, and
+ * deterministic time, as steps 4 and 6 read the clock, which is otherwise
+ * the host's (device contract 5.1), and none is attached.
+ */
+static lm_mem_status_t
+check_transfer(const pg_t *g)
+{
+	if (!disk_declared)
+		return unimplemented(g, "the paging partition is not declared "
+		    "(S3.1)");
+	if (g->vm->state.next_tick == 0)
+		return unimplemented(g, "the swap's clock reads without "
+		    "deterministic time need a host clock, and none is attached "
+		    "(device contract 5.1)");
+	return LM_MEM_OK;
+}
+
+/*
+ * Section 9: one transfer of the CCW list at clp from partition page p0;
+ * check_transfer() has passed.
+ */
 static lm_mem_status_t
 transfer(const pg_t *g, uint32_t command, uint32_t p0, uint32_t clp)
 {
@@ -427,9 +450,6 @@ transfer(const pg_t *g, uint32_t command, uint32_t p0, uint32_t clp)
 	uint32_t light = (*a_word(g, A_DISK_RUN_LIGHT) & 077777777u) + 2u;
 	uint32_t da, t1, t2;
 
-	if (!disk_declared)
-		return unimplemented(g, "the paging partition is not declared "
-		    "(S3.1)");
 	TRY(disk_address(g, (uint64_t)disk.offset + p0, &da));
 	if (!in_xbus(light))
 		return halt(g, "H13: the CPU run light is not in the X-bus window");
@@ -462,9 +482,7 @@ write_back(const pg_t *g, uint32_t f, lm_q_t e)
 	uint32_t vp = lm_pht_entry_page(e), ccw = CCW_OUT, last;
 	lm_q_t c;
 
-	if (!disk_declared)
-		return unimplemented(g, "the paging partition is not declared "
-		    "(S3.1)");
+	TRY(check_transfer(g));
 	if (vp >= disk.pages)
 		return halt(g, "H4: the page is past the paging partition");
 	meter(g, A_DISK_PAGE_WRITES);
@@ -697,9 +715,8 @@ swap_in(const pg_t *g, uint32_t p, uint32_t modifiers)
 	if (!fresh)
 		TRY(swap_in_size(g, p, &size));
 	TRY(region_map_bits(g, v, &bits));
-	if (!fresh && !disk_declared)
-		return unimplemented(g, "the paging partition is not declared "
-		    "(S3.1)");
+	if (!fresh)
+		TRY(check_transfer(g));
 	if (!fresh && p + size - 1u >= disk.pages)
 		return halt(g, "H4: the swap-in runs past the paging partition");
 	TRY(check_metering(g));

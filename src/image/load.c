@@ -11,9 +11,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "lm/a_memory.h"
 #include "lm/address_layout.h"
-#include "lm/devices.h"
 #include "lm/disk_layout.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
@@ -22,6 +20,7 @@
 #include "lm/state_layout.h"
 #include "lm/wired.h"
 #include "lm/word.h"
+#include "machine.h"
 
 /*
  * M-AP, the current frame as a PDL-buffer index, is an M-memory word
@@ -46,30 +45,11 @@ _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
     LM_SYS_COM_WIRED_SIZE < LM_PAGE_SIZE,
     "the wired size word is in the system communication area's first page");
 
-/*
- * Refuses the image: an LM_STOP_FAULT report, with the funnel's if set,
- * and neither the A-memory window's device nor the device models left
- * holding vm.
- */
-static void
-detach(void)
-{
-	lm_a_memory_detach();
-	lm_devices_detach();
-	lm_disk_detach();
-}
-
+/* Refuses the image: an LM_STOP_FAULT report, detached (machine.h). */
 static bool
 refuse(lm_t *vm, const char *what, uint32_t address, bool has_mem)
 {
-	detach();
-	vm->state.stop = (lm_stop_t){
-		.reason = LM_STOP_FAULT, .what = what, .address = address,
-		.has_mem = has_mem,
-	};
-	if (has_mem)
-		vm->state.stop.mem = *lm_mem_report();
-	return false;
+	return lm_machine_stop(vm, LM_STOP_FAULT, what, address, has_mem);
 }
 
 /*
@@ -89,20 +69,14 @@ declare_page_table(lm_t *vm, const lm_q_t *a)
 	uint32_t wired_pages;
 	lm_q_t q;
 
-	if (limit == 0 || limit % LM_PHT_ENTRY_WORDS != 0)
-		return refuse(vm, "A-PHT-INDEX-LIMIT is not a whole number of "
-		    "page hash table entries", LM_A_MEM_PHT_INDEX_LIMIT, false);
 	if (lm_mem_read_phys(LM_WIRED_SIZE_ADDRESS, &q) != LM_MEM_OK)
 		return refuse(vm, "the wired size in the system communication "
 		    "area cannot be read", 0, true);
 	if (!lm_wired_pages(q, &wired_pages))
 		return refuse(vm, "the wired size is not a whole number of pages "
 		    "inside the paged space", lm_q_pointer(q), false);
-	if (lm_mem_set_page_table(first, limit / LM_PHT_ENTRY_WORDS, mask,
-	    wired_pages) != LM_MEM_OK)
-		return refuse(vm, "the page hash table registers or the wired "
-		    "size do not fit the store", 0, true);
-	return true;
+	return lm_machine_declare_table(vm, first, limit, mask, wired_pages,
+	    LM_A_MEM_PHT_INDEX_LIMIT);
 }
 
 /*
@@ -132,6 +106,7 @@ load_state(lm_state_t *s, const lm_state_mach_t *m)
 		    LM_STATE_PROCESSOR_SB_REQUEST) != 0,
 		.findcore_scan = m->findcore_scan, .aging_scan = m->aging_scan,
 		.tv_clock_counter = m->tv_clock_counter,
+		.bus_status = m->bus_status,
 		.stop = {.reason = LM_STOP_BUDGET},
 	};
 	for (size_t i = 0; i < LM_STATE_CONS_CACHE_WORDS; i++) {
@@ -174,7 +149,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	const lm_q_t *a = image->a_memory;
 	lm_state_error_t e;
 
-	detach();
+	lm_machine_detach();
 	*vm = (lm_t){.state.stop = {.reason = LM_STOP_BUDGET}};
 	if ((e = lm_state_image_read(bytes, size, image,
 	    &lm_state_store_sink)) != LM_STATE_OK)
@@ -191,12 +166,8 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	if (!declare_page_table(vm, a))
 		return false;
 	load_a_memory(vm, a);
-	if (lm_a_memory_attach(vm) != LM_MEM_OK)
-		return refuse(vm, "the A-memory window's device cannot be "
-		    "installed", 0, true);
-	if (lm_devices_attach(vm) != LM_MEM_OK)
-		return refuse(vm, "the device models cannot be installed", 0,
-		    true);
+	if (!lm_machine_attach(vm) || !lm_machine_attach_devices(vm))
+		return false;
 	lm_pager_attach(vm, NULL);
 	load_state(&vm->state, &image->mach);
 	vm->pdl_origin = a[LM_A_MEM_QLPDLO];
@@ -210,10 +181,8 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	vm->true_value = a[LM_A_MEM_V_TRUE];
 	vm->true_known = vm->true_value != 0;
 	/* lm_run's entry check, with no instruction run, bounds the PDLs. */
-	if (lm_run(vm, 0) != LM_STOP_BUDGET) {
-		detach();
+	if (!lm_machine_finish(vm))
 		return false;
-	}
 	vm->localp_known = localp_derived(vm, a);
 	return true;
 }

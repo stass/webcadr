@@ -16,6 +16,7 @@
 #include "lm/pager.h"
 #include "lm/pht.h"
 #include "lm/region.h"
+#include "lm/state_image.h"
 #include "lm_test.h"
 #include "../../src/core/interp_internal.h"
 
@@ -103,6 +104,7 @@ setup(void)
 	};
 
 	memset(&vm, 0, sizeof vm);
+	vm.state.next_tick = LM_STATE_TICK_US;	/* deterministic time */
 	memset(&disk, 0, sizeof disk);
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_mem_set_page_table(PHT, LIMIT / 2u, MASK, WIRED) ==
@@ -196,6 +198,29 @@ LM_TEST(pager_swap_in_matches_the_worked_example)
 	LM_CHECK(P(PPD + 04321u) == 047002u);
 	LM_CHECK(vm.a_memory[0153] == 1u && vm.a_memory[0176] == 1u);
 	LM_CHECK(vm.a_memory[0205] == 1u && vm.state.vtime == 2u);
+}
+
+/*
+ * Without deterministic time the swap's clock is the host's (device
+ * contract 5.1); none is attached, so the swap stops before it starts.
+ */
+LM_TEST(pager_swap_without_deterministic_time_stops)
+{
+	lm_q_t q = 0;
+
+	setup();
+	vm.state.next_tick = 0;
+	put(0100000u, 1, false, FIELD_RW, 04320u);
+	put_dummy(03010u, 04321u);
+	vm.state.findcore_scan = vm.state.aging_scan = 04320u;
+	LM_CHECK(lm_mem_read(05162400u, &q) == LM_MEM_UNIMPLEMENTED);
+	LM_CHECK(lm_mem_report()->name != NULL &&
+	    strstr(lm_mem_report()->name, "host clock") != NULL);
+	LM_CHECK(disk.count == 0 && vm.state.vtime == 0);
+	/* Nothing changed: no frame taken, no meter counted. */
+	LM_CHECK(vm.state.findcore_scan == 04320u);
+	LM_CHECK(P(PHT + 03010u) != FIX);
+	LM_CHECK(vm.a_memory[0153] == 0 && vm.a_memory[0173] == 0);
 }
 
 /* Section 16, "Its first write". */

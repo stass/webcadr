@@ -269,7 +269,7 @@ compare_mach(const lm_t *vm, const lm_state_mach_t *entry,
 		mach_field(out, "scav", m->scav[i], s->scav[i]);
 	mach_field(out, "tv_clock_counter", m->tv_clock_counter,
 	    s->tv_clock_counter);
-	mach_field(out, "bus_status", m->bus_status, entry->bus_status);
+	mach_field(out, "bus_status", m->bus_status, s->bus_status);
 }
 
 /*

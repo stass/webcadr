@@ -119,10 +119,10 @@ class TestGenInterpLayout < Minitest::Test
     assert_rejected(/first_argument/, frame: FRAME.merge(call_block_layout: {status: "derived"}))
   end
 
-def test_microcode_version_is_defined
-  assert_includes generate, "#define LM_MICROCODE_VERSION 77u\n"
-  assert_rejected(/no microcode version/, ucode: UCODE.merge(version: {microcode: 0x10000, citation: CITATION}))
-end
+  def test_microcode_version_is_defined
+    assert_includes generate, "#define LM_MICROCODE_VERSION 77u\n"
+    assert_rejected(/no microcode version/, ucode: UCODE.merge(version: {microcode: 0x10000, citation: CITATION}))
+  end
 
   def test_other_tables_are_refused
     assert_rejected(/not a frame table/, frame: FRAME.merge(table: "word"))

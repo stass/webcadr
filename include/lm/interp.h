@@ -108,9 +108,9 @@ typedef struct lm_events {
  *
  * disk_maximum is A-DISK-MAXIMUM (A 315), the paging partition's size in
  * pages, which bounds the address space a new region may take
- * (docs/allocator-contract.md section 4); the boot contract (S3.1) sets
- * it and disk_known, and a new region stops LM_STOP_UNIMPLEMENTED until
- * then.
+ * (docs/allocator-contract.md section 4). lm_boot sets it and disk_known
+ * from the disk label (docs/boot-contract.md B11); a state image does not
+ * carry it, so after lm_load a new region stops LM_STOP_UNIMPLEMENTED.
  *
  * band names the band the world came from, for reports; it may be NULL.
  * events is the run's event source, NULL for a run with no log.

@@ -98,6 +98,7 @@ typedef struct lm_state {
 	uint32_t   aging_scan;       /* pager: next frame for aging */
 	uint32_t   scav[6];          /* scavenger position, A 262-267 */
 	uint32_t   tv_clock_counter; /* ticks to the next clock break */
+	uint32_t   bus_status;       /* bus interface status (MACH) */
 	uint32_t   budget;           /* instructions left in this slice */
 	lm_stop_t  stop;             /* why the last run returned */
 } lm_state_t;

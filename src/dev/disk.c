@@ -153,6 +153,36 @@ lm_disk_record(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES])
 	return true;
 }
 
+bool
+lm_disk_read_block(uint32_t block, uint8_t bytes[LM_DISK_BLOCK_BYTES])
+{
+	const uint8_t *copy;
+
+	if (!disk.attached || block >= disk.blocks ||
+	    disk.slots[block] == SLOT_ABSENT)
+		return false;
+	if ((copy = lm_disk_find_overlay(block)) != NULL) {
+		copy_block(bytes, copy);
+		return true;
+	}
+	return disk.base != NULL && block < disk.base->blocks &&
+	    disk.base->read(disk.base->ctx, block, 1, bytes) == 0;
+}
+
+bool
+lm_disk_write_block(uint32_t block, const uint8_t bytes[LM_DISK_BLOCK_BYTES])
+{
+	uint8_t *dst;
+
+	if (!disk.attached || block >= disk.blocks ||
+	    disk.slots[block] == SLOT_ABSENT ||
+	    (dst = overlay_block(block)) == NULL)
+		return false;
+	copy_block(dst, bytes);
+	disk.write_generation++;
+	return true;
+}
+
 /* --- The transfer (2.4) ----------------------------------------------------- */
 
 static bool
