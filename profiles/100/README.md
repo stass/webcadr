@@ -202,12 +202,38 @@ An entry read directly from the source has no `status`. Otherwise:
   the isa table reads microcode, with the last microcode `label` before it
   (`null` before the first). A name with no entry has no symbolic
   reference there; a use written as a number is not found.
+  `adl_entry_words` gives the words after each ADL entry, in `order`: the
+  name word when `name_word.field` holds `code`, then the init word when
+  the entry's syntax is one of `init_word.syntaxes` and its init option
+  one of `init_word.options`, which says what the word `holds` where the
+  table knows. The syntaxes are those the compiler both emits init data
+  for and lets take an init form (`derived_from` gives both lists). The
+  options are the keys of the guest disassembler's ADL walker;
+  the section is unverified, with the other walker's options in
+  `conflicts_with`, when DESCRIBE's walker pops a word for other options.
+  `name_word.compiler_mentions` lists every place the compiler names the
+  name field or its value (none: this compiler emits no name words).
+  `adl_dispatch` gives the call microcode's dispatch tables on ADL fields,
+  each with `when` it is taken, the `field` its dispatches (`dispatched_at`)
+  read, its `bits`, and the `default` flags the microcode assembler adds to
+  every entry. Each entry, keyed by field `value` (`value_name` its
+  enumeration name, `null` when it has none), gives the `handler` label and
+  the entry's own dispatch `flags`; `flags` lists the flag names. A table
+  with fewer entries than its field has values is unverified (it covers
+  every named value). `boxed_layout` lists, in the compiler's order, the
+  parts placing words after the fixed header: the LAP `pseudo_op` that
+  emits each, what it holds (`contents`, and `words` when fixed), and
+  whether the compiler emits it only under a condition; any part may be
+  empty, and the last part is the unboxed code. Some fields are prose
+  written from the cited lines rather than read by the extractor:
+  `init_word.options[].holds`, each `adl_dispatch` table's `when`, and each
+  `boxed_layout` part's `part`, `contents` and `words`.
 
 ## Tables
 
 | Table | Source | Content |
 |---|---|---|
-| `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, call-microcode references |
+| `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, words after each ADL entry, ADL dispatch tables, boxed-part order, call-microcode references |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

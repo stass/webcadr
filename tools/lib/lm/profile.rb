@@ -29,6 +29,8 @@ module LM
     # Bound on an ASSIGN-VALUES shift: values live in a 32-bit word, and a
     # hostile shift must not build a huge number.
     MAX_SHIFT = 31
+    # Bound on a microcode dispatch table's field width.
+    MAX_DISPATCH_BITS = 8
 
     # Whether each feature a microcode conditional may test is present
     # when assembling for the CADR.
@@ -168,6 +170,46 @@ module LM
       kept[:out]
     end
 
+    # The dispatch table labelled label among a microcode file's items. A
+    # table is (START-DISPATCH bits [default]), its label, then 2**bits entry
+    # forms up to (END-DISPATCH); the i-th entry is taken for dispatch value
+    # i and recorded as the symbols it holds (its target and dispatch
+    # flags). default, the symbols the microcode assembler adds to every
+    # entry (CONS-LAP-PASS1 in sys/sys/cadrlp.lisp), is [] when absent or 0.
+    # Callers check bits against the field they dispatch on.
+    def dispatch(file, items, label:)
+      at = items.each_index.select { items[_1] in LispReader::Sym[name: ^label] }
+      raise ExtractError, "#{file.path}: #{at.size} labels #{label}, expected 1" unless at.size == 1
+
+      start = at.first.positive? ? items[at.first - 1] : nil
+      bits, default = case start
+                      in LispReader::List[items: [LispReader::Sym[name: "START-DISPATCH"],
+                                                  LispReader::Int[value: ^(1..MAX_DISPATCH_BITS) => bits]], tail: nil]
+                        [bits, []]
+                      in LispReader::List[items: [LispReader::Sym[name: "START-DISPATCH"],
+                                                  LispReader::Int[value: ^(1..MAX_DISPATCH_BITS) => bits],
+                                                  LispReader::Int[value: 0] | LispReader::Sym => default], tail: nil]
+                        [bits, default.is_a?(LispReader::Sym) ? [default.name] : []]
+                      else raise ExtractError, "#{file.path}: #{label} does not follow (START-DISPATCH bits [default])"
+                      end
+      rest = items.drop(at.first + 1)
+      entries = rest.take_while { !(_1 in LispReader::List[items: [LispReader::Sym[name: "END-DISPATCH"], *]]) }
+      unless entries.size == 1 << bits && entries.size < rest.size
+        raise ExtractError, "#{file.path}: #{label} is not #{1 << bits} entries closed by (END-DISPATCH)"
+      end
+
+      { "dispatch" => label, "bits" => bits, "default" => default, "citation" => file.cite(items[at.first]),
+        "entries" => entries.each_with_index.map { |entry, value| dispatch_entry(file, entry, value:, label:) } }
+    end
+
+    def dispatch_entry(file, entry, value:, label:)
+      unless (entry in LispReader::List[items: [_, *] => symbols, tail: nil]) && symbols.all?(LispReader::Sym)
+        raise ExtractError, "#{file.path}:#{entry.line}: #{label} entry is not a list of symbols"
+      end
+
+      { "value" => value, "entry" => symbols.map(&:name), "citation" => file.cite(entry) }
+    end
+
     def assembly_list(file)
       case file.forms
       in [LispReader::List[items: [LispReader::Sym[name: "SETQ"], LispReader::Sym,
@@ -228,6 +270,6 @@ module LM
 
     def dump(document) = "#{JSON.pretty_generate(document)}\n"
 
-    private_class_method :assignment, :byte_fields, :expect_symbol, :assembly_list, :decide
+    private_class_method :assignment, :byte_fields, :expect_symbol, :dispatch_entry, :assembly_list, :decide
   end
 end

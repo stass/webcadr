@@ -107,7 +107,6 @@ module LM
       # The microcode handlers of the two misc opcodes, named like their
       # LAP symbols.
       MISC_HANDLERS = %w[MISC MISC1].freeze
-      MAX_DISPATCH_BITS = 8
       MAX_WORD_BITS = 32
       # Comparison functions by symbol name: the three Lisp Machine
       # characters read as the symbols not-equal, less-or-equal and
@@ -128,11 +127,11 @@ module LM
         layout = fields.select { _1.fetch("position") + _1.fetch("size") <= instruction.fetch("bits") }
         decoder = Decoder.new(layout:, bits: instruction.fetch("bits"))
         items = Profile.microcode_items(file[MACROCODE])
-        opcodes = dispatch(file[MACROCODE], items, "OPDTB", field: field(fields, OPCODE_FIELD))
+        opcodes = dispatch(file[MACROCODE], items, label: "OPDTB", field: field(fields, OPCODE_FIELD))
         lap = lap_symbols(file[DEFMIC], decoder)
         tests = microcode_tests(file[MACROCODE], items)
         extensions = sign_extensions(file[DISASSEMBLER])
-        registers = dispatch(file[MACROCODE], items, "QADCM1", field: field(fields, REGISTER_FIELD))
+        registers = dispatch(file[MACROCODE], items, label: "QADCM1", field: field(fields, REGISTER_FIELD))
         length = instruction_length(file[LOADER])
         branch = branch_displacement(file[MACROCODE], items, tests:, extensions:, fields:)
         { "instruction" => instruction,
@@ -141,7 +140,7 @@ module LM
           "disassembler_fields" => { "form" => "LDB", "entries" => reads },
           "opcodes" => opcodes,
           "registers" => registers,
-          "branches" => dispatch(file[MACROCODE], items, BRANCH_DISPATCH, field: field(fields, SUB_OPCODE_FIELD)),
+          "branches" => dispatch(file[MACROCODE], items, label: BRANCH_DISPATCH, field: field(fields, SUB_OPCODE_FIELD)),
           "microcode_tests" => { "blocks" => TESTED_BLOCKS, "entries" => tests },
           "instruction_length" => length,
           "lap_symbols" => { "form" => "DEFPROP QLVAL", "entries" => lap },
@@ -188,37 +187,16 @@ module LM
       end
 
       # The dispatch table labelled label among items, one entry per value
-      # of field.
-      def dispatch(file, items, label, field:)
-        at = items.each_index.select { items[_1] in LispReader::Sym[name: ^label] }
-        raise ExtractError, "#{file.path}: #{at.size} labels #{label}, expected 1" unless at.size == 1
-
-        start = at.first.positive? ? items[at.first - 1] : nil
-        bits = case start
-               in LispReader::List[items: [LispReader::Sym[name: "START-DISPATCH"],
-                                           LispReader::Int[value: ^(1..MAX_DISPATCH_BITS) => bits], *]] then bits
-               else raise ExtractError, "#{file.path}: #{label} does not follow (START-DISPATCH bits ...)"
-               end
-        rest = items.drop(at.first + 1)
-        entries = rest.take_while { !head?(_1, "END-DISPATCH") }
-        unless entries.size == 1 << bits && entries.size < rest.size
-          raise ExtractError, "#{file.path}: #{label} is not #{1 << bits} entries closed by (END-DISPATCH)"
-        end
-        unless bits == field.fetch("size")
-          raise ExtractError, "#{file.path}: #{label} dispatches on #{bits} bits, #{field.fetch("name")} has " \
-                              "#{field.fetch("size")}"
+      # of field. The table's default dispatch flags are not recorded
+      # (TODO.md).
+      def dispatch(file, items, label:, field:)
+        table = Profile.dispatch(file, items, label:)
+        unless table.fetch("bits") == field.fetch("size")
+          raise ExtractError, "#{file.path}: #{label} dispatches on #{table.fetch("bits")} bits, " \
+                              "#{field.fetch("name")} has #{field.fetch("size")}"
         end
 
-        { "dispatch" => label, "field" => field.fetch("name"), "citation" => file.cite(items[at.first]),
-          "entries" => entries.each_with_index.map { |entry, index| dispatch_entry(file, entry, index, label:) } }
-      end
-
-      def dispatch_entry(file, entry, index, label:)
-        unless symbol_list?(entry, min: 1)
-          raise ExtractError, "#{file.path}:#{entry.line}: #{label} entry is not a list of symbols"
-        end
-
-        { "value" => index, "entry" => entry.items.map(&:name), "citation" => file.cite(entry) }
+        { "dispatch" => label, "field" => field.fetch("name"), **table.slice("citation", "entries") }
       end
 
       # -- Compiler ---------------------------------------------------------
@@ -601,7 +579,7 @@ module LM
         end
       end
 
-      private_class_method :field, :fields, :dispatch, :dispatch_entry,
+      private_class_method :field, :fields, :dispatch,
                            :lap_symbols, :destination_field, :branch_conditions, :required_destinations,
                            :disassembler_fields, :instruction, :instruction_length, :sign_extensions, :misc_encoding,
                            :misc_extension, :comparison, :defun, :nodes, :head?, :symbol_list?, :mark_repeated,

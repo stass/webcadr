@@ -26,7 +26,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
 | `sys/cold/global.lisp` | `d3a55e2590623b01` | Global package symbol list |
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
-| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields (ucode, layout, isa) |
+| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields (ucode, layout, isa, fef) |
 | `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches (isa, E2, E3) |
 | `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding (frame, fef) |
 | `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC |
@@ -56,13 +56,15 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ubin/ucadr.locs` | `9b076b7c2a24b763` | Microcode location listing |
 | `sys/ubin/promh.mcr` | `2c667f99f014a713` | Assembled boot PROM |
 | `sys/ubin/promh.sym` | `e9e3dd6a541511dd` | Boot PROM symbol table |
-| `sys/sys2/disass.lisp` | `c5fb32231a5c3c15` | The guest's disassembler: instruction field and MISC decoding as the system prints it (isa, misc, E2) |
-| `sys/sys/qclap.lisp` | `04b3263a8d2acf7b` | Compiler back end (LAP): instruction encoding, FEF construction, FEF header bits (isa, fef) |
+| `sys/sys2/disass.lisp` | `c5fb32231a5c3c15` | The guest's disassembler: instruction field and MISC decoding as the system prints it; an ADL walker (DISASSEMBLE-ARG-NAME) (isa, misc, fef, E2) |
+| `sys/sys/qclap.lisp` | `04b3263a8d2acf7b` | Compiler back end (LAP): instruction encoding, FEF construction, FEF header bits, ADL emission (QLP-A-D-L, LAP-ARGP) (isa, fef) |
+| `sys/sys/qcp1.lisp` | `77816e7d1e04c9cc` | Compiler pass 1 and the per-function driver QCOMPILE0: the order of a FEF's boxed parts; which syntaxes take an init form (VAR-COMPUTE-INIT) (fef) |
 | `sys/sys/qcdefs.lisp` | `dfa6613fd83ea40f` | Compiler definitions shared by passes |
 | `sys/sys/qcp2.lisp` | `8dcfecf521d1b9b4` | Compiler pass 2: code generation, destinations, MISC use |
 | `sys/sys/qcfasd.lisp` | `c0d6994bff6e55d0` | QFASL writer |
 | `sys/sys/qfasl.lisp` | `d6e657cea0554361` | QFASL loader (untrusted input in S7); instruction length (FEF-INSTRUCTION-LENGTH), halfword fetch (FEF-INSTRUCTION) and end of code (FEF-LIMIT-PC) (isa, fef) |
 | `sys/sys2/sgdefs.lisp` | `c073fb430e2181ec` | STACK-GROUP, REGULAR-PDL and SPECIAL-PDL structure definitions; FEF header accessors (sg, frame, fef) |
+| `sys/sys2/describe.lisp` | `d7623e17f325bb46` | DESCRIBE, including an ADL walker (DESCRIBE-FEF-ADL) (fef, E2) |
 | `sys/sys/sgfctn.lisp` | `bb2bac5a2cdefd4f` | Stack-group functions |
 | `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table and trap state (E7) |
 | `sys/sys2/gc.lisp` | `2fddc20ad14d34d7` | Garbage-collector policy: flip, scavenge control, GC-ON (E8) |

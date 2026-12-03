@@ -82,21 +82,22 @@ that falls outside or between its packages.
   `Profile.byte_spec` errors carry no file and line. `lap_symbols` decodes
   misc-number offsets (ASETI, UNBIND, POPPDL) and destinations as
   instruction words, which reads oddly; consider decoding only opcode
-  symbols. `dispatch` and `dispatch_entry` take three positional
-  parameters.
-- [Medium] profiles/100/fef.json: the table lacks the words that follow
-  each ADL entry (the name word when %%FEF-NAME-PRESENT is set, the
-  initialization word per init option, the optional-argument start PC of
-  FEF-INI-OPT-SA) and the microcode's handling of each arg syntax and init
-  option (dispatch tables QBOPNP, QBOPTT, QREDT1 and QBDT2, defined in
-  sys/ucadr/uc-parameters.lisp and dispatched on (LISP-BYTE
-  %%FEF-ARG-SYNTAX) or (LISP-BYTE %%FEF-INIT-OPTION) in
-  sys/ucadr/uc-call-return.lisp, which names the field for each table),
-  and the compiler's order of the FEF's boxed parts (value-cell pointers,
-  self-flavor name, ADL, literals, lexical-closure codes, debugging
-  information; QCOMPILE0's OUTF sequence in sys/sys/qcp1.lisp). Extract
-  them before the S1.6 FEF decoder needs them; the isa extractor's
-  `dispatch` reads tables of this shape.
+  symbols.
+- [Low] profiles/100/isa.json: the opcode, register and branch dispatch
+  tables leave out the START-DISPATCH default flags that the microcode
+  assembler adds to every entry (QADCM1's is P-BIT, so every register
+  entry is a call). `Profile.dispatch` returns them as `default`; record
+  them as the fef table's `adl_dispatch` does.
+- [Low] tools/lib/lm/profile/fef.rb: `adl_entry_words` (from the compiler
+  and the guest's ADL walkers) is not compared with `adl_dispatch`; that
+  the init-word syntaxes and options are exactly where QBOPNP and QBOPTT
+  are reached and skip a word was checked by hand (design.md 5.2).
+  Comparing them needs the handlers' control flow (QREDT1's optional
+  handler is QBOPNP's dispatch label; QBDT2's optional and aux handlers
+  reach QBOPTT's through jumps).
+- [Low] tools/lib/lm/lisp_reader.rb: `#.` and `#M` are refused, so
+  sys/sys/qev.lisp and sys/sys/qcp2.lisp, whose ADL walkers would be
+  further witnesses for `adl_entry_words`, cannot be read.
 
 ## Security residuals
 

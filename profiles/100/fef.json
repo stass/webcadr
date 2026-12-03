@@ -1449,6 +1449,727 @@
       }
     ]
   },
+  "adl_entry_words": {
+    "status": "derived",
+    "order": [
+      "entry",
+      "name",
+      "init"
+    ],
+    "name_word": {
+      "field": "%%FEF-NAME-PRESENT",
+      "code": 1,
+      "value_name": "FEF-NM-YES",
+      "compiler_mentions": [],
+      "derived_from": [
+        {
+          "name": "DISASSEMBLE-ARG-NAME",
+          "citation": {
+            "file": "sys/sys2/disass.lisp",
+            "line": 259,
+            "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+          }
+        },
+        {
+          "name": "DESCRIBE-FEF-ADL",
+          "citation": {
+            "file": "sys/sys2/describe.lisp",
+            "line": 89,
+            "sha256": "d7623e17f325bb4611e37ffe7324d14eab2dad66bb5e3695660c8eab1243628e"
+          }
+        }
+      ]
+    },
+    "init_word": {
+      "field": "%%FEF-INIT-OPTION",
+      "syntax_field": "%%FEF-ARG-SYNTAX",
+      "syntaxes": [
+        {
+          "name": "FEF-ARG-OPT",
+          "code": 1,
+          "citation": {
+            "file": "sys/sys/qclap.lisp",
+            "line": 427,
+            "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+          }
+        },
+        {
+          "name": "FEF-ARG-AUX",
+          "code": 3,
+          "citation": {
+            "file": "sys/sys/qclap.lisp",
+            "line": 427,
+            "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+          }
+        }
+      ],
+      "options": [
+        {
+          "name": "FEF-INI-PNTR",
+          "code": 2,
+          "holds": "the initial value"
+        },
+        {
+          "name": "FEF-INI-C-PNTR",
+          "code": 3,
+          "holds": "a locative; the initial value is the contents of the cell it points to"
+        },
+        {
+          "name": "FEF-INI-OPT-SA",
+          "code": 4,
+          "holds": "a PC, in halfwords as start_pc counts: when the optional argument is supplied, execution starts there instead of at the start PC"
+        },
+        {
+          "name": "FEF-INI-EFF-ADR",
+          "code": 6,
+          "holds": "an operand address in the macroinstruction address format (a register and an offset); the initial value is the operand it addresses"
+        }
+      ]
+    },
+    "rule": "an entry is one word; a name word follows when name_word's field holds its code; then an init word follows when the entry's syntax is one of init_word.syntaxes and its init option one of init_word.options; nothing else follows",
+    "derived_from": [
+      {
+        "name": "DISASSEMBLE-ARG-NAME",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 276,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "name": "DESCRIBE-FEF-ADL",
+        "citation": {
+          "file": "sys/sys2/describe.lisp",
+          "line": 117,
+          "sha256": "d7623e17f325bb4611e37ffe7324d14eab2dad66bb5e3695660c8eab1243628e"
+        }
+      },
+      {
+        "name": "QLP-A-D-L",
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 756,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "name": "LAP-ARGP",
+        "syntaxes": [
+          "FEF-ARG-REQ",
+          "FEF-ARG-OPT",
+          "FEF-ARG-REST",
+          "FEF-ARG-AUX"
+        ],
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 427,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "name": "VAR-COMPUTE-INIT",
+        "syntaxes": [
+          "FEF-ARG-OPT",
+          "FEF-ARG-AUX",
+          "FEF-ARG-INTERNAL-AUX"
+        ],
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 1748,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      }
+    ],
+    "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
+  "adl_dispatch": {
+    "flags": [
+      "P-BIT",
+      "R-BIT",
+      "INHIBIT-XCT-NEXT-BIT"
+    ],
+    "tables": [
+      {
+        "dispatch": "QREDT1",
+        "field": "%%FEF-ARG-SYNTAX",
+        "when": "an argument is supplied for the entry",
+        "bits": 3,
+        "default": [],
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 1679,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        },
+        "dispatched_at": [
+          {
+            "label": "QBNDL1",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2413,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          }
+        ],
+        "entries": [
+          {
+            "value": 0,
+            "value_name": "FEF-ARG-REQ",
+            "handler": "QBRQA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1679,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 1,
+            "value_name": "FEF-ARG-OPT",
+            "handler": "QBROP1",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1680,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 2,
+            "value_name": "FEF-ARG-REST",
+            "handler": "QBRA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1681,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 3,
+            "value_name": "FEF-ARG-AUX",
+            "handler": "QBTMA2",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1682,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 4,
+            "value_name": "FEF-ARG-FREE",
+            "handler": "QBTMA2",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1683,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 5,
+            "value_name": "FEF-ARG-INTERNAL",
+            "handler": "QBTMA2",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1684,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 6,
+            "value_name": "FEF-ARG-INTERNAL-AUX",
+            "handler": "QBTMA2",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1685,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 7,
+            "value_name": null,
+            "handler": "ILLOP",
+            "flags": [
+              "P-BIT"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1686,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          }
+        ]
+      },
+      {
+        "dispatch": "QBOPNP",
+        "field": "%%FEF-INIT-OPTION",
+        "when": "an optional argument is supplied",
+        "bits": 3,
+        "default": [
+          "INHIBIT-XCT-NEXT-BIT"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 1691,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "%%FEF-INIT-OPTION",
+            "line": 552
+          }
+        ],
+        "confirm": "design.md 13.1: the lockstep differential against the reference microcode, once it covers FEF entry; QBOPNP has 8 entries for the 4-bit field %%FEF-INIT-OPTION, so what a value from 8 up does is unverified",
+        "dispatched_at": [
+          {
+            "label": "QBROP1",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2454,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          }
+        ],
+        "entries": [
+          {
+            "value": 0,
+            "value_name": "FEF-INI-NONE",
+            "handler": "QBRQA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1691,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 1,
+            "value_name": "FEF-INI-NIL",
+            "handler": "QBRQA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1692,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 2,
+            "value_name": "FEF-INI-PNTR",
+            "handler": "QBOSP",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1693,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 3,
+            "value_name": "FEF-INI-C-PNTR",
+            "handler": "QBOSP",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1694,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 4,
+            "value_name": "FEF-INI-OPT-SA",
+            "handler": "QBOASA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1695,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 5,
+            "value_name": "FEF-INI-COMP-C",
+            "handler": "QBRQA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1696,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 6,
+            "value_name": "FEF-INI-EFF-ADR",
+            "handler": "QBOSP",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1697,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 7,
+            "value_name": "FEF-INI-SELF",
+            "handler": "QBRQA",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1698,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          }
+        ]
+      },
+      {
+        "dispatch": "QBDT2",
+        "field": "%%FEF-ARG-SYNTAX",
+        "when": "no argument is left for the entry, or arguments remain past the last argument entry (too many arguments)",
+        "bits": 3,
+        "default": [],
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 1703,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        },
+        "dispatched_at": [
+          {
+            "label": "QBD2A",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2497,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          },
+          {
+            "label": "QBTMA2",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2606,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          }
+        ],
+        "entries": [
+          {
+            "value": 0,
+            "value_name": "FEF-ARG-REQ",
+            "handler": "QBTFA1",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1703,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 1,
+            "value_name": "FEF-ARG-OPT",
+            "handler": "QBOPT1",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1704,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 2,
+            "value_name": "FEF-ARG-REST",
+            "handler": "QBRA1",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1705,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 3,
+            "value_name": "FEF-ARG-AUX",
+            "handler": "QBDAUX",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1706,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 4,
+            "value_name": "FEF-ARG-FREE",
+            "handler": "QBDFRE",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1707,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 5,
+            "value_name": "FEF-ARG-INTERNAL",
+            "handler": "QBDINT",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1708,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 6,
+            "value_name": "FEF-ARG-INTERNAL-AUX",
+            "handler": "QBDINT",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1709,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 7,
+            "value_name": null,
+            "handler": "ILLOP",
+            "flags": [
+              "P-BIT"
+            ],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1710,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          }
+        ]
+      },
+      {
+        "dispatch": "QBOPTT",
+        "field": "%%FEF-INIT-OPTION",
+        "when": "the variable is initialized without an argument",
+        "bits": 3,
+        "default": [
+          "INHIBIT-XCT-NEXT-BIT"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 1715,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        },
+        "status": "unverified",
+        "conflicts_with": [
+          {
+            "name": "%%FEF-INIT-OPTION",
+            "line": 552
+          }
+        ],
+        "confirm": "design.md 13.1: the lockstep differential against the reference microcode, once it covers FEF entry; QBOPTT has 8 entries for the 4-bit field %%FEF-INIT-OPTION, so what a value from 8 up does is unverified",
+        "dispatched_at": [
+          {
+            "label": "QBOPT4",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2535,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          }
+        ],
+        "entries": [
+          {
+            "value": 0,
+            "value_name": "FEF-INI-NONE",
+            "handler": "QBOPT3",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1715,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 1,
+            "value_name": "FEF-INI-NIL",
+            "handler": "QBOPT2",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1716,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 2,
+            "value_name": "FEF-INI-PNTR",
+            "handler": "QBOPNR",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1717,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 3,
+            "value_name": "FEF-INI-C-PNTR",
+            "handler": "QBOCPT",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1718,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 4,
+            "value_name": "FEF-INI-OPT-SA",
+            "handler": "QBOPT5",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1719,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 5,
+            "value_name": "FEF-INI-COMP-C",
+            "handler": "QBOPT3",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1722,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 6,
+            "value_name": "FEF-INI-EFF-ADR",
+            "handler": "QBOEFF",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1723,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          },
+          {
+            "value": 7,
+            "value_name": "FEF-INI-SELF",
+            "handler": "QBOPT3",
+            "flags": [],
+            "citation": {
+              "file": "sys/ucadr/uc-parameters.lisp",
+              "line": 1724,
+              "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+            }
+          }
+        ]
+      }
+    ],
+    "confirm": "design.md 13.1: the lockstep differential against the reference microcode, once it covers FEF entry"
+  },
+  "boxed_layout": {
+    "status": "derived",
+    "function": "QCOMPILE0",
+    "derived_from": [
+      {
+        "name": "QCOMPILE0",
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 404,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      }
+    ],
+    "rule": "after the fixed header the boxed words are these parts, in order; a conditional part is absent when the compiler does not emit it, and any part may be empty; the last part is the unboxed code",
+    "parts": [
+      {
+        "pseudo_op": "S-V-BLOCK",
+        "part": "value_cell_pointers",
+        "contents": "one word per special variable: a pointer to its value cell",
+        "conditional": false,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 550,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
+        "pseudo_op": "SELF-FLAVOR",
+        "part": "self_flavor_name",
+        "words": 1,
+        "contents": "the flavor whose instance variables the function uses as SELF",
+        "conditional": true,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 552,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
+        "pseudo_op": "A-D-L",
+        "part": "adl",
+        "contents": "the binding descriptors, each with the words after it (adl_entry_words)",
+        "conditional": false,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 559,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
+        "pseudo_op": "QTAG QUOTE-BASE",
+        "part": "literals",
+        "contents": "one word per literal the instructions address",
+        "conditional": false,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 560,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
+        "pseudo_op": "VARIABLES-USED-IN-LEXICAL-CLOSURES",
+        "part": "lexical_closure_codes",
+        "words": 1,
+        "contents": "a list naming the variables that lexical closures of the function use, by argument number or local slot",
+        "conditional": true,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 563,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
+        "pseudo_op": "DEBUG-INFO",
+        "part": "debugging_info",
+        "words": 1,
+        "contents": "the debugging information alist",
+        "conditional": true,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 641,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      },
+      {
+        "pseudo_op": "PROGSA",
+        "part": "instructions",
+        "contents": "the unboxed part: the packed instructions",
+        "conditional": false,
+        "citation": {
+          "file": "sys/sys/qcp1.lisp",
+          "line": 642,
+          "sha256": "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6"
+        }
+      }
+    ],
+    "confirm": "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world"
+  },
   "microcode_references": {
     "entries": [
       {

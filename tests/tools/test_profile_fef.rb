@@ -47,14 +47,14 @@ class TestProfileFef < Minitest::Test
       %%FEF-DES-DT 1003
       %%FEF-QUOTE-STATUS 0602
       %%FEF-ARG-SYNTAX 0303
-      %%FEF-INIT-OPTION 0003))
+      %%FEF-INIT-OPTION 0002))
     (DEFCONST FEF-NAME-PRESENT '(NAME-ABSENT NAME-HERE))
     (DEFCONST FEF-SPECIALNESS '(SP-A SP-B SP-C))
     (DEFCONST FEF-FUNCTIONAL '(FN-A FN-B))
     (DEFCONST FEF-DES-DT '(DT-A DT-B))
     (DEFCONST FEF-QUOTE-STATUS '(QS-A QS-B))
     (DEFCONST FEF-ARG-SYNTAX '(SYN-A SYN-B SYN-C))
-    (DEFCONST FEF-INIT-OPTION '(INI-A INI-B))
+    (DEFCONST FEF-INIT-OPTION '(INI-A FEF-INI-OPT-SA INI-C))
     (DEFUN NUMBER-THEM ()
       (SI::ASSIGN-VALUES FEFHI-INDEXES 0)
       (SI::ASSIGN-VALUES FEF-NAME-PRESENT 17)
@@ -100,13 +100,88 @@ class TestProfileFef < Minitest::Test
     #+LAMBDA ((M-4) (LISP-BYTE %%FEF-DES-DT) M-5)
     	((M-6) (BYTE-MASK %%FEF-ARG-SYNTAX))
     	((M-7) (A-CONSTANT (BYTE-VALUE %%FEF-ARG-SYNTAX SYN-B)))
+    ENTRY-THREE
+    	(DISPATCH (LISP-BYTE %%FEF-INIT-OPTION) M-6 QBOPTT)
+    	(DISPATCH-XCT-NEXT (LISP-BYTE %%FEF-ARG-SYNTAX) MD QBDT2)
+    ENTRY-FOUR
+    	(DISPATCH-XCT-NEXT (LISP-BYTE %%FEF-ARG-SYNTAX) M-6 QBDT2)
+    	(DISPATCH (LISP-BYTE %%FEF-INIT-OPTION) M-7 QBOPNP)
+    	(DISPATCH (LISP-BYTE %%FEF-ARG-SYNTAX) MD QREDT1)
     ))
+  LISP
+
+  PARAMETERS = <<~LISP
+    ;-*-Mode:Midas-*-
+    (SETQ UC-MINI-TABLES '(
+    (START-DISPATCH 2 INHIBIT-XCT-NEXT-BIT)
+    QBOPTT	(LATER-A) (LATER-B R-BIT) (LATER-C) (P-BIT ILLOP)
+    (END-DISPATCH)
+    (START-DISPATCH 3)
+    QREDT1	(GOT-A) (GOT-B) (GOT-C) (GOT-D) (GOT-D) (GOT-D) (GOT-D) (GOT-D)
+    (END-DISPATCH)
+    (START-DISPATCH 2 0)
+    QBOPNP	(SKIP-A) (SKIP-B) (SKIP-A) (SKIP-A)
+    (END-DISPATCH)
+    (START-DISPATCH 3 0)
+    QBDT2	(MISS-A) (MISS-B) (MISS-C) (P-BIT MISS-D) (MISS-D) (MISS-D) (MISS-D) (P-BIT ILLOP)
+    (END-DISPATCH)
+    ))
+  LISP
+
+  ASSEMBLER = <<~LISP
+    ;;; -*- Mode:LISP; Package:COMPILER; Base:8 -*-
+    (DEFUN LAP-ARGP (HOME)
+      (MEMQ (VAR-KIND HOME) '(SYN-C SYN-A)))
+    (DEFUN QLP-A-D-L (WHERE)
+      (DOLIST (V WHERE) (PRINT (LAP-ARGP V))))
+  LISP
+
+  COMPILER = <<~LISP
+    ;;; -*- Mode:LISP; Package:COMPILER; Base:8 -*-
+    (DEFUN QCOMPILE0 (X Y)
+      (OUTF `(MFEF ,X))
+      (OUTF `(PARAM FOO 3))
+      (OUTF `(A-D-L))
+      (IF X (OUTF `(SELF-FLAVOR . ,X)))
+      (LET ((Z 1))
+        (OUTF `(S-V-BLOCK))
+        (OUTF `(QTAG QUOTE-BASE)))
+      (AND Y (OUTF `(DEBUG-INFO ,Y)))
+      (UNLESS Y (OUTF `(VARIABLES-USED-IN-LEXICAL-CLOSURES . ,X)))
+      (OUTF `PROGSA)
+      (OUTF `(ENDLIST)))
+    (DEFUN VAR-COMPUTE-INIT (K J)
+      (IF (MEMQ J '(SOMETHING ELSE)) (PRINT K))
+      (OR (MEMQ K '(SYN-B SYN-A)) (PRINT J)))
+  LISP
+
+  DISASSEMBLER = <<~LISP
+    ;;; -*- Mode:LISP; Package:COMPILER; Base:8 -*-
+    (DEFUN DISASSEMBLE-ARG-NAME (OBJ K)
+      (LET ((W (CAR OBJ)))
+        (WHEN (= 1 (LDB %%FEF-NAME-PRESENT W)) (SETQ OBJ (CDR OBJ)))
+        (SELECT (MASK-FIELD %%FEF-INIT-OPTION W)
+          ((INI-C FEF-INI-OPT-SA) (SETQ OBJ (CDR OBJ))))
+        (LIST K OBJ)))
+  LISP
+
+  DESCRIBER = <<~LISP
+    ;;; -*- Mode:LISP; Package:SYSTEM-INTERNALS; Base:8 -*-
+    (DEFUN DESCRIBE-FEF-ADL (OBJ)
+      (PRINT (LOGAND (CAR OBJ) %FEF-NAME-PRESENT))
+      (CASE (CAR OBJ)
+        (INI-C (POP OBJ))
+        ((INI-A) (PRINT 1))
+        (FEF-INI-OPT-SA (PRINT 2) (POP OBJ))))
   LISP
 
   def member(path, text) = Member.new(path:, bytes: text, sha256: Digest::SHA256.hexdigest(text))
 
-  def table(constants: CONSTANTS, accessors: ACCESSORS, loader: LOADER, microcode: MICROCODE)
-    texts = { F::CONSTANTS => constants, F::ACCESSORS => accessors, F::LOADER => loader, F::MICROCODE => microcode }
+  def table(constants: CONSTANTS, accessors: ACCESSORS, loader: LOADER, microcode: MICROCODE, parameters: PARAMETERS,
+            assembler: ASSEMBLER, compiler: COMPILER, disassembler: DISASSEMBLER, describer: DESCRIBER)
+    texts = { F::CONSTANTS => constants, F::ACCESSORS => accessors, F::LOADER => loader, F::MICROCODE => microcode,
+              F::PARAMETERS => parameters, F::ASSEMBLER => assembler, F::COMPILER => compiler,
+              F::DISASSEMBLER => disassembler, F::DESCRIBER => describer }
     F.extract(*F::SOURCES.map { |path, options| P.read(member(path, texts.fetch(path)), **options) })
   end
 
@@ -162,7 +237,7 @@ class TestProfileFef < Minitest::Test
     assert_equal %w[FEF-ARG-SYNTAX %%FEF-ARG-SYNTAX], syntax.values_at("list", "field")
     assert_equal [[0, 0], [1, 8], [2, 16]], syntax.fetch("entries").map { _1.values_at("code", "value") }
     refute syntax.key?("status")
-    assert_equal [[0, 0], [1, 1]], entries("adl_init_options").map { _1.values_at("code", "value") }
+    assert_equal [[0, 0], [1, 1], [2, 2]], entries("adl_init_options").map { _1.values_at("code", "value") }
     assert_equal [1 << 13, 2 << 13], entries("adl_specialness").drop(1).map { _1.fetch("value") }
   end
 
@@ -271,7 +346,130 @@ class TestProfileFef < Minitest::Test
     assert_equal [["%%FEFH-FLAG", nil, 3], ["%%FEFH-PC", "ENTRY-ONE", 5], ["%%FEFH-FAST-ARG", "ENTRY-ONE", 6],
                   ["%FEFHI-FAST-ARG-OPT", "ENTRY-ONE", 7], ["%%ARG-DESC-SOME-BIT", "ENTRY-ONE", 8],
                   ["%%FEF-ARG-SYNTAX", "ENTRY-TWO", 12], ["%%FEF-ARG-SYNTAX", "ENTRY-TWO", 13],
-                  ["SYN-B", "ENTRY-TWO", 13]], rows
+                  ["SYN-B", "ENTRY-TWO", 13]], rows.first(8)
+    assert_equal [["%%FEF-INIT-OPTION", "ENTRY-THREE", 15], ["%%FEF-ARG-SYNTAX", "ENTRY-THREE", 16]], rows[8, 2]
+  end
+
+  def test_adl_entry_words_are_a_name_word_then_an_init_word_for_the_walkers_options
+    words = table.fetch("adl_entry_words")
+    assert_equal ["derived", %w[entry name init]], words.values_at("status", "order")
+    assert_equal ["%%FEF-NAME-PRESENT", 1, "NAME-HERE", []],
+                 words.fetch("name_word").values_at("field", "code", "value_name", "compiler_mentions")
+    init = words.fetch("init_word")
+    assert_equal [["SYN-A", 0, 3]],
+                 init.fetch("syntaxes").map { [*_1.values_at("name", "code"), _1.dig("citation", "line")] }
+    assert_equal [["FEF-INI-OPT-SA", 1], ["INI-C", 2]], init.fetch("options").map { _1.values_at("name", "code") }
+    assert_match(/a PC, in halfwords/, init.fetch("options").first.fetch("holds"))
+    refute init.fetch("options").last.key?("holds")
+    assert_equal [["DISASSEMBLE-ARG-NAME", nil, 5], ["DESCRIBE-FEF-ADL", nil, 4], ["QLP-A-D-L", nil, 4],
+                  ["LAP-ARGP", %w[SYN-C SYN-A], 3], ["VAR-COMPUTE-INIT", %w[SYN-B SYN-A], 16]],
+                 words.fetch("derived_from").map { [_1.fetch("name"), _1["syntaxes"], _1.dig("citation", "line")] }
+  end
+
+  def test_walker_tests_in_quoted_or_conditional_forms_are_not_read
+    quoted = DISASSEMBLER.sub("(WHEN (= 1 (LDB %%FEF-NAME-PRESENT W))", "(WHEN '(= 1 (LDB %%FEF-NAME-PRESENT W))")
+    refuse(/does not compare %%FEF-NAME-PRESENT with one code/, disassembler: quoted)
+    hidden = DESCRIBER.sub("(INI-C (POP OBJ))", "(INI-C #+LAMBDA (POP OBJ))")
+    assert_equal "unverified", table(describer: hidden).dig("adl_entry_words", "status")
+  end
+
+  def test_adl_entry_words_are_unverified_when_the_walkers_disagree
+    words = table(describer: DESCRIBER.sub("(INI-C (POP OBJ))", "(INI-C (PRINT 3))")).fetch("adl_entry_words")
+    assert_equal "unverified", words.fetch("status")
+    assert_equal [{ "name" => "DESCRIBE-FEF-ADL", "options" => ["FEF-INI-OPT-SA"], "line" => 4 }],
+                 words.fetch("conflicts_with")
+  end
+
+  def test_a_compiler_naming_the_name_field_is_listed
+    mentions = table(compiler: COMPILER.sub("(OUTF `(A-D-L))", "(OUTF `(A-D-L NAME-HERE))"))
+               .dig("adl_entry_words", "name_word", "compiler_mentions")
+    assert_equal [[F::COMPILER, 5]], mentions.map { _1.values_at("file", "line") }
+  end
+
+  def test_unreadable_adl_walkers_and_emitters_are_refused
+    refuse(/INI-Z is not an init option/, disassembler: DISASSEMBLER.sub("(INI-C FEF-INI-OPT-SA)", "(INI-Z FEF-INI-OPT-SA)"))
+    refuse(/no single one-clause SELECT on %%FEF-INIT-OPTION/,
+           disassembler: DISASSEMBLER.sub("(SETQ OBJ (CDR OBJ))))", "(SETQ OBJ (CDR OBJ))) (OTHERWISE NIL))"))
+    refuse(/does not compare %%FEF-NAME-PRESENT with one code/, disassembler: DISASSEMBLER.sub("(= 1 ", "(= W "))
+    refuse(/NAME-PRESENT code 2 is not in FEF-NAME-PRESENT/, disassembler: DISASSEMBLER.sub("(= 1 ", "(= 2 "))
+    refuse(/DESCRIBE-FEF-ADL does not read %%FEF-NAME-PRESENT/, describer: DESCRIBER.sub("%FEF-NAME-PRESENT", "7"))
+    refuse(/DESCRIBE-FEF-ADL has no single CASE on init options/, describer: DESCRIBER.sub("(INI-C (POP", "(INI-Q (POP"))
+    refuse(/LAP-ARGP is not \(MEMQ \(VAR-KIND var\) '\(...\)\)/, assembler: ASSEMBLER.sub("(VAR-KIND HOME)", "(VAR-KIND X)"))
+    refuse(/LAP-ARGP names something not an argument syntax/, assembler: ASSEMBLER.sub("'(SYN-C SYN-A)", "'(SYN-C SYN-Q)"))
+    refuse(/QLP-A-D-L does not test LAP-ARGP/, assembler: ASSEMBLER.sub("(LAP-ARGP V)", "'(LAP-ARGP V)"))
+    refuse(/VAR-COMPUTE-INIT has no single \(MEMQ var '\(syntax...\)\)/,
+           compiler: COMPILER.sub("'(SOMETHING ELSE)", "'(SYN-C)"))
+    refuse(/VAR-COMPUTE-INIT has no single \(MEMQ var '\(syntax...\)\)/,
+           compiler: COMPILER.sub("'(SYN-B SYN-A)", "'(SYN-B SYN-Q)"))
+  end
+
+  def test_adl_dispatch_tables_give_each_field_value_its_handler
+    dispatch = table.fetch("adl_dispatch")
+    assert_equal %w[P-BIT R-BIT INHIBIT-XCT-NEXT-BIT], dispatch.fetch("flags")
+    tables = dispatch.fetch("tables")
+    assert_equal [%w[QREDT1 %%FEF-ARG-SYNTAX], %w[QBOPNP %%FEF-INIT-OPTION], %w[QBDT2 %%FEF-ARG-SYNTAX],
+                  %w[QBOPTT %%FEF-INIT-OPTION]], tables.map { _1.values_at("dispatch", "field") }
+    assert_equal [[], [], [], ["INHIBIT-XCT-NEXT-BIT"]], tables.map { _1.fetch("default") }
+    assert_equal [["ENTRY-FOUR", 20]], tables.first.fetch("dispatched_at").map { [_1.fetch("label"), _1.dig("citation", "line")] }
+    assert_equal %w[ENTRY-THREE ENTRY-FOUR], tables[2].fetch("dispatched_at").map { _1.fetch("label") }
+    rows = tables.last.fetch("entries").map { _1.values_at("value", "value_name", "handler", "flags") }
+    assert_equal [[0, "INI-A", "LATER-A", []], [1, "FEF-INI-OPT-SA", "LATER-B", ["R-BIT"]], [2, "INI-C", "LATER-C", []],
+                  [3, nil, "ILLOP", ["P-BIT"]]], rows
+    assert_equal [4, 4], tables.last.fetch("entries").values_at(0, 3).map { _1.dig("citation", "line") }
+    refute tables.any? { _1.key?("status") }
+  end
+
+  def test_an_adl_dispatch_table_narrower_than_its_field_is_unverified_if_it_covers_the_values
+    wide = CONSTANTS.sub("%%FEF-INIT-OPTION 0002", "%%FEF-INIT-OPTION 0003")
+    narrow = table(constants: wide).dig("adl_dispatch", "tables", 1)
+    assert_equal ["unverified", [{ "name" => "%%FEF-INIT-OPTION", "line" => 33 }]], narrow.values_at("status", "conflicts_with")
+    assert_match(/QBOPNP has 4 entries for the 3-bit field %%FEF-INIT-OPTION/, narrow.fetch("confirm"))
+    refuse(/QBOPNP has 4 entries, which do not cover the values of %%FEF-INIT-OPTION/,
+           constants: wide.sub("'(INI-A FEF-INI-OPT-SA INI-C)", "'(INI-A FEF-INI-OPT-SA INI-C INI-D INI-E)"))
+    refuse(/QREDT1 has 8 entries, which do not cover the values of %%FEF-ARG-SYNTAX/,
+           constants: CONSTANTS.sub("%%FEF-ARG-SYNTAX 0303", "%%FEF-ARG-SYNTAX 0302").sub("%FEF-ARG-SYNTAX 70", "%FEF-ARG-SYNTAX 30"))
+  end
+
+  def test_malformed_adl_dispatches_are_refused
+    refuse(/QBDT2 is dispatched on 2 fields, expected 1/,
+           microcode: MICROCODE.sub("(LISP-BYTE %%FEF-ARG-SYNTAX) MD QBDT2", "(LISP-BYTE %%FEF-INIT-OPTION) MD QBDT2"))
+    refuse(/QREDT1 is dispatched on 0 fields, expected 1/, microcode: MICROCODE.sub(" MD QREDT1)", " MD OTHER)"))
+    refuse(/an ADL dispatch table is named outside/, microcode: MICROCODE.sub("M-7 QBOPNP)", "M-7 QBOPNP 1)"))
+    refuse(/dispatch entry has no single target/, parameters: PARAMETERS.sub("(LATER-C)", "(LATER-C LATER-D)"))
+    refuse(/QBOPNP does not follow \(START-DISPATCH bits \[default\]\)/,
+           parameters: PARAMETERS.sub("(START-DISPATCH 2 0)", "(START-DISPATCH 2 (FOO))"))
+    refuse(/QBOPNP's default is not a dispatch flag/, parameters: PARAMETERS.sub("(START-DISPATCH 2 0)", "(START-DISPATCH 2 SKIP-A)"))
+  end
+
+  def test_boxed_layout_lists_the_word_placing_parts_in_emitted_order
+    layout = table.fetch("boxed_layout")
+    rows = layout.fetch("parts").map { [*_1.values_at("pseudo_op", "part", "conditional"), _1.dig("citation", "line")] }
+    assert_equal [["A-D-L", "adl", false, 5], ["SELF-FLAVOR", "self_flavor_name", true, 6],
+                  ["S-V-BLOCK", "value_cell_pointers", false, 8], ["QTAG QUOTE-BASE", "literals", false, 9],
+                  ["DEBUG-INFO", "debugging_info", true, 10],
+                  ["VARIABLES-USED-IN-LEXICAL-CLOSURES", "lexical_closure_codes", true, 11],
+                  ["PROGSA", "instructions", false, 12]], rows
+    assert_equal [1, nil], layout.fetch("parts").values_at(1, 2).map { _1["words"] }
+    assert_equal "derived", layout.fetch("status")
+  end
+
+  def test_an_outf_in_a_loop_quote_or_reader_conditional_is_refused
+    refuse(/qcp1.lisp:8: an OUTF is in a loop, quote or reader conditional/,
+           compiler: COMPILER.sub("(LET ((Z 1))", "(DOLIST (Z Y)"))
+    refuse(/qcp1.lisp:8: an OUTF is in a loop, quote or reader conditional/,
+           compiler: COMPILER.sub("(LET ((Z 1))", "(PROG ((Z 1))"))
+    refuse(/qcp1.lisp:2: an OUTF is in a loop, quote or reader conditional/,
+           compiler: COMPILER.sub("(OUTF `(A-D-L))", "#+CADR (OUTF `(A-D-L))"))
+  end
+
+  def test_malformed_boxed_layouts_are_refused
+    refuse(/FROB is not a known LAP pseudo-op/,
+           compiler: COMPILER.sub("(OUTF `(ENDLIST))", "(OUTF `(FROB))"))
+    refuse(/does not emit each of S-V-BLOCK, .* once/, compiler: COMPILER.sub("(OUTF `PROGSA)", "(OUTF `(ENDLIST))"))
+    refuse(/does not emit each of S-V-BLOCK, .* once/, compiler: COMPILER.sub("(OUTF `PROGSA)", "(OUTF `PROGSA) (OUTF `PROGSA)"))
+    refuse(/PROGSA last/, compiler: COMPILER.sub("(OUTF `PROGSA)", "").sub("(OUTF `(MFEF ,X))", "(OUTF `(MFEF ,X)) (OUTF `PROGSA)"))
+    refuse(/QCOMPILE0 does not start with MFEF/, compiler: COMPILER.sub("(OUTF `(MFEF ,X))", "(WHEN X (OUTF `(MFEF ,X)))"))
+    refuse(/OUTF is not given a backquoted pseudo-op/, compiler: COMPILER.sub("(OUTF `(A-D-L))", "(OUTF '(A-D-L))"))
   end
 
   def test_a_microcode_reference_under_a_quote_or_inner_conditional_is_refused

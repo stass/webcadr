@@ -275,11 +275,23 @@ A FEF is the original object, laid out as `fef.json` describes. Its fixed
 header of six words (`header_length`) holds the start PC and flags, the
 total length in words, the function name, the fast argument option, the
 special-variable bitmap, and a word giving the local-block length and the
-origin and length of the binding descriptors (ADL). The special value-cell
-pointers follow the fixed header (`header_words`). The ADL, literals and
-debugging information come next, in the compiler's order; then the packed
-16-bit instructions. The decoder does not rely on the compiler's order: it
-finds the ADL and the code from the header alone.
+origin and length of the binding descriptors (ADL). After the fixed header
+the compiler places, in order (`boxed_layout`): the special value-cell
+pointers, the self-flavor name when the function uses SELF's instance
+variables, the ADL, the literals, the lexical-closure variable codes and
+the debugging information when present (any part may be empty); then the packed 16-bit
+instructions. The decoder does not rely on the compiler's order: it finds
+the ADL and the code from the header alone.
+
+Each ADL entry is one word, followed by a name word when its name field is
+set and, for an optional argument or auxiliary variable, by an
+initialization word when its init option carries data: a value, a
+locative, an operand address, or for an optional argument with an
+alternate start the PC entry continues at when that argument is supplied
+(`adl_entry_words`). The decoder steps through the ADL by that rule, which
+comes from the compiler and the guest's ADL walkers and agrees with where
+the call microcode's tables (`adl_dispatch`) read an init option (a hand check; the extractor does not compare the two); it is
+provisional until the same E2/S1.6 comparison.
 
 Instructions run from the start PC up to the limit PC, both in halfwords
 from the FEF's first word, two to a word with the even PC in the low half
@@ -327,8 +339,16 @@ refers to no ADL data-type, quote-status or functional field by name
 (`microcode_references`), so activation does not check them. This is
 provisional, since a use written as a number is not found, until the
 lockstep differential (section 13.1) covers FEF entry; if the reference
-checks a field, activation checks it the same way. Every frame is a guest
-frame. A primitive
+checks a field, activation checks it the same way. Entry through the ADL
+follows the call microcode's dispatch tables (`adl_dispatch`): on each
+entry's syntax while arguments remain and once they run out, and on its
+init option when an optional argument is supplied or a variable is
+initialized without one. Activation takes the same action per table entry,
+provisional until the lockstep covers FEF entry. A syntax whose entry is
+the microcode's illegal-operation halt, or an init option past the end of
+its table (the 4-bit field has 8 entries; what the reference does past
+them is unverified), stops activation with a precise report. Every frame
+is a guest frame. A primitive
 that must call back into Lisp does so by pushing a frame and a continuation
 (section 5.4) and returning to the dispatcher. No tier removes a frame the
 debugger could see.
