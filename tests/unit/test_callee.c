@@ -18,6 +18,7 @@
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
+#include "lm/state_layout.h"
 #include "lm_test.h"
 #include "test_pht.h"
 
@@ -37,6 +38,9 @@
 #define CLO    0401000u  /* closure lists */
 #define CELL   0402000u  /* value cells */
 #define SPEC   0403000u  /* a closure specification */
+#define UENT   0404000u  /* MICRO-CODE-ENTRY-AREA */
+#define UARGS  (UENT + 0200) /* MICRO-CODE-ENTRY-ARGS-INFO-AREA */
+#define UCOUNT 020u      /* %NUMBER-OF-MICRO-ENTRIES */
 #define SPDL_O 05000000u
 #define SPDL_H 05001000u
 
@@ -135,7 +139,7 @@ setup(void)
 {
 	static const uint32_t pages[] = {
 		9, 10, 11, CALLER >> 8, G_FEF >> 8, SYM >> 8, CLO >> 8,
-		CELL >> 8, SPEC >> 8, SPDL_O >> 8, (SPDL_O >> 8) + 1,
+		CELL >> 8, SPEC >> 8, UENT >> 8, SPDL_O >> 8, (SPDL_O >> 8) + 1,
 	};
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
@@ -174,6 +178,9 @@ setup(void)
 	*a_word(LM_AVAR_SELF) = NIL;
 	*a_word(LM_AVAR_METHOD_SUBROUTINE_POINTER) = FIX(021);
 	*a_word(LM_AVAR_METHOD_SEARCH_POINTER) = FIX(022);
+	vm.a_memory[LM_AM_A_AMCENT] = FIX(UCOUNT);
+	vm.a_memory[LM_AM_A_V_MICRO_CODE_ENTRY_AREA] = FIX(UENT);
+	vm.a_memory[LM_AM_A_V_MICRO_CODE_ENTRY_ARGS_INFO_AREA] = FIX(UARGS);
 	LM_CHECK(lm_a_memory_attach(&vm) == LM_MEM_OK);
 }
 
@@ -356,7 +363,7 @@ LM_TEST(callee_number_finishes_the_frame_and_traps)
 LM_TEST(callee_rows_of_later_parts_stop_before_the_leave)
 {
 	static const unsigned types[] = {
-		LM_DTP_U_ENTRY, LM_DTP_INSTANCE, LM_DTP_SELECT_METHOD,
+		LM_DTP_INSTANCE, LM_DTP_SELECT_METHOD,
 		LM_DTP_ARRAY_POINTER, LM_DTP_LIST, LM_DTP_LOCATIVE,
 		LM_DTP_STACK_GROUP,
 	};
@@ -508,4 +515,195 @@ LM_TEST(callee_closure_of_a_number_redispatches_and_traps)
 	LM_CHECK(trapped("NUMBER-CALLED-AS-FUNCTION"));
 	LM_CHECK(peek(05010) == FIX(4) && vm.state.ap == 05010);
 	LM_CHECK(peek(04776) == FIX(041));
+}
+
+/*
+ * Microcode entries (3). Misc numbers are decimal, as the catalog's rows
+ * are; MICRO-CODE-ENTRY-AREA holds the number less 128 (octal 200).
+ */
+enum {
+	MISC_PDL_POP = 146, MISC_CADDR = 171, MISC_TRUE = 225, MISC_CONS = 246,
+	MISC_LIST = 286,
+};
+
+#define UE(u) w(0, LM_DTP_U_ENTRY, (u))
+
+/* Entry u: misc `misc`, args-info min to max. */
+static void
+u_entry(uint32_t u, unsigned misc, uint32_t min, uint32_t max)
+{
+	poke(UENT + u, FIX(misc - 0200));
+	poke(UARGS + u, FIX((min << LM_ARG_DESC_MIN_ARGS_POS) | max));
+}
+
+/* CALL of fn at pc 40, then the argument pushed by D-LAST at pc 42. */
+static lm_run_t
+call1(lm_q_t fn, lm_q_t arg)
+{
+	poke(CALLER + S_FN, fn);
+	poke(CALLER + S_FN + 1, arg);
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_FN)) ==
+	    LM_STOP_BUDGET);
+	return step_at(042, op(OP_MOVE, D_LAST, R_FEF_REG, S_FN + 1));
+}
+
+/* The list (1 2 7), CDR-coded, at CLO + 40. */
+static lm_q_t
+list_127(void)
+{
+	poke(CLO + 040, NEXT(FIX(1)));
+	poke(CLO + 041, NEXT(FIX(2)));
+	poke(CLO + 042, LAST(FIX(7)));
+	return LIST(CLO + 040);
+}
+
+LM_TEST(callee_u_entry_runs_its_misc_and_returns_its_value)
+{
+	setup();
+	u_entry(012, MISC_CADDR, 1, 1);
+	poke(CALLER + S_FN, UE(012));
+	poke(CALLER + S_FN + 1, list_127());
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_FN)) ==
+	    LM_STOP_BUDGET);
+	poke(05007, FIX(LM_LP_ENS_LCTYP_MASK | 0377));
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_FEF_REG, S_FN + 1)) ==
+	    LM_STOP_BUDGET);
+	/* E1: left, the entry state one argument with bit 16 cleared (3
+	 * step 5), the misc run on the argument, the frame returned to the
+	 * caller's D-IGNORE with the value in t. */
+	LM_CHECK(peek(04776) == FIX(043) && peek(05007) == FIX(0400));
+	LM_CHECK(lm_q_with_cdr_code(vm.state.t, 0) == FIX(7));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP && vm.state.sp == SP);
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 043);
+}
+
+LM_TEST(callee_u_entry_with_wrong_arguments_traps_function_entry)
+{
+	setup();
+	u_entry(012, MISC_CADDR, 1, 1);
+	LM_CHECK(call0(UE(012)) == LM_STOP_UNIMPLEMENTED);
+	/* Entered, FIX e pushed (3 step 8, 13). */
+	LM_CHECK(trapped("FUNCTION-ENTRY") && peek(04776) == FIX(041));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05011);
+	LM_CHECK(peek(05011) == FIX(LM_M_ESUBS_TOO_FEW_ARGS_MASK));
+
+	setup();
+	u_entry(012, MISC_CADDR, 0, 0);
+	LM_CHECK(call1(UE(012), list_127()) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("FUNCTION-ENTRY") && vm.state.sp == 05012);
+	LM_CHECK(peek(05012) == FIX(LM_M_ESUBS_TOO_MANY_ARGS_MASK));
+}
+
+LM_TEST(callee_u_entry_out_of_range_traps_after_the_leave)
+{
+	/* A count word that is all pointer: the two readings of 3 step 1
+	 * (the whole word, its pointer) agree. */
+	setup();
+	vm.a_memory[LM_AM_A_AMCENT] = UCOUNT;
+	LM_CHECK(call0(UE(UCOUNT)) == LM_STOP_UNIMPLEMENTED);
+	/* Left, not entered (3 step 1, 13). */
+	LM_CHECK(trapped("MICRO-CODE-ENTRY-OUT-OF-RANGE"));
+	LM_CHECK(peek(04776) == FIX(041) && vm.state.ap == AP);
+	LM_CHECK(vm.state.ipmark == 05010 && vm.state.sp == 05010);
+
+	/* A fixnum count: they disagree for u at or past the count. */
+	setup();
+	LM_CHECK(call0(UE(UCOUNT)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.stop.trap == NULL && vm.state.ap == AP);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "%NUMBER-OF-MICRO-ENTRIES"));
+}
+
+LM_TEST(callee_u_entry_no_longer_microcoded_redispatches_on_its_word)
+{
+	setup();
+	poke(UENT + 012, FEFP(G_FEF));
+	LM_CHECK(call0(UE(012)) == LM_STOP_BUDGET);
+	/* 3 step 3: the slot replaced, G entered with the one leave. */
+	LM_CHECK(entered_g());
+}
+
+LM_TEST(callee_u_entry_trap_on_calls_traps_with_the_frame_entered)
+{
+	setup();
+	u_entry(012, MISC_CADDR, 1, 1);
+	*a_word(LM_MVAR_MODE_FLAGS) |= LM_M_FLAGS_TRAP_ON_CALL_MASK;
+	LM_CHECK(call1(UE(012), list_127()) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("CALL-TRAP"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05011);
+	LM_CHECK(peek(05007) == FIX(0400));
+}
+
+LM_TEST(callee_u_entry_past_the_base_microcode_stops)
+{
+	setup();
+	poke(UENT + 012, FIX(0600));
+	poke(UARGS + 012, FIX(0));
+	LM_CHECK(call0(UE(012)) == LM_STOP_UNIMPLEMENTED);
+	/* CE2: entered (step 5 runs first), nothing run. */
+	LM_CHECK(vm.state.stop.trap == NULL);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "CE2"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05010);
+
+	/* Misc 263 has no row; the stop comes before the trap-on-calls of
+	 * step 7. */
+	setup();
+	u_entry(012, 263, 0, 0);
+	*a_word(LM_MVAR_MODE_FLAGS) |= LM_M_FLAGS_TRAP_ON_CALL_MASK;
+	LM_CHECK(call0(UE(012)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.stop.trap == NULL);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "3 step 6"));
+}
+
+LM_TEST(callee_u_entry_misc_that_traps_traps_in_the_entered_frame)
+{
+	setup();
+	u_entry(012, MISC_CADDR, 1, 1);
+	LM_CHECK(call1(UE(012), FIX(3)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.stop.trap != NULL && vm.state.ap == 05010);
+}
+
+LM_TEST(callee_u_entry_runs_only_rows_marked_callable)
+{
+	/* %SPREAD (201) would leave the frame unreturned. Its microcode entry
+	 * stops before it runs: nothing popped, nothing pushed. */
+	setup();
+	u_entry(012, 201, 1, 1);
+	LM_CHECK(call1(UE(012), NIL) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "not marked callable"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05011);
+
+	/* %ACTIVATE-OPEN-CALL-BLOCK (349) would activate the frame again. */
+	setup();
+	u_entry(012, 349, 0, 0);
+	LM_CHECK(call0(UE(012)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "not marked callable"));
+	LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05010);
+
+	/* A marked row runs and returns (NOT, 226). */
+	setup();
+	u_entry(012, 226, 1, 1);
+	LM_CHECK(call1(UE(012), NIL) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == T_WORD && vm.state.ap == AP && vm.state.sp == SP);
+}
+
+LM_TEST(callee_u_entry_stops_for_a_misc_not_callable_as_a_function)
+{
+	static const struct {
+		unsigned misc, min, max;
+		const char *why;
+	} cases[] = {
+		{MISC_LIST, 0, 077, "not marked callable"},
+		{MISC_PDL_POP, 0, 0, "not marked callable"},
+		{MISC_CONS, 0, 0, "argument count differs"},
+		{MISC_TRUE, 0, 0, "not marked callable"},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		setup();
+		u_entry(012, cases[i].misc, cases[i].min, cases[i].max);
+		LM_CHECK(call0(UE(012)) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(vm.state.stop.trap == NULL);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, cases[i].why));
+		LM_CHECK(vm.state.ap == 05010 && vm.state.sp == 05010);
+	}
 }

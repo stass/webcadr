@@ -8,7 +8,10 @@
  * target of its data type until the word is a FEF and the caller has been
  * left once: a symbol stores its function cell (2), a closure, stack
  * closure or entity binds its cells (4.1, 5) and replaces the word with
- * its function. A number called traps (10). The targets of later parts of
+ * its function. A number called traps (10). A microcode entry (3) enters
+ * the frame and runs its misc row as a function (lm_t0_misc_apply), whose
+ * D-RETURN delivery returns the frame, so its activation completes in the
+ * dispatch (CALLEE_RETURNED). The targets of later parts of
  * plan S3.5 (TODO.md) stop LM_STOP_UNIMPLEMENTED naming their part and
  * section: on the first dispatch before the leave; on a redispatch after
  * what the earlier targets did (the slot rewritten, the frame finished,
@@ -31,14 +34,19 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "lm/decode.h"
 #include "lm/fef.h"
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
 #include "lm/interp_layout.h"
 #include "lm/mem.h"
+#include "lm/state_layout.h"
 #include "lm/word.h"
 
 #include "interp_internal.h"
+
+/* A MICRO-CODE-ENTRY-AREA fixnum is its misc number less this (3 step 6). */
+#define U_ENTRY_MISC_BASE 0200u
 
 /* %%Q-BOXED-SIGN-BIT: a closure specification entry naming a local (4.2). */
 #define SPEC_LOCAL_BIT (1u << 24)
@@ -189,6 +197,121 @@ number_called(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
 	return lm_t0_trap(vm, in, "NUMBER-CALLED-AS-FUNCTION", fn);
 }
 
+/* Word u of the area whose origin the A-memory word `origin` holds, raw. */
+static bool
+area_word(lm_t *vm, const insn_t *in, unsigned origin, uint32_t u,
+    lm_q_t *out)
+{
+	lm_vaddr_t va;
+	lm_mem_status_t status;
+
+	if (!lm_t0_form_address(vm, in, lm_q_pointer(vm->a_memory[origin]), u,
+	    &va))
+		return false;
+	if ((status = lm_mem_read(va, out)) != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status,
+		    "a microcode entry area read stopped");
+	return true;
+}
+
+/*
+ * Step 9 under two host guards (TODO.md). A misc run here can reach
+ * activation again (a D-LAST return, %ACTIVATE-OPEN-CALL-BLOCK), so the C
+ * stack grows with each nested run: past U_ENTRY_NESTING runs it stops
+ * instead (vm->u_entry_depth). Only rows marked callable run
+ * (lm_t0_misc_apply), and each returns the frame; ap still at s or above
+ * afterwards means a row was marked wrongly, which stops.
+ */
+#define U_ENTRY_NESTING 64u
+
+static bool
+run_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, unsigned n, uint32_t r,
+    bool *returned)
+{
+	bool ok;
+
+	if (vm->u_entry_depth >= U_ENTRY_NESTING)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "microcode-entry calls nested past the host's bound of 64 (callee contract 3 step 9); the address is the misc number",
+		    NULL, n);
+	vm->u_entry_depth++;
+	ok = lm_t0_misc_apply(vm, in, n, r, DEST_RETURN);
+	vm->u_entry_depth--;
+	if (!ok)
+		return false;
+	if (vm->state.ap >= s)
+		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
+		    "a misc marked callable did not return its microcode entry's frame (callee contract 3 step 9); the address is the misc number",
+		    NULL, n);
+	*returned = true;
+	return true;
+}
+
+/*
+ * The microcode entry (3), the caller left. Either the entry is no
+ * longer microcoded and *fn is the word to redispatch on (the slot
+ * replaced), or the frame is entered and misc n runs with D-RETURN, so
+ * its delivery is the return of step 9, and *returned is set.
+ */
+static bool
+call_u_entry(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
+    lm_q_t *fn, bool *returned)
+{
+	uint32_t u = lm_q_pointer(*fn);
+	lm_q_t count = vm->a_memory[LM_AM_A_AMCENT];
+	lm_q_t me, ai, slot, flags;
+	uint32_t e = 0;
+	unsigned n;
+
+	/*
+	 * Step 1 compares u with the word %NUMBER-OF-MICRO-ENTRIES. Comparing
+	 * the whole word or its pointer agree unless the word has bits above
+	 * the pointer and u is at or past its pointer: that case stops.
+	 */
+	if (u >= lm_q_pointer(count)) {
+		if ((count & ~(lm_q_t)LM_Q_POINTER_MASK) != 0)
+			return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+			    "a microcode entry at or past %NUMBER-OF-MICRO-ENTRIES's pointer, whose word has bits above the pointer: whether 3 step 1 compares the word or its pointer is unstated; the address is the entry",
+			    NULL, u);
+		return lm_t0_trap(vm, in, "MICRO-CODE-ENTRY-OUT-OF-RANGE", u);
+	}
+	if (!area_word(vm, in, LM_AM_A_V_MICRO_CODE_ENTRY_AREA, u, &me))
+		return false;
+	if (lm_q_data_type(me) != LM_DTP_FIX) {
+		/* Step 3 (QME2): replace the slot with me, keeping its CDR code. */
+		if (!lm_t0_pdl_read(vm, in, s, 0, &slot))
+			return false;
+		*fn = lm_q_with_cdr_code(typed_pointer(me), lm_q_cdr_code(slot));
+		return pdl_write(vm, in, s, 0, *fn);
+	}
+	if (!area_word(vm, in, LM_AM_A_V_MICRO_CODE_ENTRY_ARGS_INFO_AREA, u, &ai))
+		return false;
+	if (LM_FIELD_GET(ai, ARG_DESC_MIN_ARGS) > r)
+		e |= LM_M_ESUBS_TOO_FEW_ARGS_MASK;
+	if (LM_FIELD_GET(ai, ARG_DESC_MAX_ARGS) < r)
+		e |= LM_M_ESUBS_TOO_MANY_ARGS_MASK;
+	/* Step 5: unlike finish (1.2), bit 16 is cleared. */
+	vm->state.ap = s;
+	if (!pdl_write(vm, in, s, LM_LP_ENTRY_STATE,
+	    fix((r << LM_LP_ENS_NUM_ARGS_SUPPLIED_POS) &
+	    LM_LP_ENS_NUM_ARGS_SUPPLIED_MASK)))
+		return false;
+	/* Step 6: the misc number, not read from MICRO-CODE-SYMBOL-AREA. */
+	n = lm_q_pointer(me) + U_ENTRY_MISC_BASE;
+	if (!lm_t0_misc_row(n))
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a microcode entry naming no misc row of the base microcode (callee contract 3 step 6, CE2); the address is the misc number",
+		    NULL, n);
+	if (!variable_read(vm, in, LM_MVAR_MODE_FLAGS, &flags))
+		return false;
+	if (flags & LM_M_FLAGS_TRAP_ON_CALL_MASK)
+		return lm_t0_trap(vm, in, "CALL-TRAP", 0);
+	if (e != 0)
+		return lm_t0_push(vm, in, fix(e)) &&
+		    lm_t0_trap(vm, in, "FUNCTION-ENTRY", 0);
+	return run_u_entry(vm, in, s, n, r, returned);
+}
+
 /* A row of 1.1 that a later part of plan S3.5 implements. */
 static bool
 later_part(lm_t *vm, const insn_t *in, const char *what, unsigned type)
@@ -206,9 +329,13 @@ leave_once(lm_t *vm, const insn_t *in, bool *pending)
 	return lm_t0_call_leave(vm, in);
 }
 
-bool
-lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
-    lm_q_t *fn)
+/*
+ * The dispatch loop: true with *fn a FEF pointer and the caller left, or
+ * with *returned set when a microcode entry has run and returned.
+ */
+static bool
+dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r, lm_q_t *fn,
+    bool *returned)
 {
 	/*
 	 * Whether 14.4 step 3's leave is still to run: each row whose "Leave
@@ -243,9 +370,11 @@ lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
 			return leave_once(vm, in, &leave) &&
 			    number_called(vm, in, s, r, *fn);
 		case LM_DTP_U_ENTRY:
-			return later_part(vm, in,
-			    "a call to a microcode entry: S3.5 part 2 (callee contract 3); the address is its data type",
-			    type);
+			ok = leave_once(vm, in, &leave) &&
+			    call_u_entry(vm, in, s, r, fn, returned);
+			if (ok && *returned)
+				return true;
+			break;
 		case LM_DTP_INSTANCE:
 			return later_part(vm, in,
 			    "a call to an instance: S3.5 part 5 (callee contract 6); the address is its data type",
@@ -275,6 +404,17 @@ lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
 		if (!ok)
 			return false;
 	}
+}
+
+callee_t
+lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s, uint32_t r,
+    lm_q_t *fn)
+{
+	bool returned = false;
+
+	if (!dispatch(vm, in, s, r, fn, &returned))
+		return CALLEE_STOPPED;
+	return returned ? CALLEE_RETURNED : CALLEE_FEF;
 }
 
 /* MAKE-STACK-CLOSURE's stops: a slot outside the block (CE7), or a frame

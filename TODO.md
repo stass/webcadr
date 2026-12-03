@@ -1027,6 +1027,41 @@ that falls outside or between its packages.
   return copy `STACK-CLOSURE-RETURN-TRAP` and `QMEX1-COPY` of 14.8 step
   5, and the typed write's stack-closure check) allocate and are not
   specified; assign them with the allocator contract.
+- [Medium] docs/callee-contract.md 3 step 1: "`u` >= the word
+  `%NUMBER-OF-MICRO-ENTRIES`" does not say whether the whole word or its
+  pointer is compared; with a typed (fixnum) word the two disagree for
+  every `u` at or past the count, and src/core/op_callee.c stops there
+  instead of trapping `MICRO-CODE-ENTRY-OUT-OF-RANGE`. State the
+  comparison (an experiment: the band's `A-AMCENT` word, and a reference
+  call of `DTP-U-ENTRY` at the count).
+- [Medium] docs/callee-contract.md 3 step 9 and 17: 17 says
+  `lm_misc_apply` delivers no destination, while instruction contract
+  17.14 runs the U-entry routine "as a MISC with D-RETURN" (EQUAL's `d0`
+  = 1). `lm_t0_misc_apply` takes the destination and the microcode entry
+  passes D-RETURN, whose delivery is the return of step 9; align 17's
+  wording.
+- [High] src/core/op_callee.c `run_u_entry`, src/core/op_call.c: a misc
+  run by a microcode entry can reach activation again (a D-LAST return
+  activating the next open block), so host C depth grows with guest
+  nesting, and `vm->u_entry_depth` stops past 64 nested runs. Give
+  activation and D-LAST delivery one loop owner (a trampoline, with
+  S3.6's return path) and drop the bound.
+- [Medium] src/core/interp.c `callable_misc`: only eight misc rows are
+  marked callable as microcode-entry functions; audit the remaining
+  handlers row by row (one delivery through `lm_t0_deliver`, no
+  activation, call block, extra push or pc rewind such as MEMQ's
+  unbounded stop, op_list.c) and mark those that qualify.
+- [Low] src/core/interp.c `lm_t0_misc_apply`: a stop inside the misc
+  reports the calling instruction's `fef` and `pc` with the synthetic MISC
+  op, and nothing names the microcode entry `u`.
+- [Medium] src/core/interp.c `lm_t0_misc_apply`: microcode entries whose
+  misc row has no handler or no argument count stop, so `(FUNCALL #'CAR
+  X)` (section 15's first fixture) stops at misc 162 (`CAR`, no catalog
+  row: the compiler emits `QICAR`), and a rest-argument row (`LIST`,
+  `AREF`, and `*CATCH`, entry 0, whose operation nonlocal contract 5
+  gives as `lm_catch_entry`) stops for want of a count. Specify the misc-only CXR
+  rows and how a rest-argument row takes `k` (allocator contract 9 for
+  `LIST`), then implement them.
 - [Low] docs/callee-contract.md 11: a lexpr call with `r` = 0 (LCTYP set,
   no rest list) reaches the fast path with `sp_n` = -1, where the CADR
   takes the CAR of the function word; state it or stop on it. Also
@@ -1173,10 +1208,8 @@ that falls outside or between its packages.
   (1.1), finish (1.2), the closure bindings (1.3), the symbol (2),
   closure and stack closure (4.1), `MAKE-STACK-CLOSURE` (4.2), entity
   (5) and number (10) rows and the leave from a non-FEF frame (12.1).
-  The parts that remain:
-  2. Microcode entry (3) with `lm_misc_apply` (17): a misc row run as a
-     function, its value left in `t` with no delivery, and a stop for a
-     row whose behaviour reads the executing instruction.
+  Part 2 adds the microcode entry (3) and `lm_t0_misc_apply` (17) in
+  src/core/interp.c. The parts that remain:
   3. The micro-to-macro call (12.3): `lm_ucall_open`, `lm_ucall` with the
      micro leave `MLLV`, the `D-MICRO` return that restores the block and
      runs its tokens (with stack-group contract 7.4); the interpreted

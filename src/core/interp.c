@@ -880,6 +880,73 @@ find_handler(const lm_op_t *op)
 	return NULL;
 }
 
+/* A MISC instruction's opcode field, as the handler table's MISC rows. */
+#define MISC_OPCODE 13u
+
+/*
+ * MISC n with destination dest, decoded as the run loop decodes it: the
+ * destination at bits 14-15, the opcode at 9-13, n (below 512) at 0-8.
+ */
+static lm_op_t
+misc_op(unsigned n, unsigned dest)
+{
+	return lm_decode((uint16_t)((dest << 14) | (MISC_OPCODE << 9) | n), 0);
+}
+
+bool
+lm_t0_misc_row(unsigned n)
+{
+	return n >= MISC_AREFI_BELOW && n < MISC_APPLY_BELOW &&
+	    misc_op(n, DEST_IGNORE).status == LM_OP_LEGAL;
+}
+
+/*
+ * The misc rows callable as functions (callee contract 3 step 9, 17), by
+ * number. A row joins once its handler has been read to pop its fixed
+ * arguments, set t and deliver once through lm_t0_deliver, with no
+ * operand, rest argument, activation, call block or extra push: CADDR,
+ * CADDDR, NOT, ATOM, NCONS, CONS, XCONS and EQ. Every other row is not
+ * callable and stops.
+ */
+static const uint16_t callable_misc[] = {
+	171, 183, 226, 227, 244, 246, 248, 411,
+};
+
+static bool
+misc_callable(unsigned n)
+{
+	for (size_t i = 0; i < sizeof(callable_misc) / sizeof(callable_misc[0]);
+	    i++)
+		if (callable_misc[i] == n)
+			return true;
+	return false;
+}
+
+bool
+lm_t0_misc_apply(lm_t *vm, const insn_t *in, unsigned n, uint32_t k,
+    unsigned dest)
+{
+	const lm_misc_info_t *info = lm_misc_info(n);
+	insn_t misc = *in;
+	const handler_t *h;
+
+	if (!lm_t0_misc_row(n) || !misc_callable(n) || info == NULL)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a misc row not marked callable as a function (callee contract 17, interp.c callable_misc); the address is the number",
+		    NULL, n);
+	misc.op = misc_op(n, dest);
+	if (info->arguments != k)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "the misc's argument count differs from the count its args-info allowed (callee contract 3 step 9); the address is the count",
+		    NULL, k);
+	if ((h = find_handler(&misc.op)) == NULL)
+		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a misc with no handler, run as a function; the address is the number",
+		    NULL, n);
+	misc.row = h->info.row;
+	return h->run(vm, &misc);
+}
+
 /*
  * The FEF reader for lm_fef_open: the funnel's raw read, refusing the
  * direct windows, where a read reaches a device. The status of the last
@@ -1151,6 +1218,7 @@ lm_run(lm_t *vm, uint32_t budget)
 {
 	vm->state.budget = budget;
 	vm->state.stop = (lm_stop_t){.reason = LM_STOP_BUDGET};
+	vm->u_entry_depth = 0;
 	/* A run resumed at a boundary with something due stops again there. */
 	if (!state_valid(vm) || (budget > 0 && !nothing_due(vm, true)))
 		return vm->state.stop.reason;

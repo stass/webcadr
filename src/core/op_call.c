@@ -735,11 +735,15 @@ lm_t0_call_activate(lm_t *vm, const insn_t *in)
 	entry_t e = {.r = s->sp - s->ipmark};
 	lm_q_t call_state;
 	lm_fef_t fef;
+	callee_t callee;
 
 	if (!lm_t0_pdl_read(vm, in, frame, LM_LP_FEF, &e.fn) ||
-	    !nil_t_known(vm, in) ||
-	    !lm_t0_callee_dispatch(vm, in, frame, e.r, &e.fn) ||
-	    !metering_off(vm, in))
+	    !nil_t_known(vm, in))
+		return false;
+	callee = lm_t0_callee_dispatch(vm, in, frame, e.r, &e.fn);
+	if (callee != CALLEE_FEF)
+		return callee == CALLEE_RETURNED;
+	if (!metering_off(vm, in))
 		return false;
 	s->ap = frame;
 	if (!lm_t0_fef_open(vm, in, e.fn, &fef) ||

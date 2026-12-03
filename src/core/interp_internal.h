@@ -563,13 +563,41 @@ bool lm_t0_return_open(lm_t *vm, const insn_t *in);
  * step 3, leaving the caller, with the amendment of callee contract 12.1;
  * lm_t0_callee_dispatch is the dispatch of callee contract 1.1 on the word
  * *fn at frame s with r arguments: it runs the targets of the callees
- * that are not FEFs and the leave where its table says, and completes
- * (true) with a FEF pointer in *fn and the caller left, ready for 14.4
- * step 4.
+ * that are not FEFs and the leave where its table says, and ends in one
+ * of three ways.
  */
+typedef enum callee {
+	CALLEE_STOPPED,  /* it trapped or stopped */
+	CALLEE_FEF,      /* *fn is a FEF pointer and the caller is left:
+	                    14.4 step 4 enters it */
+	CALLEE_RETURNED, /* a microcode entry ran and its frame returned
+	                    (callee contract 3 step 9): the activation is
+	                    complete */
+} callee_t;
+
 bool lm_t0_call_leave(lm_t *vm, const insn_t *in);
-bool lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s,
+callee_t lm_t0_callee_dispatch(lm_t *vm, const insn_t *in, lm_vaddr_t s,
     uint32_t r, lm_q_t *fn);
+
+/*
+ * The contract's lm_misc_apply (callee contract 17; interp.c): misc n run
+ * as a function on the k words on top of the PDL, which its handler pops
+ * as the MISC instruction would, as if it were a MISC instruction with
+ * destination dest at the calling instruction's PC: its value is left in
+ * t and delivered by dest. The microcode entry (3 step 9) passes D-RETURN,
+ * so the delivery is the frame's return (lm_return; instruction contract
+ * 17.14); D-IGNORE delivers nothing. Only rows marked callable run (a
+ * closed list in interp.c, default not callable); any other number, k
+ * other than the row's argument count, and a row with no handler stop
+ * LM_STOP_UNIMPLEMENTED with nothing popped.
+ *
+ * lm_t0_misc_row: whether MISC n, n from 128 to 511, decodes as a legal
+ * misc row (callee contract 3 step 6).
+ */
+#define MISC_APPLY_BELOW 512u
+bool lm_t0_misc_row(unsigned n);
+bool lm_t0_misc_apply(lm_t *vm, const insn_t *in, unsigned n, uint32_t k,
+    unsigned dest);
 
 /* QIND4 MAKE-STACK-CLOSURE (op_callee.c, callee contract 4.2). */
 bool lm_t0_op_make_stack_closure(lm_t *vm, const insn_t *in);

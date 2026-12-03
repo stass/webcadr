@@ -133,6 +133,9 @@ typedef struct lm {
 	lm_q_t      true_value;
 	const char *band;
 	const lm_events_t *events;
+	/* Microcode-entry misc runs nested in the host's C stack (callee
+	 * contract 3 step 9; TODO.md); lm_run sets it to 0. */
+	unsigned    u_entry_depth;
 	lm_q_t      a_memory[LM_A_MEMORY_WORDS];
 } lm_t;
 
