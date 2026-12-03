@@ -1223,30 +1223,26 @@ that falls outside or between its packages.
   6. Select-method (7).
   7. Array called as a function (8): the reference, the named structure
      and the funcallable hash table (6.2, so after 5).
+  8. The higher-context rows (4.3, `MISC 192` to `194`), with their
+     five continuation tokens (the step tokens 20667, 20675 and 20710,
+     `XLOCATE-IN-HIGHER-CONTEXT+1` 20660 and
+     `XSTORE-IN-HIGHER-CONTEXT+1` 20653) added to `CONTINUATION_TOKENS`
+     in tools/lib/lm/profile/ucode.rb (`ucode.json`
+     `continuation_tokens`). `s27/call-1035007658` agrees through
+     `MAKE-STACK-CLOSURE` and the call of the stack closure and stops at
+     `%LOAD-FROM-HIGHER-CONTEXT` until this part lands (E4 is its
+     expected result).
 
-  The activation budget of 1.1 (CE1) is not a per-routine count: the
-  per-instruction guest-access budget in the memory funnel, once
-  specified, bounds the redispatch chain, the closure binding walk and
-  the searches of 6 and 7, and section 1.1's text changes with it. Until
-  it lands, a circular function-cell chain or closure binding list
-  loops in the runtime as it does on the CADR.
-- [Medium] docs/callee-contract.md 4.1, 13: the contract does not say
-  what `t` is at a trap or stop after a closure call begins. The runtime
-  walks the closure list by the CAR-and-CDR step on `t` (12.5), so `t`
-  holds the rest of the list there (a PDL-OVERFLOW of a binding, a
-  transport trap on the list, a redispatch's trap). State it, or mark it
-  unverified with a fixture: a closure call that overflows the special
-  PDL, compared with the reference.
+  Activation is bounded by instruction contract 3.2's work budget (1.1,
+  CE1): a circular function-cell chain or closure binding list loops in
+  the runtime as on the CADR until the funnel's work count (above)
+  lands.
 - [Low] src/core/op_callee.c `lm_t0_callee_dispatch`: the dispatch
   carries only whether 14.4's leave is pending; parts 3, 5 and 6 need
   the other fact of callee contract 1.1 (the I-ARG `ia`) and the micro
   leave `MLLV`. Pass both as one value then, and consider making the
   "Leave first" column table data rather than a `leave_once` call in
   each row.
-- [Medium] profiles/100/catalog: `s27/call-1035007658` agrees through
-  `MAKE-STACK-CLOSURE` and the call of the stack closure (callee
-  contract 4.1, 4.2) and stops at `%LOAD-FROM-HIGHER-CONTEXT` (`MISC
-  192`), which has no contract.
 
 - [Medium] docs/device-contract.md 7.2: `TRACK-MOUSE` (button buffer,
   speed scaling, cursor drawing; uc-track-mouse 137-305) is not

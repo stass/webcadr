@@ -4635,6 +4635,81 @@
       "test": "unit: tests/unit/test_callee.c, callee_e3_make_stack_closure_builds_the_vector_and_the_closure and the other make_stack_closure tests; reference fixture s27/call-1035007658 (the s27 run's CLO), which agrees through the instruction and the call of the closure",
       "status": "implemented"
     },
+    "MISC 192": {
+      "contract": "docs/callee-contract.md section 4.3: go up n = bits 12-23 of e environments from LEXICAL-ENVIRONMENT by the second word of each cons, pop e, take the car (the closure vector), read element i = bits 0-11 of e by TRANSPORT and leave its typed pointer in t; deliver t",
+      "stack_effect": "pops 1; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "the word at sp (e)",
+        "LEXICAL-ENVIRONMENT",
+        "the environment conses up the chain (second words), the closure vector element and the variable's cell, by TRANSPORT reads"
+      ],
+      "state_written": [
+        "sp",
+        "t",
+        "pc",
+        "the destination's state"
+      ],
+      "traps": [
+        "TRANS-TRAP of the TRANSPORT reads of the environment chain, the vector and the element (instruction contract 4.1)",
+        "halts and stops of those reads (instruction contract section 1)",
+        "stop on an address sum that does not fit 25 bits"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 193": {
+      "contract": "docs/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does and leave in t a DTP-LOCATIVE to the location of the word the element's TRANSPORT read returned; deliver t",
+      "stack_effect": "pops 1; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "the word at sp (e)",
+        "LEXICAL-ENVIRONMENT",
+        "the environment conses up the chain (second words), the closure vector element and the variable's cell, by TRANSPORT reads"
+      ],
+      "state_written": [
+        "sp",
+        "t",
+        "pc",
+        "the destination's state"
+      ],
+      "traps": [
+        "TRANS-TRAP of the TRANSPORT reads of the environment chain, the vector and the element (instruction contract 4.1)",
+        "halts and stops of those reads (instruction contract section 1)",
+        "stop on an address sum that does not fit 25 bits"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 194": {
+      "contract": "docs/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does, pop the value v as a whole word, store its typed pointer in the variable's cell keeping the cell's CDR code (instruction contract 19.2's list store, with the write test) and leave v in t; deliver t",
+      "stack_effect": "pops 2; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "the word at sp (e)",
+        "LEXICAL-ENVIRONMENT",
+        "the environment conses up the chain (second words), the closure vector element and the variable's cell, by TRANSPORT reads",
+        "the value v below e"
+      ],
+      "state_written": [
+        "sp",
+        "t",
+        "pc",
+        "the variable's cell",
+        "the destination's state"
+      ],
+      "traps": [
+        "TRANS-TRAP of the TRANSPORT reads of the environment chain, the vector and the element (instruction contract 4.1)",
+        "halts and stops of those reads (instruction contract section 1)",
+        "stop on an address sum that does not fit 25 bits",
+        "the list store's write-test outcomes (instruction contract 19.2)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
     "MISC 222": {
       "contract": "docs/callee-contract.md section 6.5: SELF-MAPPING-TABLE := the popped argument; with a nonzero destination pop the call's last argument into t; unless the open call's function is a symbol, set %%LP-CLS-SELF-MAP-PROVIDED in its call state; deliver t",
       "stack_effect": "pops 1, or 2 with a nonzero destination; then the destination's delivery",

@@ -2699,10 +2699,12 @@ slots the walk consumed (14.13, CU1). The ADL path does not read
 
 `QLENX`, `QLEERR` (uc-call-return 2198-2207).
 
-1. `fef` := `fn`; `pc` := `j`. The callee's entry points are therefore
-   the header's start PC and the alternate start of each
-   `FEF-INI-OPT-SA` optional argument; when several such arguments are
-   supplied, the last one's start wins.
+1. `fef` := `fn`, the whole word at `s`, CDR code included (a function
+   cell's word keeps its own, callee contract section 2), so `fef` is
+   the word at `ap` (state contract section 2); `pc` := `j`. The
+   callee's entry points are therefore the header's start PC and the
+   alternate start of each `FEF-INI-OPT-SA` optional argument; when
+   several such arguments are supplied, the last one's start wins.
 2. If `M-TRAP-ON-CALLS` is set: trap `CALL-TRAP` (error table 676,
    `QMRCL-TRAP`, uc-macrocode 811-819) with the frame entered; the
    proceed continues at step 3. The error flags `e` survive the trap:

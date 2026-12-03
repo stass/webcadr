@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "d38b4719d5f07162fcd99765c722ef1ee9952b4b4132df4276ad37a2101974cc"
+      "sha256": "e88ad8eb7a5304dddfb3e27ba6ad57951cf7fa9e714d371217b2de63c4ba836c"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -6954,13 +6954,27 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/callee-contract.md section 4.3: go up n = bits 12-23 of e environments from LEXICAL-ENVIRONMENT by the second word of each cons, pop e, take the car (the closure vector), read element i = bits 0-11 of e by TRANSPORT and leave its typed pointer in t; deliver t",
+      "stack_effect": "pops 1; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "the word at sp (e)",
+        "LEXICAL-ENVIRONMENT",
+        "the environment conses up the chain (second words), the closure vector element and the variable's cell, by TRANSPORT reads"
+      ],
+      "state_written": [
+        "sp",
+        "t",
+        "pc",
+        "the destination's state"
+      ],
+      "traps": [
+        "TRANS-TRAP of the TRANSPORT reads of the environment chain, the vector and the element (instruction contract 4.1)",
+        "halts and stops of those reads (instruction contract section 1)",
+        "stop on an address sum that does not fit 25 bits"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -6975,7 +6989,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 30,
         "listener": 36
@@ -6999,13 +7013,27 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does and leave in t a DTP-LOCATIVE to the location of the word the element's TRANSPORT read returned; deliver t",
+      "stack_effect": "pops 1; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "the word at sp (e)",
+        "LEXICAL-ENVIRONMENT",
+        "the environment conses up the chain (second words), the closure vector element and the variable's cell, by TRANSPORT reads"
+      ],
+      "state_written": [
+        "sp",
+        "t",
+        "pc",
+        "the destination's state"
+      ],
+      "traps": [
+        "TRANS-TRAP of the TRANSPORT reads of the environment chain, the vector and the element (instruction contract 4.1)",
+        "halts and stops of those reads (instruction contract section 1)",
+        "stop on an address sum that does not fit 25 bits"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -7020,7 +7048,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -7044,13 +7072,30 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/callee-contract.md section 4.3: locate the variable named by e as %LOAD-FROM-HIGHER-CONTEXT does, pop the value v as a whole word, store its typed pointer in the variable's cell keeping the cell's CDR code (instruction contract 19.2's list store, with the write test) and leave v in t; deliver t",
+      "stack_effect": "pops 2; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "the word at sp (e)",
+        "LEXICAL-ENVIRONMENT",
+        "the environment conses up the chain (second words), the closure vector element and the variable's cell, by TRANSPORT reads",
+        "the value v below e"
+      ],
+      "state_written": [
+        "sp",
+        "t",
+        "pc",
+        "the variable's cell",
+        "the destination's state"
+      ],
+      "traps": [
+        "TRANS-TRAP of the TRANSPORT reads of the environment chain, the vector and the element (instruction contract 4.1)",
+        "halts and stops of those reads (instruction contract section 1)",
+        "stop on an address sum that does not fit 25 bits",
+        "the list store's write-test outcomes (instruction contract 19.2)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -7065,7 +7110,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 0,
         "listener": 1

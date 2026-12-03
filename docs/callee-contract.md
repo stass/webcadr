@@ -8,7 +8,9 @@ instance and its method lookup, the select-method, the array called as a
 function, the interpreted function, a number called as a function, and
 the lexpr and fexpr calls that any of them may receive. It also fixes the
 `MAKE-STACK-CLOSURE` instruction and the `%SET-SELF-MAPPING-TABLE` misc
-instruction, which build the state these calls read, and the two
+instruction, which build the state these calls read, the three misc
+instructions that reach a stack closure's variables through the
+`LEXICAL-ENVIRONMENT` its call binds (4.3), and the two
 amendments to sections 14.4 and 14.8 that non-FEF frames need. It is
 written for the implementer of the T0 interpreter, who works from it, the
 instruction contract and the profile tables alone.
@@ -137,7 +139,11 @@ binding block, which its return pops (14.8 step 4). Three forms:
    `TRANSPORT` traps on: section 13); `ap`, `ipmark` and the frame are as
    the D-LAST push or CALL0 left them.
 2. The word at `s` := `g`, the whole word the read returned, CDR-code
-   bits included.
+   bits included. When `g` is a FEF, 14.7 step 1 sets `fef` from this
+   word, CDR code included, so `fef` equals the word at `ap` after the
+   entry, as docs/state-contract.md section 2 defines it (the oracle
+   export takes `fef` from the word at `M-AP`); nothing reads `fef`'s
+   CDR code, but a state comparison does.
 3. Dispatch again on `g` with the I-ARG and the leave of the dispatch
    that reached the symbol (1.1): the CADR re-executes that dispatch
    instruction and the instruction after it (uc-call-return 122-126):
@@ -217,6 +223,26 @@ one in a frame's local block (4.2). The leave has run.
 Every binding of step 4 precedes the callee's FEF entry, so the callee's
 own special bindings (14.10) follow them in the same block.
 
+**`t` during the call.** The CADR walks the list in `M-T`: `QCLS` sets
+`M-T` to `DTP-LIST pointer(fn)` before step 2's `CARCDR`, and every
+`CARCDR` of steps 2 and 4 takes its input from `M-T` and leaves the cdr
+there (uc-call-return 393-394, 405-410; instruction contract 12.5). So `t`
+:= `DTP-LIST pointer(fn)`, CDR code 0, when step 2 begins, and from
+then on `t` is the input of the CAR-and-CDR step running, or, between
+steps, the cdr the last one returned (`l`). A trap or stop therefore
+shows: at step 2, `DTP-LIST pointer(fn)` (12.5: the step's input);
+at either CAR-and-CDR step of step 4, the `l` that step started from;
+at `bind-cell`'s read or its `PDL-OVERFLOW SPECIAL`, the `l` returned
+by the CAR-and-CDR step that produced `b`;
+at `bind-variable(LEXICAL-ENVIRONMENT)`'s overflow, `NIL`. `bind-cell`
+and `bind-variable` do not change `t` (1.3). The loop ends only when
+`l` is `NIL` (`POPJ-EQUAL M-T A-V-NIL`, 405, or the
+`LEXICAL-ENVIRONMENT` case, which `l` = `NIL` selects), so `t` is `NIL`
+at step 5: a trap of the redispatch (a symbol's function cell, 2 step
+1) shows `NIL`, and a FEF entry then sets `t` as 14.5 and 14.6 say. An
+entity (5) reaches step 1 with `t` as the caller left it; its steps 2
+and 3 do not change it (uc-call-return 364-390).
+
 ### 4.2 MAKE-STACK-CLOSURE
 
 Row `QIND4 MAKE-STACK-CLOSURE`: non-destination group 4, sub-opcode 2,
@@ -283,6 +309,141 @@ copy of a returned stack closure and of a frame's environment (14.8 step
 5), and the typed write's stack-closure check (instruction contract
 section 5) copy closures into the heap; they are not specified here and
 stop as their sections say (TODO.md).
+
+### 4.3 Variables of a higher context
+
+The compiler reaches a variable of an enclosing function from a lexical
+closure's body through three misc instructions, which read the
+environment a closure call binds (4.1) and the closure vector
+`MAKE-STACK-CLOSURE` builds (4.2). They live here, beside those two,
+because their whole contract is that layout. Conventions are those of
+instruction contract section 16 (misc numbers decimal with the octal
+`DEFMIC` number after them, `sys/cold/defmic.lisp` 59-61; delivery,
+pops, typed reads and addresses as its 16.2; error-table entries by
+address); `uc-stack-closure` 650-745 is the routine.
+
+| Row | Routine | Arguments (last at `sp`) | Result |
+|---|---|---|---|
+| `MISC 192` (300) `%LOAD-FROM-HIGHER-CONTEXT` | `XLOAD-FROM-HIGHER-CONTEXT` (667-715) | `e` | the variable's value |
+| `MISC 193` (301) `%LOCATE-IN-HIGHER-CONTEXT` | `XLOCATE-IN-HIGHER-CONTEXT` (659-663) | `e` | a locative to the variable's cell |
+| `MISC 194` (302) `%STORE-IN-HIGHER-CONTEXT` | `XSTORE-IN-HIGHER-CONTEXT` (650-657) | `v`, `e` | `v` |
+
+`e` names the variable: bits 12-23 are `n`, the number of contexts to
+go up (0 is the closure's own environment), bits 0-11 are `i`, the
+index in that context's vector (uc-stack-closure 669-672). No bit of
+`e` is checked, its data type included (the compiler pushes a `FIX`).
+An environment is a cons `(cv . outer)`: `cv` the closure vector (4.2
+step 5: a CDR-coded list whose elements are external-value-cell
+pointers to the creating frame's slots) and `outer` the environment the
+creating frame ran in (4.2 step 6, the word at `k + 3`).
+
+**The walk** (`XLOAD-FROM-HIGHER-CONTEXT`, shared by the three rows).
+Every word it reads is used whatever its data type: nothing checks that
+an environment is a list or that `cv` is a vector (4.2 can leave `cv` =
+`T`, and an `n` past the outermost environment reaches `NIL`); the reads
+go wherever the pointers lead, within the funnel's bounds.
+
+1. `n` := bits 12-23 of the word at `sp`, read raw and not popped (673).
+   `a` := the pointer (bits 0-24) of `LEXICAL-ENVIRONMENT` (`ucode.json`
+   `a_memory_variables`; 675), whatever its data type.
+2. `n` times (676-683): `w` := the typed read by `TRANSPORT` of the word
+   at `a + 1`, the second word of the cons, read without consulting the
+   first word's CDR code ("we know it is a two-Q cons cell", 677); `a`
+   := `pointer(w)`.
+3. Pop `e`; `i` := bits 0-11 of `e` (689).
+4. `cv` := the typed read by `TRANSPORT` of the word at `a` (688-690),
+   the car of the environment reached.
+5. `q` := `pointer(cv) + i` (692-694).
+6. `w` := the typed read by `TRANSPORT` of the word at `q` (693,
+   712-715), with `L` the location of the word it returns (the CADR's
+   `VMA` after the dispatch): for an element 4.2 wrote, `w` is the
+   variable's value and `L` its slot in the creating frame, reached
+   through the external-value-cell pointer. After a restart from a
+   `TRANS-TRAP` of this read, `w` is the replacement word and `L` the
+   kept `VMA` (the table below).
+
+The microcode reads the words of steps 2, 4 and 6 with `PDL-FETCH`
+(733-745), which takes the word from the PDL buffer when the address is
+in it and otherwise reads memory with `CHECK-PAGE-READ`, and then
+dispatches `TRANSPORT` on the word: the funnel's typed read of the same
+word, since the runtime's PDL is memory (state contract section 4), as
+CE8 treats the same pattern. The sums of steps 2 and 5 are 25-bit
+addresses by instruction contract 16.2's rule: a sum that does not fit
+stops (instruction contract section 1). The CADR keeps the low 25 bits
+of step 5's sum (`Q-POINTER`, 694) and presents step 2's sum unmasked
+(679), so for `a` = 2^25 - 1 its `VMA` is 2^25, whose effect is
+unverified; the stop covers both. No bound is placed on `n`
+(at most 4095) or `i` (at most 4095) beyond the funnel's: the reads
+count toward the instruction's work budget (instruction contract 3.2),
+and an address the funnel refuses stops with its status.
+
+**The rows** then:
+
+* `%LOAD-FROM-HIGHER-CONTEXT`: `t` := the typed pointer of `w`, CDR
+  code 0 (715).
+* `%LOCATE-IN-HIGHER-CONTEXT`: `t` := `DTP-LOCATIVE` pointer `L`, CDR
+  code 0 (662-663).
+* `%STORE-IN-HIGHER-CONTEXT`: `x` := `DTP-LOCATIVE` pointer `L`
+  (653-654); pop `v` as the whole word, CDR code included, and `t` :=
+  `v` (655: `PDL-POP`, not its typed pointer as `SETCAR` pops it); then
+  instruction contract 19.3's CAR store with `x`, `v` and return value
+  `r` = `v` (`XSETCAR1`, 656-657): on a locative it is 19.2's list store
+  at `L`, which keeps the slot's CDR code, stores `v`'s typed pointer
+  and runs the write test; `t` := `r`, the same whole word. A halt or
+  stop inside the list store therefore finds both arguments popped and
+  `t` = `v`.
+
+`pc` advances by one and `t` is delivered by instruction contract 6.6;
+the operation changes nothing else (in particular not
+`LEXICAL-ENVIRONMENT` and not the vector).
+
+**Traps.** The typed reads of steps 2, 4 and 6 have the outcomes of
+instruction contract 16.2: a `TRANS-TRAP` runs the protocol of its 4.1;
+halts and stops are section 1's. A list store's write test is 19.2's.
+Nothing else traps. The walk does not write `t`, so at its traps `t` is
+as the instruction before left it; `e` is still on the stack (below the
+words 4.1's protocol pushes) at a step 2 trap and popped at a step 4 or
+6 trap; `%STORE`'s `v` is still on the stack at any of them.
+
+| Row | Trap site | Resumes with | Live values |
+|---|---|---|---|
+| all three | `TRANS-TRAP` of step 2 | the read, the loop, the rest | `M-1` the levels left, this one included; `VMA` the location of the trapping word |
+| all three | `TRANS-TRAP` of step 4 | the read, the rest | `M-C` = `i`; `VMA` the location of the trapping word |
+| all three | `TRANS-TRAP` of step 6 | the read, the row's last step | `M-C` = `i`; `VMA` the location of the trapping word (`q`, or where a forward from `q` led), which becomes `L` |
+
+The tokens at these sites (instruction contract 3.1) tell the step and
+the row apart. Each of the three `TRANSPORT` dispatches pushes its own
+address (`PUSH-OWN-ADDRESS` in the assembled 323 microcode): 20667 for
+step 2, 20675 for step 4, 20710 for step 6. `%LOCATE` and `%STORE` call
+the walk, so a trap inside it also holds their return token,
+`XLOCATE-IN-HIGHER-CONTEXT+1` (20660) or `XSTORE-IN-HIGHER-CONTEXT+1`
+(20653); `%LOAD` runs the walk as its own body and holds none. These
+five tokens join `ucode.json` `continuation_tokens` with the
+implementation (TODO.md). Which further tokens a saved stack group shows
+(`TRANS-TRAP`'s call of `TRANS-REALLY-TRAP`) is 3.1's provisional
+default, and so are the step tokens until CE12's experiment reads a
+saved block.
+
+**The CADR's shortcut** (source 698-708; the assembled 323 microcode
+at I-memory 20701-20707). After step 6's raw fetch, when the word at
+`q` is a `DTP-EXTERNAL-VALUE-CELL-POINTER` with pointer `p`, the source
+intends to skip the `TRANSPORT` dispatch when `p` lies in the PDL
+buffer, setting `VMA` := `p` and `M-T` := `DTP-LOCATIVE` with the
+pointer field of the PDL-buffer word at index `p -
+A-PDL-BUFFER-VIRTUAL-ADDRESS`, an index formed without adding
+`A-PDL-BUFFER-HEAD` as `PDL-FETCH` does (739-740). The source's range
+test names two M operands (`PDL-INDEX M-2`, 703), and the assembled
+instruction at 20705 instead compares an undecoded functional source
+(26; `usim` reads it as 0) with A-memory 0 (`A-GARBAGE`, a scratch
+register), so in the reference the shortcut is taken exactly when
+`A-GARBAGE` is 0 there. Taken, it gives `%LOAD` a locative rather than
+the variable's value; for `%LOCATE` and `%STORE` it agrees with step 6
+whenever the word at `p` is not itself a forward. Whether it is taken
+depends on a scratch register and, on hardware, an undefined source,
+neither of them machine state, so the runtime cannot follow it and
+always runs step 6. In the s27 fixture the buffer holds `p` and the
+shortcut was still not taken: E4 shows the step 6 result. This is
+CE12.
 
 ## 5. Entity
 
@@ -879,6 +1040,29 @@ with `CDR-NEXT`, then with `CDR-NIL`; 5011 := `DTP-LIST 5000`; 5013 :=
 5011, so the check of 4.2 passes. A later call of the closure binds
 `LEXICAL-ENVIRONMENT` to `DTP-LIST 5007`.
 
+**E4. `%LOAD-FROM-HIGHER-CONTEXT` in the s27 run's `CLO`**
+(`tests/fixtures/100/s27/call-1035007658`; `CLO` is in section 15's
+table). `CLO`'s frame has `ap` = 634267 and its argument `X` = `FIX 5`
+at 634270. At boundary 1035007661 its `MAKE-STACK-CLOSURE 0` (056000)
+pops the function `FEF-POINTER 27660052` and pushes `DTP-STACK-CLOSURE
+634271`, so `k` = 634271 and the environment cons is at `k + 2` =
+634273, its car the vector `cv`, whose one element (the specification
+`(FIX 0)`, argument 0) is `DTP-EXTERNAL-VALUE-CELL-POINTER 634270`.
+`APP1` calls the closure with `FIX 1`; 4.1 binds `LEXICAL-ENVIRONMENT`
+to `DTP-LIST 634273`, and the closure's frame has `ap` = 634311. At
+boundary 1035007666 the closure runs 055300, `MISC 192` with
+destination 1 (push), with `sp` = 634313 holding `e` = `FIX 0`
+(`31200000000`, `CDR-NEXT`). `n` = 0, so step 2 does nothing; `a` =
+634273; pop `e` (`sp` = 634312), `i` = 0; `cv` := the word at 634273;
+`q` := `pointer(cv)` (a word of `CLO`'s local block; the fixture
+does not record its address); the typed read at `q` follows the external-value-cell
+pointer to 634270 and returns `FIX 5`, `L` = 634270. `t` := `FIX 5`,
+pushed with `CDR-NEXT`: the reference's next boundary has `sp` = 634313
+and `31200000005` on top, and the following instruction (031600, the
+`+ X Y`) leaves `FIX 6`. The words of `cv` are this derivation's, from
+4.2 and `CLO`'s source; the fixture records the boundaries, not those
+PDL words.
+
 ## 15. Fixtures
 
 S3.5 is done when each callee type has a fixture compared with the
@@ -892,7 +1076,8 @@ the activation's end:
 | a call of a symbol whose function is another symbol | 2 and redispatch |
 | an undefined function | 2 step 1's trap |
 | `LET-CLOSED` closure called with one argument | 4.1 |
-| `(DEFUN CLO (X) (APP1 (FUNCTION (LAMBDA (Y) (+ X Y)))))` (the s27 run's `CLO`) | 4.2 and 4.1 for a stack closure |
+| `(DEFUN CLO (X) (APP1 (FUNCTION (LAMBDA (Y) (+ X Y)))))` (the s27 run's `CLO`, `tests/fixtures/100/s27/call-1035007658`) | 4.2 and 4.1 for a stack closure, 4.3's `%LOAD-FROM-HIGHER-CONTEXT` |
+| a closure two levels deep that reads, locates and sets a variable of the outermost function (`SETQ` and `LOCF` in the inner lambda) | 4.3 with `n` = 1, `%LOCATE-IN-HIGHER-CONTEXT` and `%STORE-IN-HIGHER-CONTEXT` |
 | a closure over a local (`LET` variable) of the creating function | 4.2's local case (bit 24) |
 | an entity | 5 |
 | `SEND` to a flavor instance, a known and an unknown message | 6.1, 6.2, 6.3, 6.5 |
@@ -971,6 +1156,27 @@ the activation's end:
   there (state contract D6); a differential fixture keeps spreads
   within the headroom.
 
+* **CE12. The shortcut of 4.3.** The assembled microcode skips step
+  6's `TRANSPORT` dispatch when the vector element is an
+  external-value-cell pointer and a misassembled test at I-memory 20705
+  (an undecoded functional source against `A-GARBAGE`) passes; its
+  `%LOAD` result is then a locative built from a PDL-buffer word chosen
+  without the buffer's head offset (4.3). The runtime always
+  transports. The s27 fixture's `%LOAD` (E4) shows the transported
+  value. Experiment: run E4's `CLO` and the two-level fixture of
+  section 15 in `usim`, recording `A-MEM 0` at 20705 and whether 20706
+  (the shortcut's `POPJ-AFTER-NEXT`, `ucadr.sym`
+  `XLOAD-FROM-HIGHER-CONTEXT-2` 20673 + 13) is reached, with `M-T`
+  after it. The boundary trace cannot show a visit to 20706, so the
+  experiment run, not the routine comparison, tells a shortcut apart: a
+  lockstep divergence at a `%LOAD` whose reference run passed 20706 is
+  a reference artefact driven by state outside the machine state, not a
+  runtime error, and its fixture is rebuilt from a run that does not
+  take the shortcut. The step tokens of 4.3 (20667, 20675, 20710) are
+  read from the assembled microcode; the experiment of 3.1 (a stack
+  group exported at a `TRANS-TRAP` in the walk) confirms them and any
+  transporter token above them. Default: step 6 as given.
+
 ## 17. Dependencies
 
 * **Misc primitives (instruction contract section 16):**
@@ -998,7 +1204,9 @@ the activation's end:
 ## 18. Catalog rows
 
 `profiles/100/catalog/contracts.json` gives `QIND4 MAKE-STACK-CLOSURE`
-(4.2), `MISC 222` `%SET-SELF-MAPPING-TABLE` (6.5) and `MISC 284`
+(4.2), `MISC 192` `%LOAD-FROM-HIGHER-CONTEXT`, `MISC 193`
+`%LOCATE-IN-HIGHER-CONTEXT` and `MISC 194` `%STORE-IN-HIGHER-CONTEXT`
+(4.3), `MISC 222` `%SET-SELF-MAPPING-TABLE` (6.5) and `MISC 284`
 `INTERNAL-APPLY` (12.4) with this contract.
 The activation paths of sections 2 to 11 have no row of their own: they
 are reached from `QICALL CALL`, `QICAL0 CALL0` and every D-LAST
