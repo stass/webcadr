@@ -756,6 +756,23 @@ Rules for every handler:
   stack, so host stack use is bounded. The Wasm build places the C stack
   below static data, so an overflow traps instead of overwriting state.
 
+The contracts name the interfaces one package offers another as
+`lm_<name>(vm, ...)`, giving the arguments and results that carry
+meaning. The code's spelling differs in three fixed ways. An interface
+that can trap or stop the run takes, after `vm`, the instruction
+(`insn_t`) whose report a stop fills, records the stop itself, and
+returns false (or its own stopped value) after it; a result it computes
+then comes back through a final out-parameter. An operation of the
+interpreter's own files in `src/core` (the instruction rows, calls,
+binding, the allocator) is spelled `lm_t0_<name>`; a package with its
+own module keeps its prefix wherever it is declared (`lm_pager_`,
+`lm_region_`, `lm_disk_`, `lm_devices_`, `lm_kbd_`, `lm_chaos_`). An
+interface reached from inside the access funnel, where no instruction
+is at hand (the pager's), returns the funnel's status instead. Apart
+from that spelling, a contract's name, arguments, results and owning
+package match the header; a difference is a defect, fixed in whichever
+is wrong.
+
 Guest numbers are computed in integer arithmetic. Flonum and small-flonum
 formats, rounding and bignum algorithms follow the microcode (E10,
 `profiles/100/evidence/E10.md`); host floating point is not used for guest

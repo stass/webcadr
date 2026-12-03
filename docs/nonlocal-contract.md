@@ -353,7 +353,8 @@ of a call it makes to its own receiver (4.5, `T` and `NIL`).
 
 ## 7. Returning values
 
-In this section "return `x`" is `lm_return(vm, x)` from 14.8 step 1;
+In this section "return `x`" is `lm_return(vm, x)` from 14.8 step 1
+(`t` := `x`, then return);
 the instruction ends there. `rv` := find the receiver from `ap - 3`
 (6.1), and "wants" means its call state has `%%LP-CLS-ADI-PRESENT`.
 "Offer" is 6.2 to the receiver `rv` with mode `next`.
@@ -855,13 +856,14 @@ Before any offer has changed an ADI, the CAR traps of 7.4 and 7.6 take
   that row is misc 466 (`*CATCH`), whose operation is `lm_catch_entry`
   (5). Also the stack-closure copy (6.2 step 1). The action call of 9.6
   uses `lm_ucall_open(vm)` and `lm_ucall(vm, nargs, tokens, ntokens)`
-  (instruction contract 17.14), whose token list carries the throw's
+  (`docs/callee-contract.md` 12.3), whose token list carries the throw's
   continuation.
 * **S3.7** (`docs/stack-group-contract.md` 7.4): restores the block when
   the action returns and runs its tokens; its token table gains 2535
   (9.6), whose continuation this package supplies.
 * **S3.3** (`docs/allocator-contract.md`): the operation of its row
-  `MISC 244` `NCONS` (`XNCONS`), used here as `lm_cons(vm, car, NIL)`:
+  `MISC 244` `NCONS` (`XNCONS`), `lm_cons(vm, car, NIL)` (allocator
+  contract 12):
   a cons with the given car and cdr `NIL` in the default cons area by
   `lm_alloc` (section 3 there), returning its `DTP-LIST` typed pointer
   or trapping as allocation does (6.4).

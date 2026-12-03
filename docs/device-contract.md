@@ -26,9 +26,9 @@ Numbers are octal unless marked decimal; bit positions are decimal, bit 0
 the least significant. State fields are those of
 `docs/state-contract.md` section 6.1.
 
-What the browser host supplies (design 11.2: the block store
-behind `disk_read` and `disk_write`, display posting, input capture) is
-out of scope beyond the interfaces of section 9.
+What the browser host supplies (design 11.2: the disk's base image and
+overlay storage, display posting, input capture) is out of scope beyond
+the interfaces of section 9.
 
 ## 1. Where devices live
 
@@ -677,37 +677,50 @@ section 13.8.
 
 ## 9. Interfaces
 
-The runtime exposes, with the `lm_` prefix:
+The device state is module state of `src/dev`: one machine at a time,
+the one `lm_devices_attach` bound, so the calls that act on the devices
+alone take no machine. The interpreter's calls take the instruction
+whose report a stop fills (design 7) and record the stop themselves.
+The runtime exposes (`include/lm/devices.h`; the interpreter's in
+`src/core/interp_internal.h`):
 
 | Function | Contract |
 |---|---|
-| `lm_devices_attach(lm_t *vm)` | installs the X-bus handler (reads pure) and the Unibus handler (reads may act) in their window slots for vm |
-| `lm_disk_transfer(lm_t *vm, uint32_t command, uint32_t clp, uint32_t da, lm_disk_result_t *out)` | section 2.4: checks, moves the pages, records writes, fills status, memory address, final address and ECC; on a stop changes what 2.4 says and returns the stop |
+| `lm_devices_attach(vm)` | installs the X-bus handler (reads pure) and the Unibus handler (reads may act) in their window slots for `vm`, with the state of a loaded machine that has no device record (section 8); returns the funnel's status, nothing installed on a failure |
+| `lm_devices_detach()` | removes both handlers, so the windows stop `LM_MEM_NO_DEVICE`, and resets the device state |
+| `lm_devices_power_on()` | sets the device state to a booted machine's (section 8), after the attach |
+| `lm_devices_refusal()` | the reason for the last refused device access, or none |
+| `lm_tv_memory()` | the TV memory, read without the funnel; none when its contents are unknown (section 8) |
+| `lm_disk_attach(config)`, `lm_disk_detach()` | the disk of section 2.4: the label's geometry over a read-only base image and a write overlay in caller-owned memory (`lm_disk_config_t`); a block's content is its overlay copy when it has one; attach refuses an inconsistent geometry, one the disk address fields cannot hold, or a base larger than the label |
+| `lm_disk_record(block, bytes)`, `lm_disk_write_generation()`, `lm_disk_find_overlay(block)` | a state image's DISK section in and out (state contract): record a block in the overlay without counting a write, the write generation, and a block's overlay copy |
+| `lm_disk_transfer(vm, in, command, clp, da, &out)` | section 2.4: checks, moves the pages, records writes, fills status, memory address, final address and ECC in `out`; on a stop changes what 2.4 says, stops the run and returns false |
 | `lm_t0_op_disk_op` | the `%DISK-OP` handler, section 2.5 |
 | `lm_t0_op_beep` | the `%BEEP` handler, section 5.3 |
-| `lm_devices_tick(lm_t *vm)` | section 4: the 60 Hz handler at a boundary where the tick is due |
-| `lm_kbd_deliver(lm_t *vm, uint32_t code)` | section 3.2: delivers one code; returns whether it was deliverable, changing nothing when it was not |
-| `lm_tv_dump(lm_t *vm, FILE *out)` | section 6.3; native tool side only (`src/host/` or `tools/lm/`) |
+| `lm_devices_tick(vm, in)` | section 4: the 60 Hz handler at a boundary where the tick is due; false after a stop |
+| `lm_kbd_deliver(vm, in, code)` | section 3.2: delivers one code and returns `LM_DELIVERY_DONE`; returns `LM_DELIVERY_WAITS`, changing nothing, when the device cannot take it; `LM_DELIVERY_STOPPED` after a stop. `lm_delivery_t` is shared with the Chaosnet receive (13.9) |
+| `lm_devices_charge(vm, n)` | takes up to `n` units from the slice budget for work inside the running instruction (the `%BEEP` wait), leaving the unit the run loop takes when it completes |
+| `lm_tv_dump(vm, out)` | section 6.3, reading the machine only (`const`); native tool side (`tools/lm/tv_dump.c`), false on a write error or when the TV memory is unknown (section 8) |
 
-The host block store of design 11.2 (`disk_read`, `disk_write` of
-`struct lm_host`) is what `lm_disk_transfer` calls for a block; the
-browser host supplies its own block store, display posting and input
-capture behind the same interfaces, and none of them carries Lisp
-semantics.
+The host supplies the base image and the overlay's memory; it never
+runs inside a transfer. The browser host persists the overlay and
+supplies display posting and input capture behind the same interfaces,
+and none of them carries Lisp semantics.
 
 ## 10. Dependencies
 
 * Pager contract (plan S3.2): a call that says, before acting,
   whether resolving a fault on a virtual address needs any disk
-  transfer (`lm_pager_fault_needs_disk(vm, va)` or the pager's
-  equivalent), so `%DISK-OP` and keyboard delivery stop where the
-  microcode would halt or may not swap; and the swap path calls
-  `lm_disk_transfer` for its transfer. The swap's own run-light writes
-  and clock reads are the pager's, not `lm_disk_transfer`'s.
+  transfer (`lm_pager_fault_needs_disk(vm, va)`), so `%DISK-OP` and keyboard delivery stop where the
+  microcode would halt or may not swap; and the swap path runs the
+  transfer of 2.4 through `lm_pager_disk_transfer(vm, command, clp,
+  da)` (pager contract 19), which returns the funnel's status, as a
+  fault has no instruction of its own. The swap's own run-light writes
+  and clock reads are the pager's, not the transfer's.
 * Misc-primitive contract (plan S3.10, the misc primitives of the
   instruction contract):
-  the `ARGTYP` trap continuation restarting at `GAHDR`
-  (`lm_trap_argtyp` or its equivalent), and the `%UNIBUS-READ`,
+  the `ARGTYP` trap whose continuation restarts at `GAHDR`
+  (`lm_trap(vm, key, continuation)`, the trap package of design 8.3),
+  and the `%UNIBUS-READ`,
   `%UNIBUS-WRITE`, `%XBUS-READ`, `%XBUS-WRITE` rows that reach the
   handlers of section 1.
 * The Chaosnet interface's own dependencies are in section 13.10.
@@ -1168,11 +1181,12 @@ The runtime exposes, with the `lm_` prefix:
 | Function or type | Contract |
 |---|---|
 | `lm_chaos_medium_t` | `{ void *ctx; void (*transmit)(void *ctx, const uint16_t *words, size_t n, lm_event_queue_t *answers); }`: receives each transmitted packet (13.3), n 2-254, `words` valid only during the call; it may only append `chaos` events to `answers` and calls no `lm_` function on the machine |
-| `lm_chaos_attach_medium(lm_t *vm, const lm_chaos_medium_t *m)` | attaches m, or detaches with null; none is attached by default (13.1); refused while the run replays a log, whose recorded answers are the inputs |
-| `lm_chaos_set_address(uint32_t address)` | the boot parameter of 13.1: refuses 0 and values above 177777; 3050 after `lm_devices_attach` |
-| `lm_chaos_request(const lm_t *vm)` | whether the interrupt request holds (13.2) |
-| `lm_chaos_service(lm_t *vm, const insn_t *in)` | 13.4, at a boundary where the request holds |
-| `lm_chaos_receive(lm_t *vm, const insn_t *in, const uint16_t *words, size_t n)` | 13.6: delivers one `chaos` event; returns whether it was deliverable or waits, changing nothing when it waits; stops `UNIMPLEMENTED` on n outside 1-255 |
+| `lm_chaos_attach_medium(vm, m)` | attaches m, or detaches with null; none is attached by default (13.1); refused while the run replays a log, whose recorded answers are the inputs |
+| `lm_chaos_set_address(address)` | the boot parameter of 13.1: refuses 0 and values above 177777; 3050 after `lm_devices_attach` |
+| `lm_chaos_request(vm)` | whether the interrupt request holds (13.2) |
+| `lm_chaos_a_memory_valid(a_memory)` | whether a loaded A-memory's hidden Chaosnet words hold values the runtime implements (13.2, 13.8): A 260 is 0 and A 257 is 0 or 3; the load refuses an image otherwise |
+| `lm_chaos_service(vm, in)` | 13.4, at a boundary where the request holds; false after a stop |
+| `lm_chaos_receive(vm, in, words, n)` | 13.6: delivers one `chaos` event and returns `LM_DELIVERY_DONE`; returns `LM_DELIVERY_WAITS`, changing nothing, when it is not deliverable; on n outside 1-255 stops `UNIMPLEMENTED` and returns `LM_DELIVERY_STOPPED` (`lm_delivery_t`, section 9) |
 | `lm_t0_op_chaos_wakeup` | the `%CHAOS-WAKEUP` handler, 13.5 |
 
 `lm_chaos_service` and `lm_chaos_receive` are the interpreter's (as the

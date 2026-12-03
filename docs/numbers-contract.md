@@ -1015,27 +1015,31 @@ document for their number-class operands and their overflow.
 
 From the allocator contract (`docs/allocator-contract.md`, S3.3):
 
-* `lm_alloc(m, STRUCTURE, spec, words, false, &a)` with the named,
-  register-tagged roots of 9.2 (allocator contract section 6):
+* `lm_alloc(vm, STRUCTURE, spec, words, false, roots, &a)`, `roots`
+  the named, register-tagged roots of 9.2 (allocator contract sections
+  6 and 12):
   `SCONS-T`; cons `words` contiguous structure words in the area
   `spec` names, `spec` being `A-NUM-CNSADF`, or `A-CNSADF` when that
   is NIL (9.2). May trap, transport or switch stack groups; the caller
   holds no host pointer across it and rereads its roots after it.
-* `lm_alloc_uncons(m, a, k)`: `UN-CONS`; hand back the `k` words at
+* `lm_alloc_uncons(vm, a, k)`: `UN-CONS`; hand back the `k` words at
   `a`, the last words of an object consed by `lm_alloc`, as 9.3 says
   (allocator contract section 8).
 
 From the access funnel (design 4.5): the transporting header read and
 raw word reads and writes, as the other contracts use them.
 
-From the call package (instruction contract 14, `docs/callee-contract.md`):
+From the call package (`docs/callee-contract.md` 12.3):
 
-* `lm_call_micro(state, function, args, count, finish)`: open a call
-  from inside a primitive to a Lisp function (the support-vector entry
-  of 6.5) with `count` argument words, and on its return deliver the
-  value as `finish` says (push with `CDR-NEXT` and set `t`, or set `t`
-  and deliver to the instruction's destination). The microcode's
-  `P3ZERO` and `MMJCALL`.
+* `lm_ucall_open(vm)` (`P3ZERO`), then, after pushing the
+  support-vector function and `count` argument words,
+  `lm_ucall(vm, count, tokens, ntokens)` (`MMJCALL`, callee contract
+  12.3: for a row whose destination is `D-RETURN`, return token 1530,
+  the `D-RETURN` form instead, which saves no block) with the routine's
+  micro-stack tokens, whose continuation at the `D-MICRO` return
+  finishes the instruction as 6.5 says (push with `CDR-NEXT` and set
+  `t`, or set `t` and deliver to the instruction's destination). The
+  tokens and their continuations are not yet named.
 
 From the trap package (design 8.3): `TRAP` with an error-table entry
 and the saved registers of section 10, as instruction contract 13.5

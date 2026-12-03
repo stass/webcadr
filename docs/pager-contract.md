@@ -59,7 +59,7 @@ is the store's, which equals the memory size the boot sets (section 2).
 |---|---|---|---|
 | PHT | `PAGE-TABLE-AREA`, `limit` words | guest memory | sections 10, 4-7 |
 | PPD | `PHYSICAL-PAGE-DATA`, one word per frame | guest memory | sections 6, 7 |
-| Region bits, address-space map, area origins | their areas | guest memory | read only, through `lm_region_number` (section 19) |
+| Region bits, address-space map, area origins | their areas | guest memory | read only, through `lm_region_number` and `lm_region_bits` (section 19) |
 | CCW lists | words 700-717 (swap-out) and 740 on (swap-in), `up` 982-984 | guest memory (wired) | section 9 |
 | `findcore_scan` | `A-FINDCORE-SCAN-POINTER` (A 307) | hidden | the next frame the replacement scan examines |
 | `aging_scan` | `A-AGING-SCAN-POINTER` (A 310) | hidden | the next frame the ager examines |
@@ -94,8 +94,8 @@ access from `xlate` and the resident-page fill (include/lm/mem.h,
 
 | Funnel result | Pager entry | Microcode |
 |---|---|---|
-| `LM_MEM_PAGE_FAULT` on page `p` | `lm_pager_fault(lm, p, kind)` with kind read or write, from the access | `PGF-MAP-MISS` (`pf` 397-418) |
-| `LM_MEM_WRITE_FAULT` on page `p` (map status 2 or 3) | `lm_pager_fault(lm, p, write)` | `PGF-RDONLY`, `PGF-RWF` (`pf` 569-626) |
+| `LM_MEM_PAGE_FAULT` on page `p` | `lm_pager_fault(vm, f, modifiers, forced, &written)`, `f` the funnel's fault report (page, read or write) | `PGF-MAP-MISS` (`pf` 397-418) |
+| `LM_MEM_WRITE_FAULT` on page `p` (map status 2 or 3) | the same, a write | `PGF-RDONLY`, `PGF-RWF` (`pf` 569-626) |
 
 The access is then repeated from its start, as the CADR restarts the
 memory cycle. One access needs at most two pager calls: the swap-in or
@@ -107,7 +107,8 @@ Two modifiers come with the kind, never from guest state:
 
 - **fresh** (`M-DONT-SWAP-IN`, `%MODE-FLAGS` bit 9): the allocator touches
   each page of a new allocation with it set, from the first whole page on
-  (`CONSF`, `sa` 302-312; allocator contract). A page found absent is
+  (`CONSF`, `sa` 302-312; allocator contract 3 step D), through
+  `lm_pager_touch` (section 18). A page found absent is
   filled instead of read (section 5 step 7). `%MODE-FLAGS` holds the bit
   only inside that loop and is restored after each touch, so the runtime
   passes it as an argument and never stores it.
@@ -179,15 +180,20 @@ status is 6 compares equal until it is touched.
 
 For a fault on absent page `p` at virtual address `v` = `p` x 400
 (`SWAPIN`, `pf` 708-1087). Steps 1-3 compute and check; no guest word
-changes until step 4.
+changes until step 4. The CADR counts the appends while sizing (`pf`
+740) and runs all of step 4 (frames, evictions with their write-backs,
+CCW words, read counts) before its later region, map-status and
+partition halts (`pf` 1093, 1128, `dk` 12); the runtime checks first,
+so at a stop H2-H4 it has done none of step 4 while the CADR has done
+all of it: an intended difference at a point where both machines stop.
 
 1. **Size.** `size` := 1. Unless fresh, and when `%DISK-SWITCHES` bit 3
    is set: `r` := the region of `v` (stop H2 if none); `q` :=
    `%%REGION-SWAPIN-QUANTUM` (bits 0-4) of `r`'s region-bits word; then
    for `k` = 1, 2, ... while `q` > 0: page `p + k` is appended when its
    region is `r` and the table lacks it (a search ending at a hole);
-   otherwise sizing ends. Each appended page adds 1 to `size`, 1 to
-   `%COUNT-DISK-PAGE-READ-APPENDS` (A 207), and takes 1 from `q`
+   otherwise sizing ends. Each appended page adds 1 to `size` and takes
+   1 from `q`
    (`pf` 716-743). A page in no region ends sizing like one in another
    region (`pf` 735).
 2. **Map bits** (`PAGE-IN-GET-MAP-BITS`, `pf` 1090-1108): `r` := the
@@ -199,7 +205,9 @@ changes until step 4.
    partition's page count (`A-DISK-MAXIMUM`); else stop H4 (`dk` 12
    checks the first page only; a list running past the partition is
    refused by the disk primitive, section 19).
-4. **Frames.** For each of the `size` pages, in order: find a frame
+4. **Frames.** Add `size` - 1, the pages step 1 appended, to
+   `%COUNT-DISK-PAGE-READ-APPENDS` (A 207) (`pf` 740). Then for each of
+   the `size` pages, in order: find a frame
    (section 6), evicting its page (section 7); write the CCW word
    `frame` x 400 + 1 at the next swap-in CCW address, starting at 740,
    and add 1 to `%COUNT-DISK-PAGE-READS` (A 153) (`SWAPIN1`, `pf`
@@ -305,6 +313,13 @@ dummy victim (virtual page 177777, from `%CREATE-PHYSICAL-PAGE` or the
 boot) has map status 2 and its modified bit clear, so it is never
 written.
 
+A write-back changes the scan pointer, the appended pages' entries,
+the CCW words and the write meters before section 9 checks the
+partition (H4), as the CADR does (`pf` 869-956 before `dk` 12), and
+before the runtime's own geometry and run-light checks (section 9
+steps 1 and 3). The runtime keeps that order: a stop at H4 leaves the
+same half-done write-back the CADR's halt leaves.
+
 ## 8. The ager
 
 `AGER` (`pf` 1173-1230), started from frame `s`:
@@ -340,12 +355,25 @@ emergency (section 6).
 `DISK-SWAP-HANDLER` (`dk` 8-29), for a read or a write of the pages a CCW
 list names, starting at partition page `p0`:
 
-1. The disk block is `A-DISK-OFFSET` + `p0`.
-2. The transfer: `lm_disk_transfer` (section 19), which completes at once as
+1. The disk block is `b` = `A-DISK-OFFSET` + `p0` (`dk` 11-13). The
+   controller's disk address `da` is cylinder `b` / `bc` in bits 16-27,
+   head (`b` mod `bc`) / `bt` in bits 8-15 and sector (`b` mod `bc`) mod
+   `bt` in bits 0-7, all other bits 0, where `bt` is
+   `A-DISK-BLOCKS-PER-TRACK` and `bc` `A-DISK-BLOCKS-PER-CYLINDER`, the
+   label's blocks per track and heads x blocks per track
+   (`START-DISK-SWAP`, `dk` 50-63; `uc-cold-disk` 808-818). Both are
+   A-memory words: a geometry the formula cannot use (`bt` 0 or above
+   400, `bc` below `bt` or not a multiple of it, `bc` / `bt` heads above
+   400) stops `UNIMPLEMENTED`, and a cylinder above 7777, which the
+   CADR truncates into its field, stops H14; head and sector then fit
+   their fields.
+2. The transfer: the partition's transfer (section 19), which completes at once as
    usim's does (E5); a refusal stops H14.
 3. Write 0 at the CPU run light (`dk` 15-17): the address is bits 0-23
    of the `%DISK-RUN-LIGHT` word + 2, taken in the 24-bit form of design
    4.3; one that is not in the X-bus window stops H13 before step 2.
+   The CADR writes it unchecked; H13 is the runtime's bound, so the
+   write cannot fault inside the handler.
 4. `t1` := a microsecond clock read (section 19).
 5. If `aging_scan` differs from `findcore_scan`, run the ager from
    `aging_scan` (`dk` 19-20), in the microcode's place: after the
@@ -509,17 +537,22 @@ the caller passes it to `%PAGE-IN` or `%CREATE-PHYSICAL-PAGE`
 Arguments: frame `f`, virtual page `vp` (bits 0-15 used). If the table
 holds `vp`, returns NIL. Otherwise `f` := bits 0-24 of the argument;
 `f` >= `n` stops H12 (the CADR writes PPD[`f`] wherever it lands). Section
-5 steps 2 and 6 for `v` = `vp` x 400, then insert `vp` with swap status 1
-and frame `f` (section 10.2); returns T. No transfer: Lisp has read the
-page already. `f` is not checked to be free, as on the CADR.
+5 steps 2 and 5 for `v` = `vp` x 400 (`PAGE-IN-GET-MAP-BITS`, `pf` 1360,
+with its MAR check), then insert `vp` with swap status 1
+and frame `f` (section 10.2); returns T. No transfer and no meter: Lisp
+has read the page already. `f` is not checked to be free, as on the CADR.
 
 ### 12.8 `%PHYSICAL-ADDRESS` (MISC 439, `XPHYADR`, `pf` 1386-1392)
 
 Argument: an address word. A raw read of it, which may fault and swap the
 page in (and for a device address calls the device's read); the value
 read is discarded. Returns a fixnum: the page's frame (design 4.3) times
-400 plus bits 0-7 of the address. For the A-memory window it stops
-(design 4.3).
+400 plus bits 0-7 of the address. For an X-bus or Unibus address the
+frame is the address's own bits 8-21, the identity page the CADR's map
+miss loads for the I/O windows (`PGF-MM0`, `pf` 405-412; `pf`
+1389-1391). For the A-memory window it stops (design 4.3): the CADR
+simulates that read without loading the map (`pf` 471-477) and returns
+whatever map entry is left.
 
 ### 12.9 `%PAGE-TRACE` (MISC 294, `X-PAGE-TRACE`, `mt` 219-227)
 
@@ -534,7 +567,7 @@ Argument NIL: returns NIL and changes nothing (the trace is off from boot,
 - Any other paged page whose map bit a typed access needs (absent, swap
   status 2-4, or map status 6) takes them from its region, as
   `GET-MAP-BITS` does (`pf` 199-224): bits 18 and 19 of the region-bits
-  word of `lm_region_number(v)`. No fault, no table write, no meter (A
+  word of `lm_region_number`'s region for `v`. No fault, no table write, no meter (A
   163 is X2). A page in no region stops H2.
 
 Both agree with the CADR whenever a resident page's PHT2 meta bits equal
@@ -610,7 +643,7 @@ Every stop is checked before the step that would write; the CADR halts
 | H11 | A PHT index read from a PPD word is odd or at or past `limit` - 1, or a frame read from PHT2 or a CCW word is at or past `n` | reads or writes past the tables |
 | H12 | A frame argument at or past `n` | `%CREATE-PHYSICAL-PAGE` grows the PPD, `%PAGE-IN` writes past it, `%DELETE-PHYSICAL-PAGE` `ILLOP`s (`pf` 1344) |
 | H13 | The CPU run-light address is not in the X-bus window | a mapped write that may fault inside the handler |
-| H14 | `lm_disk_transfer` refuses a transfer (a list past the partition, a frame at or past `n`) | reads or writes outside the partition or memory |
+| H14 | The transfer refuses (a list past the partition, a frame at or past `n`), or the disk address's cylinder is above 7777 (section 9 step 1) | reads or writes outside the partition or memory |
 | H15 | `%PAGE-STATUS`, `%CHANGE-PAGE-STATUS` or `%PAGE-IN` names page 177777 | matches the first dummy on its chain |
 | H16 | The read/write-first or forced read-only write path finds the page absent from the table | `ILLOP` (`pf` 594, 609) |
 | U1 | An access to a page with map status 6 (MAR) | `PGF-MAR` |
@@ -684,54 +717,84 @@ at index 0: PHT1 at 0 := 1277777502, PPD[17777] := 0, PHT2 at 1 :=
 ## 18. Interfaces
 
 The runtime exposes, in `src/core/pager.c` and `include/lm/pager.h`
-(names fixed here, signatures the implementation's):
+(spelled as design 7 says):
 
-- **`lm_pager_fault(lm, page, kind)`**: section 3; `kind` is read, write
-  or forced write, with the fresh and scavenging modifiers. Returns
-  completed, completed-no-retry (a forced or inhibited read-only write
-  that the pager performed), a trap (`WRITE-IN-READ-ONLY`), or a stop.
-- **`lm_pager_meta_bits(lm, vaddr, &bits)`**: section 13, for the funnel's
-  typed dispatch on a page it cannot fill.
-- **`lm_pager_change_status(lm, vaddr, swap, bits, forget)`**: section
-  12.2, for `%CHANGE-PAGE-STATUS` and the collector's region updates.
-- **`lm_pager_findcore(lm, scavenging, &frame)`**: sections 6 and 7.
-- **`lm_pager_evict(lm, frame)`**: section 12.5.
-- **`lm_pager_fault_needs_disk(lm, vaddr)`**: whether resolving a fault
-  on `vaddr` now would run a transfer (section 5 step 6, or a
+- **`lm_pager_attach(vm, disk)`**: installs the pager as the funnel's,
+  with the paging partition `disk` (section 19, Boot) or none, when a
+  fault that needs a transfer stops `UNIMPLEMENTED`.
+- **`lm_pager_fault(vm, f, modifiers, forced, &written)`**: section 3
+  for the funnel's fault report `f` (page, read or write); `modifiers`
+  holds fresh and scavenging, `forced` makes a write to a read-only page
+  a forced write. Returns the funnel's status: on success the access is
+  repeated, unless `written` says the pager performed the write itself
+  (a forced or inhibited read-only write); else the trap
+  (`WRITE-IN-READ-ONLY`) or stop it recorded.
+- **`lm_pager_touch(vm, va, create)`**: the allocator's page touch
+  (allocator contract 3 step D): a raw read of `va` whose fault, if
+  any, runs with the fresh modifier when `create`. It takes the
+  instruction, as design 7 says, because the allocator runs inside one.
+- **`lm_pager_meta_bits(vm, page, &flags)`**: section 13, the oldspace
+  and extra-PDL flags of a page the funnel's typed dispatch cannot
+  fill.
+- **`lm_pager_representation(vm, va, &rep)`**: the representation type in the
+  meta bits (PHT2 bits 16-17) of the page holding `va`, which the
+  caller has just accessed, so the page has an entry; a page with none
+  stops (instruction contract 19.13).
+- **`lm_pager_page_status(vm, a, &found, &status)`**,
+  **`lm_pager_change_status(vm, a, swap, bits, forget, &found)`**:
+  sections 12.1 and 12.2, for the misc rows and the collector's region
+  updates; `found` false when the table lacks the page, nothing written.
+- **`lm_pager_findcore(vm, scavenging, &frame)`**: sections 6 and 7.
+- **`lm_pager_evict(vm, frame, &done)`**: section 12.5; `done` false
+  when the frame holds no hashed page.
+- **`lm_pager_fault_needs_disk(vm, va)`**: whether resolving a fault
+  on `va` now would run a transfer (section 5 step 6, or a
   write-back in section 7), computed without changing anything; the
   device contract (section 10) uses it where the microcode may not swap.
-- **`lm_pager_page_in(lm, frame, vpage, &done)`**,
-  **`lm_pager_create_frame(lm, paddr)`**: sections 12.7, 12.4.
+- **`lm_pager_page_in(vm, frame, vpage, &done)`**,
+  **`lm_pager_create_frame(vm, pa)`**: sections 12.7, 12.4.
 
-The misc rows of section 20 are thin handlers over these.
+Each returns the funnel's status (design 7: the pager runs inside the
+funnel, with no instruction of its own), except `lm_pager_touch` (true,
+or false after a stop), `lm_pager_attach` (nothing) and
+`lm_pager_fault_needs_disk` (the answer). The
+misc rows of section 20 are thin handlers over these.
 
 ## 19. Dependencies
 
-- **Disk primitive (S3.9, docs/device-contract.md 2.4)**:
-  `lm_disk_transfer(vm, command, clp, da, out)` with the CCW list at
-  `clp` and the disk address of block `da`; it runs one synchronous
-  transfer, read or write, of the frames the CCW
-  list at wired address `ccw` names (each word frame x 400 + chain bit,
-  the last with the bit clear, at most 20 words at 700 or 40 at 740) to
-  or from consecutive blocks from `block`, refusing a frame at or past
+- **Disk primitive (S3.9, docs/device-contract.md 2.4)**: the pager
+  reaches the disk through the transfer the boot declares with the
+  partition (`lm_pager_disk_t`, include/lm/pager.h), normally
+  `lm_pager_disk_transfer(vm, command, clp, da)`: the disk primitive's
+  controller command (device contract 2.4, the same transfer
+  `lm_disk_transfer` runs for `%DISK-OP`) with the CCW list at physical
+  word `clp` and the controller disk address `da` of section 9 step 1,
+  returning the funnel's status. It runs one synchronous
+  transfer, read or write, of the frames the CCW list names (each word
+  frame x 400 + chain bit, the last with the bit clear, at most 20
+  words at 700 or 40 at 740) to or from consecutive blocks from `da`,
+  refusing a frame at or past
   `n`, as `START-DISK-SWAP` and `DISK-COMPLETION` do, including the
   disk run light, the controller-visible words and any read-compare
   `%DISK-SWITCHES` bits 0-1 ask for; it refuses a list longer than the
   CCW area or running past the paging partition.
-- **Boot (S3.1)**: `lm_boot` declares the paging partition (block offset
-  and page count, `A-DISK-OFFSET` and `A-DISK-MAXIMUM` from the label,
+- **Boot (S3.1)**: `lm_boot` declares the paging partition through
+  `lm_pager_attach` (block offset and page count, `A-DISK-OFFSET` and
+  `A-DISK-MAXIMUM` from the label, the latter also in `vm->disk_maximum`
+  for the allocator,
   refused when `findcore_scan` is 0 while `aging_scan` is not, as no
   ager pass could end,
   `cd` 807-822) and sets `findcore_scan`, `aging_scan`, the table and the
   PPD as the boot leaves them, with `%SYS-COM-MEMORY-SIZE` equal to the
   store's size.
-- **Allocator (S3.3)**: `lm_region_number(lm, vaddr, &region)` returns
-  the region holding `vaddr` or none, as `XRGN` does (`pf` 1250-1271);
-  the allocator calls `lm_pager_fault` with the fresh modifier for each
-  page `CONSF` touches.
+- **Allocator (S3.3)**: `lm_region_number(vm, va, &region)` and
+  `lm_region_bits(vm, region, &bits)` (allocator contract 12) give the
+  region holding `va`, or none, as `XRGN` does (`pf` 1250-1271), and its
+  bits; the allocator touches each page `CONSF` touches through
+  `lm_pager_touch` (section 18).
 - **Collector (S3.3a and later)**: passes the scavenging modifier, and
   uses `lm_pager_change_status` for `UPDATE-REGION-PHT`.
-- **Clock (S3.4)**: `lm_clock_read_us(lm)` returns the microsecond
+- **Clock (S3.4)**: `lm_clock_read_us(vm)` returns the microsecond
   clock as the CADR's `READ-MICROSECOND-CLOCK` sees it and advances
   virtual time as a read does.
 - **Funnel (include/lm/mem.h)**: a write kind for forced writes, and the

@@ -116,10 +116,13 @@ The caches compare the undecoded spec, so a symbol spec always misses.
 
 ## 3. Allocation: `lm_alloc`
 
-`lm_alloc(m, rep, spec, n, transport, &a)` allocates `n` words (`n`
-below 2^25; the rows' sizes are 25-bit pointers) of
+`lm_alloc(vm, rep, spec, n, transport, roots, &a)` allocates `n` words
+(`n` below 2^25; the rows' sizes are 25-bit pointers) of
 representation `rep` (LIST for `LCONS`, STRUCTURE for `SCONS`) and
-returns the first address. The words are not written; the caller
+returns the first address. `roots` names the words the caller holds
+across the allocation, each tagged with the CADR register that holds
+it, for the overflow purge (section 6); it is empty for every caller
+but the number primitives. The words are not written; the caller
 writes every one before anything else can read them. Steps, in order:
 
 **A. Size.** If `n` is 0 or negative as a 32-bit value: trap
@@ -171,7 +174,7 @@ offset in each following page, while the words remain (`CONSF`, uc-sa
 makes it present without reading disk) when it is not the page of the
 first word, or when the first word starts its page; the first page,
 when the first word is inside it, is touched normally. The touches are
-the pager's `lm_pager_touch` (section 12).
+the pager's `lm_pager_touch` (section 13).
 
 **E. Fill the cache.** Unless `transport`, the cache of `rep` becomes
 (`LCONS2` and `SCONS2` tails, uc-sa 228-236, 270-278): area = the
@@ -286,9 +289,12 @@ Otherwise the microcode purges and resets (`EXTRA-PDL-OV`, 567-600):
    `A-V-MICRO-CODE-ENTRY-AREA`): run the write test (section 7) as
    if the word had been stored into the system communication word
    `%SYS-COM-TEMPORARY` (address 400 plus its index); when the test
-   copies, its step 7 writes the copy's pointer into that word. The
-   purged place then gets the (possibly new) word back
-   (`EXTRA-PDL-PURGE`, 604-612). The places: M-ZR to M-J, then A
+   copies or finds a forward, its step 7 writes the new pointer into
+   that word. A word the test leaves alone is never written there: the
+   CADR only points `VMA` at the word without a write cycle
+   (`EXTRA-PDL-PURGE`, 604-611; `EXTRA-PDL-TRAP-3`, uc-tr 512-514). The
+   purged place then gets the (possibly new) word back from the test's
+   result, not by reading the temporary. The places: M-ZR to M-J, then A
    40 to 145 (`A-VERSION` to `A-END-Q-POINTERS`), then the PDL buffer
    from its head to the top. The runtime purges, in the same order:
    the live operand pointers of the allocating primitive (below); the
@@ -307,6 +313,12 @@ Otherwise the microcode purges and resets (`EXTRA-PDL-OV`, 567-600):
    M-Q, M-I, M-J and the primitive reads them back after the
    allocation. A primitive that names no roots holds none across the
    allocation.
+
+   The copy's own allocation (`transport`, section 7) never purges: if
+   its walk reaches this point, the runtime stops `UNIMPLEMENTED`
+   naming the area. The CADR would purge inside the write test that is
+   copying, whose purge runs the same test again; a background cons
+   area of 24 is the only way to get here.
 2. **Reset**: `REGION-FREE-POINTER` of the region the walk last read =
    fixnum 0, and resume at step C on that region (`SCONS2`).
 
@@ -320,7 +332,7 @@ E10 session). Section 11, U3, gives what is unproven.
 2067-2110) after the stores that are followed by one: the typed write
 of the funnel and the raw writes the microcode follows with a test
 (design 4.5), such as `CONS`'s two stores (section 9). Stores without
-it, such as `%MAKE-LIST`'s fill, never copy. `lm_alloc_write_test(m,
+it, such as `%MAKE-LIST`'s fill, never copy. `lm_alloc_write_test(vm,
 va, w)` is that test for the word `w` just stored at `va`; the stack
 closure outcome of the same dispatch (`DTP-STACK-CLOSURE`) is not this
 contract's and stays a stop.
@@ -356,7 +368,11 @@ contract's and stays a stop.
    complex the pending (address, count) pair, on the regular PDL and
    pops them before step 7; the runtime does the same, so nested
    copies keep their state in guest memory and the depth is bounded by
-   the PDL limit (a push past it stops).
+   the PDL limit (a push past it stops). The runtime also stops
+   `UNIMPLEMENTED` at a seventeenth nested copy, to bound its own
+   work: numbers Lisp builds nest at most three deep (a complex of
+   rationals of bignums), so only a structure made with `%MAKE-POINTER` reaches
+   the bound.
 7. Store the new word at `va` raw (whole word, CDR code included), with
    no further test (`EXTRA-PDL-TRAP-3`).
 
@@ -376,7 +392,8 @@ into, into area spec `s`, leaving forward word `f`:
    (a locative or array pointer into the extra PDL, or a number pointer
    not at its header) stops `UNIMPLEMENTED` naming the word (section 11,
    U2).
-2. Allocate the size with `lm_alloc(STRUCTURE, s, size, transport)`:
+2. Allocate the size with `lm_alloc(STRUCTURE, s, size, transport)`
+   (no roots):
    the representation is the old region's, structure for the extra PDL
    (`D-TRANS-COPY`, uc-tr 378-383); with the flag set the walk picks
    STATIC, EXTRA-PDL or COPY regions only, uses no cache and counts no
@@ -394,7 +411,7 @@ unsupported (uc-sa 172-174); the runtime stops with a report instead.
 
 The bignum routines shrink their result with `UN-CONS` (uc-sa
 1619-1663; callers in `sys/ucadr/uc-arith.lisp` and
-`sys/ucadr/uc-hacks.lisp`). `lm_alloc_uncons(m, a, k)` for the block of
+`sys/ucadr/uc-hacks.lisp`). `lm_alloc_uncons(vm, a, k)` for the block of
 `k` words at `a`:
 
 1. `k` = 0: nothing.
@@ -419,7 +436,8 @@ The bignum routines shrink their result with `UN-CONS` (uc-sa
 
 ## 9. Rows
 
-Every row calls `lm_alloc` with `transport` false, pops its arguments
+Every row calls `lm_alloc` with `transport` false and no roots (written
+below as `lm_alloc(rep, spec, n)`), pops its arguments
 in the order given, top first, and
 delivers its value in `t` by instruction-contract section 6.6.
 "Trap" names the error-table entry. A trap inside `lm_alloc` (the area
@@ -669,14 +687,21 @@ Lisp's, after a flip.
 
 ## 12. Interfaces
 
-The runtime exposes, for the instruction rows and the other packages:
+The runtime exposes, for the instruction rows and the other packages
+(spelled as design 7 says: the interpreter's take the instruction and
+carry the `lm_t0_` prefix, in `src/core/interp_internal.h`):
 
 | Interface | Contract |
 |---|---|
-| `lm_alloc(m, rep, spec, n, transport, &a)` | Section 3, with sections 4 and 6; completes with the address, traps with an error-table entry, or stops |
-| `lm_alloc_write_test(m, va, w)` | Section 7's test on the word just stored at `va`; may allocate and rewrite `va` |
-| `lm_alloc_clean_pdl(m, first, last)` | The write test on each regular PDL word from `first` to `last`, ascending, as a store at its own address, with rule 3 of section 7 not applied: what the CADR's PDL-buffer dump does to the words it writes (the dumper moves the buffer's base past each word before testing it, `EXTRA-PDL-TRAP-0`, uc-tr 520-535, so the word is never exempt) |
-| `lm_alloc_uncons(m, a, k)` | Section 8 |
+| `lm_alloc(vm, rep, spec, n, transport, roots, &a)` | Section 3, with sections 4 and 6; completes with the address, traps with an error-table entry, or stops. `rep` is LIST or STRUCTURE; `spec` the area spec word (`NIL`: `A-CNSADF`); `roots` one optional word per CADR register M-ZR, M-A to M-E, M-T, M-R, M-Q, M-I, M-J, which the purge reads and rewrites in that order (section 6), or none |
+| `lm_alloc_write_test(vm, va, w)` | Section 7's test on the word just stored at `va`; may allocate and rewrite `va` |
+| `lm_write_tested(vm, va, w)`, `lm_write_typed(vm, va, kind, w)` | The funnel's raw and typed writes followed by `lm_alloc_write_test`: every store the CADR follows with `GC-WRITE-TEST` goes through one of them |
+| `lm_alloc_clean_pdl(vm, first, last)` | The write test on each regular PDL word from `first` to `last`, ascending, as a store at its own address, with rule 3 of section 7 not applied: what the CADR's PDL-buffer dump does to the words it writes (the dumper moves the buffer's base past each word before testing it, `EXTRA-PDL-TRAP-0`, uc-tr 520-535, so the word is never exempt) |
+| `lm_alloc_uncons(vm, a, k)` | Section 8 |
+| `lm_cons(vm, car, cdr)` | The operation of `CONS` (section 9) in the default cons area: the `DTP-LIST` pointer to a new cons of `car` and `cdr`, or the allocation's trap or stop |
+| `lm_region_number(vm, va, &region)` | `%REGION-NUMBER`'s lookup (`XRGN`, uc-pf 1250-1271), for a paged address: the address-space map's byte for `va`'s quantum; a nonzero byte is the region. Byte 0 at or above `A-V-FIRST-UNFIXED-AREA` (`LM_DYNAMIC_ORIGIN`: the last fixed area's origin plus its region length, rounded up to a quantum; `GET-AREA-ORIGINS`, uc-sa 871-878) gives none (`LM_REGION_NONE`); below it, the fixed area (and so region) with the last origin at or below `va` (`LM_FIXED_AREAS` ascends from origin 0), with no check against that area's end, so an address in a gap belongs to the area below it. Never traps; an address outside the paged space stops. `include/lm/region.h`, `src/core/region.c` |
+| `lm_region_bits(vm, r, &bits)` | The `REGION-BITS` word of region `r` (below 400), read raw |
+| `lm_area_number(vm, va, &area)` | `%AREA-NUMBER` (`XARN`, uc-pf 1234-1244): `area` := `FIX` of the area holding `va`: from `lm_region_number`'s region, follow `REGION-LIST-THREAD` to the word with bit 24 set, whose bits 0-23 are the area number (`REGION-TO-AREA`, uc-pf 1238-1244); `NIL` when no region holds it. Never traps; stops as `lm_region_number` does, on a thread word naming a region at or above 400, and on a walk longer than 400 regions (a cycle) (instruction contract 19.13) |
 
 Each allocates and so is a point where no guest pointer may be held in
 a C local (design 7).
@@ -687,8 +712,10 @@ The contracts named here are written alongside this one (plan.md
 S3.2, S3.5, S3.7).
 
 * Pager (`docs/pager-contract.md`):
-  `lm_pager_touch(m, va, create)` makes the page of `va` present,
-  creating it without a disk read when `create`, exactly as the CADR's
+  `lm_pager_touch(vm, va, create)` (pager contract 18) makes the page
+  of `va` present by a raw read (`CONSF` reads, `VMA-START-READ`, uc-sa
+  302, 312), creating it without a disk read when `create`, exactly as
+  the CADR's
   page fault with `M-DONT-SWAP-IN` does (`CZRR`, uc-pf 1154-1171: every
   word of the new page a `DTP-TRAP` pointing at its own address,
   `A-FRESH-PAGE-COUNT` counted, the page created even if it has disk
@@ -696,6 +723,10 @@ S3.2, S3.5, S3.7).
   and the funnel's per-page
   extra-PDL flag, equal to the CADR's map meta bit 18 after
   `D-GET-MAP-BITS`.
+* Boot (`docs/boot-contract.md`, S3.1): `lm_boot` sets
+  `A-DISK-MAXIMUM` (`vm->disk_maximum`, with `disk_known`), the paging
+  partition's size, which bounds the space a new region may take
+  (section 4); until it is set a new region stops `UNIMPLEMENTED`.
 * Callee contract (`docs/callee-contract.md`, S3.5): entering the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA` and
   `LIST*-IN-AREA` with their arguments in the frame and the count
@@ -707,7 +738,8 @@ S3.2, S3.5, S3.7).
   (`sys/ucadr/uc-stack-groups.lisp` 84, 88, 155, 310, 314).
 * Misc primitives (the instruction contract's misc-primitive section,
   written alongside this one): the number
-  primitives cons with `lm_alloc(STRUCTURE, A-NUM-CNSADF's word, ...)`
+  primitives cons with `lm_alloc(vm, STRUCTURE, A-NUM-CNSADF's word,
+  n, false, roots, &a)`
   passing their live pointer operands as purge roots (section 6), and
   shrink with `lm_alloc_uncons`; every store of a misc row that the
   CADR follows with `GC-WRITE-TEST` calls `lm_alloc_write_test`.

@@ -353,14 +353,14 @@ that falls outside or between its packages.
   lockstep experiments for extra-PDL locatives and arrays, the overflow
   purge's roots, region creation and the alarms, and a region size that
   rounds to 0.
-- [Medium] docs/allocator-contract.md sections 6 and 7 (spec role):
-  state what src/core/alloc.c does where the contract is silent: the
-  extra-PDL copy's own allocation never purges (it stops, as a
-  background area of 24 would recurse), nested rational or complex copies
-  stop past `COPY_DEPTH_LIMIT` (16) rather than at the PDL limit, and
-  whether `EXTRA-PDL-PURGE` stores every purged word into
-  `%SYS-COM-TEMPORARY` or only a copied or forwarded one (the runtime
-  writes it only then; uc-sa 604-612 settles it).
+- [Medium] include/lm/interp.h `disk_known`, `disk_maximum`: the
+  paging partition's size is held twice (`lm_boot`, src/image/boot.c,
+  sets it and `lm_pager_disk_t.pages`), and a state-image load
+  (src/image/load.c) attaches the pager with no partition and sets no
+  `disk_maximum`, so a resumed machine stops on every new region and
+  swap. Keep one owner (the partition the pager holds, which the
+  allocator reads) and have both `lm_boot` (boot contract B11) and the
+  load declare it.
 - [Medium] docs/allocator-contract.md section 9: the call entry of the
   microcode functions `LIST`, `LIST*`, `LIST-IN-AREA`, `LIST*-IN-AREA`
   (callee contract section 12) is not implemented; their MISC rows stop.
@@ -549,6 +549,16 @@ that falls outside or between its packages.
 
 ### Guest memory
 
+- [Medium] src/core: `lm_area_number` and `lm_cons` (allocator contract
+  12) and `lm_pager_representation` (pager contract 18) are specified,
+  not implemented; instruction contract 19's rows and the nonlocal
+  contract need them.
+- [Medium] docs/stack-group-contract.md 13, docs/callee-contract.md 17:
+  `lm_array_decode` (`GAHD1`) is named by both but owned by no
+  contract; name it in the instruction contract's array rows.
+- [Low] src/core/interp_internal.h `lm_pager_touch`: the comment says
+  pager_stub.c holds it until the pager lands; the pager has landed and
+  the stub is gone.
 - [Low] tools/lm/fixture_set.c: the page hash table is read at
   A-V-PAGE-TABLE-AREA as a physical address and L is the frame of
   `LM_BAND_SYSTEM_COMMUNICATION_ADDRESS`, both on the identity of wired
@@ -571,24 +581,10 @@ that falls outside or between its packages.
   lives on virtual `xlate` entries; a physical write would miss the
   invalidation. The pager and compiler need per-frame code and dirty state
   the routine can read.
-- [Medium] src/core/pager.c, docs/pager-contract.md (spec role): the
-  contract says no guest word changes until swap-in step 4, yet step 1
-  counts `%COUNT-DISK-PAGE-READ-APPENDS`; the pager counts the appends
-  after step 3. Section 12.7 says `%PAGE-IN` runs section 5 "steps 2 and
-  6"; 6 is the transfer it says does not happen, and the pager runs steps
-  2 and 5 (the MAR check inside `PAGE-IN-GET-MAP-BITS`). Section 9 does not
-  say how the block becomes the controller's disk address; the pager
-  divides by `%DISK-BLOCKS-PER-CYLINDER` and `-PER-TRACK`.
-- [Medium] src/core/pager.c `transfer`, `write_back`: the geometry, H13
-  and paging-partition stops are checked where the contract places them,
-  after the write-back's appends, CCW words and meters (or a scan's
-  pointer and meters) have changed. None depends on the fault; checking
-  them once at entry would leave a halted image without a half-done
-  write-back. Decide with the spec role.
 - [Medium] src/core/op_page.c `lm_t0_op_physical_address`: stops for
   every direct address; contract 12.8 stops only for the A-memory window
-  and reads an X-bus or Unibus device, returning a frame the device
-  contract does not define.
+  and, for an X-bus or Unibus address, reads the device and returns the
+  address's bits 8-21 as the frame.
 - [Medium] src/core/pager.c, include/lm/mem.h: the funnel has no forced
   write kind (contract 18, 19), so the transporter's
   `CHECK-PAGE-WRITE-FORCE` path of `lm_pager_fault` is unreachable; add it
@@ -759,6 +755,10 @@ that falls outside or between its packages.
 
 ### Interpreter
 
+- [Medium] docs/callee-contract.md: the stack-group contract (13) needs
+  `lm_cont_apply_return(vm, t)`, the continuation of token 3116 (the
+  microcode apply's return), and instruction contract 19.13 leaves
+  `INTERNAL-APPLY` to the callee contract; it specifies neither.
 - [Medium] docs/state-contract.md D7, docs/boot-contract.md 7: the
   local-block pointer (`A-LOCALP`) is read not only by `LOCAL` operands
   but, for example, by stack closures (`uc-stack-closure` 328-619), the
@@ -967,6 +967,12 @@ that falls outside or between its packages.
 
 ### Devices
 
+- [Medium] design.md 11.2, docs/device-contract.md 9: design 11.2's host
+  block store (`disk_read`, `disk_write` of `struct lm_host`) differs
+  from the disk layer the code and the device contract use: a read-only
+  base image and a write overlay in caller-owned memory
+  (`lm_disk_config_t`), with the host persisting the overlay. Owner to
+  confirm the disk layer and edit design 11.2 to match.
 - [Medium] src/dev: a machine loaded from a state image has no device
   record (state contract dependency of docs/device-contract.md 8), so
   every TV memory access stops, `lm run --dump` cannot dump, and
@@ -977,13 +983,6 @@ that falls outside or between its packages.
   the middle of a page (an absent frame of a partial store, the running
   word guard) leaves that page partly moved; contract 2.4 allows a stop
   only between pages. Check the page's frame before moving it.
-- [Medium] docs/device-contract.md section 9: the interface table differs
-  from the code. `lm_disk_transfer`, `lm_devices_tick` and
-  `lm_kbd_deliver` take the instruction (`insn_t`) whose report a stop
-  fills, `lm_kbd_deliver` returns delivered, waits or stopped, and the
-  disk layer is a read-only base image with a caller-owned write overlay
-  (lm/devices.h `lm_disk_config_t`) rather than the host's
-  `disk_read`/`disk_write`. A specification-role edit.
 - [Low] docs/device-contract.md 2.4: "a list of more than 177777 CCWs
   stops before CCW 200000" is ambiguous by one; src/dev/disk.c stops
   before CCW index 200000 (so 200000 CCWs complete). Settle the wording
@@ -1094,16 +1093,15 @@ that falls outside or between its packages.
   `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`, `ARRAY-TO-BIGNUM` and
   `%COMPLEX-CONS`. Specify them in the same contract when a workload
   needs them; `\` and `INTERNAL-FLOOR-1` run often in the boot.
-- [Medium] docs/numbers-contract.md section 15: `lm_call_micro` is a
-  forward reference to the callee contract, which names no interface
-  for the micro-to-macro call yet, and
-  `A-ZUNDERFLOW` and `A-NUM-CNSADF` are not yet described in
-  docs/state-contract.md; section 10 lists the registers a restart needs
-  but not per trap entry. Reconcile the names and add a per-entry
-  register table when those contracts land.
-- [Medium] docs/allocator-contract.md section 12: the `lm_alloc`
-  signature has no argument for the register-tagged roots that section
-  6 and docs/numbers-contract.md 9.2 require of a number cons; add it.
+- [Medium] docs/numbers-contract.md section 15, docs/callee-contract.md
+  12.3: the support-vector call of 6.5 is `lm_ucall` with `ARITH-OUT`'s
+  micro-stack tokens, which the contract does not yet name with their
+  continuations, or for a `D-RETURN` row (token 1530) `MMJCALL`'s
+  `D-RETURN` form, whose interface the callee contract has not fixed;
+  and `A-ZUNDERFLOW` and `A-NUM-CNSADF`
+  are not yet described in docs/state-contract.md; section 10 lists the
+  registers a restart needs but not per trap entry. Name the tokens
+  and add a per-entry register table.
 - [Medium] docs/numbers-contract.md section 11: a bignum multiply or
   divide of two long operands can run about 2^36 digit steps inside one
   instruction. Define how such work is counted against the run's CPU

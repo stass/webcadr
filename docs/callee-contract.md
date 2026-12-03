@@ -636,6 +636,32 @@ stops with a report: the CADR would resume at an address computed from
 a non-FEF word (uc-call-return 792-802), which is correct only when the
 two pointers lie close (CE6).
 
+### 12.3 The micro-to-macro call
+
+A routine that calls Lisp from inside an instruction uses two
+interfaces this contract provides (the instruction contract's 17.14
+states their steps):
+
+* `lm_ucall_open(vm)`: `P3ZERO` (uc-call-return 10-28), as 9 step 3
+  opens its block: a call state with destination 4 (`D-MICRO`) and the
+  deltas of 14.2, `FIX 0` twice, and `ipmark` set.
+* `lm_ucall(vm, nargs, tokens, ntokens)`: `MMCALL`; after the caller
+  has pushed the function word and `nargs` arguments, leave the current
+  frame with the token list (the routine's micro-stack) saved as a
+  micro-stack block, and activate the open block by 14.4 whatever its
+  function word is. A return to `D-MICRO` restores the block and runs
+  the innermost token's continuation (stack-group contract 7.4).
+
+`MMJCALL` (uc-call-return 2104-2122) is `MMCALL` except when the
+routine's return token is 1530 (`QMDDR`): a MISC with `D-RETURN`
+(instruction contract 17.3) or a U-entry called as a function. Then it
+pops that token, makes the destination `D-RETURN` (`MMJCALR`) and saves
+no block, as 9 steps 5-6 do. Otherwise, as for the numbers contract's
+support-vector call (its 6.5, `ARITH-OUT`) from any other destination,
+it is `lm_ucall` with the routine's tokens, whose continuation finishes
+the instruction. The `D-RETURN` form's interface is not yet fixed
+(TODO.md).
+
 ## 13. Errors
 
 | Condition | Where | Trap or stop | State at the trap |

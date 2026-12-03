@@ -249,8 +249,9 @@ space quantum; it must equal `layout.json` `area_layout` `dynamic_origin`
 690-691). None of these is in the compared A-memory set; `lm_boot`
 uses them for B8, the page-table declaration and the constants origin
 (section 7), and refuses a world whose fixed-area origins differ from
-`layout.json` `area_layout`, since the runtime's memory layout is built
-from that table.
+`layout.json` `area_layout` (generated as `LM_AREA_ORIGIN_<name>` and
+`LM_DYNAMIC_ORIGIN`, `include/lm/address_layout.h`), since the
+runtime's memory layout is built from that table.
 
 **B10. Words the boot resets** (`BEG0000`, `uc-cold-disk` 644-676; `A-SELF`
 and `A-SG-PREVIOUS-STACK-GROUP` at 724-725).
@@ -279,9 +280,13 @@ of bits 8-31 of the band's name word, the name's last three characters
 (`OD2`: `1214442117`). Not compared and not held in A-memory (state
 contract 1.2: not modelled): `A-DISK-OFFSET` (A 314) is the `PAGE`
 start (1292) and `A-DISK-MAXIMUM` (A 315) its size (65536);
-`lm_boot` declares them to the pager as the paging partition (pager
-contract section 19), which keeps them and passes the block,
-offset + page, to the disk primitive (device contract 2.4).
+`lm_boot` declares them to the pager as the paging partition
+(`lm_pager_attach`, pager contract section 19), which keeps them and
+passes the disk address of block offset + page (pager contract 9 step
+1) to the disk primitive (device contract 2.4). `lm_boot` also sets
+`A-DISK-MAXIMUM` in `vm->disk_maximum`, with `disk_known`: the
+allocator's region creation reads it (allocator contract 4), and stops
+until it is set.
 
 **B12. Scratch-pad words** (`uc-cold-disk` 678-689, 709-718). From
 `SCRATCH-PAD-INIT-AREA` (virtual 1000, in frame 2): `A-AMCENT` (A 41) :=

@@ -232,7 +232,7 @@ of 142 has no runtime counterpart.
 2. **Static state.** Read `SG-REGULAR-PDL` and `SG-SPECIAL-PDL` by a
    typed read (the `TRANSPORT` kind, 178, 192), each must be a
    `DTP-ARRAY-POINTER`, and take each array's data origin and length
-   (`GAHD1`; Dependencies, `lm_array_data`). Read the two limits raw;
+   (`GAHD1`; Dependencies, `lm_array_decode`). Read the two limits raw;
    each must be a `DTP-FIX`. Then `A-QLPDLO` := the regular origin,
    `A-QLPDLH` := origin + limit; `A-QLBNDO` := the special origin,
    `A-QLBNDRH` := origin + length, `A-QLBNDH` := origin + limit. A limit
@@ -512,14 +512,16 @@ Four things set it; each also needs its source enabled in
 
 | Source | Enable | Sets `sb_request` when | Owner |
 |---|---|---|---|
-| 60 Hz clock | bit 3 (`M-SBS-CLOCK`, `:CLOCK` 10) | the tick handler finds the countdown expired (below) | this contract; the tick's other work is S3.4's |
-| Unibus input (the keyboard) | bit 1 (`M-SBS-UNIBUS`, `:UNIBUS` 2) | the interrupt handler stores a word into a channel whose buffer-end word has `%%UNIBUS-CSR-SB-ENABLE` set (uc-interrupt 143-146) | the keyboard device (S3.12) |
-| Chaosnet receive | bit 2 (`M-SBS-CHAOS`, `:CHAOS` 4) | a packet is received (`sys/ucadr/uc-chaos.lisp` 79-80) | the network device |
+| 60 Hz clock | bit 3 (`M-SBS-CLOCK`, `:CLOCK` 10) | the tick handler finds the countdown expired (below) | `docs/device-contract.md` section 4 step 4 |
+| Unibus input (the keyboard) | bit 1 (`M-SBS-UNIBUS`, `:UNIBUS` 2) | the interrupt handler stores a word into a channel whose buffer-end word has `%%UNIBUS-CSR-SB-ENABLE` set (uc-interrupt 143-146) | `docs/device-contract.md` 3.2 |
+| Chaosnet receive | bit 2 (`M-SBS-CHAOS`, `:CHAOS` 4) | a packet is received (`sys/ucadr/uc-chaos.lisp` 79-80) | `docs/device-contract.md` section 13 |
 | reinstatement | none | `INHIBIT-SCHEDULING-FLAG` returns to `NIL` with a break deferred | instruction contract 15.6; section 5 step 14 |
 
 Bit 0 (`:CALL`) is obsolete: no microcode sets a request from it.
 
-**The clock** (`INTRX0`, uc-interrupt 307-327). At each boundary at
+**The clock** (`INTRX0`, uc-interrupt 307-327), which the device
+contract's 60 Hz tick (`lm_devices_tick`, its section 4) runs as its
+step 4. At each boundary at
 which one or more 60 Hz ticks fall due (design 11.1; the reference
 raises one TV interrupt for several ticks due at one boundary,
 `docs/reference.md`), the handler runs once:
@@ -529,8 +531,9 @@ raises one TV interrupt for several ticks due at one boundary,
 * Otherwise: `tv_clock_counter` := `A-TV-CLOCK-RATE` (A 170) - 1, and
   if bit 3 of M 34 is set, `sb_request` := 1.
 
-Whether the reference runs this path at all is the state contract's
-open decision D5; this contract does what the microcode defines.
+Whether it runs at all is the device contract's (section 4: the tick
+handler runs only under that section's TV interrupt condition; state
+contract D5).
 
 ## 10. Taking a sequence break
 
@@ -637,8 +640,6 @@ bool lm_sg_call(lm_t *vm, const uint32_t *tokens, unsigned ntokens);
 bool lm_sg_exhaust(lm_t *vm);              /* 8.4, from 14.8 step 7 */
 /* Section 10: take a pending sequence break at a boundary. */
 bool lm_sb_take(lm_t *vm);
-/* Section 9: the clock's part of a 60 Hz tick. */
-void lm_sb_tick(lm_t *vm);
 ```
 
 Each returns false when it stopped or trapped, with the stop recorded
@@ -665,16 +666,19 @@ the misc handlers, `lm_sg_call`, `lm_sg_exhaust` and `lm_return` share.
   `%%SG-ST-PROCESSING-ERROR` and writes the `SG-AC-*` words its error
   table names. `lm_trap_restart(vm, token)` runs an error-table key or
   restart address found in a block (7.4).
-* Allocator contract (S3.3): `lm_array_data(vm, array, &origin,
-  &length)`, an array's data origin and length as `GAHD1` computes them
-  for a PDL array with a leader.
+* Misc primitives (the instruction contract's array rows):
+  `lm_array_decode(vm, a)`, `GAHD1`, the same interface the callee
+  contract (section 17) names, giving an array's data origin and length
+  as `GAHD1` computes them, here for a PDL array with a leader.
 * Non-local contract (S3.6): writes `A-CATCH-ACTION` (A 441, shared with
   `A-SG-TEM1`) where the throw microcode does, so the stale word of
   10 step 8 is the CADR's.
-* Clock and event replay (S3.4): calls `lm_sb_tick` once at each
-  boundary at which ticks fall due, besides the handler's other work
-  (mouse, disk idle time, Chaosnet wakeup). Keyboard (S3.12) and network
-  devices set `sb_request` when section 9's condition holds.
+* Device contract (`docs/device-contract.md`, S3.4 and S3.12): its 60
+  Hz tick (`lm_devices_tick`, section 4) runs the clock countdown of
+  section 9, under its own section 4 conditions, and its
+  keyboard delivery (3.2) and Chaosnet receive (13) set `sb_request`
+  when section 9's conditions hold; the run loop calls `lm_sb_take` at
+  a boundary where the request holds.
 
 ## 14. Worked examples
 

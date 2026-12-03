@@ -408,7 +408,7 @@ and decreases `sp` by 1 (`QIPOP`, 302). Then:
 
 | `reg` | Store | `t` after |
 |---|---|---|
-| 0-3 (FEF) | Typed write: `lm_mem_write_typed(va, LM_KIND_TRANSPORT_WRITE, t)` at `pointer(word at ap) + index`. It follows forwards by the `TRANSPORT-WRITE` outcomes (`transport.json`), stores the typed pointer of `t` with the CDR code of the word it replaces, and runs the GC write test on the stored word (`QSTFE`, `XSET2`, uc-macrocode 312-324) | typed pointer of `t` |
+| 0-3 (FEF) | Typed write: `lm_write_typed(vm, va, LM_KIND_TRANSPORT_WRITE, t)` at `pointer(word at ap) + index`. It follows forwards by the `TRANSPORT-WRITE` outcomes (`transport.json`), stores the typed pointer of `t` with the CDR code of the word it replaces, and runs the GC write test on the stored word (`QSTFE`, `XSET2`, uc-macrocode 312-324) | typed pointer of `t` |
 | 5 (LOCAL) | Raw write of the whole word `t`, CDR code included, at the LOCAL address of 4.3 (`QSTLOC`, 327-329) | unchanged |
 | 6 (ARG) | Raw write of the whole word `t` at the ARG address of 4.4 (`QSTARG`, 332-334) | unchanged |
 | 4, 7 | The dispatch traps (`P-BIT TRAP`, uc-macrocode 172, 175). The error table has no entry at the trapping dispatch (the table, `ucode.json` `error_table`, has no entry between I-memory 301 and 535 octal), so what the guest's error handler does with it is not known. The runtime stops `UNIMPLEMENTED` with a report naming the store; `POP` has already popped | unchanged |
@@ -2005,10 +2005,14 @@ its argument descriptor list (ADL), and how a frame returns and delivers
 its value. It defines the three operations of design 5.3:
 
 ```c
-void lm_call_open(lm_t *vm, lm_q_t fn, uint32_t dest);  /* 14.2 */
-void lm_call_activate(lm_t *vm);                         /* 14.4 */
-void lm_return(lm_t *vm, lm_q_t value);                  /* 14.8 */
+bool lm_call_open(lm_t *vm, lm_q_t fn, uint32_t dest);  /* 14.2 */
+bool lm_call_activate(lm_t *vm);                         /* 14.4 */
+bool lm_return(lm_t *vm);                                /* 14.8 */
 ```
+
+Each returns false after a trap or stop; design 7 gives the
+interpreter's spelling. `lm_return` returns the value in `t`; the
+contracts write `lm_return(vm, x)` for "`t` := `x`, then return".
 
 Other callee types, catch and unwind, multiple values, stack-group
 returns and special-variable binding belong to other packages; this
@@ -3481,7 +3485,7 @@ by 6.6. Pops 2.
 into `t` (typed pointer). Then as ARRAY-LEADER up to the leader address;
 at its trap 12115 the value is popped already and is in `t`.
 Write `t` (CDR code 0, the whole word) at the slot by the funnel's raw
-write after the write test (`lm_mem_write_tested`; the microcode's
+write after the write test (`lm_write_tested`; the microcode's
 `WRITE-MEMORY-DATA-START-WRITE` then `GC-WRITE-TEST`,
 `XSET-ARRAY-LEADER-AREFI`, uc-array 1694-1699): the slot's old word is
 not read and its CDR code is not kept. `t` stays the value. Deliver by
@@ -4333,7 +4337,7 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
 
 ### 17.14 Dependencies
 
-* **S3.5** (`docs/callee-contract.md`):
+* **S3.5** (`docs/callee-contract.md` 12.3):
   * `lm_ucall_open(vm)`: `P3ZERO`; push the call state with destination
     4 and the deltas of 14.2, then `FIX 0` twice, and set `ipmark`.
   * `lm_ucall(vm, nargs, tokens, ntokens)`: `MMCALL`; leave the current
@@ -4341,7 +4345,7 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
     special-PDL check and trap 1365) and activate the open block,
     whatever the function word is (a symbol through its function cell, a
     `DTP-U-ENTRY`, a FEF).
-  * The U-entry callee (callee-contract section 9, `lm_misc_apply`) runs
+  * The U-entry callee (callee-contract section 3 step 9, `lm_misc_apply`) runs
     the routine with `d0` = 1 and token 1530, as a MISC with `D-RETURN`.
   * A `D-MICRO` return restores the block and calls
     `lm_equal_resume(vm, tokens, ntokens, t)` (17.8) when the innermost
@@ -4380,9 +4384,9 @@ target and address; citations as in sections 13 and 16, adding
 **Dependencies.** Part A's bignum and flonum paths belong to
 `docs/numbers-contract.md` (S3.11), which lists those of `\`, `ASH`, the
 logical rows and `*BOOLE` among its open items; until they are specified
-the runtime stops there (18.A2). Part B needs `lm_mem_write_tested`
-(design 4.5, S3.3a: the raw write after the GC write test, stopping
-where the test would copy) and `lm_mem_write` (the raw write with no
+the runtime stops there (18.A2). Part B needs `lm_write_tested`
+(allocator contract 12: the raw write followed by the GC write test,
+which may copy an extra-PDL object) and `lm_mem_write` (the raw write with no
 test), and the trap package (design 8.3) saving and restoring `VMA`
 (`SG-SAVED-VMA`) across a `TRANS-TRAP`, so a header read resumes at the
 address it read (`docs/state-contract.md` D1). Every trap of both parts
@@ -4875,7 +4879,7 @@ n) * b`, the first element of a word in its low bits, as in 16.8:
 stored like it) or keep the slot's CDR code (`ART-Q-LIST`); neither
 follows a forward in the slot, which is overwritten (the microcode reads
 without a transport, uc-array 1491-1492). The write test is
-`lm_mem_write_tested` as in 16.10 (`GC-WRITE-TEST` after
+`lm_write_tested` as in 16.10 (`GC-WRITE-TEST` after
 `WRITE-MEMORY-DATA-START-WRITE`, uc-array 1484-1496). An `ART-32B` store
 writes `v` whole with no check and no write test, so a later AR-1 reads
 back `FIX` of its 25-bit pointer (16.8). The store is the instruction's
@@ -5246,7 +5250,7 @@ against it. `d` is the true frame size while the frame is under 1024
 words, which every frame the compiler builds is.
 
 **The list store.** `QRAR4` (uc-fctns 706-713): the funnel's typed write
-`lm_mem_write_typed(pointer(c), LM_KIND_TRANSPORT_WRITE, v)`. It follows
+`lm_write_typed(vm, pointer(c), LM_KIND_TRANSPORT_WRITE, v)`. It follows
 the cell by the `TRANSPORT-WRITE` outcomes (a `DTP-NULL`, `DTP-TRAP` or
 `DTP-FREE` word is overwritten, 5), stores `v`'s typed pointer with the
 CDR code of the word it replaces, and runs the write test; the write
@@ -5325,7 +5329,7 @@ neither pops nor sets `t`.
         its typed pointer with `CDR-NORMAL` at `c`, write test.
      6. Pop the location word; raw write at its pointer `L` of the word
         `DTP-HEADER-FORWARD` (11), pointer `c`, CDR code 0, after the
-        write test (`lm_mem_write_tested`).
+        write test (`lm_write_tested`).
      7. Pop `r` (the CADR returns the popped word, which is `r`).
 
      The CADR can take a sequence break in the allocation ("THIS CODE
@@ -5647,15 +5651,14 @@ instruction's start, `pc` past it.
 
 The rows use, from the other contracts:
 
-* `lm_alloc(m, LIST, spec, 2, false, &a)` and `lm_alloc_write_test(m,
-  va, w)` (`docs/allocator-contract.md` sections 3, 7): the cons of
-  19.3 step 5.
-* `lm_area_number(m, va)`, to be added to the allocator contract's
-  interfaces, which own the address-space map and region tables it
-  reads: `%AREA-NUMBER` (`XARN`, uc-pf 1234-1244), `FIX` of the area
+* `lm_alloc(vm, LIST, spec, 2, false, no roots, &a)` and
+  `lm_alloc_write_test(vm, va, w)` (`docs/allocator-contract.md`
+  sections 3, 7, 12): the cons of 19.3 step 5.
+* `lm_area_number(vm, va, &area)` (allocator contract 12, which owns the
+  address-space map and region tables it reads): `%AREA-NUMBER` (`XARN`, uc-pf 1234-1244), `FIX` of the area
   holding `va`, or `NIL` when no region holds it. It does not trap.
-* `lm_page_representation(m, va)`, to be added to the pager
-  contract's interfaces, which own the page hash table: the
+* `lm_pager_representation(vm, va, &rep)` (pager contract 18, which owns the
+  page hash table): the
   representation type in the meta bits of the page holding `va` (PHT2
   bits 16-17), which the CADR reads from its map after making the map
   entry valid (`D-GET-MAP-BITS`). The page holding `L` was just read in
