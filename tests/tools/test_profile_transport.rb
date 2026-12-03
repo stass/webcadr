@@ -88,13 +88,22 @@ class TestProfileTransport < Minitest::Test
       (CALL-IF-BIT-CLEAR (BYTE-FIELD 1 4) READ-I-ARG TRANS-REALLY-TRAP)
     TRANS-DROP-THROUGH (FAKE)
     TRANS-SRP
-      (FAKE MD)
+      (JUMP-IF-BIT-SET (LISP-BYTE %%SELF-REF-MONITOR-FLAG) MD TRANS-MONITOR)
       (JUMP-IF-BIT-CLEAR (BYTE-FIELD 1 0) READ-I-ARG TRANS-EVCP-1)
+      (JUMP-IF-BIT-CLEAR (LISP-BYTE %%FAKE-FLAG) MD TRANS-FAKE)
+    TRANS-FAKE (FAKE)
+    TRANS-MONITOR
+      (CALL-IF-BIT-SET READ-I-ARG (A-CONSTANT 40) TRANS-REALLY-TRAP)
+      (FAKE VMA-START-READ ADD VMA)
     TRANS-EVCP
       (JUMP-IF-BIT-CLEAR (BYTE-FIELD 1 0) READ-I-ARG TRANS-EVCP-1)
     TRANS-HFWD
-    TRANS-INVZ (FAKE)
-    TRANS-BFWD (FAKE)
+    TRANS-INVZ (FAKE VMA-START-READ SELECTIVE-DEPOSIT VMA Q-ALL-BUT-POINTER)
+    TRANS-BFWD
+      (FAKE VMA-START-READ DPB READ-MEMORY-DATA Q-POINTER)
+      (FAKE SUB VMA A-TRANS-VMA)
+      (FAKE DTP-HEADER-FORWARD ILLOP)
+      (FAKE SUB READ-MEMORY-DATA A-TEM1)
     TRANS-OLDP-EVCP
       (JUMP-IF-BIT-CLEAR (BYTE-FIELD 1 1) READ-I-ARG TRANS-OLD0)
       (JUMP-IF-BIT-SET (BYTE-FIELD 1 0) READ-I-ARG TRANS-OLD0)
@@ -130,6 +139,17 @@ class TestProfileTransport < Minitest::Test
     (SETQ UC-PAGE-FAULT '(
     (DEF-DATA-FIELD MAP-OLDSPACE-META-BIT 1 19.)
     (DEF-DATA-FIELD MAP-EXTRA-PDL-META-BIT 1 18.)
+    (DEF-DATA-FIELD MAP-ACCESS-STATUS-AND-META-BITS 10. 14.)
+    GET-MAP-BITS
+      (FAKE A-LOWEST-DIRECT-VIRTUAL-ADDRESS GET-MAP-BITS-1)
+      (FAKE %%REGION-OLDSPACE-META-BIT %%REGION-EXTRA-PDL-META-BIT)
+    GET-MAP-BITS-1 (FAKE MD-WRITE-MAP)
+    PGF-L1A (FAKE VMA-WRITE-MAP MAP-WRITE-ENABLE-SECOND-LEVEL-WRITE)
+    PGF-MAP-MISS (FAKE A-LOWEST-DIRECT-VIRTUAL-ADDRESS PGF-L2A)
+    PGF-MM0
+      ((FAKE) (A-CONSTANT 60))
+      (FAKE VMA-WRITE-MAP MAP-ACCESS-STATUS-AND-META-BITS)
+    PGF-L2A (FAKE)
     ))
   LISP
 
@@ -270,7 +290,7 @@ class TestProfileTransport < Minitest::Test
 
   def test_a_handler_whose_tests_differ_from_its_rules_is_refused
     refuse(edit(T::TRANSPORTER, "(BYTE-FIELD 1 3) READ-I-ARG", "(BYTE-FIELD 1 5) READ-I-ARG"),
-           /I-ARG tests at TRANS-OQF are not its rules/)
+           /tests at TRANS-OQF are not its rules/)
   end
 
   def test_a_handler_that_jumps_elsewhere_is_refused
@@ -284,7 +304,7 @@ class TestProfileTransport < Minitest::Test
   end
 
   def test_another_instruction_reading_the_i_arg_is_refused
-    refuse(edit(T::TRANSPORTER, "TRANS-BFWD (FAKE)", "TRANS-BFWD (FAKE READ-I-ARG)"), /not a test of one I-ARG bit/)
+    refuse(edit(T::TRANSPORTER, "(FAKE VMA-START-READ ADD VMA)", "(FAKE READ-I-ARG ADD VMA)"), /not a test of one I-ARG bit/)
   end
 
   def test_a_trap_without_its_error_table_entry_is_refused
@@ -348,5 +368,77 @@ class TestProfileTransport < Minitest::Test
 
     assert_equal %w[EXTRA-PDL-TRAP extra_pdl_check unverified], check.values_at("handler", "action", "status")
     assert_match(/13\.1/, check.fetch("confirm"))
+  end
+
+  SELF_REFERENCE = { "D-TRANSPORT\n  (TRANS-TRAP) (TRANS-TRAP)\n  (TRANS-OLD) (R-BIT)\n  (R-BIT) (R-BIT)\n  " \
+                     "(TRANS-OLD0) (TRANS-OQF)" => "D-TRANSPORT\n  (TRANS-TRAP) (TRANS-TRAP)\n  (TRANS-OLD) (R-BIT)\n  " \
+                                                   "(R-BIT) (R-BIT)\n  (TRANS-SRP) (TRANS-SRP)" }.freeze
+
+  def test_a_self_reference_tests_the_word_before_the_i_arg
+    change = edit(T::PARAMETERS, *SELF_REFERENCE.first)
+    srp = table(change).dig("handlers", "entries").find { _1.fetch("label") == "TRANS-SRP" }
+
+    assert_equal [["%%SELF-REF-MONITOR-FLAG", nil, "set"], [nil, 0, "clear"]],
+                 srp.fetch("rules").map { _1.values_at("word_field", "i_arg_bit", "when") }
+    access = table(change).dig("actions", "entries").find { _1.fetch("access") == "TRANSPORT-HEAD" }
+    outcome = access.fetch("entries").find { _1.fetch("data_type") == "DTP-HOP" }.fetch("map_bit_set")
+    assert_equal %w[TRANS-SRP self_reference unverified], outcome.values_at("handler", "action", "status")
+  end
+
+  def test_a_word_test_after_the_i_arg_test_is_refused
+    refuse(edit(T::TRANSPORTER, "(JUMP-IF-BIT-SET (LISP-BYTE %%SELF-REF-MONITOR-FLAG) MD TRANS-MONITOR)\n  " \
+                                "(JUMP-IF-BIT-CLEAR (BYTE-FIELD 1 0) READ-I-ARG TRANS-EVCP-1)",
+                "(JUMP-IF-BIT-CLEAR (BYTE-FIELD 1 0) READ-I-ARG TRANS-EVCP-1)\n  " \
+                "(JUMP-IF-BIT-SET (LISP-BYTE %%SELF-REF-MONITOR-FLAG) MD TRANS-MONITOR)"),
+           /tests at TRANS-SRP are not its rules/)
+  end
+
+  def test_a_word_test_in_a_handler_not_marked_word_dependent_is_refused
+    refuse(edit(T::TRANSPORTER, "READ-I-ARG ILLOP)\nTRANS-TRAP",
+                "READ-I-ARG ILLOP)\n  (JUMP-IF-BIT-SET (LISP-BYTE %%X) MD ILLOP)\nTRANS-TRAP"),
+           /TRANS-EVCP-1 tests the word but is not marked/)
+  end
+
+  def test_a_monitor_pointer_reads_the_following_word_after_an_unverified_mask_test
+    monitor = table.dig("handlers", "entries").find { _1.fetch("label") == "TRANS-MONITOR" }
+
+    assert_equal [[0o40, "set", { "label" => "TRANS-REALLY-TRAP" }, "unverified"]],
+                 monitor.fetch("rules").map { _1.values_at("i_arg_mask", "when", "then", "status") }
+    assert_equal({ "action" => "forward", "forward" => "following_word" }, monitor.fetch("otherwise"))
+  end
+
+  def test_forward_addresses_cite_the_steps_that_compute_them
+    entries = table.dig("forward_addresses", "entries").to_h { [_1.fetch("forward"), _1] }
+
+    assert_equal [["TRANS-OQF"], "pointer", ["address"], ["TRANS-INVZ"]],
+                 entries.fetch("one_q").values_at("handlers", "address", "steps").then { [*_1.first(2), *pairs(_1.last)] }
+    body = entries.fetch("body")
+    assert_equal [%w[header header_check offset address], ["TRANS-BFWD"] * 4], pairs(body.fetch("steps"))
+    assert_match(/modulo 2\^25/, body.fetch("rule"))
+    assert_equal %w[TRANS-MONITOR next], entries.fetch("following_word").values_at("handlers", "address").flatten
+  end
+
+  def pairs(steps) = [steps.map { _1.fetch("name") }, steps.map { _1.fetch("label") }]
+
+  def test_a_body_forward_without_its_header_check_is_refused
+    refuse(edit(T::TRANSPORTER, "(FAKE DTP-HEADER-FORWARD ILLOP)", "(FAKE ILLOP)"),
+           /0 instruction naming DTP-HEADER-FORWARD ILLOP at TRANS-BFWD/)
+  end
+
+  def test_a_word_pointing_at_a_direct_address_takes_the_map_bit_set_outcome
+    direct = table.fetch("direct_addresses")
+
+    assert_equal %w[map_bit_set set], direct.values_at("outcome", "meta_bits")
+    assert_equal %w[lowest meta_bits written fault fault_map invalid], pairs(direct.fetch("steps")).first
+  end
+
+  def test_a_fault_map_without_both_meta_bits_is_refused
+    refuse(edit(T::PAGE_FAULT, "(A-CONSTANT 60)", "(A-CONSTANT 40)"), /PGF-MM0 does not set both map meta bits/)
+  end
+
+  def test_a_clear_entry_that_neither_matches_nor_validates_is_refused
+    from, to = SELF_REFERENCE.first
+    refuse(edit(T::PARAMETERS, from, to.sub("(R-BIT) (R-BIT)\n  (TRANS-SRP)", "(TRANS-TRAP) (R-BIT)\n  (TRANS-SRP)")),
+           /TRANSPORT-HEAD DTP-PLAIN: the outcome for map bit clear neither matches/)
   end
 end

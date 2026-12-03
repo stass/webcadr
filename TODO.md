@@ -476,39 +476,48 @@ that falls outside or between its packages.
   directly (`DEALLOCATE-PAGES`, E4). Drop the affected entries on a write to
   the table's pages (or rebuild them from a frame-to-page reverse map when a
   frame is reused).
-- [Medium] src/core/mem.c `dispatch`, design.md 4.4: the tables give no map
-  meta bits for an address outside the paged space, so a typed access to
-  a word pointing into a window, whose outcome the map bit decides, stops
-  with `LM_MEM_UNSUPPORTED`. The cold load forwards microcode variables'
-  value cells (one-Q forwards) to A-memory window addresses, so reading
-  any of them stops. E4 (or the lockstep differential) gives the map bits
-  the CADR sees for the windows; then route them in `dispatch`.
+- [Medium] src/core/mem.c `dispatch`, design.md 4.4: a typed access to a
+  word pointing into a window, whose outcome the map bit decides, stops
+  with `LM_MEM_UNSUPPORTED`, so reading any microcode variable the cold
+  load forwards to the A-memory window stops. `transport.json`
+  `direct_addresses` gives the outcome: the map-bit-set entry for a
+  pointer into a window or its 24-bit form. Route them so; the gap, whose
+  map entries alias ordinary pages on the CADR, stays a stop.
 - [Medium] src/core/mem.c `dispatch`: when the map bit decides a word's
   outcome and the page it points to is an xlate miss, the typed access
-  stops with `LM_MEM_PAGE_FAULT` on that page. Whether the CADR's invalid
-  map reads the meta bits clear (and the transporter validates the map) or
-  set (and the word is used without a fault) is unverified; the lockstep
-  differential (design.md 13.1) settles it.
-- [Medium] profiles/100/transport.json `actions`: every `D-TRANSPORT` kind
-  takes `self_reference` for `DTP-SELF-REF-POINTER`, but the `TRANS-SRP`
-  handler's rule sends a kind without I-ARG bit 0 to `TRANS-EVCP-1`
-  (return, or `ILLOP` with bit 2): `TRANSPORT-CDR`, `-HEADER`, `-AC` and
-  `-SCAV` disagree. The funnel follows `actions` and stops with
-  `LM_MEM_UNIMPLEMENTED`. Specification role: re-derive the entries or
-  state why `depends_on_word` overrides the rule.
-- [Medium] src/core/mem.c `body_forward`, profiles/100/transport.json:
-  the new address is the header-forward's pointer plus the body word's
-  offset from the old header, read from the README's "a body-forward goes
-  through its object's header-forward"; the table has no field for the
-  arithmetic, and a read through it succeeds without an unverified mark.
-  A body-forward whose header is not below it, or does not hold a
-  header-forward, stops with `LM_MEM_UNSUPPORTED`. Specification role: add
-  the forward address rule to the table (per forward kind); the lockstep
-  differential confirms it.
+  stops with `LM_MEM_PAGE_FAULT` on that page. On the CADR a map miss
+  reads the meta bits clear (`transport.json` `direct_addresses`,
+  `invalid`, for a level-1 reload) and the map-bit-clear handlers validate
+  them through `GET-MAP-BITS`, which reads the region's bits without
+  swapping the page in, so the CADR takes no fault there. Take the bit
+  from the region instead; the lockstep differential (design.md 13.1)
+  confirms that a level-2 miss reads clear too.
+- [Low] tools/lib/lm/profile/transport.rb: the checks behind
+  `direct_addresses` and `forward_addresses` are by name. `check_direct`
+  trusts that a `transport` or `extra_pdl_check` outcome validates the
+  map (derive the labels from `map_bits` and check each block dispatches
+  through `D-GET-MAP-BITS` before its test); steps match symbols as a set,
+  so operand order (the body-forward's SUB) and the final deposit that
+  makes it modulo 2^25 are not checked; `check_fault_bits` does not tie
+  the constant's register to the map write or bound it by the field;
+  nothing checks that every `forward` kind has an address rule; only a
+  `(LISP-BYTE f) MD` test counts as testing the word.
+- [Low] profiles/100/transport.json `TRANS-MONITOR`: its I-ARG test names
+  the A-constant 40, so the bit it tests (bit 0 by the assembler, bit 5
+  by the comment's intent) is unknown, and its trap continues to the
+  following word on restart, which the shared `trap` end does not say.
+  Disassemble the instruction in the microcode image to settle the bit.
+- [Medium] src/core/mem.c `body_forward`: follow `transport.json`
+  `forward_addresses` `body` and drop the README reading from its
+  comment. The microcode takes the old header from the body-forward's
+  pointer wherever it is and computes the new address modulo 2^25; the
+  funnel refuses a header not below the word and does not wrap. A header
+  that is not a header-forward is `ILLOP` there (stopping is right).
 - [Medium] src/core/mem.c, design.md 4.5, 8.1: three table outcomes stop
   with `LM_MEM_UNIMPLEMENTED` because they depend on state the tables do
   not describe: `self_reference` (every D-TRANSPORT read of a
-  `DTP-SELF-REF-POINTER`, routine in flavor methods), `stack_closure_check`
+  `DTP-SELF-REF-POINTER`, routine in flavor methods; the word decides
+  `TRANS-SRP`, README transport `handlers`), `stack_closure_check`
   (every typed store of a `DTP-STACK-CLOSURE`) and `extra_pdl_check` (a
   stored pointer into an extra-PDL page). Old-space pointers stop with
   `LM_MEM_NEEDS_TRANSPORT` until the collector exists. Nothing sets

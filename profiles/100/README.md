@@ -553,27 +553,43 @@ An entry read directly from the source has no `status`. Otherwise:
     flags `P-BIT` and `R-BIT` (with the table's `default`): the dispatch
     drops through and the word is used as read.
   - `handlers`: each target and the labels its rules reach. `rules` are
-    the handler's I-ARG bit tests in order, the first whose bit is in the
+    the handler's tests in order, of an I-ARG bit (`i_arg_bit`) or of a
+    named field of the word (`word_field`), the first whose bit is in the
     state `when` names deciding (`then`); `otherwise` is what follows when
     none does: a `label` to go on to, or an outcome. `continues_at` names
     the shared code an outcome is reached through (`TRANS-INVZ`, which
     follows the external-value-cell, one-Q and header forwards alike);
     null when the outcome is the handler's own code. These are written in
     the extractor from the cited blocks and checked against them: the
-    rules against every instruction there that reads the I-ARG, and the
+    rules against the block's tests up to its last I-ARG test (a later
+    test of the word belongs to an `otherwise` that depends on the word)
+    and against every instruction there that reads the I-ARG, and the
     `otherwise` or `continues_at` label against the block's last
     unconditional jump, or without one the labels it falls through to.
     `depends_on_word` marks a handler whose outcome also depends on the
-    word or the addresses involved, which the rules alone do not decide.
+    word or the addresses involved, which the I-ARG alone does not decide;
+    its `otherwise` names that outcome, and a test of the word reached
+    before any I-ARG rule holds leaves the outcome to it. `TRANS-SRP` tests
+    the word's `%%SELF-REF-MONITOR-FLAG` before its I-ARG bit 0, so no
+    access kind decides a self-reference pointer by I-ARG: a monitor
+    pointer goes to `TRANS-MONITOR` (an I-ARG test that traps, then in
+    either case read the following word); any other is returned through `TRANS-EVCP-1` by a
+    kind without I-ARG bit 0 (`ILLOP` with bit 2) and resolved as an
+    instance variable by a kind with it. `TRANS-MONITOR`'s test names the
+    A-constant 40 where the others name a bit field, so it is recorded as
+    that mask (`i_arg_mask`), unverified, and decides no derived outcome:
+    the comment's intent (trap on a write, bit 5) and the assembler's
+    reading (bit 0) disagree. Its trap is a call: on restart the read
+    still moves to the following word.
   - Outcomes (`action`): `return` the word; `transport`, the object is
     moved out of old space, the new pointer stored back and the word
     dispatched again; `forward` (`forward`: `external_value_cell`,
-    `one_q`, `header`, `body`), the pointer is followed and what it
-    reaches dispatched again (a body-forward goes through its object's
-    header-forward); `trap`, the error-table entry `error` is signalled,
-    and the word the error handler supplies is returned; `illegal`, the
-    microcode halts (`ILLOP`); and the unverified `self_reference`
-    (instance-variable resolution), `extra_pdl_check` and
+    `one_q`, `header`, `body`), the read moves to a new address and what
+    it reaches is dispatched again (`forward_addresses`); `trap`, the
+    error-table entry `error` is signalled, and the word the error
+    handler supplies is returned; `illegal`, the microcode halts
+    (`ILLOP`); and the unverified `self_reference` (`TRANS-SRP`, which
+    the word decides, as above), `extra_pdl_check` and
     `stack_closure_check` (a stored pointer is copied out first when it
     would leave a temporary object referenced from elsewhere).
   - `old_space`: the dispatches the transport makes on the word it finds
@@ -590,15 +606,40 @@ An entry read directly from the source has no `status`. Otherwise:
     both entries drop through (immediates, but also headers and microcode
     entries, whose pointer field the transport ignores), else `other`,
     with its `handlers`.
+  - `forward_addresses`: for each `forward`, the `handlers` that forward
+    so and the new `address`: `pointer`, the forwarding word's pointer
+    (`TRANS-INVZ`, for external-value-cell, one-Q and header forwards);
+    `through_header`, for a body-forward: its pointer is the object's old
+    header, which must hold a header-forward (else `ILLOP`), and the new
+    address is that header-forward's pointer plus the word's offset from
+    the old header, modulo 2^25 (`TRANS-BFWD`; the header is read without
+    a transport); `next`, the address plus one (`TRANS-MONITOR`'s
+    `following_word`). The handler starts the read and returns to the
+    dispatch, which dispatches the word found there by the same access
+    kind. `steps` cite the instructions that compute the address, each
+    found as the one instruction of its block that names given symbols.
   - `actions` (derived): for each access kind and data type, the outcome
     for each map bit, with the `handler` the entry goes to.
+  - `direct_addresses` (derived): a word pointing at or above
+    `A-LOWEST-DIRECT-VIRTUAL-ADDRESS` in its 24-bit form (the windows and
+    their 24-bit forms) takes its kind's outcome for map bit set (`outcome`). Such an
+    address has no region: `GET-MAP-BITS` gives it both meta bits set and
+    writes them to the map, and a page fault at an X-bus or Unibus
+    address (`PGF-MM0`, whose constant is checked to set both) maps it
+    with both set (an A-memory window fault writes no map); a map miss
+    reads them clear (`PGF-L1A` fills a new second-level block with only
+    the write enable). The extractor checks against `actions` that each
+    outcome for map bit clear equals the one for map bit set or validates
+    the bits first (`transport` at `TRANS-OLD0`, `extra_pdl_check` at
+    `EXTRA-PDL-TRAP-1`) and then acts on them set. The gap (pointers
+    100000000-176775777) is outside the rule: the map ignores pointer
+    bit 24, so a gap pointer reads the map entry of the ordinary page
+    2^24 below it, and its outcome depends on the map's history.
   - Not read: `D-PB-TRANS`, the PDL-buffer refill's dispatch, whose
     handler restores the refill and transports as `TRANSPORT-NO-EVCP`;
     `D-ILLOP-IF-BAD-DATA-TYPE`, which no instruction dispatches on (its one
     use is commented out); and `D-TRANS-COPY`, which picks how a copy is
-    allocated. The monitored self-reference pointer's write test
-    (`TRANS-MONITOR`) names an A-constant where the other tests name a bit
-    field, so I-ARG bit 5 and `self_reference` stay unverified until the
+    allocated. I-ARG bit 5 and `self_reference` stay unverified until the
     lockstep differential settles them.
 
 ## Operation catalog
@@ -677,6 +718,6 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `objects.json` | `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
-| `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived) |
+| `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, forward addresses, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived), direct-address outcome (derived) |
 | `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp` | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, error-table entries with restart addresses |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

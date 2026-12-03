@@ -62,8 +62,8 @@ module LM
       SOURCES = { CONSTANTS => {}, PARAMETERS => { base: 8 }, TRANSPORTER => { base: 8 }, PAGE_FAULT => { base: 8 },
                   STACK_CLOSURE => { base: 8 }, HALT => { base: 8 } }.freeze
 
-      SECTIONS = %w[dispatch_index unused_data_types map_bits i_arg_bits access_kinds handlers dispatches old_space
-                    data_type_classes actions].freeze
+      SECTIONS = %w[dispatch_index unused_data_types map_bits i_arg_bits access_kinds handlers
+                    forward_addresses dispatches old_space data_type_classes actions direct_addresses].freeze
 
       DATA_TYPES = "Q-DATA-TYPES"
       DATA_TYPE_FIELD = "Q-DATA-TYPE"
@@ -145,14 +145,20 @@ module LM
       # The shared code that follows a forwarding word's pointer.
       FOLLOW = "TRANS-INVZ"
 
-      # Each handler: its file; rules, the I-ARG tests of its block in order
-      # as [bit, :set or :clear, target], the first that holds deciding;
+      # The self-reference pointer's flag that makes it a monitor: TRANS-SRP
+      # tests it in the word before any I-ARG bit.
+      MONITOR_FLAG = "%%SELF-REF-MONITOR-FLAG"
+
+      # Each handler: its file; rules, the tests of its block in order as
+      # [bit, :set or :clear, target] for an I-ARG bit or [field, :set or
+      # :clear, target] for a named field of the word, the first that holds
+      # deciding (a test of the word leaves the outcome to the word);
       # otherwise, what follows when none holds (a label or an outcome);
       # to, the label the block jumps or falls through to for an outcome
       # reached through shared code; family, "write_test" for the write
       # test's handlers (else "transport"); and depends_on_word, set when the
       # outcome also depends on the word or the addresses involved, so the
-      # rules alone do not decide it.
+      # I-ARG alone does not decide it; otherwise names that outcome.
       HANDLERS = {
         "TRANS-OLD" => { file: TRANSPORTER, rules: [[1, :set, "TRANS-DROP-THROUGH"]], otherwise: "TRANS-OLD0" },
         "TRANS-OLD0" => { file: TRANSPORTER, rules: [], otherwise: TRANSPORT },
@@ -166,8 +172,11 @@ module LM
         "TRANS-OQF" => { file: TRANSPORTER, rules: [[3, :set, "TRANS-DROP-THROUGH"], [2, :set, "ILLOP"]],
                          otherwise: forward("one_q"), to: FOLLOW },
         "TRANS-BFWD" => { file: TRANSPORTER, rules: [], otherwise: forward("body") },
-        "TRANS-SRP" => { file: TRANSPORTER, rules: [[0, :clear, "TRANS-EVCP-1"]], depends_on_word: true,
-                         otherwise: depends("self_reference", on: "monitor and relocation flags, and SELF,") },
+        "TRANS-SRP" => { file: TRANSPORTER, rules: [[MONITOR_FLAG, :set, "TRANS-MONITOR"], [0, :clear, "TRANS-EVCP-1"]],
+                         depends_on_word: true,
+                         otherwise: depends("self_reference", on: "monitor, relocation and map-leader flags, and SELF,") },
+        "TRANS-MONITOR" => { file: TRANSPORTER, rules: [[[:mask, 0o40], :set, "TRANS-REALLY-TRAP"]],
+                             otherwise: forward("following_word") },
         "EXTRA-PDL-TRAP" => { file: TRANSPORTER, rules: [[0, :set, "EXTRA-PDL-TRAP-0"]], family: "write_test",
                               depends_on_word: true, otherwise: depends("extra_pdl_check", on: "pointer and destination") },
         "STACK-CLOSURE-TRAP" => { file: STACK_CLOSURE, rules: [], family: "write_test", depends_on_word: true,
@@ -184,6 +193,52 @@ module LM
       OLD_SPACE_ACTIONS = { "TRANS-OLD-COPY" => "copy", "TRANS-OLD-GC-FWD" => "snap",
                             "TRANS-OLD-BODY-FWD" => "snap_through_header",
                             "TRANS-OLD-HDR-FWD" => "by_representation", "ILLOP" => "illegal" }.freeze
+
+      # How each forward finds the address it reads next, by forward kind:
+      # the label whose block computes it, which ADDRESS_RULES entry it
+      # follows, and the steps that show it, each the symbols that exactly
+      # one instruction of the block names.
+      VIA_POINTER = { at: FOLLOW, address: "pointer",
+                      steps: { "address" => %w[VMA-START-READ SELECTIVE-DEPOSIT VMA Q-ALL-BUT-POINTER] } }.freeze
+      FORWARD_ADDRESSES = {
+        "external_value_cell" => VIA_POINTER, "one_q" => VIA_POINTER, "header" => VIA_POINTER,
+        "body" => { at: "TRANS-BFWD", address: "through_header",
+                    steps: { "header" => %w[VMA-START-READ DPB READ-MEMORY-DATA Q-POINTER],
+                             "header_check" => %w[DTP-HEADER-FORWARD ILLOP], "offset" => %w[SUB VMA A-TRANS-VMA],
+                             "address" => %w[SUB READ-MEMORY-DATA A-TEM1] } },
+        "following_word" => { at: "TRANS-MONITOR", address: "next", steps: { "address" => %w[VMA-START-READ ADD VMA] } }
+      }.freeze
+      ADDRESS_RULES = {
+        "pointer" => "the forwarding word's pointer field",
+        "through_header" => "the body-forward's pointer is its object's old header, which must hold a " \
+                            "DTP-HEADER-FORWARD (else ILLOP); the new address is that header-forward's pointer plus " \
+                            "the word's offset from the old header, (header-forward pointer + address - body-forward " \
+                            "pointer) modulo 2^25, the pointer field of the 32-bit difference",
+        "next" => "the address of the monitor pointer plus one"
+      }.freeze
+
+      # Addresses at or above the microcode's lowest direct address (the
+      # A-memory, X-bus and Unibus windows, their 24-bit forms and the gap)
+      # have no page-table entry. The page-fault file's instructions that
+      # give their map meta bits: each step's label and the symbols exactly
+      # one instruction of its block names. PGF-MM0's constant (the A-
+      # constant the fault map step deposits) is checked to set both map
+      # bits.
+      DIRECT_LOWEST = "A-LOWEST-DIRECT-VIRTUAL-ADDRESS"
+      MAP_STATUS_FIELD = "MAP-ACCESS-STATUS-AND-META-BITS"
+      DIRECT_STEPS = {
+        "lowest" => { at: "GET-MAP-BITS", names: [DIRECT_LOWEST, "GET-MAP-BITS-1"] },
+        "meta_bits" => { at: "GET-MAP-BITS", names: %w[%%REGION-OLDSPACE-META-BIT %%REGION-EXTRA-PDL-META-BIT] },
+        "written" => { at: "GET-MAP-BITS-1", names: %w[MD-WRITE-MAP] },
+        "fault" => { at: "PGF-MAP-MISS", names: [DIRECT_LOWEST, "PGF-L2A"] },
+        "fault_map" => { at: "PGF-MM0", names: ["VMA-WRITE-MAP", MAP_STATUS_FIELD] },
+        # The level-1 map reload's fill of a new second-level block: only
+        # the write enable, so each meta bit of a map miss reads clear.
+        "invalid" => { at: "PGF-L1A", names: %w[VMA-WRITE-MAP MAP-WRITE-ENABLE-SECOND-LEVEL-WRITE] }
+      }.freeze
+      # The outcomes whose handler validates the map's meta bits (the
+      # map_bits test label) before acting on them.
+      VALIDATING = { "transport" => "TRANS-OLD0", "extra_pdl_check" => "EXTRA-PDL-TRAP-1" }.freeze
 
       # The handlers whose entry for map bit clear marks a pointer the read
       # barrier checks.
@@ -212,13 +267,15 @@ module LM
         dispatches = TABLES.keys.map do |label|
           table(parameters, items[PARAMETERS], label:, types:, unused: unused.fetch("value"), index:, kinds:)
         end
+        outcomes = actions(dispatches, kinds:)
         {
           "dispatch_index" => index, "unused_data_types" => unused, "map_bits" => map_bits,
           "i_arg_bits" => i_arg_bits(handlers), "access_kinds" => { "form" => "ASSIGN", "entries" => kinds },
-          "handlers" => { "entries" => handlers }, "dispatches" => dispatches,
+          "handlers" => { "entries" => handlers }, "forward_addresses" => forward_addresses(files, items),
+          "dispatches" => dispatches,
           "old_space" => old_space(files, items, types:, unused: unused.fetch("value"), index:),
-          "data_type_classes" => data_type_classes(dispatches),
-          "actions" => actions(dispatches, kinds:)
+          "data_type_classes" => data_type_classes(dispatches), "actions" => outcomes,
+          "direct_addresses" => direct_addresses(files, items, map_bits:, actions: outcomes)
         }
       end
 
@@ -375,15 +432,22 @@ module LM
         end
       end
 
+      # The rules are the block's tests up to its last I-ARG test; tests of
+      # the word after it belong to an otherwise that depends on the word.
       def handler_entry(file, items, label:, handler:)
-        tests = i_arg_tests(file, block(file, items, label:))
+        found = tests(file, block(file, items, label:))
+        last = found.rindex { !_1.dig("rule", 0).is_a?(String) } || -1
+        tests = found.take(last + 1)
         unless tests.map { _1.fetch("rule") } == handler[:rules]
-          raise ExtractError, "#{file.path}: the I-ARG tests at #{label} are not its rules #{handler[:rules]}"
+          raise ExtractError, "#{file.path}: the tests at #{label} are not its rules #{handler[:rules]}"
+        end
+        if found.any? { _1.dig("rule", 0).is_a?(String) } && !handler[:depends_on_word]
+          raise ExtractError, "#{file.path}: #{label} tests the word but is not marked as depending on it"
         end
 
         family = handler.fetch(:family, "transport")
         tests.each do |test|
-          next if I_ARG_BITS.fetch(family).key?(test.dig("rule", 0))
+          next if !test.dig("rule", 0).is_a?(Integer) || I_ARG_BITS.fetch(family).key?(test.dig("rule", 0))
 
           raise ExtractError, "#{file.path}:#{test.dig("citation", "line")}: #{label} tests an I-ARG bit no " \
                               "#{family} handler defines"
@@ -409,28 +473,49 @@ module LM
       end
 
       def rule_entry(test)
-        bit, sense, target = test.fetch("rule")
-        { "i_arg_bit" => bit, "when" => sense.to_s, "then" => step(target), "citation" => test.fetch("citation") }
+        tested, sense, target = test.fetch("rule")
+        key, value = case tested
+                     in String then ["word_field", tested]
+                     in [:mask, mask] then ["i_arg_mask", mask]
+                     in Integer then ["i_arg_bit", tested]
+                     end
+        { key => value, "when" => sense.to_s, "then" => step(target), **test.except("rule") }
       end
 
       def step(target) = target.is_a?(String) ? { "label" => target } : target
 
-      # The I-ARG tests of a block: (HEAD (BYTE-FIELD 1 bit) READ-I-ARG
-      # target) for a bit-test HEAD. Any other instruction naming READ-I-ARG
-      # is refused.
-      def i_arg_tests(file, block)
+      # The tests of a block, in order, each a bit test (HEAD) of: an I-ARG
+      # bit, (HEAD (BYTE-FIELD 1 bit) READ-I-ARG target), or, unverified,
+      # (HEAD READ-I-ARG (A-CONSTANT mask) target) with one bit in mask,
+      # which TRANS-MONITOR uses; or a named field of the word, (HEAD
+      # (LISP-BYTE field) MD target). Any other instruction naming
+      # READ-I-ARG is refused.
+      def tests(file, block)
         block.filter_map do |item|
-          next unless nodes(item).any? { _1 in Sym[name: "READ-I-ARG"] }
-
           case item
           in List[items: [Sym[name: TEST_HEAD => head], List[items: [Sym[name: "BYTE-FIELD"], Int[value: 1],
                                                                       Int[value: 0..5 => bit]]],
                           Sym[name: "READ-I-ARG"], Sym[name: target]], tail: nil]
-            { "rule" => [bit, head[TEST_HEAD, :sense].downcase.to_sym, target], "citation" => file.cite(item) }
-          else raise ExtractError, "#{file.path}:#{item.line}: reads READ-I-ARG but is not a test of one I-ARG bit"
+            { "rule" => [bit, sense(head), target], "citation" => file.cite(item) }
+          in List[items: [Sym[name: TEST_HEAD => head], Sym[name: "READ-I-ARG"],
+                          List[items: [Sym[name: "A-CONSTANT"], Int[value: Integer => mask]], tail: nil],
+                          Sym[name: target]], tail: nil] if (1..MAX_I_ARG).cover?(mask) && mask.nobits?(mask - 1)
+            { "rule" => [[:mask, mask], sense(head), target], "citation" => file.cite(item), "status" => "unverified",
+              "confirm" => "disassembling the instruction in the microcode image: the test names an A-constant " \
+                           "mask and no bit field, so the I-ARG bit it tests is not shown (in the assembler the " \
+                           "A-source does not select the tested bit, which suggests bit 0)" }
+          in List[items: [Sym[name: TEST_HEAD => head], List[items: [Sym[name: "LISP-BYTE"], Sym[name: field]]],
+                          Sym[name: "MD"], Sym[name: target]], tail: nil]
+            { "rule" => [field, sense(head), target], "citation" => file.cite(item) }
+          else
+            next unless nodes(item).any? { _1 in Sym[name: "READ-I-ARG"] }
+
+            raise ExtractError, "#{file.path}:#{item.line}: reads READ-I-ARG but is not a test of one I-ARG bit"
           end
         end
       end
+
+      def sense(head) = head[TEST_HEAD, :sense].downcase.to_sym
 
       # TRANS-REALLY-TRAP must signal the error its outcome names.
       def check_trap(file, items)
@@ -443,11 +528,85 @@ module LM
         I_ARG_BITS.flat_map do |family, bits|
           bits.map do |bit, meaning|
             tested = handlers.select do |handler|
-              handler.fetch("family") == family && handler.fetch("rules").any? { _1.fetch("i_arg_bit") == bit }
+              handler.fetch("family") == family && handler.fetch("rules").any? { _1["i_arg_bit"] == bit }
             end
             described = meaning.is_a?(Hash) ? meaning : { "meaning" => meaning }
             { "family" => family, "bit" => bit, **described, "tested_by" => tested.map { _1.fetch("label") } }
           end
+        end
+      end
+
+      # -- Forward and direct addresses -----------------------------------
+
+      # For each forward kind, the address the transport reads next, with
+      # the handlers that forward so and the cited steps that compute it.
+      def forward_addresses(files, items)
+        file = files[TRANSPORTER]
+        { "rule" => "the handler starts a read at the new address and returns to the dispatch instruction, which " \
+                    "dispatches the word read there by the same access kind",
+          "entries" => FORWARD_ADDRESSES.map do |kind, how|
+            { "forward" => kind,
+              "handlers" => HANDLERS.filter_map { |label, handler| label if handler[:otherwise] == forward(kind) },
+              "address" => how[:address], "rule" => ADDRESS_RULES.fetch(how[:address]),
+              "steps" => steps(file, items[TRANSPORTER], how[:steps].transform_values { { at: how[:at], names: _1 } }) }
+          end }
+      end
+
+      # The map meta bits of an address at or above the lowest direct
+      # address, and the outcome a word pointing there takes: its kind's
+      # entry for map bit set, since the entry for map bit clear either has
+      # the same outcome or validates the meta bits first, which sets them
+      # for such an address, and dispatches again.
+      def direct_addresses(files, items, map_bits:, actions:)
+        file = files[PAGE_FAULT]
+        check_fault_bits(file, items[PAGE_FAULT], map_bits:)
+        actions.fetch("entries").each { check_direct(_1) }
+        { "status" => "derived", "lowest" => DIRECT_LOWEST, "meta_bits" => "set",
+          "rule" => "GET-MAP-BITS gives an address at or above #{DIRECT_LOWEST} both meta bits set instead of " \
+                    "reading its region (lowest, meta_bits) and writes them to the map (written); a fault at an " \
+                    "X-bus or Unibus address maps the page with both set (fault, fault_map), and one in the " \
+                    "A-memory window writes no map; a map miss reads them clear (invalid). So a word pointing at " \
+                    "an address whose 24-bit form is at or above it (a window, not the gap) takes its access kind's outcome for map bit set: each outcome for map bit " \
+                    "clear is the same, or validates the bits first (#{VALIDATING.values.join(", ")}) and acts " \
+                    "on them set",
+          "outcome" => "map_bit_set", "derived_from" => %w[map_bits actions],
+          "confirm" => "#{LOCKSTEP}, with words pointing into each window and its 24-bit form; a gap pointer " \
+                       "(100000000 to 176775777) shares the map entry of the ordinary page 2^24 below it, so its " \
+                       "outcome depends on the map's history and is outside this rule",
+          "steps" => steps(file, items[PAGE_FAULT], DIRECT_STEPS) }
+      end
+
+      # PGF-MM0 maps a faulted direct address with a constant that must set
+      # both map bits in the access, status and meta field it goes to.
+      def check_fault_bits(file, items, map_bits:)
+        field = data_field(file, items, name: MAP_STATUS_FIELD)
+        constant = one(file, items, label: "PGF-MM0", what: "A-constant") do
+          _1 in List[items: [List, List[items: [Sym[name: "A-CONSTANT"], Int]]], tail: nil]
+        end
+        value = constant.items.last.items.last.value
+        return if map_bits.all? { value[_1.fetch("bit") - field.fetch("position")] == 1 }
+
+        raise ExtractError, "#{file.path}:#{constant.line}: PGF-MM0 does not set both map meta bits"
+      end
+
+      def check_direct(kind)
+        kind.fetch("entries").each do |entry|
+          clear, set = entry.values_at("map_bit_clear", "map_bit_set").map { _1.except("handler") }
+          next if clear == set || VALIDATING.key?(clear.fetch("action"))
+
+          raise ExtractError, "#{kind.fetch("access")} #{entry.fetch("data_type")}: the outcome for map bit " \
+                              "clear neither matches map bit set nor validates the map"
+        end
+      end
+
+      # Each named step: the one instruction of its label's block that
+      # names all its symbols, cited.
+      def steps(file, items, wanted)
+        wanted.map do |name, step|
+          found = one(file, items, label: step[:at], what: "instruction naming #{step[:names].join(" ")}") do
+            (step[:names] - names(_1)).empty?
+          end
+          { "name" => name, "label" => step[:at], "citation" => file.cite(found) }
         end
       end
 
@@ -608,9 +767,12 @@ module LM
         return ENDS.fetch(label) if ENDS.key?(label)
 
         handler = HANDLERS.fetch(label) { raise ExtractError, "#{PARAMETERS}: dispatch target #{label} is no handler" }
-        return handler[:otherwise] if handler[:depends_on_word]
+        rule = handler[:rules].find { |tested, sense, _| tested.is_a?(String) || bits.include?(tested) == (sense == :set) }
+        # A test of the word reached first leaves the outcome to the word,
+        # which the handler's otherwise names.
+        return handler[:otherwise] if rule in [String, *]
+        raise ExtractError, "#{label}: an I-ARG mask test decides no outcome" if rule in [Array, *]
 
-        rule = handler[:rules].find { |bit, sense, _| bits.include?(bit) == (sense == :set) }
         follow = rule ? rule.last : handler[:otherwise]
         follow.is_a?(String) ? outcome(follow, bits) : follow
       end
@@ -632,12 +794,15 @@ module LM
 
       def nodes(form) = [].tap { |out| Profile.each_node(form) { |node, _| out << node } }
 
+      def names(form) = nodes(form).filter_map { _1.name if _1.is_a?(Sym) }
+
       private_class_method :data_types, :dispatch_index, :data_field, :unused_data_types, :unused_formula?, :map_bits,
                            :access_kinds, :access_kind, :i_arg_of, :handlers, :handler_entry, :check_continuation,
-                           :rule_entry, :step, :i_arg_tests, :check_trap, :i_arg_bits, :table, :repeated,
+                           :rule_entry, :step, :tests, :sense, :check_trap, :i_arg_bits, :forward_addresses,
+                           :direct_addresses, :check_fault_bits, :check_direct, :steps, :table, :repeated,
                            :repeat_count, :target, :old_space, :old_space_dispatches, :old_entry,
                            :data_type_classes, :barrier?, :actions, :cells, :cell, :outcome, :block,
-                           :label_citation, :one, :nodes
+                           :label_citation, :one, :nodes, :names
     end
   end
 end

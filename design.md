@@ -268,7 +268,10 @@ The microcode pages only addresses below its lowest direct address,
 24-bit value 76776000 octal (E4). The windows start, in the 25-bit
 pointer, at 176776000 octal (A-memory), 177000000 (X-bus I/O) and
 177400000 (Unibus) (`layout.json` `address_windows`); section 4.3 routes
-them. Lisp reaches the A-memory window through forwarded variables and
+them. A typed read of a word pointing there (a forwarded variable's one-Q
+forward, say) takes its access kind's outcome for a page that is not old
+space (`transport` table `direct_addresses`).
+Lisp reaches the A-memory window through forwarded variables and
 meters, and devices through the X-bus and Unibus windows, by pointer or
 with `%XBUS-READ`/`%UNIBUS-READ` and their writes, which add a bus
 offset to the window base; the runtime takes the sum as a 25-bit pointer
@@ -690,7 +693,13 @@ marker, are the `transport` table's (from the microcode's dispatch on data
 type and the old-space map bit); a forwarding word into old space is
 usually transported before it is followed (the table gives the exceptions),
 and a word found in old space is copied, or snapped to its copy, by the
-table's old-space dispatch. The table is
+table's old-space dispatch. Each forward's new address is the table's
+(`forward_addresses`): the forwarding word's pointer, or for a
+body-forward the pointer of the header-forward its own pointer reaches
+plus the word's offset from that old header. A word pointing into a window
+(section 4.4) or its 24-bit form is never in old space: the
+microcode gives such an address both map meta bits set, so it takes its
+access kind's outcome for map bit set (`direct_addresses`). The table is
 extracted from the sources; that transport outcomes match the reference
 waits on E8 and the lockstep differential (section 13.1). While no old
 space exists the flag is clear everywhere and the barrier costs one test.

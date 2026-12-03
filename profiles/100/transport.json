@@ -638,6 +638,18 @@
         "family": "transport",
         "rules": [
           {
+            "word_field": "%%SELF-REF-MONITOR-FLAG",
+            "when": "set",
+            "then": {
+              "label": "TRANS-MONITOR"
+            },
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 156,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          },
+          {
             "i_arg_bit": 0,
             "when": "clear",
             "then": {
@@ -653,10 +665,41 @@
         "otherwise": {
           "action": "self_reference",
           "status": "unverified",
-          "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+          "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
         },
         "continues_at": null,
         "depends_on_word": true
+      },
+      {
+        "label": "TRANS-MONITOR",
+        "citation": {
+          "file": "sys/ucadr/uc-transporter.lisp",
+          "line": 214,
+          "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+        },
+        "family": "transport",
+        "rules": [
+          {
+            "i_arg_mask": 32,
+            "when": "set",
+            "then": {
+              "label": "TRANS-REALLY-TRAP"
+            },
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 217,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            },
+            "status": "unverified",
+            "confirm": "disassembling the instruction in the microcode image: the test names an A-constant mask and no bit field, so the I-ARG bit it tests is not shown (in the assembler the A-source does not select the tested bit, which suggests bit 0)"
+          }
+        ],
+        "otherwise": {
+          "action": "forward",
+          "forward": "following_word"
+        },
+        "continues_at": null,
+        "depends_on_word": false
       },
       {
         "label": "EXTRA-PDL-TRAP",
@@ -750,6 +793,133 @@
         },
         "continues_at": null,
         "depends_on_word": false
+      }
+    ]
+  },
+  "forward_addresses": {
+    "rule": "the handler starts a read at the new address and returns to the dispatch instruction, which dispatches the word read there by the same access kind",
+    "entries": [
+      {
+        "forward": "external_value_cell",
+        "handlers": [
+          "TRANS-EVCP"
+        ],
+        "address": "pointer",
+        "rule": "the forwarding word's pointer field",
+        "steps": [
+          {
+            "name": "address",
+            "label": "TRANS-INVZ",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 242,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          }
+        ]
+      },
+      {
+        "forward": "one_q",
+        "handlers": [
+          "TRANS-OQF"
+        ],
+        "address": "pointer",
+        "rule": "the forwarding word's pointer field",
+        "steps": [
+          {
+            "name": "address",
+            "label": "TRANS-INVZ",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 242,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          }
+        ]
+      },
+      {
+        "forward": "header",
+        "handlers": [
+          "TRANS-HFWD"
+        ],
+        "address": "pointer",
+        "rule": "the forwarding word's pointer field",
+        "steps": [
+          {
+            "name": "address",
+            "label": "TRANS-INVZ",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 242,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          }
+        ]
+      },
+      {
+        "forward": "body",
+        "handlers": [
+          "TRANS-BFWD"
+        ],
+        "address": "through_header",
+        "rule": "the body-forward's pointer is its object's old header, which must hold a DTP-HEADER-FORWARD (else ILLOP); the new address is that header-forward's pointer plus the word's offset from the old header, (header-forward pointer + address - body-forward pointer) modulo 2^25, the pointer field of the 32-bit difference",
+        "steps": [
+          {
+            "name": "header",
+            "label": "TRANS-BFWD",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 260,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          },
+          {
+            "name": "header_check",
+            "label": "TRANS-BFWD",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 265,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          },
+          {
+            "name": "offset",
+            "label": "TRANS-BFWD",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 263,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          },
+          {
+            "name": "address",
+            "label": "TRANS-BFWD",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 266,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          }
+        ]
+      },
+      {
+        "forward": "following_word",
+        "handlers": [
+          "TRANS-MONITOR"
+        ],
+        "address": "next",
+        "rule": "the address of the monitor pointer plus one",
+        "steps": [
+          {
+            "name": "address",
+            "label": "TRANS-MONITOR",
+            "citation": {
+              "file": "sys/ucadr/uc-transporter.lisp",
+              "line": 218,
+              "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
+            }
+          }
+        ]
       }
     ]
   },
@@ -5002,13 +5172,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -5381,13 +5551,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -5754,13 +5924,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -6125,13 +6295,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -6498,13 +6668,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -6871,13 +7041,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -7249,13 +7419,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -7631,13 +7801,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -8009,13 +8179,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -8380,13 +8550,13 @@
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             },
             "map_bit_set": {
               "handler": "TRANS-SRP",
               "action": "self_reference",
               "status": "unverified",
-              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor and relocation flags, and SELF, vary"
+              "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words whose monitor, relocation and map-leader flags, and SELF, vary"
             }
           },
           {
@@ -9872,6 +10042,74 @@
             }
           }
         ]
+      }
+    ]
+  },
+  "direct_addresses": {
+    "status": "derived",
+    "lowest": "A-LOWEST-DIRECT-VIRTUAL-ADDRESS",
+    "meta_bits": "set",
+    "rule": "GET-MAP-BITS gives an address at or above A-LOWEST-DIRECT-VIRTUAL-ADDRESS both meta bits set instead of reading its region (lowest, meta_bits) and writes them to the map (written); a fault at an X-bus or Unibus address maps the page with both set (fault, fault_map), and one in the A-memory window writes no map; a map miss reads them clear (invalid). So a word pointing at an address whose 24-bit form is at or above it (a window, not the gap) takes its access kind's outcome for map bit set: each outcome for map bit clear is the same, or validates the bits first (TRANS-OLD0, EXTRA-PDL-TRAP-1) and acts on them set",
+    "outcome": "map_bit_set",
+    "derived_from": [
+      "map_bits",
+      "actions"
+    ],
+    "confirm": "design.md 13.1: the lockstep differential against the reference microcode, with words pointing into each window and its 24-bit form; a gap pointer (100000000 to 176775777) shares the map entry of the ordinary page 2^24 below it, so its outcome depends on the map's history and is outside this rule",
+    "steps": [
+      {
+        "name": "lowest",
+        "label": "GET-MAP-BITS",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 206,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
+      },
+      {
+        "name": "meta_bits",
+        "label": "GET-MAP-BITS",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 209,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
+      },
+      {
+        "name": "written",
+        "label": "GET-MAP-BITS-1",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 222,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
+      },
+      {
+        "name": "fault",
+        "label": "PGF-MAP-MISS",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 404,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
+      },
+      {
+        "name": "fault_map",
+        "label": "PGF-MM0",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 413,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
+      },
+      {
+        "name": "invalid",
+        "label": "PGF-L1A",
+        "citation": {
+          "file": "sys/ucadr/uc-page-fault.lisp",
+          "line": 379,
+          "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+        }
       }
     ]
   }
