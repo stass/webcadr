@@ -1207,7 +1207,7 @@ of rules only the owner edits; appendix A.3 proposes the edits.
 
 | | Decision | Reason |
 |---|---|---|
-| O1 | The macroinstruction interpreter and its tests are deleted after G2, under a git tag naming their last commit. Its eight contracts stay in `docs/microcode-notes/` as notes that specify no code | Agreement between two of our own engines proves nothing about the CADR, and code that is not built stops being true. The contracts are the only prose account of microcode 323 at macroinstruction level |
+| O1 | The macroinstruction interpreter and its tests are deleted at the start of the processor stage, before any engine code is written, under a git tag naming their last commit. The tree has one image codec and one memory layer throughout. Its eight contracts stay in `docs/microcode-notes/` as notes that specify no code | Agreement between two of our own engines proves nothing about the CADR, and code that is not built stops being true. The contracts are the only prose account of microcode 323 at macroinstruction level |
 | O2 | The PROM and the `MCR1` control-store and dispatch-memory contents (about 137 KB) are committed under `tests/fixtures` as AGPL data with recorded provenance | Without them no fixture or boot test runs from a clean checkout |
 | O3 | Deterministic time advances on macroinstruction boundaries. The choice is looked at again after G3 | It is the reference's rule, so the oracle needs no change and traces, event logs and fixture windows stay indexed by boundary |
 | O4 | The compiled microload ships as a separate digest-verified asset with the AGPL notice and corresponding source. The build makes it reproducibly; it is never committed. The browser has no microcode compiler and runs T0 under any other control store | No compiler, compile limits or asynchronous installation at run time; the licence is met as the disk's is |
@@ -1305,7 +1305,7 @@ Rewritten:
 * `src/host/wasm.c`'s exports; `lm boot`, `lm state`, `lm fixture`,
   `lm compile`; the fixtures.
 
-Removed after G2, under a tag (decision O1): `src/core/interp.c`,
+Removed first, under a tag (decision O1): `src/core/interp.c`,
 `op_*.c`, `numbers.c`, `alloc.c`, `pager.c`, `pager_disk.c`, `pht.c`,
 `region.c`, `boot_entry.c`, `a_memory.c`; `src/image/boot.c`; their unit
 tests.
@@ -1383,7 +1383,7 @@ Other documents:
 | `docs/state-contract.md` | Becomes the list of 3.1's elements with widths and the version 3 CPU record; the classification, X1 to X8 and D1 to D8 go |
 | `docs/device-contract.md` | Register level throughout, with the device record's layout and each device's reset; `%DISK-OP` (2.5), key delivery (3.2), the tick handler (4), `%BEEP` (5.3), mouse tracking (7.2), the unknown-part rule (8) and the Chaosnet interrupt service (13.4, 13.5) go |
 | `docs/lockstep.md`, `docs/fixtures.md`, `docs/reference.md` | Loading by section 6; the record of 7.1; the micro record; version 3 exports; the fork changes of 7.5; the roles of 4.4 |
-| The eight contracts of A.1 | After G2 they move to `docs/microcode-notes/`, each headed by one line saying it specifies no code (O1) |
+| The eight contracts of A.1 | With the code they describe they move to `docs/microcode-notes/`, each headed by one line saying it specifies no code (O1) |
 | `docs/compatibility.md` | Oracle-only facts; tested workloads; the lockstep limit of 5.2; no warm boot (H20); T0 only under a control store other than the release's |
 | `docs/build.md` | `check-seeded`; which tests need the microload; the module build and its reproducibility check |
 | `TODO.md` | Items under the removed contracts and code are deleted with the code (O1) |
@@ -1417,6 +1417,7 @@ boots to the Listener in the native build. G2w is the same in Wasm.
 
 | ID | Package | Done when |
 |---|---|---|
+| S2.0 | Decision O1: the macro interpreter is tagged and deleted, and its contracts move to `docs/microcode-notes/` | `make check` passes without them |
 | S2.1 | `docs/machine-contract.md` | Reviewed against S0.12 to S0.16 |
 | S2.2 | `docs/device-contract.md` at register level, with the device record's layout | Reviewed; every register cites its source |
 | S2.3 | Machine structure; state image version 3 reader and writer; fuzz target | Round-trips the oracle's exports; malformed images rejected; the cut-at-every-step test passes on an empty program |
@@ -1455,7 +1456,6 @@ collect their counts.
 | S4.5 | Local files: Zmacs edit, save, compile, load | Scripted session passes |
 | S4.6 | `DISK-SAVE`; a boot signal on the running machine | The saved band boots here and in usim; the signalled boot reaches the Listener |
 | S4.7 | Fuzz and sanitizer pass; limits | Each fuzz target completes its fixed iteration budget with no crash or sanitizer report; the full suite passes under ASan and UBSan; every limit of 8.3 has a test that reaches it, and `docs/build.md` lists them |
-| S4.8 | Decision O1: the macro interpreter is tagged and deleted, and its contracts move to `docs/microcode-notes/` | `make check` passes without them |
 
 **Gate G3.**
 
