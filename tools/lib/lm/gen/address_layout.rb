@@ -28,17 +28,22 @@ module LM
     # microcode and internal addresses agree, windows are page aligned,
     # distinct and inside the pointer, each alias is exactly a routed window
     # with bit mapped_bits clear, the M-memory fits in the first window, a
-    # page hash table entry is a few words, and the halfword rule selects
-    # the two 16-bit halves of a word.
+    # page hash table entry is a few words whose virtual page number field
+    # numbers exactly the pages xlate is indexed by, and the halfword rule
+    # selects the two 16-bit halves of a word.
     module AddressLayout
       Space = Data.define(:page_bits, :page_size, :mapped_bits, :pointer_bits, :pages, :status, :confirm)
       Window = Data.define(:name, :address, :limit, :sources)
       Fetch = Data.define(:even, :odd, :size, :per_word, :citation)
       Alias = Data.define(:window, :address, :limit)
       Constant = Data.define(:name, :value, :citation)
+      VirtualPage = Data.define(:name, :word, :position, :size, :citation)
 
       MAX_POINTER_BITS = 31
       HALFWORD_BITS = 16
+      WORD_BITS = 32 # lm_q_t
+      BYTE_SIZE_BITS = 6 # a byte specifier's value is position * 64 + size
+      VIRTUAL_PAGE_FIELD = /\A%%PHT([1-9])-VIRTUAL-PAGE-NUMBER\z/
       WINDOW_NAME = /\A[a-z][a-z0-9_]*\z/
       PROFILE_NAME = /\A[A-Za-z0-9_-][A-Za-z0-9._-]*\z/
       CITATION_FILE = %r{\A[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*\z}
@@ -58,7 +63,8 @@ module LM
         unrouted = section[:entries].select { _1[:microcode].nil? }.map { _1[:window] }
         render(profile:, space:, windows: routed, unrouted:, confirm: text(section[:confirm], "address_windows confirm"),
                aliases: aliases(io, routed, space), m_memory: m_memory(layout, routed),
-               pht_entry_words: pht_entry_words(layout), fetch: instruction_fetch(fef))
+               pht_entry_words: pht_entry_words(layout),
+               pht_virtual_page: pht_virtual_page(layout, space, pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
 
       def check_table(table, name)
@@ -123,6 +129,45 @@ module LM
       end
 
       def pht_entry_words(layout) = int(hash(layout[:page_hash_table], "page_hash_table"), :entry_words, within: 1..16)
+
+      # The page hash table entry's virtual page number field, which the
+      # store routine decodes to find the page an entry names (design.md
+      # 4.3). An entry has a word for each PHTn field prefix, so PHTn is word
+      # n - 1 (the page_hash_table rule). The field must number exactly the
+      # pages xlate is indexed by, lie in one word, and agree with its byte
+      # specifier value and its microcode counterpart.
+      def pht_virtual_page(layout, space, entry_words)
+        entries = hash(layout[:page_hash_fields], "page_hash_fields")[:entries]
+        raise LM::Error, "page_hash_fields: entries is not a list" unless entries.is_a?(Array)
+
+        found = entries.select { _1.is_a?(Hash) && _1[:name].is_a?(String) && _1[:name].match?(VIRTUAL_PAGE_FIELD) }
+        raise LM::Error, "page_hash_fields: #{found.size} virtual page number fields, not 1" unless found.size == 1
+
+        virtual_page_field(found.first, space, entry_words)
+      end
+
+      def virtual_page_field(entry, space, entry_words)
+        name = entry[:name]
+        word = name[VIRTUAL_PAGE_FIELD, 1].to_i - 1
+        raise LM::Error, "#{name}: word #{word} is past an entry of #{entry_words} words" unless word < entry_words
+
+        size = int(entry, :size, within: 1..WORD_BITS)
+        expect(size, wanted: space.mapped_bits - space.page_bits, what: "#{name} size")
+        position = int(entry, :position, within: 0..(WORD_BITS - size))
+        expect(int(entry, :value, within: 0..), wanted: (position << BYTE_SIZE_BITS) | size, what: "#{name} value")
+        check_microcode_field(entry, name:, position:, size:)
+        VirtualPage.new(name:, word:, position:, size:, citation: citation(entry[:citation], name))
+      end
+
+      # A field's microcode counterpart, when the table records one, is the
+      # same byte.
+      def check_microcode_field(entry, name:, position:, size:)
+        return unless entry.key?(:microcode)
+
+        micro = hash(entry[:microcode], "#{name} microcode")
+        expect(int(micro, :position, within: 0..), wanted: position, what: "#{name} microcode position")
+        expect(int(micro, :size, within: 0..), wanted: size, what: "#{name} microcode size")
+      end
 
       # The routed windows in ascending address order, each running to the
       # next one's address and the last to the end of the pointer. A window the
@@ -245,7 +290,7 @@ module LM
 
       def define(name, value) = "#define #{name} #{value}"
 
-      def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, pht_entry_words:, fetch:)
+      def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, pht_entry_words:, pht_virtual_page:, fetch:)
         unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
@@ -302,6 +347,13 @@ module LM
           "",
           *comment("page_hash_table entry_words: the words of one page hash table entry."),
           define("LM_PHT_ENTRY_WORDS", "#{pht_entry_words}u"),
+          "",
+          *comment("#{pht_virtual_page.name} (#{pht_virtual_page.citation}): the virtual page a page hash " \
+                   "table entry names is the LM_PHT_VIRTUAL_PAGE_SIZE-bit field at bit LM_PHT_VIRTUAL_PAGE_POS " \
+                   "of its word LM_PHT_VIRTUAL_PAGE_WORD, numbered as xlate numbers pages."),
+          define("LM_PHT_VIRTUAL_PAGE_WORD", "#{pht_virtual_page.word}u"),
+          define("LM_PHT_VIRTUAL_PAGE_POS", pht_virtual_page.position),
+          define("LM_PHT_VIRTUAL_PAGE_SIZE", pht_virtual_page.size),
           "",
           *comment("fef instruction_fetch (#{fetch.citation}): the halfword at PC is in word PC / " \
                    "LM_FEF_HALFWORDS_PER_WORD of the FEF, at LM_FEF_EVEN_PC_POS when PC is even and " \

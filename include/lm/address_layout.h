@@ -89,6 +89,16 @@
 #define LM_PHT_ENTRY_WORDS 2u
 
 /*
+ * %%PHT1-VIRTUAL-PAGE-NUMBER (sys/cold/qcom.lisp:804): the virtual page a
+ * page hash table entry names is the LM_PHT_VIRTUAL_PAGE_SIZE-bit field at
+ * bit LM_PHT_VIRTUAL_PAGE_POS of its word LM_PHT_VIRTUAL_PAGE_WORD,
+ * numbered as xlate numbers pages.
+ */
+#define LM_PHT_VIRTUAL_PAGE_WORD 0u
+#define LM_PHT_VIRTUAL_PAGE_POS 8
+#define LM_PHT_VIRTUAL_PAGE_SIZE 16
+
+/*
  * fef instruction_fetch (sys/sys/qfasl.lisp:947): the halfword at PC is in
  * word PC / LM_FEF_HALFWORDS_PER_WORD of the FEF, at LM_FEF_EVEN_PC_POS
  * when PC is even and LM_FEF_ODD_PC_POS when it is odd,

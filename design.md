@@ -229,20 +229,40 @@ edit takes effect at once, where the CADR keeps a stale map entry until
 its next flush. The two differ only for a reference to freed pages.
 
 This holds by construction in the store routine (section 4.5), which every
-write reaches. The table's place in the store is declared to the funnel,
-and each `xlate` entry is set together with the table entry it was built
-from, or with none (a wired or device page). The funnel keeps a pair of
-maps, virtual page to table entry and table entry to virtual page, that
-name each other, so one table entry backs at most one `xlate` entry. When
-the store routine writes a word inside the table, it drops the `xlate`
-entry that word's table entry backs; no writer, whether Lisp, the pager or
-a disk transfer, has to remember to. Declaring the table again drops every
-entry built from it. The cost is one subtraction and comparison per store,
-and on a table write one array read and at most one entry cleared; the
-maps take 4 bytes per virtual page and 2 per table entry, up to
-`LM_PHT_MAX_ENTRIES`, a runtime resource limit. Compiled code that
-inlines the write hit path makes the same range check, or calls the
-funnel for the frames that hold the table.
+write reaches, without any record of which table entry an `xlate` entry
+came from: the table itself says. The table's place in the store and the
+wired size are declared to the funnel together. A page is *backed* when it
+is paged, at or above the wired size, and its `xlate` entry is neither a
+miss nor a device entry.
+
+The invariant is that a backed page's `xlate` entry exists only while the
+table entry it was checked against names the page (its
+`PHT1-VIRTUAL-PAGE-NUMBER` field, `layout.json` `page_hash_fields`) and
+has not been written since. Setting the entry establishes it: the pager
+names the table entry it built the `xlate` entry from, and the funnel
+refuses the entry unless that table entry names the page at the call (a
+wired, device or miss entry names none). The store routine keeps it:
+before it changes any word of a table entry it decodes the page the entry
+names and drops that page's `xlate` entry if the page is backed. Every
+change to a table entry, whether by Lisp, the pager or a disk transfer,
+passes through that routine, so no writer has to remember to invalidate,
+and an `xlate` entry for a backed page cannot outlive the table entry it
+was checked against. The check covers the page only: the frame, access
+and flags the pager derives from the entry are the pager's to get right.
+The pager therefore writes a table entry before it sets the `xlate` entry
+built from it.
+
+The new contents of a written entry need no drop: any `xlate` entry for
+the newly named page was set from another table entry, which still names
+that page and has not been written, so it is not stale. A table holding
+two entries for one page loses the page on a write to either, and a wired
+or device page named by an entry is left alone, as it never came from
+one. Declaring the table again, or a new wired size, drops every `xlate`
+entry but device entries. The cost is one subtraction and comparison per
+store, and on a table write one load, a shift and mask, and at most one
+entry cleared; no memory beyond the table's place and the wired size.
+Compiled code that inlines the write hit path makes the same range check,
+or calls the funnel for the frames that hold the table.
 
 One function, `lm_vaddr_of(q)`, turns a pointer field into a virtual
 address, and the funnel routes on it before any table lookup, as the
@@ -326,8 +346,8 @@ transfers, the debugger interface and host tools goes through one of these:
 The four virtual accesses resolve through `xlate` and the physical one by
 store index, and every write ends in one store routine. That routine
 is the single point where a write to a `code` page drops compiled-code
-lookups, where a write to the page hash table drops the `xlate` entry
-built from the table entry written (section 4.3), and where dirty state
+lookups, where a write to the page hash table drops the `xlate` entry of
+the page the written table entry names (section 4.3), and where dirty state
 is recorded. Because every write reaches it by
 construction, no writer has to remember invalidation. An access to an
 unmapped address is a guest fault or a device call, never a host
@@ -755,8 +775,12 @@ The pager implements the microcode's page-fault path over the guest's tables
 (wired pages, below the wired size, never fault):
 find the page's disk address, choose and write back a victim if no frame is
 free, read the page, update the page hash table and physical-page data, and
-fill `xlate`. Disk transfers are synchronous (E5), so a fault completes
-inside the access that caused it and needs no restart state; a swap still
+fill `xlate` from the table entry it wrote (section 4.3). A miss on a
+resident page, which a table write or a declaration can cause, fills
+`xlate` from the page's table entry, or for a wired page from the wired
+size, without disk traffic. Disk transfers
+are synchronous (E5), so a fault completes inside the access that caused
+it and needs no restart state; a swap still
 runs the page ager when the microcode's would, since page ages are guest
 visible. Physical memory
 is configured at the largest size the boot code accepts (E15), which makes

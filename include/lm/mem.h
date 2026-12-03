@@ -115,13 +115,6 @@ typedef uint32_t lm_xlate_t; /* an xlate entry; 0 is a miss */
 #define LM_MEM_MAX_FORWARDS 32u
 
 /*
- * The largest page hash table, in entries of LM_PHT_ENTRY_WORDS words: a
- * resource limit of the runtime, not a guest fact (twice the most frames
- * of the largest store). lm_mem_set_page_table() refuses a larger one.
- */
-#define LM_PHT_MAX_ENTRIES (2u * LM_STORE_MAX_FRAMES)
-
-/*
  * Device handler slots. Window w uses slot LM_WINDOW_w; the M-memory, the
  * first LM_M_MEMORY_WORDS words of the A-memory window, uses slot
  * LM_DEVICE_M_MEMORY for reads and writes alike (the CADR writes them to
@@ -176,11 +169,11 @@ typedef enum lm_mem_access {
  * device stop or a typed write to a device, the data type for a stop on
  * a typed word, the PC for a code fetch that stopped before reading, and
  * for a setup call or a typed access's bad kind the frame count, entry,
- * entry count, slot or kind it was given. `word` is the word that stopped
- * a typed access on its outcome or map bit (the word to be stored for the
- * write test; for a body forward whose header is not a header-forward,
- * the header word), 0 when a typed access stopped while reading, else the
- * word to be written for a write, else 0.
+ * entry count, wired size, slot or kind it was given. `word` is the word
+ * that stopped a typed access on its outcome or map bit (the word to be
+ * stored for the write test; for a body forward whose header is not a
+ * header-forward, the header word), 0 when a typed access stopped while
+ * reading, else the word to be written for a write, else 0.
  *
  * `name` is set only for a stop on a typed word's outcome: then `kind`
  * is the access kind that dispatched on it, and `name` is the error-table
@@ -211,8 +204,10 @@ const lm_mem_report_t *lm_mem_report(void);
 
 /*
  * Configures a zero-filled store of `frames` frames, a power of two from 1
- * to LM_STORE_MAX_FRAMES, with every xlate entry a miss and every device
- * slot empty. Anything else is LM_MEM_BAD_ARGUMENT and changes nothing
+ * to LM_STORE_MAX_FRAMES, with every xlate entry a miss, every device slot
+ * empty, no page hash table and a wired size of 0, so lm_xlate_set()
+ * refuses every paged entry but a miss or a device entry until
+ * lm_mem_set_page_table(). Anything else is LM_MEM_BAD_ARGUMENT and changes nothing
  * but the report.
  */
 lm_mem_status_t lm_mem_init(uint32_t frames);
@@ -269,34 +264,43 @@ lm_xlate_entry(uint32_t frame, lm_xlate_access_t access, uint32_t flags)
 }
 
 /*
- * The page hash table (design.md 4.3). An xlate entry built from a page
- * hash table entry names that entry when it is set, and lives only as
- * long as the table entry is unwritten: the store routine, which every
- * write reaches, drops it when any word of the table entry is written,
- * whoever writes it (Lisp, the pager, a disk transfer). The table is
+ * The page hash table and the wired size (design.md 4.3). The table is
  * declared by its place in the store, `entries` entries of
- * LM_PHT_ENTRY_WORDS words from store index `first` (0 entries: none).
- * Declaring it drops every entry built from the previous one. So the
- * pager writes a table entry before it sets the xlate entry built from
- * it, and the table is declared again whenever the guest moves or resizes
- * it. A table
- * that does not fit in the store or exceeds LM_PHT_MAX_ENTRIES is
+ * LM_PHT_ENTRY_WORDS words from store index `first` (0 entries: none),
+ * with the wired size: the pages below `wired` are wired and have no
+ * table entry. A paged page at or above the wired size whose xlate entry
+ * is neither a miss nor a device entry is backed.
+ *
+ * Invariant: a backed page's xlate entry exists only while the table
+ * entry it was set from names the page and has not been written since.
+ * lm_xlate_set() establishes it by checking that table entry, and the
+ * store routine keeps it: every write reaches it, whoever writes (Lisp,
+ * the pager, a disk transfer), and before it changes any word of a table
+ * entry it drops the xlate entry of the backed page that entry names
+ * (its LM_PHT_VIRTUAL_PAGE field). So the pager writes a table entry
+ * before it sets the xlate entry built from it.
+ *
+ * Declaring the table, even the same one, drops every xlate entry but
+ * device entries; it is declared again whenever the guest moves or
+ * resizes the table or changes the wired size. A table that does not fit
+ * in the store, or a wired size past the paged space, is
  * LM_MEM_BAD_ARGUMENT and changes nothing but the report.
  */
-lm_mem_status_t lm_mem_set_page_table(lm_paddr_t first, uint32_t entries);
+lm_mem_status_t lm_mem_set_page_table(lm_paddr_t first, uint32_t entries,
+    uint32_t wired);
 
-/* lm_xlate_set()'s pht_entry for an entry built from no table entry. */
+/* lm_xlate_set()'s pht_entry for an entry set from no table entry. */
 #define LM_XLATE_UNHASHED UINT32_MAX
 
 /*
- * Sets the entry of virtual page `page`, built from page hash table entry
- * `pht_entry`, or from none (LM_XLATE_UNHASHED: a miss, a wired page or a
- * device page). Setting it drops any other xlate entry built from the same
- * table entry. LM_MEM_BAD_ARGUMENT, with nothing changed, unless the page
- * lies in the paged space, the entry is 0 or has an access permission,
- * only known bits, and a frame inside the store (a slot below
- * LM_DEVICE_SLOTS for a device entry), and pht_entry is LM_XLATE_UNHASHED
- * or, for an entry that is not a miss, an entry of the declared table.
+ * Sets the entry of virtual page `page`. A backed page's entry is set
+ * from page hash table entry `pht_entry`, which must be a declared entry
+ * naming the page at the call; any other entry (a miss, a device entry, a wired
+ * page) from none, LM_XLATE_UNHASHED. pht_entry is checked, not kept.
+ * LM_MEM_BAD_ARGUMENT, with nothing changed, unless the page lies in the
+ * paged space, the entry is 0 or has an access permission, only known
+ * bits, and a frame inside the store (a slot below LM_DEVICE_SLOTS for a
+ * device entry), and pht_entry is as above.
  */
 lm_mem_status_t lm_xlate_set(uint32_t page, lm_xlate_t entry,
     uint32_t pht_entry);

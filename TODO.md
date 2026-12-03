@@ -535,21 +535,16 @@ that falls outside or between its packages.
   (the variable's initial value, 76776000) is stated only in E4's prose.
   Record the initial value with its citation in a table and have the
   generator check it against the paged limit.
-- [Medium] src/core/mem.c `lm_xlate_set`, design.md 4.3: dropping an
-  `xlate` entry on a page hash table write relies on the pager naming the
-  table entry it built the xlate entry from. A paged entry set as
-  `LM_XLATE_UNHASHED`, or with the wrong entry, survives a Lisp edit of
-  its table entry. Either refuse an unhashed non-device entry at or above
-  the wired size (declared with the table), or drop the caller-supplied
-  entry altogether and have the store routine drop the page named by the
-  table entry's old virtual-page field (one generated field decode in
-  place of the two maps). Decide before the pager (S1.x) lands.
+- [Medium] include/lm/mem.h `lm_mem_set_page_table`, design.md 4.3: the
+  funnel relies on the table's place and the wired size being declared
+  again whenever they change. Whether System 100 changes either after
+  boot is not established (spec role: check what writes
+  `%SYS-COM-WIRED-SIZE` and the page table area's place). If the guest
+  can, declare the wired-size word's store index too and have the store
+  routine drop every non-device entry when it is written, so a shrunk
+  wired size cannot leave unbacked entries.
 - [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
   reports only the page and entry, the same as a bad entry.
-- [Low] include/lm/mem.h `LM_PHT_MAX_ENTRIES`: twice the largest store's
-  frames is a guess; `layout.json` gives only the cold load's 16384
-  entries. Bound it by what sizes the booted table (E15). `xlate_pht`
-  could be `uint16_t`.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
   `layout.json` `page_hash_table` status fields are not checked, so an
   unverified alias would be routed without a mark.

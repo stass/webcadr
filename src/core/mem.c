@@ -14,13 +14,14 @@
  * Physical accesses enter at step 2. store_word() is the only code that
  * writes `store`, and `store` is visible nowhere else.
  *
- * xlate and the page hash table. set_entry() is the only code that
- * changes an xlate entry after lm_mem_init(), and it keeps two maps in
- * step: xlate_pht[page] is the page hash table entry the page's xlate
- * entry was built from (or PHT_NONE), and pht_pages[slot] the page whose
- * xlate entry was built from table entry slot (or PAGE_NONE). Each names
- * the other or nothing, so the store routine, on writing a word of table
- * entry slot, finds the one xlate entry to drop in O(1).
+ * xlate and the page hash table (design.md 4.3). A page is backed when
+ * its xlate entry must come from the table: it is paged, at or above the
+ * wired size, and its entry is neither a miss nor a device entry.
+ * lm_xlate_set() sets a backed page's entry only while the caller's table
+ * entry names the page, and store_word(), before changing any word
+ * of a table entry, drops the entry of the backed page that table entry
+ * names. Nothing records which table entry an xlate entry came from: the
+ * table itself says which page to drop.
  */
 
 #include <stddef.h>
@@ -31,8 +32,7 @@
 #define FRAME_OFFSET_MASK (LM_PAGE_SIZE - 1u)
 #define PAGED_PAGES (LM_PAGED_LIMIT >> LM_PAGE_BITS)
 #define MAPPED_MASK ((UINT32_C(1) << LM_MAPPED_BITS) - 1u)
-#define PHT_NONE LM_XLATE_UNHASHED
-#define PAGE_NONE UINT16_MAX
+#define PHT_PAGE_MASK ((UINT32_C(1) << LM_PHT_VIRTUAL_PAGE_SIZE) - 1u)
 
 _Static_assert(LM_POINTER_BITS == LM_Q_POINTER_SIZE,
     "the layout and word tables agree on the pointer field");
@@ -49,11 +49,10 @@ _Static_assert(LM_DEVICE_M_MEMORY < LM_DEVICE_SLOTS,
 _Static_assert(LM_STORE_MAX_FRAMES - 1u <= LM_XLATE_FRAME_MASK &&
     LM_DEVICE_SLOTS - 1u <= LM_XLATE_FRAME_MASK,
     "an xlate entry holds every frame and slot");
-_Static_assert(PAGED_PAGES < PAGE_NONE,
-    "pht_pages holds every paged page and PAGE_NONE");
-_Static_assert(LM_PHT_MAX_ENTRIES < PHT_NONE &&
-    LM_PHT_MAX_ENTRIES <= UINT32_MAX / LM_PHT_ENTRY_WORDS,
-    "a page hash table's entries and words fit in 32 bits");
+_Static_assert(LM_PHT_VIRTUAL_PAGE_SIZE == LM_MAPPED_BITS - LM_PAGE_BITS &&
+    LM_PHT_VIRTUAL_PAGE_POS + LM_PHT_VIRTUAL_PAGE_SIZE <= 32 &&
+    LM_PHT_VIRTUAL_PAGE_WORD < LM_PHT_ENTRY_WORDS,
+    "a page hash table entry names an xlate index in one of its words");
 _Static_assert(LM_FEF_HALFWORDS_PER_WORD == 2 && LM_FEF_HALFWORD_SIZE == 16,
     "a code fetch selects one of two 16-bit halves");
 _Static_assert(LM_TRANSPORT_DATA_TYPE_POS == LM_Q_DATA_TYPE_POS &&
@@ -72,14 +71,19 @@ static lm_q_t store[LM_STORE_MAX_FRAMES * LM_PAGE_SIZE];
 static uint32_t store_words;
 static uint64_t store_count;
 
-/* Changed only by set_entry() after lm_mem_init(). */
+/*
+ * Set by lm_xlate_set(); cleared by store_word() and
+ * lm_mem_set_page_table().
+ */
 static lm_xlate_t xlate[LM_VIRTUAL_PAGES];
-static uint32_t xlate_pht[LM_VIRTUAL_PAGES];
-static uint16_t pht_pages[LM_PHT_MAX_ENTRIES];
 
-/* The page hash table: pht_words words from store index pht_first. */
+/*
+ * The page hash table, pht_words words from store index pht_first, and
+ * the wired size: pages below wired_pages have no table entry.
+ */
 static lm_paddr_t pht_first;
 static uint32_t pht_words;
+static uint32_t wired_pages;
 
 typedef struct device {
 	lm_device_fn_t fn; /* NULL: the default, LM_MEM_NO_DEVICE */
@@ -124,32 +128,48 @@ stop(lm_mem_status_t status, lm_mem_access_t access, uint32_t address,
 }
 
 /*
- * Sets page's xlate entry, built from page hash table entry pht (or
- * PHT_NONE), and keeps xlate_pht and pht_pages naming each other: the
- * entry the page held before releases its table entry, and an entry
- * another page built from pht is dropped.
+ * Whether entry, set for page, must come from a page hash table entry
+ * naming the page (see the top of the file).
  */
-static void
-set_entry(uint32_t page, lm_xlate_t entry, uint32_t pht)
+static bool
+backed(uint32_t page, lm_xlate_t entry)
 {
-	uint32_t old = xlate_pht[page];
-
-	if (old != PHT_NONE)
-		pht_pages[old] = PAGE_NONE;
-	if (pht != PHT_NONE) {
-		uint32_t other = pht_pages[pht];
-
-		if (other != PAGE_NONE) {
-			xlate[other] = 0;
-			xlate_pht[other] = PHT_NONE;
-		}
-		pht_pages[pht] = (uint16_t)page;
-	}
-	xlate[page] = entry;
-	xlate_pht[page] = pht;
+	return page >= wired_pages && page < PAGED_PAGES && entry != 0 &&
+	    (entry & LM_XLATE_DEVICE) == 0;
 }
 
-/* The single writer of the store. */
+/*
+ * The virtual page that page hash table entry `slot` (slot < the declared
+ * entries) names at the call (layout.json page_hash_fields); any 16-bit value,
+ * since the guest writes the table.
+ */
+static uint32_t
+pht_page(uint32_t slot)
+{
+	lm_q_t q = store[pht_first + slot * LM_PHT_ENTRY_WORDS +
+	    LM_PHT_VIRTUAL_PAGE_WORD];
+
+	return (q >> LM_PHT_VIRTUAL_PAGE_POS) & PHT_PAGE_MASK;
+}
+
+/*
+ * Whether lm_xlate_set() may set entry for page from pht_entry: a backed
+ * page's entry comes from a declared table entry that names the page now,
+ * any other from none.
+ */
+static bool
+source_ok(uint32_t page, lm_xlate_t entry, uint32_t pht_entry)
+{
+	if (!backed(page, entry))
+		return pht_entry == LM_XLATE_UNHASHED;
+	return pht_entry < pht_words / LM_PHT_ENTRY_WORDS &&
+	    pht_page(pht_entry) == page;
+}
+
+/*
+ * The single writer of the store. Before a word of the page hash table
+ * changes, the backed page its entry names loses its xlate entry.
+ */
 static lm_mem_status_t
 store_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
     lm_q_t word)
@@ -159,10 +179,10 @@ store_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
 	if (pa >= store_words)
 		return stop(LM_MEM_BAD_PADDR, access, address, pa, word);
 	if (in_pht < pht_words) {
-		uint32_t page = pht_pages[in_pht / LM_PHT_ENTRY_WORDS];
+		uint32_t page = pht_page(in_pht / LM_PHT_ENTRY_WORDS);
 
-		if (page != PAGE_NONE)
-			set_entry(page, 0, PHT_NONE);
+		if (backed(page, xlate[page]))
+			xlate[page] = 0;
 	}
 	store[pa] = word;
 	store_count++;
@@ -601,14 +621,11 @@ lm_mem_init(uint32_t frames)
 	store_words = frames * LM_PAGE_SIZE;
 	for (uint32_t i = 0; i < store_words; i++)
 		store[i] = 0;
-	for (uint32_t i = 0; i < LM_VIRTUAL_PAGES; i++) {
+	for (uint32_t i = 0; i < LM_VIRTUAL_PAGES; i++)
 		xlate[i] = 0;
-		xlate_pht[i] = PHT_NONE;
-	}
-	for (uint32_t i = 0; i < LM_PHT_MAX_ENTRIES; i++)
-		pht_pages[i] = PAGE_NONE;
 	pht_first = 0;
 	pht_words = 0;
+	wired_pages = 0;
 	for (uint32_t i = 0; i < LM_DEVICE_SLOTS; i++)
 		devices[i] = (device_t){ NULL, NULL };
 	store_count = 0;
@@ -630,17 +647,20 @@ lm_mem_store_count(void)
 }
 
 lm_mem_status_t
-lm_mem_set_page_table(lm_paddr_t first, uint32_t entries)
+lm_mem_set_page_table(lm_paddr_t first, uint32_t entries, uint32_t wired)
 {
-	if (entries > LM_PHT_MAX_ENTRIES || first > store_words ||
-	    entries * LM_PHT_ENTRY_WORDS > store_words - first)
+	if (wired > PAGED_PAGES)
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, wired, 0);
+	if (entries > store_words / LM_PHT_ENTRY_WORDS ||
+	    first > store_words - entries * LM_PHT_ENTRY_WORDS)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, entries, 0);
-	for (uint32_t slot = 0; slot < pht_words / LM_PHT_ENTRY_WORDS; slot++) {
-		if (pht_pages[slot] != PAGE_NONE)
-			set_entry(pht_pages[slot], 0, PHT_NONE);
+	for (uint32_t page = 0; page < PAGED_PAGES; page++) {
+		if ((xlate[page] & LM_XLATE_DEVICE) == 0)
+			xlate[page] = 0;
 	}
 	pht_first = first;
 	pht_words = entries * LM_PHT_ENTRY_WORDS;
+	wired_pages = wired;
 	return LM_MEM_OK;
 }
 
@@ -653,18 +673,16 @@ lm_xlate_set(uint32_t page, lm_xlate_t entry, uint32_t pht_entry)
 	    LM_XLATE_FLAGS;
 	uint32_t limit = (entry & LM_XLATE_DEVICE) ? LM_DEVICE_SLOTS :
 	    store_words >> LM_PAGE_BITS;
-	bool hashed_ok = pht_entry == PHT_NONE ||
-	    pht_entry < pht_words / LM_PHT_ENTRY_WORDS;
 	bool ok;
 
 	if (perm == LM_XLATE_NONE)
-		ok = entry == 0 && pht_entry == PHT_NONE;
+		ok = entry == 0;
 	else
 		ok = perm <= LM_XLATE_READ_WRITE && (entry & ~known) == 0 &&
-		    frame < limit && hashed_ok;
-	if (page >= PAGED_PAGES || !ok)
+		    frame < limit;
+	if (!ok || page >= PAGED_PAGES || !source_ok(page, entry, pht_entry))
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, page, entry, 0);
-	set_entry(page, entry, pht_entry);
+	xlate[page] = entry;
 	return LM_MEM_OK;
 }
 

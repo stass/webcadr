@@ -10,7 +10,8 @@ require_relative "../../tools/lib/lm/gen/address_layout"
 # mapped bits of a 13-bit pointer, windows at 7680 (internal 3584), 7936
 # and 8064, the last two with 24-bit-style aliases at 3840 and 3968, an
 # unrouted window sharing the last address, an M-memory of 4 words and
-# page hash table entries of 2 words.
+# page hash table entries of 2 words, whose first word holds the virtual
+# page number at bit 4.
 module MiniAddressLayout
   module_function
 
@@ -27,6 +28,10 @@ module MiniAddressLayout
 
   def half(name, position) = {name:, position:, size: 16}
 
+  def vpage(name = "%%PHT1-VIRTUAL-PAGE-NUMBER", position: 4, size: 8) =
+    {name:, value: (position << 6) | size, position:, size:, citation: citation(7),
+     microcode: {name: name.delete("%"), position:, size:, citation: citation(8)}}
+
   LAYOUT = {
     table: "layout",
     archive: {name: "mini.tar.gz", sha256: "0" * 64},
@@ -37,7 +42,8 @@ module MiniAddressLayout
     address_windows: {form: "DEFCONST", confirm: "E4: reference each window",
                       entries: [window("io", 7936), window("a_memory", 7680), window("bus", 8064),
                                 window("other_bus", 8064, microcode: false)]},
-    page_hash_table: {status: "derived", entry_words: 2}
+    page_hash_table: {status: "derived", entry_words: 2},
+    page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage]}
   }.freeze
 
   # The io table's aliases: io and bus with bit 12 clear.
@@ -208,5 +214,27 @@ class TestGenAddressLayout < Minitest::Test
                                                             citation: citation(3)})))
     assert_rejected(/entry_words: 0 is not an integer/, with(LAYOUT, :page_hash_table, entry_words: 0))
     assert_rejected(/page_hash_table: not an object/, LAYOUT.merge(page_hash_table: nil))
+  end
+
+  def with_vpage(*fields) = with(LAYOUT, :page_hash_fields, entries: fields)
+
+  def test_page_hash_virtual_page_field_is_defined
+    header = generate
+    ["#define LM_PHT_VIRTUAL_PAGE_WORD 0u", "#define LM_PHT_VIRTUAL_PAGE_POS 4",
+     "#define LM_PHT_VIRTUAL_PAGE_SIZE 8"].each { assert_includes header, _1 }
+    assert_match(%r{%%PHT1-VIRTUAL-PAGE-NUMBER \(cold/mini.lisp:7\)}, header)
+    assert_includes generate(with_vpage(vpage("%%PHT2-VIRTUAL-PAGE-NUMBER"))), "#define LM_PHT_VIRTUAL_PAGE_WORD 1u"
+  end
+
+  def test_virtual_page_fields_the_funnel_cannot_decode_are_rejected
+    assert_rejected(/0 virtual page number fields, not 1/, with_vpage)
+    assert_rejected(/2 virtual page number fields, not 1/, with_vpage(vpage, vpage("%%PHT2-VIRTUAL-PAGE-NUMBER")))
+    assert_rejected(/word 2 is past an entry of 2 words/, with_vpage(vpage("%%PHT3-VIRTUAL-PAGE-NUMBER")))
+    assert_rejected(/NUMBER size is 9, not 8/, with_vpage(vpage(size: 9)))
+    assert_rejected(/position: 25 is not an integer in 0..24/, with_vpage(vpage(position: 25)))
+    assert_rejected(/microcode position is 4, not 5/,
+                    with_vpage(vpage.merge(position: 5, value: (5 << 6) | 8)))
+    assert_rejected(/NUMBER value is 520, not 264/, with_vpage(vpage.merge(value: 520)))
+    assert_rejected(/page_hash_fields: not an object/, LAYOUT.merge(page_hash_fields: nil))
   end
 end

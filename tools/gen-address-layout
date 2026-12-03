@@ -5,8 +5,8 @@
 
 # Writes to standard output the C header of a profile's virtual address
 # layout: page geometry, the paged space, the gap, the direct windows and
-# their 24-bit forms, the M-memory size, the page hash table entry size,
-# and the FEF halfword rule the code fetch uses
+# their 24-bit forms, the M-memory size, the page hash table entry size
+# and virtual page field, and the FEF halfword rule the code fetch uses
 # (tools/lib/lm/gen/address_layout.rb).
 #
 #   tools/gen-address-layout profiles/100/layout.json profiles/100/io.json \

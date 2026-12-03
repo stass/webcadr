@@ -53,6 +53,9 @@ static void
 setup(void)
 {
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	/* No page hash table: every paged page is wired. */
+	LM_CHECK(lm_mem_set_page_table(0, 0, LM_PAGED_LIMIT >> LM_PAGE_BITS) ==
+	    LM_MEM_OK);
 	map(PLAIN, LM_XLATE_READ_WRITE, 0);
 	map(TARGET, LM_XLATE_READ_WRITE, 0);
 	map(3, LM_XLATE_READ_WRITE, 0);
