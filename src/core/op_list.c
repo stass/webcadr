@@ -584,15 +584,13 @@ lm_t0_op_memq(lm_t *vm, const insn_t *in)
 }
 
 /*
- * POPPDL-n, MISC 146, 148 and 153 (12.12): pop n words, n the misc number's low
- * four bits, then flush each open call block left above sp. Each new
- * ipmark must lie below the old one and not below ap; the call-state
- * words read lie at or below the sp the instruction started with.
+ * The steps of POPPDL (12.12): pop n words, then flush each open call
+ * block left above sp. Each new ipmark must lie below the old one and not
+ * below ap; the call-state words read lie at or below sp on entry.
  */
 bool
-lm_t0_op_poppdl(lm_t *vm, const insn_t *in)
+lm_t0_poppdl(lm_t *vm, const insn_t *in, uint32_t n)
 {
-	uint32_t n = in->op.misc & 017u;
 	lm_vaddr_t sp, last;
 	lm_q_t call_state;
 	int64_t next;
@@ -621,7 +619,18 @@ lm_t0_op_poppdl(lm_t *vm, const insn_t *in)
 		vm->state.ipmark = (lm_vaddr_t)next;
 	}
 	vm->state.sp = sp;
-	return lm_t0_deliver(vm, in);
+	return true;
+}
+
+/*
+ * POPPDL-n, MISC 146, 148 and 153 (12.12): POPPDL's steps with n the misc
+ * number's low four bits, then deliver t unchanged.
+ */
+bool
+lm_t0_op_poppdl(lm_t *vm, const insn_t *in)
+{
+	return lm_t0_poppdl(vm, in, in->op.misc & 017u) &&
+	    lm_t0_deliver(vm, in);
 }
 
 /*

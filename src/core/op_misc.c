@@ -159,25 +159,6 @@ length_of(lm_t *vm, const insn_t *in, const length_start_t *start,
 }
 
 /*
- * After a stop that is not a guest trap: the state as at the
- * instruction's start, pc past it (16.13), the argument written back
- * where the pushes overwrote it. The stop's report is kept.
- */
-static void
-length_rewind(lm_t *vm, const insn_t *in, const length_start_t *start)
-{
-	const lm_stop_t stop = vm->state.stop;
-	lm_mem_status_t status;
-
-	vm->state.sp = start->sp;
-	vm->state.t = start->t;
-	if ((status = lm_mem_write(start->sp, start->x)) != LM_MEM_OK)
-		lm_t0_mem_stop(vm, in, status, "restoring LENGTH's argument stopped");
-	else
-		vm->state.stop = stop;
-}
-
-/*
  * LENGTH, MISC 212 (16.5): the links of a list, the length of an array,
  * else the argument-type trap with the argument pushed back. A trap
  * leaves the state its step defines (16.12); every stop and halt, the
@@ -198,7 +179,7 @@ lm_t0_op_length(lm_t *vm, const insn_t *in)
 		    NULL, typed_pointer(start.x));
 	if (!length_of(vm, in, &start, &length)) {
 		if (vm->state.stop.trap == NULL)
-			length_rewind(vm, in, &start);
+			lm_t0_rewind(vm, in, start.sp, start.t, start.x);
 		return false;
 	}
 	vm->state.t = typed_pointer(length);

@@ -301,6 +301,12 @@ bool lm_t0_op_not(lm_t *vm, const insn_t *in);
 bool lm_t0_op_atom(lm_t *vm, const insn_t *in);
 bool lm_t0_op_memq(lm_t *vm, const insn_t *in);
 bool lm_t0_op_poppdl(lm_t *vm, const insn_t *in);
+/*
+ * POPPDL's steps (12.12) with count n, which SHRINK-PDL-SAVE-TOP shares:
+ * sp := sp - n, then the open call blocks above the new sp flushed. t is
+ * not touched; nothing is delivered.
+ */
+bool lm_t0_poppdl(lm_t *vm, const insn_t *in, uint32_t n);
 bool lm_t0_op_p_contents_offset(lm_t *vm, const insn_t *in);
 bool lm_t0_op_p_data_type(lm_t *vm, const insn_t *in);
 
@@ -316,7 +322,7 @@ bool lm_t0_op_physical_address(lm_t *vm, const insn_t *in);
 bool lm_t0_op_page_trace(lm_t *vm, const insn_t *in);
 
 /*
- * The list steps sections 16 and 17 share: the CAR step (12.3) and the
+ * The list steps sections 16, 17 and 19 share: the CAR step (12.3) and the
  * CDR step (12.4) on t; the CAR-and-CDR step (12.5), *car := the car of
  * t, t := its cdr; and a misc row of CAR ('a') and CDR ('d') steps, in
  * the order written, on its popped argument (12.7).
@@ -430,6 +436,24 @@ bool lm_t0_op_equalp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_push_cdr_if_car_equal(lm_t *vm, const insn_t *in);
 bool lm_t0_op_string_equal(lm_t *vm, const insn_t *in);
 bool lm_t0_op_internal_char_equal(lm_t *vm, const insn_t *in);
+
+/*
+ * After a stop that is not a guest trap (13.9, 16.13, 19.11): sp and t as
+ * at the instruction's start, and `word`, the word at that sp, written
+ * back where a push may have overwritten it. The stop's report is kept
+ * unless the write itself stops.
+ */
+void lm_t0_rewind(lm_t *vm, const insn_t *in, lm_vaddr_t sp, lm_q_t t,
+    lm_q_t word);
+
+/*
+ * The PDL rows of section 19.9 (op_pdl.c), one handler per catalog row.
+ */
+bool lm_t0_op_assure_pdl_room(lm_t *vm, const insn_t *in);
+bool lm_t0_op_make_explicit_stack_list(lm_t *vm, const insn_t *in);
+bool lm_t0_op_make_explicit_stack_list_star(lm_t *vm, const insn_t *in);
+bool lm_t0_op_spread(lm_t *vm, const insn_t *in);
+bool lm_t0_op_shrink_pdl_save_top(lm_t *vm, const insn_t *in);
 
 /*
  * Calls and returns (op_call.c, section 14), the contract's lm_call_open,

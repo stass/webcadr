@@ -6706,7 +6706,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_assure_pdl_room (src/core/op_pdl.c)",
+      "test": "unit: tests/unit/test_pdl.c, pdl_assure_room_within_the_limit_delivers_t_unchanged, pdl_assure_room_past_the_limit_traps_with_n_popped, pdl_assure_room_takes_the_frame_size_modulo_1024; fixtures: s011/call-285023226, -285023745, -285024168 (run past it)",
+      "status": "implemented"
     },
     "MISC 447": {
       "contract": "docs/instruction-contract.md section 19.9: pop n; give the n words below it CDR-NEXT and the last CDR-NIL; t := DTP-LIST to the first, or NIL for n = 0; deliver by section 6.6",
@@ -6730,7 +6732,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_explicit_stack_list (src/core/op_pdl.c)",
+      "test": "unit: tests/unit/test_pdl.c, pdl_make_explicit_stack_list_links_the_words_below_the_count, pdl_make_explicit_stack_list_of_no_elements_is_nil, pdl_make_explicit_stack_list_reaching_the_function_word_stops, pdl_make_explicit_stack_list_takes_the_count_from_any_data_type; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
+      "status": "implemented"
     },
     "MISC 467": {
       "contract": "docs/instruction-contract.md section 19.9: as %MAKE-EXPLICIT-STACK-LIST, then the last word CDR-ERROR and the one before CDR-NORMAL (a dotted list); deliver by section 6.6",
@@ -6754,7 +6758,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_make_explicit_stack_list_star (src/core/op_pdl.c)",
+      "test": "unit: tests/unit/test_pdl.c, pdl_make_explicit_stack_list_star_makes_a_dotted_list, pdl_make_explicit_stack_list_star_of_fewer_than_two_stops; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
+      "status": "implemented"
     },
     "MISC 201": {
       "contract": "docs/instruction-contract.md section 19.9: pop the list, push each element (CDR-NEXT) by the CAR and CDR steps, trap when the frame would pass 248 words; to D-LAST set the top word's CDR-NIL and lm_call_activate; no misc delivery",
@@ -6787,7 +6793,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_spread (src/core/op_pdl.c), the CAR and CDR steps lm_t0_car_step and lm_t0_cdr_step, D-LAST lm_t0_call_activate",
+      "test": "unit: tests/unit/test_pdl.c, pdl_spread_pushes_the_elements_and_delivers_nothing, pdl_spread_to_d_last_ends_the_arguments_and_activates_the_call, pdl_spread_past_the_frame_limit_traps_after_the_push, pdl_spread_of_a_dotted_list_takes_the_atom_into_the_car_step, pdl_spread_stop_in_a_step_leaves_the_state_at_its_start, pdl_spread_traps_on_the_first_push_of_a_full_frame, pdl_spread_trap_in_a_cdr_step_keeps_the_pushed_element; fixtures: no committed fixture runs it (the lockstep over a boot, which runs it 6,612 times by frequency.txt, is its reference check)",
+      "status": "implemented"
     },
     "MISC 419": {
       "contract": "docs/instruction-contract.md section 19.9: pop n and the value into t, then POPPDL by n (section 12.12): lower sp, flush the open call blocks above it; deliver t by section 6.6",
@@ -6815,7 +6823,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_shrink_pdl_save_top (src/core/op_pdl.c), POPPDL's steps lm_t0_poppdl",
+      "test": "unit: tests/unit/test_pdl.c, pdl_shrink_save_top_pops_n_words_and_delivers_the_value, pdl_shrink_save_top_flushes_the_open_call_blocks_above_sp, pdl_shrink_save_top_stops_leave_the_state_at_its_start; fixtures: no committed fixture runs it (19.12 MQ4: the lockstep over a boot is its reference check)",
+      "status": "implemented"
     }
   }
 }

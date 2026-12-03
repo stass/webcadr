@@ -766,6 +766,13 @@ static const handler_t handlers[] = {
 	    LM_FORM_ND4, 14, 5),
 	HANDLER("MISC 270", lm_t0_op_string_equal, LM_FORM_MISC, 13, 270),
 	HANDLER("MISC 268", lm_t0_op_internal_char_equal, LM_FORM_MISC, 13, 268),
+	HANDLER("MISC 350", lm_t0_op_assure_pdl_room, LM_FORM_MISC, 13, 350),
+	HANDLER("MISC 447", lm_t0_op_make_explicit_stack_list,
+	    LM_FORM_MISC, 13, 447),
+	HANDLER("MISC 467", lm_t0_op_make_explicit_stack_list_star,
+	    LM_FORM_MISC, 13, 467),
+	HANDLER("MISC 201", lm_t0_op_spread, LM_FORM_MISC, 13, 201),
+	HANDLER("MISC 419", lm_t0_op_shrink_pdl_save_top, LM_FORM_MISC, 13, 419),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))
