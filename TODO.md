@@ -1316,14 +1316,6 @@ that falls outside or between its packages.
   construction. Also stale: the comparison rows' `traps` fields in
   contracts.json still name an S3.11 stop for a number operand, and
   instruction contract 16.13 cites "the write tests of S3.3a".
-- [Medium] src/core/op_store.c (`rplacd`, the `LM_CDR_NIL` case):
-  `RPLACD` or `SETCDR` of `NIL` on a CDR-NIL cell skips the write test on
-  the unchanged car word; instruction contract 19.3 runs it, as the CADR
-  does (`QRDR2`), so a car left in the extra PDL by an untested store
-  (`%MAKE-LIST`'s fill) is copied out. Regression test first: a
-  one-element `%MAKE-LIST` of an extra-PDL number, then `RPLACD` with
-  `NIL`, expecting the copy and the rewritten car. Drop the comment's
-  reference to MQ7, which the contract does not define.
 - [Medium] src/core/op_store.c (RPLACD-CDR-NEXT), alloc.c (`cons`): a
   stop after `lm_t0_alloc` (a write test that would copy a stack
   closure) leaves the new cons allocated with neither word written, so

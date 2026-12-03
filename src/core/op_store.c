@@ -264,9 +264,13 @@ cons_store(lm_t *vm, const insn_t *in, lm_q_t x, lm_q_t v, lm_q_t *r)
 		return lm_t0_trap(vm, in, "6375 BAD-CDR-CODE VMA",
 		    lm_q_make(0, lm_q_data_type(x), l));
 	case LM_CDR_NIL:
-		/* The CADR's write test of the unchanged w is omitted (MQ7). */
+		/*
+		 * Nothing is stored, but the write test runs on the unchanged
+		 * car: an untested store (%MAKE-LIST's fill) can have left w
+		 * pointing into the extra PDL, and the test copies it out.
+		 */
 		if (is_nil(vm, v))
-			return true;
+			return lm_t0_alloc_write_test(vm, in, l, w);
 		return forward_cell(vm, in, x, v, r, w, l);
 	default: /* LM_CDR_NEXT */
 		return forward_cell(vm, in, x, v, r, w, l);

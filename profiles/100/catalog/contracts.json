@@ -6324,7 +6324,7 @@
       "status": "implemented"
     },
     "MISC 216": {
-      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := x, deliver by section 6.6",
+      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing stored, the write test on the unchanged car; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := x, deliver by section 6.6",
       "stack_effect": "pops 2 (the forwarding path's pushes are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
       "state_read": [
         "sp",
@@ -6355,7 +6355,7 @@
       "allocates": "yes: the forwarding path of a CDR-NEXT cell, or of a CDR-NIL cell given a value other than NIL, conses one 2-word cell in the cell's area (lm_alloc LIST); the list store's write tests, and the write test on the car of a CDR-NIL cell given NIL, copy an extra-PDL object out (instruction contract 19.3; allocator contract 7)",
       "external_effects": [],
       "handler": "lm_t0_op_rplacd (src/core/op_store.c)",
-      "test": "unit: tests/unit/test_store.c, store_worked_example_rplacd_of_a_full_cons, store_rplacd_of_a_symbol_stores_its_property_cell_in_mode_3, store_rplacd_traps_on_another_type_and_a_cdr_error_cell, store_rplacd_of_a_cdr_nil_cell_with_nil_stores_nothing, store_rplacd_after_the_forward_follows_it, store_rplacd_of_a_cell_on_a_structure_page_traps_6414, store_rplacd_forwarding_without_pdl_room_stops_as_at_its_start, store_rplacd_of_a_cell_in_no_region_conses_in_the_default_area, store_lm_rplacd_neither_pops_nor_sets_t, store_rplacd_conses_in_the_area_of_the_cell; no reference fixture runs the row (S2.2)",
+      "test": "unit: tests/unit/test_store.c, store_worked_example_rplacd_of_a_full_cons, store_rplacd_of_a_symbol_stores_its_property_cell_in_mode_3, store_rplacd_traps_on_another_type_and_a_cdr_error_cell, store_rplacd_of_a_cdr_nil_cell_with_nil_stores_nothing, store_rplacd_after_the_forward_follows_it, store_rplacd_of_a_cell_on_a_structure_page_traps_6414, store_rplacd_forwarding_without_pdl_room_stops_as_at_its_start, store_rplacd_of_a_cell_in_no_region_conses_in_the_default_area, store_lm_rplacd_neither_pops_nor_sets_t, store_rplacd_conses_in_the_area_of_the_cell; tests/unit/test_alloc.c, alloc_rplacd_of_nil_on_a_cdr_nil_cell_copies_an_extra_pdl_car; no reference fixture runs the row (S2.2)",
       "status": "implemented"
     },
     "MISC 468": {
@@ -6389,7 +6389,7 @@
       "status": "implemented"
     },
     "MISC 469": {
-      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := v, deliver by section 6.6",
+      "contract": "docs/instruction-contract.md section 19.3: pop v and x, the CDR store (lm_rplacd): a locative is stored as the CAR store does, a symbol in cdr-of-symbol mode 3 stores its property cell, a list by its CDR code (full node: store at L+1; CDR-NIL with v NIL: nothing stored, the write test on the unchanged car; CDR-NEXT, or CDR-NIL with another v: forward the cell to a new cons in its area), t := v, deliver by section 6.6",
       "stack_effect": "pops 2 (the forwarding path's pushes are popped again); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
       "state_read": [
         "sp",

@@ -39,9 +39,9 @@
 
 enum { D_IGNORE };
 enum { CONS_AREA = 040, WS_AREA = 056, EXTRA = 024 };
-enum { M_MAKE_POINTER = 200, M_NCONS = 244, M_NCONS_IN_AREA, M_CONS,
-    M_CONS_IN_AREA, M_XCONS, M_XCONS_IN_AREA, M_MAKE_LIST = 285, M_LIST,
-    M_GC_CONS_WORK = 342, M_GC_SCAV_RESET = 357, M_AAI = 397, M_AAIA,
+enum { M_MAKE_POINTER = 200, M_RPLACD = 216, M_NCONS = 244, M_NCONS_IN_AREA,
+    M_CONS, M_CONS_IN_AREA, M_XCONS, M_XCONS_IN_AREA, M_MAKE_LIST = 285,
+    M_LIST, M_GC_CONS_WORK = 342, M_GC_SCAV_RESET = 357, M_AAI = 397, M_AAIA,
     M_MAKE_POINTER_OFFSET, M_MAKE_REGION = 436 };
 
 static lm_t vm;
@@ -683,4 +683,33 @@ LM_TEST(alloc_nested_copies_stop_at_the_runtime_limit)
 	LM_CHECK(vm.state.stop.reason == LM_STOP_UNIMPLEMENTED &&
 	    same(vm.state.stop.what,
 	    "extra-PDL copies nested past the runtime's limit"));
+}
+
+/*
+ * RPLACD of NIL on a CDR-NIL cell runs the write test on the unchanged car
+ * (instruction contract 19.3): %MAKE-LIST's fill is an untested store, so
+ * a one-element list of an extra-PDL flonum keeps the PDL pointer until
+ * the RPLACD copies the flonum out and rewrites the car.
+ */
+LM_TEST(alloc_rplacd_of_nil_on_a_cdr_nil_cell_copies_an_extra_pdl_car)
+{
+	const lm_q_t make[] = { ext(0171634), NIL_WORD, fix(1) };
+	const lm_q_t cell = lm_q_make(0, LM_DTP_LIST, 02000776);
+
+	setup();
+	flonum_at(0171634);
+	LM_CHECK(run_misc(M_MAKE_LIST, make, 3) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == cell);
+	LM_CHECK(peek(02000776) == lm_q_make(LM_CDR_NIL, LM_DTP_EXTENDED_NUMBER,
+	    0171634));
+	vm.state.pc = CODE_PC;
+	vm.state.sp = SP;
+	LM_CHECK(run_misc(M_RPLACD, (const lm_q_t[]){ cell, NIL_WORD }, 2) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == cell);
+	LM_CHECK(peek(02000776) == lm_q_make(LM_CDR_NIL, LM_DTP_EXTENDED_NUMBER,
+	    04746455));
+	LM_CHECK(peek(04746455) == flonum_header() && peek(04746456) == 012345u);
+	LM_CHECK(peek(0171634) == lm_q_make(LM_CDR_ERROR, LM_DTP_HEADER_FORWARD,
+	    04746455));
 }
