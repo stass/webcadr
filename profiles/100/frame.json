@@ -1,0 +1,1369 @@
+{
+  "table": "frame",
+  "archive": {
+    "name": "sys-100-0.tar.gz",
+    "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d"
+  },
+  "call_block": {
+    "list": "LINEAR-PDL-QS",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 396,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": -1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 403,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "%LP-FEF",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 397,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%LP-ENTRY-STATE",
+        "code": -1,
+        "value": -1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 398,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%LP-EXIT-STATE",
+        "code": -2,
+        "value": -2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 399,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%LP-CALL-STATE",
+        "code": -3,
+        "value": -3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 400,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "call_block_layout": {
+    "status": "derived",
+    "words": 4,
+    "frame_pointer": "%LP-FEF",
+    "lowest_index": -3,
+    "first_argument": 1,
+    "rule": "the block is the LINEAR-PDL-QS words, at indexes -3 to 0 from the frame pointer; arguments follow from %LP-INITIAL-LOCAL-BLOCK-OFFSET",
+    "derived_from": [
+      {
+        "name": "%LP-CALL-BLOCK-LENGTH",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 405,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "LLPFRM",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 406,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%LP-INITIAL-LOCAL-BLOCK-OFFSET",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 408,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "LINEAR-PDL-QS",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 396,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "confirm": "design.md 13.1: the lockstep differential against the reference microcode, once it covers calls, returns and multiple values"
+  },
+  "state_fields": {
+    "list": "LINEAR-PDL-FIELDS-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 410,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%LP-CLS-ATTENTION",
+        "value": 1537,
+        "position": 24,
+        "size": 1,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 416,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-SELF-MAP-PROVIDED",
+        "value": 1473,
+        "position": 23,
+        "size": 1,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 419,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-TRAP-ON-EXIT",
+        "value": 1409,
+        "position": 22,
+        "size": 1,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 421,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-ADI-PRESENT",
+        "value": 1281,
+        "position": 20,
+        "size": 1,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 423,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-DESTINATION",
+        "value": 1028,
+        "position": 16,
+        "size": 4,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 425,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-DESTINATION-AND-ADI",
+        "value": 1029,
+        "position": 16,
+        "size": 5,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 427,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-DELTA-TO-OPEN-BLOCK",
+        "value": 520,
+        "position": 8,
+        "size": 8,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 430,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-CLS-DELTA-TO-ACTIVE-BLOCK",
+        "value": 8,
+        "position": 0,
+        "size": 8,
+        "word": "%LP-CALL-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 433,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-EXS-MICRO-STACK-SAVED",
+        "value": 1089,
+        "position": 17,
+        "size": 1,
+        "word": "%LP-EXIT-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 437,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-EXS-PC-STATUS",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "word": "%LP-EXIT-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 439,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-EXS-BINDING-BLOCK-PUSHED",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "word": "%LP-EXIT-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 441,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-EXS-EXIT-PC",
+        "value": 15,
+        "position": 0,
+        "size": 15,
+        "word": "%LP-EXIT-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 445,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-LCTYP",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "word": "%LP-ENTRY-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 449,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-UNSAFE-REST-ARG",
+        "value": 961,
+        "position": 15,
+        "size": 1,
+        "word": "%LP-ENTRY-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 453,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-NUM-ARGS-AND-UNSAFE-FLAG",
+        "value": 520,
+        "position": 8,
+        "size": 8,
+        "word": "%LP-ENTRY-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 455,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-UNSAFE-REST-ARG-1",
+        "value": 449,
+        "position": 7,
+        "size": 1,
+        "word": "%LP-ENTRY-STATE",
+        "within": "%%LP-ENS-NUM-ARGS-AND-UNSAFE-FLAG",
+        "word_position": 15,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 458,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-ENVIRONMENT-POINTER-POINTS-HERE",
+        "value": 897,
+        "position": 14,
+        "size": 1,
+        "word": "%LP-ENTRY-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 459,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-NUM-ARGS-SUPPLIED",
+        "value": 518,
+        "position": 8,
+        "size": 6,
+        "word": "%LP-ENTRY-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 460,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%LP-ENS-MACRO-LOCAL-BLOCK-ORIGIN",
+        "value": 8,
+        "position": 0,
+        "size": 8,
+        "word": "%LP-ENTRY-STATE",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 461,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "accessors": {
+    "form": "DEFINE-RP-MACROS",
+    "entries": [
+      {
+        "name": "RP-DOWNWARD-CLOSURE-PUSHED",
+        "field": "%%LP-CLS-DOWNWARD-CLOSURE-PUSHED",
+        "word": "%LP-CALL-STATE",
+        "word_macro": "RP-CALL-WORD",
+        "status": "unverified",
+        "confirm": "design.md 13.1: the lockstep differential against the reference microcode, once it covers calls, returns and multiple values; %%LP-CLS-DOWNWARD-CLOSURE-PUSHED is not defined in sys/cold/qcom.lisp",
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 154,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-ADI-PRESENT",
+        "field": "%%LP-CLS-ADI-PRESENT",
+        "word": "%LP-CALL-STATE",
+        "word_macro": "RP-CALL-WORD",
+        "position": 20,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 155,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-DESTINATION",
+        "field": "%%LP-CLS-DESTINATION",
+        "word": "%LP-CALL-STATE",
+        "word_macro": "RP-CALL-WORD",
+        "position": 16,
+        "size": 4,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 156,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-DELTA-TO-OPEN-BLOCK",
+        "field": "%%LP-CLS-DELTA-TO-OPEN-BLOCK",
+        "word": "%LP-CALL-STATE",
+        "word_macro": "RP-CALL-WORD",
+        "position": 8,
+        "size": 8,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 157,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-DELTA-TO-ACTIVE-BLOCK",
+        "field": "%%LP-CLS-DELTA-TO-ACTIVE-BLOCK",
+        "word": "%LP-CALL-STATE",
+        "word_macro": "RP-CALL-WORD",
+        "position": 0,
+        "size": 8,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 158,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-TRAP-ON-EXIT",
+        "field": "%%LP-CLS-TRAP-ON-EXIT",
+        "word": "%LP-CALL-STATE",
+        "word_macro": "RP-CALL-WORD",
+        "position": 22,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 159,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-MICRO-STACK-SAVED",
+        "field": "%%LP-EXS-MICRO-STACK-SAVED",
+        "word": "%LP-EXIT-STATE",
+        "word_macro": "RP-EXIT-WORD",
+        "position": 17,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 162,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-PC-STATUS",
+        "field": "%%LP-EXS-PC-STATUS",
+        "word": "%LP-EXIT-STATE",
+        "word_macro": "RP-EXIT-WORD",
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 163,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-BINDING-BLOCK-PUSHED",
+        "field": "%%LP-EXS-BINDING-BLOCK-PUSHED",
+        "word": "%LP-EXIT-STATE",
+        "word_macro": "RP-EXIT-WORD",
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 164,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-EXIT-PC",
+        "field": "%%LP-EXS-EXIT-PC",
+        "word": "%LP-EXIT-STATE",
+        "word_macro": "RP-EXIT-WORD",
+        "position": 0,
+        "size": 15,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 165,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-NUMBER-ARGS-SUPPLIED",
+        "field": "%%LP-ENS-NUM-ARGS-SUPPLIED",
+        "word": "%LP-ENTRY-STATE",
+        "word_macro": "RP-ENTRY-WORD",
+        "position": 8,
+        "size": 6,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 168,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      },
+      {
+        "name": "RP-LOCAL-BLOCK-ORIGIN",
+        "field": "%%LP-ENS-MACRO-LOCAL-BLOCK-ORIGIN",
+        "word": "%LP-ENTRY-STATE",
+        "word_macro": "RP-ENTRY-WORD",
+        "position": 0,
+        "size": 8,
+        "citation": {
+          "file": "sys/sys2/sgdefs.lisp",
+          "line": 169,
+          "sha256": "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2"
+        }
+      }
+    ]
+  },
+  "adi_kinds": {
+    "list": "ADI-KINDS",
+    "field": "%%ADI-TYPE",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 356,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1414,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "ADI-ERR",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 357,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-RETURN-INFO",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 358,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-RESTART-PC",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 359,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-FEXPR-CALL",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 360,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-LEXPR-CALL",
+        "code": 4,
+        "value": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 361,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-BIND-STACK-LEVEL",
+        "code": 5,
+        "value": 5,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 362,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-UNUSED-6",
+        "code": 6,
+        "value": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 363,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-USED-UP-RETURN-INFO",
+        "code": 7,
+        "value": 7,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 364,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adi_storing_options": {
+    "list": "ADI-STORING-OPTIONS",
+    "field": "%%ADI-RET-STORING-OPTION",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 367,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "assignment": {
+      "shift": 0,
+      "init": 0,
+      "delta": 1,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 1415,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "entries": [
+      {
+        "name": "ADI-ST-ERR",
+        "code": 0,
+        "value": 0,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 368,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-ST-BLOCK",
+        "code": 1,
+        "value": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 369,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-ST-LIST",
+        "code": 2,
+        "value": 2,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 370,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-ST-MAKE-LIST",
+        "code": 3,
+        "value": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 371,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "ADI-ST-INDIRECT",
+        "code": 4,
+        "value": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 372,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adi_fields": {
+    "list": "ADI-FIELD-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 375,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%ADI-TYPE",
+        "value": 1283,
+        "position": 20,
+        "size": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 376,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ADI-RET-STORING-OPTION",
+        "value": 1091,
+        "position": 17,
+        "size": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 377,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ADI-PREVIOUS-ADI-FLAG",
+        "value": 1921,
+        "position": 30,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 378,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ADI-RET-SWAP-SV",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 379,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ADI-RET-NUM-VALS-TOTAL",
+        "value": 390,
+        "position": 6,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 380,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ADI-RET-NUM-VALS-EXPECTING",
+        "value": 6,
+        "position": 0,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 381,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%ADI-RPC-MICRO-STACK-LEVEL",
+        "value": 6,
+        "position": 0,
+        "size": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 382,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "adi_layout": {
+    "status": "unverified",
+    "highest_word": -4,
+    "words_per_entry": 2,
+    "info_word": "the higher-addressed word of a pair: %%ADI-TYPE, the fields of that kind, and %%ADI-PREVIOUS-ADI-FLAG, always set",
+    "datum_word": "the lower-addressed word: the datum of that kind, with %%ADI-PREVIOUS-ADI-FLAG set when another pair lies below it",
+    "present_when": "%%LP-CLS-ADI-PRESENT",
+    "fields": [
+      "%%ADI-TYPE",
+      "%%ADI-PREVIOUS-ADI-FLAG",
+      "%%LP-CLS-ADI-PRESENT"
+    ],
+    "citations": [
+      {
+        "label": "SBPL-ADI",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 1856,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "label": "MVR",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 1113,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      },
+      {
+        "label": "QRAD1R",
+        "citation": {
+          "file": "sys/ucadr/uc-call-return.lisp",
+          "line": 944,
+          "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+        }
+      }
+    ],
+    "confirm": "design.md 13.1: the lockstep differential against the reference microcode, once it covers calls, returns and multiple values"
+  },
+  "specpdl_fields": {
+    "list": "SPECPDL-FIELD-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 388,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%SPECPDL-BLOCK-START-FLAG",
+        "value": 1921,
+        "position": 30,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 389,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%SPECPDL-CLOSURE-BINDING",
+        "value": 1985,
+        "position": 31,
+        "size": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 390,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ]
+  },
+  "special_pdl_records": {
+    "status": "unverified",
+    "discriminator": "walking down from the top, a record is told apart by its top word: a DTP-LOCATIVE word is the upper word of a binding; any other word is the top of a saved micro-stack block, which reaches down to its word with %%SPECPDL-BLOCK-START-FLAG set (a binding's lower word may itself be a locative, so the test holds only at a record's top)",
+    "fields": [
+      "%%SPECPDL-BLOCK-START-FLAG"
+    ],
+    "citations": [
+      {
+        "label": "SGLV3",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 67,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      },
+      {
+        "label": "SGVSP",
+        "citation": {
+          "file": "sys/ucadr/uc-stack-groups.lisp",
+          "line": 92,
+          "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+        }
+      }
+    ],
+    "records": [
+      {
+        "record": "binding",
+        "words": 2,
+        "lower": "the data type and pointer of the value the binding displaced (the cell keeps its own CDR code); the CDR-code bits hold only the flags: %%SPECPDL-BLOCK-START-FLAG on the first binding of a block, %%SPECPDL-CLOSURE-BINDING on a binding made for the function on entry rather than by its code (such as a closure's bindings, SELF and its mapping table)",
+        "upper": "a locative to the bound cell",
+        "swapped": "while the stack group is out with %%SG-ST-IN-SWAPPED-STATE set, the lower word's data type and pointer are the group's own value of the cell and the cell holds the displaced value; leaving the group swaps them unless the switch asks not to (a stack-group call may leave them unswapped, the flag then clear), and entering a group with the flag set swaps them back",
+        "fields": [
+          "%%SPECPDL-BLOCK-START-FLAG",
+          "%%SPECPDL-CLOSURE-BINDING",
+          "%%SG-ST-IN-SWAPPED-STATE"
+        ],
+        "citations": [
+          {
+            "label": "QBND4-CLOSURE",
+            "citation": {
+              "file": "sys/ucadr/uc-macrocode.lisp",
+              "line": 674,
+              "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+            }
+          },
+          {
+            "label": "QBND4",
+            "citation": {
+              "file": "sys/ucadr/uc-macrocode.lisp",
+              "line": 695,
+              "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+            }
+          },
+          {
+            "label": "BBLKP3",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 2744,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          },
+          {
+            "label": "SGLV3",
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 67,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          },
+          {
+            "label": "SGENT5",
+            "citation": {
+              "file": "sys/ucadr/uc-stack-groups.lisp",
+              "line": 298,
+              "sha256": "6f5d48e899c4526f05d00ed8d663edcc9690de26c38cca23c59a389f285afffe"
+            }
+          }
+        ]
+      },
+      {
+        "record": "saved micro-stack",
+        "words": null,
+        "contents": "one fixnum word per saved micro-stack entry, the most recent entry lowest (MLLV's own return is not saved); the lowest word has %%SPECPDL-BLOCK-START-FLAG set, and the frame's %%LP-EXS-MICRO-STACK-SAVED says the block is there",
+        "fields": [
+          "%%SPECPDL-BLOCK-START-FLAG",
+          "%%LP-EXS-MICRO-STACK-SAVED"
+        ],
+        "citations": [
+          {
+            "label": "MLLV",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 556,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          },
+          {
+            "label": "QMMPOP",
+            "citation": {
+              "file": "sys/ucadr/uc-call-return.lisp",
+              "line": 907,
+              "sha256": "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d"
+            }
+          }
+        ]
+      }
+    ],
+    "confirm": "E7: read the special PDL of a stack group holding a binding and a saved micro-stack, before and after a resume switches it out"
+  },
+  "micro_stack_fields": {
+    "list": "MICRO-STACK-FIELDS-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 468,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%US-RPC",
+        "value": 896,
+        "position": 14,
+        "size": 0,
+        "microcode": [],
+        "status": "unverified",
+        "confirm": "E7: read the micro-stack words a stack-group switch saves",
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 469,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%US-MACRO-INSTRUCTION-RETURN",
+        "value": 897,
+        "position": 14,
+        "size": 1,
+        "microcode": [
+          "%%-PPBMIR"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 470,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%US-PPBMIA",
+        "value": 961,
+        "position": 15,
+        "size": 1,
+        "microcode": [
+          "%%-PPBMIA"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 471,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%US-PPBSPC",
+        "value": 1089,
+        "position": 17,
+        "size": 1,
+        "microcode": [
+          "%%-PPBSPC"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 472,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "microcode_only": [
+      {
+        "name": "%%-PPBINF",
+        "position": 15,
+        "size": 2,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 143,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "%%-PPBMAA",
+        "position": 16,
+        "size": 1,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 145,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      }
+    ]
+  },
+  "m_flags_fields": {
+    "list": "M-FLAGS-FIELDS-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 480,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%M-FLAGS-QBBFL",
+        "value": 1,
+        "position": 0,
+        "size": 1,
+        "microcode": [
+          "M-QBBFL"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 481,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-CAR-SYM-MODE",
+        "value": 66,
+        "position": 1,
+        "size": 2,
+        "microcode": [
+          "M-CAR-SYM-MODE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 482,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-CAR-NUM-MODE",
+        "value": 194,
+        "position": 3,
+        "size": 2,
+        "microcode": [
+          "M-CAR-NUM-MODE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 484,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-CDR-SYM-MODE",
+        "value": 322,
+        "position": 5,
+        "size": 2,
+        "microcode": [
+          "M-CDR-SYM-MODE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 485,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-CDR-NUM-MODE",
+        "value": 450,
+        "position": 7,
+        "size": 2,
+        "microcode": [
+          "M-CDR-NUM-MODE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 487,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-DONT-SWAP-IN",
+        "value": 577,
+        "position": 9,
+        "size": 1,
+        "microcode": [
+          "M-DONT-SWAP-IN"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 488,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-TRAP-ENABLE",
+        "value": 641,
+        "position": 10,
+        "size": 1,
+        "microcode": [
+          "M-TRAP-ENABLE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 489,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-MAR-MODE",
+        "value": 706,
+        "position": 11,
+        "size": 2,
+        "microcode": [
+          "M-MAR-MODE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 490,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-PGF-WRITE",
+        "value": 833,
+        "position": 13,
+        "size": 1,
+        "microcode": [
+          "M-PGF-WRITE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 491,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-INTERRUPT",
+        "value": 897,
+        "position": 14,
+        "size": 1,
+        "microcode": [
+          "M-INTERRUPT-FLAG"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 492,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-SCAVENGE",
+        "value": 961,
+        "position": 15,
+        "size": 1,
+        "microcode": [
+          "M-SCAVENGE-FLAG"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 493,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-TRANSPORT",
+        "value": 1025,
+        "position": 16,
+        "size": 1,
+        "microcode": [
+          "M-TRANSPORT-FLAG"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 494,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-STACK-GROUP-SWITCH",
+        "value": 1089,
+        "position": 17,
+        "size": 1,
+        "microcode": [
+          "M-STACK-GROUP-SWITCH-FLAG"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 495,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-DEFERRED-SEQUENCE-BREAK",
+        "value": 1153,
+        "position": 18,
+        "size": 1,
+        "microcode": [
+          "M-DEFERRED-SEQUENCE-BREAK-FLAG"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 496,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-METER-ENABLE",
+        "value": 1217,
+        "position": 19,
+        "size": 1,
+        "microcode": [
+          "M-METER-STACK-GROUP-ENABLE"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 497,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-FLAGS-TRAP-ON-CALL",
+        "value": 1281,
+        "position": 20,
+        "size": 1,
+        "microcode": [
+          "M-TRAP-ON-CALLS"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 498,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "microcode_only": []
+  },
+  "error_substatus_fields": {
+    "list": "M-ERROR-SUBSTATUS-FIELDS-VALUES",
+    "citation": {
+      "file": "sys/cold/qcom.lisp",
+      "line": 503,
+      "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+    },
+    "entries": [
+      {
+        "name": "%%M-ESUBS-TOO-FEW-ARGS",
+        "value": 1,
+        "position": 0,
+        "size": 1,
+        "microcode": [
+          "M-QBTFA"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 504,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-ESUBS-TOO-MANY-ARGS",
+        "value": 65,
+        "position": 1,
+        "size": 1,
+        "microcode": [
+          "M-QBTMA"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 505,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-ESUBS-BAD-QUOTED-ARG",
+        "value": 129,
+        "position": 2,
+        "size": 1,
+        "microcode": [
+          "M-QBEQTA"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 506,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-ESUBS-BAD-EVALED-ARG",
+        "value": 193,
+        "position": 3,
+        "size": 1,
+        "microcode": [
+          "M-QBEEVA"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 507,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-ESUBS-BAD-DT",
+        "value": 257,
+        "position": 4,
+        "size": 1,
+        "microcode": [
+          "M-QBBDT"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 508,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "%%M-ESUBS-BAD-QUOTE-STATUS",
+        "value": 321,
+        "position": 5,
+        "size": 1,
+        "microcode": [
+          "M-QBBQTS"
+        ],
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 509,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "microcode_only": []
+  }
+}

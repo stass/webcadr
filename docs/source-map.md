@@ -26,8 +26,8 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
 | `sys/cold/global.lisp` | `d3a55e2590623b01` | Global package symbol list |
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
-| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields (ucode, layout, isa, fef) |
-| `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches (isa, E2, E3) |
+| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields (ucode, layout, isa, fef, frame) |
+| `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches; call-block open, special binding (isa, frame, E2, E3) |
 | `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding (frame, fef) |
 | `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC |
 | `sys/ucadr/uc-arith.lisp` | `491e9e546801f8d0` | Fixnum, bignum and flonum arithmetic (E10) |
@@ -40,7 +40,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data (E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |
 | `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (E6) |
-| `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume (sg, E7) |
+| `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (sg, frame, E7) |
 | `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures |
 | `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus interrupts, keyboard and mouse buffering, sequence breaks (E12) |
 | `sys/ucadr/uc-tv.lisp` | `134594b037c04641` | TV/bit-block-transfer primitives (io) |

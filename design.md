@@ -148,7 +148,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 | E4 | The level-1/level-2 hardware maps are invisible to Lisp; the page hash table and physical-page data are wired guest memory and visible | Inventory guest readers and writers of map state and primitives taking physical addresses | Add the hardware maps to runtime state as tables with the historical encoding; section 4.3's translation table stays the access path. |
 | E5 | Page faults and `%DISK-OP` complete within the macroinstruction that causes them | Read the disk and fault microcode; trace a guest disk transfer | Completion becomes an event delivered at an instruction boundary (section 11.1); the block store stays synchronous. |
 | E6 | Cold boot loads the band through the pager with a defined initial page-table state | Read the boot microcode and PROM; export state at the first macroinstruction | Section 10.2 follows whatever the export shows; the boot contract is defined by that export. |
-| E7 | Traps hand the error handler a microcode address that it looks up in the 323 error table, and stack groups save microcode return addresses | Read the error-handler and stack-group code; trace one type error and one stack-group switch | See section 5.4. If the address vocabulary is unbounded, the runtime tags trap sites one by one from the error table, which is a closed list. |
+| E7 | Traps hand the error handler a microcode address that it looks up in the 323 error table, and stack groups save microcode return addresses | Read the error-handler and stack-group code; trace one type error and one stack-group switch, and read the special PDL and saved micro-stack words of a group before and after a resume switches it out against `frame.json` (`special_pdl_records`, including its swapped bindings, and `micro_stack_fields`) | See section 5.4. If the address vocabulary is unbounded, the runtime tags trap sites one by one from the error table, which is a closed list. |
 | E8 | Garbage collection is off by default; transport and scavenging are microcode, flip policy is Lisp | Read the GC sources; check the flag in the booted world | Only sequencing changes: collector cooperation moves ahead of the Listener gate. |
 | E9 | Lisp reaches microcode variables through value cells forwarded to fixed virtual addresses | Extract the variable list; follow three value cells in `LOD2` | Variables reached another way get explicit read/write primitives over the same storage. |
 | E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Read the number microcode; trace arithmetic on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
@@ -269,6 +269,12 @@ The CADR keeps the top of the stack in a hardware buffer. The runtime keeps
 the whole stack in guest memory; the oracle adapter flushes the buffer before
 it exports, so the two views compare word for word.
 
+`ap` is the frame pointer from which `frame.json` indexes a frame's words
+(section 5.3). M-FLAGS, whose binding-block-open bit each frame's exit
+state saves, is one of the registers the state contract classifies; Lisp
+reads and writes it as `%MODE-FLAGS`, and its fields (`m_flags_fields`)
+agree with the microcode's own definition.
+
 ### 5.2 FEFs
 
 A FEF is the original object, laid out as `fef.json` describes. Its fixed
@@ -318,6 +324,39 @@ instruction with the last-argument destination activates the frame. Argument
 evaluation may itself contain complete calls. Results are delivered according
 to the destination recorded in the frame, which includes returning from the
 caller and multiple-value forms.
+
+Frames keep the historical layout of `frame.json`, so the guest's debugger
+and stack-group code read them unchanged. A call block is four words at
+the frame pointer's indexes -3 to 0: the call state, exit state and entry
+state words, which are fixnums, then the function (`call_block`,
+`call_block_layout`); the arguments follow from index 1. The call state,
+stored when the block is opened, holds the destination, the deltas back to
+the previous open and active blocks and flags such as ADI-present and
+trap-on-exit; the exit state, stored when the frame calls out, holds the
+saved PC in halfwords from the FEF, the saved binding-block-open bit and
+the micro-stack-saved flag; the entry state, stored at entry, holds the
+number of arguments supplied, the local block's offset from the frame
+pointer and the rest-argument flags (`state_fields`). These come from the
+constants file and agree with the guest's accessors, except one accessor
+that names a call-state field the constants file does not define
+(`accessors`, unverified until the lockstep differential, section 13.1,
+covers calls). Additional information (ADI) for a call, of the kinds in
+`adi_kinds` such as multiple-value return information and a catch's
+restart PC, lies in two-word pairs directly below the call block, chained
+by a flag (`adi_layout`). A special binding is two special-PDL words: the
+data type and pointer of the value it displaced, that word's CDR-code bits
+carrying the binding flags, and then a locative to the bound cell. The
+first binding of a block is flagged, and a frame's saved micro-stack lies
+there as a block of fixnums whose lowest word is flagged; walking down
+from the top, a walker tells the two apart by a record's top word, a
+locative for a binding. While a stack group is switched out with its
+bindings swapped (`%%SG-ST-IN-SWAPPED-STATE`; a stack-group call may leave
+them unswapped), the lower word holds the group's own value
+(`special_pdl_records`). The ADI and special-PDL record
+shapes are read from the call and binding microcode and are provisional:
+the ADI layout until the lockstep covers multiple values and catch, the
+special-PDL records until E7 reads a stack group's saved special PDL. If
+either differs, the reference wins and the table is corrected.
 
 One implementation serves both tiers:
 

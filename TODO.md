@@ -98,6 +98,36 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/lisp_reader.rb: `#.` and `#M` are refused, so
   sys/sys/qev.lisp and sys/sys/qcp2.lisp, whose ADL walkers would be
   further witnesses for `adl_entry_words`, cannot be read.
+- [Medium] profiles/100/frame.json: the guest accessor
+  RP-DOWNWARD-CLOSURE-PUSHED (sys/sys2/sgdefs.lisp line 154) reads
+  `%%LP-CLS-DOWNWARD-CLOSURE-PUSHED`, which the constants file does not
+  define; the console program's call-word display (sys/cc/cc.lisp around
+  line 3095) puts a field of that name at bit 21 of the call state, a bit
+  no constant uses. Settle whether the call state has such a bit (the
+  lockstep differential over a downward closure call, design.md 13.1).
+- [Low] profiles/100/frame.json: `%%US-RPC` is 1600 octal (position 14,
+  size 0), which reads no bits; the microcode's micro-stack flags start at
+  bit 14 (`%%-PPBMIR`), and no source states which bits hold the return
+  PC. Settle with E7's saved micro-stack words.
+- [Low] tools/lib/lm/profile/frame.rb: the microcode's own reads of the
+  state fields are not compared with the table: the exit PC is stored by a
+  selective deposit with a literal 17-bit field at bit 15, which keeps the
+  bits above `%%LP-EXS-EXIT-PC` (sys/ucadr/uc-call-return.lisp around line
+  598), and
+  the call open writes the block with numeric pushes. Compare them as the
+  fef table's `microcode_references` does if the lockstep finds a mismatch.
+- [Low] profiles/100/frame.json: which ADI fields belong to which ADI kind,
+  and what each kind's datum word holds, is not recorded (`adi_fields`
+  lists them together; `%%ADI-RET-NUM-VALS-EXPECTING` and
+  `%%ADI-RPC-MICRO-STACK-LEVEL` share bits). The source states it only in a
+  comment (sys/sys2/sgdefs.lisp around line 234) and in the pushes of the
+  call microcode; record it when the multiple-value and catch primitives
+  are specified.
+- [Low] tools/lib/lm/profile/frame.rb: the field names the prose sections
+  use, and the ADI kinds' field, are looked up in one set merged from the
+  state, ADI, special-PDL and stack-group state lists (duplicates across
+  them are refused), so a name moved to the wrong list still passes. Look
+  each name up in the list it belongs to if the lists grow.
 
 ## Security residuals
 

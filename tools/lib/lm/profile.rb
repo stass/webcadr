@@ -178,10 +178,8 @@ module LM
     # entry (CONS-LAP-PASS1 in sys/sys/cadrlp.lisp), is [] when absent or 0.
     # Callers check bits against the field they dispatch on.
     def dispatch(file, items, label:)
-      at = items.each_index.select { items[_1] in LispReader::Sym[name: ^label] }
-      raise ExtractError, "#{file.path}: #{at.size} labels #{label}, expected 1" unless at.size == 1
-
-      start = at.first.positive? ? items[at.first - 1] : nil
+      at = label_index(file, items, label:)
+      start = at.positive? ? items[at - 1] : nil
       bits, default = case start
                       in LispReader::List[items: [LispReader::Sym[name: "START-DISPATCH"],
                                                   LispReader::Int[value: ^(1..MAX_DISPATCH_BITS) => bits]], tail: nil]
@@ -192,14 +190,23 @@ module LM
                         [bits, default.is_a?(LispReader::Sym) ? [default.name] : []]
                       else raise ExtractError, "#{file.path}: #{label} does not follow (START-DISPATCH bits [default])"
                       end
-      rest = items.drop(at.first + 1)
+      rest = items.drop(at + 1)
       entries = rest.take_while { !(_1 in LispReader::List[items: [LispReader::Sym[name: "END-DISPATCH"], *]]) }
       unless entries.size == 1 << bits && entries.size < rest.size
         raise ExtractError, "#{file.path}: #{label} is not #{1 << bits} entries closed by (END-DISPATCH)"
       end
 
-      { "dispatch" => label, "bits" => bits, "default" => default, "citation" => file.cite(items[at.first]),
+      { "dispatch" => label, "bits" => bits, "default" => default, "citation" => file.cite(items[at]),
         "entries" => entries.each_with_index.map { |entry, value| dispatch_entry(file, entry, value:, label:) } }
+    end
+
+    # The index of the one label (a symbol item) named label among a
+    # microcode file's items.
+    def label_index(file, items, label:)
+      at = items.each_index.select { items[_1] in LispReader::Sym[name: ^label] }
+      raise ExtractError, "#{file.path}: #{at.size} labels #{label}, expected 1" unless at.size == 1
+
+      at.first
     end
 
     def dispatch_entry(file, entry, value:, label:)

@@ -229,11 +229,51 @@ An entry read directly from the source has no `status`. Otherwise:
   `init_word.options[].holds`, each `adl_dispatch` table's `when`, and each
   `boxed_layout` part's `part`, `contents` and `words`.
 
+* In the frame table, a frame's words are indexed from its frame pointer
+  (the microcode's `M-AP`): `call_block`'s `value` is the index of each
+  call-block word, and arguments start at `call_block_layout`'s
+  `first_argument`. `call_block_layout` (derived) gives the block's `words`,
+  the `frame_pointer` word (index 0) and the `lowest_index`; it is
+  unverified, with the constant in `conflicts_with`, when `LLPFRM` is not
+  the block's length or the first argument does not directly follow the
+  block. Each `state_fields` entry names the call-block `word` it is a field
+  of, taken from its prefix (`%%LP-CLS-` call state, `%%LP-EXS-` exit
+  state, `%%LP-ENS-` entry state, as the list's comments group them); a
+  field whose position counts within another field gives that field as
+  `within` and its position in the word as `word_position`. Fields of one
+  word may share bits: aliases, or one field including another, as the
+  source's comments say. `accessors` are the guest's call-block accessors:
+  each reads `field` of the `word` its `word_macro` indexes, with the
+  field's `position` and `size`; one whose field is undefined, or is a
+  field of another word (`conflicts_with`), is unverified. `adi_kinds` and
+  `adi_storing_options` give the values of the ADI `field` named, as
+  `code`. `micro_stack_fields`, `m_flags_fields` and
+  `error_substatus_fields` are each compared with the microcode's own
+  definition of those bits in `sys/ucadr/uc-parameters.lisp` (read as the
+  isa table reads microcode): the `%%-PPB` data fields for the micro-stack,
+  and the `DEF-NEXT-BIT`/`DEF-NEXT-FIELD` fields of the `M-FLAGS` and
+  `M-ERROR-SUBSTATUS` registers, placed one after another from bit 0 as
+  the microcode assembler places them. Each entry lists in `microcode` the
+  microcode fields with its position and size, and is unverified when there
+  are none; `microcode_only` lists the microcode fields no entry matches.
+  `adi_layout` and `special_pdl_records` are prose written from the
+  microcode blocks they cite by `label` (unverified): which words a record
+  takes and what each holds. The extractor checks that the labels exist
+  and that the `fields` the prose names are defined (a stack-group state
+  field is looked up in `SG-STATE-FIELD-VALUES`); `highest_word`, the
+  index of the topmost ADI word, is the call block's lowest index less one.
+  On the special PDL, which grows upward, a two-word record's `lower` is
+  the word pushed first and `upper` the other; a record of varying length
+  (`words` null) describes its words in `contents`. `discriminator` says
+  how a walker tells records apart, and a binding's `swapped` what its
+  words hold while its stack group is switched out with them swapped.
+
 ## Tables
 
 | Table | Source | Content |
 |---|---|---|
 | `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, words after each ADL entry, ADL dispatch tables, boxed-part order, call-microcode references |
+| `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |
