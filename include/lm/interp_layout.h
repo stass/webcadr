@@ -143,6 +143,26 @@
 #define LM_SPECPDL_CLOSURE_BINDING_SIZE 1
 #define LM_SPECPDL_CLOSURE_BINDING_MASK 0x80000000u
 
+/* M-ERROR-SUBSTATUS-FIELDS-VALUES (sys/cold/qcom.lisp:503). */
+#define LM_M_ESUBS_TOO_FEW_ARGS_POS 0
+#define LM_M_ESUBS_TOO_FEW_ARGS_SIZE 1
+#define LM_M_ESUBS_TOO_FEW_ARGS_MASK 0x00000001u
+#define LM_M_ESUBS_TOO_MANY_ARGS_POS 1
+#define LM_M_ESUBS_TOO_MANY_ARGS_SIZE 1
+#define LM_M_ESUBS_TOO_MANY_ARGS_MASK 0x00000002u
+#define LM_M_ESUBS_BAD_QUOTED_ARG_POS 2
+#define LM_M_ESUBS_BAD_QUOTED_ARG_SIZE 1
+#define LM_M_ESUBS_BAD_QUOTED_ARG_MASK 0x00000004u
+#define LM_M_ESUBS_BAD_EVALED_ARG_POS 3
+#define LM_M_ESUBS_BAD_EVALED_ARG_SIZE 1
+#define LM_M_ESUBS_BAD_EVALED_ARG_MASK 0x00000008u
+#define LM_M_ESUBS_BAD_DT_POS 4
+#define LM_M_ESUBS_BAD_DT_SIZE 1
+#define LM_M_ESUBS_BAD_DT_MASK 0x00000010u
+#define LM_M_ESUBS_BAD_QUOTE_STATUS_POS 5
+#define LM_M_ESUBS_BAD_QUOTE_STATUS_SIZE 1
+#define LM_M_ESUBS_BAD_QUOTE_STATUS_MASK 0x00000020u
+
 /* Virtual word addresses of the Lisp-visible A-memory variables, A-MEMORY-LOCATION-NAMES (sys/cold/qcom.lisp:967). */
 /* derived: a_memory = first + position in the list; virtual_address = base + a_memory; confirm: E9: in the booted LOD2 world follow the value cells of three listed variables and check each holds the forward to the virtual address given */
 #define LM_AVAR_MICROCODE_VERSION_NUMBER 33291296u

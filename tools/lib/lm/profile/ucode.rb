@@ -3,7 +3,6 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
-require_relative "symbol_file"
 
 module LM
   module Profile
@@ -15,9 +14,10 @@ module LM
     # * The assembled symbol table (sys/ubin/ucadr.sym), read as the guest's
     #   loader reads it (SYM-HEADER-DISPATCH and READ-OCTAL in
     #   sys/sys2/usymld.lisp): in base 8, a -4 header and the assembler
-    #   state, a -2 header and (name memory value) triples, then -1
-    #   (SymbolFile). It gives the microcode version and the address of
-    #   every label and register.
+    #   state, a -2 header and (name memory value) triples, then -1. It gives
+    #   the microcode version and the address of every label and register.
+    #   Each address must lie within its memory, whose size the constants
+    #   file gives for the CADR.
     # * The constants file (sys/cold/qcom.lisp) lists the variables
     #   (A-MEMORY-LOCATION-NAMES, and M-MEMORY-LOCATION-NAMES, each with a
     #   PUTPROP of its forwarding address) and the meters
@@ -40,7 +40,7 @@ module LM
     module Ucode
       CONSTANTS = "sys/cold/qcom.lisp"
       COLD_LOAD = "sys/cold/coldut.lisp"
-      SYMBOLS = SymbolFile::PATH
+      SYMBOLS = "sys/ubin/ucadr.sym"
       ERRORS = "sys/ubin/ucadr.tbl"
       LOADER = "sys/sys2/usymld.lisp"
       ASSEMBLER = "sys/sys/cadrlp.lisp"
@@ -52,7 +52,11 @@ module LM
       ORDER = %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables m_memory_variables
                  other_forwarded meters symbols error_table].freeze
 
-      NUMBER = SymbolFile::NUMBER
+      # The memories a symbol's value addresses, each with the constant
+      # giving its size; NUMBER symbols are plain values.
+      MEMORY_SIZES = { "I-MEM" => "SIZE-OF-HARDWARE-CONTROL-MEMORY", "D-MEM" => "SIZE-OF-HARDWARE-DISPATCH-MEMORY",
+                       "A-MEM" => "SIZE-OF-HARDWARE-A-MEMORY", "M-MEM" => "SIZE-OF-HARDWARE-M-MEMORY" }.freeze
+      NUMBER = "NUMBER"
       VERSION_SYMBOL = "VERSION-NUMBER"
       BASE_SYMBOL = "LOWEST-A-MEM-VIRTUAL-ADDRESS"
       METER_BASE_SYMBOL = "A-COUNTER-BLOCK-BASE"
@@ -96,6 +100,10 @@ module LM
       E7_CONFIRM = "E7: trace one type error and check the error handler finds the trap address in this table"
       VERSION_CONFIRM = "E1: read %MICROCODE-VERSION-NUMBER in the booted world"
 
+      # One assembled microcode symbol.
+      MicrocodeSymbol = Data.define(:name, :memory, :value, :citation) do
+        def to_h = { "name" => name, "memory" => memory, "value" => value, "citation" => citation }
+      end
 
       module_function
 
@@ -104,8 +112,8 @@ module LM
         by_path = files.to_h { [_1.path, _1] }
         file = ->(path) { by_path.fetch(path) { raise ExtractError, "#{path} was not read" } }
         constants = file[CONSTANTS]
-        sizes = SymbolFile.memory_sizes(constants)
-        symbols = SymbolFile.read(file[SYMBOLS], sizes:)
+        sizes = memory_sizes(constants)
+        symbols = symbol_table(file[SYMBOLS], sizes:)
         errors = error_table(file[ERRORS], assembler: file[ASSEMBLER], sizes:)
         base = a_memory_virtual_address(constants, symbols:)
         stores = cold_load_stores(file[COLD_LOAD])
@@ -139,10 +147,67 @@ module LM
         end
       end
 
+      # Each memory's size: the constant's value for the CADR (its #+CADR
+      # alternative where the definition gives several).
+      def memory_sizes(file) = MEMORY_SIZES.transform_values { hardware_size(file, _1) }
+
+      def hardware_size(file, name)
+        call = defconst(file, name)
+        case call.items.drop(2).filter_map { for_cadr(_1, file:) }
+        in [LispReader::Int[value: 1.. => size]] then size
+        else raise ExtractError, "#{file.path}:#{call.line}: #{name} is not one positive integer for the CADR"
+        end
+      end
+
+      # node with a feature conditional decided for the CADR, nil when
+      # dropped: the CADR is present, every other named feature absent.
+      def for_cadr(node, file:)
+        return node unless node.is_a?(LispReader::Conditional)
+        raise ExtractError, "#{file.path}:#{node.line}: feature is not a name" unless node.feature.is_a?(LispReader::Sym)
+
+        node.form if (node.feature.name == "CADR") == node.if_present
+      end
+
+      # The symbols of the assembled symbol file, by name.
+      def symbol_table(file, sizes:)
+        triples = case file.forms
+                  in [LispReader::Int[value: -4], LispReader::List, LispReader::Int[value: -2], *body,
+                      LispReader::Int[value: -1]] if (body.size % 3).zero?
+                    body.each_slice(3)
+                  else raise ExtractError, "#{file.path}: is not -4 state -2 (name memory value)... -1"
+                  end
+        triples.each_with_object({}) do |(name, memory, value), table|
+          symbol = microcode_symbol(name:, memory:, value:, file:, sizes:)
+          raise ExtractError, "#{file.path}:#{name.line}: #{symbol.name} is defined twice" if table.key?(symbol.name)
+
+          table[symbol.name] = symbol
+        end
+      end
+
+      # One (name memory value) triple; a memory address must lie within
+      # its memory.
+      def microcode_symbol(name:, memory:, value:, file:, sizes:)
+        unless [name, memory].all?(LispReader::Sym) && value.is_a?(LispReader::Int)
+          raise ExtractError, "#{file.path}:#{name.line}: symbol entry is not (name memory value)"
+        end
+        unless memory.name == NUMBER || (0...sizes.fetch(memory.name, 0)).cover?(value.value)
+          raise ExtractError, "#{file.path}:#{name.line}: #{name.name}: #{value.value} is not an address in #{memory.name}"
+        end
+
+        MicrocodeSymbol.new(name: name.name, memory: memory.name, value: value.value, citation: file.cite(name))
+      end
+
+      def fetch_symbol(symbols, name, memory:)
+        symbol = symbols[name]
+        return symbol if symbol&.memory == memory
+
+        raise ExtractError, "#{SYMBOLS}: #{name} is not a symbol in #{memory}"
+      end
+
       # The microcode's version and the error table's, which the error
       # handler requires to agree.
       def version(symbols, errors:)
-        microcode = SymbolFile.fetch(symbols, VERSION_SYMBOL, memory: NUMBER)
+        microcode = fetch_symbol(symbols, VERSION_SYMBOL, memory: NUMBER)
         form = errors.forms.first
         table = case datum(form, file: errors)
                 in ["SETQ", ERROR_TABLE_VERSION, Integer => value] then value
@@ -171,7 +236,7 @@ module LM
       # of a literal, which must equal the microcode's value.
       def a_memory_virtual_address(constants, symbols:)
         call = defconst(constants, BASE_CONSTANT)
-        microcode = SymbolFile.fetch(symbols, BASE_SYMBOL, memory: NUMBER)
+        microcode = fetch_symbol(symbols, BASE_SYMBOL, memory: NUMBER)
         literal = case datum(call, file: constants)
                   in [_, _, ["%P-LDB-OFFSET", 0o0031, Integer => literal, 1]] then literal
                   else raise ExtractError, "#{constants.path}:#{call.line}: #{BASE_CONSTANT} is not (%P-LDB-OFFSET 0031 n 1)"
@@ -312,7 +377,7 @@ module LM
       # A-memory variable METER_POINTER holds, which the microcode
       # initializes to its counter block's base.
       def meters(constants, a_variables:, symbols:, base:, sizes:)
-        first = SymbolFile.fetch(symbols, METER_BASE_SYMBOL, memory: "A-MEM")
+        first = fetch_symbol(symbols, METER_BASE_SYMBOL, memory: "A-MEM")
         pointer = a_variables.fetch("entries").find { _1.fetch("name") == METER_POINTER }
         raise ExtractError, "#{CONSTANTS}: #{METER_POINTER} is not in #{A_VARIABLES}" unless pointer
 
@@ -392,7 +457,7 @@ module LM
       # error-table argument mentions that the symbol file defines (a match
       # by name only; a restart's name is not looked up), in first-use order.
       def named_symbols(symbols, errors:)
-        trace = TRACE_LABELS.map { [SymbolFile.fetch(symbols, _1, memory: "I-MEM"), "trace"] }
+        trace = TRACE_LABELS.map { [fetch_symbol(symbols, _1, memory: "I-MEM"), "trace"] }
         mentioned = errors.fetch("entries").reject { _1.fetch("name") == RESTART }
                           .flat_map { [_1.fetch("arguments")].flatten.grep(String) }
                           .uniq.filter_map { symbols[_1] }.map { [_1, "error_table"] }
@@ -456,7 +521,9 @@ module LM
         found.compact
       end
 
-      private_class_method :datum, :version, :symbol_file,
+      # memory_sizes, symbol_table and fetch_symbol are public: the layout
+      # table reads A-memory register addresses from the same symbol file.
+      private_class_method :datum, :hardware_size, :for_cadr, :microcode_symbol, :version, :symbol_file,
                            :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
                            :m_memory_loop, :forwarding, :other_forwarded, :listed, :meters, :m_memory_variables, :forwarding_properties, :entry,
                            :labels_by_address, :pointer?, :unique_names, :named_symbols, :error_table, :error_entry,

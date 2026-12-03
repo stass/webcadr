@@ -183,4 +183,23 @@ static const char *const lm_fef_header_word_names[LM_FEF_HEADER_WORDS] = {
 #define LM_FEF_ADL_INIT_SYNTAXES 0x0000000au
 #define LM_FEF_ADL_INIT_OPTIONS 0x0000005cu
 
+/* FEF-ARG-SYNTAX (sys/cold/qcom.lisp:587): the codes of %%FEF-ARG-SYNTAX. */
+#define LM_FEF_ARG_REQ 0
+#define LM_FEF_ARG_OPT 1
+#define LM_FEF_ARG_REST 2
+#define LM_FEF_ARG_AUX 3
+#define LM_FEF_ARG_FREE 4
+#define LM_FEF_ARG_INTERNAL 5
+#define LM_FEF_ARG_INTERNAL_AUX 6
+
+/* FEF-INIT-OPTION (sys/cold/qcom.lisp:596): the codes of %%FEF-INIT-OPTION. */
+#define LM_FEF_INI_NONE 0
+#define LM_FEF_INI_NIL 1
+#define LM_FEF_INI_PNTR 2
+#define LM_FEF_INI_C_PNTR 3
+#define LM_FEF_INI_OPT_SA 4
+#define LM_FEF_INI_COMP_C 5
+#define LM_FEF_INI_EFF_ADR 6
+#define LM_FEF_INI_SELF 7
+
 #endif

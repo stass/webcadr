@@ -142,6 +142,16 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [High] profiles/100, docs/lockstep.md 2 step 5: `lm_load` takes the
+  facts of `lm_t` from the image's A-memory words `A-QLPDLO`, `A-QLPDLH`,
+  `A-V-CONSTANTS-AREA`, `A-V-NIL`, `A-V-TRUE` and `A-LOCALP` (and the
+  special PDL bounds `A-QLBNDO`, `A-QLBNDH`), but no profile table holds
+  their A-memory addresses: docs/state-contract.md 1.2 gives them only as
+  octal ranges in prose (`A-V-CONSTANTS-AREA` only inside the 366-427
+  block of area origins). A specification role adds them, cited from
+  `sys/ubin/ucadr.sym`, to the A-memory registers a generator emits
+  (`LM_A_MEM_*` in include/lm/address_layout.h), before `lm_load` is
+  written.
 - [Medium] profiles/100: the A-memory and M-memory classification of
   docs/state-contract.md 1.1-1.2 (address, name, set, `lm_state_t` field
   or exclusion) is a table in prose; `lm compare` (S2.9) needs it as data.
@@ -378,6 +388,12 @@ that falls outside or between its packages.
   them are refused), so a name moved to the wrong list still passes. Look
   each name up in the list it belongs to if the lists grow.
 
+- [Medium] tools/lib/lm/profile/layout.rb, ucode.rb: the address of
+  `A-LOWEST-DIRECT-VIRTUAL-ADDRESS` is in both layout.json and ucode.json,
+  read from the same `ucadr.sym` line, and nothing checks they agree. Move
+  the symbol-file reader out of the ucode extractor into a shared module
+  that both tables use.
+
 - [Low] profiles/100/frame.json: the closure-binding bit of a special PDL
   record is described as set on bindings made "for the function on
   entry", while entry bindings leave it clear
@@ -587,21 +603,19 @@ that falls outside or between its packages.
   stored pointer into an extra-PDL page). Old-space pointers stop with
   `LM_MEM_NEEDS_TRANSPORT` until the collector exists. The lockstep
   differential and E8 close the outcomes.
-- [Medium] src/core/mem.c `lookup`, include/lm/mem.h "Resident pages":
-  the resident fill takes the oldspace and extra-PDL flags from the
-  entry's second word and gives a wired page read/write with neither
-  flag. layout.json `map_loads` confirms the wired map (`INIMAP3`:
-  status 4, both meta bits set) and that a map reload copies the
-  entry's second word whole (`PGF-RL`); drop those provisional marks
-  and cite it. Two differences remain: `PGF-RL` halts for map status 0,
-  1 or 7 (`reload` `verify`), where `lookup` returns
-  `LM_MEM_PAGE_FAULT`; and a meta-bit check on a page whose map is not
-  loaded reads the region's bits (`GET-MAP-BITS`), which equal the
-  entry's only through the swap-in copy (`PAGE-IN-GET-MAP-BITS`). Close
-  the second with a check over both S0.7 exports that every resident
-  entry's meta bits 19 and 18 equal its region's map bits, or by taking
-  the unloaded-map check from the region. The pager (plan S4.4) fills
-  the flags of non-resident pages from the region and area tables.
+- [Medium] src/core/mem.c `lookup`: the resident-page fill takes the
+  oldspace and extra-PDL flags from the page hash table entry's
+  `%%PHT2-META-BITS` (bits 19 and 18, the positions of
+  `%%REGION-OLDSPACE-META-BIT` and `%%REGION-EXTRA-PDL-META-BIT`), and
+  gives a wired page read/write with neither flag. Both are provisional:
+  no evidence yet says the CADR's map reload takes a resident page's meta
+  bits from its table entry rather than its region's bits (`GET-MAP-BITS`),
+  or what access and meta bits a wired page's map gets. Close with a check
+  over both S0.7 exports that every resident entry's meta bits 19 and 18
+  equal its region's map bits, a citation of the wired map reload (E6), or
+  the lockstep differential; until then a difference is a reported
+  divergence. The pager (plan S4.4) fills the flags of non-resident pages
+  from the region and area tables.
 - [Low] src/core/mem.c `lookup`: a read/write-first page is filled
   read-only, so its first write stops `LM_MEM_WRITE_FAULT`, the status of a
   guest write to a read-only page; the pager (S3.2), which makes the
@@ -690,16 +704,40 @@ that falls outside or between its packages.
   property-list cell offset (3) comes from the contract's prose (12.4),
   not a generated profile fact; generate it once the objects table
   carries the symbol layout.
-- [Low] src/core/interp.c `lm_t0_deliver`: a misc instruction with D-RETURN or
-  D-LAST runs its operation (pops, sets `t`) and only then stops
-  UNIMPLEMENTED in `lm_t0_deliver`, so the report has lost the arguments
-  (`(return (1+ x))` is MISC D-RETURN). The microcode dispatches on the
-  destination before the operation (instruction contract 6.6); S2.7
-  replaces the stop with the return and call activation.
 - [Medium] docs/instruction-contract.md 14.13 CQ2: lexpr and fexpr calls
   (`%%LP-ENS-LCTYP` set by `%OPEN-CALL-BLOCK` and the `%FEXPR-CALL`
   family) stop at FEF entry, and no plan stage specifies them; assign
   them a package and specify the entry paths `QLFRA1` and `QREW1`.
+- [Medium] src/core/op_call.c `bind_slot`: a trap from `lm_t0_bind_entry`
+  during a FEF entry (`PDL-OVERFLOW SPECIAL`, or a transport trap, which
+  pushes two words onto the half-built frame) stops as a pending guest
+  trap while `ap` is the callee's, `fef` and `pc` the caller's, the entry
+  state unwritten and the ADL walk's cursors (`i`, `d`, `n`, `l`, `sv`,
+  the error flags) only in host locals; a CALL-TRAP likewise drops the
+  error flags 14.7 says survive it. Until the S3 trap package carries the
+  entry's continuation, treat such a trap as the CU8 stop (no pushes) or
+  extend contract 14.10 and 15.9 to name what the continuation holds.
+- [Low] docs/instruction-contract.md 14.6 `QBOPT3`: src/core/op_call.c
+  `adl_bind_current` reads an absent special optional's current value as
+  one typed read of its S-V slot by TRANSPORT-NO-TRAP (15.9's "through
+  its S-V slot"), the transport following the value cell pointer. The
+  contract does not spell the reads out; the spec role confirms this
+  reading or writes the steps, which differ when the slot holds no EVCP.
+- [Medium] tests/unit/test_call.c: the S2.7 exit criterion (plan.md:
+  recursive and nested calls match the reference trace) is not yet
+  checked; the call windows among the S0.11 fixtures
+  (tests/fixtures/100/s011/call-*) need a fixture run against T0.
+- [Low] tests/unit/test_call.c: no test yet for phase-A OPT entries that
+  skip an init word, too many arguments through FREE or INTERNAL,
+  `FEF-INI-EFF-ADR` registers 4 and 6 and the 8-bit register 0-3 offset,
+  the CU8 stop, the FEF-length stop of `fef_word`, a cleared S-V bitmap
+  active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
+  from `fef`, metering at the return, and more than 77 arguments (CU5).
+- [Low] src/core/interp.c `lm_t0_stop_at`: the report takes `fef` from the
+  state but `pc` and the instruction from `insn_t`, so once a call or
+  return has switched `fef` (CALL-TRAP, FUNCTION-ENTRY, the return's
+  delivery stops) it names the other function's FEF with the
+  instruction's PC. Carry the instruction's FEF in `insn_t`.
 
 ## Security residuals
 

@@ -43,6 +43,9 @@ module LM
 
       # Byte-specifier sections emitted whole.
       FIELD_SECTIONS = %i[header_fields header_word_fields argument_descriptor adl_fields].freeze
+      # The code lists of the ADL entry fields the call package's entry walk
+      # dispatches on.
+      CODE_SECTIONS = %i[adl_arg_syntax adl_init_options].freeze
 
       HALVES = {even_pc: [0, 16], odd_pc: [16, 16]}.freeze
       ADL_WORD = "%FEFHI-MISC"
@@ -82,7 +85,8 @@ module LM
           fast_arg_block(section(table, :fast_argument_option), words:, fields: all_fields,
                                                                    format: section(table, :argument_descriptor)[:list]),
           adl_block(table, words:, fields: all_fields, accessors:),
-          adl_walk_block(section(table, :adl_location), section(table, :adl_entry_words), fields: all_fields)
+          adl_walk_block(section(table, :adl_location), section(table, :adl_entry_words), fields: all_fields),
+          *CODE_SECTIONS.map { codes_block(section(table, _1), _1) }
         ]
         Emit.check_unique(blocks + [Block.new(comment: "", note: nil, items: [Define.new(name: "LM_FEF_LAYOUT_H", value: "", note: nil)])])
         render(profile:, blocks:)
@@ -144,6 +148,20 @@ module LM
         in {parts: [*, {part: "instructions", conditional: false}]} then nil
         else raise LM::Error, "boxed_layout: the last part is not the unconditional instructions"
         end
+      end
+
+      # A field's code list: FEF-ARG-REQ with code 0 gives LM_FEF_ARG_REQ 0.
+      def codes_block(section, key)
+        defines = Emit.entries(section, key).map do |entry|
+          case entry
+          in {name: String => name, code: Integer => code} if code.between?(0, 0xff)
+            Define.new(name: Emit.c_name(name), value: code.to_s, note: nil)
+          else
+            raise LM::Error, "#{key}: malformed entry #{entry.inspect}"
+          end
+        end
+        Block.new(comment: "#{Emit.heading(section)}: the codes of #{section[:field]}.",
+                  note: Emit.find_note(section), items: defines)
       end
 
       def words_block(table, words)

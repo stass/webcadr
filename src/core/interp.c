@@ -27,9 +27,6 @@
 
 #include "interp_internal.h"
 
-/* Destination codes (section 6.1). */
-enum { DEST_IGNORE, DEST_PDL, DEST_RETURN, DEST_LAST };
-
 static const char TRAP_PENDING[] =
     "a guest trap, whose error handler is not implemented yet (S3)";
 
@@ -506,11 +503,10 @@ lm_t0_deliver(lm_t *vm, const insn_t *in)
 		return lm_t0_push(vm, in, lm_q_with_cdr_code(typed_pointer(vm->state.t),
 		    LM_CDR_NEXT));
 	case DEST_RETURN:
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "D-RETURN: the return (S2.7) is not implemented", NULL, 0);
+		return lm_t0_return(vm, in);
 	case DEST_LAST:
-		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "D-LAST: call activation (S2.7) is not implemented", NULL, 0);
+		return lm_t0_push(vm, in, lm_q_with_cdr_code(typed_pointer(vm->state.t),
+		    LM_CDR_NIL)) && lm_t0_call_activate(vm, in);
 	default:
 		return lm_t0_stop_at(vm, in, LM_STOP_FAULT,
 		    "a destination code outside 0-3", NULL, in->op.dest);
@@ -563,6 +559,8 @@ static const handler_t handlers[] = {
 	HANDLER("QIMOVE MOVE", lm_t0_op_move, LM_FORM_MAIN, 2, -1),
 	HANDLER("QIND3 MOVEM", lm_t0_op_movem, LM_FORM_ND3, 11, 6),
 	HANDLER("QIND3 POP", lm_t0_op_pop, LM_FORM_ND3, 11, 7),
+	HANDLER("QICALL CALL", lm_t0_op_call, LM_FORM_MAIN, 0, -1),
+	HANDLER("QICAL0 CALL0", lm_t0_op_call0, LM_FORM_MAIN, 1, -1),
 	HANDLER("QIBRN BR", lm_t0_op_br, LM_FORM_BRANCH, 12, 0),
 	HANDLER("QIBRN BR-NIL", lm_t0_op_br_nil, LM_FORM_BRANCH, 12, 1),
 	HANDLER("QIBRN BR-NOT-NIL", lm_t0_op_br_not_nil,
@@ -714,13 +712,25 @@ read_code_word(void *ctx, uint32_t vaddr, lm_q_t *out)
 	return *status != LM_MEM_OK;
 }
 
+bool
+lm_t0_fef_open(lm_t *vm, const insn_t *in, lm_q_t fn, lm_fef_t *fef)
+{
+	lm_mem_status_t status = LM_MEM_OK;
+	lm_word_reader_t reader = {read_code_word, &status};
+	lm_fef_error_t error = lm_fef_open(reader, lm_q_pointer(fn), fef);
+
+	if (error == LM_FEF_EREAD && status != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status, "reading a FEF stopped");
+	if (error != LM_FEF_OK)
+		return lm_t0_stop_at(vm, in, LM_STOP_FAULT, lm_fef_strerror(error), NULL,
+		    lm_q_pointer(fn));
+	return true;
+}
+
 /* Opens the running function's FEF unless it is the one already open. */
 static bool
 open_code(lm_t *vm, const insn_t *in, code_t *code)
 {
-	lm_mem_status_t status = LM_MEM_OK;
-	lm_word_reader_t reader = {read_code_word, &status};
-	lm_fef_error_t error;
 	lm_fef_t fef;
 
 	if (lm_q_data_type(vm->state.fef) != LM_DTP_FEF_POINTER)
@@ -729,13 +739,8 @@ open_code(lm_t *vm, const insn_t *in, code_t *code)
 	if (code->open && code->addr == lm_q_pointer(vm->state.fef))
 		return true;
 	code->open = false;
-	error = lm_fef_open(reader, lm_q_pointer(vm->state.fef), &fef);
-	if (error == LM_FEF_EREAD && status != LM_MEM_OK)
-		return lm_t0_mem_stop(vm, in, status,
-		    "reading the running function's FEF stopped");
-	if (error != LM_FEF_OK)
-		return lm_t0_stop_at(vm, in, LM_STOP_FAULT, lm_fef_strerror(error), NULL,
-		    lm_q_pointer(vm->state.fef));
+	if (!lm_t0_fef_open(vm, in, vm->state.fef, &fef))
+		return false;
 	*code = (code_t){.open = true, .addr = fef.addr,
 	    .start_pc = fef.start_pc, .limit_pc = fef.limit_pc};
 	return true;

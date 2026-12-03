@@ -11,7 +11,8 @@ module LM
     # table (profiles/*/ucode.json), parsed with symbolized keys, into the C
     # header include/lm/interp_layout.h: the frame facts the interpreter
     # reads (src/core/interp.c), the fields of %MODE-FLAGS and of a special
-    # PDL binding's lower word (SPECPDL-FIELD-VALUES), and the virtual
+    # PDL binding's lower word (SPECPDL-FIELD-VALUES) and of
+    # M-ERROR-SUBSTATUS (a FEF entry's argument-count flags), and the virtual
     # addresses of the Lisp-visible A-memory and M-memory variables.
     #
     # Names follow the word table's rule (LM::Gen::WordTable): a call block
@@ -39,6 +40,7 @@ module LM
           Emit.field_block(section(frame, :state_fields), :state_fields),
           Emit.field_block(section(frame, :m_flags_fields), :m_flags_fields),
           Emit.field_block(section(frame, :specpdl_fields), :specpdl_fields),
+          Emit.field_block(section(frame, :error_substatus_fields), :error_substatus_fields),
           variable_block(section(ucode, :a_memory_variables), key: :a_memory_variables, prefix: "AVAR",
                                                               memory: "A-memory"),
           variable_block(section(ucode, :m_memory_variables), key: :m_memory_variables, prefix: "MVAR",

@@ -3,7 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
-require_relative "symbol_file"
+require_relative "ucode"
 
 module LM
   module Profile
@@ -28,17 +28,14 @@ module LM
     # * The page-fault microcode (sys/ucadr/uc-page-fault.lisp), read as the
     #   isa table reads microcode: its DEF-DATA-FIELDs of the page hash
     #   table, and the byte fields and constants of the blocks that hash,
-    #   probe and maintain the tables, and the map field definitions and
-    #   map reload block (PGF-RL) that load the map from an entry.
+    #   probe and maintain the tables.
     # * The first CADR microcode file (sys/ucadr/uc-cadr.lisp): the ASSIGNs
     #   of the lowest virtual address of each direct window.
-    # * The cold-boot microcode (sys/ucadr/uc-cold-disk.lisp): the block
-    #   that maps the wired pages at boot (INIMAP3).
     # * The microcode parameters (sys/ucadr/uc-parameters.lisp): the initial
     #   value of A-LOWEST-DIRECT-VIRTUAL-ADDRESS.
-    # * The assembled symbol table (sys/ubin/ucadr.sym), read by SymbolFile:
-    #   the A-memory addresses of the page hash table registers, of
-    #   A-LOWEST-DIRECT-VIRTUAL-ADDRESS and of the state registers.
+    # * The assembled symbol table (sys/ubin/ucadr.sym), read as the ucode
+    #   table reads it: the A-memory addresses of the page hash table
+    #   registers and of A-LOWEST-DIRECT-VIRTUAL-ADDRESS.
     module Layout
       CONSTANTS = "sys/cold/qcom.lisp"
       COLD_LOAD = "sys/cold/qdefs.lisp"
@@ -46,17 +43,14 @@ module LM
       PAGE_FAULT = "sys/ucadr/uc-page-fault.lisp"
       MACHINE = "sys/ucadr/uc-cadr.lisp"
       PARAMETERS = "sys/ucadr/uc-parameters.lisp"
-      COLD_DISK = "sys/ucadr/uc-cold-disk.lisp"
-      SYMBOLS = SymbolFile::PATH
+      SYMBOLS = Ucode::SYMBOLS
       # The microcode assembler reads in base 8 (Isa); the microcode files
       # mostly have no Base attribute. The symbol file has none either; its
       # reader binds the base to 8.
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, BUILDER => {}, PAGE_FAULT => { base: 8 },
-                  MACHINE => { base: 8 }, PARAMETERS => { base: 8 }, COLD_DISK => { base: 8 },
-                  SYMBOLS => { base: 8 } }.freeze
+                  MACHINE => { base: 8 }, PARAMETERS => { base: 8 }, SYMBOLS => { base: 8 } }.freeze
       ORDER = %w[constants address_space areas area_layout system_communication scratch_pad region_bits
-                 page_hash_fields page_hash_table physical_page_data map_loads address_windows state_registers
-                 a_memory_arrays].freeze
+                 page_hash_fields page_hash_table physical_page_data address_windows a_memory_arrays].freeze
 
       # The integer constants of each file, in this order.
       CONSTANT_NAMES = {
@@ -102,31 +96,6 @@ module LM
       PHT_REGISTERS = ["A-V-PAGE-TABLE-AREA", *HASH_REGISTERS].freeze
       # The A-memory variable holding the lowest directly mapped address.
       LOWEST_DIRECT = "A-LOWEST-DIRECT-VIRTUAL-ADDRESS"
-      # The A-memory registers holding the machine state a loaded world
-      # resumes from (uc-parameters.lisp): the regular PDL's low and high
-      # limits, the special (binding) PDL's, the constants page, the words
-      # NIL and T, and the PDL-buffer index of the current frame's locals.
-      STATE_REGISTERS = %w[A-QLPDLO A-QLPDLH A-QLBNDO A-QLBNDH A-V-CONSTANTS-AREA A-V-NIL A-V-TRUE A-LOCALP].freeze
-      # The map reload: the dispatch on a found entry's swap status, the
-      # block it reaches for a page the table maps, and the map field the
-      # block writes from the entry's second word, which must cover the
-      # second word's access, status and meta bits.
-      RELOAD_DISPATCH = "D-PGF-PHT"
-      RELOAD_BLOCK = "PGF-RL"
-      MAP_WORD_FIELD = "MAP-WRITE-SECOND-LEVEL-MAP"
-      MAP_BITS_FIELD = "MAP-ACCESS-STATUS-AND-META-BITS"
-      MAP_STATUS_FIELD = "PHT2-MAP-STATUS-CODE"
-      VERIFY_DISPATCH = "D-SWAPAR"
-      WRITE_ENABLE_FIELD = "MAP-WRITE-ENABLE-SECOND-LEVEL-WRITE"
-      PHT2_BITS_FIELD = "PHT2-ACCESS-STATUS-AND-META-BITS"
-      # The boot block that maps each wired page to its own frame, and the
-      # map fields its constant is decoded into.
-      WIRED_BLOCK = "INIMAP3"
-      WIRED_SIZE_BLOCK = "INITIAL-MAP"
-      MAP_FIELDS = { "access_code" => "MAP-ACCESS-CODE", "status_code" => "MAP-STATUS-CODE",
-                     "meta_bits" => "MAP-META-BITS", "representation_type" => "MAP-REPRESENTATION-TYPE",
-                     "extra_pdl_meta_bit" => "MAP-EXTRA-PDL-META-BIT",
-                     "oldspace_meta_bit" => "MAP-OLDSPACE-META-BIT" }.freeze
       PHT_FIELD = /\A%%PHT(\d)-/
       # Bound on a word field and on the words an area layout may span.
       WORD_BITS = 32
@@ -141,8 +110,6 @@ module LM
                       "places them in SCRATCH-PAD-INIT-AREA"
       PHT_CONFIRM = "E15: read A-PHT-INDEX-MASK, A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE after boot " \
                     "and compare %COMPUTE-PAGE-HASH with the rule"
-      MAP_CONFIRM = "E6: read the level-2 map of a wired page and of a resident page after boot and compare " \
-                    "them with wired map_bits and the entry's second word"
       PPD_CONFIRM = "E4: read PHYSICAL-PAGE-DATA after boot against the page hash table"
       WINDOW_CONFIRM = "E4: reference each window in usim and compare with the device it reaches"
 
@@ -154,13 +121,13 @@ module LM
         missing = SOURCES.keys - by_path.keys
         raise ExtractError, "layout needs #{missing.join(", ")}" unless missing.empty?
 
-        qcom, qdefs, coldut, fault, machine, parameters, cold_disk, sym =
-          by_path.values_at(CONSTANTS, COLD_LOAD, BUILDER, PAGE_FAULT, MACHINE, PARAMETERS, COLD_DISK, SYMBOLS)
+        qcom, qdefs, coldut, fault, machine, parameters, sym =
+          by_path.values_at(CONSTANTS, COLD_LOAD, BUILDER, PAGE_FAULT, MACHINE, PARAMETERS, SYMBOLS)
         fault_items, machine_items = [fault, machine].map { Profile.microcode_items(_1) }
         constants = CONSTANT_NAMES.flat_map { |path, names| names.map { integer_constant(by_path.fetch(path), _1) } }
         value = constants.to_h { [_1.fetch("name"), _1.fetch("value")] }.method(:fetch)
-        symbols = SymbolFile.read(sym, sizes: SymbolFile.memory_sizes(qcom))
-        a_memory = ->(name) { SymbolFile.fetch(symbols, name, memory: "A-MEM") }
+        symbols = Ucode.symbol_table(sym, sizes: Ucode.memory_sizes(qcom))
+        a_memory = ->(name) { Ucode.fetch_symbol(symbols, name, memory: "A-MEM") }
         lowest_direct = { symbol: a_memory.(LOWEST_DIRECT), file: parameters, items: Profile.microcode_items(parameters) }
         pht_fields = page_hash_fields(qcom, file: fault, items: fault_items)
         space = address_space(qcom, pht_fields:, constants:)
@@ -176,9 +143,7 @@ module LM
           "page_hash_table" => page_hash_table(fault, fault_items, fields: pht_fields, areas:, value:)
                                .merge("registers" => PHT_REGISTERS.map { a_memory.(_1).to_h }),
           "physical_page_data" => physical_page_data(fault, fault_items, areas:, value:),
-          "map_loads" => map_loads(fault, fault_items, cold_disk:),
           "address_windows" => address_windows(qcom, file: machine, items: machine_items, space:, lowest_direct:),
-          "state_registers" => { "entries" => STATE_REGISTERS.map { a_memory.(_1).to_h } },
           "a_memory_arrays" => Profile.alternating(qcom, "A-MEMORY-ARRAY-LOCATIONS")
         }
         ORDER.to_h { [_1, sections.fetch(_1)] }
@@ -448,9 +413,6 @@ module LM
             { "name" => name.name, "position" => at.value, "size" => size.value, "citation" => file.cite(item) }
           else raise ExtractError, "#{file.path}:#{item.line}: malformed DEF-DATA-FIELD"
           end
-        end.tap do |fields|
-          twice = fields.map { _1.fetch("name") }.tally.find { _2 > 1 }
-          raise ExtractError, "#{file.path}: DEF-DATA-FIELD #{twice.first} is defined twice" if twice
         end
       end
 
@@ -526,126 +488,6 @@ module LM
       def hash_shape?(hash) =
         hash.fetch(:byte_fields).size == 2 && hash.fetch(:constants).size == 1 &&
         (HASH_REGISTERS - hash.fetch(:registers)).empty?
-
-      # How the microcode loads the level-2 map. reload: for a found entry
-      # whose swap status dispatches to RELOAD_BLOCK, the block checks the
-      # entry's map status through VERIFY_DISPATCH and writes the entry's
-      # second word, through MAP_WORD_FIELD, into the map whole, so the
-      # map's access, status and meta bits are the entry's (unverified when
-      # the entry's and the map's access-status-and-meta fields differ, or
-      # the field does not start at bit 0 and cover them). wired: each page
-      # below the wired size is mapped at boot to its own frame with the map
-      # bits of WIRED_BLOCK's constant, decoded into MAP_FIELDS.
-      def map_loads(file, items, cold_disk:)
-        fields = data_fields(file, items).to_h { [_1.fetch("name"), _1] }
-        field = ->(name) { fields.fetch(name) { raise ExtractError, "#{file.path}: no DEF-DATA-FIELD #{name}" } }
-        word = field.(MAP_WORD_FIELD)
-        outside = MAP_FIELDS.values.find { !covers?(word, field.(_1)) }
-        raise ExtractError, "#{file.path}: #{outside} lies outside #{MAP_WORD_FIELD}" if outside
-
-        { "reload" => map_reload(file, items, field:),
-          "wired" => wired_map(cold_disk, Profile.microcode_items(cold_disk), field:),
-          "confirm" => MAP_CONFIRM }
-      end
-
-      def map_reload(file, items, field:)
-        word, map_bits, pht_bits = [MAP_WORD_FIELD, MAP_BITS_FIELD, PHT2_BITS_FIELD].map(&field)
-        agrees = span(map_bits) == span(pht_bits) && word.fetch("position").zero? && covers?(word, map_bits)
-        dispatch = Profile.dispatch(file, items, label: RELOAD_DISPATCH)
-        statuses = dispatch.fetch("entries").select { _1.fetch("entry") == [RELOAD_BLOCK] }.map { _1.fetch("value") }
-        block = instructions(items, label: RELOAD_BLOCK, file:)
-        verify = block.find { verify_dispatch?(_1) }
-        write = block.find { map_write?(_1) }
-        if statuses.empty? || verify.nil? || write.nil?
-          raise ExtractError, "#{file.path}: #{RELOAD_BLOCK} is not a #{RELOAD_DISPATCH} entry that checks " \
-                              "#{MAP_STATUS_FIELD} through #{VERIFY_DISPATCH} and writes the map from " \
-                              "#{MAP_WORD_FIELD} of READ-MEMORY-DATA"
-        end
-
-        halting = Profile.dispatch(file, items, label: VERIFY_DISPATCH).fetch("entries")
-                         .select { _1.fetch("entry").include?("ILLOP") }.map { _1.fetch("value") }
-        { "status" => agrees ? "derived" : "unverified", "block" => RELOAD_BLOCK, "citation" => file.cite(write),
-          "swap_statuses" => statuses, "dispatch" => dispatch.slice("dispatch", "citation"),
-          "verify" => { "dispatch" => VERIFY_DISPATCH, "citation" => file.cite(verify), "halting_map_statuses" => halting },
-          "word" => word, "map_bits" => map_bits, "entry_bits" => pht_bits,
-          "rule" => "a reference that misses the level-2 map to a page whose entry is found with one of " \
-                    "swap_statuses (the others first set it to normal and fall into the block) halts when the " \
-                    "entry's map status is one of verify halting_map_statuses, and otherwise loads the map with " \
-                    "the entry's second word through word, so the map's access, status and meta bits, among them " \
-                    "the oldspace and extra-PDL meta bits, are the entry's entry_bits. Only this path is " \
-                    "described: a meta-bit check on a page whose map is not loaded reads the region's bits" }
-      end
-
-      # (DISPATCH status-field READ-MEMORY-DATA verify-table)
-      def verify_dispatch?(node)
-        node in LispReader::List[items: [LispReader::Sym[name: "DISPATCH"], LispReader::Sym[name: MAP_STATUS_FIELD],
-                                         LispReader::Sym[name: "READ-MEMORY-DATA"], LispReader::Sym[name: VERIFY_DISPATCH]],
-                                 tail: nil]
-      end
-
-      # ((VMA) map-word-field READ-MEMORY-DATA ...)
-      def map_write?(node)
-        node in LispReader::List[items: [LispReader::List[items: [LispReader::Sym[name: "VMA"]], tail: nil],
-                                         LispReader::Sym[name: MAP_WORD_FIELD], LispReader::Sym[name: "READ-MEMORY-DATA"], *]]
-      end
-
-      def span(field) = field.fetch("position")...(field.fetch("position") + field.fetch("size"))
-
-      def covers?(outer, inner) = span(outer).cover?(span(inner))
-
-      # WIRED_BLOCK's first instruction, (VMA-WRITE-MAP) of the page's own
-      # frame plus a constant of BYTE-VALUEs; the constant's map word is
-      # decoded into MAP_FIELDS. Only the write enable may lie outside the
-      # word.
-      def wired_map(file, items, field:)
-        write = instructions(items, label: WIRED_BLOCK, file:).first
-        values = wired_byte_values(file, write, field:)
-        word_field = field.(MAP_WORD_FIELD)
-        stray = values.find { _1.fetch("field") != WRITE_ENABLE_FIELD && !covers?(word_field, field.(_1.fetch("field"))) }
-        raise ExtractError, "#{file.path}: #{WIRED_BLOCK} sets #{stray.fetch("field")} outside the map word" if stray
-
-        word = values.reject { _1.fetch("field") == WRITE_ENABLE_FIELD }.sum { _1.fetch("value") << _1.fetch("position") }
-        { "block" => WIRED_BLOCK, "citation" => file.cite(write), "byte_values" => values, "map_bits" => word,
-          **MAP_FIELDS.transform_values { decode(word, field.(_1)) },
-          "wired_size" => { "block" => WIRED_SIZE_BLOCK, "citation" => label_citation(file, items, WIRED_SIZE_BLOCK) },
-          "rule" => "at boot each page below the wired size (the word count %SYS-COM-WIRED-SIZE, which " \
-                    "wired_size reads) is mapped to the frame of the same number with map_bits, decoded into " \
-                    "the other fields; wired pages have no page hash table entry" }
-      end
-
-      def wired_byte_values(file, write, field:)
-        case write
-        in LispReader::List[items: [LispReader::List[items: [LispReader::Sym[name: "VMA-WRITE-MAP"]], tail: nil],
-                                    LispReader::Sym[name: "VMA-PHYS-PAGE-ADDR-PART"], LispReader::Sym[name: "MD"],
-                                    LispReader::List[items: [LispReader::Sym[name: "A-CONSTANT"], constant], tail: nil]],
-                            tail: nil]
-          case constant
-          in LispReader::List[items: [LispReader::Sym[name: "PLUS"], *terms], tail: nil]
-            terms.map { byte_value(file, _1, field:) }
-          else raise ExtractError, "#{file.path}: #{WIRED_BLOCK} constant is not (PLUS (BYTE-VALUE field n)...)"
-          end
-        else raise ExtractError, "#{file.path}: #{WIRED_BLOCK} does not start by mapping a page to its own frame"
-        end
-      end
-
-      def decode(word, field) = (word >> field.fetch("position")) & ((1 << field.fetch("size")) - 1)
-
-      def label_citation(file, items, label) = file.cite(items[Profile.label_index(file, items, label:)])
-
-      # (BYTE-VALUE field value) of a field defined in the page-fault file,
-      # the value within the field.
-      def byte_value(file, node, field:)
-        case node
-        in LispReader::List[items: [LispReader::Sym[name: "BYTE-VALUE"], LispReader::Sym => name, LispReader::Int => value], tail: nil]
-          spec = field.(name.name)
-          unless (0...(1 << spec.fetch("size"))).cover?(value.value)
-            raise ExtractError, "#{file.path}:#{node.line}: #{value.value} does not fit #{name.name}"
-          end
-
-          { "field" => name.name, "value" => value.value, "position" => spec.fetch("position") }
-        else raise ExtractError, "#{file.path}:#{node.line}: #{WIRED_BLOCK} constant term is not (BYTE-VALUE field n)"
-        end
-      end
 
       # Physical-page data: one word per physical page frame holding the
       # frame's page hash table index in the field the findcore block reads
@@ -786,8 +628,6 @@ module LM
                            :symbol, :area_values, :area_set, :last_fixed_area, :area_layout, :system_communication_origin,
                            :system_communication, :scratch_pad, :words, :page_hash_fields, :data_fields,
                            :page_hash_table, :search_end, :instructions, :valid_test?, :hash_shape?, :physical_page_data,
-                           :map_loads, :map_reload, :verify_dispatch?, :map_write?, :span, :covers?,
-                           :wired_map, :wired_byte_values, :decode, :label_citation, :byte_value,
                            :overlap?, :single, :cold_load_pages, :block, :byte_field, :address_windows, :lowest_direct_address, :window_constant
     end
   end

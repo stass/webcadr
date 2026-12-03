@@ -11,8 +11,7 @@ require_relative "../../tools/lib/lm/gen/address_layout"
 # and 8064, the last two with 24-bit-style aliases at 3840 and 3968, an
 # unrouted window sharing the last address, an M-memory of 4 words, an
 # A-memory of 64 words holding the lowest direct address (initially 3584)
-# at 10, two page hash table registers at 20 and 21 and two state
-# registers at 30 and 31, and page hash
+# at 10 and two page hash table registers at 20 and 21, and page hash
 # table entries of 2 words, whose first word holds the virtual page number
 # at bit 4.
 module MiniAddressLayout
@@ -72,7 +71,6 @@ module MiniAddressLayout
                              constants: [{value: 3, citation: citation(14)}], registers: %w[A-PHT-MASK A-PHT-LIMIT]},
                       confirm: "E15: compare the hash",
                       registers: [a_register("A-PHT-MASK", 20), a_register("A-PHT-LIMIT", 21)]},
-    state_registers: {entries: [a_register("A-QLPDLO", 30), a_register("A-V-NIL", 31)]},
     page_hash_fields: {list: "PAGE-VALUES", entries: [{name: "%%PHT1-AGE", position: 0, size: 2}, vpage, *PHT_OTHER]},
     system_communication: {list: "SYSTEM-COMMUNICATION-AREA-QS",
                            entries: [{name: "%SYS-COM-WIRED-SIZE", code: 5, value: 5, citation: citation(21)}]}
@@ -306,7 +304,7 @@ class TestGenAddressLayout < Minitest::Test
   def test_a_memory_registers_are_defined_by_name
     header = generate
     ["#define LM_A_MEM_LOWEST_DIRECT 10u", "#define LM_A_MEM_PHT_MASK 20u",
-     "#define LM_A_MEM_PHT_LIMIT 21u", "#define LM_A_MEM_QLPDLO 30u", "#define LM_A_MEM_V_NIL 31u"].each { assert_includes header, _1 }
+     "#define LM_A_MEM_PHT_LIMIT 21u"].each { assert_includes header, _1 }
     assert_includes header, "/* A-PHT-MASK (ubin/mini.sym:20) */"
     assert_includes header.gsub("\n * ", " "), "A-LOWEST-DIRECT-VIRTUAL-ADDRESS (cold/mini.lisp:6)"
   end
@@ -329,9 +327,6 @@ class TestGenAddressLayout < Minitest::Test
                     with_registers(a_register("A-PHT-MASK", 20), a_register("A-PHT-MASK", 21)))
     assert_rejected(/value 10 appears twice/, with_registers(a_register("A-PHT-MASK", 10)))
     assert_rejected(/registers is not a list/, with(LAYOUT, :page_hash_table, registers: nil))
-    assert_rejected(/value 20 appears twice/, with(LAYOUT, :state_registers, entries: [a_register("A-QLPDLO", 20)]))
-    assert_rejected(/state_registers: entries is not a list/, with(LAYOUT, :state_registers, entries: nil))
-    assert_rejected(/state_registers: not an object/, LAYOUT.merge(state_registers: nil))
   end
 
   def test_status_fields_codes_and_wired_size_word_are_defined

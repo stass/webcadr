@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "ef8b77c1c8fd97d40eb93251b90b9889beb45366d8639b41eff990d7673dd8d2"
+      "sha256": "5512287e2a4dff1b0ee6b4873da78b39cfc091cc026f5e7ea9408282d859b142"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -66,8 +66,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_call (src/core/op_call.c)",
+      "test": "unit: tests/unit/test_call.c, call_c3_one_argument_returns_to_d_ignore, call_c6_nested_call_delivers_to_d_last, call_block_deltas_must_fit_eight_bits; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -75,7 +75,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 1405406,
         "listener": 379895
@@ -127,8 +127,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_call0 (src/core/op_call.c)",
+      "test": "unit: tests/unit/test_call.c, call_c1_call0_enters_a_fast_fef, call_c8_fast_entry_argument_count_traps, call_activation_stops_where_other_packages_begin; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -136,7 +136,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 2151622,
         "listener": 644220

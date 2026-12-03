@@ -486,23 +486,29 @@ LM_TEST(interp_e12_extended_address_traps_past_the_first_halfword)
 	LM_CHECK(vm.state.t == w(0, LM_DTP_INSTANCE, 0) && vm.state.sp == SP);
 }
 
-LM_TEST(interp_e13_d_return_stops_after_the_fetch)
+LM_TEST(interp_e13_d_return_hands_t_to_the_return)
 {
 	setup();
 	poke(AP + 3, FIX(5));
+	/* The frame's call state is 0, so the return stops at 14.8 step 7. */
 	LM_CHECK(run1(MOVE(D_RETURN, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
-	LM_CHECK(vm.state.t == FIX(5) && vm.state.sp == SP);
+	LM_CHECK(strstr(vm.state.stop.what, "S3.7") != NULL);
+	LM_CHECK(vm.state.t == FIX(5) && vm.state.sp == AP - 4);
 }
 
-LM_TEST(interp_e14_d_last_stops_after_the_fetch)
+LM_TEST(interp_e14_d_last_pushes_then_activates)
 {
 	setup();
 	vm.state.ipmark = 05006;
 	poke(AP + 2, FIX(4));
+	poke(05006, FIX(9));
+	/* The block's function is a fixnum, so the activation stops (S3.5). */
 	LM_CHECK(run1(MOVE(D_LAST, 6, 1), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.t == FIX(4));
-	LM_CHECK(vm.state.sp == SP);
+	LM_CHECK(vm.state.stop.address == LM_DTP_FIX);
+	LM_CHECK(vm.state.sp == SP + 1 && peek(SP + 1) == w(LM_CDR_NIL, LM_DTP_FIX, 4));
+	LM_CHECK(vm.state.ipmark == 05006 && vm.state.ap == AP);
 }
 
 LM_TEST(interp_e16_movem_stores_the_whole_word_without_popping)
@@ -560,12 +566,12 @@ LM_TEST(interp_store_above_sp_stops)
 LM_TEST(interp_operation_without_handler_stops_unchanged)
 {
 	setup();
-	/* CALL D-IGNORE LOCAL|1 (S2.7). */
-	LM_CHECK(run1(main_op(0, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
+	/* ND4 sub-opcode 7 has no handler. */
+	LM_CHECK(run1((uint16_t)((7u << 13) | (14u << 9) | (5u << 6) | 1u), 0) ==
+	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.pc == CODE_PC);
 	LM_CHECK(vm.state.stop.row == NULL && vm.state.stop.trap == NULL);
-	LM_CHECK(vm.state.stop.op.len == 1 &&
-	    same(vm.state.stop.op.name, "CALL"));
+	LM_CHECK(vm.state.stop.op.len == 1);
 	LM_CHECK(vm.state.t == FIX(1) && vm.state.sp == SP);
 }
 
@@ -678,7 +684,7 @@ LM_TEST(interp_handlers_match_their_catalog_rows)
 		}
 		LM_CHECK(found);
 	}
-	LM_CHECK(n == 83);
+	LM_CHECK(n == 85);
 }
 
 /*
@@ -1796,15 +1802,22 @@ LM_TEST(list_predicates_stop_before_starting_while_t_is_unknown)
 	LM_CHECK(peek(AP + 3) == LIST(LIST_AT));
 }
 
-LM_TEST(list_misc_rows_leave_d_return_and_d_last_to_s2_7)
+LM_TEST(list_misc_rows_hand_d_return_and_d_last_to_the_call_package)
 {
 	lists();
 	arg(LIST(LIST_AT));
+	/* The operation runs first; the frame's call state 0 stops the return. */
 	LM_CHECK(run1(misc(MISC_CADDR, D_RETURN), 0) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(vm.state.t == FIX(3) && vm.state.sp == SP);
+	LM_CHECK(vm.state.t == FIX(3) && vm.state.sp == AP - 4);
+	LM_CHECK(strstr(vm.state.stop.what, "S3.7") != NULL);
+	lists();
 	arg(NIL);
-	LM_CHECK(again(misc(MISC_NOT, D_LAST)) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(vm.state.t == T_SYM && vm.state.sp == SP);
+	vm.state.ipmark = SP;
+	/* The pushed T is the last argument of the block at SP, a fixnum. */
+	LM_CHECK(run1(misc(MISC_NOT, D_LAST), 0) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(vm.state.t == T_SYM && vm.state.sp == SP + 1);
+	LM_CHECK(peek(SP + 1) == lm_q_with_cdr_code(T_SYM, LM_CDR_NIL));
+	LM_CHECK(vm.state.stop.address == LM_DTP_FIX);
 }
 
 /*

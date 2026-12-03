@@ -29,11 +29,11 @@
   26        3924559     2868149     1056410  implemented  QIBRN BR-NIL-POP                 BR-NIL-POP
   27        3071461     2427405      644056  implemented  MISC 206                         DPB
   28        3071292     2427294      643998  unverified  MISC 365                         %UNIBUS-READ
-  29        2795842     2151622      644220  specified   QICAL0 CALL0                     CALL0
+  29        2795842     2151622      644220  implemented  QICAL0 CALL0                     CALL0
   30        2271042     1734435      536607  implemented  MISC 267                         INTERNAL-=
   31        2059786     1625367      434419  unverified  MISC 302                         %CATCH-OPEN
   32        2059392     1625153      434239  implemented  MISC 153                         POPPDL-11
-  33        1785301     1405406      379895  specified   QICALL CALL                      CALL
+  33        1785301     1405406      379895  implemented  QICALL CALL                      CALL
   34        1543506     1219427      324079  implemented  QIND2 <                          <
   35        1543235     1221240      321995  unverified  MISC 408                         %POINTER-DIFFERENCE
   36        1540910     1214159      326751  implemented  QIND1 +                          +

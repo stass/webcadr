@@ -25,6 +25,9 @@ class TestGenInterpLayout < Minitest::Test
     ]},
     specpdl_fields: {list: "MINI-SPECPDL", citation: CITATION, entries: [
       {name: "%%SPECPDL-CLOSURE-BINDING", value: 1985, position: 31, size: 1, citation: CITATION}
+    ]},
+    error_substatus_fields: {list: "MINI-ESUBS", citation: CITATION, entries: [
+      {name: "%%M-ESUBS-TOO-MANY-ARGS", value: 65, position: 1, size: 1, citation: CITATION}
     ]}
   }.freeze
 
@@ -75,6 +78,11 @@ class TestGenInterpLayout < Minitest::Test
   def test_specpdl_fields_give_position_size_and_mask
     assert_includes generate, "#define LM_SPECPDL_CLOSURE_BINDING_POS 31\n#define LM_SPECPDL_CLOSURE_BINDING_SIZE 1\n" \
                               "#define LM_SPECPDL_CLOSURE_BINDING_MASK 0x80000000u\n"
+  end
+
+  def test_error_substatus_fields_give_position_size_and_mask
+    assert_includes generate, "#define LM_M_ESUBS_TOO_MANY_ARGS_POS 1\n#define LM_M_ESUBS_TOO_MANY_ARGS_SIZE 1\n" \
+                              "#define LM_M_ESUBS_TOO_MANY_ARGS_MASK 0x00000002u\n"
   end
 
   def test_a_missing_specpdl_section_is_refused

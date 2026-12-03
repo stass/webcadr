@@ -99,6 +99,19 @@ class TestGenFefLayout < Minitest::Test
     assert_includes out, "#define LM_FEF_ADL_INIT_OPTIONS 0x0000005cu\n"
   end
 
+  def test_generates_the_adl_syntax_and_init_option_codes
+    out = generate(table)
+    assert_includes out, "#define LM_FEF_ARG_REQ 0\n"
+    assert_includes out, "#define LM_FEF_ARG_INTERNAL_AUX 6\n"
+    assert_includes out, "#define LM_FEF_INI_EFF_ADR 6\n"
+  end
+
+  def test_refuses_a_malformed_code
+    codes = table[:adl_init_options].merge(entries: [{name: "FEF-INI-NONE", code: -1}])
+    error = assert_raises(LM::Error) { generate(table.merge(adl_init_options: codes)) }
+    assert_match(/adl_init_options: malformed entry/, error.message)
+  end
+
   def test_refuses_an_adl_walk_the_reader_does_not_implement
     assert_refused(/adl_location: the rule/) { _1[:adl_location][:rule] += "." }
     assert_refused(/adl_location: the origin/) { _1[:adl_location][:length][:unit] = "words" }

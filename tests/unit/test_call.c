@@ -1,0 +1,907 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/*
+ * Calls and returns (docs/instruction-contract.md section 14). The memory
+ * image is synthetic, with invented values, laid out as the contract's
+ * worked examples (14.12) are, and the tests named after an example check
+ * it: the caller's frame at ap = 5000 (FEF-POINTER 600000, entry state
+ * origin 3, the word at 5001 FIX 3, at 5003 FIX 7), ipmark = 5000, sp =
+ * 5004, its instruction at pc 40. Its FEF slots name the callees.
+ */
+
+#include <stddef.h>
+#include <string.h>
+
+#include "lm/fef_layout.h"
+#include "lm/interp.h"
+#include "lm/interp_layout.h"
+#include "lm_test.h"
+#include "test_pht.h"
+
+#include "../../src/core/interp_internal.h"
+
+#define FRAMES 32u
+
+#define CALLER 0600000u
+#define G_FEF  0610000u /* fast, no arguments, one local, start 30 */
+#define H_FEF  0620000u /* fast, one argument, no locals, start 24 */
+#define K_FEF  0630000u /* ADL: REQ, OPT with an alternate start, AUX */
+#define L_FEF  0640000u /* fast, one argument and a rest argument */
+#define F_FEF  0650000u /* fast, one argument, no locals */
+#define G2_FEF 0660000u /* fast, one argument, no locals */
+#define R_FEF  0670000u /* fast, one argument, one local; calls itself */
+#define S_FEF  0700000u /* fast, one special argument */
+#define A_FEF  0710000u /* ADL: special REQ, then REST */
+#define Z_FEF  0720000u /* ADL, no entries */
+#define FEF_WORDS 040u
+
+#define AP     05000u
+#define SP     05004u
+#define CODE   040u
+#define CELL   02000500u
+#define SYM    0400000u
+#define SPDL_O 05000000u
+#define SPDL_H 05001000u
+
+#define FIX(n)  w(0, LM_DTP_FIX, (n))
+#define NIL     w(0, LM_DTP_SYMBOL, SYM)
+#define T_WORD  w(0, LM_DTP_SYMBOL, SYM + 5)
+#define FEFP(a) w(0, LM_DTP_FEF_POINTER, (a))
+#define NEXT(q) lm_q_with_cdr_code((q), LM_CDR_NEXT)
+#define LAST(q) lm_q_with_cdr_code((q), LM_CDR_NIL)
+
+enum { D_IGNORE, D_PDL, D_RETURN, D_LAST };
+enum { R_FEF_REG = 0, R_LOCAL = 5, R_ARG = 6 };
+enum { OP_CALL = 0, OP_CALL0 = 1, OP_MOVE = 2 };
+
+/* The caller's FEF slots. */
+enum { S_G = 6, S_H = 7, S_K = 010, S_ONE = 011, S_TWO = 012, S_FOUR = 013,
+    S_F = 014, S_G2 = 015, S_L = 016, S_S = 017 };
+
+/* The A-memory window, M-memory included, as plain words. */
+#define WINDOW_WORDS 02000u
+static lm_q_t window[WINDOW_WORDS];
+
+static lm_t vm;
+
+static lm_q_t
+w(uint32_t cdr, uint32_t type, uint32_t pointer)
+{
+	return lm_q_make(cdr, type, pointer);
+}
+
+static bool
+a_memory(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
+{
+	uint32_t i = vaddr - LM_WINDOW_BASE;
+
+	(void)ctx;
+	if (vaddr < LM_WINDOW_BASE || i >= WINDOW_WORDS)
+		return false;
+	if (op == LM_DEVICE_READ)
+		*word = window[i];
+	else
+		window[i] = *word;
+	return true;
+}
+
+static lm_q_t *
+a_word(lm_vaddr_t va)
+{
+	return &window[va - LM_WINDOW_BASE];
+}
+
+static void
+poke(lm_vaddr_t va, lm_q_t q)
+{
+	LM_CHECK(lm_mem_write(va, q) == LM_MEM_OK);
+}
+
+static lm_q_t
+peek(lm_vaddr_t va)
+{
+	lm_q_t q = 0;
+
+	LM_CHECK(lm_mem_read(va, &q) == LM_MEM_OK);
+	return q;
+}
+
+static bool
+contains(const char *s, const char *part)
+{
+	return s != NULL && strstr(s, part) != NULL;
+}
+
+static bool
+qbbfl(void)
+{
+	return (*a_word(LM_MVAR_MODE_FLAGS) & LM_M_FLAGS_QBBFL_MASK) != 0;
+}
+
+/* Puts halfword h at `pc` of the FEF at `at`. */
+static void
+insn(lm_vaddr_t at, uint32_t pc, uint16_t h)
+{
+	lm_q_t q = peek(at + pc / 2);
+
+	poke(at + pc / 2, pc % 2 ? (q & 0xffffu) | ((lm_q_t)h << 16) :
+	    (q & 0xffff0000u) | h);
+}
+
+static uint16_t
+op(unsigned opcode, unsigned dest, unsigned reg, unsigned offset)
+{
+	return (uint16_t)((dest << 14) | (opcode << 9) | (reg << 6) | offset);
+}
+
+/* A FEF of FEF_WORDS words with the given header flags. */
+static void
+fef(lm_vaddr_t at, uint32_t start_pc, uint32_t flags, lm_q_t fast,
+    lm_q_t misc)
+{
+	poke(at + LM_FEFHI_IPC, w(0, LM_DTP_HEADER,
+	    (LM_HEADER_TYPE_FEF << LM_HEADER_TYPE_FIELD_POS) | flags |
+	    (start_pc << LM_FEF_START_PC_POS)));
+	poke(at + LM_FEFHI_STORAGE_LENGTH, FIX(FEF_WORDS));
+	poke(at + LM_FEFHI_FCTN_NAME, NIL);
+	poke(at + LM_FEFHI_FAST_ARG_OPT, fast);
+	poke(at + LM_FEFHI_SV_BITMAP, FIX(0));
+	poke(at + LM_FEFHI_MISC, misc);
+}
+
+/* A fast-option FEF: min and max arguments, nloc locals. */
+static void
+fast_fef(lm_vaddr_t at, uint32_t start_pc, uint32_t min, uint32_t max,
+    uint32_t nloc, uint32_t rest)
+{
+	fef(at, start_pc, LM_FEFH_FAST_ARG_MASK | LM_FEFH_NO_ADL_MASK,
+	    FIX((min << LM_FEFHI_FSO_MIN_ARGS_POS) | max | rest), FIX(nloc));
+}
+
+static lm_q_t
+adl(unsigned syntax, unsigned init, bool special)
+{
+	return FIX((syntax << LM_FEF_ARG_SYNTAX_POS) | init |
+	    (special ? LM_FEF_SPECIAL_BIT_MASK : 0));
+}
+
+/* An ADL FEF whose `n` entries start at word 7. */
+static void
+adl_fef(lm_vaddr_t at, uint32_t start_pc, uint32_t n)
+{
+	fef(at, start_pc, 0, FIX(0),
+	    FIX((7u << LM_FEFHI_MS_ARG_DESC_ORG_POS) |
+	    (n << LM_FEFHI_MS_BIND_DESC_LENGTH_POS)));
+}
+
+static void
+setup(void)
+{
+	static const uint32_t pages[] = {
+		9, 10, 11, CALLER >> 8, G_FEF >> 8, H_FEF >> 8, K_FEF >> 8,
+		L_FEF >> 8, F_FEF >> 8, G2_FEF >> 8, R_FEF >> 8, S_FEF >> 8,
+		A_FEF >> 8, Z_FEF >> 8, SYM >> 8, CELL >> 8, SPDL_O >> 8,
+		(SPDL_O >> 8) + 1,
+	};
+
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	LM_CHECK(test_pht_declare(FRAMES - 1));
+	for (uint32_t i = 0; i < sizeof(pages) / sizeof(pages[0]); i++)
+		LM_CHECK(test_pht_map(pages[i], i + 1, LM_XLATE_READ_WRITE, 0));
+	memset(window, 0, sizeof(window));
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, NULL) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, NULL) ==
+	    LM_MEM_OK);
+	*a_word(LM_AVAR_TAIL_RECURSION_FLAG) = NIL;
+	*a_word(LM_AVAR_INHIBIT_SCHEDULING_FLAG) = NIL;
+
+	fef(CALLER, CODE, LM_FEFH_NO_ADL_MASK, FIX(0), FIX(0));
+	poke(CALLER + S_G, FEFP(G_FEF));
+	poke(CALLER + S_H, FEFP(H_FEF));
+	poke(CALLER + S_K, FEFP(K_FEF));
+	poke(CALLER + S_ONE, FIX(1));
+	poke(CALLER + S_TWO, FIX(2));
+	poke(CALLER + S_FOUR, FIX(4));
+	poke(CALLER + S_F, FEFP(F_FEF));
+	poke(CALLER + S_G2, FEFP(G2_FEF));
+	poke(CALLER + S_L, FEFP(L_FEF));
+	poke(CALLER + S_S, FEFP(S_FEF));
+
+	fast_fef(G_FEF, 030, 0, 0, 1, 0);
+	insn(G_FEF, 030, op(OP_MOVE, D_RETURN, R_LOCAL, 0));
+	fast_fef(H_FEF, 024, 1, 1, 0, 0);
+	insn(H_FEF, 024, op(OP_MOVE, D_RETURN, R_ARG, 0));
+	fast_fef(F_FEF, 030, 1, 1, 0, 0);
+	insn(F_FEF, 030, op(OP_MOVE, D_RETURN, R_ARG, 0));
+	fast_fef(G2_FEF, 030, 1, 1, 0, 0);
+	insn(G2_FEF, 030, op(OP_MOVE, D_RETURN, R_ARG, 0));
+	fast_fef(L_FEF, 020, 1, 1, 1, LM_ARG_DESC_EVALED_REST_MASK);
+
+	/* K: REQ; OPT, FEF-INI-OPT-SA, alternate start 36; AUX, FEF-INI-NIL. */
+	adl_fef(K_FEF, 032, 3);
+	poke(K_FEF + 7, adl(LM_FEF_ARG_REQ, LM_FEF_INI_NONE, false));
+	poke(K_FEF + 010, adl(LM_FEF_ARG_OPT, LM_FEF_INI_OPT_SA, false));
+	poke(K_FEF + 011, FIX(036));
+	poke(K_FEF + 012, adl(LM_FEF_ARG_AUX, LM_FEF_INI_NIL, false));
+
+	poke(05000 - 3, FIX(0));
+	poke(05000 - 2, FIX(0));
+	poke(05000 - 1, FIX(3));
+	poke(AP, FEFP(CALLER));
+	poke(AP + 1, FIX(3));
+	poke(AP + 3, FIX(7));
+	vm = (lm_t){
+		.state = {
+			.fef = FEFP(CALLER), .pc = CODE,
+			.ap = AP, .ipmark = AP, .sp = SP, .sb = SPDL_O - 1,
+			.t = FIX(1),
+		},
+		.pdl_origin = 04700, .pdl_limit = 05777,
+		.special_pdl_origin = SPDL_O, .special_pdl_limit = SPDL_H,
+		.constants_known = true, .constants_origin = 0,
+		.localp_known = true, .nil_known = true, .nil = NIL,
+		.true_known = true, .true_value = T_WORD, .band = "LOD9",
+	};
+}
+
+/* Runs n instructions; true when all of them completed. */
+static bool
+run(uint32_t n)
+{
+	return lm_run(&vm, n) == LM_STOP_BUDGET;
+}
+
+/* Runs one instruction at the caller's pc; returns why it stopped. */
+static lm_run_t
+step_at(uint32_t pc, uint16_t h)
+{
+	insn(lm_q_pointer(vm.state.fef), pc, h);
+	vm.state.pc = pc;
+	return lm_run(&vm, 1);
+}
+
+static bool
+stopped(lm_run_t reason, const char *part)
+{
+	return vm.state.stop.reason == reason && contains(vm.state.stop.what, part);
+}
+
+static bool
+trapped(const char *name)
+{
+	return vm.state.stop.reason == LM_STOP_UNIMPLEMENTED &&
+	    vm.state.stop.trap != NULL && strcmp(vm.state.stop.trap, name) == 0;
+}
+
+LM_TEST(call_c1_call0_enters_a_fast_fef)
+{
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(0204010) && peek(05006) == FIX(0));
+	LM_CHECK(peek(05007) == FIX(1) && peek(05010) == FEFP(G_FEF));
+	LM_CHECK(peek(04776) == FIX(041) && peek(05011) == NIL);
+	LM_CHECK(vm.state.ap == 05010 && vm.state.ipmark == 05010);
+	LM_CHECK(vm.state.sp == 05011 && vm.state.fef == FEFP(G_FEF));
+	LM_CHECK(vm.state.pc == 030 && vm.state.t == 0 && !qbbfl());
+}
+
+LM_TEST(call_c2_return_to_d_pdl)
+{
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(NIL));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP);
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 041);
+	LM_CHECK(vm.state.t == NIL && !qbbfl());
+}
+
+LM_TEST(call_c3_one_argument_returns_to_d_ignore)
+{
+	setup();
+	vm.localp_known = false;
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(04010) && peek(05010) == FEFP(H_FEF));
+	LM_CHECK(vm.state.ipmark == 05010 && vm.state.sp == 05010);
+	LM_CHECK(vm.state.ap == AP && vm.state.t == FEFP(H_FEF));
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_ARG, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(peek(05011) == LAST(FIX(3)) && peek(04776) == FIX(043));
+	LM_CHECK(vm.state.ap == 05010 && peek(05007) == FIX(0402));
+	LM_CHECK(vm.state.pc == 024 && vm.state.t == 0 && vm.state.sp == 05011);
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.sp == SP && vm.state.ap == AP && vm.state.ipmark == AP);
+	LM_CHECK(vm.state.pc == 043 && vm.state.t == FIX(3));
+	/* The first return makes LOCAL addresses known (D7). */
+	LM_CHECK(vm.localp_known);
+}
+
+/* Calls K with the arguments FIX 3 (ARG|0) and FIX 7 (LOCAL|0). */
+static void
+call_k(unsigned args)
+{
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_K)) ==
+	    LM_STOP_BUDGET);
+	if (args == 2)
+		LM_CHECK(step_at(041, op(OP_MOVE, D_PDL, R_ARG, 0)) ==
+		    LM_STOP_BUDGET);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_LOCAL, 0)) ==
+	    LM_STOP_BUDGET);
+}
+
+LM_TEST(call_c4_optional_argument_takes_its_alternate_start)
+{
+	setup();
+	call_k(2);
+	LM_CHECK(peek(05011) == NEXT(FIX(3)) && peek(05012) == LAST(FIX(7)));
+	LM_CHECK(peek(05013) == NIL && vm.state.sp == 05013);
+	LM_CHECK(peek(05007) == FIX(01003) && vm.state.pc == 036);
+	LM_CHECK(vm.state.t == FEFP(K_FEF + 6) && vm.state.ipmark == 05010);
+}
+
+LM_TEST(call_c4_missing_optional_argument_starts_at_the_header)
+{
+	setup();
+	call_k(1);
+	LM_CHECK(peek(05012) == NIL && peek(05013) == NIL);
+	LM_CHECK(vm.state.sp == 05013 && peek(05007) == FIX(0403));
+	LM_CHECK(vm.state.pc == 032);
+}
+
+LM_TEST(call_adl_too_few_and_too_many_arguments_trap)
+{
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_K)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("FUNCTION-ENTRY") && vm.state.pc == 032);
+	/* REQ, OPT and AUX each push NIL; then FIX of the too-few flag. */
+	LM_CHECK(vm.state.sp == 05014 && peek(05014) == FIX(1));
+	LM_CHECK(peek(05007) == FIX(03) && peek(05013) == NIL);
+
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_K)) ==
+	    LM_STOP_BUDGET);
+	for (uint32_t pc = 041; pc < 044; pc++)
+		LM_CHECK(step_at(pc, op(OP_MOVE, D_PDL, R_ARG, 0)) ==
+		    LM_STOP_BUDGET);
+	LM_CHECK(step_at(044, op(OP_MOVE, D_LAST, R_ARG, 0)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	/* The AUX entry meets an argument: too many; it still pushes. */
+	LM_CHECK(trapped("FUNCTION-ENTRY") && vm.state.sp == 05016);
+	LM_CHECK(peek(05015) == NIL && peek(05016) == FIX(2));
+	LM_CHECK(peek(05007) == FIX(02005) && vm.state.pc == 036);
+}
+
+LM_TEST(call_adl_with_no_entries_takes_every_argument_as_too_many)
+{
+	setup();
+	adl_fef(Z_FEF, 030, 0);
+	poke(CALLER + S_G, FEFP(Z_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_ARG, 0)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("FUNCTION-ENTRY") && peek(05012) == FIX(2));
+	LM_CHECK(peek(05007) == FIX(0402) && vm.state.t == FEFP(Z_FEF + 6));
+}
+
+LM_TEST(call_c5_fast_rest_argument_lists_the_arguments_past_max)
+{
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_L)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_PDL, R_FEF_REG, S_ONE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_PDL, R_FEF_REG, S_TWO)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(043, op(OP_MOVE, D_LAST, R_FEF_REG, S_FOUR)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05014) == w(0, LM_DTP_LIST, 05012) && vm.state.sp == 05014);
+	LM_CHECK(peek(05007) == FIX(0101404) && vm.state.pc == 020);
+	LM_CHECK(peek(05013) == LAST(FIX(4)) && vm.state.t == 0);
+
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_L)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_FEF_REG, S_ONE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05012) == NIL && vm.state.sp == 05012);
+	LM_CHECK(peek(05007) == FIX(0402));
+}
+
+LM_TEST(call_adl_rest_argument_binds_specials_and_marks_the_frame_unsafe)
+{
+	setup();
+	/* A: special REQ, then REST; S-V slot 0 names CELL. */
+	adl_fef(A_FEF, 030, 2);
+	poke(A_FEF + 6, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CELL));
+	poke(A_FEF + 7, adl(LM_FEF_ARG_REQ, LM_FEF_INI_NONE, true));
+	poke(A_FEF + 010, adl(LM_FEF_ARG_REST, LM_FEF_INI_NONE, false));
+	poke(CELL, w(LM_CDR_NIL, LM_DTP_FIX, 077));
+	poke(CALLER + S_G, FEFP(A_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_PDL, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_PDL, R_FEF_REG, S_ONE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_PDL, R_FEF_REG, S_TWO)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(043, op(OP_MOVE, D_LAST, R_FEF_REG, S_FOUR)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05014) == w(0, LM_DTP_LIST, 05012) && vm.state.sp == 05014);
+	/* Origin 4; three arguments with the unsafe flag (200). */
+	LM_CHECK(peek(05007) == FIX(((3u | 0200u) << 8) | 4u));
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 1) && qbbfl());
+	LM_CHECK(vm.state.t == FEFP(A_FEF + 7));
+	/* The return unbinds the cell and restores the caller's qbbfl. */
+	insn(A_FEF, 030, op(OP_MOVE, D_RETURN, R_ARG, 1));
+	LM_CHECK(run(1));
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 077) && !qbbfl());
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(2)));
+	LM_CHECK(vm.state.sb == SPDL_O - 1);
+}
+
+LM_TEST(call_c6_nested_call_delivers_to_d_last)
+{
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_PDL, R_FEF_REG, S_F)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_CALL, D_LAST, R_FEF_REG, S_G2)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05005) == FIX(0204010) && peek(05011) == FIX(0602014));
+	LM_CHECK(vm.state.ipmark == 05014);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_LOCAL, 0)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.ap == 05014 && peek(05015) == LAST(FIX(7)));
+	LM_CHECK(run(1));
+	/* G2 returned into F's open block, which it then activated. */
+	LM_CHECK(vm.state.ap == 05010 && vm.state.ipmark == 05010);
+	LM_CHECK(peek(05011) == LAST(FIX(7)) && vm.state.sp == 05011);
+	LM_CHECK(vm.state.fef == FEFP(F_FEF) && peek(04776) == FIX(043));
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP);
+	LM_CHECK(peek(05005) == NEXT(FIX(7)) && vm.state.sp == 05005);
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 043);
+}
+
+/*
+ * R calls itself with D-RETURN `levels` times (CALL D-RETURN FEF|6, MOVE
+ * D-LAST ARG|0 at its pc 30 and 31), from the caller's CALL D-PDL with
+ * argument FIX 1; then the innermost frame returns FIX 1 (pc 32).
+ */
+static void
+recurse(unsigned levels)
+{
+	fast_fef(R_FEF, 030, 1, 1, 1, 0);
+	poke(R_FEF + 6, FEFP(R_FEF));
+	insn(R_FEF, 030, op(OP_CALL, D_RETURN, R_FEF_REG, 6));
+	insn(R_FEF, 031, op(OP_MOVE, D_LAST, R_ARG, 0));
+	insn(R_FEF, 032, op(OP_MOVE, D_RETURN, R_ARG, 0));
+	poke(CALLER + S_G, FEFP(R_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_PDL, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_FEF_REG, S_ONE)) ==
+	    LM_STOP_BUDGET);
+	for (unsigned k = 0; k < levels; k++)
+		LM_CHECK(run(2) && vm.state.pc == 030);
+	vm.state.pc = 032;
+}
+
+LM_TEST(call_c7_recursive_call_returns_twice_in_one_instruction)
+{
+	setup();
+	recurse(1);
+	LM_CHECK(vm.state.ap == 05016 && peek(05013) == FIX(0403006));
+	LM_CHECK(peek(05006) == FIX(032));
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP);
+	LM_CHECK(vm.state.pc == 042 && vm.state.fef == FEFP(CALLER));
+}
+
+LM_TEST(call_deep_recursion_unwinds_every_level)
+{
+	setup();
+	recurse(5);
+	LM_CHECK(vm.state.ap == 05010 + 5 * 6);
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+	LM_CHECK(vm.state.ap == AP && vm.state.ipmark == AP);
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 042);
+}
+
+LM_TEST(call_c8_fast_entry_argument_count_traps)
+{
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_H)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("FUNCTION-ENTRY") && peek(05011) == NIL);
+	LM_CHECK(peek(05007) == FIX(2) && vm.state.pc == 024);
+	LM_CHECK(vm.state.ipmark == 05010 && vm.state.sp == 05012);
+	LM_CHECK(peek(05012) == FIX(1));
+
+	setup();
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_PDL, R_ARG, 0)) == LM_STOP_BUDGET);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_LAST, R_ARG, 0)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("FUNCTION-ENTRY") && peek(05007) == FIX(01002));
+	LM_CHECK(vm.state.sp == 05013 && peek(05013) == FIX(2));
+}
+
+/*
+ * A frame of G at 5010, called from the caller with call state `cls`, its
+ * code MOVE D-RETURN FEF|11 (FIX 1) at pc 30. The caller's exit PC is 41.
+ */
+static void
+returning_frame(lm_q_t cls)
+{
+	poke(05005, cls);
+	poke(05006, FIX(0));
+	poke(05007, FIX(1));
+	poke(05010, FEFP(G_FEF));
+	poke(05011, NIL);
+	poke(04776, FIX(041));
+	poke(G_FEF + 011, FIX(1));
+	insn(G_FEF, 030, op(OP_MOVE, D_RETURN, R_FEF_REG, 011));
+	vm.state.ap = vm.state.ipmark = 05010;
+	vm.state.sp = 05011;
+	vm.state.fef = FEFP(G_FEF);
+	vm.state.pc = 030;
+}
+
+static lm_q_t
+call_state(unsigned dest)
+{
+	return FIX((dest << LM_LP_CLS_DESTINATION_POS) | 04010u);
+}
+
+LM_TEST(call_return_delivers_to_every_destination_code)
+{
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	LM_CHECK(run(1) && vm.state.sp == SP && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.pc == 041 && vm.state.fef == FEFP(CALLER));
+
+	setup();
+	returning_frame(call_state(D_PDL));
+	LM_CHECK(run(1) && vm.state.sp == 05005 && peek(05005) == NEXT(FIX(1)));
+
+	/* D-LAST: the open block of H at 5004 receives the value. */
+	setup();
+	poke(05004, FEFP(H_FEF));
+	returning_frame(FIX((D_LAST << LM_LP_CLS_DESTINATION_POS) |
+	    (04u << LM_LP_CLS_DELTA_TO_OPEN_BLOCK_POS) | 010u));
+	LM_CHECK(run(1) && vm.state.ap == 05004 && vm.state.pc == 024);
+	LM_CHECK(peek(05005) == LAST(FIX(1)) && peek(05003) == FIX(0402));
+	/* The caller's exit state is written again by the activation. */
+	LM_CHECK(peek(04776) == FIX(041));
+}
+
+LM_TEST(call_c9_destinations_4_to_17_stop)
+{
+	setup();
+	returning_frame(call_state(4));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.ap == AP);
+
+	for (unsigned dest = 5; dest < 8; dest++) {
+		setup();
+		returning_frame(call_state(dest));
+		LM_CHECK(lm_run(&vm, 1) == LM_STOP_HALT);
+		LM_CHECK(vm.state.pc == 041 && vm.state.ap == AP);
+	}
+	setup();
+	returning_frame(call_state(012));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "8-entry"));
+}
+
+/* S: one special argument, bound through S-V slot 0 (CELL). */
+static void
+special_fef(lm_vaddr_t at, unsigned start)
+{
+	fef(at, start, LM_FEFH_FAST_ARG_MASK | LM_FEFH_NO_ADL_MASK |
+	    LM_FEFH_SV_BIND_MASK, FIX((1u << LM_FEFHI_FSO_MIN_ARGS_POS) | 1u),
+	    FIX(0));
+	poke(at + LM_FEFHI_SV_BITMAP, FIX(LM_FEFHI_SVM_ACTIVE_MASK |
+	    LM_FEFHI_SVM_HIGH_BIT_MASK));
+	poke(at + 6, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CELL));
+}
+
+LM_TEST(call_special_arguments_bind_at_entry_and_unbind_at_return)
+{
+	setup();
+	poke(CELL, w(LM_CDR_NIL, LM_DTP_FIX, 077));
+	special_fef(S_FEF, 030);
+	/* S calls itself once (CALL D-PDL FEF|10, D-LAST FEF|7, FIX 2). */
+	poke(S_FEF + 7, FIX(2));
+	poke(S_FEF + 010, FEFP(S_FEF));
+	insn(S_FEF, 030, op(OP_CALL, D_PDL, R_FEF_REG, 010));
+	insn(S_FEF, 031, op(OP_MOVE, D_LAST, R_FEF_REG, 7));
+	insn(S_FEF, 032, op(OP_MOVE, D_RETURN, R_ARG, 0));
+	poke(S_FEF + 6, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CELL));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_PDL, R_FEF_REG, S_S)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_FEF_REG, S_ONE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 1) && qbbfl());
+	LM_CHECK(vm.state.sb == SPDL_O + 1);
+	LM_CHECK(run(2) && vm.state.ap == 05015);
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 2) && qbbfl());
+	/* S's exit state saved its qbbfl. */
+	LM_CHECK(peek(05006) & LM_LP_EXS_BINDING_BLOCK_PUSHED_MASK);
+	LM_CHECK(vm.state.sb == SPDL_O + 3);
+	vm.state.pc = 032;
+	LM_CHECK(run(1) && vm.state.ap == 05010 && vm.state.pc == 032);
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 1) && qbbfl());
+	LM_CHECK(vm.state.sb == SPDL_O + 1 && peek(05012) == NEXT(FIX(2)));
+	LM_CHECK(run(1) && vm.state.ap == AP && vm.state.pc == 042);
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 077) && !qbbfl());
+	LM_CHECK(vm.state.sb == SPDL_O - 1 && peek(05005) == NEXT(FIX(1)));
+}
+
+LM_TEST(call_block_deltas_must_fit_eight_bits)
+{
+	setup();
+	vm.state.sp = AP + 0373;
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(AP + 0374) == FIX(0377u << 8 | 0377u));
+	setup();
+	vm.state.sp = AP + 0374;
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "CU3"));
+	LM_CHECK(vm.state.sp == AP + 0374 && vm.state.ipmark == AP);
+}
+
+LM_TEST(call_pushes_stop_at_the_pdl_limit)
+{
+	setup();
+	vm.pdl_limit = SP + 3;
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "D6") && vm.state.ipmark == AP);
+	/* G's local does not fit. */
+	setup();
+	vm.pdl_limit = SP + 4;
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "D6") && vm.state.sp == SP + 4);
+}
+
+LM_TEST(call_return_checks_the_frame_its_deltas_lead_to)
+{
+	const lm_q_t bad[] = {
+		FIX(0),                    /* do = 0: S3.7 */
+		FIX(04000u | 0u),          /* da = 0 */
+		FIX(04000u | 0200u),       /* ap below the PDL */
+		FIX(01000u | 010u),        /* ipmark above sp */
+		FIX(014000u | 010u),       /* ipmark below the new ap */
+	};
+
+	for (size_t k = 0; k < sizeof(bad) / sizeof(bad[0]); k++) {
+		setup();
+		returning_frame(bad[k]);
+		LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(contains(vm.state.stop.what, "14.8 step 7"));
+		LM_CHECK(vm.state.ap == 05010);
+	}
+	/* The slot at the restored ap must hold a FEF the decoder accepts. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	poke(AP, FIX(0));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(contains(vm.state.stop.what, "%LP-FEF"));
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	poke(AP, FEFP(SYM));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+}
+
+LM_TEST(call_activation_stops_where_other_packages_begin)
+{
+	/* A callee that is not a FEF: S3.5, or a halt for ILLOP types. */
+	setup();
+	poke(CALLER + S_G, FIX(5));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
+	LM_CHECK(vm.state.ap == AP && peek(04776) == FIX(0));
+	setup();
+	poke(CALLER + S_G, w(0, LM_DTP_HEADER, 0));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) !=
+	    LM_STOP_BUDGET);
+	/* TAIL-RECURSION-FLAG not NIL. */
+	setup();
+	*a_word(LM_AVAR_TAIL_RECURSION_FLAG) = T_WORD;
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "CU4") && vm.state.ap == AP);
+	/* Function metering (D3). */
+	setup();
+	*a_word(LM_MVAR_METER_MICRO_ENABLES) = FIX(4);
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "D3"));
+	/* A method FEF needing SELF-MAPPING-TABLE. */
+	setup();
+	poke(G_FEF, peek(G_FEF) | LM_FEFH_GET_SELF_MAPPING_TABLE_MASK);
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "SELF-MAPPING-TABLE"));
+	/* M-TRAP-ON-CALLS: CALL-TRAP with the frame entered. */
+	setup();
+	*a_word(LM_MVAR_MODE_FLAGS) = LM_M_FLAGS_TRAP_ON_CALL_MASK;
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("CALL-TRAP") && vm.state.fef == FEFP(G_FEF));
+	LM_CHECK(vm.state.pc == 030 && vm.state.ap == 05010);
+}
+
+LM_TEST(call_lexpr_calls_stop_at_a_rest_or_adl_entry)
+{
+	static const unsigned slots[] = {S_L, S_K};
+
+	for (size_t k = 0; k < 2; k++) {
+		setup();
+		LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG,
+		    slots[k])) == LM_STOP_BUDGET);
+		poke(05007, FIX(LM_LP_ENS_LCTYP_MASK));
+		LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_ARG, 0)) ==
+		    LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "CQ2"));
+	}
+	/* A fast rest entry with no locals (CU7). */
+	setup();
+	fast_fef(L_FEF, 020, 1, 1, 0, LM_ARG_DESC_EVALED_REST_MASK);
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_L)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_ARG, 0)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "CU7"));
+}
+
+LM_TEST(call_return_stops_where_other_packages_begin)
+{
+	/* Call blocks still open in the frame: S3.6. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	vm.state.ipmark = 05011;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.6"));
+	/* Trap on exit, with nothing changed. */
+	setup();
+	returning_frame(call_state(D_IGNORE) | LM_LP_CLS_TRAP_ON_EXIT_MASK);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("EXIT-TRAP") && vm.state.ap == 05010);
+	LM_CHECK(vm.state.sp == 05011);
+	/* A stack closure returned, or the frame's environment copied. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	poke(G_FEF + 011, w(0, LM_DTP_STACK_CLOSURE, 05011));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	poke(05007, FIX(1u | LM_LP_ENS_ENVIRONMENT_POINTER_POINTS_HERE_MASK));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.5"));
+	/* ADI present: S3.6. */
+	setup();
+	returning_frame(call_state(D_IGNORE) | LM_LP_CLS_ADI_PRESENT_MASK);
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.6"));
+	/* The caller's micro-stack saved: S3.5 and S3.7. */
+	setup();
+	returning_frame(call_state(D_IGNORE));
+	poke(04776, FIX(041u | LM_LP_EXS_MICRO_STACK_SAVED_MASK));
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S3.7") && vm.state.ap == AP);
+}
+
+LM_TEST(call_adl_initializes_auxiliary_variables_by_their_init_options)
+{
+	setup();
+	adl_fef(Z_FEF, 044, 4);
+	poke(Z_FEF + 7, adl(LM_FEF_ARG_AUX, LM_FEF_INI_PNTR, false));
+	poke(Z_FEF + 010, FIX(11));
+	poke(Z_FEF + 011, adl(LM_FEF_ARG_AUX, LM_FEF_INI_C_PNTR, false));
+	poke(Z_FEF + 012, w(0, LM_DTP_LOCATIVE, Z_FEF + 020));
+	poke(Z_FEF + 013, adl(LM_FEF_ARG_AUX, LM_FEF_INI_EFF_ADR, false));
+	poke(Z_FEF + 014, FIX(021));          /* FEF word 21 */
+	poke(Z_FEF + 015, adl(LM_FEF_ARG_AUX, LM_FEF_INI_EFF_ADR, false));
+	poke(Z_FEF + 016, FIX(5u << 6));      /* LOCAL|0 */
+	poke(Z_FEF + 020, FIX(22));
+	poke(Z_FEF + 021, FIX(33));
+	poke(CALLER + S_G, FEFP(Z_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05011) == FIX(11) && peek(05012) == FIX(22));
+	LM_CHECK(peek(05013) == FIX(33) && peek(05014) == FIX(11));
+	LM_CHECK(vm.state.sp == 05014 && peek(05007) == FIX(1));
+	LM_CHECK(vm.state.pc == 044 && vm.state.t == FEFP(Z_FEF + 6));
+}
+
+LM_TEST(call_adl_skips_names_and_counts_free_and_internal_specials)
+{
+	setup();
+	/* REQ with a name; FREE special; INTERNAL special; INTERNAL; REST. */
+	adl_fef(Z_FEF, 044, 5);
+	poke(Z_FEF + 7, adl(LM_FEF_ARG_REQ, LM_FEF_INI_NONE, false) |
+	    LM_FEF_NAME_PRESENT_MASK);
+	poke(Z_FEF + 010, NIL);               /* the name word */
+	poke(Z_FEF + 011, adl(LM_FEF_ARG_FREE, LM_FEF_INI_NONE, true));
+	poke(Z_FEF + 012, adl(LM_FEF_ARG_INTERNAL, LM_FEF_INI_NONE, true));
+	poke(Z_FEF + 013, adl(LM_FEF_ARG_INTERNAL, LM_FEF_INI_NONE, false));
+	poke(Z_FEF + 014, adl(LM_FEF_ARG_REST, LM_FEF_INI_NONE, false));
+	poke(CALLER + S_G, FEFP(Z_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_LAST, R_ARG, 0)) == LM_STOP_BUDGET);
+	/* The internal local at 5012 locates the block; an empty rest. */
+	LM_CHECK(peek(05012) == NIL && peek(05013) == NIL);
+	LM_CHECK(vm.state.sp == 05013 && peek(05007) == FIX(0402));
+	/* Two S-V slots consumed without a binding. */
+	LM_CHECK(vm.state.t == FEFP(Z_FEF + 010) && vm.state.sb == SPDL_O - 1);
+	LM_CHECK(vm.state.pc == 044 && !qbbfl());
+}
+
+LM_TEST(call_adl_absent_special_optional_binds_to_its_current_value)
+{
+	setup();
+	adl_fef(Z_FEF, 044, 1);
+	poke(Z_FEF + 6, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CELL));
+	poke(Z_FEF + 7, adl(LM_FEF_ARG_OPT, LM_FEF_INI_NONE, true));
+	poke(CELL, w(LM_CDR_NIL, LM_DTP_FIX, 077));
+	poke(CALLER + S_G, FEFP(Z_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	/* The slot ends as NIL; the cell keeps its value, now bound. */
+	LM_CHECK(peek(05011) == NIL && vm.state.sp == 05011);
+	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 077) && qbbfl());
+	LM_CHECK(vm.state.sb == SPDL_O + 1 && vm.state.t == FEFP(Z_FEF + 7));
+	/* An S-V slot past the FEF's length stops. */
+	setup();
+	adl_fef(Z_FEF, 044, 1);
+	poke(Z_FEF + LM_FEFHI_STORAGE_LENGTH, FIX(6 + 1));
+	poke(Z_FEF + 7, adl(LM_FEF_ARG_AUX, LM_FEF_INI_NIL, true));
+	poke(CALLER + S_G, FEFP(Z_FEF));
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) !=
+	    LM_STOP_BUDGET);
+}
+
+LM_TEST(call_adl_entries_the_microcode_halts_on_or_the_contract_leaves_open_stop)
+{
+	const struct {
+		lm_q_t      first, second;
+		lm_run_t    reason;
+		const char *part;
+	} cases[] = {
+		{adl(7, 0, false), FIX(0), LM_STOP_HALT, "syntax 7"},
+		{adl(LM_FEF_ARG_AUX, 010, false), FIX(0), LM_STOP_UNIMPLEMENTED,
+		    "10-17"},
+		{adl(LM_FEF_ARG_AUX, LM_FEF_INI_NIL, false),
+		    adl(LM_FEF_ARG_OPT, LM_FEF_INI_NIL, false), LM_STOP_HALT,
+		    "after the local block"},
+		{adl(LM_FEF_ARG_AUX, LM_FEF_INI_EFF_ADR, false), FIX(7u << 6),
+		    LM_STOP_HALT, "register-7"},
+	};
+
+	for (size_t k = 0; k < sizeof(cases) / sizeof(cases[0]); k++) {
+		setup();
+		adl_fef(Z_FEF, 044, 2);
+		poke(Z_FEF + 7, cases[k].first);
+		poke(Z_FEF + 010, cases[k].second);
+		poke(CALLER + S_G, FEFP(Z_FEF));
+		LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
+		    cases[k].reason);
+		LM_CHECK(stopped(cases[k].reason, cases[k].part));
+	}
+}

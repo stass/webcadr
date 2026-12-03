@@ -2560,7 +2560,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_call (src/core/op_call.c)",
+      "test": "unit: tests/unit/test_call.c, call_c3_one_argument_returns_to_d_ignore, call_c6_nested_call_delivers_to_d_last, call_block_deltas_must_fit_eight_bits; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "QICAL0 CALL0": {
       "contract": "docs/instruction-contract.md sections 14.2 and 14.4 to 14.7: open a call block as CALL, then activate it with no arguments: leave the caller, enter the FEF by its fast argument option or its ADL, start at its start PC with ipmark = ap",
@@ -2597,7 +2599,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_call0 (src/core/op_call.c)",
+      "test": "unit: tests/unit/test_call.c, call_c1_call0_enters_a_fast_fef, call_c8_fast_entry_argument_count_traps, call_activation_stops_where_other_packages_begin; no reference fixture (S2.2)",
+      "status": "implemented"
     }
   }
 }

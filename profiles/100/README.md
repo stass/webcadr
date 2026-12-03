@@ -452,53 +452,6 @@ An entry read directly from the source has no `status`. Otherwise:
   `uc-cadr.lisp` says the variable normally holds the 25-bit
   `LOWEST-A-MEM-VIRTUAL-ADDRESS`. The address layout generator requires
   `initial` to equal the paged limit it derives from the windows.
-  `map_loads` says how the microcode loads the level-2 map.
-  `reload`: a map miss on a page whose entry the table search finds with
-  a swap status in `swap_statuses` (`D-PGF-PHT` entries 1, normal, and 5,
-  wired; flushable, prepaged and age-trap entries first set the status to
-  normal and fall into the same block) reaches `PGF-RL`. The block
-  dispatches on the entry's map status through `D-SWAPAR`, which halts
-  (ILLOP) for the statuses in `verify` `halting_map_statuses` (0, map
-  not set up; 1, meta bits only; 7, unused), and otherwise writes the
-  entry's second word through `MAP-WRITE-SECOND-LEVEL-MAP` (24 bits from
-  bit 0) into the map whole. The map's access, status and meta bits,
-  among them the oldspace (bit 19) and extra-PDL (bit 18) meta bits, are
-  therefore the entry's `PHT2-ACCESS-STATUS-AND-META-BITS`. This is the
-  reload path only: a meta-bit check (`D-GET-MAP-BITS`) on a page whose
-  map is not loaded goes to `GET-MAP-BITS` (`uc-page-fault.lisp` lines
-  198-224), which reads the region's bits, not the entry's. The two
-  agree because swap-in copies the region's map bits into the entry's
-  second word (`PAGE-IN-GET-MAP-BITS`, line 1090); nothing in the table
-  shows that a later change of the region's bits (a flip, a region freed
-  and reused) also updates resident entries. `status` is unverified when
-  the entry's and the map's access-status-and-meta fields differ or the
-  written field does not cover them. `wired`: at boot `INITIAL-MAP`
-  reads `%SYS-COM-WIRED-SIZE` (`wired_size`) and `INIMAP3` maps each page
-  below it to the frame of the same number with one constant,
-  `map_bits`, decoded from its `BYTE-VALUE`s into the map fields: access
-  code 3, status code 4 (read/write; bit 22 is in both fields), meta bits
-  64 octal, that is representation type 1 and both the oldspace and
-  extra-PDL meta bits set, so neither check applies. Wired pages have no
-  page hash table entry (`COLD-REINIT-PPD` gives their frames the
-  no-entry index, `uc-cold-disk.lisp` line 630), so no reload changes
-  their map.
-  `state_registers` are the A-memory registers holding the machine state
-  a loaded world resumes from, each a `ucadr.sym` symbol as `registers`
-  above: the regular PDL's low and high limits `A-QLPDLO` (462) and
-  `A-QLPDLH` (463), the special PDL's `A-QLBNDO` (457) and `A-QLBNDH`
-  (460), `A-V-CONSTANTS-AREA` (411), `A-V-NIL` (142), `A-V-TRUE` (143)
-  and `A-LOCALP` (433), the PDL-buffer index of the current frame's
-  locals (addresses octal). Their words in the two S0.7 version 2
-  exports (`s07v2-first`, `s07v2-listener`) are plausible: `A-V-NIL` is
-  `DTP-SYMBOL` 0 and `A-V-TRUE` `DTP-SYMBOL` 5 in both;
-  `A-V-CONSTANTS-AREA` is `DTP-FIX` 132000, the origin of
-  `CONSTANTS-AREA` in `area_layout`; the PDL limits bracket `ap` and `sp`
-  (634005-673700 around 634010 at the first instruction, 2651024-2653724
-  around 2651106 at the listener); the special-PDL limits bracket `sb`
-  (674005-677700 with `sb` 674004, one below the low limit, an empty
-  binding stack since `A-QLBNDP` addresses the highest valid word;
-  7745022-7746762 around 7745026 at the listener); `A-LOCALP` is 0 and
-  63. The PDL and special-PDL limits are untyped words.
 
 * The objects table says how to find an area's regions, where each object
   in a region ends, and how a symbol and its print name are laid out, so
@@ -803,7 +756,7 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
-| `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-cold-disk.lisp`, `sys/ubin/ucadr.sym` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry, hash (derived) and A-memory registers, physical-page data (derived), map reload and wired map bits (derived), direct address windows and the lowest direct address, state registers, A-memory arrays |
+| `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ubin/ucadr.sym` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry, hash (derived) and A-memory registers, physical-page data (derived), direct address windows and the lowest direct address, A-memory arrays |
 | `objects.json` | `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |

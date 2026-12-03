@@ -22,6 +22,7 @@
 #include <stdint.h>
 
 #include "lm/decode.h"
+#include "lm/fef.h"
 #include "lm/interp.h"
 #include "lm/mem.h"
 #include "lm/word.h"
@@ -105,8 +106,17 @@ lm_amode_t lm_t0_run_mode(const lm_op_t *op);
 bool lm_t0_fef_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
 bool lm_t0_local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
 bool lm_t0_arg_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va);
+/*
+ * Opens the FEF `fn` points to with the FEF decoder (lm_fef_open), reading
+ * through the memory funnel; a refusal or a read that stops stops the run.
+ */
+bool lm_t0_fef_open(lm_t *vm, const insn_t *in, lm_q_t fn, lm_fef_t *fef);
 /* Sets the entry state's bit 15 after a LOCAL or ARG slot is located. */
 bool lm_t0_mark_slot_located(lm_t *vm, const insn_t *in);
+
+/* Destination codes (sections 6.1 and 14.8): 0-3 in an instruction, 4 in a
+ * frame only. */
+enum { DEST_IGNORE, DEST_PDL, DEST_RETURN, DEST_LAST, DEST_MICRO };
 
 /* The operand fetch (section 4), the store (5) and the delivery (6). */
 bool lm_t0_fetch_operand(lm_t *vm, const insn_t *in);
@@ -242,6 +252,27 @@ bool lm_t0_op_plusp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_minusp(lm_t *vm, const insn_t *in);
 bool lm_t0_op_ldb(lm_t *vm, const insn_t *in);
 bool lm_t0_op_dpb(lm_t *vm, const insn_t *in);
+
+/*
+ * Calls and returns (op_call.c, section 14), the contract's lm_call_open,
+ * lm_call_activate and lm_return:
+ *
+ * lm_t0_call_open pushes a call block for `fn` whose value goes to `dest`
+ *   when the callee returns, and makes it the open block (14.2);
+ * lm_t0_call_activate activates the block at ipmark with the words above
+ *   it as its arguments and enters the callee (14.4 to 14.7);
+ * lm_t0_return pops the current frame and delivers t to the destination
+ *   its call state records, popping further frames for D-RETURN (14.8).
+ *
+ * Each completes (true) or traps or stops with the report filled (false).
+ */
+bool lm_t0_call_open(lm_t *vm, const insn_t *in, lm_q_t fn, unsigned dest);
+bool lm_t0_call_activate(lm_t *vm, const insn_t *in);
+bool lm_t0_return(lm_t *vm, const insn_t *in);
+
+/* The call handlers (op_call.c), one per catalog row. */
+bool lm_t0_op_call(lm_t *vm, const insn_t *in);
+bool lm_t0_op_call0(lm_t *vm, const insn_t *in);
 
 /*
  * Special binding (op_bind.c, section 15). The call package (S2.7) keeps

@@ -39,7 +39,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks: handler rules by I-ARG bit, old-space dispatches, extra-PDL write check (transport, E8) |
 | `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data; virtual address fields; map meta bits (old space, extra PDL) (layout, disk, transport, E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |
-| `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (the wired map bits); %DISK-SAVE and %DISK-RESTORE: band formats, regionwise and incremental layouts, expanding a band into PAGE, COLD-SWAP-IN (layout, disk, E6, E11) |
+| `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot; %DISK-SAVE and %DISK-RESTORE: band formats, regionwise and incremental layouts, expanding a band into PAGE, COLD-SWAP-IN (disk, E6, E11) |
 | `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (sg, frame, E7) |
 | `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures; the write check for a stored stack closure (transport) |
 | `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus and Xbus interrupt handler: interrupt-status fields, vector dispatch, the Unibus channel list, the TV frame-clock interrupt and the disk request bit; sequence breaks; the trap entry that records the trap micro-PC (io, sg, E12, E7) |
@@ -50,7 +50,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-hacks.lisp` | `50413b8cc8194aae` | Audio (beep) microcode; also the `%DRAW-TRIANGLE`, `%AOS-TRIANGLE` and `%COLOR-TRANSFORM` miscellaneous instructions (misc, io) |
 | `sys/ucadr/uc-meter.lisp` | `8f62a2a62696da04` | Metering microcode |
 | `sys/ucadr/promh.text` | `305d367e86b17029` | Boot PROM source (E6) |
-| `sys/ubin/ucadr.sym` | `9071decf16fa8f11` | Assembled symbol table for the microcode in the release: version, addresses of labels and A/M-memory variables, read by one symbol-file reader (ucode, layout, E3, E7, E9) |
+| `sys/ubin/ucadr.sym` | `9071decf16fa8f11` | Assembled symbol table for the microcode in the release: version, addresses of labels and A/M-memory variables (ucode, layout, E3, E7, E9) |
 | `sys/ubin/ucadr.tbl` | `2011a5fb25d712be` | Microcode error table: trap address to error description, restart and annotation entries (ucode, E7) |
 | `sys/sys2/usymld.lisp` | `03c44095b3cde0a6` | The guest's microcode symbol and error-table loader: symbol-file block layout and base (SYM-HEADER-DISPATCH, READ-OCTAL) (ucode) |
 | `sys/sys/cadrlp.lisp` | `1e4373d9fee4d273` | The microcode assembler: error-table pseudo-op and writer (WRITE-ERROR-TABLE), dispatch tables, field placement (ucode, isa, frame) |

@@ -34,10 +34,9 @@ module LM
     # field lie in one entry word each, the page hash has the rule's shape
     # (two byte fields, one constant, a stride of one entry), and the halfword rule
     # selects the two 16-bit halves of a word. The header also gives the
-    # A-memory addresses of the registers the pager and the loader use
-    # (LM_A_MEM_<name>): A-LOWEST-DIRECT-VIRTUAL-ADDRESS, the page hash
-    # table registers and the state registers, each distinct and inside the
-    # A-memory.
+    # A-memory addresses of the registers the pager uses
+    # (LM_A_MEM_<name>): A-LOWEST-DIRECT-VIRTUAL-ADDRESS and the page hash
+    # table registers, each distinct and inside the A-memory.
     module AddressLayout
       Space = Data.define(:page_bits, :page_size, :mapped_bits, :pointer_bits, :pages, :status, :confirm)
       Window = Data.define(:name, :address, :limit, :sources)
@@ -103,7 +102,7 @@ module LM
         render(profile:, space:, windows: routed, unrouted:, confirm: text(section[:confirm], "address_windows confirm"),
                aliases: aliases(io, windows: routed, space:), m_memory: m_memory(layout, routed),
                lowest_direct_initial: citation(lowest_direct[:initial_citation], "address_windows lowest_direct"),
-               a_registers: a_registers([lowest_direct, *pht_registers(layout), *state_registers(layout)], a_memory_words:),
+               a_registers: a_registers([lowest_direct, *pht_registers(layout)], a_memory_words:),
                pht_entry_words: pht_entry_words(layout),
                pht_virtual_page: pht_virtual_page(layout, space:, entry_words: pht_entry_words(layout)),
                pht_valid: named_pht_field(layout, VALID_FIELD, entry_words: pht_entry_words(layout), size: 1),
@@ -182,13 +181,6 @@ module LM
       def pht_registers(layout)
         registers = json_object(layout[:page_hash_table], "page_hash_table")[:registers]
         raise LM::Error, "page_hash_table: registers is not a list" unless registers.is_a?(Array)
-
-        registers
-      end
-
-      def state_registers(layout)
-        registers = json_object(layout[:state_registers], "state_registers")[:entries]
-        raise LM::Error, "state_registers: entries is not a list" unless registers.is_a?(Array)
 
         registers
       end
@@ -532,8 +524,8 @@ module LM
                    "a_memory window are the M-memory (design.md 4.3)."),
           define("LM_M_MEMORY_WORDS", "#{m_memory.value}u"),
           "",
-          *comment("A-memory registers the pager and the loader use: the A-memory address of each " \
-                   "(address_windows lowest_direct, page_hash_table registers, state_registers)."),
+          *comment("A-memory registers the pager uses: the A-memory address of each (address_windows " \
+                   "lowest_direct, page_hash_table registers)."),
           *a_registers.flat_map { ["/* #{_1.name} (#{_1.citation}) */", define(a_register_macro(_1.name), "#{_1.value}u")] },
           "",
           *comment("page_hash_table entry_words: the words of one page hash table entry."),
