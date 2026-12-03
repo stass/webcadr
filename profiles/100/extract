@@ -13,6 +13,7 @@
 # the artifacts). With no TABLE every table is regenerated.
 
 require "optparse"
+require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/misc"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
@@ -20,7 +21,7 @@ require_relative "../../tools/lib/lm/source_archive"
 ROOT = File.expand_path("../..", __dir__)
 PROFILE = __dir__
 ARCHIVE = "sys-100-0.tar.gz"
-TABLES = { "word" => LM::Profile::Word, "misc" => LM::Profile::Misc }.freeze
+TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM::Profile::Misc }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -31,8 +32,8 @@ def archive(dir)
 end
 
 def extract(name, extractor, archive)
-  file = LM::Profile.read(archive.fetch(extractor::SOURCE))
-  document = LM::Profile.document(table: name, archive:, sections: extractor.extract(file))
+  files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
+  document = LM::Profile.document(table: name, archive:, sections: extractor.extract(*files))
   path = File.join(PROFILE, "#{name}.json")
   LM::Sources.staged(path) { _1.write(LM::Profile.dump(document)) }
   puts "wrote #{path}"

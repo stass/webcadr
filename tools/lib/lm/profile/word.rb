@@ -23,6 +23,8 @@ module LM
     # * Association lists ((name . value) ...) keyed by array type.
     module Word
       SOURCE = "sys/cold/qcom.lisp"
+      # The release files extract reads, each with its reader options.
+      SOURCES = { SOURCE => {} }.freeze
       ENUMERATIONS = {
         "data_types" => "Q-DATA-TYPES", "cdr_codes" => "Q-CDR-CODES",
         "header_types" => "Q-HEADER-TYPES", "array_types" => "ARRAY-TYPES"

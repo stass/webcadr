@@ -25,13 +25,24 @@ module LM
   #   value*base+digit, so "8" in base 8 is eight. Above base 10 the letters
   #   below the base are digits too.
   # * "#o", "#x", "#b" read the next integer in base 8, 16, 2. "#/c" and
-  #   "#\c" are the character c. "#'" marks a function. "#+" and "#-" are
-  #   feature conditionals, returned as nodes rather than decided.
+  #   "#\c" are the character c; a letter followed by more token characters
+  #   is a character name, returned as the name. "#'" marks a function.
+  #   "#+" and "#-" are feature conditionals, returned as nodes rather
+  #   than decided.
   #   "#|...|#" is a nestable comment.
   #
-  # Outside comments only printable ASCII and space, tab, newline, page and
-  # return are accepted; the release's own non-ASCII character set is
+  # Outside comments only printable ASCII, space, tab, newline, page and
+  # return, and three characters of the Lisp Machine character set are
+  # accepted: not-equal, less-or-equal and greater-or-equal (bytes 0x1a,
+  # 0x1c, 0x1d), which name the comparison functions. They are not in the
+  # traditional readtable's break set (sys/io/rdtbl.lisp), so they read as
+  # symbol constituents. The rest of the release's own character set is
   # rejected rather than guessed at.
+  #
+  # A file without a Base attribute is read in the base the caller gives,
+  # as the microcode assembler reads its Midas-mode files in base 8
+  # (sys/sys/cadrlp.lisp); a given base that differs from the file's Base
+  # attribute is refused.
   module LispReader
     class ReadError < Error; end
 
@@ -43,6 +54,9 @@ module LM
     Str = Data.define(:value, :line)
     # char is the one-character string written after "#/".
     Char = Data.define(:char, :line)
+    # name is the upcased name after "#/" (as SPACE in "#/space"), kept as
+    # written: the reader does not resolve it to a character code.
+    CharName = Data.define(:name, :line)
     # tail is nil for a proper list and the form after the dot otherwise.
     List = Data.define(:items, :tail, :line)
     # kind is :quote, :backquote, :comma, :comma_at, :comma_dot or :function.
@@ -58,6 +72,7 @@ module LM
     MAX_TOKEN = 4096
     # Bound on the n of "_n" and "^n", so a token cannot ask for a huge number.
     MAX_SCALE = 1024
+    BASES = (2..36)
     # Names of the traditional readtable (sys/io/rdtbl.lisp).
     TRADITIONAL = ["ZL", "T", "TRADITIONAL", "ZETALISP", "STANDARD TRADITIONAL SYNTAX"].freeze
     # Both attributes select the readtable a file is read with.
@@ -66,9 +81,10 @@ module LM
     module_function
 
     # Reads every form of text, the contents of file (used in messages).
-    def read(text, file:)
+    # base is the base for a file without a Base attribute.
+    def read(text, file:, base: nil)
       attributes = attributes(text, file:)
-      base = base(attributes, file:)
+      base = base(attributes, file:, given: base)
       READTABLE_KEYS.each do |key|
         name = attributes[key]&.upcase
         next if name.nil? || TRADITIONAL.include?(name)
@@ -93,12 +109,15 @@ module LM
       pairs.to_h
     end
 
-    private_class_method def base(attributes, file:)
+    private_class_method def base(attributes, file:, given:)
+      raise ReadError, "#{file}:1: given base #{given.inspect} is not in 2..36" unless given.nil? || BASES.cover?(given)
+
       text = attributes["BASE"]
-      raise ReadError, "#{file}:1: no Base attribute" unless text
+      return given || raise(ReadError, "#{file}:1: no Base attribute") unless text
 
       value = text[/\A(\d+)\.?\z/, 1]&.to_i
-      raise ReadError, "#{file}:1: bad Base attribute #{text.inspect}" unless value && (2..36).cover?(value)
+      raise ReadError, "#{file}:1: bad Base attribute #{text.inspect}" unless value && BASES.cover?(value)
+      raise ReadError, "#{file}:1: Base attribute #{value} differs from the given base #{given}" unless [nil, value].include?(given)
 
       value
     end
@@ -140,6 +159,8 @@ module LM
       # Characters that start a form other than a token.
       MACROS = ["(", ")", "'", "`", ",", "\"", "#"].freeze
       PRINTABLE = (0x20..0x7e)
+      # Not-equal, less-or-equal, greater-or-equal (see the module comment).
+      COMPARISONS = ["\x1a", "\x1c", "\x1d"].freeze
 
       def initialize(text, file:, base:)
         @text = text.b
@@ -245,14 +266,17 @@ module LM
       end
 
       # "#/c": c itself, unless c is a letter that starts a longer token,
-      # which would be a character name (not supported).
+      # which is then a character name.
       def read_character(line)
         char = take_or_fail(line, "end of file after #/")
-        if char.match?(/[A-Za-z]/) && !token_end?(peek)
-          fail_at(line, "named characters (#/#{char}...) are not supported")
-        end
+        return Char.new(char:, line:) unless char.match?(/[A-Za-z]/) && !token_end?(peek)
 
-        Char.new(char:, line:)
+        name = char.upcase
+        until token_end?(peek)
+          name << take.upcase
+          fail_at(line, "character name longer than #{MAX_TOKEN} characters") if name.bytesize > MAX_TOKEN
+        end
+        CharName.new(name:, line:)
       end
 
       def read_radix(base, line)
@@ -389,7 +413,7 @@ module LM
         fail_at(@line, format("byte 0x%02x is outside the supported character set", char.ord))
       end
 
-      def accepted?(char) = PRINTABLE.cover?(char.ord) || WHITESPACE.include?(char)
+      def accepted?(char) = PRINTABLE.cover?(char.ord) || WHITESPACE.include?(char) || COMPARISONS.include?(char)
 
       def take = peek&.then { raw_take }
 

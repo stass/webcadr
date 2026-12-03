@@ -80,9 +80,39 @@ An entry read directly from the source has no `status`. Otherwise:
   other entries sharing a number, or a symbol as name or instruction,
   conflict.
 
+* The isa table reads the microcode (`sys/ucadr/`) as its assembler does
+  for the CADR: in base 8, with `#+CADR` forms kept, `#+LAMBDA` forms
+  dropped and `(BEGIN-COMMENT)` ... `(END-COMMENT)` regions skipped. Its
+  `fields` are the microcode's byte fields of the macroinstruction buffer
+  (`position`, `size`). A field whose position plus size passes bit 32
+  wraps around the 32-bit word, as the CADR's byte extraction rotates the
+  word: `M-INST-ADR-*2+X` (position 31, size 10) is bit 31 followed by
+  bits 0-8, so it reads the address times two plus bit 31.
+  `opcodes`, `registers` and `branches` are the
+  dispatch tables on `M-INST-OP`, `M-INST-REGISTER` and
+  `M-INST-SUB-OPCODE`, whose entry for field value `value` lists the
+  symbols the microcode writes there (the handler label, and dispatch flags
+  such as `P-BIT`; `TRAP` marks an unused value). `lap_symbols` are the
+  values the compiler's assembler adds into an instruction for each symbol
+  (`DEFPROP ... QLVAL`), each also split into the `fields` that lie within
+  the instruction width. `disassembler_fields`, `instruction_length` and
+  `sign_extensions` record the guest disassembler's and loader's reads of
+  an instruction as written there (variable names included), without the
+  conditions around them; the citation gives the line. Each
+  `instruction_length` comparison also names the field its variable was
+  read from (`word`, `position`, `size`). Comparison tests are written
+  `=`, `<`, `>`, `<=`, `>=`, `/=`. A sign extension ORs `or_mask` into the
+  variable when the test against `threshold` holds. A branch condition is
+  the compiler's (condition state pop) triple and the value it adds to a
+  branch instruction, also given as its sub-opcode. A required
+  destination's `codes` are the destination field values of its
+  destinations. A `destination_field` that disagrees with the microcode's
+  `M-INST-DEST` lists that field, with its citation, in `conflicts_with`.
+
 ## Tables
 
 | Table | Source | Content |
 |---|---|---|
+| `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, misc-number encoding (derived), misc-instruction required destinations |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

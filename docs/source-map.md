@@ -18,7 +18,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 |---|---|---|
 | `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list (word, frame, sg, layout) |
 | `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs |
-| `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count (misc, ucode) |
+| `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count; LAP instruction symbol values (QLVAL), the destination field, required destinations (misc, ucode, isa) |
 | `sys/cold/docmic.lisp` | `7ae40baad591de67` | Documentation strings for microcoded functions |
 | `sys/cold/coldut.lisp` | `7f5d92f5423f3292` | Cold-load builder utilities: band area, region and initial-object layout (layout, disk) |
 | `sys/cold/coldpk.lisp` | `d0b63dfe6a80700d` | Package definitions for the cold-load builder |
@@ -26,7 +26,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
 | `sys/cold/global.lisp` | `d3a55e2590623b01` | Global package symbol list |
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
-| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with (ucode, layout) |
+| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields (ucode, layout, isa) |
 | `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches (isa, E2, E3) |
 | `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding (frame, fef) |
 | `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC |
@@ -61,7 +61,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/sys/qcdefs.lisp` | `dfa6613fd83ea40f` | Compiler definitions shared by passes |
 | `sys/sys/qcp2.lisp` | `8dcfecf521d1b9b4` | Compiler pass 2: code generation, destinations, MISC use |
 | `sys/sys/qcfasd.lisp` | `c0d6994bff6e55d0` | QFASL writer |
-| `sys/sys/qfasl.lisp` | `d6e657cea0554361` | QFASL loader (untrusted input in S7) |
+| `sys/sys/qfasl.lisp` | `d6e657cea0554361` | QFASL loader (untrusted input in S7); instruction length (FEF-INSTRUCTION-LENGTH) (isa) |
 | `sys/sys2/sgdefs.lisp` | `c073fb430e2181ec` | STACK-GROUP, REGULAR-PDL and SPECIAL-PDL structure definitions (sg, frame) |
 | `sys/sys/sgfctn.lisp` | `bb2bac5a2cdefd4f` | Stack-group functions |
 | `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table and trap state (E7) |

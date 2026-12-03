@@ -28,9 +28,10 @@ module LM
     module_function
 
     # Reads member (an LM::SourceArchive::Member or anything with path,
-    # bytes and sha256) as Lisp source.
-    def read(member)
-      forms = LispReader.read(member.bytes, file: member.path).forms
+    # bytes and sha256) as Lisp source; base is the reader's base for a
+    # file without a Base attribute.
+    def read(member, base: nil)
+      forms = LispReader.read(member.bytes, file: member.path, base:).forms
       located = forms.each_with_object([]) { |form, out| each_node(form) { |node, plain| out << [node, plain] } }
       SourceFile.new(path: member.path, sha256: member.sha256, forms:,
                      nodes: located.map(&:first), plain_nodes: located.select(&:last).map(&:first))
@@ -42,9 +43,10 @@ module LM
       ByteSpec.new(position: value >> 6, size: value & 0o77)
     end
 
-    # The list quoted by the one top-level (DEFCONST name '(...)) in file.
-    def defconst_list(file, name)
-      call = single_call(file, heads: ["DEFCONST"], name:, top_level: true)
+    # The list quoted by the one top-level (DEFCONST name '(...)) in file,
+    # or (HEAD name '(...)) for another HEAD in heads.
+    def defconst_list(file, name, heads: ["DEFCONST"])
+      call = single_call(file, heads:, name:, top_level: true)
       value = call.items[2]
       return value.form if value in LispReader::Prefixed[kind: :quote, form: LispReader::List[tail: nil]]
 
@@ -64,6 +66,18 @@ module LM
       return call if allowed.any? { _1.equal?(call) }
 
       raise ExtractError, "#{file.path}:#{call.line}: #{heads.first} for #{name} is conditional, quoted or nested"
+    end
+
+    # Every node of file the block accepts. Each must be a top-level form,
+    # so that none is feature-dependent or quoted data; what names the
+    # forms in the error.
+    def top_level_forms(file, what:, &accept)
+      top_level = file.forms.each_with_object({}.compare_by_identity) { |form, set| set[form] = true }
+      forms = file.nodes.select(&accept)
+      stray = forms.find { !top_level.key?(_1) }
+      raise ExtractError, "#{file.path}:#{stray.line}: #{what} is conditional, quoted or nested" if stray
+
+      forms
     end
 
     def call_of?(node, heads:, name:)

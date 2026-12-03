@@ -42,6 +42,8 @@ module LM
     # kept as read, marked unverified and pointed at each other.
     module Misc
       SOURCE = "sys/cold/defmic.lisp"
+      # The release files extract reads, each with its reader options.
+      SOURCES = { SOURCE => {} }.freeze
       # The misc numbers the file leaves room for: its LAP section
       # encodes numbers from 1000 octal up with a second base (MISC1) and
       # marks the space after the last entry free up to 1777.
@@ -77,14 +79,8 @@ module LM
 
       # Every DEFMIC form in the file. Each must be a top-level form, so that
       # none is feature-dependent or quoted data.
-      def defmic_forms(file)
-        top_level = file.forms.each_with_object({}.compare_by_identity) { |form, set| set[form] = true }
-        forms = file.nodes.select { _1 in LispReader::List[items: [LispReader::Sym[name: "DEFMIC"], *]] }
-        stray = forms.find { !top_level.key?(_1) }
-        raise ExtractError, "#{file.path}:#{stray.line}: DEFMIC is conditional, quoted or nested" if stray
-
-        forms
-      end
+      def defmic_forms(file) =
+        Profile.top_level_forms(file, what: "DEFMIC") { _1 in LispReader::List[items: [LispReader::Sym[name: "DEFMIC"], *]] }
 
       def entry(file, node)
         at = "#{file.path}:#{node.line}: DEFMIC"

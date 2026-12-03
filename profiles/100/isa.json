@@ -1,0 +1,2257 @@
+{
+  "table": "isa",
+  "archive": {
+    "name": "sys-100-0.tar.gz",
+    "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d"
+  },
+  "instruction": {
+    "status": "derived",
+    "bits": 16,
+    "rule": "the end of the highest field the disassembler reads from an instruction word (WD)",
+    "derived_from": [
+      {
+        "variable": "SUBOP",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 52,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "variable": "DEST",
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 53,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      }
+    ],
+    "confirm": "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF corpus in the booted LOD2 world"
+  },
+  "fields": {
+    "form": "DEF-BIT-FIELD-IN-REG",
+    "register": "M-INST-BUFFER",
+    "entries": [
+      {
+        "name": "M-INST-DEST",
+        "position": 14,
+        "size": 2,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 519,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "M-INST-SUB-OPCODE",
+        "position": 13,
+        "size": 3,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 520,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "M-INST-OP",
+        "position": 9,
+        "size": 5,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 523,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "M-INST-ADR",
+        "position": 0,
+        "size": 9,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 524,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "M-INST-ADR-*2+X",
+        "position": 31,
+        "size": 10,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 525,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "M-INST-REGISTER",
+        "position": 6,
+        "size": 3,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 526,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      },
+      {
+        "name": "M-INST-DELTA",
+        "position": 0,
+        "size": 6,
+        "citation": {
+          "file": "sys/ucadr/uc-parameters.lisp",
+          "line": 527,
+          "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+        }
+      }
+    ]
+  },
+  "destination_field": {
+    "name": "%%MACRO-DEST-FIELD",
+    "value": 898,
+    "position": 14,
+    "size": 2,
+    "citation": {
+      "file": "sys/cold/defmic.lisp",
+      "line": 614,
+      "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+    }
+  },
+  "disassembler_fields": {
+    "form": "LDB",
+    "entries": [
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "OP",
+        "word": "WD",
+        "position": 9,
+        "size": 4,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 51,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "SUBOP",
+        "word": "WD",
+        "position": 13,
+        "size": 3,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 52,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "DEST",
+        "word": "WD",
+        "position": 14,
+        "size": 2,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 53,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "DISP",
+        "word": "WD",
+        "position": 0,
+        "size": 9,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 54,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "REG",
+        "word": "WD",
+        "position": 6,
+        "size": 3,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 55,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "REG",
+        "word": "SECOND-WORD",
+        "position": 6,
+        "size": 3,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 62,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "DISASSEMBLE-INSTRUCTION",
+        "variable": "OP",
+        "word": "WD",
+        "position": 9,
+        "size": 5,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 65,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "function": "FEF-INSTRUCTION-LENGTH",
+        "variable": "OP",
+        "word": "WD",
+        "position": 9,
+        "size": 4,
+        "citation": {
+          "file": "sys/sys/qfasl.lisp",
+          "line": 974,
+          "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+        }
+      },
+      {
+        "function": "FEF-INSTRUCTION-LENGTH",
+        "variable": "DISP",
+        "word": "WD",
+        "position": 0,
+        "size": 9,
+        "citation": {
+          "file": "sys/sys/qfasl.lisp",
+          "line": 975,
+          "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+        }
+      }
+    ]
+  },
+  "opcodes": {
+    "dispatch": "OPDTB",
+    "field": "M-INST-OP",
+    "citation": {
+      "file": "sys/ucadr/uc-macrocode.lisp",
+      "line": 91,
+      "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+    },
+    "entries": [
+      {
+        "value": 0,
+        "entry": [
+          "QICALL"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 91,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 1,
+        "entry": [
+          "QICAL0"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 92,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 2,
+        "entry": [
+          "QIMOVE"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 93,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 3,
+        "entry": [
+          "QICAR"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 94,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 4,
+        "entry": [
+          "QICDR"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 95,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 5,
+        "entry": [
+          "QICADR"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 96,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 6,
+        "entry": [
+          "QICDDR"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 97,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 7,
+        "entry": [
+          "QICDAR"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 98,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 8,
+        "entry": [
+          "QICAAR"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 99,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 9,
+        "entry": [
+          "QIND1"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 100,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 10,
+        "entry": [
+          "QIND2"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 101,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 11,
+        "entry": [
+          "QIND3"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 102,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 12,
+        "entry": [
+          "QIBRN"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 103,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 13,
+        "entry": [
+          "MISC"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 104,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 14,
+        "entry": [
+          "QIND4"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 105,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 15,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 106,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 16,
+        "entry": [
+          "AREFI-NEW"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 107,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 17,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 108,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 18,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 109,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 19,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 110,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 20,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 111,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 21,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 112,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 22,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 113,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 23,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 114,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 24,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 115,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 25,
+        "entry": [
+          "QIND1"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 116,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 26,
+        "entry": [
+          "QIND2"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 117,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 27,
+        "entry": [
+          "QIND3"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 118,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 28,
+        "entry": [
+          "QIBRN"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 119,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 29,
+        "entry": [
+          "MISC1"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 120,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 30,
+        "entry": [
+          "QIND4"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 121,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 31,
+        "entry": [
+          "P-BIT",
+          "INHIBIT-XCT-NEXT-BIT",
+          "TRAP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 122,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      }
+    ]
+  },
+  "registers": {
+    "dispatch": "QADCM1",
+    "field": "M-INST-REGISTER",
+    "citation": {
+      "file": "sys/ucadr/uc-macrocode.lisp",
+      "line": 130,
+      "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+    },
+    "entries": [
+      {
+        "value": 0,
+        "entry": [
+          "QAFE"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 130,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 1,
+        "entry": [
+          "QAFE"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 131,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 2,
+        "entry": [
+          "QAFE"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 132,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 3,
+        "entry": [
+          "QAFE"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 133,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 4,
+        "entry": [
+          "QAQT"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 134,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 5,
+        "entry": [
+          "QADLOC"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 135,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 6,
+        "entry": [
+          "QADARG"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 136,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 7,
+        "entry": [
+          "QADPDL"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 137,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      }
+    ]
+  },
+  "branches": {
+    "dispatch": "BRDTAB",
+    "field": "M-INST-SUB-OPCODE",
+    "citation": {
+      "file": "sys/ucadr/uc-macrocode.lisp",
+      "line": 537,
+      "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+    },
+    "entries": [
+      {
+        "value": 0,
+        "entry": [
+          "QBRALW"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 537,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 1,
+        "entry": [
+          "QBRNL"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 538,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 2,
+        "entry": [
+          "QBRNNL"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 539,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 3,
+        "entry": [
+          "QBRNLP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 540,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 4,
+        "entry": [
+          "QBRNNP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 541,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 5,
+        "entry": [
+          "QBRAT"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 542,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 6,
+        "entry": [
+          "QBRNAT"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 543,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "value": 7,
+        "entry": [
+          "ILLOP"
+        ],
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 544,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      }
+    ]
+  },
+  "instruction_length": {
+    "function": "FEF-INSTRUCTION-LENGTH",
+    "entries": [
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "=",
+            "value": 12,
+            "word": "WD",
+            "position": 9,
+            "size": 4
+          },
+          {
+            "variable": "DISP",
+            "test": "=",
+            "value": 511,
+            "word": "WD",
+            "position": 0,
+            "size": 9
+          }
+        ],
+        "halfwords": 2,
+        "citation": {
+          "file": "sys/sys/qfasl.lisp",
+          "line": 976,
+          "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+        }
+      },
+      {
+        "when": [
+          {
+            "variable": "OP",
+            "test": "<",
+            "value": 12,
+            "word": "WD",
+            "position": 9,
+            "size": 4
+          },
+          {
+            "variable": "DISP",
+            "test": "=",
+            "value": 510,
+            "word": "WD",
+            "position": 0,
+            "size": 9
+          }
+        ],
+        "halfwords": 2,
+        "citation": {
+          "file": "sys/sys/qfasl.lisp",
+          "line": 977,
+          "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+        }
+      },
+      {
+        "when": [],
+        "halfwords": 1,
+        "citation": {
+          "file": "sys/sys/qfasl.lisp",
+          "line": 978,
+          "sha256": "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef"
+        }
+      }
+    ]
+  },
+  "lap_symbols": {
+    "form": "DEFPROP QLVAL",
+    "entries": [
+      {
+        "name": "CALL",
+        "value": 0,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 479,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CALL0",
+        "value": 512,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 1,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 481,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "MOVE",
+        "value": 1024,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 2,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 483,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CAR",
+        "value": 1536,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 3,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 485,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CDR",
+        "value": 2048,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 4,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 487,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CADR",
+        "value": 2560,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 5,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 489,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CDDR",
+        "value": 3072,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 6,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 491,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CDAR",
+        "value": 3584,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 7,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 493,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CAAR",
+        "value": 4096,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 8,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 495,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*PLUS",
+        "value": 12800,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 25,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 499,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*DIF",
+        "value": 20992,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 2,
+          "M-INST-OP": 9,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 500,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*TIMES",
+        "value": 29184,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 3,
+          "M-INST-OP": 25,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 501,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*QUO",
+        "value": 37376,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 4,
+          "M-INST-OP": 9,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 502,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*LOGAND",
+        "value": 45568,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 5,
+          "M-INST-OP": 25,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 503,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*LOGXOR",
+        "value": 53760,
+        "fields": {
+          "M-INST-DEST": 3,
+          "M-INST-SUB-OPCODE": 6,
+          "M-INST-OP": 9,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 504,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "*LOGIOR",
+        "value": 61952,
+        "fields": {
+          "M-INST-DEST": 3,
+          "M-INST-SUB-OPCODE": 7,
+          "M-INST-OP": 25,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 505,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "INTERNAL-=",
+        "value": 5120,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 10,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 508,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "INTERNAL->",
+        "value": 13312,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 26,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 509,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "INTERNAL-<",
+        "value": 21504,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 2,
+          "M-INST-OP": 10,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 510,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "EQ",
+        "value": 29696,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 3,
+          "M-INST-OP": 26,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 511,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "BINDNIL",
+        "value": 13824,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 27,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 519,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "BINDPOP",
+        "value": 22016,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 2,
+          "M-INST-OP": 11,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 520,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "SETNIL",
+        "value": 30208,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 3,
+          "M-INST-OP": 27,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 521,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "SETZERO",
+        "value": 38400,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 4,
+          "M-INST-OP": 11,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 522,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "PUSH-E",
+        "value": 46592,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 5,
+          "M-INST-OP": 27,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 523,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "MOVEM",
+        "value": 54784,
+        "fields": {
+          "M-INST-DEST": 3,
+          "M-INST-SUB-OPCODE": 6,
+          "M-INST-OP": 11,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 524,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "POP",
+        "value": 62976,
+        "fields": {
+          "M-INST-DEST": 3,
+          "M-INST-SUB-OPCODE": 7,
+          "M-INST-OP": 27,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 525,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "MISC",
+        "value": 6656,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 13,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 530,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "MISC1",
+        "value": 14336,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 28,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 531,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "STACK-CLOSURE-DISCONNECT",
+        "value": 7168,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 14,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 535,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "STACK-CLOSURE-UNSHARE",
+        "value": 15360,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 30,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 536,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "MAKE-STACK-CLOSURE",
+        "value": 23552,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 2,
+          "M-INST-OP": 14,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 537,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "PUSH-NUMBER",
+        "value": 31744,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 3,
+          "M-INST-OP": 30,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 538,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "STACK-CLOSURE-DISCONNECT-FIRST",
+        "value": 39936,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 4,
+          "M-INST-OP": 14,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 539,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "PUSH-CDR-IF-CAR-EQUAL",
+        "value": 48128,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 5,
+          "M-INST-OP": 30,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 540,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "PUSH-CDR-STORE-CAR-IF-CONS",
+        "value": 56320,
+        "fields": {
+          "M-INST-DEST": 3,
+          "M-INST-SUB-OPCODE": 6,
+          "M-INST-OP": 14,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 541,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI",
+        "value": 8192,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 544,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI-LEADER",
+        "value": 8256,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 64,
+          "M-INST-REGISTER": 1,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 545,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI-INSTANCE",
+        "value": 8320,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 128,
+          "M-INST-REGISTER": 2,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 546,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI-COMMON-LISP",
+        "value": 8384,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 192,
+          "M-INST-REGISTER": 3,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 547,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI-SET",
+        "value": 8448,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 256,
+          "M-INST-REGISTER": 4,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 548,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI-SET-LEADER",
+        "value": 8512,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 320,
+          "M-INST-REGISTER": 5,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 549,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "AREFI-SET-INSTANCE",
+        "value": 8576,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 1,
+          "M-INST-OP": 16,
+          "M-INST-ADR": 384,
+          "M-INST-REGISTER": 6,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 550,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "ASETI",
+        "value": 64,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 64,
+          "M-INST-REGISTER": 1,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 555,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "ASETI-LEADER",
+        "value": 80,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 80,
+          "M-INST-REGISTER": 1,
+          "M-INST-DELTA": 16
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 556,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "ASETI-INSTANCE",
+        "value": 96,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 96,
+          "M-INST-REGISTER": 1,
+          "M-INST-DELTA": 32
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 557,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "UNBIND",
+        "value": 128,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 128,
+          "M-INST-REGISTER": 2,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 559,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "POPPDL",
+        "value": 144,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 144,
+          "M-INST-REGISTER": 2,
+          "M-INST-DELTA": 16
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 576,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "FEF",
+        "value": 0,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 597,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "CONST-PAGE",
+        "value": 256,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 256,
+          "M-INST-REGISTER": 4,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 599,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "LOCBLOCK",
+        "value": 320,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 320,
+          "M-INST-REGISTER": 5,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 601,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "ARG",
+        "value": 384,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 384,
+          "M-INST-REGISTER": 6,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 603,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "LPDL",
+        "value": 448,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 448,
+          "M-INST-REGISTER": 7,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 606,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "EXTEND",
+        "value": 510,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 510,
+          "M-INST-REGISTER": 7,
+          "M-INST-DELTA": 62
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 609,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "PDL-POP",
+        "value": 511,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 511,
+          "M-INST-REGISTER": 7,
+          "M-INST-DELTA": 63
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 611,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "D-IGNORE",
+        "value": 0,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 616,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "D-INDS",
+        "value": 0,
+        "fields": {
+          "M-INST-DEST": 0,
+          "M-INST-SUB-OPCODE": 0,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 618,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "D-PDL",
+        "value": 16384,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 2,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 620,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "D-NEXT",
+        "value": 16384,
+        "fields": {
+          "M-INST-DEST": 1,
+          "M-INST-SUB-OPCODE": 2,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 621,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "D-RETURN",
+        "value": 32768,
+        "fields": {
+          "M-INST-DEST": 2,
+          "M-INST-SUB-OPCODE": 4,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 623,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "D-LAST",
+        "value": 49152,
+        "fields": {
+          "M-INST-DEST": 3,
+          "M-INST-SUB-OPCODE": 6,
+          "M-INST-OP": 0,
+          "M-INST-ADR": 0,
+          "M-INST-REGISTER": 0,
+          "M-INST-DELTA": 0
+        },
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 625,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      }
+    ]
+  },
+  "branch_conditions": {
+    "function": "QB2",
+    "entries": [
+      {
+        "condition": "ALWAYS",
+        "state": "NIL",
+        "pop": "NIL",
+        "value": 0,
+        "M-INST-SUB-OPCODE": 0,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1108,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "condition": "NILIND",
+        "state": "TRUE",
+        "pop": "NIL",
+        "value": 8192,
+        "M-INST-SUB-OPCODE": 1,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1109,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "condition": "NILIND",
+        "state": "FALSE",
+        "pop": "NIL",
+        "value": 16384,
+        "M-INST-SUB-OPCODE": 2,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1110,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "condition": "NILIND",
+        "state": "TRUE",
+        "pop": "T",
+        "value": 24576,
+        "M-INST-SUB-OPCODE": 3,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1111,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "condition": "NILIND",
+        "state": "FALSE",
+        "pop": "T",
+        "value": 32768,
+        "M-INST-SUB-OPCODE": 4,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1112,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "condition": "ATOMIND",
+        "state": "TRUE",
+        "pop": "NIL",
+        "value": 40960,
+        "M-INST-SUB-OPCODE": 5,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1113,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      },
+      {
+        "condition": "ATOMIND",
+        "state": "FALSE",
+        "pop": "NIL",
+        "value": 49152,
+        "M-INST-SUB-OPCODE": 6,
+        "citation": {
+          "file": "sys/sys/qclap.lisp",
+          "line": 1114,
+          "sha256": "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d"
+        }
+      }
+    ]
+  },
+  "sign_extensions": {
+    "function": "DISASSEMBLE-INSTRUCTION",
+    "entries": [
+      {
+        "variable": "DISP",
+        "test": ">",
+        "threshold": 256,
+        "or_mask": -256,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 85,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      },
+      {
+        "variable": "DISP",
+        "test": ">=",
+        "threshold": 32768,
+        "or_mask": -32768,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 91,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      }
+    ]
+  },
+  "misc_encoding": {
+    "status": "derived",
+    "misc": 6656,
+    "misc1": 14336,
+    "extension": 512,
+    "rule": "a misc number n below extension is the word misc + n; a number from extension up is misc1 + n, which carries into the next opcode and leaves n - extension in M-INST-ADR; the disassembler adds extension when the given bit of the sub-opcode is set",
+    "derived_from": [
+      {
+        "name": "MISC",
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 530,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "name": "MISC1",
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 531,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "opcode": 13,
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 104,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "opcode": 29,
+        "citation": {
+          "file": "sys/ucadr/uc-macrocode.lisp",
+          "line": 120,
+          "sha256": "6e4ed4a4309e483811f050dcd51ec59cee583e78b4e15557636547f0c2c81bbd"
+        }
+      },
+      {
+        "tested": "SUBOP",
+        "mask": 1,
+        "variable": "DISP",
+        "added": 512,
+        "citation": {
+          "file": "sys/sys2/disass.lisp",
+          "line": 96,
+          "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
+        }
+      }
+    ],
+    "confirm": "E2: compare our disassembly with the guest's DISASSEMBLE on a FEF corpus in the booted LOD2 world"
+  },
+  "required_destinations": {
+    "list": "MISC-INSTRUCTION-REQUIRED-DESTINATION-ALIST",
+    "citation": {
+      "file": "sys/cold/defmic.lisp",
+      "line": 734,
+      "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+    },
+    "entries": [
+      {
+        "instruction": "%ALLOCATE-AND-INITIALIZE",
+        "destinations": [
+          "D-PDL",
+          "D-NEXT",
+          "D-LAST",
+          "D-RETURN"
+        ],
+        "codes": [
+          1,
+          2,
+          3
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 734,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%ALLOCATE-AND-INITIALIZE-ARRAY",
+        "destinations": [
+          "D-PDL",
+          "D-NEXT",
+          "D-LAST",
+          "D-RETURN"
+        ],
+        "codes": [
+          1,
+          2,
+          3
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 735,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%SPREAD",
+        "destinations": [
+          "D-NEXT",
+          "D-LAST"
+        ],
+        "codes": [
+          1,
+          3
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 736,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "RETURN-LIST",
+        "destinations": [
+          "D-RETURN"
+        ],
+        "codes": [
+          2
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 737,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%OPEN-CALL-BLOCK",
+        "destinations": [
+          "D-IGNORE",
+          "D-INDS"
+        ],
+        "codes": [
+          0
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 738,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%ACTIVATE-OPEN-CALL-BLOCK",
+        "destinations": [
+          "D-IGNORE",
+          "D-INDS"
+        ],
+        "codes": [
+          0
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 739,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%RETURN-2",
+        "destinations": [
+          "D-IGNORE",
+          "D-INDS"
+        ],
+        "codes": [
+          0
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 740,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%RETURN-3",
+        "destinations": [
+          "D-IGNORE",
+          "D-INDS"
+        ],
+        "codes": [
+          0
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 741,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%RETURN-N",
+        "destinations": [
+          "D-IGNORE",
+          "D-INDS"
+        ],
+        "codes": [
+          0
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 742,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      },
+      {
+        "instruction": "%RETURN-NEXT-VALUE",
+        "destinations": [
+          "D-IGNORE",
+          "D-INDS"
+        ],
+        "codes": [
+          0
+        ],
+        "citation": {
+          "file": "sys/cold/defmic.lisp",
+          "line": 743,
+          "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
+        }
+      }
+    ]
+  }
+}

@@ -149,8 +149,11 @@ class TestLispReader < Minitest::Test
     assert_equal ["x", "(", " ", "Q"], read("#/x #/( #/  #\\Q").map(&:char)
   end
 
-  def test_named_characters_are_refused
-    refuse("#/space", /named characters/)
+  def test_named_characters_are_kept_as_names
+    assert_equal [R::CharName.new(name: "SPACE", line: 2), R::Char.new(char: "x", line: 2)], read("#/space #/x")
+    assert_equal R::List.new(items: [sym("F"), R::CharName.new(name: "C-Q", line: 2)], tail: nil, line: 2),
+                 one("(f #/c-q)")
+    refuse("#/a#{"b" * R::MAX_TOKEN}", /character name longer than/)
   end
 
   def test_feature_conditionals_are_kept_as_nodes
@@ -195,8 +198,23 @@ class TestLispReader < Minitest::Test
   end
 
   def test_bytes_outside_the_character_set_are_refused_except_in_comments
-    refuse("a\x1cb", /byte 0x1c is outside the supported character set/)
+    refuse("a\x1bb", /byte 0x1b is outside the supported character set/)
     refuse("\"\xC3\xA9\"", /byte 0xc3/)
-    assert_equal [sym("A", line: 3)], read("; caf\xC3\xA9 \x1c\nA")
+    assert_equal [sym("A", line: 3)], read("; caf\xC3\xA9 \x1b\nA")
+  end
+
+  def test_comparison_characters_are_symbol_constituents
+    assert_equal R::List.new(items: [sym("\x1d"), sym("X"), sym("\x1aY")], tail: nil, line: 2),
+                 one("(\x1d x \x1ay)")
+    assert_equal sym("A\x1cB"), one("a\x1cb")
+  end
+
+  def test_a_given_base_reads_a_file_without_a_base_attribute
+    assert_equal 8, R.read(";-*- Mode:Midas -*-\n10", file: "t.lisp", base: 8).forms.first.value
+    assert_equal 10, R.read(";-*- Base:10. -*-\n10", file: "t.lisp", base: 10).forms.first.value
+    error = assert_raises(R::ReadError) { R.read(";-*- Base:10. -*-\n", file: "t.lisp", base: 8) }
+    assert_match(/Base attribute 10 differs from the given base 8/, error.message)
+    error = assert_raises(R::ReadError) { R.read(";-*- Mode:Midas -*-\n", file: "t.lisp", base: 40) }
+    assert_match(/given base 40 is not in 2..36/, error.message)
   end
 end
