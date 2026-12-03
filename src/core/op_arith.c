@@ -74,6 +74,8 @@ static const argtyp2_t binop_traps[] = {
 	    "14223 ARGTYP NUMBER M-T 1 XMAX0"},
 	[OP_MIN] = {"14230 ARGTYP NUMBER PP 0 XMIN",
 	    "14232 ARGTYP NUMBER M-T 1 XMIN0"},
+	[OP_RATIO] = {"14065 ARGTYP NUMBER PP 0 QDIV",
+	    "14067 ARGTYP NUMBER M-T 1 QDIV0"},
 };
 
 /* The ARGTYP entry of a one-operand operation (13.5, 16.6). */
@@ -85,6 +87,12 @@ static const char *const unop_traps[] = {
 	[OP_MINUSP] = "13634 ARGTYP NUMBER PP T XMINUSP",
 	[OP_MINUS]  = "13616 ARGTYP NUMBER PP T XMINUS",
 	[OP_ABS]    = "13611 ARGTYP NUMBER PP T XABS",
+	[OP_ODDP]   = "13641 ARGTYP NUMBER PP T XODDP",
+	[OP_EVENP]  = "13646 ARGTYP NUMBER PP T XEVENP",
+	[OP_HAULONG] = "13702 ARGTYP NUMBER PP T XHAUL",
+	[OP_FIX]    = "13663 ARGTYP NUMBER PP T XFIX",
+	[OP_FLOAT]  = "13666 ARGTYP NUMBER PP T XFLOAT",
+	[OP_SMALL_FLOAT] = "13674 ARGTYP NUMBER PP T XSMALL-FLOAT",
 };
 
 static const char DIVIDE_BY_ZERO[] = "12732 DIVIDE-BY-ZERO";
@@ -93,6 +101,10 @@ static const char NUMBER_PATH[] =
     "a bignum or flonum operand: the microcode's number path (S3.11)";
 static const char OVERFLOW[] =
     "a result outside the fixnum range: the microcode makes a bignum (S3.11)";
+static const char EQL_14166[] =
+    "EQL of two extended numbers of one header that is not a number's: "
+    "which of them reach 14166 ARGTYP NUMBER PP 0 XEQL is not given "
+    "(numbers contract 6.4, 8)";
 static const char HALT_TYPE[] =
     "an operand of a data type on which the microcode halts (ILLOP)";
 static const char HALT_KIND[] =
@@ -187,6 +199,7 @@ binop_value(binop_t op, int32_t x, int32_t y, int64_t *r)
 	case OP_LSP: *r = x < y; break;
 	case OP_MAX: *r = x >= y ? x : y; break;
 	case OP_MIN: *r = x <= y ? x : y; break;
+	case OP_RATIO: *r = 0; break; /* binary() takes %DIV to numbers.c */
 	}
 	return lm_fixnum_in_range(*r) ? FIX_DONE : FIX_OVERFLOW;
 }
@@ -202,6 +215,19 @@ unop_value(unop_t op, int32_t x, int64_t *r)
 	case OP_MINUSP: *r = x < 0; break;
 	case OP_MINUS:  *r = -(int64_t)x; break;
 	case OP_ABS:    *r = x < 0 ? -(int64_t)x : x; break;
+	case OP_ODDP:   *r = (x & 1) != 0; break;
+	case OP_EVENP:  *r = (x & 1) == 0; break;
+	case OP_HAULONG:
+		/* The significant bits of |x| (numbers contract 7.5). */
+		*r = 0;
+		for (int64_t m = x < 0 ? -(int64_t)x : x; m != 0; m >>= 1)
+			(*r)++;
+		break;
+	case OP_FIX:    *r = x; break;
+	case OP_FLOAT:
+	case OP_SMALL_FLOAT:
+		*r = 0; /* unary() takes a fixnum to numbers.c */
+		break;
 	}
 	return lm_fixnum_in_range(*r) ? FIX_DONE : FIX_OVERFLOW;
 }
@@ -364,10 +390,11 @@ logical(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp,
 /*
  * 13.4 steps 2-4 and numbers contract 6: a is the word at a_sp and b the
  * second operand. Classifies a (reading an extended number's header),
- * then b, and computes. Returns true with the result word, CDR code 0, in
- * *result: from the fixnum path with the machine unchanged (*number
- * false), or from a number path or a fixnum overflow (numbers.c) with a
- * popped and t = b (*number true). Otherwise it has trapped, with t = b
+ * then b, and computes. Returns true with the result word in *result (CDR
+ * code 0, but for a small flonum SFLPACK made): from the fixnum path with
+ * the machine unchanged (*number false), or from a number path, a fixnum
+ * overflow or %DIV of two fixnums (numbers.c) with a popped and t = b
+ * (*number true). Otherwise it has trapped, with t = b
  * and sp = a_sp (a wrong, or b wrong after a small flonum) or a_sp - 1;
  * or it has stopped with the machine unchanged (13.9).
  */
@@ -401,6 +428,10 @@ binary(lm_t *vm, const insn_t *in, binop_t op, lm_vaddr_t a_sp, lm_q_t a,
 	if (na.kind != NK_FIXNUM || nb.kind != NK_FIXNUM) {
 		*number = true;
 		return lm_t0_num_binary(vm, in, op, &e, &na, &nb, result);
+	}
+	if (op == OP_RATIO) {
+		*number = true;
+		return lm_t0_num_ratio(vm, in, &e, a, b, result);
 	}
 	switch (binop_value(op, lm_q_fixnum_value(a), lm_q_fixnum_value(b),
 	    &r)) {
@@ -436,12 +467,14 @@ typedef enum unary_end {
 static bool
 is_predicate(unop_t op)
 {
-	return op == OP_ZEROP || op == OP_PLUSP || op == OP_MINUSP;
+	return op == OP_ZEROP || op == OP_PLUSP || op == OP_MINUSP ||
+	    op == OP_ODDP || op == OP_EVENP;
 }
 
 /*
  * The one-operand routines X1PLS to XMINUSP (13.7), XMINUS and XABS
- * (16.6) on the word q at `slot`; for SETE-1+ and SETE-1- (`push`) q is
+ * (16.6), and XODDP, XEVENP, XHAUL, XFIX, XFLOAT and XSMALL-FLOAT (numbers
+ * contract 5.6, 6.3, 7) on the word q at `slot`; for SETE-1+ and SETE-1- (`push`) q is
  * not on the PDL, and a number path pushes it at slot first, as those
  * rows hand it to X1PLS and X1MNS (13.6). The trap of a wrong type is
  * left to the caller, since SETE-1+ and SETE-1- push their operand before
@@ -459,6 +492,10 @@ unary(lm_t *vm, const insn_t *in, unop_t op, lm_vaddr_t slot, bool push,
 		return UNARY_STOPPED;
 	switch (n.kind) {
 	case NK_FIXNUM:
+		/* INTERNAL-FLOAT and SMALL-FLOAT float a fixnum (7.1, 7.2). */
+		if (op == OP_FLOAT || op == OP_SMALL_FLOAT)
+			return lm_t0_num_unary(vm, in, op, &e, &n, result) ?
+			    UNARY_NUMBER : UNARY_STOPPED;
 		break;
 	case NK_WRONG:
 		return UNARY_WRONG;
@@ -499,29 +536,38 @@ typedef enum t_after {
 } t_after_t;
 
 /*
- * The ND1 rows (13.4): b is fetched into t, a is the word at sp. Popping
- * a and pushing the result replaces the word at sp, with CDR code
- * CDR-NEXT. A number path's result leaves t with CDR code 0 (numbers
- * contract 12, B1).
+ * An ND1 routine's end (13.4 step 5): popping a and pushing the result
+ * replaces the word at a_sp, with CDR code CDR-NEXT, and sets t. A number
+ * path's result leaves t as numbers.c gave it (numbers contract 12, B1).
  */
+static bool
+nd1_result(lm_t *vm, const insn_t *in, lm_vaddr_t a_sp, lm_q_t result,
+    bool number, t_after_t leaves)
+{
+	lm_mem_status_t status;
+
+	if ((status = lm_mem_write(a_sp,
+	    lm_q_with_cdr_code(result, LM_CDR_NEXT))) != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status, "the push of the result stopped");
+	vm->state.t = leaves == T_PACKED && !number ?
+	    lm_q_with_cdr_code(result, LM_CDR_NEXT) : result;
+	return true;
+}
+
+/* The ND1 rows (13.4): b is fetched into t, a is the word at sp. */
 static bool
 nd1(lm_t *vm, const insn_t *in, binop_t op, t_after_t leaves)
 {
 	lm_q_t a, result;
-	lm_mem_status_t status;
 	lm_vaddr_t a_sp;
 	bool number;
 
 	if (!lm_t0_fetch_operand(vm, in) ||
 	    !lm_t0_pdl_read(vm, in, a_sp = vm->state.sp, 0, &a) ||
-	    !binary(vm, in, op, a_sp, a, vm->state.t, &result, &number))
+	    !binary(vm, in, op, a_sp, a, vm->state.t, &result, &number) ||
+	    !nd1_result(vm, in, a_sp, result, number, leaves))
 		return false;
-	if ((status = lm_mem_write(a_sp,
-	    lm_q_with_cdr_code(result, LM_CDR_NEXT))) != LM_MEM_OK)
-		return lm_t0_mem_stop(vm, in, status, "the push of the result stopped");
 	vm->state.sp = a_sp;
-	vm->state.t = leaves == T_PACKED && !number ?
-	    lm_q_with_cdr_code(result, LM_CDR_NEXT) : result;
 	return true;
 }
 
@@ -789,6 +835,256 @@ bool
 lm_t0_op_abs(lm_t *vm, const insn_t *in)
 {
 	return misc_unary(vm, in, OP_ABS);
+}
+
+/*
+ * ODDP, EVENP, HAULONG, FIX, INTERNAL-FLOAT and SMALL-FLOAT (numbers
+ * contract 5.6, 6.3, 7.1-7.3, 7.5): one-operand routines like 1+.
+ */
+bool
+lm_t0_op_oddp(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_ODDP);
+}
+
+bool
+lm_t0_op_evenp(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_EVENP);
+}
+
+bool
+lm_t0_op_haulong(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_HAULONG);
+}
+
+bool
+lm_t0_op_fix(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_FIX);
+}
+
+bool
+lm_t0_op_internal_float(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_FLOAT);
+}
+
+bool
+lm_t0_op_small_float(lm_t *vm, const insn_t *in)
+{
+	return misc_unary(vm, in, OP_SMALL_FLOAT);
+}
+
+/*
+ * *PLUS, *DIF, *TIMES and *QUO (numbers contract 1): the ND1 routines
+ * entered with b popped into t and a at sp. The routine replaces a with
+ * the result as the ND1 row does, and POP-PP-J pops it again: t is as the
+ * ND1 row leaves it, sp is below a, and t goes to the destination.
+ */
+static bool
+misc_nd1(lm_t *vm, const insn_t *in, binop_t op)
+{
+	const lm_vaddr_t a_sp = vm->state.sp - 1;
+	lm_q_t a, b, result;
+	bool number;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &b) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &a) ||
+	    !binary(vm, in, op, a_sp, a, b, &result, &number) ||
+	    !nd1_result(vm, in, a_sp, result, number, T_PACKED))
+		return false;
+	vm->state.sp = a_sp - 1;
+	return lm_t0_deliver(vm, in);
+}
+
+bool
+lm_t0_op_m_plus(lm_t *vm, const insn_t *in)
+{
+	return misc_nd1(vm, in, OP_ADD);
+}
+
+bool
+lm_t0_op_m_dif(lm_t *vm, const insn_t *in)
+{
+	return misc_nd1(vm, in, OP_SUB);
+}
+
+bool
+lm_t0_op_m_times(lm_t *vm, const insn_t *in)
+{
+	return misc_nd1(vm, in, OP_MUL);
+}
+
+bool
+lm_t0_op_m_quo(lm_t *vm, const insn_t *in)
+{
+	return misc_nd1(vm, in, OP_DIV);
+}
+
+/*
+ * %DIV (numbers contract 7.6): b popped into t, a at sp; the operands
+ * classified as for /, a float operand divided by FDIV, two fixnums by
+ * QDIV (numbers.c). The result is pushed at a's slot as the path left it
+ * and popped again, and t goes to the destination.
+ */
+bool
+lm_t0_op_ratio_div(lm_t *vm, const insn_t *in)
+{
+	const lm_vaddr_t a_sp = vm->state.sp - 1;
+	lm_q_t a, b, result;
+	lm_mem_status_t status;
+	bool number;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &b) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &a) ||
+	    !binary(vm, in, OP_RATIO, a_sp, a, b, &result, &number))
+		return false;
+	if ((status = lm_mem_write(a_sp, result)) != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status,
+		    "the push of the result stopped");
+	vm->state.sp = a_sp - 1;
+	vm->state.t = result;
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * %RATIO-CONS num den (numbers contract 7.6): MAKE-RATIONAL of the two
+ * words as they are on the stack, unchecked; pops both.
+ */
+bool
+lm_t0_op_ratio_cons(lm_t *vm, const insn_t *in)
+{
+	const lm_vaddr_t slot = vm->state.sp - 1;
+	lm_q_t result;
+
+	if (!lm_t0_num_make_rational(vm, in, slot, &result))
+		return false;
+	vm->state.sp = slot - 1;
+	vm->state.t = result;
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * EQL (numbers contract 8): b popped into t, a at sp. Words of different
+ * data types are NIL; of one type other than DTP-EXTENDED-NUMBER, EQ; two
+ * extended numbers are NIL when their headers differ (data type and
+ * pointer), and otherwise = of their kind: FEQL, BEQL, or Lisp's for a
+ * rational or complex number (6.5, a stop here). Pops both.
+ */
+bool
+lm_t0_op_xeql(lm_t *vm, const insn_t *in)
+{
+	const lm_vaddr_t a_sp = vm->state.sp - 1;
+	lm_q_t ops[2], result;
+	num_entry_t e;
+	num_t na, nb;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &ops[1]) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &ops[0]) ||
+	    !nil_t_known(vm, in))
+		return false;
+	e = (num_entry_t){ .slot = a_sp, .t = ops[1] };
+	if (lm_q_data_type(ops[0]) != lm_q_data_type(ops[1])) {
+		result = truth(vm, false);
+	} else if (lm_q_data_type(ops[0]) != LM_DTP_EXTENDED_NUMBER) {
+		result = truth(vm, typed_pointer(ops[0]) == typed_pointer(ops[1]));
+	} else {
+		if (!lm_t0_num_classify(vm, in, ops[0], typed_pointer(ops[1]),
+		    &na) || !lm_t0_num_classify(vm, in, ops[1],
+		    typed_pointer(ops[1]), &nb))
+			return false;
+		if (typed_pointer(na.header) != typed_pointer(nb.header))
+			result = truth(vm, false);
+		else if (na.kind == NK_OUT)
+			return kind_stop(vm, in, &na, ops, 2);
+		else if (na.kind != NK_FLONUM && na.kind != NK_BIGNUM)
+			return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED,
+			    EQL_14166, ops, 2);
+		else if (!lm_t0_num_binary(vm, in, OP_EQL, &e, &na, &nb,
+		    &result))
+			return false;
+	}
+	vm->state.sp = a_sp - 1;
+	vm->state.t = result;
+	return lm_t0_deliver(vm, in);
+}
+
+/* GET-FLONUM's data types (numbers contract 7.4); every other traps. */
+static bool
+get_flonum_type(lm_q_t q)
+{
+	switch (lm_q_data_type(q)) {
+	case LM_DTP_FIX:
+	case LM_DTP_CHARACTER:
+	case LM_DTP_SMALL_FLONUM:
+	case LM_DTP_EXTENDED_NUMBER:
+		return true;
+	default:
+		return false;
+	}
+}
+
+/*
+ * FLOAT-EXPONENT and FLOAT-FRACTION x, SCALE-FLOAT x n (numbers contract
+ * 7.4). SCALE-FLOAT pops n into t first and traps unless it is a fixnum.
+ * x of a type GET-FLONUM refuses traps at sp, nothing more popped. The
+ * routine pops x and t goes to the destination.
+ */
+static bool
+float_part(lm_t *vm, const insn_t *in, fltop_t op)
+{
+	const bool scale = op == FLT_SCALE;
+	const lm_vaddr_t slot = vm->state.sp - (scale ? 1u : 0u);
+	lm_q_t ops[2] = { 0, 0 }, result;
+	num_entry_t e;
+	num_t x;
+
+	if (!lm_t0_pdl_read(vm, in, slot, 0, &ops[0]) ||
+	    (scale && !lm_t0_pdl_read(vm, in, slot, 1, &ops[1])))
+		return false;
+	if (scale) {
+		if (!fixnum_word(ops[1])) {
+			vm->state.sp = slot;
+			vm->state.t = typed_pointer(ops[1]);
+			return arith_trap(vm, in, "13600 ARGTYP FIXNUM M-T 2",
+			    ops, 2);
+		}
+	}
+	if (!get_flonum_type(ops[0])) {
+		if (scale) {
+			vm->state.sp = slot;
+			vm->state.t = typed_pointer(ops[1]);
+		}
+		return arith_trap(vm, in, "13552 ARGTYP NUMBER PP T GET-FLONUM",
+		    ops, scale ? 2 : 1);
+	}
+	e = (num_entry_t){ .slot = slot, .t = scale ? ops[1] : ops[0] };
+	if (!lm_t0_num_classify(vm, in, ops[0], typed_pointer(e.t), &x) ||
+	    !lm_t0_num_float_part(vm, in, op, &e, &x, ops[1], &result))
+		return false;
+	vm->state.sp = slot - 1;
+	vm->state.t = result;
+	return lm_t0_deliver(vm, in);
+}
+
+bool
+lm_t0_op_float_exponent(lm_t *vm, const insn_t *in)
+{
+	return float_part(vm, in, FLT_EXPONENT);
+}
+
+bool
+lm_t0_op_float_fraction(lm_t *vm, const insn_t *in)
+{
+	return float_part(vm, in, FLT_FRACTION);
+}
+
+bool
+lm_t0_op_scale_float(lm_t *vm, const insn_t *in)
+{
+	return float_part(vm, in, FLT_SCALE);
 }
 
 /*

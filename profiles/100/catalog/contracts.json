@@ -2631,9 +2631,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_m_plus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 274": {
       "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a - b, result in t",
@@ -2663,9 +2663,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_m_dif (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 275": {
       "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a * b, result in t",
@@ -2695,9 +2695,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_m_times (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 276": {
       "contract": "docs/numbers-contract.md sections 4, 5, 6.1, 6.4 and 6.5: a / b, integers truncated, floats by FDIV; result in t",
@@ -2728,9 +2728,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_m_quo (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 168": {
       "contract": "docs/instruction-contract.md section 16.4: pop the argument, run the steps CAR, CAR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
@@ -3087,9 +3087,9 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_oddp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_oddp_evenp_of_integers, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 229": {
       "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: T if even",
@@ -3115,9 +3115,9 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_evenp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_oddp_evenp_of_integers, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 396": {
       "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: significant bits of the magnitude",
@@ -3143,9 +3143,9 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_haulong (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_haulong_counts_significant_bits, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 423": {
       "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: the floor of a float (7.3), an integer itself",
@@ -3170,9 +3170,9 @@
       ],
       "allocates": "yes: a bignum for a float of 25 or more integer bits",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_fix (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_f12_fix_floors_and_truncates_large_floats; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 199": {
       "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: the operand as a new flonum",
@@ -3199,9 +3199,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_internal_float (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_f4_b5_internal_float; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 425": {
       "contract": "docs/numbers-contract.md sections 5.6, 6.3 and 7: the operand as a small flonum (rounded)",
@@ -3228,9 +3228,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_small_float (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_f9_f11_small_float_rounds_and_traps; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 299": {
       "contract": "docs/numbers-contract.md section 7.4: the exponent less 2000, a fixnum",
@@ -3254,9 +3254,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_float_exponent (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_float_exponent_and_fraction; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 300": {
       "contract": "docs/numbers-contract.md section 7.4: the fraction with exponent 2000, a flonum",
@@ -3282,9 +3282,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_float_fraction (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_float_exponent_and_fraction; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 301": {
       "contract": "docs/numbers-contract.md section 7.4: x * 2^n in x's float format (a flonum for an integer x)",
@@ -3312,9 +3312,9 @@
       ],
       "allocates": "yes for a flonum result: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_scale_float (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_scale_float_keeps_the_format; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 407": {
       "contract": "docs/instruction-contract.md section 16.6: classify and pop a, t := FIX of the magnitude of a; deliver by section 6.6",
@@ -3423,9 +3423,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_xeql (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_b7_eql_never_converts; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 305": {
       "contract": "docs/numbers-contract.md section 7.6: a / b as a rational in lowest terms, an integer when exact; floats by FDIV",
@@ -3459,9 +3459,9 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words for a rational, preceded by 2 words for a part equal to 2^24 (section 7.6 step 5); 2 for a flonum",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_ratio_div (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_r1_ratio_in_lowest_terms, numbers_ratio_traps_stops_and_floats; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 541": {
       "contract": "docs/numbers-contract.md section 7.6: cons a rational from the two argument words, unchecked",
@@ -3481,9 +3481,9 @@
       "traps": [],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
-      "status": "specified"
+      "handler": "lm_t0_op_ratio_cons (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_ratio_cons_keeps_the_words_whole; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
+      "status": "implemented"
     },
     "MISC 330": {
       "contract": "docs/instruction-contract.md sections 16.7-16.9: check the index is a fixnum, pop the index and the array, decode the one-dimensional array, read the element by the AR-1 column of section 16.8, deliver by section 6.6",

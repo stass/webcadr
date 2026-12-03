@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "d3f3f38b807fd8acd5fb4d43655cd204d93ef8ca0d84192685db30e77afeabf0"
+      "sha256": "e6ed924553dd6ead132298d86fc5f82e540c3b8f3ec2d6b527288b2e1a2d536c"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7304,8 +7304,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_internal_float (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_f4_b5_internal_float; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7318,7 +7318,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -8967,8 +8967,8 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_oddp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_oddp_evenp_of_integers, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -8981,7 +8981,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 416,
         "listener": 226
@@ -9028,8 +9028,8 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_evenp (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_oddp_evenp_of_integers, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9042,7 +9042,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 4,
         "listener": 0
@@ -11590,8 +11590,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_plus (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11604,7 +11604,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11655,8 +11655,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_dif (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11669,7 +11669,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11720,8 +11720,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_times (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11734,7 +11734,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11786,8 +11786,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2) for a flonum result (2 words), a bignum result or overflow (section 9.2); lm_alloc_uncons when a bignum result shrinks (9.3)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_quo (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_misc_arithmetic_pops_both_and_delivers_t; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11800,7 +11800,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13093,8 +13093,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_float_exponent (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_float_exponent_and_fraction; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13107,7 +13107,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13154,8 +13154,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_float_fraction (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_float_exponent_and_fraction; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13168,7 +13168,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13217,8 +13217,8 @@
       ],
       "allocates": "yes for a flonum result: lm_alloc (A-NUM-CNSADF, section 9.2), 2 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_scale_float (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_scale_float_keeps_the_format; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13231,7 +13231,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -13454,8 +13454,8 @@
       ],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words for a rational, preceded by 2 words for a part equal to 2^24 (section 7.6 step 5); 2 for a flonum",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ratio_div (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_r1_ratio_in_lowest_terms, numbers_ratio_traps_stops_and_floats; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -13468,7 +13468,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -14656,8 +14656,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_xeql (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_b7_eql_never_converts; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -14670,7 +14670,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -18171,8 +18171,8 @@
       ],
       "allocates": "yes: a float operand is repacked as a flonum before its trap",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_haulong (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_haulong_counts_significant_bits, numbers_integer_rows_of_a_float_repack_and_trap; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -18185,7 +18185,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -19685,8 +19685,8 @@
       ],
       "allocates": "yes: a bignum for a float of 25 or more integer bits",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_fix (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_f12_fix_floors_and_truncates_large_floats; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -19699,7 +19699,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 601,
         "listener": 182
@@ -19792,8 +19792,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_small_float (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_f9_f11_small_float_rounds_and_traps; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -19806,7 +19806,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -25630,8 +25630,8 @@
       "traps": [],
       "allocates": "yes: lm_alloc (A-NUM-CNSADF, section 9.2), 3 words",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ratio_cons (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_numbers.c, numbers_ratio_cons_keeps_the_words_whole; no reference fixture: no committed fixture reaches this row; the S3.11 boundary fixture (numbers contract 13, NU1-NU6) will",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -25644,7 +25644,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0

@@ -1180,14 +1180,36 @@ that falls outside or between its packages.
 - [Medium] src/core: `s27/call-1035007658` stops on
   `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
   S3.3a.
-- [High] src/core/numbers.c: the rest of docs/numbers-contract.md stops
-  `UNIMPLEMENTED` naming S3.11: bignum multiplication and division with
-  `BIDIV`'s temporaries and the work limit of section 11 (5.3, 5.4), float `+ - * /` (4.1-4.3) and float
-  `1+`/`1-`, the call-out to Lisp for a rational or complex operand
-  (6.5, needs the micro-to-macro call), and the rows with no handler yet:
-  `*PLUS` to `*QUO`, `EQL` (`MISC 329`), `ODDP`, `EVENP`, `HAULONG`,
-  `FIX`, `INTERNAL-FLOAT`, `SMALL-FLOAT`, `FLOAT-EXPONENT`,
-  `FLOAT-FRACTION`, `SCALE-FLOAT`, `%DIV` and `%RATIO-CONS`.
+- [High] src/core/op_arith.c, src/core/op_equal.c: what remains of
+  docs/numbers-contract.md stops `UNIMPLEMENTED` naming S3.11: the
+  call-out to Lisp for a rational or complex operand (6.5, and EQL of two
+  of them, 8; needs the micro-to-macro call), and EQUAL/EQUALP's generic
+  `=` (instruction contract 17.4 C2 and C5). The latter waits on the
+  contract: QMEQL's entry state and the continuation of a transport trap
+  in its header reads (C2) are not given, and C5's no-restart header read
+  does not hand back the transported address the digit reads need.
+- [Medium] docs/numbers-contract.md: readings the second part took where
+  the text is silent, to confirm with the S3.11 boundary fixture (NU1):
+  the temporaries' headers of 5.4 carry the operand's sign (dividend copy
+  length i + 1, divisor copy length j); `*PLUS` to `*QUO` leave `t` as
+  the ND1 row does (`POP-PP-J` only drops the pushed copy), so a fixnum
+  result is in `t` with CDR-NEXT; `%DIV` pushes its result at `a`'s slot
+  as the path made it (CDR code 0 for an integer, rational or flonum,
+  CDR-NEXT for a small flonum from SFLPACK, where `*QUO` writes CDR-NEXT
+  for every kind); MAKE-RATIONAL stores the
+  parts with the write barrier; `FIX` of an unnormalized float whose
+  digits are all 0 returns the whole object; `HAULONG`, `ODDP` and
+  `EVENP` of a float push the repacked flonum with CDR-NEXT and leave the
+  operand in `t`; SCALE-FLOAT's float traps run with `t` = `n` and `x`
+  popped; `ODDP` and `EVENP` of a bignum check its whole shape (11).
+- [Medium] docs/numbers-contract.md 7.6, 6.4: two points the spec role
+  must settle. %DIV step 5 says the parts are packed by FIXPACK-P "the
+  denominator first", which pushes it below the numerator, but
+  MAKE-RATIONAL (R1, `%RATIO-CONS`) takes the numerator from the lower
+  slot; the runtime pushes the numerator first, so only the word left
+  above `sp` differs. EQL's entry 14166 is said to be reached for two
+  extended numbers of one header word, but 6.1 halts on a non-number
+  header; the runtime stops `UNIMPLEMENTED` there.
 - [Medium] src/core/op_arith.c, src/core/numbers.c: the number traps
   report only `M-1` (a fixnum `a`, or a flonum `a`'s high mantissa bits
   at 14515). The registers numbers contract 10 says the restarts need

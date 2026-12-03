@@ -370,6 +370,22 @@ bool lm_t0_op_m_logior(lm_t *vm, const insn_t *in);
 bool lm_t0_op_lsh(lm_t *vm, const insn_t *in);
 bool lm_t0_op_ash(lm_t *vm, const insn_t *in);
 bool lm_t0_op_boole(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_plus(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_dif(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_times(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_quo(lm_t *vm, const insn_t *in);
+bool lm_t0_op_xeql(lm_t *vm, const insn_t *in);
+bool lm_t0_op_oddp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_evenp(lm_t *vm, const insn_t *in);
+bool lm_t0_op_haulong(lm_t *vm, const insn_t *in);
+bool lm_t0_op_fix(lm_t *vm, const insn_t *in);
+bool lm_t0_op_internal_float(lm_t *vm, const insn_t *in);
+bool lm_t0_op_small_float(lm_t *vm, const insn_t *in);
+bool lm_t0_op_float_exponent(lm_t *vm, const insn_t *in);
+bool lm_t0_op_float_fraction(lm_t *vm, const insn_t *in);
+bool lm_t0_op_scale_float(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ratio_div(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ratio_cons(lm_t *vm, const insn_t *in);
 bool lm_t0_op_logldb(lm_t *vm, const insn_t *in);
 bool lm_t0_op_logdpb(lm_t *vm, const insn_t *in);
 
@@ -689,11 +705,18 @@ bool lm_pager_touch(lm_t *vm, const insn_t *in, lm_vaddr_t va, bool create);
 typedef enum binop {
 	OP_ADD, OP_SUB, OP_MUL, OP_DIV, OP_AND, OP_XOR, OP_IOR,
 	OP_EQL, OP_GRP, OP_LSP, OP_MAX, OP_MIN,
+	OP_RATIO, /* %DIV (numbers contract 7.6) */
 } binop_t;
 
 typedef enum unop {
 	OP_1PLUS, OP_1MINUS, OP_ZEROP, OP_PLUSP, OP_MINUSP, OP_MINUS, OP_ABS,
+	OP_ODDP, OP_EVENP, OP_HAULONG, OP_FIX, OP_FLOAT, OP_SMALL_FLOAT,
 } unop_t;
+
+/* The rows that coerce their operand with GET-FLONUM (numbers 7.4). */
+typedef enum fltop {
+	FLT_EXPONENT, FLT_FRACTION, FLT_SCALE,
+} fltop_t;
 
 /*
  * An operand's kind (numbers contract 6.1). lm_t0_num_type gives it from
@@ -745,10 +768,11 @@ bool lm_t0_num_classify(lm_t *vm, const insn_t *in, lm_q_t q,
 /*
  * The number path of a two-operand row whose operands are classified, of
  * a number kind, and not both fixnums (lm_t0_num_binary); of a one-operand
- * row whose operand is a small flonum, flonum or bignum
- * (lm_t0_num_unary); and of a fixnum result r outside the fixnum range
- * (lm_t0_num_overflow, 5.7). Each returns true with the result in *result,
- * CDR code 0 (a number, or T or NIL), the state entered as `e` says and
+ * row whose operand is a small flonum, flonum or bignum, or a fixnum for
+ * OP_FLOAT and OP_SMALL_FLOAT (lm_t0_num_unary); and of a fixnum result r
+ * outside the fixnum range (lm_t0_num_overflow, 5.7). Each returns true
+ * with the result in *result, CDR code 0 (a number, or T or NIL; a small
+ * flonum packed by SFLPACK carries CDR-NEXT), the state entered as `e` says and
  * the row's delivery left to the caller; or false after a trap (the state
  * entered) or a stop (the state as the instruction found it, unless a
  * memory access or the allocator stopped later).
@@ -759,6 +783,24 @@ bool lm_t0_num_unary(lm_t *vm, const insn_t *in, unop_t op,
     const num_entry_t *e, const num_t *q, lm_q_t *result);
 bool lm_t0_num_overflow(lm_t *vm, const insn_t *in, const num_entry_t *e,
     int64_t r, lm_q_t *result);
+
+/*
+ * lm_t0_num_ratio: %DIV of the fixnums a and b (numbers contract 7.6): the
+ * quotient, or the rational in lowest terms, its parts pushed at e->slot
+ * (numerator) and e->slot + 1 (denominator) and popped again; the
+ * conventions above. lm_t0_num_float_part: FLOAT-EXPONENT, FLOAT-FRACTION
+ * or SCALE-FLOAT by the fixnum n of x, whose data type GET-FLONUM accepts
+ * (7.4); likewise.
+ * lm_t0_num_make_rational: MAKE-RATIONAL (7.6) of the words at `slot`
+ * (numerator) and slot + 1, read again after the cons; *result is the
+ * rational, nothing popped.
+ */
+bool lm_t0_num_ratio(lm_t *vm, const insn_t *in, const num_entry_t *e,
+    lm_q_t a, lm_q_t b, lm_q_t *result);
+bool lm_t0_num_float_part(lm_t *vm, const insn_t *in, fltop_t op,
+    const num_entry_t *e, const num_t *x, lm_q_t n, lm_q_t *result);
+bool lm_t0_num_make_rational(lm_t *vm, const insn_t *in, lm_vaddr_t slot,
+    lm_q_t *result);
 
 /*
  * An arithmetic row's stop (instruction contract 13.9) and trap (13.5),

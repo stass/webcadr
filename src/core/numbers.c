@@ -5,11 +5,11 @@
  * The number paths of the generic arithmetic (docs/numbers-contract.md;
  * section numbers below are that contract's): the bignum, flonum and
  * small-flonum representations (2), the internal float form with its
- * normalization, negation and packing (3), the float comparisons (4.4),
- * bignum addition, subtraction, comparison and the one-operand rows (5.1,
- * 5.2, 5.5, 5.6), the fixnum overflow (5.7) and the dispatch (6).
- * Bignum products and quotients (5.3, 5.4) and float arithmetic (4.1-4.3,
- * and 1+ and 1- of a float) stop UNIMPLEMENTED naming S3.11.
+ * normalization, negation and packing (3), the float arithmetic and
+ * comparisons (4), the bignum arithmetic, comparison and one-operand rows
+ * (5), the fixnum overflow (5.7), the dispatch (6), the conversions and
+ * %DIV's rationals (7). A rational or complex operand (6.5) never reaches
+ * these routines: the rows stop on it before.
  *
  * Every routine decides first, reading its operands but changing nothing,
  * so that a stop leaves the state as the instruction found it (11); then
@@ -70,8 +70,19 @@
 #define SFL_FRAC_POS    LM_OBJ_NUM_FLONUM_SMALL_MANTISSA_FIELD_POS /* 14 */
 #define SFL_SIGN_BIT    (UINT32_C(1) << 16) /* mantissa bit 30, pointer bit 16 */
 
-static const char NUMBER_PATH[] =
-    "a bignum or flonum operand: the microcode's number path (S3.11)";
+static const char WORK_LIMIT[] =
+    "a bignum product or long division of 2^24 or more digit steps: the "
+    "work limit (instruction contract 3.2, numbers contract 11)";
+static const char RATIO_BIGNUM[] =
+    "%DIV with a bignum operand needs the bignum GCD, outside the numbers "
+    "contract (7.6)";
+static const char UNNORMALIZED[] =
+    "a float division whose dividend mantissa is not below the divisor's "
+    "after FDIV step 4 (unnormalized operands): the microcode's result is "
+    "undefined (numbers contract 11)";
+static const char GET_FLONUM_HALT[] =
+    "GET-FLONUM of an extended number neither a flonum nor a bignum: the "
+    "microcode halts (ILLOP; numbers contract 7.4)";
 static const char NOT_AN_OPERATION[] =
     "a number routine given an operation it does not define";
 static const char NOT_A_NUMBER[] =
@@ -878,6 +889,552 @@ is_number(numkind_t k)
 	return k == NK_FIXNUM || k == NK_BIGNUM || is_float(k);
 }
 
+/* ---- Bignum multiplication and division (5.3, 5.4) ---- */
+
+/*
+ * The work limit (11; instruction contract 3.2) of a product of i and j
+ * digits (i * j steps) or a long division (rows = i - j + 1, j steps
+ * each): counted exactly in 64 bits before the first cons.
+ */
+#define BIGNUM_WORK_LIMIT (UINT64_C(1) << 24)
+
+static bool
+within_work_limit(uint32_t rows, uint32_t j)
+{
+	return (uint64_t)rows * j < BIGNUM_WORK_LIMIT;
+}
+
+/* Writes digit i of the bignum at ref, a raw word. */
+static bool
+write_digit(const ctx_t *c, lm_q_t ref, uint32_t i, uint32_t d)
+{
+	return write_word(c, lm_q_pointer(ref) + i, d);
+}
+
+/*
+ * BMPY (5.3): i + j + 1 words, the sign the XOR of the signs; the digits
+ * are accumulated in the product, which starts at 0. A top digit of 0
+ * shortens it by one digit and returns that word.
+ */
+static bool
+big_mul_big(const ctx_t *c, const num_t *a, const num_t *b, lm_q_t *result)
+{
+	alloc_roots_t roots = { 0 };
+	mag_t x = mag_of(a, false), y = mag_of(b, false);
+	const bool neg = x.neg != y.neg;
+	const uint32_t len = x.n + y.n;
+	uint32_t dx, dy, dr, top;
+	lm_q_t prod;
+	lm_vaddr_t p;
+
+	if (len > BIG_LENGTH)
+		return stop(c, LM_STOP_UNIMPLEMENTED, TOO_LONG);
+	if (!within_work_limit(x.n, y.n))
+		return stop(c, LM_STOP_UNIMPLEMENTED, WORK_LIMIT);
+	if (!big_check(c, a) || !big_check(c, b))
+		return false;
+	/* M-Q = a, M-R = b. */
+	roots.reg[ROOT_M_Q] = &x.ref;
+	roots.reg[ROOT_M_R] = &y.ref;
+	if (!enter(c) || !cons(c, len + 1u, &roots, &p) ||
+	    !write_word(c, p, big_header(neg, len)))
+		return false;
+	prod = ext_word(p);
+	for (uint32_t k = 1; k <= len; k++) {
+		if (!write_digit(c, prod, k, 0))
+			return false;
+	}
+	for (uint32_t i = 1; i <= x.n; i++) {
+		uint64_t carry = 0;
+
+		if (!mag_digit(c, &x, i, &dx))
+			return false;
+		for (uint32_t j = 1; j <= y.n; j++) {
+			uint64_t s;
+
+			if (!mag_digit(c, &y, j, &dy) ||
+			    !read_digit(c, prod, i + j - 1u, &dr))
+				return false;
+			s = (uint64_t)dx * dy + dr + carry;
+			carry = s >> DIGIT_BITS;
+			if (!write_digit(c, prod, i + j - 1u,
+			    (uint32_t)s & DIGIT_MASK))
+				return false;
+		}
+		if (!write_digit(c, prod, i + y.n, (uint32_t)carry))
+			return false;
+	}
+	if (!read_digit(c, prod, len, &top))
+		return false;
+	*result = prod;
+	return top != 0 || (write_word(c, p, big_header(neg, len - 1u)) &&
+	    uncons(c, p + len, 1));
+}
+
+/*
+ * BFXMPY (5.3): the fixnum x times the bignum q, in either order. x = 0 is
+ * FIX 0; x = -1 times a one-digit 2^24 is FIX -2^24 whatever q's sign;
+ * otherwise n + 2 words, the sign flipped for a negative x, a top digit of
+ * 0 returned.
+ */
+static bool
+big_mul_fix(const ctx_t *c, int32_t x, const num_t *q, lm_q_t *result)
+{
+	alloc_roots_t roots = { 0 };
+	mag_t m = mag_of(q, x < 0);
+	const uint32_t ux = (uint32_t)(x < 0 ? -(int64_t)x : x);
+	uint64_t carry = 0;
+	uint32_t d = 0;
+	lm_vaddr_t p;
+
+	if (x == 0) {
+		*result = fix_word(0);
+		return enter(c);
+	}
+	if (x == -1 && m.n == 1) {
+		if (!read_digit(c, m.ref, 1, &d))
+			return false;
+		if (d == SETZ) {
+			*result = fix_word(-(int64_t)SETZ);
+			return enter(c);
+		}
+	}
+	if (m.n >= BIG_LENGTH)
+		return stop(c, LM_STOP_UNIMPLEMENTED, TOO_LONG);
+	if (!big_check(c, q))
+		return false;
+	roots.reg[ROOT_M_Q] = &m.ref;
+	if (!enter(c) || !cons(c, m.n + 2u, &roots, &p) ||
+	    !write_word(c, p, big_header(m.neg, m.n + 1u)))
+		return false;
+	for (uint32_t i = 1; i <= m.n; i++) {
+		uint64_t s;
+
+		if (!mag_digit(c, &m, i, &d))
+			return false;
+		s = (uint64_t)ux * d + carry;
+		carry = s >> DIGIT_BITS;
+		if (!write_word(c, p + i, (uint32_t)s & DIGIT_MASK))
+			return false;
+	}
+	if (!write_word(c, p + m.n + 1u, (uint32_t)carry))
+		return false;
+	*result = ext_word(p);
+	return carry != 0 || (write_word(c, p, big_header(m.neg, m.n)) &&
+	    uncons(c, p + m.n + 1u, 1));
+}
+
+static bool
+big_mul(const ctx_t *c, const num_t *a, const num_t *b, lm_q_t *result)
+{
+	if (a->kind == NK_FIXNUM)
+		return big_mul_fix(c, lm_q_fixnum_value(a->word), b, result);
+	if (b->kind == NK_FIXNUM)
+		return big_mul_fix(c, lm_q_fixnum_value(b->word), a, result);
+	return big_mul_big(c, a, b, result);
+}
+
+/*
+ * BFXIDIV (5.4): the bignum q divided by the magnitude y (1 to 2^31 - 1)
+ * of sign yneg, from the top digit down: n + 1 words, made canonical.
+ */
+static bool
+big_div_digit(const ctx_t *c, const num_t *q, uint32_t y, bool yneg,
+    lm_q_t *result)
+{
+	alloc_roots_t roots = { 0 };
+	mag_t m = mag_of(q, yneg);
+	uint64_t rem = 0;
+	uint32_t d, k = 0, d1 = 0;
+	lm_vaddr_t p;
+
+	roots.reg[ROOT_M_Q] = &m.ref;
+	if (!enter(c) || !cons(c, m.n + 1u, &roots, &p) ||
+	    !write_word(c, p, big_header(m.neg, m.n)))
+		return false;
+	for (uint32_t i = m.n; i >= 1; i--) {
+		uint64_t cur;
+		uint32_t qd;
+
+		if (!mag_digit(c, &m, i, &d))
+			return false;
+		cur = (rem << DIGIT_BITS) | d;
+		qd = (uint32_t)(cur / y);
+		rem = cur % y;
+		if (!write_word(c, p + i, qd))
+			return false;
+		if (qd != 0 && k == 0)
+			k = i;
+		if (i == 1)
+			d1 = qd;
+	}
+	return cleanup(c, p, m.n, m.neg, k, d1, result);
+}
+
+/*
+ * The digits 1 to n of src shifted left s bits (0 to 30) into the digits
+ * 1 to n of dst; a digit past src's length is 0.
+ */
+static bool
+shift_copy(const ctx_t *c, const mag_t *src, lm_q_t dst, uint32_t n,
+    unsigned s)
+{
+	uint32_t d, below = 0;
+
+	for (uint32_t k = 1; k <= n; k++) {
+		if (!mag_digit(c, src, k, &d) || !write_digit(c, dst, k,
+		    ((d << s) & DIGIT_MASK) | (below >> (DIGIT_BITS - s))))
+			return false;
+		below = d;
+	}
+	return true;
+}
+
+/*
+ * One step of algorithm D (Knuth, TAOCP 4.3.1) in base 2^31: the quotient
+ * digit *qd at position k of u (the dividend copy) divided by v (n digits,
+ * its top digit's bit 30 set); u's digits k to k + n become the partial
+ * remainder. Positions count from 0, so position k is guest digit k + 1.
+ * The estimate is corrected by the two top digits of v (D3) and, when the
+ * product still exceeds the dividend, by one add-back (D6), which leaves
+ * the top digit 0.
+ */
+static bool
+bidiv_step(const ctx_t *c, lm_q_t u, lm_q_t v, uint32_t n, uint32_t k,
+    uint32_t *qd)
+{
+	uint32_t ut, u1, u2, vt, vs, du, dv;
+	uint64_t num, qhat, rhat, carry = 0, borrow = 0;
+	int64_t diff;
+
+	if (!read_digit(c, u, k + n + 1u, &ut) ||
+	    !read_digit(c, u, k + n, &u1) ||
+	    !read_digit(c, u, k + n - 1u, &u2) ||
+	    !read_digit(c, v, n, &vt) || !read_digit(c, v, n - 1u, &vs))
+		return false;
+	num = ((uint64_t)ut << DIGIT_BITS) | u1;
+	qhat = num / vt;
+	rhat = num % vt;
+	while (qhat > DIGIT_MASK || qhat * vs > ((rhat << DIGIT_BITS) | u2)) {
+		qhat--;
+		rhat += vt;
+		if (rhat > DIGIT_MASK)
+			break;
+	}
+	for (uint32_t t = 1; t <= n; t++) {
+		uint64_t pr;
+
+		if (!read_digit(c, v, t, &dv) || !read_digit(c, u, k + t, &du))
+			return false;
+		pr = qhat * dv + carry;
+		carry = pr >> DIGIT_BITS;
+		diff = (int64_t)du - (int64_t)(pr & DIGIT_MASK) -
+		    (int64_t)borrow;
+		borrow = diff < 0;
+		if (!write_digit(c, u, k + t, (uint32_t)(diff +
+		    (borrow ? INT64_C(1) << DIGIT_BITS : 0))))
+			return false;
+	}
+	diff = (int64_t)ut - (int64_t)carry - (int64_t)borrow;
+	if (diff >= 0) {
+		*qd = (uint32_t)qhat;
+		return write_digit(c, u, k + n + 1u, (uint32_t)diff);
+	}
+	/* The estimate was one too large: add v back (D6). */
+	*qd = (uint32_t)(qhat - 1u);
+	carry = 0;
+	for (uint32_t t = 1; t <= n; t++) {
+		uint64_t s;
+
+		if (!read_digit(c, v, t, &dv) || !read_digit(c, u, k + t, &du))
+			return false;
+		s = (uint64_t)du + dv + carry;
+		carry = s >> DIGIT_BITS;
+		if (!write_digit(c, u, k + t, (uint32_t)s & DIGIT_MASK))
+			return false;
+	}
+	/* The partial remainder is now below v: its top digit is 0. */
+	return write_digit(c, u, k + n + 1u, 0);
+}
+
+/*
+ * BIDIV's long division (5.4) of |a| by |b|, lengths i >= j >= 2. Conses
+ * the quotient (i - j + 2 words), the dividend copy shifted left by s so
+ * that the divisor's top digit has bit 30 set (i + 2 words, header length
+ * i + 1) and, when s > 0, the divisor copy shifted alike (j + 1 words),
+ * each with the roots of 9.2; then returns the copies, last consed first,
+ * and makes the quotient canonical (5.1). The dividend copy is left
+ * holding the normalized remainder below zeros (NU4).
+ */
+static bool
+big_div_long(const ctx_t *c, const num_t *a, const num_t *b, lm_q_t *result)
+{
+	alloc_roots_t roots = { 0 };
+	mag_t x = mag_of(a, false), y = mag_of(b, false);
+	const uint32_t i = x.n, j = y.n, m = i - j;
+	const bool neg = x.neg != y.neg;
+	lm_q_t quo = 0, rem = 0, div = 0;
+	uint32_t vt, qd, top = 0, d1 = 0;
+	lm_vaddr_t p;
+	unsigned s;
+
+	if (!read_digit(c, y.ref, j, &vt))
+		return false;
+	s = DIGIT_BITS - haulong(vt);
+	/* The quotient: M-Q the dividend, M-R the divisor. */
+	roots.reg[ROOT_M_Q] = &x.ref;
+	roots.reg[ROOT_M_R] = &y.ref;
+	if (!enter(c) || !cons(c, m + 2u, &roots, &p) ||
+	    !write_word(c, p, big_header(neg, m + 1u)))
+		return false;
+	quo = ext_word(p);
+	/* The dividend copy: the same, and M-A the quotient. */
+	roots.reg[ROOT_M_A] = &quo;
+	if (!cons(c, i + 2u, &roots, &p) ||
+	    !write_word(c, p, big_header(x.neg, i + 1u)))
+		return false;
+	rem = ext_word(p);
+	if (!shift_copy(c, &x, rem, i + 1u, s))
+		return false;
+	/* The divisor copy: the same, and M-D the dividend copy. */
+	if (s > 0) {
+		roots.reg[ROOT_M_D] = &rem;
+		if (!cons(c, j + 1u, &roots, &p) ||
+		    !write_word(c, p, big_header(y.neg, j)))
+			return false;
+		div = ext_word(p);
+		if (!shift_copy(c, &y, div, j, s))
+			return false;
+	} else {
+		div = y.ref;
+	}
+	for (uint32_t k = m + 1u; k-- > 0;) {
+		if (!bidiv_step(c, rem, div, j, k, &qd) ||
+		    !write_digit(c, quo, k + 1u, qd))
+			return false;
+		if (qd != 0 && top == 0)
+			top = k + 1u;
+		if (k == 0)
+			d1 = qd;
+	}
+	if ((s > 0 && !uncons(c, lm_q_pointer(div), j + 1u)) ||
+	    !uncons(c, lm_q_pointer(rem), i + 2u))
+		return false;
+	return cleanup(c, lm_q_pointer(quo), m + 1u, neg, top, d1, result);
+}
+
+/*
+ * Integer division truncated toward zero (5.4): a fixnum by a bignum is
+ * FIX 0 but for -2^24 by the positive one-digit 2^24; a bignum by a
+ * fixnum or a one-digit bignum divides by that digit; a longer divisor
+ * gives FIX 0 and a shorter one the long division.
+ */
+static bool
+big_div(const ctx_t *c, const num_t *a, const num_t *b, lm_q_t *result)
+{
+	uint32_t d = 0;
+	int32_t y;
+
+	if (a->kind == NK_FIXNUM) {
+		*result = fix_word(0);
+		if (lm_q_fixnum_value(a->word) == -(int32_t)SETZ &&
+		    !big_negative(b) && big_length(b) == 1) {
+			if (!read_digit(c, b->ref, 1, &d))
+				return false;
+			if (d == SETZ)
+				*result = fix_word(-1);
+		}
+		return enter(c);
+	}
+	if (b->kind == NK_FIXNUM) {
+		y = lm_q_fixnum_value(b->word);
+		if (y == 0)
+			return enter(c) && trap(c, "16702 DIVIDE-BY-ZERO");
+		return big_check(c, a) && big_div_digit(c, a,
+		    (uint32_t)(y < 0 ? -(int64_t)y : y), y < 0, result);
+	}
+	if (big_length(b) > big_length(a)) {
+		*result = fix_word(0);
+		return enter(c);
+	}
+	if (big_length(b) > 1 && big_length(a) >= BIG_LENGTH)
+		return stop(c, LM_STOP_UNIMPLEMENTED, TOO_LONG);
+	if (big_length(b) > 1 && !within_work_limit(big_length(a) -
+	    big_length(b) + 1u, big_length(b)))
+		return stop(c, LM_STOP_UNIMPLEMENTED, WORK_LIMIT);
+	if (!big_check(c, a) || !big_check(c, b))
+		return false;
+	if (big_length(b) > 1)
+		return big_div_long(c, a, b, result);
+	return read_digit(c, b->ref, 1, &d) &&
+	    big_div_digit(c, a, d, big_negative(b), result);
+}
+
+/* ---- Float arithmetic (4.1-4.3) and FIX (7.3) ---- */
+
+/* x shifted right n bits (0 to 31), its sign copied into the vacated
+ * bits, without leaving the shift of a negative number to C. */
+static int32_t
+asr(int32_t x, unsigned n)
+{
+	return s32((uint32_t)((uint64_t)(int64_t)x >> n));
+}
+
+/* FADD (4.1); FSUB is FADD of the negated second operand (3.3). */
+static fpair_t
+fadd(fpair_t x, fpair_t y)
+{
+	int32_t m2;
+	uint32_t q = 0;
+	uint64_t sum;
+	int64_t d;
+
+	if (x.e < y.e) {
+		const fpair_t t = x;
+
+		x = y;
+		y = t;
+	}
+	d = x.e - y.e;
+	m2 = y.m;
+	if (d >= 1 && d <= 31) {
+		q = (uint32_t)y.m << (32 - d);
+		m2 = asr(y.m, (unsigned)d);
+	} else if (d == 32 && y.m == INT32_MIN) {
+		m2 = -1;
+	} else if (d >= 32) {
+		return x;
+	}
+	/* The 33-bit sum shifted right one into m, its bit 0 into q. */
+	sum = (uint64_t)((int64_t)x.m + m2);
+	q = (q >> 1) | ((uint32_t)(sum & 1u) << 31);
+	return fnorm(s32((uint32_t)(sum >> 1)), q, x.e);
+}
+
+/* FMPY (4.2): the 64-bit product, normalized by at most two places. */
+static fpair_t
+fmpy(fpair_t x, fpair_t y)
+{
+	uint64_t v = (uint64_t)((int64_t)x.m * y.m);
+	int64_t e = x.e + y.e - EXCESS + 1;
+	unsigned top;
+
+	if ((v >> 32) == 0)
+		return (fpair_t){ 0, 0 };
+	top = (unsigned)(v >> 61);
+	if (top == 0 || top == 7) {
+		v <<= 2;
+		e -= 2;
+	} else if (top == 1 || top == 6) {
+		v <<= 1;
+		e -= 1;
+	}
+	return frnd(s32((uint32_t)(v >> 32)), (uint32_t)v, e);
+}
+
+/*
+ * FDIV (4.3) steps 2-7 of x by y, y's mantissa not 0: false when step 5
+ * would see m1 >= m2, which only unnormalized operands reach (11).
+ */
+static bool
+fdiv(fpair_t x, fpair_t y, fpair_t *r)
+{
+	const bool neg = (x.m < 0) != (y.m < 0);
+	uint64_t m1, m2, qt, rm;
+	int64_t e;
+
+	if (x.m == 0) {
+		*r = x;
+		return true;
+	}
+	if (x.m < 0)
+		x = fneg(x);
+	if (y.m < 0)
+		y = fneg(y);
+	e = x.e + EXCESS - y.e;
+	m1 = (uint32_t)x.m;
+	m2 = (uint32_t)y.m;
+	if (m1 == m2) {
+		*r = (fpair_t){ INT32_C(1) << 30, e + 1 };
+	} else {
+		if (m1 > m2) {
+			m1 >>= 1;
+			e++;
+		}
+		if (m1 >= m2)
+			return false;
+		qt = (m1 << 31) / m2;
+		rm = (m1 << 31) % m2;
+		/* Round against floor(m2 / 2), ties to even; renormalize a
+		 * carry out as 3.2 step 3. */
+		if ((rm > m2 / 2 || (rm == m2 / 2 && (qt & 1u) != 0)) &&
+		    ++qt == UINT64_C(1) << 31) {
+			qt = UINT64_C(1) << 30;
+			e++;
+		}
+		*r = (fpair_t){ (int32_t)qt, e };
+	}
+	if (neg)
+		*r = fneg(*r);
+	return true;
+}
+
+/*
+ * FIX of a float (7.3): the floor as a fixnum for an exponent k up to 24;
+ * beyond, the magnitude truncated, consed as w + 1 words with w =
+ * ceil(k / 31) and made canonical. All-zero digits give FIX 0 or -1 by
+ * the float's sign, and the words are returned as 5.1 returns a fixnum's.
+ */
+static bool
+float_fix(const ctx_t *c, fpair_t f, lm_q_t *result)
+{
+	const bool neg = f.m < 0;
+	int64_t k = f.e - EXCESS, sh;
+	uint32_t w, mag, lo, hi = 0, at = 1, d, d1 = 0, top = 0;
+	lm_vaddr_t p;
+
+	if (k <= 0) {
+		*result = fix_word(neg ? -1 : 0);
+		return true;
+	}
+	if (k <= 24) {
+		*result = fix_word(asr(f.m, (unsigned)(31 - k)));
+		return true;
+	}
+	/* FLONUM-ABS, k recomputed; the magnitude is |m| * 2^(k - 31), so
+	 * bit 0 of |m| lands at bit sh = k - 31 of it: digit sh / 31 + 1 holds
+	 * the low part (lo) and the next digit the rest (hi); for sh < 0 the
+	 * low bits are shifted out of digit 1. The caller has entered. */
+	if (neg)
+		f = fneg(f);
+	k = f.e - EXCESS;
+	mag = (uint32_t)f.m;
+	sh = k - DIGIT_BITS;
+	w = (uint32_t)((k + DIGIT_BITS - 1) / DIGIT_BITS);
+	lo = sh < 0 ? mag >> -sh : mag;
+	if (sh > 0) {
+		at = (uint32_t)(sh / DIGIT_BITS) + 1u;
+		lo = (mag << (sh % DIGIT_BITS)) & DIGIT_MASK;
+		hi = mag >> (DIGIT_BITS - sh % DIGIT_BITS);
+	}
+	if (!cons(c, w + 1u, NULL, &p) || !write_word(c, p, big_header(neg, w)))
+		return false;
+	for (uint32_t i = 1; i <= w; i++) {
+		d = i == at ? lo : i == at + 1u ? hi : 0;
+		if (!write_word(c, p + i, d))
+			return false;
+		if (d != 0)
+			top = i;
+		if (i == 1)
+			d1 = d;
+	}
+	if (top == 0) {
+		*result = fix_word(neg ? -1 : 0);
+		return uncons(c, p, w + 1u);
+	}
+	return cleanup(c, p, w, neg, top, d1, result);
+}
+
 /* ---- The two-operand rows (6.1, 6.2) ---- */
 
 static bool
@@ -887,21 +1444,27 @@ float_binary(const ctx_t *c, binop_t op, const num_t *a, const num_t *b,
 	const fmt_t fmt = a->kind != NK_FLONUM && a->kind != NK_BIGNUM &&
 	    b->kind != NK_FLONUM && b->kind != NK_BIGNUM ? FMT_SMALL :
 	    FMT_FLONUM;
-	fpair_t x, y;
+	fpair_t x, y, r;
 
-	switch (op) {
-	case OP_EQL:
-	case OP_GRP:
-	case OP_LSP:
-	case OP_MAX:
-	case OP_MIN:
-		break;
-	default:
-		return stop(c, LM_STOP_UNIMPLEMENTED, NUMBER_PATH);
-	}
 	if (!unpack(c, a, &x) || !unpack(c, b, &y))
 		return false;
 	switch (op) {
+	case OP_ADD:
+		r = fadd(x, y);
+		break;
+	case OP_SUB:
+		r = fadd(x, fneg(y));
+		break;
+	case OP_MUL:
+		r = fmpy(x, y);
+		break;
+	case OP_DIV:
+	case OP_RATIO:
+		if (y.m == 0)
+			return enter(c) && trap(c, "14670 DIVIDE-BY-ZERO");
+		if (!fdiv(x, y, &r))
+			return stop(c, LM_STOP_UNIMPLEMENTED, UNNORMALIZED);
+		break;
 	case OP_EQL:
 		*result = truth(c->vm, x.e == y.e && x.m == y.m);
 		return enter(c);
@@ -918,6 +1481,7 @@ float_binary(const ctx_t *c, binop_t op, const num_t *a, const num_t *b,
 	default:
 		return stop(c, LM_STOP_FAULT, NOT_AN_OPERATION);
 	}
+	return enter(c) && pack(c, fmt, r, result);
 }
 
 /* *MAX and *MIN choose an operand itself; a fixnum as a fresh DTP-FIX. */
@@ -939,6 +1503,12 @@ integer_binary(const ctx_t *c, binop_t op, const num_t *a, const num_t *b,
 	case OP_ADD:
 	case OP_SUB:
 		return big_add(c, a, b, op == OP_SUB, result);
+	case OP_MUL:
+		return big_mul(c, a, b, result);
+	case OP_DIV:
+		return big_div(c, a, b, result);
+	case OP_RATIO:
+		return stop(c, LM_STOP_UNIMPLEMENTED, RATIO_BIGNUM);
 	case OP_EQL:
 		if (!big_equal(c, a, b, &equal))
 			return false;
@@ -957,7 +1527,7 @@ integer_binary(const ctx_t *c, binop_t op, const num_t *a, const num_t *b,
 			    b : a);
 		return enter(c);
 	default:
-		return stop(c, LM_STOP_UNIMPLEMENTED, NUMBER_PATH);
+		return stop(c, LM_STOP_FAULT, NOT_AN_OPERATION);
 	}
 }
 
@@ -977,16 +1547,24 @@ lm_t0_num_binary(lm_t *vm, const insn_t *in, binop_t op,
 	return integer_binary(&c, op, a, b, result);
 }
 
-/* ---- The one-operand rows (5.6, 6.3) ---- */
+/* ---- The one-operand rows (5.6, 6.3, 7.1-7.3) ---- */
 
+/* 1.0 and -1.0, the operands 1+ and 1- add to a float (6.3). */
+static const fpair_t PLUS_ONE = { INT32_C(1) << 30, EXCESS + 1 };
+static const fpair_t MINUS_ONE = { INT32_MIN, EXCESS };
+
+/*
+ * A float operand, or a fixnum one of INTERNAL-FLOAT and SMALL-FLOAT
+ * (7.1, 7.2): unpacked, the result packed in the operand's format unless
+ * the row names one.
+ */
 static bool
 float_unary(const ctx_t *c, unop_t op, const num_t *q, lm_q_t *result)
 {
 	const fmt_t fmt = q->kind == NK_SMALL_FLONUM ? FMT_SMALL : FMT_FLONUM;
+	lm_q_t repacked;
 	fpair_t f;
 
-	if (op == OP_1PLUS || op == OP_1MINUS)
-		return stop(c, LM_STOP_UNIMPLEMENTED, NUMBER_PATH);
 	if (!unpack(c, q, &f))
 		return false;
 	switch (op) {
@@ -1003,9 +1581,26 @@ float_unary(const ctx_t *c, unop_t op, const num_t *q, lm_q_t *result)
 		return enter(c) && pack(c, fmt, f.m >= 0 ? f : fneg(f), result);
 	case OP_MINUS:
 		return enter(c) && pack(c, fmt, fneg(f), result);
-	default:
-		return stop(c, LM_STOP_FAULT, NOT_AN_OPERATION);
+	case OP_1PLUS:
+		return enter(c) && pack(c, fmt, fadd(f, PLUS_ONE), result);
+	case OP_1MINUS:
+		return enter(c) && pack(c, fmt, fadd(f, MINUS_ONE), result);
+	case OP_FIX:
+		return enter(c) && float_fix(c, f, result);
+	case OP_FLOAT:
+		return enter(c) && flopack(c, f, result);
+	case OP_SMALL_FLOAT:
+		return enter(c) && sflpack_t(c, f, result);
+	case OP_ODDP:
+	case OP_EVENP:
+	case OP_HAULONG:
+		/* XHAULFLO: repacked as a flonum and pushed, then the trap. */
+		return enter(c) && flopack(c, f, &repacked) &&
+		    lm_t0_push(c->vm, c->in,
+		    lm_q_with_cdr_code(repacked, LM_CDR_NEXT)) &&
+		    trap(c, "13714 ARGTYP INTEGER PP T");
 	}
+	return stop(c, LM_STOP_FAULT, NOT_AN_OPERATION);
 }
 
 static bool
@@ -1014,6 +1609,7 @@ big_unary(const ctx_t *c, unop_t op, const num_t *q, lm_q_t *result)
 	const num_t one = { .word = fix_word(op == OP_1PLUS ? 1 : -1),
 	    .kind = NK_FIXNUM };
 	uint32_t d = 0;
+	fpair_t f;
 
 	switch (op) {
 	case OP_1PLUS:
@@ -1042,6 +1638,31 @@ big_unary(const ctx_t *c, unop_t op, const num_t *q, lm_q_t *result)
 			}
 		}
 		return big_copy(c, q, !big_negative(q), result);
+	case OP_ODDP:
+	case OP_EVENP:
+		/* Bit 0 of digit 1, once the shape is one 11 accepts. */
+		if (!big_check(c, q) || !read_digit(c, q->ref, 1, &d))
+			return false;
+		*result = truth(c->vm, (d & 1u) == (op == OP_ODDP));
+		return enter(c);
+	case OP_HAULONG:
+		/* 31 bits a digit below the top digit's significant bits. */
+		if (big_length(q) == 0)
+			return stop(c, LM_STOP_UNIMPLEMENTED, UNSUPPORTED);
+		if (!read_digit(c, q->ref, big_length(q), &d))
+			return false;
+		if (d == 0 || (d & DIGIT_BIT31) != 0)
+			return stop(c, LM_STOP_UNIMPLEMENTED, UNSUPPORTED);
+		*result = fix_word((int64_t)DIGIT_BITS * (big_length(q) - 1u) +
+		    haulong(d));
+		return enter(c);
+	case OP_FIX:
+		*result = q->ref;
+		return enter(c);
+	case OP_FLOAT:
+		return unpack(c, q, &f) && enter(c) && flopack(c, f, result);
+	case OP_SMALL_FLOAT:
+		return unpack(c, q, &f) && enter(c) && sflpack_t(c, f, result);
 	}
 	return stop(c, LM_STOP_FAULT, NOT_AN_OPERATION);
 }
@@ -1052,34 +1673,173 @@ lm_t0_num_unary(lm_t *vm, const insn_t *in, unop_t op, const num_entry_t *e,
 {
 	const ctx_t c = { .vm = vm, .in = in, .entry = e,
 	    .ops = { q->word }, .nops = 1 };
+	const bool floats = op == OP_FLOAT || op == OP_SMALL_FLOAT;
 
-	if (!is_number(q->kind) || q->kind == NK_FIXNUM)
+	if (!is_number(q->kind) || (q->kind == NK_FIXNUM && !floats))
 		return stop(&c, LM_STOP_FAULT, NOT_A_NUMBER);
 	if (!nil_t_known(vm, in))
 		return false;
-	if (is_float(q->kind))
-		return float_unary(&c, op, q, result);
-	return big_unary(&c, op, q, result);
+	if (q->kind == NK_BIGNUM)
+		return big_unary(&c, op, q, result);
+	return float_unary(&c, op, q, result);
 }
 
 /* ---- Fixnum overflow (5.7) ---- */
+
+/* The bignum of the value r, outside the fixnum range: one or two digits. */
+static bool
+overflow_bignum(const ctx_t *c, int64_t r, lm_q_t *result)
+{
+	const uint64_t mag = r < 0 ? (uint64_t)-r : (uint64_t)r;
+	const uint32_t digits = mag >> DIGIT_BITS ? 2 : 1;
+	lm_vaddr_t p;
+
+	if (!cons(c, digits + 1u, NULL, &p) ||
+	    !write_word(c, p, big_header(r < 0, digits)) ||
+	    !write_word(c, p + 1u, (uint32_t)mag & DIGIT_MASK) ||
+	    (digits == 2 && !write_word(c, p + 2u,
+	    (uint32_t)(mag >> DIGIT_BITS))))
+		return false;
+	*result = ext_word(p);
+	return true;
+}
 
 bool
 lm_t0_num_overflow(lm_t *vm, const insn_t *in, const num_entry_t *e,
     int64_t r, lm_q_t *result)
 {
 	const ctx_t c = { .vm = vm, .in = in, .entry = e };
-	const uint64_t mag = r < 0 ? (uint64_t)-r : (uint64_t)r;
-	const uint32_t digits = mag >> DIGIT_BITS ? 2 : 1;
+
+	return nil_t_known(vm, in) && enter(&c) &&
+	    overflow_bignum(&c, r, result);
+}
+
+/* ---- %DIV and MAKE-RATIONAL (7.6) ---- */
+
+/* FIXPACK-P's value: a fixnum, or the bignum of 5.7 outside the range. */
+static bool
+fixpack(const ctx_t *c, int64_t v, lm_q_t *w)
+{
+	if (lm_fixnum_in_range(v)) {
+		*w = fix_word(v);
+		return true;
+	}
+	return overflow_bignum(c, v, w);
+}
+
+/* The greatest common divisor of a and b, b not 0 (Euclid). */
+static int64_t
+gcd(int64_t a, int64_t b)
+{
+	while (b != 0) {
+		const int64_t r = a % b;
+
+		a = b;
+		b = r;
+	}
+	return a;
+}
+
+bool
+lm_t0_num_ratio(lm_t *vm, const insn_t *in, const num_entry_t *e, lm_q_t a,
+    lm_q_t b, lm_q_t *result)
+{
+	const ctx_t c = { .vm = vm, .in = in, .entry = e, .ops = { a, b },
+	    .nops = 2 };
+	int64_t x = lm_q_fixnum_value(a), y = lm_q_fixnum_value(b), r, g;
+	lm_q_t num, den;
+
+	if (!nil_t_known(vm, in) || !enter(&c))
+		return false;
+	if (x == 0 || y == 1) {
+		*result = fix_word(x);
+		return true;
+	}
+	if (y < 0) {
+		x = -x;
+		y = -y;
+	}
+	if (y == 0)
+		return trap(&c, "12732 DIVIDE-BY-ZERO");
+	if ((r = x % y) == 0)
+		return fixpack(&c, x / y, result);
+	/* In lowest terms; the denominator packed first, then the numerator,
+	 * pushed numerator below denominator for MAKE-RATIONAL. den is held
+	 * across num's FIXPACK only as a fixnum: both parts overflow only for
+	 * x = y = 2^24, which the remainder 0 above has taken. */
+	g = gcd(y, r < 0 ? -r : r);
+	if (!fixpack(&c, y / g, &den) || !fixpack(&c, x / g, &num) ||
+	    !lm_t0_push(vm, in, lm_q_with_cdr_code(num, LM_CDR_NEXT)) ||
+	    !lm_t0_push(vm, in, lm_q_with_cdr_code(den, LM_CDR_NEXT)) ||
+	    !lm_t0_num_make_rational(vm, in, e->slot, result))
+		return false;
+	vm->state.sp = e->slot - 1u;
+	return true;
+}
+
+bool
+lm_t0_num_make_rational(lm_t *vm, const insn_t *in, lm_vaddr_t slot,
+    lm_q_t *result)
+{
+	static const char what[] = "a rational's part could not be stored";
+	const ctx_t c = { .vm = vm, .in = in };
+	lm_q_t num, den;
 	lm_vaddr_t p;
 
-	if (!nil_t_known(vm, in) || !enter(&c) ||
-	    !cons(&c, digits + 1u, NULL, &p) ||
-	    !write_word(&c, p, big_header(r < 0, digits)) ||
-	    !write_word(&c, p + 1u, (uint32_t)mag & DIGIT_MASK) ||
-	    (digits == 2 && !write_word(&c, p + 2u,
-	    (uint32_t)(mag >> DIGIT_BITS))))
+	/* The parts are read before the cons, so that a bad stack address
+	 * stops first, and again after it, since a purge rewrites them. */
+	if (!lm_t0_pdl_read(vm, in, slot, 0, &num) ||
+	    !lm_t0_pdl_read(vm, in, slot, 1, &den) ||
+	    !cons(&c, 3, NULL, &p) ||
+	    !lm_t0_pdl_read(vm, in, slot, 0, &num) ||
+	    !lm_t0_pdl_read(vm, in, slot, 1, &den) ||
+	    !lm_t0_write_tested(vm, in, p + 1u, num, what) ||
+	    !lm_t0_write_tested(vm, in, p + 2u, den, what) ||
+	    !write_word(&c, p, lm_q_make(LM_CDR_NORMAL, LM_DTP_HEADER,
+	    (uint32_t)LM_HEADER_TYPE_RATIONAL << LM_HEADER_TYPE_FIELD_POS)))
 		return false;
 	*result = ext_word(p);
 	return true;
+}
+
+/* ---- FLOAT-EXPONENT, FLOAT-FRACTION, SCALE-FLOAT (7.4) ---- */
+
+bool
+lm_t0_num_float_part(lm_t *vm, const insn_t *in, fltop_t op,
+    const num_entry_t *e, const num_t *x, lm_q_t n, lm_q_t *result)
+{
+	const ctx_t c = { .vm = vm, .in = in, .entry = e,
+	    .ops = { x->word, n }, .nops = op == FLT_SCALE ? 2 : 1 };
+	num_t y = *x;
+	fpair_t f;
+
+	/* GET-FLONUM decides an extended number by its header type alone. */
+	if (lm_q_data_type(x->word) == LM_DTP_EXTENDED_NUMBER) {
+		switch ((x->header & LM_HEADER_TYPE_FIELD_MASK) >>
+		    LM_HEADER_TYPE_FIELD_POS) {
+		case LM_HEADER_TYPE_FLONUM:
+			y.kind = NK_FLONUM;
+			break;
+		case LM_HEADER_TYPE_BIGNUM:
+			y.kind = NK_BIGNUM;
+			break;
+		default:
+			return stop(&c, LM_STOP_HALT, GET_FLONUM_HALT);
+		}
+	}
+	if (!nil_t_known(vm, in) || !unpack(&c, &y, &f))
+		return false;
+	switch (op) {
+	case FLT_EXPONENT:
+		*result = fix_word(f.e - EXCESS);
+		return enter(&c);
+	case FLT_FRACTION:
+		return enter(&c) &&
+		    flopack(&c, (fpair_t){ f.m, EXCESS }, result);
+	case FLT_SCALE:
+		f.e += lm_q_fixnum_value(n);
+		return enter(&c) && pack(&c, y.kind == NK_SMALL_FLONUM ?
+		    FMT_SMALL : FMT_FLONUM, f, result);
+	}
+	return stop(&c, LM_STOP_FAULT, NOT_AN_OPERATION);
 }

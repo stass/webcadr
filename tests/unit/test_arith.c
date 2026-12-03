@@ -404,14 +404,15 @@ LM_TEST(arith_operand_classes_follow_the_dispatch_tables)
 	}
 }
 
-/* Float addition is the numbers contract's part not built yet (4.1). */
-LM_TEST(arith_n12_float_sum_stops_naming_s3_11)
+/* A fixnum plus a small flonum is a small flonum (numbers contract 6.1):
+ * 5 + 1.0s0 is 6.0s0, pushed and in t with CDR-NEXT. */
+LM_TEST(arith_n12_float_sum_is_a_small_flonum)
 {
-	const lm_q_t flonum = w(0, LM_DTP_SMALL_FLONUM, 0123);
-	const lm_q_t ops[] = {next(fix(5)), flonum};
+	const lm_q_t six = w(LM_CDR_NEXT, LM_DTP_SMALL_FLONUM, 0101700000);
 
-	LM_CHECK(two(ND1, SUB_ADD, fix(5), flonum) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(s311(ops, 2) && nd_unchanged(fix(5), flonum));
+	LM_CHECK(two(ND1, SUB_ADD, fix(5), w(0, LM_DTP_SMALL_FLONUM,
+	    0100600000)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == SP && peek(SP) == six && vm.state.t == six);
 }
 
 LM_TEST(arith_n13_halt_class_first_operand_halts_before_the_second)
@@ -498,10 +499,13 @@ LM_TEST(arith_sete_wrong_type_traps_with_the_copy_pushed)
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("13657 ARGTYP NUMBER PP T X1MNS"));
 	setup();
+	/* A guest-made small flonum with exponent 0 is below every bit of
+	 * 1.0 (FADD's d > 32): 1+ stores 1.0s0. */
 	poke(LOCAL0, w(0, LM_DTP_SMALL_FLONUM, 1));
 	LM_CHECK(run1(nd(ND2, SUB_SETE_1PLUS, REG_LOCAL, 0)) ==
-	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.sp == SP);
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == SP && lm_q_with_cdr_code(peek(LOCAL0), 0) ==
+	    w(0, LM_DTP_SMALL_FLONUM, 0100600000));
 }
 
 LM_TEST(arith_n15_plusp_to_d_pdl_pushes_nil)

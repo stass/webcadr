@@ -47,7 +47,12 @@ enum { SUB_ADD = 1, SUB_SUB, SUB_MUL, SUB_DIV };
 enum { SUB_EQL, SUB_GRP, SUB_LSP, SUB_SETE_1PLUS = 6 };
 enum { M_1PLUS = 213, M_1MINUS = 214, M_ZEROP = 217, M_PLUSP = 236,
     M_MINUSP = 237, M_MINUS = 239, M_LESS = 265, M_GREATER = 266,
-    M_EQUAL = 267, M_MAX = 370, M_MIN = 371, M_ABS = 407 };
+    M_EQUAL = 267, M_MAX = 370, M_MIN = 371, M_ABS = 407,
+    M_PLUS = 273, M_DIF = 274, M_TIMES = 275, M_QUO = 276, M_XEQL = 329,
+    M_ODDP = 228, M_EVENP = 229, M_HAULONG = 396, M_FIX = 423,
+    M_FLOAT = 199, M_SMALL_FLOAT = 425, M_FLOAT_EXPONENT = 299,
+    M_FLOAT_FRACTION = 300, M_SCALE_FLOAT = 301, M_RATIO = 305,
+    M_RATIO_CONS = 541 };
 enum { CONS_AREA = 040, NUM_AREA = 056, EXTRA = 024 };
 
 static lm_t vm;
@@ -244,10 +249,12 @@ nd(unsigned opcode, unsigned sub)
 	return (uint16_t)((sub << 13) | (opcode << 9) | (REG_LOCAL << 6));
 }
 
+/* A misc number of 512 or more sets the sub-opcode's extension bit. */
 static uint16_t
 misc(unsigned number, unsigned dest)
 {
-	return (uint16_t)((dest << 14) | (13u << 9) | number);
+	return (uint16_t)((dest << 14) | (number >= 512 ? 1u << 13 : 0) |
+	    (13u << 9) | (number & 0777u));
 }
 
 /* An ND1 or ND2 instruction on a, the word at sp, and b, LOCAL|0; the
@@ -842,25 +849,691 @@ LM_TEST(numbers_halt_kind_and_call_out_stop_unchanged)
 	LM_CHECK(vm.state.stop.noperands == 2);
 }
 
-LM_TEST(numbers_part_two_operations_stop_naming_s3_11)
+/* ---- 5.3: bignum multiplication ---- */
+
+LM_TEST(numbers_fixnum_times_bignum_conses_n_plus_2_words)
 {
-	static const uint32_t big[] = {0, 1};
+	static const uint32_t two31[] = {0, 1}, three[] = {0, 3};
+	static const uint32_t setz[] = {0100000000u};
+
+	/* 3 * 2^31: four words, the top digit 0 returned. */
+	setup();
+	LM_CHECK(two(ND1, SUB_MUL, big_at(OPS, false, 2, two31), fix(3)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && consed(NUM, false, 2, three) &&
+	    free_pointer(055) == 3);
+	/* -3 on the left flips the sign. */
+	setup();
+	LM_CHECK(two(ND1, SUB_MUL, fix(-3), big_at(OPS, false, 2, two31)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && consed(NUM, true, 2, three));
+	/* 0 and -1 times 2^24 cons nothing. */
+	setup();
+	LM_CHECK(two(ND1, SUB_MUL, fix(0), big_at(OPS, false, 2, two31)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(0)) && free_pointer(055) == 0);
+	LM_CHECK(two(ND1, SUB_MUL, big_at(OPS, false, 1, setz), fix(-1)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(-(1 << 24))) && free_pointer(055) == 0);
+}
+
+LM_TEST(numbers_bignum_times_bignum_conses_i_plus_j_plus_1_words)
+{
+	static const uint32_t two31[] = {0, 1}, two62[] = {0, 0, 1};
+	static const uint32_t ones[] = {017777777777u, 017777777777u};
+	static const uint32_t square[] = {1, 0, 017777777776u, 017777777777u};
+
+	/* 2^31 * 2^31 = 2^62: five words, the top digit 0 returned. */
+	setup();
+	LM_CHECK(two(ND1, SUB_MUL, big_at(OPS, false, 2, two31),
+	    big_at(OPS + 010, false, 2, two31)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && consed(NUM, false, 3, two62) &&
+	    free_pointer(055) == 4);
+	/* -(2^62 - 1) * (2^62 - 1): all four digits kept. */
+	setup();
+	LM_CHECK(two(ND1, SUB_MUL, big_at(OPS, true, 2, ones),
+	    big_at(OPS + 010, false, 2, ones)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && consed(NUM, true, 4, square) &&
+	    free_pointer(055) == 5);
+}
+
+/* B8: the work limit and the result-size limit stop before any cons;
+ * only the headers are read, so the digits need not exist. */
+LM_TEST(numbers_b8_work_limit_stops_before_the_cons)
+{
+	setup();
+	poke(OPS, big_header(false, 4096));
+	poke(OPS + 010, big_header(false, 4096));
+	LM_CHECK(two(ND1, SUB_MUL, ext(OPS), ext(OPS + 010)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "work limit"));
+	/* 8192 by 4097 digits: (8192 - 4097 + 1) * 4097 >= 2^24. */
+	poke(OPS, big_header(false, 8192));
+	poke(OPS + 010, big_header(false, 4097));
+	LM_CHECK(two(ND1, SUB_DIV, ext(OPS), ext(OPS + 010)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "work limit"));
+	/* 2^16 by 2^16 digits: 2^32 steps, which 32 bits would wrap to 0. */
+	poke(OPS, big_header(false, 0200000));
+	poke(OPS + 010, big_header(false, 0200000));
+	LM_CHECK(two(ND1, SUB_MUL, ext(OPS), ext(OPS + 010)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "work limit"));
+	/* Both apply: result too long is reported. */
+	poke(OPS, big_header(false, 0777777));
+	LM_CHECK(two(ND1, SUB_MUL, ext(OPS), ext(OPS + 010)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "longer"));
+	LM_CHECK(two(ND1, SUB_MUL, ext(OPS), fix(3)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "longer"));
+	LM_CHECK(two(ND1, SUB_DIV, ext(OPS), ext(OPS + 010)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "longer"));
+}
+
+/* ---- 5.4: bignum division ---- */
+
+LM_TEST(numbers_b6_bignum_by_fixnum)
+{
+	static const uint32_t setz[] = {0100000000u};
 
 	setup();
-	LM_CHECK(two(ND1, SUB_MUL, big_at(OPS, false, 2, big), fix(3)) ==
-	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "S3.11"));
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 1, setz), fix(2)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(040000000)) && free_pointer(055) == 0 &&
+	    peek(NUM + 1) == 040000000u);
+	/* By FIX 0: the trap, a popped and b in t, nothing consed. */
 	setup();
-	LM_CHECK(two(ND1, SUB_DIV, fix(3), big_at(OPS, false, 2, big)) ==
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 1, setz), fix(0)) ==
 	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "S3.11"));
+	LM_CHECK(trapped("16702 DIVIDE-BY-ZERO") && vm.state.sp == SP - 1 &&
+	    vm.state.t == fix(0) && free_pointer(055) == 0);
+	/* 2^24 / -1 is the fixnum -2^24. */
 	setup();
-	LM_CHECK(two(ND1, SUB_ADD, flo_at(OPS, 010000000000u, 02001), fix(1)) ==
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 1, setz), fix(-1)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(-(1 << 24))) && free_pointer(055) == 0);
+}
+
+LM_TEST(numbers_fixnum_by_bignum_is_zero_but_for_minus_2_to_24)
+{
+	static const uint32_t setz[] = {0100000000u}, two31[] = {0, 1};
+
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, fix(077777777),
+	    big_at(OPS, true, 2, two31)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(0)) && free_pointer(055) == 0);
+	LM_CHECK(two(ND1, SUB_DIV, fix(-(1 << 24)),
+	    big_at(OPS, false, 1, setz)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(-1)) && free_pointer(055) == 0);
+}
+
+LM_TEST(numbers_bignum_by_short_or_longer_bignum)
+{
+	static const uint32_t two31[] = {0, 1}, two30[] = {010000000000u};
+	static const uint32_t two62[] = {0, 0, 1};
+
+	/* A one-digit divisor divides by its digit: 2^31 / 2^30. */
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 2, two31),
+	    big_at(OPS + 010, true, 1, two30)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(-2)) && free_pointer(055) == 0);
+	/* A longer divisor: FIX 0, nothing consed. */
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 2, two31),
+	    big_at(OPS + 010, false, 3, two62)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(0)) && free_pointer(055) == 0);
+}
+
+/* NU4's division: 2^100 by 2^40 + 1. The quotient (4 words), the dividend
+ * copy (6) and the divisor copy (3, its top digit 2^9 shifted by 21) are
+ * consed in that order and returned last first; the quotient 2^60 - 2^20
+ * keeps two digits. The copies are left above the free pointer. */
+LM_TEST(numbers_bignum_long_division_returns_its_temporaries)
+{
+	static const uint32_t two100[] = {0, 0, 0, 0200}, div[] = {1, 01000};
+	static const uint32_t quo[] = {017774000000u, 03777777777u};
+	static const uint32_t rem[] = {0, 02000, 0, 0, 0};
+	static const uint32_t vnorm[] = {010000000u, 010000000000u};
+
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 4, two100),
+	    big_at(OPS + 010, false, 2, div)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && consed(NUM, false, 2, quo) &&
+	    free_pointer(055) == 3);
+	LM_CHECK(consed(NUM + 4, false, 5, rem) &&
+	    consed(NUM + 10, false, 2, vnorm));
+	/* Negative by positive: the quotient negative. */
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, true, 4, two100),
+	    big_at(OPS + 010, false, 2, div)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && consed(NUM, true, 2, quo));
+}
+
+LM_TEST(numbers_long_division_without_a_divisor_copy)
+{
+	/* 2^62 / 2^61: the divisor's top digit has 31 bits, so only the
+	 * quotient (3 words) and the dividend copy (5) are consed; FIX 2. */
+	static const uint32_t two62[] = {0, 0, 1}, two61[] = {0, 010000000000u};
+
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 3, two62),
+	    big_at(OPS + 010, false, 2, two61)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(fix(2)) && free_pointer(055) == 0);
+	LM_CHECK(peek(NUM + 3) == big_header(false, 4));
+}
+
+__extension__ typedef unsigned __int128 u128_t;
+
+/* The magnitude of an integer word, a bignum's read from its digits. */
+static u128_t
+magnitude(lm_q_t q)
+{
+	const uint32_t p = lm_q_pointer(q);
+	u128_t v = 0;
+	int32_t x;
+
+	if (lm_q_data_type(q) == LM_DTP_FIX) {
+		x = lm_q_fixnum_value(q);
+		return (u128_t)(x < 0 ? -(int64_t)x : x);
+	}
+	for (uint32_t i = lm_q_pointer(peek(p)) & 0777777u; i >= 1; i--)
+		v = (v << 31) | (uint32_t)peek(p + i);
+	return v;
+}
+
+static u128_t
+digits_value(const uint32_t *d, size_t n)
+{
+	u128_t v = 0;
+
+	for (size_t i = n; i > 0; i--)
+		v = (v << 31) | d[i - 1];
+	return v;
+}
+
+/* Algorithm D against the host's 128-bit division, on digits drawn from
+ * edge values (which reach the add-back step) and from an LCG; and
+ * Hacker's Delight's add-back case scaled to base 2^31. */
+LM_TEST(numbers_long_division_agrees_with_host_division)
+{
+	static const uint32_t edge[] = {0, 1, 2, 010000000000u, 07777777777u,
+	    017777777777u, 017777777776u};
+	static const uint32_t hd_a[] = {0, 0, 010000000000u, 07777777777u};
+	static const uint32_t hd_b[] = {1, 0, 010000000000u};
+	uint32_t seed = 1, a[4], b[3];
+
+	for (unsigned k = 0; k < 400; k++) {
+		const size_t nb = 2 + (k & 1);
+
+		for (size_t i = 0; i < 4; i++) {
+			seed = seed * 1103515245u + 12345u;
+			a[i] = (seed >> 16) % 10 < 7 ? edge[(seed >> 16) % 10] :
+			    seed & 017777777777u;
+			if (i < nb) {
+				seed = seed * 1103515245u + 12345u;
+				b[i] = (seed >> 16) % 10 < 7 ?
+				    edge[(seed >> 16) % 10] : seed & 017777777777u;
+			}
+		}
+		a[3] |= a[3] == 0;
+		b[nb - 1] |= b[nb - 1] == 0;
+		setup();
+		LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 4, a),
+		    big_at(OPS + 010, false, (uint32_t)nb, b)) == LM_STOP_BUDGET);
+		LM_CHECK(magnitude(vm.state.t) ==
+		    digits_value(a, 4) / digits_value(b, nb));
+		LM_CHECK(free_pointer(055) <= 4);
+	}
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, big_at(OPS, false, 4, hd_a),
+	    big_at(OPS + 010, false, 3, hd_b)) == LM_STOP_BUDGET);
+	LM_CHECK(magnitude(vm.state.t) ==
+	    digits_value(hd_a, 4) / digits_value(hd_b, 3));
+}
+
+/* ---- 4.1-4.3: float arithmetic ---- */
+
+/* The flonum (m, E) as FLOPACK conses it at p. */
+static bool
+flonum_is(lm_vaddr_t p, uint32_t m, uint32_t e)
+{
+	return peek(p) == lm_q_make(LM_CDR_NEXT, LM_DTP_HEADER,
+	    (LM_HEADER_TYPE_FLONUM << LM_HEADER_TYPE_FIELD_POS) |
+	    ((e & 03777u) << 8) | (m >> 24)) &&
+	    peek(p + 1) == lm_q_make(LM_CDR_NIL, LM_DTP_FIX, m & 077777777u);
+}
+
+/* An ND1 row of two flonums; true when the result is the flonum (m, E). */
+static bool
+flonum_op(unsigned sub, uint32_t m1, uint32_t e1, uint32_t m2, uint32_t e2,
+    uint32_t m, uint32_t e)
+{
+	setup();
+	return two(ND1, sub, flo_at(OPS, m1, e1), flo_at(OPS + 010, m2, e2)) ==
+	    LM_STOP_BUDGET && pushed(ext(NUM)) && flonum_is(NUM, m, e) &&
+	    free_pointer(055) == 2;
+}
+
+LM_TEST(numbers_f3_f5_f8_f13_float_sums)
+{
+	const uint32_t one = 010000000000u;
+
+	/* F3: 1.0 - 1.0, packed 31610000000 21200000000. */
+	LM_CHECK(flonum_op(SUB_SUB, one, 02001, one, 02001, 0, 0));
+	LM_CHECK(peek(NUM) == 031610000000u && peek(NUM + 1) == 021200000000u);
+	/* F2: 1.0 + 0.5. */
+	LM_CHECK(flonum_op(SUB_ADD, one, 02001, one, 02000, 014000000000u,
+	    02001));
+	/* F5: half an ulp ties to even; three quarters round up. */
+	LM_CHECK(flonum_op(SUB_ADD, one, 02001, one, 01742, one, 02001));
+	LM_CHECK(flonum_op(SUB_ADD, one, 02001, 014000000000u, 01742,
+	    010000000001u, 02001));
+	/* F8: d = 32 with -2^-31 subtracts one ulp; d = 33 drops it. */
+	LM_CHECK(flonum_op(SUB_ADD, one, 02001, 020000000000u, 01741,
+	    017777777776u, 02000));
+	LM_CHECK(flonum_op(SUB_ADD, one, 02001, 020000000000u, 01740, one,
+	    02001));
+	/* F13: rounding up to -1/2 renormalizes to -1 + 2^-31. */
+	LM_CHECK(flonum_op(SUB_ADD, 027777777777u, 02001, one, 01742,
+	    020000000001u, 02000));
+}
+
+LM_TEST(numbers_f6_f7_f10_float_products_and_quotients)
+{
+	const uint32_t one = 010000000000u, minus_one = 020000000000u;
+
+	/* F7: (-1.0) * (-1.0). */
+	LM_CHECK(flonum_op(SUB_MUL, minus_one, 02000, minus_one, 02000, one,
+	    02001));
+	/* F6: 1/3, -1/3 and 1/1. */
+	LM_CHECK(flonum_op(SUB_DIV, one, 02001, 014000000000u, 02002,
+	    012525252525u, 01777));
+	LM_CHECK(peek(NUM) == 031610777525u && peek(NUM + 1) == 021225252525u);
+	LM_CHECK(flonum_op(SUB_DIV, minus_one, 02000, 014000000000u, 02002,
+	    025252525253u, 01777));
+	LM_CHECK(flonum_op(SUB_DIV, one, 02001, one, 02001, one, 02001));
+	/* F10: 1/10, as E10 observed. */
+	LM_CHECK(flonum_op(SUB_DIV, one, 02001, 012000000000u, 02004,
+	    014631463146u, 01775));
+	LM_CHECK(peek(NUM) == 031610776546u && peek(NUM + 1) == 021231463146u);
+}
+
+LM_TEST(numbers_f9_small_flonum_sum_and_mixed_kinds)
+{
+	/* 1.5s0 + 1.5s0 = 3.0s0, pushed and in t with CDR-NEXT. */
+	setup();
+	LM_CHECK(two(ND1, SUB_ADD, sfl(0100700000u), sfl(0100700000u)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == SP && peek(SP) == next(sfl(0101300000u)) &&
+	    vm.state.t == next(sfl(0101300000u)) && free_pointer(055) == 0);
+	/* A small flonum with a flonum is a flonum: 1.5s0 * 2 (a fixnum
+	 * with a small flonum stays small). */
+	LM_CHECK(two(ND1, SUB_MUL, sfl(0100700000u), fix(2)) ==
+	    LM_STOP_BUDGET && vm.state.t == next(sfl(0101300000u)));
+	LM_CHECK(two(ND1, SUB_SUB, flo_at(OPS, 014000000000u, 02001),
+	    sfl(0100700000u)) == LM_STOP_BUDGET);
+	LM_CHECK(pushed(ext(NUM)) && flonum_is(NUM, 0, 0));
+}
+
+LM_TEST(numbers_float_division_traps_and_stops)
+{
+	/* 1.0 / 0.0: trap 14670, a popped, b in t, nothing consed. */
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, flo_at(OPS, 010000000000u, 02001),
+	    sfl(0)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("14670 DIVIDE-BY-ZERO") && vm.state.sp == SP - 1 &&
+	    vm.state.t == sfl(0) && free_pointer(055) == 0);
+	/* An unnormalized divisor of mantissa 1: m1 >= m2 after halving. */
+	setup();
+	LM_CHECK(two(ND1, SUB_DIV, flo_at(OPS, 014000000000u, 02001),
+	    flo_at(OPS + 010, 1, 02001)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "unnormalized"));
+	/* A product past the exponent range: trap 13514. */
+	setup();
+	LM_CHECK(two(ND1, SUB_MUL, flo_at(OPS, 010000000000u, 03777),
+	    flo_at(OPS + 010, 010000000000u, 03777)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13514 FLOATING-EXPONENT-OVERFLOW FLO") &&
+	    free_pointer(055) == 0);
+}
+
+LM_TEST(numbers_float_1plus_and_1minus_add_one)
+{
+	/* 1+ of 1.5s0 is 2.5s0; 1- of the flonum 1.0 is zero. */
+	setup();
+	LM_CHECK(one(M_1PLUS, sfl(0100700000u)) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == next(sfl(0101240000u)) && vm.state.sp == SP - 1);
+	LM_CHECK(one(M_1MINUS, flo_at(OPS, 010000000000u, 02001)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == ext(NUM) && flonum_is(NUM, 0, 0));
+}
+
+/* ---- *PLUS, *DIF, *TIMES, *QUO ---- */
+
+LM_TEST(numbers_misc_arithmetic_pops_both_and_delivers_t)
+{
+	static const uint32_t setz[] = {0100000000u};
+	lm_q_t args[2] = {fix(2), fix(3)};
+
+	/* The fixnum path: t as the ND1 row leaves it, a's slot rewritten. */
+	setup();
+	LM_CHECK(misc_run(M_PLUS, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 2 &&
+	    vm.state.t == next(fix(5)) && peek(SP - 1) == next(fix(5)));
+	LM_CHECK(misc_run(M_DIF, D_IGNORE, args, 2) == LM_STOP_BUDGET &&
+	    vm.state.t == next(fix(-1)));
+	/* An overflow: the bignum in t, CDR code 0. */
+	args[0] = fix(010000);
+	args[1] = fix(010000);
+	LM_CHECK(misc_run(M_TIMES, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == ext(NUM) && consed(NUM, false, 1, setz));
+	/* B6 through *QUO. */
+	setup();
+	args[0] = big_at(OPS, false, 1, setz);
+	args[1] = fix(2);
+	LM_CHECK(misc_run(M_QUO, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(040000000) && vm.state.sp == SP - 2);
+	/* A wrong-type a: +'s entry, b popped into t. */
+	setup();
+	args[0] = NIL_WORD;
+	LM_CHECK(misc_run(M_DIF, D_IGNORE, args, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13726 ARGTYP NUMBER PP 0 QISUB") &&
+	    vm.state.sp == SP - 1 && vm.state.t == fix(2));
+}
+
+/* ---- 8: EQL ---- */
+
+static lm_q_t
+eql(lm_q_t a, lm_q_t b)
+{
+	const lm_q_t args[2] = {a, b};
+
+	LM_CHECK(misc_run(M_XEQL, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 2);
+	return vm.state.t;
+}
+
+LM_TEST(numbers_b7_eql_never_converts)
+{
+	static const uint32_t big[] = {3, 1};
+
+	setup();
+	LM_CHECK(eql(fix(1), lm_q_make(0, LM_DTP_CHARACTER, 1)) == NIL_WORD);
+	LM_CHECK(eql(fix(1), flo_at(OPS, 010000000000u, 02001)) == NIL_WORD);
+	/* Two distinct flonums 1.0. */
+	LM_CHECK(eql(flo_at(OPS, 010000000000u, 02001),
+	    flo_at(OPS + 010, 010000000000u, 02001)) == T_WORD);
+	LM_CHECK(eql(flo_at(OPS, 010000000000u, 02001),
+	    flo_at(OPS + 010, 010000000001u, 02001)) == NIL_WORD);
+	LM_CHECK(eql(big_at(OPS, false, 2, big),
+	    big_at(OPS + 010, false, 2, big)) == T_WORD);
+	LM_CHECK(eql(big_at(OPS, false, 2, big),
+	    big_at(OPS + 010, true, 2, big)) == NIL_WORD);
+	LM_CHECK(eql(big_at(OPS, false, 2, big),
+	    flo_at(OPS + 010, 010000000000u, 02001)) == NIL_WORD);
+	LM_CHECK(eql(sfl(0100600000u), sfl(0100600000u)) == T_WORD);
+	LM_CHECK(eql(NIL_WORD, NIL_WORD) == T_WORD);
+	LM_CHECK(free_pointer(055) == 0);
+	/* Two rationals of one header: Lisp's, a stop here. */
+	poke(OPS, lm_q_make(0, LM_DTP_HEADER,
+	    LM_HEADER_TYPE_RATIONAL << LM_HEADER_TYPE_FIELD_POS));
+	poke(OPS + 010, peek(OPS));
+	LM_CHECK(misc_run(M_XEQL, D_IGNORE, (const lm_q_t[]){ext(OPS),
+	    ext(OPS + 010)}, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "rational"));
+}
+
+/* ---- 5.6, 6.3, 7: one-operand rows ---- */
+
+LM_TEST(numbers_oddp_evenp_of_integers)
+{
+	static const uint32_t odd[] = {1, 1};
+
+	setup();
+	LM_CHECK(one(M_ODDP, fix(-3)) == LM_STOP_BUDGET && vm.state.t == T_WORD);
+	LM_CHECK(one(M_EVENP, fix(-3)) == LM_STOP_BUDGET &&
+	    vm.state.t == NIL_WORD);
+	LM_CHECK(one(M_ODDP, big_at(OPS, true, 2, odd)) == LM_STOP_BUDGET &&
+	    vm.state.t == T_WORD && vm.state.sp == SP - 1);
+	LM_CHECK(one(M_EVENP, lm_q_make(0, LM_DTP_CHARACTER, 0102)) ==
+	    LM_STOP_BUDGET && vm.state.t == T_WORD);
+	LM_CHECK(one(M_ODDP, NIL_WORD) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13641 ARGTYP NUMBER PP T XODDP") &&
+	    vm.state.sp == SP);
+}
+
+LM_TEST(numbers_integer_rows_of_a_float_repack_and_trap)
+{
+	/* HAULONG of 1.0s0: a flonum 1.0 consed and pushed, then 13714. */
+	setup();
+	LM_CHECK(one(M_HAULONG, sfl(0100600000u)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13714 ARGTYP INTEGER PP T") && vm.state.sp == SP &&
+	    peek(SP) == next(ext(NUM)) && flonum_is(NUM, 010000000000u, 02001));
+	setup();
+	LM_CHECK(one(M_EVENP, flo_at(OPS, 010000000000u, 02001)) ==
 	    LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "S3.11"));
+	LM_CHECK(trapped("13714 ARGTYP INTEGER PP T"));
+}
+
+LM_TEST(numbers_haulong_counts_significant_bits)
+{
+	static const uint32_t big[] = {0, 0200};
+
 	setup();
-	LM_CHECK(one(M_1PLUS, sfl(0100600000u)) == LM_STOP_UNIMPLEMENTED);
-	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "S3.11"));
+	LM_CHECK(one(M_HAULONG, fix(0)) == LM_STOP_BUDGET && vm.state.t == fix(0));
+	LM_CHECK(one(M_HAULONG, fix(-(1 << 24))) == LM_STOP_BUDGET &&
+	    vm.state.t == fix(25));
+	LM_CHECK(one(M_HAULONG, fix(-5)) == LM_STOP_BUDGET &&
+	    vm.state.t == fix(3));
+	LM_CHECK(one(M_HAULONG, big_at(OPS, true, 2, big)) == LM_STOP_BUDGET &&
+	    vm.state.t == fix(39));
+}
+
+LM_TEST(numbers_f12_fix_floors_and_truncates_large_floats)
+{
+	static const uint32_t two25[] = {0200000000u};
+
+	setup();
+	LM_CHECK(one(M_FIX, flo_at(OPS, 014000000000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == fix(1));
+	LM_CHECK(one(M_FIX, flo_at(OPS, 024000000000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == fix(-2));
+	/* -0.5 (k = 0): -1. */
+	LM_CHECK(one(M_FIX, flo_at(OPS, 020000000000u, 02000)) ==
+	    LM_STOP_BUDGET && vm.state.t == fix(-1));
+	LM_CHECK(one(M_FIX, lm_q_make(0, LM_DTP_CHARACTER, 0101)) ==
+	    LM_STOP_BUDGET && vm.state.t == fix(0101));
+	LM_CHECK(free_pointer(055) == 0);
+	/* -2^25 - 1/2 truncates to the bignum -2^25: two words. */
+	LM_CHECK(one(M_FIX, flo_at(OPS, 027777777760u, 02032)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == ext(NUM) && peek(NUM) == 01615000001u &&
+	    consed(NUM, true, 1, two25) && free_pointer(055) == 2);
+	/* -2^24 - 1/2 truncates to the fixnum -2^24: the words returned. */
+	LM_CHECK(one(M_FIX, flo_at(OPS, 027777777740u, 02031)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(-(1 << 24)) && free_pointer(055) == 2);
+	/* 2^100 as a float: 4 digits, the low ones 0. */
+	LM_CHECK(one(M_FIX, flo_at(OPS, 010000000000u, 02145)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == ext(NUM + 2) && consed(NUM + 2, false, 4,
+	    (const uint32_t[]){0, 0, 0, 0200}));
+	/* FIX of a bignum is the bignum. */
+	LM_CHECK(one(M_FIX, big_at(OPS, false, 1, two25)) == LM_STOP_BUDGET &&
+	    vm.state.t == ext(OPS));
+}
+
+LM_TEST(numbers_f4_b5_internal_float)
+{
+	static const uint32_t two100[] = {0, 0, 0, 0200};
+
+	setup();
+	LM_CHECK(one(M_FLOAT, fix(077777777)) == LM_STOP_BUDGET &&
+	    vm.state.t == ext(NUM) && flonum_is(NUM, 017777777600u, 02030));
+	LM_CHECK(one(M_FLOAT, fix(-(1 << 24))) == LM_STOP_BUDGET &&
+	    flonum_is(NUM + 2, 020000000000u, 02030));
+	LM_CHECK(one(M_FLOAT, big_at(OPS, false, 4, two100)) ==
+	    LM_STOP_BUDGET && flonum_is(NUM + 4, 010000000000u, 02145));
+	/* A flonum is copied. */
+	LM_CHECK(one(M_FLOAT, flo_at(OPS, 014000000000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == ext(NUM + 6) &&
+	    flonum_is(NUM + 6, 014000000000u, 02001));
+	LM_CHECK(one(M_FLOAT, NIL_WORD) == LM_STOP_UNIMPLEMENTED &&
+	    trapped("13666 ARGTYP NUMBER PP T XFLOAT"));
+}
+
+LM_TEST(numbers_f9_f11_small_float_rounds_and_traps)
+{
+	setup();
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 010000020000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == next(sfl(0100600000u)));
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 010000030000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == next(sfl(0100600001u)));
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 010000060000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == next(sfl(0100600002u)));
+	/* F11: the largest small flonum, then the carry to exponent 400. */
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 017777740000u, 02177)) ==
+	    LM_STOP_BUDGET && vm.state.t == next(sfl(0177777777u)));
+	LM_CHECK(free_pointer(055) == 0);
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 017777760000u, 02177)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13504 FLOATING-EXPONENT-OVERFLOW SFL"));
+	setup();
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 010000000000u, 01600)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13501 FLOATING-EXPONENT-UNDERFLOW SFL"));
+	setup();
+	vm.a_memory[0106] = T_WORD;
+	LM_CHECK(one(M_SMALL_FLOAT, flo_at(OPS, 010000000000u, 01600)) ==
+	    LM_STOP_BUDGET && vm.state.t == next(sfl(0)));
+	/* A small flonum is repacked unchanged; a fixnum is floated. */
+	LM_CHECK(one(M_SMALL_FLOAT, sfl(0100700000u)) == LM_STOP_BUDGET &&
+	    vm.state.t == next(sfl(0100700000u)));
+	LM_CHECK(one(M_SMALL_FLOAT, fix(6)) == LM_STOP_BUDGET &&
+	    vm.state.t == next(sfl(0101700000u)));
+}
+
+/* ---- 7.4: GET-FLONUM rows ---- */
+
+LM_TEST(numbers_float_exponent_and_fraction)
+{
+	setup();
+	LM_CHECK(one(M_FLOAT_EXPONENT, flo_at(OPS, 014000000000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == fix(1) && vm.state.sp == SP - 1);
+	LM_CHECK(one(M_FLOAT_EXPONENT, sfl(0)) == LM_STOP_BUDGET &&
+	    vm.state.t == fix(-02000));
+	LM_CHECK(one(M_FLOAT_EXPONENT, fix(1)) == LM_STOP_BUDGET &&
+	    vm.state.t == fix(1));
+	LM_CHECK(one(M_FLOAT_FRACTION, flo_at(OPS, 014000000000u, 02001)) ==
+	    LM_STOP_BUDGET && vm.state.t == ext(NUM) &&
+	    flonum_is(NUM, 014000000000u, 02000));
+	/* Zero: exponent 2000 and mantissa 0, not the canonical zero. */
+	LM_CHECK(one(M_FLOAT_FRACTION, sfl(0)) == LM_STOP_BUDGET &&
+	    flonum_is(NUM + 2, 0, 02000));
+	/* Any other data type traps, the halt class included. */
+	LM_CHECK(one(M_FLOAT_EXPONENT, lm_q_make(0, LM_DTP_HEADER, 0)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13552 ARGTYP NUMBER PP T GET-FLONUM") &&
+	    vm.state.sp == SP);
+	/* A rational's header halts. */
+	setup();
+	poke(OPS, lm_q_make(0, LM_DTP_HEADER,
+	    LM_HEADER_TYPE_RATIONAL << LM_HEADER_TYPE_FIELD_POS));
+	LM_CHECK(one(M_FLOAT_EXPONENT, ext(OPS)) == LM_STOP_HALT);
+	LM_CHECK(stopped_unchanged(LM_STOP_HALT, "GET-FLONUM"));
+}
+
+LM_TEST(numbers_scale_float_keeps_the_format)
+{
+	lm_q_t args[2] = {sfl(0100600000u), fix(3)};
+
+	setup();
+	/* 1.0s0 * 2^3 = 8.0s0; a fixnum gives a flonum. */
+	LM_CHECK(misc_run(M_SCALE_FLOAT, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == next(sfl(0102200000u)) && vm.state.sp == SP - 2);
+	args[0] = fix(1);
+	LM_CHECK(misc_run(M_SCALE_FLOAT, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == ext(NUM) && flonum_is(NUM, 010000000000u, 02004));
+	/* n not a fixnum: 13600, n popped into t. */
+	args[1] = NIL_WORD;
+	LM_CHECK(misc_run(M_SCALE_FLOAT, D_IGNORE, args, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("13600 ARGTYP FIXNUM M-T 2") &&
+	    vm.state.sp == SP - 1 && vm.state.t == NIL_WORD);
+}
+
+/* ---- 7.6: %DIV and %RATIO-CONS ---- */
+
+static lm_q_t
+ratio(lm_q_t a, lm_q_t b)
+{
+	const lm_q_t args[2] = {a, b};
+
+	LM_CHECK(misc_run(M_RATIO, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 2);
+	return vm.state.t;
+}
+
+LM_TEST(numbers_r1_ratio_in_lowest_terms)
+{
+	static const uint32_t setz[] = {0100000000u};
+
+	setup();
+	LM_CHECK(ratio(fix(6), fix(-4)) == ext(NUM));
+	LM_CHECK(peek(NUM) == 01616000000u && peek(NUM + 1) == next(fix(-3)) &&
+	    peek(NUM + 2) == next(fix(2)) && free_pointer(055) == 3);
+	LM_CHECK(ratio(fix(6), fix(3)) == fix(2));
+	LM_CHECK(ratio(fix(0), fix(0)) == fix(0));
+	LM_CHECK(ratio(fix(7), fix(1)) == fix(7) && free_pointer(055) == 3);
+	/* 1 / -2^24: the denominator overflows to the bignum 2^24, consed
+	 * before the rational. */
+	setup();
+	LM_CHECK(ratio(fix(1), fix(-(1 << 24))) == ext(NUM + 2));
+	LM_CHECK(consed(NUM, false, 1, setz) &&
+	    peek(NUM + 3) == next(fix(-1)) && peek(NUM + 4) == next(ext(NUM)));
+	/* -2^24 / -1: the quotient overflows. */
+	setup();
+	LM_CHECK(ratio(fix(-(1 << 24)), fix(-1)) == ext(NUM) &&
+	    consed(NUM, false, 1, setz));
+}
+
+LM_TEST(numbers_ratio_traps_stops_and_floats)
+{
+	static const uint32_t big[] = {0, 1};
+	const lm_q_t by_zero[2] = {fix(5), fix(0)};
+	lm_q_t with_big[2];
+
+	setup();
+	LM_CHECK(misc_run(M_RATIO, D_IGNORE, by_zero, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12732 DIVIDE-BY-ZERO") && vm.state.sp == SP - 2 &&
+	    vm.state.t == fix(0));
+	setup();
+	with_big[0] = fix(5);
+	with_big[1] = big_at(OPS, false, 2, big);
+	LM_CHECK(misc_run(M_RATIO, D_IGNORE, with_big, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped_unchanged(LM_STOP_UNIMPLEMENTED, "GCD"));
+	/* A float operand: FDIV, 1/3 of F6. */
+	setup();
+	LM_CHECK(ratio(fix(1), flo_at(OPS, 014000000000u, 02002)) == ext(NUM));
+	LM_CHECK(flonum_is(NUM, 012525252525u, 01777));
+	/* A wrong-type b after a fixnum a: QDIV0. */
+	setup();
+	LM_CHECK(misc_run(M_RATIO, D_IGNORE, (const lm_q_t[]){fix(1),
+	    NIL_WORD}, 2) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("14067 ARGTYP NUMBER M-T 1 QDIV0"));
+}
+
+LM_TEST(numbers_ratio_cons_keeps_the_words_whole)
+{
+	const lm_q_t args[2] = {next(fix(3)), NIL_WORD};
+
+	setup();
+	LM_CHECK(misc_run(M_RATIO_CONS, D_IGNORE, args, 2) == LM_STOP_BUDGET);
+	LM_CHECK(completed() && vm.state.sp == SP - 2 && vm.state.t == ext(NUM));
+	LM_CHECK(peek(NUM) == 01616000000u && peek(NUM + 1) == next(fix(3)) &&
+	    peek(NUM + 2) == NIL_WORD && free_pointer(055) == 3);
 }
 
 LM_TEST(numbers_unsupported_bignums_stop_unchanged)
