@@ -419,7 +419,9 @@ uses is derived from `fef` and `pc`.
 
 The CADR keeps the top of the stack in a hardware buffer. The runtime keeps
 the whole stack in guest memory; the oracle adapter flushes the buffer before
-it exports, so the two views compare word for word.
+it exports, so the two views compare word for word up to the top of the
+stack; words above it, which the buffer never flushed, are not state
+(state contract, exclusion X8).
 
 `ap` is the frame pointer from which `frame.json` indexes a frame's words
 (section 5.3). M-FLAGS, whose binding-block-open bit each frame's exit
@@ -1050,8 +1052,8 @@ after END; it checks the digest before it interprets the sections.
 | IDNT (160 bytes) | profile name (16 bytes, NUL-padded printable ASCII); the microcode version word (`%MICROCODE-VERSION-NUMBER`, the microcode's `A-VERSION`); u32 bytes per disk block; u32 disk blocks; u32 zero; SHA-256 of the base disk image; then for the current band and the current microload the disk label names: name (4 bytes), u32 first block, u32 blocks, u32 zero, SHA-256 of the partition in the base image |
 | MACH (160 bytes) | the `lm_state_t` fields of section 5.1 except `budget` and `stop`, flags (bit 0: deterministic time; bit 1: partial image) and the bus interface status word, laid out as the state contract (`docs/state-contract.md`, section 6.2) gives |
 | AMEM | u32 A-memory window address, u32 A-memory words (1024), u32 zero, u32 zero, then the words |
-| PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count. In a complete image an unrecorded frame is all zero and an all-zero frame is not recorded; in a partial image an unrecorded frame is absent, an engine that reaches one stops with `FAULT` naming it, and a recorded frame may be all zero |
-| DISK | u32 bytes per block, u32 blocks recorded, u64 write generation (block writes since the base image, counting each write), a 16-byte overlay identifier, then per recorded block: u32 block number, u32 zero, the bytes. Block numbers increase strictly and are below the disk's block count. An all-zero identifier means the recorded blocks are every block written since the base image, as they are now (oracle exports, fixtures); otherwise it names the host's persistent overlay (section 11.5) at that write generation and no blocks are recorded |
+| PMEM | u32 words per frame, u32 frames of configured memory, u32 frames recorded, u32 zero, then per recorded frame: u32 frame number, u32 zero, the words. Frame numbers increase strictly and are below the configured count. In a complete image an unrecorded frame is all zero and an all-zero frame is not recorded; in a partial image an unrecorded frame is absent, an engine that reaches one stops with `FAULT` naming it, and the writer records every present frame, all-zero ones included |
+| DISK | u32 bytes per block, u32 blocks recorded, u64 write generation (block writes since the base image, counting each write), a 16-byte overlay identifier, then per recorded block: u32 block number, u32 zero, the bytes. Block numbers increase strictly and are below the disk's block count. An all-zero identifier means the recorded blocks are every block written since the base image, as they are now (oracle exports); in a partial image (fixtures) the identifier is zero and an unrecorded block is absent (state contract, section 6.2); otherwise it names the host's persistent overlay (section 11.5) at that write generation and no blocks are recorded |
 
 The reader also checks that IDNT names the profile it reads with, and the
 recorded geometry against that profile: words per frame (`layout.json` `address_space`), bytes per block
@@ -1060,12 +1062,14 @@ It rejects a record that breaks the content's own consistency: a partition
 outside the disk or with a name that is not non-empty, NUL-padded printable ASCII; a
 MACH record the state contract's version 2 rules reject (flag bits, time
 fields without deterministic time, stack pointers out of order); an
-all-zero frame in a complete image; and with a zero overlay identifier a write
-generation below the blocks recorded. Configured memory is bounded by the
+all-zero frame in a complete image; a partial image with a nonzero overlay
+identifier; and with a zero overlay identifier a write generation below the
+blocks recorded. Configured memory is bounded by the
 runtime's store and the disk by the largest pack, as resource limits.
 AMEM holds the whole A-memory window. A reader takes from it only the
-Lisp-visible words and the device-model words (the Chaosnet transmit and
-mouse tracking state) that the state contract lists; `lm_state_t` comes
+Lisp-visible words and the device-model words (the Chaosnet transmit,
+display selected-sheet and mouse tracking state) that the state contract
+lists; `lm_state_t` comes
 from MACH alone, although an oracle image also holds the microcode's
 A-memory copies of its fields. An image the runtime writes holds zero in
 every other AMEM word. The bus interface status is the one register the

@@ -600,9 +600,11 @@ that falls outside or between its packages.
 
 - [Medium] src/image, tools/state-image: read and write state image
   version 2 (docs/state-contract.md 6.2): the MACH v2 record and its
-  reader rules, AMEM without M words, and the partial-image flag (an absent disk block faults too; an
-  unrecorded frame is absent and faults when reached; an all-zero frame
-  may be recorded). S2.2 fixtures need the partial flag.
+  reader rules, AMEM without M words, the partial-image flag (an
+  unrecorded frame or disk block is absent and faults when reached; every
+  present frame is recorded, all-zero ones included), and the one-time
+  conversion of the version 1 S0.7 exports. S2.2 fixtures need the
+  partial flag.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
@@ -613,9 +615,11 @@ that falls outside or between its packages.
   state contract (1.2) and the pager cite one table.
 - [Low] docs/reference.md, State image export: says the image holds all of
   A- and M-memory; update it when the version 2 export lands (no M words).
-- [Low] docs/state-contract.md D5: `A-DISK-IDLE-TIME` and
-  `A-TV-CLOCK-COUNTER` are zero in both S0.7 exports although the 60 Hz
-  handler counts them; find out whether the reference runs that path.
+- [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
+  `A-DISK-IDLE-TIME` are zero in both S0.7 exports and the meter
+  `A-DISK-WAIT-TIME` at the Listener, although the 60 Hz handler and
+  each swap update them; find out whether the reference runs those
+  paths.
 
 ## Security residuals
 

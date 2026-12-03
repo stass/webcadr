@@ -323,14 +323,16 @@ Fixtures require four things of the state contract
 (`docs/state-contract.md`), which owns the image format from version 2:
 
 - **The partial flag.** MACH flag bit 1 marks an image whose unrecorded
-  frames are absent; such an image may record an all-zero frame; an engine
-  that reaches an absent frame, to read or to write, stops with `FAULT`
-  naming it.
-- **Partial covers the disk.** In a partial image a disk block that is not
-  recorded is absent, like a frame, and an engine that starts a disk
-  transfer stops with `FAULT`. Without this the DISK section's rule (a zero
-  overlay identifier means every written block is recorded) would force
-  22 MB of blocks into every fixture.
+  frames are absent; such an image records every frame it holds, all-zero
+  ones included; an engine that reaches an absent frame, to read or to
+  write, stops with `FAULT` naming it.
+- **Partial covers the disk.** In a partial image the overlay identifier
+  is zero and a disk block that is not recorded is absent, like a frame;
+  an engine that starts a transfer, read or write, touching an absent
+  block stops with `FAULT` naming it. A fixture records no blocks, so any
+  transfer stops. Without this the DISK section's rule (a zero overlay
+  identifier means every written block is recorded) would force 22 MB of
+  blocks into every fixture.
 - **Stack words above sp are not state.** The export flushes only the live
   buffer words, so a frame's words above sp hold what memory last held,
   while an engine without a buffer leaves its popped values there.
