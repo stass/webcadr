@@ -52,7 +52,8 @@
  * them come from the boot contract (S3.1); until a caller sets
  * constants_known, localp_known, nil_known or true_known, a register-4
  * operand, a LOCAL address, a NIL test or an operation that may produce
- * NIL or T stops LM_STOP_UNIMPLEMENTED.
+ * NIL or T stops LM_STOP_UNIMPLEMENTED. The interpreter also sets
+ * localp_known itself when a frame is entered (14.4) or returns (14.8).
  *
  * band names the band the world came from, for reports; it may be NULL.
  */

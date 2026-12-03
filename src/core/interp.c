@@ -261,7 +261,7 @@ lm_t0_local_address(lm_t *vm, const insn_t *in, lm_vaddr_t *va)
 
 	if (!vm->localp_known)
 		return lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
-		    "a LOCAL address before the first frame returns (state contract D7)",
+		    "a LOCAL address before the first frame is entered or returns (state contract D7)",
 		    NULL, 0);
 	if (!lm_t0_pdl_read(vm, in, vm->state.ap, LM_LP_ENTRY_STATE, &entry))
 		return false;

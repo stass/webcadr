@@ -300,12 +300,14 @@ LM_TEST(interp_e4_local_adds_the_local_block_origin)
 	LM_CHECK(peek(SP + 1) == w(LM_CDR_NEXT, LM_DTP_LIST, 0123456));
 }
 
-LM_TEST(interp_local_before_the_first_return_stops)
+LM_TEST(interp_local_before_the_first_entry_or_return_stops)
 {
 	setup();
 	vm.localp_known = false;
 	LM_CHECK(run1(MOVE(D_IGNORE, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.t == FIX(1));
+	LM_CHECK(vm.state.stop.what != NULL && strstr(vm.state.stop.what,
+	    "before the first frame is entered or returns") != NULL);
 }
 
 LM_TEST(interp_e5_arg_starts_after_the_frame_pointer)
@@ -493,7 +495,7 @@ LM_TEST(interp_e13_d_return_hands_t_to_the_return)
 	/* The frame's call state is 0, so the return stops at 14.8 step 7. */
 	LM_CHECK(run1(MOVE(D_RETURN, 5, 0), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.trap == NULL);
-	LM_CHECK(strstr(vm.state.stop.what, "S3.7") != NULL);
+	LM_CHECK(vm.state.stop.what != NULL && strstr(vm.state.stop.what, "S3.7") != NULL);
 	LM_CHECK(vm.state.t == FIX(5) && vm.state.sp == AP - 4);
 }
 
@@ -1809,7 +1811,7 @@ LM_TEST(list_misc_rows_hand_d_return_and_d_last_to_the_call_package)
 	/* The operation runs first; the frame's call state 0 stops the return. */
 	LM_CHECK(run1(misc(MISC_CADDR, D_RETURN), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(vm.state.t == FIX(3) && vm.state.sp == AP - 4);
-	LM_CHECK(strstr(vm.state.stop.what, "S3.7") != NULL);
+	LM_CHECK(vm.state.stop.what != NULL && strstr(vm.state.stop.what, "S3.7") != NULL);
 	lists();
 	arg(NIL);
 	vm.state.ipmark = SP;

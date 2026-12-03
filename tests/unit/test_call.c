@@ -303,7 +303,6 @@ LM_TEST(call_c2_return_to_d_pdl)
 LM_TEST(call_c3_one_argument_returns_to_d_ignore)
 {
 	setup();
-	vm.localp_known = false;
 	LM_CHECK(step_at(CODE, op(OP_CALL, D_IGNORE, R_FEF_REG, S_H)) ==
 	    LM_STOP_BUDGET);
 	LM_CHECK(peek(05005) == FIX(04010) && peek(05010) == FEFP(H_FEF));
@@ -313,11 +312,25 @@ LM_TEST(call_c3_one_argument_returns_to_d_ignore)
 	LM_CHECK(peek(05011) == LAST(FIX(3)) && peek(04776) == FIX(043));
 	LM_CHECK(vm.state.ap == 05010 && peek(05007) == FIX(0402));
 	LM_CHECK(vm.state.pc == 024 && vm.state.t == 0 && vm.state.sp == 05011);
+	vm.localp_known = false;
 	LM_CHECK(run(1));
 	LM_CHECK(vm.state.sp == SP && vm.state.ap == AP && vm.state.ipmark == AP);
 	LM_CHECK(vm.state.pc == 043 && vm.state.t == FIX(3));
-	/* The first return makes LOCAL addresses known (D7). */
+	/* A return makes LOCAL addresses known (D7). */
 	LM_CHECK(vm.localp_known);
+}
+
+LM_TEST(call_entry_makes_local_addresses_known)
+{
+	setup();
+	vm.localp_known = false;
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_PDL, R_FEF_REG, S_G)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.localp_known);
+	/* G's MOVE D-RETURN LOCAL|0 runs before any frame has returned (D7). */
+	LM_CHECK(run(1));
+	LM_CHECK(vm.state.sp == 05005 && peek(05005) == NEXT(NIL));
+	LM_CHECK(vm.state.fef == FEFP(CALLER) && vm.state.pc == 041);
 }
 
 /* Calls K with the arguments FIX 3 (ARG|0) and FIX 7 (LOCAL|0). */
@@ -867,14 +880,63 @@ LM_TEST(call_adl_absent_special_optional_binds_to_its_current_value)
 	LM_CHECK(peek(05011) == NIL && vm.state.sp == 05011);
 	LM_CHECK(peek(CELL) == w(LM_CDR_NIL, LM_DTP_FIX, 077) && qbbfl());
 	LM_CHECK(vm.state.sb == SPDL_O + 1 && vm.state.t == FEFP(Z_FEF + 7));
-	/* An S-V slot past the FEF's length stops. */
+}
+
+LM_TEST(call_adl_absent_special_optional_reads_a_null_cell_without_trapping)
+{
+	const lm_q_t null = w(LM_CDR_NIL, LM_DTP_NULL, SYM + 7);
+
 	setup();
 	adl_fef(Z_FEF, 044, 1);
-	poke(Z_FEF + LM_FEFHI_STORAGE_LENGTH, FIX(6 + 1));
-	poke(Z_FEF + 7, adl(LM_FEF_ARG_AUX, LM_FEF_INI_NIL, true));
+	poke(Z_FEF + 6, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CELL));
+	poke(Z_FEF + 7, adl(LM_FEF_ARG_OPT, LM_FEF_INI_NONE, true));
+	poke(CELL, null);
 	poke(CALLER + S_G, FEFP(Z_FEF));
-	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) !=
+	/* TRANSPORT-NO-TRAP reads the unbound cell; the binding keeps it. */
+	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_G)) ==
 	    LM_STOP_BUDGET);
+	LM_CHECK(peek(05011) == NIL && vm.state.sp == 05011);
+	LM_CHECK(peek(CELL) == null && qbbfl());
+	LM_CHECK(vm.state.sb == SPDL_O + 1 && vm.state.t == FEFP(Z_FEF + 7));
+	/* The binding saved the null word, so unbinding restores it. */
+	LM_CHECK(lm_q_data_type(peek(SPDL_O)) == LM_DTP_NULL &&
+	    lm_q_pointer(peek(SPDL_O)) == SYM + 7);
+}
+
+LM_TEST(call_fast_special_argument_past_the_fef_length_stops)
+{
+	setup();
+	/*
+	 * Length 8 with the start PC at word 7, the last word inside the FEF:
+	 * S-V slots 0 and 1 are words 6 and 7, slot 2 is word 8. Word 7 is
+	 * both slot 1 and the first code word; entry stops before any code
+	 * runs, so it only matters as a slot.
+	 */
+	special_fef(S_FEF, 016);
+	poke(S_FEF + LM_FEFHI_STORAGE_LENGTH, FIX(8));
+	poke(S_FEF + LM_FEFHI_FAST_ARG_OPT,
+	    FIX((3u << LM_FEFHI_FSO_MIN_ARGS_POS) | 3u));
+	poke(S_FEF + LM_FEFHI_SV_BITMAP, FIX(LM_FEFHI_SVM_ACTIVE_MASK |
+	    LM_FEFHI_SVM_HIGH_BIT_MASK | (LM_FEFHI_SVM_HIGH_BIT_MASK >> 1) |
+	    (LM_FEFHI_SVM_HIGH_BIT_MASK >> 2)));
+	poke(S_FEF + 7, w(0, LM_DTP_EXTERNAL_VALUE_CELL_POINTER, CELL + 1));
+	poke(CELL, FIX(077));
+	poke(CELL + 1, FIX(066));
+	vm.localp_known = false;
+	LM_CHECK(step_at(CODE, op(OP_CALL, D_PDL, R_FEF_REG, S_S)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(041, op(OP_MOVE, D_PDL, R_FEF_REG, S_ONE)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(042, op(OP_MOVE, D_PDL, R_FEF_REG, S_TWO)) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(step_at(043, op(OP_MOVE, D_LAST, R_FEF_REG, S_FOUR)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED, "S-V slot past the FEF's length"));
+	/* The first two special arguments were bound. */
+	LM_CHECK(vm.state.sb == SPDL_O + 3);
+	LM_CHECK(peek(CELL) == FIX(1) && peek(CELL + 1) == FIX(2));
+	/* An entry that stopped leaves LOCAL addresses unknown (D7). */
+	LM_CHECK(!vm.localp_known);
 }
 
 LM_TEST(call_adl_entries_the_microcode_halts_on_or_the_contract_leaves_open_stop)

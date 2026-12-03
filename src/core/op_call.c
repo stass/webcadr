@@ -763,6 +763,8 @@ lm_t0_call_activate(lm_t *vm, const insn_t *in)
 	if (!(fef.fast_arg ? enter_fast(vm, in, &fef, &e) :
 	    enter_adl(vm, in, &fef, &e)))
 		return false;
+	/* The entry state is written: LOCAL addresses are derived (D7). */
+	vm->localp_known = true;
 	return finish_entry(vm, in, &e);
 }
 

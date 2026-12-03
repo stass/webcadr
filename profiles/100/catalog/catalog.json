@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "5512287e2a4dff1b0ee6b4873da78b39cfc091cc026f5e7ea9408282d859b142"
+      "sha256": "274e0cda321691561f0ed6293c2347c36f7b20bee7b0d0e3c0f34747ddd137d2"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -178,7 +178,7 @@
         "SELF-NOT-INSTANCE (register 7, offsets 0-76)",
         "ILLEGAL-INSTRUCTION (register 7, offsets 70-76, and extended addresses)",
         "halt on DTP-GC-FORWARD (typed read)",
-        "stops: DTP-SELF-REF-POINTER or old-space operand, PDL address outside the regular PDL (section 1), LOCAL before the first return (D7), push past the PDL limit (D6)"
+        "stops: DTP-SELF-REF-POINTER or old-space operand, PDL address outside the regular PDL (section 1), LOCAL before the first frame is entered or returns (D7), push past the PDL limit (D6)"
       ],
       "allocates": "no; D-LAST and D-RETURN hand over to S2.7, whose rows say",
       "external_effects": [],
@@ -1817,7 +1817,7 @@
       "traps": [
         "ILLEGAL-INSTRUCTION on registers 4 and 7, no restart",
         "FEF: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
-        "stop before the first return for LOCAL (D7, section 4.3); push past the PDL limit (D6)"
+        "stop before the first frame is entered or returns for LOCAL (D7, section 4.3); push past the PDL limit (D6)"
       ],
       "allocates": "no",
       "external_effects": [],
