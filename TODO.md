@@ -291,10 +291,9 @@ that falls outside or between its packages.
   three (`UAPLY4R+1`, `M-T-TO-STACK`, `QMDDR`). Extract the set
   mechanically from the microcode 323 image into a table the runtime
   binds its continuations to.
-- [Medium] design.md 4.5, plan.md: the extra-PDL write barrier runs in
-  every Listener session (evidence/E8.md), so it belongs in the typed
-  write of the access funnel and needs a plan package before the Listener
-  gate; collector work sits only in S4.4. Write its contract from
+- [Medium] design.md 4.5, plan.md S3.3a: the extra-PDL write barrier runs
+  in every Listener session (evidence/E8.md) and belongs in the typed
+  write of the access funnel. Write its contract from
   `EXTRA-PDL-TRAP` (sys/ucadr/uc-transporter.lisp around line 452): no
   copy for a store into the extra PDL itself or into the PDL buffer, the
   forwarding word left behind, and the copying of the object's boxed

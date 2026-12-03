@@ -112,6 +112,7 @@ before S2 starts.
 | S3.1 | `docs/boot-contract.md` and `lm_boot` (E6) | Direct-boot state equals the first-instruction export except listed fields |
 | S3.2 | Pager: fault path, eviction, wired tables (design 8.2) | Page-table words match the reference at checkpoints during boot |
 | S3.3 | Allocator over area and region tables | Addresses of allocated objects match the reference |
+| S3.3a | Extra-PDL write barrier in the typed write and the transporter's copy into a COPY region (E8: numbers are consed in the extra PDL and copied on store in every session, with the collector off) | Storing an extra-PDL number copies it to the address the reference allocates |
 | S3.4 | Microcode variables at their guest addresses; clock and event replay | Boot reads recorded values at recorded counts |
 | S3.5 | Remaining callee types: microcode entry, closure, interpreted function, entity, instance, select-method, array | Fixture per type |
 | S3.6 | Catch, throw, unwind, multiple values | Fixtures |
