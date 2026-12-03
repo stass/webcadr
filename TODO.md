@@ -28,6 +28,15 @@ that falls outside or between its packages.
   (d) unwind-protect exits and actions: `POP-OPEN-CALL` (10.2),
   `%UNWIND-PROTECT-CONTINUE` (10.3), the action call and token 2535
   (9.6).
+- [High] plan S3.10, profiles/100/catalog/contracts.json, docs/
+  instruction-contract.md 19.4: the resumed System 100 boot (`lm boot
+  DISK --state S`, then `lm run --disk DISK S N` on a scratch copy of the
+  release disk) passes no stop and stops `UNIMPLEMENTED` at boundary 21,
+  fef 04002330000 pc 1007, on `015576 BOUNDP D-IGNORE` (row `MISC 382`).
+  The row has no contract (its catalog entry's `contract` is `null`, and
+  no contract document names it), so no handler can be written yet. Spec
+  role: specify `BOUNDP` (its neighbour `FBOUNDP`, `MISC 380`, is in
+  19.4), then implement it and rerun the boot to its next stop.
 
 ## Bugs by subsystem
 
