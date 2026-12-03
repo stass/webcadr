@@ -590,11 +590,6 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [High] plan.md: the local file system needs the virtual Chaosnet file and
-  time peer (E11 part 3, design 11.4), which the plan schedules at S7.1,
-  after the local-file workload S4.5 and gate G3 that rely on it. Move the
-  peer (or the part of it that serves the release tree and the time)
-  ahead of S4.5.
 - [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find

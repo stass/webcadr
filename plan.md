@@ -134,6 +134,7 @@ under ASan and UBSan once on the integrated tree.
 | S4.2 | Display primitives (bit-block transfer, character and line drawing) and TV registers | Window-system screens match reference frame dumps |
 | S4.3 | Mouse and interactive keyboard, clock in interactive mode | Scripted pointer session matches |
 | S4.4 | Collector cooperation: old-space flag, transport, scavenging (design 8.1) | Repeated forced flips during a workload; object graph and addresses match the reference |
+| S4.4a | Chaosnet device and the minimal in-process peer: the time service and a read-only file service for the pinned release tree as the system host, with the login it needs (E11 part 3: `LOD2` lacks the local file system and loads it from the system host) | Boot takes the date from the peer; `(make-system (quote local-file))` loads; `(fs:initialize-file-system)` formats `FILE` |
 | S4.5 | Local file system workload (E11): Zmacs edit, save, compile, load | Scripted session passes |
 | S4.6 | `DISK-SAVE` | Saved band boots here and in `usim` |
 | S4.7 | *(repeat)* Remaining catalog rows reached by the workload suite | No `UNIMPLEMENTED` stop in the suite; `docs/compatibility.md` lists what is untested |
@@ -177,7 +178,7 @@ and off by default, and the stage ends with the report.
 
 | ID | Package | Done when |
 |---|---|---|
-| S7.1 | Chaosnet device and in-process switch | Guest sends and receives packets to a test peer |
+| S7.1 | In-process Chaosnet switch beyond the S4.4a peer: other services and hosts | Guest sends and receives packets to a test peer |
 | S7.2 | File peer: MINI and the FILE subset the guest uses, over a user-chosen directory | Guest loads a source file from the host; traversal rejected |
 | S7.3 | Boot `LOD1`, build the world from pinned sources, save, boot the result | Rebuilt band passes the G3 suite |
 | S7.4 | File import and export in the browser through the same peer | Browser test |
