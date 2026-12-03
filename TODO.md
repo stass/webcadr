@@ -1162,8 +1162,7 @@ that falls outside or between its packages.
   naming 17.7 or the block's innermost token. No fixture reaches the
   guest call, the resume or a trap inside the five rows:
   `s27/call-1035007651` runs `PUSH-CDR-IF-CAR-EQUAL` (17.9) without a
-  trap and stops at the next instruction, `INDICATORS-VALUE` (`MISC
-  525`), which has no contract.
+  trap.
 
 - [Medium] src/core, docs/instruction-contract.md 18: the rows of parts
   A and B are implemented; of part B's, only AREFI-NEW SET-AR-1 and an
@@ -1181,8 +1180,21 @@ that falls outside or between its packages.
   5) and the old AREFI form `MISC STORE-ARRAY-LEADER` (11,
   `XSALDR-AREFI`); counts from `profiles/100/catalog/frequency.txt`.
 - [Medium] src/core: `s27/call-1035007658` stops on
-  `MAKE-STACK-CLOSURE`, which belongs to S3.5 with the write tests of
-  S3.3a.
+  `MAKE-STACK-CLOSURE` (`QIND4`), which `docs/callee-contract.md` 4.2
+  specifies and nothing implements yet; it belongs to S3.5 with the
+  write tests of S3.3a.
+- [Medium] src/core/op_list.c: `FIND-POSITION-IN-LIST` (`MISC 325`,
+  instruction contract 12.11, worked example E34) is specified and not
+  implemented; `s011/body-150026696` reaches it at boundary 150026718
+  (result `FIX 6`). The trap continuations of MEMQ,
+  FIND-POSITION-IN-LIST and PUSH-CDR-STORE-CAR-IF-CONS keep `M-A`, the
+  car, at a trap in the cdr part of the CAR-and-CDR step (12.2).
+- [High] docs/instruction-contract.md 3.2, 12.11: a list walk can make
+  no memory access at all (a symbol under car- and cdr-of-symbol mode 2
+  has car `NIL` and cdr itself), and the CADR hangs on it. MEMQ's and
+  FIND-POSITION-IN-LIST's walks are bounded only by 3.2, so a 3.2 limit
+  counted in funnel accesses must also count such steps, or a guest
+  hangs the worker.
 - [High] src/core/op_arith.c, src/core/op_equal.c: what remains of
   docs/numbers-contract.md stops `UNIMPLEMENTED` naming S3.11: the
   call-out to Lisp for a rational or complex operand (6.5, and EQL of two
@@ -1248,7 +1260,7 @@ that falls outside or between its packages.
   (S3.5) before it passes. The one committed `GET` window,
   `s011/body-150026696`, is a `GET` of a `DTP-LOCATIVE` (a plist on the
   PDL); it agrees through the `GET` and stops at `FIND-POSITION-IN-LIST`
-  (`MISC 325`), which has no contract.
+  (`MISC 325`, 12.11), which is specified and not implemented.
 - [Medium] src/core/op_plist.c `named_structure_check`: 20.2 defines
   the five words INTERNAL-GET-2 and -3 push around the named-structure
   check (`k`, `e`, `k`, `o`, `o`; 20.3 step 2 sets `M-A` := `k`), but

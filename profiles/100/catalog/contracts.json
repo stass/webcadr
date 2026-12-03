@@ -861,7 +861,7 @@
         "t",
         "sp",
         "pc",
-        "M-B, M-C, M-D (in the continuation at a trap)",
+        "M-A (at a trap in the cdr part), M-B, M-C, M-D (in the continuation at a trap)",
         "word at the new sp (D-PDL, D-LAST)",
         "frame state through S2.7 (D-RETURN, D-LAST)"
       ],
@@ -881,6 +881,39 @@
       "handler": "lm_t0_op_memq (src/core/op_list.c)",
       "test": "unit: tests/unit/test_interp.c, list_e30 and the other list_memq_ tests, the circular-list bound included; no reference fixture (S2.2)",
       "status": "implemented"
+    },
+    "MISC 325": {
+      "contract": "docs/instruction-contract.md section 12.11: pop LIST, then ELEMENT; m := FIX 0; walk the list by the CAR-and-CDR step (section 12.5), adding 1 to the whole word m before each step, until a car is ELEMENT (result: the word m - 1, FIX n - 1 for n links counted) or the list is NIL (result: NIL); deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7; the CAR-and-CDR step pushes and pops 1 on a non-list",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "NIL",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-A (the car), M-B (the count), M-C (the list), M-D (the item) (in the continuation at a trap)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t without counting it again, then the comparison and the walk, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "halt on a forwarding or self-reference data type in the CAR-and-CDR step (section 12.5)",
+        "a walk that reaches the limit of section 3.2 (a circular list) stops UNIMPLEMENTED naming the row, the list and the count, with the state section 3.2 gives (section 12.11)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
     },
     "MISC 343": {
       "contract": "docs/instruction-contract.md section 12.12: pop OFFSET, then POINTER; TRANSPORT-HEADER read at the pointer, then TRANSPORT read at its location plus the offset; deliver by section 6.6",

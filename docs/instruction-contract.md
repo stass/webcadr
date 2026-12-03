@@ -1120,10 +1120,12 @@ DEFMIC number follows the name.
 | `QICDAR CDAR` | CDAR | 12.6 | 134 | 150 |
 | `QIND3 PUSH-E` | PUSH-E | 12.9 | 182 | 48 |
 | `QIND2 SETE-CDDR` | SETE-CDDR | 12.8 | 186 | 44 |
+| `MISC 325` | FIND-POSITION-IN-LIST (505) | 12.11 | 196 | 31 |
 | `QIND4 PUSH-CDR-STORE-CAR-IF-CONS` | PUSH-CDR-STORE-CAR-IF-CONS | 12.10 | 211 | 19 |
 
 The MISC rows are the data-movement, list and predicate rows among the
-40 most executed MISC rows, with ATOM added. The rows of these kinds
+40 most executed MISC rows, with ATOM and FIND-POSITION-IN-LIST added
+(the latter shares MEMQ's walk). The rows of these kinds
 left out are listed in 12.13.
 
 ### 12.2 Shared definitions
@@ -1191,8 +1193,9 @@ handler also reads some of them for its message (the error table's
 | CAR to CDDR | any step | the trapped step, the rest of 12.6's steps, the delivery | `t` |
 | CADDR, CADDDR | any step | the trapped step, the rest, the delivery | `t`; `M-A` the argument (uc-fctns 282-286, 482-487) |
 | SETE-CDR, SETE-CDDR | any step | the trapped step, the rest, the store | `t` |
-| MEMQ | the CAR-and-CDR step | that step, then the comparison of 12.11 | `t`; `M-C` the item `x`; `M-D` the link; `M-B` the list as popped (uc-fctns 2143-2154) |
-| PUSH-CDR-STORE-CAR-IF-CONS | the CAR-and-CDR step | that step, the push, the store | `t` |
+| MEMQ | the CAR-and-CDR step | that step, then the comparison of 12.11 | `t`; `M-C` the item `x`; `M-D` the link; `M-B` the list as popped (uc-fctns 2143-2154); at a trap in the cdr part, `M-A` the car (uc-fctns 116-117, 126) |
+| FIND-POSITION-IN-LIST | the CAR-and-CDR step | that step, then the comparison of 12.11 | `t`; `M-D` the item `x`; `M-C` the list as popped (its typed pointer); `M-B` the count `m`, `FIX (i + 1)` when the link being stepped is at position `i` (uc-fctns 2183-2195); at a trap in the cdr part, `M-A` the car |
+| PUSH-CDR-STORE-CAR-IF-CONS | the CAR-and-CDR step | that step, the push, the store | `t`; at a trap in the cdr part, `M-A` the car (uc-macrocode 770-773) |
 | %P-CONTENTS-OFFSET | the read of step 1 | step 2 | `M-B` the offset; `VMA` the location `L` of step 1 (uc-fctns 1700-1704) |
 
 At a trap in either read of %P-CONTENTS-OFFSET, `t` is what the
@@ -1277,8 +1280,9 @@ cdr-of-number mode, as the CAR step's number row, with the CDR entry.
 ### 12.5 The CAR-and-CDR step
 
 `CARCDR` (uc-fctns 111-128; the dispatch `SKIP-IF-LIST`, uc-parameters
-1426-1459). Input `t`; output the car and the cdr of `t`. MEMQ and
-PUSH-CDR-STORE-CAR-IF-CONS use it. On the data type of `t`:
+1426-1459). Input `t`; output the car and the cdr of `t`. MEMQ,
+FIND-POSITION-IN-LIST and PUSH-CDR-STORE-CAR-IF-CONS use it. On the
+data type of `t`:
 
 * `DTP-LIST`: the car is the CAR step's result and the cdr the CDR
   step's, both on `t`. The microcode reads the cell once: when the
@@ -1398,7 +1402,7 @@ Stack effect: pops 1, and pushes 1 when the popped word is a list. The
 push comes before the store, so a store that stops (register 4 or 7,
 section 5) leaves the cdr pushed.
 
-### 12.11 Predicates: EQ, NOT, ATOM and MEMQ
+### 12.11 Predicates and list searches: EQ, NOT, ATOM, MEMQ and FIND-POSITION-IN-LIST
 
 **EQ, ND2** (`QIEQ`, uc-macrocode 608-613). Fetch by section 4, then pop
 the word at `sp`; `t` := `T` if `t` is the popped word, else `NIL`. No
@@ -1450,6 +1454,52 @@ through the funnel takes about 0.8 s (the Wasm build's time is
 unmeasured), which a slice overruns once, at the stop; a walk that
 ends before the limit retires the instruction, and the slice ends at
 the next instruction boundary as usual.
+
+**FIND-POSITION-IN-LIST, MISC 325** (`XFPIL`, uc-fctns 2183-2195;
+`DEFMIC` 505, `sys/cold/defmic.lisp` 204). Arguments `(ELEMENT LIST)`.
+Pop `LIST` into `t`, then `ELEMENT` into `x`, both as typed pointers;
+`m` := the word of data type `DTP-FIX`, pointer 0 and CDR code 0 (the
+count, `FIX 0`). Then repeat:
+
+1. If `t` is `NIL`, the result is `NIL`.
+2. `m` := `m + 1`, a 32-bit add on the whole word; run the CAR-and-CDR
+   step on `t`; `t` := the cdr.
+3. If the car is `x`, the result is the word `m - 1`, a 32-bit subtract
+   on the whole word.
+
+Deliver the result. Pops 2. While fewer than 2^24 links have been
+counted the result is the fixnum `FIX (n - 1)`, CDR code 0, where `n` is
+the number of links counted: the position of the link whose car is
+`x`, counting the first link as 0. The whole-word arithmetic is the
+microcode's (`M-B`, uc-fctns 2189, 2192, 2195): a result `m - 1` of
+2^24 or more in the pointer field reads as a negative fixnum, and one
+of 2^25 or more has carried into the data-type field. Within one run of the walk 3.2
+bounds the count below that; a walk restarted by trap handlers keeps
+its count across the traps (12.2) and can pass it, and the result is
+then the word as computed.
+
+"Is" is 12.2's comparison, as in MEMQ: a fixnum, character or small
+flonum item matches the same immediate value, and an extended number
+(bignum, flonum) only the same object. A list that ends in an atom other
+than `NIL` takes that atom into the CAR-and-CDR step, as in MEMQ.
+
+**Traps.** A trap in the CAR-and-CDR step (12.2's table) leaves `m` with
+the trapped link already counted. The restart reruns the trapped CAR or
+CDR step of 12.2 on the replacement in `t`, then the rest of the
+CAR-and-CDR step as 12.5 gives it, then step 3; `m` is not incremented
+again (the add precedes the step, and the restart resumes inside it).
+
+**FIND-POSITION-IN-LIST on a circular list** loops on the CADR as MEMQ
+does, until a sequence break is taken inside the CAR-and-CDR read. The
+runtime bounds the walk by 3.2, as it bounds MEMQ's, and the row defines
+no limit of its own: a walk that reaches 3.2's limit stops
+`UNIMPLEMENTED` with a report naming FIND-POSITION-IN-LIST, the list and
+the count, with the state 3.2 gives for the stop. Some walks make no
+memory access at all: a symbol other than `NIL` under car-of-symbol mode
+2 and cdr-of-symbol mode 2 (12.3, 12.4) has car `NIL` and cdr itself,
+read from no word, so on the CADR the routine loops without a sequence
+break and the machine hangs. 3.2's limit must end such a walk too
+(MEMQ's likewise).
 
 ### 12.12 POPPDL-n, %P-CONTENTS-OFFSET and %P-DATA-TYPE
 
@@ -1603,6 +1653,21 @@ which is below 5016, so the block is flushed: `ipmark` = 5016 - 16 =
 `NULL 300077`: `t` = `FIX 1`, the data-type code of `DTP-NULL`; nothing
 traps.
 
+**E34. FIND-POSITION-IN-LIST.** The list of E30 (the word at 100002
+has `CDR-NIL`), with the item `FIX 3/NEXT` at 5011 and the list `LIST
+100000/NEXT` at 5012 (`sp` 5012). `FIND-POSITION-IN-LIST` with D-PDL
+pops both (`sp` 5010) and walks `LIST 100000` (`n` = 1, car `FIX 1`),
+`LIST 100001` (`n` = 2, car `FIX 2`) and `LIST 100002` (`n` = 3, car
+`FIX 3`, the item): `t` = `FIX 2`, pushed as `FIX 2/NEXT` at 5011, `sp`
+5011. With the item `FIX 4` the third step's cdr is `NIL` (`CDR-NIL`)
+and the walk ends there: `t` = `NIL`. In the reference window
+`s011/body-150026696`, boundary 150026718 is `FIND-POSITION-IN-LIST`
+with D-PDL (instruction 55505: opcode 15, destination 1, misc number
+505; 13, 1 and 325 decimal) with `sp` 634327: the list at 634327 is `LIST 6767025/NEXT` (word
+33406767025) and the item at 634326 is the symbol `SYMBOL 2023254/NEXT`
+(word 30602023254). At the next boundary `sp` is 634326 and holds `FIX
+6/NEXT` (word 31200000006): the item is the car of the seventh link.
+
 ### 12.15 Unverified points and open questions
 
 * **U7. CDR of a symbol in cdr-of-symbol mode 2.** The microcode returns
@@ -1612,7 +1677,8 @@ traps.
   Default: the microcode's reading.
 * **U8. Sequence breaks inside a step.** The CAR-and-CDR step's read is
   a point where the CADR takes a pending sequence break inside the
-  instruction (MEMQ, PUSH-CDR-STORE-CAR-IF-CONS). The runtime takes
+  instruction (MEMQ, FIND-POSITION-IN-LIST,
+  PUSH-CDR-STORE-CAR-IF-CONS). The runtime takes
   sequence breaks at instruction boundaries only, so a request pending
   during a long MEMQ is taken after it. Experiment: the lockstep with a
   sequence-break request raised during a MEMQ over a long list; if the
