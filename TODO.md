@@ -388,6 +388,12 @@ that falls outside or between its packages.
   them are refused), so a name moved to the wrong list still passes. Look
   each name up in the list it belongs to if the lists grow.
 
+- [Medium] tools/lib/lm/profile/layout.rb, ucode.rb: the address of
+  `A-LOWEST-DIRECT-VIRTUAL-ADDRESS` is in both layout.json and ucode.json,
+  read from the same `ucadr.sym` line, and nothing checks they agree. Move
+  the symbol-file reader out of the ucode extractor into a shared module
+  that both tables use.
+
 ### Decoder
 
 - [Low] tests/fuzz/fuzz_fef.c: the input repeats to fill a FEF of up to
