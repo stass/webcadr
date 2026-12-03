@@ -36,8 +36,10 @@ module LM
     MAX_BYTES = 1 << 30
     DIGEST_BYTES = 32
 
-    # What the image's identity and geometry must match, from the profile tables.
-    Geometry = Data.define(:profile, :frame_words, :block_bytes, :a_memory_address)
+    # What the image's identity and geometry must match, from the profile
+    # tables; max_disk_blocks is the largest pack type's size, the most any
+    # disk label can describe.
+    Geometry = Data.define(:profile, :frame_words, :block_bytes, :max_disk_blocks, :a_memory_address)
 
     Partition = Data.define(:name, :start, :size, :sha256)
     Identity = Data.define(:profile, :microcode_version, :block_bytes, :disk_blocks, :disk_sha256,
@@ -81,7 +83,9 @@ module LM
       raise ProfileError, "#{dir}/layout.json has no a_memory window" unless window
 
       Geometry.new(profile: File.basename(dir), frame_words: layout.dig("address_space", "page_size"),
-                   block_bytes: disk.dig("block", "words") * 4, a_memory_address: window.fetch("address"))
+                   block_bytes: disk.dig("block", "words") * 4,
+                   max_disk_blocks: disk.dig("geometry", "entries").map { _1.fetch("blocks") }.max,
+                   a_memory_address: window.fetch("address"))
     end
 
     # A bounded reader over the image bytes; every read checks the bytes remain.
@@ -157,6 +161,7 @@ module LM
       block_bytes = cursor.u32("block size")
       expect(block_bytes, geometry.block_bytes, "IDNT block size")
       disk_blocks = cursor.u32("disk blocks")
+      within(disk_blocks, 1..geometry.max_disk_blocks, "disk blocks")
       cursor.zero(4, "IDNT reserved field")
       disk_sha256 = cursor.take(DIGEST_BYTES, "disk digest").unpack1("H*")
       band, microload = %w[band microload].map { partition(cursor, _1, disk_blocks:) }
@@ -165,6 +170,8 @@ module LM
 
     def partition(cursor, what, disk_blocks:)
       name = text(cursor.take(4, "#{what} name"), "#{what} name")
+      raise ImageError, "#{what} name \"\" is not a partition name" if name.empty?
+
       start = cursor.u32("#{what} start")
       size = cursor.u32("#{what} size")
       raise ImageError, "#{what} #{name.inspect} (#{start} + #{size}) runs past #{disk_blocks} blocks" if start + size > disk_blocks
@@ -184,17 +191,19 @@ module LM
       raise ImageError, "MACH flags #{flags} has undefined bits" unless (flags & ~1).zero?
 
       check_pdl(regs, pdl)
-      raise ImageError, "MACH has event counts without deterministic time" if flags.zero? && events.values.any?(&:positive?)
+      raise ImageError, "MACH has replayed events without deterministic time" if flags.zero? && events[:events_delivered].positive?
 
       Machine.new(icount:, deterministic: flags == 1, **regs, **events, **pdl)
     end
 
     def check_pdl(regs, pdl)
       pdl.each { |name, index| raise ImageError, "#{name} #{index} is not a PDL buffer index" unless index < PDL_BUFFER_WORDS }
-      live = (pdl[:pdl_pointer] - pdl[:pdl_head] + 1) % PDL_BUFFER_WORDS
+      # Live words run from head to pointer inclusive: 1 through 1024.
+      index = (pdl[:pdl_pointer] - pdl[:pdl_head]) % PDL_BUFFER_WORDS
+      live = index + 1
       raise ImageError, "pdl_words #{regs[:pdl_words]}, the buffer pointers give #{live}" unless regs[:pdl_words] == live
 
-      sp = (regs[:pdl_base] + ((pdl[:pdl_pointer] - pdl[:pdl_head]) % PDL_BUFFER_WORDS)) & POINTER_MASK
+      sp = (regs[:pdl_base] + index) & POINTER_MASK
       raise ImageError, "sp #{regs[:sp].to_s(8)}, the buffer pointers give #{sp.to_s(8)}" unless regs[:sp] == sp
     end
 
@@ -212,7 +221,7 @@ module LM
       frame_words = cursor.u32("frame words")
       expect(frame_words, geometry.frame_words, "frame words")
       total = cursor.u32("frames")
-      raise ImageError, "#{total} frames is over the #{MAX_FRAMES}-frame limit" if total > MAX_FRAMES
+      within(total, 1..MAX_FRAMES, "frames")
 
       count = cursor.u32("frame count")
       cursor.zero(4, "PMEM reserved field")
@@ -273,6 +282,10 @@ module LM
       raise ImageError, "#{what} is #{cursor.remaining} bytes, expected #{bytes}" unless cursor.remaining == bytes
     end
 
+    def within(value, range, what)
+      raise ImageError, "#{what} #{value} is outside #{range}" unless range.cover?(value)
+    end
+
     def expect(value, wanted, what)
       raise ImageError, "#{what} #{value}, expected #{wanted}" unless value == wanted
     end
@@ -286,6 +299,6 @@ module LM
     end
 
     private_class_method :header, :section, :identity, :partition, :machine, :check_pdl, :a_memory, :memory,
-                         :frame_contents, :overlay, :records, :digest, :exact, :expect, :text
+                         :frame_contents, :overlay, :records, :digest, :exact, :within, :expect, :text
   end
 end

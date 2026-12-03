@@ -12,14 +12,15 @@ require_relative "../../tools/lib/lm/state_image"
 # with ImageError.
 class TestStateImage < Minitest::Test
   SI = LM::StateImage
-  GEOMETRY = SI::Geometry.new(profile: "100", frame_words: 256, block_bytes: 1024, a_memory_address: 0o176776000)
+  GEOMETRY = SI::Geometry.new(profile: "100", frame_words: 256, block_bytes: 1024, max_disk_blocks: 421_000,
+                              a_memory_address: 0o176776000)
   DISK_BLOCKS = 64
 
   # Field values of a valid image; tests override one piece at a time.
   def spec(**over) = {
     magic: SI::MAGIC, version: 1, sections: 6, reserved: 0, tags: SI::TAGS, profile: "100",
     block_bytes: 1024, disk_blocks: DISK_BLOCKS, band: ["LOD2", 10, 20], microload: ["MCR1", 2, 4],
-    flags: 1, pdl: { words: 4, pointer: 3, head: 0 }, a_address: 0o176776000, frame_words: 256,
+    flags: 1, events: [16_667, 0, 0], pdl: { words: 4, pointer: 3, head: 0 }, sp: 0o634010, a_address: 0o176776000, frame_words: 256,
     total: 4, frames: { 0 => 1, 3 => 7 }, blocks: { 5 => 9, 6 => 0 }, generation: 3, overlay: "\0" * 16,
     mutate: nil
   }.merge(over)
@@ -36,9 +37,9 @@ class TestStateImage < Minitest::Test
     partition(s[:band]) + partition(s[:microload])
 
   def mach(s) =
-    u64(41) + u32(0o11537654, 0o34002327735, 0o634010, 0o634010, 0o674004, 0o34601740053, 0o634005,
+    u64(41) + u32(0o11537654, 0o34002327735, 0o634010, s[:sp], 0o674004, 0o34601740053, 0o634005,
                   s[:pdl][:words], 0o11537656, 1 << 27, 0o6000, s[:flags]) +
-    u64(16_667, 0, 0) + u32(s[:pdl][:pointer], s[:pdl][:head])
+    u64(*s[:events]) + u32(s[:pdl][:pointer], s[:pdl][:head])
 
   def amem(s) = u32(s[:a_address], 1024, 32, 0) + u32(*(0...1024).to_a) + u32(*(0...32).map { _1 * 3 })
 
@@ -136,12 +137,41 @@ class TestStateImage < Minitest::Test
     assert_rejected(/microload/, build(microload: ["MCR1", 0xffff_ffff, 2]))
   end
 
+  def test_disk_size_is_bounded_by_the_largest_pack
+    assert_rejected(/disk blocks 0 is outside 1\.\.421000/, build(disk_blocks: 0, band: ["LOD2", 0, 0], microload: ["MCR1", 0, 0]))
+    assert_rejected(/disk blocks 421001 is outside 1\.\.421000/, build(disk_blocks: 421_001))
+    assert_equal 421_000, parse(build(disk_blocks: 421_000)).identity.disk_blocks
+  end
+
+  def test_partition_names_must_not_be_empty
+    assert_rejected(/band name "" is not/, build(band: ["", 10, 20]))
+    assert_rejected(/microload name "" is not/, build(microload: ["", 2, 4]))
+  end
+
   def test_machine_state_is_checked
     assert_rejected(/flags 3/, build(flags: 3))
-    assert_rejected(/event counts without deterministic time/, build(flags: 0))
+    assert_rejected(/replayed events without deterministic time/, build(flags: 0, events: [16_667, 0, 1]))
     assert_rejected(/sp 634010, the buffer pointers give 634007/, build(pdl: { words: 3, pointer: 2, head: 0 }))
     assert_rejected(/pdl_words 5/, build(pdl: { words: 5, pointer: 3, head: 0 }))
     assert_rejected(/pdl_head 1024/, build(pdl: { words: 4, pointer: 3, head: 1024 }))
+  end
+
+  def test_timing_fields_are_free_without_deterministic_time
+    machine = parse(build(flags: 0, events: [16_667, 33_334, 0])).machine
+    refute machine.deterministic
+    assert_equal [16_667, 33_334, 0], [machine.next_tick, machine.timer_due, machine.events_delivered]
+  end
+
+  # Live words run from head to pointer inclusive, so a full buffer holds
+  # 1024 and an empty one cannot be written.
+  def test_pdl_buffer_live_count_spans_head_to_pointer
+    full = parse(build(pdl: { words: 1024, pointer: 1023, head: 0 }, sp: 0o634005 + 1023)).machine
+    assert_equal 1024, full.pdl_words
+    wrapped = parse(build(pdl: { words: 1024, pointer: 4, head: 5 }, sp: 0o634005 + 1023)).machine
+    assert_equal 1024, wrapped.pdl_words
+    assert_rejected(/pdl_words 0, the buffer pointers give 1024/,
+                    build(pdl: { words: 0, pointer: 1023, head: 0 }, sp: 0o634005 + 1023))
+    assert_rejected(/pdl_words 0, the buffer pointers give 1/, build(pdl: { words: 0, pointer: 0, head: 0 }, sp: 0o634005))
   end
 
   def test_geometry_must_match_the_profile
@@ -154,7 +184,8 @@ class TestStateImage < Minitest::Test
     assert_rejected(/frame 4 is out of order or past 4/, build(frames: { 4 => 1 }))
     assert_rejected(/all-zero frame/, build(frames: { 1 => 0 }))
     assert_rejected(/3 frames is more than 2/, build(total: 2, frames: { 0 => 1, 1 => 1, 2 => 1 }))
-    assert_rejected(/over the 16384-frame limit/, build(total: 1 << 15))
+    assert_rejected(/frames 32768 is outside 1\.\.16384/, build(total: 1 << 15))
+    assert_rejected(/frames 0 is outside 1\.\.16384/, build(total: 0, frames: {}))
   end
 
   def test_disk_overlay_is_checked
