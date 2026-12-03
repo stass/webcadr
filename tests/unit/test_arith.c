@@ -1050,3 +1050,643 @@ LM_TEST(arith_max_and_min_trap_a_after_b_is_popped_and_b_with_a_in_m1)
 		LM_CHECK(vm.state.sp == SP && vm.state.t == T_AT_START);
 	}
 }
+
+/*
+ * Section 18 part A: the remainder, the misc logical rows, the shifts,
+ * *BOOLE, %LOGLDB and %LOGDPB. The expected values are computed here from
+ * the contract's closed forms, written independently of src/core.
+ */
+enum { M_REM = 238, M_LOGAND = 277, M_LOGXOR = 278, M_LOGIOR = 279,
+    M_LSH = 232, M_ASH = 446, M_BOOLE = 234, M_LOGLDB = 203,
+    M_LOGDPB = 204 };
+
+#define BIGNUM_WORD w(0, LM_DTP_EXTENDED_NUMBER, 0400000u)
+#define FLONUM_WORD w(0, LM_DTP_SMALL_FLONUM, 4u)
+#define NULL_WORD   w(0, LM_DTP_NULL, 0)
+
+/* A misc row on a and b, b at sp, to D-IGNORE. */
+static lm_run_t
+misc2(unsigned number, lm_q_t a, lm_q_t b)
+{
+	const lm_q_t args[] = {a, b};
+
+	return misc_run(number, D_IGNORE, args, 2);
+}
+
+/* A misc row on a, b and c, c at sp, to D-IGNORE. */
+static lm_run_t
+misc3(unsigned number, lm_q_t a, lm_q_t b, lm_q_t c)
+{
+	const lm_q_t args[] = {a, b, c};
+
+	return misc_run(number, D_IGNORE, args, 3);
+}
+
+/* It completed with t = r and `pops` words popped. */
+static bool
+gave(lm_q_t r, unsigned pops)
+{
+	return completed() && vm.state.t == r && vm.state.sp == SP - pops;
+}
+
+/* A misc stop of 13.9: the state at the instruction's start. */
+static bool
+unchanged(void)
+{
+	return vm.state.sp == SP && vm.state.t == T_AT_START;
+}
+
+/* The fixnum word with pointer bits u. */
+static lm_q_t
+fixbits(uint32_t u)
+{
+	return w(0, LM_DTP_FIX, u & LM_Q_POINTER_MASK);
+}
+
+/* 18.A3: the remainder has the sign of the dividend. */
+LM_TEST(arith_x1_remainder_takes_the_sign_of_the_dividend)
+{
+	static const struct {
+		int32_t a, b, r;
+	} cases[] = {
+		{-7, 2, -1}, {7, -2, 1}, {7, 2, 1}, {-7, -2, -1}, {0, 5, 0},
+		{6, 3, 0}, {MOST_NEGATIVE, -1, 0}, {MOST_NEGATIVE, 1, 0},
+		{MOST_NEGATIVE, MOST_POSITIVE, -1},
+		{MOST_POSITIVE, MOST_NEGATIVE, MOST_POSITIVE},
+		{MOST_POSITIVE, -2, 1},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		LM_CHECK(misc2(M_REM, next(fix(cases[i].a)), next(fix(cases[i].b))) ==
+		    LM_STOP_BUDGET);
+		LM_CHECK(gave(fix(cases[i].r), 2));
+	}
+	/* A character is of the fixnum class; D-PDL pushes the remainder. */
+	LM_CHECK(misc_run(M_REM, D_PDL, (const lm_q_t[]){
+	    w(0, LM_DTP_CHARACTER, 0101), fix(010)}, 2) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(1) && vm.state.sp == SP - 1 &&
+	    peek(SP - 1) == next(fix(1)));
+}
+
+LM_TEST(arith_remainder_traps_with_both_arguments_popped)
+{
+	static const char argtyp[] = "13273 ARGTYP (FIXNUM BIGNUM) M-I NIL";
+	const lm_q_t sym = NIL_WORD;
+
+	/* Division by zero: t is b, whole, CDR code kept; M-1 a's value. */
+	LM_CHECK(misc2(M_REM, fix(-7), next(fix(0))) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12732 DIVIDE-BY-ZERO") && vm.state.sp == SP - 2 &&
+	    vm.state.t == next(fix(0)) && vm.state.stop.has_m1 &&
+	    vm.state.stop.m1 == -7);
+	/* X1: a wrong a, after b passed. */
+	LM_CHECK(misc2(M_REM, sym, fix(3)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped(argtyp) && vm.state.sp == SP - 2 && vm.state.t == fix(3));
+	/* b is checked first: a wrong b traps even before a bignum a. */
+	LM_CHECK(misc2(M_REM, BIGNUM_WORD, next(sym)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped(argtyp) && vm.state.sp == SP - 2 &&
+	    vm.state.t == next(sym));
+	/* The halt types and the small flonum trap too: \ never halts. */
+	LM_CHECK(misc2(M_REM, fix(3), NULL_WORD) == LM_STOP_UNIMPLEMENTED &&
+	    trapped(argtyp) && vm.state.t == NULL_WORD);
+	LM_CHECK(misc2(M_REM, FLONUM_WORD, fix(3)) == LM_STOP_UNIMPLEMENTED &&
+	    trapped(argtyp) && vm.state.sp == SP - 2);
+	LM_CHECK(misc2(M_REM, fix(3), FLONUM_WORD) == LM_STOP_UNIMPLEMENTED &&
+	    trapped(argtyp));
+}
+
+LM_TEST(arith_remainder_of_a_bignum_stops_unchanged)
+{
+	const lm_q_t b_big[] = {fix(3), BIGNUM_WORD};
+	const lm_q_t a_big[] = {BIGNUM_WORD, fix(3)};
+	const lm_q_t b_big_a_wrong[] = {NIL_WORD, BIGNUM_WORD};
+
+	LM_CHECK(misc2(M_REM, b_big[0], b_big[1]) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(s311(b_big, 2) && unchanged() && peek(SP) == BIGNUM_WORD);
+	LM_CHECK(same(vm.state.stop.row, "MISC 238"));
+	LM_CHECK(misc2(M_REM, a_big[0], a_big[1]) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(s311(a_big, 2) && unchanged());
+	/* b decides: a bignum b stops before a wrong a is looked at. */
+	LM_CHECK(misc2(M_REM, b_big_a_wrong[0], b_big_a_wrong[1]) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(s311(b_big_a_wrong, 2) && unchanged());
+}
+
+/* 18.A4: the misc forms of the ND1 logical rows. */
+LM_TEST(arith_misc_logical_rows_compute_as_the_nd1_rows)
+{
+	static const struct {
+		unsigned misc;
+		int32_t a, b, r;
+	} cases[] = {
+		{M_LOGAND, 014, 012, 010}, {M_LOGXOR, 014, 012, 06},
+		{M_LOGIOR, 014, 012, 016}, {M_LOGAND, -1, -2, -2},
+		{M_LOGXOR, -1, 1, -2}, {M_LOGIOR, MOST_NEGATIVE, 1, MOST_NEGATIVE + 1},
+		{M_LOGAND, MOST_NEGATIVE, MOST_POSITIVE, 0},
+		{M_LOGXOR, MOST_NEGATIVE, MOST_POSITIVE, -1},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		LM_CHECK(misc2(cases[i].misc, next(fix(cases[i].a)),
+		    next(fix(cases[i].b))) == LM_STOP_BUDGET);
+		LM_CHECK(gave(fix(cases[i].r), 2));
+	}
+	/* X2: *LOGXOR to D-PDL. */
+	LM_CHECK(misc_run(M_LOGXOR, D_PDL, (const lm_q_t[]){fix(-1), fix(1)}, 2) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(-2) && vm.state.sp == SP - 1 &&
+	    peek(SP - 1) == next(fix(-2)));
+}
+
+LM_TEST(arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows)
+{
+	static const struct {
+		unsigned misc;
+		const char *row, *a_wrong, *b_wrong;
+	} rows[] = {
+		{M_LOGAND, "MISC 277", "12337 ARGTYP (FIXNUM BIGNUM) PP 0 QIAND0",
+		    "12341 ARGTYP (FIXNUM BIGNUM) M-T 1 QIAND1"},
+		{M_LOGXOR, "MISC 278", "12361 ARGTYP (FIXNUM BIGNUM) PP 0 QIXOR0",
+		    "12363 ARGTYP (FIXNUM BIGNUM) M-T 1 QIXOR1"},
+		{M_LOGIOR, "MISC 279", "12350 ARGTYP (FIXNUM BIGNUM) PP 0 QIIOR0",
+		    "12352 ARGTYP (FIXNUM BIGNUM) M-T 1 QIIOR1"},
+	};
+	const lm_q_t a_big[] = {BIGNUM_WORD, fix(4)};
+	const lm_q_t b_flo[] = {fix(4), FLONUM_WORD};
+
+	for (size_t i = 0; i < sizeof(rows) / sizeof(rows[0]); i++) {
+		LM_CHECK(misc2(rows[i].misc, NIL_WORD, next(fix(4))) ==
+		    LM_STOP_UNIMPLEMENTED && trapped(rows[i].a_wrong));
+		LM_CHECK(vm.state.sp == SP - 1 && vm.state.t == fix(4));
+		LM_CHECK(same(vm.state.stop.row, rows[i].row));
+		LM_CHECK(misc2(rows[i].misc, fix(-3), next(NIL_WORD)) ==
+		    LM_STOP_UNIMPLEMENTED && trapped(rows[i].b_wrong));
+		LM_CHECK(vm.state.sp == SP - 2 && vm.state.t == NIL_WORD &&
+		    vm.state.stop.has_m1 && vm.state.stop.m1 == -3);
+		LM_CHECK(misc2(rows[i].misc, fix(3), NULL_WORD) == LM_STOP_HALT);
+		LM_CHECK(unchanged());
+		LM_CHECK(misc2(rows[i].misc, a_big[0], a_big[1]) ==
+		    LM_STOP_UNIMPLEMENTED && s311(a_big, 2) && unchanged());
+		LM_CHECK(misc2(rows[i].misc, b_flo[0], b_flo[1]) ==
+		    LM_STOP_UNIMPLEMENTED && s311(b_flo, 2) && unchanged());
+	}
+}
+
+/* LSH's closed form (18.A5), from the count read as a signed value. */
+static uint32_t
+lsh_expected(uint32_t u, int32_t c)
+{
+	if (c >= 0 && c <= 24)
+		return (u << c) & LM_Q_POINTER_MASK;
+	if (c < 0 && c >= -24)
+		return u >> -c;
+	return 0;
+}
+
+LM_TEST(arith_x3_lsh_examples)
+{
+	LM_CHECK(misc2(M_LSH, fix(-1), fix(1)) == LM_STOP_BUDGET &&
+	    gave(fixbits(0177777776), 2));
+	LM_CHECK(misc2(M_LSH, fix(-1), fix(-1)) == LM_STOP_BUDGET &&
+	    gave(fixbits(077777777), 2));
+	LM_CHECK(misc2(M_LSH, fix(1), fix(030)) == LM_STOP_BUDGET &&
+	    gave(fixbits(0100000000), 2));
+	LM_CHECK(misc2(M_LSH, fix(1), fix(031)) == LM_STOP_BUDGET &&
+	    gave(fix(0), 2));
+}
+
+LM_TEST(arith_lsh_counts_across_and_beyond_the_25_bit_word)
+{
+	static const uint32_t patterns[] = {0x1ffffff, 0x1234567, 0x1000001, 1,
+	    0x0aaaaaa};
+	static const int32_t extremes[] = {MOST_NEGATIVE, MOST_NEGATIVE + 1,
+	    MOST_POSITIVE, 1 << 20, -(1 << 20), 64, -64, 32, -32, 31, -31};
+
+	for (size_t i = 0; i < sizeof(patterns) / sizeof(patterns[0]); i++) {
+		const lm_q_t n = next(fixbits(patterns[i]));
+
+		for (int32_t c = -40; c <= 40; c++) {
+			LM_CHECK(misc2(M_LSH, n, next(fix(c))) == LM_STOP_BUDGET);
+			LM_CHECK(gave(fixbits(lsh_expected(patterns[i], c)), 2));
+		}
+		for (size_t j = 0; j < sizeof(extremes) / sizeof(extremes[0]); j++) {
+			LM_CHECK(misc2(M_LSH, n, fix(extremes[j])) == LM_STOP_BUDGET);
+			LM_CHECK(gave(fixbits(lsh_expected(patterns[i], extremes[j])), 2));
+		}
+	}
+	/* Characters pass TRAP-UNLESS-FIXNUM; the result is a fixnum. */
+	LM_CHECK(misc2(M_LSH, w(0, LM_DTP_CHARACTER, 0101),
+	    w(0, LM_DTP_CHARACTER, 1)) == LM_STOP_BUDGET && gave(fix(0202), 2));
+}
+
+LM_TEST(arith_lsh_traps_on_the_count_then_on_the_number)
+{
+	static const char count[] = "12272 ARGTYP FIXNUM PP 1 XLSH";
+	static const char number[] = "12274 ARGTYP FIXNUM PP 0 XLSH0";
+	const lm_q_t wrong[] = {NIL_WORD, NULL_WORD, FLONUM_WORD, BIGNUM_WORD};
+
+	for (size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++) {
+		LM_CHECK(misc2(M_LSH, fix(2), wrong[i]) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(trapped(count) && unchanged());
+		LM_CHECK(misc2(M_LSH, wrong[i], fix(2)) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(trapped(number) && vm.state.sp == SP - 1 &&
+		    vm.state.t == T_AT_START);
+	}
+	/* The count is checked before the number is read. */
+	setup();
+	poke(SP, NIL_WORD);
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP;
+	LM_CHECK(run1(misc(M_LSH, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped(count) && vm.state.sp == SP);
+	setup();
+	poke(SP, fix(1));
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP;
+	LM_CHECK(run1(misc(M_LSH, D_IGNORE)) == LM_STOP_FAULT && unchanged());
+}
+
+/* floor(x / 2^min(-c, 31)) for c <= 0, by division (18.A6 step 5). */
+static int64_t
+ash_right_expected(int32_t x, int32_t c)
+{
+	const int64_t d = INT64_C(1) << (-(int64_t)c > 31 ? 31 : -(int64_t)c);
+	const int64_t q = (int64_t)x / d;
+
+	return (int64_t)x % d != 0 && x < 0 ? q - 1 : q;
+}
+
+LM_TEST(arith_x4_ash_examples)
+{
+	const lm_q_t big7[] = {fix(3), fix(7)};
+	const lm_q_t over[] = {fix(01000000), fix(6)};
+
+	LM_CHECK(misc2(M_ASH, fix(-7), fix(-1)) == LM_STOP_BUDGET &&
+	    gave(fix(-4), 2));
+	LM_CHECK(misc2(M_ASH, fix(-7), fix(-64)) == LM_STOP_BUDGET &&
+	    gave(fix(-1), 2));
+	LM_CHECK(misc2(M_ASH, fix(3), fix(6)) == LM_STOP_BUDGET &&
+	    gave(fix(0300), 2));
+	LM_CHECK(misc2(M_ASH, big7[0], big7[1]) == LM_STOP_UNIMPLEMENTED &&
+	    s311(big7, 2) && unchanged());
+	LM_CHECK(same(vm.state.stop.row, "MISC 446"));
+	LM_CHECK(misc2(M_ASH, over[0], over[1]) == LM_STOP_UNIMPLEMENTED &&
+	    s311(over, 2) && unchanged());
+}
+
+LM_TEST(arith_ash_right_shifts_clamp_and_left_shifts_stop_outside_the_range)
+{
+	static const int32_t values[] = {-7, 7, -1, 0, 1, MOST_NEGATIVE,
+	    MOST_POSITIVE, 0x555555, -0x555555, 1 << 18, -(1 << 18)};
+	static const int32_t far_right[] = {-25, -31, -32, -33, -64, -(1 << 20),
+	    MOST_NEGATIVE};
+	static const int32_t far_left[] = {7, 8, 10, 24, 25, 31, 32, 1 << 20,
+	    MOST_POSITIVE};
+
+	for (size_t i = 0; i < sizeof(values) / sizeof(values[0]); i++) {
+		const int32_t x = values[i];
+
+		for (int32_t c = -40; c <= 0; c++) {
+			LM_CHECK(misc2(M_ASH, next(fix(x)), next(fix(c))) ==
+			    LM_STOP_BUDGET);
+			LM_CHECK(gave(fix(ash_right_expected(x, c)), 2));
+		}
+		for (size_t j = 0; j < sizeof(far_right) / sizeof(far_right[0]); j++) {
+			LM_CHECK(misc2(M_ASH, fix(x), fix(far_right[j])) ==
+			    LM_STOP_BUDGET);
+			LM_CHECK(gave(fix(x < 0 ? -1 : 0), 2));
+		}
+		for (int32_t c = 1; c <= 6; c++) {
+			const int64_t r = (int64_t)x * (INT64_C(1) << c);
+			const lm_q_t ops[] = {fix(x), fix(c)};
+
+			if (r >= MOST_NEGATIVE && r <= MOST_POSITIVE) {
+				LM_CHECK(misc2(M_ASH, ops[0], ops[1]) == LM_STOP_BUDGET);
+				LM_CHECK(gave(fix(r), 2));
+			} else {
+				LM_CHECK(misc2(M_ASH, ops[0], ops[1]) ==
+				    LM_STOP_UNIMPLEMENTED);
+				LM_CHECK(s311(ops, 2) && unchanged());
+			}
+		}
+		/* 7 or more: the bignum DPB path, whatever x is (FQ4). */
+		for (size_t j = 0; j < sizeof(far_left) / sizeof(far_left[0]); j++) {
+			const lm_q_t ops[] = {fix(x), fix(far_left[j])};
+
+			LM_CHECK(misc2(M_ASH, ops[0], ops[1]) == LM_STOP_UNIMPLEMENTED);
+			LM_CHECK(s311(ops, 2) && unchanged());
+		}
+	}
+	/* The edges of the left-shift range: -2^24 fits, 2^24 does not. */
+	LM_CHECK(misc2(M_ASH, fix(-(1 << 18)), fix(6)) == LM_STOP_BUDGET &&
+	    gave(fix(MOST_NEGATIVE), 2));
+	LM_CHECK(misc2(M_ASH, fix((1 << 18) - 1), fix(6)) == LM_STOP_BUDGET &&
+	    gave(fix(MOST_POSITIVE - 63), 2));
+	/* A character n shifts as its value; the result is a fixnum. */
+	LM_CHECK(misc2(M_ASH, w(0, LM_DTP_CHARACTER, 0101), fix(1)) ==
+	    LM_STOP_BUDGET && gave(fix(0202), 2));
+}
+
+LM_TEST(arith_ash_traps_on_the_count_then_classifies_the_number)
+{
+	static const char count[] = "12535 ARGTYP FIXNUM PP 1 XASH";
+	static const char number[] = "12540 ARGTYP NUMBER PP 0 XASH1";
+	const lm_q_t wrong_count[] = {NIL_WORD, NULL_WORD, FLONUM_WORD,
+	    BIGNUM_WORD};
+	const lm_q_t big[] = {BIGNUM_WORD, fix(1)};
+	const lm_q_t flo[] = {FLONUM_WORD, fix(-1)};
+
+	for (size_t i = 0; i < sizeof(wrong_count) / sizeof(wrong_count[0]); i++) {
+		LM_CHECK(misc2(M_ASH, fix(1), wrong_count[i]) ==
+		    LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(trapped(count) && unchanged());
+	}
+	LM_CHECK(misc2(M_ASH, NIL_WORD, fix(-3)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped(number) && vm.state.sp == SP - 1 &&
+	    vm.state.t == T_AT_START && vm.state.stop.has_m1 &&
+	    vm.state.stop.m1 == -3);
+	LM_CHECK(misc2(M_ASH, NULL_WORD, fix(1)) == LM_STOP_HALT && unchanged());
+	LM_CHECK(misc2(M_ASH, big[0], big[1]) == LM_STOP_UNIMPLEMENTED &&
+	    s311(big, 2) && unchanged());
+	LM_CHECK(misc2(M_ASH, flo[0], flo[1]) == LM_STOP_UNIMPLEMENTED &&
+	    s311(flo, 2) && unchanged());
+	/* The count is checked before the number is read. */
+	setup();
+	poke(SP, NIL_WORD);
+	vm.pdl_origin = vm.state.ap = vm.state.ipmark = SP;
+	LM_CHECK(run1(misc(M_ASH, D_IGNORE)) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped(count) && vm.state.sp == SP);
+}
+
+/* The table of 18.A7 step 6, row by row. */
+static int32_t
+boole_expected(unsigned f, int32_t x, int32_t y)
+{
+	switch (f) {
+	case 0:  return 0;
+	case 1:  return x & y;
+	case 2:  return ~x & y;
+	case 3:  return y;
+	case 4:  return x & ~y;
+	case 5:  return x;
+	case 6:  return x ^ y;
+	case 7:  return x | y;
+	case 8:  return ~x & ~y;
+	case 9:  return ~(x ^ y);
+	case 10: return ~x;
+	case 11: return ~x | y;
+	case 12: return ~y;
+	case 13: return x | ~y;
+	case 14: return ~x | ~y;
+	default: return -1;
+	}
+}
+
+LM_TEST(arith_boole_computes_all_sixteen_functions)
+{
+	static const struct {
+		int32_t x, y;
+	} pairs[] = {
+		{014, 012}, {-1, 012}, {MOST_NEGATIVE, MOST_POSITIVE},
+		{0x123456, -0x654321}, {0, 0},
+	};
+
+	for (size_t i = 0; i < sizeof(pairs) / sizeof(pairs[0]); i++) {
+		for (unsigned f = 0; f < 16; f++) {
+			const int32_t x = pairs[i].x, y = pairs[i].y;
+
+			LM_CHECK(misc3(M_BOOLE, next(fix(f)), next(fix(x)),
+			    next(fix(y))) == LM_STOP_BUDGET);
+			LM_CHECK(gave(fix(boole_expected(f, x, y)), 3));
+			/* a was pushed back into fn's slot, CDR code 0. */
+			LM_CHECK(peek(SP - 2) == fix(x));
+		}
+	}
+}
+
+LM_TEST(arith_x5_boole_examples_and_ignored_function_bits)
+{
+	static const struct {
+		int32_t fn, a, r;
+	} cases[] = {
+		{6, 014, 6}, {2, 014, 2}, {4, 014, 4}, {021, 014, 010},
+		{012, 0, -1}, {16, 014, 0}, {-1, 014, -1},
+		{MOST_NEGATIVE + 7, 014, 016},
+	};
+
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		LM_CHECK(misc3(M_BOOLE, fix(cases[i].fn), fix(cases[i].a), fix(012)) ==
+		    LM_STOP_BUDGET);
+		LM_CHECK(gave(fix(cases[i].r), 3));
+	}
+	/* Characters pass; D-PDL pushes the result over a's pushed copy. */
+	LM_CHECK(misc_run(M_BOOLE, D_PDL, (const lm_q_t[]){
+	    w(0, LM_DTP_CHARACTER, 7), w(0, LM_DTP_CHARACTER, 014), fix(012)}, 3) ==
+	    LM_STOP_BUDGET);
+	LM_CHECK(vm.state.t == fix(016) && vm.state.sp == SP - 2 &&
+	    peek(SP - 2) == next(fix(016)));
+}
+
+LM_TEST(arith_boole_traps_in_the_microcode_order)
+{
+	const lm_q_t a_big[] = {fix(6), BIGNUM_WORD, fix(2)};
+	const lm_q_t b_flo[] = {fix(6), fix(1), FLONUM_WORD};
+
+	/* fn first: a and b popped, fn left at sp. */
+	LM_CHECK(misc3(M_BOOLE, NIL_WORD, fix(1), next(fix(2))) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12370 ARGTYP FIXNUM PP 0 XBOOLE") &&
+	    vm.state.sp == SP - 2 && vm.state.t == fix(2) &&
+	    peek(SP - 2) == NIL_WORD && peek(SP - 1) == fix(1));
+	LM_CHECK(misc3(M_BOOLE, NULL_WORD, BIGNUM_WORD, fix(2)) ==
+	    LM_STOP_UNIMPLEMENTED && trapped("12370 ARGTYP FIXNUM PP 0 XBOOLE"));
+	/* a: fn popped, a pushed back as a typed pointer, b in t. */
+	LM_CHECK(misc3(M_BOOLE, fix(6), next(NIL_WORD), next(fix(2))) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12374 ARGTYP (FIXNUM BIGNUM) PP 1 XBOOLE1") &&
+	    vm.state.sp == SP - 2 && vm.state.t == fix(2) &&
+	    peek(SP - 2) == NIL_WORD);
+	/* b: a popped, its value in M-1. */
+	LM_CHECK(misc3(M_BOOLE, fix(6), next(fix(-3)), next(NIL_WORD)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12376 ARGTYP (FIXNUM BIGNUM) M-T 2 XBOOLE2") &&
+	    vm.state.sp == SP - 3 && vm.state.t == NIL_WORD &&
+	    peek(SP - 2) == fix(-3) && vm.state.stop.has_m1 &&
+	    vm.state.stop.m1 == -3);
+	/* a decides: a wrong a traps before a bignum b; a bignum a stops. */
+	LM_CHECK(misc3(M_BOOLE, fix(6), NIL_WORD, BIGNUM_WORD) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("12374 ARGTYP (FIXNUM BIGNUM) PP 1 XBOOLE1") &&
+	    vm.state.sp == SP - 2 && vm.state.t == BIGNUM_WORD);
+	LM_CHECK(misc3(M_BOOLE, fix(6), BIGNUM_WORD, NIL_WORD) ==
+	    LM_STOP_UNIMPLEMENTED && unchanged());
+	/* The halt and number classes stop with nothing changed. */
+	LM_CHECK(misc3(M_BOOLE, fix(6), NULL_WORD, fix(2)) == LM_STOP_HALT);
+	LM_CHECK(unchanged() && peek(SP - 2) == fix(6));
+	LM_CHECK(misc3(M_BOOLE, fix(6), fix(2), NULL_WORD) == LM_STOP_HALT);
+	LM_CHECK(unchanged() && peek(SP - 2) == fix(6));
+	LM_CHECK(misc3(M_BOOLE, a_big[0], a_big[1], a_big[2]) ==
+	    LM_STOP_UNIMPLEMENTED && s311(a_big, 3) && unchanged());
+	LM_CHECK(peek(SP - 2) == fix(6));
+	LM_CHECK(misc3(M_BOOLE, b_flo[0], b_flo[1], b_flo[2]) ==
+	    LM_STOP_UNIMPLEMENTED && s311(b_flo, 3) && unchanged());
+	LM_CHECK(same(vm.state.stop.row, "MISC 234"));
+}
+
+/* The byte specifier with position p and size s. */
+static lm_q_t
+ppss(unsigned p, unsigned s)
+{
+	return fixbits((p << 6) | s);
+}
+
+/* %LOGLDB's closed form (18.A8): u rotated right by p, its low s bits. */
+static uint32_t
+logldb_expected(uint32_t u, unsigned p, unsigned s)
+{
+	const uint64_t twice = ((uint64_t)u << 32) | u;
+
+	return (uint32_t)(twice >> (p % 32)) & (uint32_t)((UINT64_C(1) << s) - 1);
+}
+
+LM_TEST(arith_x6_logldb_examples)
+{
+	LM_CHECK(misc2(M_LOGLDB, fix(03001), fixbits(0100000000)) ==
+	    LM_STOP_BUDGET && gave(fix(1), 2));
+	LM_CHECK(misc2(M_LOGLDB, fix(031), fixbits(0100000000)) ==
+	    LM_STOP_BUDGET && gave(fixbits(0100000000), 2));
+	LM_CHECK(misc2(M_LOGLDB, fix(032), fixbits(0100000000)) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("6731 ARGTYP FIXNUM-FIELD PP 0") &&
+	    vm.state.sp == SP - 1 && vm.state.t == T_AT_START &&
+	    vm.state.stop.has_m1 && vm.state.stop.m1 == 0100000000);
+	LM_CHECK(same(vm.state.stop.row, "MISC 203"));
+}
+
+LM_TEST(arith_logldb_positions_0_to_32_and_sizes_to_25)
+{
+	const lm_q_t words[] = {
+		w(0, LM_DTP_FIX, 0x1ffffff), w(0, LM_DTP_FIX, 0x1234567),
+		w(LM_CDR_NEXT, LM_DTP_SYMBOL, 0x1000001), w(0, LM_DTP_NULL, 1),
+		w(0, LM_DTP_LIST, 0x0aaaaaa),
+	};
+	static const unsigned sizes[] = {1, 2, 7, 24, 25};
+
+	for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); i++) {
+		const uint32_t u = lm_q_pointer(words[i]);
+
+		for (unsigned p = 0; p <= 32; p++) {
+			for (size_t j = 0; j < sizeof(sizes) / sizeof(sizes[0]); j++) {
+				LM_CHECK(misc2(M_LOGLDB, next(ppss(p, sizes[j])), words[i]) ==
+				    LM_STOP_BUDGET);
+				LM_CHECK(gave(fixbits(logldb_expected(u, p, sizes[j])), 2));
+			}
+		}
+		/* Size 0 gives 0 at any position, before the position is looked at. */
+		LM_CHECK(misc2(M_LOGLDB, ppss(077, 0), words[i]) == LM_STOP_BUDGET &&
+		    gave(fix(0), 2));
+	}
+	/* Bits of the specifier above 11 are ignored; a character passes. */
+	LM_CHECK(misc2(M_LOGLDB, w(0, LM_DTP_CHARACTER, (1u << 12) | (3u << 6) | 2u),
+	    fixbits(030)) == LM_STOP_BUDGET && gave(fix(3), 2));
+}
+
+LM_TEST(arith_logldb_traps_and_stops_above_position_32)
+{
+	const lm_q_t word = w(0, LM_DTP_SYMBOL, 0400000u);
+
+	for (unsigned p = 33; p <= 63; p++) {
+		const lm_q_t ops[] = {ppss(p, 1), word};
+
+		LM_CHECK(misc2(M_LOGLDB, ops[0], ops[1]) == LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && unchanged());
+		LM_CHECK(vm.state.stop.noperands == 2 &&
+		    vm.state.stop.operands[0] == ops[0]);
+	}
+	/* A size above 25 traps, before a position above 32 would stop. */
+	for (unsigned s = 26; s <= 63; s++) {
+		LM_CHECK(misc2(M_LOGLDB, ppss(s % 2 ? 0 : 63, s), word) ==
+		    LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(trapped("6731 ARGTYP FIXNUM-FIELD PP 0") &&
+		    vm.state.sp == SP - 1 && vm.state.stop.m1 == 0400000);
+	}
+	LM_CHECK(misc2(M_LOGLDB, NIL_WORD, word) == LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(trapped("6726 ARGTYP FIXNUM PP 0") && vm.state.sp == SP - 1 &&
+	    vm.state.t == T_AT_START && vm.state.stop.has_m1 &&
+	    vm.state.stop.m1 == 0400000);
+	LM_CHECK(misc2(M_LOGLDB, NULL_WORD, word) == LM_STOP_UNIMPLEMENTED &&
+	    trapped("6726 ARGTYP FIXNUM PP 0"));
+}
+
+/* %LOGDPB's I-DPB (18.A8 step 5), bit by bit. */
+static uint32_t
+logdpb_expected(uint32_t u, uint32_t v, unsigned p, unsigned s)
+{
+	for (unsigned i = p; i < p + s && i < 25; i++)
+		u = (u & ~(UINT32_C(1) << i)) | (((v >> (i - p)) & 1u) << i);
+	return u;
+}
+
+LM_TEST(arith_x7_logdpb_examples)
+{
+	const lm_q_t word = fix(0);
+
+	LM_CHECK(misc3(M_LOGDPB, fix(1), fix(03001), word) == LM_STOP_BUDGET &&
+	    gave(fixbits(0100000000), 3));
+	LM_CHECK(misc3(M_LOGDPB, fix(3), fix(02702), word) == LM_STOP_BUDGET &&
+	    gave(fixbits(0140000000), 3));
+	LM_CHECK(misc3(M_LOGDPB, fix(3), fix(03002), word) == LM_STOP_BUDGET &&
+	    gave(fixbits(0100000000), 3));
+	LM_CHECK(misc3(M_LOGDPB, fix(3), fix(03101), fix(5)) == LM_STOP_BUDGET &&
+	    gave(fix(5), 3));
+}
+
+LM_TEST(arith_logdpb_positions_sizes_and_kept_data_type)
+{
+	static const uint32_t pointers[] = {0, 0x1ffffff, 0x1234567};
+	static const int32_t values[] = {-1, 0x0aaaaaa, 1, -0x555555};
+	static const unsigned sizes[] = {0, 1, 5, 24, 25, 26, 63};
+
+	for (size_t i = 0; i < sizeof(pointers) / sizeof(pointers[0]); i++) {
+		for (size_t j = 0; j < sizeof(values) / sizeof(values[0]); j++) {
+			const uint32_t v = (uint32_t)values[j] & LM_Q_POINTER_MASK;
+
+			for (unsigned p = 0; p <= 30; p++) {
+				for (size_t k = 0; k < sizeof(sizes) / sizeof(sizes[0]); k++) {
+					LM_CHECK(misc3(M_LOGDPB, next(fix(values[j])),
+					    next(ppss(p, sizes[k])), next(fixbits(pointers[i]))) ==
+					    LM_STOP_BUDGET);
+					LM_CHECK(gave(fixbits(logdpb_expected(pointers[i], v, p,
+					    sizes[k])), 3));
+				}
+			}
+		}
+	}
+	/* The word's data type is kept, CDR code 0; ppss is not checked. */
+	LM_CHECK(misc3(M_LOGDPB, fix(1), w(0, LM_DTP_SYMBOL, 0001),
+	    w(LM_CDR_NEXT, LM_DTP_SYMBOL, 0400000)) == LM_STOP_BUDGET &&
+	    gave(w(0, LM_DTP_SYMBOL, 0400001), 3));
+	LM_CHECK(misc3(M_LOGDPB, w(0, LM_DTP_CHARACTER, 7), NULL_WORD,
+	    w(0, LM_DTP_LOCATIVE, 070)) == LM_STOP_BUDGET &&
+	    gave(w(0, LM_DTP_LOCATIVE, 070), 3));
+	LM_CHECK(misc3(M_LOGDPB, w(0, LM_DTP_CHARACTER, 7), ppss(0, 3),
+	    NULL_WORD) == LM_STOP_BUDGET && gave(w(0, LM_DTP_NULL, 7), 3));
+	/* Specifier bits above 11 are ignored. */
+	LM_CHECK(misc3(M_LOGDPB, fix(1), fixbits((1u << 12) | (2u << 6) | 1u),
+	    fix(0)) == LM_STOP_BUDGET && gave(fix(4), 3));
+	/* D-PDL pushes the word. */
+	LM_CHECK(misc_run(M_LOGDPB, D_PDL, (const lm_q_t[]){fix(1), fix(0001),
+	    w(0, LM_DTP_SYMBOL, 0400000)}, 3) == LM_STOP_BUDGET);
+	LM_CHECK(vm.state.sp == SP - 2 &&
+	    peek(SP - 2) == next(w(0, LM_DTP_SYMBOL, 0400001)));
+}
+
+LM_TEST(arith_logdpb_traps_on_the_value_with_word_and_specifier_popped)
+{
+	const lm_q_t wrong[] = {NIL_WORD, NULL_WORD, FLONUM_WORD, BIGNUM_WORD};
+
+	for (size_t i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++) {
+		LM_CHECK(misc3(M_LOGDPB, wrong[i], fix(03001), fix(0)) ==
+		    LM_STOP_UNIMPLEMENTED);
+		LM_CHECK(trapped("7101 ARGTYP FIXNUM PP 0") &&
+		    vm.state.sp == SP - 2 && vm.state.t == T_AT_START);
+		LM_CHECK(same(vm.state.stop.row, "MISC 204"));
+	}
+}

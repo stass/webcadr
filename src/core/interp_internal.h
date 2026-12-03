@@ -323,6 +323,15 @@ bool lm_t0_op_minus(lm_t *vm, const insn_t *in);
 bool lm_t0_op_abs(lm_t *vm, const insn_t *in);
 bool lm_t0_op_max(lm_t *vm, const insn_t *in);
 bool lm_t0_op_min(lm_t *vm, const insn_t *in);
+bool lm_t0_op_rem(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_logand(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_logxor(lm_t *vm, const insn_t *in);
+bool lm_t0_op_m_logior(lm_t *vm, const insn_t *in);
+bool lm_t0_op_lsh(lm_t *vm, const insn_t *in);
+bool lm_t0_op_ash(lm_t *vm, const insn_t *in);
+bool lm_t0_op_boole(lm_t *vm, const insn_t *in);
+bool lm_t0_op_logldb(lm_t *vm, const insn_t *in);
+bool lm_t0_op_logdpb(lm_t *vm, const insn_t *in);
 
 /*
  * The misc primitives of section 16 outside the array and arithmetic

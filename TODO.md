@@ -809,14 +809,18 @@ that falls outside or between its packages.
   a device page would have its header read through the device handler.
   Give the funnel a side-effect-free read the FEF reader can use.
 - [Medium] src/core/op_list.c, src/core/op_misc.c, src/core/op_bind.c,
-  src/core/op_array.c: a trap inside CADDR, CADDDR, CAAAR to CDDDR, LENGTH,
-  MEMQ, %P-CONTENTS-OFFSET, a bind's `PDL-OVERFLOW SPECIAL` or an array,
-  leader or instance row stops without the continuation of
-  docs/instruction-contract.md 12.2, 15.8 and 16.12: the live values (`M-A`
-  the argument; `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA` of
-  %P-CONTENTS-OFFSET; a bind's `L`, old word and new value, and entry's S-V
-  pointer and slot; the array rows' `M-A`, `M-B`, `M-E`, `M-Q`, `M-S`, the
-  instance rows' `M-1`, `M-2` and the SET value) stay in host locals, and
+  src/core/op_array.c, src/core/op_arith.c: a trap inside CADDR, CADDDR,
+  CAAAR to CDDDR, LENGTH, MEMQ, %P-CONTENTS-OFFSET, a bind's
+  `PDL-OVERFLOW SPECIAL`, an array, leader or instance row, or section 18
+  part A's `\`, LSH, `*BOOLE` and `%LOGDPB` stops without the continuation
+  of docs/instruction-contract.md 12.2, 15.8, 16.12 and 18.A9: the live
+  values (`M-A` the argument; `M-B`, `M-C`, `M-D` of MEMQ; `M-B` and `VMA`
+  of %P-CONTENTS-OFFSET; a bind's `L`, old word and new value, and entry's
+  S-V pointer and slot; the array rows' `M-A`, `M-B`, `M-E`, `M-Q`, `M-S`,
+  the instance rows' `M-1`, `M-2` and the SET value; `\`'s `M-C`, `M-I`
+  and `M-2`, LSH's `M-K`, `*BOOLE`'s `M-A` and `M-S`, `%LOGDPB`'s `M-2`,
+  `M-K` and `M-E`, where the stop report carries only `M-1`) stay in host
+  locals, and
   in the list rows the transport trap's two pushed words (and in LENGTH
   the count's push) overwrite
   the popped argument slots, so they cannot be recovered from the PDL.

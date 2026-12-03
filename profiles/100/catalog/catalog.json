@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "49666561cfcd37d90bed31c2daeeac54004fdc933a49059c55d5eaccb1124ac1"
+      "sha256": "c0d500cc844bcef5071ae350d02cbe5b395ede87a558e6051e855f3b8482ad73"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -7506,8 +7506,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_logldb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x6_logldb_examples, arith_logldb_positions_0_to_32_and_sizes_to_25, arith_logldb_traps_and_stops_above_position_32; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7520,7 +7520,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 28,
         "listener": 0
@@ -7564,8 +7564,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_logdpb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x7_logdpb_examples, arith_logdpb_positions_sizes_and_kept_data_type, arith_logdpb_traps_on_the_value_with_word_and_specifier_popped; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -7578,7 +7578,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 187,
         "listener": 95
@@ -9054,8 +9054,8 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_lsh (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x3_lsh_examples, arith_lsh_counts_across_and_beyond_the_25_bit_word, arith_lsh_traps_on_the_count_then_on_the_number; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9068,7 +9068,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 346,
         "listener": 88
@@ -9160,8 +9160,8 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_boole (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_boole_computes_all_sixteen_functions, arith_x5_boole_examples_and_ignored_function_bits, arith_boole_traps_in_the_microcode_order; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9174,7 +9174,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 7,
         "listener": 4
@@ -9385,8 +9385,8 @@
       ],
       "allocates": "no; a bignum argument stops (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_rem (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x1_remainder_takes_the_sign_of_the_dividend, arith_remainder_traps_with_both_arguments_popped, arith_remainder_of_a_bignum_stops_unchanged; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -9399,7 +9399,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 402773,
         "listener": 108324
@@ -11652,8 +11652,8 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_logand (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11666,7 +11666,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11712,8 +11712,8 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_logxor (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11726,7 +11726,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -11772,8 +11772,8 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_m_logior (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -11786,7 +11786,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 0,
         "listener": 0
@@ -20430,8 +20430,8 @@
       ],
       "allocates": "no; the bignum cases stop (S3.11)",
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_ash (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x4_ash_examples, arith_ash_right_shifts_clamp_and_left_shifts_stop_outside_the_range, arith_ash_traps_on_the_count_then_classifies_the_number; no reference fixture (S2.2)",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -20444,7 +20444,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 417,
         "listener": 248

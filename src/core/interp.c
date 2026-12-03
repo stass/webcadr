@@ -720,6 +720,15 @@ static const handler_t handlers[] = {
 	    LM_FORM_AREFI, 16, 5),
 	HANDLER("AREFI-NEW SET-%INSTANCE-REF", lm_t0_op_arefi_set_instance_ref,
 	    LM_FORM_AREFI, 16, 6),
+	HANDLER("MISC 238", lm_t0_op_rem, LM_FORM_MISC, 13, 238),
+	HANDLER("MISC 277", lm_t0_op_m_logand, LM_FORM_MISC, 13, 277),
+	HANDLER("MISC 278", lm_t0_op_m_logxor, LM_FORM_MISC, 13, 278),
+	HANDLER("MISC 279", lm_t0_op_m_logior, LM_FORM_MISC, 13, 279),
+	HANDLER("MISC 232", lm_t0_op_lsh, LM_FORM_MISC, 13, 232),
+	HANDLER("MISC 446", lm_t0_op_ash, LM_FORM_MISC, 13, 446),
+	HANDLER("MISC 234", lm_t0_op_boole, LM_FORM_MISC, 13, 234),
+	HANDLER("MISC 203", lm_t0_op_logldb, LM_FORM_MISC, 13, 203),
+	HANDLER("MISC 204", lm_t0_op_logdpb, LM_FORM_MISC, 13, 204),
 };
 
 #define HANDLER_COUNT (sizeof(handlers) / sizeof(handlers[0]))

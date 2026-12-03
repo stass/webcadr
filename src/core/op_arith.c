@@ -5,9 +5,10 @@
  * Fixnum arithmetic, comparison and logic: the ND1 group, the ND2
  * comparisons and SETE-1+/SETE-1-, and the misc rows INTERNAL-= > <, 1+,
  * 1-, ZEROP, PLUSP, MINUSP, LDB and DPB (docs/instruction-contract.md
- * section 13), and MINUS, ABS, *MAX and *MIN, which section 16.6 defines
- * by the same operand classes, traps and stops. Section numbers below are
- * the contract's.
+ * section 13); MINUS, ABS, *MAX and *MIN, which section 16.6 defines by the
+ * same operand classes, traps and stops; and section 18 part A's `\`,
+ * *LOGAND to *LOGIOR, LSH, ASH, *BOOLE, %LOGLDB and %LOGDPB. Section
+ * numbers below are the contract's.
  *
  * Each handler reads its operand words, decides the outcome from them
  * without touching the machine (classify, then compute), and only then
@@ -510,9 +511,10 @@ is_comparison(binop_t op)
 }
 
 /*
- * INTERNAL-= > < (13.7), *MAX and *MIN (16.6): b is the word at sp, a the
- * word below it. The entry pops b into t; then the routine pops a and
- * compares, giving T or NIL, or chooses one, packed as DTP-FIX.
+ * INTERNAL-= > < (13.7), *MAX and *MIN (16.6), *LOGAND to *LOGIOR (18.A4):
+ * b is the word at sp, a the word below it. The entry pops b into t; then
+ * the routine pops a and compares, giving T or NIL, or computes, packed as
+ * DTP-FIX.
  */
 static bool
 misc_binary(lm_t *vm, const insn_t *in, binop_t op)
@@ -563,6 +565,29 @@ bool
 lm_t0_op_min(lm_t *vm, const insn_t *in)
 {
 	return misc_binary(vm, in, OP_MIN);
+}
+
+/*
+ * *LOGAND, *LOGXOR and *LOGIOR (18.A4): the misc entries pop b into t and
+ * fall into the ND1 rows' routines, which leave the result in t; the
+ * misc entry does not push it.
+ */
+bool
+lm_t0_op_m_logand(lm_t *vm, const insn_t *in)
+{
+	return misc_binary(vm, in, OP_AND);
+}
+
+bool
+lm_t0_op_m_logxor(lm_t *vm, const insn_t *in)
+{
+	return misc_binary(vm, in, OP_XOR);
+}
+
+bool
+lm_t0_op_m_logior(lm_t *vm, const insn_t *in)
+{
+	return misc_binary(vm, in, OP_IOR);
 }
 
 /* Whether a one-operand operation answers T or NIL. */
@@ -757,5 +782,318 @@ lm_t0_op_dpb(lm_t *vm, const insn_t *in)
 	vm->state.sp -= 3;
 	vm->state.t = fix_word(lm_q_data_type(word) == LM_DTP_CHARACTER ?
 	    LM_DTP_CHARACTER : LM_DTP_FIX, ur);
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * Section 18 part A. The microcode builds part of a byte or ALU
+ * instruction from data for LSH, ASH, *BOOLE, %LOGLDB and %LOGDPB; the
+ * runtime computes the closed forms of 18.A2 instead, in uint32_t with
+ * every shift count below 32.
+ */
+
+/* The width of a word's pointer and the 2^25 it wraps at (section 1). */
+#define POINTER_BITS ((uint32_t)LM_Q_POINTER_SIZE)
+#define POINTER_SPAN (LM_Q_POINTER_MASK + 1u)
+
+/* %LOGLDB's and %LOGDPB's byte specifier: two 6-bit fields (18.A8). */
+#define LOGBYTE_POS_MASK 077u
+/* The position from which %LOGLDB's rotation is unverified (FQ2). */
+#define LOGLDB_POS_LIMIT 32u
+
+/* The largest left shift ASH takes on the fixnum path (18.A6 step 6). */
+#define ASH_LEFT_LIMIT 6
+
+/* *BOOLE's function: fn's bits 0-3, the ALU function field (18.A7). */
+#define BOOLE_FN_MASK 017u
+
+/* How XREM sorts an argument by its data type (18.A3 step 2). */
+static numclass_t
+rem_class(lm_q_t q)
+{
+	switch (lm_q_data_type(q)) {
+	case LM_DTP_FIX:
+	case LM_DTP_CHARACTER:
+		return NUM_FIXNUM;
+	case LM_DTP_EXTENDED_NUMBER:
+		return NUM_NUMBER;
+	default:
+		return NUM_WRONG;
+	}
+}
+
+/*
+ * `\` (18.A3): b at sp, a below it. Both are popped before either is
+ * checked, b first; a trap leaves b, whole, in t (M-T). Every type other
+ * than a fixnum, a character or an extended number traps, so `\` never
+ * halts. The remainder has the sign of a, C's x % y; |r| < |y| fits.
+ */
+bool
+lm_t0_op_rem(lm_t *vm, const insn_t *in)
+{
+	lm_q_t a, b;
+	numclass_t cls;
+	int32_t x, y;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &b) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &a))
+		return false;
+	const lm_q_t ops[2] = {a, b};
+	if ((cls = rem_class(b)) == NUM_FIXNUM)
+		cls = rem_class(a);
+	if (cls == NUM_NUMBER)
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, NUMBER_PATH, ops, 2);
+	x = lm_q_fixnum_value(a);
+	y = lm_q_fixnum_value(b);
+	vm->state.sp -= 2;
+	vm->state.t = b;
+	if (cls == NUM_WRONG)
+		return arith_trap(vm, in, "13273 ARGTYP (FIXNUM BIGNUM) M-I NIL",
+		    ops, 2);
+	if (y == 0)
+		return arith_trap_m1(vm, in, DIVIDE_BY_ZERO, ops, 2, x);
+	vm->state.t = fix_word(LM_DTP_FIX, x % y);
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * LSH's shift (18.A5 step 4) of the pointer u by the count k, a 25-bit
+ * signed number: left by k when k is 0 to 24, right by 2^25 - k, zero
+ * filled, when that is 1 to 24, and 0 for any longer shift.
+ */
+static uint32_t
+lsh_pointer(uint32_t u, uint32_t k)
+{
+	if (k <= POINTER_BITS - 1)
+		return (u << k) & LM_Q_POINTER_MASK;
+	if (k >= POINTER_SPAN - (POINTER_BITS - 1))
+		return u >> (POINTER_SPAN - k);
+	return 0;
+}
+
+/*
+ * LSH (18.A5): nbits at sp, n below it. Each is checked by
+ * TRAP-UNLESS-FIXNUM before the next is read: nbits with nothing popped,
+ * then n with nbits popped. Any type passes the check or traps, so LSH
+ * never halts and has no number path.
+ */
+bool
+lm_t0_op_lsh(lm_t *vm, const insn_t *in)
+{
+	lm_q_t n, nbits;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &nbits))
+		return false;
+	if (!fixnum_word(nbits))
+		return arith_trap(vm, in, "12272 ARGTYP FIXNUM PP 1 XLSH", &nbits, 1);
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, -1, &n))
+		return false;
+	const lm_q_t ops[2] = {n, nbits};
+	if (!fixnum_word(n)) {
+		vm->state.sp--;
+		return arith_trap(vm, in, "12274 ARGTYP FIXNUM PP 0 XLSH0", ops, 2);
+	}
+	vm->state.sp -= 2;
+	vm->state.t = fix_word(LM_DTP_FIX,
+	    lsh_pointer(lm_q_pointer(n), lm_q_pointer(nbits)));
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * ASH (18.A6): nbits at sp, n below it. nbits goes through
+ * TRAP-UNLESS-FIXNUM with nothing popped; n through D-NUMARG with nbits
+ * popped and its value c in M-1. A right shift (c <= 0) copies the sign in
+ * and always fits; a left shift of 1 to 6 places stops where the product
+ * leaves the fixnum range, and one of 7 or more always stops: the
+ * microcode makes a bignum on both paths (S3.11, FQ4).
+ */
+bool
+lm_t0_op_ash(lm_t *vm, const insn_t *in)
+{
+	lm_q_t n, nbits;
+	numclass_t cls;
+	int32_t c, x;
+	int64_t r;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &nbits))
+		return false;
+	if (!fixnum_word(nbits))
+		return arith_trap(vm, in, "12535 ARGTYP FIXNUM PP 1 XASH", &nbits, 1);
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, -1, &n))
+		return false;
+	const lm_q_t ops[2] = {n, nbits};
+	c = lm_q_fixnum_value(nbits);
+	if ((cls = numarg_class(n)) == NUM_WRONG) {
+		vm->state.sp--;
+		return arith_trap_m1(vm, in, "12540 ARGTYP NUMBER PP 0 XASH1",
+		    ops, 2, c);
+	}
+	if (cls != NUM_FIXNUM)
+		return off_path_stop(vm, in, cls, ops, 2);
+	x = lm_q_fixnum_value(n);
+	if (c > ASH_LEFT_LIMIT)
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "a left shift of 7 places or more: ASH's bignum path (S3.11)",
+		    ops, 2);
+	if (c > 0) {
+		r = (int64_t)x * (INT64_C(1) << c);
+		if (!lm_fixnum_in_range(r))
+			return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED, OVERFLOW,
+			    ops, 2);
+	} else {
+		/* The shifted pattern's value always lies in the fixnum range. */
+		r = fixnum_of_bits(shift_right_signed(x,
+		    c < -31 ? 31u : (uint32_t)-c));
+	}
+	vm->state.sp -= 2;
+	vm->state.t = fix_word(LM_DTP_FIX, r);
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * The CADR ALU's boolean function f (0-15) of the A operand x and the M
+ * operand y (18.A7 step 6): f's bits select the minterms x AND y, (NOT x)
+ * AND y, x AND (NOT y) and (NOT x) AND (NOT y), and the result is their OR.
+ */
+static uint32_t
+alu_boole(uint32_t f, uint32_t x, uint32_t y)
+{
+	return (f & 1u ? x & y : 0) | (f & 2u ? ~x & y : 0) |
+	    (f & 4u ? x & ~y : 0) | (f & 8u ? ~x & ~y : 0);
+}
+
+/*
+ * *BOOLE (18.A7): b at sp, a below it, fn below a. b and a are popped,
+ * fn is checked by TRAP-UNLESS-FIXNUM and popped, and a is pushed back
+ * into fn's slot (CDR code 0) before D-NUMARG1 classifies it; then a is
+ * popped and D-FIXNUM-NUMARG2 classifies b. A stop for the number or halt
+ * class of a or b comes before anything changes (13.9).
+ */
+bool
+lm_t0_op_boole(lm_t *vm, const insn_t *in)
+{
+	const lm_vaddr_t sp = vm->state.sp;
+	lm_q_t fn, a, b;
+	numclass_t cls;
+	lm_mem_status_t status;
+	bool a_decides;
+
+	if (!lm_t0_pdl_read(vm, in, sp, 0, &b) ||
+	    !lm_t0_pdl_read(vm, in, sp, -1, &a) ||
+	    !lm_t0_pdl_read(vm, in, sp, -2, &fn))
+		return false;
+	const lm_q_t ops[3] = {fn, a, b};
+	if (!fixnum_word(fn)) {
+		vm->state.sp = sp - 2;
+		vm->state.t = typed_pointer(b);
+		return arith_trap(vm, in, "12370 ARGTYP FIXNUM PP 0 XBOOLE", ops, 3);
+	}
+	/* The first of a and b to leave the fixnum path decides. */
+	cls = numarg_class(a);
+	a_decides = cls != NUM_FIXNUM;
+	if (!a_decides)
+		cls = numarg_class(b);
+	if (cls == NUM_NUMBER || cls == NUM_HALT)
+		return off_path_stop(vm, in, cls, ops, 3);
+	/*
+	 * fn popped and a pushed back: a's typed pointer replaces fn in the
+	 * slot just read, written before anything else changes so that a
+	 * failed write stops with the state as found.
+	 */
+	if ((status = lm_mem_write(sp - 2, typed_pointer(a))) != LM_MEM_OK)
+		return lm_t0_mem_stop(vm, in, status,
+		    "the push of *BOOLE's first operand stopped");
+	vm->state.sp = sp - 2;
+	vm->state.t = typed_pointer(b);
+	if (cls == NUM_WRONG && a_decides)
+		return arith_trap(vm, in,
+		    "12374 ARGTYP (FIXNUM BIGNUM) PP 1 XBOOLE1", ops, 3);
+	vm->state.sp--;
+	if (cls == NUM_WRONG)
+		return arith_trap_m1(vm, in,
+		    "12376 ARGTYP (FIXNUM BIGNUM) M-T 2 XBOOLE2", ops, 3,
+		    lm_q_fixnum_value(a));
+	vm->state.t = fix_word(LM_DTP_FIX, alu_boole(lm_q_pointer(fn) & BOOLE_FN_MASK,
+	    (uint32_t)lm_q_fixnum_value(a), (uint32_t)lm_q_fixnum_value(b)));
+	return lm_t0_deliver(vm, in);
+}
+
+/* The 32-bit word u rotated right by n places, n below 32. */
+static uint32_t
+rotate_right(uint32_t u, uint32_t n)
+{
+	return n == 0 ? u : (u >> n) | (u << (32u - n));
+}
+
+/*
+ * %LOGLDB (18.A8): the word at sp, of any type, ppss below it. The byte is
+ * the 32-bit pointer u rotated right by p, its low s bits: above bit 24 it
+ * reads zeros, and past bit 31 it wraps to u's low bits. A position above
+ * 32 would make the microcode's rotation field reach other fields of its
+ * built instruction, which no source defines: the runtime stops (FQ2).
+ */
+bool
+lm_t0_op_logldb(lm_t *vm, const insn_t *in)
+{
+	lm_q_t spec, word;
+	uint32_t u, s, p;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec))
+		return false;
+	const lm_q_t ops[2] = {spec, word};
+	u = lm_q_pointer(word);
+	s = lm_q_pointer(spec) & BYTE_SIZE_MASK;
+	p = (lm_q_pointer(spec) >> BYTE_POS_SHIFT) & LOGBYTE_POS_MASK;
+	if (!fixnum_word(spec) || s > POINTER_BITS) {
+		vm->state.sp--;
+		return arith_trap_m1(vm, in, fixnum_word(spec) ?
+		    "6731 ARGTYP FIXNUM-FIELD PP 0" : "6726 ARGTYP FIXNUM PP 0",
+		    ops, 2, (int32_t)u);
+	}
+	if (s != 0 && p > LOGLDB_POS_LIMIT)
+		return arith_stop(vm, in, LM_STOP_UNIMPLEMENTED,
+		    "%LOGLDB at a position above 32 (bits 6-11 of the first "
+		    "operand): the CADR's result is unverified (instruction "
+		    "contract 18.A12 FQ2)", ops, 2);
+	vm->state.sp -= 2;
+	vm->state.t = fix_word(LM_DTP_FIX, s == 0 ? 0 :
+	    rotate_right(u, p % 32u) & ((UINT32_C(1) << s) - 1));
+	return lm_t0_deliver(vm, in);
+}
+
+/*
+ * %LOGDPB (18.A8): the word at sp, ppss below it, the value below that.
+ * Neither the word nor ppss is checked; the value goes through
+ * TRAP-UNLESS-FIXNUM with the other two popped. Bits p to
+ * min(p + s, 25) - 1 of the word's pointer take the value's low bits; the
+ * word keeps its data type, so the result need not be a fixnum.
+ */
+bool
+lm_t0_op_logdpb(lm_t *vm, const insn_t *in)
+{
+	lm_q_t value, spec, word, result;
+	uint32_t s, p, mask;
+
+	if (!lm_t0_pdl_read(vm, in, vm->state.sp, 0, &word) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -1, &spec) ||
+	    !lm_t0_pdl_read(vm, in, vm->state.sp, -2, &value))
+		return false;
+	const lm_q_t ops[3] = {value, spec, word};
+	if (!fixnum_word(value)) {
+		vm->state.sp -= 2;
+		return arith_trap(vm, in, "7101 ARGTYP FIXNUM PP 0", ops, 3);
+	}
+	s = lm_q_pointer(spec) & BYTE_SIZE_MASK;
+	p = (lm_q_pointer(spec) >> BYTE_POS_SHIFT) & LOGBYTE_POS_MASK;
+	result = typed_pointer(word);
+	if (s != 0 && p < POINTER_BITS) {
+		const uint32_t width = (p + s > POINTER_BITS ? POINTER_BITS : p + s) - p;
+
+		mask = ((UINT32_C(1) << width) - 1) << p;
+		result = (result & ~mask) | ((lm_q_pointer(value) << p) & mask);
+	}
+	vm->state.sp -= 3;
+	vm->state.t = result;
 	return lm_t0_deliver(vm, in);
 }

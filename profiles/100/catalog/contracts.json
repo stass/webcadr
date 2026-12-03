@@ -5521,7 +5521,9 @@
       ],
       "allocates": "no; a bignum argument stops (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_rem (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x1_remainder_takes_the_sign_of_the_dividend, arith_remainder_traps_with_both_arguments_popped, arith_remainder_of_a_bignum_stops_unchanged; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 277": {
       "contract": "docs/instruction-contract.md section 18.A4: pop b into t, run the QIAND0 (LOGAND) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
@@ -5546,7 +5548,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_m_logand (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 278": {
       "contract": "docs/instruction-contract.md section 18.A4: pop b into t, run the QIXOR0 (LOGXOR) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
@@ -5571,7 +5575,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_m_logxor (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 279": {
       "contract": "docs/instruction-contract.md section 18.A4: pop b into t, run the QIIOR0 (LOGIOR) routine of section 13.4 on the word at sp and t, leave the result (CDR code 0) in t, deliver by section 6.6",
@@ -5596,7 +5602,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_m_logior (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_misc_logical_rows_compute_as_the_nd1_rows, arith_misc_logical_rows_trap_and_stop_as_the_nd1_rows; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 232": {
       "contract": "docs/instruction-contract.md section 18.A5: check and pop nbits and n (fixnum or character), shift n's 25-bit pointer left by k (0-24) or logically right by m (1-24), else 0; deliver by section 6.6",
@@ -5620,7 +5628,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_lsh (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x3_lsh_examples, arith_lsh_counts_across_and_beyond_the_25_bit_word, arith_lsh_traps_on_the_count_then_on_the_number; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 446": {
       "contract": "docs/instruction-contract.md section 18.A6: check and pop the count, classify and pop n, shift arithmetically: right by min(-c, 31), left by c from 1 to 6 within the fixnum range; deliver by section 6.6",
@@ -5646,7 +5656,9 @@
       ],
       "allocates": "no; the bignum cases stop (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_ash (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x4_ash_examples, arith_ash_right_shifts_clamp_and_left_shifts_stop_outside_the_range, arith_ash_traps_on_the_count_then_classifies_the_number; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 234": {
       "contract": "docs/instruction-contract.md section 18.A7: pop b and a, check and pop fn, push a back, classify and pop a, classify b, t := FIX of the CADR ALU boolean function fn mod 16 of a (A) and b (M); deliver by section 6.6",
@@ -5672,7 +5684,9 @@
       ],
       "allocates": "no; a bignum operand stops (S3.11)",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_boole (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_boole_computes_all_sixteen_functions, arith_x5_boole_examples_and_ignored_function_bits, arith_boole_traps_in_the_microcode_order; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 203": {
       "contract": "docs/instruction-contract.md section 18.A8: pop the word (any type, its 25-bit pointer), check and pop ppss, t := FIX of s bits (s 1-25) of the pointer rotated right by p (p 0-32); deliver by section 6.6",
@@ -5697,7 +5711,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_logldb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x6_logldb_examples, arith_logldb_positions_0_to_32_and_sizes_to_25, arith_logldb_traps_and_stops_above_position_32; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 204": {
       "contract": "docs/instruction-contract.md section 18.A8: pop the word (any type) and ppss (unchecked), check and pop value, replace bits p to min(p+s, 25)-1 of the word's pointer with value's low bits, keeping the word's data type; deliver by section 6.6",
@@ -5720,7 +5736,9 @@
       ],
       "allocates": "no",
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_logdpb (src/core/op_arith.c)",
+      "test": "unit: tests/unit/test_arith.c, arith_x7_logdpb_examples, arith_logdpb_positions_sizes_and_kept_data_type, arith_logdpb_traps_on_the_value_with_word_and_specifier_popped; no reference fixture (S2.2)",
+      "status": "implemented"
     },
     "MISC 480": {
       "contract": "docs/instruction-contract.md sections 18.B2-18.B3: pop the value into t, check the index is a fixnum, pop the index and the array, decode the one-dimensional array (section 16.7), store the element by section 18.B2, deliver by section 6.6",

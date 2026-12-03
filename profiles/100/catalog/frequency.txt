@@ -41,7 +41,7 @@
   38        1020110      804555      215555  unverified  MISC 314                         %P-LDB
   39        1000226      677980      322246  implemented  MISC 411                         EQ
   40         526628      414989      111639  implemented  MISC 236                         PLUSP
-  41         511097      402773      108324  specified   MISC 238                         \
+  41         511097      402773      108324  implemented  MISC 238                         \
   42         509683      402308      107375  unverified  MISC 416                         %XBUS-WRITE
   43         509239      401949      107290  implemented  MISC 343                         %P-CONTENTS-OFFSET
   44         509116      401898      107218  implemented  MISC 266                         INTERNAL->
@@ -90,7 +90,7 @@
   87            818         281         537  implemented  QIND3 BIND-NIL                   BIND-NIL
   88            783         601         182  specified   MISC 423                         FIX
   89            779         327         452  specified   MISC 256                         %RETURN-2
-  90            665         417         248  specified   MISC 446                         ASH
+  90            665         417         248  implemented  MISC 446                         ASH
   91            642         416         226  specified   MISC 228                         ODDP
   92            622         535          87  unverified  MISC 241                         VALUE-CELL-LOCATION
   93            587         335         252  unverified  MISC 419                         SHRINK-PDL-SAVE-TOP
@@ -103,7 +103,7 @@
   100           476         283         193  implemented  MISC 214                         1-
   101           475         198         277  unverified  MISC 208                         INTERNAL-GET-2
   102           449         329         120  specified   MISC 257                         %RETURN-3
-  103           434         346          88  specified   MISC 232                         LSH
+  103           434         346          88  implemented  MISC 232                         LSH
   104           404         235         169  unverified  MISC 512                         FIXNUMP
   105           383         291          92  unverified  MISC 415                         %XBUS-READ
   106           377         127         250  unverified  MISC 322                         %FUNCTION-INSIDE-SELF
@@ -113,7 +113,7 @@
   110           300         190         110  specified   MISC 303                         %CATCH-OPEN-MV
   111           298         188         110  specified   MISC 429                         %UNWIND-PROTECT-CONTINUE
   112           288         159         129  implemented  QICDDR CDDR                      CDDR
-  113           282         187          95  specified   MISC 204                         %LOGDPB
+  113           282         187          95  implemented  MISC 204                         %LOGDPB
   114           277         120         157  specified   MISC 258                         %RETURN-N
   115           258         208          50  unverified  MISC 388                         AP-LEADER
   116           231         163          68  unverified  MISC 379                         ARRAYP
@@ -198,7 +198,7 @@
   195            32           5          27  implemented  MISC 285                         %MAKE-LIST
   196            31          30           1  unverified  MISC 325                         FIND-POSITION-IN-LIST
   197            31          18          13  unverified  MISC 358                         %P-STORE-CONTENTS-OFFSET
-  198            28          28           0  specified   MISC 203                         %LOGLDB
+  198            28          28           0  implemented  MISC 203                         %LOGLDB
   199            28          27           1  implemented  MISC 421                         UNBIND-TO-INDEX
   200            28           0          28  unverified  MISC 434                         %STRUCTURE-BOXED-SIZE
   201            26          25           1  implemented  MISC 130                         UNBIND-2
@@ -224,7 +224,7 @@
   221            12           3           9  unverified  MISC 442                         %FIND-STRUCTURE-LEADER
   222            12          12           0  specified   MISC AS-1                        AS-1
   223            11           8           3  unverified  MISC 191                         CDDDDR
-  224            11           7           4  specified   MISC 234                         *BOOLE
+  224            11           7           4  implemented  MISC 234                         *BOOLE
   225            11          11           0  unverified  MISC STORE-ARRAY-LEADER          STORE-ARRAY-LEADER
   226            11          11           0  implemented  QIND1 /                          /
   227            10           6           4  implemented  MISC 342                         %GC-CONS-WORK
@@ -335,9 +335,9 @@
   -               0           0           0  specified   MISC 274                         *DIF
   -               0           0           0  specified   MISC 275                         *TIMES
   -               0           0           0  specified   MISC 276                         *QUO
-  -               0           0           0  specified   MISC 277                         *LOGAND
-  -               0           0           0  specified   MISC 278                         *LOGXOR
-  -               0           0           0  specified   MISC 279                         *LOGIOR
+  -               0           0           0  implemented  MISC 277                         *LOGAND
+  -               0           0           0  implemented  MISC 278                         *LOGXOR
+  -               0           0           0  implemented  MISC 279                         *LOGIOR
   -               0           0           0  unverified  MISC 282                         GET-LIST-POINTER-INTO-ARRAY
   -               0           0           0  specified   MISC 286                         LIST
   -               0           0           0  specified   MISC 287                         LIST*
