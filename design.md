@@ -309,7 +309,10 @@ operation honours the codes, including `RPLACD` on a compact cell, which
 forwards. Numbers, arrays (all types, displaced and indirect, with leaders),
 strings, locatives, closures, entities, instances, select-methods, stack
 groups and FEFs keep their original layouts. `EQ` is word comparison under
-the profile's rule.
+the profile's rule. Where an object ends in its region, how an area's
+regions are chained, and where a symbol keeps its cells are the
+`objects` table's, read from the microcode's `STRUCTURE-INFO` and region
+lists; the scavenger and any tool that walks a band use those sizes.
 
 ## 5. Machine state, FEFs and calls
 

@@ -414,6 +414,60 @@ An entry read directly from the source has no `status`. Otherwise:
   `mapped_bits` (`internal`); a window is unverified when they
   disagree. The Multibus window has no microcode counterpart on the CADR.
 
+* The objects table says how to find an area's regions, where each object
+  in a region ends, and how a symbol and its print name are laid out, so
+  that a band can be read object by object (`tools/object-walk`).
+  - `region_lists`: `area_table` and `thread_table` name the two tables
+    (with their area numbers in `AREA-LIST`) that chain an area's regions:
+    the area table's entry for an area holds its first region, the thread
+    table's entry for a region the next region of the same area. A word
+    whose `end_bit` (`BOXED-SIGN-BIT`, bit 24) is set ends the chain, and
+    its `number` field then holds the area number; an area-table word with
+    the bit set means an empty area. `sites` are the microcode's two tests
+    of the bit while consing. `fixed_areas` cites the cold-load builder
+    giving fixed area i the single region i, which is how a reader finds
+    the two tables. The constants file's comments on `REGION-LIST-THREAD`
+    (qcom.lisp line 241) and the microcode's on `A-V-REGION-LIST-THREAD`
+    (uc-parameters.lisp line 1062) put the end bit at bit 23, from the
+    24-bit pointer of earlier systems; the code (the tests above, and
+    `MAKE-AREA`'s store in sys/sys/qfctns.lisp line 2980) uses bit 24.
+  - The size dispatches of the microcode's `STRUCTURE-INFO`, which the
+    scavenger steps through a structure region with: `representation`
+    (on the region's representation type), `list_words` (on a word's CDR
+    code), `first_word` (on a structure's first word's data type),
+    `header_types` and `array_types`. Each entry gives the value, its
+    `name` (null for a code past the named ones, which the table's
+    `REPEAT` fills), its `action` (`go` to `target`, `return`, or
+    `illegal` for ILLOP) and `executes_next` (whether the instruction
+    after the `DISPATCH` runs first). An `array_types` entry adds whether
+    its data `words` are boxed and its `ARRAY-ELEMENTS-PER-Q` count n: n
+    elements per word (rounded up) when positive, -n words per element
+    when negative; types sharing a target must share n.
+  - `sizes`: the size `kind` of every target and return the dispatches
+    reach, with the prose `rule` written from the cited instructions and
+    the values the kind needs (`words`, `boxed`, `unboxed`, `pc_field`,
+    `length_word`, `length_field`, `size_word`, `plus`,
+    `forward_words`). `words`, `boxed`, `unboxed` and `plus` are read from
+    the label's instructions (a symbol's `words` must also equal
+    `LENGTH-OF-ATOM-HEAD`), the fields and word offsets from the constants
+    and data fields the label is checked to name, and the entries sized
+    by the instruction after the dispatch must run it. Asserted by hand
+    from the cited lines, not checked: `forward_words`, an array target's
+    boxed or unboxed `words`, and that its element count is
+    `ARRAY-ELEMENTS-PER-Q`'s. A structure object's size is the sum of its
+    boxed and unboxed words; a list object runs to the first word whose
+    CDR code ends it, and a header-forward word in a list counts
+    `forward_words`. The scavenger itself needs no boundaries in a list
+    region (it scans every word); the fixed list-represented areas hold
+    tables, not lists.
+  - `symbol`: its `words` (`LENGTH-OF-ATOM-HEAD`) and each cell's `word`:
+    the print name is word 0, whose pointer field is the address of an
+    `ART-STRING` array header (`GET-PNAME`); the value, function,
+    property-list and package cells are the words the cell-location
+    entries add. `strings`: a string's characters are packed
+    `elements_per_q` to a word from the least significant byte
+    (`STORE-STRING`).
+
 * The ucode table gives the microcode variables Lisp reaches, the
   microcode's meters, the microcode symbols the profile names and the
   error table. A-memory indexes are word addresses in A memory; a
@@ -620,6 +674,7 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry and hash (derived), physical-page data (derived), direct address windows, A-memory arrays |
+| `objects.json` | `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
 | `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived) |

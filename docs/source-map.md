@@ -16,26 +16,26 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 
 | Path | SHA-256 (prefix) | Role |
 |---|---|---|
-| `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list, PAGE-SIZE (word, frame, sg, layout, disk, transport) |
+| `sys/cold/qcom.lisp` | `a380e21ef307d839` | Constants: datatypes, CDR codes, header and array-header types, FEF header fields, call-frame (%LP-) words, stack-group (SG-) fields, system-communication area, area list, PAGE-SIZE, LENGTH-OF-ATOM-HEAD, instance-descriptor offsets, ARRAY-ELEMENTS-PER-Q (word, frame, sg, layout, disk, transport, objects) |
 | `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs; wired, read-only, PDL-buffer, list-structured and static area lists, region sizes, scratch-pad words (layout) |
 | `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count; LAP instruction symbol values (QLVAL), the destination field, required destinations (misc, ucode, isa) |
 | `sys/cold/docmic.lisp` | `7ae40baad591de67` | Documentation strings for microcoded functions |
-| `sys/cold/coldut.lisp` | `7f5d92f5423f3292` | Cold-load builder utilities: band area, region and initial-object layout; value-cell forwarding of the microcode variables (STORE-A-MEM-LOCATION-NAMES, STORE-MEM-LOCATION) (layout, disk, ucode, E9) |
+| `sys/cold/coldut.lisp` | `7f5d92f5423f3292` | Cold-load builder utilities: band area, region and initial-object layout; value-cell forwarding of the microcode variables (STORE-A-MEM-LOCATION-NAMES, STORE-MEM-LOCATION); a fixed area's single region (CREATE-AREAS), symbol and string layout (STORE-SYMBOL-VECTOR, STORE-STRING) (layout, disk, ucode, objects, E9) |
 | `sys/cold/coldpk.lisp` | `d0b63dfe6a80700d` | Package definitions for the cold-load builder |
 | `sys/cold/coldld.lisp` | `d7083fea62850caa` | Cold-load loader (QFASL into the cold image) |
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
 | `sys/cold/global.lisp` | `d3a55e2590623b01` | Global package symbol list |
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
-| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields; END-OF-MICRO-CODE-SYMBOL-AREA; transporter access kinds (I-ARG) and dispatch tables on data type and map bit (ucode, layout, isa, fef, frame, disk, transport) |
+| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields; END-OF-MICRO-CODE-SYMBOL-AREA; transporter access kinds (I-ARG) and dispatch tables on data type and map bit (ucode, layout, isa, fef, frame, disk, transport, objects) |
 | `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches; call-block open, special binding (isa, frame, E2, E3) |
 | `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding, the frame-leave routine that saves the micro-stack (frame, fef, sg) |
-| `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC |
-| `sys/ucadr/uc-arith.lisp` | `491e9e546801f8d0` | Fixnum, bignum and flonum arithmetic (E10) |
+| `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC; symbol cell locations and GET-PNAME (objects) |
+| `sys/ucadr/uc-arith.lisp` | `491e9e546801f8d0` | Fixnum, bignum and flonum arithmetic; the bignum header's length field (E10, objects) |
 | `sys/ucadr/uc-logical.lisp` | `5ff1d894f9d23c79` | Logical and shift primitives |
 | `sys/ucadr/uc-array.lisp` | `8c5eb08d4855259a` | Array references and array-header decode |
 | `sys/ucadr/uc-array-cache.lisp` | `65fbeb1dad8b8408` | Array cache |
 | `sys/ucadr/uc-string.lisp` | `322e463019a7b513` | String primitives |
-| `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support; GET-AREA-ORIGINS, the fixed area origins from the REGION-ORIGIN table (E8, disk); the header-type dispatches D-FSHSH and D-SINFSH (fef) |
+| `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support; GET-AREA-ORIGINS, the fixed area origins from the REGION-ORIGIN table (E8, disk); the header-type dispatches D-FSHSH and D-SINFSH (fef); region-list walks (LCONS0, RCONS0) and STRUCTURE-INFO's size dispatches (objects) |
 | `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks: handler rules by I-ARG bit, old-space dispatches, extra-PDL write check (transport, E8) |
 | `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data; virtual address fields; map meta bits (old space, extra PDL) (layout, disk, transport, E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |

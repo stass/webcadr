@@ -325,16 +325,41 @@ that falls outside or between its packages.
 
 ### Decoder
 
-- [Medium] profiles/100/layout.json, tools/lm/census.c: no table records
-  how a region's area is found (the REGION-LIST-THREAD and
-  AREA-REGION-LIST encodings) or where one object ends in a structure
-  region, so `lm census` scans every live region's used words for FEF
-  headers instead of walking MACRO-COMPILED-PROGRAM object by object
-  (evidence/S1.8.md). Its header-type counts include unboxed words that
-  look like headers (header types 12-31, which no object has, occur), so
-  they cannot confirm `fast_fef`'s "unused": the 21,476 fast-FEF-type
-  header words all fail `lm_fef_open`, but whether any is an object
-  header needs those facts. Record them (spec role) and walk objects.
+- [Medium] tools/lm/census.c: `lm census` scans every live region's used
+  words for FEF headers, so its header-type counts include unboxed words
+  that look like headers. The objects table (profiles/100/objects.json)
+  gives an area's region list and each object's size, and
+  `tools/object-walk` walks MACRO-COMPILED-PROGRAM with them (17,707
+  FEFs, no fast-FEF object; evidence/S1.8.md). Have the census walk the
+  area object by object from a generated form of that table
+  (implementation role) and count header types per object.
+- [Medium] tools/lib/lm/profile/objects.rb: three `objects` values are
+  asserted from the cited microcode, not checked: `forward_words`, each
+  array target's boxed or unboxed `words` (read the destination register,
+  M-3 or M-4, of the target's block), and that each target's packing
+  agrees with `ARRAY-ELEMENTS-PER-Q` (check the rounding constant and
+  shift). The extractor also does not compare each dispatch's width with
+  its field, refuse a `P-BIT` target (a call), refuse an array entry with
+  a target but no type name, or read the `REPEAT` count's `ASSIGN-EVAL`
+  (uc-parameters.lisp) instead of filling to the width. Its `values` mixes
+  checks and reads in one `case`, and the array targets are listed in
+  three places (`KINDS`, `UNBOXED_ARRAYS`, `BOXED_ARRAY_TARGETS`).
+- [Medium] profiles/100/objects.json: `array_types[].elements_per_q` and
+  `strings.elements_per_q` repeat word.json's `array_elements_per_q`, and
+  `fixed_areas` repeats what layout.json and disk.json give; cite or
+  cross-check one source. tools/object-walk copies `band_bytes` from
+  tools/band-decode; move it into tools/lib/lm.
+- [Low] tools/object-walk: a region's used words (free pointer) are not
+  checked against REGION-LENGTH, so a hostile free pointer walks into the
+  next region (reads stay bounded by the band). The end-of-chain area
+  number `regions_of` enforces is cited only in README prose (MAKE-AREA);
+  add it as a site.
+- [Low] tools/lib/lm/objects.rb: `Layout#size_of` returns a merged hash
+  (size entry, `name`, dispatch `entry`); a small Data value would say
+  which key comes from where, and `Item#kind` mixes size kinds with
+  header-type names. Tests lack an empty leader, a leader not followed by
+  an array header, an instance of size 0, a long-length print name and a
+  CDR-NORMAL tail that is no list.
 - [Medium] tools/lm/census.c: the census reads the region tables itself
   (table addresses, pointer and space-type fields, free test) beside
   src/image/band.c, which validates the same tables. Have
