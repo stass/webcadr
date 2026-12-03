@@ -7,23 +7,29 @@
 # sends SIGTERM; usim stops after its current microinstruction, writes its
 # state file and a screenshot, and exits.
 #
-#   reference/run-usim.sh RUNDIR [SECONDS]
+#   reference/run-usim.sh RUNDIR [SECONDS [ADAPTER_INI]]
 #
 # The build is found in $LM_REF (else ./var/ref). RUNDIR must not exist; it
 # receives usim.ini, the disk copy, usim.log, usim.pbm and usim.state.
+# ADAPTER_INI, if given, is a file holding an [adapter] section (trace,
+# event log, replay; see docs/reference.md) that is appended to usim.ini;
+# the file names in it are relative to RUNDIR. A run that the adapter's
+# stop_at ends before SECONDS have passed is a success.
 
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=${LM_REF:-$root/var/ref}
-run=${1:?usage: run-usim.sh RUNDIR [SECONDS]}
+run=${1:?usage: run-usim.sh RUNDIR [SECONDS [ADAPTER_INI]]}
 seconds=${2:-120}
+adapter=${3:-}
 
 # At most six digits, so the shell's arithmetic and tests cannot overflow.
 case $seconds in
   '' | 0 | *[!0-9]* | ???????*) echo "run-usim: SECONDS must be a whole number from 1 to 999999" >&2; exit 1 ;;
 esac
 [ -x "$work/usim/usim" ] || { echo "run-usim: build usim first (reference/build-usim.sh)" >&2; exit 1; }
+[ -z "$adapter" ] || [ -f "$adapter" ] || { echo "run-usim: no adapter settings file $adapter" >&2; exit 1; }
 # Absolute, because usim runs from inside RUNDIR.
 work=$(cd "$work" && pwd)
 
@@ -66,6 +72,7 @@ size = 2048
 [disk]
 disk0 = disk-sys-100-0.img
 EOF
+[ -z "$adapter" ] || cat -- "$adapter" >>"$run/usim.ini"
 
 (cd "$run" && exec "$work/usim/usim" -c usim.ini) >"$run/usim.log" 2>&1 &
 usim=$!
@@ -76,9 +83,15 @@ alive() { kill -0 "$usim" 2>/dev/null; }
 
 # Wait out the run, noticing an early exit instead of signalling a stale PID.
 elapsed=0
+reaped=no
 while [ "$elapsed" -lt "$seconds" ]; do
   if ! alive; then
     status=0; wait "$usim" || status=$?
+    # The adapter's stop_at ends the run on its own; that is not an error.
+    if [ "$status" -eq 0 ] && grep -q '^adapter: stopping after' "$run/usim.log"; then
+      reaped=yes
+      break
+    fi
     echo "run-usim: usim exited early with status $status; see $run/usim.log" >&2
     exit 1
   fi
@@ -86,16 +99,18 @@ while [ "$elapsed" -lt "$seconds" ]; do
   elapsed=$((elapsed + 1))
 done
 
-kill -TERM "$usim" 2>/dev/null || true  # usim may have exited; wait reports it
-# usim normally exits within a second of SIGTERM; give up after 30.
-waited=0
-while alive && [ "$waited" -lt 30 ]; do sleep 1; waited=$((waited + 1)); done
-if alive; then
-  kill -KILL "$usim" 2>/dev/null || true
-  echo "run-usim: usim did not stop after SIGTERM; see $run/usim.log" >&2
-  exit 1
+if [ "$reaped" = no ]; then
+  kill -TERM "$usim" 2>/dev/null || true  # usim may have exited; wait reports it
+  # usim normally exits within a second of SIGTERM; give up after 30.
+  waited=0
+  while alive && [ "$waited" -lt 30 ]; do sleep 1; waited=$((waited + 1)); done
+  if alive; then
+    kill -KILL "$usim" 2>/dev/null || true
+    echo "run-usim: usim did not stop after SIGTERM; see $run/usim.log" >&2
+    exit 1
+  fi
+  status=0; wait "$usim" || status=$?
 fi
-status=0; wait "$usim" || status=$?
 trap - EXIT
 [ "$status" -eq 0 ] || { echo "run-usim: usim exited with status $status; see $run/usim.log" >&2; exit 1; }
 # An illegal operation halts the machine; the files are written but the

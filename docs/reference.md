@@ -21,6 +21,7 @@ conversion, with history, of the upstream fossil repository
 | Join the machine thread before writing state at quit | The state file and screenshot written at exit are taken after the machine's last microinstruction, never during one |
 | Keep a host quit request across guest resets | A guest reset between a quit request and the join cannot restart the machine and hang the quit |
 | Bound guest-controlled Chaosnet lengths | A guest packet cannot overrun usim's buffers |
+| Add a macroinstruction trace | The trace adapter below (`adapter.c`), off unless configured |
 | Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
@@ -126,6 +127,62 @@ Things the lockstep work must account for (plan S0.6, E14):
 - usim delivers the 60 Hz TV interrupt from a host interval timer, not by
   instruction count.
 - Any Chaosnet traffic is an external input.
+
+## Trace adapter
+
+The fork's adapter (`adapter.c`, design 13.1) observes the machine at every
+macroinstruction boundary. It is off unless an `[adapter]` section names a
+trace file; off, it costs one test of a flag per microinstruction. Give
+`run-usim.sh` a file holding the section as its third argument:
+
+```sh
+cat >adapter.ini <<'EOF'
+[adapter]
+trace = trace.txt
+trace_interval = 100000
+trace_full = 0
+stop_at = 1000000
+EOF
+reference/run-usim.sh "$LM_REF/runs/trace" 120 adapter.ini
+```
+
+`trace` is the trace file, relative to the run directory; `trace_interval`
+(default 1000000) how often a digest line is written; `trace_full`
+(default 0) how many leading instructions get a full record; `stop_at`
+(default 0, never) the instruction count at which the adapter stops the
+machine, which then writes its state file and screenshot as at SIGTERM.
+
+**Boundary.** Microcode 323 dispatches every macroinstruction with one
+microinstruction: a DISPATCH on the opcode field of `M-INST-BUFFER` through
+the dispatch table `OPDTB` (D-memory 2300). The main loop has it at `QMLP+2`
+(I-memory 166), the debug loop at `DMLP-1` (207), single stepping at
+`SINGLE-STEP+4` (224). A boundary is the execution of any DISPATCH whose
+dispatch address is `OPDTB`; the previous instruction has finished and
+nothing of the next has run. `profiles/100/evidence/E3.md` has the
+derivation and the continuity check.
+
+**State and digest.** At each boundary the adapter takes, from the
+microcode's registers (addresses from `sys/ubin/ucadr.sym`, octal):
+
+| Value | Definition |
+|---|---|
+| `pc` | `LOCATION-COUNTER` minus 2: the virtual byte address of the instruction being dispatched (word `pc >> 2`, halfword `(pc >> 1) & 1`) |
+| `sp` | `PDL-BUFFER-POINTER` as a virtual address: `A-PDL-BUFFER-VIRTUAL-ADDRESS` (A 431) + ((pointer - `A-PDL-BUFFER-HEAD` (A 432)) mod 1024), 24-bit pointer field, as the microcode's `CONVERT-PDL-BUFFER-ADDRESS` computes it |
+| `tos` | the PDL buffer word at `PDL-BUFFER-POINTER`, 32 bits |
+| `fp` | `M-AP` (M 21), the current frame's PDL buffer index, converted like `sp` |
+
+The digest is FNV-1a 64-bit (offset basis `cbf29ce484222325`, prime
+`100000001b3`) over the 16 bytes `pc`, `sp`, `tos`, `fp` of every boundary
+in order, each a 32-bit little-endian value. It is defined over virtual
+addresses so that an engine without a PDL buffer can compute it.
+
+**Trace file.** Text; `#` lines are a header naming the symbols used.
+`D count digest` (decimal, 16 hex digits) is written every `trace_interval`
+instructions and at exit; `I count upc pc inst sp tos fp` (decimal count,
+the rest octal; `upc` is the dispatch's microinstruction address, `inst`
+the 16-bit instruction) for each of the first `trace_full` instructions.
+Traces are run data: keep them outside the repository
+(`/Volumes/Optaine/lispm/traces` on the development machine).
 
 ## Known issues
 
