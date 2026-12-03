@@ -26,7 +26,8 @@
  * written from those facts, since vm->a_memory does not hold them:
  *
  *   - A-V-PAGE-TABLE-AREA, A-PHT-INDEX-MASK and A-PHT-INDEX-LIMIT, the
- *     funnel's page hash table (lm_mem_page_table), as fixnums;
+ *     funnel's page hash table (lm_mem_page_table): the origin a fixnum,
+ *     the mask and limit untyped;
  *   - A-QLPDLO, A-QLPDLH, A-QLBNDO and A-QLBNDH, the PDL bounds, untyped;
  *   - A-V-CONSTANTS-AREA, a fixnum of the constants origin, and A-V-NIL
  *     and A-V-TRUE, each zero while its fact is unknown, which lm_load
@@ -38,13 +39,17 @@
  *     entry state can be peeked, else M-AP plus 0400, which no 8-bit
  *     origin equals, so lm_load reads it back as unknown.
  *
- * Only the pointer field of a fixnum register is defined: lm_load takes
- * the pointer. The S0.7 export holds A-V-CONSTANTS-AREA as a fixnum
- * (profiles/100/README.md, state_registers), and M-AP 3 at the first
- * instruction of a boot (docs/boot-contract.md 9), which these rules
- * reproduce; A-LOCALP is derived and not compared (X5). The export's
- * tags of the page-table registers and its M-AP elsewhere are unverified,
- * and lm_load does not see them.
+ * Each word carries the tag the CADR's does in both S0.7 exports, as the
+ * loader-words table of docs/state-contract.md 6.2 lists them; lm_load
+ * takes the pointer field of the table registers and A-V-CONSTANTS-AREA.
+ * M-AP is 3 at the first instruction of a boot (docs/boot-contract.md 9),
+ * which these rules reproduce; A-LOCALP is derived and not compared (X5).
+ * The CADR's M-AP elsewhere is unverified, and lm_load does not see it.
+ *
+ * Two rows of that table are zero in the image, each a TODO.md item:
+ * A-DISK-OFFSET and A-DISK-MAXIMUM, since the image carries no paging
+ * partition, and the catch fields at A 440-441, which lm_state_t does
+ * not hold.
  *
  * The functions build freestanding and do no I/O but the base image's
  * read function.

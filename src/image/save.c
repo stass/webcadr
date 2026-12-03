@@ -155,8 +155,8 @@ save_a_memory(const lm_t *vm, lm_q_t *a)
 	for (size_t i = 0; i < LM_STATE_A_WORDS; i++)
 		a[i] = vm->a_memory[i];
 	a[LM_A_MEM_V_PAGE_TABLE_AREA] = fixnum(t.first);
-	a[LM_A_MEM_PHT_INDEX_MASK] = fixnum(t.mask);
-	a[LM_A_MEM_PHT_INDEX_LIMIT] = fixnum(t.words);
+	a[LM_A_MEM_PHT_INDEX_MASK] = t.mask;
+	a[LM_A_MEM_PHT_INDEX_LIMIT] = t.words;
 	a[LM_A_MEM_QLPDLO] = vm->pdl_origin;
 	a[LM_A_MEM_QLPDLH] = vm->pdl_limit;
 	a[LM_A_MEM_QLBNDO] = vm->special_pdl_origin;

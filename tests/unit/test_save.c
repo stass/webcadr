@@ -254,9 +254,10 @@ LM_TEST(save_writes_mach_and_the_registers_lm_load_reads)
 	    image.mach.processor_flags == 0);
 	LM_CHECK(image.mach.next_tick == vm.state.next_tick &&
 	    image.mach.bus_status == vm.state.bus_status);
-	LM_CHECK(lm_q_pointer(a[LM_A_MEM_V_PAGE_TABLE_AREA]) == t.first &&
-	    lm_q_pointer(a[LM_A_MEM_PHT_INDEX_MASK]) == t.mask &&
-	    lm_q_pointer(a[LM_A_MEM_PHT_INDEX_LIMIT]) == t.words);
+	/* Tagged as the CADR holds them (docs/state-contract.md 6.2). */
+	LM_CHECK(a[LM_A_MEM_V_PAGE_TABLE_AREA] == FIX(t.first) &&
+	    a[LM_A_MEM_PHT_INDEX_MASK] == t.mask &&
+	    a[LM_A_MEM_PHT_INDEX_LIMIT] == t.words);
 	LM_CHECK(a[LM_A_MEM_QLPDLO] == vm.pdl_origin &&
 	    a[LM_A_MEM_QLPDLH] == vm.pdl_limit &&
 	    a[LM_A_MEM_QLBNDO] == vm.special_pdl_origin &&
