@@ -610,6 +610,19 @@ that falls outside or between its packages.
   read or write, that touches one stops with `FAULT` naming the block
   (docs/state-contract.md 6.2), as an absent frame does with
   `LM_MEM_ABSENT`.
+- [Medium] src/core/interp.c `lm_run`, docs/lockstep.md 11: on the CADR a
+  macroinstruction boundary follows the fetch of the instruction about to
+  run, so a reference image at a boundary holds what that fetch changed (a
+  page hash table word on a first reference; with a pager the page and two
+  clock reads, which move virtual time). `lm_run` fetches after the
+  boundary. Decide with the pager (S3.2) where the fetch belongs; until
+  then such a boundary is a reported divergence at a checkpoint.
+- [Medium] docs/fixtures.md 3, tools/lm/fixture_set.c: the touch log
+  starts after the reference fetched instruction N, so the frame of N's
+  code is in the frame set only when a later fetch reads the same page.
+  Add the frame holding the entry image's pc to F (through the page hash
+  table) and rebuild the committed fixtures from their window exports
+  before the first fixture runs (`docs/lockstep.md` section 7).
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word

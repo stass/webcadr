@@ -1342,7 +1342,7 @@ CLI: `lm label`, `lm disasm`, `lm run`, `lm trace`, `lm compare`,
 
 Per-feature design documents live in `docs/` and are listed here as they are
 written: `docs/state-contract.md`, `docs/boot-contract.md`,
-`docs/compatibility.md`, `docs/fixtures.md`.
+`docs/compatibility.md`, `docs/fixtures.md`, `docs/lockstep.md`.
 
 ## 13. Verification
 
@@ -1356,11 +1356,16 @@ count (E14). On request it writes a state image (section 10.3) with the stack
 buffer flushed.
 
 `lm run --replay` consumes the event log and computes the same digest.
-`lm compare` checks digests at intervals, bisects to the first differing
-instruction using intermediate state images, and prints both machines' state
-there. Full memory is compared at named checkpoints. Fields excluded from
-comparison are listed by name in the state contract with the reason; there is
-no tolerance-based matching.
+`lm compare` runs T0 from a state image against the reference's trace,
+checks digests at intervals and reports the bracket a divergence lies in.
+The bracket is narrowed to the first differing instruction by comparing
+again against the full records and intermediate state images the reference
+writes for it (the reference cannot load an image, so each round is a new
+reference run), and both machines' state is printed there. Full memory is
+compared at checkpoint images. Fields excluded from comparison are listed
+by name in the state contract with the reason; there is no tolerance-based
+matching. [The lockstep design](docs/lockstep.md) defines the three
+commands, the record and digest the engine computes, and the narrowing.
 
 Agreement between T0 and T1 is tested separately and proves only that the
 compiler preserves the interpreter.

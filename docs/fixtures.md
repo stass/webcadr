@@ -22,7 +22,7 @@ holds three files:
 
 The builder computes no expected value. It chooses F, drops the frames and
 disk blocks outside it, and sets the image's *partial* flag. The flag is
-the state contract's (section 8): a frame the image does not record is
+the state contract's (section 6.2): a frame the image does not record is
 absent, not zero, and an engine that reaches one stops with `FAULT` naming
 the frame. Three properties follow from that and need no further
 mechanism:
@@ -86,7 +86,7 @@ instructions).
 Faults that stay in memory are not excluded: a hardware-map reload, a PDL
 buffer refill and a first write to a page change only memory and A-memory,
 and the touch log holds their frames. How the page-table words they change
-compare is the state contract's rule (section 8).
+compare is the state contract's rule (section 4).
 
 ## 3. The frame set
 
@@ -305,7 +305,9 @@ frame count.
 
 ## 8. Running a fixture
 
-One harness function runs a fixture directory on an engine:
+One harness function runs a fixture directory on an engine. It is
+`lm compare` of the fixture's trace from its entry image, with the exit
+image as the one checkpoint (`docs/lockstep.md` section 7):
 
 1. Read `entry.lmstate` with the validating reader into a freshly
    initialized core. The image must be partial and deterministic, and
