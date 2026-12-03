@@ -142,7 +142,7 @@ accuracy is a non-goal.
 | Element | Size | Indexed by |
 |---|---|---|
 | Control store (I-memory) | 16,384 words of 48 bits, writable | the 14-bit micro-PC |
-| PROM | at most 1,024 words; it stands in for control-store locations 0 to 1023 while the mode register's PROM-disable bit is clear | the micro-PC |
+| PROM | 512 words, those the image does not supply reading 0; it stands in for the whole control store while the mode register's PROM-disable bit is clear, an address above 511 reading 0 (`cadr.json` `prom_geometry`) | the micro-PC |
 | Dispatch memory (D-memory) | 2,048 words of 17 bits: a 14-bit address and the N, P and R bits; writable. A write's parity bit (17) is discarded | an 11-bit dispatch address |
 | A-memory | 1,024 words of 32 bits | instruction bits 41-32 |
 | M-memory | 32 words of 32 bits; a write to M location n also writes A location n | instruction bits 30-26 |
@@ -158,7 +158,7 @@ accuracy is a non-goal.
 | OPC registers | eight of 14 bits | |
 | Mode register | 8 bits, held by the fetch source (3.6) | |
 | Sequencing | `upc`, the address of the instruction to execute | |
-| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); an instruction-stream advance that is due (3.5); a control-store write due at the end of the next step, its address and word (3.6); the marks of the previous step's PDL-buffer, SPC and map writes (H18). Reset clears the group | |
+| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high) and whether it waits for a step that is not inhibited; a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6); the marks of the previous step's PDL-buffer, SPC and map writes, which the H18 count reads. Reset leaves the group as it was (3.7) | |
 | Counts | `icount`, `vtime`, `next_tick`, `timer_due`, `events_delivered` (section 9); `steps` (6.1) | |
 | Physical memory | the configured frames of 256 words | a 22-bit physical address |
 | Devices | each device's registers (section 8) | |
@@ -179,40 +179,44 @@ flag give the same sequence of states:
 ```
 lm_step:
     write = the control-store write due in this step (3.6);  clear it
-    word  = fetch(upc) OR oa;   oa = 0
+    word  = fetch(upc)
     this  = upc;  upc = unpc;  unpc = unpc + 1
-    if not inhibit:  read the A and M sources of word
-    make an instruction-stream advance that is due (3.5)
-    if inhibit:  inhibit = false            (the instruction has no effect)
-    else execute word, fetched from address `this`:
+    put a read's word in MD if it is due in this step (3.4)
+    if inhibit:  inhibit = false            (no effect; OA waits)
+    else execute word OR oa, fetched from address `this`;  oa = 0:
+        read the A and M sources;
         compute, write the destinations;
         a taken transfer to T sets unpc = T, and inhibit if its N bit is set;
-        a call pushes upc when N is set and upc + 1 otherwise;
-        a return, or the POPJ bit, sets unpc from the SPC stack;
-        a taken control-store write is a call to T that makes the write
-        due in the next step
-    if write:  store its word at its address;  unpc = pop the SPC stack;
-               inhibit = true               (the cycle with no effect)
+        before any transfer, a call pushes unpc - 1 when N is set and unpc
+        otherwise, after DISPATCH bit 25 with N has moved unpc back by one;
+        a return, or the POPJ bit, sets unpc from the SPC stack, and a
+        main-loop return advances the instruction stream (3.5);
+        a control-store write pushes unpc and pops it again, and
+        makes the write due in the next step
+    if write:  store its word at its address
+    make a PROM-disable change due from the previous step (3.6)
 ```
 
 A step is counted whether or not it was inhibited. The instruction that
 follows a transfer is whatever `upc` holds. The memo's rule that a call
 with N saves the address of the instruction it inhibits, "which may not be
 identical to PC+1 if a transfer of control is already in progress", is
-then the general case and not a special one. A due advance is made after
-the step has read its sources; that order is provisional with H17.
+then the general case and not a special one. An inhibited step leaves
+OA for the next step that executes, as usim does (H5). A taken JUMP and
+a DISPATCH that transfers cancel the POPJ bit, as usim does (`cadr.json`
+`sequencing`).
 
-A control-store write completes at the end of the step after its JUMP,
-after that step has fetched its own word. The store, and with it the
-fetch source's generation (3.6), therefore changes between steps and never
-inside one: the word a step executes and the facts it is judged by come
-from the same control store. The memo's cycle with no effect after the
-write is an inhibited step and needs no state of its own. In the step
-that completes a write, an instruction that is not inhibited and is a JUMP
-or DISPATCH, has the POPJ bit, or names the SPC stack or the OA register
-as a source or destination stops `UNIMPLEMENTED`: the forced return
-conflicts with it, and the memo leaves the combination to the programmer
-(H5).
+A control-store write is usim's (H5): the JUMP that requests it is
+unconditional and makes no transfer, so the instruction after it
+executes, and N has no effect. The word is stored at the end of the next
+step, after that step has fetched its own word, as usim stores it after
+fetching the next word: the instruction after the JUMP runs with its old
+word if it is the one written. The store, and with it the fetch source's
+generation (3.6), therefore changes between steps and never inside one:
+the word a step executes and the facts it is judged by come from the
+same control store. The memo's version, a write one cycle later with a
+forced return and a cycle with no effect, is the discrepancy recorded in
+`cadr.json` `transfer_types`.
 
 `lm_step` keeps nothing outside the structure: no static variable and no
 host stack survives a step. Whatever one step must leave for the next is
@@ -230,23 +234,26 @@ source and destination numbers, the ALU function table, the byte mask
 rule, the jump conditions and the transfer types, each with its source.
 C tables are generated from it.
 
-T0 implements what the memo defines, including values it calls illegal
-but gives a function. It stops `UNIMPLEMENTED`, naming the address, the
-48-bit word and the field, on:
+T0 implements what the memo defines and, where the memo and usim
+disagree, what usim does (4.2): reserved functional sources 13 and 22
+read 0, miscellaneous function 1 halts in a JUMP and does nothing
+elsewhere, and byte mode of the instruction stream (interrupt-control
+bit 29) steps LC by bytes. It stops `UNIMPLEMENTED`, naming the address,
+the 48-bit word and the field, on:
 
-* a functional source or destination the memo reserves or does not list,
-  and miscellaneous function 1;
-* byte mode of the instruction stream (interrupt-control bit 29), which
-  microcode 323 clears at reset and never sets;
+* a functional source or destination neither the memo nor usim defines,
+  and a value usim exits on (functional source 4, JUMP condition 0);
 * an instruction with the statistics bit (46) set;
-* an access to a diagnostic-interface register other than the mode
-  register (3.7), and any Unibus-map access.
+* an access to a diagnostic-interface register, except a write of the
+  mode register (3.7), a read of either flag register and a write of 1
+  to clock control, which act as usim's (`cadr.json` `spy_registers`);
+* any Unibus-map access.
 
 The microload census (H12, `profiles/100/evidence/H12.md`) shows that no
 loaded word of the PROM or microcode 323 sets bit 46 or reads functional
 source 4, and that some use miscellaneous function 1 in JUMP (the halt
 addresses of H10) and reserved functional sources 13 and 22 (one word of
-microcode 323 each, H2). Whether byte mode is ever set, and whether a word
+microcode 323 each, H2). Whether a word
 OA modification builds has one of these forms, is for the T0 counter of
 4.5; the last item stays provisional until a histogram of bus addresses
 shows what is reached (H19). A form or address in use is specified and
@@ -266,14 +273,21 @@ bits 7-0, and the bus access performs the cycle. JUMP condition 4 is a
 page fault, condition 5 a page fault or a pending interrupt, condition 6
 either of those or the sequence-break flag.
 
-T0 does all of this in the step that starts the cycle, so MD holds a
-read's data at the next step. The memo places the map read in the
-following cycle and starts the transfer at its end. It also makes the
-machine wait when an instruction touches VMA, MD or the map while a cycle
-is in progress, so T0 expects no instruction order to tell the two
-apart; H6a tests that. A map write is
-different: the memo applies it on the following cycle with no pass-around
-and forbids the next instruction to use the map; H18 covers it.
+T0 does all of this in the step that starts the cycle, as usim does, and
+a read's word replaces MD at the start of the second step after it,
+before that step reads its sources, whether or not that step is
+inhibited: the next step still reads the old MD, and an MD load in that
+step is overwritten. One read is in flight at a time: a later start,
+including an instruction-stream fetch, replaces the word not yet
+delivered. The word in flight is a
+pending field. A refused read delivers 0 the same way. The memo places
+the map read in the following cycle and starts the transfer at its end,
+and makes the machine wait when an instruction touches VMA, MD or the map
+while a cycle is in progress; H6a tests whether any instruction order
+tells the two apart. A map write takes effect in its own step, as usim's
+does; the memo applies it on the following cycle with no pass-around and
+forbids the next instruction to use the map, and H18 counts the steps
+that would see the difference.
 
 The memo names map bits 23 and 22 as access and write permission, and
 elsewhere describes a fault as "a 1 in bit 23". T0 takes a set bit as
@@ -296,14 +310,14 @@ parts:
 1. In the return itself, if need-fetch is clear, bit 1 of the return
    address is forced to one. That skips the two microinstructions that
    test for a fault and take a fetched word.
-2. In the following step the stream advances: LC goes up by 2, and if a
-   fetch was needed VMA is loaded with the old LC divided by 4 and a read
-   starts. That step's own instruction executes as well; the memo forbids
-   it LC, VMA and MD.
+2. In the same step the stream advances, after the step has read its
+   sources: LC goes up by 2 (by 1 in byte mode), and if a fetch was
+   needed VMA is loaded with the old LC divided by 4 and a read starts.
 
-Because part 2 is one step late, the advance is a pending field: a slice
-that ends between the two parts carries it. A DISPATCH with bit 24 set
-advances the stream in its own step and alters no return address.
+Both parts happen in the return's own step, as usim makes them; the memo
+places part 2 in the following cycle, which is the discrepancy H17
+tests. A DISPATCH with bit 24 set advances the stream in its own step and
+alters no return address.
 Miscellaneous function 3 makes the rotator select the halfword LC names.
 H7 and H17 cover these rules.
 
@@ -317,7 +331,7 @@ where the CADR takes them, inside an operation or between two.
 
 The word a step executes comes from the **fetch source**: the control
 store, the PROM and the mode register, whose PROM-disable bit chooses
-between the two for addresses 0 to 1023. One module owns the three. Their
+between the two for every address. One module owns the three. Their
 storage is private to it, so no other code can change what an address
 fetches; a bus access to the mode register's address is a call into the
 module (3.7).
@@ -363,23 +377,22 @@ word came from. A program that rewrites the control store word by word
 and meets none of these points computes no digest.
 
 The control-store write is the JUMP write transfer (R and P both set), and
-it is made only when the JUMP's condition holds. The memo ("The JUMP
+it is unconditional. The memo ("The JUMP
 Instruction", and the IWRITED flag of register 766022 under "The
-Diagnostic Interface") gives three cycles. The JUMP acts as a call: it
-pushes its return address and loads the PC with the address to write. In
-the next cycle the instruction after the JUMP executes unless N inhibits
-it, while the word is written where the fetch from that address would
-have been and a return is forced; the memo recommends N for that reason.
-The cycle after that has no effect. The word is A source bits 15-0 over
-M source bits 31-0. 3.2 models the three cycles as three steps; the
-address and word in flight are a pending field (H5).
+Diagnostic Interface") gives three cycles: a call, a cycle that writes
+the word and forces a return, and a cycle with no effect. usim writes in
+the JUMP's own step with no transfer, forced return or extra cycle, and
+T0 follows usim (3.2, H5). The word is A source bits 15-0 over M source
+bits 31-0. The address and word in flight between the JUMP and the end
+of the next step are a pending field.
 
 Dispatch memory has one store routine, reached by miscellaneous function
 2. Every tier reads it at run time for each DISPATCH, so nothing is
 derived from it and it needs no generation.
 
-The OA register is ORed into the next fetched word and cleared. A word so
-modified is executed by T0 and is never cached or compiled.
+The OA register is ORed into the next word that executes and cleared; an
+inhibited step leaves it (3.2). A word so modified is executed by T0 and
+is never cached or compiled.
 
 Loading other microcode, including microcompiled functions, needs no
 support: it is a sequence of control-store writes. It changes the digest,
@@ -399,14 +412,15 @@ writes it during the bootstrap, so a write cannot be a stop.
 
 | Bits | Name | Effect in T0 |
 |---|---|---|
-| 7 | boot | starts the boot signal below |
-| 6 | reset | resets the machine below and stops it: `HALT` |
+| 7 | boot | stored and inert, as in usim; the memo's boot is the discrepancy |
+| 6 | reset | stored and inert, as in usim; the memo's reset is the discrepancy |
 | 5 | PROM-disable | part of the fetch source |
 | 4-0 | trap enable, statistics-halt enable, error stop, speed | stored and inert: parity, the statistics counter and clock speed are not modelled |
 
-**Reset** clears the pending group and the mode register, as the memo
-says of the hardware's reset; it also clears two diagnostic control
-registers T0 does not model. Clearing the mode register enables the PROM.
+**Reset** is usim's (`cadr.json` `reset_and_boot`): it clears the halt
+and the mode register, which enables the PROM, and sets the page-fault
+flag; it leaves the pending group as it was. The memo's reset also
+clears the pipeline flags, which is the discrepancy.
 A bus reset (8.2) is another operation and leaves the mode register
 alone: the memo zeroes the register on a machine reset, and the microcode
 resets the bus with the PROM disabled and goes on running.
@@ -416,8 +430,7 @@ the PROM runs. The signal clears no memory, disk or device register. The
 memo requires the PROM to clear the internal memories and load the
 microcode and main memory from the disk ("Self Bootstrapping"): a cold
 boot. That this PROM does so is checked by H9a's comparison at its exit. The
-signal's sources are power-on, the guest's write of mode bit 7, and the
-host (`lm_boot_signal`). A boot signal sent by Chaosnet packets is not
+signal's sources are power-on and the host (`lm_boot_signal`). A boot signal sent by Chaosnet packets is not
 modelled.
 
 The memo makes the character typed with the keyboard's boot keys
@@ -428,7 +441,11 @@ takes no character and gives a cold boot only.
 
 What reset and the forced call leave in the SPC stack and the registers
 is provisional (H9b), as is the source of the instruction that follows a
-write of PROM-disable (H9c).
+write of PROM-disable (H9c). usim fetches each word one step ahead, so
+the word after a write's step still comes from the old source; T0 makes a
+PROM-disable change after the next step's fetch, a pending field, and the
+PROM's exit therefore executes PROM location 6 once before the control
+store (`cadr.json` `prom_exit`).
 
 ### 3.8 Language and generated code
 
@@ -496,9 +513,17 @@ experiment, and nothing is taken from `chaos/`.
 ### 4.2 Priority and discrepancies
 
 A fact is taken from the memo and manual first, then the schematics, then
-usim. Where usim and the documents disagree, the discrepancy is recorded in
-the profile entry and the engine is tested against usim running the real
-microcode, which is the reference. A fact whose only source is usim is
+usim. Where usim and the documents disagree, the engine is tested against
+usim running the real microcode, which is the reference, and until an
+experiment settles the fact the default is usim's behaviour. The profile
+entry records usim's behaviour with its usim citation as the default, the
+documents' version as the discrepancy, and the experiment that settles
+it. The one exception is usim behaviour that would be unsafe in the
+runtime, such as a write outside an array: the default is then a stop,
+recorded the same way with the safety reason. A form the microload census
+(H12) finds in no loaded word may also keep a stop, since it cannot make
+lockstep diverge. Each such entry names its basis in `default_basis`:
+`usim`, `safety`, `unused` (the census) or `documents_agree`. A fact whose only source is usim is
 marked so in the table and listed in `docs/compatibility.md`: T0 agrees
 with the oracle on it by derivation, so that agreement says nothing about
 the CADR, and the entry names the schematic sheet that would confirm it.
@@ -557,34 +582,36 @@ needs either goes to the specification role.
 ### 4.5 Register
 
 Every entry is provisional until its experiment runs. The default applies
-if the experiment cannot be run or does not settle the question.
+if the experiment cannot be run or does not settle the question. Where the
+documents and usim disagree, the default is usim's behaviour unless it
+would be unsafe in the runtime (4.2).
 
 | ID | Provisional statement | Closed by | Default |
 |---|---|---|---|
 | H1 | The oracle counts one microinstruction per step, inhibited steps included | The adapter writes its cumulative count at each boundary; compare over the boot | `steps` is compared between this engine's own tiers only |
 | H2 | ALU results, carry out, the three magnitude conditions of JUMP and the two output-bus shifts are as the memo's table states for all 32 functions and both carry-ins | Vectors from a microprogram over every function, both carries and boundary operands; usim's ALU code as the cited source for what the memo omits | usim's behaviour, marked oracle-only |
 | H3 | The multiply step, divide step, remainder correction and initial divide step, and the Q shifts, are as the memo states | Vectors: products and quotients of boundary operands | usim's behaviour, marked oracle-only |
-| H4 | A byte whose mask index overflows 32 selects no bits; the four MR and SR combinations are as the memo states | Vectors over all 32 x 32 rotation and length pairs | The memo |
-| H5 | Return addresses for calls with and without N, the DISPATCH bit-25 return and POPJ combined with each dispatch transfer type follow 3.2. The control-store write follows 3.2 and 3.6: the instruction after the JUMP executes, unless inhibited, with the old word if it is the one written; then the forced return and one inhibited step. An OA value never meets an inhibited step: JUMP and DISPATCH have no destination, and an OA write in a write's completing step stops | Microprograms that record the SPC stack after each form; one that writes the word after itself, with and without N, and records which instructions execute; one that tries to build the OA case | The memo; a form it leaves undefined stops. OA is cleared in every step |
-| H6a | Performing a cycle in the step that starts it is indistinguishable from the memo's following-cycle map read (3.4) | A microprogram that uses VMA, MD and the map in the step after it starts a cycle | usim's behaviour, marked oracle-only; if they differ, a started cycle becomes a pending field |
-| H6b | A refused cycle leaves MD and memory unchanged | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only |
+| H4 | A byte whose mask index overflows 32 selects no bits; the four MR and SR combinations are as the memo states | Vectors over all 32 x 32 rotation and length pairs | The memo, except where usim differs: MR = 0 and SR = 0 output 0, as usim (`cadr.json` `byte_modes`) |
+| H5 | Return addresses for calls with and without N, the DISPATCH bit-25 return and POPJ combined with each dispatch transfer type follow 3.2. The control-store write is usim's (3.2, 3.6): unconditional, with no transfer, forced return or extra cycle; the instruction after the JUMP executes with its old word if it is the one written. An inhibited step leaves OA for the next step that executes | Microprograms that record the SPC stack after each form; one that writes the word after itself, with and without N, and records which instructions execute; one that tries to build the OA case | usim's behaviour, for each form (`cadr.json` `transfer_types`, `dispatch`, `sequencing`); the memo's three-cycle write is the discrepancy |
+| H6a | Performing a cycle in the step that starts it is indistinguishable from the memo's following-cycle map read (3.4) | A microprogram that uses VMA, MD and the map in the step after it starts a cycle | usim's timing, marked oracle-only: the map check and transfer in the starting step, a read's word replacing MD at the start of the second step after it, a pending field (3.4) |
+| H6b | A refused read leaves memory unchanged and delivers 0 to MD as a read's word is delivered (usim); the documents do not say what MD holds | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only |
 | H6c | A set map bit 23 grants access and a set bit 22 grants write; the memo states both polarities | A microprogram that maps a page each way and tests the fault conditions | usim's behaviour, marked oracle-only |
-| H6d | A read of nonexistent memory returns a defined word and sets the Xbus NXM error bit | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only. The microcode sizes memory by probing, so this closes before the cold boot can run |
-| H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo |
+| H6d | A read of nonexistent memory returns all ones and sets no error bit, and an unclaimed Xbus I/O address reads 0 and sets Xbus NXM (usim); the documents expect the NXM bit for memory | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only. The microcode sizes memory by probing, so this closes before the cold boot can run |
+| H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo, and usim's rotation where the memo's formula contradicts its own closing sentence (`cadr.json` `instruction_stream`) |
 | H8 | JUMP conditions 5 and 6 see the interrupt request only while interrupt enable is set, and the sequence-break flag always | A microprogram with a device raising a request | The memo |
-| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register and enters the microload at control-store address 6; T0 from an all-zero power-on state passes the PROM's self-test | Parse the image; boot T0 and the oracle from power-on and compare at the PROM's exit | The loader of section 5.3 |
+| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register and enters the microload at control-store address 6; T0 from an all-zero power-on state passes the PROM's self-test | Parse the image; boot T0 and the oracle from power-on and compare at the PROM's exit | The loader of section 5.3. The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`) |
 | H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | usim's reset code as the cited source; the comparison at the PROM's exit | usim's behaviour, marked oracle-only |
-| H9c | The instruction after a write that changes PROM-disable is fetched from the new source, although the CADR has fetched it by then | The oracle's micro record across the PROM's exit; the schematic's fetch timing | usim's behaviour, marked oracle-only; if the word is the old source's, it becomes a pending field |
+| H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | The oracle's micro record across the PROM's exit; the schematic's fetch timing | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
 | H10 | The microcode and the PROM stop the machine at addresses the symbol tables name (the illegal-operation entry, the PROM's failure loops) | Read the mechanism from usim and the symbol tables | T0 stops `HALT` when `upc` reaches a halt address in force. Control-store halts: in the microload record, in force when the lookup returns it (3.6). PROM halts: in force while the PROM is enabled; only the profile's PROM is accepted (10) |
-| H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only |
+| H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
 | H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field; a T0 counter for forms that arise only after OA modification | A form outside the set stops where it executes |
 | H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | The adapter's count at boundary 1 and a histogram of micro-PCs by phase over the boot | None needed for correctness; it sets section 11's priorities |
 | H14 | OA modification precedes a few per cent of executed instructions; microcode 323 never writes the control store after the PROM's load and writes dispatch memory rarely | T0 counters over the boot and a Listener session | T1 stays correct at any frequency; only its gain changes. If the microcode writes the control store after the load, each digest the boot passes through gets a microload record, and the build emits the control store at the Listener |
 | H15 | For the frequent macroinstructions a few microinstruction paths cover most executions | A per-opcode histogram of path digests from T0 over the boot and a compile workload | T2 is not built |
 | H16 | V8, SpiderMonkey and JavaScriptCore instantiate a module of the shape T1 emits for 16,384 instructions within the worker's start-up allowance, and optimise it | A spike with a synthetic module of that shape and size | T1 splits its functions further, or stays off in that engine |
-| H17 | The instruction-stream advance after a main-loop return happens in the following step, after that step's instruction has read its sources and whether or not the step is inhibited; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | The memo as 3.5 reads it |
-| H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. On the CADR such a read returns the old word, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | T0 writes at once, keeps the previous step's write marks in the pending group, and stops `UNIMPLEMENTED` at the first such read or map use |
-| H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An unlisted address stops where it is reached |
+| H17 | The instruction-stream advance after a main-loop return happens in the return's own step, after that step's instruction has read its sources; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | usim's timing, as 3.5 gives it; the memo's following cycle is the discrepancy |
+| H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each such read or map use |
+| H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An address of a device usim models and section 8 does not stops where it is reached; an address no device claims answers as usim's bus does (8.1) |
 | H20 | A boot that keeps the running world is chosen by the character typed with the boot keys. Where the hardware holds the character, whether the PROM or the microcode reads it, and what such a boot clears are not established | The specification role reads `iob.text`, `nboot.text`, the I/O board schematic and the boot entry of the microcode; then the oracle and T0 are warm booted from one checkpoint and compared by frame dump at the Listener | `lm_boot_signal` gives a cold boot only, and `docs/compatibility.md` lists warm boot as a limitation |
 
 ## 5. Boot
@@ -809,8 +836,14 @@ a read and a write of a 22-bit physical word address:
 | 17000000-17377777 | Xbus I/O: a device's register, by table |
 | 17400000-17777777 | Unibus: word n of the range is Unibus byte address 2n, 16 bits wide |
 
-An address in an I/O range that no device claims stops `UNIMPLEMENTED`
-naming it (H19). The disk controller's transfers reach the store through
+An address in an I/O range that no device claims answers as usim's bus
+does (`cadr.json` `bus_access`): it reads 0, drops a write and sets the
+bus interface's NXM bit. An address of a device usim models and this
+engine does not (the tape controller) stops
+`UNIMPLEMENTED` naming it (H19). A mapped access to physical page 36000
+reaches the TV memory by usim's rule, and one to pages 35774-35777
+reaches A memory as usim's does (`cadr.json` `bus_access`,
+`bus_address_space`). The disk controller's transfers reach the store through
 the same bounded physical accessor, and one store routine is the single
 writer of physical memory.
 
@@ -846,9 +879,10 @@ stops the run; the engine never fabricates a controller status.
 The mode register's address, Unibus 766012, belongs to no device: the bus
 access passes a write of it to the fetch source (3.7).
 
-**Bus reset.** Writing interrupt-control bit 28 as one and then zero
-resets the bus interface and every device, which the microcode does at the
-start of each boot. Each device model has a reset entry that returns it to
+**Bus reset.** Every write of interrupt control with bit 28 set resets
+the bus interface, its error status included, and every device, as usim
+does; the memo resets on the change from one to zero. The microcode does
+this at the start of each boot. Each device model has a reset entry that returns it to
 the state its documents give for a reset; which registers survive one is
 part of H11. A bus reset does not reach the mode register.
 
@@ -967,8 +1001,8 @@ Stops are a closed set:
 | Stop | Meaning |
 |---|---|
 | `BUDGET` | The slice finished; resumable |
-| `HALT` | The machine stopped itself: a reset written to the mode register, or a halt address (H10). The report names the micro-PC |
-| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, a bus address no device claims, a diagnostic register, a read H18 leaves undefined, an instruction that conflicts with a control-store write's forced return (3.2). Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
+| `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1, or a halt address (H10). The report names the micro-PC |
+| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
 | `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
 
 A guest trap is not a stop: it is microcode. There is no idle stop.
@@ -1171,9 +1205,9 @@ under its seed.
 | Area | Passing case | Seeded failure it must catch |
 |---|---|---|
 | ALU, byte, Q | Every function, carry-in, output-bus control and byte mask against the generated tables and the H2 to H4 vectors | One table entry wrong: a carry-in ignored for ADD, a mask index off by one, the Q shift direction swapped |
-| Sequencing | H5 microprograms: SPC contents and the order of executed addresses for each transfer type, with and without N and POPJ; a JUMP that writes the word after itself: without N the old word executes in the completing step, with N the new word executes after the return, and the step after the write has no effect; a non-inhibited JUMP in a completing step stops | N ignored; POPJ ignored; the call's return address off by one; OA not cleared after one instruction; the write made at the start of the completing step, so the new word executes there; the inhibited step after the write executed |
+| Sequencing | H5 microprograms: SPC contents and the order of executed addresses for each transfer type, with and without N and POPJ; a JUMP that writes the word after itself: the old word executes in the next step, with or without N, and no transfer, forced return or inhibited step follows | N ignored; POPJ ignored; the call's return address off by one; OA not cleared after one instruction; the write made at the start of the completing step, so the new word executes there; the inhibited step after the write executed |
 | Memory and map | H6 and H7 microprograms: mapped read and write, both faults, map write and read-back, LC stepping across a word | The level-2 index built without the level-1 entry; a faulted write performed; need-fetch never set |
-| Delayed effects | H17 and H18 microprograms: the advance one step after a main-loop return, with and without a fetch; a read that follows a PDL-buffer, SPC or map write | The advance made in the return's own step; the forced bit 1 omitted; the write mark not kept, so the undefined read does not stop |
+| Delayed effects | H17 and H18 microprograms: the advance in a main-loop return's own step, with and without a fetch; a read's word reaching MD two steps after the start; a read that follows a PDL-buffer, SPC or map write | The advance made one step late; the forced bit 1 omitted; MD delivered at the next step; the write mark not kept, so the H18 count misses the read |
 | Images complete at every step | A run cut after every step, with a save and a load between, ends in the state of the uncut run, on the vectors and the fixtures | One pending field left out of the writer |
 | Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were | The generation increment removed from each mutator in turn; a bus reset that clears PROM-disable |
 | Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary and halt addresses are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
@@ -1198,7 +1232,7 @@ run in lockstep where the session is deterministic.
 |---|---|
 | A hardware detail no document gives makes the PROM or microcode diverge | usim's source is a citable fact source; microprogram experiments confirm; the boot in lockstep with whole-state comparison finds the first wrong step; the loader of 5.3 covers a PROM-only dependency |
 | Facts taken from usim copy its errors, and lockstep cannot see them | Each such fact is marked oracle-only and listed. The selected machine is usim running the real microcode; a workload that fails in both is a reference defect, recorded as one |
-| The model misses an effect the CADR delays | The pending group lists every one the memo documents; H17 and H18 test them; lockstep finds a missing one as a divergence |
+| The model misses an effect the CADR delays | The pending group lists every one the memo or usim shows; H17 and H18 test them; lockstep finds a missing one as a divergence |
 | The clean-room hand-off slows every divergence | Locating is mechanical; the specification role's output is small and testable (4.4) |
 | T0 in Wasm is slower than usim | Reported; a checkpoint start hides boot time; T1 is the response |
 | T1 gains too little, or an engine cannot instantiate or optimise its module | H16 before the emitter is written; the landing rule; the product runs on T0 |
@@ -1432,7 +1466,7 @@ boots to the Listener in the native build. G2w is the same in Wasm.
 | S2.3 | Machine structure; state image version 3 reader and writer; fuzz target | Round-trips the oracle's exports; malformed images rejected; the cut-at-every-step test passes on an empty program |
 | S2.4 | Decode; ALU, BYTE, Q | H2 to H4 vectors pass; seeds caught |
 | S2.5 | Sequencing and the fetch source: JUMP, DISPATCH, SPC, POPJ, OA, control-store and dispatch-memory writes, the mode register, reset, the control-store digest and the lookup of the microload record | H5 vectors and the fetch-source and microload-record tests pass |
-| S2.6 | Store and bus access; map; memory cycles; PDL buffer; instruction stream; interrupt control | H6 to H8 and H17 vectors pass; the H18 check is in place |
+| S2.6 | Store and bus access; map; memory cycles; PDL buffer; instruction stream; interrupt control | H6 to H8 and H17 vectors pass; the H18 count is in place |
 | S2.7 | Run loop, stops, boundary record; `lm run`, `lm trace`, `lm compare`, `lm trace --micro` on version 3; the fuzz target that runs T0 from arbitrary control store and state | A seeded wrong step is located to its step; the fuzz target runs its iteration budget clean |
 | S2.8 | Fixtures regenerated for the committed windows; runner | Every window passes; seeds caught |
 

@@ -149,8 +149,12 @@ then the schematics, then usim's source [1-3]. For guest facts: the
 microcode sources and assembled symbol tables for 323 with the system's
 constant definitions, then the original disassembler and compiler, then
 reference traces. Where documentation and System 100 disagree, the
-discrepancy is recorded and the selected machine wins. A fact whose only
-source is usim is marked oracle-only and listed in `docs/compatibility.md`
+discrepancy is recorded and the selected machine wins. Where the hardware
+documents and usim disagree, the default until an experiment settles the
+fact is usim's behaviour, cited, with the documents' version recorded as
+the discrepancy; usim behaviour that would be unsafe in the runtime keeps
+a stop, recorded with the reason. A fact whose only source is usim is
+marked oracle-only and listed in `docs/compatibility.md`
 ([engine](docs/microcode-engine.md) 4.2).
 
 ### 3.2 Hardware evidence
@@ -215,12 +219,12 @@ What follows from it:
   the microcode from the guest's page hash table on a fault. The runtime
   never reads the page hash table.
 
-T0 implements what the memo defines, including values it calls illegal but
-gives a function. A reserved functional source or destination,
-instruction-stream byte mode, the statistics bit, a diagnostic register
-other than the mode register, a Unibus-map access, and a read the CADR
-leaves undefined (H18) stop `UNIMPLEMENTED` with the address, the 48-bit
-word and the field (engine 3.3). Each is provisional until the microload
+T0 implements what the memo defines and, where the memo and usim
+disagree, what usim does (engine 4.2). A functional source or
+destination neither defines, a value usim exits on, the statistics bit,
+a diagnostic register other than those engine 3.3 answers as usim does, and a Unibus-map access stop
+`UNIMPLEMENTED` with the address, the 48-bit word and the field (engine
+3.3). Each is provisional until the microload
 census (H12) or the bus-address histogram (H19) shows whether it is used;
 a form in use is specified and implemented before the gate that needs it.
 
@@ -246,7 +250,8 @@ address fetches ([engine](docs/microcode-engine.md) 3.6).
   code whose key equals the current digest, and nothing while the PROM is
   enabled. A fact of one microload therefore cannot be used while another
   runs.
-* **Control-store writes complete between steps**, so the word a step
+* **Control-store writes complete between steps**, at the end of the
+  step after the JUMP as usim's do, so the word a step
   executes and the facts it is judged by come from the same store.
 * **Dispatch memory** is read at run time for each DISPATCH by every tier,
   so nothing is derived from it.
@@ -257,14 +262,15 @@ address fetches ([engine](docs/microcode-engine.md) 3.6).
 The mode register (Unibus 766012) is stored state held by the fetch
 source; the bus access passes its writes to that module. It is
 write-only: a read of 766012 is the diagnostic PC register, which stops
-like the other diagnostic registers. Bit 7
-raises the boot signal, bit 6 resets the machine and stops it `HALT`, bit 5
-is PROM-disable, and the rest are stored and inert. **Reset** clears the
-pending group and the mode register, which enables the PROM. A bus reset
+like the other diagnostic registers. Bit 5 is PROM-disable, and the rest
+are stored and inert, as in usim; the memo's boot (bit 7) and reset (bit
+6) are recorded as the discrepancy. **Reset** is usim's: it clears the
+halt and the mode register, which enables the PROM, sets the page-fault
+flag and leaves the pending group as it was. A bus reset
 is a different operation and leaves the mode register alone. **The boot
 signal** is reset followed by a forced call to location 0, so the PROM
 runs; it clears no memory, disk or device register. Its sources are
-power-on, the guest's write of mode bit 7, and the host. It gives a cold
+power-on and the host. It gives a cold
 boot only: a boot that keeps the running world is not offered until H20
 establishes where the boot character is held and what such a boot
 preserves (engine 3.7).
@@ -407,8 +413,9 @@ on the digest the fetch source computes from the words loaded.
 The processor reaches everything outside itself through one read and one
 write of a 22-bit physical word address: physical memory by index,
 bounds-checked; nonexistent memory above the configured size (H6d); Xbus
-I/O registers; Unibus registers. An I/O address no device claims stops
-`UNIMPLEMENTED` naming it (H19). The disk controller's transfers reach
+I/O registers; Unibus registers. An I/O address no device claims reads 0
+and sets the NXM bit, as usim's bus does; one of a device usim models and
+this engine does not stops `UNIMPLEMENTED` naming it (H19). The disk controller's transfers reach
 memory through the same bounded accessor, and one store routine is the
 single writer of physical memory ([engine](docs/microcode-engine.md) 8.1).
 
@@ -444,8 +451,8 @@ reset and the device record's layout.
 | Chaosnet | Registers and the interrupt request | In-process switch and file peer (11.1) |
 | Bus interface | Interrupt status and vector, error status | |
 
-Writing interrupt-control bit 28 as one and then zero resets the bus
-interface and every device; which registers survive is part of H11. The
+Every write of interrupt control with bit 28 set resets the bus interface
+and every device, as usim does; which registers survive is part of H11. The
 device record always holds a value for every register. Input the host has
 queued and no device has taken is not in it: the host keeps its queue
 across a checkpoint.
@@ -513,7 +520,7 @@ between slices. Stops are a closed set:
 | Stop | Meaning |
 |---|---|
 | `BUDGET` | The slice finished; resumable |
-| `HALT` | The machine stopped itself: a reset written to the mode register, or a halt address (H10). The report names the micro-PC |
+| `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1, or a halt address (H10). The report names the micro-PC |
 | `UNIMPLEMENTED` | A step reached hardware the engine does not model, or deterministic time met a control store with no microload record. The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
 | `FAULT` | A runtime invariant failed, the block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
 
@@ -965,7 +972,7 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 |---|---|
 | A hardware detail no document gives makes the PROM or microcode diverge | usim's source is a citable fact source; microprogram experiments confirm; lockstep with whole-state comparison finds the first wrong step; the loader of 5.1 covers a PROM-only dependency |
 | Facts taken from usim copy its errors, and lockstep cannot see them | Each is marked oracle-only and listed with the schematic sheet that would confirm it |
-| The model misses an effect the CADR delays | The pending group lists every one the memo documents; H17 and H18 test them; lockstep finds a missing one |
+| The model misses an effect the CADR delays | The pending group lists every one the memo or usim shows; H17 and H18 test them; lockstep finds a missing one |
 | A divergence is harder to read than a named unimplemented operation, and the clean-room hand-off slows it | Locating is mechanical; the micro record carries the macroinstruction disassembly beside it; the specification role's output is a small failing vector |
 | T0 in Wasm is slower than usim, or T1 gains too little, or an engine cannot instantiate its module | Reported; the checkpoint hides boot time; H16 runs before the emitter is written; the product runs on T0 |
 | AGPL data in tests and assets is handled incorrectly | Committed fixtures with provenance; separate assets, notices and corresponding source are a release checklist item |

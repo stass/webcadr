@@ -146,7 +146,8 @@ that falls outside or between its packages.
   unused (`profiles/100/cadr.json`, `dest_unused_24`). Mask the A index to
   10 bits and the functional code to 5. No loaded word of the PROM or
   `MCR1` sets the bit (H12); only an OA-REG-LOW value ORed in at run time
-  reaches it.
+  reaches it. Masking the functional code changes what `dest_unused_24`'s
+  default copies from usim for bit 25 clear; change the entry with it.
 - [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
   4096-word packets) are far above what a boot needs; tighten them if logs
   grow.
@@ -711,6 +712,13 @@ that falls outside or between its packages.
 
 ### Boot
 
+- [Medium] docs/microcode-engine.md H10 and `cadr.json` `HALT-CONS`
+  (spec role): two halt rules with different stop points. The loaded
+  halts are JUMPs with misc function 1 (H12 census), which usim executes
+  and then halts on; H10 stops when `upc` reaches the address, one step
+  earlier, so the reported micro-PC and SPC state differ from the oracle's.
+  Choose the instruction rule and drop the address list, or define H10's
+  stop as after the JUMP executes.
 - [Medium] docs/boot-contract.md section 2 (spec role): every ILLOP
   condition is refused with `FAULT`, which src/image/boot.c applies to
   the pager's H stops during phase 5 too (they reach the run loop as

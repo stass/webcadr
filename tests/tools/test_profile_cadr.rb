@@ -13,6 +13,7 @@ class TestProfileCadr < Minitest::Test
   TABLE = JSON.parse(File.read(File.join(PROFILE, "cadr.json"))).freeze
   WORD_BITS = (0..47)
   STATUSES = [nil, "unverified", "oracle-only"].freeze
+  BASES = %w[usim unused safety documents_agree].freeze
 
   def test_header_names_the_table_and_the_archive_of_the_other_tables
     word = JSON.parse(File.read(File.join(PROFILE, "word.json")))
@@ -176,9 +177,26 @@ class TestProfileCadr < Minitest::Test
     end
   end
 
+  # A disputed fact defaults to usim unless usim would be unsafe in the
+  # runtime or the census shows no loaded word has the form; the basis
+  # says which, and carries its evidence.
+  def test_every_disputed_entry_names_the_basis_of_its_default
+    entries.select { |_, entry| entry["discrepancy"] || entry["default_basis"] }.each do |where, entry|
+      basis = entry["default_basis"]
+      assert_includes BASES, basis, where
+      assert_equal basis == "safety", entry.key?("safety"), "#{where}: a safety reason goes with the safety basis"
+      case basis
+      in "usim" then assert entry["sources"].any? { _1["doc"] == "usim" }, "#{where}: usim basis needs a usim citation"
+      in "safety" then refute_empty entry["safety"].strip, "#{where}: safety basis needs a reason"
+      in "unused" then assert entry["census"], "#{where}: unused basis needs a census member"
+      in "documents_agree" then refute entry["discrepancy"], "#{where}: a discrepancy contradicts documents_agree"
+      end
+    end
+  end
+
   def test_a_settled_entry_carries_no_experiment_default_or_discrepancy
     entries.reject { |_, entry| entry["status"] }.each do |where, entry|
-      assert_empty entry.keys & %w[confirm default discrepancy], where
+      assert_empty entry.keys & %w[confirm default default_basis discrepancy safety], where
     end
   end
 
