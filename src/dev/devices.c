@@ -186,9 +186,11 @@ unibus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 
 	(void)ctx;
 	dev.refusal = NULL;
-	if (u >= UB_CHAOS_FIRST && u <= UB_CHAOS_LAST)
-		return refuse("a Chaosnet interface register: the Chaosnet "
-		    "contract's (device contract 13)");
+	if (u >= UB_CHAOS_FIRST && u <= UB_CHAOS_LAST) {
+		const char *why = lm_dev_chaos_access(op, u - UB_CHAOS_FIRST, word);
+
+		return why == NULL || refuse(why);
+	}
 	if (op == LM_DEVICE_READ)
 		return unibus_read(u, word);
 	return unibus_write(u, *word & 0xffffu);
@@ -198,8 +200,9 @@ unibus(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
 
 /*
  * The device state of section 8 for vm: a booted machine's (all zero, the
- * CSR unwritten) or, for a loaded machine without a device record, the
- * same with the CSR and the TV memory unknown.
+ * CSR unwritten, the Chaosnet interface reset with its configured address)
+ * or, for a loaded machine without a device record, the same with the CSR,
+ * the TV memory and the Chaosnet interface unknown.
  */
 static void
 reset(lm_t *vm, bool booted)
@@ -214,6 +217,10 @@ reset(lm_t *vm, bool booted)
 	dev.mouse[0] = dev.mouse[1] = 0;
 	dev.clock_latch = 0;
 	dev.refusal = NULL;
+	if (booted)
+		lm_dev_chaos_power_on(vm);
+	else
+		lm_dev_chaos_unknown(vm);
 }
 
 lm_mem_status_t

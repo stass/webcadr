@@ -7,7 +7,9 @@
  * is one of the four event forms with fields within their widths.
  * Provisional (docs/lockstep.md 9): key names and the words of one packet
  * are the event package's (plan S3.4); here any key name is accepted in
- * form, and only a key given by its code can be delivered.
+ * form, and only a key given by its code can be delivered. A chaos line
+ * holds 1 to 255 (decimal) words of 16 bits (docs/device-contract.md
+ * 13.6).
  */
 
 #include <stdbool.h>
@@ -105,21 +107,27 @@ key(cursor_t *c, lm_event_t *ev)
 	return NULL;
 }
 
+/* `chaos W...`: its words into words[], which *ev points to. */
 static const char *
-chaos(cursor_t *c)
+chaos(cursor_t *c, lm_event_t *ev, uint16_t words[LM_EVENT_CHAOS_MAX_WORDS])
 {
-	uint32_t w;
+	uint32_t w, n = 0;
 
 	do {
+		if (n == LM_EVENT_CHAOS_MAX_WORDS)
+			return "a chaos line has more than 255 (decimal) words";
 		if (!octal(c, 16, &w))
 			return "a chaos line's words are not octal within 16 bits";
+		words[n++] = (uint16_t)w;
 	} while (c->p < c->end && *c->p++ == ' ');
+	*ev = (lm_event_t){.count = ev->count, .kind = LM_EVENT_CHAOS,
+	    .words = words, .nwords = n};
 	return NULL;
 }
 
-/* One event line into *ev: NULL or the rule broken. */
+/* One event line into *ev, a chaos event's words into words[]. */
 static const char *
-event(cursor_t *c, lm_event_t *ev)
+event(cursor_t *c, lm_event_t *ev, uint16_t words[LM_EVENT_CHAOS_MAX_WORDS])
 {
 	*ev = (lm_event_t){.kind = LM_EVENT_OTHER};
 	if (!decimal(c, &ev->count) || c->p == c->end || *c->p++ != ' ')
@@ -131,11 +139,8 @@ event(cursor_t *c, lm_event_t *ev)
 		    "translates text to codes (S3.4)";
 		return NULL;
 	}
-	if (word(c, "chaos")) {
-		ev->what = "a replayed chaos packet is due and no network device "
-		    "takes it";
-		return chaos(c);
-	}
+	if (word(c, "chaos"))
+		return chaos(c, ev, words);
 	return "an event line is not key, type or chaos";
 }
 
@@ -177,7 +182,9 @@ comment(const cursor_t *c)
 /*
  * The source (events.h): event number `index`, found by walking the
  * checked log from the cursor, which a lower index sends back to the
- * start. A run asks for each index in turn, so the walk is linear.
+ * start. A run asks for each index in turn, so the walk is linear, and
+ * for the same index at each boundary until it is delivered, which the
+ * kept event answers.
  */
 static bool
 next_event(void *ctx, uint64_t index, lm_event_t *ev)
@@ -188,6 +195,10 @@ next_event(void *ctx, uint64_t index, lm_event_t *ev)
 
 	if (index >= log->events)
 		return false;
+	if (log->has_current && log->at == index) {
+		*ev = log->current;
+		return true;
+	}
 	if (index < log->at)
 		log->at = log->offset = 0;
 	for (;;) {
@@ -195,9 +206,14 @@ next_event(void *ctx, uint64_t index, lm_event_t *ev)
 		if (!next_line(log, &offset, &c))
 			return false;
 		if (!comment(&c)) {
-			if (log->at == index)
-				return event(&c, ev) == NULL;
+			if (log->at == index) {
+				log->has_current = event(&c, &log->current,
+				    log->words) == NULL;
+				*ev = log->current;
+				return log->has_current;
+			}
 			log->at++;
+			log->has_current = false;
 		}
 		log->offset = offset;
 	}
@@ -218,6 +234,7 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 		return "the log is larger than 64 MB";
 	while (next_line(log, &offset, &c)) {
 		lm_event_t ev;
+		uint16_t words[LM_EVENT_CHAOS_MAX_WORDS];
 		const char *rule;
 
 		++*lineno;
@@ -236,7 +253,7 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 				return "the header is not this version's";
 			continue;
 		}
-		if ((rule = event(&c, &ev)) != NULL)
+		if ((rule = event(&c, &ev, words)) != NULL)
 			return rule;
 		if (log->events > 0 && ev.count < last)
 			return "a count decreases";

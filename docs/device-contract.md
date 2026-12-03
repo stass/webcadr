@@ -1169,14 +1169,17 @@ The runtime exposes, with the `lm_` prefix:
 |---|---|
 | `lm_chaos_medium_t` | `{ void *ctx; void (*transmit)(void *ctx, const uint16_t *words, size_t n, lm_event_queue_t *answers); }`: receives each transmitted packet (13.3), n 2-254, `words` valid only during the call; it may only append `chaos` events to `answers` and calls no `lm_` function on the machine |
 | `lm_chaos_attach_medium(lm_t *vm, const lm_chaos_medium_t *m)` | attaches m, or detaches with null; none is attached by default (13.1); refused while the run replays a log, whose recorded answers are the inputs |
+| `lm_chaos_set_address(uint32_t address)` | the boot parameter of 13.1: refuses 0 and values above 177777; 3050 after `lm_devices_attach` |
 | `lm_chaos_request(const lm_t *vm)` | whether the interrupt request holds (13.2) |
-| `lm_chaos_service(lm_t *vm)` | 13.4, at a boundary where the request holds |
-| `lm_chaos_receive(lm_t *vm, const uint16_t *words, size_t n)` | 13.6: delivers one `chaos` event; returns whether it was deliverable, changing nothing when it was not; stops `UNIMPLEMENTED` on n outside 1-255 |
+| `lm_chaos_service(lm_t *vm, const insn_t *in)` | 13.4, at a boundary where the request holds |
+| `lm_chaos_receive(lm_t *vm, const insn_t *in, const uint16_t *words, size_t n)` | 13.6: delivers one `chaos` event; returns whether it was deliverable or waits, changing nothing when it waits; stops `UNIMPLEMENTED` on n outside 1-255 |
 | `lm_t0_op_chaos_wakeup` | the `%CHAOS-WAKEUP` handler, 13.5 |
 
-The registers are served by the Unibus handler that `lm_devices_attach`
-installs (section 9); the address comes from the boot's configuration
-(`lm_boot`).
+`lm_chaos_service` and `lm_chaos_receive` are the interpreter's (as the
+keyboard's delivery is, section 3.2): `in` names the boundary their stop
+reports. The registers are served by the Unibus handler that
+`lm_devices_attach` installs (section 9); the address comes from the
+boot's configuration (`lm_chaos_set_address`, for `lm_boot`).
 
 ### 13.10 Dependencies
 

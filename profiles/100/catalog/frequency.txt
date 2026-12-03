@@ -230,7 +230,7 @@
   227            10           6           4  implemented  MISC 342                         %GC-CONS-WORK
   228            10           6           4  implemented  MISC 357                         %GC-SCAV-RESET
   229            10          10           0  unverified  MISC 366                         %UNIBUS-WRITE
-  230            10          10           0  specified   MISC 368                         %CHAOS-WAKEUP
+  230            10          10           0  implemented  MISC 368                         %CHAOS-WAKEUP
   231            10           0          10  unverified  MISC 513                         SMALL-FLOATP
   232            10           2           8  unverified  MISC 530                         INTERNAL-GET-3
   233             9           0           9  unverified  MISC 316                         MASK-FIELD

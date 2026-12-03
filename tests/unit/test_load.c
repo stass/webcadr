@@ -357,6 +357,23 @@ LM_TEST(load_refuses_a_moved_lowest_direct_address)
 	LM_CHECK(load());
 }
 
+/*
+ * No transmission aborts, so the Chaosnet transmit words hold 0 and 0 or
+ * 3 (docs/device-contract.md 13.2, 13.8); other values are refused.
+ */
+LM_TEST(load_refuses_chaosnet_transmit_words_it_does_not_implement)
+{
+	set_content();
+	content.a_memory[0260] = 1;
+	LM_CHECK(!load() && refused(NULL) && vm.state.stop.address == 0260);
+	set_content();
+	content.a_memory[0257] = 2;
+	LM_CHECK(!load() && refused(NULL) && vm.state.stop.address == 0257);
+	set_content();
+	content.a_memory[0257] = 3;
+	LM_CHECK(load());
+}
+
 LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)
 {
 	lm_q_t q = 0;

@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "ccdec8d8809f7a5bd43e3522e577903ebacdda356ced742f71e610c6a3ab5c6c"
+      "sha256": "51b565447498f5565fa5b388fa015ed1d35ee93f1a32bd6bcd2bcd4f4ea2c9ff"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -16660,8 +16660,8 @@
       ],
       "allocates": false,
       "external_effects": [],
-      "handler": null,
-      "test": null,
+      "handler": "lm_t0_op_chaos_wakeup (src/dev/chaos.c)",
+      "test": "unit: tests/unit/test_dev_chaos.c, dev_chaos_wakeup_sets_the_enables_from_the_lists_and_pushes_nil, dev_chaos_example_2_transmit_then_complete; no reference fixture: no fixture window reaches %CHAOS-WAKEUP",
       "evidence": [
         {
           "file": "sys/sys2/disass.lisp",
@@ -16674,7 +16674,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "specified",
+      "status": "implemented",
       "counts": {
         "boot": 10,
         "listener": 0

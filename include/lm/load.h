@@ -43,7 +43,9 @@
  * whose bounds do not bracket ap, ipmark and sp, or a special PDL whose
  * bounds do not bracket sb (origin - 1 <= sb <= limit) or whose limit is
  * past the paged space, refuses the image. So does an A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
- * LM_PAGED_LIMIT, where the funnel's paged space ends (design.md 4.3).
+ * LM_PAGED_LIMIT, where the funnel's paged space ends (design.md 4.3),
+ * and Chaosnet transmit words the runtime does not implement
+ * (lm_chaos_a_memory_valid, docs/device-contract.md 13.8).
  *
  * *image receives the image's fixed sections: its identity, MACH, the
  * A-memory words and the record headers; a comparison reads from it the

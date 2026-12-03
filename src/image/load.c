@@ -184,6 +184,10 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 		return refuse(vm, "A-LOWEST-DIRECT-VIRTUAL-ADDRESS is not the paged "
 		    "space's end, LM_PAGED_LIMIT (design.md 4.3)",
 		    LM_A_MEM_LOWEST_DIRECT_VIRTUAL_ADDRESS, false);
+	if (!lm_chaos_a_memory_valid(a))
+		return refuse(vm, "A-CHAOS-TRANSMIT-ABORTED is not 0 or "
+		    "A-CHAOS-TRANSMIT-RETRY-COUNT neither 0 nor 3 (device "
+		    "contract 13.8)", a[0260] != 0 ? 0260 : 0257, false);
 	if (!declare_page_table(vm, a))
 		return false;
 	load_a_memory(vm, a);

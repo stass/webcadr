@@ -69,9 +69,11 @@ module StateImageSeeds
 
   # The registers lm_load reads, by A-memory address (LM_A_MEM_*): the page
   # hash table in frame 9 (one frame of entries), the regular and special
-  # PDL bounds, the constants origin, NIL and T, and the lowest direct
-  # address at the paged space's end (LM_PAGED_LIMIT).
+  # PDL bounds, the constants origin, NIL and T, the lowest direct
+  # address at the paged space's end (LM_PAGED_LIMIT), and the Chaosnet
+  # transmit words (A 257, A 260 octal) at 0, the values a load accepts.
   REGISTERS = {254 => 9 * FRAME_WORDS, 197 => FRAME_WORDS - 2, 198 => FRAME_WORDS,
+               0o257 => 0, 0o260 => 0,
                306 => 0x1000, 307 => 0x10ff, 303 => 0x2001, 304 => 0x20ff,
                265 => (DTP_FIX << 25) | 0o132000, 98 => DTP_SYMBOL << 25, 99 => (DTP_SYMBOL << 25) | 5,
                136 => 0o76776000}.freeze

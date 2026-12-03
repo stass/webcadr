@@ -155,7 +155,7 @@ LM_TEST(dev_iob_csr_takes_4_or_5_and_refuses_the_rest)
 LM_TEST(dev_mouse_beeper_timer_and_other_unibus_registers)
 {
 	static const uint32_t refused_both[] = {0764100, 0764102, 0764124,
-	    0764140, 0764156, 0766040, 0766042, 0764126};
+	    0764150, 0764156, 0766040, 0766042, 0764126};
 	lm_q_t q = 1;
 
 	setup();
@@ -235,7 +235,7 @@ LM_TEST(dev_kbd_delivers_the_worked_example)
 	setup();
 	lm_devices_power_on();
 	keyboard_channel(0200, 0200);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 015) == LM_KBD_DELIVERED);
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 015) == LM_DELIVERY_DONE);
 	LM_CHECK(peek(0200) == 015 && peek(0500 + 8) == 0201 &&
 	    vm.state.events_delivered == 1 && !vm.state.sb_request);
 }
@@ -245,13 +245,13 @@ LM_TEST(dev_kbd_wraps_and_loses_a_code_when_the_buffer_is_full)
 	setup();
 	lm_devices_power_on();
 	keyboard_channel(0376, 0201);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_DELIVERED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_DONE &&
 	    peek(0500 + 8) == 0377);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 2) == LM_KBD_DELIVERED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 2) == LM_DELIVERY_DONE &&
 	    peek(0377) == 2 && peek(0500 + 8) == 0200);
 	poke(0500 + 9, 0200);
 	poke(0500 + 8, 0377);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 3) == LM_KBD_DELIVERED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 3) == LM_DELIVERY_DONE &&
 	    peek(0377) == 3 && peek(0500 + 8) == 0377 &&
 	    vm.state.events_delivered == 3);
 }
@@ -262,10 +262,10 @@ LM_TEST(dev_kbd_requests_a_break_only_from_the_buffer_end_word)
 	lm_devices_power_on();
 	keyboard_channel(0200, 0200);
 	vm.a_memory[A_INDEX(LM_MVAR_SEQUENCE_BREAK_SOURCE_ENABLE)] = 2;
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_DELIVERED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_DONE &&
 	    !vm.state.sb_request);
 	poke(0500 + 7, 0400 | 1u << 19);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 2) == LM_KBD_DELIVERED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 2) == LM_DELIVERY_DONE &&
 	    vm.state.sb_request && peek(0500 + 8) == 0202);
 }
 
@@ -274,20 +274,20 @@ LM_TEST(dev_kbd_waits_until_the_csr_and_the_channel_list_are_set)
 	setup();
 	lm_devices_power_on();
 	/* The CSR unwritten. */
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_WAITS);
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_WAITS);
 	keyboard_channel(0200, 0200);
 	poke(0400 + 10, 0);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_WAITS &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_WAITS &&
 	    peek(0200) == 0 && vm.state.events_delivered == 0);
 	poke(0400 + 10, 0500);
 	poke(UB(0764112), 5);  /* mouse via keyboard: bit 2 set too */
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_DELIVERED);
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_DONE);
 }
 
 LM_TEST(dev_kbd_without_a_device_record_stops)
 {
 	setup();
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_STOPPED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_STOPPED &&
 	    vm.state.stop.reason == LM_STOP_UNIMPLEMENTED);
 }
 
@@ -297,19 +297,19 @@ LM_TEST(dev_kbd_refuses_other_channel_layouts)
 	lm_devices_power_on();
 	keyboard_channel(0200, 0200);
 	poke(0500 + 2, 0261);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_STOPPED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_STOPPED &&
 	    vm.state.stop.reason == LM_STOP_HALT);
 	poke(0500 + 1, 0500);  /* a loop */
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_STOPPED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_STOPPED &&
 	    vm.state.stop.reason == LM_STOP_FAULT);
 	keyboard_channel(0200, 0200);
 	poke(0500 + 4, 040 | 1u << 16);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_STOPPED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_STOPPED &&
 	    vm.state.stop.reason == LM_STOP_UNIMPLEMENTED &&
 	    vm.state.stop.address == 0504);
 	keyboard_channel(0200, 0200);
 	poke(0500 + 5, 077772042);
-	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_KBD_STOPPED &&
+	LM_CHECK(lm_kbd_deliver(&vm, &in, 1) == LM_DELIVERY_STOPPED &&
 	    vm.state.stop.address == 0505 && peek(0200) == 0);
 }
 

@@ -3966,7 +3966,9 @@
       ],
       "allocates": false,
       "external_effects": [],
-      "status": "specified"
+      "handler": "lm_t0_op_chaos_wakeup (src/dev/chaos.c)",
+      "test": "unit: tests/unit/test_dev_chaos.c, dev_chaos_wakeup_sets_the_enables_from_the_lists_and_pushes_nil, dev_chaos_example_2_transmit_then_complete; no reference fixture: no fixture window reaches %CHAOS-WAKEUP",
+      "status": "implemented"
     },
     "MISC 244": {
       "contract": "docs/allocator-contract.md section 9 (the cons rows): pushes NIL as the CDR, area NIL; lm_alloc(LIST, spec, 2); store CDR with CDR-ERROR at a+1 and CAR with CDR-NORMAL at a, a write test after each; t = DTP-LIST a",

@@ -260,6 +260,16 @@ class TestLmLockstep < Minitest::Test
                                       File.join(fixture(AGREES), "entry.lmstate"))
       assert_equal 1, status.exitstatus
       assert_match(/^stop UNIMPLEMENTED: a keyboard event is due and the state has no device record/, out)
+      # So does a packet to the Chaosnet interface, unknown until a reset write.
+      File.write(log, "#{records(AGREES)[3].count - 1} chaos 2400 4 3050\n")
+      out, _, status = Open3.capture3(@lm, "compare", "--replay", log, File.join(fixture(AGREES), "trace.txt"),
+                                      File.join(fixture(AGREES), "entry.lmstate"))
+      assert_equal 1, status.exitstatus
+      assert_match(/^stop UNIMPLEMENTED: a chaos event is due and the Chaosnet interface's state/, out)
+      File.write(log, "1 chaos#{" 1" * 256}\n")
+      _, err, status = Open3.capture3(@lm, "run", "--replay", log, File.join(fixture(AGREES), "entry.lmstate"), "99999999")
+      assert_equal 2, status.exitstatus
+      assert_match(/line 1: a chaos line has more than 255/, err)
       File.write(log, "1 key 100000000\n")
       _, err, status = Open3.capture3(@lm, "run", "--replay", log, File.join(fixture(AGREES), "entry.lmstate"), "99999999")
       assert_equal 2, status.exitstatus

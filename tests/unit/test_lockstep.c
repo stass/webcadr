@@ -186,7 +186,8 @@ LM_TEST(lockstep_event_log_is_checked_whole_and_yields_each_event)
 	LM_CHECK(log.source.next(log.source.ctx, 3, &ev) && ev.count == 170 &&
 	    ev.kind == LM_EVENT_KEY && ev.code == 0177);
 	LM_CHECK(log.source.next(log.source.ctx, 4, &ev) && ev.count == 180 &&
-	    ev.kind == LM_EVENT_OTHER && strstr(ev.what, "chaos") != NULL);
+	    ev.kind == LM_EVENT_CHAOS && ev.nwords == 2 && ev.words[0] == 1 &&
+	    ev.words[1] == 0177777);
 	LM_CHECK(!log.source.next(log.source.ctx, 5, &ev));
 	/* Asking again, or for an earlier event, walks back. */
 	LM_CHECK(log.source.next(log.source.ctx, 3, &ev) && ev.code == 0177);
@@ -198,10 +199,46 @@ LM_TEST(lockstep_event_log_is_checked_whole_and_yields_each_event)
 	LM_CHECK(parse_log("5 key 77777777\n", &log) == NULL);
 	LM_CHECK(parse_log("5 chaos 200000\n", &log) != NULL);
 	LM_CHECK(parse_log("5 chaos 1 \n", &log) != NULL);
+	LM_CHECK(parse_log("5 chaos\n", &log) != NULL);
+	LM_CHECK(parse_log("5 chaos \n", &log) != NULL);
 	LM_CHECK(parse_log("5 key a b\n", &log) != NULL);
 	LM_CHECK(parse_log("5 mouse 1\n", &log) != NULL);
 	LM_CHECK(parse_log("6 key a\n5 key a\n", &log) != NULL);
 	LM_CHECK(parse_log("-1 key a\n", &log) != NULL);
+}
+
+/* "7 chaos" and n words "177777" (decimal n), with a newline. */
+static const char *
+chaos_line(char *buf, size_t n)
+{
+	size_t at = (size_t)sprintf(buf, "7 chaos");
+
+	for (size_t i = 0; i < n; i++)
+		at += (size_t)sprintf(buf + at, " 177777");
+	sprintf(buf + at, "\n");
+	return buf;
+}
+
+LM_TEST(lockstep_event_log_chaos_lines_hold_1_to_255_words)
+{
+	static lm_event_log_t log;
+	static char buf[8 + 7 * 256 + 2];
+	lm_event_t ev;
+
+	LM_CHECK(parse_log(chaos_line(buf, 255), &log) == NULL);
+	LM_CHECK(log.source.next(log.source.ctx, 0, &ev) &&
+	    ev.kind == LM_EVENT_CHAOS && ev.count == 7 && ev.nwords == 255 &&
+	    ev.words[254] == 0177777);
+	/* Asked again, the kept event answers with the same words. */
+	LM_CHECK(log.source.next(log.source.ctx, 0, &ev) && ev.nwords == 255 &&
+	    ev.words[0] == 0177777);
+	LM_CHECK(parse_log(chaos_line(buf, 256), &log) != NULL);
+	LM_CHECK(parse_log("7 chaos 2400 4\n8 key 15\n", &log) == NULL);
+	LM_CHECK(log.source.next(log.source.ctx, 1, &ev) &&
+	    ev.kind == LM_EVENT_KEY && ev.code == 015);
+	LM_CHECK(log.source.next(log.source.ctx, 0, &ev) &&
+	    ev.kind == LM_EVENT_CHAOS && ev.nwords == 2 && ev.words[0] == 02400 &&
+	    ev.words[1] == 4);
 }
 
 /* The fixture's entry image, loaded, and its records. */

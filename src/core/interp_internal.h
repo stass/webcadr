@@ -19,6 +19,7 @@
 #define LM_INTERP_INTERNAL_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "lm/decode.h"
@@ -465,15 +466,18 @@ bool lm_t0_op_arefi_set_instance_ref(lm_t *vm, const insn_t *in);
 
 /*
  * The device models (src/dev, docs/device-contract.md) the interpreter
- * calls. Each returns false, or LM_KBD_STOPPED, after stopping the run
+ * calls. Each returns false, or LM_DELIVERY_STOPPED, after stopping the run
  * with the report naming `in`.
  *
  * lm_disk_transfer runs one controller command (contract 2.4), for
  * %DISK-OP and the pager's swap, and fills *out with the four read
  * registers. lm_devices_tick runs the 60 Hz tick at a boundary where it is
  * due (section 4). lm_kbd_deliver delivers one key code at a boundary
- * (3.2), or returns LM_KBD_WAITS, changing nothing, when the device cannot
- * take it. lm_devices_charge takes up to n units from the slice budget for
+ * (3.2), and lm_chaos_receive one `chaos` event's n words (13.6); each
+ * returns LM_DELIVERY_WAITS, changing nothing, when the device cannot take
+ * it. lm_chaos_service runs the Chaosnet interrupt service at a boundary
+ * where its request (lm_chaos_request, lm/devices.h) holds (13.4).
+ * lm_devices_charge takes up to n units from the slice budget for
  * work inside the running instruction, leaving the unit the run loop
  * takes when the instruction completes.
  */
@@ -484,21 +488,25 @@ typedef struct lm_disk_result {
 	uint32_t ecc;
 } lm_disk_result_t;
 
-typedef enum lm_kbd {
-	LM_KBD_DELIVERED,
-	LM_KBD_WAITS,
-	LM_KBD_STOPPED
-} lm_kbd_t;
+typedef enum lm_delivery {
+	LM_DELIVERY_DONE,
+	LM_DELIVERY_WAITS,
+	LM_DELIVERY_STOPPED
+} lm_delivery_t;
 
 bool lm_disk_transfer(lm_t *vm, const insn_t *in, uint32_t command,
     uint32_t clp, uint32_t da, lm_disk_result_t *out);
 bool lm_devices_tick(lm_t *vm, const insn_t *in);
-lm_kbd_t lm_kbd_deliver(lm_t *vm, const insn_t *in, uint32_t code);
+lm_delivery_t lm_kbd_deliver(lm_t *vm, const insn_t *in, uint32_t code);
+lm_delivery_t lm_chaos_receive(lm_t *vm, const insn_t *in,
+    const uint16_t *words, size_t n);
+bool lm_chaos_service(lm_t *vm, const insn_t *in);
 void lm_devices_charge(lm_t *vm, uint64_t n);
 
-/* The device primitives (contract 2.5, 5.3). */
+/* The device primitives (contract 2.5, 5.3, 13.5). */
 bool lm_t0_op_disk_op(lm_t *vm, const insn_t *in);
 bool lm_t0_op_beep(lm_t *vm, const insn_t *in);
+bool lm_t0_op_chaos_wakeup(lm_t *vm, const insn_t *in);
 
 /*
  * The allocator (alloc.c, docs/allocator-contract.md), the contract's

@@ -938,6 +938,20 @@ that falls outside or between its packages.
   record, so an image loaded after the boot wrote the IOB CSR cannot take
   keyboard events, and a run from an S0.7 export taken after the boot's
   Chaosnet reset stops at its first Chaosnet access. Add a device record.
+- [Low] docs/device-contract.md 13.9, src/dev/chaos.c: no Chaosnet medium
+  can be attached (`lm_chaos_medium_t`, `lm_chaos_attach_medium`): a
+  medium answers through `lm_event_queue_t`, the event package's queue
+  (plan S3.4), which does not exist yet. The interface runs with none
+  attached, its default (13.1). Add both with the event package.
+- [Low] tests/fuzz/fuzz_events.c: asks the event source for ascending
+  indexes only, so the kept event of tools/lm/events.c (the same index
+  again, a lower index while one is kept) is not fuzzed. Drive the index
+  sequence from the fuzz input.
+- [Low] src/core/interp.c `deliver_due`: each boundary action (tick,
+  events, Chaosnet service) checks `resumed` itself, so "no boundary
+  delivers twice" holds only while every new action remembers to. Make
+  lm_run's entry only re-report pending stops and leave deliveries to
+  `advance_time`.
 
 - [Medium] docs/instruction-contract.md 12.13: CAR and CDR of an
   instance send it a message (`INSTANCE-INVOKE-1`); no plan stage

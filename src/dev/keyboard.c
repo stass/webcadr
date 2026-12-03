@@ -148,7 +148,7 @@ store_code(lm_t *vm, const insn_t *in, lm_vaddr_t ch, uint32_t code)
 	return true;
 }
 
-lm_kbd_t
+lm_delivery_t
 lm_kbd_deliver(lm_t *vm, const insn_t *in, uint32_t code)
 {
 	lm_q_t head;
@@ -159,17 +159,17 @@ lm_kbd_deliver(lm_t *vm, const insn_t *in, uint32_t code)
 		lm_t0_stop_at(vm, in, LM_STOP_UNIMPLEMENTED,
 		    "a keyboard event is due and the state has no device record "
 		    "for the IOB CSR (device contract 8)", NULL, code);
-		return LM_KBD_STOPPED;
+		return LM_DELIVERY_STOPPED;
 	case LM_DEV_CSR_DISABLED:
-		return LM_KBD_WAITS;
+		return LM_DELIVERY_WAITS;
 	case LM_DEV_CSR_ENABLED:
 		break;
 	}
 	if (!read_word(vm, in, SYS_COM_UNIBUS_INTERRUPT_LIST, &head))
-		return LM_KBD_STOPPED;
+		return LM_DELIVERY_STOPPED;
 	if (head == 0)
-		return LM_KBD_WAITS;
+		return LM_DELIVERY_WAITS;
 	if (!find_channel(vm, in, head, &ch) || !store_code(vm, in, ch, code))
-		return LM_KBD_STOPPED;
-	return LM_KBD_DELIVERED;
+		return LM_DELIVERY_STOPPED;
+	return LM_DELIVERY_DONE;
 }

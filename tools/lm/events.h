@@ -11,8 +11,10 @@
  *
  * The source yields each event in turn: `key CODE` as a key event with
  * its code, which the keyboard delivers (docs/device-contract.md 3.2);
- * `key NAME`, `type TEXT` and `chaos` as events no device takes, so
- * the first of them that becomes due stops the run.
+ * `chaos W...` as a chaos event with its 1 to 255 (decimal) words, which
+ * the Chaosnet interface takes (13.6); `key NAME` and `type TEXT` as
+ * events no device takes, so the first of them that becomes due stops
+ * the run.
  */
 
 #include <stdbool.h>
@@ -32,6 +34,9 @@
 /*
  * A checked log. The source reads the log's bytes, which the log borrows,
  * walking them with a cursor: event number `at` starts at byte `offset`.
+ * It keeps the last event it yielded, number `at`, in `current` (when
+ * `has_current`), with a chaos event's words in `words`, so asking for
+ * the same event at each boundary while it waits parses its line once.
  */
 typedef struct lm_event_log {
 	const uint8_t *bytes;
@@ -39,6 +44,9 @@ typedef struct lm_event_log {
 	uint64_t events;     /* events in the log */
 	uint64_t at;
 	size_t offset;
+	bool has_current;
+	lm_event_t current;
+	uint16_t words[LM_EVENT_CHAOS_MAX_WORDS];
 	lm_events_t source;  /* yields the events; ctx is this log */
 } lm_event_log_t;
 

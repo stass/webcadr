@@ -15,11 +15,14 @@
  *
  * Device state (contract section 8): the TV memory, the TV control
  * register's bits 0-3, the IOB CSR and whether it has been written, the
- * two mouse registers. A machine loaded from a state image has no device
- * record (the state image has no section for one): its IOB CSR is unknown,
- * so a keyboard event that falls due stops, and every TV memory access
- * stops. Every other register starts at 0. lm_devices_power_on() gives the
- * state a booted machine starts from: all zero, the CSR unwritten.
+ * two mouse registers, the Chaosnet interface (13.2). A machine loaded
+ * from a state image has no device record (the state image has no section
+ * for one): its IOB CSR is unknown, so a keyboard event that falls due
+ * stops, and every TV memory access stops; its Chaosnet interface is
+ * unknown until a CSR write with the reset bit (13.8). Every other
+ * register starts at 0. lm_devices_power_on() gives the state a booted
+ * machine starts from: all zero, the CSR unwritten, the Chaosnet
+ * interface reset (CSR 200) with its configured address.
  */
 
 #ifndef LM_DEVICES_H
@@ -58,6 +61,30 @@ void lm_devices_detach(void);
  * lm_devices_attach() bound; call it after the attach.
  */
 void lm_devices_power_on(void);
+
+/*
+ * The Chaosnet interface's address, a boot parameter (contract 13.1):
+ * 16 bits, not 0 (false, nothing changed, for another value); 3050 after
+ * lm_devices_attach(). lm_devices_power_on() gives it to the interface,
+ * and so does the first reset write of a loaded machine without a device
+ * record (13.8); set it before either.
+ */
+bool lm_chaos_set_address(uint32_t address);
+
+/*
+ * Whether the Chaosnet interrupt request holds (13.2): (receive-done and
+ * the receive enable) or (transmit-done and the transmit enable); false
+ * while the interface's state is unknown (13.8).
+ */
+bool lm_chaos_request(const lm_t *vm);
+
+/*
+ * Whether the Chaosnet interface's hidden words in an A-memory hold
+ * values the runtime implements (13.2, 13.8): A-CHAOS-TRANSMIT-ABORTED
+ * (A 260) 0 and A-CHAOS-TRANSMIT-RETRY-COUNT (A 257) 0 or 3. a_memory
+ * has LM_A_MEMORY_WORDS words; a loaded image fails without them.
+ */
+bool lm_chaos_a_memory_valid(const lm_q_t *a_memory);
 
 /*
  * Why the last refused device access was refused: a static sentence, or

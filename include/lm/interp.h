@@ -29,19 +29,27 @@
 /*
  * A replayed event (docs/lockstep.md 4): the boundary count it is due at
  * and what it is. A key event carries its key code for the keyboard
- * (docs/device-contract.md 3.2); any other event, which no device takes,
- * carries in `what` a static sentence saying so.
+ * (docs/device-contract.md 3.2); a chaos event the receive buffer's 16-bit
+ * words, 1 to LM_EVENT_CHAOS_MAX_WORDS of them, for the Chaosnet
+ * interface (13.6), held by the source; any other event, which no device
+ * takes, carries in `what` a static sentence saying so.
  */
+#define LM_EVENT_CHAOS_MAX_WORDS 255u  /* decimal */
+
 typedef enum lm_event_kind {
 	LM_EVENT_KEY,
+	LM_EVENT_CHAOS,
 	LM_EVENT_OTHER
 } lm_event_kind_t;
 
 typedef struct lm_event {
 	uint64_t count;
 	lm_event_kind_t kind;
-	uint32_t code;     /* LM_EVENT_KEY: the key code */
-	const char *what;  /* LM_EVENT_OTHER: why it cannot be delivered */
+	uint32_t code;          /* LM_EVENT_KEY: the key code */
+	const uint16_t *words;  /* LM_EVENT_CHAOS: the words, valid until the
+	                           source's next call */
+	uint32_t nwords;        /* LM_EVENT_CHAOS: how many */
+	const char *what;       /* LM_EVENT_OTHER: why it cannot be delivered */
 } lm_event_t;
 
 /*
@@ -143,11 +151,15 @@ typedef struct lm {
  * nonzero), each completed instruction advances vtime by one
  * microsecond. At each boundary, and when a run starts, what is due is
  * delivered (docs/device-contract.md section 4): the 60 Hz tick when vtime
- * reaches next_tick, then the next replayed event when its count is at
- * most icount, a key event to the keyboard (which may make it wait) and
- * any other event stopping LM_STOP_UNIMPLEMENTED there, the instruction
- * counted. An armed interval timer, which no device arms, stops the same
- * way when vtime reaches timer_due. A requested sequence break then stops
+ * reaches next_tick, then the replayed events whose count is at most
+ * icount, in order while each is deliverable and at most one key: a key
+ * event to the keyboard and a chaos event to the Chaosnet interface
+ * (either may make it wait) and any other event stopping
+ * LM_STOP_UNIMPLEMENTED there, the instruction counted. An armed interval
+ * timer, which no device arms, stops the same way when vtime reaches
+ * timer_due. Then, with or without deterministic time, the Chaosnet
+ * interrupt service runs once if its request holds (13.4). A requested
+ * sequence break then stops
  * the run, as nothing delivers one (plan S3.8). A state at a boundary is
  * after that boundary's deliveries, so a run started there delivers
  * nothing first; it stops again on a tick, timer or event no device takes
