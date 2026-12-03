@@ -490,7 +490,7 @@ comparison past the boot would hold.
 | Fact | Value | Rule |
 |---|---|---|
 | `pdl_origin`, `pdl_limit` | 634005, 673700 | `A-QLPDLO`, `A-QLPDLH` of B14 |
-| `special_pdl_origin`, `special_pdl_limit` | 674005, 677700 | `A-QLBNDO`, `A-QLBNDH` of B14 |
+| `special_pdl_origin`, `special_pdl_limit`, `special_pdl_end` | 674005, 677700, 700000 | `A-QLBNDO`, `A-QLBNDH`, `A-QLBNDRH` of B14 |
 | `constants_origin` | 132000 | `REGION-ORIGIN` of `CONSTANTS-AREA` (B9) |
 | `nil`, `true_value` | `600000000`, `600000005` | The microload's `A-V-NIL` and `A-V-TRUE` (A 142, 143), which the boot does not write |
 | `localp_known` | false | Below |

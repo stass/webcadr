@@ -265,6 +265,28 @@ virt(lm_vaddr_t va)
 	return q;
 }
 
+/*
+ * B14: the special PDL's soft limit is the origin plus the leader limit
+ * when that is below the length; its end stays the origin plus the
+ * length, which must lie in the paged space whatever the limit.
+ */
+LM_TEST(boot_b14_keeps_the_special_soft_limit_and_end_apart)
+{
+	const lm_vaddr_t so = SPDL_HEADER + 1u;
+
+	boot_disk_build();
+	boot_disk_put_page(SG_ADDR - 6u, FIX(0100));
+	boot_ok();
+	LM_CHECK(vm.special_pdl_limit == so + 0100u &&
+	    vm.special_pdl_end == so + SPDL_LENGTH);
+	boot_disk_build();
+	boot_disk_put_page(SG_ADDR - 6u, FIX(0100));
+	boot_disk_put_page(SPDL_HEADER, lm_q_make(LM_CDR_NORMAL, LM_DTP_ARRAY_HEADER,
+	    1u << LM_ARRAY_NUMBER_DIMENSIONS_POS | LM_ARRAY_LONG_LENGTH_FLAG));
+	boot_disk_put_page(SPDL_HEADER + 1u, FIX(LM_PAGED_LIMIT));
+	expect_phase5_refusal("B14: a PDL runs past the paged space");
+}
+
 /* Phase 5 against values computed by hand from the disk built here. */
 LM_TEST(boot_phase5_enters_the_initial_function)
 {

@@ -715,6 +715,15 @@ LM_TEST(alloc_rplacd_of_nil_on_a_cdr_nil_cell_copies_an_extra_pdl_car)
 	LM_CHECK(peek(04746455) == flonum_header() && peek(04746456) == 012345u);
 	LM_CHECK(peek(0171634) == lm_q_make(LM_CDR_ERROR, LM_DTP_HEADER_FORWARD,
 	    04746455));
+
+	/* A stack-closure car stops, as the list store's write test does. */
+	poke(02000776, lm_q_make(LM_CDR_NIL, LM_DTP_STACK_CLOSURE, SP - 4));
+	vm.state.pc = CODE_PC;
+	vm.state.sp = SP;
+	LM_CHECK(run_misc(M_RPLACD, (const lm_q_t[]){ cell, NIL_WORD }, 2) ==
+	    LM_STOP_UNIMPLEMENTED);
+	LM_CHECK(peek(02000776) == lm_q_make(LM_CDR_NIL, LM_DTP_STACK_CLOSURE,
+	    SP - 4));
 }
 
 /*

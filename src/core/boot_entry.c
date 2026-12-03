@@ -148,8 +148,9 @@ array_bounds(lm_t *vm, const insn_t *in, lm_q_t array, uint32_t *o,
  * transporter, its header decoded, then the limit word, a plain read.
  * *o is the origin, *lim the origin plus the smaller of the length and
  * the limit, and *end the origin plus the length (A-QLBNDRH for the
- * special PDL); both are first addresses past (state contract section
- * 3). A leader below address 0 wraps to an address the funnel refuses.
+ * special PDL). *lim and *end are exclusive: each is the first address
+ * past its words (state contract section 3). A leader below address 0
+ * wraps to an address the funnel refuses.
  */
 static bool
 pdl_bounds(lm_t *vm, const insn_t *in, lm_vaddr_t g, uint32_t array_index,
@@ -177,7 +178,7 @@ stack_group(lm_t *vm)
 	lm_q_t sg = vm->a_memory[LM_AM_A_QISTKG];
 	lm_vaddr_t g = lm_q_pointer(sg);
 	uint32_t o, lim, bo, blim;
-	uint64_t end, bend; /* end: the regular array's, not held */
+	uint64_t end, bend; /* end, the regular array's, is computed and unused */
 
 	vm->a_memory[LM_AM_A_QCSTKG] = sg;
 	if (lm_q_data_type(sg) != LM_DTP_STACK_GROUP)
@@ -192,7 +193,8 @@ stack_group(lm_t *vm)
 	 * so B16 never writes past the paged space. */
 	if (lim > LM_PAGED_LIMIT || bend > LM_PAGED_LIMIT)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT, "B14: a PDL runs "
-		    "past the paged space", NULL, lim > LM_PAGED_LIMIT ? lim : bo);
+		    "past the paged space", NULL,
+		    lim > LM_PAGED_LIMIT ? lim : (lm_q_t)bend);
 	vm->pdl_origin = o;
 	vm->pdl_limit = lim;
 	vm->special_pdl_origin = bo;

@@ -80,15 +80,16 @@ typedef struct lm_events {
  * push at or past pdl_limit stops (state contract D6).
  *
  * special_pdl_origin, special_pdl_limit and special_pdl_end bound its
- * special PDL (docs/instruction-contract.md 15.2): the lowest word on it,
- * so an empty special PDL has sb = special_pdl_origin - 1; the soft limit
- * a bind checks sb against; and the end of the special PDL's array, which
- * the soft limit never exceeds and sb stays below even when a trap has
- * let it pass the soft limit (A-QLBNDO, A-QLBNDH and A-QLBNDRH; each high
- * limit is the first address past the words it allows, state contract 3;
- * the soft limit's derivation is provisional, 15.12 U1). Whoever makes a
- * stack group current sets them too. An unbind that would read below the
- * origin stops.
+ * special PDL (docs/instruction-contract.md 15.2). special_pdl_origin
+ * (A-QLBNDO) is the lowest word on it, so an empty special PDL has sb =
+ * special_pdl_origin - 1; an unbind that would read below it stops.
+ * special_pdl_limit (A-QLBNDH) is the soft limit a bind checks sb
+ * against; its derivation is provisional (15.12 U1). special_pdl_end
+ * (A-QLBNDRH) is the end of the special PDL's array: the soft limit never
+ * exceeds it, and sb stays below it even when a trap has let sb pass the
+ * soft limit. Both high limits are the first address past the words they
+ * allow (state contract 3). Whoever makes a stack group current sets all
+ * three.
  *
  * constants_origin is the origin of CONSTANTS-AREA (A-V-CONSTANTS-AREA),
  * and localp_known says that the local block pointer the microcode keeps

@@ -87,7 +87,7 @@ bool lm_t0_form_address(lm_t *vm, const insn_t *in, uint32_t base,
 /* Raw read of the PDL word lm_t0_pdl_address names. */
 bool lm_t0_pdl_read(lm_t *vm, const insn_t *in, lm_vaddr_t base,
     int64_t index, lm_q_t *out);
-/* The push of 6.3: a raw write at sp + 1, bounded by pdl_limit. */
+/* The push of 6.3: a raw write at sp + 1, below pdl_limit. */
 bool lm_t0_push(lm_t *vm, const insn_t *in, lm_q_t word);
 /* A raw pop: the whole word at sp, within section 1's bound; sp - 1. */
 bool lm_t0_pop(lm_t *vm, const insn_t *in, lm_q_t *out);

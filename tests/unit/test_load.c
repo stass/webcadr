@@ -414,8 +414,8 @@ LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)
 	LM_CHECK(!load() && refused(NULL));
 	set_content();
 	content.a_memory[LM_A_MEM_QLBNDO] = content.mach.sb - 0x100u;
-	content.a_memory[LM_A_MEM_QLBNDH] = content.mach.sb;
-	LM_CHECK(load());
+	content.a_memory[LM_A_MEM_QLBNDH] = content.mach.sb - 1u;
+	LM_CHECK(load() && vm.state.sb > vm.special_pdl_limit);
 	set_content();
 	content.a_memory[LM_AM_A_QLBNDRH] = LM_PAGED_LIMIT + 1u;
 	LM_CHECK(!load() && refused(NULL));
