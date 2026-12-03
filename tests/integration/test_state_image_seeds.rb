@@ -2,9 +2,10 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Runs tests/fuzz/state-image-seeds and requires `lm state` to accept each
-# seed and `lm state --rewrite` to reproduce it byte for byte, so the seeds
-# follow the reader's format. `make check-unit` runs it with LM set.
+# Runs tests/fuzz/state-image-seeds and requires `lm state` and the Ruby
+# validator (tools/lib/lm/state_image.rb) to accept each seed and
+# `lm state --rewrite` to reproduce it byte for byte, so the seeds and both
+# readers follow one format. `make check-unit` runs it with LM set.
 #
 #   LM=build/native/lm ruby tests/integration/test_state_image_seeds.rb
 
@@ -12,6 +13,7 @@ require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
+require_relative "../../tools/lib/lm/state_image"
 
 class TestStateImageSeeds < Minitest::Test
   GENERATOR = File.expand_path("../fuzz/state-image-seeds", __dir__)
@@ -24,6 +26,8 @@ class TestStateImageSeeds < Minitest::Test
       paths = Dir[File.join(seeds, "*")].sort
       refute_empty paths
       paths.each { assert_reads_and_rewrites(_1, File.join(dir, "rewritten")) }
+      geometry = LM::StateImage.geometry(File.expand_path("../../profiles/100", __dir__))
+      paths.each { LM::StateImage.parse(File.binread(_1), geometry:) }
     end
   end
 

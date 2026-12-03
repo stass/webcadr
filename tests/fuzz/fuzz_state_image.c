@@ -27,7 +27,7 @@
 
 /*
  * The records arrived in order and in range, as many as the image
- * announced, and no frame is all zero.
+ * announced, and no frame is all zero unless the image is partial.
  */
 static bool
 records_valid(const lm_state_records_t *r, const lm_state_image_t *image)
@@ -38,7 +38,9 @@ records_valid(const lm_state_records_t *r, const lm_state_image_t *image)
 
 		for (uint32_t w = 0; w < LM_STATE_FRAME_WORDS; w++)
 			zero = zero && words[w] == 0;
-		if (zero || r->frame_numbers[i] >= image->configured_frames ||
+		/* Only a partial image may record an all-zero frame. */
+		if ((zero && !lm_state_image_partial(image)) ||
+		    r->frame_numbers[i] >= image->configured_frames ||
 		    (i > 0 && r->frame_numbers[i] <= r->frame_numbers[i - 1]))
 			return false;
 	}

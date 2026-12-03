@@ -1021,9 +1021,9 @@ It never replaces direct boot and satisfies no gate.
 One versioned, self-describing, little-endian file holds a machine state:
 physical frames, `lm_state_t`, device state, the instruction count, and the
 identity of the disk it belongs to: the base image digest and the overlay's
-identifier and write generation. All-zero frames are omitted; a free frame
-(one the page hash table holds under the dummy virtual page) may be
-omitted, and its contents are not machine state. The oracle adapter writes it,
+identifier and write generation. In a complete image all-zero frames are
+omitted; a free frame (one the page hash table holds under the dummy
+virtual page) may be omitted, and its contents are not machine state. The oracle adapter writes it,
 `lm` reads and writes it, fixtures are small instances of it, and a host
 checkpoint is one taken at a slice boundary. It contains no host pointers,
 table slots or compiled code. The reader validates every length, address and

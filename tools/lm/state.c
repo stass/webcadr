@@ -2,9 +2,9 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * `lm state IMAGE` validates a state image and prints a summary;
- * `lm state --rewrite IN OUT` reads IN and writes its content to OUT with
- * the core's writer, which reproduces a valid image byte for byte. The
+ * `lm state IMAGE` validates a state image (version 2) and prints a
+ * summary; `lm state --rewrite IN OUT` reads IN and writes its content to
+ * OUT with the core's writer, which reproduces a valid image byte for byte. The
  * file I/O is here; the parsing, validation and encoding are the core's
  * (lm/state_image.h).
  */
@@ -100,6 +100,34 @@ print_partition(const char *what, const lm_state_partition_t *part)
 }
 
 static void
+print_words(const char *what, const lm_q_t *words, uint32_t n)
+{
+	printf("%s", what);
+	for (uint32_t i = 0; i < n; i++)
+		printf(" %" PRIo32, words[i]);
+	putchar('\n');
+}
+
+static void
+print_flags(uint32_t flags)
+{
+	bool deterministic = (flags & LM_STATE_FLAG_DETERMINISTIC) != 0;
+	bool partial = (flags & LM_STATE_FLAG_PARTIAL) != 0;
+
+	printf("flags %" PRIu32, flags);
+	if (deterministic || partial)
+		printf(" (%s%s%s)", deterministic ? "deterministic" : "",
+		    deterministic && partial ? ", " : "",
+		    partial ? "partial" : "");
+	putchar('\n');
+}
+
+/*
+ * Numbers that count (sizes, instructions, microseconds) print in decimal;
+ * words, addresses and the halfword index print in octal, as the guest's
+ * sources write them.
+ */
+static void
 print_summary(const lm_state_image_t *img, size_t size)
 {
 	const lm_state_ident_t *id = &img->ident;
@@ -117,27 +145,26 @@ print_summary(const lm_state_image_t *img, size_t size)
 	putchar('\n');
 	print_partition("band", &id->band);
 	print_partition("microload", &id->microload);
-	printf("instructions %" PRIu64 "\n", m->instructions);
-	printf("pc %" PRIo32 " (word %" PRIo32 ", halfword %" PRIu32 ")\n",
-	    m->pc, m->pc >> 2, (m->pc >> 1) & 1u);
-	printf("fef %" PRIo32 "\nap %" PRIo32 "\nsp %" PRIo32 "\n", m->fef,
-	    m->ap, m->sp);
-	printf("sb %" PRIo32 "\nsg %" PRIo32 "\n", m->sb, m->sg);
-	/*
-	 * The one line mixing radixes: live is a count; base is an address
-	 * and head and pointer are buffer indices, in octal.
-	 */
-	printf("pdl base %" PRIo32 " live %" PRIu32 " (decimal) head %" PRIo32
-	    " pointer %" PRIo32 "\n", m->pdl_base, m->pdl_live, m->pdl_head,
-	    m->pdl_pointer);
-	printf("lc %" PRIo32 "\n", m->lc);
-	printf("interrupt-control %" PRIo32 "\nbus-interrupt-status %" PRIo32
-	    "\n", m->interrupt_control, m->bus_interrupt_status);
-	printf("flags %" PRIu32 "%s\n", m->flags,
-	    (m->flags & LM_STATE_FLAG_DETERMINISTIC) != 0 ?
-	    " (deterministic)" : "");
-	printf("next-tick %" PRIu64 "\ntimer %" PRIu64 "\nevents %" PRIu64 "\n",
-	    m->next_tick, m->timer, m->events);
+	print_flags(m->flags);
+	printf("icount %" PRIu64 "\nvtime %" PRIu64 "\nnext-tick %" PRIu64
+	    "\ntimer-due %" PRIu64 "\nevents-delivered %" PRIu64 "\n",
+	    m->icount, m->vtime, m->next_tick, m->timer_due,
+	    m->events_delivered);
+	/* The reader bounds pc, so the byte address cannot wrap. */
+	printf("fef %" PRIo32 "\npc %" PRIo32 " (byte address %" PRIo32 ")\n",
+	    m->fef, m->pc, 4u * lm_q_pointer(m->fef) + 2u * m->pc);
+	printf("ap %" PRIo32 "\nipmark %" PRIo32 "\nsp %" PRIo32 "\nsb %" PRIo32
+	    "\n", m->ap, m->ipmark, m->sp, m->sb);
+	printf("t %" PRIo32 "\ntrap-ap-level %" PRIo32 "\nsb-request %" PRIu32
+	    "\n", m->t, m->trap_ap_level,
+	    m->processor_flags & LM_STATE_PROCESSOR_SB_REQUEST);
+	print_words("scons-cache", m->scons_cache, LM_STATE_CONS_CACHE_WORDS);
+	print_words("lcons-cache", m->lcons_cache, LM_STATE_CONS_CACHE_WORDS);
+	printf("findcore-scan %" PRIo32 "\naging-scan %" PRIo32 "\n",
+	    m->findcore_scan, m->aging_scan);
+	print_words("scav", m->scav, LM_STATE_SCAV_WORDS);
+	printf("tv-clock-counter %" PRIo32 "\nbus-status %" PRIo32 "\n",
+	    m->tv_clock_counter, m->bus_status);
 	printf("frames recorded %" PRIu32 " of %" PRIu32 "\n",
 	    img->frames_recorded, img->configured_frames);
 	printf("disk blocks recorded %" PRIu32 " generation %" PRIu64

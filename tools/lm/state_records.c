@@ -86,8 +86,9 @@ records_source_block(void *ctx, uint32_t index, uint32_t *block,
 lm_state_sink_t
 lm_state_records_sink(lm_state_records_t *r)
 {
+	/* The records hold exactly what was delivered, so absence survives. */
 	return (lm_state_sink_t){records_begin, records_frame, records_block,
-	    r};
+	    r, true};
 }
 
 lm_state_source_t

@@ -2,22 +2,22 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Runs `lm state` on the two S0.7 oracle exports and checks the facts
-# profiles/100/evidence/S0.7.md records for them, then has `lm state
-# --rewrite` write each again and requires the same bytes. `make
-# check-oracle-state` runs it with LM and ORACLE_TRACES set, and skips it
-# when the images are absent.
+# Runs `lm state` on the two S0.7 oracle exports, converted to state
+# image version 2 (docs/state-contract.md 6.2), and checks the facts
+# profiles/100/evidence/S0.7.md and the state contract (sections 2 and 3)
+# record for them, then has `lm state --rewrite` write each again and
+# requires the same bytes. `make check-oracle-state` runs it with LM and
+# ORACLE_TRACES set, and skips it when the images are absent.
 #
 #   LM=build/native/lm ORACLE_TRACES=DIR ruby tests/integration/test_oracle_state.rb
 
-require "digest"
 require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
 
 class TestOracleState < Minitest::Test
-  Export = Data.define(:path, :sha256, :facts)
+  Export = Data.define(:path, :facts)
 
   # S0.7's summary table; the values are lines of `lm state` output.
   SHARED = [
@@ -26,32 +26,32 @@ class TestOracleState < Minitest::Test
     /\Adisk blocks 263245 sha256 30c12dba\h{51}980a3\z/,
     /\Aband LOD2 first 91053 blocks 24225 sha256 cb50eeb7\h{51}e4f92\z/,
     /\Amicroload MCR1 first 17 blocks 148 sha256 5e1fd852\h{51}7360e\z/,
-    "interrupt-control 1000000000",
-    "bus-interrupt-status 6000",
     "flags 1 (deterministic)",
-    "timer 0",
+    "timer-due 0",
+    "sb-request 0",
+    "bus-status 6000",
     /\Adisk blocks recorded 21340 generation 21340 overlay 0{32}\z/
   ].freeze
 
+  # fef, pc and the stack pointers as the contract's sections 2 and 3 give
+  # them; the rest are the version 1 fields and A-memory words the
+  # conversion copies. The size is version 1's less 56 bytes: MACH grows
+  # by 72 and AMEM loses the 128 bytes of M-memory.
   EXPORTS = {
     first: Export.new(
       path: "s07-first/first.lmstate",
-      sha256: "ec15a200ad8916c9cedebf09170531b900ed5d9b013b91291aa797a2164ff224",
       facts: [
-        "size 22745848", "instructions 0", "pc 11537654 (word 2327753, halfword 0)",
-        "fef 34002327735", "ap 634010", "sp 634010", "sb 674004", "sg 34601740053",
-        /\Apdl base \d+ live 4 \(decimal\) head 0 pointer 3\z/, "next-tick 16667", "events 0",
-        "frames recorded 696 of 8192"
+        "size 22745792", "icount 0", "fef 34002327735", "pc 34 (byte address 11537654)",
+        "ap 634010", "ipmark 634010", "sp 634010", "sb 674004", "next-tick 16667",
+        "events-delivered 0", "findcore-scan 263", "aging-scan 263", "frames recorded 696 of 8192"
       ]
     ),
     listener: Export.new(
       path: "s07-listener/listener.lmstate",
-      sha256: "07d6ea036898e2418319e7d24c916456e61798aa157d1b141ce4007eeba793d4",
       facts: [
-        "size 23570416", "instructions 249999999", "pc 51541240 (word 12330250, halfword 0)",
-        "fef 4012330075", "ap 2651027", "sp 2651100", "sb 7745023", "sg 4607745014",
-        /\Apdl base \d+ live 45 \(decimal\) head 0 pointer 54\z/, "next-tick 250005000", "events 30",
-        "frames recorded 1495 of 8192"
+        "size 23570360", "icount 249999999", "fef 4012330075", "pc 326 (byte address 51541240)",
+        "ap 2651027", "ipmark 2651077", "sp 2651100", "sb 7745023", "next-tick 250005000",
+        "events-delivered 30", "findcore-scan 2560", "aging-scan 2560", "frames recorded 1495 of 8192"
       ]
     )
   }.freeze
@@ -72,7 +72,6 @@ class TestOracleState < Minitest::Test
       EXPORTS.each do |name, export|
         path = image_path(export)
         copy = File.join(dir, "#{name}.lmstate")
-        assert_equal export.sha256, Digest::SHA256.file(path).hexdigest
         _, err, status = Open3.capture3(lm, "state", "--rewrite", path, copy)
         assert status.success?, "#{name}: #{err}"
         assert FileUtils.compare_file(path, copy), "#{name}: rewritten image differs"

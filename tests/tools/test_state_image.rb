@@ -6,21 +6,22 @@ require "digest"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/state_image"
 
-# Builds synthetic state images in the design 10.3 layout, small enough to
+# Builds synthetic version 2 state images in the design 10.3 layout, small enough to
 # hold in a test (four frames, a 64-block disk), and checks that valid ones
 # read back field for field and that every malformed variant is rejected
 # with ImageError.
 class TestStateImage < Minitest::Test
   SI = LM::StateImage
   GEOMETRY = SI::Geometry.new(profile: "100", frame_words: 256, block_bytes: 1024, max_disk_blocks: 421_000,
-                              a_memory_address: 0o176776000)
+                              a_memory_address: 0o176776000, data_type_field: 25...30, fef_type: 16)
   DISK_BLOCKS = 64
 
   # Field values of a valid image; tests override one piece at a time.
   def spec(**over) = {
-    magic: SI::MAGIC, version: 1, sections: 6, reserved: 0, tags: SI::TAGS, profile: "100",
+    magic: SI::MAGIC, version: 2, sections: 6, reserved: 0, tags: SI::TAGS, profile: "100",
     block_bytes: 1024, disk_blocks: DISK_BLOCKS, band: ["LOD2", 10, 20], microload: ["MCR1", 2, 4],
-    flags: 1, events: [16_667, 0, 0], pdl: { words: 4, pointer: 3, head: 0 }, sp: 0o634010, a_address: 0o176776000, frame_words: 256,
+    flags: 1, time: [41, 50, 16_667, 0, 0], fef: 0o34002327735, pc: 0o34, stack: [0o634010, 0o634010, 0o634010],
+    sb: 0o674004, processor_flags: 0, scans: [4, 0], a_address: 0o176776000, amem_reserved: 0, frame_words: 256,
     total: 4, frames: { 0 => 1, 3 => 7 }, blocks: { 5 => 9, 6 => 0 }, generation: 3, overlay: "\0" * 16,
     mutate: nil
   }.merge(over)
@@ -36,12 +37,13 @@ class TestStateImage < Minitest::Test
     padded_text(s[:profile], 16) + u32(0o1200000503, s[:block_bytes], s[:disk_blocks], 0) + ("\x11" * 32) +
     partition(s[:band]) + partition(s[:microload])
 
+  # MACH as state contract 6.2 lays it out; ap, ipmark and sp are :stack.
   def mach(s) =
-    u64(41) + u32(0o11537654, 0o34002327735, 0o634010, s[:sp], 0o674004, 0o34601740053, 0o634005,
-                  s[:pdl][:words], 0o11537656, 1 << 27, 0o6000, s[:flags]) +
-    u64(*s[:events]) + u32(s[:pdl][:pointer], s[:pdl][:head])
+    u64(*s[:time]) + u32(s[:flags], s[:fef], s[:pc], *s[:stack], s[:sb], 0o600000000, 0o3200000000,
+                         s[:processor_flags]) +
+    u32(*(1..5).to_a, *(6..10).to_a, *s[:scans], *(11..16).to_a, 0, 0o6000)
 
-  def amem(s) = u32(s[:a_address], 1024, 32, 0) + u32(*(0...1024).to_a) + u32(*(0...32).map { _1 * 3 })
+  def amem(s) = u32(s[:a_address], 1024, s[:amem_reserved], 0) + u32(*(0...1024).to_a)
 
   def pmem(s) =
     u32(s[:frame_words], s[:total], s[:frames].size, 0) +
@@ -75,11 +77,15 @@ class TestStateImage < Minitest::Test
     assert_equal 0o503, image.identity.microcode_version & 0o177777777
     assert_equal SI::Partition.new(name: "LOD2", start: 10, size: 20, sha256: Digest::SHA256.hexdigest("LOD2")),
                  image.identity.band
-    assert_equal 41, image.machine.icount
-    assert_equal 0o11537654, image.machine.pc
-    assert image.machine.deterministic
-    assert_equal 4, image.machine.pdl_words
-    assert_equal [1023, [0, 3, 93]], [image.a_memory.a.last, image.a_memory.m.values_at(0, 1, 31)]
+    machine = image.machine
+    assert_equal [41, 50, 16_667], [machine.icount, machine.vtime, machine.next_tick]
+    assert_equal [0o34002327735, 0o34, 0o634010], [machine.fef, machine.pc, machine.ipmark]
+    assert machine.deterministic
+    refute machine.partial
+    refute machine.sb_request
+    assert_equal [[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], 4, 0], machine.to_h.values_at(:scons_cache, :lcons_cache, :findcore_scan, :aging_scan)
+    assert_equal [(11..16).to_a, 0o6000], [machine.scav, machine.bus_status]
+    assert_equal 1023, image.a_memory.a.last
     assert_equal [0, 3], image.memory.frames.keys
     assert_equal Array.new(256, 7), image.memory.frames[3]
     assert_equal [5, 6], image.overlay.blocks.keys
@@ -95,7 +101,7 @@ class TestStateImage < Minitest::Test
 
   def test_header_fields_are_checked
     assert_rejected(/bad magic/, build(magic: "LMSTATX\0".b))
-    assert_rejected(/unsupported version 2/, build(version: 2))
+    assert_rejected(/unsupported version 1/, build(version: 1))
     assert_rejected(/section count 7/, build(sections: 7))
     assert_rejected(/header reserved/, build(reserved: 1))
   end
@@ -123,7 +129,7 @@ class TestStateImage < Minitest::Test
   end
 
   def test_nonzero_padding_is_rejected
-    # MACH is 88 bytes, a multiple of 8; IDNT is 160; AMEM 4240; corrupt the
+    # MACH is 160 bytes, a multiple of 8; IDNT is 160; AMEM 4112; corrupt the
     # reserved word of the first section header instead.
     assert_rejected(/IDNT reserved/, build(mutate: ->(b) { b.byteslice(0, 36) + u32(1) + b.byteslice(40..) }))
   end
@@ -148,41 +154,66 @@ class TestStateImage < Minitest::Test
     assert_rejected(/microload name "" is not/, build(microload: ["", 2, 4]))
   end
 
-  def test_machine_state_is_checked
-    assert_rejected(/flags 3/, build(flags: 3))
-    assert_rejected(/replayed events without deterministic time/, build(flags: 0, events: [16_667, 0, 1]))
-    assert_rejected(/sp 634010, the buffer pointers give 634007/, build(pdl: { words: 3, pointer: 2, head: 0 }))
-    assert_rejected(/pdl_words 5/, build(pdl: { words: 5, pointer: 3, head: 0 }))
-    assert_rejected(/pdl_head 1024/, build(pdl: { words: 4, pointer: 3, head: 1024 }))
+  def test_machine_flags_are_checked
+    assert_rejected(/flags 4/, build(flags: 4))
+    assert_rejected(/processor flags 2/, build(processor_flags: 2))
+    assert parse(build(processor_flags: 1)).machine.sb_request
+    assert parse(build(flags: 3)).machine.partial
   end
 
-  def test_timing_fields_are_free_without_deterministic_time
-    machine = parse(build(flags: 0, events: [16_667, 33_334, 0])).machine
+  def test_deterministic_time_is_checked
+    assert_rejected(/vtime 40 is below icount 41/, build(time: [41, 40, 16_667, 0, 0]))
+    assert_rejected(/next_tick 16668 is not/, build(time: [41, 50, 16_668, 0, 0]))
+    assert_rejected(/next_tick 33334 is not the first tick after vtime 50/, build(time: [41, 50, 33_334, 0, 0]))
+    assert_rejected(/next_tick 16667 is not the first tick after vtime 16667/,
+                    build(time: [41, 16_667, 16_667, 0, 0]))
+    assert_rejected(/timer_due 50 is not after vtime 50/, build(time: [41, 50, 16_667, 50, 0]))
+    assert_equal 51, parse(build(time: [41, 50, 16_667, 51, 0])).machine.timer_due
+  end
+
+  def test_time_is_zero_without_deterministic_time
+    assert_rejected(/next_tick, events_delivered without deterministic time/,
+                    build(flags: 0, time: [41, 0, 16_667, 0, 1]))
+    machine = parse(build(flags: 0, time: [41, 0, 0, 0, 0])).machine
     refute machine.deterministic
-    assert_equal [16_667, 33_334, 0], [machine.next_tick, machine.timer_due, machine.events_delivered]
+    assert_equal 41, machine.icount
   end
 
-  # Live words run from head to pointer inclusive, so a full buffer holds
-  # 1024 and an empty one cannot be written.
-  def test_pdl_buffer_live_count_spans_head_to_pointer
-    full = parse(build(pdl: { words: 1024, pointer: 1023, head: 0 }, sp: 0o634005 + 1023)).machine
-    assert_equal 1024, full.pdl_words
-    wrapped = parse(build(pdl: { words: 1024, pointer: 4, head: 5 }, sp: 0o634005 + 1023)).machine
-    assert_equal 1024, wrapped.pdl_words
-    assert_rejected(/pdl_words 0, the buffer pointers give 1024/,
-                    build(pdl: { words: 0, pointer: 1023, head: 0 }, sp: 0o634005 + 1023))
-    assert_rejected(/pdl_words 0, the buffer pointers give 1/, build(pdl: { words: 0, pointer: 0, head: 0 }, sp: 0o634005))
+  def test_stack_pointers_are_checked
+    assert_rejected(/ap 100634010 has bits above 24/, build(stack: [0o100634010, 0o634010, 0o634010]))
+    assert_rejected(/sb 100000000 has bits above 24/, build(sb: 1 << 24))
+    assert_rejected(/are out of order/, build(stack: [0o634010, 0o634011, 0o634010]))
+    assert_rejected(/are out of order/, build(stack: [0o634011, 0o634010, 0o634011]))
+    assert_equal 0o634011, parse(build(stack: [0o634010, 0o634011, 0o634012])).machine.ipmark
+  end
+
+  def test_fef_and_pc_are_checked
+    assert_rejected(/fef 1002327735 is not a FEF pointer/, build(fef: 0o1002327735))
+    assert_rejected(/pc 200000000 is 2\^25 or more/, build(pc: 1 << 25))
+  end
+
+  # A scan may equal the frame count (4 here) but not pass it.
+  def test_page_scans_are_bounded_by_configured_memory
+    assert_equal 4, parse(build(scans: [4, 4])).machine.aging_scan
+    assert_rejected(/findcore_scan 5 is past the 4 frames/, build(scans: [5, 0]))
+    assert_rejected(/aging_scan 5 is past the 4 frames/, build(scans: [0, 5]))
+  end
+
+  def test_partial_image_records_zero_frames_and_no_overlay
+    assert_equal Array.new(256, 0), parse(build(flags: 3, frames: { 1 => 0 })).memory.frames[1]
+    assert_rejected(/partial image names overlay/, build(flags: 3, blocks: {}, overlay: "\x01" * 16))
   end
 
   def test_geometry_must_match_the_profile
     assert_rejected(/A-memory window address/, build(a_address: 0o177000000))
+    assert_rejected(/AMEM reserved/, build(amem_reserved: 32))
     assert_rejected(/frame words 128/, build(frame_words: 128, frames: {}))
   end
 
   def test_frames_are_checked
     assert_rejected(/frame 0 is out of order/, build(frames: { 3 => 1, 0 => 2 }))
     assert_rejected(/frame 4 is out of order or past 4/, build(frames: { 4 => 1 }))
-    assert_rejected(/all-zero frame/, build(frames: { 1 => 0 }))
+    assert_rejected(/all-zero frame is recorded in a complete image/, build(frames: { 1 => 0 }))
     assert_rejected(/3 frames is more than 2/, build(total: 2, frames: { 0 => 1, 1 => 1, 2 => 1 }))
     assert_rejected(/frames 32768 is outside 1\.\.16384/, build(total: 1 << 15))
     assert_rejected(/frames 0 is outside 1\.\.16384/, build(total: 0, frames: {}))

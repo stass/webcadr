@@ -603,13 +603,24 @@ that falls outside or between its packages.
 
 ### State image
 
-- [Medium] src/image, tools/state-image: read and write state image
-  version 2 (docs/state-contract.md 6.2): the MACH v2 record and its
-  reader rules, AMEM without M words, the partial-image flag (an
-  unrecorded frame or disk block is absent and faults when reached; every
-  present frame is recorded, all-zero ones included), and the one-time
-  conversion of the version 1 S0.7 exports. S2.2 fixtures need the
-  partial flag.
+- [Medium] tools/lm/state.c: the one-time conversion of the version 1
+  S0.7 exports to version 2 (docs/state-contract.md 6.2), which
+  `make check-oracle-state` needs. Blocked on `vtime`: its source is the
+  adapter's `now + clock_reads`, and a version 1 image records neither.
+  Both exports were taken under the events-version-1 time rule (one
+  microsecond per macroinstruction, clock reads do not advance time), so
+  `vtime = icount` is the value consistent with their `next_tick`; the
+  contract should say so, or name another source, before the conversion
+  is written. The conversion also needs the FEF's extent at `M-AP` from
+  the flushed frames (through the page hash table) to refuse a byte
+  address outside it (contract section 2). `tests/integration/
+  test_oracle_state.rb` holds the converted images' expected facts;
+  pin their SHA-256 there once they exist.
+- [Medium] src/core/mem.c: absent frames for partial state images. The
+  store has no absent state, so `lm_state_store_sink` refuses a partial
+  image; S2.2 fixtures load only once the store (or the layer above it)
+  marks the frames the reader did not deliver absent and stops with
+  `FAULT` on reaching one, and the disk layer does the same for blocks.
 - [Low] docs/state-contract.md 4: check over both S0.7 exports that every
   page hash table entry with map status 5 (PDL buffer) lies in a region
   whose region bits hold status 5; the contract's word-for-word
@@ -618,8 +629,9 @@ that falls outside or between its packages.
   and `A-PHT-INDEX-LIMIT` appear by name only; extract their A-memory
   addresses (376, 305, 306) from `ucadr.sym` as `ucode.json` does, so the
   state contract (1.2) and the pager cite one table.
-- [Low] docs/reference.md, State image export: says the image holds all of
-  A- and M-memory; update it when the version 2 export lands (no M words).
+- [Low] docs/reference.md, State image export: describes the fork's
+  version 1 export (all of A- and M-memory, the PDL buffer fields); update
+  it when the version 2 export lands.
 - [Low] docs/state-contract.md D5: `A-TV-CLOCK-COUNTER` and
   `A-DISK-IDLE-TIME` are zero in both S0.7 exports and the meter
   `A-DISK-WAIT-TIME` at the Listener, although the 60 Hz handler and

@@ -26,8 +26,13 @@ class TestLmState < Minitest::Test
       assert result.status.success?, result.err
       assert_empty result.err
       lines = result.out.lines(chomp: true)
-      ["size 8824", "profile 100", "frames recorded 2 of 16",
-       "pdl base 10000 live 8 (decimal) head 1774 pointer 3",
+      ["size 8768", "profile 100", "flags 1 (deterministic)", "vtime 12400",
+       "pc 400 (byte address 45320)", "ap 10005", "ipmark 10006", "sp 10007",
+       "scav 1400 1401 1402 1403 1404 1405", "icount 12345", "next-tick 16667", "timer-due 0",
+       "events-delivered 2", "t 33653337357", "trap-ap-level 61", "sb-request 0",
+       "scons-cache 400 401 402 403 404", "lcons-cache 1000 1001 1002 1003 1004",
+       "findcore-scan 20", "aging-scan 0", "tv-clock-counter 7", "bus-status 6000",
+       "frames recorded 2 of 16",
        "disk blocks recorded 2 generation 5 overlay #{'0' * 32}"]
         .each { assert_includes lines, _1 }
     end
@@ -38,8 +43,10 @@ class TestLmState < Minitest::Test
       bytes = File.binread(image_in(dir))
       path = File.join(dir, "damaged")
       truncated = bytes.byteslice(0, bytes.bytesize - 8)
+      version1 = bytes.dup.tap { _1[8, 4] = [1].pack("V") }
       { damaged(bytes) => "SHA-256 digest mismatch",
-        truncated => "file size does not match the header" }.each do |copy, message|
+        truncated => "file size does not match the header",
+        version1 => "unsupported state image version" }.each do |copy, message|
         File.binwrite(path, copy)
         result = run_lm("state", path)
         refute result.status.success?

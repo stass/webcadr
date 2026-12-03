@@ -30,7 +30,7 @@ make check-repro
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
 | `check-release-disk` | runs `lm label`, `lm band`, `lm census` and `lm disasm --band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` and `S1.8.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`, `test_release_census.rb`); prints a message and passes when the image is absent. Not part of `check` |
-| `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md`, then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
+| `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports, converted to state image version 2, under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md` and `docs/state-contract.md`, then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
 | `clean` | removes `build/` |
@@ -64,7 +64,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `WASM_VALIDATE_FEATURES` | see below | the same set in `wasm-tools --features` form; changes with `WASM_FEATURES` |
 | `FUZZ_CC` | `$(WASM_CC)` | Clang with libFuzzer (Homebrew LLVM; Apple clang has none) |
 | `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
-| `ORACLE_TRACES` | `var/ref/traces` | the directory holding `s07-first/first.lmstate` and `s07-listener/listener.lmstate`, which `check-oracle-state` reads |
+| `ORACLE_TRACES` | `var/ref/traces` | the directory holding `s07-first/first.lmstate` and `s07-listener/listener.lmstate`, the S0.7 exports converted to version 2, which `check-oracle-state` reads |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
@@ -266,7 +266,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-disk-label` | a disk size, then label and partition blocks (`tests/fuzz/fuzz_disk_label.c`); dictionary `tests/fuzz/disk_label.dict` |
 | `build/fuzz/fuzz-band` | a partition size and flag, then band blocks (`tests/fuzz/fuzz_band.c`); its sink traps on a page outside the page field, a page handed twice or more pages than blocks |
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
-| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid images of 4,696 to 8,824 bytes, so a run needs `-max_len=16384` |
+| `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired; an accepted image must round-trip through the writer (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, valid version 2 images of 4,640 to 8,768 bytes, so a run needs `-max_len=16384` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
 
 Run a target with finite limits, for example
@@ -276,7 +276,7 @@ its seeds, for example `tests/fuzz/objects-seeds CORPUS_DIR`, then
 `build/fuzz/fuzz-objects -max_total_time=600 -max_len=4096
 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`. `-max_len` must exceed the
 largest seed, or libFuzzer truncates it: the smallest valid state image is
-4,696 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
+4,640 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
 CORPUS_DIR`, then `build/fuzz/fuzz-state-image -max_total_time=600
 -max_len=16384 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
 

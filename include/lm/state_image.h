@@ -2,7 +2,8 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The state image reader and writer (design.md section 10.3, version 1).
+ * The state image reader and writer (design.md section 10.3, version 2;
+ * MACH is docs/state-contract.md section 6.2). Only version 2 is read.
  * An image is a little-endian byte string: a 32-byte header, then the
  * sections IDNT, MACH, AMEM, PMEM, DISK and END, each a 16-byte section
  * header, its payload and zero padding to a multiple of 8. END holds the
@@ -40,12 +41,12 @@
 #include "lm/sha256.h"
 #include "lm/word.h"
 
-#define LM_STATE_IMAGE_VERSION 1u
+#define LM_STATE_IMAGE_VERSION 2u
 #define LM_STATE_IMAGE_SECTIONS 6u
 #define LM_STATE_IMAGE_HEADER_BYTES 32u
 #define LM_STATE_SECTION_HEADER_BYTES 16u
 #define LM_STATE_IDNT_BYTES 160u
-#define LM_STATE_MACH_BYTES 88u
+#define LM_STATE_MACH_BYTES 160u
 #define LM_STATE_PROFILE_BYTES 16u
 #define LM_STATE_NAME_BYTES 4u
 #define LM_STATE_OVERLAY_BYTES 16u
@@ -55,21 +56,32 @@
 #define LM_STATE_FRAME_WORDS LM_PAGE_SIZE
 #define LM_STATE_BLOCK_BYTES LM_DISK_BLOCK_BYTES
 
-/* AMEM holds all of A-memory, the whole A-memory window (the reader checks
- * the window's size), and the 32 words of M-memory (design.md 10.3). */
-#define LM_STATE_A_WORDS 1024u
-#define LM_STATE_M_WORDS 32u
-
 /*
- * The PDL buffer has 1024 words: the reference converts a buffer index to a
- * virtual address modulo 1024 (docs/reference.md, State and digest).
+ * AMEM holds the whole A-memory window (the reader checks the window's
+ * size). M-memory is not recorded: it equals A-memory words 0-37 octal
+ * (docs/state-contract.md section 1).
  */
-#define LM_STATE_PDL_BUFFER_WORDS 1024u
-/* sp is the 24-bit pointer field of that conversion (same section). */
-#define LM_STATE_PDL_ADDRESS_MASK 0xffffffu
+#define LM_STATE_A_WORDS 1024u
 
-/* MACH flags. Bit 0: time is deterministic. No other bit is defined. */
+/* The A-memory word groups MACH carries (docs/state-contract.md 6.1). */
+#define LM_STATE_CONS_CACHE_WORDS 5u
+#define LM_STATE_SCAV_WORDS 6u
+
+/* Deterministic time: the 60 Hz tick comes every 16667 microseconds. */
+#define LM_STATE_TICK_US 16667u
+
+/* MACH flags. Bit 0: time is deterministic. Bit 1: the image is partial. */
 #define LM_STATE_FLAG_DETERMINISTIC 1u
+#define LM_STATE_FLAG_PARTIAL 2u
+
+/* MACH processor flags. Bit 0: a sequence break is requested. */
+#define LM_STATE_PROCESSOR_SB_REQUEST 1u
+
+/* ap, ipmark, sp and sb are virtual word addresses of 24 bits. */
+#define LM_STATE_ADDRESS_MASK 0xffffffu
+
+/* pc is below 2^25, so 4 * pointer(fef) + 2 * pc cannot wrap 32 bits. */
+#define LM_STATE_PC_LIMIT (1u << 25)
 
 /*
  * Resource limits of the reader, not guest facts: configured memory fits
@@ -82,7 +94,7 @@
 	((uint64_t)LM_STATE_IMAGE_HEADER_BYTES + \
 	    6u * LM_STATE_SECTION_HEADER_BYTES + LM_STATE_IDNT_BYTES + \
 	    LM_STATE_MACH_BYTES + \
-	    16u + 4u * (LM_STATE_A_WORDS + LM_STATE_M_WORDS) + \
+	    16u + 4u * LM_STATE_A_WORDS + \
 	    16u + (uint64_t)LM_STATE_MAX_FRAMES * (8u + 4u * LM_STATE_FRAME_WORDS) + \
 	    32u + (uint64_t)LM_STATE_MAX_DISK_BLOCKS * (8u + LM_STATE_BLOCK_BYTES) + \
 	    LM_SHA256_BYTES)
@@ -106,26 +118,34 @@ typedef struct lm_state_ident {
 	lm_state_partition_t microload;
 } lm_state_ident_t;
 
-/* MACH: the oracle's register view (design.md 10.3; provisional there). */
+/*
+ * MACH: the serialized fields of the machine state, in the order and with
+ * the meaning of docs/state-contract.md section 6.1. A "word" is a guest
+ * word with its tag bits; an address is a 24-bit virtual word address.
+ */
 typedef struct lm_state_mach {
-	uint64_t instructions;      /* instructions completed */
-	uint32_t pc;                /* virtual byte address about to dispatch */
-	lm_q_t fef;                 /* the word at the frame pointer */
-	uint32_t ap;
-	uint32_t sp;
-	lm_q_t sb;                  /* A-memory word of the special PDL pointer */
-	lm_q_t sg;                  /* A-memory word of the current stack group */
-	uint32_t pdl_base;          /* virtual address of PDL buffer word head */
-	uint32_t pdl_live;          /* live PDL buffer words, head to pointer */
-	uint32_t lc;
-	uint32_t interrupt_control;
-	uint32_t bus_interrupt_status;
+	uint64_t icount;            /* macroinstructions completed */
+	uint64_t vtime;             /* virtual microseconds: icount + clock reads */
+	uint64_t next_tick;         /* virtual time of the next 60 Hz tick */
+	uint64_t timer_due;         /* virtual time the timer fires; 0 not armed */
+	uint64_t events_delivered;  /* replayed events delivered */
 	uint32_t flags;             /* LM_STATE_FLAG_* */
-	uint64_t next_tick;         /* next 60 Hz tick, in instructions */
-	uint64_t timer;             /* interval timer count, 0 when not armed */
-	uint64_t events;            /* replayed events delivered */
-	uint32_t pdl_pointer;
-	uint32_t pdl_head;
+	lm_q_t fef;                 /* the running function */
+	uint32_t pc;                /* halfword index within fef */
+	uint32_t ap;                /* current frame */
+	uint32_t ipmark;            /* newest open call block */
+	uint32_t sp;                /* top of the regular PDL */
+	uint32_t sb;                /* top of the special PDL */
+	lm_q_t t;                   /* last value */
+	lm_q_t trap_ap_level;
+	uint32_t processor_flags;   /* LM_STATE_PROCESSOR_* */
+	lm_q_t scons_cache[LM_STATE_CONS_CACHE_WORDS];
+	lm_q_t lcons_cache[LM_STATE_CONS_CACHE_WORDS];
+	lm_q_t findcore_scan;       /* frame number, at most configured_frames */
+	lm_q_t aging_scan;          /* frame number, at most configured_frames */
+	lm_q_t scav[LM_STATE_SCAV_WORDS];
+	lm_q_t tv_clock_counter;
+	uint32_t bus_status;        /* bus interface status, unclassified */
 } lm_state_mach_t;
 
 /*
@@ -136,7 +156,6 @@ typedef struct lm_state_image {
 	lm_state_ident_t ident;
 	lm_state_mach_t mach;
 	lm_q_t a_memory[LM_STATE_A_WORDS];
-	lm_q_t m_memory[LM_STATE_M_WORDS];
 	uint32_t configured_frames;   /* PMEM: frames of configured memory */
 	uint32_t frames_recorded;
 	uint64_t write_generation;    /* DISK: block writes since the base */
@@ -150,7 +169,7 @@ typedef enum lm_state_error {
 	/* Framing. */
 	LM_STATE_ESIZE,          /* shorter than a header, or size field differs */
 	LM_STATE_EMAGIC,         /* the magic is not LMSTATE\0 */
-	LM_STATE_EVERSION,       /* the version is not 1 */
+	LM_STATE_EVERSION,       /* the version is not 2 */
 	LM_STATE_ECOUNT,         /* the section count is not 6 */
 	LM_STATE_ETAG,           /* a section tag is out of place */
 	LM_STATE_ETRUNCATED,     /* a section runs past the end of the file */
@@ -162,15 +181,19 @@ typedef enum lm_state_error {
 	LM_STATE_EPROFILE,       /* IDNT names another profile */
 	LM_STATE_EGEOMETRY,      /* block, frame or A-memory geometry differs */
 	LM_STATE_EIDENT,         /* disk size, partition name or range invalid */
-	LM_STATE_EFLAGS,         /* undefined MACH flag bits */
-	LM_STATE_EEVENTS,        /* events delivered without deterministic time */
-	LM_STATE_EPDL,           /* PDL buffer fields inconsistent */
+	LM_STATE_EFLAGS,         /* undefined MACH or processor flag bits */
+	LM_STATE_ETIME,          /* time fields break the deterministic rules */
+	LM_STATE_ESTACK,         /* ap, ipmark, sp, sb wide or out of order */
+	LM_STATE_EPC,            /* fef not a FEF pointer, or pc too large */
+	LM_STATE_ESCAN,          /* a frame scan past configured memory */
 	LM_STATE_EMEMORY,        /* configured frames 0 or over the limit */
 	LM_STATE_EORDER,         /* record numbers not strictly increasing */
 	LM_STATE_EBOUNDS,        /* a record's frame or block is out of range */
-	LM_STATE_EZERO_FRAME,    /* an all-zero frame is recorded */
-	LM_STATE_EOVERLAY,       /* overlay identifier and records disagree */
+	LM_STATE_EZERO_FRAME,    /* an all-zero frame in a complete image */
+	LM_STATE_EOVERLAY,       /* overlay identifier disagrees with the
+	                            records, or names one in a partial image */
 	/* The caller's side. */
+	LM_STATE_EPARTIAL,       /* a partial image for a sink without absence */
 	LM_STATE_ESINK,          /* a sink callback refused */
 	LM_STATE_ESOURCE,        /* a source callback failed */
 	LM_STATE_ECAPACITY,      /* the output buffer is too small */
@@ -180,11 +203,31 @@ typedef enum lm_state_error {
 const char *lm_state_strerror(lm_state_error_t error);
 
 /*
+ * Whether the image is partial (flag bit 1, docs/state-contract.md 6.2).
+ * In a partial image the recorded frames and disk blocks are the present
+ * ones: every other frame below configured_frames and every other block
+ * of the disk is absent, and an engine that reaches one stops with FAULT
+ * naming it. In a complete image an unrecorded frame is all zero and an
+ * unrecorded block is the base image's (or the host overlay's).
+ */
+static inline bool
+lm_state_image_partial(const lm_state_image_t *image)
+{
+	return (image->mach.flags & LM_STATE_FLAG_PARTIAL) != 0;
+}
+
+/*
  * Where the reader delivers an image, after it has validated all of it.
  * Each callback may be NULL; one that returns false stops the read with
  * LM_STATE_ESINK. begin sees the decoded image first; frame then gets each
  * recorded frame in increasing frame order with its words decoded, and
  * block each recorded disk block in increasing block order.
+ *
+ * For a partial image what is delivered is the present set, and a sink
+ * must keep note of it to fault on an absent frame or block. Only a sink
+ * that sets `partial` does: the reader refuses a partial image for any
+ * other with LM_STATE_EPARTIAL before begin, so a sink that does not
+ * model absence never loads absent frames as zero.
  */
 typedef struct lm_state_sink {
 	bool (*begin)(void *ctx, const lm_state_image_t *image);
@@ -193,6 +236,7 @@ typedef struct lm_state_sink {
 	bool (*block)(void *ctx, uint32_t block,
 	    const uint8_t bytes[LM_STATE_BLOCK_BYTES]);
 	void *ctx;
+	bool partial;   /* accepts a partial image and tracks absence */
 } lm_state_sink_t;
 
 /*
@@ -209,7 +253,9 @@ lm_state_error_t lm_state_image_read(const uint8_t *bytes, size_t size,
  * (which wants a power of two, and also empties every xlate entry and
  * device slot), frame writes each word with lm_mem_write_phys(). Disk
  * blocks are not delivered anywhere; lm_mem_report() says why a refused
- * callback refused. ctx is unused.
+ * callback refused. It does not accept a partial image (LM_STATE_EPARTIAL):
+ * the store has no absent frames, so an unrecorded frame would read as
+ * zero instead of faulting. ctx is unused.
  */
 extern const lm_state_sink_t lm_state_store_sink;
 
@@ -239,7 +285,7 @@ uint64_t lm_state_image_size(const lm_state_image_t *image);
  * holds `capacity` bytes, and sets *size to the bytes written. Fails with
  * LM_STATE_ECAPACITY when lm_state_image_size() exceeds capacity, and with
  * the reader's error when the content breaks a rule; on failure the bytes
- * of `out` are unspecified.
+ * of `out` are unspecified and *size is not set.
  */
 lm_state_error_t lm_state_image_write(const lm_state_image_t *image,
     const lm_state_source_t *source, uint8_t *out, size_t capacity,

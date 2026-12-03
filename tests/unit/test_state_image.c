@@ -2,8 +2,8 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The state image reader and writer on synthetic images built here: two
- * frames of a 16-frame memory and two blocks of a 1000-block disk. A test
+ * The state image reader and writer on synthetic version 2 images built
+ * here: two frames of a 16-frame memory and two blocks of a 1000-block disk. A test
  * writes the valid image, changes one field and, for a rule checked after
  * the digest, recomputes END so that only the field breaks a rule. No byte
  * comes from an oracle export.
@@ -27,7 +27,7 @@
 #define IDNT_AT (LM_STATE_IMAGE_HEADER_BYTES + SECTION)
 #define MACH_AT (IDNT_AT + LM_STATE_IDNT_BYTES + SECTION)
 #define AMEM_AT (MACH_AT + LM_STATE_MACH_BYTES + SECTION)
-#define AMEM_BYTES (16u + 4u * (LM_STATE_A_WORDS + LM_STATE_M_WORDS))
+#define AMEM_BYTES (16u + 4u * LM_STATE_A_WORDS)
 #define PMEM_AT (AMEM_AT + AMEM_BYTES + SECTION)
 #define FRAME_RECORD (8u + 4u * LM_STATE_FRAME_WORDS)
 #define FRAME_AT(i) (PMEM_AT + 16u + (i) * FRAME_RECORD)
@@ -96,7 +96,11 @@ set_partition(lm_state_partition_t *p, const char *name, uint32_t first,
 	memset(p->sha256, 0xa5, sizeof p->sha256);
 }
 
-/* A valid image's content: the PDL buffer wraps, head 1020 to pointer 3. */
+/*
+ * A valid, complete image's content: deterministic time with clock reads
+ * since the count started, an open call block between ap and sp, and a
+ * frame scan at the edge of configured memory.
+ */
 static void
 set_content(void)
 {
@@ -110,22 +114,30 @@ set_content(void)
 	memset(content.ident.disk_sha256, 0x5a, LM_SHA256_BYTES);
 	set_partition(&content.ident.band, "LOD2", 500, 100);
 	set_partition(&content.ident.microload, "MCR1", 17, 148);
-	m->instructions = 12345;
-	m->pc = 01000;
-	m->fef = 0x12345678u;
-	m->ap = 0x1005u;
-	m->pdl_head = 1020;
-	m->pdl_pointer = 3;
-	m->pdl_live = 8;
-	m->pdl_base = 0x1000u;
-	m->sp = 0x1007u;
-	m->flags = LM_STATE_FLAG_DETERMINISTIC;
+	m->icount = 12345;
+	m->vtime = 12400;
 	m->next_tick = 16667;
-	m->events = 2;
+	m->events_delivered = 2;
+	m->flags = LM_STATE_FLAG_DETERMINISTIC;
+	m->fef = lm_q_make(0, LM_DTP_FEF_POINTER, 0x1234);
+	m->pc = 0400;
+	m->ap = 0x1005u;
+	m->ipmark = 0x1006u;
+	m->sp = 0x1007u;
+	m->sb = 0x2000u;
+	m->t = 0xdeadbeefu;
+	m->trap_ap_level = 0x31u;
+	for (uint32_t i = 0; i < LM_STATE_CONS_CACHE_WORDS; i++) {
+		m->scons_cache[i] = 0x100u + i;
+		m->lcons_cache[i] = 0x200u + i;
+	}
+	m->findcore_scan = CONFIGURED;
+	for (uint32_t i = 0; i < LM_STATE_SCAV_WORDS; i++)
+		m->scav[i] = 0x300u + i;
+	m->tv_clock_counter = 7;
+	m->bus_status = 06000;
 	for (uint32_t i = 0; i < LM_STATE_A_WORDS; i++)
 		content.a_memory[i] = i * 3u;
-	for (uint32_t i = 0; i < LM_STATE_M_WORDS; i++)
-		content.m_memory[i] = ~i;
 	content.configured_frames = CONFIGURED;
 	content.frames_recorded = FRAMES;
 	content.blocks_recorded = BLOCKS;
@@ -224,7 +236,8 @@ LM_TEST(state_image_round_trip_is_byte_identical)
 {
 	static uint8_t again[IMAGE_BYTES];
 	tally_t t = {.matches = true};
-	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t};
+	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t,
+	    false};
 	lm_state_image_t out;
 	size_t size;
 
@@ -255,6 +268,12 @@ LM_TEST(state_image_layout_matches_design)
 	/* Spot checks of field positions, least significant byte first. */
 	LM_CHECK(image[16] == (uint8_t)IMAGE_BYTES);
 	LM_CHECK(image[MACH_AT] == (uint8_t)12345 && image[MACH_AT + 1] == 0x30);
+	LM_CHECK(image[MACH_AT + 8] == (uint8_t)12400);
+	LM_CHECK(image[MACH_AT + 44 + 3] == LM_DTP_FEF_POINTER << 1);
+	LM_CHECK(image[MACH_AT + 56] == 0x06 && image[MACH_AT + 60] == 0x07);
+	LM_CHECK(image[MACH_AT + 120] == CONFIGURED);
+	LM_CHECK(image[MACH_AT + 152] == 7 && image[MACH_AT + 153] == 0);
+	LM_CHECK(image[MACH_AT + 157] == 0x0c);
 	LM_CHECK(image[AMEM_AT + 4] == 0x00 && image[AMEM_AT + 5] == 0x04);
 	LM_CHECK(image[FRAME_AT(1)] == 9);
 	LM_CHECK(image[BLOCK_AT(1)] == (700 & 0xff));
@@ -268,7 +287,9 @@ LM_TEST(state_image_rejects_bad_framing)
 	LM_CHECK(read_image() == LM_STATE_EMAGIC);
 
 	valid_image();
-	set32(8, 2);
+	set32(8, 1);
+	LM_CHECK(read_image() == LM_STATE_EVERSION);
+	set32(8, 3);
 	LM_CHECK(read_image() == LM_STATE_EVERSION);
 
 	valid_image();
@@ -448,37 +469,78 @@ LM_TEST(state_image_rejects_bad_identity)
 LM_TEST(state_image_rejects_bad_mach)
 {
 	static const patch_t patches[] = {
-		{MACH_AT + 52, 3, LM_STATE_EFLAGS},
-		{MACH_AT + 52, 0x80000001u, LM_STATE_EFLAGS},
-		{MACH_AT + 52, 0, LM_STATE_EEVENTS},            /* events 2 */
-		{MACH_AT + 36, 7, LM_STATE_EPDL},               /* live */
-		{MACH_AT + 36, 0, LM_STATE_EPDL},
-		{MACH_AT + 20, 0x1008, LM_STATE_EPDL},          /* sp */
-		{MACH_AT + 32, 0x1001, LM_STATE_EPDL},          /* base */
-		{MACH_AT + 80, 1024 + 3, LM_STATE_EPDL},        /* pointer */
-		{MACH_AT + 84, 1024 + 1020, LM_STATE_EPDL},     /* head */
-		{MACH_AT + 16, 0, LM_STATE_OK},                 /* ap unchecked */
+		{MACH_AT + 40, 4, LM_STATE_EFLAGS},
+		{MACH_AT + 40, 0x80000001u, LM_STATE_EFLAGS},
+		{MACH_AT + 76, 2, LM_STATE_EFLAGS},             /* processor */
+		{MACH_AT + 76, 1, LM_STATE_OK},                 /* sb_request */
+		{MACH_AT + 40, 0, LM_STATE_ETIME},              /* time is set */
+		{MACH_AT + 8, 12344, LM_STATE_ETIME},           /* vtime < icount */
+		{MACH_AT + 8, 12345, LM_STATE_OK},
+		{MACH_AT + 16, 16668, LM_STATE_ETIME},          /* not a tick */
+		{MACH_AT + 16, 0, LM_STATE_ETIME},
+		{MACH_AT + 16, 2 * 16667, LM_STATE_ETIME},      /* a tick late */
+		{MACH_AT + 8, 16667, LM_STATE_ETIME},           /* tick not ahead */
+		{MACH_AT + 8, 16666, LM_STATE_OK},
+		{MACH_AT + 24, 12400, LM_STATE_ETIME},          /* timer not ahead */
+		{MACH_AT + 24, 12401, LM_STATE_OK},
+		{MACH_AT + 52, 0x01001005u, LM_STATE_ESTACK},   /* ap 24 bits */
+		{MACH_AT + 52, 0x1007u, LM_STATE_ESTACK},       /* ap > ipmark */
+		{MACH_AT + 52, 0x1006u, LM_STATE_OK},           /* ap = ipmark */
+		{MACH_AT + 56, 0x1008u, LM_STATE_ESTACK},       /* ipmark > sp */
+		{MACH_AT + 56, 0x1007u, LM_STATE_OK},           /* ipmark = sp */
+		{MACH_AT + 56, 0x80001006u, LM_STATE_ESTACK},
+		{MACH_AT + 60, 0x01001007u, LM_STATE_ESTACK},
+		{MACH_AT + 64, 0x01000000u, LM_STATE_ESTACK},   /* sb 24 bits */
+		{MACH_AT + 64, 0x00ffffffu, LM_STATE_OK},
+		{MACH_AT + 44, LM_DTP_FIX << 25 | 0x1234u, LM_STATE_EPC},
+		{MACH_AT + 48, 1u << 25, LM_STATE_EPC},         /* pc wraps */
+		{MACH_AT + 48, (1u << 25) - 1u, LM_STATE_OK},
+		{MACH_AT + 120, CONFIGURED + 1u, LM_STATE_ESCAN},
+		{MACH_AT + 124, CONFIGURED + 1u, LM_STATE_ESCAN},
+		{MACH_AT + 124, CONFIGURED, LM_STATE_OK},
+		{MACH_AT + 68, 0xffffffffu, LM_STATE_OK},       /* t: any word */
 	};
 
 	check_patches(patches, sizeof patches / sizeof patches[0]);
 }
 
-LM_TEST(state_image_accepts_nondeterministic_without_events)
+/*
+ * The time fields are 64 bits wide. top is the last tick below 2^64, so
+ * vtime + 16667 wraps for a vtime at top: a check that adds before it
+ * compares would accept a next_tick at or below vtime there.
+ */
+LM_TEST(state_image_time_checks_do_not_wrap)
 {
+	const uint64_t top = UINT64_MAX - UINT64_MAX % LM_STATE_TICK_US;
+
 	valid_image();
-	set32(MACH_AT + 52, 0);
-	set64(MACH_AT + 72, 0);
+	set64(MACH_AT, top - 1);                        /* icount */
+	set64(MACH_AT + 8, top - 1);                    /* vtime */
+	set64(MACH_AT + 16, top);
+	set64(MACH_AT + 24, 0);
 	redigest();
 	LM_CHECK(read_image() == LM_STATE_OK);
+	set64(MACH_AT + 8, top);
+	redigest();
+	LM_CHECK(read_image() == LM_STATE_ETIME);
 }
 
-LM_TEST(state_image_pdl_address_is_24_bits)
+LM_TEST(state_image_accepts_nondeterministic_without_time)
 {
+	static const size_t time[] = {8, 16, 24, 32};
+
 	valid_image();
-	set32(MACH_AT + 32, 0xfffffffeu);               /* base */
-	set32(MACH_AT + 20, (0xfffffffeu + 7u) & 0xffffffu);
+	set32(MACH_AT + 40, 0);
+	for (size_t i = 0; i < 4; i++)
+		set64(MACH_AT + time[i], 0);
 	redigest();
 	LM_CHECK(read_image() == LM_STATE_OK);
+	for (size_t i = 0; i < 4; i++) {
+		set32(MACH_AT + time[i] + 4, 1);
+		redigest();
+		LM_CHECK(read_image() == LM_STATE_ETIME);
+		set32(MACH_AT + time[i] + 4, 0);
+	}
 }
 
 LM_TEST(state_image_rejects_bad_amem)
@@ -486,7 +548,7 @@ LM_TEST(state_image_rejects_bad_amem)
 	static const patch_t patches[] = {
 		{AMEM_AT, 0, LM_STATE_EGEOMETRY},               /* window */
 		{AMEM_AT + 4, LM_STATE_A_WORDS - 1, LM_STATE_EGEOMETRY},
-		{AMEM_AT + 8, LM_STATE_M_WORDS + 1, LM_STATE_EGEOMETRY},
+		{AMEM_AT + 8, 32, LM_STATE_ERESERVED},          /* M words */
 		{AMEM_AT + 12, 1, LM_STATE_ERESERVED},
 	};
 
@@ -550,10 +612,88 @@ LM_TEST(state_image_overlay_identifier_records_no_blocks)
 	    &size) == LM_STATE_EOVERLAY);
 }
 
+/* As source, but the second frame is recorded all zero. */
+static bool
+zero_second_frame(void *ctx, uint32_t index, uint32_t *frame,
+    lm_q_t words[LM_STATE_FRAME_WORDS])
+{
+	if (index == 1) {
+		*frame = frame_numbers[1];
+		return true;
+	}
+	return source_frame(ctx, index, frame, words);
+}
+
+LM_TEST(state_image_partial_image_records_all_zero_frames)
+{
+	lm_state_source_t zero = {zero_second_frame, source_block, NULL};
+	lm_state_image_t out;
+	size_t size;
+
+	set_content();
+	LM_CHECK(!lm_state_image_partial(&content));
+	LM_CHECK(lm_state_image_write(&content, &zero, image, sizeof image,
+	    &size) == LM_STATE_EZERO_FRAME);
+	content.mach.flags |= LM_STATE_FLAG_PARTIAL;
+	LM_CHECK(lm_state_image_write(&content, &zero, image, sizeof image,
+	    &size) == LM_STATE_OK);
+	LM_CHECK(lm_state_image_read(image, size, &out, NULL) == LM_STATE_OK);
+	LM_CHECK(lm_state_image_partial(&out));
+}
+
+LM_TEST(state_image_partial_image_rejects_an_overlay_identifier)
+{
+	size_t size;
+
+	set_content();
+	content.mach.flags |= LM_STATE_FLAG_PARTIAL;
+	content.blocks_recorded = 0;
+	content.write_generation = 0;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+	content.overlay[0] = 1;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_EOVERLAY);
+	content.mach.flags &= ~LM_STATE_FLAG_PARTIAL;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+}
+
+/*
+ * A partial image reaches only a sink that tracks absence; the store has no
+ * absent frames, so it is refused before begin and the store is untouched.
+ */
+LM_TEST(state_image_partial_image_needs_a_sink_that_tracks_absence)
+{
+	tally_t t = {.matches = true};
+	lm_state_sink_t tracking = {tally_begin, tally_frame, tally_block, &t,
+	    true};
+	lm_state_sink_t complete_only = tracking;
+	lm_state_image_t out;
+	size_t size;
+
+	set_content();
+	content.mach.flags |= LM_STATE_FLAG_PARTIAL;
+	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
+	    &size) == LM_STATE_OK);
+	complete_only.partial = false;
+	LM_CHECK(lm_state_image_read(image, size, &out, &complete_only) ==
+	    LM_STATE_EPARTIAL);
+	LM_CHECK(t.begins == 0 && t.frames == 0);
+	LM_CHECK(lm_mem_init(4) == LM_MEM_OK);
+	LM_CHECK(lm_state_image_read(image, size, &out, &lm_state_store_sink) ==
+	    LM_STATE_EPARTIAL);
+	LM_CHECK(lm_mem_store_words() == 4 * LM_PAGE_SIZE);
+	LM_CHECK(lm_state_image_read(image, size, &out, &tracking) ==
+	    LM_STATE_OK);
+	LM_CHECK(t.begins == 1 && t.frames == FRAMES && t.blocks == BLOCKS);
+}
+
 LM_TEST(state_image_rejected_image_delivers_nothing)
 {
 	tally_t t = {.matches = true};
-	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t};
+	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t,
+	    false};
 	lm_state_image_t out;
 
 	/* The second block is out of range, after both frames passed. */
@@ -568,7 +708,8 @@ LM_TEST(state_image_rejected_image_delivers_nothing)
 LM_TEST(state_image_sink_refusal_stops_the_read)
 {
 	tally_t t = {.matches = true, .refuse_frame = 1};
-	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t};
+	lm_state_sink_t sink = {tally_begin, tally_frame, tally_block, &t,
+	    false};
 	lm_state_image_t out;
 
 	valid_image();
@@ -610,7 +751,7 @@ small_store_begin(void *ctx, const lm_state_image_t *img)
 LM_TEST(state_image_store_refuses_a_frame_past_its_store)
 {
 	lm_state_sink_t sink = {small_store_begin, lm_state_store_sink.frame,
-	    NULL, NULL};
+	    NULL, NULL, false};
 	lm_state_image_t out;
 	lm_q_t q = 0;
 
@@ -632,6 +773,7 @@ LM_TEST(state_image_store_refuses_memory_it_cannot_configure)
 
 	set_content();
 	content.configured_frames = 12; /* not a power of two */
+	content.mach.findcore_scan = 12;
 	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
 	    &size) == LM_STATE_OK);
 	LM_CHECK(lm_state_image_read(image, size, &out, &lm_state_store_sink) ==
@@ -662,9 +804,9 @@ LM_TEST(state_image_writer_rejects_invalid_content)
 	size_t size;
 
 	set_content();
-	content.mach.pdl_live = 9;
+	content.mach.ipmark = content.mach.sp + 1u;
 	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
-	    &size) == LM_STATE_EPDL);
+	    &size) == LM_STATE_ESTACK);
 	set_content();
 	content.ident.profile[0] = '9';
 	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
@@ -688,19 +830,6 @@ LM_TEST(state_image_accepts_boundary_values)
 	};
 
 	check_patches(patches, sizeof patches / sizeof patches[0]);
-}
-
-/* pointer = head - 1 is a full buffer: every PDL buffer word is live. */
-LM_TEST(state_image_full_pdl_buffer_has_1024_live_words)
-{
-	size_t size;
-
-	set_content();
-	content.mach.pdl_pointer = content.mach.pdl_head - 1u;
-	content.mach.pdl_live = LM_STATE_PDL_BUFFER_WORDS;
-	content.mach.sp = content.mach.pdl_base + LM_STATE_PDL_BUFFER_WORDS - 1u;
-	LM_CHECK(lm_state_image_write(&content, &source, image, sizeof image,
-	    &size) == LM_STATE_OK);
 }
 
 LM_TEST(state_image_rejects_end_longer_than_a_digest)

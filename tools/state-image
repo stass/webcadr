@@ -3,15 +3,16 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-# Validates a state image (design 10.3) against the profile in
-# profiles/100 and prints a summary. Exits 1 with the first problem found
-# when the image is malformed.
+# Validates a state image of version 2 (design 10.3, state contract 6.2)
+# against the profile in profiles/100 and prints a summary. Exits 1 with
+# the first problem found when the image is malformed.
 #
 #   tools/state-image IMAGE
 
 require_relative "lib/lm/state_image"
 
 PROFILE = File.expand_path("../profiles/100", __dir__)
+GEOMETRY = LM::StateImage.geometry(PROFILE)
 
 def octal(value) = format("%o", value)
 
@@ -29,26 +30,38 @@ def identity(id)
   puts "microload     #{partition(id.microload)}"
 end
 
+# The byte address of state contract section 2; the pointer field is the
+# bits below the data type.
+def byte_address(mach) = (4 * (mach.fef & ((1 << GEOMETRY.data_type_field.begin) - 1))) + (2 * mach.pc)
+
+def words(values) = values.map { octal(_1) }.join(" ")
+
 def machine(mach)
   puts "icount        #{mach.icount}"
-  puts "pc            #{octal(mach.pc)} (word #{octal(mach.pc >> 2)}, halfword #{(mach.pc >> 1) & 1})"
-  %i[fef ap sp sb sg].each { puts format("%-13s %s", _1, octal(mach.public_send(_1))) }
-  puts "pdl buffer    #{mach.pdl_words} live words from #{octal(mach.pdl_base)} " \
-       "(head #{octal(mach.pdl_head)}, pointer #{octal(mach.pdl_pointer)})"
-  puts "interrupts    control #{octal(mach.interrupt_control)}, bus status #{octal(mach.bus_interrupt_status)}"
   puts "time          #{time(mach)}"
+  puts "image         #{mach.partial ? "partial: unrecorded frames and blocks are absent" : "complete"}"
+  puts "fef           #{octal(mach.fef)}"
+  puts "pc            #{octal(mach.pc)} (halfword index; byte address #{octal(byte_address(mach))})"
+  %i[ap ipmark sp sb t trap_ap_level].each { puts format("%-13s %s", _1, octal(mach.public_send(_1))) }
+  puts "sb request    #{mach.sb_request ? "yes" : "no"}"
+  puts "scons cache   #{words(mach.scons_cache)}"
+  puts "lcons cache   #{words(mach.lcons_cache)}"
+  puts "page scans    findcore #{octal(mach.findcore_scan)}, aging #{octal(mach.aging_scan)}"
+  puts "scavenger     #{words(mach.scav)}"
+  puts "tv clock      #{octal(mach.tv_clock_counter)}"
+  puts "bus status    #{octal(mach.bus_status)}"
 end
 
 def time(mach)
   return "host clock (not deterministic)" unless mach.deterministic
 
   timer = mach.timer_due.zero? ? "timer off" : "timer at #{mach.timer_due}"
-  "deterministic: next tick at #{mach.next_tick}, #{timer}, #{mach.events_delivered} events delivered"
+  "deterministic: vtime #{mach.vtime} (#{mach.vtime - mach.icount} clock reads), next tick at #{mach.next_tick}, " \
+    "#{timer}, #{mach.events_delivered} events delivered"
 end
 
 def contents(image)
-  puts "A-memory      #{image.a_memory.a.size} words at #{octal(image.a_memory.address)}, " \
-       "#{image.a_memory.m.size} M-memory words"
+  puts "A-memory      #{image.a_memory.a.size} words at #{octal(image.a_memory.address)}"
   puts "memory        #{image.memory.frames.size} of #{image.memory.total} frames recorded"
   puts "disk overlay  #{overlay(image.overlay)}"
 end
@@ -66,7 +79,7 @@ end
 path = ARGV.fetch(0) { abort "usage: tools/state-image IMAGE" }
 begin
   abort "#{path}: over the #{LM::StateImage::MAX_BYTES}-byte limit" if File.size(path) > LM::StateImage::MAX_BYTES
-  image = LM::StateImage.parse(File.binread(path), geometry: LM::StateImage.geometry(PROFILE))
+  image = LM::StateImage.parse(File.binread(path), geometry: GEOMETRY)
 rescue LM::Error, Errno::ENOENT, Errno::EACCES, Errno::EISDIR => e
   abort "#{path}: #{e.message}"
 end

@@ -7,47 +7,55 @@ require "json"
 require_relative "error"
 
 module LM
-  # Reads and validates a state image (design 10.3): the header, the six
-  # sections in their fixed order, every count, length, address and
-  # reserved field, the order of frame and block records, and the closing
-  # SHA-256. The image is untrusted: every length is checked against the
+  # Reads and validates a state image of version 2 (design 10.3, state
+  # contract 6.2): the header, the six sections in their fixed order, every
+  # count, length, address and reserved field, the MACH rules, the order of
+  # frame and block records, and the closing SHA-256. The image is untrusted: every length is checked against the
   # bytes that remain before anything is read or allocated, and the whole
   # file is bounded by MAX_BYTES.
   #
   # Geometry the image records (words per frame, bytes per disk block, the
   # A-memory window address) is checked against the profile values the
-  # caller passes, so an image for another machine is rejected.
+  # caller passes, so an image for another machine is rejected; so is the
+  # data type field of fef, which must be DTP-FEF-POINTER (word.json).
   module StateImage
     class ImageError < Error; end
     class ProfileError < Error; end
 
     MAGIC = "LMSTATE\0".b
-    VERSION = 1
+    VERSION = 2
     HEADER_BYTES = 32
     SECTION_HEADER_BYTES = 16
     TAGS = %w[IDNT MACH AMEM PMEM DISK END].freeze
     IDNT_BYTES = 160
-    MACH_BYTES = 88
-    A_WORDS = 1024
-    M_WORDS = 32
-    PDL_BUFFER_WORDS = 1024
-    POINTER_MASK = 0o77777777 # PDL buffer addresses: the 24 mapped bits
+    MACH_BYTES = 160
+    A_WORDS = 1024 # M-memory is not recorded: it equals A-memory 0-37 octal
+    CONS_CACHE_WORDS = 5
+    SCAV_WORDS = 6
+    DETERMINISTIC = 1 # MACH flag bits
+    PARTIAL = 2
+    TICK_US = 16_667 # the 60 Hz tick period in virtual microseconds
+    ADDRESS_MASK = 0o77777777 # ap, ipmark, sp and sb: 24-bit addresses
+    PC_LIMIT = 1 << 25 # so 4 * pointer(fef) + 2 * pc cannot wrap 32 bits
     MAX_FRAMES = 1 << 14 # PHT2 frame numbers are 14 bits
     MAX_BYTES = 1 << 30
     DIGEST_BYTES = 32
 
     # What the image's identity and geometry must match, from the profile
     # tables; max_disk_blocks is the largest pack type's size, the most any
-    # disk label can describe.
-    Geometry = Data.define(:profile, :frame_words, :block_bytes, :max_disk_blocks, :a_memory_address)
+    # disk label can describe; data_type_field is the bit range of a word's
+    # data type and fef_type the code of DTP-FEF-POINTER.
+    Geometry = Data.define(:profile, :frame_words, :block_bytes, :max_disk_blocks, :a_memory_address,
+                           :data_type_field, :fef_type)
 
     Partition = Data.define(:name, :start, :size, :sha256)
     Identity = Data.define(:profile, :microcode_version, :block_bytes, :disk_blocks, :disk_sha256,
                            :band, :microload)
-    Machine = Data.define(:icount, :pc, :fef, :ap, :sp, :sb, :sg, :pdl_base, :pdl_words, :lc,
-                          :interrupt_control, :bus_interrupt_status, :deterministic, :next_tick,
-                          :timer_due, :events_delivered, :pdl_pointer, :pdl_head)
-    AMemory = Data.define(:address, :a, :m)
+    # The state contract's section 6.1 fields; the flag bits are booleans.
+    Machine = Data.define(:icount, :vtime, :next_tick, :timer_due, :events_delivered, :deterministic, :partial,
+                          :fef, :pc, :ap, :ipmark, :sp, :sb, :t, :trap_ap_level, :sb_request, :scons_cache,
+                          :lcons_cache, :findcore_scan, :aging_scan, :scav, :tv_clock_counter, :bus_status)
+    AMemory = Data.define(:address, :a)
     # frames: frame number => 256 words; total: frames of configured memory.
     Memory = Data.define(:frame_words, :total, :frames)
     # blocks: block number => bytes; generation: block writes since the base
@@ -68,24 +76,35 @@ module LM
       cursor.finish("image after END")
       sha256 = digest(sections.fetch("END"), bytes:)
       identity = identity(sections.fetch("IDNT"), geometry:)
-      Image.new(identity:, machine: machine(sections.fetch("MACH")),
-                a_memory: a_memory(sections.fetch("AMEM"), geometry:),
-                memory: memory(sections.fetch("PMEM"), geometry:),
-                overlay: overlay(sections.fetch("DISK"), identity:),
-                sha256:)
+      machine = machine(sections.fetch("MACH"), geometry:)
+      a_memory = a_memory(sections.fetch("AMEM"), geometry:)
+      memory = memory(sections.fetch("PMEM"), geometry:, partial: machine.partial)
+      overlay = overlay(sections.fetch("DISK"), identity:, partial: machine.partial)
+      check_scans(machine, memory)
+      Image.new(identity:, machine:, a_memory:, memory:, overlay:, sha256:)
     end
 
     # The Geometry the profile tables in DIR (profiles/100, profile "100") give.
     def geometry(dir)
       layout = JSON.parse(File.read(File.join(dir, "layout.json")))
       disk = JSON.parse(File.read(File.join(dir, "disk.json")))
+      word = JSON.parse(File.read(File.join(dir, "word.json")))
       window = layout.dig("address_windows", "entries").find { _1["window"] == "a_memory" }
       raise ProfileError, "#{dir}/layout.json has no a_memory window" unless window
 
       Geometry.new(profile: File.basename(dir), frame_words: layout.dig("address_space", "page_size"),
                    block_bytes: disk.dig("block", "words") * 4,
                    max_disk_blocks: disk.dig("geometry", "entries").map { _1.fetch("blocks") }.max,
-                   a_memory_address: window.fetch("address"))
+                   a_memory_address: window.fetch("address"), data_type_field: data_type_field(word),
+                   fef_type: word.dig("data_types", "entries").find { _1["name"] == "DTP-FEF-POINTER" }&.fetch("code") ||
+                             raise(ProfileError, "#{dir}/word.json has no DTP-FEF-POINTER"))
+    end
+
+    def data_type_field(word)
+      field = word.dig("q_fields", "entries").find { _1["name"] == "%%Q-DATA-TYPE" }
+      raise ProfileError, "word.json has no %%Q-DATA-TYPE" unless field
+
+      field.fetch("position")...(field.fetch("position") + field.fetch("size"))
     end
 
     # A bounded reader over the image bytes; every read checks the bytes remain.
@@ -180,44 +199,79 @@ module LM
       Partition.new(name:, start:, size:, sha256: cursor.take(DIGEST_BYTES, "#{what} digest").unpack1("H*"))
     end
 
-    def machine(cursor)
+    def machine(cursor, geometry:)
       exact(cursor, MACH_BYTES, "MACH")
-      icount = cursor.u64("icount")
-      regs = %i[pc fef ap sp sb sg pdl_base pdl_words lc interrupt_control bus_interrupt_status flags]
-             .to_h { [_1, cursor.u32(_1.to_s)] }
-      events = %i[next_tick timer_due events_delivered].to_h { [_1, cursor.u64(_1.to_s)] }
-      pdl = %i[pdl_pointer pdl_head].to_h { [_1, cursor.u32(_1.to_s)] }
-      flags = regs.delete(:flags)
-      raise ImageError, "MACH flags #{flags} has undefined bits" unless (flags & ~1).zero?
+      time = %i[icount vtime next_tick timer_due events_delivered].to_h { [_1, cursor.u64(_1.to_s)] }
+      flags = cursor.u32("flags")
+      regs = %i[fef pc ap ipmark sp sb t trap_ap_level processor_flags].to_h { [_1, cursor.u32(_1.to_s)] }
+      caches = %i[scons_cache lcons_cache].to_h { [_1, cursor.words(CONS_CACHE_WORDS, _1.to_s)] }
+      scans = %i[findcore_scan aging_scan].to_h { [_1, cursor.u32(_1.to_s)] }
+      scav = cursor.words(SCAV_WORDS, "scav")
+      tv_clock_counter, bus_status = cursor.words(2, "tv_clock_counter and bus_status")
+      raise ImageError, "MACH flags #{flags} has undefined bits" unless (flags & ~(DETERMINISTIC | PARTIAL)).zero?
 
-      check_pdl(regs, pdl)
-      raise ImageError, "MACH has replayed events without deterministic time" if flags.zero? && events[:events_delivered].positive?
+      processor_flags = regs.delete(:processor_flags)
+      raise ImageError, "processor flags #{processor_flags} has undefined bits" unless (processor_flags & ~1).zero?
 
-      Machine.new(icount:, deterministic: flags == 1, **regs, **events, **pdl)
+      check_time(time, deterministic: flags.anybits?(DETERMINISTIC))
+      check_stack(regs)
+      check_pc(regs, geometry:)
+      Machine.new(**time, deterministic: flags.anybits?(DETERMINISTIC), partial: flags.anybits?(PARTIAL),
+                  sb_request: processor_flags == 1, **regs, **caches, **scans, scav:, tv_clock_counter:,
+                  bus_status:)
     end
 
-    def check_pdl(regs, pdl)
-      pdl.each { |name, index| raise ImageError, "#{name} #{index} is not a PDL buffer index" unless index < PDL_BUFFER_WORDS }
-      # Live words run from head to pointer inclusive: 1 through 1024.
-      index = (pdl[:pdl_pointer] - pdl[:pdl_head]) % PDL_BUFFER_WORDS
-      live = index + 1
-      raise ImageError, "pdl_words #{regs[:pdl_words]}, the buffer pointers give #{live}" unless regs[:pdl_words] == live
+    # Without deterministic time every time field is zero; with it, vtime
+    # counts every instruction, next_tick is the first tick after vtime and
+    # an armed timer is still ahead (state contract 6.2).
+    def check_time(time, deterministic:)
+      unless deterministic
+        set = time.except(:icount).reject { _2.zero? }.keys
+        raise ImageError, "MACH has #{set.join(", ")} without deterministic time" unless set.empty?
 
-      sp = (regs[:pdl_base] + index) & POINTER_MASK
-      raise ImageError, "sp #{regs[:sp].to_s(8)}, the buffer pointers give #{sp.to_s(8)}" unless regs[:sp] == sp
+        return
+      end
+
+      time => { icount:, vtime:, next_tick:, timer_due: }
+      raise ImageError, "vtime #{vtime} is below icount #{icount}" if vtime < icount
+      unless next_tick % TICK_US == 0 && (vtime + 1..vtime + TICK_US).cover?(next_tick)
+        raise ImageError, "next_tick #{next_tick} is not the first tick after vtime #{vtime}"
+      end
+      raise ImageError, "timer_due #{timer_due} is not after vtime #{vtime}" if timer_due.positive? && timer_due <= vtime
+    end
+
+    def check_stack(regs)
+      wide = %i[ap ipmark sp sb].find { regs[_1] > ADDRESS_MASK }
+      raise ImageError, "#{wide} #{regs[wide].to_s(8)} has bits above 24" if wide
+
+      regs => { ap:, ipmark:, sp: }
+      raise ImageError, "ap #{ap.to_s(8)}, ipmark #{ipmark.to_s(8)}, sp #{sp.to_s(8)} are out of order" unless ap <= ipmark && ipmark <= sp
+    end
+
+    # That pc lies inside the FEF is the engine's fetch check, not the reader's.
+    def check_pc(regs, geometry:)
+      type = (regs[:fef] >> geometry.data_type_field.begin) & ((1 << geometry.data_type_field.size) - 1)
+      raise ImageError, "fef #{regs[:fef].to_s(8)} is not a FEF pointer" unless type == geometry.fef_type
+      raise ImageError, "pc #{regs[:pc].to_s(8)} is 2^25 or more" unless regs[:pc] < PC_LIMIT
+    end
+
+    # A scan may equal the frame count: it wraps only when it next runs.
+    def check_scans(machine, memory)
+      %i[findcore_scan aging_scan].each do |scan|
+        value = machine.public_send(scan)
+        raise ImageError, "#{scan} #{value} is past the #{memory.total} frames" if value > memory.total
+      end
     end
 
     def a_memory(cursor, geometry:)
       address = cursor.u32("A-memory address")
       expect(address, geometry.a_memory_address, "A-memory window address")
       expect(cursor.u32("A-memory words"), A_WORDS, "A-memory words")
-      expect(cursor.u32("M-memory words"), M_WORDS, "M-memory words")
-      cursor.zero(4, "AMEM reserved field")
-      AMemory.new(address:, a: cursor.words(A_WORDS, "A-memory"), m: cursor.words(M_WORDS, "M-memory"))
-        .tap { cursor.finish("AMEM") }
+      cursor.zero(8, "AMEM reserved fields")
+      AMemory.new(address:, a: cursor.words(A_WORDS, "A-memory")).tap { cursor.finish("AMEM") }
     end
 
-    def memory(cursor, geometry:)
+    def memory(cursor, geometry:, partial:)
       frame_words = cursor.u32("frame words")
       expect(frame_words, geometry.frame_words, "frame words")
       total = cursor.u32("frames")
@@ -226,15 +280,18 @@ module LM
       count = cursor.u32("frame count")
       cursor.zero(4, "PMEM reserved field")
       frames = records(cursor, "frame", count:, limit: total, record_bytes: 4 * frame_words)
-               .transform_values { frame_contents(_1) }
+               .transform_values { frame_contents(_1, partial:) }
       Memory.new(frame_words:, total:, frames:)
     end
 
-    def frame_contents(bytes)
-      bytes.unpack("L<*").tap { raise ImageError, "an all-zero frame is recorded" if _1.all?(&:zero?) }
+    # A partial image records every present frame, all-zero ones included.
+    def frame_contents(bytes, partial:)
+      bytes.unpack("L<*").tap do
+        raise ImageError, "an all-zero frame is recorded in a complete image" if !partial && _1.all?(&:zero?)
+      end
     end
 
-    def overlay(cursor, identity:)
+    def overlay(cursor, identity:, partial:)
       block_bytes = cursor.u32("block size")
       expect(block_bytes, identity.block_bytes, "DISK block size")
       count = cursor.u32("block count")
@@ -244,6 +301,7 @@ module LM
       id = cursor.take(16, "overlay identifier")
       identifier = id.bytes.all?(&:zero?) ? nil : id.unpack1("H*")
       raise ImageError, "#{count} blocks recorded with overlay #{identifier}" if identifier && count.positive?
+      raise ImageError, "a partial image names overlay #{identifier}" if identifier && partial
 
       blocks = records(cursor, "block", count:, limit: identity.disk_blocks, record_bytes: block_bytes)
       Overlay.new(block_bytes:, generation:, identifier:, blocks:)
@@ -298,7 +356,8 @@ module LM
       value
     end
 
-    private_class_method :header, :section, :identity, :partition, :machine, :check_pdl, :a_memory, :memory,
-                         :frame_contents, :overlay, :records, :digest, :exact, :within, :expect, :text
+    private_class_method :header, :section, :identity, :partition, :machine, :check_time, :check_stack,
+                         :check_pc, :check_scans, :a_memory, :memory, :frame_contents, :overlay, :records,
+                         :digest, :exact, :within, :expect, :text, :data_type_field
   end
 end

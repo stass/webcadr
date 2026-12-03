@@ -364,13 +364,16 @@ export_file = first.lmstate
 stop_at = 1
 EOF
 reference/run-usim.sh "$LM_REF/runs/first" 60 adapter.ini
-tools/state-image "$LM_REF/runs/first/first.lmstate"
 ```
 
-`tools/state-image` validates an image (header, section order, every
-length, count and reserved field, record order, geometry against the
-profile, the closing SHA-256) and prints a summary; a malformed image exits
-1 with the first problem found.
+The export writes version 1 of the format, which neither `lm state` nor
+`tools/state-image` reads: both read version 2 only
+(`docs/state-contract.md`, section 6.2). Converting a version 1 export is
+open work (`TODO.md`).
+`tools/state-image IMAGE` validates a version 2 image (header, section
+order, every length, count and reserved field, the MACH rules of section
+6.2, record order, geometry against the profile, the closing SHA-256) and
+prints a summary; a malformed image exits 1 with the first problem found.
 
 ### Fixture windows
 
