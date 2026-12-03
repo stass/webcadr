@@ -77,6 +77,8 @@ module LM
     # input cannot exhaust the Ruby stack.
     MAX_DEPTH = 200
     MAX_TOKEN = 4096
+    # The byte that, written after "#/", quotes the byte after it.
+    QUOTING_BYTE = "\x7f"
     # Bound on the n of "_n" and "^n", so a token cannot ask for a huge number.
     MAX_SCALE = 1024
     BASES = (2..36)
@@ -285,9 +287,16 @@ module LM
       end
 
       # "#/c": c itself, unless c is a letter that starts a longer token,
-      # which is then a character name.
+      # which is then a character name. c may be any byte: the release
+      # writes control characters of its character set this way. A byte
+      # 0x7f there is followed by one more byte, which it quotes (the
+      # release's keyboard tables, sys/window/cold.lisp, write characters
+      # above 0x7f so); the character is kept as the two bytes written.
       def read_character(line)
-        char = take_or_fail(line, "end of file after #/")
+        char = raw_take || fail_at(line, "end of file after #/")
+        if char == QUOTING_BYTE
+          return Char.new(char: char + (raw_take || fail_at(line, "end of file after #/ and 0x7f")), line:)
+        end
         return Char.new(char:, line:) unless char.match?(/[A-Za-z]/) && !token_end?(peek)
 
         name = char.upcase

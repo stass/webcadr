@@ -42,11 +42,11 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (E6) |
 | `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (sg, frame, E7) |
 | `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures |
-| `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus interrupts, keyboard and mouse buffering, sequence breaks, the trap entry that records the trap micro-PC (E12, sg, E7) |
+| `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus and Xbus interrupt handler: interrupt-status fields, vector dispatch, the Unibus channel list, the TV frame-clock interrupt and the disk request bit; sequence breaks; the trap entry that records the trap micro-PC (io, sg, E12, E7) |
 | `sys/ucadr/uc-tv.lisp` | `134594b037c04641` | TV/bit-block-transfer primitives (io) |
 | `sys/ucadr/uc-chaos.lisp` | `6f74c15b8998c08d` | Chaosnet interface microcode (io) |
 | `sys/ucadr/uc-track-mouse.lisp` | `38ca491fe7e8b0fc` | Microcode mouse tracking |
-| `sys/ucadr/uc-cadr.lisp` | `6d5ff406ff821168` | First I-memory code, assembled after uc-parameters; lowest direct-mapped virtual address (E6, E15) |
+| `sys/ucadr/uc-cadr.lisp` | `6d5ff406ff821168` | First I-memory code, assembled after uc-parameters; lowest direct-mapped virtual address; Xbus I/O and Unibus window bases and device register addresses (io, E6, E15) |
 | `sys/ucadr/uc-hacks.lisp` | `50413b8cc8194aae` | Audio (beep) microcode; also the `%DRAW-TRIANGLE`, `%AOS-TRIANGLE` and `%COLOR-TRANSFORM` miscellaneous instructions (misc, io) |
 | `sys/ucadr/uc-meter.lisp` | `8f62a2a62696da04` | Metering microcode |
 | `sys/ucadr/promh.text` | `305d367e86b17029` | Boot PROM source (E6) |
@@ -74,6 +74,9 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/io/dledit.lisp` | `874ed59ad54d8871` | Disk label editor: pack types and their geometry, the label initializer and printer (label field words and names, partition descriptor fields) (disk) |
 | `sys/io/read.lisp` | `07f0f56730256f42` | The reader: reader macros such as `#o` (the profile reader, tools/lib/lm/lisp_reader.rb) |
 | `sys/io/unibus.lisp` | `ca2368cd172d9db5` | Unibus channels: interrupt-buffered device input as Lisp sees it (io, E12) |
+| `sys/window/cold.lisp` | `8ad45ed6d879aa91` | Cold-load keyboard software: the keyboard's wired Unibus channel, keyboard CSR modes, Lisp's Unibus virtual addresses (io, E12) |
+| `sys/window/tvdefs.lisp` | `0fb973f9ee9d3f9f` | Window-system definitions: the SCREEN flavor and its defaults (io) |
+| `sys/window/shwarm.lisp` | `7e39368d65be8f90` | Main screen geometry, buffer and control addresses (io) |
 | `sys/io/rtc.lisp` | `14a689acfeaf82cb` | Readtable compiler: builds the reader tables (not a clock) |
 | `sys/sys/qmisc.lisp` | `478d1fd388dcf7f9` | Miscellaneous system functions, including DISK-SAVE; system-communication area use |
 | `sys/sys/ltop.lisp` | `25a22795b7437392` | Lisp top level and initialization after boot (E6) |

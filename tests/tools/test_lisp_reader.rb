@@ -165,6 +165,14 @@ class TestLispReader < Minitest::Test
     assert_equal ["x", "(", " ", "Q"], read("#/x #/( #/  #\\Q").map(&:char)
   end
 
+  # The release's tables write control characters of the Lisp Machine
+  # character set (such as ALTMODE, byte 0x1b) as "#/" then the byte itself.
+  def test_a_character_literal_may_name_a_control_byte
+    assert_equal ["\e", "\x04", "\x7f\b", "y"], read("#/\e #/\x04 #/\x7f\b #/y").map(&:char)
+    refuse("#/", /end of file after #\//)
+    refuse("#/\x7f", /end of file after #\/ and 0x7f/)
+  end
+
   def test_sharp_control_z_skips_one_character_then_reads_a_character
     assert_equal [R::Char.new(char: "&", line: 2), R::CharName.new(name: "SPACE", line: 2)],
                  read("#\x1a/& #\x1a/space")

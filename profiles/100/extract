@@ -16,6 +16,7 @@ require "optparse"
 require_relative "../../tools/lib/lm/profile/disk"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/frame"
+require_relative "../../tools/lib/lm/profile/io"
 require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/misc"
 require_relative "../../tools/lib/lm/profile/sg"
@@ -27,7 +28,7 @@ PROFILE = __dir__
 ARCHIVE = "sys-100-0.tar.gz"
 TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM::Profile::Misc,
            "fef" => LM::Profile::Fef, "frame" => LM::Profile::Frame,
-           "disk" => LM::Profile::Disk, "sg" => LM::Profile::Sg }.freeze
+           "disk" => LM::Profile::Disk, "sg" => LM::Profile::Sg, "io" => LM::Profile::Io }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))

@@ -816,15 +816,21 @@ the machine is running T0.
 | Device | Guest-facing contract | Host side |
 |---|---|---|
 | Disk | The disk primitive and its request block, status words and physical transfer addresses; controller registers if Lisp reads them (E5) | Block store |
-| TV | Framebuffer memory with the original geometry and bit order; control registers | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
-| Keyboard | Space Cadet key codes delivered as the microcode or registers present them (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
-| Mouse | Position and buttons as the microcode tracks them (E12) | Pointer events with capture |
-| Clock | Tick interrupt, microsecond and time-of-day reads | Event queue, host clock |
-| Chaosnet | Packet buffers and lists as the interrupt microcode maintains them (E12) | In-process switch |
+| TV | Framebuffer memory in the Xbus I/O window with the original geometry and bit order; the control register, whose interrupt flag is the frame clock | Changed rows posted to the page; integer scaling with unsmoothed pixels; PNG dump natively |
+| Keyboard | Space Cadet key codes stored, as the interrupt microcode stores them, in the buffer of the keyboard's wired Unibus channel; the keyboard CSR Lisp writes (E12) | Capture-phase DOM events, a configurable map, an on-screen palette for keys browsers reserve; every key the guest saw pressed is released on focus loss, and keys whose release macOS withholds while Command is down are released with it |
+| Mouse | Position, speed and the buttons buffer in A-memory, updated on each frame-clock interrupt as the microcode tracks the mouse registers; the button bits of the mouse register, which Lisp also reads (E12) | Pointer events with capture |
+| Clock | The frame-clock interrupt that drives sequence breaks; the microsecond counter registers Lisp reads; the interval timer for timed Unibus output. Time of day is not a device register: Lisp gets it from the network or the user (provisional, E12) | Event queue, host clock |
+| Chaosnet | Packet buffers and lists as the interrupt microcode maintains them; the CSR and host-number registers Lisp reads and writes (E12) | In-process switch |
 
 Where Lisp reads device registers directly, the device is modelled at
 register level; where the microcode buffers for it, the runtime maintains the
-same guest-visible buffer. Register layouts and geometry are profile data.
+same guest-visible buffer; several devices are both. Register layouts,
+interrupt assignments and geometry are profile data (`io.json`), and its
+`e12` section records each device's path. The Lisp-side register uses of the
+mouse, clock and Chaosnet, the speed variables of the mouse and the source of
+the time of day are provisional until E12 traces them; if E12 cannot settle
+one, the register is modelled as well as the buffer, and the time of day is
+supplied as the host's clock through the path Lisp is seen to use.
 
 ### 11.4 Files and network
 

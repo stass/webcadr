@@ -76,6 +76,32 @@ that falls outside or between its packages.
   needs that file read as a source.
 - [Low] tools/lib/lm/profile/sg.rb, fef.rb: the labelled-instruction walk
   and `microcode_references` are written twice; move them into `Profile`.
+- [Medium] tools/lib/lm/lisp_reader.rb, profiles/100/io.json: the reader
+  refuses floats (`sys/window/shwarm.lisp`, `sys/window/mouse.lisp`), `#.`
+  (shwarm), `#1...` (`sys/io1/time.lisp`) and byte 0x19
+  (`sys/network/chaos/chsncp.lisp`), so the io table cannot read the main
+  screen geometry (width, height, locations per line, buffer length: marked
+  unverified) or the Lisp-side mouse, clock and Chaosnet register uses
+  (named in `e12` rules only). Decide whether the reader keeps such tokens
+  as opaque nodes; then extract them.
+- [Medium] tools/lib/lm/profile/io.rb `keyboard_channel`: a top-level
+  `%P-DPB` into the channel whose value is neither an integer nor
+  `(VIRTUAL-UNIBUS-ADDRESS n)` is skipped instead of refused; every store
+  addressed `(+ channel word)` should parse, with `word` checked against
+  `channel_words`.
+- [Low] tools/lib/lm/profile/io.rb: loose matches (`unibus_vectors` takes
+  any assigned name as a vector; the list-link and BITS-PER-PIXEL patterns
+  lack `tail: nil`; `cadr_clause` searches quoted and conditional nodes; the
+  first SETF link is taken silently); unmade cross-checks (the clock's
+  Unibus address against MICROSECOND-CLOCK-UNIBUS-ADDRESS, SIGN_BIT against
+  `%%Q-POINTER`); `WINDOW_CONFIRM` names E9, which is about microcode
+  variables; refusal tests for the remaining error paths; `nodes` is the
+  fourth copy of the same helper (isa, fef, disassembly): move it into
+  `Profile`; `e12` would read better with a small record than positional
+  arrays.
+- [Low] tools/lib/lm/lisp_reader.rb: `Char#char` may now hold any byte,
+  which JSON cannot emit if a table ever writes one; the release's 0x7f
+  followed by a newline is untested.
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.
