@@ -487,9 +487,11 @@ table cell to state.
   tests it.
 * D7. `A-LOCALP` at the first macroinstruction of a boot is 0, not the
   derived value. Default: the boot contract (S3.1) gives the first
-  frame's value; until then a local reference before the first frame
-  returns stops with a report. A trace of local references before the
-  first return settles whether it matters.
+  frame's value; until then a local reference before the first frame is
+  entered or returns stops with a report (the microcode sets `A-LOCALP`
+  on entry and on return, so either makes the derived value the
+  CADR's). A trace of local references before the first entry or return
+  settles whether it matters.
 * D8. Where a sequence break is taken. The CADR takes a request at the
   next memory cycle that tests it, possibly inside an operation; the
   runtime takes it at the next boundary. Equal at boundaries is

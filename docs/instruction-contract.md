@@ -225,8 +225,8 @@ names no mode; it prints the constant (`disass` 175-176).
   follows its derivation and the lockstep would show such a store as a
   divergence). At the first macroinstruction of a boot `A-LOCALP` is 0,
   not the derived value (open decision D7): until the boot contract
-  settles it, a LOCAL operand before the first frame returns stops with
-  a report.
+  settles it, a LOCAL operand before the first frame is entered (14.4)
+  or returns (14.8) stops with a report.
 * Read: raw. The microcode reads the PDL buffer word directly; the
   comment at `QADLOC` says a local cannot be an invisible pointer.
 * `t`: the typed pointer of the slot. Pops: none.
