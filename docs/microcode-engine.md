@@ -251,8 +251,8 @@ the 48-bit word and the field, on:
 
 The microload census (H12, `profiles/100/evidence/H12.md`) shows that no
 loaded word of the PROM or microcode 323 sets bit 46 or reads functional
-source 4, and that some use miscellaneous function 1 in JUMP (the halt
-addresses of H10) and reserved functional sources 13 and 22 (one word of
+source 4, and that some use miscellaneous function 1 in JUMP (the halts,
+H10) and reserved functional sources 13 and 22 (one word of
 microcode 323 each, H2). Whether a word
 OA modification builds has one of these forms, is for the T0 counter of
 4.5; the last item stays provisional until a histogram of bus addresses
@@ -353,7 +353,7 @@ increments it.
 
 **Facts of one microload.** Some facts hold for one microload only:
 where its macroinstruction boundary is and which registers the boundary
-record reads (7.1), and where it halts (H10). For microcode 323 they are
+record reads (7.1). For microcode 323 they are
 one record of the profile's `ucode` table, keyed by the SHA-256 of the
 control-store contents they hold for. Compiled code (11.3, 11.4) carries
 the same kind of key. The fetch-source module gives the one way to reach
@@ -369,8 +369,8 @@ digest IDNT records (6.2). The module keeps it with the generation it was
 computed at and recomputes it only when a lookup finds the generation
 changed, charged 16,384 budget units (9.3). The run loop makes a lookup
 before a step only where a fact is needed: when the step's word is a
-DISPATCH through a dispatch address a record names as its boundary, when
-`upc` is an address a record names as a halt, and in deterministic mode
+DISPATCH through a dispatch address a record names as its boundary, and in
+deterministic mode
 at the first step of each generation (9.1). Because a write completes
 between steps (3.2), the lookup before a step sees the store the step's
 word came from. A program that rewrites the control store word by word
@@ -496,7 +496,7 @@ is imported.
   and not from the release tree. It never reads usim, the System 100
   sources, or the microcode's source, listings or symbol files. It uses
   the addresses and names the profile's `ucode` table records (`OPDTB`,
-  `M-AP`, the halt addresses) as cited facts, as it uses `cadr.json`;
+  `M-AP`) as cited facts, as it uses `cadr.json`;
   decision O9's exclusion of symbolic names concerns the divergence report
   (4.4). It may see microcode words that a run executed, as data, in the
   form 4.4 gives. It writes the emulator and the assembler `tools/uasm`, whose
@@ -607,7 +607,7 @@ would be unsafe in the runtime (4.2).
 | H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register and enters the microload at control-store address 6; T0 from an all-zero power-on state passes the PROM's self-test | Parse the image; boot T0 and the oracle from power-on and compare at the PROM's exit | The loader of section 5.3. The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`) |
 | H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | usim's reset code as the cited source; the comparison at the PROM's exit | usim's behaviour, marked oracle-only |
 | H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | The oracle's micro record across the PROM's exit; the schematic's fetch timing | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
-| H10 | The microcode and the PROM stop the machine at addresses the symbol tables name (the illegal-operation entry, the PROM's failure loops) | Read the mechanism from usim and the symbol tables | T0 stops `HALT` when `upc` reaches a halt address in force. Control-store halts: in the microload record, in force when the lookup returns it (3.6). PROM halts: in force while the PROM is enabled; only the profile's PROM is accepted (10) |
+| H10 | The machine halts only through a JUMP with miscellaneous function 1 (HALT-CONS) | Closed: usim's rule, and the H12 census shows microcode 323's halts (`ILLOP` at 19, `XHALT` at 112) are such JUMPs | T0 halts after the step of a JUMP with miscellaneous function 1 (`cadr.json` `misc_functions`); no address list exists |
 | H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
 | H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field; a T0 counter for forms that arise only after OA modification | A form outside the set stops where it executes |
 | H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | The adapter's count at boundary 1 and a histogram of micro-PCs by phase over the boot | None needed for correctness; it sets section 11's priorities |
@@ -1011,7 +1011,7 @@ Stops are a closed set:
 | Stop | Meaning |
 |---|---|
 | `BUDGET` | The slice finished; resumable |
-| `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1, or a halt address (H10). The report names the micro-PC |
+| `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
 | `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
 | `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
 
@@ -1220,7 +1220,7 @@ under its seed.
 | Delayed effects | H17 and H18 microprograms: the advance in a main-loop return's own step, with and without a fetch; a read's word reaching MD two steps after the start; a read that follows a PDL-buffer, SPC or map write | The advance made one step late; the forced bit 1 omitted; MD delivered at the next step; the write mark not kept, so the H18 count misses the read |
 | Images complete at every step | A run cut after every step, with a save and a load between, ends in the state of the uncut run, on the vectors and the fixtures | One pending field left out of the writer |
 | Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were | The generation increment removed from each mutator in turn; a bus reset that clears PROM-disable |
-| Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary and halt addresses are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
+| Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary address and registers are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
 | Experiment vectors ran | Each microprogram reaches its end address after the recorded number of steps | A vector with one result word changed; a program cut short, whose run must fail on the step count |
 | Census | Every control-store word of the PROM and `MCR1` has a handler | A microload with one word changed to a reserved functional source is reported at that address |
 | State image | Round trip of oracle exports; every reader rule has a rejected sample; a load given a PROM other than IDNT's is refused; libFuzzer over the reader | One rule's check removed at a time, the PROM check included: the test that expects that rule's sample to be rejected must fail |
@@ -1464,7 +1464,7 @@ boots to the Listener in the native build. G2w is the same in Wasm.
 | S0.13 | Microload census over the PROM and `MCR1` (H12) | A sorted, diffable report of forms by count |
 | S0.14 | Fork: the four changes of 7.5; the S0.7 images exported again | Two runs give identical output; `tools/state-image` validates version 3 |
 | S0.15 | `tools/uasm`, the scratch-disk builder and experiments H2 to H8, H17 | One evidence note and one vector set for each experiment |
-| S0.16 | H1, H9, H10, H13, H20: counts, PROM and reset facts, halts, boot profile, the boot character; the `MCR1` microload record in the `ucode` table (3.6) | Evidence notes; the register updated in place |
+| S0.16 | H1, H9, H13, H20: counts, PROM and reset facts, boot profile, the boot character; the `MCR1` microload record in the `ucode` table (3.6) | Evidence notes; the register updated in place |
 
 **S2: the processor**
 

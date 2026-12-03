@@ -574,13 +574,6 @@ that falls outside or between its packages.
 
 ### Boot
 
-- [Medium] docs/microcode-engine.md H10 and `cadr.json` `HALT-CONS`
-  (spec role): two halt rules with different stop points. The loaded
-  halts are JUMPs with misc function 1 (H12 census), which usim executes
-  and then halts on; H10 stops when `upc` reaches the address, one step
-  earlier, so the reported micro-PC and SPC state differ from the oracle's.
-  Choose the instruction rule and drop the address list, or define H10's
-  stop as after the JUMP executes.
 - [Medium] src/image/save.c `save_a_memory` and src/image/load.c: the
   A-memory registers lm_load reads facts from and lm_save writes are two
   hand-kept lists; a fact added to one side round-trips as 0 unnoticed. Put the pair
@@ -628,10 +621,6 @@ that falls outside or between its packages.
   8645 (profiles/100/evidence/H12.md). Specify what the hardware reads
   (H2 vectors), and whether either word executes (T0 counter), before the
   gate that runs past them; until then T0 stops there.
-- [Medium] profiles/100/cadr.json, `misc_functions` 1 (HALT-CONS): the
-  PROM (15 words) and `MCR1` (addresses 0, 19 `ILLOP` and 112 `XHALT`)
-  carry it in JUMP words, so the halt behaviour must be specified with
-  H10 before the PROM boot gate (S3.4).
 - [Medium] src/image/load.c `localp_derived`: `lm_load` peeks the entry
   state at `ap - 1` with `lm_mem_peek`, which meets an absent frame
   without a report and leaves `localp_known` clear. Make the derivation's

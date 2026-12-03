@@ -134,7 +134,7 @@ no source text.
 |---|---|---|
 | `cadr` | microinstruction fields, functional sources and destinations, ALU function table, byte mask rule, jump conditions, transfer types, map layout, bus map, microload file format | T0, the tiers, `tools/uasm` |
 | `io` | device register addresses and layouts, interrupt assignments, display geometry | devices |
-| `ucode` | one record per microload, keyed by the SHA-256 of its control store: the boundary dispatch address and the registers the boundary record reads, halt addresses; Lisp-visible microcode variables and error-table entries | the run loop through the fetch source's lookup (4.2); tools |
+| `ucode` | one record per microload, keyed by the SHA-256 of its control store: the boundary dispatch address and the registers the boundary record reads; Lisp-visible microcode variables and error-table entries | the run loop through the fetch source's lookup (4.2); tools |
 | `disk` | label format, partition table, band header, block geometry | disk attach, `lm label`, band reader |
 | `word`, `isa`, `misc`, `layout` | word fields and datatypes; macroinstruction fields and operations; fixed areas and wired table formats | tools: disassembler, band reader, census, the divergence report, page-hash-table walks |
 | `fef`, `frame`, `sg`, `transport`, `catalog/` | microcode 323's behaviour at macroinstruction level | notes and tool input; they specify no runtime code |
@@ -244,7 +244,7 @@ address fetches ([engine](docs/microcode-engine.md) 3.6).
   is current. A derived form compares one number; it needs no list of
   mutators. The generation is not machine state and is not in an image.
 * **Facts of one microload.** The boundary address, the boundary record's
-  registers and the halt addresses hold for microcode 323 only. They are
+  registers hold for microcode 323 only. They are
   one `ucode` record, keyed by the control store's SHA-256, and are reached
   only through a lookup that returns the record and any installed compiled
   code whose key equals the current digest, and nothing while the PROM is
@@ -521,7 +521,7 @@ between slices. Stops are a closed set:
 | Stop | Meaning |
 |---|---|
 | `BUDGET` | The slice finished; resumable |
-| `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1, or a halt address (H10). The report names the micro-PC |
+| `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
 | `UNIMPLEMENTED` | A step reached hardware the engine does not model, or deterministic time met a control store with no microload record. The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
 | `FAULT` | A runtime invariant failed, the block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
 
