@@ -447,8 +447,8 @@ buffer words. A page fault on one of them that the pager resolves
 without a disk transfer (a map reload) continues; one that needs a
 transfer stops `FAULT` naming the address, as the interrupt microcode
 may not swap (uc-interrupt 43-46). Any other funnel status on one of
-them, the work budget's `LM_MEM_WORK_LIMIT` and the pager limit's
-`LM_MEM_PAGER_LIMIT` of instruction contract 3.2 included, stops the
+them, the work budget's `LM_MEM_WORK_LIMIT` and the service limit's
+`LM_MEM_SERVICE_LIMIT` of instruction contract 3.2 included, stops the
 delivery: `lm_kbd_deliver` returns `LM_DELIVERY_STOPPED` with the
 stop reported as an event delivery's (3.2), and the words already
 written stay.
@@ -491,7 +491,7 @@ its request holds (13.4).
 Each of these steps (the tick, each delivery, the service) is a unit
 of work of instruction contract 3.2: it starts with
 a unit opened, its guest accesses add to its own work count,
-and a funnel status inside it, the work and pager limits included,
+and a funnel status inside it, the work and service limits included,
 stops it with a report naming the step (tick, event delivery,
 Chaosnet service). A stop ends the boundary's work; the steps after it
 do not run.
@@ -778,8 +778,11 @@ and none of them carries Lisp semantics.
 
 * Pager contract (plan S3.2): a call that says, before acting,
   whether resolving a fault on a virtual address needs any disk
-  transfer (`lm_pager_fault_needs_disk(vm, va)`), so `%DISK-OP` and keyboard delivery stop where the
-  microcode would halt or may not swap; and the swap path runs the
+  transfer (`lm_pager_fault_needs_disk(vm, va, &needs)`, a pager
+  operation that returns the funnel's status, the service limit's
+  included, which stops the caller as any funnel status does), so
+  `%DISK-OP` and keyboard delivery stop where the microcode would halt
+  or may not swap; and the swap path runs the
   transfer of 2.4 through `lm_pager_disk_transfer(vm, command, clp,
   da)` (pager contract 19), which returns the funnel's status, as a
   fault has no instruction of its own. The swap's own run-light writes
@@ -1002,7 +1005,8 @@ the microcode reads and writes the registers, and its guest memory
 accesses are raw virtual accesses of whole words, as for the keyboard
 (section 3.2): a fault the pager resolves without a disk transfer
 continues, one that needs a transfer stops `FAULT` naming the address
-(`lm_pager_fault_needs_disk`, pager contract 13), and an address the
+(`lm_pager_fault_needs_disk`, pager contract 18; a status it returns
+stops the service as any funnel status does), and an address the
 funnel routes to a device window stops `FAULT`, so the service never
 re-enters a device. The interrupt-status writes that end the
 microcode's interrupt (uc-interrupt 177-183) have no counterpart.
@@ -1088,7 +1092,7 @@ Write the CSR with its read value whose bits 4-5 are replaced by e,
 which sets `enables` to e and changes nothing else.
 
 A stop inside the service (the bound above, a `FAULT` on a list or
-buffer word, or the work or pager limit of instruction contract
+buffer word, or the work or service limit of instruction contract
 3.2, the service being a unit of its own, section 4) leaves the steps already taken in place, the state as
 instruction contract 3.2 gives it. One service per boundary is the runtime's
 choice: the reference

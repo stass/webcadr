@@ -158,6 +158,8 @@ the machine and changing nothing. What an image does not carry stays
 behind (section 2): the disk layer and paging partition, the device
 record and the band's name, so a run from a saved boot stops at its
 first page-in, TV access or `%DISK-OP`.
+It refuses a machine whose last unit stopped at the work or service
+limit (instruction contract 3.2), whose state is for inspection only.
 `lm boot --state` uses it (section 5.5).
 
 * PMEM records every frame of the store that is not all zero; a store

@@ -652,7 +652,7 @@ to that unit's count: the binding swap of step 7 (section 6), the
 entry, and the pending tokens section 7 runs (7.4), a trap-and-restart
 token that resumes a trapped instruction's continuation included,
 however long that continuation walks. Any funnel status inside the
-take, `LM_MEM_WORK_LIMIT` and `LM_MEM_PAGER_LIMIT` included, ends it:
+take, `LM_MEM_WORK_LIMIT` and `LM_MEM_SERVICE_LIMIT` included, ends it:
 `lm_sb_take` returns false with the stop recorded as 3.2's stop of a
 boundary step (the step named as the sequence break, the boundary's
 `icount`, and the innermost token running when tokens run), and the

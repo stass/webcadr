@@ -368,9 +368,12 @@ word a virtual access reads or writes and one for each CAR, CDR or
 CAR-and-CDR step, per unit of work (an instruction, one step of a
 boundary's work, or a host entry, each starting the count at 0). It
 refuses, with no effect, the word past the work budget, and it bounds
-the pager services one unit starts by a host resource limit
-(instruction contract 3.2), so every loop that reads or writes guest
-memory is bounded without counting steps of its own. Compiled code may
+the services one unit starts (its fills of `xlate` from the page hash
+table and its pager operations) by a host resource limit (instruction
+contract 3.2). Every loop whose trip count comes from guest data
+charges at least one work unit an iteration, so it is bounded without
+counting steps of its own. A stop at either limit is terminal: the
+state stays as the unit left it at the refused access. Compiled code may
 inline the hit path of a read or write, adding to that count as the
 funnel does; it calls the funnel on any miss and whenever the count
 plus the access's words would pass the budget.
@@ -1326,7 +1329,7 @@ bounded. The work of one instruction, and of each step of a boundary's
 work, is bounded by construction: the access funnel counts the work
 units each such unit makes (its words accessed and list steps) and
 refuses the one past a fixed work budget, and it bounds the unit's
-pager services by a host resource limit, so a unit whose work grows
+fills and pager operations by a host resource limit, so a unit whose work grows
 with guest data (a list walk, a comparison, a continuation a sequence
 break resumes) stops with a report instead of running on
 ([instruction contract 3.2](docs/instruction-contract.md)). The

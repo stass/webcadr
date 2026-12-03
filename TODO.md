@@ -620,13 +620,14 @@ that falls outside or between its packages.
   write kind (contract 18, 19), so the transporter's
   `CHECK-PAGE-WRITE-FORCE` path of `lm_pager_fault` is unreachable; add it
   with the transporter.
-- [Low] src/core/pager.c `lm_pager_fault_needs_disk`: meant to change
-  nothing, but a broken table records its stop in the funnel's report.
-  It also answers true on any lookup stop, an absent frame included, so
-  the Chaos delivery (src/dev/chaos.c) stops `FAULT` "needs a disk
-  transfer" without naming the frame, and neither the fixture builder's
-  set E pass nor the lockstep test's absent-frame check sees it. Return
-  the lookup's status and stop through the memory report instead.
+- [Low] src/core/pager.c, include/lm/pager.h, src/dev/chaos.c
+  `lm_pager_fault_needs_disk`: returns a bool, true on any lookup stop,
+  an absent frame included, so the Chaos delivery stops `FAULT` "needs
+  a disk transfer" without naming the frame, and neither the fixture
+  builder's set E pass nor the lockstep test's absent-frame check sees
+  it. Pager contract 18 makes it a pager operation that begins with the
+  start step and returns the funnel's status, the answer in `&needs`;
+  change it and its callers to propagate the status.
 - [Low] src/core/pager.c `lm_pager_findcore`, `lm_pager_evict`,
   `lm_pager_create_frame`: their stops name page 0, not the frame or
   address argument.
@@ -1134,68 +1135,68 @@ that falls outside or between its packages.
   op_misc.c, op_store.c, op_equal.c, op_array.c, op_plist.c, op_call.c,
   op_tv.c, numbers.c, pager.c, boot_entry.c, src/dev;
   docs/instruction-contract.md 3.2: replace the per-routine step
-  counts with the one work budget of 3.2. The funnel keeps the work
-  count (one work unit per word a
-  virtual access reads or writes, once when it succeeds, plus one per
-  CAR, CDR and CAR-and-CDR step through a new `lm_mem_charge`; not code
-  fetches, physical accesses or the pager's and xlate's work inside an
-  access) and the pager service count, both set to 0 when the run loop's dispatcher, T1's code or the host
-  interface's wrapper opens a unit (`lm_mem_work_begin`/`_end`): each
-  instruction, `lm_sb_take`, the tick, each event delivery, the
-  Chaosnet service, `lm_boot` and each host call; an access with no
-  unit open returns `LM_MEM_NO_UNIT` and stops `FAULT`. Host inspection
-  and stop reports read through a new `lm_mem_peek` (resident pages
-  only, no pager, no count). `%DISK-OP`'s transfer charges one work
-  unit per page. An access
-  whose word would pass L = 2^24 - 1 returns a new `LM_MEM_WORK_LIMIT`
-  with no effect, and the pager's shared `begin()` past S = 2^14
-  operations returns a new `LM_MEM_PAGER_LIMIT` (through
-  `lm_mem_charge_service`), which
-  `lm_t0_mem_stop` and the boundary steps report as 3.2 says (an
-  `lm_mem_charge` refusal names the step and its object, not an
-  address); T1's inlined hit paths add to the count and leave to the
-  funnel when count + words would pass L. Expose `lm_mem_work_left`
-  and use it in the checks ahead of the work: numbers.c's
-  `8 * (s + i + j + 8) <= lm_mem_work_left()` (numbers contract 11)
-  and the TV rows' `5n` and `c(2h + 1) + 1` (21.2). Delete MEMQ's,
-  LENGTH's and ASSQ's link counts (`LIST_MAX_LINKS`), EQUAL's step
-  count (17.4), the indirect walk's link count (18.B4, `WALK_LINKS`),
-  20.2's former walk count and the callee contract's activation count.
-  Tests: in each formerly counted routine (MEMQ, LENGTH, ASSQ, a 20.2
-  walk, EQUAL at depth 0 and at the guest-call depth, the 17.6 string
-  loop, an indirect-array chain, a circular select-method list, callee
-  contract 4.2's walk, MEMQ down a symbol in cdr-of-symbol mode 2) a
-  circular structure stops with 3.2's report and 3.2's state; a stop
-  after side effects (an EQUAL past a guest call, a nonlocal 7.4 offer
-  loop) leaves the stores; an access at the limit reaches no device
-  handler; a trap whose handler group resumes a continuation keeps the
-  switching instruction's count; a sequence break whose scheduler
-  (A 101 set by the guest) resumes a continuation spinning on a
-  circular list stops with a sequence-break report, and a key delivered
-  at the next boundary after a long instruction is not refused; the
-  report of a work-limit stop is built in full; the count is the same
-  with the translation cache cold and warm and with two store sizes; a
-  loop of many instructions, each below the limit, never stops, in T0
-  and T1; a unit forced to thrash a small store stops at S with a
-  resource-limit report; the 1448-digit product of numbers contract B8
-  stops before its cons, the 1447-digit one is admitted at an
-  instruction's start and stops before its cons inside an inline callee
-  that has spent 4000 units, and the largest admitted product and
-  division finish below the limit (NU8). The state rule at the stop is
-  3.2's, with the shared rewind of the `op_plist.c ... op_pdl.c` item.
+  counts with the one work budget of 3.2. The funnel keeps two per-unit
+  counts, both set to 0 when the run loop's dispatcher, T1's code or the
+  host interface's wrapper opens a unit (`lm_mem_work_begin`/`_end`):
+  each instruction, `lm_sb_take`, the tick, each event delivery, the
+  Chaosnet service, `lm_boot` and each host call; an access with no unit
+  open returns `LM_MEM_NO_UNIT` and stops `FAULT`. The work count: one
+  per word a virtual access reads or writes, once when it succeeds, and,
+  through a new `lm_mem_charge`, one per CAR, CDR and CAR-and-CDR step,
+  per `%DRAW-CHAR` row (21.7 step 7) and per page `%DISK-OP` moves; past
+  L = 2^24 - 1 a new `LM_MEM_WORK_LIMIT` with no effect. The service
+  count: one per `xlate` fill, charged at the funnel's one fill path, and
+  one per pager operation, charged in the pager's shared start step,
+  through `lm_mem_charge_service`; past S = 2^17 a new
+  `LM_MEM_SERVICE_LIMIT`. Both stops are terminal: `lm_t0_mem_stop` and
+  the boundary steps report them as 3.2 says (the row, `pc` and `sp` at
+  the unit's start, the refused address, charge or service) and leave
+  the state as at the refused access. The stop record marks a limit
+  stop, and the shared rewind of the `op_plist.c ... op_pdl.c` item
+  skips it, so the per-file rewinds keyed on `stop.trap == NULL`
+  (LENGTH, `%SPREAD`, SHRINK-PDL-SAVE-TOP, the stores, EQUAL, the bus
+  and plist rows) must go through that helper first; the state image
+  writer refuses a machine stopped at a limit. The fill charge sits in
+  mem.c's one table lookup (`lookup()`, used by the access fill and
+  `map_flags`); `lm_mem_peek` gets a search that charges nothing.
+  Host inspection and stop reports read through a new `lm_mem_peek`
+  (resident pages only, no pager, no count). T1's inlined hit paths add
+  to the count and leave to the funnel when count + words would pass L.
+  Delete: MEMQ's, LENGTH's and ASSQ's link counts (`LIST_MAX_LINKS`),
+  EQUAL's step count (17.4), the indirect walk's link count (18.B4,
+  `WALK_LINKS`), 20.2's former walk count, the callee contract's
+  activation count, and numbers.c's ahead-of-work check
+  (`8 * (s + i + j + 8)` and its stop reason); the TV rows get no
+  drawing check. Tests: in each formerly counted routine (MEMQ, LENGTH,
+  ASSQ, a 20.2 walk, EQUAL at depth 0 and at the guest-call depth, the
+  17.6 string loop, an indirect-array chain, a circular select-method
+  list, callee contract 4.2's walk, MEMQ down a symbol in
+  cdr-of-symbol mode 2) a circular structure stops with 3.2's report
+  and the state at the refused access (a circular LENGTH keeps its count
+  in the argument slot); a stop after side effects (an EQUAL past a
+  guest call, a nonlocal 7.4 offer loop) leaves the stores; an access
+  at the limit reaches no device handler; a trap whose handler group
+  resumes a continuation keeps the switching instruction's count; a
+  sequence break whose scheduler (A 101 set by the guest) resumes a
+  continuation spinning on a circular list stops with a sequence-break
+  report, and a key delivered at the next boundary after a long
+  instruction is not refused; the count is the same with `xlate` cold
+  and warm and with two store sizes; a loop of many instructions, each
+  below the limit, never stops, in T0 and T1; a unit forced to thrash a
+  small store, and one that rewrites a resident page's table entry and
+  reads the page in turn, stop at S with a resource-limit report; a
+  bignum product whose digit reads pass L stops inside its loop with
+  its block consed; a `%DRAW-CHAR` of 2^24 rows off the sheet with
+  `LPL` = 0 stops at L. src/core/op_tv.c cites 21.8's column loop as
+  step 6; it is step 5.
 - [Medium] docs/instruction-contract.md 3.2, docs/pager-contract.md 3:
-  L and the pager service limit S are provisional. Run 3.2's
-  experiment (each unit's largest work count by row and boundary step,
-  and its largest service count at two store sizes; the worst-case
-  legitimate instructions; the host time of a 2^24-unit walk and of S
-  services that each scan every frame, in the native and Wasm builds)
-  and set L and S from it as 3.2 says.
-- [Medium] docs/numbers-contract.md 11: the ahead-of-work bound W =
-  8(s+i+j+8) leaves out the allocator's region walk inside each cons,
-  so an admitted bignum operation can still reach the work limit in
-  that walk (the claim is narrowed to its own work, with the budget as
-  the backstop). Bound the walk per cons and add it to W, or keep the
-  narrowed claim if NU8's measurement shows the walk is a few units.
+  L and the service limit S are provisional. Run 3.2's experiment
+  (each unit's largest work count by row and boundary step, and its
+  largest service count, fills and pager operations apart, at two store
+  sizes from a cold and a warm `xlate`; the worst-case legitimate
+  instructions; the host time of a 2^24-unit walk and of S services
+  that each scan every frame, in the native and Wasm builds) and set L
+  and S from it as 3.2 says.
 
 ## Planned features
 
@@ -1339,9 +1340,6 @@ that falls outside or between its packages.
   `%REMAINDER-DOUBLE`, `BIGNUM-TO-ARRAY`, `ARRAY-TO-BIGNUM` and
   `%COMPLEX-CONS`. Specify them in the same contract when a workload
   needs them; `\` and `INTERNAL-FLOOR-1` run often in the boot.
-  `XREM`, `REMAINDER-BIG-BIG` and the bignum GCD run the quadratic
-  `BIDIV` loop, so they need numbers contract 11's check ahead of the
-  work when specified, or they stop part-way after consing.
 - [Medium] docs/numbers-contract.md section 15, docs/callee-contract.md
   12.3: the support-vector call of 6.5 is `lm_ucall` with `ARITH-OUT`'s
   micro-stack tokens, which the contract does not yet name with their
@@ -1378,7 +1376,9 @@ that falls outside or between its packages.
   `run_end`, `start_t` and `run_row`, `stop_at_start`, MEMQ's start record,
   `lm_t0_rewind`), each keyed on `stop.trap == NULL`. Make one shared
   funnel (record sp, t and the argument words; run a body with a context
-  pointer; rewind on a non-trap stop) and route the misc rows through it.
+  pointer; rewind on a row's own non-trap stop, never on a work or
+  service limit stop, instruction contract 3.2) and route the misc rows
+  through it.
 - [Medium] docs/instruction-contract.md 21.11: the experiments of 21.11
   (OQ1, OQ2, TQ1-TQ5, BQ1) close the provisional points of the section
   21 rows; TQ2 decides whether the boot's TV rows need the

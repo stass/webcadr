@@ -103,18 +103,22 @@ the swap-status change (section 4.1), then, for a write to a page whose
 map status is 3, the read/write-first update (section 4.2). A third miss
 on one access is `FAULT`.
 
-**The service limit.** That bounds the services of one access; their
-number in one unit of work (an instruction, a boundary step or a host
-entry) is bounded by the service count of instruction contract 3.2.
-Every operation of the pager (section 18), whichever caller starts it
-(a fault, the allocator's touch, a misc row of section 12), begins
-with one shared start step, and that step takes one from the count
-(`lm_mem_charge_service()`) before it reads or changes anything. Past
-the host's limit S the operation returns `LM_MEM_PAGER_LIMIT`, the
-pager's state, the tables and the disk unchanged, and the unit stops
-as 3.2 says. The limit is a host resource limit, as the store size is: which
-services a unit needs depends on the configured store, so it is not a
-pager stop of section 15 and no guest state records it.
+**The service limit.** That bounds the pager calls of one access;
+their number in one unit of work (an instruction, a boundary step or a
+host entry) is bounded by the service count of instruction contract
+3.2, which counts these operations and the funnel's fills of `xlate`
+alike. Every operation of the pager that returns the funnel's status
+(section 18: all but `lm_pager_attach`, `lm_pager_detach` and
+`lm_pager_partition`, which run outside units and walk nothing),
+whichever caller starts it (a fault, the allocator's touch, a misc row of section 12,
+`lm_pager_fault_needs_disk`), begins with one shared start step, and
+that step takes one from the count (`lm_mem_charge_service()`) before
+it reads or changes anything. Past the host's limit S the operation
+returns `LM_MEM_SERVICE_LIMIT`, the pager's state, the tables and the
+disk unchanged, and the unit stops as 3.2 says, terminally. The limit
+is a host resource limit, as the store size is: which services a unit
+needs depends on the configured store, so it is not a pager stop of
+section 15 and no guest state records it.
 
 Two modifiers come with the kind, never from guest state:
 
@@ -768,18 +772,23 @@ The runtime exposes, in `src/core/pager.c` and `include/lm/pager.h`
 - **`lm_pager_findcore(vm, scavenging, &frame)`**: sections 6 and 7.
 - **`lm_pager_evict(vm, frame, &done)`**: section 12.5; `done` false
   when the frame holds no hashed page.
-- **`lm_pager_fault_needs_disk(vm, va)`**: whether resolving a fault
-  on `va` now would run a transfer (section 5 step 6, or a
-  write-back in section 7), computed without changing anything; the
-  device contract (section 10) uses it where the microcode may not swap.
+- **`lm_pager_fault_needs_disk(vm, va, &needs)`**: `needs` says
+  whether resolving a fault on `va` now would run a transfer (section 5
+  step 6, or a write-back in section 7), computed without changing
+  machine state; the device contract (section 10) uses it where the
+  microcode may not swap. It is a pager operation like the others: it
+  begins with the start step (section 3) and returns the funnel's
+  status, `LM_MEM_OK` with the answer, or the status of what stopped
+  the question (`LM_MEM_SERVICE_LIMIT`, a table search's stop, a frame
+  at or past `n`) with `needs` unset, so a caller never reads a stop
+  as "needs a transfer".
 - **`lm_pager_page_in(vm, frame, vpage, &done)`**,
   **`lm_pager_create_frame(vm, pa)`**: sections 12.7, 12.4.
 
 Each returns the funnel's status (design 7: the pager runs inside the
 funnel, with no instruction of its own), except `lm_pager_touch` (true,
 or false after a stop), `lm_pager_attach` and `lm_pager_detach`
-(nothing), `lm_pager_partition` (the partition or none) and
-`lm_pager_fault_needs_disk` (the answer). The
+(nothing) and `lm_pager_partition` (the partition or none). The
 misc rows of section 20 are thin handlers over these.
 
 ## 19. Dependencies
