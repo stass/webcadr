@@ -694,10 +694,18 @@ that falls outside or between its packages.
   to `*QUO` and `%DIV`) have no contract. Their routines follow the
   pattern of 13.3-13.5 (uc-arith, uc-logical, uc-fctns); `*MAX` ranks 47
   and `*MIN` 59 in frequency.txt.
-- [Medium] docs/instruction-contract.md 13.11 (AU2-AU6): reference fixtures
-  for `/` and `*` on each sign pair and at the fixnum boundaries, `x / 0`,
-  one wrong-type operand per row of 13.5 (proceeding with a fixnum, to
-  check the saved `M-1`), and `SETE-1+` into a local (the slot's CDR code).
+- [Medium] tests/fixtures/100, docs/fixtures.md 11 item 1,
+  docs/instruction-contract.md 13.11 (AU2-AU6): a second, purpose-made
+  fixture run. Its hand-written session script compiles and calls small
+  functions that use the six forms the S0.11 run executes but no clean
+  window holds (`tests/fixtures/100/s011/uncovered.txt`: `AREFI-NEW
+  COMMON-LISP-AR-1`, `QIND4 PUSH-CDR-IF-CAR-EQUAL`, `QIND1 LOGXOR`,
+  `QIND1 /`, `QIND4 MAKE-STACK-CLOSURE`, `QIND1 LOGIOR`), and the cases
+  of AU2-AU6: `/` and `*` on each sign pair and at the fixnum
+  boundaries, `x / 0`, one wrong-type operand per row of 13.5
+  (proceeding with a fixnum, to check the saved `M-1`), and `SETE-1+`
+  into a local (the slot's CDR code). Once it covers them, delete
+  `s011/uncovered.txt`.
 - [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
   (docs/build.md). State-image input needs a virtual view of the image:
   its frames are physical (`lm/state_image.h`), so a word reader must find

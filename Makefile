@@ -247,8 +247,8 @@ check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label,
-# lm disasm, lm band, lm census, lm state and lm fixture, in the current
-# VARIANT.
+# lm disasm, lm band, lm census, lm state and lm fixture, and the check of
+# the committed fixtures, in the current VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
@@ -257,7 +257,8 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_state.rb tests/integration/test_lm_fixture.rb \
-		tests/integration/test_state_image_seeds.rb
+		tests/integration/test_state_image_seeds.rb \
+		tests/integration/test_committed_fixtures.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \

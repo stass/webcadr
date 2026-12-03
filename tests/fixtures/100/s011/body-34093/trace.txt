@@ -1,0 +1,7 @@
+# usim adapter trace 2
+# boundary: DISPATCH through OPDTB (D-MEM 2300)
+# registers: M-INST-BUFFER M-MEM 31, M-AP M-MEM 21, A-PDL-BUFFER-HEAD A-MEM 432, A-PDL-BUFFER-VIRTUAL-ADDRESS A-MEM 431
+# digest: FNV-1a 64 over le32 pc, sp, tos, fp per boundary
+# D count digest | I count upc pc inst sp tos fp | X count kind
+I 34093 166 51430134 42007 634242 20602071443 634241
+I 34094 166 51430136 115267 634243 33404120515 634241

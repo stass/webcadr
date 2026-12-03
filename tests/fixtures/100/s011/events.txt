@@ -1,0 +1,17 @@
+# The S0.11 session (profiles/100/evidence/S0.11.md): boot to the Listener
+# with a fixed date, then six Listener forms. Written by hand.
+150000000 type 12/2/86 12:00
+150000000 key return
+160000000 type y
+265000000 type (plus 1 2)
+265000000 key return
+270000000 type (defun f (x) (times x x))
+270000000 key return
+280000000 type (f 7)
+280000000 key return
+285000000 type (compile 'f)
+285000000 key return
+330000000 type (f 7)
+330000000 key return
+335000000 type (list 1 2 3)
+335000000 key return

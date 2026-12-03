@@ -1,0 +1,12 @@
+# Required rows of this run that no fixture holds (docs/fixtures.md
+# section 11): the S0.11 run executes each of them, but no clean window
+# with only allowed rows holds one, so the window pass had nothing to
+# build. A second, purpose-made run covers them (TODO.md). The audit
+# counts these rows as not required here and reports one that a fixture
+# does hold.
+AREFI-NEW COMMON-LISP-AR-1
+QIND4 PUSH-CDR-IF-CAR-EQUAL
+QIND1 LOGXOR
+QIND1 /
+QIND4 MAKE-STACK-CLOSURE
+QIND1 LOGIOR
