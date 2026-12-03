@@ -231,7 +231,12 @@ its next flush. The two differ only for a reference to freed pages.
 This holds by construction in the store routine (section 4.5), which every
 write reaches, without any record of which table entry an `xlate` entry
 came from: the table itself says. The table's place in the store and the
-wired size are declared to the funnel together. A page is *backed* when it
+wired size are declared to the funnel together. System 100 changes them
+only in the sequences the runtime implements in place of the microcode's
+boot, `%DISK-RESTORE` and `%DISK-SAVE`, each of which declares them
+again; no Lisp code stores them, and the declared values, not the
+guest-visible system-communication words, are what the funnel uses
+(`profiles/100/evidence/paging-table-writers.md`). A page is *backed* when it
 is paged, at or above the wired size, and its `xlate` entry is neither a
 miss nor a device entry.
 

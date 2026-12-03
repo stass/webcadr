@@ -39,7 +39,10 @@ class TestGenTransportTable < Minitest::Test
   def test_unverified_outcomes_and_bits_are_marked
     header = generate
     assert_includes header, %({ LM_ACTION_SELF_REFERENCE, true, "TRANS-SRP", NULL }, /* DTP-SELF-REF-POINTER, map bit 0, UNVERIFIED */)
-    assert_includes header, "transport bit 5 UNVERIFIED:"
+    marked = edited do |t|
+      t[:i_arg_bits].find { _1[:family] == "transport" && _1[:bit] == 5 }.merge!(status: "unverified", confirm: "c")
+    end
+    assert_includes generate(marked), "transport bit 5 UNVERIFIED:"
   end
 
   def test_classes_and_read_barriers_follow_the_table

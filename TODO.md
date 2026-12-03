@@ -541,14 +541,6 @@ that falls outside or between its packages.
   (the variable's initial value, 76776000) is stated only in E4's prose.
   Record the initial value with its citation in a table and have the
   generator check it against the paged limit.
-- [Medium] include/lm/mem.h `lm_mem_set_page_table`, design.md 4.3: the
-  funnel relies on the table's place and the wired size being declared
-  again whenever they change. Whether System 100 changes either after
-  boot is not established (spec role: check what writes
-  `%SYS-COM-WIRED-SIZE` and the page table area's place). If the guest
-  can, declare the wired-size word's store index too and have the store
-  routine drop every non-device entry when it is written, so a shrunk
-  wired size cannot leave unbacked entries.
 - [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
   reports only the page and entry, the same as a bad entry.
 - [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
@@ -564,11 +556,6 @@ that falls outside or between its packages.
   the constant's register to the map write or bound it by the field;
   nothing checks that every `forward` kind has an address rule; only a
   `(LISP-BYTE f) MD` test counts as testing the word.
-- [Low] profiles/100/transport.json `TRANS-MONITOR`: its I-ARG test names
-  the A-constant 40, so the bit it tests (bit 0 by the assembler, bit 5
-  by the comment's intent) is unknown, and its trap continues to the
-  following word on restart, which the shared `trap` end does not say.
-  Disassemble the instruction in the microcode image to settle the bit.
 - [Medium] src/core/mem.c, design.md 4.5, 8.1: three table outcomes stop
   with `LM_MEM_UNIMPLEMENTED` because they depend on state the tables do
   not describe: `self_reference` (every D-TRANSPORT read of a

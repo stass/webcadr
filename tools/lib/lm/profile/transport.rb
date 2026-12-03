@@ -104,21 +104,24 @@ module LM
 
       LOCKSTEP = "design.md 13.1: the lockstep differential against the reference microcode"
 
+      # Where the reading of an I-ARG test that names an A-constant and no
+      # bit field is established.
+      A_CONSTANT_TEST = "profiles/100/evidence/trans-monitor.md"
+
       # What each I-ARG bit asks of each family of handlers, in the words of
       # this table; the tests that read each bit are found in the handlers.
-      # A meaning given as a hash is unverified.
       I_ARG_BITS = {
         "transport" => {
-          0 => "follow an external-value-cell pointer (and resolve a self-reference pointer) instead of returning it",
+          0 => "follow an external-value-cell pointer (and resolve a self-reference pointer) instead of returning " \
+               "it; trap on a monitored self-reference pointer",
           1 => "do not transport a pointer to old space: the cell is about to be overwritten, or only its CDR code " \
                "is wanted; a forwarding word into old space is still transported",
           2 => "halt on an external-value-cell pointer that would be returned, or a one-Q-forward that would be " \
                "followed",
           3 => "return a one-Q-forward instead of following it: only the CDR code is wanted",
           4 => "return a word of a trapping data type instead of trapping",
-          5 => { "meaning" => "the cell will be written: a monitored self-reference pointer traps",
-                 "status" => "unverified",
-                 "confirm" => "#{LOCKSTEP}: TRANS-MONITOR's test names an A-constant, not a bit field" }
+          5 => "the cell will be written; no handler tests it (TRANS-MONITOR's test of the A-constant 40 " \
+               "assembles as a test of bit 0: #{A_CONSTANT_TEST})"
         },
         "write_test" => {
           0 => "the test comes from the PDL-buffer dumper, whose own site adds this bit: the handlers return " \
@@ -140,7 +143,13 @@ module LM
       # Labels that end a transport rather than handle a data type, and the
       # file each is defined in. TRANS-REALLY-TRAP must hold the
       # (ERROR-TABLE TRANS-TRAP) its outcome names.
-      ENDS = { "TRANS-DROP-THROUGH" => RETURN, "TRANS-REALLY-TRAP" => TRAP, "ILLOP" => ILLEGAL }.freeze
+      TRAP_LABEL = "TRANS-REALLY-TRAP"
+      ENDS = { "TRANS-DROP-THROUGH" => RETURN, TRAP_LABEL => TRAP, "ILLOP" => ILLEGAL }.freeze
+      # What a restarted trap does; tests() refuses a handler that jumps to
+      # the trap instead of calling it.
+      TRAP_RESTART = "each handler that traps calls #{TRAP_LABEL}: when the error handler restarts the trap, the handler " \
+                     "continues after its test with its otherwise (TRANS-TRAP returns the replacement word; " \
+                     "TRANS-MONITOR discards it and reads the following word)"
       END_FILES = { "TRANS-DROP-THROUGH" => TRANSPORTER, "TRANS-REALLY-TRAP" => TRANSPORTER, "ILLOP" => HALT }.freeze
       # The shared code that follows a forwarding word's pointer.
       FOLLOW = "TRANS-INVZ"
@@ -175,7 +184,7 @@ module LM
         "TRANS-SRP" => { file: TRANSPORTER, rules: [[MONITOR_FLAG, :set, "TRANS-MONITOR"], [0, :clear, "TRANS-EVCP-1"]],
                          depends_on_word: true,
                          otherwise: depends("self_reference", on: "monitor, relocation and map-leader flags, and SELF,") },
-        "TRANS-MONITOR" => { file: TRANSPORTER, rules: [[[:mask, 0o40], :set, "TRANS-REALLY-TRAP"]],
+        "TRANS-MONITOR" => { file: TRANSPORTER, rules: [[0, :set, "TRANS-REALLY-TRAP"]],
                              otherwise: forward("following_word") },
         "EXTRA-PDL-TRAP" => { file: TRANSPORTER, rules: [[0, :set, "EXTRA-PDL-TRAP-0"]], family: "write_test",
                               depends_on_word: true, otherwise: depends("extra_pdl_check", on: "pointer and destination") },
@@ -271,7 +280,8 @@ module LM
         {
           "dispatch_index" => index, "unused_data_types" => unused, "map_bits" => map_bits,
           "i_arg_bits" => i_arg_bits(handlers), "access_kinds" => { "form" => "ASSIGN", "entries" => kinds },
-          "handlers" => { "entries" => handlers }, "forward_addresses" => forward_addresses(files, items),
+          "handlers" => { "trap_restart" => TRAP_RESTART, "entries" => handlers },
+          "forward_addresses" => forward_addresses(files, items),
           "dispatches" => dispatches,
           "old_space" => old_space(files, items, types:, unused: unused.fetch("value"), index:),
           "data_type_classes" => data_type_classes(dispatches), "actions" => outcomes,
@@ -476,7 +486,6 @@ module LM
         tested, sense, target = test.fetch("rule")
         key, value = case tested
                      in String then ["word_field", tested]
-                     in [:mask, mask] then ["i_arg_mask", mask]
                      in Integer then ["i_arg_bit", tested]
                      end
         { key => value, "when" => sense.to_s, "then" => step(target), **test.except("rule") }
@@ -485,34 +494,42 @@ module LM
       def step(target) = target.is_a?(String) ? { "label" => target } : target
 
       # The tests of a block, in order, each a bit test (HEAD) of: an I-ARG
-      # bit, (HEAD (BYTE-FIELD 1 bit) READ-I-ARG target), or, unverified,
-      # (HEAD READ-I-ARG (A-CONSTANT mask) target) with one bit in mask,
-      # which TRANS-MONITOR uses; or a named field of the word, (HEAD
-      # (LISP-BYTE field) MD target). Any other instruction naming
-      # READ-I-ARG is refused.
+      # bit, (HEAD (BYTE-FIELD 1 bit) READ-I-ARG target); an I-ARG test
+      # naming an A-constant and no bit field, (HEAD READ-I-ARG (A-CONSTANT
+      # n) target), which TRANS-MONITOR uses and which tests bit 0 (the
+      # A-source does not select the tested bit and the rotation is 0); or
+      # a named field of the word, (HEAD (LISP-BYTE field) MD target). Any
+      # other instruction naming READ-I-ARG is refused. A test that goes to
+      # TRANS-REALLY-TRAP must call it, so that a restarted trap continues
+      # in the handler.
       def tests(file, block)
         block.filter_map do |item|
           case item
           in List[items: [Sym[name: TEST_HEAD => head], List[items: [Sym[name: "BYTE-FIELD"], Int[value: 1],
                                                                       Int[value: 0..5 => bit]]],
                           Sym[name: "READ-I-ARG"], Sym[name: target]], tail: nil]
-            { "rule" => [bit, sense(head), target], "citation" => file.cite(item) }
+            bit_test(file, item, head:, rule: [bit, sense(head), target])
           in List[items: [Sym[name: TEST_HEAD => head], Sym[name: "READ-I-ARG"],
-                          List[items: [Sym[name: "A-CONSTANT"], Int[value: Integer => mask]], tail: nil],
-                          Sym[name: target]], tail: nil] if (1..MAX_I_ARG).cover?(mask) && mask.nobits?(mask - 1)
-            { "rule" => [[:mask, mask], sense(head), target], "citation" => file.cite(item), "status" => "unverified",
-              "confirm" => "disassembling the instruction in the microcode image: the test names an A-constant " \
-                           "mask and no bit field, so the I-ARG bit it tests is not shown (in the assembler the " \
-                           "A-source does not select the tested bit, which suggests bit 0)" }
+                          List[items: [Sym[name: "A-CONSTANT"], Int], tail: nil], Sym[name: target]], tail: nil]
+            bit_test(file, item, head:, rule: [0, sense(head), target]).merge("evidence" => A_CONSTANT_TEST)
           in List[items: [Sym[name: TEST_HEAD => head], List[items: [Sym[name: "LISP-BYTE"], Sym[name: field]]],
                           Sym[name: "MD"], Sym[name: target]], tail: nil]
-            { "rule" => [field, sense(head), target], "citation" => file.cite(item) }
+            bit_test(file, item, head:, rule: [field, sense(head), target])
           else
             next unless nodes(item).any? { _1 in Sym[name: "READ-I-ARG"] }
 
             raise ExtractError, "#{file.path}:#{item.line}: reads READ-I-ARG but is not a test of one I-ARG bit"
           end
         end
+      end
+
+      def bit_test(file, item, head:, rule:)
+        if rule.last == TRAP_LABEL && !(head.start_with?("CALL-") && !head.end_with?("-XCT-NEXT"))
+          raise ExtractError, "#{file.path}:#{item.line}: goes to #{TRAP_LABEL} without calling it before the next " \
+                              "instruction"
+        end
+
+        { "rule" => rule, "citation" => file.cite(item) }
       end
 
       def sense(head) = head[TEST_HEAD, :sense].downcase.to_sym
@@ -530,8 +547,7 @@ module LM
             tested = handlers.select do |handler|
               handler.fetch("family") == family && handler.fetch("rules").any? { _1["i_arg_bit"] == bit }
             end
-            described = meaning.is_a?(Hash) ? meaning : { "meaning" => meaning }
-            { "family" => family, "bit" => bit, **described, "tested_by" => tested.map { _1.fetch("label") } }
+            { "family" => family, "bit" => bit, "meaning" => meaning, "tested_by" => tested.map { _1.fetch("label") } }
           end
         end
       end
@@ -771,7 +787,6 @@ module LM
         # A test of the word reached first leaves the outcome to the word,
         # which the handler's otherwise names.
         return handler[:otherwise] if rule in [String, *]
-        raise ExtractError, "#{label}: an I-ARG mask test decides no outcome" if rule in [Array, *]
 
         follow = rule ? rule.last : handler[:otherwise]
         follow.is_a?(String) ? outcome(follow, bits) : follow

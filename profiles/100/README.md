@@ -576,11 +576,14 @@ An entry read directly from the source has no `status`. Otherwise:
     either case read the following word); any other is returned through `TRANS-EVCP-1` by a
     kind without I-ARG bit 0 (`ILLOP` with bit 2) and resolved as an
     instance variable by a kind with it. `TRANS-MONITOR`'s test names the
-    A-constant 40 where the others name a bit field, so it is recorded as
-    that mask (`i_arg_mask`), unverified, and decides no derived outcome:
-    the comment's intent (trap on a write, bit 5) and the assembler's
-    reading (bit 0) disagree. Its trap is a call: on restart the read
-    still moves to the following word.
+    A-constant 40 where the others name a bit field; the assembled
+    instruction tests I-ARG bit 0, not the bit 5 its comment's intent (trap
+    on a write) suggests, so the extractor reads such a test as one of bit
+    0 and cites the disassembly (`evidence`,
+    `profiles/100/evidence/trans-monitor.md`). `trap_restart` states what
+    a restarted trap does: every handler calls `TRANS-REALLY-TRAP`, so it
+    continues after its test with its `otherwise` (`TRANS-MONITOR` reads
+    the following word); the extractor refuses a jump to the trap.
   - Outcomes (`action`): `return` the word; `transport`, the object is
     moved out of old space, the new pointer stored back and the word
     dispatched again; `forward` (`forward`: `external_value_cell`,
@@ -639,8 +642,8 @@ An entry read directly from the source has no `status`. Otherwise:
     handler restores the refill and transports as `TRANSPORT-NO-EVCP`;
     `D-ILLOP-IF-BAD-DATA-TYPE`, which no instruction dispatches on (its one
     use is commented out); and `D-TRANS-COPY`, which picks how a copy is
-    allocated. I-ARG bit 5 and `self_reference` stay unverified until the
-    lockstep differential settles them.
+    allocated. No handler tests I-ARG bit 5. `self_reference` stays
+    unverified until the lockstep differential settles it.
 
 ## Operation catalog
 

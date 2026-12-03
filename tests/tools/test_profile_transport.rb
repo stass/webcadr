@@ -311,12 +311,28 @@ class TestProfileTransport < Minitest::Test
     refuse(edit(T::TRANSPORTER, "(ERROR-TABLE TRANS-TRAP)", "(ERROR-TABLE OTHER)"), /ERROR-TABLE TRANS-TRAP/)
   end
 
+  def test_a_handler_jumping_to_the_trap_instead_of_calling_it_is_refused
+    refuse(edit(T::TRANSPORTER, "(CALL-IF-BIT-CLEAR (BYTE-FIELD 1 4) READ-I-ARG TRANS-REALLY-TRAP)",
+                "(JUMP-IF-BIT-CLEAR (BYTE-FIELD 1 4) READ-I-ARG TRANS-REALLY-TRAP)"),
+           /goes to TRANS-REALLY-TRAP without calling it/)
+  end
+
+  def test_a_handler_calling_the_trap_after_its_next_instruction_is_refused
+    refuse(edit(T::TRANSPORTER, "(CALL-IF-BIT-CLEAR (BYTE-FIELD 1 4) READ-I-ARG TRANS-REALLY-TRAP)",
+                "(CALL-IF-BIT-CLEAR-XCT-NEXT (BYTE-FIELD 1 4) READ-I-ARG TRANS-REALLY-TRAP)"),
+           /goes to TRANS-REALLY-TRAP without calling it before the next instruction/)
+  end
+
+  def test_handlers_state_that_a_restarted_trap_continues_in_the_handler
+    assert_match(/calls TRANS-REALLY-TRAP/, table.dig("handlers", "trap_restart"))
+  end
+
   def test_i_arg_bits_name_the_handlers_testing_them_by_family
     bits = table.fetch("i_arg_bits").to_h { [[_1.fetch("family"), _1.fetch("bit")], _1] }
 
-    assert_equal %w[TRANS-OLDP-EVCP TRANS-EVCP TRANS-SRP], bits.fetch(["transport", 0]).fetch("tested_by")
+    assert_equal %w[TRANS-OLDP-EVCP TRANS-EVCP TRANS-SRP TRANS-MONITOR], bits.fetch(["transport", 0]).fetch("tested_by")
     assert_equal %w[EXTRA-PDL-TRAP], bits.fetch(["write_test", 0]).fetch("tested_by")
-    assert_equal ["unverified", []], bits.fetch(["transport", 5]).values_at("status", "tested_by")
+    assert_equal [], bits.fetch(["transport", 5]).fetch("tested_by")
   end
 
   def test_old_space_dispatches_name_each_targets_action
@@ -399,11 +415,11 @@ class TestProfileTransport < Minitest::Test
            /TRANS-EVCP-1 tests the word but is not marked/)
   end
 
-  def test_a_monitor_pointer_reads_the_following_word_after_an_unverified_mask_test
+  def test_an_a_constant_i_arg_test_reads_as_a_test_of_bit_0
     monitor = table.dig("handlers", "entries").find { _1.fetch("label") == "TRANS-MONITOR" }
 
-    assert_equal [[0o40, "set", { "label" => "TRANS-REALLY-TRAP" }, "unverified"]],
-                 monitor.fetch("rules").map { _1.values_at("i_arg_mask", "when", "then", "status") }
+    assert_equal [[0, "set", { "label" => "TRANS-REALLY-TRAP" }, T::A_CONSTANT_TEST]],
+                 monitor.fetch("rules").map { _1.values_at("i_arg_bit", "when", "then", "evidence") }
     assert_equal({ "action" => "forward", "forward" => "following_word" }, monitor.fetch("otherwise"))
   end
 

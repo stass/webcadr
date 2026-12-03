@@ -99,11 +99,12 @@
     {
       "family": "transport",
       "bit": 0,
-      "meaning": "follow an external-value-cell pointer (and resolve a self-reference pointer) instead of returning it",
+      "meaning": "follow an external-value-cell pointer (and resolve a self-reference pointer) instead of returning it; trap on a monitored self-reference pointer",
       "tested_by": [
         "TRANS-OLDP-EVCP",
         "TRANS-EVCP",
-        "TRANS-SRP"
+        "TRANS-SRP",
+        "TRANS-MONITOR"
       ]
     },
     {
@@ -143,9 +144,7 @@
     {
       "family": "transport",
       "bit": 5,
-      "meaning": "the cell will be written: a monitored self-reference pointer traps",
-      "status": "unverified",
-      "confirm": "design.md 13.1: the lockstep differential against the reference microcode: TRANS-MONITOR's test names an A-constant, not a bit field",
+      "meaning": "the cell will be written; no handler tests it (TRANS-MONITOR's test of the A-constant 40 assembles as a test of bit 0: profiles/100/evidence/trans-monitor.md)",
       "tested_by": []
     },
     {
@@ -386,6 +385,7 @@
     ]
   },
   "handlers": {
+    "trap_restart": "each handler that traps calls TRANS-REALLY-TRAP: when the error handler restarts the trap, the handler continues after its test with its otherwise (TRANS-TRAP returns the replacement word; TRANS-MONITOR discards it and reads the following word)",
     "entries": [
       {
         "label": "TRANS-OLD",
@@ -680,7 +680,7 @@
         "family": "transport",
         "rules": [
           {
-            "i_arg_mask": 32,
+            "i_arg_bit": 0,
             "when": "set",
             "then": {
               "label": "TRANS-REALLY-TRAP"
@@ -690,8 +690,7 @@
               "line": 217,
               "sha256": "3f8632630d95f85d3247c617ffbe284c9314d0bc40730af6791e082a4877571c"
             },
-            "status": "unverified",
-            "confirm": "disassembling the instruction in the microcode image: the test names an A-constant mask and no bit field, so the I-ARG bit it tests is not shown (in the assembler the A-source does not select the tested bit, which suggests bit 0)"
+            "evidence": "profiles/100/evidence/trans-monitor.md"
           }
         ],
         "otherwise": {

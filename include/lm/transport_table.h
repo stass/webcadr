@@ -76,12 +76,12 @@ typedef enum lm_transport_dispatch {
 
 /*
  * The access kinds. The I-ARG bits mean:
- * transport bit 0: follow an external-value-cell pointer (and resolve a self-reference pointer) instead of returning it
+ * transport bit 0: follow an external-value-cell pointer (and resolve a self-reference pointer) instead of returning it; trap on a monitored self-reference pointer
  * transport bit 1: do not transport a pointer to old space: the cell is about to be overwritten, or only its CDR code is wanted; a forwarding word into old space is still transported
  * transport bit 2: halt on an external-value-cell pointer that would be returned, or a one-Q-forward that would be followed
  * transport bit 3: return a one-Q-forward instead of following it: only the CDR code is wanted
  * transport bit 4: return a word of a trapping data type instead of trapping
- * transport bit 5 UNVERIFIED: the cell will be written: a monitored self-reference pointer traps
+ * transport bit 5: the cell will be written; no handler tests it (TRANS-MONITOR's test of the A-constant 40 assembles as a test of bit 0: profiles/100/evidence/trans-monitor.md)
  * write_test bit 0: the test comes from the PDL-buffer dumper, whose own site adds this bit: the handlers return without copying the stored object
  */
 typedef enum lm_access_kind {
