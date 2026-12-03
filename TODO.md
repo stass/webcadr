@@ -14,9 +14,43 @@ that falls outside or between its packages.
 
 - [Medium] reference: the fork's usim, like upstream trunk, never answers the
   guest's Chaosnet TIME request on the release disk, so boot stops at the
-  date prompt, while the release's 2023 package set the date. Find out why
-  (S0.6 tracing) and decide whether the oracle keeps asking for the date,
-  which then comes from recorded keyboard input.
+  date prompt, while the release's 2023 package set the date. Deterministic
+  runs type the date from the event log (docs/reference.md); why TIME goes
+  unanswered is still unknown.
+- [Medium] usim fork (`adapter-events.c`): deterministic mode ignores the
+  mouse, which the SDL3 backend applies by writing `A-MOUSE-X/Y`,
+  `A-MOUSE-WAKEUP` and the IOB mouse registers from the main thread. Record
+  it as an event delivered at a boundary.
+- [Medium] usim fork: a keyboard boot code delivered at a boundary calls
+  `machine_control_boot` inside the dispatch microinstruction, whose `dsp()`
+  then overwrites `npc`; the reboot starts only after `npc` wraps. Apply the
+  boot between `uexec_step` calls (deterministic in record and replay, but
+  not clean).
+- [Medium] usim fork: in replay the local Chaosnet backend still queues
+  answers to the guest's requests that are never polled, so its queue grows
+  for the run; give replay a sink instead of a backend.
+- [Medium] usim fork: deterministic mode raises interval-timer vector 274
+  16 v instructions after a write of v (v = 0 fires at the next boundary);
+  neither the CADR documentation nor a run has confirmed the hardware
+  semantics or that System 100 uses the timer. Log writes of 764124 in a
+  boot to find out.
+- [Low] usim fork: in live usim a guest write of the interval timer
+  (`iob.c`) re-arms the 60 Hz `ITIMER_REAL` as a one-shot running the 60 Hz
+  handler, so the tick stops and vector 274 is never raised. Give the
+  interval timer its own deadline.
+- [Low] usim fork: the SDL3 mouse encoding in `iob_set_mouse_ready` masks
+  coordinates with `0x7777` where the other backends use `07777`;
+  `cold_boot_scancode`/`warm_boot_scancode` (`sdl3-keyboard.c`) use `<`
+  where `<<` is meant; `uch11_get_csr` masks the lost count to 0.
+- [High] usim fork (upstream code): `chaos_poll_udp` (`uch11-udp.c`) does not
+  reject datagrams shorter than the CHUDP header plus the hardware trailer
+  before `memmove(..., ret - sizeof header)`; a short datagram to the bound
+  UDP port wraps the length and crashes usim or reads out of bounds. Not
+  reachable with the local backend that `run-usim.sh` configures.
+- [Low] usim fork (`adapter-events.c`): the Chaosnet record/replay path has
+  not carried a packet (the boot receives none); exercise it with a run that
+  gets a STATUS answer. Event limits (2^24 events, 4096-word packets) are
+  far above what a boot needs; tighten them if logs grow.
 - [Low] usim fork: the 60 Hz interval timer keeps running while the exit
   dump is written; disarm it before `usim_quit()` so timer-driven state
   cannot change mid-save.

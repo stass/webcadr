@@ -22,6 +22,7 @@ conversion, with history, of the upstream fossil repository
 | Keep a host quit request across guest resets | A guest reset between a quit request and the join cannot restart the machine and hang the quit |
 | Bound guest-controlled Chaosnet lengths | A guest packet cannot overrun usim's buffers |
 | Add a macroinstruction trace | The trace adapter below (`adapter.c`), off unless configured |
+| Record and replay inputs | Deterministic mode below (`adapter-events.c`), off unless configured |
 | Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
@@ -120,13 +121,9 @@ yet known; S0.6 traces it. (The release's own 2023 usim package answered it from
 host clock, printed the banner "Experimental System 100.0", "Microcode
 323", "2048K physical memory, 16127K virtual memory", and continued.)
 
-Things the lockstep work must account for (plan S0.6, E14):
-
-- The date must be supplied as recorded keyboard input, which also pins
-  the guest clock instead of taking it from the host.
-- usim delivers the 60 Hz TV interrupt from a host interval timer, not by
-  instruction count.
-- Any Chaosnet traffic is an external input.
+In deterministic mode (above) the date comes from recorded keyboard
+input, the 60 Hz interrupt from the instruction count, and Chaosnet
+traffic from the event log.
 
 ## Trace adapter
 
@@ -183,6 +180,65 @@ the rest octal; `upc` is the dispatch's microinstruction address, `inst`
 the 16-bit instruction) for each of the first `trace_full` instructions.
 Traces are run data: keep them outside the repository
 (`/Volumes/Optaine/lispm/traces` on the development machine).
+
+### Deterministic mode: record and replay
+
+`record = FILE` or `replay = FILE` in the `[adapter]` section (with or
+without `trace`) puts usim in deterministic mode, which makes a run a
+function of the disk, the configuration and the event log
+(`profiles/100/evidence/E14.md` lists every input and how it is held):
+
+- **Time is the instruction count.** One microsecond per macroinstruction:
+  the IOB microsecond clock reads the count, the 60 Hz TV interrupt and
+  60-cycle counter tick at every multiple of 16667, and the interval timer
+  interrupt (vector 274) comes 16 v instructions after the guest writes v.
+  No host timer runs, and idling is off.
+- **Inputs arrive at boundaries.** Keyboard codes and received Chaosnet
+  packets are delivered just before a macroinstruction is dispatched,
+  when the device can take them (keyboard buffer or receive buffer empty).
+  Disk transfers are synchronous in usim and are not inputs. The mouse is
+  not handled: live mouse input is ignored. Record and replay require
+  `[chaos] backend = local` (the `daemon` and `udp` backends change the
+  receive buffer in ways the log does not capture, and reach real hosts).
+- **The record is private data.** It holds every keystroke and received
+  packet, and is created readable by its owner only.
+- **record** writes each delivered input with the count it was delivered
+  at. **replay** delivers a log's events and ignores live input. With both,
+  the record holds the replay's inputs as delivered, which turns a script
+  into a plain log.
+
+The event log is text, one event per line, `#` comment lines; counts are
+decimal and do not decrease:
+
+| Line | Event |
+|---|---|
+| `N key CODE` | the 24-bit keyboard code `CODE` (octal), when `CODE` is not a key name (`0`-`9` are) |
+| `N key NAME` | press and release the Space Cadet key `NAME` (`return`, `space`, `a`, ...; the fork's `sdl3-keyboard-cadet-scancodes.defs`) |
+| `N type TEXT` | press and release the key for each character of `TEXT`, up to the end of the line (letters, with Shift for capitals; digits; space and the punctuation that has its own key) |
+| `N chaos W...` | a received packet: the receive buffer's 16-bit words, octal |
+
+An event waits at or after its count until its device can take it, and
+later events wait behind it. A recorded log therefore replays each event at
+exactly its count; a script only needs counts late enough. To boot to the
+Listener with a fixed date (the prompt is up by instruction 150000000):
+
+```sh
+cat >date.txt <<'EOF'
+150000000 type 12/2/86 12:00
+150000000 key return
+160000000 type y
+EOF
+cat >adapter.ini <<EOF
+[adapter]
+trace = trace.txt
+stop_at = 260000000
+replay = $PWD/date.txt
+record = events.log
+EOF
+reference/run-usim.sh "$LM_REF/runs/date" 600 adapter.ini
+```
+
+Two runs with the same disk, configuration and log give the same trace.
 
 ## Known issues
 
