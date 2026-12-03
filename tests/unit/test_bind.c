@@ -64,7 +64,7 @@ static unsigned isf_reads; /* reads of INHIBIT-SCHEDULING-FLAG's word */
 static lm_t vm;
 
 /* What the 15.9 operations' reports name when called directly. */
-static const insn_t entry_insn = {.pc = CODE_PC, .row = "test"};
+static insn_t entry_insn;
 
 static lm_q_t
 w(uint32_t cdr, uint32_t type, uint32_t pointer)
@@ -149,6 +149,7 @@ setup(void)
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};
+	entry_insn = (insn_t){.fef = vm.state.fef, .pc = CODE_PC, .row = "test"};
 	*a_word(ISF) = NIL_WORD;
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, &vm,
 	    LM_DEVICE_READS_PURE) == LM_MEM_OK);
@@ -676,6 +677,19 @@ LM_TEST(run_refuses_special_pdl_bounds_out_of_order)
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
 	setup();
 	vm.special_pdl_limit = LM_PAGED_LIMIT + 1;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	/* sb above the limit, and an origin above the limit. */
+	setup();
+	vm.state.sb = SPDL_H + 1;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	setup();
+	vm.state.sb = SPDL_O - 1;
+	vm.special_pdl_limit = SPDL_O - 1;
+	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
+	/* sb at the limit, both at the end of the paged space. */
+	setup();
+	vm.state.sb = LM_PAGED_LIMIT;
+	vm.special_pdl_limit = LM_PAGED_LIMIT;
 	LM_CHECK(lm_run(&vm, 1) == LM_STOP_FAULT);
 }
 

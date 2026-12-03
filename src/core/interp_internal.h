@@ -49,7 +49,8 @@ typedef struct code {
  */
 typedef struct insn {
 	lm_op_t       op;
-	uint32_t      pc;   /* the PC of its first halfword */
+	lm_q_t        fef;  /* the running function when it was fetched */
+	uint32_t      pc;   /* the PC of its first halfword, in fef */
 	const char   *row;  /* its handler's catalog row */
 	const code_t *code; /* the running function's code */
 } insn_t;

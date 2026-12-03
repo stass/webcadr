@@ -109,8 +109,7 @@ module LM
                pht_valid: named_pht_field(layout, VALID_FIELD, entry_words: pht_entry_words(layout), size: 1),
                pht_frame: named_pht_field(layout, FRAME_FIELD, entry_words: pht_entry_words(layout)),
                pht_status: pht_status(layout, entry_words: pht_entry_words(layout)),
-               map_halts: map_halts(layout, status_field: named_pht_field(layout, STATUS_FIELDS.fetch("MAP_STATUS"),
-                                                                          entry_words: pht_entry_words(layout))),
+               map_halts: map_halts(layout, status: pht_status(layout, entry_words: pht_entry_words(layout))),
                wired_size: system_communication_word(layout, WIRED_SIZE_WORD, page_size: space.page_size),
                pht_hash: pht_hash(layout, space:, entry_words: pht_entry_words(layout)), fetch: instruction_fetch(fef))
       end
@@ -263,20 +262,31 @@ module LM
 
       # The map statuses at which the map reload halts (map_loads reload
       # verify halting_map_statuses), as a bit set over the status field's
-      # values.
-      def map_halts(layout, status_field:)
+      # values. None may be a status the resident fill loads (`status`, as
+      # pht_status gives it): the funnel tests for a halt first, so such a
+      # page would halt instead of filling.
+      def map_halts(layout, status:)
         reload = json_object(json_object(layout[:map_loads], "map_loads")[:reload], "map_loads reload")
         verify = json_object(reload[:verify], "map_loads reload verify")
         statuses = verify[:halting_map_statuses]
         unless statuses.is_a?(Array) && !statuses.empty? &&
-               statuses.all? { _1.is_a?(Integer) && (0...(1 << status_field.size)).cover?(_1) }
+               statuses.all? { _1.is_a?(Integer) && (0...(1 << status[:fields].fetch("MAP_STATUS").size)).cover?(_1) }
           raise LM::Error, "map_loads reload verify: halting_map_statuses #{statuses.inspect} are not map statuses"
+        end
+        loaded = loaded_map_statuses(status[:codes]) & statuses
+        unless loaded.empty?
+          raise LM::Error, "map_loads reload verify: halting_map_statuses #{statuses.inspect} " \
+                           "include statuses the resident fill loads #{loaded.inspect}"
         end
 
         Constant.new(name: text(verify[:dispatch], "map_loads reload verify dispatch"),
                      value: statuses.uniq.sum { 1 << _1 },
                      citation: citation(verify[:citation], "map_loads reload verify"))
       end
+
+      # The map statuses whose pages the resident fill loads: the values of
+      # the MAP_STATUS codes among pht_status's `codes`.
+      def loaded_map_statuses(codes) = codes.select { STATUS_CODES.fetch(_1.name).last == "MAP_STATUS" }.map(&:value)
 
       # A named word of the system communication area: its index, inside
       # the area's first page.

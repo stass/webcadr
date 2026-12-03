@@ -232,8 +232,9 @@ typedef enum lm_mem_access {
  * entry for LM_MEM_TRAP, the dispatch's handler label for the other
  * table outcomes, or, for LM_MEM_UNSUPPORTED, what the funnel could not
  * decide; `unverified` is set when the table marks the outcome
- * UNVERIFIED. A page fault on a word's map bit sets `kind` and leaves
- * `name` NULL. On every other stop kind is 0 (which is also
+ * UNVERIFIED. Any stop of the translation that reads a word's map bit
+ * sets `kind` and leaves `name` NULL; the map bit of a gap address is an
+ * LM_MEM_UNSUPPORTED outcome, as above. On every other stop kind is 0 (which is also
  * LM_KIND_TRANSPORT: read it only as the above say), name NULL and
  * unverified false.
  */

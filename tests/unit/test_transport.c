@@ -267,6 +267,34 @@ LM_TEST(transport_read_reads_the_map_bit_only_when_it_decides)
 	LM_CHECK(lm_mem_report()->detail == (LM_PAGED_LIMIT - 1u) >> LM_PAGE_BITS);
 }
 
+/*
+ * Every stop of the lookup that reads a word's map bit names the access
+ * kind that dispatched on the word, not only a page fault.
+ */
+LM_TEST(transport_read_names_the_kind_on_each_map_bit_lookup_stop)
+{
+	lm_q_t to_halt = word(LM_DTP_LIST, at(MISS, 0));
+	lm_q_t to_outside = word(LM_DTP_LIST, at(MISS + 1, 0));
+
+	setup();
+	/* A halting map status (LM_PHT_MAP_HALTING bit 7). */
+	LM_CHECK(test_pht_insert(MISS, LM_PHT_SWAP_NORMAL, 3, 7, 0) !=
+	    UINT32_MAX);
+	/* A frame outside the store. */
+	LM_CHECK(test_pht_insert(MISS + 1, LM_PHT_SWAP_NORMAL, FRAMES + 1,
+	    LM_PHT_MAP_READ_WRITE, 0) != UINT32_MAX);
+	poke(at(PLAIN, 0), to_halt);
+	read_by(at(PLAIN, 0), LM_KIND_TRANSPORT_NO_TRAP, LM_MEM_HALT);
+	LM_CHECK(lm_mem_report()->word == to_halt &&
+	    lm_mem_report()->kind == LM_KIND_TRANSPORT_NO_TRAP &&
+	    lm_mem_report()->name == NULL);
+	poke(at(PLAIN, 0), to_outside);
+	read_by(at(PLAIN, 0), LM_KIND_TRANSPORT_NO_TRAP, LM_MEM_BAD_PADDR);
+	LM_CHECK(lm_mem_report()->word == to_outside &&
+	    lm_mem_report()->kind == LM_KIND_TRANSPORT_NO_TRAP &&
+	    lm_mem_report()->name == NULL);
+}
+
 /* The stop a non-forwarding, non-returning table outcome gives. */
 static lm_mem_status_t
 stop_status(uint32_t action)

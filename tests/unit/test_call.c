@@ -349,6 +349,9 @@ LM_TEST(call_adl_too_few_and_too_many_arguments_trap)
 	LM_CHECK(step_at(CODE, op(OP_CALL0, D_IGNORE, R_FEF_REG, S_K)) ==
 	    LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(trapped("FUNCTION-ENTRY") && vm.state.pc == 032);
+	/* The report names the CALL: the caller's FEF with the CALL's pc. */
+	LM_CHECK(vm.state.fef == FEFP(K_FEF) &&
+	    vm.state.stop.fef == FEFP(CALLER) && vm.state.stop.pc == CODE);
 	/* REQ, OPT and AUX each push NIL; then FIX of the too-few flag. */
 	LM_CHECK(vm.state.sp == 05014 && peek(05014) == FIX(1));
 	LM_CHECK(peek(05007) == FIX(03) && peek(05013) == NIL);

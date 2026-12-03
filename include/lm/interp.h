@@ -107,9 +107,11 @@ typedef struct lm {
  * budget the ones left. It first checks the PDL bounds and frame pointers
  * (pdl_origin <= ap <= ipmark <= sp <= pdl_limit, below LM_PAGED_LIMIT,
  * pdl_origin above 0) and the special PDL's (special_pdl_origin above 0,
- * special_pdl_origin - 1 <= sb, sb below LM_PAGED_LIMIT and
- * special_pdl_limit at most LM_PAGED_LIMIT) and stops LM_STOP_FAULT when
- * they fail; otherwise a budget of 0 returns LM_STOP_BUDGET at once.
+ * special_pdl_origin - 1 <= sb <= special_pdl_limit, sb below
+ * LM_PAGED_LIMIT, special_pdl_origin <= special_pdl_limit and
+ * special_pdl_limit at most LM_PAGED_LIMIT) and
+ * stops LM_STOP_FAULT when they fail; otherwise a budget of 0 returns
+ * LM_STOP_BUDGET at once.
  *
  * Time (docs/lockstep.md 4). With deterministic time (next_tick
  * nonzero), each completed instruction advances vtime by one

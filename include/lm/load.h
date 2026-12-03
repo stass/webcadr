@@ -36,8 +36,8 @@
  * The image is untrusted: every register is bounded before use. The
  * loaded machine must pass lm_run's entry check (lm/interp.h), so a PDL
  * whose bounds do not bracket ap, ipmark and sp, or a special PDL whose
- * origin is above sb + 1 or whose limit is past the paged space, refuses
- * the image. So does an A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
+ * bounds do not bracket sb (origin - 1 <= sb <= limit) or whose limit is
+ * past the paged space, refuses the image. So does an A-LOWEST-DIRECT-VIRTUAL-ADDRESS other than
  * LM_PAGED_LIMIT, where the funnel's paged space ends (design.md 4.3).
  *
  * *image receives the image's fixed sections: its identity, MACH, the

@@ -665,13 +665,6 @@ that falls outside or between its packages.
   `A-PDL-BUFFER-HEAD` (A 431, 432) in the table, the loader could convert
   `A-LOCALP` to a virtual address and compare it directly. All 40 s011
   fixture images derive it equal.
-- [Low] tools/lib/lm/gen/address_layout.rb `map_halts`: does not check
-  that the halting map statuses are disjoint from those the resident fill
-  loads (2-5); a profile edit listing one would make such pages halt.
-- [Low] src/core/interp.c `state_valid`: does not check `sb <=
-  special_pdl_limit` or `special_pdl_origin <= special_pdl_limit`, so
-  lm_load accepts an image whose A-QLBNDH is below `sb`; a bind checks
-  the limit itself (op_bind.c), so only the refusal is missing.
 
 ### Interpreter
 
@@ -784,11 +777,6 @@ that falls outside or between its packages.
   the CU8 stop, the FEF-length stop of `fef_word`, a cleared S-V bitmap
   active bit, the exit-PC range stop and a `%LP-FEF` slot that differs
   from `fef`, metering at the return, and more than 77 arguments (CU5).
-- [Low] src/core/interp.c `lm_t0_stop_at`: the report takes `fef` from the
-  state but `pc` and the instruction from `insn_t`, so once a call or
-  return has switched `fef` (CALL-TRAP, FUNCTION-ENTRY, the return's
-  delivery stops) it names the other function's FEF with the
-  instruction's PC. Carry the instruction's FEF in `insn_t`.
 
 ## Security residuals
 

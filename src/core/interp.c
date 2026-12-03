@@ -49,7 +49,7 @@ lm_t0_stop_at(lm_t *vm, const insn_t *in, lm_run_t reason, const char *what,
 {
 	vm->state.stop = (lm_stop_t){
 		.reason = reason, .what = what, .trap = trap, .band = vm->band,
-		.fef = vm->state.fef, .pc = in->pc, .op = in->op, .row = in->row,
+		.fef = in->fef, .pc = in->pc, .op = in->op, .row = in->row,
 		.address = address,
 	};
 	return false;
@@ -787,7 +787,7 @@ static bool
 step(lm_t *vm)
 {
 	code_t code;
-	insn_t in = {.pc = vm->state.pc, .code = &code};
+	insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc, .code = &code};
 	const handler_t *h;
 	uint16_t word;
 	lm_mem_status_t status;
@@ -819,16 +819,16 @@ step(lm_t *vm)
  * space (stack addresses are 24-bit, docs/state-contract.md 6.1) and
  * above 0 (its data follows its array header), and the frame pointers in
  * order, pdl_origin <= ap <= ipmark <= sp <= pdl_limit (section 3 of that
- * contract). The special PDL likewise: its origin above 0, sb from one
- * below the origin (empty) up, and sb and the limit in the paged space,
- * so a bind, which writes below the limit, and an unbind, which reads
- * from the origin up, address only the paged space (instruction contract
- * 15.2).
+ * contract). The special PDL likewise: its origin above 0 and at most
+ * its limit, sb from one below the origin (empty) to the limit and below
+ * LM_PAGED_LIMIT, and the limit at most LM_PAGED_LIMIT, so a bind, which
+ * writes below the limit, and an unbind, which reads from the origin up,
+ * address only the paged space (instruction contract 15.2).
  */
 static bool
 state_valid(lm_t *vm)
 {
-	const insn_t in = {.pc = vm->state.pc};
+	const insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc};
 	const lm_state_t *s = &vm->state;
 
 	if (vm->pdl_origin == 0 || vm->pdl_limit >= LM_PAGED_LIMIT ||
@@ -838,7 +838,9 @@ state_valid(lm_t *vm)
 		    "the PDL bounds or frame pointers are out of range or order",
 		    NULL, s->sp);
 	if (vm->special_pdl_origin == 0 || s->sb < vm->special_pdl_origin - 1 ||
-	    s->sb >= LM_PAGED_LIMIT || vm->special_pdl_limit > LM_PAGED_LIMIT)
+	    s->sb > vm->special_pdl_limit || s->sb >= LM_PAGED_LIMIT ||
+	    vm->special_pdl_origin > vm->special_pdl_limit ||
+	    vm->special_pdl_limit > LM_PAGED_LIMIT)
 		return lm_t0_stop_at(vm, &in, LM_STOP_FAULT,
 		    "the special PDL's bounds or sb are out of range or order",
 		    NULL, s->sb);
@@ -861,7 +863,7 @@ state_valid(lm_t *vm)
 static bool
 nothing_due(lm_t *vm)
 {
-	const insn_t in = {.pc = vm->state.pc};
+	const insn_t in = {.fef = vm->state.fef, .pc = vm->state.pc};
 	const lm_state_t *s = &vm->state;
 	uint64_t count;
 	const char *what;

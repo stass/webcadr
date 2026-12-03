@@ -368,4 +368,10 @@ class TestGenAddressLayout < Minitest::Test
       assert_rejected(/halting_map_statuses .* are not map statuses/, with_halts(statuses))
     end
   end
+
+  def test_halting_map_statuses_the_resident_fill_loads_are_rejected
+    [[0, 2], [5, 7], [3]].each do |statuses|
+      assert_rejected(/halting_map_statuses .* include statuses the resident fill loads/, with_halts(statuses))
+    end
+  end
 end

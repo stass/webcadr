@@ -117,8 +117,8 @@ setup(void)
 			.ap = AP, .ipmark = AP, .sp = SP, .t = T_AT_START,
 		},
 		.pdl_origin = 04700, .pdl_limit = 05377,
-		/* An empty special PDL from word 1 (sb = 0). */
-		.special_pdl_origin = 1,
+		/* An empty special PDL from word 1 (sb = 0) with no room. */
+		.special_pdl_origin = 1, .special_pdl_limit = 1,
 		.localp_known = true, .nil_known = true, .nil = NIL_WORD,
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};

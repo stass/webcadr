@@ -644,8 +644,7 @@ dispatch(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 	}
 	status = translate(access, va, to >> LM_PAGE_BITS, q, &e);
 	if (status != LM_MEM_OK) {
-		if (status == LM_MEM_PAGE_FAULT)
-			report.kind = kind;
+		report.kind = kind;	/* every stop of the map-bit lookup */
 		return status;
 	}
 	*out = (e & meta_flag(lm_access_kinds[kind].map_bit)) ? clear : set;
