@@ -733,10 +733,28 @@ that falls outside or between its packages.
   property-list cell offset (3) comes from the contract's prose (12.4),
   not a generated profile fact; generate it once the objects table
   carries the symbol layout.
-- [Medium] docs/instruction-contract.md 14.13 CQ2: lexpr and fexpr calls
-  (`%%LP-ENS-LCTYP` set by `%OPEN-CALL-BLOCK` and the `%FEXPR-CALL`
-  family) stop at FEF entry, and no plan stage specifies them; assign
-  them a package and specify the entry paths `QLFRA1` and `QREW1`.
+- [Medium] docs/callee-contract.md 11 (CQ2): owner to confirm that S3.5
+  owns lexpr and fexpr entry (`INTERNAL-APPLY` sets `%%LP-ENS-LCTYP` for
+  every callee with a rest argument, and runs in boot). The ADL path
+  (`QREW1`, `QBNDL2-NOT-REST`, `QBRA`, uc-call-return 2405-2510) is not
+  yet specified and stops; specify it.
+- [Medium] docs/callee-contract.md 4.2: the stack-closure copies
+  (`STACK-CLOSURE-DISCONNECT`, `-UNSHARE`, `-DISCONNECT-FIRST`, the
+  return copy `STACK-CLOSURE-RETURN-TRAP` and `QMEX1-COPY` of 14.8 step
+  5, and the typed write's stack-closure check) allocate and are not
+  specified; assign them with the allocator contract.
+- [Low] docs/callee-contract.md 11: a lexpr call with `r` = 0 (LCTYP set,
+  no rest list) reaches the fast path with `sp_n` = -1, where the CADR
+  takes the CAR of the function word; state it or stop on it. Also
+  confirm whether any System 100 microcode entry has min < max in its
+  args-info (`lm_misc_apply`'s count, section 3 step 9).
+- [Low] docs/callee-contract.md 4.2: E3 covers only an argument in the
+  closure specification; add a worked example with a local (bit 24).
+- [Low] docs/callee-contract.md 6: the instance-descriptor offsets
+  (`%INSTANCE-DESCRIPTOR-BINDINGS` 3 to `-MAPPING-TABLE-ALIST` 6, qcom
+  1354-1390), the support-vector indexes (uc-parameters 182-191) and
+  `%HASH-TABLE-MODULUS` come from the contract's prose; generate them
+  into a profile table.
 - [Medium] src/core/op_call.c `bind_slot`: a trap from `lm_t0_bind_entry`
   during a FEF entry (`PDL-OVERFLOW SPECIAL`, or a transport trap, which
   pushes two words onto the half-built frame) stops as a pending guest

@@ -63,7 +63,7 @@
   60           7824        5710        2114  unverified  MISC 304                         INTERNAL-FLOOR-1
   61           7796        7697          99  specified   AREFI-NEW AR-1                   AR-1
   62           6612        5033        1579  unverified  MISC 201                         %SPREAD
-  63           6458        4973        1485  unverified  MISC 222                         %SET-SELF-MAPPING-TABLE
+  63           6458        4973        1485  specified   MISC 222                         %SET-SELF-MAPPING-TABLE
   64           5187        3993        1194  unverified  MISC 480                         SET-AR-1
   65           5089        3850        1239  implemented  QIND2 SETE-1+                    SETE-1+
   66           4962        3066        1896  implemented  MISC 213                         1+
@@ -210,7 +210,7 @@
   207            20           0          20  unverified  MISC 181                         CADADR
   208            20          20           0  unverified  MISC 458                         %BLT-TYPED
   209            19          13           6  unverified  MISC 456                         %OPEN-MOUSE-CURSOR
-  210            19           4          15  unverified  QIND4 MAKE-STACK-CLOSURE         MAKE-STACK-CLOSURE
+  210            19           4          15  specified   QIND4 MAKE-STACK-CLOSURE         MAKE-STACK-CLOSURE
   211            19          19           0  implemented  QIND4 PUSH-CDR-STORE-CAR-IF-CONS PUSH-CDR-STORE-CAR-IF-CONS
   212            18           0          18  unverified  MISC 245                         NCONS-IN-AREA
   213            16           0          16  specified   MISC 169                         CAADR

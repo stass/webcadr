@@ -560,7 +560,8 @@ Activation dispatches on the function's datatype: FEF (argument checking,
 optional/rest handling and bindings driven by its descriptors), microcode
 entry (a primitive, section 7), interpreted function (transfers to the
 guest's evaluator entry), closure, entity and instance, select-method, array
-called as a function, stack group. A FEF whose header has `%%FEFH-FAST-ARG`
+called as a function, stack group; [the callee contract](docs/callee-contract.md)
+gives every non-FEF type. A FEF whose header has `%%FEFH-FAST-ARG`
 set is entered through its fast argument option, the argument descriptor
 in its header (`fef.json` `fast_argument_option`, provisional as section
 5.2 says); any other FEF is entered through its ADL. The call microcode

@@ -2406,6 +2406,11 @@ section stops on every tail call (14.4 step 3).
 | 14.8 step 9 | the caller's micro-stack saved | S3.5, S3.7 |
 | 14.8 step 10 | destination 4 | S3.5 |
 
+docs/callee-contract.md specifies the activation (14.4 step 2), the
+SELF-MAPPING-TABLE (14.4 step 4) and the fast-option lexpr (14.5) rows
+of this table; the stack-closure copies, the saved micro-stack and
+destination 4 remain stops.
+
 No call or return reads `trap_ap_level`; the debug dispatch that does
 (uc-macrocode 29-35) is outside this contract.
 
@@ -2547,11 +2552,13 @@ caller; 5, 6 or 7 stops there with a halt report.
 * **CQ1. `CALL-TRAP` and `EXIT-TRAP` proceeds.** These debugger traps
   (`M-TRAP-ON-CALLS`, `%%LP-CLS-TRAP-ON-EXIT`) continue at the step
   named; the trap package (design 8.3) supplies the continuation.
-* **CQ2. Lexpr and fexpr calls.** `%%LP-ENS-LCTYP` is set only by
-  `%OPEN-CALL-BLOCK` with a call type and by the `%FEXPR-CALL` family
-  (uc-call-return 1680, 1914-1926), and no stage of plan.md names them.
-  The owner decides which package specifies them; this section stops
-  on them (14.5, 14.6).
+* **CQ2. Lexpr and fexpr calls.** `%%LP-ENS-LCTYP` is set by
+  `%OPEN-CALL-BLOCK` with a call type, by the `%FEXPR-CALL` family
+  and by `INTERNAL-APPLY` for a callee with a rest argument
+  (uc-call-return 1680, 1914-1926, 2079-2080).
+  docs/callee-contract.md section 11 proposes that S3.5 owns them and
+  specifies the fast-option entry; this section stops on them (14.5,
+  14.6).
 
 ### 14.14 Catalog rows
 

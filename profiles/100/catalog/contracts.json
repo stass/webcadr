@@ -3883,6 +3883,57 @@
       ],
       "status": "specified"
     },
+    "QIND4 MAKE-STACK-CLOSURE": {
+      "contract": "docs/callee-contract.md section 4.2: pop the function, mark the frame unsafe, push DTP-STACK-CLOSURE to local slot k = localp + index; unless built before, build the frame's closure vector from the FEF's specification and fill the four slots (function, list head, vector, LEXICAL-ENVIRONMENT)",
+      "stack_effect": "pops 1, pushes 1",
+      "state_read": [
+        "ap",
+        "sp",
+        "entry state at ap - 1",
+        "word at ap (FEF): %FEFHI-MISC, header, closure specification list",
+        "local slots k to k + 3 and the vector slots",
+        "LEXICAL-ENVIRONMENT"
+      ],
+      "state_written": [
+        "sp",
+        "pc",
+        "entry state at ap - 1 (unsafe bit)",
+        "the pushed word",
+        "local slots k to k + 3",
+        "when built: the closure vector, its list-head slot and the next-to-last local"
+      ],
+      "traps": [
+        "typed-read traps of the specification list (TRANSPORT)",
+        "stop when the slots leave the local block or meet the vector (CE7), or the word at ap is not an accepted FEF",
+        "stop on a push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
+    "MISC 222": {
+      "contract": "docs/callee-contract.md section 6.5: SELF-MAPPING-TABLE := the popped argument; with a nonzero destination pop the call's last argument into t; unless the open call's function is a symbol, set %%LP-CLS-SELF-MAP-PROVIDED in its call state; deliver t",
+      "stack_effect": "pops 1, or 2 with a nonzero destination; then the destination's delivery",
+      "state_read": [
+        "sp",
+        "ipmark",
+        "word at ipmark",
+        "call state at ipmark - 3"
+      ],
+      "state_written": [
+        "SELF-MAPPING-TABLE",
+        "t (nonzero destination)",
+        "sp",
+        "call state at ipmark - 3",
+        "the destination's state"
+      ],
+      "traps": [
+        "none of its own; the delivery's"
+      ],
+      "allocates": "no",
+      "external_effects": [],
+      "status": "specified"
+    },
     "MISC 431": {
       "contract": "docs/pager-contract.md section 12.1: search the page hash table for the argument's page; NIL if absent, else PHT1 as a fixnum with the modified bit forced on when PHT2's map status is 4 or more",
       "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",

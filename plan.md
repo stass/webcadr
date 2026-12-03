@@ -229,6 +229,7 @@ and off by default, and the stage ends with the report.
 | `docs/fixtures.md` | Fixture files, the builder and selector, how a fixture runs | S2.2 |
 | `docs/instruction-contract.md` | Operand fetch, stores and destination delivery | S2.3 |
 | `docs/numbers-contract.md` | Bignum, flonum and small-flonum layouts, generic dispatch, arithmetic, conversions and conses | S3.11 |
+| `docs/callee-contract.md` | Activation of every non-FEF callee; lexpr entry | S3.5 |
 | `docs/lockstep.md` | `lm run`, `lm trace`, `lm compare`; the engine's record and digest; narrowing a divergence | S2.9 |
 | `docs/boot-contract.md` | Initial state and how boot constructs it | S3.1 |
 | `docs/device-contract.md` | Device registers, the disk primitive and transfer, keyboard delivery, the 60 Hz tick, the framebuffer dump | S3.9, S3.12 |

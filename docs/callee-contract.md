@@ -1,0 +1,799 @@
+# Callee contract: activating a function that is not a FEF
+
+This contract fixes what call activation (`lm_call_activate`, design.md
+section 5.3; docs/instruction-contract.md section 14.4) does for every
+callee data type other than `DTP-FEF-POINTER`: the symbol's function
+cell, the microcode entry, the closure and stack closure, the entity, the
+instance and its method lookup, the select-method, the array called as a
+function, the interpreted function, a number called as a function, and
+the lexpr and fexpr calls that any of them may receive. It also fixes the
+`MAKE-STACK-CLOSURE` instruction and the `%SET-SELF-MAPPING-TABLE` misc
+instruction, which build the state these calls read, and the two
+amendments to sections 14.4 and 14.8 that non-FEF frames need. It is
+written for the implementer of the T0 interpreter, who works from it, the
+instruction contract and the profile tables alone.
+
+Citations follow the instruction contract's conventions (its
+introduction): `uc-call-return` is `sys/ucadr/uc-call-return.lisp`,
+`uc-parameters`, `uc-macrocode`, `uc-array`, `uc-fctns` and
+`uc-stack-closure` likewise, `qcom` is `sys/cold/qcom.lisp` and `coldut`
+`sys/cold/coldut.lisp`. Numbers are octal unless marked decimal; bit
+positions and sizes are decimal, as in the instruction contract. `s` is
+the new frame (the word at `ipmark` when activation starts), `r` the
+number of arguments and `fn` the word at `s`, as in 14.4 step 1. CDR codes
+are named: `CDR-NORMAL` 0, `CDR-ERROR` 1, `CDR-NIL` 2, `CDR-NEXT` 3.
+"Bits 30-31" of a word are its CDR code; its typed pointer is bits 0-29.
+Error-table entries are `ucode.json` `error_table` entries, by address.
+
+## 1. Shared steps
+
+### 1.1 The dispatch
+
+14.4 step 2 dispatches on the data type of `fn` (`D-QMRCL`,
+uc-parameters 1477-1509). The CADR runs the leave of 14.4 step 3 (`QLLV`)
+before the target for every entry that does not inhibit it. This contract
+replaces the stop of 14.4 step 2 with the following table; FEF and the
+halting types keep 14.4's rows.
+
+| Data type | Leave first | Target | Section |
+|---|---|---|---|
+| `DTP-SYMBOL` | no | `QMRCL1` | 2 |
+| `DTP-U-ENTRY` | yes | `QME1` | 3 |
+| `DTP-CLOSURE`, `DTP-STACK-CLOSURE` | yes | `QCLS` | 4 |
+| `DTP-ENTITY` | yes | `CALL-ENTITY` | 5 |
+| `DTP-INSTANCE` | yes | `CALL-INSTANCE` | 6 |
+| `DTP-SELECT-METHOD` | yes | `CALL-SELECT-METHOD` | 7 |
+| `DTP-ARRAY-POINTER` | no | `QARYR` | 8 |
+| `DTP-LIST`, `DTP-LOCATIVE` | yes | `INTP1` | 9 |
+| `DTP-FIX`, `DTP-EXTENDED-NUMBER`, `DTP-SMALL-FLONUM`, `DTP-CHARACTER` | yes | `NUMBER-CALLED-AS-FUNCTION` | 10 |
+| `DTP-STACK-GROUP` | yes | `SG-CALL` | stop `UNIMPLEMENTED` naming S3.7, before the leave (docs/stack-group-contract.md) |
+
+**The leave** is 14.4 step 3, with one amendment (section 12.1).
+
+**Redispatch.** Several targets end by dispatching again on a new
+function word `g` (`QCLS2`, `CSM-6`, `QME2`, uc-call-return 399-401,
+505-509, 705-709). The redispatch is `D-QMRCL` with I-ARG 1 and no leave:
+the caller was left already, or the target never leaves it. The FEF row
+then continues at 14.4 step 4, and `ap` := `s` there is the same frame.
+A redispatch reaching a type whose row says "stop" stops as that row
+does. Every dispatch therefore carries two facts: its I-ARG `ia` (0
+from 14.4's dispatch and from 9 step 6, 1 from a redispatch) and its
+leave (14.4 step 3's, 9 step 6's, or none). A symbol (section 2) passes
+on the facts of the dispatch that reached it.
+
+**The activation budget.** Redispatch chains, closure and instance
+binding lists, select-method lists and hash probes are walked over
+guest memory, and the CADR loops on a cycle in any of them (`CARCDR`
+takes sequence breaks, but the runtime takes them only between
+instructions, instruction contract 12.15). The runtime counts every
+guest-memory read one activation makes, from 14.4 step 1 to the FEF
+entry, the misc call or the trap, and stops with a report when the
+count reaches 2^25, the number of words a 25-bit pointer can address
+(provisional, CE1). Section 4.2 bounds its walk the same way.
+
+**Replacing the function word.** Where a step says "replace the slot
+with `g`", the word at `s` := bits 30-31 of the word at `s` with the
+typed pointer of `g` (`SELECTIVE-DEPOSIT ... Q-ALL-BUT-TYPED-POINTER`,
+uc-call-return 506, 706), and the redispatch is on that word. Section 2
+stores the whole word instead, as it says.
+
+### 1.2 Finishing the frame
+
+`FINISH-ENTERED-FRAME` (uc-call-return 95-106), called "finish" below:
+
+1. `ap` := `s`.
+2. The entry state at `s - 1` := `FIX` with `r mod 100` in
+   `%%LP-ENS-NUM-ARGS-SUPPLIED` (8, 6), bit 16 (`%%LP-ENS-LCTYP`) kept
+   from the word there, every other bit 0.
+
+`ipmark` is already `s`. Finish is idempotent: section 5 runs it twice
+(once at `CALL-ENTITY`, once at `QCLS`) with the same result. The FEF
+entry of 14.4 step 4 rewrites the entry state again as 14.5 and 14.6
+say.
+
+### 1.3 Closure bindings
+
+A closure, entity or instance call binds cells for the callee before it
+is entered; the CADR marks these bindings with
+`%%SPECPDL-CLOSURE-BINDING` (bit 31 of the lower word,
+docs/instruction-contract.md 15.2 and 15.10). They join the callee's
+binding block, which its return pops (14.8 step 4). Three forms:
+
+* **`bind-cell(c, v)`** (`QBND4-CLOSURE`, uc-macrocode 674-720): 15.4
+  steps A and B on cell `c` with new value `v`, except that the lower
+  word has bit 31 set. Step A's read is the typed read with location by
+  `TRANSPORT-NO-EVCP-READ-WRITE`; step B's overflow check, block-start
+  bit, the two pushes and the store at `L` are 15.4's, but `t` is not
+  changed and the store has no GC write test (`CHECK-PAGE-WRITE-BIND`,
+  uc-call-return 216, 425). Before step B the caller compares (below);
+  a match skips the bind. Step A dispatches on the word the caller has
+  already read; it is not read twice.
+* **`bind-variable(x, v)`** for the A-memory variables `SELF`,
+  `SELF-MAPPING-TABLE` and `LEXICAL-ENVIRONMENT` (`BIND-SELF`,
+  `BIND-SELF-MAP`, `BIND-LEXICAL-ENVIRONMENT`, uc-call-return 130-173,
+  435-455): no read through memory. 15.4 step B1's overflow check (trap
+  `PDL-OVERFLOW SPECIAL` at 776, 1014 and 1251 respectively); lower word
+  := bits 0-29 of the variable's word with bit 31 set, and bit 30 set
+  (and `qbbfl` set) if `qbbfl` was clear; raw write it at `sb + 1`; upper
+  word `DTP-LOCATIVE` with the variable's virtual address (`ucode.json`
+  `a_memory_variables`), CDR code 0, at `sb + 2`; `sb` := `sb + 2`; then
+  the variable := the typed pointer of `v`.
+* **`save-variable(x)`** for `%METHOD-SUBROUTINE-POINTER` and
+  `%METHOD-SEARCH-POINTER` (section 5 only, uc-call-return 367-390): as
+  `bind-variable` but with no overflow check and no block-start bit (the
+  preceding `bind-variable` has set `qbbfl`), and the variable keeps its
+  value. The microcode's overflow check leaves 23 decimal words of slack
+  (15.2), so these four words cannot pass the special PDL's end; the
+  runtime's raw writes still bound them as 15.2 says.
+
+## 2. Symbol: the function cell
+
+`QMRCL1` (uc-call-return 118-127). No leave yet.
+
+1. Typed read by `TRANSPORT` of the word at `pointer(fn) + 2`, the
+   function cell (`objects.json` `symbol` cells). A trap is the typed
+   read's (an undefined function's cell holds `DTP-NULL`, which
+   `TRANSPORT` traps on: section 13); `ap`, `ipmark` and the frame are as
+   the D-LAST push or CALL0 left them.
+2. The word at `s` := `g`, the whole word the read returned, CDR-code
+   bits included.
+3. Dispatch again on `g` with the I-ARG and the leave of the dispatch
+   that reached the symbol (1.1): the CADR re-executes that dispatch
+   instruction and the instruction after it (uc-call-return 122-126):
+   `QLLV` after 14.4's dispatch, `MLLV` after 9 step 6, nothing after a
+   redispatch. The table of 1.1 then decides whether that leave runs
+   before the next target.
+
+## 3. Microcode entry
+
+`QME1`, `QME1A`, `QME2` (uc-call-return 705-753). This is how a Lisp
+function implemented by a misc routine, such as `CAR` called through
+`FUNCALL`, is reached: the cold load stores `DTP-U-ENTRY u` in the
+function cell of each such symbol, `FIX (n - 200)` in word `u` of
+`MICRO-CODE-ENTRY-AREA` for misc instruction `n`, and the `%ARGS-INFO`
+word in word `u` of `MICRO-CODE-ENTRY-ARGS-INFO-AREA` (coldut 840-854).
+`u` := `pointer(fn)`. The leave has run.
+
+1. If `u` >= the word `%NUMBER-OF-MICRO-ENTRIES` (`A-AMCENT`,
+   `ucode.json` `a_memory_variables`): trap
+   `MICRO-CODE-ENTRY-OUT-OF-RANGE` (1476), the frame not entered.
+2. `me` := raw read of the word at `A-V-MICRO-CODE-ENTRY-AREA + u`. The
+   error flags `e` := 0.
+3. If `me` is not `DTP-FIX`, the function is no longer microcoded
+   (`QME2`): replace the slot with `me` and redispatch (1.1).
+4. `ai` := raw read of the word at `A-V-MICRO-CODE-ENTRY-ARGS-INFO-AREA
+   + u`. `%%ARG-DESC-MIN-ARGS` (6, 6) of `ai` > `r` sets the too-few
+   flag; `%%ARG-DESC-MAX-ARGS` (0, 6) < `r` sets the too-many flag (qcom
+   530-531). No rest bit and no `%%LP-ENS-LCTYP` is consulted (the
+   microcode says so, 733): a lexpr call passes its rest list as one
+   argument.
+5. `ap` := `s`; the entry state at `s - 1` := `FIX` with `r mod 100` in
+   `%%LP-ENS-NUM-ARGS-SUPPLIED` and every other bit 0 (bit 16 is
+   cleared, unlike 1.2).
+6. `n` := `pointer(me) + 200`, the misc number. The CADR reads word
+   `pointer(me)` of `MICRO-CODE-SYMBOL-AREA`, the microcode address of
+   misc `n`'s routine, which is microcode data, not band data (qcom 226);
+   the runtime does not read it. `n` must lie in 200 to 777 and be a
+   misc row of the catalog; otherwise stop with a report (CE2).
+7. If `M-TRAP-ON-CALLS` is set: trap `CALL-TRAP` (676), the frame
+   entered; the error flags survive the trap as in 14.7 step 2.
+8. If `e` is not 0: push `FIX e` and trap `FUNCTION-ENTRY` (3213), as
+   14.7 step 4.
+9. Run misc `n` as a function, `lm_misc_apply(vm, n, r)` (Dependencies):
+   its arguments are the `r` words `s + 1` to `sp`, which it pops as the
+   MISC instruction would; its value is `t`. Then `lm_return(vm, t)`
+   (`MISC-TO-RETURN`, 752): with `ap` = `ipmark` = `s`, the frame returns
+   by its call state as 14.8 says.
+
+## 4. Closures and stack closures
+
+### 4.1 Calling a closure
+
+`QCLS`, `QCLS1`, `QCLS1-LEXICAL-ENVIRONMENT` (uc-call-return 392-455).
+A closure is a list `(function . bindings)` addressed by the closure's
+pointer: `DTP-CLOSURE` points to one in the heap, `DTP-STACK-CLOSURE` to
+one in a frame's local block (4.2). The leave has run.
+
+1. Finish (1.2).
+2. `(g, l)` := the CAR-and-CDR step (docs/instruction-contract.md 12.5)
+   of `DTP-LIST pointer(fn)`: one typed read of the first word; the CDR
+   by its CDR code. Traps are 12.5's.
+3. The word at `s` := the typed pointer of `g`, CDR code 0.
+4. Bind (`QCLS1`), while `l` is not `NIL`:
+   * `(a, l)` := CAR-and-CDR of `l`.
+   * If `l` is now `NIL`, `a` is a lexical environment
+     (`QCLS1-LEXICAL-ENVIRONMENT`): if `a` equals the typed pointer of
+     `LEXICAL-ENVIRONMENT`, nothing; otherwise
+     `bind-variable(LEXICAL-ENVIRONMENT, a)`. The loop ends.
+   * Otherwise `a` is the cell to bind: `(b, l)` := CAR-and-CDR of `l`,
+     and `v` := `DTP-EXTERNAL-VALUE-CELL-POINTER` with the pointer of
+     `b`, CDR code 0. Step A of `bind-cell(pointer(a), v)`; if the typed
+     pointer of the word read equals `v`, skip the bind (the cell is
+     already forwarded there; uc-call-return 421); otherwise finish
+     `bind-cell`.
+5. Redispatch on `g` (1.1).
+
+Every binding of step 4 precedes the callee's FEF entry, so the callee's
+own special bindings (14.10) follow them in the same block.
+
+### 4.2 MAKE-STACK-CLOSURE
+
+Row `QIND4 MAKE-STACK-CLOSURE`: non-destination group 4, sub-opcode 2,
+no operand fetch (uc-macrocode 440-449); `MAKE-STACK-CLOSURE`,
+`MAKE-STACK-CLOSURE-VECTOR` (uc-stack-closure 498-640). `a` := the
+instruction's bits 0-8 (register and displacement), a local-block index;
+`lp` := `ap +` the local block origin of the entry state at `ap - 1`;
+`fw` := the word at `ap`; `nloc` := `%%FEFHI-MS-LOCAL-BLOCK-LENGTH` of
+the raw word at `pointer(fw) + %FEFHI-MISC`. Let `k` = `lp + a` and
+`top` := `sp - 1`, the highest slot that survives the pop of step 1.
+The CADR writes wherever the indexes point; the runtime checks each
+write where it is made and stops with a report there (CE7):
+
+* before step 1: `fw` is a FEF the decoder accepts, and `k` to `k + 3`
+  lie in `lp` to `min(lp + nloc - 1, top)`;
+* in step 5: `d` lies in `lp + 1` to `min(lp + nloc - 1, top)`, each
+  slot the walk writes (`c`, then `c - 1` for the list head) lies above
+  `k + 3`, and the walk ends within `nloc` elements;
+* in step 6, when the vector was built before or is `T`: `k + 3` lies
+  below `pointer(word at d) - 1`, or below `d` for `T`.
+
+A trap of step 5's typed reads therefore comes after steps 1 to 3, as
+on the CADR.
+
+1. `f` := the typed pointer of a pop.
+2. Set `%%LP-ENS-UNSAFE-REST-ARG` (15, 1) in the entry state at `ap - 1`:
+   the frame is marked so that tail recursion does not flush it.
+3. Push `DTP-STACK-CLOSURE` pointer `k`, CDR code 0 (the raw push of
+   docs/instruction-contract.md 6.3).
+4. If the typed pointer of the word at `k` is not `NIL`, the closure was
+   built before: done.
+5. The frame's closure vector `cv` (`MAKE-STACK-CLOSURE-VECTOR`). Let `d`
+   = `lp + nloc - 2`, the next-to-last local.
+   * If the typed pointer of the word at `d` is not `NIL`, `cv` := it.
+   * Otherwise set the unsafe bit again (no change), then `spec` := the
+     typed read by `TRANSPORT` of the word at `pointer(fw) + pw - 2`,
+     `pw` being `%%FEFH-PC-IN-WORDS` of the raw header at `pointer(fw)`.
+   * If `spec` is `NIL`: the word at `d` := `A-V-TRUE` (the symbol `T`,
+     the empty vector) and `cv` := `T`.
+   * Otherwise `spec` is a CDR-coded list of fixnums. `ev` :=
+     `DTP-EXTERNAL-VALUE-CELL-POINTER` pointer `ap`, `CDR-NEXT`; `o` :=
+     `lp - ap - 1`; `c` := `d`; `q` := `pointer(spec)`. Repeat: `w` :=
+     the typed read by `TRANSPORT` of the word at `q`, with location
+     `q'`; `i` := bits 0-9 of `w`, plus `o` if bit 24 (`%%Q-BOXED-SIGN-BIT`,
+     qcom 52; the compiler sets it, `sys/sys/qcp1.lisp` 568) of `w` is set (a local rather than an argument); `c` := `c - 1`; the
+     word at `c` := `ev` with pointer `ap + 1 + i`; `q` := `q' + 1`; until
+     the CDR code of `w` is `CDR-NIL`. Then the word at `d - 1` (the
+     first written) gets CDR code `CDR-NIL`; the word at `c - 1` :=
+     `DTP-LIST` pointer `ap`, CDR code 0; the word at `d` := `DTP-LIST`
+     pointer `c`, CDR code 0, and `cv` := that word.
+6. The word at `k` := typed pointer of `f`, `CDR-NEXT`; at `k + 1` :=
+   `DTP-LIST` pointer `k + 2`, `CDR-NIL`; at `k + 2` := typed pointer of
+   `cv`, `CDR-NORMAL`; at `k + 3` := typed pointer of
+   `LEXICAL-ENVIRONMENT`, `CDR-ERROR`.
+
+All the slot writes are raw (the CADR writes the PDL buffer, with no
+write test). `t` is unchanged; `pc` advances by one. The closure so made
+is the list `(f (cv . lexical-environment))`: calling it (4.1) binds
+`LEXICAL-ENVIRONMENT` to the cons at `k + 2`.
+
+`STACK-CLOSURE-DISCONNECT`, `STACK-CLOSURE-UNSHARE` and
+`STACK-CLOSURE-DISCONNECT-FIRST` (never executed in the S0.11 run), the
+copy of a returned stack closure and of a frame's environment (14.8 step
+5), and the typed write's stack-closure check (instruction contract
+section 5) copy closures into the heap; they are not specified here and
+stop as their sections say (TODO.md).
+
+## 5. Entity
+
+`CALL-ENTITY` (uc-call-return 364-390). An entity is a closure whose
+call also binds `SELF` to it. The leave has run.
+
+1. Finish (1.2).
+2. `bind-variable(SELF, fn)`.
+3. `save-variable(%METHOD-SUBROUTINE-POINTER)`, then
+   `save-variable(%METHOD-SEARCH-POINTER)`, so that a select-method
+   search under the entity restores them on return.
+4. Section 4.1 from step 1, on `fn`.
+
+## 6. Instance
+
+### 6.1 Calling an instance
+
+`CALL-INSTANCE` to `CALL-INSTANCE-4` (uc-call-return 177-249). Offsets in
+the instance descriptor (the flavor's array, qcom 1354-1390):
+`%INSTANCE-DESCRIPTOR-BINDINGS` 3, `-FUNCTION` 4, `-TYPENAME` 5,
+`-MAPPING-TABLE-ALIST` 6. The leave has run.
+
+1. Finish (1.2).
+2. `h` := the typed read by `TRANSPORT-HEADER` of the word at
+   `pointer(fn)`, with location `ia`. `dd` := `pointer(h)`, the
+   descriptor's address. If `h` is not `DTP-INSTANCE-HEADER`: trap
+   `DATA-TYPE-SCREWUP` (1036).
+3. `bind-variable(SELF, i)` with `i` = `DTP-INSTANCE` pointer `ia`
+   (provisional when the instance is forwarded, CE3).
+4. `b` := the typed pointer of the typed read by `TRANSPORT` of the word
+   at `dd + 3`. If `b` is `NIL`, go to step 6. If it is not `DTP-LIST`: trap `DATA-TYPE-SCREWUP` (1047), except that
+   the types `SKIP-IF-LIST` halts on (the forwarding types,
+   `DTP-SELF-REF-POINTER` and the unused codes, uc-parameters 1436-1459)
+   stop with a report.
+5. Bind the instance variables. `e` := `ia`; `p` := `pointer(b)`.
+   Repeat:
+   * `w` := the typed read by `TRANSPORT` of the word at `p`.
+   * If `w` is `DTP-FIX`: `e` := `e + pointer(w)` (slots skipped), `p`
+     := `p + 1`, and repeat; the CDR code is not examined (the microcode
+     assumes such a word is never last, 242-249).
+   * Otherwise `w` is a locative to the cell to bind. `e` := `e + 1`;
+     `v` := `DTP-EXTERNAL-VALUE-CELL-POINTER` pointer `e`, CDR code 0.
+     Read the cell at `pointer(w)` by `TRANSPORT-NO-EVCP` (211); if its
+     typed pointer equals `v`, skip; otherwise `bind-cell(pointer(w),
+     v)`, whose step A applies `TRANSPORT-NO-EVCP-READ-WRITE` to the
+     word already read. `e` must stay below 2^25; the runtime stops
+     with a report otherwise (the CADR's add carries into the type).
+   * By the CDR code of `w` (`D-CALL-INSTANCE`, 234-239): `CDR-NEXT`:
+     `p` := `p + 1` and repeat; `CDR-NIL`: done; `CDR-NORMAL` or
+     `CDR-ERROR`: trap `DATA-TYPE-SCREWUP` (1067).
+6. `fw` := the typed read by `TRANSPORT` of the word at `dd + 4`, whole.
+   If it is `DTP-ARRAY-POINTER`, look the method up (6.2) in it.
+   Otherwise redispatch on `fw` (`QCLS2`) without replacing the slot,
+   which keeps the instance (12.1).
+
+### 6.2 Method lookup in a hash array
+
+`CALL-INSTANCE-ARRAY` to `CALL-FN-IN-MD` (uc-call-return 275-360), with
+`ha` the hash array's word. Also entered from 8 for a funcallable hash
+table.
+
+1. If `r` = 0: trap `ZERO-ARGS-TO-SELECT-METHOD` (1107).
+2. `m` := the raw word at `pointer(ha) - 6` (`%HASH-TABLE-MODULUS`, a
+   leader element). If `m` is not `DTP-FIX`, the array is forwarded:
+   go to step 7.
+3. `n` := `pointer(m)`, the number of entries (a power of 2); `mask` :=
+   `n - 1`. The runtime stops with a report unless `n` is a power of 2
+   of at least 1 and the `3n` words from `base` (step 4) lie within the
+   array's data as its header gives it (the CADR trusts the modulus).
+4. `hd` := the raw header word at `pointer(ha)`; `base` := `pointer(ha)
+   + 1 + %%ARRAY-LONG-LENGTH-FLAG` (11, 1) of `hd`, the first data word.
+5. `key` := the typed pointer of the word at `s + 1`, the operation. `j`
+   := `pointer(key) & mask`; `x` := `base + 3j`. Repeat: `k` := the
+   typed pointer of the raw word at `x`. If `k` = `key`, go to step 6.
+   If `k` is `DTP-NULL` pointer 0, go to step 7. `j` := `j + 1`; if `j`
+   < `n`, `x` := `x + 3`, else `j` := 0 and `x` := `base`; repeat. The
+   CADR probes until one of the two ends; the runtime stops with a report
+   after `n` probes, where the CADR would loop forever (CE4).
+6. Found. `lw` := the typed read by `TRANSPORT` of the word at `x + 1`,
+   a locative to a function cell; `g` := the typed read by `TRANSPORT`
+   of the word at `pointer(lw)`, whole; `mt` := the typed pointer of the
+   typed read by `TRANSPORT` of the word at `x + 2`. If `mt` is not
+   `NIL`: `bind-variable(SELF-MAPPING-TABLE, mt)`, and if `g` is not
+   `DTP-SYMBOL`, set `%%LP-CLS-SELF-MAP-PROVIDED` (23, 1) in the call
+   state at `s - 3`. Replace the slot with `g` and redispatch.
+7. Not found. `g` := the raw word at `A-V-SUPPORT-ENTRY-VECTOR + 12`
+   (`SVCFMETH`, uc-parameters 191), then passed through the `TRANSPORT`
+   dispatch as a typed read of that word. Redispatch on `g` without
+   replacing the slot.
+
+### 6.3 SELF-MAPPING-TABLE at FEF entry
+
+This replaces the stop of 14.4 step 4. When `%%FEFH-GET-SELF-MAPPING-TABLE`
+is set in the header `h` and `%%LP-CLS-SELF-MAP-PROVIDED` is clear in the
+call state at `ap - 3` (`ap` is already `s`),
+`QLENTR-GET-SELF-MAPPING-TABLE` (uc-call-return 2293-2309) runs before the
+error flags are cleared:
+
+1. `o` := `%%FEFHI-MS-ARG-DESC-ORG` of the raw word at `pointer(fn) +
+   %FEFHI-MISC`. `nm` := the typed pointer of the typed read by
+   `TRANSPORT` of the word at `pointer(fn) + o - 1`, the method's flavor
+   name, stored just before the ADL.
+2. Push `fn`, the whole word.
+3. `mt` := `get-mapping-table(nm)` (6.4), with `FIX pointer(h)` as its
+   saved word.
+4. Pop into `fn`. `bind-variable(SELF-MAPPING-TABLE, mt)`, also when `mt`
+   is `NIL`.
+
+### 6.4 get-mapping-table
+
+`GET-SELF-MAPPING-TABLE` (uc-call-return 2320-2351), with flavor name
+`nm` and a saved word `sv`:
+
+1. `cur` := the typed pointer of `SELF-MAPPING-TABLE`. If `cur` is not
+   `NIL`:
+   * if `cur` = `nm`, the result is `cur`;
+   * if `cur` is `DTP-ARRAY-POINTER`: `fl` := the typed read by
+     `TRANSPORT` of the word at `pointer(cur) - 3` (leader element 1),
+     then `tn` := the typed read by `TRANSPORT` of the word at
+     `pointer(fl) + 5`, whole; if `tn` = `nm` (all 32 bits), the result
+     is `cur`.
+2. If `SELF` is not `DTP-INSTANCE`, the result is `NIL`.
+3. `ih` := the typed read by `TRANSPORT` of the word at `pointer(SELF)`;
+   `al` := the typed read by `TRANSPORT` of the word at `pointer(ih) +
+   6`. Push `sv`; push `nm`; push `al`; `a` := `ASSQ` of the two pushed
+   words, which it pops (`XASSQ`, uc-fctns 1909; `lm_misc_apply(vm, ASSQ, 2)`). If `a` is `NIL`: trap `NO-MAPPING-TABLE` (3347), with `sv`
+   still pushed. Pop `sv`. The result is the CDDR of `a` (the CDR step,
+   docs/instruction-contract.md 12.4, twice).
+
+At 6.3, `sv` is `FIX pointer(h)` and the PDL holds `fn` beneath it, so a
+trap inside step 3 sees both words above the arguments.
+
+### 6.5 %SET-SELF-MAPPING-TABLE
+
+Row `MISC 222` (misc 336), `XSET-SELF-MAPPING-TABLE` (uc-call-return
+2357-2377). Compiled code uses it between pushing a method call's last
+argument and activating it.
+
+1. `SELF-MAPPING-TABLE` := the typed pointer of a pop.
+2. If the instruction's destination is not 0 (it is D-LAST in compiled
+   code), `t` := a pop: the call's last argument, which the D-LAST
+   delivery pushes back and activates.
+3. If the word at `ipmark` is `DTP-SYMBOL`, done. Otherwise set
+   `%%LP-CLS-SELF-MAP-PROVIDED` in the call state at `ipmark - 3`.
+4. The destination delivers `t` (docs/instruction-contract.md 6.6).
+   With destination 0, `t` is unchanged.
+
+## 7. Select-method
+
+`CALL-SELECT-METHOD` to `TRAP-FINISH-FRAME` (uc-call-return 462-545). A
+select-method points to an alist whose elements are `(key . function)`,
+`(list-of-keys . function)` or a symbol whose function cell holds a
+further select-method searched as a subroutine; the list may end in a
+non-`NIL` atom called when no key matches. The leave has run; the frame
+is not finished. "Trap-finish" below is finish (1.2) then the trap.
+`CAR`, `CDR` and the CAR-and-CDR step are docs/instruction-contract.md
+12.3 to 12.5 (without the sequence-break check the CADR skips here).
+`MSP` is `%METHOD-SUBROUTINE-POINTER` and `MSE` `%METHOD-SEARCH-POINTER`,
+A-memory variables.
+
+1. If `r` = 0: trap-finish `ZERO-ARGS-TO-SELECT-METHOD` (1265).
+2. `key` := the typed pointer of the word at `s + 1`. `l` := `DTP-LIST`
+   pointer `pointer(fn)`. If `pointer(fn)` is 0, resume a search at
+   step 5. Otherwise `MSP` := `NIL`.
+3. Push `l`. `el` := `CAR(l)`. If `el` is not `DTP-LIST`, go to step 7.
+   `kk` := `CAR(el)`. If `kk` = `key`, go to step 6. If `kk` is
+   `DTP-LIST`: push `fn`; walk `kk` by CAR-and-CDR comparing each CAR
+   with `key` (`XMEMQ1-NO-SB`); pop `fn`; on a match go to step 6.
+4. No match: `l` := `CDR` of a pop. If `l` is `DTP-LIST`, go to step 3.
+   If `MSP` is not `NIL`, go to step 8. If `l` is not `NIL`, `g` := `l`
+   and go to step 9. Otherwise trap-finish `SELECTED-METHOD-NOT-FOUND`
+   (1313).
+5. (Resume.) Push `MSE` and go to step 4.
+6. Found: `MSE` := a pop (the list cell where the search stopped); `g`
+   := `CDR(el)`; go to step 9.
+7. `el` is not a cons. If it is not `DTP-SYMBOL`: trap-finish
+   `SELECT-METHOD-GARBAGE-IN-SELECT-METHOD-LIST` (1337), `l` still
+   pushed. If `MSP` is not `NIL` (already in a subroutine): discard a
+   pop and go to step 8. Otherwise `MSP` := a pop; `fc` := the typed read
+   by `TRANSPORT` of the word at `pointer(el) + 2`, the symbol's
+   function cell. If `fc` is `DTP-SYMBOL`, go to step 8. If it is not
+   `DTP-SELECT-METHOD`: trap-finish `SELECT-METHOD-BAD-SUBROUTINE-CALL`
+   (1347). Otherwise `l` := `DTP-LIST` pointer `pointer(fc)`; go to step
+   3.
+8. Return from the subroutine: push `MSP`; `MSP` := `NIL`; go to step 4.
+9. Replace the slot with `g` and redispatch (`CSM-6`).
+
+The search pushes at most one word at a time and has popped it at step
+9, so a completed search leaves `sp` where it began. The CADR does not
+take sequence breaks here and loops forever on a circular list; the
+activation budget of 1.1 bounds the search (CE1).
+
+## 8. Array called as a function
+
+`QARYR`, `CALL-NAMED-STRUCTURE`, `CALL-HASH-TABLE`, `QARYR5` (uc-array
+734-782; uc-call-return 267-269). No leave yet. `ia` is the dispatch's
+I-ARG as 1.1 gives it: 0 from 14.4's dispatch and 9 step 6, 1 from a
+redispatch, and through a symbol that of the dispatch that reached it.
+
+1. Decode the array header of `fn` (`GAHD1`; `lm_array_decode`,
+   Dependencies): its header word, rank `d` and data. Traps are the
+   decoder's. The CADR goes on with the location the header was read
+   from (`uc-array` 799-802); when that differs from `pointer(fn)` (a
+   forwarded array) the runtime stops with a report (CE3).
+2. If `%%ARRAY-NAMED-STRUCTURE-FLAG` (10, 1) is set in the header:
+   * If `ia` = 0, the leave without the tail-recursion test (the CADR's
+     `MLLV`, which goes to `QLLV-NOT-TAIL-REC` and saves no micro-stack
+     here; 14.4 step 3 less its first item).
+   * If `%%ARRAY-LEADER-BIT` (17, 1) of the header is set and
+     `%%ARRAY-LEADER-FUNCALL-AS-HASH-TABLE` (18, 1) of the raw word at
+     `pointer(fn) - 1` is set: finish (1.2) and look the operation up
+     (6.2) with `ha` := `fn`.
+   * Otherwise (`CALL-NAMED-STRUCTURE`): the top word of the PDL (the
+     last argument, or the function word when `r` = 0) gets CDR code
+     `CDR-NIL`; push the typed pointer of `fn` with `CDR-NIL`, an extra
+     last argument not linked to the others; `r` := `r + 1`; `g` := the
+     raw word at `A-V-SUPPORT-ENTRY-VECTOR + 1`
+     (`SVC-NAMED-STRUCTURE-INVOKE`, uc-parameters 182) passed through
+     the `TRANSPORT` dispatch; redispatch on `g` without replacing the
+     slot.
+3. Otherwise the call is an array reference and no frame is entered.
+   If `ia` = 1, stop with a report: the caller was left (and `M-QBBFL`
+   cleared) or the frame finished, and `QARYR5` restores neither, so the
+   CADR would continue with a lost binding-block bit or a stale `ap`
+   (CE5).
+4. If `d` is not `r`: trap `ARRAY-NUMBER-DIMENSIONS` (10747), whose
+   restart is `QARYR`.
+5. `t` := the element subscripted by the arguments `s + 1` to `s + r`,
+   with `A-QLARYL` and `A-QLARYH` set, as `AR-1` and its relatives do
+   (`ARRAY-DECODE-N-2`, `XAR-1-X`; `lm_array_ref`, Dependencies).
+6. Pop the block (`QARYR5`): `c` := the call state at `s - 3`; `ipmark`
+   := `s - %%LP-CLS-DELTA-TO-OPEN-BLOCK` of `c`; `sp` := `s - 4`. If
+   `%%LP-CLS-ADI-PRESENT` is set in `c`, stop `UNIMPLEMENTED` naming
+   S3.6. Deliver `t` by `%%LP-CLS-DESTINATION` of `c` as 14.8 step 10
+   does. The new `ipmark` is checked as 14.8 step 7 checks it.
+
+## 9. Interpreted function
+
+`INTP1` to `INTP21` (uc-call-return 33-84), for a list (a lambda
+expression) or a locative. The interpreter is the guest's: activation
+calls `APPLY-LAMBDA` with the function and the list of its arguments.
+The leave has run.
+
+1. Finish (1.2). `M-TRAP-ON-CALLS` is not consulted (the microcode
+   leaves the check commented out, 39).
+2. The argument list `al`:
+   * `r` = 0: `NIL`.
+   * `%%LP-ENS-LCTYP` set in the entry state (a lexpr call, section 11)
+     and `r` = 1: the typed pointer of the word at `s + 1`, the rest
+     list.
+   * `%%LP-ENS-LCTYP` set and `r` > 1: the word at `s + r` gets CDR code
+     `CDR-ERROR` and the word at `s + r - 1` gets `CDR-NORMAL`, so the
+     spread arguments and the rest list form one list; then as the next
+     case.
+   * Otherwise: `DTP-LIST` pointer `s + 1`; the arguments' CDR codes
+     (14.3) make them a list.
+3. Open a micro-to-macro call block (`P3ZERO`, uc-call-return 10-28): `z`
+   := `sp + 4`; push `FIX` with destination 4 (`D-MICRO`),
+   `%%LP-CLS-DELTA-TO-OPEN-BLOCK` `z - ipmark` and
+   `%%LP-CLS-DELTA-TO-ACTIVE-BLOCK` `z - ap` (both below 400, or stop as
+   14.2 does); push `FIX 0` twice; `ipmark` := `z`.
+4. Push the raw word at `A-V-SUPPORT-ENTRY-VECTOR + 3` (`SVCAPL`,
+   uc-parameters 185, `APPLY-LAMBDA`), whole and not transported. Push
+   the typed pointer of the word at `ap` with `CDR-NEXT`; push `al` with
+   `CDR-NIL`.
+5. The destination in the new call state becomes 2 (`D-RETURN`;
+   `MMJCALR`, 2112-2116): the interpreter's value is the frame's value.
+6. Activate the new block with `r` = 2 (`MMCAL4`): 14.4 from step 1,
+   with `ia` = 0 and the leave without the tail-recursion test (`MLLV`,
+   uc-call-return 556-577), the leave now leaving the interpreted frame `s`, whose function word is
+   not a FEF (12.1).
+
+## 10. Number called as a function
+
+`NUMBER-CALLED-AS-FUNCTION` (uc-call-return 109-115). The leave has run.
+
+1. Finish (1.2).
+2. If `M-TRAP-ON-CALLS` is set: trap `CALL-TRAP` (676).
+3. Trap `NUMBER-CALLED-AS-FUNCTION` (761), naming `fn`. The proceed
+   continues with a function word `g` it supplies (the trap package,
+   design 8.3): replace the slot with `g` and redispatch.
+
+## 11. Lexpr and fexpr calls (CQ2)
+
+A call block whose entry state has `%%LP-ENS-LCTYP` set passes its last
+argument as a list of further arguments rather than one argument. Three
+sources set the bit: `%OPEN-CALL-BLOCK` when its ADI has an
+`ADI-FEXPR-CALL` entry (uc-call-return 1662-1684), the `%FEXPR-CALL`
+family (1909-1926), and `INTERNAL-APPLY`, the microcode's `APPLY`
+(`UAPLY`, `UAPFX`, 2044-2084), for every callee whose `%ARGS-INFO` has a
+rest bit: it pushes the whole argument list as one argument and sets the
+bit. The S0.11 run executes `INTERNAL-APPLY` (catalog row `MISC 284`)
+in boot, the `%FEXPR-CALL` family never, and `%OPEN-CALL-BLOCK` 207
+decimal times.
+
+**Resolution proposed for CQ2.** Lexpr and fexpr entry belongs to this
+contract, the callee side of activation, since `APPLY` reaches it for
+ordinary compiled functions with a rest argument and no other stage owns
+it; how the bit is set stays with the rows that set it (`INTERNAL-APPLY`
+in section 16 of the instruction contract, `%OPEN-CALL-BLOCK` with ADI
+in S3.6). The owner confirms (TODO.md). By callee type:
+
+* **FEF, fast option with a rest argument** (`QLFRA1`, `QLFRA3`,
+  `SPREAD-REST-ARG-ONCE`, `QLFOA5`, uc-call-return 2224-2290). This
+  replaces 14.5's stop. With `max` and `min` from 14.5:
+  1. `sp_n` := `r - 1`, the spread arguments passed. If `sp_n` = `max`,
+     go to step 4.
+  2. If `sp_n` > `max`, the microcode halts (`ILLOP`): stop with a
+     report.
+  3. If the typed pointer of the word at `sp` (the rest list) is `NIL`:
+     pop it, `r` := `sp_n`, and continue as 14.5's rest case from its
+     step 2 with this `r`. Otherwise spread one element: `lst` := the
+     word at `sp`; `x` := `CAR(lst)` (12.3); the word at `sp` := the
+     typed pointer of `x` with `CDR-NEXT`; `y` := `CDR(lst)` (12.4); push
+     the typed pointer of `y` with `CDR-NIL`; `r` := `r + 1`; go to step
+     1.
+  4. The entry state at `ap - 1` := `FIX` with `r mod 100` arguments
+     and local block origin `r & 377` (the rest list at `ap + r` is the
+     first local), every other bit 0 (bit 16 cleared). Then push `nloc - 1` NILs and bind as 14.5's rest case
+     steps 4 and 5.
+* **FEF through the ADL** (`QREW1`, `QBNDL2-NOT-REST`, `QBRA`, 2405-2510).
+  Not specified by this revision: activation stops `UNIMPLEMENTED` as
+  14.6 does (open part; TODO.md).
+* **Microcode entry:** no check; the list is one argument (3, step 4).
+* **Interpreted function:** section 9, step 2.
+* **Closure, entity, instance, select-method, symbol:** the bit is kept
+  by finish (1.2) and read by the final callee. The array reference of
+  8 step 3 ignores it.
+
+## 12. Amendments to the call and return of section 14
+
+### 12.1 Leaving a frame whose function word is not a FEF
+
+The leave of 14.4 step 3 computes the exit PC relative to the word at
+`ap`. When that word is not a `DTP-FEF-POINTER` (an interpreted frame of
+9 step 6, or a FEF running in a frame whose slot keeps an instance
+or array: 6.1 step 6 when the descriptor's function is a FEF, and 6.2
+step 7 or 8 step 2 when the support-vector word is not a symbol; it is
+normally a symbol, which replaces the slot through section 2), the CADR stores the low 15
+bits regardless (uc-call-return 591-600): bits 0-14 := `(pc + 2 *
+(pointer(fef) - pointer(word at ap))) mod 2^15`. The range check of 14.4
+step 3 applies only when the word is a FEF.
+
+### 12.2 Returning to such a frame
+
+14.8 step 9 requires the word at `ap` of the frame returned to to be a
+FEF. When it is not, and the destination code of 14.8 step 10 is 2
+(`D-RETURN`), the frame is returned from at once: `M-QBBFL` and the
+micro-stack check of step 9 are as 14.8 says, `fef` and `pc` are not
+restored, and step 10 returns again. With any other code the runtime
+stops with a report: the CADR would resume at an address computed from
+a non-FEF word (uc-call-return 792-802), which is correct only when the
+two pointers lie close (CE6).
+
+## 13. Errors
+
+| Condition | Where | Trap or stop | State at the trap |
+|---|---|---|---|
+| Undefined function | 2 step 1 | the typed read's trap on the `DTP-NULL` function cell | not left; frame not entered |
+| Too few or too many arguments, FEF | 14.7 step 4 | `FUNCTION-ENTRY` (3213) | frame entered, `FIX e` pushed |
+| Too few or too many arguments, microcode entry | 3 step 8 | `FUNCTION-ENTRY` (3213) | as for a FEF |
+| Microcode entry out of range | 3 step 1 | `MICRO-CODE-ENTRY-OUT-OF-RANGE` (1476) | left; not entered |
+| No argument to an instance's hash lookup | 6.2 step 1 | `ZERO-ARGS-TO-SELECT-METHOD` (1107) | finished |
+| No argument to a select-method | 7 step 1 | `ZERO-ARGS-TO-SELECT-METHOD` (1265) | finished |
+| No method found | 7 step 4 | `SELECTED-METHOD-NOT-FOUND` (1313) | finished |
+| Bad select-method list | 7 step 7 | 1337, 1347 | finished, one word pushed for 1337 |
+| Bad instance | 6.1 steps 2, 4, 5 | `DATA-TYPE-SCREWUP` (1036, 1047, 1067) | finished, bindings so far made |
+| No mapping table | 6.4 step 3 | `NO-MAPPING-TABLE` (3347) | entered; two words pushed (6.3) |
+| Array rank differs from `r` | 8 step 4 | `ARRAY-NUMBER-DIMENSIONS` (10747) | not left |
+| Number called | 10 | `NUMBER-CALLED-AS-FUNCTION` (761) | finished |
+| Special PDL full | 1.3 | `PDL-OVERFLOW SPECIAL` (600, 776, 1014, 1251) | the bindings made so far |
+| Debugger call trap | 3 step 7, 10 step 2, 14.7 | `CALL-TRAP` (676) | entered or finished |
+
+An interpreted function's argument errors are the guest interpreter's.
+A wrong-argument trap from the misc routine of 3 step 9 is the misc
+routine's, raised inside the entered frame.
+
+## 14. Worked examples
+
+The caller in each: `fef` = `FEF-POINTER 600000`, `ap` = 5000, `ipmark`
+= `ap`, `sp` = 5004, `pc` = 20; `M-QBBFL` = 0; no trap-on-calls.
+
+**E1. `(FUNCALL #'CAR X)` through a microcode entry.** The caller's
+`CALL` pushes the block at 5005-5010 with the function `DTP-U-ENTRY 12`
+(say), `ipmark` = 5010; D-LAST pushes `X` = `DTP-LIST 700000`,
+`CDR-NIL`, at 5011. Activation: `r` = 1, `s` = 5010. The leave writes
+the caller's exit state at 4776. `12` < `%NUMBER-OF-MICRO-ENTRIES`;
+word 12 of `MICRO-CODE-ENTRY-AREA` is `FIX 42` (misc 242, `CAR`,
+`sys/cold/defmic.lisp` 28); the
+args-info word has min 1, max 1. `ap` := 5010; the entry state at 5007
+:= `FIX` with 1 argument (word `FIX 400`). `lm_misc_apply(vm, 242, 1)`
+pops 5011 and leaves `CAR` of `X` in `t`; `lm_return` pops the frame:
+`sp` := 5004, `ipmark` and `ap` := 5000, and delivers `t` by the
+caller's destination.
+
+**E2. A closure `(F A-CELL A-VALUE)`.** `fn` = `DTP-CLOSURE 710000`;
+the words at 710000-710002 are `F` (`FEF-POINTER 620000`, `CDR-NEXT`),
+`DTP-LOCATIVE 1234` (the symbol `A`'s value cell, `CDR-NEXT`) and
+`DTP-LIST 720000` (`CDR-NIL`, the closure's value cell). With one
+argument at 5011: finish sets `ap` := 5010 and the entry state `FIX
+400`. The slot at 5010 := `FEF-POINTER 620000`. The binding loop reads
+the cell 1234 (`w`, say `DTP-FIX 5`), pushes the lower word `w` with
+bits 30 and 31 set and the upper `DTP-LOCATIVE 1234`, sets `qbbfl`, and
+stores `DTP-EXTERNAL-VALUE-CELL-POINTER 720000` with `w`'s CDR code in
+1234. The redispatch enters `F` at 14.4 step 4; its return pops the
+binding (14.8 step 4).
+
+**E3. MAKE-STACK-CLOSURE 2** in a frame with `ap` = 5000, local block
+origin 3 (`lp` = 5003), `nloc` = 12 (locals 5003-5014), whose FEF's
+closure specification is the one-element list `FIX 0`, `CDR-NIL`
+(argument 0), and whose locals 5005-5014 are `NIL`; `f` was pushed at
+5015. `k` = 5005, `d` = 5013. Pop `f` (`sp` = 5014); set bit 15 of the
+entry state at 4777; push `DTP-STACK-CLOSURE 5005` at 5015. The word at
+5005 is `NIL`, and so is the word at 5013, so build the vector: `c` :=
+5012, the word at 5012 := `DTP-EXTERNAL-VALUE-CELL-POINTER 5001`, first
+with `CDR-NEXT`, then with `CDR-NIL`; 5011 := `DTP-LIST 5000`; 5013 :=
+`DTP-LIST 5012`, which is `cv`. Then 5005 := `f`, `CDR-NEXT`; 5006 :=
+`DTP-LIST 5007`, `CDR-NIL`; 5007 := `DTP-LIST 5012`, `CDR-NORMAL`; 5010
+:= `LEXICAL-ENVIRONMENT`, `CDR-ERROR`. The four slots end at 5010, below
+5011, so the check of 4.2 passes. A later call of the closure binds
+`LEXICAL-ENVIRONMENT` to `DTP-LIST 5007`.
+
+## 15. Fixtures
+
+S3.5 is done when each callee type has a fixture compared with the
+reference (docs/fixtures.md; docs/lockstep.md), checking the frame words
+`s - 3` to `sp`, the special PDL and the A-memory variables named here at
+the activation's end:
+
+| Fixture | Exercises |
+|---|---|
+| `(FUNCALL #'CAR X)` and `(FUNCALL #'CAR)` | 3 and its `FUNCTION-ENTRY` trap |
+| a call of a symbol whose function is another symbol | 2 and redispatch |
+| an undefined function | 2 step 1's trap |
+| `LET-CLOSED` closure called with one argument | 4.1 |
+| `(DEFUN CLO (X) (APP1 (FUNCTION (LAMBDA (Y) (+ X Y)))))` (the s27 run's `CLO`) | 4.2 and 4.1 for a stack closure |
+| a closure over a local (`LET` variable) of the creating function | 4.2's local case (bit 24) |
+| an entity | 5 |
+| `SEND` to a flavor instance, a known and an unknown message | 6.1, 6.2, 6.3, 6.5 |
+| a `DEFSELECT` select-method, a hit, a subroutine hit and a miss | 7 |
+| a select-method whose entry is a symbol naming a FEF that binds a special | 2 after a redispatch (no second leave) |
+| `(FUNCALL ARRAY 3)`, a named structure, a funcallable hash table | 8 |
+| `(FUNCALL '(LAMBDA (X) X) 1)` | 9 and 12.2 |
+| `(FUNCALL 3)` | 10 |
+| `(APPLY F '(1 2 3))` with `F` a fast-option FEF taking `(A &REST B)` | 11 |
+
+## 16. Unverified points
+
+* **CE1. Endless redispatch or search.** The CADR loops; the runtime
+  stops when the activation budget of 1.1 (2^25 guest reads) is spent. Experiment: none needed
+  for agreement (the reference never finishes); a fixture with a
+  circular select-method list confirms the runtime's stop. Default as
+  given.
+* **CE2. Microcode entries past the base microcode.** The runtime maps a
+  microcode entry to misc `pointer(me) + 200` without reading
+  `MICRO-CODE-SYMBOL-AREA`, so a band whose user microcode (`mlap.lisp`
+  allocates symbol-area indexes from 600) redefined an entry differs.
+  Experiment: compare the band's `MICRO-CODE-SYMBOL-AREA` words 0-577
+  against the misc table at boot. Default: stop for an index above 577.
+* **CE3. `SELF` for a forwarded instance.** Step 3 of 6.1 uses the
+  header's location; whether the CADR keeps `DTP-INSTANCE` in that word
+  (it binds the VMA register) is unverified. Experiment: a fixture
+  calling an instance whose header was forwarded by `STRUCTURE-FORWARD`.
+  Default: stop with a report when `ia` differs from `pointer(fn)`.
+* **CE4. A full hash table.** The CADR probes forever; the runtime
+  stops after `n` probes. Default as given.
+* **CE5. An array reached after a leave.** Experiment: a closure over
+  an array (`(CLOSURE NIL ARRAY)`) called in the reference. Default:
+  stop.
+* **CE6. Non-FEF frames.** 12.2 assumes only `D-RETURN` returns reach a
+  non-FEF frame in System 100. Experiment: the unknown-message and
+  named-structure fixtures of section 15. Default: stop as given.
+* **CE7. Stack-closure slot layout.** The CADR writes the four closure
+  slots and the closure vector wherever the instruction's index and the
+  FEF's local count put them; the compiler (`sys/sys/qcp1.lisp`) is
+  expected to keep them apart and inside the local block. Experiment:
+  the s27 `CLO` fixture and a census of `MAKE-STACK-CLOSURE` indexes
+  against `nloc` and the specification length in the band's FEFs. If no
+  System 100 FEF violates the check, the stop is never taken. Default:
+  stop as 4.2 says.
+
+* **CE8. The `TRANSPORT` dispatch on a raw read.** 6.2 step 7 and 8 step
+  2 read the support vector raw and then dispatch `TRANSPORT` on the
+  word read; the runtime treats this as a typed read of the same word.
+  Experiment: the unknown-message fixture. Default as given.
+
+## 17. Dependencies
+
+* **Misc primitives (the misc-primitive section 16 of the instruction contract, being written):**
+  `lm_misc_apply(vm, n, k)`: run misc `n` on the `k` words on top of
+  the PDL, which it pops as the MISC instruction does (a misc with a
+  rest argument receives `k` as its argument count; one that cannot
+  take a count stops); its value is left in `t`, no destination is delivered; it completes, traps or stops as the
+  misc row says; a misc whose behaviour reads the executing
+  instruction's fields stops as not callable from a frame.
+  `lm_array_decode(vm, a)`: `GAHD1` for 8 step 1. `lm_array_ref(vm, a,
+  r)`: the subscript check and element read of `AR-1`, `AR-2` and
+  `AREF` for 8 step 5, setting `A-QLARYL` and `A-QLARYH`.
+* **Trap package (design 8.3):** the proceeds of `CALL-TRAP`,
+  `NUMBER-CALLED-AS-FUNCTION` (a new function word) and the typed
+  read's trap on a function cell (a replacement word, stored and
+  redispatched as 2 steps 2 and 3).
+* **Stack groups (docs/stack-group-contract.md, S3.7):** `SG-CALL`; the
+  micro-to-macro continuation (`D-MICRO`, a saved micro-stack) that a
+  misc routine calling Lisp leaves.
+* **Nonlocal exits (docs/nonlocal-contract.md, S3.6):** ADI on a call
+  block (8 step 6, 14.8 step 6) and `%OPEN-CALL-BLOCK` with ADI.
+
+## 18. Catalog rows
+
+`profiles/100/catalog/contracts.json` gives `QIND4 MAKE-STACK-CLOSURE`
+(4.2) and `MISC 222` `%SET-SELF-MAPPING-TABLE` (6.5) with this contract.
+The activation paths of sections 2 to 11 have no row of their own: they
+are reached from `QICALL CALL`, `QICAL0 CALL0` and every D-LAST
+delivery.
