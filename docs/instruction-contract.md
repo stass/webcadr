@@ -1284,7 +1284,7 @@ The values are invented. The state is section 8's (`ap` 5000, local
 block origin 3, `sp` 5010 holding `FIX 7/NEXT`, `t` `FIX 1`), with the
 error modes at their initial values, `NIL` = `SYMBOL 2000` and `T` =
 `SYMBOL 2005`. Memory holds the CDR-coded list `(1 2 3)` at 100000 (the
-words `FIX 1/NEXT`, `FIX 2/NEXT`, `FIX 3/NIL`) and a full node at 200000
+words `FIX 1/NEXT`, `FIX 2/NEXT`, `FIX 3/NIL`) and a full node at 250000
 (`FIX 7` with CDR code 0, then `LIST 100000`). The local at 5003
 (`LOCAL|0`) holds `LIST 100000`.
 
@@ -1299,8 +1299,8 @@ CDR code 3: `t` = `LIST 100001`; 100001 is not read.
 `LIST 100001`, the second `LIST 100002`. A CDR of that finds CDR code 2
 and gives `NIL`.
 
-**E21. CDR, CDR-NORMAL.** CDR with `t` = `LIST 200000`: the word there
-has CDR code 0, so the word at 200001 is read: `t` = `LIST 100000`.
+**E21. CDR, CDR-NORMAL.** CDR with `t` = `LIST 250000`: the word there
+has CDR code 0, so the word at 250001 is read: `t` = `LIST 100000`.
 
 **E22. Forwarded cell.** The word at 100001 is `HEADER-FORWARD 300000`;
 300000 holds `FIX 2` (CDR code 0) and 300001 holds `LIST 400100`. CAR of
