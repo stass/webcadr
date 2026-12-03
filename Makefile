@@ -174,7 +174,7 @@ $(BUILD)/gen/src/isa/decode_tables.h: FORCE
 
 $(BUILD)/gen/include/lm/address_layout.h: FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-address-layout profiles/100/layout.json profiles/100/fef.json > $@.tmp
+	$(RUBY) tools/gen-address-layout profiles/100/layout.json profiles/100/io.json profiles/100/fef.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/fef_layout.h: FORCE

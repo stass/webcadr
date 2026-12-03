@@ -519,24 +519,6 @@ that falls outside or between its packages.
   lives on virtual `xlate` entries; a physical write would miss the
   invalidation. The pager and compiler need per-frame code and dirty state
   the routine can read.
-- [Medium] design.md 4.3, src/core/mem.c `resolve()`: the funnel stops
-  every access from `LM_PAGED_LIMIT` (76776000 octal) to `LM_WINDOW_BASE`
-  (176776000 octal) with `LM_MEM_GAP`. E4 routes the 24-bit forms
-  77000000-77377777 and 77400000-77777777 like the X-bus and Unibus
-  windows; only 76776000-76777777 and 100000000-176775777 stay a gap. The
-  A-memory window's writes below offset 40 go to M-memory.
-- [Medium] design.md 4.3, src/core/mem.c: an `xlate` entry must not outlive
-  the page hash table entry it was built from, and Lisp writes the table
-  directly (`DEALLOCATE-PAGES`, E4). Drop the affected entries on a write to
-  the table's pages (or rebuild them from a frame-to-page reverse map when a
-  frame is reused).
-- [Medium] src/core/mem.c `dispatch`, design.md 4.4: a typed access to a
-  word pointing into a window, whose outcome the map bit decides, stops
-  with `LM_MEM_UNSUPPORTED`, so reading any microcode variable the cold
-  load forwards to the A-memory window stops. `transport.json`
-  `direct_addresses` gives the outcome: the map-bit-set entry for a
-  pointer into a window or its 24-bit form. Route them so; the gap, whose
-  map entries alias ordinary pages on the CADR, stays a stop.
 - [Medium] src/core/mem.c `dispatch`: when the map bit decides a word's
   outcome and the page it points to is an xlate miss, the typed access
   stops with `LM_MEM_PAGE_FAULT` on that page. On the CADR a map miss
@@ -546,6 +528,31 @@ that falls outside or between its packages.
   swapping the page in, so the CADR takes no fault there. Take the bit
   from the region instead; the lockstep differential (design.md 13.1)
   confirms that a level-2 miss reads clear too.
+- [Low] profiles/100/layout.json, tools/lib/lm/gen/address_layout.rb: the
+  funnel takes the lowest direct address (`transport.json`
+  `direct_addresses` `lowest`, `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`) to be
+  `LM_PAGED_LIMIT`, the A-memory window's internal address. Their equality
+  (the variable's initial value, 76776000) is stated only in E4's prose.
+  Record the initial value with its citation in a table and have the
+  generator check it against the paged limit.
+- [Medium] src/core/mem.c `lm_xlate_set`, design.md 4.3: dropping an
+  `xlate` entry on a page hash table write relies on the pager naming the
+  table entry it built the xlate entry from. A paged entry set as
+  `LM_XLATE_UNHASHED`, or with the wrong entry, survives a Lisp edit of
+  its table entry. Either refuse an unhashed non-device entry at or above
+  the wired size (declared with the table), or drop the caller-supplied
+  entry altogether and have the store routine drop the page named by the
+  table entry's old virtual-page field (one generated field decode in
+  place of the two maps). Decide before the pager (S1.x) lands.
+- [Low] src/core/mem.c `lm_xlate_set`: a refusal for a bad `pht_entry`
+  reports only the page and entry, the same as a bad entry.
+- [Low] include/lm/mem.h `LM_PHT_MAX_ENTRIES`: twice the largest store's
+  frames is a guess; `layout.json` gives only the cold load's 16384
+  entries. Bound it by what sizes the booted table (E15). `xlate_pht`
+  could be `uint16_t`.
+- [Low] tools/lib/lm/gen/address_layout.rb: the `io.json` `windows` and
+  `layout.json` `page_hash_table` status fields are not checked, so an
+  unverified alias would be routed without a mark.
 - [Low] tools/lib/lm/profile/transport.rb: the checks behind
   `direct_addresses` and `forward_addresses` are by name. `check_direct`
   trusts that a `transport` or `extra_pdl_check` outcome validates the
@@ -561,12 +568,6 @@ that falls outside or between its packages.
   by the comment's intent) is unknown, and its trap continues to the
   following word on restart, which the shared `trap` end does not say.
   Disassemble the instruction in the microcode image to settle the bit.
-- [Medium] src/core/mem.c `body_forward`: follow `transport.json`
-  `forward_addresses` `body` and drop the README reading from its
-  comment. The microcode takes the old header from the body-forward's
-  pointer wherever it is and computes the new address modulo 2^25; the
-  funnel refuses a header not below the word and does not wrap. A header
-  that is not a header-forward is `ILLOP` there (stopping is right).
 - [Medium] src/core/mem.c, design.md 4.5, 8.1: three table outcomes stop
   with `LM_MEM_UNIMPLEMENTED` because they depend on state the tables do
   not describe: `self_reference` (every D-TRANSPORT read of a

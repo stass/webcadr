@@ -6,29 +6,36 @@ require_relative "../error"
 
 module LM
   module Gen
-    # Turns a profile's layout table (profiles/*/layout.json) and the
-    # instruction-fetch rule of its fef table (profiles/*/fef.json), both
+    # Turns a profile's layout table (profiles/*/layout.json), the window
+    # aliases of its io table (profiles/*/io.json `windows`) and the
+    # instruction-fetch rule of its fef table (profiles/*/fef.json), all
     # parsed with symbolized keys, into the C header include/lm/address_layout.h
     # that the access funnel (src/core/mem.c) routes with.
     #
     # The virtual address space it describes (design.md sections 4.3, 4.4):
     #
     #   [0, paged limit)            paged space, translated through xlate
-    #   [paged limit, window base)  the gap, which E4 has not settled
+    #   [paged limit, window base)  the gap, but for the windows' 24-bit forms
     #   [window base, 2^pointer)    the direct windows, one after another
     #
     # The paged limit is the lowest window address the microcode assigns
-    # below mapped_bits (`internal`); the window base is the lowest window
-    # address. A window with no microcode counterpart (the Multibus window)
-    # is not routed. Everything is validated before anything is written:
-    # the page geometry agrees with itself and with PAGE-SIZE, each routed
-    # window's constant, microcode and internal addresses agree, windows are
-    # page aligned, distinct and inside the pointer, and the halfword rule
-    # selects the two 16-bit halves of a word.
+    # below mapped_bits (`internal`), the lowest direct address; the window
+    # base is the lowest window address. A window with no microcode
+    # counterpart (the Multibus window) is not routed. A window's 24-bit
+    # form is routed to it when the io table gives it an alias bit.
+    # Everything is validated before anything is written: the page geometry
+    # agrees with itself and with PAGE-SIZE, each routed window's constant,
+    # microcode and internal addresses agree, windows are page aligned,
+    # distinct and inside the pointer, each alias is exactly a routed window
+    # with bit mapped_bits clear, the M-memory fits in the first window, a
+    # page hash table entry is a few words, and the halfword rule selects
+    # the two 16-bit halves of a word.
     module AddressLayout
       Space = Data.define(:page_bits, :page_size, :mapped_bits, :pointer_bits, :pages, :status, :confirm)
       Window = Data.define(:name, :address, :limit, :sources)
       Fetch = Data.define(:even, :odd, :size, :per_word, :citation)
+      Alias = Data.define(:window, :address, :limit)
+      Constant = Data.define(:name, :value, :citation)
 
       MAX_POINTER_BITS = 31
       HALFWORD_BITS = 16
@@ -39,17 +46,19 @@ module LM
 
       module_function
 
-      def call(layout, fef, profile:)
+      def call(layout:, fef:, io:, profile:)
         raise LM::Error, "bad profile name #{profile.inspect}" unless profile.is_a?(String) && profile.match?(PROFILE_NAME)
 
         check_table(layout, "layout")
         check_table(fef, "fef")
+        check_table(io, "io")
         space = address_space(layout)
         section = hash(layout[:address_windows], "address_windows")
         routed = routed_windows(section, space)
         unrouted = section[:entries].select { _1[:microcode].nil? }.map { _1[:window] }
         render(profile:, space:, windows: routed, unrouted:, confirm: text(section[:confirm], "address_windows confirm"),
-               fetch: instruction_fetch(fef))
+               aliases: aliases(io, routed, space), m_memory: m_memory(layout, routed),
+               pht_entry_words: pht_entry_words(layout), fetch: instruction_fetch(fef))
       end
 
       def check_table(table, name)
@@ -70,13 +79,50 @@ module LM
                   confirm: text(space[:confirm], "address_space confirm"))
       end
 
-      def page_size_constant(layout)
+      def page_size_constant(layout) = int(constant(layout, "PAGE-SIZE"), :value, within: 1..)
+
+      def constant(layout, name)
         entries = hash(layout[:constants], "constants")[:entries]
         raise LM::Error, "constants: entries is not a list" unless entries.is_a?(Array)
 
-        entry = entries.find { _1.is_a?(Hash) && _1[:name] == "PAGE-SIZE" } or raise LM::Error, "constants: no PAGE-SIZE"
-        int(entry, :value, within: 1..)
+        entries.find { _1.is_a?(Hash) && _1[:name] == name } or raise LM::Error, "constants: no #{name}"
       end
+
+      # The 24-bit forms of the routed windows: an io window with an alias
+      # bit is reached both at its address and with that bit set. The funnel
+      # routes an alias to the window it has with bit mapped_bits set, so the
+      # alias bit must be mapped_bits and the set form exactly a routed window.
+      def aliases(io, windows, space)
+        found = hash(io[:windows], "io windows").filter_map do |name, entry|
+          io_alias(name, entry, windows, space) if entry.is_a?(Hash) && entry.key?(:alias_bit)
+        end
+        dup = found.map(&:window).tally.find { _2 > 1 }
+        raise LM::Error, "io windows: window #{dup.first} has two aliases" if dup
+
+        found.sort_by(&:address)
+      end
+
+      def io_alias(name, entry, windows, space)
+        bit = 1 << space.mapped_bits
+        expect(int(entry, :alias_bit, within: 0..), wanted: space.mapped_bits, what: "io window #{name} alias_bit")
+        first = int(entry, :first, within: 0...bit)
+        limit = int(entry, :limit, within: (first + 1)..bit)
+        window = windows.find { _1.address == first + bit } or
+          raise LM::Error, "io window #{name}: #{first + bit} is not a routed window's address"
+        expect(limit + bit, wanted: window.limit, what: "io window #{name} limit with the alias bit")
+        Alias.new(window: window.name, address: first, limit:)
+      end
+
+      # The M-memory, whose words are the first of the A-memory window
+      # (design.md 4.3).
+      def m_memory(layout, windows)
+        window = windows.find { _1.name == "a_memory" } or raise LM::Error, "address_windows: no routed a_memory window"
+        entry = constant(layout, "SIZE-OF-HARDWARE-M-MEMORY")
+        Constant.new(name: entry[:name], value: int(entry, :value, within: 1...(window.limit - window.address)),
+                     citation: citation(entry[:citation], entry[:name]))
+      end
+
+      def pht_entry_words(layout) = int(hash(layout[:page_hash_table], "page_hash_table"), :entry_words, within: 1..16)
 
       # The routed windows in ascending address order, each running to the
       # next one's address and the last to the end of the pointer. A window the
@@ -199,17 +245,20 @@ module LM
 
       def define(name, value) = "#define #{name} #{value}"
 
-      def render(profile:, space:, windows:, unrouted:, confirm:, fetch:)
+      def render(profile:, space:, windows:, unrouted:, confirm:, aliases:, m_memory:, pht_entry_words:, fetch:)
+        unaliased = (windows.map(&:name) - aliases.map(&:window)).then { _1.empty? ? "none" : _1.join(", ") }
         lines = [
           "/* SPDX-License-Identifier: MIT */",
           "/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */",
-          "/* Generated by tools/gen-address-layout from profiles/#{profile}/layout.json and */",
-          "/* profiles/#{profile}/fef.json; do not edit. Run `make generate` after changing them. */",
+          "/* Generated by tools/gen-address-layout from profiles/#{profile}/layout.json, */",
+          "/* profiles/#{profile}/io.json and profiles/#{profile}/fef.json; do not edit. */",
+          "/* Run `make generate` after changing them. */",
           "",
           *comment("The virtual address layout the access funnel routes with (design.md sections 4.3 and 4.4): " \
-                   "the paged space [0, LM_PAGED_LIMIT) is translated through xlate, the gap " \
-                   "[LM_PAGED_LIMIT, LM_WINDOW_BASE) stops with a report, and the windows from LM_WINDOW_BASE " \
-                   "to LM_VADDR_LIMIT go to their handlers. Addresses count words."),
+                   "the paged space [0, LM_PAGED_LIMIT) is translated through xlate, the windows from " \
+                   "LM_WINDOW_BASE to LM_VADDR_LIMIT and their 24-bit forms (LM_WINDOW_ALIASES) go to their " \
+                   "handlers, and the rest of [LM_PAGED_LIMIT, LM_WINDOW_BASE), the gap, stops with a report. " \
+                   "Addresses count words."),
           "",
           "#ifndef LM_ADDRESS_LAYOUT_H",
           "#define LM_ADDRESS_LAYOUT_H",
@@ -223,9 +272,9 @@ module LM
           define("LM_VIRTUAL_PAGES", "#{space.pages}u"),
           define("LM_VADDR_LIMIT", "#{1 << space.pointer_bits}u"),
           "",
-          *comment("PROVISIONAL (E4): the paged space ends at the lowest window address the microcode assigns " \
-                   "below LM_MAPPED_BITS (#{windows.first.sources.last}). Until E4 settles what an address " \
-                   "between it and the windows reaches, such an access stops with a report."),
+          *comment("The paged space ends at the lowest direct address, the lowest window address the microcode " \
+                   "assigns below LM_MAPPED_BITS (#{windows.first.sources.last}): the microcode pages only " \
+                   "below it (E4)."),
           define("LM_PAGED_LIMIT", "#{windows.first.address - (1 << space.mapped_bits)}u"),
           define("LM_WINDOW_BASE", "#{windows.first.address}u"),
           "",
@@ -238,6 +287,21 @@ module LM
             "\tX(#{w.name.upcase}, #{w.address}u, #{w.limit}u)#{i == windows.size - 1 ? '' : ' \\'}"
           },
           define("LM_WINDOW_COUNT", windows.size),
+          "",
+          *comment("io windows alias_bit, ascending: X(NAME, lowest address, address past the end) of each " \
+                   "window's 24-bit form, the window's addresses with bit LM_MAPPED_BITS clear, which the " \
+                   "hardware map ignores (E4). A window not listed has no routed 24-bit form (its 24-bit addresses are in the gap): #{unaliased}."),
+          "#define LM_WINDOW_ALIASES(X)#{aliases.empty? ? '' : ' \\'}",
+          *aliases.each_with_index.map { |a, i|
+            "\tX(#{a.window.upcase}, #{a.address}u, #{a.limit}u)#{i == aliases.size - 1 ? '' : ' \\'}"
+          },
+          "",
+          *comment("#{m_memory.name} (#{m_memory.citation}): the first LM_M_MEMORY_WORDS words of the " \
+                   "a_memory window are the M-memory (design.md 4.3)."),
+          define("LM_M_MEMORY_WORDS", "#{m_memory.value}u"),
+          "",
+          *comment("page_hash_table entry_words: the words of one page hash table entry."),
+          define("LM_PHT_ENTRY_WORDS", "#{pht_entry_words}u"),
           "",
           *comment("fef instruction_fetch (#{fetch.citation}): the halfword at PC is in word PC / " \
                    "LM_FEF_HALFWORDS_PER_WORD of the FEF, at LM_FEF_EVEN_PC_POS when PC is even and " \

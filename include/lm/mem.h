@@ -8,20 +8,28 @@
  *
  * Addresses. lm_vaddr_of() turns a word's pointer field into a virtual
  * address. The funnel routes a virtual address before any table lookup,
- * with the layout generated from profiles/100/layout.json into
- * lm/address_layout.h:
+ * with the layout generated from profiles/100/layout.json and io.json into
+ * lm/address_layout.h (design.md 4.3):
  *
  *   [0, LM_PAGED_LIMIT)               paged: xlate[va >> LM_PAGE_BITS]
- *   [LM_PAGED_LIMIT, LM_WINDOW_BASE)  the gap: LM_MEM_GAP (provisional, E4)
- *   [LM_WINDOW_BASE, LM_VADDR_LIMIT)  a window: its device handler slot
+ *   a window's 24-bit form            that window (LM_WINDOW_ALIASES)
+ *   the rest of [LM_PAGED_LIMIT, LM_WINDOW_BASE)
+ *                                     the gap: LM_MEM_GAP
+ *   [LM_WINDOW_BASE, LM_VADDR_LIMIT)  a window: its device handler slot,
+ *                                     but for the first LM_M_MEMORY_WORDS
+ *                                     of the A-memory window, which are
+ *                                     the M-memory's slot
  *   LM_VADDR_LIMIT and above          LM_MEM_BAD_VADDR
  *
- * The paged space lies below bit LM_MAPPED_BITS, so xlate never sees it.
+ * A handler is called with the window's own (25-bit) address, whichever
+ * form the access named. The paged space lies below bit LM_MAPPED_BITS,
+ * so xlate never sees it.
  *
  * Single writer. The store's words are private to src/core/mem.c, and
  * apart from lm_mem_init()'s reset one routine there writes them: every
- * raw, typed and physical write that reaches the store ends in it, and it
- * bounds-checks the physical address itself. A write to a device goes to
+ * raw, typed and physical write that reaches the store ends in it. It
+ * bounds-checks the physical address itself, and drops the xlate entry
+ * built from a page hash table entry it writes. A write to a device goes to
  * its handler, which reaches the store, if at all, through
  * lm_mem_write_phys(). lm_mem_store_count() counts the words written.
  *
@@ -40,18 +48,24 @@
  * only when the two entries for the word's data type differ in outcome;
  * then a pointer into the paged space whose page is a miss stops with
  * LM_MEM_PAGE_FAULT on that page (the pager fills the entry, flags and
- * all), and a pointer outside the paged space stops with
- * LM_MEM_UNSUPPORTED (the tables give no map bits for the gap and the
- * windows). The outcomes:
+ * all). A pointer whose 24-bit form is at or above LM_PAGED_LIMIT, the
+ * lowest direct address (a window, either form, or the 24-bit A-memory
+ * alias), has map bit LM_DIRECT_MAP_BIT (transport.json
+ * `direct_addresses`); a gap pointer at or above 2^LM_MAPPED_BITS, whose
+ * map entry on the CADR is its ordinary twin's, stops with
+ * LM_MEM_UNSUPPORTED. The outcomes:
  *
  *   return            the word, and the access ends
- *   forward           an external-value-cell, one-Q or header forward
- *                     leads to the address in its pointer; a body forward
- *                     to the header-forward its pointer names plus the
- *                     word's offset from it (provisional: the README's
- *                     prose, not a table field; TODO.md). The word there
- *                     is dispatched again, at most LM_MEM_MAX_FORWARDS
- *                     times
+ *   forward           the next address, by the table's forward_addresses
+ *                     rule: an external-value-cell, one-Q or header
+ *                     forward's pointer; for a body forward, its pointer
+ *                     names its object's old header, which must hold a
+ *                     header-forward (else LM_MEM_HALT, the microcode's
+ *                     ILLOP, on the header word), and the address is that
+ *                     header-forward's pointer plus the word's offset from
+ *                     the old header, modulo 2^LM_POINTER_BITS. The word
+ *                     there is dispatched again, at most
+ *                     LM_MEM_MAX_FORWARDS times
  *   transport         LM_MEM_NEEDS_TRANSPORT: the word points to old space
  *                     and no collector exists to copy or snap it
  *   trap              LM_MEM_TRAP, naming the error-table entry
@@ -100,11 +114,23 @@ typedef uint32_t lm_xlate_t; /* an xlate entry; 0 is a miss */
  */
 #define LM_MEM_MAX_FORWARDS 32u
 
-/* Device handler slots. Window w uses slot LM_WINDOW_w. */
+/*
+ * The largest page hash table, in entries of LM_PHT_ENTRY_WORDS words: a
+ * resource limit of the runtime, not a guest fact (twice the most frames
+ * of the largest store). lm_mem_set_page_table() refuses a larger one.
+ */
+#define LM_PHT_MAX_ENTRIES (2u * LM_STORE_MAX_FRAMES)
+
+/*
+ * Device handler slots. Window w uses slot LM_WINDOW_w; the M-memory, the
+ * first LM_M_MEMORY_WORDS words of the A-memory window, uses slot
+ * LM_DEVICE_M_MEMORY for reads and writes alike (the CADR writes them to
+ * M-memory and keeps the copy in A-memory that a read sees).
+ */
 #define LM_DEVICE_SLOTS 16u
 
 #define LM_WINDOW_SLOT(name, lowest, limit) LM_WINDOW_##name,
-enum { LM_WINDOWS(LM_WINDOW_SLOT) };
+enum { LM_WINDOWS(LM_WINDOW_SLOT) LM_DEVICE_M_MEMORY };
 #undef LM_WINDOW_SLOT
 
 typedef enum lm_mem_status {
@@ -141,7 +167,8 @@ typedef enum lm_mem_access {
 /*
  * The last stopped access. `address` is the virtual address accessed (the
  * physical one for LM_MEM_PHYS_*, the FEF for a code fetch that stopped
- * before reading, the page for lm_xlate_set(), else 0 for a setup call);
+ * before reading, the page for lm_xlate_set(), the first store index for
+ * lm_mem_set_page_table(), else 0 for a setup call);
  * for a typed access, the address of the word that stopped it, which
  * after forwarding is not the one the caller named. `detail` depends on
  * the status: the virtual page for a fault (for a map bit, the page the
@@ -149,10 +176,11 @@ typedef enum lm_mem_access {
  * device stop or a typed write to a device, the data type for a stop on
  * a typed word, the PC for a code fetch that stopped before reading, and
  * for a setup call or a typed access's bad kind the frame count, entry,
- * slot or kind it was given. `word` is the word that stopped a typed
- * access on its outcome or map bit (the word to be stored for the write
- * test), 0 when a typed access stopped while reading, else the word to
- * be written for a write, else 0.
+ * entry count, slot or kind it was given. `word` is the word that stopped
+ * a typed access on its outcome or map bit (the word to be stored for the
+ * write test; for a body forward whose header is not a header-forward,
+ * the header word), 0 when a typed access stopped while reading, else the
+ * word to be written for a write, else 0.
  *
  * `name` is set only for a stop on a typed word's outcome: then `kind`
  * is the access kind that dispatched on it, and `name` is the error-table
@@ -241,17 +269,44 @@ lm_xlate_entry(uint32_t frame, lm_xlate_access_t access, uint32_t flags)
 }
 
 /*
- * Sets the entry of virtual page `page`. LM_MEM_BAD_ARGUMENT, with nothing
- * changed, unless the page lies in the paged space and the entry is 0 or
- * has an access permission, only known bits, and a frame inside the store
- * (a slot below LM_DEVICE_SLOTS for a device entry).
+ * The page hash table (design.md 4.3). An xlate entry built from a page
+ * hash table entry names that entry when it is set, and lives only as
+ * long as the table entry is unwritten: the store routine, which every
+ * write reaches, drops it when any word of the table entry is written,
+ * whoever writes it (Lisp, the pager, a disk transfer). The table is
+ * declared by its place in the store, `entries` entries of
+ * LM_PHT_ENTRY_WORDS words from store index `first` (0 entries: none).
+ * Declaring it drops every entry built from the previous one. So the
+ * pager writes a table entry before it sets the xlate entry built from
+ * it, and the table is declared again whenever the guest moves or resizes
+ * it. A table
+ * that does not fit in the store or exceeds LM_PHT_MAX_ENTRIES is
+ * LM_MEM_BAD_ARGUMENT and changes nothing but the report.
  */
-lm_mem_status_t lm_xlate_set(uint32_t page, lm_xlate_t entry);
+lm_mem_status_t lm_mem_set_page_table(lm_paddr_t first, uint32_t entries);
+
+/* lm_xlate_set()'s pht_entry for an entry built from no table entry. */
+#define LM_XLATE_UNHASHED UINT32_MAX
+
+/*
+ * Sets the entry of virtual page `page`, built from page hash table entry
+ * `pht_entry`, or from none (LM_XLATE_UNHASHED: a miss, a wired page or a
+ * device page). Setting it drops any other xlate entry built from the same
+ * table entry. LM_MEM_BAD_ARGUMENT, with nothing changed, unless the page
+ * lies in the paged space, the entry is 0 or has an access permission,
+ * only known bits, and a frame inside the store (a slot below
+ * LM_DEVICE_SLOTS for a device entry), and pht_entry is LM_XLATE_UNHASHED
+ * or, for an entry that is not a miss, an entry of the declared table.
+ */
+lm_mem_status_t lm_xlate_set(uint32_t page, lm_xlate_t entry,
+    uint32_t pht_entry);
 
 /*
  * A device handler. It reads the word at `vaddr` into *word
  * (LM_DEVICE_READ) or writes *word there (LM_DEVICE_WRITE), and returns
- * false to refuse the access (LM_MEM_DEVICE_ERROR). A handler reaches the
+ * false to refuse the access (LM_MEM_DEVICE_ERROR). For a window, vaddr is
+ * the window's 25-bit address even when the access named its 24-bit form;
+ * for a device page, it is the address accessed. A handler reaches the
  * store only through lm_mem_read_phys() and lm_mem_write_phys(); a
  * virtual access from inside a handler stops with LM_MEM_UNSUPPORTED, so
  * a handler can never recurse into a device.

@@ -5,13 +5,22 @@
  * Guest memory and the access funnel (include/lm/mem.h).
  *
  * Every access takes the same steps, each relying only on the ones before:
- *   1. resolve(): route the virtual address (window, gap or paged space)
- *      and, in the paged space, look up xlate and check the permission;
- *      the result is a target, a physical address or a device slot;
+ *   1. resolve(): route the virtual address (paged space, window, either
+ *      form, or gap) and, in the paged space, look up xlate and check the
+ *      permission; the result is a target, a physical address or a device
+ *      slot with the address its handler sees;
  *   2. load() or put() on the target: a device call, or load_word() or
- *      store_word(), which bounds-check the physical address themselves.
+ *      store_word(), which bound-check the physical address themselves.
  * Physical accesses enter at step 2. store_word() is the only code that
  * writes `store`, and `store` is visible nowhere else.
+ *
+ * xlate and the page hash table. set_entry() is the only code that
+ * changes an xlate entry after lm_mem_init(), and it keeps two maps in
+ * step: xlate_pht[page] is the page hash table entry the page's xlate
+ * entry was built from (or PHT_NONE), and pht_pages[slot] the page whose
+ * xlate entry was built from table entry slot (or PAGE_NONE). Each names
+ * the other or nothing, so the store routine, on writing a word of table
+ * entry slot, finds the one xlate entry to drop in O(1).
  */
 
 #include <stddef.h>
@@ -21,6 +30,9 @@
 
 #define FRAME_OFFSET_MASK (LM_PAGE_SIZE - 1u)
 #define PAGED_PAGES (LM_PAGED_LIMIT >> LM_PAGE_BITS)
+#define MAPPED_MASK ((UINT32_C(1) << LM_MAPPED_BITS) - 1u)
+#define PHT_NONE LM_XLATE_UNHASHED
+#define PAGE_NONE UINT16_MAX
 
 _Static_assert(LM_POINTER_BITS == LM_Q_POINTER_SIZE,
     "the layout and word tables agree on the pointer field");
@@ -32,11 +44,16 @@ _Static_assert(PAGED_PAGES <= LM_VIRTUAL_PAGES,
     "the paged space lies below LM_MAPPED_BITS");
 _Static_assert(LM_PAGED_LIMIT <= LM_WINDOW_BASE &&
     LM_WINDOW_BASE < LM_VADDR_LIMIT, "the gap and windows are ordered");
-_Static_assert(LM_WINDOW_COUNT <= LM_DEVICE_SLOTS,
-    "every window has a device slot");
+_Static_assert(LM_DEVICE_M_MEMORY < LM_DEVICE_SLOTS,
+    "every window and the M-memory have a device slot");
 _Static_assert(LM_STORE_MAX_FRAMES - 1u <= LM_XLATE_FRAME_MASK &&
     LM_DEVICE_SLOTS - 1u <= LM_XLATE_FRAME_MASK,
     "an xlate entry holds every frame and slot");
+_Static_assert(PAGED_PAGES < PAGE_NONE,
+    "pht_pages holds every paged page and PAGE_NONE");
+_Static_assert(LM_PHT_MAX_ENTRIES < PHT_NONE &&
+    LM_PHT_MAX_ENTRIES <= UINT32_MAX / LM_PHT_ENTRY_WORDS,
+    "a page hash table's entries and words fit in 32 bits");
 _Static_assert(LM_FEF_HALFWORDS_PER_WORD == 2 && LM_FEF_HALFWORD_SIZE == 16,
     "a code fetch selects one of two 16-bit halves");
 _Static_assert(LM_TRANSPORT_DATA_TYPE_POS == LM_Q_DATA_TYPE_POS &&
@@ -48,13 +65,21 @@ _Static_assert(LM_PAGED_LIMIT <= (uint32_t)1 << LM_TRANSPORT_INDEX_POS,
     "where replacing that bit and ORing the map bit into it agree");
 _Static_assert(LM_MAP_OLDSPACE_META_BIT != LM_MAP_EXTRA_PDL_META_BIT,
     "meta_flag() tells the two map bits apart");
+_Static_assert(LM_DIRECT_MAP_BIT == 1, "dispatch() gives a direct address map bit set");
 
 /* The physical store: its words are written only by store_word(). */
 static lm_q_t store[LM_STORE_MAX_FRAMES * LM_PAGE_SIZE];
 static uint32_t store_words;
 static uint64_t store_count;
 
+/* Changed only by set_entry() after lm_mem_init(). */
 static lm_xlate_t xlate[LM_VIRTUAL_PAGES];
+static uint32_t xlate_pht[LM_VIRTUAL_PAGES];
+static uint16_t pht_pages[LM_PHT_MAX_ENTRIES];
+
+/* The page hash table: pht_words words from store index pht_first. */
+static lm_paddr_t pht_first;
+static uint32_t pht_words;
 
 typedef struct device {
 	lm_device_fn_t fn; /* NULL: the default, LM_MEM_NO_DEVICE */
@@ -79,6 +104,7 @@ static const lm_vaddr_t window_bases[LM_WINDOW_COUNT] = {
 typedef struct target {
 	bool device;
 	uint32_t slot;     /* the device slot, when device */
+	lm_vaddr_t vaddr;  /* the address the device handler sees, when device */
 	lm_paddr_t paddr;  /* the store index, otherwise */
 } target_t;
 
@@ -97,13 +123,47 @@ stop(lm_mem_status_t status, lm_mem_access_t access, uint32_t address,
 	return status;
 }
 
+/*
+ * Sets page's xlate entry, built from page hash table entry pht (or
+ * PHT_NONE), and keeps xlate_pht and pht_pages naming each other: the
+ * entry the page held before releases its table entry, and an entry
+ * another page built from pht is dropped.
+ */
+static void
+set_entry(uint32_t page, lm_xlate_t entry, uint32_t pht)
+{
+	uint32_t old = xlate_pht[page];
+
+	if (old != PHT_NONE)
+		pht_pages[old] = PAGE_NONE;
+	if (pht != PHT_NONE) {
+		uint32_t other = pht_pages[pht];
+
+		if (other != PAGE_NONE) {
+			xlate[other] = 0;
+			xlate_pht[other] = PHT_NONE;
+		}
+		pht_pages[pht] = (uint16_t)page;
+	}
+	xlate[page] = entry;
+	xlate_pht[page] = pht;
+}
+
 /* The single writer of the store. */
 static lm_mem_status_t
 store_word(lm_mem_access_t access, uint32_t address, lm_paddr_t pa,
     lm_q_t word)
 {
+	uint32_t in_pht = pa - pht_first;
+
 	if (pa >= store_words)
 		return stop(LM_MEM_BAD_PADDR, access, address, pa, word);
+	if (in_pht < pht_words) {
+		uint32_t page = pht_pages[in_pht / LM_PHT_ENTRY_WORDS];
+
+		if (page != PAGE_NONE)
+			set_entry(page, 0, PHT_NONE);
+	}
 	store[pa] = word;
 	store_count++;
 	return LM_MEM_OK;
@@ -135,6 +195,48 @@ window_slot(lm_vaddr_t va)
 	return slot;
 }
 
+/*
+ * Whether va, below LM_WINDOW_BASE, is a window's 24-bit form; if so,
+ * *slot is the window's. The generator checks that each form is its
+ * window's addresses with bit LM_MAPPED_BITS clear.
+ */
+static bool
+window_alias(lm_vaddr_t va, uint32_t *slot)
+{
+#define ALIAS(name, lowest, limit)                 \
+	if (va >= (lowest) && va < (limit)) {      \
+		*slot = LM_WINDOW_##name;          \
+		return true;                       \
+	}
+	LM_WINDOW_ALIASES(ALIAS)
+#undef ALIAS
+	return false;
+}
+
+/*
+ * Routes va, at least LM_PAGED_LIMIT and below LM_VADDR_LIMIT, to a
+ * device: a window, by its 25-bit address, whichever form va is; the
+ * M-memory words of the A-memory window to the M-memory's slot. False for
+ * the gap.
+ */
+static bool
+route_direct(lm_vaddr_t va, target_t *t)
+{
+	uint32_t slot;
+
+	if (va >= LM_WINDOW_BASE)
+		slot = window_slot(va);
+	else if (window_alias(va, &slot))
+		va |= UINT32_C(1) << LM_MAPPED_BITS;
+	else
+		return false;
+	if (slot == LM_WINDOW_A_MEMORY &&
+	    va - window_bases[LM_WINDOW_A_MEMORY] < LM_M_MEMORY_WORDS)
+		slot = LM_DEVICE_M_MEMORY;
+	*t = (target_t){ .device = true, .slot = slot, .vaddr = va };
+	return true;
+}
+
 /* Routes va and, in the paged space, translates it (step 1). */
 static lm_mem_status_t
 resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
@@ -144,12 +246,11 @@ resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
 		return stop(LM_MEM_UNSUPPORTED, access, va, 0, word);
 	if (va >= LM_VADDR_LIMIT)
 		return stop(LM_MEM_BAD_VADDR, access, va, 0, word);
-	if (va >= LM_WINDOW_BASE) {
-		*t = (target_t){ .device = true, .slot = window_slot(va) };
+	if (va >= LM_PAGED_LIMIT) {
+		if (!route_direct(va, t))
+			return stop(LM_MEM_GAP, access, va, 0, word);
 		return LM_MEM_OK;
 	}
-	if (va >= LM_PAGED_LIMIT)
-		return stop(LM_MEM_GAP, access, va, 0, word);
 
 	uint32_t page = va >> LM_PAGE_BITS;
 	lm_xlate_t e = xlate[page];
@@ -161,7 +262,7 @@ resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
 	if (write && perm != LM_XLATE_READ_WRITE)
 		return stop(LM_MEM_WRITE_FAULT, access, va, page, word);
 	if (e & LM_XLATE_DEVICE)
-		*t = (target_t){ .device = true, .slot = frame };
+		*t = (target_t){ .device = true, .slot = frame, .vaddr = va };
 	else
 		*t = (target_t){ .paddr = (frame << LM_PAGE_BITS) |
 		    (va & FRAME_OFFSET_MASK) };
@@ -169,20 +270,20 @@ resolve(lm_mem_access_t access, lm_vaddr_t va, bool write, lm_q_t word,
 }
 
 static lm_mem_status_t
-call_device(lm_mem_access_t access, lm_vaddr_t va, uint32_t slot,
+call_device(lm_mem_access_t access, lm_vaddr_t va, const target_t *t,
     lm_device_op_t op, lm_q_t *word)
 {
-	const device_t *d = &devices[slot];
+	const device_t *d = &devices[t->slot];
 	lm_q_t given = *word;
 	bool done;
 
 	if (d->fn == NULL)
-		return stop(LM_MEM_NO_DEVICE, access, va, slot, given);
+		return stop(LM_MEM_NO_DEVICE, access, va, t->slot, given);
 	in_device = true;
-	done = d->fn(d->ctx, op, va, word);
+	done = d->fn(d->ctx, op, t->vaddr, word);
 	in_device = false;
 	if (!done)
-		return stop(LM_MEM_DEVICE_ERROR, access, va, slot, given);
+		return stop(LM_MEM_DEVICE_ERROR, access, va, t->slot, given);
 	return LM_MEM_OK;
 }
 
@@ -193,7 +294,7 @@ load(lm_mem_access_t access, lm_vaddr_t va, const target_t *t, lm_q_t *out)
 	if (t->device) {
 		lm_q_t word = 0;
 		lm_mem_status_t status =
-		    call_device(access, va, t->slot, LM_DEVICE_READ, &word);
+		    call_device(access, va, t, LM_DEVICE_READ, &word);
 
 		if (status == LM_MEM_OK)
 			*out = word;
@@ -207,7 +308,7 @@ static lm_mem_status_t
 put(lm_mem_access_t access, lm_vaddr_t va, const target_t *t, lm_q_t word)
 {
 	if (t->device)
-		return call_device(access, va, t->slot, LM_DEVICE_WRITE, &word);
+		return call_device(access, va, t, LM_DEVICE_WRITE, &word);
 	return store_word(access, va, t->paddr, word);
 }
 
@@ -282,9 +383,17 @@ dispatch(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 		*out = set;
 		return LM_MEM_OK;
 	}
-	if (to >= LM_PAGED_LIMIT)
-		return stop_word(LM_MEM_UNSUPPORTED, access, va, kind, q,
-		    "map bit of an address outside the paged space", false);
+	if (to >= LM_PAGED_LIMIT) {
+		/* A direct address: one whose 24-bit form is at or above
+		 * the lowest direct address (transport.json direct_addresses).
+		 * A gap address above bit 24 shares its map entry with an
+		 * ordinary page, so its map bit depends on the map's history. */
+		if ((to & MAPPED_MASK) < LM_PAGED_LIMIT)
+			return stop_word(LM_MEM_UNSUPPORTED, access, va, kind, q,
+			    "map bit of a gap address", false);
+		*out = set;
+		return LM_MEM_OK;
+	}
 	e = xlate[to >> LM_PAGE_BITS];
 	if ((e & LM_XLATE_ACCESS_MASK) == 0) {
 		stop(LM_MEM_PAGE_FAULT, access, va, to >> LM_PAGE_BITS, q);
@@ -351,33 +460,49 @@ read_cell(lm_mem_access_t access, lm_vaddr_t va, lm_q_t *out)
 }
 
 /*
- * Where the body-forward q at va leads: its pointer names the object's old
- * header, which holds a header-forward to the new one, and the word keeps
- * its offset from the header. This reads profiles/100/README.md ("a
- * body-forward goes through its object's header-forward"); the table has
- * no field for the arithmetic, so it is provisional (TODO.md). Anything
- * else is a structure the table gives no outcome for.
+ * Where the body-forward q at va, dispatched to entry e, leads
+ * (transport.json forward_addresses, `through_header`): its pointer names
+ * its object's old header, wherever that is, which must hold a
+ * header-forward, and the word keeps its offset from the old header. The
+ * sum is taken modulo 2^LM_POINTER_BITS, as the microcode keeps the
+ * pointer field of the 32-bit result. Any other word at the header halts
+ * the microcode (ILLOP): LM_MEM_HALT on the header word, named by e's
+ * handler.
  */
 static lm_mem_status_t
 body_forward(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
-    lm_q_t q, lm_vaddr_t *next)
+    const lm_transport_entry_t *e, lm_q_t q, lm_vaddr_t *next)
 {
 	lm_vaddr_t header = lm_vaddr_of(q);
 	lm_q_t h;
-	lm_mem_status_t status;
+	lm_mem_status_t status = read_cell(access, header, &h);
 
-	if (header >= va)
-		return stop_word(LM_MEM_UNSUPPORTED, access, va, kind, q,
-		    "body forward whose header is not below it", false);
-	status = read_cell(access, header, &h);
 	if (status != LM_MEM_OK)
 		return status;
 	if (lm_q_data_type(h) != LM_DTP_HEADER_FORWARD)
-		return stop_word(LM_MEM_UNSUPPORTED, access, header, kind, h,
-		    "body forward to a word that is not a header forward", false);
-	/* Below 2^26, so no wrap; resolve() refuses it past the pointer. */
-	*next = lm_vaddr_of(h) + (va - header);
+		return stop_word(LM_MEM_HALT, access, header, kind, h,
+		    e->handler, e->unverified);
+	*next = (lm_vaddr_of(h) + va - header) & (LM_VADDR_LIMIT - 1u);
 	return LM_MEM_OK;
+}
+
+/* The address the forwarding word q at va, dispatched to entry e, leads to. */
+static lm_mem_status_t
+forward_address(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
+    const lm_transport_entry_t *e, lm_q_t q, lm_vaddr_t *next)
+{
+	switch ((lm_forward_address_t)lm_forward_addresses[e->action]) {
+	case LM_FORWARD_POINTER:
+		*next = lm_vaddr_of(q);
+		return LM_MEM_OK;
+	case LM_FORWARD_THROUGH_HEADER:
+		return body_forward(access, va, kind, e, q, next);
+	case LM_FORWARD_NONE:
+		break;
+	}
+	/* Not reached: the generator gives every forward an address rule. */
+	return stop_word(LM_MEM_UNSUPPORTED, access, va, kind, q,
+	    "forward without an address rule", e->unverified);
 }
 
 /*
@@ -408,10 +533,8 @@ follow(lm_mem_access_t access, lm_access_kind_t kind, lm_vaddr_t *va,
 		case LM_ACTION_FORWARD_EXTERNAL_VALUE_CELL:
 		case LM_ACTION_FORWARD_ONE_Q:
 		case LM_ACTION_FORWARD_HEADER:
-			next = lm_vaddr_of(word);
-			break;
 		case LM_ACTION_FORWARD_BODY:
-			status = body_forward(access, at, kind, word, &next);
+			status = forward_address(access, at, kind, e, word, &next);
 			if (status != LM_MEM_OK)
 				return status;
 			break;
@@ -478,8 +601,14 @@ lm_mem_init(uint32_t frames)
 	store_words = frames * LM_PAGE_SIZE;
 	for (uint32_t i = 0; i < store_words; i++)
 		store[i] = 0;
-	for (uint32_t i = 0; i < LM_VIRTUAL_PAGES; i++)
+	for (uint32_t i = 0; i < LM_VIRTUAL_PAGES; i++) {
 		xlate[i] = 0;
+		xlate_pht[i] = PHT_NONE;
+	}
+	for (uint32_t i = 0; i < LM_PHT_MAX_ENTRIES; i++)
+		pht_pages[i] = PAGE_NONE;
+	pht_first = 0;
+	pht_words = 0;
 	for (uint32_t i = 0; i < LM_DEVICE_SLOTS; i++)
 		devices[i] = (device_t){ NULL, NULL };
 	store_count = 0;
@@ -501,7 +630,22 @@ lm_mem_store_count(void)
 }
 
 lm_mem_status_t
-lm_xlate_set(uint32_t page, lm_xlate_t entry)
+lm_mem_set_page_table(lm_paddr_t first, uint32_t entries)
+{
+	if (entries > LM_PHT_MAX_ENTRIES || first > store_words ||
+	    entries * LM_PHT_ENTRY_WORDS > store_words - first)
+		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, first, entries, 0);
+	for (uint32_t slot = 0; slot < pht_words / LM_PHT_ENTRY_WORDS; slot++) {
+		if (pht_pages[slot] != PAGE_NONE)
+			set_entry(pht_pages[slot], 0, PHT_NONE);
+	}
+	pht_first = first;
+	pht_words = entries * LM_PHT_ENTRY_WORDS;
+	return LM_MEM_OK;
+}
+
+lm_mem_status_t
+lm_xlate_set(uint32_t page, lm_xlate_t entry, uint32_t pht_entry)
 {
 	uint32_t perm = (entry & LM_XLATE_ACCESS_MASK) >> LM_XLATE_ACCESS_POS;
 	uint32_t frame = entry & LM_XLATE_FRAME_MASK;
@@ -509,16 +653,18 @@ lm_xlate_set(uint32_t page, lm_xlate_t entry)
 	    LM_XLATE_FLAGS;
 	uint32_t limit = (entry & LM_XLATE_DEVICE) ? LM_DEVICE_SLOTS :
 	    store_words >> LM_PAGE_BITS;
+	bool hashed_ok = pht_entry == PHT_NONE ||
+	    pht_entry < pht_words / LM_PHT_ENTRY_WORDS;
 	bool ok;
 
 	if (perm == LM_XLATE_NONE)
-		ok = entry == 0;
+		ok = entry == 0 && pht_entry == PHT_NONE;
 	else
 		ok = perm <= LM_XLATE_READ_WRITE && (entry & ~known) == 0 &&
-		    frame < limit;
+		    frame < limit && hashed_ok;
 	if (page >= PAGED_PAGES || !ok)
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, page, entry, 0);
-	xlate[page] = entry;
+	set_entry(page, entry, pht_entry);
 	return LM_MEM_OK;
 }
 

@@ -63,6 +63,23 @@ module LM
       CLASSES = {"pointer" => "LM_CLASS_POINTER", "returned" => "LM_CLASS_RETURNED",
                  "other" => "LM_CLASS_OTHER"}.freeze
 
+      # The ways the funnel finds a forward's new address (forward_addresses
+      # `address`), each with the steps its code takes, in the table's order:
+      # the word's pointer, or the body-forward's arithmetic through its
+      # object's header-forward (src/core/mem.c body_forward).
+      Address = Data.define(:address, :c_name, :steps)
+      ADDRESSES = [
+        Address.new(address: "pointer", c_name: "LM_FORWARD_POINTER", steps: %w[address]),
+        Address.new(address: "through_header", c_name: "LM_FORWARD_THROUGH_HEADER",
+                    steps: %w[header header_check offset address])
+      ].freeze
+
+      # The direct-address rule the funnel implements (direct_addresses): a
+      # word pointing at or above A-LOWEST-DIRECT-VIRTUAL-ADDRESS, in its
+      # 24-bit form, takes its kind's outcome for map bit set.
+      DIRECT_LOWEST = "A-LOWEST-DIRECT-VIRTUAL-ADDRESS"
+      DIRECT_STEPS = %w[lowest meta_bits written fault fault_map invalid].freeze
+
       # A dispatch on data type and map bit: each entry's target label (nil
       # when it drops through) and data type name (nil for an unused code).
       Dispatch = Data.define(:name, :map_bit, :targets, :data_types)
@@ -83,7 +100,10 @@ module LM
         types = data_types(dispatches)
         outcomes = outcomes(table.fetch(:actions).fetch(:entries), kinds:, dispatches:, labels:, types:)
         classes = classes(table.fetch(:data_type_classes), kinds:, types:)
-        render(profile:, index:, map_bits:, dispatches:, families:, kinds:, outcomes:, classes:, types:)
+        forwards = forward_addresses(table.fetch(:forward_addresses).fetch(:entries), outcomes:)
+        direct = direct_addresses(table.fetch(:direct_addresses))
+        render(profile:, index:, map_bits:, dispatches:, families:, kinds:, outcomes:, classes:, types:, forwards:,
+               direct:)
       rescue KeyError => e
         raise LM::Error, "malformed transport table: #{e.message}"
       end
@@ -251,6 +271,45 @@ module LM
         end
       end
 
+      # Forward action C name => [Address, the table's rule]. Every forward
+      # the funnel implements needs an entry whose address it implements and
+      # whose handlers include each outcome's handler for that forward. An
+      # entry for a forward no action has (TRANS-MONITOR's following word)
+      # is not an outcome the funnel can meet: outcome() refuses its action.
+      def forward_addresses(list, outcomes:)
+        unique(list.map { _1.fetch(:forward) }, "forward address")
+        handlers = outcomes.values.flatten.group_by(&:action).transform_values { _1.map(&:handler).uniq }
+        ACTIONS.select(&:forward).to_h do |action|
+          entry = list.find { _1.fetch(:forward) == action.forward } or
+            raise LM::Error, "forward_addresses: no entry for forward #{action.forward}"
+          [action.c_name, [forward_address(entry, handlers: handlers.fetch(action.c_name, [])), entry.fetch(:rule)]]
+        end
+      end
+
+      def forward_address(entry, handlers:)
+        where = "forward_addresses #{entry.fetch(:forward)}"
+        address = ADDRESSES.find { _1.address == entry.fetch(:address) } or
+          raise LM::Error, "#{where}: address #{entry[:address].inspect} is not one the funnel implements"
+        steps = entry.fetch(:steps).map { _1.fetch(:name) }
+        raise LM::Error, "#{where}: steps #{steps.inspect}, not #{address.steps.inspect}" unless steps == address.steps
+        missing = handlers - entry.fetch(:handlers)
+        raise LM::Error, "#{where}: outcome handlers #{missing.inspect} are not its handlers" unless missing.empty?
+
+        address
+      end
+
+      def direct_addresses(direct)
+        case direct
+        in {status: "derived", lowest: DIRECT_LOWEST, meta_bits: "set", outcome: "map_bit_set", rule: String,
+            confirm: String, derived_from: Array, steps: Array, **nil}
+          steps = direct[:steps].map { _1.fetch(:name) }
+          raise LM::Error, "direct_addresses: steps #{steps.inspect}, not #{DIRECT_STEPS.inspect}" unless steps == DIRECT_STEPS
+
+          direct
+        else
+          raise LM::Error, "direct_addresses: not the map-bit-set outcome at or above #{DIRECT_LOWEST}"
+        end
+      end
 
       def unique(names, what)
         duplicates = names.tally.select { _2 > 1 }.keys
@@ -270,7 +329,8 @@ module LM
 
       def kind_name(kind) = "LM_KIND_#{W.c_name(kind.name).delete_prefix("LM_")}"
 
-      def render(profile:, index:, map_bits:, dispatches:, families:, kinds:, outcomes:, classes:, types:)
+      def render(profile:, index:, map_bits:, dispatches:, families:, kinds:, outcomes:, classes:, types:, forwards:,
+                 direct:)
         <<~C
           /* SPDX-License-Identifier: MIT */
           /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
@@ -309,6 +369,22 @@ module LM
           typedef enum lm_transport_action {
           #{ACTIONS.map { "\t#{_1.c_name}," }.join("\n")}
           } lm_transport_action_t;
+
+          #define LM_ACTION_COUNT #{ACTIONS.size}
+
+          /* How a forward outcome finds its new address (forward_addresses); LM_FORWARD_NONE for the others. */
+          typedef enum lm_forward_address {
+          \tLM_FORWARD_NONE,
+          #{ADDRESSES.map { "\t#{_1.c_name}," }.join("\n")}
+          } lm_forward_address_t;
+
+          static const uint8_t lm_forward_addresses[LM_ACTION_COUNT] = {
+          #{forwards.map { |action, (address, rule)| "\t[#{action}] = #{address.c_name}, #{W.comment(rule)}" }.join("\n")}
+          };
+
+          #{W.comment("direct_addresses (#{direct.fetch(:status)}): #{direct.fetch(:rule)}")}
+          #{W.comment("confirm: #{direct.fetch(:confirm)}")}
+          #define LM_DIRECT_MAP_BIT 1
 
           /* The dispatches on data type and map bit. */
           typedef enum lm_transport_dispatch {

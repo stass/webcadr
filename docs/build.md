@@ -165,12 +165,15 @@ fails rather than write output from a malformed one. The set:
   `misc.json`: the instruction decoder's field layout, names, address-mode
   runs and misc table.
 * `include/lm/address_layout.h`, which `tools/gen-address-layout` writes
-  from `profiles/100/layout.json` and the `instruction_fetch` rule of
-  `profiles/100/fef.json`: the page geometry, the paged space, the gap and
-  the direct windows the access funnel (`src/core/mem.c`) routes with, and
-  the halfword a code fetch selects. It refuses windows whose constant and
-  microcode addresses disagree, and windows that are unaligned, overlap or
-  lie outside the pointer.
+  from `profiles/100/layout.json`, the `windows` aliases of
+  `profiles/100/io.json` and the `instruction_fetch` rule of
+  `profiles/100/fef.json`: the page geometry, the paged space, the gap,
+  the direct windows and their 24-bit forms the access funnel
+  (`src/core/mem.c`) routes with, the M-memory size, the page hash table
+  entry size, and the halfword a code fetch selects. It refuses windows
+  whose constant and microcode addresses disagree, windows that are
+  unaligned, overlap or lie outside the pointer, and an alias that is not
+  a routed window with bit `mapped_bits` clear.
 * `include/lm/fef_layout.h`, which `tools/gen-fef-layout`
   (`tools/lib/lm/gen/fef_layout.rb`) writes from `profiles/100/fef.json`:
   the FEF header word indexes and fields, the start PC, halfword fetch and
@@ -189,12 +192,15 @@ fails rather than write output from a malformed one. The set:
   (`tools/lib/lm/gen/transport_table.rb`) writes from
   `profiles/100/transport.json`: the dispatch index, the map meta bits,
   the access kinds with their I-ARG, each kind's outcome for every data
-  type and map bit, and the data-type classes and read barriers that the
-  access funnel's typed read and write (`src/core/mem.c`) run on. The
-  generator refuses a table whose index is not five data-type bits over a
-  map bit, whose dispatches or action lists miss or repeat an entry, or
-  that names an outcome, kind, dispatch or map bit the funnel does not
-  implement.
+  type and map bit, each forward's address rule, the map bit of a direct
+  address, and the data-type classes and read barriers that the access
+  funnel's typed read and write (`src/core/mem.c`) run on. The generator
+  refuses a table whose index is not five data-type bits over a map bit,
+  whose dispatches or action lists miss or repeat an entry, that names an
+  outcome, kind, dispatch or map bit the funnel does not implement, whose
+  forwards lack an address rule or have one (or steps) the funnel does
+  not implement, or whose direct-address rule is not the map-bit-set
+  outcome at or above `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`.
 * `include/lm/objects_table.h`, which `tools/gen-objects-table`
   (`tools/lib/lm/gen/objects_table.rb`) writes from
   `profiles/100/objects.json` and `layout.json`: the size dispatches of

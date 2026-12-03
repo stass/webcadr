@@ -5,10 +5,12 @@
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/gen/address_layout"
 
-# Invented miniature layout and fef tables: the section names are the real
-# ones, the geometry and the windows are made up. Pages of 16 words, 12
+# Invented miniature layout, io and fef tables: the section names are the
+# real ones, the geometry and the windows are made up. Pages of 16 words, 12
 # mapped bits of a 13-bit pointer, windows at 7680 (internal 3584), 7936
-# and 8064, and an unrouted window sharing the last address.
+# and 8064, the last two with 24-bit-style aliases at 3840 and 3968, an
+# unrouted window sharing the last address, an M-memory of 4 words and
+# page hash table entries of 2 words.
 module MiniAddressLayout
   module_function
 
@@ -28,12 +30,23 @@ module MiniAddressLayout
   LAYOUT = {
     table: "layout",
     archive: {name: "mini.tar.gz", sha256: "0" * 64},
-    constants: {form: "DEFCONST", entries: [{name: "PAGE-SIZE", value: 16, citation: citation(1)}]},
+    constants: {form: "DEFCONST", entries: [{name: "PAGE-SIZE", value: 16, citation: citation(1)},
+                                           {name: "SIZE-OF-HARDWARE-M-MEMORY", value: 4, citation: citation(3)}]},
     address_space: {status: "derived", page_size: 16, page_bits: 4, pointer_bits: 13, mapped_bits: 12, pages: 256,
                     rule: "pages", derived_from: [], confirm: "E4: compare"},
     address_windows: {form: "DEFCONST", confirm: "E4: reference each window",
-                      entries: [window("io", 7936), window("mem", 7680), window("bus", 8064),
-                                window("other_bus", 8064, microcode: false)]}
+                      entries: [window("io", 7936), window("a_memory", 7680), window("bus", 8064),
+                                window("other_bus", 8064, microcode: false)]},
+    page_hash_table: {status: "derived", entry_words: 2}
+  }.freeze
+
+  # The io table's aliases: io and bus with bit 12 clear.
+  IO = {
+    table: "io",
+    archive: {name: "mini.tar.gz", sha256: "0" * 64},
+    windows: {status: "derived", io: {first: 3840, limit: 3968, alias_bit: 12},
+              bus: {first: 3968, limit: 4096, alias_bit: 12, byte_address: "2 * (address - first)"},
+              rule: "aliases", derived_from: [], lisp: []}
   }.freeze
 
   FEF = {
@@ -51,14 +64,14 @@ class TestGenAddressLayout < Minitest::Test
 
   G = LM::Gen::AddressLayout
 
-  def generate(layout = LAYOUT, fef = FEF) = G.call(layout, fef, profile: "mini")
+  def generate(layout = LAYOUT, fef = FEF, io = IO) = G.call(layout:, fef:, io:, profile: "mini")
 
   def with(table, key, **changes) = table.merge(key => table.fetch(key).merge(changes))
 
   def with_windows(entries) = with(LAYOUT, :address_windows, entries:)
 
-  def assert_rejected(message, layout = LAYOUT, fef = FEF)
-    error = assert_raises(LM::Error) { generate(layout, fef) }
+  def assert_rejected(message, layout = LAYOUT, fef = FEF, io = IO)
+    error = assert_raises(LM::Error) { generate(layout, fef, io) }
     assert_match message, error.message
   end
 
@@ -71,7 +84,7 @@ class TestGenAddressLayout < Minitest::Test
 
   def test_windows_are_sorted_and_each_runs_to_the_next
     header = generate
-    assert_includes header, "#define LM_WINDOWS(X) \\\n\tX(MEM, 7680u, 7936u) \\\n\tX(IO, 7936u, 8064u) \\\n" \
+    assert_includes header, "#define LM_WINDOWS(X) \\\n\tX(A_MEMORY, 7680u, 7936u) \\\n\tX(IO, 7936u, 8064u) \\\n" \
                             "\tX(BUS, 8064u, 8192u)\n#define LM_WINDOW_COUNT 3\n"
   end
 
@@ -97,7 +110,8 @@ class TestGenAddressLayout < Minitest::Test
   def test_wrong_tables_are_rejected
     assert_rejected(/layout: table is "fef"/, FEF)
     assert_rejected(/fef: table is "layout"/, LAYOUT, LAYOUT)
-    assert_raises(LM::Error) { G.call(LAYOUT, FEF, profile: "../x") }
+    assert_rejected(/io: table is "layout"/, LAYOUT, FEF, LAYOUT)
+    assert_raises(LM::Error) { G.call(layout: LAYOUT, fef: FEF, io: IO, profile: "../x") }
   end
 
   def test_inconsistent_geometry_is_rejected
@@ -150,5 +164,49 @@ class TestGenAddressLayout < Minitest::Test
                     with(FEF, :instruction_fetch, even_pc: {name: "X", position: 0, size: 8}))
     assert_rejected(/position 8 is not a half/, LAYOUT,
                     with(FEF, :instruction_fetch, odd_pc: half("%%Q-HIGH-HALF", 8)))
+  end
+
+  def with_io(**windows) = IO.merge(windows: IO[:windows].merge(windows))
+
+  def test_aliases_are_the_windows_with_the_mapped_bit_clear
+    header = generate
+    assert_includes header, "#define LM_WINDOW_ALIASES(X) \\\n\tX(IO, 3840u, 3968u) \\\n\tX(BUS, 3968u, 4096u)\n"
+    assert_includes header.gsub("\n * ", " "), "in the gap): a_memory."
+  end
+
+  def test_no_aliases_define_an_empty_list
+    header = generate(LAYOUT, FEF, IO.merge(windows: {status: "derived", rule: "none"}))
+    assert_includes header, "#define LM_WINDOW_ALIASES(X)\n"
+    assert_includes header.gsub("\n * ", " "), "in the gap): a_memory, io, bus."
+  end
+
+  def test_m_memory_and_page_hash_entry_sizes_are_defined
+    header = generate
+    assert_includes header, "#define LM_M_MEMORY_WORDS 4u"
+    assert_includes header, "#define LM_PHT_ENTRY_WORDS 2u"
+    assert_match(%r{SIZE-OF-HARDWARE-M-MEMORY \(cold/mini.lisp:3\)}, header)
+  end
+
+  def test_aliases_the_funnel_cannot_route_are_rejected
+    assert_rejected(/io window io alias_bit is 11, not 12/, LAYOUT, FEF,
+                    with_io(io: {first: 3840, limit: 3968, alias_bit: 11}))
+    assert_rejected(/io window io: 7937 is not a routed window/, LAYOUT, FEF,
+                    with_io(io: {first: 3841, limit: 3968, alias_bit: 12}))
+    assert_rejected(/io window io limit with the alias bit is 8000, not 8064/, LAYOUT, FEF,
+                    with_io(io: {first: 3840, limit: 3904, alias_bit: 12}))
+    assert_rejected(/first: 4096 is not an integer/, LAYOUT, FEF, with_io(io: {first: 4096, limit: 4097, alias_bit: 12}))
+    assert_rejected(/window io has two aliases/, LAYOUT, FEF, with_io(other: {first: 3840, limit: 3968, alias_bit: 12}))
+    assert_rejected(/io windows: not an object/, LAYOUT, FEF, IO.merge(windows: nil))
+  end
+
+  def test_bad_m_memory_and_page_hash_entry_sizes_are_rejected
+    page_size = LAYOUT[:constants][:entries].first
+    constants = ->(*m) { {form: "DEFCONST", entries: [page_size, *m]} }
+    assert_rejected(/no SIZE-OF-HARDWARE-M-MEMORY/, LAYOUT.merge(constants: constants.call))
+    assert_rejected(/value: 256 is not an integer in 1...256/,
+                    LAYOUT.merge(constants: constants.call({name: "SIZE-OF-HARDWARE-M-MEMORY", value: 256,
+                                                            citation: citation(3)})))
+    assert_rejected(/entry_words: 0 is not an integer/, with(LAYOUT, :page_hash_table, entry_words: 0))
+    assert_rejected(/page_hash_table: not an object/, LAYOUT.merge(page_hash_table: nil))
   end
 end

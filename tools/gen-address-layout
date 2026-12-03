@@ -4,12 +4,13 @@
 # frozen_string_literal: true
 
 # Writes to standard output the C header of a profile's virtual address
-# layout: page geometry, the paged space, the gap and the direct windows,
+# layout: page geometry, the paged space, the gap, the direct windows and
+# their 24-bit forms, the M-memory size, the page hash table entry size,
 # and the FEF halfword rule the code fetch uses
 # (tools/lib/lm/gen/address_layout.rb).
 #
-#   tools/gen-address-layout profiles/100/layout.json profiles/100/fef.json \
-#     > include/lm/address_layout.h
+#   tools/gen-address-layout profiles/100/layout.json profiles/100/io.json \
+#     profiles/100/fef.json > include/lm/address_layout.h
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
@@ -17,11 +18,11 @@
 require "json"
 require_relative "lib/lm/gen/address_layout"
 
-abort "usage: tools/gen-address-layout LAYOUT-JSON FEF-JSON" unless ARGV.size == 2
-layout_path, fef_path = ARGV
+abort "usage: tools/gen-address-layout LAYOUT-JSON IO-JSON FEF-JSON" unless ARGV.size == 3
+paths = ARGV
 begin
-  layout, fef = [layout_path, fef_path].map { JSON.parse(File.read(_1), symbolize_names: true) }
-  print LM::Gen::AddressLayout.call(layout, fef, profile: File.basename(File.dirname(layout_path)))
+  layout, io, fef = paths.map { JSON.parse(File.read(_1), symbolize_names: true) }
+  print LM::Gen::AddressLayout.call(layout:, fef:, io:, profile: File.basename(File.dirname(paths.first)))
 rescue LM::Error, JSON::ParserError, SystemCallError => e
   abort "gen-address-layout: #{e.message}"
 end

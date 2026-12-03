@@ -228,6 +228,22 @@ Lisp edits the table directly (the collector's page deallocation), and the
 edit takes effect at once, where the CADR keeps a stale map entry until
 its next flush. The two differ only for a reference to freed pages.
 
+This holds by construction in the store routine (section 4.5), which every
+write reaches. The table's place in the store is declared to the funnel,
+and each `xlate` entry is set together with the table entry it was built
+from, or with none (a wired or device page). The funnel keeps a pair of
+maps, virtual page to table entry and table entry to virtual page, that
+name each other, so one table entry backs at most one `xlate` entry. When
+the store routine writes a word inside the table, it drops the `xlate`
+entry that word's table entry backs; no writer, whether Lisp, the pager or
+a disk transfer, has to remember to. Declaring the table again drops every
+entry built from it. The cost is one subtraction and comparison per store,
+and on a table write one array read and at most one entry cleared; the
+maps take 4 bytes per virtual page and 2 per table entry, up to
+`LM_PHT_MAX_ENTRIES`, a runtime resource limit. Compiled code that
+inlines the write hit path makes the same range check, or calls the
+funnel for the frames that hold the table.
+
 One function, `lm_vaddr_of(q)`, turns a pointer field into a virtual
 address, and the funnel routes on it before any table lookup, as the
 page-fault microcode does, comparing the 25-bit pointer (E4):
@@ -240,7 +256,18 @@ page-fault microcode does, comparing the 25-bit pointer (E4):
 | 177400000-177777777, and the 24-bit form 77400000-77777777 | the Unibus: window word n is Unibus byte address 2n |
 | 76776000-76777777 and 100000000-176775777 (the gap) | stops with a precise report |
 
-So `xlate` keeps 2^16 entries and never sees bit 24. A window address no
+So `xlate` keeps 2^16 entries and never sees bit 24. The window addresses
+and the 24-bit forms come from the generated layout (`layout.json`
+`address_windows`, `io.json` `windows` alias bits). A device handler is
+called with the window's 25-bit address whichever form was named, and the
+M-memory words 0-37 of the A-memory window have their own handler slot,
+for reads and writes alike, so each word has one owner. A typed access
+that dispatches on the map bit of a word pointing into a window, either
+form, or into the 24-bit A-memory alias takes its kind's outcome for map
+bit set (`transport` table `direct_addresses`: the microcode gives an
+address at or above the lowest direct address both meta bits set). A gap
+pointer from 100000000 up shares its map entry with an ordinary page, so
+such a dispatch stops with a precise report. A window address no
 device answers stops with a precise report, as does a write that changes
 `%LOWEST-DIRECT-VIRTUAL-ADDRESS` (A 210), which Lisp may lower and which
 moves the paging bound on the CADR. On the CADR the gap does not trap: it
@@ -299,7 +326,9 @@ transfers, the debugger interface and host tools goes through one of these:
 The four virtual accesses resolve through `xlate` and the physical one by
 store index, and every write ends in one store routine. That routine
 is the single point where a write to a `code` page drops compiled-code
-lookups, and where dirty state is recorded. Because every write reaches it by
+lookups, where a write to the page hash table drops the `xlate` entry
+built from the table entry written (section 4.3), and where dirty state
+is recorded. Because every write reaches it by
 construction, no writer has to remember invalidation. An access to an
 unmapped address is a guest fault or a device call, never a host
 out-of-bounds read. Compiled code may inline the hit path of a read or write

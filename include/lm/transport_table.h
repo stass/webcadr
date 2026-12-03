@@ -47,6 +47,26 @@ typedef enum lm_transport_action {
 	LM_ACTION_STACK_CLOSURE_CHECK,
 } lm_transport_action_t;
 
+#define LM_ACTION_COUNT 11
+
+/* How a forward outcome finds its new address (forward_addresses); LM_FORWARD_NONE for the others. */
+typedef enum lm_forward_address {
+	LM_FORWARD_NONE,
+	LM_FORWARD_POINTER,
+	LM_FORWARD_THROUGH_HEADER,
+} lm_forward_address_t;
+
+static const uint8_t lm_forward_addresses[LM_ACTION_COUNT] = {
+	[LM_ACTION_FORWARD_EXTERNAL_VALUE_CELL] = LM_FORWARD_POINTER, /* the forwarding word's pointer field */
+	[LM_ACTION_FORWARD_ONE_Q] = LM_FORWARD_POINTER, /* the forwarding word's pointer field */
+	[LM_ACTION_FORWARD_HEADER] = LM_FORWARD_POINTER, /* the forwarding word's pointer field */
+	[LM_ACTION_FORWARD_BODY] = LM_FORWARD_THROUGH_HEADER, /* the body-forward's pointer is its object's old header, which must hold a DTP-HEADER-FORWARD (else ILLOP); the new address is that header-forward's pointer plus the word's offset from the old header, (header-forward pointer + address - body-forward pointer) modulo 2^25, the pointer field of the 32-bit difference */
+};
+
+/* direct_addresses (derived): GET-MAP-BITS gives an address at or above A-LOWEST-DIRECT-VIRTUAL-ADDRESS both meta bits set instead of reading its region (lowest, meta_bits) and writes them to the map (written); a fault at an X-bus or Unibus address maps the page with both set (fault, fault_map), and one in the A-memory window writes no map; a map miss reads them clear (invalid). So a word pointing at an address whose 24-bit form is at or above it (a window, not the gap) takes its access kind's outcome for map bit set: each outcome for map bit clear is the same, or validates the bits first (TRANS-OLD0, EXTRA-PDL-TRAP-1) and acts on them set */
+/* confirm: design.md 13.1: the lockstep differential against the reference microcode, with words pointing into each window and its 24-bit form; a gap pointer (100000000 to 176775777) shares the map entry of the ordinary page 2^24 below it, so its outcome depends on the map's history and is outside this rule */
+#define LM_DIRECT_MAP_BIT 1
+
 /* The dispatches on data type and map bit. */
 typedef enum lm_transport_dispatch {
 	LM_D_TRANSPORT,

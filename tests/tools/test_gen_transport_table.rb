@@ -143,4 +143,54 @@ class TestGenTransportTable < Minitest::Test
   def test_refuses_a_missing_section
     assert_refused(/malformed transport table/) { _1.delete(:data_type_classes) }
   end
+
+  def forward(table, name) = table[:forward_addresses][:entries].find { _1[:forward] == name }
+
+  def test_forwards_carry_their_address_rule
+    header = generate
+    assert_includes header, "[LM_ACTION_FORWARD_ONE_Q] = LM_FORWARD_POINTER, /* the forwarding word's pointer field */"
+    assert_match(/\[LM_ACTION_FORWARD_BODY\] = LM_FORWARD_THROUGH_HEADER, \/\* the body-forward's pointer is/, header)
+    assert_includes header, "#define LM_ACTION_COUNT 11"
+  end
+
+  def test_direct_addresses_take_map_bit_set
+    header = generate
+    assert_includes header, "#define LM_DIRECT_MAP_BIT 1"
+    assert_match(%r{/\* direct_addresses \(derived\): GET-MAP-BITS gives}, header)
+  end
+
+  def test_refuses_a_forward_without_an_address_rule
+    assert_refused(/no entry for forward one_q/) { |t| t[:forward_addresses][:entries].delete(forward(t, "one_q")) }
+    assert_refused(/duplicate forward address: body/) do |t|
+      t[:forward_addresses][:entries] << forward(t, "body")
+    end
+  end
+
+  def test_refuses_an_address_rule_the_funnel_does_not_implement
+    assert_refused(/forward_addresses header: address "next" is not one the funnel implements/) do |t|
+      forward(t, "header")[:address] = "next"
+    end
+    assert_refused(/forward_addresses body: steps .*, not \["address"\]/) do |t|
+      forward(t, "body")[:address] = "pointer"
+    end
+    assert_refused(/forward_addresses body: steps \["header", "offset", "address"\]/) do |t|
+      forward(t, "body")[:steps].reject! { _1[:name] == "header_check" }
+    end
+  end
+
+  def test_refuses_a_forward_whose_handler_is_not_the_outcomes
+    assert_refused(/forward_addresses one_q: outcome handlers \["TRANS-OQF"\] are not its handlers/) do |t|
+      forward(t, "one_q")[:handlers] = ["TRANS-HFWD"]
+    end
+  end
+
+  def test_refuses_a_direct_address_rule_other_than_map_bit_set
+    %i[outcome meta_bits lowest].zip(["map_bit_clear", "clear", "A-SOMETHING-ELSE"]).each do |key, value|
+      assert_refused(/direct_addresses: not the map-bit-set outcome/) { _1[:direct_addresses][key] = value }
+    end
+    assert_refused(/direct_addresses: not the map-bit-set outcome/) { _1[:direct_addresses][:status] = "unverified" }
+    assert_refused(/direct_addresses: not the map-bit-set outcome/) { _1[:direct_addresses][:except] = "gap" }
+    assert_refused(/direct_addresses: steps .*, not \["lowest"/) { _1[:direct_addresses][:steps].pop }
+    assert_refused(/malformed transport table/) { _1.delete(:direct_addresses) }
+  end
 end

@@ -10,6 +10,8 @@
 #define FRAMES 4u
 #define PAGED_PAGES (LM_PAGED_LIMIT >> LM_PAGE_BITS)
 #define FIX(n) lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, (n))
+/* The first A-memory window word past the M-memory: the A-memory slot. */
+#define A_MEMORY_VA (LM_WINDOW_BASE + LM_M_MEMORY_WORDS)
 
 static lm_vaddr_t
 va_of(uint32_t page, uint32_t offset)
@@ -28,8 +30,8 @@ static void
 setup(uint32_t page, uint32_t frame, lm_xlate_access_t access)
 {
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, access, 0)) ==
-	    LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, access, 0),
+	    LM_XLATE_UNHASHED) == LM_MEM_OK);
 }
 
 static bool
@@ -81,7 +83,7 @@ LM_TEST(mem_init_accepts_powers_of_two_up_to_the_limit)
 	LM_CHECK(lm_mem_write_phys(lm_mem_store_words() - 1, FIX(7)) ==
 	    LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(0, lm_xlate_entry(LM_STORE_MAX_FRAMES - 1,
-	    LM_XLATE_READ_WRITE, 0)) == LM_MEM_OK);
+	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	lm_q_t q = 0;
 	LM_CHECK(lm_mem_read(LM_PAGE_SIZE - 1, &q) == LM_MEM_OK && q == FIX(7));
 }
@@ -114,7 +116,7 @@ LM_TEST(mem_init_clears_store_xlate_and_devices)
 	LM_CHECK(lm_mem_store_count() == 0);
 	LM_CHECK(lm_mem_read_phys(pa_of(2, 3), &q) == LM_MEM_OK && q == 0);
 	LM_CHECK(lm_mem_read(va_of(1, 3), &q) == LM_MEM_PAGE_FAULT);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE, &q) == LM_MEM_NO_DEVICE);
+	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_NO_DEVICE);
 	LM_CHECK(rec.calls == 0);
 }
 
@@ -146,7 +148,7 @@ LM_TEST(mem_unmapped_page_is_a_page_fault)
 	    6));
 	LM_CHECK(lm_mem_report()->word == FIX(1));
 	LM_CHECK(lm_mem_store_count() == 0);
-	LM_CHECK(lm_xlate_set(7, 0) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(7, 0, LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(7, 0), &q) == LM_MEM_PAGE_FAULT);
 }
 
@@ -176,20 +178,25 @@ LM_TEST(mem_paged_space_ends_at_the_paged_limit)
 	LM_CHECK(lm_mem_read(LM_PAGED_LIMIT, &q) == LM_MEM_GAP);
 	LM_CHECK(report_is(LM_MEM_GAP, LM_MEM_RAW_READ, LM_PAGED_LIMIT, 0));
 	LM_CHECK(lm_xlate_set(PAGED_PAGES, lm_xlate_entry(0,
-	    LM_XLATE_READ_WRITE, 0)) == LM_MEM_BAD_ARGUMENT);
+	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(lm_xlate_set(LM_VIRTUAL_PAGES - 1, lm_xlate_entry(0,
-	    LM_XLATE_READ_WRITE, 0)) == LM_MEM_BAD_ARGUMENT);
+	    LM_XLATE_READ_WRITE, 0), LM_XLATE_UNHASHED) == LM_MEM_BAD_ARGUMENT);
 }
 
-LM_TEST(mem_gap_and_bit_24_aliases_stop)
+/*
+ * E4: the gap is 76776000-76777777 (the A-memory window's 24-bit form,
+ * physical memory on the CADR) and 100000000-176775777 (the bit-24 twins
+ * of the paged space). Each edge stops for every access.
+ */
+LM_TEST(mem_gap_stops_at_every_edge)
 {
 	static const lm_vaddr_t gap[] = {
-		LM_PAGED_LIMIT, (UINT32_C(1) << LM_MAPPED_BITS) - 1,
-		UINT32_C(1) << LM_MAPPED_BITS,
-		(UINT32_C(1) << LM_MAPPED_BITS) | LM_PAGE_SIZE, LM_WINDOW_BASE - 1,
+		076776000, 076776037, 076776040, 076777777, 0100000000,
+		0100000400, 0176775777,
 	};
 	lm_q_t q = 0;
 
+	LM_CHECK(LM_PAGED_LIMIT == 076776000 && LM_WINDOW_BASE == 0176776000);
 	setup(1, 1, LM_XLATE_READ_WRITE);
 	for (size_t i = 0; i < sizeof(gap) / sizeof(gap[0]); i++) {
 		LM_CHECK(lm_mem_read(gap[i], &q) == LM_MEM_GAP);
@@ -211,40 +218,81 @@ LM_TEST(mem_vaddr_of_keeps_the_whole_pointer_field)
 	    LM_WINDOW_BASE);
 }
 
-LM_TEST(mem_windows_route_to_their_slots)
+/* The calls made to all LM_DEVICE_SLOTS recorders. */
+static uint32_t
+total_calls(const recorder_t *rec)
 {
-#define WINDOW_CASE(name, lowest, limit) \
-	{ LM_WINDOW_##name, (lowest), (limit) },
-	static const struct { uint32_t slot; lm_vaddr_t lowest, limit; }
-	    windows[] = { LM_WINDOWS(WINDOW_CASE) };
-#undef WINDOW_CASE
-	recorder_t rec[LM_WINDOW_COUNT] = { { 0 } };
+	uint32_t calls = 0;
+
+	for (uint32_t s = 0; s < LM_DEVICE_SLOTS; s++)
+		calls += rec[s].calls;
+	return calls;
+}
+
+/*
+ * Design 4.3 and E4: every edge of each window and of its 24-bit form
+ * reaches the window's handler, which sees the 25-bit address; the
+ * A-memory window's first 40 (octal) words are the M-memory's slot.
+ */
+LM_TEST(mem_windows_and_their_24_bit_forms_route_to_their_slots)
+{
+	static const struct {
+		lm_vaddr_t va;
+		uint32_t slot;
+		lm_vaddr_t seen;
+	} cases[] = {
+		{ 0176776000, LM_DEVICE_M_MEMORY, 0176776000 },
+		{ 0176776037, LM_DEVICE_M_MEMORY, 0176776037 },
+		{ 0176776040, LM_WINDOW_A_MEMORY, 0176776040 },
+		{ 0176777777, LM_WINDOW_A_MEMORY, 0176777777 },
+		{ 0177000000, LM_WINDOW_IO_SPACE, 0177000000 },
+		{ 0177377777, LM_WINDOW_IO_SPACE, 0177377777 },
+		{ 0177400000, LM_WINDOW_UNIBUS, 0177400000 },
+		{ 0177777777, LM_WINDOW_UNIBUS, 0177777777 },
+		{ 077000000, LM_WINDOW_IO_SPACE, 0177000000 },
+		{ 077377777, LM_WINDOW_IO_SPACE, 0177377777 },
+		{ 077400000, LM_WINDOW_UNIBUS, 0177400000 },
+		{ 077777777, LM_WINDOW_UNIBUS, 0177777777 },
+	};
+	recorder_t rec[LM_DEVICE_SLOTS] = { { 0 } };
+	lm_q_t q = 0;
+
+	LM_CHECK(LM_M_MEMORY_WORDS == 040 && LM_VADDR_LIMIT == 0200000000);
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	for (uint32_t s = 0; s < LM_DEVICE_SLOTS; s++) {
+		rec[s].reg = FIX(s);
+		LM_CHECK(lm_mem_set_device(s, record, &rec[s]) == LM_MEM_OK);
+	}
+	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+		uint32_t slot = cases[i].slot;
+		uint32_t calls = total_calls(rec);
+
+		LM_CHECK(lm_mem_read(cases[i].va, &q) == LM_MEM_OK);
+		LM_CHECK(q == FIX(slot) && rec[slot].vaddr == cases[i].seen);
+		LM_CHECK(rec[slot].op == LM_DEVICE_READ);
+		LM_CHECK(lm_mem_write(cases[i].va, FIX(9)) == LM_MEM_OK);
+		LM_CHECK(rec[slot].op == LM_DEVICE_WRITE);
+		LM_CHECK(rec[slot].reg == FIX(9) && rec[slot].vaddr ==
+		    cases[i].seen);
+		rec[slot].reg = FIX(slot);
+		/* No other slot was called. */
+		LM_CHECK(total_calls(rec) == calls + 2u);
+	}
+	LM_CHECK(lm_mem_store_count() == 0);
+}
+
+/* A stop at a 24-bit form reports the address the access named. */
+LM_TEST(mem_window_24_bit_form_reports_the_address_named)
+{
 	lm_q_t q = 0;
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	for (uint32_t w = 0; w < LM_WINDOW_COUNT; w++) {
-		rec[w].reg = FIX(w);
-		LM_CHECK(lm_mem_set_device(w, record, &rec[w]) == LM_MEM_OK);
-	}
-	for (uint32_t w = 0; w < LM_WINDOW_COUNT; w++) {
-		const lm_vaddr_t ends[] = { windows[w].lowest, windows[w].limit - 1 };
-
-		for (size_t i = 0; i < 2; i++) {
-			uint32_t slot = windows[w].slot;
-
-			LM_CHECK(lm_mem_read(ends[i], &q) == LM_MEM_OK);
-			LM_CHECK(q == FIX(slot) && rec[slot].vaddr == ends[i]);
-			LM_CHECK(rec[slot].op == LM_DEVICE_READ);
-			LM_CHECK(lm_mem_write(ends[i], FIX(9)) == LM_MEM_OK);
-			LM_CHECK(rec[slot].op == LM_DEVICE_WRITE);
-			LM_CHECK(rec[slot].reg == FIX(9));
-			rec[slot].reg = FIX(slot);
-		}
-	}
-	LM_CHECK(windows[0].lowest == LM_WINDOW_BASE);
-	LM_CHECK(windows[LM_WINDOW_COUNT - 1].limit == LM_VADDR_LIMIT);
-	LM_CHECK(rec[0].calls == 4 && rec[LM_WINDOW_COUNT - 1].calls == 4);
-	LM_CHECK(lm_mem_store_count() == 0);
+	LM_CHECK(lm_mem_read(077400002, &q) == LM_MEM_NO_DEVICE);
+	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_READ, 077400002,
+	    LM_WINDOW_UNIBUS));
+	LM_CHECK(lm_mem_write(0176776005, FIX(1)) == LM_MEM_NO_DEVICE);
+	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_WRITE, 0176776005,
+	    LM_DEVICE_M_MEMORY));
 }
 
 LM_TEST(mem_addresses_past_the_pointer_field_stop)
@@ -266,14 +314,14 @@ LM_TEST(mem_default_device_and_refusing_handler_stop)
 	lm_q_t q = 5;
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 3, &q) == LM_MEM_NO_DEVICE);
-	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_READ, LM_WINDOW_BASE + 3,
+	LM_CHECK(lm_mem_read(A_MEMORY_VA + 3, &q) == LM_MEM_NO_DEVICE);
+	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_READ, A_MEMORY_VA + 3,
 	    LM_WINDOW_A_MEMORY));
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE, &q) == LM_MEM_DEVICE_ERROR);
+	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_DEVICE_ERROR);
 	LM_CHECK(q == 5 && rec.calls == 1);
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, &rec) == LM_MEM_OK);
-	LM_CHECK(lm_mem_write(LM_WINDOW_BASE, 0) == LM_MEM_NO_DEVICE);
+	LM_CHECK(lm_mem_write(A_MEMORY_VA, 0) == LM_MEM_NO_DEVICE);
 	LM_CHECK(rec.calls == 1);
 	LM_CHECK(lm_mem_set_device(LM_DEVICE_SLOTS, record, &rec) ==
 	    LM_MEM_BAD_ARGUMENT);
@@ -289,7 +337,7 @@ LM_TEST(mem_device_page_calls_its_slot)
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(9, lm_xlate_entry(slot, LM_XLATE_READ_ONLY,
-	    LM_XLATE_DEVICE)) == LM_MEM_OK);
+	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(9, 4), &q) == LM_MEM_NO_DEVICE);
 	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_READ, va_of(9, 4), slot));
 	LM_CHECK(lm_mem_set_device(slot, record, &rec) == LM_MEM_OK);
@@ -300,7 +348,7 @@ LM_TEST(mem_device_page_calls_its_slot)
 	LM_CHECK(lm_mem_write(va_of(9, 4), 0) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(rec.calls == 2);
 	LM_CHECK(lm_xlate_set(9, lm_xlate_entry(slot, LM_XLATE_READ_WRITE,
-	    LM_XLATE_DEVICE)) == LM_MEM_OK);
+	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_typed(va_of(9, 4), LM_KIND_TRANSPORT_WRITE,
 	    FIX(1)) == LM_MEM_UNSUPPORTED);
 	LM_CHECK(report_is(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_WRITE, va_of(9, 4),
@@ -322,12 +370,12 @@ LM_TEST(mem_xlate_set_rejects_malformed_entries)
 
 	setup(3, 1, LM_XLATE_READ_WRITE);
 	for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
-		LM_CHECK(lm_xlate_set(3, bad[i]) == LM_MEM_BAD_ARGUMENT);
+		LM_CHECK(lm_xlate_set(3, bad[i], LM_XLATE_UNHASHED) == LM_MEM_BAD_ARGUMENT);
 		LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 3, bad[i]));
 	}
 	LM_CHECK(lm_mem_read(va_of(3, 0), &q) == LM_MEM_OK);
 	LM_CHECK(lm_xlate_set(3, lm_xlate_entry(FRAMES - 1, LM_XLATE_READ_WRITE,
-	    LM_XLATE_OLDSPACE | LM_XLATE_CODE)) == LM_MEM_OK);
+	    LM_XLATE_OLDSPACE | LM_XLATE_CODE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(va_of(3, 1), FIX(2)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read_phys(pa_of(FRAMES - 1, 1), &q) == LM_MEM_OK &&
 	    q == FIX(2));
@@ -359,7 +407,7 @@ setup_fef(void)
 {
 	setup(4, 0, LM_XLATE_READ_ONLY);
 	LM_CHECK(lm_xlate_set(5, lm_xlate_entry(1, LM_XLATE_READ_ONLY,
-	    LM_XLATE_CODE)) == LM_MEM_OK);
+	    LM_XLATE_CODE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	for (uint32_t w = 0; w < 10; w++) {
 		lm_paddr_t pa = w < 6 ? pa_of(0, 250 + w) : pa_of(1, w - 6);
 
@@ -412,7 +460,7 @@ LM_TEST(mem_every_write_path_ends_in_the_store_routine)
 
 	setup(1, 1, LM_XLATE_READ_WRITE);
 	LM_CHECK(lm_xlate_set(2, lm_xlate_entry(3, LM_XLATE_READ_WRITE,
-	    LM_XLATE_DEVICE)) == LM_MEM_OK);
+	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_set_device(3, record, &rec) == LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 0);
 	LM_CHECK(lm_mem_write(va_of(1, 0), FIX(1)) == LM_MEM_OK);
@@ -476,9 +524,10 @@ LM_TEST(mem_xlate_entry_refuses_values_that_do_not_fit)
 	LM_CHECK(lm_xlate_entry(0, LM_XLATE_READ_WRITE, 0x80000000u) ==
 	    LM_XLATE_INVALID);
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
-	LM_CHECK(lm_xlate_set(1, LM_XLATE_INVALID) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_xlate_set(1, LM_XLATE_INVALID, LM_XLATE_UNHASHED) ==
+	    LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(lm_xlate_set(1, lm_xlate_entry(0x10003, LM_XLATE_READ_WRITE,
-	    0)) == LM_MEM_BAD_ARGUMENT);
+	    0), LM_XLATE_UNHASHED) == LM_MEM_BAD_ARGUMENT);
 }
 
 /* A device that tries a virtual and a physical access from its handler. */
@@ -508,12 +557,12 @@ LM_TEST(mem_device_handler_may_only_access_physical_memory)
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_phys(0, FIX(6)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, nest, &n) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE, &q) == LM_MEM_OK && q == FIX(6));
+	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_OK && q == FIX(6));
 	LM_CHECK(n.virtual_status == LM_MEM_UNSUPPORTED);
 	LM_CHECK(n.physical_status == LM_MEM_OK);
 	/* The guard ends with the handler. */
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, NULL) == LM_MEM_OK);
-	LM_CHECK(lm_mem_read(LM_WINDOW_BASE, &q) == LM_MEM_NO_DEVICE);
+	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_NO_DEVICE);
 }
 
 static bool
@@ -537,4 +586,144 @@ LM_TEST(mem_refused_device_write_reports_the_word_given)
 	LM_CHECK(report_is(LM_MEM_DEVICE_ERROR, LM_MEM_RAW_WRITE,
 	    LM_WINDOW_BASE + 1024, LM_WINDOW_IO_SPACE));
 	LM_CHECK(lm_mem_report()->word == FIX(1));
+}
+
+/*
+ * The page hash table (design.md 4.3): a table of 8 entries at the start
+ * of frame PHT_FRAME, wired at the page of the same number. Pages 10 and
+ * 11 are built from entries 2 and 5, page 12 from none.
+ */
+#define PHT_FRAME 3u
+#define PHT_ENTRIES 8u
+#define RW(frame) lm_xlate_entry((frame), LM_XLATE_READ_WRITE, 0)
+
+static lm_vaddr_t
+pht_word(uint32_t entry, uint32_t word)
+{
+	return va_of(PHT_FRAME, entry * LM_PHT_ENTRY_WORDS + word);
+}
+
+static void
+setup_pht(void)
+{
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_page_table(pa_of(PHT_FRAME, 0), PHT_ENTRIES) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(PHT_FRAME, RW(PHT_FRAME), LM_XLATE_UNHASHED) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(10, RW(1), 2) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(11, RW(2), 5) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(12, RW(1), LM_XLATE_UNHASHED) == LM_MEM_OK);
+}
+
+/* Whether page's translation is readable (true) or a miss (false). */
+static bool
+mapped(uint32_t page)
+{
+	lm_q_t q = 0;
+	lm_mem_status_t status = lm_mem_read(va_of(page, 7), &q);
+
+	LM_CHECK(status == LM_MEM_OK || status == LM_MEM_PAGE_FAULT);
+	return status == LM_MEM_OK;
+}
+
+LM_TEST(mem_page_table_write_drops_exactly_the_entry_built_from_it)
+{
+	setup_pht();
+	LM_CHECK(mapped(10) && mapped(11) && mapped(12));
+	/* Either word of entry 2 drops page 10, and only it. */
+	LM_CHECK(lm_mem_write(pht_word(2, LM_PHT_ENTRY_WORDS - 1), FIX(0)) ==
+	    LM_MEM_OK);
+	LM_CHECK(!mapped(10) && mapped(11) && mapped(12) && mapped(PHT_FRAME));
+	LM_CHECK(report_is(LM_MEM_PAGE_FAULT, LM_MEM_RAW_READ, va_of(10, 7), 10));
+	/* The write itself reached the table. */
+	LM_CHECK(lm_mem_store_count() == 1);
+	/* Entries no xlate entry was built from, and words past the table,
+	 * drop nothing. */
+	LM_CHECK(lm_mem_write(pht_word(4, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write(pht_word(PHT_ENTRIES, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(11) && mapped(12));
+	/* The words on either side of the table, and its last word. */
+	LM_CHECK(lm_xlate_set(13, RW(1), 0) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(14, RW(1), PHT_ENTRIES - 1u) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_phys(pa_of(PHT_FRAME, 0) - 1u, FIX(0)) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_mem_write_phys(pa_of(PHT_FRAME,
+	    PHT_ENTRIES * LM_PHT_ENTRY_WORDS), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(13) && mapped(14));
+	LM_CHECK(lm_mem_write_phys(pa_of(PHT_FRAME,
+	    PHT_ENTRIES * LM_PHT_ENTRY_WORDS - 1u), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(13) && !mapped(14));
+	/* Writing entry 2 again finds nothing more to drop. */
+	LM_CHECK(lm_mem_write(pht_word(2, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(11) && mapped(12));
+}
+
+LM_TEST(mem_page_table_every_write_path_drops)
+{
+	setup_pht();
+	/* Physical (a disk transfer, say): entry 5 drops page 11. */
+	LM_CHECK(lm_mem_write_phys(pa_of(PHT_FRAME, 5 * LM_PHT_ENTRY_WORDS),
+	    FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(10) && !mapped(11));
+	/* Typed: entry 2 drops page 10. */
+	LM_CHECK(lm_mem_write_typed(pht_word(2, 0), LM_KIND_TRANSPORT_WRITE,
+	    FIX(1)) == LM_MEM_OK);
+	LM_CHECK(!mapped(10) && mapped(12));
+}
+
+LM_TEST(mem_page_table_entry_backs_one_xlate_entry_at_a_time)
+{
+	setup_pht();
+	/* Building page 13 from entry 2 drops page 10, built from it before. */
+	LM_CHECK(lm_xlate_set(13, RW(2), 2) == LM_MEM_OK);
+	LM_CHECK(!mapped(10) && mapped(13));
+	LM_CHECK(lm_mem_write(pht_word(2, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(!mapped(13) && mapped(11));
+	/* Rebuilding page 11 without a table entry releases entry 5. */
+	LM_CHECK(lm_xlate_set(11, RW(2), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write(pht_word(5, 1), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(11));
+	/* Moving page 12 onto entry 5 and back off it leaves 5 free. */
+	LM_CHECK(lm_xlate_set(12, RW(1), 5) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(12, RW(1), 6) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write(pht_word(5, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(12));
+	LM_CHECK(lm_mem_write(pht_word(6, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(!mapped(12) && mapped(11));
+}
+
+LM_TEST(mem_page_table_declaration_is_checked_and_drops_old_entries)
+{
+	setup_pht();
+	/* Too many entries, past the store, or a start past it. */
+	LM_CHECK(lm_mem_set_page_table(0, LM_PHT_MAX_ENTRIES + 1u) ==
+	    LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0,
+	    LM_PHT_MAX_ENTRIES + 1u));
+	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES - 1, 0),
+	    LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS + 1u) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES, 1), 0) ==
+	    LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_set_page_table(UINT32_MAX, 1) == LM_MEM_BAD_ARGUMENT);
+	/* A refused declaration changed nothing. */
+	LM_CHECK(mapped(10) && mapped(11));
+	LM_CHECK(lm_mem_write(pht_word(2, 0), FIX(0)) == LM_MEM_OK);
+	LM_CHECK(!mapped(10) && mapped(11));
+	/* No xlate entry names an entry outside the table, or a miss one. */
+	LM_CHECK(lm_xlate_set(14, RW(1), PHT_ENTRIES) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_xlate_set(14, 0, 1) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(!mapped(14));
+	/* Declaring a table, even the same one, drops what the old built. */
+	LM_CHECK(lm_mem_set_page_table(pa_of(PHT_FRAME, 0), PHT_ENTRIES) ==
+	    LM_MEM_OK);
+	LM_CHECK(!mapped(11) && mapped(12) && mapped(PHT_FRAME));
+	/* With no table, no entry may name one, and no write drops one. */
+	LM_CHECK(lm_mem_set_page_table(0, 0) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(11, RW(2), 0) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_write_phys(0, FIX(0)) == LM_MEM_OK);
+	LM_CHECK(mapped(12));
+	/* A table filling the store to its last word is accepted. */
+	LM_CHECK(lm_mem_set_page_table(pa_of(FRAMES - 1, 0),
+	    LM_PAGE_SIZE / LM_PHT_ENTRY_WORDS) == LM_MEM_OK);
 }

@@ -45,8 +45,8 @@ map(uint32_t page, lm_xlate_access_t access, uint32_t flags)
 {
 	uint32_t frame = (flags & LM_XLATE_DEVICE) ? 0 : page;
 
-	LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, access, flags)) ==
-	    LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(page, lm_xlate_entry(frame, access, flags),
+	    LM_XLATE_UNHASHED) == LM_MEM_OK);
 }
 
 static void
@@ -114,8 +114,9 @@ read_by(lm_vaddr_t va, lm_access_kind_t kind, lm_mem_status_t status)
 /*
  * Every read kind, every data type, both map bits: a word at PLAIN points
  * to OLD (map bit 19 clear) or TARGET (set), each holding FIX(99), and the
- * outcome is the generated entry's. A body forward here points above
- * itself, which the funnel refuses (the body tests build real ones).
+ * outcome is the generated entry's. A body forward here names a header
+ * that is no header-forward, which halts on the header (the body tests
+ * build real ones).
  */
 LM_TEST(transport_read_runs_each_kinds_entry_for_each_type_and_map_bit)
 {
@@ -131,6 +132,8 @@ LM_TEST(transport_read_runs_each_kinds_entry_for_each_type_and_map_bit)
 			lm_vaddr_t to = at(index % 2 ? TARGET : OLD, 0);
 			lm_q_t q = word(type, to);
 			lm_vaddr_t va = at(PLAIN, 8);
+			lm_vaddr_t stop_va = va;
+			lm_q_t stop_q = q;
 			lm_mem_status_t want = LM_MEM_OK;
 			const char *name = e->handler;
 			lm_q_t got;
@@ -145,8 +148,9 @@ LM_TEST(transport_read_runs_each_kinds_entry_for_each_type_and_map_bit)
 			case LM_ACTION_FORWARD_HEADER:
 				break;
 			case LM_ACTION_FORWARD_BODY:
-				want = LM_MEM_UNSUPPORTED;
-				name = "body forward whose header is not below it";
+				want = LM_MEM_HALT;
+				stop_va = to;
+				stop_q = FIX(99);
 				break;
 			case LM_ACTION_TRANSPORT:
 				want = LM_MEM_NEEDS_TRANSPORT;
@@ -167,7 +171,7 @@ LM_TEST(transport_read_runs_each_kinds_entry_for_each_type_and_map_bit)
 			got = read_by(va, kind, want);
 			if (want != LM_MEM_OK)
 				LM_CHECK(got == 0 && stopped_on(want,
-				    LM_MEM_TYPED_READ, va, kind, q, name,
+				    LM_MEM_TYPED_READ, stop_va, kind, stop_q, name,
 				    e->unverified));
 			else if (e->action == LM_ACTION_RETURN)
 				LM_CHECK(got == q);
@@ -237,12 +241,124 @@ LM_TEST(transport_read_reads_the_map_bit_only_when_it_decides)
 	/* A read kind reads map bit 19 only: extra-PDL pages are not old. */
 	poke(at(PLAIN, 0), word(LM_DTP_LIST, at(PDL, 0)));
 	read_by(at(PLAIN, 0), LM_KIND_TRANSPORT, LM_MEM_OK);
-	/* And the tables give no map bit outside the paged space. */
+	/* A window pointer is not old space (direct_addresses). */
 	poke(at(PLAIN, 0), to_window);
-	read_by(at(PLAIN, 0), LM_KIND_TRANSPORT, LM_MEM_UNSUPPORTED);
-	LM_CHECK(stopped_on(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_READ,
-	    at(PLAIN, 0), LM_KIND_TRANSPORT, to_window,
-	    "map bit of an address outside the paged space", false));
+	LM_CHECK(read_by(at(PLAIN, 0), LM_KIND_TRANSPORT, LM_MEM_OK) ==
+	    to_window);
+	/* The word just below the lowest direct address is paged: a miss. */
+	poke(at(PLAIN, 0), word(LM_DTP_LIST, LM_PAGED_LIMIT - 1u));
+	read_by(at(PLAIN, 0), LM_KIND_TRANSPORT, LM_MEM_PAGE_FAULT);
+	LM_CHECK(lm_mem_report()->detail == (LM_PAGED_LIMIT - 1u) >> LM_PAGE_BITS);
+}
+
+/* The stop a non-forwarding, non-returning table outcome gives. */
+static lm_mem_status_t
+stop_status(uint32_t action)
+{
+	switch ((lm_transport_action_t)action) {
+	case LM_ACTION_TRANSPORT:
+		return LM_MEM_NEEDS_TRANSPORT;
+	case LM_ACTION_TRAP:
+		return LM_MEM_TRAP;
+	case LM_ACTION_ILLEGAL:
+		return LM_MEM_HALT;
+	case LM_ACTION_SELF_REFERENCE:
+	case LM_ACTION_EXTRA_PDL_CHECK:
+	case LM_ACTION_STACK_CLOSURE_CHECK:
+		return LM_MEM_UNIMPLEMENTED;
+	default:
+		return LM_MEM_OK;
+	}
+}
+
+/*
+ * Whether a typed access by kind k to a word of `type` pointing at `to`
+ * took the kind's map-bit-set outcome. No device has a handler, so a
+ * forward stops where it leads, at `to` itself.
+ */
+static bool
+took_map_bit_set(uint32_t k, uint32_t type, lm_vaddr_t to)
+{
+	const lm_transport_entry_t *set = &lm_transport_actions[k][type * 2 + 1];
+	const lm_mem_report_t *r = lm_mem_report();
+	lm_q_t q = word(type, to);
+	lm_q_t got = 0;
+	lm_mem_status_t status;
+
+	setup();
+	if (lm_access_kinds[k].written) {
+		/* The write test runs on the word a plain store would store. */
+		status = lm_mem_write_typed(at(PLAIN, 0), LM_KIND_TRANSPORT_WRITE,
+		    q);
+		if (set->action == LM_ACTION_RETURN)
+			return status == LM_MEM_OK && peek(at(PLAIN, 0)) == q;
+		return status == stop_status(set->action) &&
+		    r->address == at(PLAIN, 0) && r->kind == k;
+	}
+	poke(at(PLAIN, 0), q);
+	status = lm_mem_read_typed(at(PLAIN, 0), (lm_access_kind_t)k, &got);
+	switch ((lm_transport_action_t)set->action) {
+	case LM_ACTION_RETURN:
+		return status == LM_MEM_OK && got == q;
+	case LM_ACTION_FORWARD_EXTERNAL_VALUE_CELL:
+	case LM_ACTION_FORWARD_ONE_Q:
+	case LM_ACTION_FORWARD_HEADER:
+	case LM_ACTION_FORWARD_BODY:
+		return (status == LM_MEM_NO_DEVICE || status == LM_MEM_GAP) &&
+		    r->address == to;
+	default:
+		return status == stop_status(set->action) &&
+		    stopped_on(status, LM_MEM_TYPED_READ, at(PLAIN, 0),
+		    (lm_access_kind_t)k, q,
+		    set->action == LM_ACTION_TRAP ? set->error : set->handler,
+		    set->unverified);
+	}
+}
+
+/*
+ * transport.json direct_addresses: a word pointing at an address whose
+ * 24-bit form is at or above the lowest direct address (each window in
+ * either form, and the 24-bit A-memory alias) takes its kind's outcome for
+ * map bit set, for every kind and data type, the write test included. A
+ * gap pointer at or above 2^24, whose map entry on the CADR is its
+ * ordinary twin's, stops wherever the map bit would decide.
+ */
+LM_TEST(transport_window_pointers_take_the_map_bit_set_outcome)
+{
+	static const lm_vaddr_t direct[] = {
+		076776000, 076777777, 077000000, 077377777, 077400000,
+		077777777, 0176776000, 0176776037, 0176776040, 0177000000,
+		0177400000, 0177777777,
+	};
+	static const lm_vaddr_t gap[] = { 0100000000, 0176775777 };
+
+	LM_CHECK(LM_PAGED_LIMIT == 076776000 && LM_WINDOW_BASE == 0176776000);
+	for (uint32_t k = 0; k < LM_ACCESS_KIND_COUNT; k++) {
+		for (uint32_t type = 0; type < LM_TRANSPORT_CODES; type++) {
+			const lm_transport_entry_t *clear =
+			    &lm_transport_actions[k][type * 2];
+			bool decides = clear->action != clear[1].action ||
+			    !same(clear->error, clear[1].error);
+
+			for (size_t i = 0; i < sizeof(direct) / sizeof(direct[0]);
+			    i++)
+				LM_CHECK(took_map_bit_set(k, type, direct[i]));
+			if (!decides || lm_access_kinds[k].written)
+				continue;
+			for (size_t i = 0; i < sizeof(gap) / sizeof(gap[0]); i++) {
+				lm_q_t q = word(type, gap[i]);
+
+				setup();
+				poke(at(PLAIN, 0), q);
+				read_by(at(PLAIN, 0), (lm_access_kind_t)k,
+				    LM_MEM_UNSUPPORTED);
+				LM_CHECK(stopped_on(LM_MEM_UNSUPPORTED,
+				    LM_MEM_TYPED_READ, at(PLAIN, 0),
+				    (lm_access_kind_t)k, q,
+				    "map bit of a gap address", false));
+			}
+		}
+	}
 }
 
 LM_TEST(transport_read_follows_or_returns_forwards_by_i_arg_bits)
@@ -312,16 +428,50 @@ LM_TEST(transport_read_follows_a_body_forward_through_its_header)
 	LM_CHECK(read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_OK) == FIX(3));
 	LM_CHECK(read_by(at(PLAIN, 2), LM_KIND_TRANSPORT_CDR, LM_MEM_OK) ==
 	    FIX(3));
-	/* A header that is no header-forward is a structure without outcome. */
+	/* A header that is no header-forward is the microcode's ILLOP. */
 	poke(at(PLAIN, 0), FIX(0));
-	read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_UNSUPPORTED);
-	LM_CHECK(stopped_on(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_READ, at(PLAIN, 0),
-	    LM_KIND_TRANSPORT, FIX(0),
-	    "body forward to a word that is not a header forward", false));
-	/* The new address past the pointer field is a bad address. */
+	read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_HALT);
+	LM_CHECK(stopped_on(LM_MEM_HALT, LM_MEM_TYPED_READ, at(PLAIN, 0),
+	    LM_KIND_TRANSPORT, FIX(0), "TRANS-BFWD", false));
+	/* The body-forward pointing at itself names no header-forward. */
+	poke(at(PLAIN, 2), word(LM_DTP_BODY_FORWARD, at(PLAIN, 2)));
+	read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_HALT);
+	LM_CHECK(stopped_on(LM_MEM_HALT, LM_MEM_TYPED_READ, at(PLAIN, 2),
+	    LM_KIND_TRANSPORT, word(LM_DTP_BODY_FORWARD, at(PLAIN, 2)),
+	    "TRANS-BFWD", false));
+}
+
+LM_TEST(transport_read_body_forward_takes_its_header_wherever_it_is)
+{
+	setup();
+	/* The old header above the body-forward: the offset is negative. */
+	poke(at(TARGET, 9), word(LM_DTP_HEADER_FORWARD, at(3, 20)));
+	poke(at(PLAIN, 4), word(LM_DTP_BODY_FORWARD, at(TARGET, 9)));
+	poke(at(3, 20) - (at(TARGET, 9) - at(PLAIN, 4)), FIX(4));
+	LM_CHECK(read_by(at(PLAIN, 4), LM_KIND_TRANSPORT, LM_MEM_OK) == FIX(4));
+}
+
+LM_TEST(transport_read_body_forward_wraps_modulo_the_pointer_field)
+{
+	setup();
+	/*
+	 * Header-forward to the top of the pointer field, the word 2 past the
+	 * old header: (2^25 - 1) + 2 wraps to 1.
+	 */
 	poke(at(PLAIN, 0), word(LM_DTP_HEADER_FORWARD, LM_VADDR_LIMIT - 1u));
-	read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_BAD_VADDR);
-	LM_CHECK(lm_mem_report()->address == LM_VADDR_LIMIT + 1u);
+	poke(at(PLAIN, 2), word(LM_DTP_BODY_FORWARD, at(PLAIN, 0)));
+	map(0, LM_XLATE_READ_WRITE, 0);
+	poke(1, FIX(6));
+	LM_CHECK(read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_OK) == FIX(6));
+	/*
+	 * Header-forward to 1, the word 3 below the old header: 1 - 3 wraps
+	 * to the top of the pointer field, the Unibus window, whose handler
+	 * is absent.
+	 */
+	poke(at(PLAIN, 5), word(LM_DTP_HEADER_FORWARD, 1));
+	poke(at(PLAIN, 2), word(LM_DTP_BODY_FORWARD, at(PLAIN, 5)));
+	read_by(at(PLAIN, 2), LM_KIND_TRANSPORT, LM_MEM_NO_DEVICE);
+	LM_CHECK(lm_mem_report()->address == LM_VADDR_LIMIT - 2u);
 }
 
 LM_TEST(transport_read_stops_after_max_forwards)
