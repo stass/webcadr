@@ -1193,17 +1193,16 @@ Deliver the result. Pops 2. A list that ends in an atom other than `NIL`
 takes that atom into the CAR-and-CDR step, whose CAR step traps or not
 by the error modes.
 
-**MEMQ's yield point.** A circular list never ends the loop, and the
-guest controls the list, so the loop has a yield point that keeps a
-slice bounded (design.md section 11). Each iteration charges one unit of
-the CPU budget. Before step 2, when the budget is spent or an event is
-pending, the instruction yields: it pushes `x`, then `t` (raw pushes,
-CDR code `CDR-NEXT`, within open decision D6), sets `pc` back to the
-MEMQ halfword, and ends the slice without retiring the instruction.
-Running it again walks on from the tail `t`; the result is the same,
-since MEMQ of a tail that holds `x` returns the same link and MEMQ of
-one that does not returns `NIL`. The CADR's corresponding point is the
-sequence break its CAR-and-CDR read allows (12.5; 12.15, U8).
+**MEMQ on a circular list.** The guest controls the list, and on the CADR
+a circular one loops until a sequence break is taken inside the
+CAR-and-CDR read (12.5; 12.15, U8). The runtime retires MEMQ as one
+instruction, as the reference counts it, and bounds the walk instead: a
+list has at most one link per word of the 2^24-word virtual address
+space, so a walk that reaches 2^24 links is circular and stops
+`UNIMPLEMENTED` with a report naming MEMQ and the list, with the state
+as at the instruction's start. A walk is therefore bounded at tens of
+milliseconds, and a slice ends at the next instruction boundary as
+usual.
 
 ### 12.12 POPPDL-n, %P-CONTENTS-OFFSET and %P-DATA-TYPE
 
@@ -1371,10 +1370,8 @@ traps.
   sequence-break request raised during a MEMQ over a long list; if the
   reference switches inside it, the comparison defines the equivalence
   (the same switch, at the next instruction boundary). Default:
-  boundaries only. MEMQ's yield point (12.11) ends the slice at such a
-  point without a switch inside the instruction; the stack then holds
-  `x` and the tail rather than the popped arguments, which only an
-  error handler examining `M-B` could tell apart.
+  boundaries only. A circular list, which the CADR leaves only
+  through such a switch, stops the runtime with a report (12.11).
 * **U9. The width of the %P-CONTENTS-OFFSET wrap.** 12.12 wraps the sum
   modulo 2^25 and lets the funnel map the result; the CADR's map reads
   fewer address bits, so a sum that differs only above them reaches the

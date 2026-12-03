@@ -789,13 +789,12 @@
     },
     "MISC 264": {
       "contract": "docs/instruction-contract.md section 12.11: pop LIST, then X; walk the list by the CAR-and-CDR step (section 12.5) until a car is X (result: that link) or the list is NIL (result: NIL); deliver by section 6.6",
-      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7; the CAR-and-CDR step pushes and pops 1 on a non-list; a yield re-pushes 2 (X and the tail) and leaves pc at the instruction",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7; the CAR-and-CDR step pushes and pops 1 on a non-list",
       "state_read": [
         "sp",
         "ipmark (D-LAST)",
         "%MODE-FLAGS error modes",
         "NIL",
-        "CPU budget and pending events (yield point)",
         "guest memory"
       ],
       "state_written": [
@@ -814,7 +813,7 @@
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
         "halt on a forwarding or self-reference data type in the CAR-and-CDR step (section 12.5)",
-        "yield point: when the budget is spent or an event is pending, re-push X and the tail, set pc back to the instruction and end the slice (section 12.11)",
+        "a walk of 2^24 links (a circular list) stops UNIMPLEMENTED with the state as at the instruction start (section 12.11)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
       "allocates": "no",
