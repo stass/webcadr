@@ -20,7 +20,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/qdefs.lisp` | `5f170ca7425073da` | Q-CORRESPONDING-VARIABLE-LIST and related lists of symbols and values the cold-load builder installs; wired, read-only, PDL-buffer, list-structured and static area lists, region sizes, scratch-pad words (layout) |
 | `sys/cold/defmic.lisp` | `b06d43b2212bb1b8` | Miscellaneous-instruction and microcode-entry definitions: number, name, argument count; LAP instruction symbol values (QLVAL), the destination field, required destinations (misc, ucode, isa) |
 | `sys/cold/docmic.lisp` | `7ae40baad591de67` | Documentation strings for microcoded functions |
-| `sys/cold/coldut.lisp` | `7f5d92f5423f3292` | Cold-load builder utilities: band area, region and initial-object layout (layout, disk) |
+| `sys/cold/coldut.lisp` | `7f5d92f5423f3292` | Cold-load builder utilities: band area, region and initial-object layout; value-cell forwarding of the microcode variables (STORE-A-MEM-LOCATION-NAMES, STORE-MEM-LOCATION) (layout, disk, ucode, E9) |
 | `sys/cold/coldpk.lisp` | `d0b63dfe6a80700d` | Package definitions for the cold-load builder |
 | `sys/cold/coldld.lisp` | `d7083fea62850caa` | Cold-load loader (QFASL into the cold image) |
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
@@ -50,8 +50,10 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-hacks.lisp` | `50413b8cc8194aae` | Audio (beep) microcode; also the `%DRAW-TRIANGLE`, `%AOS-TRIANGLE` and `%COLOR-TRANSFORM` miscellaneous instructions (misc, io) |
 | `sys/ucadr/uc-meter.lisp` | `8f62a2a62696da04` | Metering microcode |
 | `sys/ucadr/promh.text` | `305d367e86b17029` | Boot PROM source (E6) |
-| `sys/ubin/ucadr.sym` | `9071decf16fa8f11` | Assembled symbol table for the microcode in the release (addresses of labels; E3, E7) |
-| `sys/ubin/ucadr.tbl` | `2011a5fb25d712be` | Microcode error table: trap address to error description (E7) |
+| `sys/ubin/ucadr.sym` | `9071decf16fa8f11` | Assembled symbol table for the microcode in the release: version, addresses of labels and A/M-memory variables (ucode, E3, E7, E9) |
+| `sys/ubin/ucadr.tbl` | `2011a5fb25d712be` | Microcode error table: trap address to error description, restart and annotation entries (ucode, E7) |
+| `sys/sys2/usymld.lisp` | `03c44095b3cde0a6` | The guest's microcode symbol and error-table loader: symbol-file block layout and base (SYM-HEADER-DISPATCH, READ-OCTAL) (ucode) |
+| `sys/sys/cadrlp.lisp` | `1e4373d9fee4d273` | The microcode assembler: error-table pseudo-op and writer (WRITE-ERROR-TABLE), dispatch tables, field placement (ucode, isa, frame) |
 | `sys/ubin/ucadr.mcr` | `c62169b8ce3d675e` | Assembled microcode load |
 | `sys/ubin/ucadr.locs` | `9b076b7c2a24b763` | Microcode location listing |
 | `sys/ubin/promh.mcr` | `2c667f99f014a713` | Assembled boot PROM |
@@ -67,7 +69,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/sys2/struct.lisp` | `2f4f754bfdb73a5f` | DEFSTRUCT: structure types and how slots map to array-leader words and accessor names (sg) |
 | `sys/sys2/describe.lisp` | `d7623e17f325bb46` | DESCRIBE, including an ADL walker (DESCRIBE-FEF-ADL) (fef, E2) |
 | `sys/sys/sgfctn.lisp` | `bb2bac5a2cdefd4f` | Stack-group functions |
-| `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table and trap state (E7) |
+| `sys/eh/eh.lisp` | `12dfeb1a9c19ec8b` | Error handler: use of microcode error table (ASSURE-TABLE-PROCESSED splits restart, CALLS-SUB and argument annotations from errors) and trap state (ucode, E7) |
 | `sys/sys2/gc.lisp` | `2fddc20ad14d34d7` | Garbage-collector policy: flip, scavenge control, GC-ON (E8) |
 | `sys/sys2/band.lisp` | `b5f48e681ba3b2af` | Band transfer over Chaosnet: transfer server, transmit, receive and compare |
 | `sys/io/disk.lisp` | `59b099c7e368aec1` | Disk label, partition table, band reads and writes from Lisp: the label blocks and validity tests, label word access, a band header block and the system-communication words read from it (disk) |

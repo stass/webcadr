@@ -219,6 +219,14 @@ between the paged space and the windows stops with a precise report.
 ### 4.4 Microcode variables and I/O space
 
 Variables the microcode exposes to Lisp occupy fixed virtual addresses (E9).
+The cold load forwards the value cell of each listed A- and M-memory
+variable (a one-Q forward) to the A-memory virtual address of its microcode
+location; the `ucode` table lists those variables with their A-memory
+indexes and addresses. The microcode's meters are not forwarded: Lisp reads
+them as untyped words at the A-memory virtual address plus the counter-block
+index one forwarded variable holds, and they keep that address. That is the
+cold-load builder's mechanism; that the booted band still holds those
+forwards is provisional until E9 follows them in `LOD2`.
 The runtime stores those variables at those addresses and reads them from
 there; `lm_state_t` (section 5.1) holds only state Lisp cannot see. Device
 address ranges are marked `device` in `xlate` and route to device handlers.
@@ -417,7 +425,8 @@ stack groups or traps, records where it continues. On the CADR that record is
 a microcode return address on the micro-stack, and it is guest-visible in two
 places (E7): stack groups save it, and the error handler receives the trap's
 microcode address, looks it up in the microcode-323 error table to classify
-the error, and resumes by naming a microcode restart address.
+the error, and resumes at a named restart, which the table's `RESTART`
+entries place at the microcode address after the entry's.
 
 A stack group holds microcode addresses in two forms (`sg` table,
 `saved_state`). The leader word `SG-TRAP-MICRO-PC` holds the micro-PC of

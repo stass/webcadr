@@ -372,6 +372,65 @@ An entry read directly from the source has no `status`. Otherwise:
   `mapped_bits` (`internal`); a window is unverified when they
   disagree. The Multibus window has no microcode counterpart on the CADR.
 
+* The ucode table gives the microcode variables Lisp reaches, the
+  microcode's meters, the microcode symbols the profile names and the
+  error table. A-memory indexes are word addresses in A memory; a
+  `virtual_address` is `a_memory_virtual_address.value` plus the index.
+  `microcode` lists, as a cross-reference only, the microcode symbols the
+  symbol file places at that index (a symbol there is not evidence that it
+  holds the variable; the microcode reuses some locations as scratch).
+  - `version`: the microcode's `VERSION-NUMBER` and the error table's
+    version; unverified when they differ.
+  - `symbol_file`: the assembled symbol file (`sys/ubin/ucadr.sym`) as the
+    guest's loader reads it (`reader`; `base_citation` for its base 8): a
+    `-4` header and the assembler state, a `-2` header and
+    (name memory value) triples, then `-1` (`blocks`), with the count of
+    `symbols` and of each memory's (`memories`). A symbol's memory is
+    `I-MEM`, `D-MEM`, `A-MEM`, `M-MEM` (its value an address within that
+    memory, sized for the CADR by the constants file's
+    `SIZE-OF-HARDWARE-*`) or `NUMBER` (a plain value).
+  - `a_memory_virtual_address` (derived): the microcode's
+    `LOWEST-A-MEM-VIRTUAL-ADDRESS`. The constants file writes
+    `A-MEMORY-VIRTUAL-ADDRESS` as the low 25 bits of a `literal`;
+    unverified, with the constant in `conflicts_with`, when those bits
+    differ from the microcode's value.
+  - `forwarding`: how the cold-load builder (`sys/cold/coldut.lisp`)
+    forwards a variable's value cell: the `forward` data type it stores,
+    `a_memory_first`, the A-memory index of the first listed A-memory
+    variable, and `m_memory_property`, the property holding each M-memory
+    variable's virtual address. Every forwarding store of the cold load is
+    one of these loops or an `other_forwarded` store; any other is refused.
+  - `a_memory_variables` and `m_memory_variables` (derived): the forwarded
+    variables, each with its `a_memory` index (`first` plus its position;
+    for M memory, from its property, cited) and `virtual_address`; the
+    M-memory entries list both the M- and A-memory symbols at the index.
+  - `other_forwarded`: the cold load's other forwarded names, each at
+    `origin` plus the value (`index`) of a system-communication-area
+    `word` (`word_citation`).
+  - `meters` (derived): the counter-block names. They are not forwarded:
+    the guest reads them at the A-memory index the A-memory variable
+    `pointer` (at `pointer_a_memory`) holds plus their position, as untyped
+    32-bit words (the microcode's comment on its counter area,
+    `sys/ucadr/uc-parameters.lisp`). `first` is the microcode's `A-COUNTER-BLOCK-BASE`
+    (`first_symbol`), which that variable is assembled to hold.
+  - `symbols`: the symbols the table names: `trace` labels (the
+    macroinstruction loop) and every symbol an error-table argument
+    mentions that the symbol file defines (`error_table`). The match is by
+    name only. A `RESTART` entry's name is not looked up, but the same name
+    may appear as another entry's argument, so a restart name that is also
+    a label is listed with the label's address, not the restart's.
+  - `error_table`: every entry of `sys/ubin/ucadr.tbl` (`list`, written in
+    base 8 by `WRITE-ERROR-TABLE`, `writer`), with `confirm` for E7. An
+    entry's `address` is what the table's `address` key says (from the
+    assembler's comment on the error table in `sys/sys/cadrlp.lisp`); its
+    `name`; `kind`, `annotation` for the names the error handler files in
+    lists of its own (`annotations`, each with what it keeps, prose written
+    from the function `annotations_source` names, which the reader cannot
+    read whole) and `error` otherwise; `arguments` as data, a symbol as its
+    name, an integer as a number and a list as an array; and, for a
+    `RESTART`, `restart_address`, the address its first argument names
+    (the entry's address plus one).
+
 ## Tables
 
 | Table | Source | Content |
@@ -384,4 +443,5 @@ An entry read directly from the source has no `status`. Otherwise:
 | `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry and hash (derived), physical-page data (derived), direct address windows, A-memory arrays |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
+| `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp` | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, error-table entries with restart addresses |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

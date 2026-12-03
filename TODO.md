@@ -124,6 +124,20 @@ that falls outside or between its packages.
   `PHT2-MAP-ACCESS-AND-STATUS-CODE` are the same bits under two names and
   are not paired. The control- and dispatch-memory sizes in `constants`
   have no layout consumer.
+- [Low] tools/lib/lm/profile/ucode.rb: the error-table annotation names
+  (`ANNOTATIONS`) are written by hand from ASSURE-TABLE-PROCESSED because
+  the reader refuses `#.` (sys/eh/eh.lisp:2370) and so cannot read
+  `sys/eh/eh.lisp`; once it can, read the names from that function's
+  `SELECTQ` and cite it with a digest.
+- [Low] tools/lib/lm/profile/ucode.rb: `cold_load_stores` walks into
+  feature conditionals and quoted data, so a store or loop under `#+LAMBDA`
+  would count as a CADR forward; require the calls and loops to be plain
+  nodes. The release has no such form.
+- [Low] tools/lib/lm/profile/ucode.rb: only a four-item `PUTPROP` of
+  FORWARDING-VIRTUAL-ADDRESS is recognised; a `DEFPROP` or `(SETF (GET
+  ...))` setting it would go unnoticed (none in the release). A
+  `restart_address` is not checked against I memory, and the A-memory
+  variable and meter ranges are not checked for overlap.
 
 - [Low] tools/lib/lm/source_archive.rb: `fetch` decompresses the archive up
   to the member on every call; read the members once per run.

@@ -21,6 +21,7 @@ require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/layout"
 require_relative "../../tools/lib/lm/profile/misc"
 require_relative "../../tools/lib/lm/profile/sg"
+require_relative "../../tools/lib/lm/profile/ucode"
 require_relative "../../tools/lib/lm/profile/word"
 require_relative "../../tools/lib/lm/source_archive"
 
@@ -30,7 +31,7 @@ ARCHIVE = "sys-100-0.tar.gz"
 TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM::Profile::Misc,
            "fef" => LM::Profile::Fef, "frame" => LM::Profile::Frame,
            "disk" => LM::Profile::Disk, "sg" => LM::Profile::Sg, "io" => LM::Profile::Io,
-           "layout" => LM::Profile::Layout }.freeze
+           "layout" => LM::Profile::Layout, "ucode" => LM::Profile::Ucode }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
