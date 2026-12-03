@@ -236,7 +236,7 @@ check-asan:
 	$(MAKE) VARIANT=asan check-unit
 
 # The unit tests, a smoke run of lm and the host-side tests of lm label,
-# lm disasm, lm band and lm census, in the current VARIANT.
+# lm disasm, lm band, lm census and lm state, in the current VARIANT.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	$(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
@@ -244,6 +244,7 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
+		tests/integration/test_lm_state.rb \
 		tests/integration/test_state_image_seeds.rb
 
 check-wasm: $(WASM_CORE)
@@ -331,10 +332,12 @@ $(F)/fuzz-band: tests/fuzz/fuzz_band.c $(CORE_SRCS) \
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_band.c $(CORE_SRCS)
 
-$(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c $(CORE_SRCS) \
+$(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c tools/lm/state_records.c \
+		tools/lm/state_records.h $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_state_image.c $(CORE_SRCS)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -Itools/lm -o $@ tests/fuzz/fuzz_state_image.c \
+		tools/lm/state_records.c $(CORE_SRCS)
 
 $(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)

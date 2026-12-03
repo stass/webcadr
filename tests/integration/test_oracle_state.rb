@@ -40,7 +40,7 @@ class TestOracleState < Minitest::Test
       facts: [
         "size 22745848", "instructions 0", "pc 11537654 (word 2327753, halfword 0)",
         "fef 34002327735", "ap 634010", "sp 634010", "sb 674004", "sg 34601740053",
-        /\Apdl base \d+ live 4 head 0 pointer 3\z/, "next-tick 16667", "events 0",
+        /\Apdl base \d+ live 4 \(decimal\) head 0 pointer 3\z/, "next-tick 16667", "events 0",
         "frames recorded 696 of 8192"
       ]
     ),
@@ -50,7 +50,7 @@ class TestOracleState < Minitest::Test
       facts: [
         "size 23570416", "instructions 249999999", "pc 51541240 (word 12330250, halfword 0)",
         "fef 4012330075", "ap 2651027", "sp 2651100", "sb 7745023", "sg 4607745014",
-        /\Apdl base \d+ live 45 head 0 pointer 54\z/, "next-tick 250005000", "events 30",
+        /\Apdl base \d+ live 45 \(decimal\) head 0 pointer 54\z/, "next-tick 250005000", "events 30",
         "frames recorded 1495 of 8192"
       ]
     )

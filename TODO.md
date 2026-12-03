@@ -584,22 +584,6 @@ that falls outside or between its packages.
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
 
-### State image
-
-- [Medium] tools/lm/state.c: `lm state` and `lm state --rewrite` run only
-  in `make check-oracle-state`, which skips without the S0.7 exports. Add
-  a `check-unit` test that writes a synthetic image (from
-  `lm_state_image_write`) and checks the CLI's exit status, messages, the
-  rejection of a corrupted copy and of a directory, and the 0600 output.
-- [Low] tests/unit/test_state_image.c: no test reaches `ELENGTH` for the
-  MACH, AMEM or DISK payload sizes, or a refusal from
-  `lm_state_store_sink`'s frame callback.
-- [Low] tools/lm/state.c, tests/fuzz/fuzz_state_image.c: the record
-  collector (sink and source over arrays) is written twice; share one.
-- [Low] tools/lm/state.c: the `pdl` summary line prints `live` in decimal
-  and `head` and `pointer` in octal, as S0.7.md's table does; mark the
-  radix.
-
 ## Security residuals
 
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"

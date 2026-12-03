@@ -336,6 +336,42 @@ LM_TEST(state_image_rejects_nonzero_reserved_and_padding)
 	LM_CHECK(read_image() == LM_STATE_ELENGTH);
 }
 
+/*
+ * Shortens the section whose payload starts at `at` from `length` to
+ * `shorter` bytes, both multiples of 8: the sections after it move up and
+ * the size field and END follow, so only the payload's length is wrong.
+ */
+static void
+shorten_section(size_t at, size_t length, size_t shorter)
+{
+	memmove(image + at + shorter, image + at + length,
+	    image_size - at - length);
+	image_size -= length - shorter;
+	set64(16, image_size);
+	set64(at - 8, shorter);
+	redigest();
+}
+
+LM_TEST(state_image_rejects_payload_lengths_that_disagree_with_content)
+{
+	valid_image();
+	shorten_section(MACH_AT, LM_STATE_MACH_BYTES, LM_STATE_MACH_BYTES - 8);
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+
+	/* Shorter than AMEM's head, and a whole head with too few words. */
+	valid_image();
+	shorten_section(AMEM_AT, AMEM_BYTES, 8);
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+	valid_image();
+	shorten_section(AMEM_AT, AMEM_BYTES, AMEM_BYTES - 8);
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+
+	/* An empty DISK; a wrong record count is a patch below. */
+	valid_image();
+	shorten_section(DISK_AT, END_AT - SECTION - DISK_AT, 0);
+	LM_CHECK(read_image() == LM_STATE_ELENGTH);
+}
+
 LM_TEST(state_image_rejects_bytes_after_end)
 {
 	valid_image();
@@ -560,6 +596,33 @@ LM_TEST(state_image_loads_frames_into_the_store)
 		}
 	LM_CHECK(same);
 	LM_CHECK(lm_mem_read_phys(0, &q) == LM_MEM_OK && q == 0);
+}
+
+/* Configures a store of 8 frames, too few for the image's frame 9. */
+static bool
+small_store_begin(void *ctx, const lm_state_image_t *img)
+{
+	(void)ctx;
+	(void)img;
+	return lm_mem_init(8) == LM_MEM_OK;
+}
+
+LM_TEST(state_image_store_refuses_a_frame_past_its_store)
+{
+	lm_state_sink_t sink = {small_store_begin, lm_state_store_sink.frame,
+	    NULL, NULL};
+	lm_state_image_t out;
+	lm_q_t q = 0;
+
+	valid_image();
+	LM_CHECK(lm_state_image_read(image, image_size, &out, &sink) ==
+	    LM_STATE_ESINK);
+	LM_CHECK(lm_mem_report()->status == LM_MEM_BAD_PADDR);
+	LM_CHECK(lm_mem_report()->access == LM_MEM_PHYS_WRITE);
+	LM_CHECK(lm_mem_report()->address == frame_numbers[1] * LM_PAGE_SIZE);
+	/* Frame 3, delivered first, was stored. */
+	LM_CHECK(lm_mem_read_phys(frame_numbers[0] * LM_PAGE_SIZE, &q) ==
+	    LM_MEM_OK && q == frame_word(0, 0));
 }
 
 LM_TEST(state_image_store_refuses_memory_it_cannot_configure)

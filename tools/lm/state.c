@@ -20,6 +20,7 @@
 
 #include "lm/state_image.h"
 #include "state.h"
+#include "state_records.h"
 
 /* A file read whole into memory. */
 typedef struct file_bytes {
@@ -122,7 +123,11 @@ print_summary(const lm_state_image_t *img, size_t size)
 	printf("fef %" PRIo32 "\nap %" PRIo32 "\nsp %" PRIo32 "\n", m->fef,
 	    m->ap, m->sp);
 	printf("sb %" PRIo32 "\nsg %" PRIo32 "\n", m->sb, m->sg);
-	printf("pdl base %" PRIo32 " live %" PRIu32 " head %" PRIo32
+	/*
+	 * The one line mixing radixes: live is a count; base is an address
+	 * and head and pointer are buffer indices, in octal.
+	 */
+	printf("pdl base %" PRIo32 " live %" PRIu32 " (decimal) head %" PRIo32
 	    " pointer %" PRIo32 "\n", m->pdl_base, m->pdl_live, m->pdl_head,
 	    m->pdl_pointer);
 	printf("lc %" PRIo32 "\n", m->lc);
@@ -139,96 +144,6 @@ print_summary(const lm_state_image_t *img, size_t size)
 	    " overlay ", img->blocks_recorded, img->write_generation);
 	print_hex(img->overlay, LM_STATE_OVERLAY_BYTES);
 	putchar('\n');
-}
-
-/* The records of an image, copied out of the reader's sink calls. */
-typedef struct records {
-	uint32_t *frame_numbers;
-	lm_q_t *words;          /* LM_STATE_FRAME_WORDS per frame */
-	uint32_t frames;        /* frames received */
-	uint32_t *block_numbers;
-	uint8_t *bytes;         /* LM_STATE_BLOCK_BYTES per block */
-	uint32_t blocks;        /* blocks received */
-	bool out_of_memory;     /* begin could not allocate */
-} records_t;
-
-static bool
-records_begin(void *ctx, const lm_state_image_t *img)
-{
-	records_t *r = ctx;
-	size_t nf = img->frames_recorded, nb = img->blocks_recorded;
-
-	/* +1: a count of zero still allocates. */
-	r->frame_numbers = calloc(nf + 1, sizeof *r->frame_numbers);
-	r->words = calloc(nf * LM_STATE_FRAME_WORDS + 1, sizeof *r->words);
-	r->block_numbers = calloc(nb + 1, sizeof *r->block_numbers);
-	r->bytes = calloc(nb * LM_STATE_BLOCK_BYTES + 1, 1);
-	r->out_of_memory = r->frame_numbers == NULL || r->words == NULL ||
-	    r->block_numbers == NULL || r->bytes == NULL;
-	return !r->out_of_memory;
-}
-
-static bool
-records_frame(void *ctx, uint32_t frame,
-    const lm_q_t words[LM_STATE_FRAME_WORDS])
-{
-	records_t *r = ctx;
-
-	r->frame_numbers[r->frames] = frame;
-	memcpy(r->words + (size_t)r->frames * LM_STATE_FRAME_WORDS, words,
-	    LM_STATE_FRAME_WORDS * sizeof *words);
-	r->frames++;
-	return true;
-}
-
-static bool
-records_block(void *ctx, uint32_t block,
-    const uint8_t bytes[LM_STATE_BLOCK_BYTES])
-{
-	records_t *r = ctx;
-
-	r->block_numbers[r->blocks] = block;
-	memcpy(r->bytes + (size_t)r->blocks * LM_STATE_BLOCK_BYTES, bytes,
-	    LM_STATE_BLOCK_BYTES);
-	r->blocks++;
-	return true;
-}
-
-static bool
-records_source_frame(void *ctx, uint32_t index, uint32_t *frame,
-    lm_q_t words[LM_STATE_FRAME_WORDS])
-{
-	const records_t *r = ctx;
-
-	if (index >= r->frames)
-		return false;
-	*frame = r->frame_numbers[index];
-	memcpy(words, r->words + (size_t)index * LM_STATE_FRAME_WORDS,
-	    LM_STATE_FRAME_WORDS * sizeof *words);
-	return true;
-}
-
-static bool
-records_source_block(void *ctx, uint32_t index, uint32_t *block,
-    uint8_t bytes[LM_STATE_BLOCK_BYTES])
-{
-	const records_t *r = ctx;
-
-	if (index >= r->blocks)
-		return false;
-	*block = r->block_numbers[index];
-	memcpy(bytes, r->bytes + (size_t)index * LM_STATE_BLOCK_BYTES,
-	    LM_STATE_BLOCK_BYTES);
-	return true;
-}
-
-static void
-records_free(records_t *r)
-{
-	free(r->frame_numbers);
-	free(r->words);
-	free(r->block_numbers);
-	free(r->bytes);
 }
 
 /*
@@ -252,7 +167,7 @@ write_file(const char *path, const uint8_t *bytes, size_t size)
 	strcpy(tmp, path);
 	strcat(tmp, suffix);
 	if ((fd = mkstemp(tmp)) < 0) {
-		fprintf(stderr, "lm: %s: %s\n", tmp, strerror(errno));
+		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
 		free(tmp);
 		return false;
 	}
@@ -299,10 +214,9 @@ lm_state_rewrite_main(const char *in_path, const char *out_path)
 {
 	file_bytes_t in;
 	lm_state_image_t img;
-	records_t r = {0};
-	lm_state_sink_t sink = {records_begin, records_frame, records_block, &r};
-	lm_state_source_t source = {records_source_frame, records_source_block,
-	    &r};
+	lm_state_records_t r = {0};
+	lm_state_sink_t sink = lm_state_records_sink(&r);
+	lm_state_source_t source = lm_state_records_source(&r);
 	uint8_t *out = NULL;
 	size_t size = 0;
 	lm_state_error_t e;
@@ -329,7 +243,7 @@ lm_state_rewrite_main(const char *in_path, const char *out_path)
 	ok = write_file(out_path, out, size);
 done:
 	free(out);
-	records_free(&r);
+	lm_state_records_free(&r);
 	free(in.bytes);
 	return ok ? 0 : 1;
 }

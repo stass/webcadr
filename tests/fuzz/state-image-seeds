@@ -88,6 +88,8 @@ module StateImageSeeds
                      bus_interrupt_status: 0, flags: DETERMINISTIC, next_tick: 16_667, timer: 0, events: 2,
                      pdl_pointer: 3, pdl_head: 1020)
 
+  # tests/integration/test_lm_state.rb checks `lm state`'s summary of
+  # "frames-and-blocks"; changing that seed changes what it expects.
   def seeds
     empty = Seed.new(name: "empty", mach: WRAPPED, configured: 16, frames: [], generation: 0,
                      overlay: "", blocks: [])
