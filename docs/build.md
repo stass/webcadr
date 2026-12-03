@@ -160,6 +160,13 @@ fails rather than write output from a malformed one. The set:
   (`tools/lib/lm/decode_tables.rb`) writes from `profiles/100/isa.json` and
   `misc.json`: the instruction decoder's field layout, names, address-mode
   runs and misc table.
+* `include/lm/address_layout.h`, which `tools/gen-address-layout` writes
+  from `profiles/100/layout.json` and the `instruction_fetch` rule of
+  `profiles/100/fef.json`: the page geometry, the paged space, the gap and
+  the direct windows the access funnel (`src/core/mem.c`) routes with, and
+  the halfword a code fetch selects. It refuses windows whose constant and
+  microcode addresses disagree, and windows that are unaligned, overlap or
+  lie outside the pointer.
 
 Tables generated from the profile join the same list.
 

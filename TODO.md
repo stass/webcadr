@@ -102,12 +102,11 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/lisp_reader.rb: `Char#char` may now hold any byte,
   which JSON cannot emit if a table ever writes one; the release's 0x7f
   followed by a newline is untested.
-- [Medium] design.md 4.3/4.4, profiles/100/layout.json: `xlate[65536]`
-  covers the 24 paged address bits, but the direct windows start at
-  176776000 octal (pointer bit 24 set), and the page-fault microcode sends
-  their 24-bit aliases from 76776000 octal to the physical map instead.
-  Decide whether `xlate` grows to 2^17 pages or bit-24 addresses are routed
-  before it (E4).
+- [Medium] design.md 4.3, src/core/mem.c: the funnel stops every access in
+  the gap from `LM_PAGED_LIMIT` (76776000 octal) to `LM_WINDOW_BASE`
+  (176776000 octal) with `LM_MEM_GAP`, while the page-fault microcode sends
+  the 24-bit window aliases from 76776000 octal to the physical map. E4
+  decides what the gap reaches; route it in `resolve()` once it has.
 - [Medium] tools/lib/lm/profile/layout.rb: the default lowest direct
   address (the initial value of `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, the
   24-bit A-memory value) is not a table fact; extract it with the ucode
@@ -312,11 +311,32 @@ that falls outside or between its packages.
   no row (ART-ERROR has none). A dropped row thus becomes a silent 0 that a
   length computation may divide by. Require a row for every defined type
   except an explicitly named one, or emit a separate "has entry" table.
-- [Low] include/lm/word.h: `lm_q_pointer` returns all 25 pointer bits,
-  including bit 24 (the fixnum sign), while design 4.1 makes a virtual
-  address 24 bits (provisional, E1). S1.4 converts a pointer to
-  `lm_vaddr_t` through one function that decides what bit 24 means there,
-  so no caller indexes `xlate` with `lm_q_pointer` directly.
+
+### Guest memory
+
+- [Medium] src/core/mem.c, profiles/100/word.json: the typed read and write
+  pass only DTP-FIX words and stop every other defined type with
+  `LM_MEM_NEEDS_TRANSPORT`, because the word table gives data types no
+  transport class. Needs a specification-role table of each type's class
+  (forwarding and which forwarding the typed write follows, unbound and
+  trap markers, pointers the read barrier checks against `oldspace`,
+  immediates) from the transporter, generated into the core.
+- [Medium] src/core/mem.c `lm_mem_fetch_code`: the code fetch checks the PC
+  against a `limit_pc` its caller supplies, while design 4.5 bounds it
+  against the FEF, so every caller must derive the limit correctly. Once
+  the FEF reader (S1.6) exists, take the bound from a validated FEF instead.
+- [Medium] src/core/mem.c `store_word`, design.md 4.5: the store routine
+  is where a write to a `code` page drops compiled-code lookups and dirty
+  state is recorded, but it sees only a physical address, while `code`
+  lives on virtual `xlate` entries; a physical write would miss the
+  invalidation. The pager and compiler need per-frame code and dirty state
+  the routine can read.
+- [Low] src/core/mem.c: a typed write whose destination needs forwarding
+  stops with `LM_MEM_NEEDS_TRANSPORT`, the same status as a read that needs
+  the transporter; split the status when the transport classes land.
+- [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
+  it clears the guard that stops the handler's virtual accesses. Refuse it
+  with `LM_MEM_UNSUPPORTED` while a handler runs.
 
 ## Security residuals
 

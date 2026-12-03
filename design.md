@@ -250,7 +250,8 @@ transfers, the debugger interface and host tools goes through one of these:
 | Code fetch | A 16-bit instruction at a (FEF, halfword index), bounds-checked against the FEF. |
 | Physical | By physical address, for disk transfers and physical-address primitives. |
 
-All five resolve through `xlate` and end in one store routine. That routine
+The four virtual accesses resolve through `xlate` and the physical one by
+store index, and every write ends in one store routine. That routine
 is the single point where a write to a `code` page drops compiled-code
 lookups, and where dirty state is recorded. Because every write reaches it by
 construction, no writer has to remember invalidation. An access to an

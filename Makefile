@@ -81,8 +81,11 @@ WASM_CORE  := $(W)/lm-core.wasm
 # Committed files produced by a generator. Each has a rule below that
 # writes it under $(BUILD)/gen; `make generate` copies the results into the
 # tree and `make check-generated` fails while any committed copy differs.
-GENERATED := src/core/profile_id.h include/lm/word_table.h include/lm/disk_layout.h \
-             src/isa/decode_tables.h
+GENERATED := src/core/profile_id.h
+GENERATED += include/lm/word_table.h
+GENERATED += include/lm/disk_layout.h
+GENERATED += src/isa/decode_tables.h
+GENERATED += include/lm/address_layout.h
 
 .PHONY: all native wasm generate clean
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii
@@ -160,6 +163,11 @@ $(BUILD)/gen/include/lm/disk_layout.h: FORCE
 $(BUILD)/gen/src/isa/decode_tables.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/include/lm/address_layout.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-address-layout profiles/100/layout.json profiles/100/fef.json > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)
