@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require_relative "../profile"
+require_relative "disk_band"
 
 module LM
   module Profile
@@ -35,7 +36,7 @@ module LM
       DISK = "sys/io/disk.lisp"
       EDITOR = "sys/io/dledit.lisp"
       # The release files extract reads, each with its reader options.
-      SOURCES = { CONSTANTS => {}, DISK => {}, EDITOR => {} }.freeze
+      SOURCES = { CONSTANTS => {}, DISK => {}, EDITOR => {}, **DiskBand::SOURCES }.freeze
       ORDER = %w[block word_encoding geometry label partition_table band].freeze
 
       # What a label field holds, by the name the label editor shows it
@@ -75,12 +76,13 @@ module LM
         by_path = files.to_h { [_1.path, _1] }
         file = ->(path) { by_path.fetch(path) { raise ExtractError, "#{path} was not read" } }
         constants, disk, editor = file[CONSTANTS], file[DISK], file[EDITOR]
+        microcode = DiskBand::SOURCES.keys.map { file[_1] }
         halfwords = halfwords(disk)
         label = label(disk, editor, halfwords: halfwords.fetch("halfwords_per_word"))
         encoding = { **halfwords, **characters_per_word(disk), "character_order" => character_order(label) }
         # In ORDER.
         { "block" => block(constants), "word_encoding" => encoding, "geometry" => geometry(editor), "label" => label,
-          "partition_table" => partition_table(editor, label:), "band" => band(disk, constants) }
+          "partition_table" => partition_table(editor, label:), "band" => band(disk, constants, microcode) }
       end
 
       def block(file)
@@ -457,14 +459,18 @@ module LM
         end
       end
 
-      def band(disk, constants)
+      # The header DESCRIBE-PARTITION reads, then the layout of the band's
+      # data that DISK-RESTORE reads it by (DiskBand).
+      def band(disk, constants, microcode)
         com = Profile.enumeration(constants, "SYSTEM-COMMUNICATION-AREA-QS")
         index = com.fetch("entries").to_h { [_1.fetch("name"), _1] }
         describe = defun(disk, "DESCRIBE-PARTITION")
         all = nodes(describe)
+        formats = band_formats(all, file: disk)
         { "header_block" => header_block(all, file: disk, describe:), "words" => band_words(all, file: disk, index:),
-          "formats" => band_formats(all, file: disk), "page_number" => page_number(disk, constants),
-          "valid_size_floor" => valid_size_floor(all, file: disk) }
+          "formats" => formats, "page_number" => page_number(disk, constants),
+          "valid_size_floor" => valid_size_floor(all, file: disk),
+          **DiskBand.extract(constants, *microcode, com: index, formats:) }
       end
 
       # The one (DISK-READ RQB UNIT (1+ PART-BASE)): the block of the band

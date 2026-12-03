@@ -518,6 +518,333 @@
         "line": 1129,
         "sha256": "59b099c7e368aec1d690f99cf9d3ecd2c8477cfcde1f86376cf9633eee40c107"
       }
+    },
+    "system_communication_address": {
+      "value": 256,
+      "citation": {
+        "file": "sys/ucadr/uc-cold-disk.lisp",
+        "line": 29,
+        "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+      }
+    },
+    "layouts": [
+      {
+        "value": 512,
+        "layout": "regionwise",
+        "label": "DISK-RESTORE-REGIONWISE",
+        "citation": {
+          "file": "sys/ucadr/uc-cold-disk.lisp",
+          "line": 339,
+          "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+        }
+      },
+      {
+        "value": 513,
+        "layout": "incremental",
+        "label": "DISK-RESTORE-INCREMENTAL",
+        "citation": {
+          "file": "sys/ucadr/uc-cold-disk.lisp",
+          "line": 340,
+          "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+        }
+      }
+    ],
+    "low_pages": {
+      "value": 3,
+      "citation": {
+        "file": "sys/ucadr/uc-cold-disk.lisp",
+        "line": 354,
+        "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+      }
+    },
+    "first_region": {
+      "value": 3,
+      "citation": {
+        "file": "sys/ucadr/uc-cold-disk.lisp",
+        "line": 389,
+        "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+      }
+    },
+    "page_field": {
+      "name": "VMA-PAGE-ADDR-PART",
+      "position": 8,
+      "size": 16,
+      "citation": {
+        "file": "sys/ucadr/uc-page-fault.lisp",
+        "line": 81,
+        "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
+      }
+    },
+    "page_round": {
+      "value": 255,
+      "citation": {
+        "file": "sys/ucadr/uc-cold-disk.lisp",
+        "line": 402,
+        "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+      }
+    },
+    "pointer_field": {
+      "name": "%%Q-POINTER",
+      "position": 0,
+      "size": 25,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 54,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "table_window": {
+      "first_page": 7,
+      "end_page": 16,
+      "first_citation": {
+        "file": "sys/ucadr/uc-parameters.lisp",
+        "line": 179,
+        "sha256": "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50"
+      },
+      "end_citation": {
+        "file": "sys/ucadr/uc-cold-disk.lisp",
+        "line": 488,
+        "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+      }
+    },
+    "areas": [
+      {
+        "name": "SYSTEM-COMMUNICATION-AREA",
+        "role": "system_communication",
+        "region": 1,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 223,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "MICRO-CODE-SYMBOL-AREA",
+        "role": "microcode",
+        "region": 3,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 225,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "REGION-ORIGIN",
+        "role": "origin",
+        "region": 4,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 228,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "REGION-LENGTH",
+        "role": "length",
+        "region": 5,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 229,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "REGION-BITS",
+        "role": "bits",
+        "region": 6,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 230,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      },
+      {
+        "name": "REGION-FREE-POINTER",
+        "role": "free_pointer",
+        "region": 7,
+        "citation": {
+          "file": "sys/cold/qcom.lisp",
+          "line": 231,
+          "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+        }
+      }
+    ],
+    "origin_pointer": {
+      "name": "%SYS-COM-AREA-ORIGIN-PNTR",
+      "word": 0,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 149,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      }
+    },
+    "space_type": {
+      "position": 9,
+      "size": 4,
+      "free": 0,
+      "citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 96,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      },
+      "free_citation": {
+        "file": "sys/cold/qcom.lisp",
+        "line": 97,
+        "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+      },
+      "kinds": [
+        {
+          "name": "%REGION-SPACE-FREE",
+          "value": 0,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 97,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-OLD",
+          "value": 1,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 98,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW",
+          "value": 2,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 99,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW1",
+          "value": 3,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 100,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW2",
+          "value": 4,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 101,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW3",
+          "value": 5,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 102,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW4",
+          "value": 6,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 103,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW5",
+          "value": 7,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 104,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-NEW6",
+          "value": 8,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 105,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-STATIC",
+          "value": 9,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 106,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-FIXED",
+          "value": 10,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 107,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-EXTRA-PDL",
+          "value": 11,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 110,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        },
+        {
+          "name": "%REGION-SPACE-COPY",
+          "value": 12,
+          "citation": {
+            "file": "sys/cold/qcom.lisp",
+            "line": 111,
+            "sha256": "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
+          }
+        }
+      ]
+    },
+    "incremental": {
+      "base_data_block": {
+        "value": 3,
+        "citation": {
+          "file": "sys/ucadr/uc-cold-disk.lisp",
+          "line": 479,
+          "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+        }
+      },
+      "bitmap_size_word": {
+        "value": 8,
+        "citation": {
+          "file": "sys/ucadr/uc-cold-disk.lisp",
+          "line": 481,
+          "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+        }
+      },
+      "base_free_pointers_block": {
+        "value": 4,
+        "citation": {
+          "file": "sys/ucadr/uc-cold-disk.lisp",
+          "line": 483,
+          "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+        }
+      },
+      "bitmap_block": {
+        "value": 5,
+        "citation": {
+          "file": "sys/ucadr/uc-cold-disk.lisp",
+          "line": 485,
+          "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
+        }
+      }
     }
   }
 }

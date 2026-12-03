@@ -26,7 +26,7 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/cold/mini.lisp` | `05166090aadbf1b1` | MINI loader used by a cold band to fetch files over Chaosnet (S7.2) |
 | `sys/cold/global.lisp` | `d3a55e2590623b01` | Global package symbol list |
 | `sys/cold/system.lisp` | `e8919f2a71455ad6` | SYSTEM package symbol list |
-| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields (ucode, layout, isa, fef, frame) |
+| `sys/ucadr/uc-parameters.lisp` | `0aba5bad659ddd59` | Microcode registers, A/M-memory variables, A-VERSION, assignments the microcode assembles with; macroinstruction-buffer fields; dispatch tables on ADL fields; micro-stack bits, M-FLAGS and M-ERROR-SUBSTATUS fields; END-OF-MICRO-CODE-SYMBOL-AREA (ucode, layout, isa, fef, frame, disk) |
 | `sys/ucadr/uc-macrocode.lisp` | `6e4ed4a4309e4838` | Main macroinstruction loop: fetch, dispatch, field decode, destinations, branches; call-block open, special binding (isa, frame, E2, E3) |
 | `sys/ucadr/uc-call-return.lisp` | `afe0fb8a6908a399` | Call open, activate, return, argument-descriptor processing, frame layout, special binding, the frame-leave routine that saves the micro-stack (frame, fef, sg) |
 | `sys/ucadr/uc-fctns.lisp` | `5f100044ada1380b` | Microcoded functions reached through MISC |
@@ -35,11 +35,11 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/ucadr/uc-array.lisp` | `8c5eb08d4855259a` | Array references and array-header decode |
 | `sys/ucadr/uc-array-cache.lisp` | `65fbeb1dad8b8408` | Array cache |
 | `sys/ucadr/uc-string.lisp` | `322e463019a7b513` | String primitives |
-| `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support (E8) |
+| `sys/ucadr/uc-storage-allocation.lisp` | `d549e550ebc6bb25` | Consing, area and region allocation, GC flip support; GET-AREA-ORIGINS, the fixed area origins from the REGION-ORIGIN table (E8, disk) |
 | `sys/ucadr/uc-transporter.lisp` | `3f8632630d95f85d` | Transporter, forwarding, old-space checks (E8) |
-| `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data (layout, E4, E15) |
+| `sys/ucadr/uc-page-fault.lisp` | `11724698d46eaa92` | Page fault handling, page hash table, level-1/level-2 maps, physical page data; virtual address fields (layout, disk, E4, E15) |
 | `sys/ucadr/uc-disk.lisp` | `90a6e8175115d4e1` | %DISK-OP and disk channel programs (E5) |
-| `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot (E6) |
+| `sys/ucadr/uc-cold-disk.lisp` | `e3bd8ec79584232b` | Loading the initial map during cold boot; %DISK-SAVE and %DISK-RESTORE: band formats, regionwise and incremental layouts, expanding a band into PAGE, COLD-SWAP-IN (disk, E6, E11) |
 | `sys/ucadr/uc-stack-groups.lisp` | `6f5d48e899c4526f` | Stack-group switch, saved state, resume; special-PDL walk and binding swap (sg, frame, E7) |
 | `sys/ucadr/uc-stack-closure.lisp` | `4d4fa9b5e5164d1a` | Stack closures |
 | `sys/ucadr/uc-interrupt.lisp` | `41fb86623bb304da` | Unibus and Xbus interrupt handler: interrupt-status fields, vector dispatch, the Unibus channel list, the TV frame-clock interrupt and the disk request bit; sequence breaks; the trap entry that records the trap micro-PC (io, sg, E12, E7) |
@@ -74,13 +74,14 @@ names; the extractors (plan S0.4, S0.5) confirm the specific facts.
 | `sys/sys2/band.lisp` | `b5f48e681ba3b2af` | Band transfer over Chaosnet: transfer server, transmit, receive and compare |
 | `sys/io/disk.lisp` | `59b099c7e368aec1` | Disk label, partition table, band reads and writes from Lisp: the label blocks and validity tests, label word access, a band header block and the system-communication words read from it (disk) |
 | `sys/io/dledit.lisp` | `874ed59ad54d8871` | Disk label editor: pack types and their geometry, the label initializer and printer (label field words and names, partition descriptor fields) (disk) |
+| `sys/io1/inc.lisp` | `906d1059f0873cea` | Incremental DISK-SAVE: the base-band data, check page and bitmap of an incremental band; walking a band's regions (disk, E11) |
 | `sys/io/read.lisp` | `07f0f56730256f42` | The reader: reader macros such as `#o` (the profile reader, tools/lib/lm/lisp_reader.rb) |
 | `sys/io/unibus.lisp` | `ca2368cd172d9db5` | Unibus channels: interrupt-buffered device input as Lisp sees it (io, E12) |
 | `sys/window/cold.lisp` | `8ad45ed6d879aa91` | Cold-load keyboard software: the keyboard's wired Unibus channel, keyboard CSR modes, Lisp's Unibus virtual addresses (io, E12) |
 | `sys/window/tvdefs.lisp` | `0fb973f9ee9d3f9f` | Window-system definitions: the SCREEN flavor and its defaults (io) |
 | `sys/window/shwarm.lisp` | `7e39368d65be8f90` | Main screen geometry, buffer and control addresses (io) |
 | `sys/io/rtc.lisp` | `14a689acfeaf82cb` | Readtable compiler: builds the reader tables (not a clock) |
-| `sys/sys/qmisc.lisp` | `478d1fd388dcf7f9` | Miscellaneous system functions, including DISK-SAVE; system-communication area use |
+| `sys/sys/qmisc.lisp` | `478d1fd388dcf7f9` | Miscellaneous system functions, including DISK-SAVE (which sets the highest virtual address); system-communication area use (disk) |
 | `sys/sys/ltop.lisp` | `25a22795b7437392` | Lisp top level and initialization after boot (E6) |
 | `sys/file/fsguts.lisp` | `aff25a92445a1da4` | Local file system internals (E11) |
 | `sys/network/chaos/chsncp.lisp` | `5eff2295f6cf9c62` | Chaosnet NCP in Lisp (S7.1) |

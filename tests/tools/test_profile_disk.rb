@@ -6,6 +6,7 @@ require "digest"
 require "json"
 require "minitest/autorun"
 require "stringio"
+require_relative "../../tools/lib/lm/band"
 require_relative "../../tools/lib/lm/disk_label"
 require_relative "../../tools/lib/lm/profile/disk"
 
@@ -19,9 +20,14 @@ class TestProfileDisk < Minitest::Test
 
   CONSTANTS = <<~LISP
     ;-*- Mode:LISP; Package:SYSTEM-INTERNALS; Base:8; Readtable:ZL -*-
-    (DEFCONST Q-FIELD-VALUES '(%%Q-OTHER 0610 %%Q-POINTER-WITHIN-PAGE 0006))
+    (DEFCONST Q-FIELD-VALUES '(%%Q-OTHER 0610 %%Q-POINTER-WITHIN-PAGE 0006 %%Q-POINTER 0020))
     (DEFCONST SYSTEM-COMMUNICATION-AREA-QS '(
-      %SYS-COM-A %SYS-COM-BAND-FORMAT %SYS-COM-VALID-SIZE %SYS-COM-B %SYS-COM-DESIRED-MICROCODE-VERSION))
+      %SYS-COM-A %SYS-COM-BAND-FORMAT %SYS-COM-VALID-SIZE %SYS-COM-B %SYS-COM-DESIRED-MICROCODE-VERSION
+      %SYS-COM-AREA-ORIGIN-PNTR %SYS-COM-HIGHEST-VIRTUAL-ADDRESS))
+    (DEFCONST AREA-LIST '(LOW-AREA SYSTEM-COMMUNICATION-AREA MICRO-CODE-SYMBOL-AREA REGION-ORIGIN REGION-LENGTH
+      REGION-BITS REGION-FREE-POINTER OTHER-AREA))
+    (DEFCONST Q-REGION-BITS-VALUES '(%%REGION-SPACE-TYPE 0603 %REGION-SPACE-FREE 0 %REGION-SPACE-PLAIN 1
+      %REGION-SPACE-OTHER 2 %%REGION-SPARE 0001))
     (DEFCONST PAGE-SIZE 100)
     (DEFUN ASSIGN-THEM () (SI::ASSIGN-VALUES SYSTEM-COMMUNICATION-AREA-QS 0))
   LISP
@@ -47,6 +53,8 @@ class TestProfileDisk < Minitest::Test
     (DEFUN DESCRIBE-PARTITION (PART)
       (DISK-READ RQB UNIT (1+ PART-BASE))
       (SETQ FLAT-P (= 700 (AREF BUF (* 2 %SYS-COM-BAND-FORMAT))))
+      (SETQ STACKED-P (= 701 (AREF BUF (* 2 %SYS-COM-BAND-FORMAT))))
+      (SYS-COM-PAGE-NUMBER BUF %SYS-COM-HIGHEST-VIRTUAL-ADDRESS)
       (SETQ VALID-SIZE (SYS-COM-PAGE-NUMBER BUF %SYS-COM-VALID-SIZE))
       (IF (> VALID-SIZE 4) VALID-SIZE 0)
       (AREF BUF (* 2 %SYS-COM-DESIRED-MICROCODE-VERSION)))
@@ -96,10 +104,46 @@ class TestProfileDisk < Minitest::Test
         (GET-DISK-FIXNUM RQB (+ LOC 1 WORDS-PER-PART))))
   LISP
 
-  def file(path, text) = P.read(Member.new(path:, bytes: text, sha256: Digest::SHA256.hexdigest(text)))
+  # Miniatures of the band-restore microcode, its parameters and the page
+  # fault file: the labels and instruction shapes the extractor looks for,
+  # with made-up values (64-word pages, two low pages, the region tables
+  # in pages 3 to 7).
+  COLD_DISK = <<~LISP
+    ;-*-MIDAS-*-
+    (SETQ UC-COLD-DISK '(
+    RESTORE-START
+      ((VMA) (A-CONSTANT (PLUS 100 (EVAL %SYS-COM-BAND-FORMAT))))
+      (JUMP-EQUAL MD (A-CONSTANT 700) DISK-RESTORE-REGIONWISE)
+      (JUMP-EQUAL MD (A-CONSTANT 701) DISK-RESTORE-INCREMENTAL)
+      ((VMA) (A-CONSTANT (PLUS 100 (EVAL %SYS-COM-VALID-SIZE))))
+    DISK-RESTORE-REGIONWISE
+      ((M-I) ADD M-I (A-CONSTANT 2))
+    DISK-RESTORE-REGIONWISE-SUBR
+      ((M-AP) (A-CONSTANT 2))
+    DISK-RR-1
+      ((M-TEM) LDB (LISP-BYTE %%REGION-SPACE-TYPE) MD)
+      ((M-Q) LDB VMA-PAGE-ADDR-PART MD)
+      ((MD) ADD MD (A-CONSTANT 77))
+      ((M-J) LDB VMA-PAGE-ADDR-PART MD)
+    DISK-RESTORE-INCREMENTAL
+    (ASSIGN INC-BAND-BASE-DATA-PAGE 4)
+    (ASSIGN INC-BAND-BITMAP-SIZE-INDEX 3)
+    (ASSIGN INC-BAND-BASE-FREE-POINTERS-PAGE 5)
+    (ASSIGN INC-BAND-BITMAP-PAGE 6)
+    (ASSIGN INC-BAND-BITMAP-BUFFER-PAGE-ORIGIN 10)
+    ))
+  LISP
+  PARAMETERS = "(SETQ UC-PARAMETERS '(\n(ASSIGN END-OF-MICRO-CODE-SYMBOL-AREA 3)\n))\n"
+  PAGE_FAULT = "(SETQ UC-PAGE-FAULT '(\n(DEF-DATA-FIELD VMA-PAGE-ADDR-PART 10. 6)\n))\n"
 
-  def table(constants: CONSTANTS, disk: DISK, editor: EDITOR) =
-    P::Disk.extract(file(P::Disk::CONSTANTS, constants), file(P::Disk::DISK, disk), file(P::Disk::EDITOR, editor))
+  def file(path, text) = P.read(Member.new(path:, bytes: text, sha256: Digest::SHA256.hexdigest(text)),
+                                **P::Disk::SOURCES.fetch(path))
+
+  def table(constants: CONSTANTS, disk: DISK, editor: EDITOR, cold_disk: COLD_DISK, parameters: PARAMETERS,
+            page_fault: PAGE_FAULT) =
+    P::Disk.extract(file(P::Disk::CONSTANTS, constants), file(P::Disk::DISK, disk), file(P::Disk::EDITOR, editor),
+                    file(P::DiskBand::COLD_DISK, cold_disk), file(P::DiskBand::PARAMETERS, parameters),
+                    file(P::DiskBand::PAGE_FAULT, page_fault))
 
   def refuse(pattern, **texts)
     error = assert_raises(P::ExtractError) { table(**texts) }
@@ -167,10 +211,11 @@ class TestProfileDisk < Minitest::Test
   def test_band_header_words_formats_and_page_number
     band = table.fetch("band")
     assert_equal 1, band.dig("header_block", "block")
-    assert_equal [["%SYS-COM-BAND-FORMAT", 1, "low_halfword"], ["%SYS-COM-VALID-SIZE", 2, "page_number"],
+    assert_equal [["%SYS-COM-BAND-FORMAT", 1, "low_halfword"], ["%SYS-COM-HIGHEST-VIRTUAL-ADDRESS", 6, "page_number"],
+                  ["%SYS-COM-VALID-SIZE", 2, "page_number"],
                   ["%SYS-COM-DESIRED-MICROCODE-VERSION", 4, "low_halfword"]],
                  band.fetch("words").map { _1.values_at("name", "word", "read") }
-    assert_equal [[448, "FLAT-P"]], band.fetch("formats").map { _1.values_at("value", "flag") }
+    assert_equal [[448, "FLAT-P"], [449, "STACKED-P"]], band.fetch("formats").map { _1.values_at("value", "flag") }
     assert_equal [(1 << 20) - 1, "%%Q-POINTER-WITHIN-PAGE", 6],
                  band.fetch("page_number").values_at("mask", "shift_field", "shift")
     assert_equal 4, band.dig("valid_size_floor", "value")
@@ -242,7 +287,8 @@ class TestProfileDisk < Minitest::Test
     io = StringIO.new(bytes)
     label = LM::DiskLabel.read(io, size: bytes.bytesize, table: parsed)
     header = LM::DiskLabel.band_header(io, label.partitions.last, image_blocks: label.image_blocks, table: parsed)
-    assert_equal({ "%SYS-COM-BAND-FORMAT" => 448, "%SYS-COM-VALID-SIZE" => 5, "%SYS-COM-DESIRED-MICROCODE-VERSION" => 7 },
+    assert_equal({ "%SYS-COM-BAND-FORMAT" => 448, "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS" => 0, "%SYS-COM-VALID-SIZE" => 5,
+                   "%SYS-COM-DESIRED-MICROCODE-VERSION" => 7 },
                  header)
     short = label.partitions.last.with(size: 1)
     assert_raises(LM::DiskLabel::LabelError) { LM::DiskLabel.band_header(io, short, image_blocks: 10, table: parsed) }
@@ -280,6 +326,109 @@ class TestProfileDisk < Minitest::Test
       damaged = JSON.parse(JSON.generate(good)).tap { damage.call(_1) }
       bytes = image
       assert_raises(LM::DiskLabel::LabelError) { LM::DiskLabel.read(StringIO.new(bytes), size: bytes.bytesize, table: damaged) }
+    end
+  end
+
+  def test_band_layout_comes_from_the_restore_microcode
+    band = table.fetch("band")
+    assert_equal 64, band.dig("system_communication_address", "value")
+    assert_equal [[448, "regionwise"], [449, "incremental"]], band.fetch("layouts").map { _1.values_at("value", "layout") }
+    assert_equal [2, 2, 63], [band.dig("low_pages", "value"), band.dig("first_region", "value"), band.dig("page_round", "value")]
+    assert_equal [6, 10], band.fetch("page_field").values_at("position", "size")
+    assert_equal [0, 16], band.fetch("pointer_field").values_at("position", "size")
+    assert_equal [3, 8], band.fetch("table_window").values_at("first_page", "end_page")
+    assert_equal({ "system_communication" => 1, "microcode" => 2, "origin" => 3, "length" => 4, "bits" => 5, "free_pointer" => 6 },
+                 band.fetch("areas").to_h { _1.values_at("role", "region") })
+    assert_equal 5, band.dig("origin_pointer", "word")
+    assert_equal [6, 3, 0, %w[%REGION-SPACE-FREE %REGION-SPACE-PLAIN %REGION-SPACE-OTHER]],
+                 [*band.fetch("space_type").values_at("position", "size", "free"), band.dig("space_type", "kinds").map { _1.fetch("name") }]
+    assert_equal({ "base_data_block" => 4, "bitmap_size_word" => 3, "base_free_pointers_block" => 5, "bitmap_block" => 6 },
+                 band.fetch("incremental").transform_values { _1.fetch("value") })
+  end
+
+  def test_refuses_a_malformed_restore
+    refuse(/format 450 is not one DESCRIBE-PARTITION tests/, cold_disk: COLD_DISK.sub("(A-CONSTANT 701)", "(A-CONSTANT 702)"))
+    refuse(/does not dispatch once/, cold_disk: COLD_DISK.sub(" DISK-RESTORE-INCREMENTAL)", " ELSEWHERE)"))
+    refuse(/system-communication addresses/,
+           cold_disk: COLD_DISK.sub("(PLUS 100 (EVAL %SYS-COM-VALID-SIZE))", "(PLUS 200 (EVAL %SYS-COM-VALID-SIZE))"))
+    refuse(/rounded by 62, not 63/, cold_disk: COLD_DISK.sub("(A-CONSTANT 77)", "(A-CONSTANT 76)"))
+    refuse(/takes 1 page fields/, cold_disk: COLD_DISK.sub("((M-Q) LDB VMA-PAGE-ADDR-PART MD)", ""))
+    refuse(/does not test %%REGION-SPACE-TYPE/, cold_disk: COLD_DISK.sub("%%REGION-SPACE-TYPE", "%%REGION-SPARE"))
+    refuse(/0 low-page skips/, cold_disk: COLD_DISK.sub("((M-I) ADD M-I (A-CONSTANT 2))", ""))
+    refuse(/window 3...3 is empty/, cold_disk: COLD_DISK.sub("PAGE-ORIGIN 10)", "PAGE-ORIGIN 3)"))
+    refuse(/AREA-LIST names REGION-BITS 0 times/, constants: CONSTANTS.sub("REGION-BITS REGION-FREE", "REGION-FREE"))
+    refuse(/lies outside a word/, page_fault: PAGE_FAULT.sub("10. 6", "30. 6"))
+    refuse(/0 \(ASSIGN END-OF-MICRO-CODE-SYMBOL-AREA/, parameters: "(SETQ UC-PARAMETERS '(\n))\n")
+  end
+
+  # A regionwise band for the miniature table: 64-word blocks, the
+  # system-communication area at address 64 (block 1), the four region
+  # tables in pages 3-6 (blocks 2-5), then region 7 (virtual pages 20-22)
+  # and region 9 (page 12); region 8 has no pages. REGIONS maps a region
+  # number to [origin, length, space type, free pointer]; the rest are free.
+  REGIONS = { 0 => [0, 64, 1, 10], 1 => [64, 64, 1, 30], 2 => [128, 64, 1, 0], 3 => [192, 64, 1, 64],
+              4 => [256, 64, 1, 64], 5 => [320, 64, 1, 64], 6 => [384, 64, 1, 64], 7 => [1280, 192, 2, 130],
+              8 => [640, 64, 1, 0], 9 => [768, 64, 1, 64] }.freeze
+
+  # tables: the block holding the first table (block 3 for a page image).
+  def band(regions: REGIONS, format: 448, valid: 10, origin_table: 192, tables: 2)
+    words = Array.new(12 * 64, 0)
+    { 1 => format, 2 => valid << 6, 4 => 7, 5 => origin_table, 6 => 23 << 6 }.each { words[64 + _1] = _2 }
+    regions.each do |number, (origin, length, type, free)|
+      [origin, length, type << 6, free].each_with_index { |value, table| words[((tables + table) * 64) + number] = value }
+    end
+    words[(6 * 64) + 5] = 0o777 # virtual address 1285, in region 7's first page
+    words.pack("V*")
+  end
+
+  def decode(bytes) = LM::Band.decode(bytes, table: JSON.parse(JSON.generate(table)))
+
+  def test_decoder_places_the_low_pages_then_each_region_in_order
+    image = decode(band)
+    assert_equal "regionwise", image.layout
+    assert_equal({ 0 => 0, 1 => 1, 3 => 2, 4 => 3, 5 => 4, 6 => 5, 20 => 6, 21 => 7, 22 => 8, 12 => 9 }, image.page_blocks)
+    assert_equal 10, image.blocks_used
+    assert_equal [448, 10, 23, 7], image.header.values_at("%SYS-COM-BAND-FORMAT", "%SYS-COM-VALID-SIZE",
+                                                         "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS", "%SYS-COM-DESIRED-MICROCODE-VERSION")
+    assert_equal (0..9).to_a, image.regions.map(&:number)
+    assert_equal [20, 3, 23, 2], image.regions[7].to_h.values_at(:origin_page, :pages, :end_page, :space_type)
+    assert_equal 0o777, image.find_address(1285)
+    assert_nil image.find_address(64 * 30)
+  end
+
+  def test_decoder_reads_an_unrecognized_format_as_a_page_image
+    image = decode(band(format: 0, valid: 7, tables: 3))
+    assert_equal "page_image", image.layout
+    assert_equal (0..6).to_h { [_1, _1] }, image.page_blocks
+  end
+
+  def test_decoder_refuses_an_incremental_band
+    assert_match(/incremental band/, assert_raises(LM::Band::BandError) { decode(band(format: 449)) }.message)
+  end
+
+  def test_decoder_refuses_hostile_bands
+    [[band(regions: REGIONS.merge(7 => [1280, 192, 2, 400])), /run past the band/],
+     [band(regions: REGIONS.merge(9 => [1344, 64, 1, 64])), /virtual page 21 is placed twice/],
+     [band(regions: REGIONS.merge(9 => [65_472, 64, 1, 128])), /pass the address space/],
+     [band(origin_table: 64 * 9), /not in the band's pages/],
+     [band(regions: REGIONS.merge(3 => [200, 64, 1, 64])), /does not point at its own table/],
+     [band(regions: REGIONS.merge(4 => [192 + 4000, 64, 1, 64])), /regions is outside/],
+     [band(regions: REGIONS.merge(2 => [128, 64, 1, 64])), /region-table page 3 is placed at block 3, not at block 2/],
+     [band.byteslice(0, 100), /whole number/], [band.byteslice(0, 256), /no header block/], ["", /whole number/]]
+      .each do |bytes, pattern|
+        error = assert_raises(LM::Band::BandError) { decode(bytes) }
+        assert_match pattern, error.message
+      end
+  end
+
+  def test_decoder_refuses_a_malformed_table_before_reading
+    good = JSON.parse(JSON.generate(table))
+    [->(t) { t["band"]["page_round"]["value"] = 62 }, ->(t) { t["band"]["page_field"]["size"] = 40 },
+     ->(t) { t["band"]["areas"].pop }, ->(t) { t["band"]["layouts"].first["layout"] = "other" },
+     ->(t) { t["band"]["low_pages"]["value"] = 9 }, ->(t) { t["band"].delete("table_window") },
+     ->(t) { t["band"]["words"].shift }].each do |damage|
+      damaged = JSON.parse(JSON.generate(good)).tap { damage.call(_1) }
+      assert_raises(LM::Band::BandError) { LM::Band.decode(band, table: damaged) }
     end
   end
 end

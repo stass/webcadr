@@ -162,6 +162,22 @@ that falls outside or between its packages.
   where `label_writes` refuses one.
 - [Low] tools/lib/lm/disk_label.rb: descriptors of 3 words (no comment),
   which the release's printer allows, are refused; no known disk has them.
+- [Low] tools/lib/lm/band.rb: incremental bands (format 513) are refused.
+  Their layout (docs/band-format.md) is read from the restore microcode
+  alone; the release disk has none to check it against. Decode one once
+  an incremental band has been saved in `usim` (E11).
+- [Low] tools/lib/lm/band.rb: a table section of the wrong JSON type
+  (`layouts`, `areas` or `words` not a list) raises NoMethodError, not
+  BandError; partitions over 65,536 blocks are refused though only
+  placed pages are 16-bit; the page-image path requires region tables
+  the restore never reads; origin and end page are read through
+  different fields; the format word is kept whole by name rather than by
+  a table key; `regionwise`/`place` hide the cursor in `map.values.max`
+  and mutate their map; `Layout#initialize` is a long chain of fetches.
+- [Low] tools/lib/lm/profile/disk_band.rb: `system_communication_address`
+  cites the first matching read (INITIAL-MAP) rather than the restore's,
+  and skips an out-of-range value instead of refusing it; the table window
+  and low pages are not cross-checked against the restore's reads.
 - [Low] tools/lib/lm/profile/disassembly.rb: `operations` lists the
   destination names of the misc clause without the cases where the
   disassembler prints none (a `(RETURN)` after UNBIND and PDL-POP with

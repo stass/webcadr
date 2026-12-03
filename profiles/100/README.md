@@ -297,7 +297,29 @@ An entry read directly from the source has no `status`. Otherwise:
   right by `shift`), the band formats it recognizes by flag, and the
   floor at or below which it treats a valid size as unset.
   `tools/disk-label IMAGE` reads an image's label, partitions and band
-  headers with this table alone (evidence/E11.md).
+  headers with this table alone (evidence/E11.md). The rest of `band` is
+  the layout of a band's data, read from the restore microcode
+  (DISK-RESTORE in sys/ucadr/uc-cold-disk.lisp) and stated as a format
+  in docs/band-format.md: `system_communication_address`, the address the
+  restore reads the header words at; `layouts`, the format values the
+  restore compares the whole word with and the routine each selects
+  (`regionwise`, `incremental`; any other value is a page image), each
+  also one of `formats`; `low_pages`, the blocks holding virtual pages 0
+  up to it; `first_region`, where the restore's region walk starts;
+  `page_field` (VMA-PAGE-ADDR-PART) and `page_round`, which turn a region
+  origin into its first page and a free pointer into its page count;
+  `pointer_field` (%%Q-POINTER), through which table pointers are read;
+  `table_window`, the virtual pages the restore reads the region tables
+  from, page v at block `low_pages` + v - `first_page`; `areas`, the
+  region number (AREA-LIST position) of the areas the layout names, by
+  `role`; `origin_pointer`, the header word holding the REGION-ORIGIN
+  table's address; `space_type`, the REGION-BITS field the walk tests,
+  its `free` value and the space-type codes (`kinds`); and
+  `incremental`, the blocks and word of an incremental band's base-band
+  data, check page and bitmap. The extractor refuses a layout value that
+  disagrees with another source (a format DESCRIBE-PARTITION does not
+  test, a rounding that is not one page). `tools/band-decode IMAGE
+  [BAND]` decodes a band with this table alone (evidence/E11.md part 2).
 * The sg table:
   - `leader`, `regular_pdl_leader`, `special_pdl_leader`: a leader word's
     `code` is its leader index (each list must be numbered 0, 1, 2, ...).
@@ -435,7 +457,7 @@ An entry read directly from the source has no `status`. Otherwise:
 
 | Table | Source | Content |
 |---|---|---|
-| `disk.json` | `sys/cold/qcom.lisp`, `sys/io/disk.lisp`, `sys/io/dledit.lisp` | block size, label word encoding and character order (derived), pack geometry, label blocks, check word, validity tests and PROM bound, label fields, partition descriptor layout, band header block, system-communication words and band formats, page-number rule, valid-size floor |
+| `disk.json` | `sys/cold/qcom.lisp`, `sys/io/disk.lisp`, `sys/io/dledit.lisp`, `sys/ucadr/uc-cold-disk.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-page-fault.lisp` | block size, label word encoding and character order (derived), pack geometry, label blocks, check word, validity tests and PROM bound, label fields, partition descriptor layout, band header block, system-communication words and band formats, page-number rule, valid-size floor; band data layout: format dispatch, low pages, region tables and walk, incremental-band blocks |
 | `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, words after each ADL entry, ADL dispatch tables, boxed-part order, call-microcode references |
 | `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |

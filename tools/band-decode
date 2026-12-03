@@ -1,0 +1,100 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Decodes a band of a raw disk image into its virtual pages with only the
+# layout in profiles/100/disk.json (evidence E11 part 2) and checks the
+# result: the blocks the layout consumes against the header's valid size
+# and the partition, the regions' extent against the header's highest
+# virtual page, and the system-communication area where the table places
+# it. Prints the decoded pages per region space type. Exits 1 when a check
+# fails.
+#
+#   tools/band-decode IMAGE [BAND]
+#
+# BAND defaults to the label's current band.
+
+require "json"
+require_relative "lib/lm/band"
+require_relative "lib/lm/disk_label"
+
+TABLE = File.expand_path("../profiles/100/disk.json", __dir__)
+
+Check = Data.define(:name, :passed, :detail)
+
+# The partition named name and its bytes, checked to lie in the image.
+def band_bytes(io, label, name, block_bytes:)
+  part = label.partitions.find { _1.name == name }
+  raise LM::Band::BandError, "no partition #{name.inspect}" unless part
+  raise LM::Band::BandError, "#{name.inspect} runs past the image" if part.start + part.size > label.image_blocks
+
+  io.seek(part.start * block_bytes)
+  bytes = io.read(part.size * block_bytes)
+  raise LM::Band::BandError, "short read of #{name.inspect}" unless bytes&.bytesize == part.size * block_bytes
+
+  [part, bytes]
+end
+
+# Decoded pages per region space-type name.
+def kinds(image, table)
+  names = table.dig("band", "space_type", "kinds").to_h { [_1.fetch("value"), _1.fetch("name")] }
+  image.regions.each_with_object(Hash.new(0)) do |region, out|
+    out[names.fetch(region.space_type, "type #{region.space_type}")] += region.pages
+  end
+end
+
+def checks(image, part, table)
+  band = table.fetch("band")
+  valid = image.header.fetch("%SYS-COM-VALID-SIZE")
+  highest = image.header["%SYS-COM-HIGHEST-VIRTUAL-ADDRESS"]
+  extent = image.regions.map(&:end_page).max
+  address = band.dig("system_communication_address", "value")
+  words = table.dig("block", "words")
+  origin = region_origin(image, band)
+  [Check.new("blocks consumed equal the valid size", image.blocks_used == valid, "#{image.blocks_used} of #{valid}"),
+   Check.new("no overrun", image.blocks_used <= part.size, "#{image.blocks_used} of #{part.size} partition blocks"),
+   (Check.new("regions end at the highest virtual page", extent == highest, "#{extent} vs #{highest}") if image.layout == "regionwise"),
+   Check.new("every region page is decoded",
+             image.regions.all? { |r| r.pages.times.all? { image.page_blocks.key?(r.origin_page + _1) } }, ""),
+   Check.new("system-communication region starts at the table's address", origin == address,
+             "#{origin&.to_s(8)} vs #{address.to_s(8)}, octal"),
+   Check.new("the header block is the decoded page at that address",
+             image.page_blocks[address / words] == band.dig("header_block", "block"), "")].compact
+end
+
+# The system-communication area's entry of the REGION-ORIGIN table, read
+# from the decoded image; nil when the image lacks a page on the way.
+def region_origin(image, band)
+  mask = (1 << band.dig("pointer_field", "size")) - 1
+  region = band.fetch("areas").find { _1.fetch("role") == "system_communication" }.fetch("region")
+  table = image.find_address(band.dig("system_communication_address", "value") + band.dig("origin_pointer", "word"))
+  entry = table && image.find_address((table & mask) + region)
+  entry && (entry & mask)
+end
+
+def report(name, part, image, table)
+  puts "band #{name.inspect}: #{part.size} blocks, layout #{image.layout}"
+  image.header.each { |key, value| puts format("  %-36s %d", key, value) }
+  puts format("  %-36s %d", "non-free regions", image.regions.size)
+  puts format("  %-36s %d", "virtual pages decoded", image.page_blocks.size)
+  puts format("  %-36s %d", "blocks consumed", image.blocks_used)
+  kinds(image, table).sort_by { -_2 }.each { |kind, pages| puts format("  pages %-30s %d", kind, pages) }
+  checks(image, part, table).each { puts "  #{_1.passed ? "ok  " : "FAIL"} #{_1.name}#{" (#{_1.detail})" unless _1.detail.empty?}" }
+end
+
+begin
+  abort "usage: tools/band-decode IMAGE [BAND]" unless (1..2).cover?(ARGV.size)
+  table = JSON.parse(File.read(TABLE))
+  File.open(ARGV.first, "rb") do |io|
+    label = LM::DiskLabel.read(io, size: io.size, table:)
+    name = ARGV[1] || label.fields.fetch("current_band")
+    part, bytes = band_bytes(io, label, name, block_bytes: io.size / label.image_blocks)
+    image = LM::Band.decode(bytes, table:)
+    report(name, part, image, table)
+    exit 1 unless checks(image, part, table).all?(&:passed)
+  end
+rescue LM::Error, SystemCallError, JSON::ParserError => e
+  warn "band-decode: #{e.message}"
+  exit 1
+end

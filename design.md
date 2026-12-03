@@ -735,6 +735,21 @@ saved virtual memory image, not a machine snapshot: the PROM and microcode
 read the disk label, size memory, build paging state, initialize registers
 from the system-communication area and enter the world's initial function.
 
+A band stores the pages its regions use, not a whole address space. The
+cold band `LOD1` is a page image: block v is virtual page v. `LOD2` is
+regionwise (the release calls it compressed): virtual pages 0-2, then each
+non-free region's pages up to its free pointer, region after region, placed
+by the band's own region tables. An incremental band holds only the pages
+that differ from a regionwise base band. The microcode expands a band into
+the PAGE partition, virtual page v at PAGE block v, before it swaps in wired
+memory. [The band format](docs/band-format.md) is the contract;
+`profiles/100/disk.json` holds its values and evidence E11 checks `LOD2`
+against it. Provisional (E6): pages a band does not carry (past a region's
+free pointer) are loaded as zero; the boot contract (E6) is to establish
+whether the guest depends on their contents, and zero stays if it cannot
+tell. The microcode area (virtual pages 3-6) is not in the band; the boot
+contract defines it.
+
 ### 10.2 Direct boot
 
 `lm_boot` performs that initialization at the semantic level: read and
