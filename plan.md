@@ -8,6 +8,12 @@ references (`design 9.4`, `E7`) point there.
 1. **Evidence before code.** Stage S0 pins the release, builds the oracle and
    runs the experiments in the design's evidence register. Nothing that
    depends on a provisional statement is implemented before its experiment.
+   S1 packages whose inputs are already in extracted profile tables run in
+   parallel with the rest of S0: the scaffold (S1.1), words (S1.2), the disk
+   label and band reader (S1.3, once the `disk` table exists) and the FEF
+   decoder (S1.6). A fact such a package uses that is still marked
+   unverified is implemented as the table states and revisited when its
+   experiment closes. The interpreter (S2) still waits for gate G0.
 2. **Boot is the spine.** After isolated functions run, the engine starts
    from the first macroinstruction of the real boot and advances in lockstep
    with the reference. The first divergence or `UNIMPLEMENTED` stop is always
