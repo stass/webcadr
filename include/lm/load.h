@@ -52,7 +52,8 @@
  * set and `mem` is its report. Otherwise `address` names what was
  * refused, as `what` says: the A-memory address of a register, the
  * wired size, or (from lm_run's entry check) sp or sb. The store is then
- * unspecified.
+ * unspecified, but the A-memory window's device is installed for no
+ * machine, so a refused vm may be freed or moved.
  */
 
 #ifndef LM_LOAD_H

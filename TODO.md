@@ -601,21 +601,15 @@ that falls outside or between its packages.
 - [Low] src/core/mem.c `lm_mem_init`: called from inside a device handler
   it clears the guard that stops the handler's virtual accesses. Refuse it
   with `LM_MEM_UNSUPPORTED` while a handler runs.
-
-- [Medium] src/core/mem.c `read_cell`: a typed write stops
-  `LM_MEM_UNSUPPORTED` at any device on its way, because a device read
-  may have side effects. A store into a variable whose value cell
-  forwards into the A-memory window therefore stops, though that device's
-  reads have none: call-42938 stops so at boundary 42940 (`MOVEM FEF|6`
-  into 176776130, A 130; pinned in tests/integration/test_lm_lockstep.rb).
-  Let a device declare its reads free of side effects when installed, and
-  let the typed write read the cell through such a device.
-- [Low] src/core/a_memory.c, src/image/load.c: the A-memory window's
-  device holds its `lm_t` until `lm_mem_init` runs, so an `lm_load` that
-  the reader refuses before the store sink starts leaves an earlier
-  machine's device installed. Clear both slots at the start of `lm_load`,
-  or keep the A-memory beside the store in src/core/mem.c, which removes
-  the pointer and the rule that the machine must not move.
+- [Medium] src/core/mem.c `lm_mem_set_device`, src/core/a_memory.c: a
+  typed write reads through a device whose installer declares its reads
+  pure (`LM_DEVICE_READS_PURE`); the funnel trusts the declaration and
+  does not stop a handler that writes from inside such a read. The one
+  pure device, the A-memory window's, holds an `lm_t` pointer, with the
+  rules that the machine must not move and that `lm_load` detaches it.
+  Serving the A-memory window from storage the funnel owns in
+  src/core/mem.c would remove the pointer, the detach and those rules,
+  and leave the flag only if a second pure device appears.
 
 ### State image
 

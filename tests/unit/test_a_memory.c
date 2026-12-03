@@ -102,7 +102,8 @@ LM_TEST(a_memory_serves_mode_flags_through_the_m_memory_slot)
 	LM_CHECK(lm_mem_read(LM_MVAR_MODE_FLAGS, &q) == LM_MEM_OK &&
 	    q == 0x12345678u);
 	/* With the M-memory's slot emptied, M-FLAGS has no device. */
-	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, NULL, NULL) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(LM_MVAR_MODE_FLAGS, &q) == LM_MEM_NO_DEVICE);
 	LM_CHECK(lm_mem_read(LM_AVAR_SELF, &q) == LM_MEM_OK);
 }
@@ -132,4 +133,31 @@ LM_TEST(a_memory_device_refuses_an_address_outside_the_a_memory)
 	LM_CHECK(!lm_a_memory_device(&vm, LM_DEVICE_READ, LM_WINDOW_BASE - 1u,
 	    &q));
 	LM_CHECK(q == 0);
+}
+
+/*
+ * A typed write into a variable whose value cell forwards into the window
+ * reads the window word through the device, whose reads have no side
+ * effects, and stores there with that word's CDR code.
+ */
+LM_TEST(a_memory_typed_write_through_a_forwarded_value_cell_stores_there)
+{
+	uint32_t i = 0130;
+	lm_q_t q = 0;
+
+	setup();
+	LM_CHECK(in_window_set(i));
+	LM_CHECK(lm_mem_set_page_table(0, 0, 0,
+	    LM_PAGED_LIMIT >> LM_PAGE_BITS) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(0, lm_xlate_entry(0, LM_XLATE_READ_WRITE, 0),
+	    LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write(5, lm_q_make(LM_CDR_NEXT, LM_DTP_ONE_Q_FORWARD,
+	    LM_WINDOW_BASE + i)) == LM_MEM_OK);
+	vm.a_memory[i] = lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 7);
+	LM_CHECK(lm_mem_write_typed(5, LM_KIND_TRANSPORT_WRITE,
+	    lm_q_make(LM_CDR_NORMAL, LM_DTP_FIX, 42)) == LM_MEM_OK);
+	LM_CHECK(vm.a_memory[i] == lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 42));
+	LM_CHECK(lm_mem_read(5, &q) == LM_MEM_OK &&
+	    q == lm_q_make(LM_CDR_NEXT, LM_DTP_ONE_Q_FORWARD,
+	    LM_WINDOW_BASE + i));
 }

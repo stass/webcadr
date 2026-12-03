@@ -218,7 +218,8 @@ LM_TEST(peek_reads_wired_and_resident_words_and_changes_nothing)
 	LM_CHECK(test_pht_map(PAGE, 1, LM_XLATE_READ_ONLY, 0));
 	LM_CHECK(lm_xlate_set(PAGE + 1u, lm_xlate_entry(0, LM_XLATE_READ_WRITE,
 	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(0, device, &calls) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(0, device, &calls, LM_DEVICE_READS_MAY_ACT) ==
+	    LM_MEM_OK);
 	LM_CHECK(lm_mem_write_phys(pa_of(0, 9), FIX(9)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_phys(pa_of(1, 4), FIX(14)) == LM_MEM_OK);
 	for (uint32_t i = 0; i < TEST_PHT_WORDS; i++)

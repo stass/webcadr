@@ -122,8 +122,8 @@ LM_TEST(mem_init_clears_store_xlate_and_devices)
 
 	setup(1, 2, LM_XLATE_READ_WRITE);
 	LM_CHECK(lm_mem_write(va_of(1, 3), FIX(5)) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec) ==
-	    LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 0);
 	LM_CHECK(lm_mem_read_phys(pa_of(2, 3), &q) == LM_MEM_OK && q == 0);
@@ -287,7 +287,8 @@ LM_TEST(mem_windows_and_their_24_bit_forms_route_to_their_slots)
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	for (uint32_t s = 0; s < LM_DEVICE_SLOTS; s++) {
 		rec[s].reg = FIX(s);
-		LM_CHECK(lm_mem_set_device(s, record, &rec[s]) == LM_MEM_OK);
+		LM_CHECK(lm_mem_set_device(s, record, &rec[s],
+		    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	}
 	for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
 		uint32_t slot = cases[i].slot;
@@ -343,16 +344,24 @@ LM_TEST(mem_default_device_and_refusing_handler_stop)
 	LM_CHECK(lm_mem_read(A_MEMORY_VA + 3, &q) == LM_MEM_NO_DEVICE);
 	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_READ, A_MEMORY_VA + 3,
 	    LM_WINDOW_A_MEMORY));
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_DEVICE_ERROR);
 	LM_CHECK(q == 5 && rec.calls == 1);
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, &rec) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(A_MEMORY_VA, 0) == LM_MEM_NO_DEVICE);
 	LM_CHECK(rec.calls == 1);
-	LM_CHECK(lm_mem_set_device(LM_DEVICE_SLOTS, record, &rec) ==
-	    LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_SLOTS, record, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_BAD_ARGUMENT);
 	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0,
 	    LM_DEVICE_SLOTS));
+	/* A reads value that is not an lm_device_reads_t installs nothing. */
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec,
+	    (lm_device_reads_t)2) == LM_MEM_BAD_ARGUMENT);
+	LM_CHECK(report_is(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0,
+	    LM_WINDOW_A_MEMORY));
+	LM_CHECK(lm_mem_write(A_MEMORY_VA, 0) == LM_MEM_NO_DEVICE);
 }
 
 LM_TEST(mem_device_page_calls_its_slot)
@@ -366,7 +375,8 @@ LM_TEST(mem_device_page_calls_its_slot)
 	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(9, 4), &q) == LM_MEM_NO_DEVICE);
 	LM_CHECK(report_is(LM_MEM_NO_DEVICE, LM_MEM_RAW_READ, va_of(9, 4), slot));
-	LM_CHECK(lm_mem_set_device(slot, record, &rec) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(slot, record, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(va_of(9, 4), &q) == LM_MEM_OK && q == FIX(77));
 	LM_CHECK(rec.vaddr == va_of(9, 4));
 	LM_CHECK(lm_mem_read_typed(va_of(9, 4), LM_KIND_TRANSPORT,
@@ -380,6 +390,52 @@ LM_TEST(mem_device_page_calls_its_slot)
 	LM_CHECK(report_is(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_WRITE, va_of(9, 4),
 	    slot));
 	LM_CHECK(rec.calls == 2);
+}
+
+/*
+ * A typed write reads through a device declared to have pure reads, then
+ * writes there with the word read's CDR code; reinstalled without the
+ * declaration, the same device stops it again before any call, as does a
+ * forward from the pure device to it. An empty slot has no device.
+ */
+LM_TEST(mem_typed_write_reads_through_a_device_with_pure_reads)
+{
+	recorder_t rec = { .reg = lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 77) };
+	uint32_t slot = 5;
+
+	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
+	LM_CHECK(lm_xlate_set(9, lm_xlate_entry(slot, LM_XLATE_READ_WRITE,
+	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(slot, record, &rec, LM_DEVICE_READS_PURE) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_mem_write_typed(va_of(9, 4), LM_KIND_TRANSPORT_WRITE,
+	    FIX(1)) == LM_MEM_OK);
+	LM_CHECK(rec.calls == 2 && rec.op == LM_DEVICE_WRITE &&
+	    rec.vaddr == va_of(9, 4));
+	LM_CHECK(rec.reg == lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 1));
+	LM_CHECK(lm_mem_set_device(slot, record, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_typed(va_of(9, 4), LM_KIND_TRANSPORT_WRITE,
+	    FIX(2)) == LM_MEM_UNSUPPORTED);
+	LM_CHECK(rec.calls == 2);
+
+	recorder_t pure = { .reg = lm_q_make(LM_CDR_NORMAL,
+	    LM_DTP_ONE_Q_FORWARD, va_of(9, 4)) };
+
+	LM_CHECK(lm_xlate_set(10, lm_xlate_entry(slot + 1, LM_XLATE_READ_WRITE,
+	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(slot + 1, record, &pure,
+	    LM_DEVICE_READS_PURE) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_typed(va_of(10, 0), LM_KIND_TRANSPORT_WRITE,
+	    FIX(3)) == LM_MEM_UNSUPPORTED);
+	LM_CHECK(report_is(LM_MEM_UNSUPPORTED, LM_MEM_TYPED_WRITE, va_of(9, 4),
+	    slot));
+	LM_CHECK(pure.calls == 1 && pure.op == LM_DEVICE_READ);
+	LM_CHECK(rec.calls == 2);
+	LM_CHECK(lm_mem_set_device(slot, NULL, NULL, LM_DEVICE_READS_MAY_ACT) ==
+	    LM_MEM_OK);
+	LM_CHECK(lm_mem_write_typed(va_of(9, 4), LM_KIND_TRANSPORT_WRITE,
+	    FIX(4)) == LM_MEM_NO_DEVICE);
 }
 
 LM_TEST(mem_xlate_set_rejects_malformed_entries)
@@ -519,7 +575,8 @@ LM_TEST(mem_every_write_path_ends_in_the_store_routine)
 	setup(1, 1, LM_XLATE_READ_WRITE);
 	LM_CHECK(lm_xlate_set(2, lm_xlate_entry(3, LM_XLATE_READ_WRITE,
 	    LM_XLATE_DEVICE), LM_XLATE_UNHASHED) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(3, record, &rec) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(3, record, &rec, LM_DEVICE_READS_MAY_ACT) ==
+	    LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 0);
 	LM_CHECK(lm_mem_write(va_of(1, 0), FIX(1)) == LM_MEM_OK);
 	LM_CHECK(lm_mem_store_count() == 1);
@@ -614,12 +671,14 @@ LM_TEST(mem_device_handler_may_only_access_physical_memory)
 
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write_phys(0, FIX(6)) == LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, nest, &n) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, nest, &n,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_OK && q == FIX(6));
 	LM_CHECK(n.virtual_status == LM_MEM_UNSUPPORTED);
 	LM_CHECK(n.physical_status == LM_MEM_OK);
 	/* The guard ends with the handler. */
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, NULL) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_NO_DEVICE);
 }
 
@@ -638,7 +697,7 @@ LM_TEST(mem_refused_device_write_reports_the_word_given)
 {
 	LM_CHECK(lm_mem_init(FRAMES) == LM_MEM_OK);
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_IO_SPACE, scribble_and_refuse,
-	    NULL) == LM_MEM_OK);
+	    NULL, LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(LM_WINDOW_BASE + 1024, FIX(1)) ==
 	    LM_MEM_DEVICE_ERROR);
 	LM_CHECK(report_is(LM_MEM_DEVICE_ERROR, LM_MEM_RAW_WRITE,
@@ -995,8 +1054,8 @@ LM_TEST(mem_partial_store_device_handler_meets_absent_frame)
 	recorder_t rec = { .reg = FIX(4), .write_store = true };
 
 	setup_partial();
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec) ==
-	    LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, record, &rec,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_write(A_MEMORY_VA, FIX(4)) == LM_MEM_ABSENT);
 	LM_CHECK(report_is(LM_MEM_ABSENT, LM_MEM_PHYS_WRITE, 0, 0));
 	LM_CHECK(rec.calls == 1);
@@ -1032,7 +1091,7 @@ LM_TEST(mem_partial_store_device_passes_on_only_its_last_stop)
 
 	setup_partial();
 	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, absent_then_bad,
-	    &succeed) == LM_MEM_OK);
+	    &succeed, LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	LM_CHECK(lm_mem_read(A_MEMORY_VA, &q) == LM_MEM_DEVICE_ERROR);
 	LM_CHECK(report_is(LM_MEM_DEVICE_ERROR, LM_MEM_RAW_READ, A_MEMORY_VA,
 	    LM_WINDOW_A_MEMORY));

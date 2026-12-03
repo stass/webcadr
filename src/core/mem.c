@@ -129,12 +129,15 @@ static uint32_t wired_pages;
  * spans two frames: an entry's words are all present or all absent. */
 _Static_assert(LM_PAGE_SIZE % LM_PHT_ENTRY_WORDS == 0,
     "a frame holds whole page hash table entries");
+_Static_assert(LM_DEVICE_READS_MAY_ACT == 0,
+    "a zeroed device slot declares reads that may act");
 _Static_assert(LM_PHT_MAP_STATUS_SIZE <= 5,
     "every map status selects a bit of LM_PHT_MAP_HALTING");
 
 typedef struct device {
 	lm_device_fn_t fn; /* NULL: the default, LM_MEM_NO_DEVICE */
 	void *ctx;
+	lm_device_reads_t reads;
 } device_t;
 
 static device_t devices[LM_DEVICE_SLOTS];
@@ -688,8 +691,8 @@ stop_on(lm_mem_access_t access, lm_vaddr_t va, lm_access_kind_t kind,
 
 /*
  * Reads the word at va for a typed access. A typed write stops at a device
- * on its way: a device read can have side effects, and the write has not
- * yet decided to happen.
+ * on its way unless the device's reads are declared pure: another device's
+ * read can have side effects, and the write has not yet decided to happen.
  */
 static lm_mem_status_t
 read_cell(lm_mem_access_t access, lm_vaddr_t va, lm_q_t *out)
@@ -699,7 +702,9 @@ read_cell(lm_mem_access_t access, lm_vaddr_t va, lm_q_t *out)
 
 	if (status != LM_MEM_OK)
 		return status;
-	if (t.device && access == LM_MEM_TYPED_WRITE)
+	if (t.device && access == LM_MEM_TYPED_WRITE &&
+	    devices[t.slot].fn != NULL &&
+	    devices[t.slot].reads != LM_DEVICE_READS_PURE)
 		return stop(LM_MEM_UNSUPPORTED, access, va, t.slot, 0);
 	return load(access, va, &t, out);
 }
@@ -859,7 +864,7 @@ configure(uint32_t frames, bool absent)
 	pht_mask = 0;
 	wired_pages = 0;
 	for (uint32_t i = 0; i < LM_DEVICE_SLOTS; i++)
-		devices[i] = (device_t){ NULL, NULL };
+		devices[i] = (device_t){ NULL, NULL, LM_DEVICE_READS_MAY_ACT };
 	store_count = 0;
 	fetched_word = NO_WORD;
 	guarded_word = NO_WORD;
@@ -987,11 +992,15 @@ lm_xlate_set(uint32_t page, lm_xlate_t entry, uint32_t pht_entry)
 }
 
 lm_mem_status_t
-lm_mem_set_device(uint32_t slot, lm_device_fn_t fn, void *ctx)
+lm_mem_set_device(uint32_t slot, lm_device_fn_t fn, void *ctx,
+    lm_device_reads_t reads)
 {
-	if (slot >= LM_DEVICE_SLOTS)
+	if (slot >= LM_DEVICE_SLOTS || (reads != LM_DEVICE_READS_MAY_ACT &&
+	    reads != LM_DEVICE_READS_PURE))
 		return stop(LM_MEM_BAD_ARGUMENT, LM_MEM_SETUP, 0, slot, 0);
-	devices[slot] = (device_t){ fn, fn == NULL ? NULL : ctx };
+	devices[slot] = fn == NULL ?
+	    (device_t){ NULL, NULL, LM_DEVICE_READS_MAY_ACT } :
+	    (device_t){ fn, ctx, reads };
 	return LM_MEM_OK;
 }
 

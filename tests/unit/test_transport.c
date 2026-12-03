@@ -595,10 +595,22 @@ LM_TEST(transport_write_follows_the_destination_and_keeps_its_cdr_code)
 	    lm_q_make(LM_CDR_NIL, LM_DTP_FIX, 4));
 }
 
+/* A device handler that counts its calls and answers each with NIL. */
+static bool
+count_calls(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr, lm_q_t *word)
+{
+	(void)op;
+	(void)vaddr;
+	(*(uint32_t *)ctx)++;
+	*word = 0;
+	return true;
+}
+
 LM_TEST(transport_write_stops_where_the_destination_kind_stops)
 {
 	lm_q_t unbound = word(LM_DTP_NULL, at(TARGET, 0));
 	uint64_t stores;
+	uint32_t calls = 0;
 
 	setup();
 	poke(at(PLAIN, 0), unbound);
@@ -617,11 +629,20 @@ LM_TEST(transport_write_stops_where_the_destination_kind_stops)
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
 	    FIX(1)) == LM_MEM_WRITE_FAULT);
 	LM_CHECK(lm_mem_report()->address == at(RO, 2));
-	/* A forward to a device is not read for a write. */
+	/*
+	 * A forward to a device whose reads may act is not read for a write;
+	 * with no handler it is LM_MEM_NO_DEVICE.
+	 */
 	poke(at(PLAIN, 1), word(LM_DTP_ONE_Q_FORWARD, at(DEVICE, 2)));
 	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
+	    FIX(1)) == LM_MEM_NO_DEVICE);
+	LM_CHECK(lm_mem_set_device(0, count_calls, &calls,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
+	LM_CHECK(lm_mem_write_typed(at(PLAIN, 1), LM_KIND_TRANSPORT_WRITE,
 	    FIX(1)) == LM_MEM_UNSUPPORTED);
-	LM_CHECK(lm_mem_report()->address == at(DEVICE, 2));
+	LM_CHECK(lm_mem_report()->address == at(DEVICE, 2) && calls == 0);
+	LM_CHECK(lm_mem_set_device(0, NULL, NULL, LM_DEVICE_READS_MAY_ACT) ==
+	    LM_MEM_OK);
 }
 
 LM_TEST(transport_write_runs_the_write_test_on_the_stored_word)

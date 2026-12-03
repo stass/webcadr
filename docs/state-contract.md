@@ -148,7 +148,9 @@ the funnel to the A-memory window's device (`include/lm/a_memory.h`),
 which is installed in the A-memory window's slot and the M-memory's slot
 (design 4.3), gives a read the stored word, stores a write's exact word,
 and refuses any other word of the window and a write of any other word
-to `%LOWEST-DIRECT-VIRTUAL-ADDRESS` (A 210, design 4.3). The array also
+to `%LOWEST-DIRECT-VIRTUAL-ADDRESS` (A 210, design 4.3). Its reads change
+nothing, and its installer declares so, which lets a typed write read a
+forwarded variable's word through it (design 4.5). The array also
 holds the device-model words of section 1.2, as loaded; its other words
 are zero, their state held elsewhere (`lm_state_t`, the loader's facts)
 or not at all. The loader fills the array from a state image's AMEM, and

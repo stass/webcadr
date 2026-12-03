@@ -150,10 +150,10 @@ setup(void)
 		.true_known = true, .true_value = T_WORD, .band = "LOD9",
 	};
 	*a_word(ISF) = NIL_WORD;
-	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, &vm) ==
-	    LM_MEM_OK);
-	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, &vm) ==
-	    LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_WINDOW_A_MEMORY, a_memory, &vm,
+	    LM_DEVICE_READS_PURE) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, a_memory, &vm,
+	    LM_DEVICE_READS_PURE) == LM_MEM_OK);
 }
 
 static lm_run_t

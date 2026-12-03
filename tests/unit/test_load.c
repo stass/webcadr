@@ -287,6 +287,25 @@ LM_TEST(load_refuses_an_image_the_reader_rejects)
 }
 
 /*
+ * A refused load leaves no A-memory window device behind: the device an
+ * earlier load installed for another machine is gone, though the reader
+ * refused the image before the store was reset.
+ */
+LM_TEST(load_refused_by_the_reader_removes_an_earlier_window_device)
+{
+	static lm_t other;
+	lm_q_t q = 0;
+
+	set_content();
+	LM_CHECK(load());
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_OK);
+	bytes[size - 1u] ^= 1u;
+	LM_CHECK(!lm_load(&other, bytes, size, &loaded));
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_NO_DEVICE);
+	LM_CHECK(lm_mem_read(LM_MVAR_MODE_FLAGS, &q) == LM_MEM_NO_DEVICE);
+}
+
+/*
  * The loaded machine serves the A-memory window's words from the image's
  * AMEM, M-memory words in the window set included, and writes them
  * whole; a word outside the set (here M-AP and A 300) stops.
@@ -337,9 +356,13 @@ LM_TEST(load_refuses_a_moved_lowest_direct_address)
 
 LM_TEST(load_refuses_pdl_bounds_that_do_not_bracket_the_frame)
 {
+	lm_q_t q = 0;
+
 	set_content();
 	content.a_memory[LM_A_MEM_QLPDLO] = AP + 1u;
 	LM_CHECK(!load() && refused(NULL));
+	/* The entry check refuses after the device was installed for vm. */
+	LM_CHECK(lm_mem_read(LM_WINDOW_BASE + 040, &q) == LM_MEM_NO_DEVICE);
 	set_content();
 	content.a_memory[LM_A_MEM_QLPDLH] = AP + 1u;
 	LM_CHECK(!load() && refused(NULL));

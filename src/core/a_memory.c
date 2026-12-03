@@ -65,8 +65,19 @@ lm_a_memory_attach(lm_t *vm)
 {
 	lm_mem_status_t status;
 
-	status = lm_mem_set_device(LM_WINDOW_A_MEMORY, lm_a_memory_device, vm);
+	status = lm_mem_set_device(LM_WINDOW_A_MEMORY, lm_a_memory_device, vm,
+	    LM_DEVICE_READS_PURE);
 	if (status != LM_MEM_OK)
 		return status;
-	return lm_mem_set_device(LM_DEVICE_M_MEMORY, lm_a_memory_device, vm);
+	return lm_mem_set_device(LM_DEVICE_M_MEMORY, lm_a_memory_device, vm,
+	    LM_DEVICE_READS_PURE);
+}
+
+void
+lm_a_memory_detach(void)
+{
+	(void)lm_mem_set_device(LM_WINDOW_A_MEMORY, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT);
+	(void)lm_mem_set_device(LM_DEVICE_M_MEMORY, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT);
 }

@@ -43,10 +43,14 @@ _Static_assert(LM_BAND_SYSTEM_COMMUNICATION_ADDRESS % LM_PAGE_SIZE == 0 &&
     LM_SYS_COM_WIRED_SIZE < LM_PAGE_SIZE,
     "the wired size word is in the system communication area's first page");
 
-/* Refuses the image: an LM_STOP_FAULT report, with the funnel's if set. */
+/*
+ * Refuses the image: an LM_STOP_FAULT report, with the funnel's if set,
+ * and no A-memory window device left holding vm.
+ */
 static bool
 refuse(lm_t *vm, const char *what, uint32_t address, bool has_mem)
 {
+	lm_a_memory_detach();
 	vm->state.stop = (lm_stop_t){
 		.reason = LM_STOP_FAULT, .what = what, .address = address,
 		.has_mem = has_mem,
@@ -160,6 +164,7 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	const lm_q_t *a = image->a_memory;
 	lm_state_error_t e;
 
+	lm_a_memory_detach();
 	*vm = (lm_t){.state.stop = {.reason = LM_STOP_BUDGET}};
 	if ((e = lm_state_image_read(bytes, size, image,
 	    &lm_state_store_sink)) != LM_STATE_OK)
@@ -187,8 +192,10 @@ lm_load(lm_t *vm, const uint8_t *bytes, size_t size, lm_state_image_t *image)
 	vm->true_value = a[LM_A_MEM_V_TRUE];
 	vm->true_known = vm->true_value != 0;
 	/* lm_run's entry check, with no instruction run, bounds the PDLs. */
-	if (lm_run(vm, 0) != LM_STOP_BUDGET)
+	if (lm_run(vm, 0) != LM_STOP_BUDGET) {
+		lm_a_memory_detach();
 		return false;
+	}
 	vm->localp_known = localp_derived(vm, a);
 	return true;
 }

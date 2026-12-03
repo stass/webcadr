@@ -399,11 +399,29 @@ typedef bool (*lm_device_fn_t)(void *ctx, lm_device_op_t op, lm_vaddr_t vaddr,
     lm_q_t *word);
 
 /*
- * Installs fn with ctx in `slot`; a NULL fn restores the default, which
- * stops every access with LM_MEM_NO_DEVICE. LM_MEM_BAD_ARGUMENT when slot
- * is not below LM_DEVICE_SLOTS.
+ * What a device's read does besides returning a word, as its installer
+ * declares it. A typed write reads the destination before it decides to
+ * write (design.md 4.5), so it reads only through a device whose reads
+ * return a word and change nothing, such as the A-memory window's; at any
+ * other device on its way it stops with LM_MEM_UNSUPPORTED before calling
+ * it, as a device register's read may have side effects.
  */
-lm_mem_status_t lm_mem_set_device(uint32_t slot, lm_device_fn_t fn, void *ctx);
+typedef enum lm_device_reads {
+	LM_DEVICE_READS_MAY_ACT, /* a read may have side effects; 0, the
+	                          * default of an empty slot */
+	LM_DEVICE_READS_PURE     /* a read only returns the word */
+} lm_device_reads_t;
+
+/*
+ * Installs fn with ctx in `slot`, its reads as `reads` declares; a NULL
+ * fn restores the default, which stops every access with
+ * LM_MEM_NO_DEVICE, and keeps neither ctx nor reads. LM_MEM_BAD_ARGUMENT,
+ * with nothing changed and the report's detail the slot, when slot is
+ * not below LM_DEVICE_SLOTS or reads, whatever fn is, is not an
+ * lm_device_reads_t.
+ */
+lm_mem_status_t lm_mem_set_device(uint32_t slot, lm_device_fn_t fn, void *ctx,
+    lm_device_reads_t reads);
 
 /*
  * The five funnel accesses (design.md 4.5). On a stop *out is unchanged
@@ -440,9 +458,11 @@ lm_mem_status_t lm_mem_read_typed(lm_vaddr_t va, lm_access_kind_t kind,
  * Typed write: follows the destination as a typed read by `kind` does
  * (LM_KIND_TRANSPORT_WRITE for a plain store), runs the write test on
  * `word`, and writes it with the destination's CDR code where the
- * destination led. A device on the way is LM_MEM_UNSUPPORTED: reading
- * it could have side effects the contract does not define. A write-test
- * kind, or a kind that is not one, is LM_MEM_BAD_ARGUMENT. The order of
+ * destination led. A device on the way whose reads are not declared
+ * LM_DEVICE_READS_PURE is LM_MEM_UNSUPPORTED, before the device is
+ * called: reading it could have side effects the contract does not
+ * define (an empty slot is LM_MEM_NO_DEVICE). A write-test kind, or a
+ * kind that is not one, is LM_MEM_BAD_ARGUMENT. The order of
  * the checks (destination, write test, write permission) decides which
  * stop is reported when several apply; it is the funnel's, provisional
  * until the lockstep differential (design.md 13.1) compares it.

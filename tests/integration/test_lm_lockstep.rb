@@ -41,7 +41,7 @@ class TestLmLockstep < Minitest::Test
     "call-285023226" => ["UNIMPLEMENTED", 285_023_230],
     "call-285023745" => ["UNIMPLEMENTED", 285_023_749],
     "call-285024168" => ["UNIMPLEMENTED", 285_024_172],
-    "call-42938" => ["UNIMPLEMENTED", 42_940],
+    "call-42938" => :agree,
     "call-54349" => ["UNIMPLEMENTED", 54_349]
   }.freeze
 

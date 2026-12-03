@@ -1469,7 +1469,8 @@ LM_TEST(list_operations_stop_before_starting_while_nil_is_unknown)
 LM_TEST(list_mode_flags_read_failure_stops)
 {
 	lists();
-	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, NULL, NULL) == LM_MEM_OK);
+	LM_CHECK(lm_mem_set_device(LM_DEVICE_M_MEMORY, NULL, NULL,
+	    LM_DEVICE_READS_MAY_ACT) == LM_MEM_OK);
 	poke(AP + 4, FIX(5));
 	LM_CHECK(run1(CXR(OP_CAR, D_IGNORE, 5, 1), 0) == LM_STOP_UNIMPLEMENTED);
 	LM_CHECK(stopped(LM_STOP_UNIMPLEMENTED) && vm.state.stop.has_mem);
