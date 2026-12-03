@@ -39,10 +39,17 @@ that falls outside or between its packages.
   DISK --state S`, then `lm run --disk DISK S N` on a scratch copy of the
   release disk) passes no stop and stops `UNIMPLEMENTED` at boundary 21,
   fef 04002330000 pc 1007, on `015576 BOUNDP D-IGNORE` (row `MISC 382`).
-  The row has no contract (its catalog entry's `contract` is `null`, and
-  no contract document names it), so no handler can be written yet. Spec
-  role: specify `BOUNDP` (its neighbour `FBOUNDP`, `MISC 380`, is in
-  19.4), then implement it and rerun the boot to its next stop.
+  `BOUNDP` is specified in 19.4 beside `FBOUNDP` (catalog status
+  `specified`), with the next unverified symbol, predicate, function and
+  PDL rows of the frequency list (`SYMEVAL`, `FSYMEVAL`,
+  `%EXTERNAL-VALUE-CELL`, `%FUNCTION-INSIDE-SELF`, `%ARGS-INFO`,
+  `ARRAYP`, `INTEGERP`, `CHARACTERP`, `VECTORP`, `POP-M-FROM-UNDER-N`;
+  19.4, 19.5, 19.9). Implementation role: implement `BOUNDP` (it shares
+  `FBOUNDP`'s routine with `k` 1) and the others, then rerun the boot to
+  its next stop. The shared restart at `XBOUNP1` tells the two rows
+  apart only by `M-1` (19.10), so `FBOUNDP`'s handler, which records no
+  `M-1` at its 10155 trap, must carry `k` in the continuation once trap
+  continuations exist.
 
 ## Bugs by subsystem
 

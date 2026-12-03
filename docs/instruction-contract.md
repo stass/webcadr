@@ -5895,7 +5895,12 @@ nonlocal contract calls as `lm_rplacd`), and the rows among the 30 most
 executed in the boot that no other section gives and need no allocator, stack
 group, closure or number contract of their own. 19.13 names the rows of
 that list left to other packages. 19.6 and 19.7 also give the array
-header queries and pointer subprimitives the boot runs less often.
+header queries and pointer subprimitives the boot runs less often. It
+also gives `BOUNDP` and the symbol, predicate, function and PDL rows
+after the first 30 in `profiles/100/catalog/frequency.txt` that need no
+other contract: `SYMEVAL`, `FSYMEVAL`, `%EXTERNAL-VALUE-CELL`,
+`%FUNCTION-INSIDE-SELF` and `%ARGS-INFO` (19.4), `ARRAYP`, `INTEGERP`,
+`CHARACTERP` and `VECTORP` (19.5), and `POP-M-FROM-UNDER-N` (19.9).
 
 Conventions are section 16's (16 opening paragraphs, 16.2): misc numbers
 are the catalog's (decimal) with the octal `DEFMIC` number after them,
@@ -5917,10 +5922,20 @@ Data-type codes are `word.json` `data_types` (decimal).
 | `MISC 469` (725) `SETCDR` | `XSETCDR` (820-825) | x, v | v |
 | `MISC 241` (361) `VALUE-CELL-LOCATION` | `XVCL`, `XCL1` (2101-2108) | symbol | locative to its value cell |
 | `MISC 536` (1030) `PACKAGE-CELL-LOCATION` | `XPACKAGE-CELL-LOCATION` (2119-2121) | symbol | locative to its package cell |
-| `MISC 380` (574) `FBOUNDP` | `XFCTNP`, `XBOUNP1` (2288-2301) | symbol | `T` or `NIL` |
+| `MISC 340` (524) `%EXTERNAL-VALUE-CELL` | `XEVC`, `XCL1` (2094-2108) | symbol | locative to the cell holding its value |
+| `MISC 382` (576) `BOUNDP` | `XBOUNP`, `XBOUNP1` (2293-2305) | symbol | `T` or `NIL` |
+| `MISC 380` (574) `FBOUNDP` | `XFCTNP`, `XBOUNP1` (2289-2305) | symbol | `T` or `NIL` |
+| `MISC 251` (373) `SYMEVAL` | `XSYMEV`, `XSYME2` (2127-2136) | symbol | its value |
+| `MISC 384` (600) `FSYMEVAL` | `XFCTEV`, `XSYME2` (2123-2136) | symbol | its function |
+| `MISC 322` (502) `%FUNCTION-INSIDE-SELF` | `XFUNCTION-INSIDE-SELF` (uc-cr 2943-2955) | none | `SELF`'s function, or `SELF` |
+| `MISC 346` (532) `%ARGS-INFO` | `XARGI` (uc-cr 3006-3053), `XARGI-DISPATCH` (uc-par 1831-1864) | function | `FIX` argument descriptor |
 | `MISC 235` (353) `NUMBERP` | `XNUMBP` (1118-1122) | x | `T` or `NIL` |
 | `MISC 512` (1000) `FIXNUMP` | `XFIXNUMP` (2274-2277) | x | `T` or `NIL` |
 | `MISC 381` (575) `STRINGP` | `XSTRINGP` (uc-array 930-942) | x | `T` or `NIL` |
+| `MISC 379` (573) `ARRAYP` | `XARRAYP` (2269-2272) | x | `T` or `NIL` |
+| `MISC 219` (333) `INTEGERP` | `XFIXP` (1124-1135) | x | `T` or `NIL` |
+| `MISC 514` (1002) `CHARACTERP` | `XCHARACTERP` (2284-2287) | x | `T` or `NIL` |
+| `MISC 504` (770) `VECTORP` | `XVECTORP` (uc-array 919-928) | x | `T` or `NIL` |
 | `MISC 361` (551) `ARRAY-LENGTH` | `XAIXL` (uc-array 824-833) | array | `FIX` length |
 | `MISC 362` (552) `ARRAY-ACTIVE-LENGTH` | `XAAIXL` (uc-array 835-844), `XAIXL1` | array | `FIX` fill pointer or length |
 | `MISC 323` (503) `ARRAY-HAS-LEADER-P` | `XAHLP` (uc-array 1737-1744) | array | `T` or `NIL` |
@@ -5944,6 +5959,7 @@ Data-type codes are `word.json` `data_types` (decimal).
 | `MISC 467` (723) `%MAKE-EXPLICIT-STACK-LIST*` | `XMESL*` (uc-cr 1767-1776) | e1 ... en, n | a dotted list on the stack |
 | `MISC 201` (311) `%SPREAD` | `XSPREAD` (uc-cr 1815-1840) | list | pushes the elements |
 | `MISC 419` (643) `SHRINK-PDL-SAVE-TOP` | `XSHRINK-PDL-SAVE-TOP` (uc-cr 2830-2833) | value, n | value |
+| `MISC 252` (374) `POP-M-FROM-UNDER-N` | `XPOP-M-FROM-UNDER-N` (uc-cr 2876-2894) | n, k | `t` unchanged |
 
 Every row is a MISC row (`MISC` or `MISC1` by its number, section 6.6).
 Unless a subsection says otherwise the result goes to `t` with CDR code
@@ -5985,7 +6001,7 @@ SETCDR. Then:
   message (`XSETCARCDR-INSTANCE`, 717-726). The runtime stops
   `UNIMPLEMENTED`, as 12.13 does for CAR of an instance.
 * Any other: trap 6333 `ARGTYP CONS M-S 0 RPLACA`, both arguments
-  popped. The restart `RPLACA` (6332) reruns this dispatch on the
+  popped. The restart `RPLACA` (entry 6332, resuming at 6333) reruns this dispatch on the
   replacement in `M-S`; `r` is not recomputed, so RPLACA restarted
   returns the original `x`.
 
@@ -6003,11 +6019,11 @@ neither pops nor sets `t`.
   and the CDR store runs again on it (`QRDPRP`, 764-766). `NIL` is not
   special: in mode 3, `RPLACD` of `NIL` stores into `NIL`'s property
   cell. Modes 0-2: trap 6366 `ARGTYP CONS M-S 0 RPLACD`, restart `RPLACD`
-  (6364), which reruns the CDR store on the replacement.
+  (entry 6364, resuming at 6365), which reruns the CDR store on the replacement.
 * `DTP-INSTANCE`: the `:SET-CDR` message; the runtime stops
   `UNIMPLEMENTED`.
 * `DTP-LIST`: the cons store below.
-* Any other: trap 6365 `ARGTYP CONS M-S 0 RPLACD`, restart 6364.
+* Any other: trap 6365 `ARGTYP CONS M-S 0 RPLACD`, restart entry 6364 (resuming at 6365).
 
 **The cons store** (`QRDR3`, 768-807), for a list `x`:
 
@@ -6059,7 +6075,7 @@ neither pops nor sets `t`.
 Then `t` := `r`; deliver. Stack effect: pops 2 (the cons store's pushes
 are popped again), then the delivery's.
 
-### 19.4 Symbol cells: VALUE-CELL-LOCATION, PACKAGE-CELL-LOCATION, FBOUNDP
+### 19.4 Symbol cells and functions
 
 **VALUE-CELL-LOCATION and PACKAGE-CELL-LOCATION** (`XCL1`, uc-fctns
 2102-2108): `k` := 1 (value cell) or 4 (package cell). The word at `sp`
@@ -6072,20 +6088,135 @@ cell holds; an external-value-cell pointer in the value cell is not
 followed. Pops 1. The same entry serves `FUNCTION-CELL-LOCATION` (`k` =
 2) and `PROPERTY-CELL-LOCATION` (`k` = 3), rows outside this group.
 
-**FBOUNDP** (`XFCTNP`, `XBOUNP1`, 2288-2301):
+**The cell read without a trap.** %EXTERNAL-VALUE-CELL, BOUNDP and
+FBOUNDP read a symbol cell by `TRANSPORT-IVC`, whose outcomes are
+`transport.json`'s for that kind: an external-value-cell pointer and
+the one-Q, header and body forwards are followed to the word they name,
+so a special variable's value is found in its external cell;
+`DTP-NULL`, `DTP-TRAP`, `DTP-FREE` and the unused codes are returned
+without trapping ("not using contents, don't barf if null", 2302); the
+other outcomes (the `DTP-GC-FORWARD` halt, the old-space and
+`DTP-SELF-REF-POINTER` stops) are section 1's. The read gives the word
+and its location `L`: the address of the word returned, after the
+forwards it followed (the CADR's `VMA`).
 
-1. The word at `sp` must be `DTP-SYMBOL`, else trap 10155 `ARGTYP SYMBOL
-   PP 0 XBOUNP1`, not popped; restart `XBOUNP1` (10154) reruns the check
-   on the replacement left at `sp`.
-2. Pop it. Typed read by `TRANSPORT-IVC` at `pointer(symbol) + 2` (the
-   function cell): its outcomes are `transport.json`'s for that kind,
-   which return a `DTP-NULL` word without trapping ("not using contents,
-   don't barf if null", 2298).
-3. `t` := `NIL` if the word returned is `DTP-NULL` (1), else `T`.
+**Restarts with `k` in `M-1`.** BOUNDP, FBOUNDP, SYMEVAL and FSYMEVAL
+keep the cell offset `k` in `M-1`, which a trap saves (3.1). A restart
+uses `M-1` as the error handler leaves it, whole, and the cell address
+`pointer(symbol) + M-1` follows 16.2's address rule.
+
+**%EXTERNAL-VALUE-CELL** (`XEVC`, uc-fctns 2094-2099). VALUE-CELL-LOCATION's
+check and pop (the routine calls `XVCL`): a non-symbol at `sp` traps
+7773 as above, not popped, no restart. Then the `TRANSPORT-IVC` read at
+`pointer(symbol) + 1` (the value cell). `t` := the `DTP-LOCATIVE` word
+with pointer `L` (2099). For a value cell holding an external-value-cell
+pointer, as a special or closed-over variable's does, the result
+addresses the external cell; otherwise the value cell itself. The value
+read is not used. Pops 1.
+
+**BOUNDP and FBOUNDP** (`XBOUNP`, `XFCTNP`, `XBOUNP1`, 2289-2305).
+`k` := 1 for BOUNDP (the value cell) or 2 for FBOUNDP (the function
+cell), kept in `M-1`.
+
+1. The word at `sp` must be `DTP-SYMBOL` (`TRAP-UNLESS-SYM`), else trap
+   10155 `ARGTYP SYMBOL PP 0 XBOUNP1`, not popped, `t` unchanged. The
+   restart (entry 10154, resuming at `XBOUNP1`, 10155) reruns the check
+   on the replacement left at `sp`, with `k` from `M-1`. BOUNDP and
+   FBOUNDP share the entry; `M-1` tells them apart.
+2. Pop it. The `TRANSPORT-IVC` read at `pointer(symbol) + k`.
+3. `t` := `NIL` if the word returned is `DTP-NULL` (1); any other data
+   type gives `T`.
 
 Pops 1.
 
-### 19.5 Type predicates: NUMBERP, FIXNUMP, STRINGP, NAMED-STRUCTURE-P
+**SYMEVAL and FSYMEVAL** (`XSYMEV`, `XFCTEV`, `XSYME2`, 2123-2136). `k`
+:= 1 for SYMEVAL or 2 for FSYMEVAL, kept in `M-1`.
+
+1. The check of BOUNDP step 1, with its own entry: trap 10007 `ARGTYP
+   SYMBOL PP T XSYME2`, not popped, `t` unchanged. The restart (entry
+   10006, resuming at `XSYME2`, 10007) reruns the check on the
+   replacement at `sp`, `k` from `M-1`.
+2. Pop it. Typed read by `TRANSPORT` at `pointer(symbol) + k`, with
+   4.1's outcomes: external-value-cell pointers and forwards are
+   followed; `DTP-TRAP`, `DTP-FREE` and new-space `DTP-NULL` (an unbound
+   variable or an undefined function) take the transport trap protocol
+   of 4.1, `t` at the trap being the previous instruction's `t`, and
+   the replacement word, not dispatched again, is the word returned.
+3. `t` := the typed pointer of the word returned.
+
+Pops 1.
+
+**%FUNCTION-INSIDE-SELF** (`XFUNCTION-INSIDE-SELF`, uc-cr 2943-2955).
+No arguments. `s` := the word `SELF` (4.6 step 1) with its CDR code
+cleared, put in `t`. On the data type of `s`:
+
+* `DTP-INSTANCE` (23): `TRANSPORT-HEADER` read at `pointer(s)`, giving
+  the instance header `h` (its data type is not checked); then typed
+  read (`TRANSPORT`) at `pointer(h) + 4`, the descriptor's
+  `%INSTANCE-DESCRIPTOR-FUNCTION` word (qcom 1372; the offsets of
+  `docs/callee-contract.md` 6.1). `t` := the typed pointer of the word
+  returned.
+* `DTP-CLOSURE` (20), `DTP-ENTITY` (25): typed read (`TRANSPORT`) at
+  `pointer(s)`, the closure's function (the read of the CAR step,
+  `QCAR4`, uc-fctns 29-31); `t` := the typed pointer of the word
+  returned.
+* Any other data type, `DTP-STACK-CLOSURE` and `NIL` included: `t`
+  stays `s`.
+
+Pops 0. A `TRANS-TRAP` in the header read runs 18.B5's protocol; one in
+a `TRANSPORT` read runs 4.1's. At either, `t` is `s`.
+
+**%ARGS-INFO** (`XARGI`, `XARGI0`, uc-cr 3006-3053; `XARGI-DISPATCH`,
+uc-par 1831-1864). Pop the function into `g` (`M-S`, typed pointer).
+The walk is the one `docs/callee-contract.md` 12.4 step 1 runs for
+`INTERNAL-APPLY`; this row returns the whole descriptor. Repeat, on the
+data type of `g`:
+
+* `DTP-SYMBOL` (`XARGI3`): `g` := the typed pointer of the word the
+  `TRANSPORT` read at `pointer(g) + 2` (the function cell) returns;
+  repeat.
+* `DTP-CLOSURE`, `DTP-ENTITY`, `DTP-STACK-CLOSURE` (`XAGICL`): `t` :=
+  `DTP-LIST` with pointer `pointer(g)`; run the CAR step of 12.3 on it
+  (a `TRANSPORT` read at `pointer(g)`); `g` := the resulting `t`;
+  repeat.
+* `DTP-U-ENTRY` (`XAGUE1`): raw read of the word `me` at
+  `A-V-MICRO-CODE-ENTRY-AREA + pointer(g)` (callee contract 3 step 2;
+  there is no range check against `%NUMBER-OF-MICRO-ENTRIES` here, the
+  address follows 16.2's rule). If `me` is not `DTP-FIX`, the function
+  is no longer microcoded: `g` := the typed pointer of the word the
+  `TRANSPORT` read at the same address returns (the CADR dispatches the
+  word it read through `TRANSPORT`, `XAGUE3`); repeat. Otherwise
+  `t` := the typed pointer of the word the `TRANSPORT` read at
+  `A-V-MICRO-CODE-ENTRY-ARGS-INFO-AREA + pointer(g)` returns; end.
+* `DTP-FEF-POINTER` (`XAGM1`): `t` := the typed pointer of the word the
+  `TRANSPORT` read at `pointer(g) + 3` (`%FEFHI-FAST-ARG-OPT`,
+  `fef.json`) returns; end.
+* `DTP-ARRAY-POINTER` (`XAGAR1`): `TRANSPORT-HEADER` read at
+  `pointer(g)` giving `h` (its data type is not checked); `r` := its
+  rank (bits 12-14); `t` := `FIX (r + 64 r)`, the rank in both
+  `%%ARG-DESC-MAX-ARGS` (bits 0-5) and `%%ARG-DESC-MIN-ARGS` (bits 6-11,
+  qcom 530-531); end.
+* `DTP-STACK-GROUP` (`XAGISG`): `t` := `FIX 77` (octal), all ones in
+  `%%ARG-DESC-MAX-ARGS` and every other bit 0; end.
+* `DTP-NULL`, `DTP-FIX`, `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE`,
+  `DTP-LIST`, `DTP-SMALL-FLONUM`, `DTP-SELECT-METHOD`, `DTP-INSTANCE`,
+  `DTP-CHARACTER` (the dispatch's return entries): `t` := `FIX 1000077`
+  (octal), `%%ARG-DESC-INTERPRETED` (bit 18, qcom 527) and all ones in
+  `%%ARG-DESC-MAX-ARGS`; end.
+* `DTP-TRAP`, `DTP-FREE`, `DTP-SYMBOL-HEADER`, `DTP-HEADER`, the
+  forwards 8-12, `DTP-ARRAY-HEADER`, `DTP-INSTANCE-HEADER`,
+  `DTP-SELF-REF-POINTER` and the unused codes 29-31: the CADR halts
+  (`ILLOP`); the runtime stops with a report naming the row and the
+  type.
+
+Deliver `t`. Pops 1. Every iteration makes a funnel read, so 3.2's
+work budget bounds the walk: a function cell chain or closure chain
+that loops reaches 3.2's limit and stops `UNIMPLEMENTED` with 3.2's report and state. `t` changes only in the
+closure step, which leaves it the new `g`, and at the end; at a trap
+in a symbol, U-entry or FEF read, `t` is the previous instruction's
+`t` or the last closure step's result.
+
+### 19.5 Type predicates
 
 **NUMBERP** (`XNUMBP`; dispatch `POPJ-IF-NOT-NUMBER`, uc-par 1795-1827).
 Pop x; on its data type: `DTP-FIX` (5), `DTP-EXTENDED-NUMBER` (6) and
@@ -6129,6 +6260,32 @@ data type is not checked. Pops 1.
 
 Pops 1. The leader reads of step 3 are raw (`CHECK-PAGE-READ` with no
 transport dispatch, 2328-2333); the slot read of step 5 is typed.
+
+**ARRAYP** (`XARRAYP`) and **CHARACTERP** (`XCHARACTERP`). Pop x; `T`
+if its data type is `DTP-ARRAY-POINTER` (17), respectively
+`DTP-CHARACTER` (28), else `NIL`, for every data type (a stack group is
+not an array). Nothing is read. Pops 1.
+
+**INTEGERP** (`XFIXP`, uc-fctns 1124-1135). Pop x.
+
+1. `DTP-FIX`: `T`.
+2. `DTP-EXTENDED-NUMBER` (6): `t` := `T`, then `TRANSPORT-HEADER` read
+   at `pointer(x)` giving `h` (its data type is not checked). `T` if
+   `h`'s `%%HEADER-TYPE-FIELD` (bits 19-23, qcom 335) is
+   `%HEADER-TYPE-BIGNUM` (6, `word.json` `Q-HEADER-TYPES`), else `NIL`.
+3. Any other data type: `NIL`.
+
+Pops 1. A `TRANS-TRAP` in the header read runs 18.B5's protocol, with
+`t` = `T`. The CADR compares the header type with `M-4`, set before the
+read, and `M-4` is not among the registers a stack group saves (3.1),
+so a proceed of that trap cannot be resumed as the CADR would: a
+proceed stops `UNIMPLEMENTED` (19.11, MQ9).
+
+**VECTORP** (`XVECTORP`, uc-array 919-928). Pop x (`M-A`). If it is not
+`DTP-ARRAY-POINTER`, `NIL`. Otherwise `TRANSPORT-HEADER` read at
+`pointer(x)` giving `h`: `T` if its rank (bits 12-14) is 1, else `NIL`,
+whatever the array type, displaced and leader bits. The header's own
+data type is not checked. Pops 1.
 
 ### 19.6 ARRAY-LENGTH
 
@@ -6422,19 +6579,56 @@ bound, and the open call blocks above the new `sp` are flushed with
 12.12's checks. Deliver `t`. Stack effect: pops 2 + `M-B`, then the
 delivery's.
 
+**POP-M-FROM-UNDER-N** (`XPOP-M-FROM-UNDER-N`, uc-cr 2876-2894).
+Arguments `(NUM-POPS NUM-TO-KEEP)`: the compiler emits it to `D-IGNORE`
+after pushing `FIX n` and `FIX k`, to drop `n` words from under the `k`
+values on top of the stack (`sys/sys/qcp2.lisp` 2103-2106, for `k` of
+2 or more).
+
+1. Pop k (`M-1` := its pointer, 25 bits, any data type), then n (`M-2`
+   := its pointer).
+2. Unless `sp >= ap + n + k` (signed, `sp` after the two pops), the
+   copy's destination `b + 1` below would reach the frame's function
+   word or the frames below: the runtime stops `UNIMPLEMENTED` naming
+   the row, n and k (19.12 MQ4).
+3. `b` := `sp - k - n` (`M-B`), at least `ap` by step 2. The open call
+   blocks above `b` are flushed as 12.12 flushes those above the new
+   `sp` (`XPOPIP-1`: while `b < ipmark`, with 12.12's checks), before
+   `sp` changes. 12.12's `ILLEGAL-INSTRUCTION` trap (`ipmark` equal to
+   `ap`) cannot be reached here: the flush runs only while `ipmark`
+   is above `b`, and so above `ap`.
+4. `c` := k, or 1 when k is 0: the CADR's copy loop makes its push in
+   the delay slot of the loop's jump, so it copies at least one word,
+   and with k 0 that word is the popped n at `sp + 1`. The `c` words at
+   `sp - k + 1` to `sp - k + c` are copied, lowest first, to `b + 1` to
+   `b + c`: whole words, CDR codes kept, raw PDL accesses with no write
+   test, as the CADR moves words within its PDL buffer. `sp` := `b + c`.
+
+`t` is unchanged and the delivery of 6.6 delivers it. Stack effect:
+pops 2 + n (1 + n when k is 0).
+
 ### 19.10 Traps and continuations
 
 As 16.12. The live values each site hands over:
 
 | Row | Trap site | Resumes with | Live values |
 |---|---|---|---|
-| RPLACA, SETCAR | 6333 | the CAR store's dispatch (restart 6332) | `M-S` x, `M-T` v, `M-A` r |
-| RPLACD, SETCDR | 6365, 6366 | the CDR store's dispatch (restart 6364) | `M-S`, `M-T`, `M-A` |
+| RPLACA, SETCAR | 6333 | the CAR store's dispatch (restart entry 6332, resuming at 6333) | `M-S` x, `M-T` v, `M-A` r |
+| RPLACD, SETCDR | 6365, 6366 | the CDR store's dispatch (restart entry 6364, resuming at 6365) | `M-S`, `M-T`, `M-A` |
 | RPLACD, SETCDR | 6375 | none | `VMA` the location word, `M-S`, `M-T`, `M-A` |
 | RPLACD, SETCDR | 6414 | none | `M-S`; `r` and the location word pushed |
 | RPLACD, SETCDR | the allocation of 19.3 step 5 | the allocator's restart, then steps 5-7 | `r`, location word, `w`, `v` on the stack (`docs/allocator-contract.md` section 3's traps) |
-| VALUE-, PACKAGE-CELL-LOCATION | 7773 | none | the argument at `sp` |
-| FBOUNDP | 10155 | `XBOUNP1` | the argument at `sp` (the `TRANSPORT-IVC` read does not trap) |
+| VALUE-, PACKAGE-CELL-LOCATION, %EXTERNAL-VALUE-CELL | 7773 | none | the argument at `sp` |
+| BOUNDP, FBOUNDP | 10155 | `XBOUNP1` | the argument at `sp`; `M-1` k (the `TRANSPORT-IVC` read never traps `TRANS-TRAP`) |
+| SYMEVAL, FSYMEVAL | 10007 | `XSYME2` | the argument at `sp`; `M-1` k |
+| SYMEVAL, FSYMEVAL | `TRANS-TRAP` of the cell read | that read (section 4.1), the delivery | `VMA` the cell's location; `M-1` |
+| %FUNCTION-INSIDE-SELF | `TRANS-TRAP` of the header read (18.B5) or of the function read (4.1) | that read, then the rest of 19.4's step | `t` = s |
+| %ARGS-INFO | `TRANS-TRAP` of a function-cell read or of a not-microcoded U-entry's read | that read (section 4.1), then `g` := the word and the walk | `M-S` g; `t` as 19.4 says |
+| %ARGS-INFO | `TRANS-TRAP` of the FEF word read or of the args-info word read | that read (section 4.1), then `t` := the word and the delivery | `M-S` g; `t` as 19.4 says |
+| %ARGS-INFO | the CAR step of a closure | that step (12.2), then `g` := `t` and the walk | `t` the step's input; `M-S` g |
+| %ARGS-INFO | `TRANS-TRAP` of the array header read | 18.B5, then the result | `M-S` g |
+| INTEGERP | `TRANS-TRAP` of the header read | 18.B5; a proceed stops (19.11) | `t` = `T` |
+| VECTORP | `TRANS-TRAP` of the header read | 18.B5, then the rank test | `M-A` x |
 | NAMED-STRUCTURE-P | `TRANS-TRAP` of the slot read or of the closure's function read (step 5); 10471 | that read, then step 5 (section 4.1); none for 10471 | `M-A` x |
 | ARRAY-LENGTH | 10767 | `GAHDR` | `M-A` |
 | ASSQ | the CAR-and-CDR step | that step, then 2-4 | `t`; `M-D` k; `M-B` the alist |
@@ -6456,10 +6650,13 @@ As 16.12. The live values each site hands over:
 
 `STACK-FRAME-TOO-LARGE` names no restart: the error handler reports it
 and cannot proceed. A `TRANS-TRAP` in the `TRANSPORT-HEADER` read of STRINGP,
-NAMED-STRUCTURE-P, ARRAY-LENGTH or the header queries of 19.6 (through `GAHDR`) runs 18.B5's
+VECTORP, INTEGERP, NAMED-STRUCTURE-P, ARRAY-LENGTH or the header
+queries of 19.6 (through `GAHDR`), %FUNCTION-INSIDE-SELF or %ARGS-INFO
+runs 18.B5's
 protocol, and NAMED-STRUCTURE-P's element-0 decode of an indirect array
-is 18.B4's. A `TRANS-TRAP` in a typed read of a value (FBOUNDP's
-function cell, ASSQ's steps, NAMED-STRUCTURE-P's slot) runs section
+is 18.B4's. A `TRANS-TRAP` in a typed read of a value (SYMEVAL's and
+FSYMEVAL's cell, %ARGS-INFO's and %FUNCTION-INSIDE-SELF's `TRANSPORT`
+reads, ASSQ's steps, NAMED-STRUCTURE-P's slot) runs section
 4.1's protocol with the continuation above.
 
 ### 19.11 Stops and halts
@@ -6477,13 +6674,16 @@ instruction's start, `pc` past it.
 * **%REGION-NUMBER** on an address outside the paged space: stops as
   `lm_region_number` does (19.13).
 * **%MAKE-EXPLICIT-STACK-LIST with `n'` above `sp - ap`; the starred row
-  with `n'` below 2; SHRINK-PDL-SAVE-TOP with a count above `sp - ap`**:
-  stop (MQ4).
+  with `n'` below 2; SHRINK-PDL-SAVE-TOP with a count above `sp - ap`;
+  POP-M-FROM-UNDER-N with `sp` below `ap + n + k`**: stop (MQ4).
+* **A proceed of a `TRANS-TRAP` in INTEGERP's header read**: stop
+  `UNIMPLEMENTED` naming the row and the replacement word (MQ9).
 * **A write test that would copy a stack closure** in the list store,
   the cons store or %STORE-CONDITIONAL's store: stops as the typed
   write's does (design 4.5).
-* **Halts**: NUMBERP's halt types; `GAHDR`'s non-header word (16.7), in
-  ARRAY-LENGTH and the header queries of 19.6.
+* **Halts**: NUMBERP's halt types; %ARGS-INFO's halt types (19.4);
+  `GAHDR`'s non-header word (16.7), in ARRAY-LENGTH and the header
+  queries of 19.6.
 * **Raw and typed accesses** stop, fault or halt as the funnel's do
   (section 1); %P-LDB, %P-DPB, %P-POINTER, %P-LDB-OFFSET and the
   locative rows reach any mapped address, unboxed data included.
@@ -6507,9 +6707,11 @@ instruction's start, `pc` past it.
   microcode does not check `n` against the frame; the bounds of 19.9 are
   the runtime's. SHRINK-PDL-SAVE-TOP's count is bounded the same way;
   the CADR lowers its 10-bit PDL pointer and compares modulo the buffer
-  (uc-cr 2819-2822). Experiment: the lockstep reports the counts these rows
-  meet over a boot (the boot runs them 35,558 times). Default: the
-  stops.
+  (uc-cr 2819-2822). POP-M-FROM-UNDER-N's counts are bounded the same
+  way; its k of 0, which the compiler does not emit, is specified from
+  the routine (19.9 step 4). Experiment: the lockstep reports the counts these rows
+  meet over a boot (the boot runs them 35,558 times, POP-M-FROM-UNDER-N
+  185 times). Default: the stops.
 * **MQ5. NAMED-STRUCTURE-P on a long, displaced or multi-dimensional
   array without a leader.** Step 4 follows `ARRAY-DECODE-1-FORCE-A-Q`
   and `ARRAY-DECODE-1-UNUSUAL`; named structures in the world have
@@ -6537,6 +6739,21 @@ instruction's start, `pc` past it.
   Experiment: the purpose-made run of `tests/fixtures/100/s011/uncovered.txt`
   extended with these rows, compared at each instruction. Default: as
   specified.
+* **MQ9. INTEGERP resumed after a header-read trap.** The CADR's resumed
+  routine compares the header type with `M-4`, which the trap does not
+  save (3.1), so what it returns depends on what the error handler's
+  stack group left in `M-4`. Experiment: in the reference, point a
+  `DTP-EXTENDED-NUMBER` at a `DTP-NULL` word, run INTEGERP on it,
+  proceed the trap with a bignum header and read the result. Default:
+  the trap is taken and a proceed stops; an extended number whose
+  header traps is a damaged object.
+* **MQ10. No fixture runs the symbol, predicate, function and
+  POP-M-FROM-UNDER-N rows of 19.4, 19.5 and 19.9 named in the opening
+  paragraph.** BOUNDP, SYMEVAL, FSYMEVAL, %EXTERNAL-VALUE-CELL,
+  %FUNCTION-INSIDE-SELF, %ARGS-INFO, ARRAYP, INTEGERP, CHARACTERP,
+  VECTORP and POP-M-FROM-UNDER-N rest on the routines cited in 19.1;
+  their examples in 19.14 are derived. Experiment: a reference fixture
+  for each. Default: as specified.
 
 ### 19.13 Dependencies and the rows left to other packages
 
@@ -6639,10 +6856,44 @@ length word at `0x6001` is `FIX 1` and element 0 at `0x6000` is `FIX
 **%ASSURE-PDL-ROOM.** `ap` = 500, `sp` = 521 with `FIX 300` at 521. Pop:
 `sp` = 520, `d` = 19, `d + 300` = 319 > 248: trap 2604.
 
+The examples below are derived from the routines (MQ10); octal values.
+
+**BOUNDP, SYMEVAL and %EXTERNAL-VALUE-CELL of a special.** Symbol `S`
+= `DTP-SYMBOL` pointer 20000. Word 20001 (its value cell) is
+`DTP-EXTERNAL-VALUE-CELL-POINTER` pointer 30000; word 30000 is
+`DTP-NULL` pointer 20000 (unbound). BOUNDP: pop `S`; the
+`TRANSPORT-IVC` read at 20001 follows the pointer to 30000 and returns
+the `DTP-NULL` word; `t` := `NIL`. %EXTERNAL-VALUE-CELL: the same read;
+`t` := `DTP-LOCATIVE` pointer 30000. SYMEVAL: the `TRANSPORT` read
+follows to 30000 and traps `TRANS-TRAP`: `FIX 20000` and `FIX 1` are
+pushed, `t` is what the previous instruction left, `VMA` is 30000 and
+`M-1` is 1. If the error handler proceeds with `FIX 5` pushed, the
+restart pops it and the two words, and `t` := `FIX 5`. With word 30000
+holding `FIX 7` instead, BOUNDP gives `T` and SYMEVAL `FIX 7`.
+
+**%ARGS-INFO of a symbol naming a compiled function.** `g` = symbol
+`F`, pointer 21000; word 21002 holds `DTP-FEF-POINTER` 40000; word
+40003 holds `FIX 202` (two required arguments). Pop `F`; the function
+cell read gives the FEF; the read at 40003 gives `t` := `FIX 202`. A
+rank-2 array gives the same `FIX 202`; a list (an interpreted
+function) gives `FIX 1000077`.
+
+**INTEGERP.** x = `DTP-EXTENDED-NUMBER` pointer 50000, the word at 50000
+a `DTP-HEADER` whose bits 19-23 are 6: `T`. With
+`%HEADER-TYPE-FLONUM` there: `NIL`. x = `FIX 3`: `T` with no read.
+
+**POP-M-FROM-UNDER-N.** `ap` = 500, `ipmark` = 500 (no open block),
+`sp` = 511; words 503-505 are to be dropped, 506 and 507 hold values
+`a` and `b`, 510 holds `FIX 3` and 511 `FIX 2`. Pop k = 2 and n = 3:
+`sp` = 507 >= `ap + n + k` = 505. `b` = 502, not below `ipmark`, so no
+block is flushed. Words 506 and 507 are copied to 503 and 504; `sp` :=
+504. `t` is unchanged.
+
 ### 19.15 Catalog rows
 
-`profiles/100/catalog/contracts.json` gives the 33 rows of 19.1 with
-this section as their contract and status `specified`.
+`profiles/100/catalog/contracts.json` gives the 44 rows of 19.1 with
+this section as their contract; a row whose handler the runtime does
+not have has status `specified`.
 
 ## 20. Misc primitives (S3.10, fourth group)
 

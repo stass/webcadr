@@ -106,7 +106,7 @@
   103           434         346          88  implemented  MISC 232                         LSH
   104           404         235         169  implemented  MISC 512                         FIXNUMP
   105           383         291          92  implemented  MISC 415                         %XBUS-READ
-  106           377         127         250  unverified  MISC 322                         %FUNCTION-INSIDE-SELF
+  106           377         127         250  specified   MISC 322                         %FUNCTION-INSIDE-SELF
   107           356         276          80  implemented  MISC 510                         NAMED-STRUCTURE-P
   108           346         232         114  specified   MISC 362                         ARRAY-ACTIVE-LENGTH
   109           333          98         235  specified   MISC 324                         COPY-ARRAY-PORTION
@@ -116,16 +116,16 @@
   113           282         187          95  implemented  MISC 204                         %LOGDPB
   114           277         120         157  implemented  MISC 258                         %RETURN-N
   115           258         208          50  implemented  MISC 388                         AP-LEADER
-  116           231         163          68  unverified  MISC 379                         ARRAYP
+  116           231         163          68  specified   MISC 379                         ARRAYP
   117           230          78         152  implemented  MISC 481                         SET-AR-2
   118           213         176          37  implemented  MISC 215                         RPLACA
   119           207         181          26  implemented  MISC 347                         %OPEN-CALL-BLOCK
-  120           196         144          52  unverified  MISC 219                         INTEGERP
+  120           196         144          52  specified   MISC 219                         INTEGERP
   121           190         187           3  implemented  MISC 420                         SPECIAL-PDL-INDEX
   122           189         109          80  unverified  MISC 328                         INTERNAL-FLOOR-2
   123           189          37         152  implemented  QIND1 LOGIOR                     LOGIOR
   124           188         113          75  specified   MISC 412                         %STORE-CONDITIONAL
-  125           185         105          80  unverified  MISC 252                         POP-M-FROM-UNDER-N
+  125           185         105          80  specified   MISC 252                         POP-M-FROM-UNDER-N
   126           185         134          51  implemented  MISC 272                         NTHCDR
   127           182         108          74  implemented  MISC 200                         %MAKE-POINTER
   128           179         107          72  specified   MISC 389                         %P-LDB-OFFSET
@@ -137,20 +137,20 @@
   134           150         143           7  implemented  QICDAR CDAR                      CDAR
   135           138          89          49  implemented  MISC 246                         CONS
   136           137          62          75  unverified  MISC 544                         CHAR-UPCASE
-  137           134         127           7  unverified  MISC 251                         SYMEVAL
+  137           134         127           7  specified   MISC 251                         SYMEVAL
   138           133         133           0  implemented  MISC 401                         %CHANGE-PAGE-STATUS
   139           127         106          21  implemented  MISC 350                         %ASSURE-PDL-ROOM
-  140           122          74          48  unverified  MISC 514                         CHARACTERP
+  140           122          74          48  specified   MISC 514                         CHARACTERP
   141           116          80          36  specified   MISC 196                         %POINTER
   142           109         106           3  specified   MISC 293                         %P-POINTER
   143           107          60          47  specified   MISC 410                         %P-CONTENTS-AS-LOCATIVE-OFFSET
-  144           104          23          81  unverified  MISC 340                         %EXTERNAL-VALUE-CELL
+  144           104          23          81  specified   MISC 340                         %EXTERNAL-VALUE-CELL
   145           103         103           0  specified   MISC 432                         %REGION-NUMBER
-  146            99          67          32  unverified  MISC 384                         FSYMEVAL
+  146            99          67          32  specified   MISC 384                         FSYMEVAL
   147            96          96           0  specified   MISC 409                         %P-CONTENTS-AS-LOCATIVE
   148            95          81          14  implemented  MISC 216                         RPLACD
   149            92          83           9  implemented  MISC 244                         NCONS
-  150            90          53          37  unverified  MISC 504                         VECTORP
+  150            90          53          37  specified   MISC 504                         VECTORP
   151            89          14          75  specified   MISC 312                         *THROW
   152            87          87           0  implemented  MISC 444                         %FINDCORE
   153            87          87           0  implemented  MISC 445                         %PAGE-IN
@@ -158,7 +158,7 @@
   155            81          63          18  implemented  AREFI-NEW SET-AR-1               SET-AR-1
   156            80          80           0  specified   MISC 281                         STORE-ARRAY-LEADER
   157            79          17          62  implemented  MISC 262                         %BIND
-  158            79          65          14  unverified  MISC 346                         %ARGS-INFO
+  158            79          65          14  specified   MISC 346                         %ARGS-INFO
   159            79          63          16  implemented  MISC 536                         PACKAGE-CELL-LOCATION
   160            78          38          40  implemented  MISC 469                         SETCDR
   161            77          32          45  implemented  MISC 221                         EQUAL
@@ -173,7 +173,7 @@
   170            66          30          36  implemented  MISC 192                         %LOAD-FROM-HIGHER-CONTEXT
   171            65          36          29  implemented  MISC 271                         NTH
   172            64          64           0  unverified  MISC 202                         %P-STORE-CONTENTS
-  173            63          33          30  unverified  MISC 382                         BOUNDP
+  173            63          33          30  specified   MISC 382                         BOUNDP
   174            62          39          23  unverified  MISC 231                         GET-PNAME
   175            59          45          14  implemented  MISC 239                         MINUS
   176            58          44          14  unverified  MISC 182                         CADDAR

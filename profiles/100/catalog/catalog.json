@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "0e78956dba81893176ea02cf835c8a68129a8c96bc0d1f5315a0cb25ddf39331"
+      "sha256": "5cf4e37daa580ed3f2de967145014b8bb95b99ea01144938a43ab0814a9df1e4"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -8322,7 +8322,7 @@
         "M-S, M-T, M-A (in the continuation at a trap)"
       ],
       "traps": [
-        "ARGTYP CONS M-S 0 RPLACA (6333) on any other x, restart RPLACA (6332) reruns the dispatch; r is not recomputed",
+        "ARGTYP CONS M-S 0 RPLACA (6333) on any other x, restart RPLACA (entry 6332, resuming at 6333) reruns the dispatch; r is not recomputed",
         "RPLACA of an instance stops UNIMPLEMENTED (section 19.11)",
         "write test of a stack closure stops; the extra-PDL outcome is lm_alloc_write_test (section 5)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
@@ -8387,7 +8387,7 @@
         "M-S, M-T, M-A, M-I (in the continuation at a trap)"
       ],
       "traps": [
-        "ARGTYP CONS M-S 0 RPLACD (6365, 6366), restart RPLACD (6364)",
+        "ARGTYP CONS M-S 0 RPLACD (6365, 6366), restart RPLACD (entry 6364, resuming at 6365)",
         "BAD-CDR-CODE VMA (6375) on CDR-ERROR, no restart",
         "RPLACD-WRONG-REPRESENTATION-TYPE M-S (6414) on a CDR-NEXT or CDR-NIL cell outside a list region, no restart",
         "the allocator's traps in the new cons (docs/allocator-contract.md section 3)",
@@ -8542,13 +8542,27 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.5: pop x; T if DTP-FIX; for DTP-EXTENDED-NUMBER, T if its TRANSPORT-HEADER read header has header type %HEADER-TYPE-BIGNUM, else NIL; any other type NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "TRANS-TRAP in the TRANSPORT-HEADER read: section 18.B5's protocol with t = T; a proceed stops UNIMPLEMENTED (section 19.11, MQ9)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -8568,7 +8582,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 144,
         "listener": 52
@@ -10366,13 +10380,30 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT read of its value cell (external-value-cell pointers followed), t := the typed pointer read; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP T XSYME2 (10007), not popped, restart entry 10006, resuming at XSYME2 (10007), with M-1 = 1",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1); an unbound variable (DTP-NULL) traps here",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop when an address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10392,7 +10423,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 127,
         "listener": 7
@@ -10416,13 +10447,30 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.9: pop k, then n; stop unless sp >= ap + n + k; flush the open call blocks above b = sp - k - n (section 12.12); copy c = k (1 when k is 0) words from sp - k + 1 up to b + 1, sp := b + c; t unchanged; deliver by section 6.6",
+      "stack_effect": "pops 2 + n (1 + n when k is 0; the top words move down by n); deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "ipmark",
+        "call-state words of the flushed open call blocks",
+        "the k words copied"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "pc",
+        "the words at b + 1 .. b + c",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop UNIMPLEMENTED when sp (after the pops) is below ap + n + k (section 19.12 MQ4)",
+        "stop on an ipmark the call-state word does not lower within the frame (section 12.12)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10437,7 +10485,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 105,
         "listener": 80
@@ -14451,13 +14499,29 @@
       "arguments": 0,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.4: s := SELF without its CDR code; an instance gives the TRANSPORT read of its descriptor's function word (header pointer + 4), a closure or entity the TRANSPORT read of its function, anything else s; deliver by section 6.6",
+      "stack_effect": "pops 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "SELF (A-memory word 61)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "TRANS-TRAP in the TRANSPORT-HEADER read: section 18.B5's protocol",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop when an address does not fit in 25 bits (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -14472,7 +14536,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 127,
         "listener": 250
@@ -15504,13 +15568,28 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT-IVC read of its value cell, t := DTP-LOCATIVE to the location the read ended at (after any external-value-cell pointer or forward); deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP T (7773) on a non-symbol, not popped, no restart",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop when an address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -15525,7 +15604,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 23,
         "listener": 81
@@ -15799,13 +15878,34 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.4: pop the function; walk symbols (function cell), closures, entities and stack closures (CAR) and unmicrocoded U-entries to a FEF (its %FEFHI-FAST-ARG-OPT word), a microcoded U-entry (its args-info word), an array (FIX rank in min and max), a stack group (FIX 77) or a constant type (FIX 1000077); deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "A-V-MICRO-CODE-ENTRY-AREA",
+        "A-V-MICRO-CODE-ENTRY-ARGS-INFO-AREA",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-S (the walk's function, in the continuation at a trap)"
+      ],
+      "traps": [
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1)",
+        "TRANS-TRAP in the TRANSPORT-HEADER read: section 18.B5's protocol",
+        "halt (stop with a report) on DTP-TRAP, DTP-FREE, a header, forward or self-reference type, or an unused type (section 19.4)",
+        "a walk that reaches the limit of section 3.2 stops UNIMPLEMENTED with the state section 3.2 gives",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop when an address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -15820,7 +15920,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 65,
         "listener": 14
@@ -17530,13 +17630,24 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.5: pop x, T if DTP-ARRAY-POINTER else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -17551,7 +17662,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 163,
         "listener": 68
@@ -17590,7 +17701,7 @@
         "frame state through S2.7 (D-RETURN, D-LAST)"
       ],
       "traps": [
-        "ARGTYP SYMBOL PP 0 XBOUNP1 (10155), not popped, restart XBOUNP1 (10154)",
+        "ARGTYP SYMBOL PP 0 XBOUNP1 (10155), not popped, restart entry 10154, resuming at XBOUNP1 (10155), with M-1 = 2",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
         "stop on a pop below the regular PDL origin (section 1)"
       ],
@@ -17693,13 +17804,29 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT-IVC read of its value cell, t := NIL if DTP-NULL else T; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP 0 XBOUNP1 (10155), not popped, restart entry 10154, resuming at XBOUNP1 (10155), with M-1 = 1",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop when an address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -17714,7 +17841,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 33,
         "listener": 30
@@ -17784,13 +17911,30 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.4: the word at sp must be a symbol; pop it, TRANSPORT read of its function cell, t := the typed pointer read; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)",
+        "M-1 (in the continuation at a trap)"
+      ],
+      "traps": [
+        "ARGTYP SYMBOL PP T XSYME2 (10007), not popped, restart entry 10006, resuming at XSYME2 (10007), with M-1 = 2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1); an undefined function (DTP-NULL) traps here",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop when an address does not fit in 25 bits (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -17810,7 +17954,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 67,
         "listener": 32
@@ -22268,7 +22412,7 @@
         "M-S, M-T, M-A (in the continuation at a trap)"
       ],
       "traps": [
-        "ARGTYP CONS M-S 0 RPLACA (6333) on any other x, restart RPLACA (6332) reruns the dispatch; r is not recomputed",
+        "ARGTYP CONS M-S 0 RPLACA (6333) on any other x, restart RPLACA (entry 6332, resuming at 6333) reruns the dispatch; r is not recomputed",
         "SETCAR of an instance stops UNIMPLEMENTED (section 19.11)",
         "write test of a stack closure stops; the extra-PDL outcome is lm_alloc_write_test (section 5)",
         "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
@@ -22333,7 +22477,7 @@
         "M-S, M-T, M-A, M-I (in the continuation at a trap)"
       ],
       "traps": [
-        "ARGTYP CONS M-S 0 RPLACD (6365, 6366), restart RPLACD (6364)",
+        "ARGTYP CONS M-S 0 RPLACD (6365, 6366), restart RPLACD (entry 6364, resuming at 6365)",
         "BAD-CDR-CODE VMA (6375) on CDR-ERROR, no restart",
         "RPLACD-WRONG-REPRESENTATION-TYPE M-S (6414) on a CDR-NEXT or CDR-NIL cell outside a list region, no restart",
         "the allocator's traps in the new cons (docs/allocator-contract.md section 3)",
@@ -24141,13 +24285,27 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.5: pop x; an array pointer whose TRANSPORT-HEADER read header has rank 1 gives T, anything else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "TRANS-TRAP in the TRANSPORT-HEADER read: section 18.B5's protocol",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -24162,7 +24320,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 53,
         "listener": 37
@@ -24652,13 +24810,24 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 19.5: pop x, T if DTP-CHARACTER else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -24673,7 +24842,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 74,
         "listener": 48
