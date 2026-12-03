@@ -135,10 +135,17 @@ binaries and the Wasm module, so a deleted file leaves nothing behind.
 Generated files are committed so the build needs neither Ruby nor the
 profile tables' tools, and their diffs are reviewed. The Makefile's
 `GENERATED` list names them, and each has a rule that writes it under
-`build/gen`; the rules always rerun. The set is one header,
-`src/core/profile_id.h`, which `tools/gen-profile-id` writes from the
-archive header of `profiles/100/*.json` and which names the profile in
-`lm --version`. Tables generated from the profile join the same list.
+`build/gen`; the rules always rerun. A generator validates its table and
+fails rather than write output from a malformed one. The set:
+
+* `src/core/profile_id.h`, which `tools/gen-profile-id` writes from the
+  archive header of `profiles/100/*.json` and which names the profile in
+  `lm --version`.
+* `include/lm/word_table.h`, which `tools/gen-word-table` writes from
+  `profiles/100/word.json`: data types, CDR codes, header and array types,
+  word, header and array fields, the fixnum range and array element sizes.
+  `include/lm/word.h` builds and reads words with it. The header states
+  its naming rule and how entries the table marks unverified appear.
 
 ## Reproducibility
 
@@ -179,7 +186,7 @@ lands.
 | `src/host/wasm.c`, `src/host/wasm-imports.txt` | `make check-wasm` | `make check` |
 | `tools/lm/` | `make check-unit` | `make check` |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
-| `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb` | `make check` |
+| `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb` or `test_gen_*.rb` | `make check` |
 | other Ruby tools, `tests/tools/` | `ruby tests/tools/test_NAME.rb` | `make check-tools` |
 | `Makefile`, `.github/`, compiler flags | `make check` | `make check`, `make check-repro` |
 | Markdown only | nothing | nothing |

@@ -248,6 +248,20 @@ that falls outside or between its packages.
   Build the second copy from a `git worktree` at another path, with a
   different `TZ` and umask.
 
+### Core words
+
+- [Low] tools/lib/lm/gen/word_table.rb: `lm_array_elements_per_q` and
+  `lm_array_bits_per_element` hold 0 both where word.json has `null` and
+  where it has no row, and the generator accepts a defined array type with
+  no row (ART-ERROR has none). A dropped row thus becomes a silent 0 that a
+  length computation may divide by. Require a row for every defined type
+  except an explicitly named one, or emit a separate "has entry" table.
+- [Low] include/lm/word.h: `lm_q_pointer` returns all 25 pointer bits,
+  including bit 24 (the fixnum sign), while design 4.1 makes a virtual
+  address 24 bits (provisional, E1). S1.4 converts a pointer to
+  `lm_vaddr_t` through one function that decides what bit 24 means there,
+  so no caller indexes `xlate` with `lm_q_pointer` directly.
+
 ## Security residuals
 
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"

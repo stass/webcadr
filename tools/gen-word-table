@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes to standard output the C header of a profile's word table: its data
+# types, CDR codes, header and array types, word, header and array fields,
+# fixnum range and array element sizes (tools/lib/lm/gen/word_table.rb).
+#
+#   tools/gen-word-table profiles/100/word.json > include/lm/word_table.h
+#
+# The header is committed; `make generate` rewrites it and `make check`
+# fails while it differs from this script's output.
+
+require "json"
+require_relative "lib/lm/gen/word_table"
+
+abort "usage: tools/gen-word-table WORD-JSON" unless ARGV.size == 1
+path = ARGV.first
+begin
+  table = JSON.parse(File.read(path), symbolize_names: true)
+  print LM::Gen::WordTable.call(table, profile: File.basename(File.dirname(path)))
+rescue LM::Error, JSON::ParserError, SystemCallError => e
+  abort "gen-word-table: #{e.message}"
+end
