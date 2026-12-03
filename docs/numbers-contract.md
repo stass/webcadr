@@ -247,7 +247,9 @@ flonum).
 
 1. **Round to 17 bits.** If bit 13 of `m` is 1, and bits 0-12 are not
    all 0 or bit 14 is 1, then `m = m + 2^13` and renormalize as in 3.2
-   step 3 (a sum of 2^31 becomes `(2^30, E + 1)`). Otherwise no change.
+   step 3: any sum of 2^31 or more (at most 2^31 + 2^13 - 1) becomes
+   `(2^30, E + 1)` once step 2 clears bits 0-13 (`SFLPCK0`, 746-747;
+   `FRND1` and `D-FRND`, 2217-2235). Otherwise no change.
    This is round to nearest, ties to even, on the 17 bits 14-30.
 2. Clear bits 0-13 of `m`. If `m` is now 0, the result is
    `DTP-SMALL-FLONUM` pointer 0, pushed with `CDR-NEXT` and in `t`.
@@ -418,7 +420,9 @@ canonical by 5.1; the remainder is discarded.
   quotient, `i - j + 2` words; a working copy of the dividend, `i + 2`
   words (header length `i + 1`); and, unless the divisor's top digit
   already has 31 significant bits, a normalized copy of the divisor,
-  `j + 1` words. Afterwards both temporaries are returned to the
+  `j + 1` words. Both temporaries are positive: their headers have
+  sign 0 whatever the operands' signs (`BIDIV-REMAINDER-COMMON`,
+  3179-3183, 3196-3201). Afterwards both temporaries are returned to the
   allocator, last consed first (section 9.3): the divisor copy, `j + 1`
   words, if it was made (`BIDIV-REMAINDER-COMMON`'s end, 3367-3373),
   then the dividend copy, `i + 2` words (`BIDIV-1`, 3082-3085). Each is
@@ -500,7 +504,15 @@ kind of the result:
 A float result of `+ - * /` is packed by `SFLPACK-P` or `FLOPACK`
 and delivered as the fixnum result is (pushed with `CDR-NEXT` and in
 `t` for ND1; `*PLUS` to `*QUO` then pop it). Float `*MAX` and `*MIN`
-pack into `t` only. `/` of two floats is `FDIV`, not a truncation.
+pack into `t` only. The pushed word always has `CDR-NEXT`; `t` keeps
+the CDR code the routine that made the result gave it: `CDR-NEXT` from
+`FIXPACK-P` (642-646), `SFLPACK-P` and `RETURN-ZERO` (3554), CDR code
+0 for a flonum (`FLOPACK`), a bignum (`BNCONS`, 2537-2539; also the
+bignum `FXBRETQ` returns, 3513-3516) and a fixnum made by a bignum path
+(`BCLEANUP-1`, 4017-4019). `POP-PP-J` (777-779) leaves `t` as it is,
+so `*PLUS` to `*QUO` and `%DIV` hand their destination that `t`.
+
+`/` of two floats is `FDIV`, not a truncation.
 Mixed operands are converted to pairs first (3.1): a fixnum or bignum
 operand is floated exactly as 3.1 says. A bignum with a small flonum
 gives a flonum (`ARITH-BIG-SFL`, 2459; `ARITH-SFL-BIG`, 2482).
@@ -538,7 +550,7 @@ except where stated:
 | `FIX` | 7.3 |
 | `INTERNAL-FLOAT` | packed as a flonum (a copy for a flonum) |
 | `SMALL-FLOAT` | packed as a small flonum |
-| `HAULONG`, `ODDP`, `EVENP` | the operand is repacked as a flonum by `FLOPACK` and pushed (a small flonum becomes a flonum here), then trap 13714 `ARGTYP INTEGER PP T`, no restart (`XHAULFLO`, 1012-1014) |
+| `HAULONG`, `ODDP`, `EVENP` | the operand, already popped, is repacked as a new flonum by `FLOPACK-P` (a small flonum becomes a flonum here): `t` is that flonum (CDR code 0) and it is pushed with `CDR-NEXT` (`M-T-TO-STACK`); then trap 13714 `ARGTYP INTEGER PP T`, no restart (`XHAULFLO`, 1012-1014; `D-FLONUM-1ARG`, 1662-1665). `FLOPACK`'s underflow trap (3.4 step 1) can come first |
 
 ### 6.4 Where an operand's type is checked
 
@@ -559,8 +571,10 @@ kind:
 The rows not in 13.5: `*MAX` 14221 `ARGTYP NUMBER PP 0 XMAX`, 14223
 `ARGTYP NUMBER M-T 1 XMAX0`; `*MIN` 14230, 14232 likewise; `%DIV` 14065
 `ARGTYP NUMBER PP 0 QDIV`, 14067 `ARGTYP NUMBER M-T 1 QDIV0`; EQL
-14166 `ARGTYP NUMBER PP 0 XEQL` (reached only for two extended numbers
-of one header word, section 8); `*PLUS` to `*QUO` use `+ - * /`'s. One-operand
+has none: its entry 14166 `ARGTYP NUMBER PP 0 XEQL` annotates a
+`D-NUMARG1` dispatch (uc-arith 1339-1344) that runs only on a
+`DTP-EXTENDED-NUMBER` word, which the table sends to `ARITH-XNM-ANY`
+(1475-1482), so it is never taken (section 8 step 3); `*PLUS` to `*QUO` use `+ - * /`'s. One-operand
 rows: `ABS` 13611, `MINUS` 13616, `ODDP` 13641, `EVENP` 13646, `FIX`
 13663, `INTERNAL-FLOAT` 13666, `SMALL-FLOAT` 13674, `HAULONG` 13702,
 each `ARGTYP NUMBER PP T` with the routine's own restart tag (`XABS`
@@ -718,6 +732,13 @@ only at the word's data type, not at the classes of 6.1:
   with `E = E + n` (n's value, 13.2) is packed by `SFLPACK-T` if `x`
   was a small flonum and by `FLOPACK` otherwise (a fixnum or bignum `x`
   gives a flonum). A zero `x` packs `(0, n)` (3.4 step 1 for `n` <= 0).
+  Both arguments are popped and `t` = `n` (its typed pointer, CDR code
+  0) before the pack (`XSCALE-FLOAT`, 873-882). For a flonum the pack's
+  traps come before its cons, so they see `t` = `n`; for a small flonum
+  `SFLPACK-T` writes `t` and pushes it before its checks, so at 13501
+  `t` and the pushed word are the small flonum with exponent field 0 and
+  at 13504 the word with the exponent's low 8 bits (3.4 steps 4-5), each
+  with `CDR-NEXT`.
 
 ### 7.5 `HAULONG` of a fixnum
 
@@ -738,7 +759,9 @@ only at the word's data type, not at the classes of 6.1:
 5. Otherwise `g` = gcd(`y`, remainder) = gcd(`|x|`, `y`); the numerator
    is `x / g` and the denominator `y / g` (positive). Each is packed by
    `FIXPACK-P` (`QDIV-REL-PRIME-1`, 1268-1271), the denominator first,
-   and pushed with `CDR-NEXT`. A part equal to 2^24 overflows (5.7):
+   and pushed with `CDR-NEXT`, so the numerator is the word at `sp` and
+   the denominator the word below it, the order `MAKE-RATIONAL` pops
+   them in. A part equal to 2^24 overflows (5.7):
    it becomes the one-digit bignum 2^24, consed (2 words) before the
    rational, and its `EXTENDED-NUMBER` word is pushed instead. This
    happens only with `g` = 1 and step 3's negation of `-2^24`: `%DIV 1
@@ -746,19 +769,45 @@ only at the word's data type, not at the classes of 6.1:
    numerator bignum 2^24. The result is a rational consed by
    `MAKE-RATIONAL` (below) from the two pushed words.
 
-The result is pushed (CDR code 0) and popped again (`POP-PP-J`): it is
-`t`. A float operand: `FDIV` (4.3), packed as 6.1 says. A bignum
+The result is pushed at `a`'s slot and popped again (`POP-PP-J`,
+777-779, which drops the word and leaves `t`), so it is `t` with the
+CDR code the packing routine gave `M-T`. By kind:
+
+| Result | Pushed word | `t` | Source |
+|---|---|---|---|
+| fixnum (steps 1, 2, 4) | `CDR-NEXT` | `CDR-NEXT` | `FIXPACK-P`, 642-646 |
+| bignum 2^24 (step 4's overflow) | `CDR-NEXT` | CDR code 0 | `FIX-OVERFLOW`, `M-T-TO-CPDL`, 667-682; `BNCONS`, 2530-2537 |
+| rational (step 5) | CDR code 0 | CDR code 0 | `MAKE-RATIONAL`'s `M-T`, then `PDL-PUSH M-T`, 1272-1274 |
+| small flonum | `CDR-NEXT` | `CDR-NEXT` | `SFLPACK-P`, 741-766 |
+| flonum | `CDR-NEXT` | CDR code 0 | `FLOPACK-P`, 792-812; `M-T-TO-STACK`, uc-macrocode 518-520 |
+
+A float operand: `FDIV` (4.3), packed as 6.1 says. A bignum
 operand (with a fixnum or bignum): the runtime stops `UNIMPLEMENTED`
 (the bignum GCD is outside this contract). Out kind: 6.5 with code 12.
 
-**`%RATIO-CONS num den`** (`XRATIO-CONS`, 1290-1294): no type check;
-`MAKE-RATIONAL` with the two argument words exactly as they were on the
-stack, CDR codes included. Two pops; the result is `t`.
+**`%RATIO-CONS num den`** (`XRATIO-CONS`, 1290-1294): no type check.
+The two argument words change places on the stack: pop `den` (the word
+at `sp`) into `M-A` and `num` into `M-B`, push `M-A`, push `M-B`, each
+the whole word, CDR code included. `den` is now in `num`'s old slot and
+`num` at `sp`, the order `MAKE-RATIONAL` takes. `MAKE-RATIONAL` pops
+both; the result is `t`. `M-A` keeps `den`; `M-B` is 3, the cons
+length `MAKE-RATIONAL` sets (1299-1300).
 
-**`MAKE-RATIONAL`** (1298-1315): cons three words at `p`; `p + 1` =
-the numerator word, `p + 2` = the denominator word, `p` = `DTP-HEADER`,
-header type 7, rest 0, CDR code 0. The result is `DTP-EXTENDED-NUMBER`
-pointer `p`, CDR code 0.
+**`MAKE-RATIONAL`** (1298-1315). Input: the numerator word at `sp` and
+the denominator word below it (the source comment notes that this order
+is not the expected one, 1296-1297). Cons three words at `p` (`SCONS-T`,
+as 9.2); store the word popped first (the numerator) at `p + 1` and the
+word popped next (the denominator) at `p + 2`, each the whole word as it
+lay on the stack, CDR code included, by plain stores with no
+extra-PDL write test; then `p` = `DTP-HEADER`, header type 7, rest 0, CDR
+code 0. The result is `DTP-EXTENDED-NUMBER` pointer `p`, CDR code 0, in
+`t`. The two popped words stay above `sp` as they were (the numerator
+above the denominator). `CHECK-PAGE-WRITE` after each store is only
+the page-fault and interrupt check (uc-parameters 220); the write test
+is the separate `GC-WRITE-TEST` (364-371), which `MAKE-RATIONAL` does
+not issue. So a part that points into the extra PDL is kept as it is
+and goes stale when the extra PDL is next reset, as on the CADR; reads
+through it still go through the access funnel.
 
 ## 8. EQL and `=` across types
 
@@ -774,9 +823,16 @@ into `t`):
    transporting header read; if their data type and pointer fields
    differ, NIL (a bignum and a flonum, two bignums of different sign or
    length, two flonums of different exponents or high mantissa bits).
-   Otherwise the operation `ARITH-2ARG-EQL`: two flonums by `FEQL`, two
+   Otherwise the operation `ARITH-2ARG-EQL`, entered at the
+   `D-NUMARG1` dispatch on `a` (1339-1344): `ARITH-XNM-ANY` (1949-1957)
+   pops `a`, reads its header again through the transporting header
+   read and classifies it by 6.1. Two flonums compare by `FEQL`, two
    bignums by `BEQL`, rationals and complex numbers by the call-out of
-   6.5 with code 13.
+   6.5 with code 13. Two equal header words of the halt kind (6.1: not
+   `DTP-HEADER`, or header type 0-3 or 10-37) halt the CADR there
+   (`ILLOP`, 1955, or the `D-XNM-ARG-1` table, 1961-1975); the runtime
+   takes section 11's halt stop. Two different header words give `NIL`
+   in step 3 whatever their kind, with no halt.
 
 `=` (section 6.2) converts across kinds; EQL never does.
 
@@ -941,7 +997,17 @@ fetch (as instruction contract 13.9), for:
   division whose step 5 would see `m1 >= m2` (4.3), which only
   unnormalized operands reach. These are values Lisp never makes; the
   microcode's result there depends on divide-step hardware behaviour
-  this contract does not fix.
+  this contract does not fix. The runtime checks a bignum operand's
+  whole shape before the operation changes anything, on every path
+  that reads it: a stricter policy than the CADR's, whose compares at
+  equal length (`BEQL1`, 2731-2739; `BSHFFL`, 2747-2758, from `BMAX` and
+`BMIN`, 2810-2842), copies
+  (`BIGNUM-COPY`, 2560-2569), floating (`FLOAT-A-BIGNUM`, 2651-2702,
+  which reads only digits `n` and `n - 1`) and `ODDP`/`EVENP`
+  (`BIGNUM-ODDP`, 2635-2645, which reads only the word at `p + 1`) give
+  defined results for a zero top digit or a digit with bit 31 set. The
+  stop is chosen because Lisp never makes such a bignum; NU1 shows
+  whether any workload does.
 
 ## 12. Worked examples
 

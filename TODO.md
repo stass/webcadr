@@ -757,7 +757,8 @@ that falls outside or between its packages.
   1.2 and 6.1), carried in AMEM at their addresses, but `lm_state_t`
   has no such fields, the image writer zeroes the two words, the loader
   drops them and the comparison excludes them (X5). Add the fields
-  (boot value 0), write and read them at AMEM 440-441 as whole words
+  (boot values: A 440 the block just past the band partition, 341116 octal for
+  the release disk, and A 441 0; docs/boot-contract.md section 5), write and read them at AMEM 440-441 as whole words
   (docs/state-contract.md 6.2, loader-words table), and compare them
   as fields, so an image saved after a throw gives a later break the
   CADR's A 52 and a throw to an unseen tag the CADR's condition
@@ -1172,48 +1173,32 @@ that falls outside or between its packages.
   docs/numbers-contract.md stops `UNIMPLEMENTED` naming S3.11: the
   call-out to Lisp for a rational or complex operand (6.5, and EQL of two
   of them, 8; needs the micro-to-macro call), and EQUAL/EQUALP's generic
-  `=` (instruction contract 17.4 C2 and C5). The latter waits on the
-  contract: QMEQL's entry state and the continuation of a transport trap
-  in its header reads (C2) are not given, and C5's no-restart header read
-  does not hand back the transported address the digit reads need.
-- [Medium] docs/numbers-contract.md: readings the second part took where
-  the text is silent, to confirm with the S3.11 boundary fixture (NU1):
-  the temporaries' headers of 5.4 carry the operand's sign (dividend copy
-  length i + 1, divisor copy length j); `*PLUS` to `*QUO` leave `t` as
-  the ND1 row does (`POP-PP-J` only drops the pushed copy), so a fixnum
-  result is in `t` with CDR-NEXT; `%DIV` pushes its result at `a`'s slot
-  as the path made it (CDR code 0 for an integer, rational or flonum,
-  CDR-NEXT for a small flonum from SFLPACK, where `*QUO` writes CDR-NEXT
-  for every kind); MAKE-RATIONAL stores the
-  parts with the write barrier; `FIX` of an unnormalized float whose
-  digits are all 0 returns the whole object; `HAULONG`, `ODDP` and
-  `EVENP` of a float push the repacked flonum with CDR-NEXT and leave the
-  operand in `t`; SCALE-FLOAT's float traps run with `t` = `n` and `x`
-  popped; `ODDP` and `EVENP` of a bignum check its whole shape (11).
-- [Medium] docs/numbers-contract.md 7.6, 6.4: two points the spec role
-  must settle. %DIV step 5 says the parts are packed by FIXPACK-P "the
-  denominator first", which pushes it below the numerator, but
-  MAKE-RATIONAL (R1, `%RATIO-CONS`) takes the numerator from the lower
-  slot; the runtime pushes the numerator first, so only the word left
-  above `sp` differs. EQL's entry 14166 is said to be reached for two
-  extended numbers of one header word, but 6.1 halts on a non-number
-  header; the runtime stops `UNIMPLEMENTED` there.
+  `=` (instruction contract 17.4 C2 and C5). 17.4's "Numbers in C2 and
+  C5" gives `=`'s entry state (`a` = `y`, `t` = `x`), its own header
+  reads and their stop, so op_equal.c can call the numbers code's
+  comparison with the two words; its call-out for a rational or complex
+  operand waits on the micro-to-macro call (17.13 EQ10).
+- [Medium] src/core/op_arith.c, src/core/numbers.c: where the number
+  paths differ from the contract's settled readings (fix each with a
+  regression test): `%DIV` step 5 pushes the numerator first where
+  7.6 pushes the denominator first (the words left above `sp`
+  differ); EQL of two equal halt-kind headers stops `UNIMPLEMENTED`
+  where section 8 step 3 takes section 11's halt stop; a fixnum minus
+  a one-digit bignum of equal magnitude conses nothing where 5.2
+  conses `n + 1` words and `BCLEANUP` returns them (9.3); 5.4's
+  division temporaries carry the operand's sign where they are
+  positive; `t`'s CDR code after a number path follows 6.1 (a fixnum
+  from `FIXPACK-P` has `CDR-NEXT`, one from a bignum path CDR code
+  0); `HAULONG`, `ODDP`, `EVENP` of a float leave the operand in `t`
+  where 6.3 makes `t` the new flonum; SCALE-FLOAT of a small flonum
+  traps with `t` = `n` where 7.4 has the packed word; MAKE-RATIONAL
+  runs the write barrier where 7.6 stores plainly.
 - [Medium] src/core/op_arith.c, src/core/numbers.c: the number traps
   report only `M-1` (a fixnum `a`, or a flonum `a`'s high mantissa bits
   at 14515). The registers numbers contract 10 says the restarts need
   (`M-Q`, `M-C`, `M-I` and `VMA = M-Q + 1` at 14515; `M-A` and the
   unpacked pair at the float pack traps) are not recorded; add them with
   the error handler's saved state.
-- [Medium] docs/numbers-contract.md: readings the implementation took
-  where the text is silent, to confirm or correct: 3.4 step 1 renormalizes
-  any rounded sum of 2^31 or more (not only exactly 2^31) to `(2^30, E +
-  1)`; a number path's result leaves `t` with CDR code 0 on the ND1 rows
-  even when it is a fixnum (B1 shows it only for a bignum); a fixnum
-  minus a one-digit bignum of equal magnitude is `FIX 0` with nothing
-  consed (`BSUB-L`) although 5.2 says "consing n + 1 to subtract"; a
-  bignum compared at equal lengths, copied or floated is checked for
-  section 11's unsupported shapes in full before anything changes. Add
-  them to the S3.11 boundary fixture (NU1).
 - [Medium] docs/numbers-contract.md section 1: the number paths left
   outside the contract stop `UNIMPLEMENTED`: the remainder `\` and the
   GCD `INTERNAL-\\` with bignums (`XREM`, `REMAINDER-BIG-BIG`, the
@@ -1247,18 +1232,15 @@ that falls outside or between its packages.
   `s011/body-150026696`, is a `GET` of a `DTP-LOCATIVE` (a plist on the
   PDL); it agrees through the `GET` and stops at `FIND-POSITION-IN-LIST`
   (`MISC 325`), which has no contract.
-- [Medium] docs/instruction-contract.md 20.2, src/core/op_plist.c
-  `named_structure_check`: 20.2 says the four registers the GET rows save
-  around the named-structure check hold the row's values, but 20.3 sets
-  `M-B`, `M-D` and `M-E` only, not `M-A`. Until the contract says what
-  `M-A` holds there, a trap inside the check stops in every row, as 20.2
-  already has GETL and GET-LOCATION-OR-NIL do, and nothing is pushed.
-  That stop's report names the check, not the inner trap (10471, a
-  `TRANS-TRAP`); keep the inner trap's name when the stop report can
-  carry two. Without the pushes, an array pointer into the PDL slots the
-  saved words would overwrite (the popped arguments) reads the old words
-  there instead of the saved registers; once the contract defines the
-  four words, push them.
+- [Medium] src/core/op_plist.c `named_structure_check`: 20.2 defines
+  the five words INTERNAL-GET-2 and -3 push around the named-structure
+  check (`k`, `e`, `k`, `o`, `o`; 20.3 step 2 sets `M-A` := `k`), but
+  a trap inside the check stops in every row and nothing is pushed,
+  so an array pointer into the popped argument slots reads the old
+  words there. Push the words and give the GET rows the check's trap
+  continuation; GETL and GET-LOCATION-OR-NIL keep the stop. The stop
+  report names the check, not the inner trap (10471, a `TRANS-TRAP`);
+  keep the inner trap's name when the stop report can carry two.
 - [Medium] src/core/op_plist.c, src/core/op_store.c, src/core/op_array.c,
   src/core/op_list.c, src/core/op_pdl.c: "a stop that is not a guest trap
   restores the instruction's start" is written out per file (`run_t` and

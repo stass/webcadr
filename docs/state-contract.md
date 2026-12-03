@@ -345,7 +345,7 @@ address in the low 24 bits, the rest zero.
 | `aging_scan` | word | Next frame for aging | A 310 |
 | `scav` | 6 words | Scavenger pointer, count, skip, region, region origin, PDL base | A 262-267 |
 | `tv_clock_counter` | word | Ticks to the next clock sequence break | A 363 |
-| `catch_count` | word | The last throw's count, or the value the last stack-group switch transmitted | A 440, carried in AMEM |
+| `catch_count` | word | The last throw's count, or the value the last stack-group switch transmitted; at boot the block just past the band partition (its first block plus its length) (`docs/boot-contract.md` section 5) | A 440, carried in AMEM |
 | `catch_action` | word | The last throw's action, or the last stack-group argument list (`NIL` after a resume or a return) | A 441, carried in AMEM |
 | `budget` | u32 | Instructions left in this slice | Runtime only, not serialized |
 | `stop` | `lm_stop_t` | Why the last run returned, with its report | Runtime only, not serialized |

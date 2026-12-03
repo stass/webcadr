@@ -3959,8 +3959,9 @@ comparison at level `n - 1` (17.4, C9).
      if `y`'s type is a number-halt type, halt; if `y` is a number too,
      then if both are `DTP-FIX` the result is `NIL` (they differ, by C1),
      and otherwise (an extended number or a small flonum on either side)
-     the comparison is the generic `=` (`QMEQL`, uc-arith 1353-1366): stop
-     `UNIMPLEMENTED` naming S3.11. If either is not a number, go on.
+     the comparison is the generic `=` (`QMEQL`, uc-arith 1353-1366),
+     entered as "Numbers in C2 and C5" below says. If either is not a
+     number, go on.
   2. If the data types differ: `NIL`.
   3. If both are `DTP-CHARACTER` (28): `T` if bits 0-7 of `x` and `y` are
      equal or the two codes match ignoring case (17.2), else `NIL`. (The
@@ -3978,8 +3979,48 @@ comparison at level `n - 1` (17.4, C9).
 * **C5. Extended numbers** (`XEQUAL-XNUM`, uc-fctns 993-1002). Read the
   headers (below). If their `%%HEADER-TYPE-FIELD` (bits 19-23) differ:
   `NIL`. Otherwise the comparison is the generic `=` of two extended
-  numbers: stop `UNIMPLEMENTED` naming S3.11. So EQUAL of a bignum and a
-  flonum is `NIL` here, without S3.11.
+  numbers, entered as below. So EQUAL of a bignum and a flonum is `NIL`
+  here, without reaching `=`.
+
+**Numbers in C2 and C5.** Both hand the comparison to the generic `=`
+of `docs/numbers-contract.md` (6.1, 6.2, 6.4, 6.5) with one state:
+`y` (the word in `M-B`) pushed at `sp + 1` as the operand `a`, `x` as
+`t` (the operand `b`), and `M-A` = 4 (`ARITH-2ARG-EQUAL`, uc-arith 536).
+C2 enters at `QMEQL` after dropping its own return into `XEQUALP-0`
+(`XEQUALP-1`, uc-fctns 1074-1081); C5 pushes `y` and enters `QMEQL`'s
+`D-NUMARG1` dispatch directly (uc-fctns 993-1002). Neither leaves a
+token of its own on the micro-stack, so `=`'s result is the
+comparison's result, and `=` pops `a` again (the word stays above `sp`).
+The operands are reversed against `=`'s usual reading; the result does
+not depend on the order. Outcomes:
+
+* `T` or `NIL` in `t`: the comparison's result (numbers contract 6.2,
+  5.5, 4.4).
+* `=` reads each extended number it classifies again with its own
+  transporting header read (`ARITH-XNM-ANY`, uc-arith 1949-1957, for
+  `y`; for `x` the `b` paths of numbers contract 6.4, which an out-kind
+  `y` skips, so `x` is then not read at all) and reads digits,
+  a flonum's second word and a rational's parts at the address that read
+  ended at (numbers contract 9.1). C5's own header reads serve only its
+  type comparison; nothing is carried from them into `=`. The runtime
+  passes the two words, not addresses, to the numbers code.
+* A `TRANS-TRAP` outcome of one of `=`'s header reads: stop, as C5's and
+  C6's header reads do (17.11). The CADR takes the trap with `y` popped
+  and the routine's tokens on the micro-stack; the runtime keeps no
+  continuation for it, as for C5's reads (17.13 EQ9).
+* A halt-kind extended number that `=` classifies (numbers contract
+  6.1, 6.4): halt (17.11).
+* A bignum of section 11's unsupported shapes: that section's stop.
+* A rational or complex operand: the call-out of numbers contract 6.5
+  with code 4, `a` = `y` and `b` = `x` (6.5 item 2). Its token list is
+  `6466` `n` times, then the entry token if there is one (17.3): the
+  comparison at level `n` was called from the call before `XEQUAL-CDR` at each
+  enclosing level (uc-fctns 946-948), and the `=` code inhibits
+  `M-T-TO-CPDL` (numbers contract 6.5 item 3). The callee's value
+  resumes as 17.8 says for an innermost 6466; at level 0 it goes to the
+  entry token, or ends the instruction, as the row's result. As after
+  every `D-MICRO` return, the rest of the comparison runs in mode EQUAL
+  (17.8). Provisional: EQ10.
 * **C6. Arrays** (`XEQUAL-ARRAY`, uc-fctns 1006-1059). Read the headers.
   Let `rx`, `ry` be their bits 12-14 (the rank) and `tx`, `ty` their bits
   19-23 (the array type; `x`'s header gives `rx` and `tx`).
@@ -4211,21 +4252,26 @@ of room first and traps 1365 `PDL-OVERFLOW SPECIAL` (uc-call-return
 
 ### 17.8 Resuming from a token list
 
-A token list whose innermost token is 6511 or 6572 belongs to this
-routine. S3.5 (at a `D-MICRO` return) and the trap package (at a proceed,
+A token list whose innermost token is 6511, 6572 or 6466 belongs to
+this routine. S3.5 (at a `D-MICRO` return) and the trap package (at a proceed,
 17.10) hand it here with `t`. The trap package hands it the routine's part of a trap site's list
 (17.10) the same way, once the trapped step has finished, with `t` its
 result. The runtime checks the shape before using it, since the
-special PDL is guest-writable: either the one-token list 635, or the
-innermost token (6511, 6572, 6461, 6464, 6471 or 6474), then a run of
-6466 whose length is `n`, then nothing or exactly one entry token from
-the table of 17.3, which gives `d0`; `n` is at most `10 - d0`, and for
+special PDL is guest-writable: either the one-token list 635, or a
+body followed by nothing or exactly one entry token from the table of
+17.3. The body is an innermost token (6511, 6572, 6461, 6464, 6471 or
+6474) then a run of 6466 whose length is `n`, or a run of 6466 alone
+whose length is `n` >= 1 (the list of C2's or C5's call-out). The entry token
+is from the table of 17.3, which gives `d0`; `n` is at most `10 - d0`, and for
 6511 the list has 11 tokens. Any other shape stops with a report naming
 the block. `lm_equal_resume` (17.14) takes every shape. Then:
 
 * **6511** (after a car comparison by the guest): C8 at level `n` with `r`
   := `t` and the pair at the top of the regular PDL, in mode EQUAL
   (below).
+* **6466 innermost** (after the call-out of C2 or C5 at level `n`, 17.4):
+  C8 at level `n - 1` with `r` := `t` and that level's pair at the top
+  of the regular PDL, in mode EQUAL, as for 6511 at level `n - 1`.
 * **6572** (after `SVC-EQUALP-ARRAY`): the comparison at level `n` ends with
   `r` := `t` (C9). Its result is whatever the function returned, which
   for the band's `EQUALP-ARRAY` is `T` or `NIL`.
@@ -4242,8 +4288,8 @@ The value can be any object; only "is it `NIL`" is tested in C8, and a
 
 **The mode after a guest call.** Every return to `D-MICRO` delivers
 through `QIMOVE-EXIT`, which dispatches on the returned frame's call
-state held in `M-C` (uc-call-return 757-758, 803-805), so when 6511 or
-6572 resumes, `M-C` holds that call-state word (`DTP-FIX`, destination
+state held in `M-C` (uc-call-return 757-758, 803-805), so when 6511, 6572 or
+an innermost 6466 resumes, `M-C` holds that call-state word (`DTP-FIX`, destination
 4 and the block's deltas), not `NIL`. The runtime keeps that word as
 `M-C`, and a later trap in the comparison saves it as it is.
 The rest of the comparison, at this level and every enclosing one, runs
@@ -4333,9 +4379,10 @@ step 1 and any earlier guest call are not undone, since the machine does
 not continue. `%STRING-EQUAL` and `INTERNAL-CHAR-EQUAL` stop with the
 state as at the instruction's start, as 13.9 says.
 
-* **S3.11**: C2 step 1 with a number that is not a fixnum, and C5 with
-  matching header types.
-* **Header transport traps** in C5 and C6's header reads (17.4); in
+* **The numbers contract's stop reasons** inside `=` (C2, C5): those
+  of `docs/numbers-contract.md` section 11, with this section's state
+  rule above rather than that section's instruction start.
+* **Header transport traps** in C5's, C6's and `=`'s header reads (17.4); in
   17.6 the reads of 16.7, with an indirect array, follow 18.B4 and 18.B5,
   except that from C6 a `TRANS-TRAP` outcome of the displaced setup's
   reads stops (17.10).
@@ -4343,7 +4390,8 @@ state as at the instruction's start, as 13.9 says.
   a bad array type (17.6 notes).
 * **A token list of the wrong shape** (17.8).
 * **2^24 steps** of the routine in one instruction (17.4, Bounds).
-* **Halts**: the number-halt types in C2 and the atom-halt types in C4;
+* **Halts**: the number-halt types in C2, the halt kind of numbers
+  contract 6.1 inside `=` (C2, C5), and the atom-halt types in C4;
   from C6, `GAHDR`'s halt in 17.6 (16.7) and the walk's step 2 halt
   (18.B4) on a word that is not a header, since C6 does not check the
   header's type.
@@ -4461,6 +4509,20 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
   exporting the stack group at the trap. Default: the stop of 17.10;
   should a band be found to reach it, the site gets a continuation that
   pushes those words and sets the variable when the trap is taken.
+* **EQ10. The call-out of C2 and C5.** The token list (`6466` `n`
+  times, then the entry token) and the resume at 17.8's innermost 6466
+  are read from the source (uc-fctns 946-948, 1074-1081; uc-arith
+  1981-1993, 1999-2012), not observed, and so is `M-C` at that resume:
+  the call-state word of the call-out's frame (`DTP-FIX`, destination 4
+  and the deltas of the block 6.5's `lm_ucall_open` makes, computed as
+  17.7 step 1 does), which a later trap saves. Experiment: in the reference,
+  EQUALP of `(LIST (LIST 1//2))` with a fresh copy, and EQUAL of `1//2`
+  with `1//2` at level 0, exporting the stack group at the call-out's
+  `D-MICRO` return and the result. Default: the runtime stops
+  `UNIMPLEMENTED` naming numbers contract 6.5 before the call is opened,
+  with the state as the steps have left it (17.11), which is what the
+  runtime does wherever the micro-to-macro call of numbers contract 15
+  is not available.
 
 ### 17.14 Dependencies
 
@@ -4485,7 +4547,10 @@ and the operand; EQUAL (token 641) gives `T`: `t` := `T`, `R` left at
   proceed's block back through `lm_equal_resume`. Every token this
   section names is an entry of `ucode.json` `continuation_tokens`, the
   registry stack-group contract 7.4 runs tokens by.
-* **S3.11**: the generic `=` of C2 and C5.
+* **Numbers contract**: the generic `=` of C2 and C5 (6.1-6.5, 9.1),
+  taking the two words as 17.4 gives them and returning `T` or `NIL`,
+  a halt, a stop, or its call-out (6.5, `lm_ucall` with the token list
+  of 17.4).
 
 ### 17.15 Catalog rows
 
@@ -5921,7 +5986,13 @@ meaning the CADR would send `o` a message. On `o`'s data type:
   order (raw pushes of the whole registers), then `o`; run
   NAMED-STRUCTURE-P (19.5), which pops `o`; pop the four words back
   (1864-1874). If it gives `NIL`, `p` := `NIL`; otherwise invoke. For
-  INTERNAL-GET-2 and -3 the four registers hold the row's values (20.3).
+  INTERNAL-GET-2 and -3 the four registers hold the row's values (20.3
+  steps 1 and 2), so the five words pushed are, from the lowest: `k`
+  (`M-A`), `e` (`M-E`: the default's typed pointer, or `NIL` for
+  INTERNAL-GET-2), `k` (`M-D`), `o` (`M-B`), `o`, each a typed pointer
+  with CDR code 0. A trap inside the check (19.10) hands the error
+  handler the first four as they lie on the PDL, and the pops restore
+  them unchanged after a proceed.
   GETL never sets `M-D` or `M-E`, and GET-LOCATION-OR-NIL never sets
   `M-E`, so in those rows the CADR pushes whatever earlier instructions
   left there: a trap inside the check (19.10) would hand the error
@@ -5959,7 +6030,10 @@ M-B M-D`).
 1. INTERNAL-GET-3 pops the default into `e` (`M-E`); INTERNAL-GET-2 sets
    `e` := `NIL`.
 2. Pop the indicator into `k` (`M-D`), then the object into `o` (`M-B`),
-   both as typed pointers.
+   both as typed pointers, and copy `k` into `M-A` as well (`XGET3`,
+   uc-fctns 1743-1748: the copy is for the instance invoke; GET-LOCATION-OR-NIL
+   makes the same copy, 1792-1796). `M-B` := `o` runs in the delay slot of
+   the call to `PLGET`, so it is set before 20.2's pushes.
 3. The property list of `o` (20.2). Invoke: the invoke stop. Otherwise
    `t` := `p`.
 4. If `t` is `NIL`, the result is `e` (`XGET-NOT-FOUND`).

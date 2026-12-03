@@ -452,8 +452,19 @@ comparison past the boot would hold.
 * **Device model** (25 words, `a_memory`, compared): the microload's
   values. The boot writes none.
 * **Hidden**: the MACH fields of section 6, and `catch_count` and
-  `catch_action` (A 440, 441), which keep the microload's 0
-  (uc-parameters 1124, 1128; state contract 6.1).
+  `catch_action` (A 440, 441; state contract 6.1). A 440 is also
+  `A-COPY-BAND-TEM` (uc-parameters 1122-1124), and the restore of a
+  compressed band (`DISK-RESTORE-REGIONWISE-SUBR`, which B4 and B5 run)
+  stores in it the band partition's first block plus its length from
+  the label (B1): the block it must not read past (`uc-cold-disk` 390,
+  the sum of `M-I` and `M-J` after `DISK-RESTORE-REGIONWISE` moves 3
+  from one to the other, 352-355). So `catch_count` := the raw word
+  with that value, data type 0: for the release disk `LOD2` 91053 +
+  24225 = 115278 decimal, 341116 octal, as `s07v2-first` holds. The
+  boot writes nothing else there; the microload's value (`A-CATCH-COUNT
+  (0)`, 1124) does not survive. `catch_action` (A 441, also
+  `A-COPY-BAND-TEM1`, written only by the band copy, `uc-cold-disk`
+  191) keeps the microload's 0 (1128).
 * **Derived**: `A-PHT-INDEX-MASK` and `-LIMIT` (B8), the PDL limits
   (B14), `A-LOCALP` (section 7) and the array-register copies (464-471,
   microload values). Not held, not compared.
