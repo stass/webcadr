@@ -543,6 +543,11 @@ that falls outside or between its packages.
   refuse a table or communication area above it, once the profile
   generates the system communication word offsets.
 
+- [High] include/lm/mem.h `lm_mem_read_typed`: a successful typed read
+  reports only the word, but the CDR step, PUSH-E and %P-CONTENTS-OFFSET
+  need its location, the address after the last forward followed
+  (docs/instruction-contract.md 12.2). Report it with the S2.4
+  implementation.
 - [Low] tools/lib/lm/profile/transport.rb: access kinds are the `ASSIGN`s
   of a transport or write-test dispatch; a site that adds its own I-ARG
   (the PDL-buffer dumper's write test adds bit 0) is not scanned, so such
@@ -628,6 +633,12 @@ that falls outside or between its packages.
   public URL yet (`reference/usim.pin`).
 
 ## Planned features
+
+- [Medium] docs/instruction-contract.md 12.13: CAR and CDR of an
+  instance send it a message (`INSTANCE-INVOKE-1`), and
+  `PUSH-CDR-IF-CAR-EQUAL` calls `EQUAL`; no plan stage specifies
+  instance invocation or `EQUAL` yet, so the runtime stops
+  `UNIMPLEMENTED` on them. Assign them to a stage and specify them.
 
 - [Medium] tools/lm/disasm.c: `lm disasm` reads a word file or a band
   (docs/build.md). State-image input needs a virtual view of the image:

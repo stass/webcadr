@@ -4,16 +4,16 @@
   1        87136593    67001315    20135278  specified   QIMOVE MOVE                      MOVE
   2        29667109    23064461     6602648  specified   QIND3 POP                        POP
   3        28520439    21936064     6584375  specified   QIBRN BR-NIL                     BR-NIL
-  4        16241715    12481821     3759894  unverified  QICAR CAR                        CAR
+  4        16241715    12481821     3759894  specified   QICAR CAR                        CAR
   5        12243973     9428924     2815049  specified   QIBRN BR-NOT-NIL                 BR-NOT-NIL
-  6        12180589     9285461     2895128  unverified  QICAAR CAAR                      CAAR
+  6        12180589     9285461     2895128  specified   QICAAR CAAR                      CAAR
   7        10655222     8241758     2413464  specified   QIBRN BR                         BR
-  8        10130293     7658070     2472223  unverified  QIND2 SETE-CDR                   SETE-CDR
+  8        10130293     7658070     2472223  specified   QIND2 SETE-CDR                   SETE-CDR
   9         9821401     7581575     2239826  specified   QIND3 MOVEM                      MOVEM
-  10        8678250     6683158     1995092  unverified  QIND2 EQ                         EQ
-  11        8381622     6451469     1930153  unverified  MISC 183                         CADDDR
-  12        8361194     6595244     1765950  unverified  QIND3 SET-NIL                    SET-NIL
-  13        7627991     6013462     1614529  unverified  QIND4 PUSH-NUMBER                PUSH-NUMBER
+  10        8678250     6683158     1995092  specified   QIND2 EQ                         EQ
+  11        8381622     6451469     1930153  specified   MISC 183                         CADDDR
+  12        8361194     6595244     1765950  specified   QIND3 SET-NIL                    SET-NIL
+  13        7627991     6013462     1614529  specified   QIND4 PUSH-NUMBER                PUSH-NUMBER
   14        6391247     4847261     1543986  unverified  AREFI-NEW %INSTANCE-REF          %INSTANCE-REF
   15        6387543     4877314     1510229  unverified  QIND3 BIND-POP                   BIND-POP
   16        6385060     4875408     1509652  unverified  QIND2 =                          =
@@ -21,9 +21,9 @@
   18        5072469     3833606     1238863  unverified  AREFI-NEW SET-%INSTANCE-REF      SET-%INSTANCE-REF
   19        4841692     3656308     1185384  unverified  MISC 128                         UNBIND-0
   20        4824855     3645318     1179537  unverified  MISC 284                         INTERNAL-APPLY
-  21        4818066     3638241     1179825  unverified  QICADR CADR                      CADR
-  22        4817604     3638076     1179528  unverified  MISC 171                         CADDR
-  23        4557243     3266818     1290425  unverified  MISC 226                         NOT
+  21        4818066     3638241     1179825  specified   QICADR CADR                      CADR
+  22        4817604     3638076     1179528  specified   MISC 171                         CADDR
+  23        4557243     3266818     1290425  specified   MISC 226                         NOT
   24        4044320     2911762     1132558  specified   QIBRN BR-NOT-NIL-POP             BR-NOT-NIL-POP
   25        4041534     3069748      971786  unverified  AREFI-NEW ARRAY-LEADER           ARRAY-LEADER
   26        3924559     2868149     1056410  specified   QIBRN BR-NIL-POP                 BR-NIL-POP
@@ -32,31 +32,31 @@
   29        2795842     2151622      644220  unverified  QICAL0 CALL0                     CALL0
   30        2271042     1734435      536607  unverified  MISC 267                         INTERNAL-=
   31        2059786     1625367      434419  unverified  MISC 302                         %CATCH-OPEN
-  32        2059392     1625153      434239  unverified  MISC 153                         POPPDL-11
+  32        2059392     1625153      434239  specified   MISC 153                         POPPDL-11
   33        1785301     1405406      379895  unverified  QICALL CALL                      CALL
   34        1543506     1219427      324079  unverified  QIND2 <                          <
   35        1543235     1221240      321995  unverified  MISC 408                         %POINTER-DIFFERENCE
   36        1540910     1214159      326751  unverified  QIND1 +                          +
   37        1020328      698652      321676  unverified  MISC 265                         INTERNAL-<
   38        1020110      804555      215555  unverified  MISC 314                         %P-LDB
-  39        1000226      677980      322246  unverified  MISC 411                         EQ
+  39        1000226      677980      322246  specified   MISC 411                         EQ
   40         526628      414989      111639  unverified  MISC 236                         PLUSP
   41         511097      402773      108324  unverified  MISC 238                         \
   42         509683      402308      107375  unverified  MISC 416                         %XBUS-WRITE
-  43         509239      401949      107290  unverified  MISC 343                         %P-CONTENTS-OFFSET
+  43         509239      401949      107290  specified   MISC 343                         %P-CONTENTS-OFFSET
   44         509116      401898      107218  unverified  MISC 266                         INTERNAL->
   45         452364      345740      106624  unverified  MISC 217                         ZEROP
   46         284296      218012       66284  unverified  QIND1 -                          -
   47         259441      199250       60191  unverified  MISC 370                         *MAX
-  48         233235      180133       53102  unverified  MISC 264                         MEMQ
+  48         233235      180133       53102  specified   MISC 264                         MEMQ
   49          26287       19724        6563  unverified  QIND2 SETE-1-                    SETE-1-
   50          24534       18706        5828  unverified  MISC 237                         MINUSP
   51          23287       17854        5433  unverified  MISC 447                         %MAKE-EXPLICIT-STACK-LIST
   52          23113       17704        5409  unverified  MISC 467                         %MAKE-EXPLICIT-STACK-LIST*
-  53          22916       17605        5311  unverified  MISC 146                         POPPDL-2
-  54          22800       17512        5288  unverified  MISC 148                         POPPDL-4
+  53          22916       17605        5311  specified   MISC 146                         POPPDL-2
+  54          22800       17512        5288  specified   MISC 148                         POPPDL-4
   55          22765       16551        6214  unverified  MISC 330                         AR-1
-  56          15699       11967        3732  unverified  MISC 292                         %P-DATA-TYPE
+  56          15699       11967        3732  specified   MISC 292                         %P-DATA-TYPE
   57          13915       10394        3521  unverified  MISC 399                         %MAKE-POINTER-OFFSET
   58          13405       10044        3361  unverified  MISC 385                         AP-1
   59          11196        8260        2936  unverified  MISC 371                         *MIN
@@ -72,7 +72,7 @@
   69           2544        1347        1197  unverified  MISC 333                         AS-1
   70           2300        1353         947  unverified  MISC 254                         %CALL-MULT-VALUE
   71           2293        1835         458  unverified  MISC 195                         %DATA-TYPE
-  72           2162        1616         546  unverified  MISC 227                         ATOM
+  72           2162        1616         546  specified   MISC 227                         ATOM
   73           2104        1624         480  unverified  MISC 511                         TYPEP-STRUCTURE-OR-FLAVOR
   74           1880         636        1244  unverified  QIND1 LOGAND                     LOGAND
   75           1826        1385         441  unverified  MISC 449                         %DRAW-RECTANGLE
@@ -80,7 +80,7 @@
   77           1627         770         857  unverified  MISC 361                         ARRAY-LENGTH
   78           1623         498        1125  unverified  MISC 210                         ASSQ
   79           1516         974         542  unverified  QIND1 *                          *
-  80           1493         863         630  unverified  QICDR CDR                        CDR
+  80           1493         863         630  specified   QICDR CDR                        CDR
   81           1477        1009         468  unverified  MISC 377                         SYMBOLP
   82           1148         857         291  unverified  MISC 528                         COMMON-LISP-AR-1
   83           1140         194         946  unverified  MISC 331                         AR-2
@@ -112,7 +112,7 @@
   109           333          98         235  unverified  MISC 324                         COPY-ARRAY-PORTION
   110           300         190         110  unverified  MISC 303                         %CATCH-OPEN-MV
   111           298         188         110  unverified  MISC 429                         %UNWIND-PROTECT-CONTINUE
-  112           288         159         129  unverified  QICDDR CDDR                      CDDR
+  112           288         159         129  specified   QICDDR CDDR                      CDDR
   113           282         187          95  unverified  MISC 204                         %LOGDPB
   114           277         120         157  unverified  MISC 258                         %RETURN-N
   115           258         208          50  unverified  MISC 388                         AP-LEADER
@@ -131,10 +131,10 @@
   128           179         107          72  unverified  MISC 389                         %P-LDB-OFFSET
   129           178         178           0  unverified  MISC 431                         %PAGE-STATUS
   130           163         163           0  unverified  MISC 320                         COPY-ARRAY-CONTENTS
-  131           157         104          53  unverified  QIND3 SET-ZERO                   SET-ZERO
+  131           157         104          53  specified   QIND3 SET-ZERO                   SET-ZERO
   132           153         140          13  unverified  MISC 349                         %ACTIVATE-OPEN-CALL-BLOCK
   133           150         150           0  unverified  MISC 268                         INTERNAL-CHAR-EQUAL
-  134           150         143           7  unverified  QICDAR CDAR                      CDAR
+  134           150         143           7  specified   QICDAR CDAR                      CDAR
   135           138          89          49  unverified  MISC 246                         CONS
   136           137          62          75  unverified  MISC 544                         CHAR-UPCASE
   137           134         127           7  unverified  MISC 251                         SYMEVAL
@@ -182,11 +182,11 @@
   179            52          52           0  unverified  MISC 487                         VECTOR-PUSH
   180            49          43           6  unverified  MISC 170                         CADAR
   181            48          48           0  unverified  MISC 280                         ARRAY-LEADER
-  182            48          28          20  unverified  QIND3 PUSH-E                     PUSH-E
+  182            48          28          20  specified   QIND3 PUSH-E                     PUSH-E
   183            47          40           7  unverified  MISC 150                         POPPDL-6
   184            45           0          45  unverified  MISC 374                         AR-2-REVERSE
   185            44          44           0  unverified  MISC 218                         SET
-  186            44          44           0  unverified  QIND2 SETE-CDDR                  SETE-CDDR
+  186            44          44           0  specified   QIND2 SETE-CDDR                  SETE-CDDR
   187            43          41           2  unverified  MISC 174                         CDDAR
   188            43          43           0  unverified  MISC 209                         GETL
   189            42          42           0  unverified  MISC 485                         SET-ARRAY-LEADER
@@ -211,7 +211,7 @@
   208            20          20           0  unverified  MISC 458                         %BLT-TYPED
   209            19          13           6  unverified  MISC 456                         %OPEN-MOUSE-CURSOR
   210            19           4          15  unverified  QIND4 MAKE-STACK-CLOSURE         MAKE-STACK-CLOSURE
-  211            19          19           0  unverified  QIND4 PUSH-CDR-STORE-CAR-IF-CONS PUSH-CDR-STORE-CAR-IF-CONS
+  211            19          19           0  specified   QIND4 PUSH-CDR-STORE-CAR-IF-CONS PUSH-CDR-STORE-CAR-IF-CONS
   212            18           0          18  unverified  MISC 245                         NCONS-IN-AREA
   213            16           0          16  unverified  MISC 169                         CAADR
   214            16          16           0  unverified  MISC 311                         %BLT

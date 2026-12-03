@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "052cdb3dd7fae5c2b77930d6fe580c81678213f88f947a637bac0ef7acb21525"
+      "sha256": "bc86bb53eb6e7f450a7b44c6d770abd86dd372076b73b07b4bac55de5022a575"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -167,13 +167,35 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR (sections 12.3, 12.4) on t, deliver by section 6",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -183,7 +205,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 12481821,
         "listener": 3759894
@@ -201,13 +223,37 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR (sections 12.3, 12.4) on t, deliver by section 6",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -217,7 +263,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 863,
         "listener": 630
@@ -235,13 +281,37 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR, CAR (sections 12.3, 12.4) on t, deliver by section 6",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -251,7 +321,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 3638241,
         "listener": 1179825
@@ -269,13 +339,37 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CDR, CDR (sections 12.3, 12.4) on t, deliver by section 6",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -285,7 +379,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 159,
         "listener": 129
@@ -303,13 +397,37 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR, CDR (sections 12.3, 12.4) on t, deliver by section 6",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -319,7 +437,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 143,
         "listener": 7
@@ -337,13 +455,35 @@
         "address",
         "destination"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.6: fetch by section 4, run the steps CAR, CAR (sections 12.3, 12.4) on t, deliver by section 6",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -353,7 +493,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 9285461,
         "listener": 2895128
@@ -805,13 +945,29 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.11: fetch by section 4, pop; t := T if the typed pointers are equal, else NIL; no destination",
+      "stack_effect": "pops 1, plus the fetch's (PDL-POP pops 1)",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "NIL and T",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -821,7 +977,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 6683158,
         "listener": 1995092
@@ -844,13 +1000,36 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.8: fetch by section 4, run CDR on t, store t to the same address by section 5; no destination",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the addressed word (FEF slot through forwards, local or argument slot)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the store, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "the store's traps and stops (section 5)"
+      ],
+      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -860,7 +1039,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 7658070,
         "listener": 2472223
@@ -883,13 +1062,36 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.8: fetch by section 4, run CDR, CDR on t, store t to the same address by section 5; no destination",
+      "stack_effect": "fetch: PDL-POP pops 1, other modes 0",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "constants origin (register 4)",
+        "SELF and SELF-MAPPING-TABLE (register 7)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "the addressed word (FEF slot through forwards, local or argument slot)"
+      ],
+      "traps": [
+        "the operand fetch's traps and stops (section 4)",
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the store, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "the store's traps and stops (section 5)"
+      ],
+      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -899,7 +1101,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 44,
         "listener": 0
@@ -1117,13 +1319,26 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.9: t := NIL, store it to the address by section 5",
+      "stack_effect": "0",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "NIL (A-V-NIL)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "pc",
+        "the addressed word (FEF slot through forwards, local or argument slot)"
+      ],
+      "traps": [
+        "the store's traps and stops (section 5)"
+      ],
+      "allocates": "no (the stored constant needs no GC write test copy)",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1133,7 +1348,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 6595244,
         "listener": 1765950
@@ -1156,13 +1371,25 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.9: t := DTP-FIX 0, store it to the address by section 5",
+      "stack_effect": "0",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "pc",
+        "the addressed word (FEF slot through forwards, local or argument slot)"
+      ],
+      "traps": [
+        "the store's traps and stops (section 5)"
+      ],
+      "allocates": "no (the stored constant needs no GC write test copy)",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1172,7 +1399,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 104,
         "listener": 53
@@ -1195,13 +1422,28 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.9: push a CDR-NEXT locative to the address (FEF slot through TRANSPORT-WRITE forwards, or the LOCAL or ARG slot, then set the frame's unsafe-rest-arg bit); t unchanged",
+      "stack_effect": "pushes 1 (registers 0-3, 5, 6)",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1",
+        "guest memory"
+      ],
+      "state_written": [
+        "sp",
+        "pc",
+        "word at the new sp",
+        "bit 15 of the entry state at ap - 1 (LOCAL, ARG)"
+      ],
+      "traps": [
+        "ILLEGAL-INSTRUCTION on registers 4 and 7, no restart",
+        "FEF: halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "stop before the first return for LOCAL (D7, section 4.3); push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1211,7 +1453,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 28,
         "listener": 20
@@ -1852,13 +2094,22 @@
         ]
       },
       "operands": [],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.10: push CDR-NEXT DTP-FIX with pointer bits 0-8 of the instruction; t := that word, CDR code included",
+      "stack_effect": "pushes 1",
+      "state_read": [
+        "sp"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp"
+      ],
+      "traps": [
+        "push past the PDL limit (D6)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1868,7 +2119,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 6013462,
         "listener": 1614529
@@ -1970,13 +2221,35 @@
       "operands": [
         "address"
       ],
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.10: pop; if a list, push its cdr (CDR code 0), store its car to the address by section 5 and t := T; else t := NIL",
+      "stack_effect": "pops 1; pushes 1 when the popped word is a list",
+      "state_read": [
+        "ap",
+        "sp",
+        "word at ap (FEF base)",
+        "entry state at ap - 1 (LOCAL)",
+        "%MODE-FLAGS error modes",
+        "NIL and T",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp",
+        "the addressed word"
+      ],
+      "traps": [
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "the store's traps and stops (section 5)",
+        "stop on a pop below the regular PDL origin (section 1); push past the PDL limit (D6)",
+        "sequence break point inside the step on the CADR; boundaries only in the runtime (U8)"
+      ],
+      "allocates": "yes, on a FEF store of an extra-PDL number or a stack closure (GC write test copy, S3); the runtime stops UNIMPLEMENTED there",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -1986,7 +2259,7 @@
           "sha256": "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 19,
         "listener": 0
@@ -3532,13 +3805,29 @@
       "arguments": 0,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.12: sp := sp - 2, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "call-state word at ipmark - 3"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ILLEGAL-INSTRUCTION when a block must be flushed and ap equals ipmark, no restart",
+        "stop when a flushed block's delta does not move ipmark down to a place at or above ap",
+        "stop on D-RETURN with CDR code bits in t (Q3)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -3553,7 +3842,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 17605,
         "listener": 5311
@@ -3622,13 +3911,29 @@
       "arguments": 0,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.12: sp := sp - 4, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
+      "stack_effect": "pops 4; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "call-state word at ipmark - 3"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ILLEGAL-INSTRUCTION when a block must be flushed and ap equals ipmark, no restart",
+        "stop when a flushed block's delta does not move ipmark down to a place at or above ap",
+        "stop on D-RETURN with CDR code bits in t (Q3)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -3643,7 +3948,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 17512,
         "listener": 5288
@@ -3847,13 +4152,29 @@
       "arguments": 0,
       "rest_arguments": null,
       "call_entry": false,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.12: sp := sp - 9, then flush open call blocks while sp < ipmark; t unchanged, delivered by section 6.6",
+      "stack_effect": "pops 9; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ap",
+        "ipmark",
+        "call-state word at ipmark - 3"
+      ],
+      "state_written": [
+        "sp",
+        "ipmark",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ILLEGAL-INSTRUCTION when a block must be flushed and ap equals ipmark, no restart",
+        "stop when a flushed block's delta does not move ipmark down to a place at or above ap",
+        "stop on D-RETURN with CDR code bits in t (Q3)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -3868,7 +4189,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 1625153,
         "listener": 434239
@@ -4567,13 +4888,33 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.7: pop the argument, run the steps CDR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-A (the argument, in the continuation at a trap)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -4588,7 +4929,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 3638076,
         "listener": 1179528
@@ -5107,13 +5448,33 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.7: pop the argument, run the steps CDR, CDR, CDR, CAR (sections 12.3, 12.4) on it, deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-A (the argument, in the continuation at a trap)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the remaining steps and the delivery, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -5128,7 +5489,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 6451469,
         "listener": 1930153
@@ -7049,13 +7410,25 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.11: pop the argument; t := T if it is NIL, else NIL; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "NIL and T"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -7075,7 +7448,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 3266818,
         "listener": 1290425
@@ -7099,13 +7472,26 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.11: pop the argument; t := NIL for DTP-LIST, T for an atom data type (section 7); deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "NIL and T"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "halt (ILLOP) on a data type neither list nor atom; the runtime stops with a report",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -7120,7 +7506,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 1616,
         "listener": 546
@@ -8737,13 +9123,37 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.11: pop LIST, then X; walk the list by the CAR-and-CDR step (section 12.5) until a car is X (result: that link) or the list is NIL (result: NIL); deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7; the CAR-and-CDR step pushes and pops 1 on a non-list; a yield re-pushes 2 (X and the tail) and leaves pc at the instruction",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "%MODE-FLAGS error modes",
+        "NIL",
+        "CPU budget and pending events (yield point)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-B, M-C, M-D (in the continuation at a trap)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "ARGTYP CONS (CAR or CDR entry) on an object the step cannot take; restart CAR or CDR reruns the step on the replacement in t, then the comparison and the walk, through the continuation of section 12.2",
+        "TRANS-TRAP in a TRANSPORT read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "BAD-CDR-CODE on CDR-ERROR, no restart (section 12.4)",
+        "stop on a CDR-NEXT pointer past 25 bits (section 1)",
+        "halt on DTP-GC-FORWARD; stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "CAR or CDR of an instance stops UNIMPLEMENTED (section 12.13)",
+        "halt on a forwarding or self-reference data type in the CAR-and-CDR step (section 12.5)",
+        "yield point: when the budget is spent or an event is pending, re-push X and the tail, set pc back to the instruction and end the slice (section 12.11)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -8758,7 +9168,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 180133,
         "listener": 53102
@@ -9997,13 +10407,25 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.12: pop the pointer; raw read there; t := DTP-FIX of the word's data type; deliver by section 6.6",
+      "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -10018,7 +10440,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 11967,
         "listener": 3732
@@ -12312,13 +12734,30 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.12: pop OFFSET, then POINTER; TRANSPORT-HEADER read at the pointer, then TRANSPORT read at its location plus the offset; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "guest memory"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "M-B and VMA (in the continuation at a trap in the first read)",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "TRANS-TRAP in either read: pushes two words, restartable with a replacement word (section 4.1) through the continuation of section 12.2",
+        "halt on a new-space external-value-cell pointer or one-Q forward at the header, and on DTP-GC-FORWARD",
+        "stops on DTP-SELF-REF-POINTER and old space (section 1)",
+        "the address sum wraps modulo 2^25 (U9)",
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -12333,7 +12772,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 401949,
         "listener": 107290
@@ -15343,13 +15782,25 @@
       "arguments": 2,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": null,
-      "stack_effect": null,
-      "state_read": null,
-      "state_written": null,
-      "traps": null,
-      "allocates": null,
-      "external_effects": null,
+      "contract": "docs/instruction-contract.md section 12.11: pop two arguments; t := T if their typed pointers are equal, else NIL; deliver by section 6.6",
+      "stack_effect": "pops 2; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
+      "state_read": [
+        "sp",
+        "ipmark (D-LAST)",
+        "NIL and T"
+      ],
+      "state_written": [
+        "t",
+        "sp",
+        "pc",
+        "word at the new sp (D-PDL, D-LAST)",
+        "frame state through S2.7 (D-RETURN, D-LAST)"
+      ],
+      "traps": [
+        "stop on a pop below the regular PDL origin (section 1)"
+      ],
+      "allocates": "no",
+      "external_effects": [],
       "handler": null,
       "test": null,
       "evidence": [
@@ -15364,7 +15815,7 @@
           "sha256": "b06d43b2212bb1b82af24c83044217a3b61ec352dcd1e9e8dcb416c7152f321e"
         }
       ],
-      "status": "unverified",
+      "status": "specified",
       "counts": {
         "boot": 677980,
         "listener": 322246
