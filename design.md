@@ -154,7 +154,7 @@ answer differs. Experiments are plan stage S0 unless noted.
 | E10 | Flonums and small flonums are not IEEE formats, and their arithmetic is microcode | Read the number microcode; trace arithmetic on boundary values | None needed: guest numbers are computed in integer arithmetic either way (section 7). |
 | E11 | `LOD2` contains a usable local file system and the disk has a partition for it; the unpacked disk is small enough (a few hundred MiB) to hold in worker memory | Inspect the label and image size; try the local file system in `usim` | The virtual Chaosnet file server (section 11.4) moves into the first release. A disk too large for memory is read through extent handles opened at startup (section 11.2). |
 | E12 | Keyboard, mouse, clock and Chaosnet interrupts are buffered by microcode into guest-visible structures | Read the interrupt microcode and the Lisp device code | Devices whose registers Lisp reads directly are modelled at register level (section 11.3 describes both shapes). |
-| E13 | A module instantiated in the worker can be installed in slots the core reserves in its own function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node and three browsers; measure compile and first-call time against module size, and module memory after eviction | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
+| E13 | A module instantiated in the worker can be installed in slots the core reserves in its own function table, and synchronous compilation of FEF-sized modules is fast enough to do inline | Spike in Node 26 (V8) and Playwright Chromium 159, Firefox 159 and WebKit 27.2 (`profiles/100/evidence/E13.md`): installation over a stub slot and the call from C work in all; a worker compiles 16 MB synchronously in all, and Chromium refuses over 8 MB on the main thread; a synthetic function of up to 16 KB reaches its first call in a median under 1 ms; in V8 and SpiderMonkey a live module adds about 4-9 times its code size plus about 10 KB to process RSS, freed only by a collection; JavaScriptCore reports dropped modules late. Still open: the installed Safari, which needs its remote-automation setting, and whether repeated compilation and eviction keep each engine's process memory under a bound; real FEF sizes (band reader, S6.7); the cost of tier-up after the first call | Batch FEFs per module; if synchronous compile is restricted, compile asynchronously and install at the next slice boundary. |
 | E14 | `usim` replays deterministically given recorded input events | Run the same boot twice under the adapter; compare trace digests | Record additional inputs until it does; fields that cannot be made deterministic are listed and excluded by name. |
 | E15 | The maximum physical memory and the page-hash-table size are configuration values the boot code reads | Read the boot microcode and memory-sizing code. The cold-load sizes are extracted (`layout.json`): physical-page data for 8192 frames (2 megawords) and a page hash table of 16384 two-word entries, indexed through `A-PHT-INDEX-MASK` and `A-PHT-INDEX-LIMIT`, which the microcode sets at boot | Use the release's default size. |
 
@@ -693,16 +693,37 @@ than interpreting them. The threshold is provisional until S6.7 measures it.
 
 In the browser the worker compiles synchronously with the `Module` and
 `Instance` constructors, so there are no pending jobs and no stale results.
-Two engine behaviours shape the host code:
+Compilation stays in the worker: Chromium refuses synchronous compilation of
+modules over 8 MB on the main thread, while every engine measured accepts
+16 MB for synchronous compilation in a worker. A function of up to 16 KB of
+baseline-shaped code takes a median under 1 ms from bytes to first call (E13);
+how much code real FEFs emit is provisional until the band reader (plan S1.3)
+and S6.7 measure it. Two engine behaviours shape the host code:
 
-- An engine may defer compiling a function until its first call. The host
+- An engine may defer compiling a function until its first call; V8 does,
+  and spends 40-95% of its bytes-to-first-call time there (E13). The host
   calls each new function once with an entry value that returns
   immediately, so the cost lands at install time and not inside a slice.
-- Engines free a dropped module only at their next collection and
-  under-count its memory. Slots are reused by a clock and only between slices,
+- Engines free a dropped module only at a collection, and JavaScriptCore
+  cannot be made to collect on demand (E13); whether engines under-count a
+  module's memory in their own reports is unmeasured. In V8 and SpiderMonkey
+  a live module adds several times its code size, plus about 10 KB, to
+  process memory (E13).
+  Slots are reused by a clock and only between slices,
   when no compiled function is running; the number of live modules is
   bounded, and the host refuses to compile, leaving the FEF in
-  T0, while too many dropped modules are still uncollected.
+  T0, while too many dropped modules are still uncollected. Where an engine
+  collects late this holds compilation off for a while, which costs speed,
+  not correctness. The host counts a dropped module as uncollected until a
+  `FinalizationRegistry` registered on its `Instance` reports it; a report
+  can come late but never before the collection. That the engine also
+  releases the module's code memory by then is provisional: process memory
+  in V8 and SpiderMonkey is consistent with it over E13's three eviction
+  cycles but does not prove it, and a page cannot observe it directly.
+  What the design needs is weaker: that repeated compilation and eviction
+  keep process memory under a bound. Until a long eviction run in an engine
+  measures that bound, the host caps the compiled bytes it creates in a
+  session in that engine; once the cap is spent, further FEFs stay in T0.
 
 A precompiled cache is the same thing produced earlier: `lm compile` runs
 the emitter over the FEFs a recorded boot executed and writes one module

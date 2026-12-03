@@ -339,3 +339,12 @@ that falls outside or between its packages.
 - [Low] tools/gen-disk-layout: no `tests/tools` test feeds it altered
   tables to exercise its refusals (word encoding, check word against
   READ-DISK-LABEL's tests, field overlap, band read rules).
+- [Low] compiler, browser host (design 9.3, E13): rerun the E13 spike in the
+  installed Safari once "Allow remote automation" is enabled in its Developer
+  settings (`safaridriver` refuses a session until then); run a long
+  eviction run (many more than three cycles) in every engine to measure the
+  bound on process memory under repeated compilation and eviction (design
+  9.3 caps compiled bytes per session until it is known); and measure the cost of tier-up
+  after the first call in each engine, which E13 did not.
+  The spike lives outside the repository in
+  `/Volumes/Optaine/lispm/spike-e13`; `src/safari-run.mjs` drives Safari.
