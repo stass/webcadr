@@ -1053,11 +1053,14 @@ a fixed sequence: the microcode pages in seven pages (the initial
 function's cell, stack group, both PDLs, `AREA-REGION-LIST`, the FEF and
 the page of a two-word flonum 0.0 it conses for `A-FLOATING-ZERO`), so
 `lm_boot` makes the same references and allocation through the pager and
-the allocator. Free frames' leftovers, microcode temporaries, the reverse
-level-1 map and the disk command-list words are unobservable and not
-compared. Meters are observable (Lisp displays them), and each has a
-defined runtime value: the count of the runtime's equivalent event, or the
-loaded value for events the runtime does not have, such as map reloads and
+the allocator. Free frames' leftovers, microcode temporaries and the
+reverse level-1 map (system-communication words 440-477) are
+unobservable and not compared. The disk command lists at 700-777 are
+compared word for word: the pager writes its swap lists there as the
+microcode does, and the rest of the range keeps what the band brought
+(`docs/state-contract.md` section 5, X3). Meters are observable (Lisp
+displays them), and each has a defined runtime value: the count of the
+runtime's equivalent event, or the loaded value for events the runtime does not have, such as map reloads and
 PDL-buffer faults; the contract compares them against that definition.
 
 A mid-run export, such as an idle Listener, is a test fixture for reaching

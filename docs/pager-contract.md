@@ -374,11 +374,11 @@ list names, starting at partition page `p0`:
    4.3; one that is not in the X-bus window stops H13 before step 2.
    The CADR writes it unchecked; H13 is the runtime's bound, so the
    write cannot fault inside the handler.
-4. `t1` := a microsecond clock read (section 19).
+4. `t1` := the clock read `lm_clock_read_us` (device contract 5.1; section 19).
 5. If `aging_scan` differs from `findcore_scan`, run the ager from
    `aging_scan` (`dk` 19-20), in the microcode's place: after the
    transfer has started (and, in usim, ended) and before the wait.
-6. `t2` := a microsecond clock read; `%DISK-WAIT-TIME` (A 205) +=
+6. `t2` := the clock read `lm_clock_read_us`; `%DISK-WAIT-TIME` (A 205) +=
    `t2` - `t1`, 32-bit (`dk` 22-25).
 7. Write 37777777777 at the CPU run light (`dk` 26-28).
 
@@ -794,9 +794,15 @@ misc rows of section 20 are thin handlers over these.
   `lm_pager_touch` (section 18).
 - **Collector (S3.3a and later)**: passes the scavenging modifier, and
   uses `lm_pager_change_status` for `UPDATE-REGION-PHT`.
-- **Clock (S3.4)**: `lm_clock_read_us(vm)` returns the microsecond
-  clock as the CADR's `READ-MICROSECOND-CLOCK` sees it and advances
-  virtual time as a read does.
+- **Clock (device contract 5.1, 9)**: `lm_clock_read_us(vm, &us)`, the
+  clock device's one read: it gives the 32-bit value the CADR's
+  `READ-MICROSECOND-CLOCK` assembles, sets the clock latch to it and
+  advances virtual time by one, as a Lisp read does. Steps 4 and 6 of
+  section 9 call it, so a Lisp read split by a swap sees the latch the
+  swap left. It fails only without deterministic time (no host clock),
+  so the swap checks for deterministic time before it acts and stops
+  `UNIMPLEMENTED` naming the missing host clock there, never between
+  its two reads.
 - **Funnel (include/lm/mem.h)**: a write kind for forced writes, and the
   retry of section 3.
 

@@ -4235,11 +4235,17 @@ caller's `y`, a swap that changes no result), and returns through
 `QMDDR`. `SVC-EQUALP-ARRAY` is a FEF and runs as macrocode. A
 function word that is a symbol is called through its function cell, and
 that cell's read and its traps are S3.5's (`QMRCL1`, uc-call-return
-116-125). A callee that is an array (`QARYR`) is entered without
+116-125). A callee that is an ordinary array reference (`QARYR`, an
+array whose `%%ARRAY-NAMED-STRUCTURE-FLAG` is clear) is entered without
 leaving the frame (`D-QMRCL` inhibits the `MLLV` in `MMCALL`'s delay
 slot, uc-parameters 1476-1493): no block is written, and the `D-MICRO`
 delivery returns into the same token list directly; S3.5 resumes it
-without a special-PDL round trip. A guest that
+without a special-PDL round trip. A named-structure array is not a
+reference: `MMCALL`'s dispatch has I-ARG 0 (uc-call-return 2128), so `QARYR` runs the leave
+itself (uc-array 742) and writes the block like any other callee
+(callee contract 8 step 2, saving the tokens as callee contract 12.3
+step 2 says).
+A guest that
 redefines `EQUAL` (or `EQUALP`, or `EQUALP-ARRAY`) gets its own
 function called, and its value used as described in 17.8.
 

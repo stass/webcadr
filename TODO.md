@@ -118,10 +118,10 @@ that falls outside or between its packages.
   the event log and state images are owner-only. Create it 0600.
 - [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
   section (docs/state-contract.md 6.3: TV memory and control register,
-  IOB CSR, mouse registers, Chaosnet interface), so an export taken after
-  the boot's IOB CSR write or Chaosnet reset loads with that state
-  unknown and stops at its first keyboard event, TV access or Chaosnet
-  access. Write DEVS from the reference's device registers, keeping the
+  IOB CSR, mouse registers, Chaosnet interface, clock latch), so every
+  export loads with that state unknown and stops at its first keyboard
+  event, TV access, tick, mouse read or Chaosnet access (device contract
+  8). Write DEVS from the reference's device registers, keeping the
   TV control word to bits 0-3 (the reference stores the whole word,
   device contract 6.2) and refusing an export whose Chaosnet buffers
   exceed 255 received or 253 transmit words (decimal), which the reader
@@ -606,8 +606,14 @@ that falls outside or between its packages.
   5.1 says every read sets (src/dev/devices.c sets it only for a Unibus
   read), so a Lisp `MICROSECOND-TIME` split by a swap reads a stale high
   half, and a checkpoint with DEVS (state contract 6.3) reports the latch
-  after a swap or `%BEEP`. Route every read through one
-  `lm_clock_read_us` that advances `vtime` and latches.
+  after a swap or `%BEEP`. Declare `bool lm_clock_read_us(vm, &us)` in
+  include/lm/devices.h and implement it in src/dev (docs/device-contract.md
+  5.1 and 9: gives `vtime` modulo 2^32, sets the latch to it, advances
+  `vtime` by one; without deterministic time stops naming the missing
+  host clock and returns false), keep `%BEEP`'s closed form its only
+  other writer of the latch, and route the Unibus read of 764120, `%BEEP`'s closed
+  form (latch left at the last read's value) and the pager's two swap
+  reads through it.
 - [Low] src/core/pager.c `lm_pager_fault_needs_disk`: meant to change
   nothing, but a broken table records its stop in the funnel's report.
   It also answers true on any lookup stop, an absent frame included, so
@@ -755,7 +761,9 @@ that falls outside or between its packages.
   tools/lm/checkpoint.c: A 440 and A 441 are the hidden fields
   `catch_count` and `catch_action` (`state.json`; docs/state-contract.md
   1.2 and 6.1), carried in AMEM at their addresses, but `lm_state_t`
-  has no such fields, the image writer zeroes the two words, the loader
+  (include/lm/state.h) has no such fields, include/lm/interp.h's
+  `a_memory` comment says every index outside the window and compared
+  sets is zero, the image writer zeroes the two words, the loader
   drops them and the comparison excludes them (X5). Add the fields
   (boot values: A 440 the block just past the band partition, 341116 octal for
   the release disk, and A 441 0; docs/boot-contract.md section 5), write and read them at AMEM 440-441 as whole words
@@ -939,7 +947,10 @@ that falls outside or between its packages.
   With the S3 trap package, make the continuation (entry, resume point
   as design 5.4 tokens, kept registers; docs/instruction-contract.md
   3.1) a required argument of `lm_t0_trap`, `lm_t0_read_typed` and
-  every helper that calls them, so no trap site can omit it; the
+  every helper that calls them, so no trap site can omit it: the
+  declarations in src/core/interp_internal.h (`lm_t0_trap`,
+  `lm_t0_read_typed`) take none, so a binding-overflow caller compiles
+  without one; the
   interpreter's trap sites name no continuation (state contract D1, contract U10). The
   traps inside EQUAL's routine and `PUSH-CDR-IF-CAR-EQUAL` (17.10, a
   saved token block) are marked only by their report text, with
@@ -1069,10 +1080,12 @@ that falls outside or between its packages.
   have one. Specify and add it with the browser host.
 - [Medium] src/dev, src/image (state_image.c, load.c): the device record
   of docs/state-contract.md 6.3 (the optional DEVS section, record
-  version 1) is not implemented: the reader refuses a seventh section,
-  there is no `lm_devices_restore`/`lm_devices_save`
-  (docs/device-contract.md 9), and `lm_load` always installs the
-  no-record state. So a loaded machine stops at every TV memory access,
+  version 1) is not implemented: the reader refuses a seventh section
+  (include/lm/state_image.h fixes `LM_STATE_IMAGE_SECTIONS` at 6 and
+  declares no DEVS record type), include/lm/devices.h declares no
+  `lm_devices_restore`/`lm_devices_save` (docs/device-contract.md 9) and
+  its header comment says the state image has no section for a device
+  record, and `lm_load` always installs the no-record state. So a loaded machine stops at every TV memory access,
   `lm run --dump` cannot dump, `%DISK-OP` with a disk attached stops at
   its run-light write (default 177051763, in TV memory) after the
   transfer has already changed the disk, an image loaded after the
@@ -1082,8 +1095,25 @@ that falls outside or between its packages.
   which counts six sections, and `lm state --rewrite`, which must carry
   DEVS through), the two device calls, the clock latch in the record,
   their use in `lm_load`, the image writer and the checkpoint comparison
-  (tools/lm/checkpoint.c), and the TV control and mouse registers'
-  zero default for an image without DEVS.
+  (tools/lm/checkpoint.c).
+- [Medium] src/dev/devices.c (`reset`, the X-bus and Unibus handlers,
+  `tick_handler`), include/lm/devices.h: a machine loaded without a
+  device record gets TV control 0, mouse registers 0 and latch 0
+  (`reset` with `power_on` false), so its reads return values a guest
+  write before the export may have changed. docs/device-contract.md 8
+  makes them unknown: a read of 377760 and the tick's test of control
+  bit 3 stop `UNIMPLEMENTED` naming the missing device record until a
+  write of 377760; reads of 764104 and 764106 always stop; a read of
+  764122 stops until the next clock read sets the latch. Track a known
+  mark per part, and change include/lm/devices.h's comment ("Every other
+  register starts at 0"). Tests that use the no-record state's zeros
+  must power the devices on first: tests/unit/test_interp.c
+  `interp_a_due_tick_is_delivered_and_a_due_timer_stops` (crosses a
+  tick), and in tests/unit/test_dev_devices.c
+  `dev_tv_control_keeps_bits_0_to_3`,
+  `dev_clock_reads_latch_and_advance_virtual_time` (reads 764122 before
+  any latch), `dev_mouse_beeper_timer_and_other_unibus_registers` and
+  the tick tests.
 - [Medium] src/dev/disk.c `move_page`: a physical access that stops in
   the middle of a page (an absent frame of a partial store, the running
   word guard) leaves that page partly moved; contract 2.4 allows a stop

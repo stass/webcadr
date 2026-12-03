@@ -92,8 +92,8 @@ controller is at the first's address less 4 (disk 479-492, E5).
 | 764106 | 177772043 | mouse register 2: X | the register | stop | no |
 | 764110 | 177772044 | beeper (section 5.3) | stop | a click, no guest-visible effect | - |
 | 764112 | 177772045 | IOB control and status (section 3.1) | stop | 4 or 5 stored, else stop | - |
-| 764120 | 177772050 | microsecond clock, low 16 bits, latches the high (section 5.1) | the latched low half | stop | no |
-| 764122 | 177772051 | microsecond clock, high 16 bits | the latched high half | stop | no |
+| 764120 | 177772050 | microsecond clock, low 16 bits, latches all 32 (section 5.1) | bits 0-15 of `vtime`, which it latches | stop | no |
+| 764122 | 177772051 | microsecond clock, high 16 bits | bits 16-31 of the latch; stop while the latch is unknown (section 8) | stop | no |
 | 764124 | 177772052 | 60-cycle counter (read), interval timer (write) | stop | stop | - |
 | 764140-764156 | 177772060-177772067 | Chaosnet interface (section 13.3) | per register | per register | per register |
 | 766040, 766042 | 177773020, 177773021 | bus interface interrupt status and clear | stop | stop | - |
@@ -491,7 +491,8 @@ adapter signals the TV once, `docs/reference.md`), and `next_tick`
 becomes the next multiple of 16667 (decimal) above `vtime`. The tick
 raises the frame interrupt only when bit 3 (interrupt enable) of the
 stored TV control register is set, as the reference does (usim `tv.c`
-`tv_assert_interrupt`; E12). No System 100 code sets bit 3 (shwarm
+`tv_assert_interrupt`; E12); while the register is unknown (section 8)
+the tick stops `UNIMPLEMENTED` naming the missing device record. No System 100 code sets bit 3 (shwarm
 51-77 changes bit 2 only), so in a System 100 boot and session the
 tick only advances `next_tick`, and the 60-cycle handler never runs.
 When bit 3 is set, the tick runs the handler (uc-interrupt 307-327) as
@@ -530,18 +531,43 @@ With deterministic time, a read of 764120 returns `vtime` modulo 2^16
 (decimal) in bits 0-15, latches `vtime` modulo 2^32 for 764122, and
 then advances `vtime` by one (design 11.1; `docs/reference.md`). A read
 of 764122 returns bits 16-31 of the last latched value and changes
-nothing; before any latch it returns 0. Lisp reads low then high
+nothing; before any latch it returns 0, and while the latch is unknown
+(section 8) it stops `UNIMPLEMENTED` naming the missing device record.
+Lisp reads low then high
 (`MICROSECOND-TIME`, `FIXNUM-MICROSECOND-TIME`, time 25-45); so does
 the microcode (`READ-MICROSECOND-CLOCK`, uc-cadr 215-224;
 `READ-USEC-TIME`, 241-251). Every read latches, the microcode's
 included: the swap's two reads, each read of `%BEEP` (5.3) and
-`READ-USEC-TIME` set the latch as a read of 764120 does, so all of them
-go through one clock read that advances `vtime` and sets the latch.
+`READ-USEC-TIME` set the latch as a read of 764120 does.
+
+The clock device owns the one clock read, `lm_clock_read_us(vm, &us)`
+(section 9), for the machine `lm_devices_attach` bound, and every
+reader goes through it: the Unibus handler's read of 764120, `%BEEP`,
+and the pager's swap, including the boot's page-ins (pager contract 9
+steps 4 and 6). With deterministic time it sets `us` to `vtime` modulo
+2^32 as an unsigned 32-bit value, which is what the microcode's
+low-then-high pair (`READ-MICROSECOND-CLOCK`) assembles; sets the latch
+to that value; then advances `vtime` by one, and returns true. A read
+of 764120 returns that value's bits 0-15. A runtime reader that needs
+the 32-bit value (the swap, `%BEEP`) uses `us` and makes no read of
+764122: the result is the microcode's pair, whose second read changes
+nothing, so the pair costs one unit of `vtime`, as a Lisp low-then-high
+pair does.
+
+Without deterministic time the value is the host's monotonic
+microseconds modulo 2^32, the latch is set to it and nothing advances,
+but no interface supplies a host clock (boot contract 2): the call
+records a stop `UNIMPLEMENTED` naming the missing host clock, changes
+nothing and returns false. The swap must not stop between its reads,
+so the pager checks for deterministic time before it acts (pager
+contract 19), and `%BEEP` makes its check before popping (5.3).
+
 Lisp's readers are two `%UNIBUS-READ` instructions, so a boundary, or a
-swap from a page fault, can fall between the low and the high read:
-the latch is device state and travels in the device record (state
-contract 6.3). Without deterministic time the read returns the
-host's monotonic microseconds and does not advance anything.
+swap from a page fault, can fall between the low and the high read;
+the swap's reads then move the latch, and the high read returns the
+swap's high half, as on the CADR, whose microcode reads the same two
+Unibus registers (uc-cadr 215-224). The latch is device state and travels in the device
+record (state contract 6.3).
 
 Microcode readers inside an operation advance `vtime` by their reads,
 as the runtime's operation for them does (design 11.1): `%BEEP`
@@ -561,15 +587,18 @@ reads return t0, t0 + 1, ...; it ends at the read that returns t0 + d
 or later (signed 32-bit comparison of the low 32 bits), after d + 1
 reads for d >= 1 and 2 for d = 0, so it advances `vtime` by d + 1 (2
 for d = 0; design 11.3). The runtime computes that in closed form, not
-by looping, and charges the slice budget one unit per 2000 (decimal)
+by looping, with the effect of that many `lm_clock_read_us` calls: the
+latch ends at the last read's value, t0 + d (t0 + 1 for d = 0, both
+modulo 2^32). The closed form is the clock device's own code (its
+handler `lm_t0_op_beep`, section 9, lives with the clock), so the latch
+and the clock's advance of `vtime` keep that one owner. It charges the slice budget one unit per 2000 (decimal)
 microseconds. Between reads the microcode writes the beeper register
 whenever the read value has passed the next click time (t0 + w, then
 advanced by w per click, uc-hacks 17-28): those writes are clicks with
 no guest-visible effect; a headless run ignores them, and a host that
 sounds them receives one request per `%BEEP` carrying d and w, never
-one per click. Without deterministic time the same closed form
-applies to the host clock: the operation ends after d microseconds of
-host time, which a host may shorten but the guest cannot tell apart.
+one per click. Without deterministic time `%BEEP` stops `UNIMPLEMENTED`
+naming the missing host clock before it pops anything (5.1).
 
 ## 6. The TV
 
@@ -606,7 +635,8 @@ boot and session (E12). A read returns the stored bits 0-3 with bits
 returns the whole written word, and no System 100 code writes or reads
 bits above 3 (shwarm 51-77 changes only bit 2). The register
 is device state (section 8); its initial value is 0, as in the
-reference. Provisional: bits 5-7, which the reference computes from
+reference, and in a machine loaded without a device record it is unknown
+until a write stores it: a read before that stops (section 8). Provisional: bits 5-7, which the reference computes from
 its sync model, read 0; no System 100 code reads them.
 
 ### 6.3 Headless dump
@@ -642,7 +672,8 @@ Lisp reads register 1 for the button bits when its buttons buffer is
 empty (`MOUSE-BUTTONS`, mouse 128-137; E12). A read returns the
 register and is pure in effect, but the Unibus window is installed
 may-act (section 1). Writes stop. The registers are device state
-(section 8), initially 0: a run with no mouse events reads no buttons
+(section 8), initially 0 (unknown in a machine loaded without a device
+record, where a read stops: section 8): a run with no mouse events reads no buttons
 and no motion, as the reference, which ignores the mouse in
 deterministic mode (`docs/reference.md`). The reference's event log
 has no mouse event, so nothing changes the registers in a replayed
@@ -666,21 +697,33 @@ System 100 session reaches it under section 4.
 The device state that outlives an operation is: the TV memory (100000
 words, zero at power-on), the TV control register's bits 0-3, the IOB
 CSR value, whether the IOB CSR has been written since the run's
-origin, and the two mouse registers. The disk has none beyond the
-block store and its write generation; the keyboard none (an event
-waits in the log until delivered); the clock none at a boundary
-(`vtime` is machine state). They, and the clock latch (5.1), travel in the state image's device
+origin, the two mouse registers and the clock latch (5.1). The disk has
+none beyond the block store and its write generation; the keyboard none
+(an event waits in the log until delivered); the clock only its latch
+(`vtime` is machine state). They travel in the state image's device
 record, the DEVS section of state contract 6.3, which gives its layout,
 its validation and when the runtime writes it; the microcode's
 device-model words in A-memory travel in AMEM (state contract 6.2), and
-the bus interface status in MACH. A run that boots the band (`lm_boot`) starts them at zero
-with the CSR marked unwritten, and a key event waits while the CSR is
-unwritten. A run from a loaded image whose device record is absent
-has the CSR marked unknown: a keyboard event that falls due then stops
-`UNIMPLEMENTED` naming the missing device record, rather than waiting
-for ever, and an access to TV memory stops the same way. The Chaosnet
-interface's part of the record, and the same rule for it, are in
-section 13.8.
+the bus interface status in MACH. A run that boots the band (`lm_boot`)
+starts them at zero with the CSR marked unwritten, and a key event
+waits while the CSR is unwritten.
+
+A run from a loaded image whose device record is absent knows none of
+them, since a guest write before the export may have set any of them,
+and the runtime never substitutes a value for one it does not know.
+Each part is unknown until something defines it, and a use of an
+unknown part stops `UNIMPLEMENTED` naming the missing device record:
+
+| Part | Its uses that stop while unknown | Defined by |
+|---|---|---|
+| TV memory | any access through the funnel; `lm_tv_memory` and `lm_tv_dump` answer none | nothing |
+| TV control register | a read of 377760; the tick's test of bit 3 (section 4) | a write of 377760, which stores all four bits (6.2) |
+| IOB CSR and its written mark | a keyboard event that falls due, rather than waiting for ever | a write of the CSR (3.1) |
+| Mouse registers 1 and 2 | a read of 764104 or 764106 | a mouse event, once the event log defines one; nothing else (writes stop, 7.1) |
+| Clock latch | a read of 764122 | any clock read, `lm_clock_read_us` (5.1) |
+
+The Chaosnet interface's part of the record, and the same rule for it,
+are in section 13.8.
 
 ## 9. Interfaces
 
@@ -705,6 +748,7 @@ The runtime exposes (`include/lm/devices.h`; the interpreter's in
 | `lm_disk_transfer(vm, in, command, clp, da, &out)` | section 2.4: checks, moves the pages, records writes, fills status, memory address, final address and ECC in `out`; on a stop changes what 2.4 says, stops the run and returns false |
 | `lm_t0_op_disk_op` | the `%DISK-OP` handler, section 2.5 |
 | `lm_t0_op_beep` | the `%BEEP` handler, section 5.3 |
+| `lm_clock_read_us(vm, &us)` | section 5.1: the one microsecond clock read, for the Unibus handler, `%BEEP` and the pager's swap, on the machine `lm_devices_attach` bound; with deterministic time sets `us` to `vtime` modulo 2^32, sets the clock latch to it, advances `vtime` by one and returns true; without it records a stop naming the missing host clock, changes nothing and returns false |
 | `lm_devices_tick(vm, in)` | section 4: the 60 Hz handler at a boundary where the tick is due; false after a stop |
 | `lm_kbd_deliver(vm, in, code)` | section 3.2: delivers one code and returns `LM_DELIVERY_DONE`; returns `LM_DELIVERY_WAITS`, changing nothing, when the device cannot take it; `LM_DELIVERY_STOPPED` after a stop. `lm_delivery_t` is shared with the Chaosnet receive (13.9) |
 | `lm_devices_charge(vm, n)` | takes up to `n` units from the slice budget for work inside the running instruction (the `%BEEP` wait), leaving the unit the run loop takes when it completes |
@@ -724,7 +768,8 @@ and none of them carries Lisp semantics.
   transfer of 2.4 through `lm_pager_disk_transfer(vm, command, clp,
   da)` (pager contract 19), which returns the funnel's status, as a
   fault has no instruction of its own. The swap's own run-light writes
-  and clock reads are the pager's, not the transfer's.
+  and clock reads are made by the pager (its clock reads through
+  `lm_clock_read_us`, 5.1), not by the transfer.
 * Misc-primitive contract (plan S3.10, the misc primitives of the
   instruction contract):
   the `ARGTYP` trap whose continuation restarts at `GAHDR`
@@ -1179,10 +1224,10 @@ written value) and `address` comes from the run's configuration, as
 for `lm_boot`. Until then a Chaosnet register access other than such a
 write, `%CHAOS-WAKEUP` and a due `chaos` event stop `UNIMPLEMENTED`
 naming the missing device record, and the request is taken as not
-holding. A run from the first S0.7 export therefore reaches the boot's
-reset (Example 1) and continues; a later export, taken after the
-boot's resets, stops at its first Chaosnet access unless the image
-carries the record.
+holding. An export without the record therefore stops at its first
+Chaosnet access unless that access is a reset write, and in any case
+at its first tick or TV access (section 8), until the oracle export
+writes the record (state contract 6.3).
 
 ### 13.9 Interfaces
 

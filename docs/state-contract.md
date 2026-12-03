@@ -579,16 +579,30 @@ the Chaosnet transmit words (device contract 13.8) apply with or without
 DEVS. The loader installs the record as the device models' state, every
 part known. An image without DEVS loads the device state that device
 contract sections 8 and 13.8 give a machine with no device record:
-the CSR unknown, TV memory unreadable, the Chaosnet interface unknown
-until a reset write; each stops `UNIMPLEMENTED` naming the missing
-record where it is needed. The TV control register and the mouse
-registers load as 0, their power-on value, without a stop: provisional,
-since E12 observed no write to the control register in a boot and
-Listener session and the reference's event log has no mouse event
-(device contract 6.2, 7.1); an export taken after a guest write of
-the control register would run with the wrong value, and the oracle
-export writing DEVS (`TODO.md`, usim fork) closes it. A partial image
-may carry DEVS or not, with the same meanings.
+every part of it unknown, since a guest write before the export may
+have set any of them. A use of an unknown part stops `UNIMPLEMENTED`
+naming the missing record, and a defining write makes the part known
+(device contract 8 lists the uses and the defining writes): TV memory
+is never defined; the TV control register is defined by a write of it,
+and until then a read of it and the 60 Hz tick's test of its bit 3
+stop; the CSR is defined by a write, and a keyboard event due before
+then stops; the mouse registers have no defining write, so their reads
+always stop; the clock latch is defined by the next clock read (device
+contract 5.1), and a read of its high half (764122) before then stops;
+the Chaosnet interface is defined by a reset write (13.8). No value is
+loaded in place of an unknown one. A partial image may carry DEVS or
+not, with the same meanings.
+
+The committed fixtures and the S0.7 exports carry no DEVS, and none of
+them reaches these stops: a clean fixture window has no bus access
+outside main memory and no tick (`docs/fixtures.md` section 2), so it
+reads no clock and advances `vtime` by one per instruction, and every
+committed entry image's `next_tick` lies at least 572 (decimal) above
+its `vtime`, more than any committed window's 256 (decimal)
+instructions; the S0.7 exports are read, rewritten
+and compared but never run. A run from a DEVS-less image that crosses a
+tick stops there (device contract 4 and 8; `docs/lockstep.md` section 10); the
+oracle export writing DEVS (`TODO.md`, usim fork) lets such runs go on.
 
 A checkpoint (`docs/lockstep.md` 5.3) that holds DEVS compares every
 field of it bit for bit with the engine's device state, and refuses the

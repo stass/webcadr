@@ -107,9 +107,9 @@ read is in place before them. `lm_boot` runs in five phases:
   of MACH (section 6) and `A-DISK-WAIT-TIME` (section 5) depend on it.
   A clock-supply interface is not specified: no caller boots in host
   time, and a host clock would reach the page-ins through the clock
-  read they already make (device contract 5.1; the pager contract's
-  `lm_clock_read_us`, section 19), so the boot needs no interface of its
-  own.
+  read they already make (`lm_clock_read_us`, which the clock device
+  provides, device contract 5.1 and 9, and the swap calls, pager
+  contract 9), so the boot needs no interface of its own.
 * Partitions: `PAGE` must not overlap the band, the microload or blocks
   0-2, so that B3 and B5 never write a block `lm_boot` still reads.
   `lm_boot` reads the band and the microload from the base image.
