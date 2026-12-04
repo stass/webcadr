@@ -21,9 +21,9 @@ what usim does, and the entry records the documents' version as its
 discrepancy and the experiment that settles it (section 11). The
 exceptions are stops where usim's behaviour would give the guest a host
 capability or hide a host failure, each naming its safety reason, and
-deviations, deliberate departures from usim pending an owner decision,
+deviations, departures from usim that the reference fork is to adopt,
 where the entry gives usim's behaviour as its discrepancy and a
-`TODO.md` item names the fork change that would settle it.
+`TODO.md` item names the entry for the fork change.
 
 ## 1. Where devices live
 
@@ -111,7 +111,8 @@ run), and error-status bit 5 never (every Unibus-map access stops).
 What the record does not hold is derived. Interrupt-status bit 1 always
 reads 1. The disk's interrupt enables are bits 11 and 10 of the stored
 command. The controller is never active between steps, so its not-active
-bit always reads 1. Units 1-7 never change. Unit 0's head position
+bit reads 1 outside the reset condition, in which the whole status word
+reads 0 (6.4). Units 1-7 never change. Unit 0's head position
 is not observable apart from the disk-address register, which a transfer
 sets. The interrupt-control register, the mode register and the interval
 timer's due time (`timer_due`) are processor state (the CPU section),
@@ -234,7 +235,9 @@ clear, and unit 0 is at block 0 with memory address 0 (`power_on`).
 | 17377776 | disk address as stored | disk address, all 32 bits | `disk_address` |
 | 17377777 | ECC: 0 | START (6.5); data ignored | - |
 
-In the reset condition (6.4) every register reads 0. The CLP and the
+In the reset condition (6.4) every register reads 0, the status word
+with its not-active bit included (`reset_condition`): this rule comes
+before 6.3. The CLP and the
 command cannot be read back. The memory address reads all 32 bits as
 the transfer computed them, which leaves bits 23-22 (the controller
 type the microcode's recovery path reads) 0, Trident, for every page
@@ -255,9 +258,10 @@ The status word (`status_word`):
 | 3 | interrupt request | `flags` bit 1 |
 | 2 | attention, selected unit | unit 0's flag; 0 for units 1-7 |
 | 1 | any attention | unit 0's attention |
-| 0 | not active | always 1 |
+| 0 | not active | 1 |
 
-Every other bit reads 0: no rotation, seek time, parity, ECC, overrun,
+In the reset condition the whole word reads 0 instead (6.2). Outside it,
+every other bit reads 0: no rotation, seek time, parity, ECC, overrun,
 timeout or selection error is modelled, and transfer aborted (bit 13) is
 never set.
 
@@ -285,17 +289,23 @@ effect; 16 with other bits set is an ordinary command whose START stops
 ### 6.5 START
 
 A START runs the command code (command bits 3-0) on the selected unit
-to completion before the write's step ends (`start`, `timing`). If the
-selected unit is off-line nothing happens at all: no register, flag or
-interrupt changes and no completion follows (`start_offline`).
+to completion before the write's step ends (`start`, `timing`). Three
+tests are made in this order, and the first that holds decides:
+
+1. In the reset condition the START is dropped (6.4).
+2. If the selected unit is off-line nothing happens at all, whatever the
+   command code: no register, flag or interrupt changes, no completion
+   follows and the step does not stop (`start_offline`).
+3. Otherwise the unit is unit 0 and the code selects a row of this
+   table.
 
 | Code | Command | Effect on unit 0 |
 |---|---|---|
 | 0, 10, 11 | read, read-compare, write | the transfer of 6.6 |
-| 4 | seek | moves to the disk address's position; seek error if outside the geometry; attention set |
+| 4 | seek | moves to the disk address's position, or, if any of cylinder, head and block lies outside the geometry, sets seek error and does not move; attention is set in both cases |
 | 5 | at ease, and with bit 9 recalibrate, and with bit 8 fault clear, in that order | at ease clears attention; recalibrate moves to block 0 and clears fault and seek error and sets attention; fault clear clears fault |
 | 6 | offset clear | none |
-| any other | | stop `UNIMPLEMENTED`, decided before the START changes anything, with the command word as the report's detail (`unsupported_commands`) |
+| any other | | stop `UNIMPLEMENTED`, decided before the START changes anything, with the command word as the report's detail (`unsupported_commands`). usim exits here, and only for an on-line unit, which is why test 2 comes first |
 
 Seek, at ease, recalibrate and fault clear leave the disk-address
 register as it was. Unit 0's seek error, fault and attention change only
@@ -338,8 +348,13 @@ nonexistent memory as fatal.
 
 When the transfer ends, the disk-address register holds unit 0's
 position: unit 0 x 2^28 + cylinder x 2^16 + head x 2^8 + block
-(decimal powers), the last block the transfer reached, so bit 31 and any
-other bits of a outside the four fields are 0. The memory address is the
+(decimal powers), so bit 31 and any other bits of a outside the four
+fields are 0. The position is the block of the last CCW the transfer
+fetched or tried to fetch, whether or not its page moved: after a
+nonexistent-memory end it is the block whose CCW or page failed
+(`transfer_nxm`), and after an end past the last cylinder it is the
+last block moved, since the failed advance does not move the unit
+(`transfer_end_of_disk`). The memory address is the
 last word of the last page moved (its address + 377), or the failing CCW
 address, or the failing page's first address.
 
@@ -368,8 +383,9 @@ raises nothing. The controller never raises an attention interrupt
 
 ### 6.8 Timing
 
-A command takes no time (`timing`): the not-active bit never reads 0 and
-no seek, rotation or recalibrate delay exists. Under deterministic time
+A command takes no time (`timing`): outside the reset condition the
+not-active bit never reads 0, and no seek, rotation or recalibrate
+delay exists. Under deterministic time
 a command charges no virtual time. The engine needs no continuation
 for the disk.
 

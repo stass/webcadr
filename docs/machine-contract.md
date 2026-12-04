@@ -176,7 +176,7 @@ report names `upc`, the 48-bit `w` as modified by `oa`, and the field.
 |---|---|---|
 | S1 | `statistics` is 1 | `fields` `statistics`; engine 3.3 |
 | S2 | `m_functional` is 1 and `m_address` is 4, 14-19 or 23-31 | `m_sources` `illegal_4` [D], `m_sources_note` |
-| S3 | the class is ALU or BYTE, `dest_a_select` is 1 and `dest_unused_24` is 1 | `fields` `dest_unused_24` [D] |
+| S3 | the class is ALU or BYTE and `dest_unused_24` is 1, whatever `dest_a_select` is | `fields` `dest_unused_24` [D] |
 | S4 | the class is ALU or BYTE, `dest_a_select` and `dest_unused_24` are 0, and `dest_functional` is 3-7, 20-23 or 28-31 | `functional_destinations_note` |
 | S5 | the class is ALU or BYTE, `dest_a_select` and `dest_unused_24` are 0, `dest_functional` is 9, and the M source is functional source 20 | `pdl_buffer` `push_and_pop` [D] |
 | S6 | the class is JUMP, `jump_transfer` is not 3, `jump_test_kind` is 1, and `jump_test` is 0 or 8-31 | `jump_conditions` `illegal_0` [D], `codes_8_to_31` [D]; `transfer_types` `WRITE-I-MEM` [D] |
@@ -212,7 +212,14 @@ marks and the count are in T0's measurement structure (engine 6.1).
    or 21 and the PDL-buffer address it reads is the PDL mark, or the M
    source is 1 or 12 and the SPC pointer is the SPC mark. A pop made by
    a return is not counted: that path does see the previous write.
-3. The count is an instrument. No rule of the machine reads it.
+3. A step adds at most one to the count. A word reads one M source, so
+   item 2 holds at most once. A step also leaves at most one of the
+   three marks: an ALU or BYTE word has one functional destination and
+   pushes nothing, and a JUMP or a DISPATCH has no destination and can
+   leave only the SPC mark, through its push. The next step can match
+   only that one mark, so item 2 and the map rule of 8.11 never both
+   hold in one step.
+4. The count is an instrument. No rule of the machine reads it.
 
 ## 3. The instruction classes
 
@@ -303,7 +310,7 @@ O is the 32-bit value written: the output bus of an ALU instruction
 | 1 | 0 | A memory at `dest_a_address` gets O. Nothing else is written; M memory is not, even for an address below 32 | `fields` `dest_a_select`; `sequencing` `m_writes_a` |
 | 1 | 1 | stop form S3 | `fields` `dest_unused_24` [D] |
 | 0 | 0 | the functional destination `dest_functional` gets O (table below); then M memory at `dest_m_address` gets O, and A memory at the same address gets O | `fields` `dest_a_select`; `sequencing` `m_writes_a` |
-| 0 | 1 | no functional destination is written, whatever `dest_functional` holds; M memory and A memory at `dest_m_address` get O | `fields` `dest_unused_24` [D] |
+| 0 | 1 | stop form S3 | `fields` `dest_unused_24` [D] |
 
 Every ALU and BYTE instruction therefore writes: a word whose
 destination field is 0 writes O to M location 0 and A location 0
@@ -339,6 +346,15 @@ Functional destinations (`functional_destinations`; codes are decimal,
 
 All these writes take effect in the step that makes them, and the next
 step's sources see them (`sequencing` `pass_around` [D]).
+
+The functional destination is finished, the cycle it starts included
+(8.3), before M memory and A memory at `dest_m_address` are written
+(`sequencing` `destination_order` [D]). The order shows only when that
+cycle reaches A memory through the pages of 8.6 at the word
+`dest_m_address` names. A write cycle of destination 18 or 26 stores MD
+there and O then replaces it, so the location ends holding O. A read
+cycle of destination 17 or 25 takes the word the location held before O
+is written.
 
 ## 5. The ALU instruction
 
@@ -986,13 +1002,18 @@ it. T0 answers four accesses as usim does and stops on the rest
 |---|---|---|---|
 | 766012 | write | the mode register takes the word (12.1) | `spy_registers` `Mode register` [D] |
 | 766020 | read | 174377 | `spy_registers` `Flag Register 1` [D] |
-| 766022 | read | 10: bit 3 is the complement of the page-fault flag, which the read's own granted cycle has just cleared | `spy_registers` `Flag Register 2` [D] |
+| 766022 | read | bit 3 is the complement of the page-fault flag (8.5) and every other bit is 0 | `spy_registers` `Flag Register 2` [D] |
 | 766006 | write of the 16-bit value 1 | accepted; nothing changes | `spy_registers` `Clock control` [D] |
 | 766006 | write of any other value | stop (8.12) | `spy_registers` `Clock control` [D] |
 | any other address from 766000 to 766036, either direction | | stop (8.12) | `unibus_addresses` `diagnostic_interface` [D]; `spy_registers` `OPC control` [D] |
 
 A read of 766012 is the diagnostic PC register, not the mode register,
 and stops like the others.
+
+The value of 766022 is computed from the flag when the register is
+read. The register is reached only by a granted cycle, which cleared the
+flag in step 3 of 8.3 before the access, so it reads 10. The bus access
+entered with the flag set, which no cycle does, returns 0.
 
 ### 8.9 The map write
 
@@ -1070,7 +1091,12 @@ boot signal after the stop starts from a whole machine (12.3). Decision
 
 A `FAULT` (an absent frame, a host failure inside a device) ends the
 step at once; the machine is then not known to be whole and is not run
-or saved again (engine section 10).
+or saved again (engine section 10). No rule says what such a step
+leaves. What it had changed stays changed, and what it had taken from
+the pending group is not put back: a control-store write taken in step
+4 of 2.1 is neither stored nor pending. Neither the guest nor an image
+sees the difference, since the machine accepts no step, save or boot
+signal; the host powers on or loads an image.
 
 ## 9. PDL buffer addressing
 
@@ -1515,6 +1541,7 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `sequencing` `popj_forbidden` | 2.3 S7 |
 | `sequencing` `oa_modification` | 2.1, 7.8 |
 | `sequencing` `pass_around` | 2.4, 4.2, 9 |
+| `sequencing` `destination_order` | 4.2 |
 | `sequencing` `return_address_wrap` | 7.2 |
 | `sequencing` `own_address_wrap` | 7.4 |
 | `pdl_buffer` `push_and_pop` | 2.3 S5, 9 |
@@ -1562,13 +1589,14 @@ the test must fail under it.
 | 2.1 step 12 | A taken JUMP with `misc` 1 and a CALL: the stop is `HALT`, `unpc` is the target and the stack holds the return address | The halt taken before the transfer |
 | 2.4 | A push to the PDL buffer followed by a read of the same word, and the same with one step between: the H18 count is 1, then 0 | The mark kept for two steps; the mark not cleared by an inhibited step |
 | 4.1 | Each source code over chosen state; the pop sources read before they decrement | The decrement made before the read; source 11 without the interrupt-control bits |
-| 4.2 | Each destination code; an M-memory write appears in A memory, an A-memory write below 32 does not appear in M memory; a word with destination field 0 changes M and A location 0 | The A copy omitted; an A write copied to M; `dest_unused_24` with `dest_a_select` 0 writing the functional destination |
+| 4.2 | Each destination code; an M-memory write appears in A memory, an A-memory write below 32 does not appear in M memory; a word with destination field 0 changes M and A location 0 | The A copy omitted; an A write copied to M; a word with `dest_unused_24` set and `dest_a_select` 0 executed instead of stopped (S3) |
 | 5.2, 5.5 | H2 vectors: the right shift of an overflowing ADD and of each logical function | S taken as bit 31 of R; S taken as the carry out of bit 31 |
 | 5.3 | H3 vectors over the 32 conditional codes, both signs of A and both values of Q bit 0 | Q bit 0 read after the Q shift; the two rows for negative A exchanged |
 | 5.4, 5.5 | A divide step with bits 31 and 30 of Q differing; LOAD-Q with a shifting output bus | The left shift taking the new Q; LOAD-Q taking O |
 | 6.2, 6.4 | H4 vectors over all 32 by 32 rotation and length pairs in each mode | The left index not reduced modulo 32, so an overflowing byte wraps; mode 0 merging |
 | 6.1 | `misc` 3 with LC bit 1 at 0 and at 1, in BYTE and in DISPATCH | The XOR taken with LC bit 1 itself; the rule applied to a JUMP |
 | 7.3 | The signed conditions over boundary operands; a writing JUMP whose condition field is 0 | An unsigned compare; S6 applied to the writing JUMP |
+| 4.2, 8.6 | Destination 18 with VMA mapped to an A-memory page at word n, `dest_m_address` n and MD different from O: A location n holds O afterwards. Destination 17 the same way: the word delivered to MD is the one location n held before | M and A memory written before the functional destination |
 | 7.4 | A map dispatch with length 1, M bit 0 set and each `dispatch_map` value; bit 25 with each transfer type (the sequences of 7.9) | The map bit replacing bit 0; the constant loaded before M is read; `b` set without N |
 | 7.2, 7.4 | A JUMP CALL with N executed at 16382: the pushed word is all ones in 19 bits, and the return through it advances the stream. A DISPATCH with `b` 1 while `unpc` is 0: a CALL pushes 2^19 - 2, and a FALL-THROUGH makes the next fetch address 16383 | The return address reduced modulo 16384; the FALL-THROUGH's `unpc` not reduced |
 | 7.8 | A word modified through its high half that itself writes OA-REG-LOW: the next word is modified in its low half only | `oa` cleared after the word executes, so the write is lost; `oa` not cleared, so the high half is applied again |
@@ -1591,72 +1619,22 @@ the test must fail under it.
 | 12.3, 12.5 | Power-on: step 0 is inhibited with `upc` 0, `unpc` 1 and the page-fault flag set, and step 1 executes PROM word 0. A boot signal on a machine running with the PROM disabled, raised after a step that wrote OA and pushed nothing: the next step is inhibited and fetched from the control store, the one after executes PROM word 0 unmodified, and the SPC stack and pointer are unchanged | A boot signal without the inhibited step; a boot signal that pushes a return address; `oa` kept, so PROM word 0 executes modified; reset clearing `due`, so the inhibited step's fetch is from the PROM |
 | 12.4 | A halted machine: `lm_run` executes no step and stops `HALT`; after a boot signal it runs; an image of it loads halted | Reset leaving the halt flag set; the flag not saved |
 
-## 15. Decisions for the owner
+## 15. Decisions
 
-1. **The state after a word-form stop.** This contract checks the forms
-   of 2.3 before the step has any effect, so the machine stops in the
-   state before the offending word and `steps` does not count it. The
-   alternative is to stop where each form is met, leaving the state
-   partly advanced. Recommended: as written. Every form of sections 1 to
-   7 is a function of the word alone, so one check serves all seven, the machine at the stop is about to execute
-   the word the report names, and no later rule has to say what a
-   half-executed step leaves. A control-store write the step before
-   requested is then still pending, not lost; the
-   reference has stored it by then.
-2. **The return address at the wrap.** The reference subtracts from its
-   next-fetch address without reducing the result, so a call with N
-   whose following instruction is at 16383 pushes a word with bits
-   18-14 set, and a FALL-THROUGH with the own-address bit there fetches
-   outside the reference's control store. The contract follows the
-   reference for the pushed word (7.2) and reduces the fetch address
-   for safety (7.4). Recommended: reduce the address in the reference
-   fork wherever it is decremented, then make `sequencing`
-   `return_address_wrap` the documents' rule, a 14-bit address with
-   zero software bits. That removes the oracle's out-of-range fetch and
-   one rule that exists only to match it. No word of the PROM or
-   microcode 323 is known to reach the case, and no census has looked.
-3. **Bit 24 of the destination with bit 25 clear.** `fields`
-   `dest_unused_24` gives usim's behaviour, in which the functional
-   destination is dropped and M and A are still written, while a
-   reserved destination code with bit 24 clear stops (S4). Recommended:
-   make the form a stop as well, on the `unused` basis the census
-   supports (no word of the PROM or microcode 323 sets bit 24), so that
-   every destination no document defines is treated one way. The
-   contract follows the profile entry.
-4. **The state after a stop that depends on an address.** A step that
-   reaches a stopping address (8.12) cannot be stopped before it has any
-   effect, as a word-form stop is: its sources have been read and their
-   pointers moved. This contract makes the access do nothing, lets the
-   step finish, and reports the stop at its end. The alternative is to
-   end the step at the cycle. Recommended: as written. The machine is
-   then always between two steps, so a boot signal after the stop starts
-   from a whole machine, and no rule has to say which of the step's
-   later effects (the POPJ, the pending control-store write, the
-   PROM-disable rule, the count) a half-finished step keeps. The stop is
-   terminal, so the machine never runs on past the dropped access.
-5. **Reset's enabling of the PROM.** The reference fetches one word
-   ahead, so the word it inhibits after a boot comes from the source
-   chosen before the signal, and its micro record says so. This
-   contract follows the reference by making reset's clearing of bit 5 a
-   change like any other (11.3 rule 2). The alternative is a reset that
-   enables the PROM at once, for the fetch of the inhibited step too.
-   Recommended: as written. It leaves one
-   rule for every change of the bit and removes reset from the
-   functions that change the generation. The two differ only in the source of one
-   inhibited fetch after a boot signal on a running machine, which no
-   lockstep run compares.
-6. **A pending OA value at the boot signal.** usim keeps it, so PROM
-   word 0 would execute ORed with it; the memo's reset clears the
-   pipeline flags. This contract clears it, as a `deviation` from usim:
-   the boot signal is the user's way out of a stuck machine and must not
-   depend on the step it falls on. Recommended: as written, and the
-   same change in the reference fork (`TODO.md`), so that a boot signal
-   inside a lockstep run, once the adapter can take one, compares. The
-   alternative is usim's behaviour with the failure documented.
-7. **LC at the end of the address space.** usim carries out of LC into
-   its copy of the interrupt-control bits (10.2); the machine state
-   holds LC as 26 bits and cannot hold that carry without five more
-   bits of state that exist only to match it. This contract wraps LC,
-   as a `deviation` from usim. Recommended: mask the sum to 26 bits in
-   the reference fork (`TODO.md`), after which the two agree and
-   `instruction_stream` `lc_wrap` is settled by the memo's width.
+The owner has decided each of these, and the rules above are as the
+decisions leave them. Decisions 8 to 10 are not rules of this contract;
+they are recorded with the rest, and each names the document that
+states it.
+
+| | Decision | Reason |
+|---|---|---|
+| 1 | **The state after a word-form stop.** The forms of 2.3 are checked before the step has any effect, so the machine stops in the state before the offending word and `steps` does not count it | Every form of sections 1 to 7 is a function of the word alone, so one check serves all seven; the machine at the stop is about to execute the word the report names, and no later rule has to say what a half-executed step leaves. A control-store write the step before requested is still pending, not lost; the reference has stored it by then |
+| 2 | **The return address at the wrap.** The documents' rule, a 14-bit return address with zero software bits, becomes the default of `sequencing` `return_address_wrap` when the reference fork reduces its next-fetch address wherever it decrements it (`TODO.md`). Until the fork does, 7.2 pushes usim's word, with bits 18-14 set at the wrap, and 7.4 reduces the fetch address for safety | The change removes the oracle's fetch outside its control store and one rule that exists only to match it. The fork comes first so that lockstep holds at every commit. No word of the PROM or microcode 323 is known to reach the case, and no census has looked |
+| 3 | **Bit 24 of the destination.** An ALU or BYTE word with `dest_unused_24` set stops (S3) whether bit 25 is set or clear, on the `unused` basis (`fields` `dest_unused_24`). usim, with bit 25 clear, drops the functional destination and still writes M and A | Every destination no document defines is treated one way, as the reserved codes of S4 are. The census finds no word of the PROM or microcode 323 that sets bit 24, so the stop cannot make lockstep diverge |
+| 4 | **The state after a stop that depends on an address.** The access does nothing, the step finishes, and the stop `UNIMPLEMENTED` is reported at its end and is terminal (8.12) | Such a step cannot be stopped before it has any effect, as a word-form stop is: its sources have been read and their pointers moved. The machine is then always between two steps, so a boot signal after the stop starts from a whole machine, and no rule has to say which of the step's later effects a half-finished step keeps. The machine never runs on past the dropped access |
+| 5 | **Reset's enabling of the PROM.** Reset's clearing of mode bit 5 is a change like any other and takes effect after the next step's fetch (11.3 rule 2), as in the reference, which fetches one word ahead | One rule serves every change of the bit, and reset is not among the functions that change the generation. The alternative, a reset that enables the PROM at once, differs only in the source of one inhibited fetch after a boot signal on a running machine, which no lockstep run compares |
+| 6 | **A pending OA value at the boot signal.** The boot signal clears it (12.3), a `deviation` until the reference fork clears it too (`TODO.md`). usim keeps it, so PROM word 0 would execute ORed with it | The boot signal is the user's way out of a stuck machine and must not depend on the step it falls on. With the fork changed, a boot signal inside a lockstep run compares |
+| 7 | **LC at the end of the address space.** LC wraps modulo 2^26 (10.2), a `deviation` until the reference fork masks its sum to 26 bits (`TODO.md`); `instruction_stream` `lc_wrap` is then settled by the memo's width. usim carries out of LC into its copy of the interrupt-control bits | The machine state holds LC as 26 bits and could hold usim's carry only with five more bits of state that exist to match it |
+| 8 | **The mouse.** The I/O board's mouse is the documents' 12-bit counters, a `deviation` until the reference fork adopts them (device contract 7.3; `devices.json` `mouse_input`; `TODO.md`) | usim's host writes into A memory give the host a path into the processor's internal memory, which no device has |
+| 9 | **The boundary stop.** `BOUNDARY` is a resumable stop taken before any of a boundary's work, and never before the first step of a call to `lm_run`; the reference fork's adapter exports before its deliveries (engine 7.1 and section 10; `TODO.md`) | The stop needs no state, and an image cut at it is the machine before the boundary, which is what the fork then exports |
+| 10 | **The meaning of `deviation`.** A departure from usim that the reference fork is to adopt: the entry gives usim's behaviour as its `discrepancy`, and a `TODO.md` item names the entry for the fork change (engine 4.2) | A deviation is not a question left open. It ends when the fork changes, after which the entry's basis is `usim` |

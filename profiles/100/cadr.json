@@ -191,9 +191,8 @@
       "discrepancy": "The memo makes the A write address bits 23-14 and bit 24 unused. usim indexes A memory with bits 24-14 (11 bits) into a 1,024-word array, so a word with bits 25 and 24 set writes outside the array in usim. With bit 25 clear, usim decodes the functional destination from bits 24-19, so bit 24 turns it into an unknown code that usim drops (M and A are still written).",
       "census": "H12: no word of the PROM or MCR1 has this form (evidence/H12-census.md)",
       "confirm": "H12: the microload census reports any word that sets bit 24, and the T0 counter for forms that arise only after OA modification reports any executed word that does",
-      "default": "With bit 25 clear, usim's behaviour: the functional destination is decoded from bits 24-19, so bit 24 makes it a code no destination has, which is dropped, and M and A location bits 18-14 are still written. With bit 25 set, T0 stops UNIMPLEMENTED.",
-      "default_basis": "safety",
-      "safety": "usim indexes its 1,024-word A memory with bits 24-14, so a word with bits 25 and 24 set writes outside the array; the runtime stops instead. No word of the PROM or MCR1 has the form (census)."
+      "default": "T0 stops UNIMPLEMENTED on an ALU or BYTE word with bit 24 set, whether bit 25 is set or clear. With bit 25 clear the stop departs from usim, which drops the functional destination and still writes M and A location bits 18-14; no loaded word has the form, so lockstep cannot differ. With bit 25 set the stop is also the safe value: usim indexes its 1,024-word A memory with bits 24-14, so a word with bits 25 and 24 set writes outside the array.",
+      "default_basis": "unused"
     },
     {
       "name": "dest_a_address", "classes": ["ALU", "BYTE"], "bits": [23, 14], "default_value": 0,
@@ -796,7 +795,14 @@
      "default": "usim's behaviour: a PDL-buffer or SPC write takes effect at once and the next step's read sees it; T0 counts such reads over the boot (design H18).",
      "default_basis": "usim"},
     {"name": "m_writes_a", "statement": "A write to M memory location n also writes A memory location n; an A-memory write below 32 does not write M.",
-     "sources": [{"doc": "memo", "section": "Destinations", "lines": [334, 336]}, {"doc": "usim", "file": "uexec.c", "lines": [471, 478]}]}
+     "sources": [{"doc": "memo", "section": "Destinations", "lines": [334, 336]}, {"doc": "usim", "file": "uexec.c", "lines": [471, 478]}]},
+    {"name": "destination_order", "statement": "A word with a functional destination and an M destination performs the functional destination first, the memory cycle it starts included, and then writes M memory and A memory at the M destination address.",
+     "sources": [{"doc": "usim", "file": "uexec.c", "lines": [468, 479]}, {"doc": "usim", "file": "uexec.c", "lines": [428, 436]}, {"doc": "usim", "file": "uexec.c", "lines": [446, 454]}, {"doc": "usim", "file": "uvmem.c", "lines": [197, 205]}],
+     "status": "unverified",
+     "discrepancy": "No document describes A memory at physical pages 35774-35777 (bus_address_space xbus_memory_top), so none orders a cycle that reaches A memory against the same word's write of M and A memory. usim performs the functional destination, the cycle included, and then writes M and A memory.",
+     "confirm": "H19: the bus-address histogram shows whether pages 35774-35777 are reached at all; if they are, an H5 microprogram that starts a write through such a page in a word whose M destination is the same A-memory location",
+     "default": "usim's behaviour: the functional destination and its cycle come first. A write cycle that stores MD in A-memory word n is followed by the write of the output to M and A location n, which is what the location then holds; a read cycle takes the word the location held before that write.",
+     "default_basis": "usim"}
   ],
   "spc_stack": [
     {"name": "geometry", "statement": "32 words of 19 bits (plus parity); a 5-bit pointer counting up and down modulo 32.",

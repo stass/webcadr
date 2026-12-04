@@ -870,9 +870,9 @@ It differs from the extracted tables in three ways:
   `discrepancy` names the basis of its default in `default_basis`:
   `usim`; `safety`, when usim's behaviour would be unsafe in the runtime
   and the default is a stop or a safe value, with the reason in `safety`;
-  `deviation`, a deliberate departure from usim pending an owner decision,
+  `deviation`, a departure from usim that the reference fork is to adopt,
   where `discrepancy` gives usim's behaviour and a `TODO.md` item names the
-  entry for the fork change that would settle it; `unused`, when the entry
+  entry for the fork change; `unused`, when the entry
   carries `census` and keeps a stop; or `documents_agree`.
 
 A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not

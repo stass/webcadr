@@ -887,7 +887,7 @@
         },
         {
           "name": "status_word",
-          "statement": "The status word, from the flags field and the selected unit: bit 22 read-compare difference, 21 CCW cycle, 20 nonexistent memory, 10 seek error (selected unit), 9 not on-line (selected unit), 6 fault (selected unit), 3 interrupt request, 2 attention (selected unit), 1 any attention (unit 0's attention), 0 not active, which is always 1. Every other bit reads 0: the block counter (31-24), internal and memory parity, header compare, header and data ECC, overrun, transfer aborted, start-block and timeout errors, not on-cylinder, read-only, no unit selected and multiple units selected.",
+          "statement": "The status word, from the flags field and the selected unit: bit 22 read-compare difference, 21 CCW cycle, 20 nonexistent memory, 10 seek error (selected unit), 9 not on-line (selected unit), 6 fault (selected unit), 3 interrupt request, 2 attention (selected unit), 1 any attention (unit 0's attention), 0 not active, which is 1. In the reset condition the whole word reads 0 instead (reset_condition). Every other bit reads 0: the block counter (31-24), internal and memory parity, header compare, header and data ECC, overrun, transfer aborted, start-block and timeout errors, not on-cylinder, read-only, no unit selected and multiple units selected.",
           "sources": [
             {
               "doc": "memo",
@@ -1026,7 +1026,7 @@
         },
         {
           "name": "start",
-          "statement": "A START write runs the command in bits 3-0 of the command register on the selected unit, completely, before the write's step ends (timing). Codes 0 (read), 10 (read-compare) and 11 (write) run a transfer (transfer). Code 4 (seek) moves the unit to the disk address's cylinder, head and block, setting seek error when they lie outside the geometry, and sets the unit's attention. Code 5 clears attention (at ease); then, when command bit 9 is set, it recalibrates (the unit moves to cylinder 0, head 0, block 0, seek error and fault clear, attention set); then, when bit 8 is set, it clears the fault. Code 6 (offset clear) changes nothing. Seek, at ease, recalibrate and fault clear leave the disk-address register as it was. Every command ends with the completion of done_interrupt. Unit 0's seek error, fault and attention change only as these commands and the transfer state: a seek or transfer that succeeds leaves them as they were.",
+          "statement": "A START write runs the command in bits 3-0 of the command register on the selected unit, completely, before the write's step ends (timing). Codes 0 (read), 10 (read-compare) and 11 (write) run a transfer (transfer). Code 4 (seek) moves the unit to the disk address's cylinder, head and block, or, when any of them lies outside the geometry, sets seek error and leaves the unit where it was; it sets the unit's attention in both cases. Code 5 clears attention (at ease); then, when command bit 9 is set, it recalibrates (the unit moves to cylinder 0, head 0, block 0, seek error and fault clear, attention set); then, when bit 8 is set, it clears the fault. Code 6 (offset clear) changes nothing. Seek, at ease, recalibrate and fault clear leave the disk-address register as it was. Every command ends with the completion of done_interrupt. Unit 0's seek error, fault and attention change only as these commands and the transfer state: a seek or transfer that succeeds leaves them as they were.",
           "sources": [
             {
               "doc": "memo",
@@ -1077,7 +1077,7 @@
         },
         {
           "name": "start_offline",
-          "statement": "A START while the selected unit is off-line (units 1-7) does nothing: no flag, register or interrupt changes, and no completion follows.",
+          "statement": "A START while the selected unit is off-line (units 1-7) does nothing: no flag, register or interrupt changes, and no completion follows. The command code is not examined, so a code that stops on unit 0 (unsupported_commands) does not stop here.",
           "sources": [
             {
               "doc": "memo",
@@ -1111,7 +1111,7 @@
         },
         {
           "name": "unsupported_commands",
-          "statement": "A START whose command code is not 0, 4, 5, 6, 10 or 11 stops UNIMPLEMENTED naming the command word: read-all (2), write-all (13), the reserved codes ending in 7, and 1, 3, 12, 14, 15 and 16 with other bits set.",
+          "statement": "A START on the on-line unit, outside the reset condition, whose command code is not 0, 4, 5, 6, 10 or 11 stops UNIMPLEMENTED naming the command word: read-all (2), write-all (13), the reserved codes ending in 7, and 1, 3, 12, 14, 15 and 16 with other bits set.",
           "sources": [
             {
               "doc": "memo",
@@ -1302,7 +1302,7 @@
         },
         {
           "name": "transfer_nxm",
-          "statement": "A CCW fetch, or a page of a CCW, outside the configured memory sets nonexistent memory (bit 20) and ends the transfer; a failed CCW fetch also leaves CCW cycle (bit 21) set. The memory address is the failing CCW's address, or the first address of the failing page. No word of the failing page moves.",
+          "statement": "A CCW fetch, or a page of a CCW, outside the configured memory sets nonexistent memory (bit 20) and ends the transfer; a failed CCW fetch also leaves CCW cycle (bit 21) set. The memory address is the failing CCW's address, or the first address of the failing page. No word of the failing page moves. The disk address then holds unit 0's position, the block whose CCW or page failed.",
           "sources": [
             {
               "doc": "memo",
@@ -1349,12 +1349,27 @@
                 195,
                 205
               ]
+            },
+            {
+              "doc": "usim",
+              "file": "disk-controller.c",
+              "lines": [
+                386,
+                421
+              ]
+            },
+            {
+              "doc": "disk",
+              "lines": [
+                142,
+                145
+              ]
             }
           ]
         },
         {
           "name": "transfer_end_of_disk",
-          "statement": "When the block after a CCW with bit 0 set would lie past the last cylinder, unit 0's seek error is set and the transfer ends before the next CCW is read; the disk address holds the last block moved.",
+          "statement": "When the block after a CCW with bit 0 set would lie past the last cylinder, unit 0's seek error is set and the transfer ends before the next CCW is read; the disk address holds the last block moved, which is where the failed advance leaves unit 0.",
           "sources": [
             {
               "doc": "memo",
@@ -1590,7 +1605,7 @@
         },
         {
           "name": "timing",
-          "statement": "A command takes no time: it completes inside the START write's bus cycle, the not-active bit never reads 0, and no seek, rotation or recalibrate delay exists. Under deterministic time a command charges no virtual time. The work of one START is bounded by the disk's block count; the run loop's budget charges each block moved, so one microinstruction cannot buy unbounded host work.",
+          "statement": "A command takes no time: it completes inside the START write's bus cycle, outside the reset condition the not-active bit never reads 0, and no seek, rotation or recalibrate delay exists. Under deterministic time a command charges no virtual time. The work of one START is bounded by the disk's block count; the run loop's budget charges each block moved, so one microinstruction cannot buy unbounded host work.",
           "sources": [
             {
               "doc": "memo",

@@ -12,6 +12,12 @@ that falls outside or between its packages.
 
 ### Reference simulator (usim fork)
 
+- [Medium] usim fork, `adapter.c` (`adapter_boundary`): the adapter makes
+  a boundary's deliveries before it writes the export and the window
+  images, so an export at boundary N is a machine no run resumes from
+  without making the deliveries twice. Export before the deliveries
+  (machine contract decision 9, engine 7.1), so that the export is the
+  machine at T0's `BOUNDARY` stop, and say so in docs/reference.md.
 - [Low] usim fork, `uexec.c` (`dsp`, `jmp`): the next-fetch address is
   decremented and subtracted from without reduction. A DISPATCH with bit
   25, N and FALL-THROUGH whose following instruction is at address 16383
@@ -116,8 +122,9 @@ that falls outside or between its packages.
   unused (`profiles/100/cadr.json`, `dest_unused_24`). Mask the A index to
   10 bits and the functional code to 5. No loaded word of the PROM or
   `MCR1` sets the bit (H12); only an OA-REG-LOW value ORed in at run time
-  reaches it. Masking the functional code changes what `dest_unused_24`'s
-  default copies from usim for bit 25 clear; change the entry with it.
+  reaches it. T0 stops on the form with bit 25 set or clear
+  (`dest_unused_24`, machine contract decision 3), so the change is for
+  the fork's own safety and alters no default.
 - [Low] usim fork (`adapter-events.c`): event limits (2^24 events,
   4096-word packets) are far above what a boot needs; tighten them if logs
   grow.
@@ -674,13 +681,20 @@ that falls outside or between its packages.
 
 - [Medium] profiles/100/cadr.json, `m_sources` 13 and 22: `MCR1` reads
   reserved functional source 13 at control-store address 8541 and 22 at
-  8645 (profiles/100/evidence/H12.md). Specify what the hardware reads
-  (H2 vectors), and whether either word executes, before the gate that
-  runs past them. T0 reads 0 for both (src/cadr/functional.c, contract
-  4.1), not a stop as H12.md says, and the H12 counter counts only forms
-  OA modification builds, so it does not answer whether 8541 or 8645
-  executes: count executed reads of sources 13 and 22, or settle it in
-  lockstep, and correct H12.md's "the engine stops on both".
+  8645 (profiles/100/evidence/H12.md). T0 reads 0 for both, as usim does
+  (src/cadr/functional.c, machine contract 4.1). Specify what the
+  hardware reads (H2 vectors), and establish from the micro record
+  whether either word executes, before the gate that runs past them; the
+  H12 counter counts only forms OA modification builds and does not
+  answer it (engine 4.5).
+- [Medium] src/cadr/step.c `stop_form` and `write_destination`,
+  include/lm/cadr.h `LM_CADR_FORM_DEST_UNUSED_24`: an ALU or BYTE word
+  with bit 24 set and bit 25 clear executes, dropping the functional
+  destination and writing M and A. Machine contract 2.3 form S3 and
+  4.2 make it a stop whatever `dest_a_select` is (`cadr.json` `fields`
+  `dest_unused_24`, decision 3). Stop on the form alone and remove the
+  branch of `write_destination` that skips the functional destination.
+  Regression test first: such a word stops S3 and changes nothing.
 - [Medium] src/image/load.c `localp_derived`: `lm_load` peeks the entry
   state at `ap - 1` with `lm_mem_peek`, which meets an absent frame
   without a report and leaves `localp_known` clear. Make the derivation's
@@ -700,6 +714,18 @@ that falls outside or between its packages.
   image and state-image seed then needs a stack group. The bound is origin + min(length,
   limit) for both PDLs, the rule of boot contract B14 and stack-group
   contract 5 step 2 (uc-stack-groups 186-188, 200-204).
+
+### Run loop and lockstep
+
+- [Medium] src/cadr/run.c `lm_cadr_run`, the `BOUNDARY` stop (engine 7.1
+  and section 10, machine contract decision 9; plan S2.7a): the run
+  loop makes no lookup (engine 3.6), tests no boundary and charges
+  nothing for a computed digest. Add the five-condition boundary test,
+  the boundary's work, the charge of 16,384 budget units when the
+  lookup computed the digest, and the stop for a run asked to stop at
+  boundaries: tested before the budget and never taken at the first
+  step of a call. Tests and seeds are the "Boundary stop" row of engine
+  section 12.
 
 ### Devices
 
@@ -730,6 +756,21 @@ that falls outside or between its packages.
   `timer_due` 0, which means disarmed, so vector 274 is lost; the usim
   fork fires it at the next boundary. Reachable only before the first
   boundary; settle in device contract 7.4 (`interval_timer`).
+- [Medium] src/cadr/disk.c `start`: an unsupported command code stops
+  `UNIMPLEMENTED` before the selected unit is tested, so a START with
+  such a code and an off-line unit (1-7) selected stops. Device
+  contract 6.5 orders the tests: the reset condition, then the off-line
+  unit, for which nothing happens and the step does not stop
+  (`devices.json` `start_offline`), then the code
+  (`unsupported_commands`). Test the selected unit before the code, and
+  make the comment above `start` say so. Regression test first: a START
+  of code 2 with unit 3 selected changes no register, flag or interrupt
+  and does not stop. tests/unit/test_cadr_disk.c
+  `cadr_disk_unsupported_command_stops_before_changing_anything` selects
+  unit 3 for every other code and expects the stop; narrow it to unit
+  0. No test reads the disk address after a transfer that ends on a
+  page at or above the configured memory; add one: the register holds
+  the block whose page failed (device contract 6.6, `transfer_nxm`).
 - [Medium] src/cadr/bus.c `bus_interface_access`: after a guest write of
   766040 or 766042 a Unibus device holding an interrupt request presents
   it again (device contract 3, 4; the Chaosnet interface does, 9.5). No
@@ -760,6 +801,14 @@ that falls outside or between its packages.
 
 ### Kept code awaiting its rewrite
 
+- [Low] src/core/mem.c, include/lm/mem.h: the engine has its own
+  physical store, `lm_cadr_physical_t` (include/lm/cadr_memory.h,
+  src/cadr/memory.c), beside the kept memory layer, where plan S2.13
+  has the store rewritten in place. The image codec, the kept lockstep
+  tools and their unit tests still use the kept layer. Delete
+  src/core/mem.c and include/lm/mem.h with the version 3 loader
+  (S2.3b), which removes the last use, so the tree has one physical
+  store.
 - [Medium] src/core/mem.c `lm_mem_set_device`, src/dev/devices.c: a device
   installed with `LM_DEVICE_READS_PURE` (the X-bus handler) is trusted:
   the funnel does not stop a handler that writes from inside such a read.

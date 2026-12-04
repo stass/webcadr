@@ -374,7 +374,10 @@ record reads (7.1). For microcode 323 they are
 one record of the profile's `ucode` table (`microloads`), keyed by the
 SHA-256 of the control-store contents they hold for: the dispatch table
 `OPDTB` and the addresses of `M-INST-BUFFER`, `M-AP`,
-`A-PDL-BUFFER-VIRTUAL-ADDRESS` and `A-PDL-BUFFER-HEAD`. Compiled code (11.3, 11.4) carries
+`A-PDL-BUFFER-VIRTUAL-ADDRESS` and `A-PDL-BUFFER-HEAD`, the five values
+7.1 uses. The table gives their values and their citations; nothing
+else is a fact of one microload until a rule of this document needs
+it. Compiled code (11.3, 11.4) carries
 the same kind of key. The fetch-source module gives the one way to reach
 any of them: a *lookup* by the control store's current digest, which
 returns the record and the installed compiled code whose key equals it,
@@ -386,9 +389,12 @@ same rule without further mechanism.
 **The digest** is the SHA-256 of the control store's 16,384 words, the
 digest IDNT records (6.2). The module keeps it with the generation it was
 computed at and recomputes it only when a lookup finds the generation
-changed, charged 16,384 budget units (9.3). The run loop makes a lookup
+changed, charged 16,384 budget units (9.3). The lookup tells its caller
+whether it computed the digest, and the run loop, which makes every
+lookup, makes the charge. The run loop makes a lookup
 before a step only where a fact is needed: when the step's word is a
-DISPATCH through a dispatch address a record names as its boundary, and in
+DISPATCH through a dispatch address a record names as its boundary (7.1
+gives the whole test), and in
 deterministic mode
 at the first step of each generation (9.1). Because a write completes
 between steps (3.2), the lookup before a step sees the store the step's
@@ -566,9 +572,9 @@ default departs from usim and the discrepancy gives usim's behaviour. A
 form the microload census
 (H12) finds in no loaded word may also keep a stop, since it cannot make
 lockstep diverge. Each such entry names its basis in `default_basis`:
-`usim`, `safety`, `deviation` (a departure from usim pending an owner
-decision: the `discrepancy` gives usim's behaviour and a `TODO.md` item
-names the entry for the fork change), `unused` (the census) or
+`usim`, `safety`, `deviation` (a departure from usim that the reference
+fork is to adopt: the entry gives usim's behaviour as its `discrepancy`,
+and a `TODO.md` item names the entry for the fork change), `unused` (the census) or
 `documents_agree`. A fact whose only source is usim is
 marked so in the table and listed in `docs/compatibility.md`: T0 agrees
 with the oracle on it by derivation, so that agreement says nothing about
@@ -650,13 +656,13 @@ would be unsafe in the runtime (4.2).
 | H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | Closed for T0 against usim by the micro record across the PROM's exit (`profiles/100/evidence/H9.md`). The CADR's own timing is open and cannot be seen at that exit, where both sources hold the same words: the schematic's fetch timing | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
 | H10 | The machine halts only through a JUMP with miscellaneous function 1 (HALT-CONS) | Closed: usim's rule, and the H12 census shows microcode 323's halts (`ILLOP` at 19, `XHALT` at 112) are such JUMPs | T0 halts after the step of a JUMP with miscellaneous function 1 (`cadr.json` `misc_functions`); no address list exists |
 | H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
-| H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field (the Ruby census of `profiles/100/evidence/H12-census.md`, and `lm ucensus`, which classifies each word with the step's own `lm_cadr_word_class` and reports a word T0 would stop at by its form, S1-S7, at its address); a T0 counter for forms that arise only after OA modification | A form outside the set stops where it executes |
+| H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field (the Ruby census of `profiles/100/evidence/H12-census.md`, and `lm ucensus`, which classifies each word with the step's own `lm_cadr_word_class` and reports a word T0 would stop at by its form, S1-S7, at its address); a T0 counter for forms that arise only after OA modification. The counter has one count for each form the census finds in no loaded word, and adds one when a word that executes has the form and the same word as fetched, before OA modification, does not. It counts nothing a loaded word holds, and a word with a stop form does not execute and is not counted: its stop report is the record. Whether a loaded word executes is read from the micro record, not from this counter | A form outside the set stops where it executes |
 | H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | The adapter's count at boundary 1 and a histogram of micro-PCs by phase over the boot | None needed for correctness; it sets section 11's priorities |
 | H14 | OA modification precedes a few per cent of executed instructions; microcode 323 never writes the control store after the PROM's load and writes dispatch memory rarely | T0 counters over the boot and a Listener session | T1 stays correct at any frequency; only its gain changes. If the microcode writes the control store after the load, each digest the boot passes through gets a microload record, and the build emits the control store at the Listener |
 | H15 | For the frequent macroinstructions a few microinstruction paths cover most executions | A per-opcode histogram of path digests from T0 over the boot and a compile workload | T2 is not built |
 | H16 | V8, SpiderMonkey and JavaScriptCore instantiate a module of the shape T1 emits for 16,384 instructions within the worker's start-up allowance, and optimise it | A spike with a synthetic module of that shape and size | T1 splits its functions further, or stays off in that engine |
 | H17 | The instruction-stream advance after a main-loop return happens in the return's own step, after that step's instruction has read its sources; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | usim's timing, as 3.5 gives it; the memo's following cycle is the discrepancy |
-| H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each such read or map use |
+| H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each step that makes such a read or map use. A step leaves at most one mark, so a step counts once (machine contract 2.4) |
 | H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An address of a device usim models and section 8 does not stops where it is reached; an address no device claims answers as usim's bus does (8.1) |
 | H20 | A boot signal presents a keyboard word to the microcode: the loaded microcode's own code, from location 10, reads CSR bit 5 and the low six bits of the word, takes a cold boot (reload the band) for octal 046 or no word, and a warm boot (no band reload) for any other code, 062 for RETURN (`ukbd.lisp`, `nboot.text`). The I/O board schematic is not in the release tree; that a warm boot of the oracle and of T0 from one checkpoint agree is not compared (`profiles/100/evidence/H20.md`) | The warm-boot comparison of S4.6, which needs a usim fork change (state restore with export, or a clean boot at a boundary); the specification role reads `showmcr` output for a main-memory section of the MCR | usim's behaviour: the signal presents usim's word (077600046 cold, 077600062 warm) and runs the PROM; main memory is kept except word 777 and any MCR main-memory section; if the fork is not changed the default stands uncompared |
 
@@ -824,16 +830,63 @@ The comparison is at macroinstruction boundaries, defined as the adapter
 defines them: the execution of a DISPATCH whose dispatch address is the
 opcode table `OPDTB`. The microload record (3.6) gives that address
 (D-memory 2300 octal for microcode 323) and the registers the boundary
-record reads. A DISPATCH through it is a boundary only when the lookup
-before its step returns the record; the run loop then stops before it.
+record reads.
+
+The next step is a boundary when all of the following hold. They are the
+adapter's conditions (usim `uexec.c`, where the step calls
+`adapter_boundary`), and the set is closed:
+
+1. the step is not inhibited;
+2. its word is fetched from the control store, the PROM being disabled
+   for that fetch;
+3. the word, after OA modification, is a DISPATCH;
+4. its miscellaneous function is not 2, so it does not write dispatch
+   memory;
+5. its dispatch address is the boundary address of the record the
+   lookup before the step returns.
+
+At a boundary the run loop does the boundary's work, which is the
+deliveries of 9.1 in deterministic mode and one added to `icount` in
+either mode, and then executes the step. A run asked to stop at boundaries instead returns `BOUNDARY`
+(section 10) before any of that work, with the DISPATCH as the next
+step, under two rules that need no state:
+
+* A boundary that is the first step of a call to `lm_run` is not a stop.
+  The call that resumes after a `BOUNDARY` stop therefore does the work
+  and executes the DISPATCH, and stops at the boundary after it.
+* The boundary is tested before the budget. A run that returns `BUDGET`
+  is therefore not at a boundary, and a caller that asks for the stop in
+  every call is told of every boundary but one its first call starts
+  on, which it knows from the image it loaded.
+
+The work and the step are two things. If the DISPATCH's word has a stop
+form (machine contract 2.3), the deliveries are made and `icount` is
+counted, the step changes nothing, and the stop is `UNIMPLEMENTED` and
+terminal, so no run resumes between them.
+
+At the stop the machine is the one the adapter exports for that
+boundary: the adapter exports before its deliveries, with the count of
+boundaries dispatched before this one, which is `icount`.
 
 The boundary record is computed from registers by the adapter's own
 definitions (`docs/reference.md`): `pc` is LC minus 2, `sp` and `fp` are
 the PDL pointer and `M-AP` turned into virtual addresses with A 431 and
 A 432 (the record's addresses), `tos` is the PDL buffer word at the
 pointer, `inst` the halfword of `M-INST-BUFFER` (the record's address)
-that `pc` selects, and `upc` the
-DISPATCH's address, which is compared. Digests and the three commands
+that `pc` selects, the high half when bit 1 of `pc` is set and the low
+half otherwise, and `upc` the
+DISPATCH's address, which is compared. The record is computed at the
+`BOUNDARY` stop and numbered `icount` + 1; the boundary's work changes
+none of the registers it reads, and reading them has no side effect.
+
+The trace takes a record only at a boundary whose DISPATCH has the
+adapter's shape (usim `adapter.c`, `expected_dispatch`), five
+conditions in all: word bit 31 is 0, so the M source is M memory; the
+word's `m_address` is the record's `M-INST-BUFFER` address (M 31 for
+microcode 323); the miscellaneous function is 3; word bit 4 is 1; and
+interrupt-control bit 29 is 0. At a boundary of any other shape the
+trace ends with a report naming the step and the word, as the
+adapter's run does. Digests and the three commands
 are as `docs/lockstep.md` defines them.
 
 ### 7.2 What is compared
@@ -1064,7 +1117,8 @@ Stops are a closed set:
 | `BUDGET` | The slice finished; resumable |
 | `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
 | `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted. Not resumable: `lm_run` returns the stop again until a boot signal or a load, and `lm_save_state` refuses the machine ([machine contract](machine-contract.md) 2.3, 8.12) |
-| `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
+| `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable: `lm_run` returns the stop again, and `lm_save_state` and `lm_boot_signal` refuse the machine, whose state is not known to be whole (`docs/state-contract.md`, decision O4) |
+| `BOUNDARY` | A run asked to stop at boundaries reached one: the boundary's DISPATCH is the next step and none of the boundary's work is done (7.1). Resumable, and never returned for the first step of a call. The tools that trace, compare and cut fixtures ask for it; the worker does not |
 
 A guest trap is not a stop: it is microcode. There is no idle stop.
 
@@ -1276,6 +1330,7 @@ under its seed.
 | Census | Every control-store word of the PROM and `MCR1` has a handler | A microload with one word changed to a reserved functional source is reported at that address |
 | State image | Round trip of oracle exports; every reader rule has a rejected sample; a load given a PROM other than IDNT's is refused; libFuzzer over the reader | One rule's check removed at a time, the PROM check included: the test that expects that rule's sample to be rejected must fail |
 | Devices | Each register's read and write; the disk transfer's bounds; each interrupt reaching JUMP condition 5; bus reset | A register at the wrong address; a CCW bound removed (the test's out-of-range CCW must stop); an interrupt not latched |
+| Boundary stop | A run asked to stop at boundaries returns `BOUNDARY` before each boundary's work, and the call that resumes executes the DISPATCH: from power-on the Nth such stop has `icount` N - 1. An inhibited step, a word fetched from the PROM, a dispatch-memory write and a DISPATCH through another address are not boundaries; a word that OA modification turns into the boundary's DISPATCH is one | The stop taken at the first step of a call, so the run never advances; the budget tested before the boundary, so a boundary is passed unreported; the word tested before OA modification; the deliveries made before the stop, so the image differs from the export |
 | Fixtures | Each window runs from entry to exit; the whole exit image and every boundary record are equal | An exit image with one register, one map entry and one memory word changed, each caught; a run that executes no steps fails on the boundary count |
 | Boot | From power-on: the image at boundary 1 equals the oracle's; digests agree to the Listener; full images agree at checkpoints; a boot signal on a running machine reaches the Listener again; one on a machine stopped `FAULT` is refused | A seeded wrong step is located to its step by `lm compare` and the micro record; the `FAULT` refusal removed |
 | Decode cache and generated executors | Boot and fixtures give equal state with the cache on and off; the hit counter is nonzero; every generated variant has run at least once, by its own counter | An entry used without its generation check. One table entry changed before generation: the variant built from it must differ from the hand-written executor on its vector |
