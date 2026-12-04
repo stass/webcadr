@@ -68,6 +68,9 @@ class TestMicroload < Minitest::Test
     refuse(/high half 65536 exceeds 16 bits/, [1, 0, 1, 0x1_0000, 0, 4, 0, 0])
     refuse(/dispatch word 262144 exceeds 18 bits/, [2, 0, 1, 1 << 18, 4, 0, 0])
     refuse(/main-memory blocks 1\+2 lie outside the 2-block stream/, [3, 2, 1, 0, 4, 0, 0])
+    refuse(/main-memory blocks 1 at 4194049 exceed 4194304 words/, [3, 1, 1, 4_194_049, 4, 0, 0])
+    assert_equal 4_194_048, sections([3, 1, 1, 4_194_048, 4, 0, 0]).first.address
+    assert_kind_of Microload::MainSection, sections([3, 0, 0, 0xffffffff, 4, 0, 0]).first
   end
 
   def test_a_huge_count_fails_without_allocating_it

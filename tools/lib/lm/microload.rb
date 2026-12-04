@@ -244,6 +244,12 @@ module LM
         raise FormatError, "word #{at}: main-memory blocks #{first_block}+#{blocks} lie outside the #{stream_blocks}-block stream"
       end
 
+      # A section of no blocks loads nothing; its address word may hold a
+      # microcode version instead.
+      unless blocks.zero? || address <= MAIN_WORDS - (blocks * BLOCK_WORDS)
+        raise FormatError, "word #{at}: main-memory blocks #{blocks} at #{address} exceed #{MAIN_WORDS} words"
+      end
+
       MainSection.new(blocks:, first_block:, address:)
     end
 

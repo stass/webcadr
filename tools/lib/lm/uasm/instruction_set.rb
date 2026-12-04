@@ -22,12 +22,19 @@ module LM
     class InstructionSet
       # A bit range [low, high] of a word, high-low as cadr.json writes it;
       # defaults maps each class to the field's value in a word that does
-      # not set it, and tables names the code tables of its values.
+      # not set it, and tables maps each code table its values come from to
+      # the selector values ({field name => value}) that table needs.
       Field = Data.define(:name, :high, :low, :classes, :defaults, :tables) do
         def width = high - low + 1
         def limit = 1 << width
         def mask = (limit - 1) << low
         def place(value) = value << low
+      end
+
+      # One entry of a code table: its name, its code, and the classes it
+      # belongs to (nil when the entry names none, so it suits every class).
+      Code = Data.define(:name, :code, :classes) do
+        def suits?(klass) = classes.nil? || classes.include?(klass)
       end
 
       # The instruction field the class code fills, and the dispatch-memory
@@ -56,7 +63,7 @@ module LM
         @parity_covers = covered(dmem.fetch("parity"))
         @parity_bit = dmem.fetch("parity").fetch("bit")
         @codes = table.select { |_, value| code_table?(value) }
-                      .transform_values { |entries| entries.filter_map { [_1["name"], _1["code"]] if code?(_1) } }
+                      .transform_values { |entries| entries.filter_map { code_entry(_1) if code?(_1) }.freeze }
                       .freeze
         check
       rescue KeyError, TypeError, NoMethodError => e
@@ -81,10 +88,10 @@ module LM
       # over the bits the table says it covers.
       def parity(data) = (data & @parity_covers).digits(2).sum.even? ? 1 : 0
 
-      # The code of the one entry of code table table named name, or nil
-      # when the table does not exist or has no single entry of that name.
+      # The one entry (a Code) of code table table named name, or nil when
+      # the table does not exist or has no single entry of that name.
       def find_code(table, name) =
-        @codes.fetch(table, []).select { _1.first == name }.then { _1.size == 1 ? _1.first.last : nil }
+        @codes.fetch(table, []).select { _1.name == name }.then { _1.size == 1 ? _1.first : nil }
 
       private
 
@@ -97,7 +104,7 @@ module LM
         classes = entry.fetch("classes").freeze
         class_defaults = entry.fetch("class_default_values", {})
         defaults = classes.to_h { [_1, class_defaults.fetch(_1) { entry.fetch("default_value") }] }.freeze
-        tables = entry.fetch("table", []).map { _1.fetch("name") }.freeze
+        tables = entry.fetch("table", []).to_h { [_1.fetch("name"), _1.fetch("when", {}).freeze] }.freeze
         Field.new(name: entry.fetch("name"), high:, low:, classes:, defaults:, tables:)
       end
 
@@ -130,13 +137,15 @@ module LM
 
       def code?(entry) = entry.is_a?(Hash) && entry["code"].is_a?(Integer)
 
+      def code_entry(entry) = Code.new(name: entry["name"], code: entry["code"], classes: entry["classes"]&.freeze)
+
       def check
         raise TableError, "dispatch-memory fields lack #{PARITY}" unless @dispatch_fields.key?(PARITY)
         raise TableError, "dispatch parity covers its own bit" if (@parity_covers & parity_field.mask).nonzero?
         raise TableError, "dispatch parity bit is not the parity field" unless parity_field.mask == 1 << @parity_bit
 
         @codes.each do |table, entries|
-          raise TableError, "table #{table}: negative code" if entries.any? { |_, code| code.negative? }
+          raise TableError, "table #{table}: negative code" if entries.any? { _1.code.negative? }
         end
 
         @classes.each do |name, code|
@@ -150,8 +159,15 @@ module LM
         unless field.defaults.values.all? { _1.is_a?(Integer) && (0...field.limit).cover?(_1) }
           raise TableError, "field #{field.name}: default does not fit"
         end
-        unknown = field.tables - @codes.keys
+        unknown = field.tables.keys - @codes.keys
         raise TableError, "field #{field.name}: unknown code table #{unknown.first}" unless unknown.empty?
+
+        field.tables.each_value.flat_map(&:to_a).each do |selector, value|
+          other = @fields[selector]
+          unless other && (field.classes - other.classes).empty? && value.is_a?(Integer) && (0...other.limit).cover?(value)
+            raise TableError, "field #{field.name}: bad table selector #{selector}=#{value.inspect}"
+          end
+        end
       end
     end
   end

@@ -128,8 +128,26 @@ module LM
 
       def instruction(line)
         klass = @set.find_class(line.head) || raise(FieldError.new("unknown class #{line.head}", line: line.number))
-        given = [[@set.opcode, @set.class_code(klass)], *assignments(line.args, line:) { |name| class_field(klass, name, line:) }]
-        word(given, line:) | defaults(klass, given.map(&:first))
+        assigned = assignments(line.args, line:) { |name| class_field(klass, name, line:) }
+        given = [[@set.opcode, @set.class_code(klass)], *assigned.map { _1.take(2) }]
+        bits = word(given, line:) | defaults(klass, given.map(&:first))
+        assigned.each { |field, _, code| check_code(klass, field, code, bits, line:) if code }
+        bits
+      end
+
+      # A code-table value must suit the word it is in: its entry belongs to
+      # the word's class, and the selector fields of the field's link to the
+      # table (given or by default) hold the values the link names.
+      def check_code(klass, field, code, bits, line:)
+        table, entry = code
+        raise ValueError.new("#{table}.#{entry.name} is not a #{klass} code", line: line.number) unless entry.suits?(klass)
+
+        field.tables.fetch(table).each do |selector, wanted|
+          other = @set.find_field(selector)
+          next if (bits & other.mask) >> other.low == wanted
+
+          raise ValueError.new("#{table}.#{entry.name} in #{field.name} needs #{selector}=#{wanted}", line: line.number)
+        end
       end
 
       # The default bits of class klass's fields that no given field
@@ -156,17 +174,19 @@ module LM
 
           @set.dispatch_fields[name] || raise(FieldError.new("unknown dispatch-memory field #{name}", line: line.number))
         end
-        data = word(fields, line:)
+        data = word(fields.map { _1.take(2) }, line:)
         data | parity.place(@set.parity(data))
       end
 
-      # The [field, value] pairs of name=value tokens, each field found by
-      # the block.
+      # The [field, value, code] triples of name=value tokens, each field
+      # found by the block; code is [table, Code] for a TABLE.NAME value,
+      # else nil.
       def assignments(tokens, line:)
         tokens.map do |token|
           name, text = token.match(ASSIGNMENT)&.captures || raise(ParseError.new("expected field=value, got #{token}", line: line.number))
           field = yield(name)
-          [field, value(text, line:, field:)]
+          code = find_table_code(text, line:, field:)
+          [field, code ? code.last.code : value(text, line:), code]
         end
       end
 
@@ -219,20 +239,21 @@ module LM
       end
 
       # A number, a label, or table.NAME: the code of entry NAME of a
-      # cadr.json code table, which must be one of field's tables when the
-      # value goes in a field.
-      def value(text, line:, field: nil)
-        find_number(text, line:) || find_table_code(text, line:, field:) || label(text, line:)
+      # cadr.json code table.
+      def value(text, line:)
+        find_number(text, line:) || find_table_code(text, line:)&.last&.code || label(text, line:)
       end
 
-      def find_table_code(text, line:, field:)
+      # [table, Code] for a TABLE.NAME token, nil for any other. In a field
+      # the table must be one the field links.
+      def find_table_code(text, line:, field: nil)
         table, name = text.match(TABLE_ENTRY)&.captures
-        return nil unless table
+        return nil if table.nil? || text.match?(/\A\d/)
 
-        if field && !field.tables.include?(table)
+        if field && !field.tables.key?(table)
           raise ValueError.new("field #{field.name} takes no code from table #{table}", line: line.number)
         end
-        @set.find_code(table, name) || raise(ValueError.new("no single entry #{name} in table #{table}", line: line.number))
+        [table, @set.find_code(table, name) || raise(ValueError.new("no single entry #{name} in table #{table}", line: line.number))]
       end
 
       def label(text, line:)

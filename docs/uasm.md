@@ -66,9 +66,11 @@ A value is one of:
   exactly, case included; every coded entry has a name. In a
   `field=value` the table must be one the field's `table` member links,
   so the code goes in the field the table describes, which the source
-  must name. Any selector bit the link's `when` gives is set separately
-  (a functional source is `m_functional=1 m_address=m_sources.VMA`, not
-  `m_source=m_sources.VMA`).
+  must name. The selector fields the link's `when` gives must hold its
+  values in the word, given or by default, and are set separately (a
+  functional source is `m_functional=1 m_address=m_sources.VMA`, not
+  `m_source=m_sources.VMA`). An entry with `classes` is refused in a word
+  of another class (`transfer_types.FALL-THROUGH` is DISPATCH only).
 
 ```
 start:  alu m_source=3 dest_a_select=1 dest_a_address=20 alu_function=alu_functions.SETM
@@ -82,9 +84,10 @@ The assembler writes bits, not meanings: fields that alias one another
 accepted, and setting two that cover a common bit is an error. Other
 errors are a field or class `cadr.json` does not define, a field of
 another class, a value too wide for its field, an unknown label or table
-entry, a table entry in a field not linked to its table, a label bound
-twice, and a location loaded twice or outside its memory (main memory is
-the 22-bit physical word space). Each names the line.
+entry, a table entry in a field not linked to its table, of another
+class or without its selector values, a label bound twice, and a
+location loaded twice or outside its memory (main memory is the 22-bit
+physical word space). Each names the line.
 
 ## Layout
 
