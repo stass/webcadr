@@ -228,14 +228,16 @@ $(BUILD)/gen/include/lm/state_layout.h: profiles/100/state-image.dl profiles/100
 	AWK="$(AWK)" $(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/cadr_table.h: FORCE
+$(BUILD)/gen/include/lm/cadr_table.h: profiles/100/cadr.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-cadr-tables profiles/100/cadr.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/src/cadr/alu_table.h: FORCE
+$(BUILD)/gen/src/cadr/alu_table.h: profiles/100/cadr.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-cadr-tables --alu-table profiles/100/cadr.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables --alu-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/src/cadr/microload_table.h: FORCE
@@ -243,9 +245,10 @@ $(BUILD)/gen/src/cadr/microload_table.h: FORCE
 	$(RUBY) tools/gen-microload-table profiles/100/ucode.json > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/tests/unit/cadr_alu_vectors.h: FORCE
+$(BUILD)/gen/tests/unit/cadr_alu_vectors.h: profiles/100/cadr.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100/cadr.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/profiles/100/catalog/catalog.json: FORCE
@@ -265,9 +268,10 @@ $(BUILD)/gen/tools/lm/catalog_rows.h: $(BUILD)/gen/profiles/100/catalog/catalog.
 	$(RUBY) tools/gen-catalog-rows $< > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/evidence/H12-census.md: FORCE
+$(BUILD)/gen/profiles/100/evidence/H12-census.md: profiles/100/cadr.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/cadr.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/ucode-census profiles/100 tests/fixtures/100/microload > $@.tmp
 	mv $@.tmp $@
 
 generate: $(GENERATED:%=$(BUILD)/gen/%)
@@ -493,7 +497,7 @@ LM_SOURCES ?= var/sources
 check-microload-fixtures:
 	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ] && \
 	    [ -f "$(LM_SOURCES)/disk-sys-100-0.img.gz" ]; then \
-		$(RUBY) tools/extract-microload --sources "$(LM_SOURCES)" --check; \
+		AWK="$(AWK)" $(RUBY) tools/extract-microload --sources "$(LM_SOURCES)" --check; \
 	else \
 		echo "check-microload-fixtures: skipped: no release artifacts in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi

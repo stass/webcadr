@@ -164,7 +164,7 @@ that falls outside or between its packages.
   1,024-word `amem`, so a microinstruction with bits 25 and 24 set writes
   past the array, and with bit 25 clear bit 24 turns the functional
   destination into an unknown code that is dropped. The memo makes bit 24
-  unused (`profiles/100/cadr.json`, `dest_unused_24`). Mask the A index to
+  unused (`profiles/100/cadr.dl`, `dest_unused_24`). Mask the A index to
   10 bits and the functional code to 5. No loaded word of the PROM or
   `MCR1` sets the bit (H12); only an OA-REG-LOW value ORed in at run time
   reaches it. T0 stops on the form with bit 25 set or clear
@@ -610,6 +610,22 @@ that falls outside or between its packages.
   user, so output that embeds the checkout path or host details passes.
   Build the second copy from a `git worktree` at another path, with a
   different `TZ` and umask.
+- [Low] profiles/100/rules: constraint labels are unique per file only;
+  `field_in_word` is in both rules/layout.dl and rules/word.dl, and
+  `no_default` and `no_default_source` in both rules/isa.dl and
+  rules/layout.dl, so a run naming two of them fails with "label ... is
+  used twice" (section 4 of docs/profile-datalog.md names both files of a
+  table whose checks read another). Prefix the labels with their table
+  and add a test that no label repeats across rules files.
+- [Medium] tools/lib/lm/microload.rb: its memory sizes are constants read
+  from `LM::Cadr.profile` when the file is required, so every requirer
+  (`tools/uasm --read`, `tools/extract-microload`, test_microload) pays a
+  2 s awklog run, and a broken `cadr.dl` or missing awk fails them at
+  require time outside their error handling, though `--read` never uses
+  the table. Read the sizes through a memoised module method instead,
+  turning `IMEM_WORDS`, `DMEM_WORDS`, `SIZES`, `LIMITS` and the word limits
+  into calls; `tools/ucode-census` with another PROFILE_DIR also decodes
+  with that profile but sizes from profiles/100.
 
 ### Core words
 
@@ -771,7 +787,7 @@ that falls outside or between its packages.
 
 ### Machine description and load
 
-- [Medium] profiles/100/cadr.json, `m_sources` 13 and 22: `MCR1` reads
+- [Medium] profiles/100/cadr.dl, `m_sources` 13 and 22: `MCR1` reads
   reserved functional source 13 at control-store address 8541 and 22 at
   8645 (profiles/100/evidence/H12.md). T0 reads 0 for both, as usim does
   (src/cadr/functional.c, machine contract 4.1). Specify what the
@@ -880,7 +896,7 @@ that falls outside or between its packages.
 
 ### Devices
 
-- [Low] profiles/100/devices.dl and cadr.json `confirm` fields that
+- [Low] profiles/100/devices.dl and cadr.dl `confirm` marks that
   name H11 (the `bus_reset` entries, `interrupt_control` `bus_reset` and
   the disk controller's register entries) still name "lockstep over the
   boot" as what confirms them. That lockstep has run
@@ -929,11 +945,12 @@ that falls outside or between its packages.
   missing block. Refuse it in the disk layer.
 - [Low] include/lm/cadr_memory.h `LM_CADR_UNIBUS_CHAOS_FIRST`/`LAST`,
   src/cadr/chaos.c `REG_`: the Chaosnet interface's range and register
-  addresses are written by hand; cadr.json has no range of its own for
+  addresses are written by hand; cadr.dl has no range of its own for
   them (they lie inside `iob`) and nothing ties them to devices.dl
-  `chaosnet` `registers`. Give cadr.json a `chaosnet` range (specification
-  role) so the route comes from the generated table, or have
-  tests/tools/test_profile_devices.rb check the constants.
+  `chaosnet` `registers`. Give cadr.dl a `chaosnet` range (a
+  `cadr_address_range` fact; specification role) so the route comes from
+  the generated table, or have tests/tools/test_profile_devices.rb check
+  the constants.
 
 - [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
 - [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's

@@ -5,20 +5,21 @@
 require "json"
 require "minitest/autorun"
 require_relative "compatibility_table"
+require_relative "../../tools/lib/lm/cadr"
 require_relative "../../tools/lib/lm/devices"
 
 # The checks of the device table against files Datalog does not read
 # (docs/profile-datalog.md section 2): the release archive against
-# cadr.json's, usim's commit against reference/usim.pin, deviations
+# io.json's, usim's commit against reference/usim.pin, deviations
 # against TODO.md, oracle-only entries against docs/compatibility.md, and
-# register addresses against io.json's derived placement and cadr.json's
-# address ranges. They read the model LM::Devices loads, after
+# register addresses against io.json's derived placement and the
+# processor table's address ranges (LM::Cadr). They read the model LM::Devices loads, after
 # rules/metadata.dl and rules/devices.dl have checked the facts;
 # tests/tools/test_device_rules.rb breaks each of those rules.
 class TestProfileDevices < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   MODEL = LM::Devices.load(PROFILE)
-  CADR = JSON.parse(File.read(File.join(PROFILE, "cadr.json"))).freeze
+  CADR = LM::Cadr.profile
   IO_TABLE = JSON.parse(File.read(File.join(PROFILE, "io.json"))).freeze
   TODO_MD = File.read(File.expand_path("../../TODO.md", __dir__)).freeze
   XBUS_IO_FIRST = 0o17000000
@@ -26,7 +27,7 @@ class TestProfileDevices < Minitest::Test
   CADR_SECTIONS = { xbus: "xbus_io_devices", unibus: "unibus_addresses" }.freeze
 
   def test_the_release_archive_is_the_other_tables
-    assert_equal CADR["archive"], MODEL.archive.transform_keys(&:to_s)
+    assert_equal IO_TABLE["archive"], MODEL.archive.transform_keys(&:to_s)
   end
 
   def test_usim_citations_name_the_pinned_commit
@@ -90,10 +91,9 @@ class TestProfileDevices < Minitest::Test
   def registers = MODEL.devices.flat_map { |d| d.registers.map { [d, _1] } }
 
   def cadr_range(ref)
-    entry = CADR.fetch(ref.section).find { _1["name"] == ref.name }
-    assert entry, "cadr.json #{ref}"
-    first, last = entry["octal"].map { Integer(_1, 8) }
-    first..last
+    range = CADR.address_ranges.fetch(ref.section).find { _1.name == ref.name }
+    assert range, "cadr.dl #{ref}"
+    range.first..range.last
   end
 
   def io_entry(name) = IO_TABLE["devices"]["entries"].find { _1["name"] == name } || flunk("io.json has no #{name}")

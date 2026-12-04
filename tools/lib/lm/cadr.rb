@@ -12,13 +12,16 @@ module LM
   # citations, the marks, the field and bit-field geometry, the code
   # tables and the address ranges; those files list every check.
   #
-  # The model holds what the generators read: the memories, the instruction fields, the code tables,
-  # the ALU functions, the dispatch-memory word, the registers laid out in
-  # bit fields and the address ranges, each list in the table's order;
-  # every cited entry by id; and the exported citation and mark relations,
-  # which the checks Datalog does not make read (the usim pin, TODO.md,
-  # docs/compatibility.md). The table's other relations (TABLE) are read
-  # with LM::Datalog.load and these files.
+  # The model holds what the generators (tools/gen-cadr-tables), the
+  # census (LM::MicroCensus), the assembler (LM::Uasm) and LM::Microload
+  # read: the memories, the instruction fields, the code tables, the ALU
+  # functions, the byte modes and transfer types with their selecting
+  # bits, the dispatch-memory word, the registers laid out in bit fields,
+  # the address ranges and the sections' notes, each list in the table's
+  # order; every cited entry by id; and the exported citation and mark
+  # relations, which the census and the checks Datalog does not make read
+  # (the usim pin, TODO.md, docs/compatibility.md). The table's other
+  # relations (TABLE) are read with LM::Datalog.load and these files.
   module Cadr
     # An internal memory: its number of words and their width.
     Memory = Data.define(:name, :words, :word_bits)
@@ -46,12 +49,23 @@ module LM
     Parity = Data.define(:bit, :covers, :sense)
     DispatchMemory = Data.define(:entries, :fields, :parity)
     AddressRange = Data.define(:name, :first, :last)
+    # A byte mode and the MR and SR bits that select it.
+    ByteMode = Data.define(:name, :mr, :sr)
+    # A transfer type, the R and P bits that select it, and the classes it is
+    # limited to (empty for every class).
+    TransferType = Data.define(:name, :r, :p, :classes)
     # A cited entry: its section and its name (nil for an entry that is a
     # section of its own, such as word).
     Entry = Data.define(:id, :section, :name)
-    Model = Data.define(:archive, :word_bits, :memories, :fields, :code_tables, :alu_functions, :dispatch_memory,
-                        :registers, :address_ranges, :entries, :metadata) do
+    # section_notes maps a section name to the note on its list.
+    Model = Data.define(:archive, :word_bits, :memories, :fields, :code_tables, :alu_functions, :byte_modes,
+                        :transfer_types, :dispatch_memory, :registers, :address_ranges, :section_notes, :entries,
+                        :metadata) do
       def entry(id) = entries.fetch(id)
+
+      # The status of the entry id (:unverified or :oracle_only), or nil for
+      # a settled entry.
+      def find_status(id) = metadata.fetch("status").find { _1[:fact] == id }&.fetch(:status)
     end
 
     # The citation and mark relations, with the documents they cite, as
@@ -72,7 +86,7 @@ module LM
     }.freeze
 
     # The relations of cadr.dl (rules/cadr.dl declares and explains each)
-    # with their columns; the converter writes them by these lists.
+    # with their columns.
     TABLE = {
       "cadr_word" => { id: Symbol, width: Integer, parity_bit: Integer, parity_note: String, bit_numbering: String },
       "cadr_section_note" => { section: Symbol, text: String },
@@ -120,19 +134,33 @@ module LM
 
     def rules(profile_dir) = %w[metadata.dl cadr.dl].map { File.join(profile_dir, "rules", _1) }
 
+    # The committed profile, profiles/100.
+    PROFILE = File.expand_path("../../../profiles/100", __dir__)
+
+    # The table of the profile in profile_dir, loaded once per process and
+    # directory, so that LM::Microload's sizes and a tool or test reading
+    # the same profile share one awklog run. The model is deeply frozen.
+    def profile(profile_dir = PROFILE) = (@profiles ||= {})[File.expand_path(profile_dir)] ||= load(profile_dir)
+
     def load(profile_dir, **files)
       relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
                                columns: COLUMNS)
       build(relations)
     end
 
+    # The model of the exported relations, deeply frozen (a memoised model
+    # is shared by every reader in the process).
     def build(relations)
       listed = Listed.new(relations)
-      Model.new(archive: relations.fetch("archive").first, word_bits: relations.fetch("cadr_word").first[:width],
+      model = Model.new(archive: relations.fetch("archive").first, word_bits: relations.fetch("cadr_word").first[:width],
                 memories: memories(listed), fields: fields(listed), code_tables: code_tables(listed),
-                alu_functions: alu_functions(listed), dispatch_memory: dispatch_memory(listed),
-                registers: registers(listed), address_ranges: address_ranges(listed), entries: entries(relations),
+                alu_functions: alu_functions(listed), byte_modes: byte_modes(listed),
+                transfer_types: transfer_types(listed), dispatch_memory: dispatch_memory(listed),
+                registers: registers(listed), address_ranges: address_ranges(listed),
+                section_notes: relations.fetch("cadr_section_note").to_h { [_1[:section].to_s, _1[:text]] },
+                entries: entries(relations),
                 metadata: METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      Ractor.make_shareable(model)
     end
 
     # The exported relations with the lookups every part of the model
@@ -212,6 +240,21 @@ module LM
       end
     end
 
+    def byte_modes(listed)
+      bits = listed.by("cadr_byte_mode_bits")
+      listed.section(:byte_modes).select { bits.key?(_1[:id]) }.map do |e|
+        ByteMode.new(name: e[:name], mr: bits.fetch(e[:id])[:mr], sr: bits.fetch(e[:id])[:sr])
+      end
+    end
+
+    def transfer_types(listed)
+      bits = listed.by("cadr_transfer_bits")
+      listed.section(:transfer_types).select { bits.key?(_1[:id]) }.map do |e|
+        TransferType.new(name: e[:name], r: bits.fetch(e[:id])[:r], p: bits.fetch(e[:id])[:p],
+                         classes: listed.classes(e[:id]))
+      end
+    end
+
     def dispatch_memory(listed)
       memory = listed.by("cadr_dispatch_memory", :id).values.first
       parity = listed.by("cadr_dispatch_parity", :id).values.first
@@ -261,7 +304,7 @@ module LM
     SINGLE = [%w[cadr_word word], %w[cadr_alu_mode_bit alu_mode_bit], %w[cadr_dispatch_memory dispatch_memory],
               %w[cadr_dispatch_parity dispatch_memory.parity]].freeze
 
-    private_class_method :memories, :fields, :code_tables, :alu_functions, :dispatch_memory, :registers,
-                         :address_ranges, :entries
+    private_class_method :memories, :fields, :code_tables, :alu_functions, :byte_modes, :transfer_types,
+                         :dispatch_memory, :registers, :address_ranges, :entries
   end
 end

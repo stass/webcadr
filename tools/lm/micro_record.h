@@ -201,7 +201,7 @@ lm_micro_outcome_t lm_micro_compare(FILE *ref, FILE *t0, uint64_t start, lm_micr
 /*
  * Writes the report of d to out: numbers only (docs/microcode-engine.md
  * 4.4). A differing S line lists each differing field with both values,
- * then the executed word and its fields as cadr.json decodes them; a
+ * then the executed word and its fields as cadr.dl decodes them; a
  * differing digest window gives the window and the second pass that
  * records it in full.
  */

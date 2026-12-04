@@ -667,8 +667,8 @@ stay after conversion:
 * the Ruby checks against other files, which read the model awklog
   returns but compare it with text awklog never sees: state-image's
   layouts against the [state contract](state-contract.md) tables;
-  devices' register addresses against `io.json`'s placement and, until
-  `cadr` converts, against `cadr.json`'s ranges; the usim commit against
+  devices' register addresses against `io.json`'s placement and
+  `cadr.dl`'s address ranges; the usim commit against
   `reference/usim.pin`; deviations against `TODO.md` and oracle-only
   entries against `docs/compatibility.md`; and `tools/ucode-census`,
   which recomputes the census marks from the microload fixtures;
@@ -876,7 +876,7 @@ and the catalog.
 |---|---|---|
 | data | `devices.json`, 4,254 lines, nested lists with optional keys | `devices.dl` (963 facts) and `documents.dl` (47 facts), one fact per line |
 | checks of the table itself | 15 of 22 Ruby tests, 219 code lines with the other 7 and the helpers | 55 labelled constraints and 52 declarations: `rules/metadata.dl` 104 lines (shared by every cited table), `rules/devices.dl` 70 lines |
-| checks against other files | 7 of the same Ruby tests | 7 Ruby tests, 78 code lines, on the loaded model (io.json, cadr.json, the usim pin, `TODO.md`, compatibility) |
+| checks against other files | 7 of the same Ruby tests | 7 Ruby tests, 78 code lines, on the loaded model (io.json, the cadr table's ranges, the usim pin, `TODO.md`, compatibility) |
 | loading | none for the tests (they read the JSON); 20 lines in `LM::StateLayout` | `LM::Devices`, 90 lines (four `Data` types, the column lists); `LM::StateLayout` reads the record from the same run; `LM::Datalog`'s id-to-fact check, 10 lines |
 | negative cases | none | 61 tests, about 190 code lines |
 | run time | Ruby only | 0.65 s per load of the table (BWK awk), state-image's load 0.29 s to 0.92 s |
@@ -927,6 +927,7 @@ table under BWK awk.
 | `devices` | 141 lines of checks | 174 lines: 55 constraints, 52 declarations | `LM::Devices`, 90 lines | 61 tests, about 190 lines | 0.65 s |
 | `word` | `LM::Gen::WordTable` from 146 lines (reading and checking the JSON) to 77 (emitting the checked model); 12 of its 25 tests | `rules/word.dl`, 109 lines: 35 constraints, 23 declarations | `LM::Word`, 82 lines | 44 tests, 107 lines | 0.37 s |
 | `layout` | `LM::Gen::AddressLayout` from 576 lines (reading and checking the JSON) to 428, `LM::Gen::ObjectsTable` from 212 to 206; 16 of `test_gen_address_layout.rb`'s 32 tests; `layout.json` (2,943 lines) becomes `layout.dl` (806 facts) | `rules/layout.dl`, 299 lines: 84 constraints, 70 declarations | `LM::Layout`, 290 lines; `LM::Profile::LayoutFacts`, 352 lines, the extractor's mapping, which fails on a key no fact holds | 115 tests, 382 lines | 0.66 s |
+| `cadr` | `test_profile_cadr.rb` from 277 lines to 35 (the four checks against other files: the usim pin, `TODO.md`, two `docs/compatibility.md` tables); the generator's eight checks of the table (`LM::Gen::CadrTables` 283 to 252 lines, keeping its checks of what it emits); `LM::Uasm::InstructionSet` from 111 to 60 (keeping its checks against the microload writer's widths and of the class codes against the opcode field); `cadr.json`, 1,327 lines, becomes `cadr.dl`, 2,282 facts | `rules/cadr.dl`, 196 lines: 86 constraints, 50 declarations | `LM::Cadr`, 207 lines (14 `Data` types, deeply frozen and loaded once per profile and process), the one model the generator, the census, the assembler and `LM::Microload` read | 78 tests, 244 lines | 2.2 s |
 
 **The disk table.** Measured the same way:
 

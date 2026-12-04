@@ -5,6 +5,7 @@
 require "digest"
 require "json"
 require "minitest/autorun"
+require_relative "../../tools/lib/lm/cadr"
 require_relative "../../tools/lib/lm/profile/ucode"
 
 # Runs the ucode extractor on invented miniatures of its six files: the
@@ -193,12 +194,12 @@ class TestProfileUcode < Minitest::Test
   end
 
   def test_the_field_positions_are_the_cadr_tables
-    cadr = JSON.parse(File.read(File.join(ROOT, "profiles/100/cadr.json")))
-    bits = cadr.fetch("fields").to_h { [_1.fetch("name"), _1.fetch("bits")] }
-    assert_equal bits.values_at("opcode", "m_source", "dispatch_address", "misc").map(&:reverse),
+    cadr = LM::Cadr.profile
+    bits = cadr.fields.to_h { [_1.name, [_1.low, _1.high]] }
+    assert_equal bits.values_at("opcode", "m_source", "dispatch_address", "misc"),
                  [U::OPCODE, U::M_SOURCE, U::DISPATCH_ADDRESS, U::MISC].map(&:minmax)
-    assert_equal [bits.fetch("rotation").first] * 2, U::ROTATION_TOP.minmax
-    assert_equal U::DISPATCH, cadr.fetch("classes").find { _1.fetch("name") == "DISPATCH" }.fetch("code")
+    assert_equal [bits.fetch("rotation").last] * 2, U::ROTATION_TOP.minmax
+    assert_equal U::DISPATCH, cadr.code_tables.fetch("classes").find { _1.name == "DISPATCH" }.code
   end
 
   def committed_record

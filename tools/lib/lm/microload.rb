@@ -2,7 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
+require_relative "cadr"
 require_relative "error"
 
 module LM
@@ -36,15 +36,14 @@ module LM
   module Microload
     class FormatError < Error; end
 
-    # The memory sizes of profiles/100/cadr.json (its sizes table): words and
-    # word width of each memory a load fills.
-    MEMORIES = JSON.parse(File.read(File.expand_path("../../../profiles/100/cadr.json", __dir__)))
-                   .fetch("sizes").to_h { [_1.fetch("name"), _1.slice("words", "word_bits").freeze] }.freeze
+    # The memory sizes of profiles/100/cadr.dl (its sizes section), by
+    # name: words and word width of each memory a load fills.
+    MEMORIES = Cadr.profile.memories.to_h { [_1.name, _1] }.freeze
 
-    IMEM_WORDS = MEMORIES.fetch("control_store").fetch("words")
-    DMEM_WORDS = MEMORIES.fetch("dispatch_memory").fetch("words")
-    AMEM_WORDS = MEMORIES.fetch("a_memory").fetch("words")
-    MAIN_WORDS = MEMORIES.fetch("physical_memory").fetch("words")
+    IMEM_WORDS = MEMORIES.fetch("control_store").words
+    DMEM_WORDS = MEMORIES.fetch("dispatch_memory").words
+    AMEM_WORDS = MEMORIES.fetch("a_memory").words
+    MAIN_WORDS = MEMORIES.fetch("physical_memory").words
     BLOCK_WORDS = 256
     # A microload partition is 148 blocks; this leaves room and still bounds
     # what a hostile stream can make the reader allocate.
@@ -53,13 +52,13 @@ module LM
     # A stream word is 32 bits, a property of the format; a control-store
     # word takes two, its high bits in the first.
     WORD_LIMIT = 1 << 32
-    DMEM_LIMIT = 1 << MEMORIES.fetch("dispatch_memory").fetch("word_bits")
-    IMEM_WORD_LIMIT = 1 << MEMORIES.fetch("control_store").fetch("word_bits")
+    DMEM_LIMIT = 1 << MEMORIES.fetch("dispatch_memory").word_bits
+    IMEM_WORD_LIMIT = 1 << MEMORIES.fetch("control_store").word_bits
     IMEM_HIGH_LIMIT = IMEM_WORD_LIMIT / WORD_LIMIT
     TYPES = { 1 => :imem, 2 => :dmem, 3 => :main, 4 => :amem }.freeze
     SIZES = { imem: IMEM_WORDS, dmem: DMEM_WORDS, amem: AMEM_WORDS, main: MAIN_WORDS }.freeze
-    LIMITS = { imem: IMEM_WORD_LIMIT, dmem: DMEM_LIMIT, amem: 1 << MEMORIES.fetch("a_memory").fetch("word_bits"),
-               main: 1 << MEMORIES.fetch("physical_memory").fetch("word_bits") }.freeze
+    LIMITS = { imem: IMEM_WORD_LIMIT, dmem: DMEM_LIMIT, amem: 1 << MEMORIES.fetch("a_memory").word_bits,
+               main: 1 << MEMORIES.fetch("physical_memory").word_bits }.freeze
 
     # An I-, D- or A-memory section: kind :imem, :dmem or :amem, the first
     # address and the words loaded from it on.

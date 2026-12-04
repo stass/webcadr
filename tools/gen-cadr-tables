@@ -4,18 +4,19 @@
 # frozen_string_literal: true
 
 # Writes to standard output one C file generated from a profile's processor
-# table (tools/lib/lm/gen/cadr_tables.rb): by default the header of sizes,
+# table, the facts PROFILE_DIR/cadr.dl that LM::Cadr loads and checks
+# (tools/lib/lm/gen/cadr_tables.rb): by default the header of sizes,
 # fields, codes and the decoder; with --alu-table the ALU's function rows;
 # with --alu-vectors the ALU test vectors.
 #
-#   tools/gen-cadr-tables profiles/100/cadr.json > include/lm/cadr_table.h
-#   tools/gen-cadr-tables --alu-table profiles/100/cadr.json > src/cadr/alu_table.h
-#   tools/gen-cadr-tables --alu-vectors profiles/100/cadr.json > tests/unit/cadr_alu_vectors.h
+#   tools/gen-cadr-tables profiles/100 > include/lm/cadr_table.h
+#   tools/gen-cadr-tables --alu-table profiles/100 > src/cadr/alu_table.h
+#   tools/gen-cadr-tables --alu-vectors profiles/100 > tests/unit/cadr_alu_vectors.h
 #
 # The outputs are committed; `make generate` rewrites them and `make check`
 # fails while one differs from this script's output.
 
-require "json"
+require_relative "lib/lm/cadr"
 require_relative "lib/lm/gen/cadr_tables"
 
 MODES = { "--alu-table" => :alu_table, "--alu-vectors" => :alu_vectors }.freeze
@@ -23,12 +24,11 @@ MODES = { "--alu-table" => :alu_table, "--alu-vectors" => :alu_vectors }.freeze
 mode = case ARGV
        in [_] then :header
        in [String => flag, _] if MODES.key?(flag) then MODES.fetch(flag)
-       else abort "usage: tools/gen-cadr-tables [--alu-table | --alu-vectors] CADR-JSON"
+       else abort "usage: tools/gen-cadr-tables [--alu-table | --alu-vectors] PROFILE_DIR"
        end
-path = ARGV.last
+profile = ARGV.last
 begin
-  table = JSON.parse(File.read(path))
-  print LM::Gen::CadrTables.public_send(mode, table, profile: File.basename(File.dirname(path)))
-rescue LM::Error, JSON::ParserError, KeyError, SystemCallError => e
+  print LM::Gen::CadrTables.public_send(mode, LM::Cadr.profile(profile), profile: File.basename(File.expand_path(profile)))
+rescue LM::Error, KeyError, SystemCallError => e
   abort "gen-cadr-tables: #{e.message}"
 end

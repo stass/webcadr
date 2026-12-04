@@ -13,7 +13,7 @@
 % state image's device record (DEVS). It covers the device record's
 % framing, the bus interface, interrupts as devices raise them, bus
 % reset, the disk controller, the I/O board, the TV and the Chaosnet
-% interface. Bit layouts cadr.json already gives
+% interface. Bit layouts cadr.dl already gives
 % (bus_interface_registers, unibus_map, tv_page_rule) are referenced,
 % not repeated. Xbus addresses are physical word addresses; Unibus
 % addresses are Unibus byte addresses; both octal.
@@ -41,7 +41,7 @@ devs_field(bus_interface, 1, error_status, 1, 16, 0o11, "Only bits 0 and 3 can b
 register(reg_bus_interface_interrupt_status, bus_interface, interrupt_status, 0o766040, 16, "The stored register with bit 1 (local enable) set: the bus interface arbitrates the Unibus.", "Bits 0 and 10-13 (mask 36001) take the written bits; the others keep theirs. A Unibus device holding an interrupt request then presents it again (interrupts unibus_acceptance).", "power_on", "bus_reset bus_interface").
 register_io(reg_bus_interface_interrupt_status, "INTERRUPT-STATUS-HARDWARE-VIRTUAL-ADDRESS").
 register_io(reg_bus_interface_interrupt_status, "INTERRUPT-CONTROL-HARDWARE-VIRTUAL-ADDRESS").
-register_layout(reg_bus_interface_interrupt_status, "cadr.json bus_interface_registers interrupt_status").
+register_layout(reg_bus_interface_interrupt_status, "cadr.dl bus_interface_registers interrupt_status").
 statement(reg_bus_interface_interrupt_status, "The interrupt status register.").
 register_devs(reg_bus_interface_interrupt_status, interrupt_status).
 cite_section(reg_bus_interface_interrupt_status, memo, "The Bus Interface", 1455, 1499).
@@ -63,8 +63,8 @@ default_basis(reg_bus_interface_interrupt_clear, safety).
 safety(reg_bus_interface_interrupt_clear, "usim's read returns uninitialised host memory; the runtime never exposes host residue, so the value is fixed at 0 (the NXM bit is usim's).").
 
 register(reg_bus_interface_error_status, bus_interface, error_status, 0o766044, 16, "The accumulated bits: 0 Xbus NXM, 3 Unibus NXM; bit 5 (Unibus map error) is never set, since every Unibus-map access stops; the other bits read 0.", "Clears every bit; the data is ignored.", "power_on", "bus_reset bus_interface").
-register_layout(reg_bus_interface_error_status, "cadr.json bus_interface_registers error_status").
-statement(reg_bus_interface_error_status, "The accumulated error status of the processor's bus cycles. The layout and the disputed power-up and reset behaviour are cadr.json's entry.").
+register_layout(reg_bus_interface_error_status, "cadr.dl bus_interface_registers error_status").
+statement(reg_bus_interface_error_status, "The accumulated error status of the processor's bus cycles. The layout and the disputed power-up and reset behaviour are cadr.dl's entry.").
 register_devs(reg_bus_interface_error_status, error_status).
 cite_section(reg_bus_interface_error_status, memo, "The Bus Interface", 1419, 1442).
 cite_file(reg_bus_interface_error_status, usim, "bus-interface.c", 142, 146).
@@ -114,7 +114,7 @@ safety(reg_bus_interface_undecoded_high, "usim's read returns uninitialised host
 register(reg_bus_interface_unibus_map_registers, bus_interface, unibus_map_registers, 0o766140, 16, "Stops UNIMPLEMENTED naming the address.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
 register_last(reg_bus_interface_unibus_map_registers, 0o766176).
 register_io(reg_bus_interface_unibus_map_registers, "UNIBUS-MAP-VIRTUAL-BASE-ADDRESS").
-register_layout(reg_bus_interface_unibus_map_registers, "cadr.json unibus_map").
+register_layout(reg_bus_interface_unibus_map_registers, "cadr.dl unibus_map").
 statement(reg_bus_interface_unibus_map_registers, "The sixteen Unibus map registers.").
 cite_section(reg_bus_interface_unibus_map_registers, memo, "The Bus Interface", 1505, 1537).
 cite_file(reg_bus_interface_unibus_map_registers, usim, "bus-adaptor.c", 384, 387).
@@ -123,7 +123,7 @@ discrepancy(reg_bus_interface_unibus_map_registers, "usim keeps the sixteen regi
 confirm(reg_bus_interface_unibus_map_registers, "H19: the bus-address histogram shows whether the PROM, the microcode or Lisp reach the Unibus map").
 default(reg_bus_interface_unibus_map_registers, "Any access stops UNIMPLEMENTED (microcode-engine.md 3.3), so the map registers hold no state and Unibus map error is never set.").
 default_basis(reg_bus_interface_unibus_map_registers, safety).
-safety(reg_bus_interface_unibus_map_registers, "The map lets a Unibus cycle reach any Xbus word, the processor's MD included (cadr.json unibus_map md_path); until H19 shows the guest uses it, the engine does not open that path.").
+safety(reg_bus_interface_unibus_map_registers, "The map lets a Unibus cycle reach any Xbus word, the processor's MD included (cadr.dl unibus_map md_path); until H19 shows the guest uses it, the engine does not open that path.").
 
 % ---- bus_interface behaviour ----
 
@@ -140,7 +140,7 @@ default(beh_bus_interface_power_on, "usim's: both registers 0.").
 default_basis(beh_bus_interface_power_on, usim).
 
 behaviour(beh_bus_interface_error_sources, bus_interface, error_sources).
-statement(beh_bus_interface_error_sources, "Error bits are set only by the processor's own bus cycles: bit 0 by an Xbus I/O address no device claims (cadr.json bus_access nonexistent_memory), bit 3 by an unclaimed Unibus address (cadr.json bus_access unclaimed_unibus) or an undecoded bus-interface address, bit 5 by a refused Unibus-map cycle, which the engine never performs. A disk controller transfer that meets nonexistent memory sets the controller's status, not the bus interface's.").
+statement(beh_bus_interface_error_sources, "Error bits are set only by the processor's own bus cycles: bit 0 by an Xbus I/O address no device claims (cadr.dl bus_access nonexistent_memory), bit 3 by an unclaimed Unibus address (cadr.dl bus_access unclaimed_unibus) or an undecoded bus-interface address, bit 5 by a refused Unibus-map cycle, which the engine never performs. A disk controller transfer that meets nonexistent memory sets the controller's status, not the bus interface's.").
 cite_section(beh_bus_interface_error_sources, memo, "The Bus Interface", 1424, 1440).
 cite_file(beh_bus_interface_error_sources, usim, "bus-interface.c", 96, 124).
 cite_file(beh_bus_interface_error_sources, usim, "main-memory.c", 66, 98).
@@ -731,12 +731,12 @@ devs_reserved(tv, pad).
 
 register(reg_tv_memory, tv, memory, 0o17000000, 32, "The word at the address's offset from 17000000.", "Stores the word; the host's display shows it (display).", "power_on", "bus_reset").
 register_last(reg_tv_memory, 0o17077777).
-statement(reg_tv_memory, "The frame buffer: 100000 words (32768 decimal) of 32 bits. The microcode's run lights (io.json DISK-RUN-LIGHT-VIRTUAL-ADDRESS, 17051763) are a word of it. A virtual page mapped to physical page 36000 reaches it by cadr.json's tv_page_rule.").
+statement(reg_tv_memory, "The frame buffer: 100000 words (32768 decimal) of 32 bits. The microcode's run lights (io.json DISK-RUN-LIGHT-VIRTUAL-ADDRESS, 17051763) are a word of it. A virtual page mapped to physical page 36000 reaches it by cadr.dl's tv_page_rule.").
 register_devs(reg_tv_memory, memory).
 cite_file(reg_tv_memory, usim, "bus-adaptor.c", 71, 78).
 cite_file(reg_tv_memory, usim, "tv.c", 222, 231).
 status(reg_tv_memory, oracle_only).
-confirm(reg_tv_memory, "H11 and H19, as cadr.json tv_memory").
+confirm(reg_tv_memory, "H11 and H19, as cadr.dl tv_memory").
 default(reg_tv_memory, "usim's: a 32-bit store of 100000 words.").
 default_basis(reg_tv_memory, usim).
 
@@ -1022,7 +1022,7 @@ default_basis(beh_chaosnet_check_word, usim).
 % ---- interrupts ----
 
 interrupt(irq_processor_request, processor_request).
-statement(irq_processor_request, "The processor's interrupt request is the OR of interrupt-status bits 14 (Xbus) and 15 (Unibus) (cadr.json interrupt_control request). The microcode's handler reads the interrupt status, services a Unibus interrupt by its vector when bit 15 is set and the Xbus devices otherwise: the TV's flag first, then, while a disk command is outstanding, the disk's status bit 3. It clears bit 15 by writing 0 to 766042 and re-enables acceptance by writing 6000 to 766040.").
+statement(irq_processor_request, "The processor's interrupt request is the OR of interrupt-status bits 14 (Xbus) and 15 (Unibus) (cadr.dl interrupt_control request). The microcode's handler reads the interrupt status, services a Unibus interrupt by its vector when bit 15 is set and the Xbus devices otherwise: the TV's flag first, then, while a disk command is outstanding, the disk's status bit 3. It clears bit 15 by writing 0 to 766042 and re-enables acceptance by writing 6000 to 766040.").
 cite_section(irq_processor_request, memo, "The Bus Interface", 1486, 1490).
 cite_file(irq_processor_request, usim, "ucode.c", 124, 130).
 cite_lines(irq_processor_request, uc_interrupt, 56, 70).
@@ -1057,7 +1057,7 @@ default_basis(irq_xbus_line, usim).
 % ---- bus_reset ----
 
 bus_reset(rst_trigger, trigger).
-statement(rst_trigger, "A bus reset happens at every write of interrupt control with bit 28 set (cadr.json interrupt_control bus_reset gives the dispute and its default). It reaches the bus interface and every device; it does not reach the processor's mode register, main memory or the processor.").
+statement(rst_trigger, "A bus reset happens at every write of interrupt control with bit 28 set (cadr.dl interrupt_control bus_reset gives the dispute and its default). It reaches the bus interface and every device; it does not reach the processor's mode register, main memory or the processor.").
 cite_section(rst_trigger, memo, "Interrupts and Sequence Breaks", 1769, 1772).
 cite_file(rst_trigger, usim, "uexec.c", 396, 407).
 cite_file(rst_trigger, usim, "bus-interface.c", 302, 320).

@@ -15,9 +15,9 @@ module LM
   # The model holds what the Ruby checks, the ones Datalog does not make,
   # read: each
   # device's registers with their address ranges and io.json names, and
-  # the cadr.json ranges they lie in, the cited entries by id, and the
+  # the cadr.dl ranges they lie in, the cited entries by id, and the
   # exported citation and mark relations (tests/tools/test_profile_devices.rb
-  # compares them with io.json, cadr.json, the usim pin, TODO.md and
+  # compares them with io.json, cadr.dl, the usim pin, TODO.md and
   # docs/compatibility.md). The device record is read by LM::StateLayout,
   # whose run names these files too.
   module Devices
@@ -25,7 +25,7 @@ module LM
     Register = Data.define(:id, :name, :first, :last, :io) do
       def range = first..last
     end
-    # A cadr.json address range: the entry name of its section.
+    # A cadr.dl address range: the name of the entry in its section.
     CadrRange = Data.define(:section, :name)
     Device = Data.define(:name, :bus, :cadr, :io_devices, :registers)
     # A cited entry: section is its device's name, or interrupts or bus_reset.

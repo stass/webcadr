@@ -139,7 +139,7 @@ module LM
                              "M-AP" => ["M-MEM", %w[fp]],
                              "A-PDL-BUFFER-VIRTUAL-ADDRESS" => ["A-MEM", %w[sp fp]],
                              "A-PDL-BUFFER-HEAD" => ["A-MEM", %w[sp fp]] }.freeze
-      # Microinstruction fields (cadr.json fields): the opcode, whose code 2
+      # Microinstruction fields (cadr.dl fields): the opcode, whose code 2
       # is DISPATCH; the M source; a DISPATCH's dispatch address; the
       # miscellaneous function; the rotation's top bit.
       OPCODE = (43..44)

@@ -113,7 +113,7 @@ Sheets are named by their file in the CADR schematics index
 sheet is chosen by its name and by the sheets usim's source cites; reading
 it confirms the choice along with the fact.
 
-### `profiles/100/cadr.json`
+### `profiles/100/cadr.dl`
 
 | Entry | Experiment | Sheet |
 |---|---|---|
@@ -145,7 +145,7 @@ it confirms the choice along with the fact.
 | `iob` `serial` | H19 | `cadrio/iobser` |
 | `iob` `unassigned_high` | H19 | `cadrio/iobadr` |
 | `iob` `read_only_writes` | H11 | `cadrio/iobadr`, `cadrio/iobkbd`, `cadrio/iobmse`, `cadrio/iobclk` |
-| `tv` `memory` | H11, H19, as `cadr.json` `tv_memory` | `cadrtv/xbadr`, `cadrtv/nxbctl` |
+| `tv` `memory` | H11, H19, as `cadr.dl` `tv_memory` | `cadrtv/xbadr`, `cadrtv/nxbctl` |
 | `tv` `sync_data` | H11 | `cadrtv/ntvinc`, `cadrtv/nsyadr` (usim's citations), `cadrtv/nsyram` |
 | `tv` `power_on` | H11 | `cadrtv/nsyreg`, `cadrtv/ntvinc`; the frame buffer's power-on contents are random on real memory |
 | `tv` `display` | H11; a frame dump of the CADR at the Listener | `cadrtv/nrashf`, `cadrtv/synmod` |
@@ -155,7 +155,7 @@ it confirms the choice along with the fact.
 
 ### Defaults taken from usim until an experiment answers
 
-These `cadr.json` entries have status `unverified`; their default is
+These `cadr.dl` entries have status `unverified`; their default is
 usim's behaviour, marked oracle-only, and T0 runs it. The experiment
 named settles each; if it cannot, the entry becomes oracle-only and the
 sheet is what remains.

@@ -9,12 +9,12 @@
  * (docs/machine-contract.md sections 1 to 7).
  *
  * Sizes, field positions and code numbers come from the generated
- * lm/cadr_table.h (profiles/100/cadr.json). Each internal memory is
+ * lm/cadr_table.h (profiles/100/cadr.dl). Each internal memory is
  * indexed through a mask exactly as wide as the memory is long, so no
  * value of any register or field reaches outside its array.
  *
- * Where cadr.json records a discrepancy between the documents and usim,
- * the behaviour here is the entry's `default`.
+ * Where cadr.dl records a discrepancy between the documents and usim,
+ * the behaviour here is the entry's `default` mark.
  */
 
 #ifndef LM_CADR_H
@@ -31,7 +31,7 @@
 #define LM_CADR_INDEX_MASK(bits) ((UINT32_C(1) << (bits)) - 1u)
 #define LM_CADR_FIELD_MASK(size) LM_CADR_INDEX_MASK(size)
 #define LM_CADR_WORD48_MASK ((UINT64_C(1) << LM_CADR_WORD_BITS) - 1u)
-/* LC is 26 bits (cadr.json instruction_stream lc). */
+/* LC is 26 bits (cadr.dl instruction_stream lc). */
 #define LM_CADR_LC_MASK LM_CADR_INDEX_MASK(26)
 
 /*
@@ -100,7 +100,7 @@ _Static_assert(sizeof(lm_cadr_stop_t) == 4 * sizeof(uint32_t) + sizeof(uint64_t)
                                          sizeof(lm_cadr_request_t) + sizeof(lm_cadr_access_t),
                "a stop report has no padding");
 
-/* The OPC registers (cadr.json opc registers; docs/state-contract.md 1.2). */
+/* The OPC registers (cadr.dl opc registers; docs/state-contract.md 1.2). */
 #define LM_CADR_OPC_REGISTERS 8u
 
 /*
@@ -353,7 +353,7 @@ lm_cadr_map_2(lm_cadr_t *m, uint32_t i)
 }
 
 /*
- * The ALU (cadr.json alu_functions, conditional_alu, output_bus,
+ * The ALU (cadr.dl alu_functions, conditional_alu, output_bus,
  * q_control). Every function is pure.
  *
  * value is the ALU output; sign is the operation's true sign, 0 or 1:
@@ -398,7 +398,7 @@ uint32_t lm_cadr_alu_word(const lm_cadr_fields_t *f, uint32_t m, uint32_t a, uin
 uint32_t lm_cadr_rotate(uint32_t m, uint32_t count);
 
 /*
- * The byte extractor (cadr.json byte_modes, byte_mask): the mask of
+ * The byte extractor (cadr.dl byte_modes, byte_mask): the mask of
  * length_minus_1 + 1 bits at the rotation count when mr is set, at 0
  * otherwise, empty when it would pass bit 31; and the BYTE output for a
  * mode (MR high, SR low).
@@ -408,21 +408,21 @@ uint32_t lm_cadr_byte(uint32_t mode, uint32_t rotation, uint32_t length_minus_1,
                       uint32_t a);
 
 /*
- * The functional sources and destinations (cadr.json m_sources,
+ * The functional sources and destinations (cadr.dl m_sources,
  * functional_destinations).
  *
  * lm_cadr_read_functional() sets *value to what source code reads.
  * Source 6 reads OPC slot 0, which the step has set to the executing
- * instruction's address (cadr.json opc, default). The pop sources change
+ * instruction's address (cadr.dl opc, default). The pop sources change
  * the machine. It returns LM_CADR_UNIMPLEMENTED, with nothing changed,
- * for a code cadr.json leaves undefined or marks a stop (4), and for the
+ * for a code cadr.dl leaves undefined or marks a stop (4), and for the
  * map source (9), which the memory interface reads: the step asks the
  * bus for source 9 instead of calling here.
  *
  * lm_cadr_write_functional() writes value to destination code (the
  * dest_functional field, bits 23-19) and sets *request to the bus action
  * it starts; the caller performs it. It returns LM_CADR_UNIMPLEMENTED,
- * with nothing changed, for a code cadr.json leaves undefined. A word
+ * with nothing changed, for a code cadr.dl leaves undefined. A word
  * with dest_unused_24 set stops (S3) before the step calls here.
  */
 lm_cadr_status_t lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t *value);
@@ -571,7 +571,7 @@ extern const uint8_t lm_cadr_prom_sha256[LM_SHA256_BYTES];
  * The PROM image reader: true, with prom set (0 past the image's words)
  * and *count the words to install, when image is the profile's PROM image
  * by size and SHA-256 and its first section, type 1, fits the PROM
- * (cadr.json microload prom_image, prom_load). Otherwise false, with
+ * (cadr.dl microload prom_image, prom_load). Otherwise false, with
  * nothing written. The words for lm_cadr_power_on().
  */
 bool lm_cadr_prom_read(const uint8_t *image, size_t size, uint64_t prom[LM_CADR_PROM_WORDS],

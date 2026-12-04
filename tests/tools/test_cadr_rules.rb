@@ -124,10 +124,10 @@ class TestCadrRules < Minitest::Test
   # ---- Instruction fields ----
 
   def test_a_field_written_low_high_is_rejected =
-    assert_violates("field_order", [["cadr_field(cadr_fields_opcode, 44, 43,", "cadr_field(cadr_fields_opcode, 43, 44,"]])
+    assert_violates("cadr_field_order", [["cadr_field(cadr_fields_opcode, 44, 43,", "cadr_field(cadr_fields_opcode, 43, 44,"]])
 
   def test_a_field_outside_the_word_is_rejected =
-    assert_violates("field_in_word", [["cadr_word(cadr_word, 48,", "cadr_word(cadr_word, 40,"]])
+    assert_violates("cadr_field_in_word", [["cadr_word(cadr_word, 48,", "cadr_word(cadr_word, 40,"]])
 
   def test_a_field_wider_than_16_bits_is_rejected =
     assert_violates("field_width", [["cadr_field(cadr_fields_unused_47, 47, 47,", "cadr_field(cadr_fields_unused_47, 47, 30,"]])
@@ -294,6 +294,12 @@ class TestCadrRules < Minitest::Test
     assert_violates("bus_space_gap", [["(cadr_bus_address_space_xbus_memory_top, 0o16774000,", "(cadr_bus_address_space_xbus_memory_top, 0o16774001,"]])
     assert_violates("bus_space_fills", [["0o17400000, 0o17777777", "0o17400000, 0o17777776"]])
   end
+
+  def test_a_bus_address_space_listed_out_of_address_order_is_rejected =
+    assert_violates("bus_space_order", [["(cadr_bus_address_space_xbus_memory, bus_address_space, 0,",
+                                         "(cadr_bus_address_space_xbus_memory, bus_address_space, 1,"],
+                                        ["(cadr_bus_address_space_xbus_memory_top, bus_address_space, 1,",
+                                         "(cadr_bus_address_space_xbus_memory_top, bus_address_space, 0,"]])
 
   def test_overlapping_ranges_of_a_section_are_rejected =
     assert_violates("range_overlap", [["0o764000, 0o764176", "0o766000, 0o766010"]])

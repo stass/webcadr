@@ -24,7 +24,7 @@
 
 /*
  * The pages a cycle takes to A memory and to the TV memory (8.6;
- * cadr.json bus_address_space xbus_memory_top, bus_access tv_page_rule):
+ * cadr.dl bus_address_space xbus_memory_top, bus_access tv_page_rule):
  * A memory is the last four pages of Xbus memory, 35774-35777.
  */
 #define A_ALIAS_LAST_PAGE (LM_CADR_ADDR_XBUS_MEMORY_TOP_LAST / LM_CADR_PAGE_WORDS)

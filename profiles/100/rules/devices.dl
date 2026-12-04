@@ -13,7 +13,7 @@
 % device's record block lists its fields in order (ordinal from 0), each
 % count consecutive u32 of which width bits are used and mask may be set;
 % the word each starts at is derived. The checks of the table against
-% io.json and cadr.json, the usim pin, TODO.md and docs/compatibility.md
+% io.json and cadr.dl, the usim pin, TODO.md and docs/compatibility.md
 % are Ruby, in tests/tools/test_profile_devices.rb.
 %
 % Reading awklog: see the head of rules/state-image.dl.
@@ -32,7 +32,7 @@ bus(unibus).
 #decl devs_record(version: 1..1, reserved_words: 1..1, design: string, statement: string) one.
 #decl devs_block(device: device, tag: string, ordinal: 0..255) one per device, lone per tag, lone per ordinal.
 
-% A device, the cadr.json address ranges its registers lie in and the
+% A device, the cadr.dl address ranges its registers lie in and the
 % io.json devices that place its registers.
 #decl device(name: symbol, bus: bus) lone per name.
 #decl device_cadr(device: device, section: string, name: string).
@@ -50,7 +50,7 @@ bus(unibus).
 
 % A register: first address, width in bits and what it does on a read, a
 % write, at power-on and at bus reset; the last address of a range; the
-% io.json names that place it; the cadr.json layout of its bits; the
+% io.json names that place it; the cadr.dl layout of its bits; the
 % record fields that hold its state.
 #decl register(id: symbol, device: device, name: symbol, address: 0..16777215, width: 1..32,
                read: string, write: string, power_on: string, bus_reset: string)

@@ -1,11 +1,11 @@
 # The microassembler
 
 `tools/uasm` assembles a CADR microprogram into a microload, the format
-`profiles/100/cadr.json` records under `microload_format`, so an experiment
+`profiles/100/cadr.dl` records under `microload_format`, so an experiment
 microprogram (engine 4.3) can be loaded by the PROM or the oracle.
 
 ```
-tools/uasm [--profile CADR_JSON] [--partition] -o OUT SOURCE
+tools/uasm [--profile PROFILE_DIR] [--partition] -o OUT SOURCE
 tools/uasm --read [--partition] MICROLOAD
 ```
 
@@ -19,7 +19,7 @@ address and word in octal).
 The assembler knows no field of its own. Classes, class codes, field
 names, bit ranges, defaults and table links, the dispatch-memory word and
 its parity rule, the code tables and the memory sizes are read from
-`cadr.json` when it runs (`tools/lib/lm/uasm/instruction_set.rb`,
+`cadr.dl` when it runs (`tools/lib/lm/uasm/instruction_set.rb`,
 `tools/lib/lm/microload.rb`).
 
 ## Syntax
@@ -38,12 +38,12 @@ next instruction's address, not the data's.
 | `.mem ADDRESS value ...` | main-memory words from physical word `ADDRESS` on |
 | `.dmem ADDRESS field=value ...` | one dispatch-memory word |
 
-`CLASS` is a name from `cadr.json` `classes` (`alu`, `jump`, `dispatch`,
+`CLASS` is a name from `cadr.dl` `classes` (`alu`, `jump`, `dispatch`,
 `byte`; case ignored); it sets the `opcode` field. Each `field` is a
-`cadr.json` field name (lower case, as written there) that lists the
+`cadr.dl` field name (lower case, as written there) that lists the
 class. A field not given, and sharing no bit with a field given, takes
-its default for the class (`default_value`, or `class_default_values`
-where it names the class): the value the release assembler fills. An ALU
+its default for the class (the `cadr_field` default, or the
+`cadr_field_class_default` for the class where there is one): the value the release assembler fills. An ALU
 word gets `output_bus` 1 (OUTPUT-SELECTOR-NORMAL), a BYTE word `byte_sr`
 1 (an LDB) and `a_source` 2, a DISPATCH word `ilong` 1; every other field
 defaults to 0. Giving a field, even as 0, overrides the default of every
@@ -59,17 +59,18 @@ A value is one of:
 * a number: decimal digits, or `0x`, `0o` or `0b` followed by hex, octal
   or binary digits (`017` is decimal 17);
 * a label, the control-store address it names;
-* `TABLE.NAME`, the code of the one entry named `NAME` in the `cadr.json`
+* `TABLE.NAME`, the code of the one entry named `NAME` in the `cadr.dl`
   code table `TABLE`, such as `alu_functions.SETM`,
   `functional_destinations.VMA-START-READ` or
   `jump_conditions.JUMP-ALWAYS`. Table and entry names are matched
   exactly, case included; every coded entry has a name. In a
-  `field=value` the table must be one the field's `table` member links,
+  `field=value` the table must be one the field links (`cadr_field_codes`),
   so the code goes in the field the table describes, which the source
-  must name. The selector fields the link's `when` gives must hold its
+  must name. The selector fields the link names
+  (`cadr_field_codes_when`) must hold its
   values in the word, given or by default, and are set separately (a
   functional source is `m_functional=1 m_address=m_sources.VMA`, not
-  `m_source=m_sources.VMA`). An entry with `classes` is refused in a word
+  `m_source=m_sources.VMA`). An entry limited to classes (`cadr_in_class`) is refused in a word
   of another class (`transfer_types.FALL-THROUGH` is DISPATCH only).
 
 ```
@@ -82,7 +83,7 @@ start:  alu m_source=3 dest_a_select=1 dest_a_address=20 alu_function=alu_functi
 The assembler writes bits, not meanings: fields that alias one another
 (`m_source` and `m_address`, `destination` and its parts) are all
 accepted, and setting two that cover a common bit is an error. Other
-errors are a field or class `cadr.json` does not define, a field of
+errors are a field or class `cadr.dl` does not define, a field of
 another class, a value too wide for its field, an unknown label or table
 entry, a table entry in a field not linked to its table, of another
 class or without its selector values, a label bound twice, and a

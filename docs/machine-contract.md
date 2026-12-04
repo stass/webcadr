@@ -3,7 +3,7 @@
 This contract states what one step of the CADR processor does, as the
 microinstruction emulator T0 performs it (`docs/microcode-engine.md`
 section 3, cited here as "engine 3.2"). It is the prose over
-`profiles/100/cadr.json`, which holds every hardware fact with its
+`profiles/100/cadr.dl`, which holds every hardware fact with its
 citations, its status and, for a disputed fact, its default and the basis
 of that default (engine 4.2). It is written for the implementer of the
 step function, who works from this document and the profile tables alone
@@ -22,8 +22,8 @@ layout of a state image the [state contract](state-contract.md)'s.
 **Conventions.** Numbers are decimal unless marked octal. Bit 0 is the
 least significant; a field is written high-low (`word` `bit_numbering`).
 A name in code font inside a rule, such as `dest_m_address`, is a field
-of `cadr.json` `fields`, which gives its bits; this contract does not
-repeat them. A citation in parentheses names the `cadr.json` table and
+of `cadr.dl` `fields`, which gives its bits; this contract does not
+repeat them. A citation in parentheses names the `cadr.dl` section and
 entry that hold the fact, as (`m_sources` `Q-R`). In formulas AND, OR,
 XOR and NOT are bitwise on 32-bit words, `rot(x, n)` is `x` rotated left
 by `n` bits in 32 bits, and `x[h-l]` is bits h to l of `x`.
@@ -36,7 +36,7 @@ lists every one.
 
 ## 1. Machine state
 
-The state is engine 3.1's. Widths are those of `cadr.json` `sizes` and
+The state is engine 3.1's. Widths are those of `cadr.dl` `sizes` and
 `fields`.
 
 | Element | Size | Fact | Rules |
@@ -1596,7 +1596,7 @@ PROM word 0. This is the reference's record of the first two steps
 
 ## 13. Defaults in force
 
-Each row is a `cadr.json` entry, or a `devices.dl` entry where the
+Each row is a `cadr.dl` entry, or a `devices.dl` entry where the
 row says so, whose status is `unverified` or `oracle-only` and on which
 a rule of sections 1 to 12 rests. The rule is
 the entry's `default`. The entry's `default_basis` gives the basis and

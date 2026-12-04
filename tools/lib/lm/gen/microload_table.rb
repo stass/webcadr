@@ -18,7 +18,7 @@ module LM
         "A-PDL-BUFFER-HEAD" => ["A-MEM", "a_pdl_head"]
       }.freeze
 
-      # The width of each memory's address (cadr.json): D 11, M 5, A 10 bits.
+      # The width of each memory's address (cadr.dl): D 11, M 5, A 10 bits.
       LIMITS = {"D-MEM" => 2048, "M-MEM" => 32, "A-MEM" => 1024}.freeze
 
       Record = Data.define(:name, :digest, :boundary, :registers)

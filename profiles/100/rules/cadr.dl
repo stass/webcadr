@@ -248,8 +248,8 @@ unibus_ranges :: :- cadr_entry(I, unibus_addresses, _, _), not cadr_address_rang
 
 % A field lies in the word, high to low, at most 16 bits wide (the
 % decoder's uint32_t fields and the defaults' range).
-field_order :: :- cadr_field(F, H, L, _, _), H < L.
-field_in_word :: :- cadr_field(F, H, _, _, _), cadr_word(_, W, _, _, _), H >= W.
+cadr_field_order :: :- cadr_field(F, H, L, _, _), H < L.
+cadr_field_in_word :: :- cadr_field(F, H, _, _, _), cadr_word(_, W, _, _, _), H >= W.
 field_width :: :- cadr_width(F, W), W > 16.
 
 % Fields of one class overlap only where both say they share bits.
@@ -344,6 +344,9 @@ parity_covers_from_zero :: :- cadr_dispatch_parity(_, _, _, L, _), L != 0.
 address_order :: :- cadr_address_range(I, F, L), F > L.
 bus_space_start :: :- not cadr_range(_, bus_address_space, 0, _).
 bus_space_gap :: :- cadr_range_end(bus_address_space, E), E < 4194304, not cadr_range(_, bus_address_space, E, _).
+% The bus address space's ranges are listed in address order.
+bus_space_order :: :- cadr_entry(I, bus_address_space, P, _), cadr_entry(J, bus_address_space, Q, _), P < Q,
+                      cadr_address_range(I, F, _), cadr_address_range(J, G, _), F > G.
 bus_space_fills :: :- M = max(E) { cadr_range_end(bus_address_space, E) }, M != 4194304.
 range_overlap :: :- cadr_range(A, S, FA, LA), cadr_range(B, S, FB, _), A != B, FA <= FB, FB <= LA.
 xbus_window_first :: :- cadr_range(I, xbus_io_devices, F, L), cadr_named_range(bus_address_space, "xbus_io", WF, WL), F < WF.

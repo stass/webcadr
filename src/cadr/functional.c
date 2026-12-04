@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The functional sources and destinations (cadr.json m_sources,
+ * The functional sources and destinations (cadr.dl m_sources,
  * functional_destinations): what reading and writing each one does to the
  * machine's registers. A bus action a destination starts is returned to
  * the caller as a request.
@@ -73,7 +73,7 @@ lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t *value)
 		*value = *lm_cadr_pdl(m, m->pdl_index);
 		return LM_CADR_OK;
 	case LM_CADR_MSRC_C_OPC_BUFFER:
-		/* Slot 0, the executing instruction's address (cadr.json opc). */
+		/* Slot 0, the executing instruction's address (cadr.dl opc). */
 		*value = m->opc[0] & CS_MASK;
 		return LM_CADR_OK;
 	case LM_CADR_MSRC_Q_R:
@@ -91,7 +91,7 @@ lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t *value)
 		return LM_CADR_OK;
 	case LM_CADR_MSRC_RESERVED_13:
 	case LM_CADR_MSRC_RESERVED_22:
-		/* usim reads 0 (cadr.json m_sources 13 and 22, default). */
+		/* usim reads 0 (cadr.dl m_sources 13 and 22, default). */
 		*value = 0;
 		return LM_CADR_OK;
 	case LM_CADR_MSRC_C_PDL_BUFFER_POINTER_POP:
@@ -105,7 +105,7 @@ lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t *value)
 		/*
 		 * LM_CADR_MSRC_ILLEGAL_4 (usim exits; default stop), the
 		 * map source of the memory interface, and every code
-		 * cadr.json does not list.
+		 * cadr.dl does not list.
 		 */
 		return LM_CADR_UNIMPLEMENTED;
 	}

@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The ALU and the byte extractor (cadr.json alu_functions,
+ * The ALU and the byte extractor (cadr.dl alu_functions,
  * conditional_alu, output_bus, q_control, byte_modes, byte_mask). Every
  * function here is pure.
  */
@@ -87,7 +87,7 @@ lm_cadr_alu(uint32_t function, uint32_t c, uint32_t m, uint32_t a)
 }
 
 /*
- * cadr.json conditional_alu (default, usim): instruction bits 4-3, the
+ * cadr.dl conditional_alu (default, usim): instruction bits 4-3, the
  * function's bits 1-0, choose the multiply step (0), the divide step (1)
  * or the ordinary function (2, 3). For the divide step, bit 5 (the
  * function's bit 2) selects the remainder correction and bit 6 (bit 3) the
@@ -146,7 +146,7 @@ lm_cadr_output_bus(uint32_t selector, lm_cadr_alu_out_t alu, uint32_t m, uint32_
 {
 	switch (selector & LM_CADR_FIELD_MASK(LM_CADR_F_OUTPUT_BUS_SIZE)) {
 	case LM_CADR_OBUS_BYTE_EXTRACTOR:
-		/* usim: M rotated, unmasked (cadr.json output_bus 0, default). */
+		/* usim: M rotated, unmasked (cadr.dl output_bus 0, default). */
 		return lm_cadr_rotate(m, rotation);
 	case LM_CADR_OBUS_OUTPUT_SELECTOR_NORMAL:
 		return alu.value;
@@ -185,7 +185,7 @@ lm_cadr_alu_word(const lm_cadr_fields_t *f, uint32_t m, uint32_t a, uint32_t *q)
 }
 
 /*
- * cadr.json byte_mask: r is the rotation if MR is set, else 0; l is
+ * cadr.dl byte_mask: r is the rotation if MR is set, else 0; l is
  * (r + length_minus_1) mod 32; the mask is bits 31..r AND bits l..0, which
  * is empty when l wraps below r.
  */
@@ -209,7 +209,7 @@ lm_cadr_byte(uint32_t mode, uint32_t rotation, uint32_t length_minus_1, uint32_t
 {
 	uint32_t code = mode & LM_CADR_FIELD_MASK(LM_CADR_F_BYTE_MODE_SIZE);
 
-	/* usim outputs 0 for MR and SR both clear (cadr.json byte_modes 0, default). */
+	/* usim outputs 0 for MR and SR both clear (cadr.dl byte_modes 0, default). */
 	if (code == LM_CADR_BYTE_MODE_UNNAMED_0)
 		return 0;
 

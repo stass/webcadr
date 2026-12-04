@@ -11,9 +11,9 @@ fields belong to the [device contract](device-contract.md); this contract
 gives the record's framing and the rules every device field obeys.
 
 Numbers are decimal unless marked octal; bus addresses are octal. Bit 0
-is the least significant. Widths come from `profiles/100/cadr.json`
-(cited as `cadr.json` with the entry's key); a width or behaviour that
-`cadr.json` marks unverified is labelled provisional here with the
+is the least significant. Widths come from `profiles/100/cadr.dl`
+(cited as `cadr.dl` with the section and entry name); a width or behaviour that
+`cadr.dl` marks unverified is labelled provisional here with the
 default it gives. Version 2 of the image is specified by this document
 at the git tag `macro-interpreter`; the version 3 reader does not read
 it.
@@ -30,15 +30,15 @@ rejects a value with any of them set (rule W1).
 
 | Element | Size and width | Section | Source |
 |---|---|---|---|
-| Control store | 16,384 words of 48 bits, one u64 each | IMEM | `cadr.json` `word` (48 bits; parity not modelled), `sequencing` `pc` (14-bit micro-PC) |
-| Dispatch memory | 2,048 words of 17 bits, one u32 each: bits 13-0 the target address, 14 N, 15 P, 16 R. A write's parity bit 17 is discarded (engine 3.1) | DMEM | `cadr.json` `dispatch_memory` |
-| A-memory | 1,024 words of 32 bits | AMEM | `cadr.json` `fields` `a_source` (bits 41-32) |
-| M-memory | 32 words of 32 bits | CPU | `cadr.json` `fields` `m_address` (bits 30-26) |
-| PDL buffer | 1,024 words of 32 bits | PDLB | `cadr.json` `pdl_buffer` `geometry` |
-| SPC stack | 32 words of 19 bits, one u32 each: bits 13-0 a return address, bits 18-14 software bits | CPU | `cadr.json` `spc_stack` `geometry`, `word` |
-| Level-1 map | 2,048 entries of 5 bits, one u8 each | MAPS | `cadr.json` `map` `level_1` |
-| Level-2 map | 1,024 entries of 24 bits, one u32 each: 23 access, 22 write, 21-14 software, 13-0 physical page | MAPS | `cadr.json` `map` `level_2`, `level_2_entry` |
-| Physical memory | The configured frames, 1 to 15,360, of 256 words of 32 bits | PMEM | `cadr.json` `map` `physical_address` (22-bit physical address); engine 8.1: memory lies below Xbus I/O at physical 17000000 octal, frame 15,360 |
+| Control store | 16,384 words of 48 bits, one u64 each | IMEM | `cadr.dl` `word` (48 bits; parity not modelled), `sequencing` `pc` (14-bit micro-PC) |
+| Dispatch memory | 2,048 words of 17 bits, one u32 each: bits 13-0 the target address, 14 N, 15 P, 16 R. A write's parity bit 17 is discarded (engine 3.1) | DMEM | `cadr.dl` `dispatch_memory` |
+| A-memory | 1,024 words of 32 bits | AMEM | `cadr.dl` `fields` `a_source` (bits 41-32) |
+| M-memory | 32 words of 32 bits | CPU | `cadr.dl` `fields` `m_address` (bits 30-26) |
+| PDL buffer | 1,024 words of 32 bits | PDLB | `cadr.dl` `pdl_buffer` `geometry` |
+| SPC stack | 32 words of 19 bits, one u32 each: bits 13-0 a return address, bits 18-14 software bits | CPU | `cadr.dl` `spc_stack` `geometry`, `word` |
+| Level-1 map | 2,048 entries of 5 bits, one u8 each | MAPS | `cadr.dl` `map` `level_1` |
+| Level-2 map | 1,024 entries of 24 bits, one u32 each: 23 access, 22 write, 21-14 software, 13-0 physical page | MAPS | `cadr.dl` `map` `level_2`, `level_2_entry` |
+| Physical memory | The configured frames, 1 to 15,360, of 256 words of 32 bits | PMEM | `cadr.dl` `map` `physical_address` (22-bit physical address); engine 8.1: memory lies below Xbus I/O at physical 17000000 octal, frame 15,360 |
 
 A write to M location n also writes A location n, but a write to A
 location n does not write M location n, so the two are recorded
@@ -52,20 +52,20 @@ and IDNT names it by its SHA-256.
 
 | Element | Width | CPU field | Source |
 |---|---|---|---|
-| `upc`, the address of the next instruction to execute | 14 | `upc` | `cadr.json` `sequencing` `pc` |
-| Q | 32 | `q` | `cadr.json` `word`, `q_control` |
-| VMA | 32 | `vma` | `cadr.json` `memory_interface` `vma` |
-| MD | 32 | `md` | `cadr.json` `memory_interface` `md` |
-| LC | 26 | `lc` | `cadr.json` `instruction_stream` `lc` |
-| Need-fetch | 1 | `bits` bit 1 | `cadr.json` `instruction_stream` `need_fetch` (provisional; default the memo's rule) |
-| Interrupt control | bits 29-26 at their own positions: 26 sequence break, 27 interrupt enable, 28 bus reset, 29 byte mode | `intctl` | `cadr.json` `interrupt_control` `register` |
-| Dispatch constant | 10 | `dispatch_constant` | `cadr.json` `fields` `dispatch_constant`, `m_sources` `READ-I-ARG` |
-| PDL pointer, PDL index | 10 each | `pdl_pointer`, `pdl_index` | `cadr.json` `pdl_buffer` `geometry` |
-| SPC pointer | 5 | `spc_pointer` | `cadr.json` `spc_stack` `geometry` |
-| Page-fault flag: the last started memory cycle was refused, held until the next cycle starts | 1 | `bits` bit 3 | `cadr.json` `memory_interface` `page_fault_flag` (the memo and usim agree on one flag); reset sets it (`reset_and_boot` `reset_fault_flag`, provisional, H9b) |
-| Halt | 1 | `bits` bit 2 | Set when the machine stops itself (engine 10, `HALT`); reset clears it (engine 3.7; `cadr.json` `reset_and_boot` `reset`, provisional, default usim's). While it is set, `lm_run` executes no step and stops `HALT`; the boot signal runs the machine again (engine 10) |
-| OPC registers | eight of 14 bits, slot 0 the newest | `opc` | `cadr.json` `opc` `registers`, provisional: usim keeps one register, the address of the instruction being executed, and that is the default, under which slot 0 holds it and slots 1-7 stay zero |
-| Mode register | 8, held by the fetch source (engine 3.6, 3.7) | `mode` | `cadr.json` `unibus_addresses` (766012), `reset_and_boot` |
+| `upc`, the address of the next instruction to execute | 14 | `upc` | `cadr.dl` `sequencing` `pc` |
+| Q | 32 | `q` | `cadr.dl` `word`, `q_control` |
+| VMA | 32 | `vma` | `cadr.dl` `memory_interface` `vma` |
+| MD | 32 | `md` | `cadr.dl` `memory_interface` `md` |
+| LC | 26 | `lc` | `cadr.dl` `instruction_stream` `lc` |
+| Need-fetch | 1 | `bits` bit 1 | `cadr.dl` `instruction_stream` `need_fetch` (provisional; default the memo's rule) |
+| Interrupt control | bits 29-26 at their own positions: 26 sequence break, 27 interrupt enable, 28 bus reset, 29 byte mode | `intctl` | `cadr.dl` `interrupt_control` `register` |
+| Dispatch constant | 10 | `dispatch_constant` | `cadr.dl` `fields` `dispatch_constant`, `m_sources` `READ-I-ARG` |
+| PDL pointer, PDL index | 10 each | `pdl_pointer`, `pdl_index` | `cadr.dl` `pdl_buffer` `geometry` |
+| SPC pointer | 5 | `spc_pointer` | `cadr.dl` `spc_stack` `geometry` |
+| Page-fault flag: the last started memory cycle was refused, held until the next cycle starts | 1 | `bits` bit 3 | `cadr.dl` `memory_interface` `page_fault_flag` (the memo and usim agree on one flag); reset sets it (`reset_and_boot` `reset_fault_flag`, provisional, H9b) |
+| Halt | 1 | `bits` bit 2 | Set when the machine stops itself (engine 10, `HALT`); reset clears it (engine 3.7; `cadr.dl` `reset_and_boot` `reset`, provisional, default usim's). While it is set, `lm_run` executes no step and stops `HALT`; the boot signal runs the machine again (engine 10) |
+| OPC registers | eight of 14 bits, slot 0 the newest | `opc` | `cadr.dl` `opc` `registers`, provisional: usim keeps one register, the address of the instruction being executed, and that is the default, under which slot 0 holds it and slots 1-7 stay zero |
+| Mode register | 8, held by the fetch source (engine 3.6, 3.7) | `mode` | `cadr.dl` `unibus_addresses` (766012), `reset_and_boot` |
 
 The mode register is in the CPU record and not in the device record: no
 device holds it (engine 8.2).
@@ -73,7 +73,7 @@ device holds it (engine 8.2).
 ### 1.3 The pending group
 
 What one step leaves for the next (engine 3.2). Every item is
-provisional to the extent its `cadr.json` entry is: the group follows
+provisional to the extent its `cadr.dl` entry is: the group follows
 usim where the memo differs, except the stream advance, which follows
 the memo and the schematics (H17, `profiles/100/evidence/H17.md`), and
 H5, H6a and H9c test whether the CADR delays anything else. A missing effect is a wrong model, which
@@ -87,12 +87,12 @@ rather than drop the advance.
 | Item | Encoding | Source |
 |---|---|---|
 | `unpc` | 14 bits | Engine 3.2 |
-| `inhibit` | `bits` bit 0 | Engine 3.2; `cadr.json` `sequencing` `lookahead` |
-| OA register | u64, bits 25-0 the low half and bits 47-26 the high half, ORed into the next word that executes and cleared as that word takes it, before it executes | Engine 3.2, 3.6; `cadr.json` `sequencing` `oa_modification` (provisional; default usim's: an inhibited step leaves OA pending) |
-| A read's word due in MD | `md_due`, the number of step starts until the word replaces MD: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.json` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the one that started the read, 0 for a refused read) |
-| A stream advance due in the next step | `bits` bit 4 | Engine 3.5; machine contract 10.2; `cadr.json` `instruction_stream` `advance_timing` (the schematics' timing) |
-| A control-store write due in the next step | `bits` bit 5; `cs_address` (14 bits); `cs_word` (48 bits) | Engine 3.2, 3.6; `cadr.json` `transfer_types` (usim's timing) |
-| A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written or as reset cleared it, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write or the reset | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
+| `inhibit` | `bits` bit 0 | Engine 3.2; `cadr.dl` `sequencing` `lookahead` |
+| OA register | u64, bits 25-0 the low half and bits 47-26 the high half, ORed into the next word that executes and cleared as that word takes it, before it executes | Engine 3.2, 3.6; `cadr.dl` `sequencing` `oa_modification` (provisional; default usim's: an inhibited step leaves OA pending) |
+| A read's word due in MD | `md_due`, the number of step starts until the word replaces MD: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.dl` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the one that started the read, 0 for a refused read) |
+| A stream advance due in the next step | `bits` bit 4 | Engine 3.5; machine contract 10.2; `cadr.dl` `instruction_stream` `advance_timing` (the schematics' timing) |
+| A control-store write due in the next step | `bits` bit 5; `cs_address` (14 bits); `cs_word` (48 bits) | Engine 3.2, 3.6; `cadr.dl` `transfer_types` (usim's timing) |
+| A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written or as reset cleared it, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write or the reset | Engine 3.6, 3.7; `cadr.dl` `reset_and_boot` `prom_exit` (provisional; default usim's) |
 
 **A read's word, step by step.** A read started in step s leaves
 `md_due` 2 and the word in `md_word`. Step s + 1 starts by lowering

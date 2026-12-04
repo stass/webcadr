@@ -140,7 +140,7 @@ run reached before it ended); it prints the second pass, which records
 those steps with `S` lines on both sides (`micro_start`, `micro_steps`,
 `micro_digest = 0`; `--start`, `--steps`, `--digest 0`). Its comparison
 names the first differing step, each differing field with both values,
-and the executed word with its fields as `cadr.json` decodes them. A
+and the executed word with its fields as `cadr.dl` decodes them. A
 record that ends without `E` is never the same as another: when every
 line both hold is equal, the comparison reports it incomplete, and the
 step after its last is where that run stopped.

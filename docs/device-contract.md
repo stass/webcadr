@@ -43,9 +43,9 @@ is Unibus byte address 2n and a register holds 16 bits, read into bits
 | Unibus map registers | Unibus | 766140-766176 | 3 |
 
 The addresses agree with `io.json`'s placement of the microcode's and
-Lisp's device addresses and lie inside `cadr.json`'s address ranges; the
+Lisp's device addresses and lie inside `cadr.dl`'s address ranges; the
 profile test `tests/tools/test_profile_devices.rb` checks both. An
-address no device claims answers as usim's bus does (`cadr.json`
+address no device claims answers as usim's bus does (`cadr.dl`
 `bus_access`): an Xbus I/O read gives 0, a write is dropped and the bus
 interface's Xbus NXM bit is set; an unclaimed Unibus address does the
 same with Unibus NXM. The second disk controller's addresses
@@ -53,7 +53,7 @@ same with Unibus NXM. The second disk controller's addresses
 addresses. An address of a device usim models and the engine does not
 (the tape controller, the debugger link, the Unibus map) stops
 `UNIMPLEMENTED` naming it. The diagnostic interface (766000-766036) is
-`cadr.json`'s `spy_registers`: a write of the mode register, a read of
+`cadr.dl`'s `spy_registers`: a write of the mode register, a read of
 either flag register and a write of 1 to clock control act as usim's,
 and every other access stops (`microcode-engine.md` 3.3).
 
@@ -139,7 +139,7 @@ length; a reader compares, it does not mask.
 
 ## 3. The bus interface
 
-The bit layouts are `cadr.json`'s (`bus_interface_registers`,
+The bit layouts are `cadr.dl`'s (`bus_interface_registers`,
 `unibus_map`); this section gives the behaviour.
 
 | Address | Register | Read | Write | DEVS |
@@ -171,7 +171,7 @@ residue reaches the guest.
 ## 4. Interrupts
 
 The processor's interrupt request is the OR of interrupt-status bits 14
-(Xbus) and 15 (Unibus) (`processor_request`; `cadr.json`
+(Xbus) and 15 (Unibus) (`processor_request`; `cadr.dl`
 `interrupt_control`). How the microcode services it is the guest's
 business, but the models rely on its protocol: it reads 766040, takes a
 Unibus interrupt by its vector when bit 15 is set and otherwise looks at
@@ -198,7 +198,7 @@ flag.
 ## 5. Bus reset
 
 Every write of interrupt control with bit 28 set resets the busses
-(`trigger`; `cadr.json` `interrupt_control` `bus_reset`). The PROM does
+(`trigger`; `cadr.dl` `interrupt_control` `bus_reset`). The PROM does
 it before its first Unibus access and the microcode at the start of
 each boot. A bus reset does not reach the mode register, main memory or
 the processor. Its effect per device:
@@ -626,7 +626,7 @@ bus reset changes nothing (`bus_reset` `iob`).
 
 The memory is 100000 words (32768 decimal); the microcode's run lights
 (17051763) are a word of it. A virtual page whose map entry names
-physical page 36000 reaches the memory by `cadr.json`'s `tv_page_rule`
+physical page 36000 reaches the memory by `cadr.dl`'s `tv_page_rule`
 (physical address 17000000 plus VMA bits 14-0), which the bus access
 applies before the device sees the address.
 

@@ -2,28 +2,30 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
 require "fileutils"
 require "minitest/autorun"
 require "tmpdir"
+require_relative "../../tools/lib/lm/cadr"
 require_relative "../../tools/lib/lm/micro_census"
 
 # The microload census (tools/lib/lm/micro_census.rb): decoding with
-# profiles/100/cadr.json, the unverified-form checks and the report.
+# profiles/100/cadr.dl, the unverified-form checks and the report.
 class TestMicroCensus < Minitest::Test
-  CADR = JSON.parse(File.read(File.expand_path("../../profiles/100/cadr.json", __dir__))).freeze
+  CADR = LM::Cadr.profile
   Census = LM::MicroCensus
 
   def decoder = Census::Decoder.new(CADR)
   def tables = Census::Tables.new(CADR)
 
-  # A word with the named cadr.json fields set; the positions come from the
+  # A word with the named fields set; the positions come from the
   # table, so the test builds words the way the decoder reads them.
   def word(klass, **values)
-    fields = CADR["fields"].to_h { [_1["name"], _1["bits"].last] }
-    opcode = CADR["classes"].find { _1["name"] == klass }["code"]
+    fields = CADR.fields.to_h { [_1.name, _1.low] }
+    opcode = CADR.code_tables.fetch("classes").find { _1.name == klass }.code
     values.reduce(opcode << fields.fetch("opcode")) { |w, (name, value)| w | (value << fields.fetch(name.to_s)) }
   end
+
+  def with_census(rows) = CADR.with(metadata: CADR.metadata.merge("census" => rows))
 
   def hits(form, w) = Census.checks(tables).select { _1.form == form }.map { _1.test.call(decoder.call(w)) }
 
@@ -64,8 +66,8 @@ class TestMicroCensus < Minitest::Test
     assert_equal [true], hits("ALU with output bus 0, other than the all-zero word", word("ALU", alu_function: 5))
   end
 
-  def test_every_check_names_an_entry_of_cadr_json
-    damaged = CADR.merge("pdl_buffer" => CADR["pdl_buffer"].reject { _1["name"] == "push_and_pop" })
+  def test_every_check_names_an_entry_of_the_table
+    damaged = CADR.with(entries: CADR.entries.reject { _2.section == "pdl_buffer" && _2.name == "push_and_pop" })
     assert_match(/no entry "push_and_pop"/, assert_raises(Census::CensusError) { Census.checks(Census::Tables.new(damaged)) }.message)
   end
 
@@ -83,13 +85,14 @@ class TestMicroCensus < Minitest::Test
 
   FIXTURES = File.expand_path("../fixtures/100/microload", __dir__)
 
-  def test_census_members_mark_exactly_the_unproven_entries_no_loaded_word_uses
+  def test_census_marks_mark_exactly_the_unproven_entries_no_loaded_word_uses
     populations, = Census.fixture_populations(FIXTURES)
     assert_empty Census.census_mismatches(CADR, populations)
 
-    unmarked = JSON.parse(JSON.generate(CADR)).tap { |t| t["pdl_buffer"].each { _1.delete("census") } }
+    unmarked = with_census(CADR.metadata.fetch("census").reject { CADR.entry(_1[:fact]).section == "pdl_buffer" })
     assert_equal [["pdl_buffer", "push_and_pop"]], Census.census_mismatches(unmarked, populations)
-    overmarked = JSON.parse(JSON.generate(CADR)).tap { |t| t["dispatch"].find { _1["name"] == "write" }["census"] = "x" }
+    write = CADR.entries.each_value.find { _1.section == "dispatch" && _1.name == "write" }.id
+    overmarked = with_census([*CADR.metadata.fetch("census"), { fact: write, text: "x" }])
     assert_equal [["dispatch", "write"]], Census.census_mismatches(overmarked, populations)
   end
 

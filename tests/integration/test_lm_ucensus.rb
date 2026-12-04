@@ -19,7 +19,7 @@ class TestLmUcensus < Minitest::Test
   PROM = File.join(FIXTURES, "promh.mcr")
   IMEM = File.join(FIXTURES, "mcr1.imem")
 
-  # Control-store field positions (profiles/100/cadr.json fields).
+  # Control-store field positions (profiles/100/cadr.dl fields).
   STATISTICS = 1 << 46
   M_FUNCTIONAL = 1 << 31
   DEST_FUNCTIONAL_AT = 19

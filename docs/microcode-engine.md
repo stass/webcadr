@@ -142,7 +142,7 @@ accuracy is a non-goal.
 | Element | Size | Indexed by |
 |---|---|---|
 | Control store (I-memory) | 16,384 words of 48 bits, writable | the 14-bit micro-PC |
-| PROM | 512 words, those the image does not supply reading 0; it stands in for the whole control store while the PROM-disable value fetches use is clear (3.6), an address above 511 reading 0 (`cadr.json` `prom_geometry`) | the micro-PC |
+| PROM | 512 words, those the image does not supply reading 0; it stands in for the whole control store while the PROM-disable value fetches use is clear (3.6), an address above 511 reading 0 (`cadr.dl` `prom_geometry`) | the micro-PC |
 | Dispatch memory (D-memory) | 2,048 words of 17 bits: a 14-bit address and the N, P and R bits; writable. A write's parity bit (17) is discarded | an 11-bit dispatch address |
 | A-memory | 1,024 words of 32 bits | instruction bits 41-32 |
 | M-memory | 32 words of 32 bits; a write to M location n also writes A location n | instruction bits 30-26 |
@@ -156,7 +156,7 @@ accuracy is a non-goal.
 | Dispatch constant | 10 bits | |
 | Page-fault flag | one flag: the last started memory cycle was refused (3.4) | |
 | Halt | one flag: set when the machine stops itself, cleared by reset (3.7, 10) | |
-| OPC registers | eight of 14 bits; under the default each step writes slot 0 with the address it fetched from, functional source 6 reads slot 0, and slots 1-7 stay zero (`cadr.json` `opc`) | |
+| OPC registers | eight of 14 bits; under the default each step writes slot 0 with the address it fetched from, functional source 6 reads slot 0, and slots 1-7 stay zero (`cadr.dl` `opc`) | |
 | Mode register | 8 bits, held by the fetch source (3.6) | |
 | Sequencing | `upc`, the address of the instruction to execute | |
 | Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6); a stream advance due at the end of the next step (3.5). Reset leaves the group as it was except the due stream advance, which it clears (3.7), its clearing of PROM-disable being a change like a write's (3.6); the boot signal's trap then sets `unpc` and `inhibit` and clears OA (3.7) | |
@@ -213,7 +213,7 @@ with N saves the address of the instruction it inhibits, "which may not be
 identical to PC+1 if a transfer of control is already in progress", is
 then the general case and not a special one. An inhibited step leaves
 OA for the next step that executes, as usim does (H5). A taken JUMP and
-a DISPATCH that transfers cancel the POPJ bit, as usim does (`cadr.json`
+a DISPATCH that transfers cancel the POPJ bit, as usim does (`cadr.dl`
 `sequencing`).
 
 A control-store write is usim's (H5): the JUMP that requests it is
@@ -226,7 +226,7 @@ generation (3.6), therefore changes between steps and never inside one:
 the word a step executes and the facts it is judged by come from the
 same control store. The memo's version, a write one cycle later with a
 forced return and a cycle with no effect, is the discrepancy recorded in
-`cadr.json` `transfer_types`.
+`cadr.dl` `transfer_types`.
 
 `lm_step` keeps nothing outside the machine structure but T0's
 measurement structure, which no step's result reads (6.1): no static
@@ -240,7 +240,7 @@ BYTE; bit 42 is POPJ; bits 41-32 the A source; bits 31-26 the M source, a
 scratchpad word or a functional source; bits 25-14 the destination of an
 ALU or BYTE instruction, an A-memory address or an M-memory address with a
 functional destination; bits 11-10 the miscellaneous function. The
-profile table `profiles/100/cadr.json` holds every field, the functional
+profile table `profiles/100/cadr.dl` holds every field, the functional
 source and destination numbers, the ALU function table, the byte mask
 rule, the jump conditions and the transfer types, each with its source.
 C tables are generated from it.
@@ -257,11 +257,11 @@ the 48-bit word and the field, on:
 * an instruction with the statistics bit (46) set;
 * an access to a diagnostic-interface register, except a write of the
   mode register (3.7), a read of either flag register and a write of 1
-  to clock control, which act as usim's (`cadr.json` `spy_registers`);
+  to clock control, which act as usim's (`cadr.dl` `spy_registers`);
 * any Unibus-map access.
 
 The [machine contract](machine-contract.md) (2.3) lists every form of the
-word that stops, each with the `cadr.json` default it rests on.
+word that stops, each with the `cadr.dl` default it rests on.
 
 The microload census (H12, `profiles/100/evidence/H12.md`) shows that no
 loaded word of the PROM or microcode 323 sets bit 46 or reads functional
@@ -282,7 +282,7 @@ A functional destination that starts a read or a write maps the VMA
 through the level-1 and level-2 maps. Without access permission, or
 without write permission on a write, the cycle is not performed and the
 page-fault flag is set; it holds until the next cycle starts, as the
-memo and usim agree (`cadr.json` `memory_interface` `page_fault_flag`).
+memo and usim agree (`cadr.dl` `memory_interface` `page_fault_flag`).
 Otherwise the physical address is the entry's page number and VMA bits
 7-0, and the bus access performs the cycle. JUMP condition 4 is a page
 fault, condition 5 a page fault or a pending interrupt, condition 6
@@ -340,7 +340,7 @@ the return left them, and MD as 3.4 delivers it at the step's start
 (a read started just before the return arrives there as usual). This is
 the memo's timing and the schematics'
 (H17, `profiles/100/evidence/H17.md`), and the reference fork's
-(`cadr.json` `instruction_stream` `advance_timing`). A DISPATCH with bit 24 set
+(`cadr.dl` `instruction_stream` `advance_timing`). A DISPATCH with bit 24 set
 advances the stream at the end of its own step and alters no return
 address; a step with a due advance and such a DISPATCH advances once,
 and a dispatch-memory write advances only when an advance is due.
@@ -449,7 +449,7 @@ on T0 (11.3).
 The mode register (Unibus 766012) is stored state, all eight bits, held
 once, by the fetch-source module. The bus access passes a write of that
 address to the module, and no device holds the register. The register is
-write-only: a read of 766012 is the diagnostic PC register (`cadr.json`
+write-only: a read of 766012 is the diagnostic PC register (`cadr.dl`
 `spy_registers`), which stops `UNIMPLEMENTED` like the other diagnostic
 registers.
 The PROM
@@ -462,7 +462,7 @@ writes it during the bootstrap, so a write cannot be a stop.
 | 5 | PROM-disable | part of the fetch source |
 | 4-0 | trap enable, statistics-halt enable, error stop, speed | stored and inert: parity, the statistics counter and clock speed are not modelled |
 
-**Reset** is usim's (`cadr.json` `reset_and_boot`): it clears the halt
+**Reset** is usim's (`cadr.dl` `reset_and_boot`): it clears the halt
 and the mode register, which enables the PROM, and sets the page-fault
 flag; it leaves the pending group as it was, except a due stream
 advance (3.5), which it clears as the CADR's reset clears the flip-flop
@@ -478,9 +478,9 @@ resets the bus with the PROM disabled and goes on running.
 becomes 0 and `inhibit` is set, as usim does, and nothing is pushed on
 the SPC stack. The step after the signal is therefore inhibited, with
 the word the machine was about to execute, and the step after it
-executes PROM location 0 (`cadr.json` `boot_trap`; provisional with
+executes PROM location 0 (`cadr.dl` `boot_trap`; provisional with
 H9b). The trap also clears OA, so PROM location 0 executes unmodified
-whatever step the signal falls on, as usim's boot does (`cadr.json`
+whatever step the signal falls on, as usim's boot does (`cadr.dl`
 `boot_oa`). The signal clears no memory, disk or device register. The
 memo requires the PROM to clear the internal memories and load the
 microcode and main memory from the disk ("Self Bootstrapping"). This
@@ -506,7 +506,7 @@ next step's fetch, a pending field. The PROM and the microload hold the
 same two-word loop at locations 6 and 7, and the PROM writes PROM-disable
 in the delay slot of a jump to 6. The machine therefore executes PROM
 location 6 once, continues the loop from the control store, and reaches
-the microload's own code at location 10 (`cadr.json` `prom_exit`). T0
+the microload's own code at location 10 (`cadr.dl` `prom_exit`). T0
 equals usim at power-on and across the exit
 (`profiles/100/evidence/H9.md`). What reset and the trap leave on a
 running machine is usim's as its code reads, and no run observes it
@@ -524,7 +524,7 @@ Zig and no other language enters the core. Generators and tools are Ruby.
 
 Field positions, source and destination numbers, the ALU table, the jump
 conditions and the device addresses reach C as headers generated from
-`cadr.json` and `io.json`, the way `include/lm/word_table.h` is generated
+`cadr.dl` and `io.json`, the way `include/lm/word_table.h` is generated
 from its table. `check-generated` rebuilds them and fails on a difference.
 
 T0's executor is hand-written C that decodes the fields of each word as it
@@ -547,7 +547,7 @@ is imported.
 * **The specification role** reads the memo, the tumbleweed CADR manual,
   the schematics, the release's `sys/doc` files, the System 100 sources
   and usim's source (the fork repository). It writes fact tables
-  (`profiles/100/cadr.json`, `io.json`) and prose contracts: field
+  (`profiles/100/cadr.dl`, `io.json`) and prose contracts: field
   layouts, ALU function and carry behaviour, byte and dispatch edge cases,
   map and device register semantics, the microload file format. Every
   fact cites its source: a memo section, a schematic sheet, a release
@@ -558,7 +558,7 @@ is imported.
   and not from the release tree. It never reads usim, the System 100
   sources, or the microcode's source, listings or symbol files. It uses
   the addresses and names the profile's `ucode` table records (`OPDTB`,
-  `M-AP`) as cited facts, as it uses `cadr.json`;
+  `M-AP`) as cited facts, as it uses `cadr.dl`;
   decision O9's exclusion of symbolic names concerns the divergence report
   (4.4). It may see microcode words that a run executed, as data, in the
   form 4.4 gives. It writes the emulator and the assembler `tools/uasm`, whose
@@ -634,7 +634,7 @@ The work is split in three:
    `lm trace-compare` bracket the divergence; `lm micro-compare` and the
    micro record (7.3) give the first differing step: its count, its
    address, the raw 48-bit word executed, that word's fields as
-   `cadr.json` decodes them, and the state values that differ. The
+   `cadr.dl` decodes them, and the state values that differ. The
    implementation role may see all of these (decision O9): an executed
    word is data, as a FEF in a fixture is, and its decode is the
    emulator's own. The report holds numbers only. It carries no microcode
@@ -644,7 +644,7 @@ The work is split in three:
    names the cause. Its output is a vector in the form of 4.3 that fails
    on the engine as it stands: a microprogram, or the step's state
    before, its word and its state after as the oracle exported them. With
-   the vector comes either a change to `cadr.json` or the machine
+   the vector comes either a change to `cadr.dl` or the machine
    contract, with the fact's citation, or, when the contract is already
    right, the clause of it the vector shows.
 3. **Fixing** is implementation-role work, from that output alone. The
@@ -666,18 +666,18 @@ would be unsafe in the runtime (4.2).
 | H1 | The oracle counts one microinstruction per step, inhibited steps included | Closed: usim's count is read, and the oracle's cumulative count at every boundary of the G2 typed session, its 250,000,000 boundaries, equals T0's `steps` (`profiles/100/evidence/H1.md`) | `steps` is compared with the oracle's count (7.2) |
 | H2 | ALU results, carry out, the three magnitude conditions of JUMP and the two output-bus shifts are as the memo's table states for all 32 functions and both carry-ins | Vectors from a microprogram over every function, both carries and boundary operands; usim's ALU code as the cited source for what the memo omits | usim's behaviour, marked oracle-only |
 | H3 | The multiply step, divide step, remainder correction and initial divide step, and the Q shifts, are as the memo states | Vectors: products and quotients of boundary operands | usim's behaviour, marked oracle-only |
-| H4 | A byte whose mask index overflows 32 selects no bits; the four MR and SR combinations are as the memo states | Vectors over all 32 x 32 rotation and length pairs | The memo, except where usim differs: MR = 0 and SR = 0 output 0, as usim (`cadr.json` `byte_modes`) |
-| H5 | Return addresses for calls with and without N, the DISPATCH bit-25 return and POPJ combined with each dispatch transfer type follow 3.2. The control-store write is usim's (3.2, 3.6): unconditional, with no transfer, forced return or extra cycle; the instruction after the JUMP executes with its old word if it is the one written. An inhibited step leaves OA for the next step that executes | Microprograms that record the SPC stack after each form; one that writes the word after itself, with and without N, and records which instructions execute; one that tries to build the OA case | usim's behaviour, for each form (`cadr.json` `transfer_types`, `dispatch`, `sequencing`); the memo's three-cycle write is the discrepancy |
+| H4 | A byte whose mask index overflows 32 selects no bits; the four MR and SR combinations are as the memo states | Vectors over all 32 x 32 rotation and length pairs | The memo, except where usim differs: MR = 0 and SR = 0 output 0, as usim (`cadr.dl` `byte_modes`) |
+| H5 | Return addresses for calls with and without N, the DISPATCH bit-25 return and POPJ combined with each dispatch transfer type follow 3.2. The control-store write is usim's (3.2, 3.6): unconditional, with no transfer, forced return or extra cycle; the instruction after the JUMP executes with its old word if it is the one written. An inhibited step leaves OA for the next step that executes | Microprograms that record the SPC stack after each form; one that writes the word after itself, with and without N, and records which instructions execute; one that tries to build the OA case | usim's behaviour, for each form (`cadr.dl` `transfer_types`, `dispatch`, `sequencing`); the memo's three-cycle write is the discrepancy |
 | H6a | Performing a cycle in the step that starts it is indistinguishable from the memo's following-cycle map read (3.4) | A microprogram that uses VMA, MD and the map in the step after it starts a cycle | usim's timing, marked oracle-only: the map check and transfer in the starting step, a read's word replacing MD at the start of the second step after it, a pending field (3.4) |
 | H6b | A refused read leaves memory unchanged and delivers 0 to MD as a read's word is delivered (usim); the documents do not say what MD holds | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only |
 | H6c | A set map bit 23 grants access and a set bit 22 grants write; the memo states both polarities | A microprogram that maps a page each way and tests the fault conditions | usim's behaviour, marked oracle-only |
 | H6d | A read of nonexistent memory returns all ones and sets no error bit, and an unclaimed Xbus I/O address reads 0 and sets Xbus NXM (usim); the documents expect the NXM bit for memory | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only. The microcode sizes memory by probing, so this closes before the cold boot can run |
-| H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo, and usim's rotation where the memo's formula contradicts its own closing sentence (`cadr.json` `instruction_stream`) |
+| H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo, and usim's rotation where the memo's formula contradicts its own closing sentence (`cadr.dl` `instruction_stream`) |
 | H8 | JUMP conditions 5 and 6 see the interrupt request only while interrupt enable is set, and the sequence-break flag always | A microprogram with a device raising a request | The memo |
-| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register inside a two-word loop at locations 6 and 7 that the microload also holds, so the control store supplies the loop and the microload's own code starts at 10; T0 from an all-zero power-on state passes the PROM's self-test and leaves the control store and dispatch memory `MCR1` gives, and the machine at the first macroinstruction is the oracle's | Closed by G1p, G2's state image at boundary 1 and `profiles/100/evidence/H9.md`. Two facts of the CADR itself stay open, and neither can make T0 differ from the oracle on the pinned PROM: the PROM's size (its schematic sheet) and that its chips held the image's words (a dump of them) | The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`); the chips hold the image as usim reads it (`prom_load`) |
-| H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | Closed at power-on: usim's reset and boot code is read, and T0 equals the oracle's micro record there (`profiles/100/evidence/H9.md`). Open for a signal on a running machine: a boot signal raised at a chosen step of the oracle, with the micro record across it | usim's behaviour, marked oracle-only; the trap clears OA (`cadr.json` `boot_oa`) |
+| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register inside a two-word loop at locations 6 and 7 that the microload also holds, so the control store supplies the loop and the microload's own code starts at 10; T0 from an all-zero power-on state passes the PROM's self-test and leaves the control store and dispatch memory `MCR1` gives, and the machine at the first macroinstruction is the oracle's | Closed by G1p, G2's state image at boundary 1 and `profiles/100/evidence/H9.md`. Two facts of the CADR itself stay open, and neither can make T0 differ from the oracle on the pinned PROM: the PROM's size (its schematic sheet) and that its chips held the image's words (a dump of them) | The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.dl` `prom_geometry`); the chips hold the image as usim reads it (`prom_load`) |
+| H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | Closed at power-on: usim's reset and boot code is read, and T0 equals the oracle's micro record there (`profiles/100/evidence/H9.md`). Open for a signal on a running machine: a boot signal raised at a chosen step of the oracle, with the micro record across it | usim's behaviour, marked oracle-only; the trap clears OA (`cadr.dl` `boot_oa`) |
 | H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | Closed for T0 against usim by the micro record across the PROM's exit (`profiles/100/evidence/H9.md`). The CADR's own timing is open. It decides no word at the exit, where both sources hold the same words, nor at any write of the mode register a search of the release's sources finds, the microload's and Lisp's, each of which leaves PROM-disable set; code with no source in the release, or a user's `%UNIBUS-WRITE`, could still change it, which a T0 count of PROM-disable changes after the exit would show. The schematic's fetch timing would settle it | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
-| H10 | The machine halts only through a JUMP with miscellaneous function 1 (HALT-CONS) | Closed: usim's rule, and the H12 census shows microcode 323's halts (`ILLOP` at 19, `XHALT` at 112) are such JUMPs | T0 halts after the step of a JUMP with miscellaneous function 1 (`cadr.json` `misc_functions`); no address list exists |
+| H10 | The machine halts only through a JUMP with miscellaneous function 1 (HALT-CONS) | Closed: usim's rule, and the H12 census shows microcode 323's halts (`ILLOP` at 19, `XHALT` at 112) are such JUMPs | T0 halts after the step of a JUMP with miscellaneous function 1 (`cadr.dl` `misc_functions`); no address list exists |
 | H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | Closed for T0 against usim over the boot and the G2 typed session: the boundary records and step counts are the oracle's at every boundary, and the whole image, device record and written disk blocks included, at four checkpoints after the microcode's bus reset (`profiles/100/evidence/H11.md`). Open: the CADR's own behaviour where usim is the only source (`docs/compatibility.md`, the bus reset of every device but the TV, and the reset's trigger: the memo resets when bit 28 goes from one to zero), settled from the memo's disk and bus chapters, `disk.text`, `iob.text` and the schematics; and device behaviour the session does not reach, such as Chaosnet traffic, the interval timer's interrupt and the TV's frame interrupt | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
 | H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field (the Ruby census of `profiles/100/evidence/H12-census.md`, and `lm ucensus`, which classifies each word with the step's own `lm_cadr_word_class` and reports a word T0 would stop at by its form, S1-S7, at its address); a T0 counter for forms that arise only after OA modification. The counter has one count for each form the census finds in no loaded word, and adds one when a word that executes has the form and the same word as fetched, before OA modification, does not. It counts nothing a loaded word holds, and a word with a stop form does not execute and is not counted: its stop report is the record. Whether a loaded word executes is read from the micro record, not from this counter | A form outside the set stops where it executes |
 | H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | The adapter's count at boundary 1 and a histogram of micro-PCs by phase over the boot | None needed for correctness; it sets section 11's priorities |
@@ -976,12 +976,12 @@ a read and a write of a 22-bit physical word address:
 | 17400000-17777777 | Unibus: word n of the range is Unibus byte address 2n, 16 bits wide |
 
 An address in an I/O range that no device claims answers as usim's bus
-does (`cadr.json` `bus_access`): it reads 0, drops a write and sets the
+does (`cadr.dl` `bus_access`): it reads 0, drops a write and sets the
 bus interface's NXM bit. An address of a device usim models and this
 engine does not (the tape controller) stops
 `UNIMPLEMENTED` naming it (H19). A mapped access to physical page 36000
 reaches the TV memory by usim's rule, and one to pages 35774-35777
-reaches A memory as usim's does (`cadr.json` `bus_access`,
+reaches A memory as usim's does (`cadr.dl` `bus_access`,
 `bus_address_space`). The disk controller's transfers reach the store through
 the same bounded physical accessor, and one store routine is the single
 writer of physical memory.
@@ -1436,7 +1436,7 @@ of rules only the owner edits; appendix A.3 proposes the edits.
 | O6 | `design.md`'s success criterion 2 names no mechanism, and criterion 5 is about hardware features; A.3 gives the wording | A new function runs on whatever tier is installed; and the engine executes microinstructions, so a criterion that forbids them cannot stand |
 | O7 | The PROM runs. The loader of 5.3 exists only as H9a's default | It costs the mode register, takes microload parsing out of the boot path, and tests the processor on every boot |
 | O8 | The page ships a Listener checkpoint as a separate asset with the AGPL notice and corresponding source, as it ships the disk | Everything in it derives from the disk and the PROM. Without it every start is a cold boot, about 205 s at T0's target. Its time of day is behind by its age unless the guest asks the time server again (5.1, 9.2) |
-| O9 | The implementation role may see microcode words a run executed, as data: the raw 48-bit word, its `cadr.json` decode, the differing state values, the step and address. It never reads the microcode's source, listings or symbol files, and a divergence report carries no symbolic names; it uses the names the profile tables record as cited facts. Diagnosis stays with the specification role | Locating a divergence needs no knowledge of what the microcode does; naming its cause does |
+| O9 | The implementation role may see microcode words a run executed, as data: the raw 48-bit word, its `cadr.dl` decode, the differing state values, the step and address. It never reads the microcode's source, listings or symbol files, and a divergence report carries no symbolic names; it uses the names the profile tables record as cited facts. Diagnosis stays with the specification role | Locating a divergence needs no knowledge of what the microcode does; naming its cause does |
 
 ## 15. Rejected alternatives
 
@@ -1586,7 +1586,7 @@ Each item is a proposal; `design.md` 15 follows the same wording.
   * it uses the addresses and names the profile's `ucode` table records as
     cited facts;
   * it may see microcode words a run executed, as data: the raw 48-bit
-    word, its `cadr.json` decode, the differing state values, the step and
+    word, its `cadr.dl` decode, the differing state values, the step and
     address;
   * diagnosis stays with the specification role.
 * **4.1.** Licensing, the specification role "reads the release sources":
@@ -1600,7 +1600,7 @@ Other documents:
 | Document | Change |
 |---|---|
 | `plan.md` | Stages S2 to S6 and the gates become A.4; its document list follows this table |
-| `docs/machine-contract.md` | Written first: the step, each instruction class, memory cycles, the instruction stream, the fetch source, reset, with the facts of `cadr.json` |
+| `docs/machine-contract.md` | Written first: the step, each instruction class, memory cycles, the instruction stream, the fetch source, reset, with the facts of `cadr.dl` |
 | `docs/state-contract.md` | Becomes the list of 3.1's elements with widths and the version 3 CPU record; the classification, X1 to X8 and D1 to D8 go |
 | `docs/device-contract.md` | Register level throughout, with the device record's layout and each device's reset; `%DISK-OP` (2.5), key delivery (3.2), the tick handler (4), `%BEEP` (5.3), mouse tracking (7.2), the unknown-part rule (8) and the Chaosnet interrupt service (13.4, 13.5) go |
 | `docs/lockstep.md`, `docs/fixtures.md`, `docs/reference.md` | Loading by section 6; the record of 7.1; the micro record; version 3 exports; the fork changes of 7.5; the roles of 4.4 |
@@ -1628,7 +1628,7 @@ boots to the Listener in the native build. G2w is the same in Wasm.
 
 | ID | Package | Done when |
 |---|---|---|
-| S0.12 | `profiles/100/cadr.json` and its extractor's tests: fields, sources, destinations, ALU table, conditions, map, bus map, microload format, each fact cited | Reviewed; unverified entries name their experiment |
+| S0.12 | `profiles/100/cadr.dl` and its rules and tests: fields, sources, destinations, ALU table, conditions, map, bus map, microload format, each fact cited | Reviewed; unverified entries name their experiment |
 | S0.13 | Microload census over the PROM and `MCR1` (H12) | A sorted, diffable report of forms by count |
 | S0.14 | Fork: the four changes of 7.5; the S0.7 images exported again | Two runs give identical output; `tools/state-image` validates version 3 |
 | S0.15 | `tools/uasm`, the scratch-disk builder and experiments H2 to H8, H17 | One evidence note and one vector set for each experiment |

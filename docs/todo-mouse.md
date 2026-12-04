@@ -75,7 +75,7 @@ until a record run on the fork sets it.
    The `b1` halt and the `b2` cursor). The CADR loads `VMA` one step
    later (`profiles/100/evidence/H17.md`), so the halt came from the
    reference's same-step advance, not a System 100 defect. The fork at
-   `f650bdb` makes the CADR's timing, as T0 does (`cadr.json`
+   `f650bdb` makes the CADR's timing, as T0 does (`cadr.dl`
    `advance_timing`), so the session's plan keeps the menu step.
 5. Pass: T0 in lockstep with the reference over the recorded log, and
    the final frame dump, showing the menu, equal to the reference's

@@ -2,35 +2,33 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
 require "minitest/autorun"
+require_relative "../../tools/lib/lm/cadr"
 require_relative "../../tools/lib/lm/gen/cadr_tables"
 
 # The processor-table generator (tools/lib/lm/gen/cadr_tables.rb): the
 # header's sizes, fields and codes, the ALU rows and their check against the
-# formulas, and the rejection of malformed tables.
+# formulas, and the rejection of what it cannot emit. The checks of the
+# table itself are rules/cadr.dl's (tests/tools/test_cadr_rules.rb).
 class TestGenCadrTables < Minitest::Test
-  PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TABLE = JSON.parse(File.read(File.join(PROFILE, "cadr.json"))).freeze
+  TABLE = LM::Cadr.profile
   GEN = LM::Gen::CadrTables
 
   def header = @header ||= GEN.header(TABLE, profile: "100")
 
   def defined(name) = Integer(header[/^#define #{name} (\d+)$/, 1] || flunk("no #{name}"), 10)
 
-  def with_alu(code, result:, kind: nil)
-    functions = TABLE["alu_functions"].map { _1["code"] == code ? _1.merge("result" => result, "kind" => kind || _1["kind"]) : _1 }
-    TABLE.merge("alu_functions" => functions)
+  def with_alu(code, result:)
+    TABLE.with(alu_functions: TABLE.alu_functions.map { _1.code == code ? _1.with(result:) : _1 })
   end
 
-  def test_every_field_is_defined_at_its_cadr_json_position_and_width
-    TABLE["fields"].each do |field|
-      high, low = field["bits"]
-      name = GEN.c_ident(field["name"])
+  def test_every_field_is_defined_at_its_table_position_and_width
+    TABLE.fields.each do |field|
+      name = GEN.c_ident(field.name)
 
-      assert_equal low, defined("LM_CADR_F_#{name}_POS"), field["name"]
-      assert_equal high - low + 1, defined("LM_CADR_F_#{name}_SIZE"), field["name"]
-      assert_includes header, "\tf.#{field["name"]} = (uint32_t)(word >> #{low}) & 0x#{((1 << (high - low + 1)) - 1).to_s(16)}u;"
+      assert_equal field.low, defined("LM_CADR_F_#{name}_POS"), field.name
+      assert_equal field.width, defined("LM_CADR_F_#{name}_SIZE"), field.name
+      assert_includes header, "\tf.#{field.name} = (uint32_t)(word >> #{field.low}) & 0x#{((1 << field.width) - 1).to_s(16)}u;"
     end
   end
 
@@ -91,27 +89,11 @@ class TestGenCadrTables < Minitest::Test
     assert_raises(LM::Error) { GEN.alu_rows(with_alu(29, result: "M + M & A + c")) }
   end
 
-  def test_a_bit_field_outside_its_register_is_rejected
-    map = TABLE["map"].map do |entry|
-      next entry unless entry["name"] == "level_2_entry"
-
-      entry.merge("bit_fields" => entry["bit_fields"].map { _1["name"] == "physical_page" ? _1.merge("bits" => [0, 13]) : _1 })
-    end
-    assert_raises(LM::Error) { GEN.header(TABLE.merge("map" => map), profile: "100") }
-  end
-
   def test_address_ranges_become_octal_first_and_last_constants
     assert_includes header, "#define LM_CADR_XBUS_DISK_CONTROLLER_FIRST 017377774u"
     assert_includes header, "#define LM_CADR_XBUS_DISK_CONTROLLER_LAST 017377777u"
     assert_includes header, "#define LM_CADR_UNIBUS_TAPE_CONTROLLER_FIRST 0772520u"
     assert_includes header, "#define LM_CADR_ADDR_XBUS_MEMORY_FIRST 00u"
-  end
-
-  def test_an_address_range_that_is_not_octal_or_is_empty_is_rejected
-    [%w[17377774 17377779], %w[17377777 17377774], [17_377_774, "17377777"], %w[17377774]].each do |pair|
-      devices = TABLE["xbus_io_devices"].map { _1["name"] == "disk_controller" ? _1.merge("octal" => pair) : _1 }
-      assert_raises(LM::Error, pair.inspect) { GEN.header(TABLE.merge("xbus_io_devices" => devices), profile: "100") }
-    end
   end
 
   def test_a_logical_function_with_the_carry_is_rejected
@@ -126,13 +108,16 @@ class TestGenCadrTables < Minitest::Test
     assert_raises(LM::Error) { GEN.alu_rows(with_alu(3, result: "M * 2")) }
   end
 
-  def test_a_size_that_is_not_a_power_of_two_is_rejected
-    sizes = TABLE["sizes"].map { _1["name"] == "a_memory" ? _1.merge("words" => 1000) : _1 }
-    assert_raises(LM::Error) { GEN.header(TABLE.merge("sizes" => sizes), profile: "100") }
+  def test_code_names_that_collide_in_c_are_rejected
+    codes = TABLE.code_tables.fetch("m_sources")
+    clash = codes.last.with(name: codes.last.name.tr("-", "."), code: codes.last.code - 1)
+    table = TABLE.with(code_tables: TABLE.code_tables.merge("m_sources" => [*codes, clash]))
+    assert_match(/m_sources: names collide in C/, assert_raises(LM::Error) { GEN.header(table, profile: "100") }.message)
   end
 
-  def test_a_field_outside_the_word_is_rejected
-    fields = TABLE["fields"].map { _1["name"] == "unused_47" ? _1.merge("bits" => [48, 48]) : _1 }
-    assert_raises(LM::Error) { GEN.header(TABLE.merge("fields" => fields), profile: "100") }
+  def test_a_missing_mode_register_is_rejected
+    registers = TABLE.registers.reject { _1.section == "spy_registers" && _1.address == GEN::MODE_REGISTER }
+    error = assert_raises(LM::Error) { GEN.header(TABLE.with(registers:), profile: "100") }
+    assert_match(/no mode register at 766012/, error.message)
   end
 end

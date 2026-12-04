@@ -201,7 +201,7 @@ at the end of a complete window. `lm micro-record` writes T0's from power-on
 
 * `the records are the same`;
 * a differing `S` line: the step, the `upc`, each differing field with both
-  values, both lines, and the executed word with its fields as `cadr.json`
+  values, both lines, and the executed word with its fields as `cadr.dl`
   decodes them (a number report: no listing and no symbol);
 * with digests, the first window of K steps whose digests differ, and the
   second pass that records it with `S` lines on both sides;
@@ -272,7 +272,7 @@ and the commands above are the first part of it.
 * **Diagnosing** is specification-role work: it reads the microcode source
   at the address and the hardware documents, names the cause and returns a
   vector that fails on the engine as it stands, with a change to
-  `cadr.json` or the machine contract, or the clause the contract already
+  `cadr.dl` or the machine contract, or the clause the contract already
   holds.
 * **Fixing** is implementation-role work, from that output alone.
 

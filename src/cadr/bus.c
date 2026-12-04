@@ -30,7 +30,7 @@ typedef struct route {
 #define DEVICE(first, last, device) {first, last, ROUTE_DEVICE, device}
 #define OTHER(first, last, kind) {first, last, kind, LM_CADR_DEVICE_COUNT}
 
-/* Xbus I/O by physical address (8.7; cadr.json xbus_io_devices). */
+/* Xbus I/O by physical address (8.7; cadr.dl xbus_io_devices). */
 static const route_t xbus_routes[] = {
     DEVICE(LM_CADR_XBUS_TV_MEMORY_FIRST, LM_CADR_XBUS_TV_MEMORY_LAST, LM_CADR_DEVICE_TV),
     DEVICE(LM_CADR_XBUS_TV_CONTROL_FIRST, LM_CADR_XBUS_TV_CONTROL_LAST, LM_CADR_DEVICE_TV),
@@ -38,7 +38,7 @@ static const route_t xbus_routes[] = {
            LM_CADR_DEVICE_DISK),
 };
 
-/* The Unibus by Unibus byte address (8.7; cadr.json unibus_addresses). */
+/* The Unibus by Unibus byte address (8.7; cadr.dl unibus_addresses). */
 static const route_t unibus_routes[] = {
     OTHER(LM_CADR_UNIBUS_UNIBUS_MAP_WINDOW_FIRST, LM_CADR_UNIBUS_UNIBUS_MAP_WINDOW_LAST,
           ROUTE_STOP),
@@ -54,7 +54,7 @@ static const route_t unibus_routes[] = {
     OTHER(LM_CADR_UNIBUS_TAPE_CONTROLLER_FIRST, LM_CADR_UNIBUS_TAPE_CONTROLLER_LAST, ROUTE_STOP),
 };
 
-/* The diagnostic interface's registers (8.8; cadr.json spy_registers). */
+/* The diagnostic interface's registers (8.8; cadr.dl spy_registers). */
 #define SPY_CLOCK_CONTROL 0766006u
 #define SPY_MODE 0766012u
 #define SPY_FLAG_1 0766020u

@@ -267,7 +267,7 @@ fetching pinned sources is a separate, explicit tool step.
   traps, GC, image parsing or code generation is not trivial.
 * Every new instruction class or device register needs a unit test, a
   reference-derived vector (or a documented reason none is available), its
-  `cadr.json` entry, and defined behaviour for invalid input. Every faster
+  `cadr.dl` entry, and defined behaviour for invalid input. Every faster
   tier needs a T0-equivalence test plus guard-failure and invalidation
   coverage. Every phase stays reproducible with T0 alone.
 * Differential tests compare against the reference under fixed state and

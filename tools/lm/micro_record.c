@@ -514,7 +514,7 @@ lm_micro_compare(FILE *ref, FILE *t0, uint64_t start, lm_micro_diff_t *d)
 
 /* The report (docs/microcode-engine.md 4.4: numbers only) */
 
-/* The fields of each class of word, as cadr.json names them. */
+/* The fields of each class of word, as cadr.dl names them. */
 #define ALL ((1u << LM_CADR_CLASS_ALU) | (1u << LM_CADR_CLASS_BYTE) | (1u << LM_CADR_CLASS_JUMP) | \
              (1u << LM_CADR_CLASS_DISPATCH))
 #define ALU (1u << LM_CADR_CLASS_ALU)

@@ -4,9 +4,9 @@
 /*
  * The CADR machine structure, decoder, ALU, byte extractor, fetch source
  * and functional sources and destinations (lm/cadr.h). A test whose name
- * ends in usim_default checks a behaviour cadr.json takes from its
+ * ends in usim_default checks a behaviour cadr.dl takes from its
  * `default` where the documents and usim disagree or the documents are
- * silent; the ones ending in provisional check a choice cadr.json leaves
+ * silent; the ones ending in provisional check a choice cadr.dl leaves
  * open (named in the test).
  */
 

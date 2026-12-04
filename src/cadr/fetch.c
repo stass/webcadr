@@ -128,7 +128,7 @@ lm_cadr_fetch_generation(const lm_cadr_fetch_t *fetch)
 
 /*
  * While PROM-disable is clear the PROM stands in for every address, an
- * address past its last word reading 0 (cadr.json prom_geometry, default).
+ * address past its last word reading 0 (cadr.dl prom_geometry, default).
  */
 uint64_t
 lm_cadr_fetch_word(const lm_cadr_fetch_t *fetch, uint32_t upc)

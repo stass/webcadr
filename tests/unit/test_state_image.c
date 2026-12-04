@@ -332,7 +332,7 @@ step_one(lm_cadr_t *m)
  */
 LM_TEST(state_image_resumes_a_due_stream_advance)
 {
-	/* A JUMP that always returns (cadr.json fields, transfer_types). */
+	/* A JUMP that always returns (cadr.dl fields, transfer_types). */
 	static const uint64_t ret = (uint64_t)LM_CADR_CLASS_JUMP << LM_CADR_F_OPCODE_POS |
 	    (uint64_t)LM_CADR_XFER_RETURN << LM_CADR_F_JUMP_TRANSFER_POS |
 	    UINT64_C(1) << LM_CADR_F_JUMP_TEST_KIND_POS |

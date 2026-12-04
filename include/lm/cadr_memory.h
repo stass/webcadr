@@ -51,7 +51,7 @@
 
 /*
  * The largest configured memory, in frames: every page below Xbus I/O
- * (docs/state-contract.md 3.6; cadr.json bus_address_space xbus_io).
+ * (docs/state-contract.md 3.6; cadr.dl bus_address_space xbus_io).
  */
 #define LM_CADR_FRAMES_MAX (LM_CADR_ADDR_XBUS_IO_FIRST / LM_CADR_PAGE_WORDS)
 
@@ -122,7 +122,7 @@ void lm_cadr_physical_reset_frame(lm_cadr_physical_t *memory, uint32_t frame, bo
 
 /*
  * The devices of profiles/100/devices.dl a host attaches, by the
- * cadr.json address ranges each one names (8.7). The Chaosnet interface's
+ * cadr.dl address ranges each one names (8.7). The Chaosnet interface's
  * registers lie inside the Unibus range iob (device contract 1); its slot
  * answers them and the I/O board's the rest of the range. The bus
  * interface (Unibus 766040-766136) is not a slot: the memory side holds
@@ -139,7 +139,7 @@ typedef enum lm_cadr_device {
 /*
  * The Chaosnet interface's registers (device contract 1, 9.1; devices.dl
  * chaosnet registers 764140-764154, and 764156, which usim also decodes).
- * cadr.json has no range of their own; they lie inside iob.
+ * cadr.dl has no address range of their own; they lie inside iob.
  */
 #define LM_CADR_UNIBUS_CHAOS_FIRST 0764140u
 #define LM_CADR_UNIBUS_CHAOS_LAST 0764156u

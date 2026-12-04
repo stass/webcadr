@@ -6,22 +6,21 @@
 # The CADR microassembler (docs/uasm.md). Assembles a microprogram into a
 # microload, or lists the words a microload loads.
 #
-#   tools/uasm [--profile CADR_JSON] [--partition] -o OUT SOURCE
+#   tools/uasm [--profile PROFILE_DIR] [--partition] -o OUT SOURCE
 #   tools/uasm --read [--partition] MICROLOAD
 #
 # A microload is written in .mcr file encoding unless --partition asks for
 # partition encoding. --read prints one line per loaded location, in
 # imem, dmem, main, amem order: the memory, the address and the word, both
-# octal. CADR_JSON defaults to profiles/100/cadr.json.
+# octal. The processor table is PROFILE_DIR/cadr.dl, profiles/100 by default.
 
 require "optparse"
 require_relative "lib/lm/uasm"
 
-ROOT = File.expand_path("..", __dir__)
 Microload = LM::Microload
 
 def write(options, source)
-  set = LM::Uasm::InstructionSet.load(options.fetch(:profile))
+  set = LM::Uasm::InstructionSet.new(LM::Cadr.profile(*options[:profile]))
   words = Microload.stream(LM::Uasm.assemble(File.binread(source), set:))
   bytes = options[:partition] ? Microload.partition_bytes(words) : Microload.file_bytes(words)
   File.binwrite(options.fetch(:output), bytes)
@@ -35,10 +34,10 @@ def read(options, path)
   end
 end
 
-options = { profile: File.join(ROOT, "profiles/100/cadr.json") }
+options = {}
 parser = OptionParser.new do |o|
-  o.banner = "usage: tools/uasm [--profile CADR_JSON] [--partition] -o OUT SOURCE\n       tools/uasm --read [--partition] MICROLOAD"
-  o.on("--profile FILE", "processor table (default profiles/100/cadr.json)") { options[:profile] = _1 }
+  o.banner = "usage: tools/uasm [--profile PROFILE_DIR] [--partition] -o OUT SOURCE\n       tools/uasm --read [--partition] MICROLOAD"
+  o.on("--profile DIR", "profile whose cadr.dl is the processor table (default profiles/100)") { options[:profile] = _1 }
   o.on("--partition", "partition encoding instead of .mcr file encoding") { options[:partition] = true }
   o.on("-o", "--output FILE", "microload to write") { options[:output] = _1 }
   o.on("--read", "list the words of a microload") { options[:read] = true }

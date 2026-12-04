@@ -8,7 +8,7 @@ require_relative "microload"
 module LM
   # The microload census (register entry H12 of docs/microcode-engine.md
   # 4.5): every control-store word of a population (the boot PROM, the MCR1
-  # microload) decoded with the field definitions of profiles/100/cadr.json
+  # microload) decoded with the field definitions of profiles/100/cadr.dl
   # and counted by form. Field positions, class codes and the names and
   # statuses of codes come only from the table; this module knows field and
   # entry names, never bit positions.
@@ -23,77 +23,80 @@ module LM
 
     # A named list of [address, word] pairs.
     Population = Data.define(:name, :words)
-    # One unverified-forms row: the cadr.json entry it bears on ([table,
+    # One unverified-forms row: the cadr.dl entry it bears on ([table,
     # name]), what the form is, and the test a decoded word passes when it
     # has the form.
     Check = Data.define(:entry, :form, :test)
 
     # Decodes a 48-bit word into its class name and the values of the
-    # fields cadr.json gives that class.
+    # fields the table gives that class.
     class Decoder
       def initialize(cadr)
-        @classes = cadr.fetch("classes").to_h { [_1.fetch("code"), _1.fetch("name")] }
-        @opcode = field_of(cadr, "opcode")
-        @fields = cadr.fetch("fields").map do |field|
-          high, low = field.fetch("bits")
-          [field.fetch("name"), low, (1 << (high - low + 1)) - 1, field.fetch("classes")]
-        end
-      rescue KeyError, TypeError, NoMethodError => e
-        raise CensusError, "malformed cadr.json fields: #{e.message}"
+        @classes = cadr.code_tables.fetch("classes").to_h { [_1.code, _1.name] }
+        @opcode = cadr.fields.find { _1.name == "opcode" } || raise(CensusError, "cadr.dl has no field opcode")
+        @fields = cadr.fields
       end
 
       def call(word)
         raise CensusError, "word #{word.inspect} is not a 48-bit value" unless word.is_a?(Integer) && (0...WORD_LIMIT).cover?(word)
 
-        klass = @classes.fetch((word >> @opcode[0]) & @opcode[1])
-        @fields.select { |_, _, _, classes| classes.include?(klass) }
-               .to_h { |name, low, mask, _| [name, (word >> low) & mask] }
-               .merge("class" => klass).freeze
+        klass = @classes.fetch(value(word, @opcode))
+        @fields.select { _1.classes.include?(klass) }.to_h { [_1.name, value(word, _1)] }.merge("class" => klass).freeze
       end
 
       private
 
-      def field_of(cadr, name)
-        high, low = cadr.fetch("fields").find { _1.fetch("name") == name }.fetch("bits")
-        [low, (1 << (high - low + 1)) - 1]
-      end
+      def value(word, field) = (word >> field.low) & ((1 << field.width) - 1)
     end
 
-    # Name and status lookups in cadr.json's code tables.
+    # Name and status lookups in the table's entries and code tables, by
+    # section name ("table") and entry name.
     class Tables
-      def initialize(cadr) = @cadr = cadr
+      def initialize(cadr)
+        @cadr = cadr
+        @ids = cadr.entries.each_value.select(&:name).to_h { [[_1.section, _1.name], _1.id] }
+      end
 
-      # The entry of table whose name is name; a missing one is an error, so
-      # a renamed entry cannot silently drop out of the census.
-      def entry(table, name) =
-        @cadr.fetch(table).find { _1["name"] == name } || raise(CensusError, "cadr.json #{table} has no entry #{name.inspect}")
+      # The id of the entry of table whose name is name; a missing one is an
+      # error, so a renamed entry cannot silently drop out of the census.
+      def entry(table, name) = @ids.fetch([table, name]) { raise CensusError, "cadr.dl #{table} has no entry #{name.inspect}" }
 
-      def code(table, name) = entry(table, name).fetch("code")
+      # The note on table's list; a missing one is an error, as for entry.
+      def note(table) = @cadr.section_notes.fetch(table) { raise CensusError, "cadr.dl #{table} has no note" }
 
-      # The entry of table with code, or nil when cadr.json does not list it.
-      def find_entry(table, code) = @cadr.fetch(table).find { _1["code"] == code }
+      def code(table, name) =
+        (codes(table).find { _1.name == name } || raise(CensusError, "cadr.dl #{table} has no code for #{name.inspect}")).code
 
-      def name_of(table, code) =
-        @cadr.fetch(table).find { _1["code"] == code }&.fetch("name") || raise(CensusError, "cadr.json #{table} has no code #{code}")
+      # The entry of table with code, or nil when the table does not list it.
+      def find_entry(table, code) = codes(table).find { _1.code == code }
 
-      # "NN NAME" for a coded table entry, "NN (not in cadr.json)" for an
+      def name_of(table, code) = (find_entry(table, code) || raise(CensusError, "cadr.dl #{table} has no code #{code}")).name
+
+      # "NN NAME" for a coded table entry, "NN (not in cadr.dl)" for an
       # unlisted code; two digits so that values sort numerically.
       def label(table, code)
-        found = @cadr.fetch(table).find { _1["code"] == code }
-        text = found ? found.fetch("name") : "(not in cadr.json)"
-        format("%02d %s%s", code, text, found&.dig("status")&.then { " [#{_1}]" })
+        found = find_entry(table, code)
+        text = found ? found.name : "(not in cadr.dl)"
+        format("%02d %s%s", code, text, found && find_status_text(table, found.name)&.then { " [#{_1}]" })
       end
 
-      def status(table, name) = entry(table, name)["status"] || "settled"
+      # "unverified", "oracle-only" or "settled".
+      def status(table, name) = find_status_text(table, name) || "settled"
 
       def byte_mode(mr, sr) =
-        @cadr.fetch("byte_modes").find { _1["mr"] == mr && _1["sr"] == sr }.then { "mr #{mr} sr #{sr} #{_1.fetch("name")}" }
+        @cadr.byte_modes.find { _1.mr == mr && _1.sr == sr }.then { "mr #{mr} sr #{sr} #{_1.name}" }
 
       def transfer(r, p, klass)
-        types = @cadr.fetch("transfer_types").select { _1["r"] == r && _1["p"] == p }
-        named = types.find { _1.fetch("classes", [klass]).include?(klass) }
-        "r #{r} p #{p} #{named.fetch("name")}"
+        named = @cadr.transfer_types.find { _1.r == r && _1.p == p && (_1.classes.empty? || _1.classes.include?(klass)) }
+        "r #{r} p #{p} #{named.name}"
       end
+
+      private
+
+      def codes(table) = @cadr.code_tables.fetch(table) { raise CensusError, "cadr.dl has no code table #{table}" }
+
+      # The status of an unproven entry as the census writes it, or nil.
+      def find_status_text(table, name) = @cadr.find_status(entry(table, name))&.to_s&.tr("_", "-")
     end
 
     module_function
@@ -110,7 +113,7 @@ module LM
     end
 
     # The unverified-forms checks, built against tables (each check's entry
-    # must exist in cadr.json).
+    # must exist in cadr.dl).
     def checks(tables)
       code = ->(table, name) { tables.code(table, name) }
       functional = ->(w, table, name) { w["m_functional"] == 1 && w["m_address"] == code.(table, name) }
@@ -131,8 +134,8 @@ module LM
         *%w[illegal_4 reserved_13 reserved_22].map do |name|
           Check.new(["m_sources", name], "functional M source #{code.("m_sources", name)}", ->(w) { functional.(w, "m_sources", name) })
         end,
-        Check.new(["m_sources_note", nil], "functional M source not in cadr.json", unlisted_source),
-        Check.new(["functional_destinations_note", nil], "functional destination not in cadr.json",
+        Check.new(["m_sources_note", nil], "functional M source not in cadr.dl", unlisted_source),
+        Check.new(["functional_destinations_note", nil], "functional destination not in cadr.dl",
                   ->(w) { w["dest_a_select"]&.zero? && unlisted?(tables, "functional_destinations", w["dest_functional"]) }),
         *%w[byte_extractor OUTPUT-SELECTOR-RIGHTSHIFT-1 OUTPUT-SELECTOR-LEFTSHIFT-1].map do |name|
           Check.new(["output_bus", name], "ALU with output bus #{code.("output_bus", name)}",
@@ -178,8 +181,13 @@ module LM
         Check.new(["fields", "unused_47"], "bit 47 set", ->(w) { w["unused_47"] == 1 }),
         Check.new(["fields", "alu_unused_9"], "ALU with bit 9 set", ->(w) { w["alu_unused_9"] == 1 }),
         Check.new(["fields", "dispatch_unused_23"], "DISPATCH with bit 23 set", ->(w) { w["dispatch_unused_23"] == 1 })
-      ].each { tables.entry(*_1.entry) if _1.entry[1] }
+      ].each { |check| check_entry(tables, *check.entry) }
     end
+
+    # An entry [table, name] names an entry of the table; [table_note, nil]
+    # names the note on a table's list (the unlisted codes it explains).
+    private_class_method def check_entry(tables, table, name) =
+      name ? tables.entry(table, name) : tables.note(table.delete_suffix("_note"))
 
     # The census of populations as Markdown. preamble is written under the
     # title; dmem is the MCR1 dispatch memory (an array of words) or nil.
@@ -213,7 +221,7 @@ module LM
         Population.new(name: "MCR1", words: loaded_words(imem_ranges(read.("mcr1.sections")), imem))], dmem]
     end
 
-    # The cadr.json entries, as [table, name], whose census member does not
+    # The cadr.dl entries, as [table, name], whose census mark does not
     # match the census: an unproven entry carries census exactly when it has
     # checks and no word of populations has any of their forms.
     def census_mismatches(cadr, populations)
@@ -221,9 +229,7 @@ module LM
       words = decode(cadr, populations).values.flatten(1).map(&:last)
       unused = checks(tables).select { _1.entry[1] && tables.status(*_1.entry) != "settled" }.group_by(&:entry)
                              .reject { |_, entry_checks| entry_checks.any? { |check| words.any?(&check.test) } }.keys
-      marked = cadr.select { |_, value| value.is_a?(Array) }.flat_map do |table, entries|
-        entries.select { _1.is_a?(Hash) && _1.key?("census") }.map { [table, _1["name"]] }
-      end
+      marked = cadr.metadata.fetch("census").map { cadr.entry(_1[:fact]).then { |e| [e.section, e.name] } }
       (unused - marked) + (marked - unused)
     end
 
@@ -290,7 +296,7 @@ module LM
         status = name ? tables.status(table, name) : "unlisted"
         [check, status, hits]
       end
-      header = "| cadr.json entry | status | form | #{names.join(" | ")} | first addresses |\n|#{"---|" * (names.size + 4)}\n"
+      header = "| cadr.dl entry | status | form | #{names.join(" | ")} | first addresses |\n|#{"---|" * (names.size + 4)}\n"
       body = rows.map do |check, status, hits|
         addresses = names.filter_map { |n| "#{n} #{hits[n].first(ADDRESSES_SHOWN).join(" ")}" unless hits[n].empty? }.join("; ")
         "| #{check.entry.compact.join(" / ")} | #{status} | #{check.form} | #{names.map { hits[_1].size }.join(" | ")} | #{addresses} |\n"
@@ -313,10 +319,7 @@ module LM
     end
 
     private_class_method def dmem_section(cadr, dmem)
-      fields = cadr.dig("dispatch_memory", "fields").to_h do |field|
-        high, low = field.fetch("bits")
-        [field.fetch("name"), [low, (1 << (high - low + 1)) - 1]]
-      end
+      fields = cadr.dispatch_memory.fields.to_h { [_1.name, [_1.low, (1 << (_1.high - _1.low + 1)) - 1]] }
       bit = ->(word, name) { fields.fetch(name).then { |low, mask| (word >> low) & mask } }
       tally = dmem.map { |word| %w[r p n].map { "#{_1} #{bit.(word, _1)}" }.join(", ") }.tally.sort
       rows = tally.map { |key, count| "| #{key} | #{count} |\n" }.join

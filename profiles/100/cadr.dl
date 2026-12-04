@@ -3,8 +3,8 @@
 %
 % The cadr table: the CADR processor (design.md 3.1). rules/cadr.dl and
 % rules/metadata.dl say what must hold of these facts and what each relation
-% means; docs/profile-datalog.md is the design. Written by tools/convert-cadr-dl
-% from cadr.json, which stays authoritative until the switch-over; do not edit.
+% means; docs/profile-datalog.md is the design. The facts are maintained by
+% hand; each loader run checks them (LM::Cadr).
 %
 % Scope: The CADR processor: the microinstruction word, its four classes
 % and fields, sources, destinations, ALU, byte, jump, dispatch, POPJ, OA
@@ -2364,7 +2364,7 @@ cite_bytes(cadr_dispatch_memory_parity, prom_image, 3656, 11847).
 statement(cadr_dispatch_memory_parity, "Bit 17 makes the number of one bits in bits 17-0 odd: it is 1 when bits 16-0 hold an even number of ones. The assembler's writer computes it so, and every dispatch word of the PROM image (all 2,048 are 0 with parity 1) and of MCR1 satisfies it. usim neither checks nor computes it.").
 
 % section notes
-cadr_section_note(fields, "default_value is the field's value in a word that does not set it, as the release assembler fills it; class_default_values overrides it for the classes it names. 0 means neither the hardware nor the assembler supplies another value. table lists the code tables the field's values come from, each with the field values that select it (when).").
+cadr_section_note(fields, "default_value is the field's value in a word that does not set it, as the release assembler fills it; cadr_field_class_default overrides it for the classes it names. 0 means neither the hardware nor the assembler supplies another value. cadr_field_codes lists the code tables the field's values come from, each with the field values that select it (cadr_field_codes_when).").
 cadr_section_note(m_sources, "Codes are decimal; the memo and assembler write them in octal (13 is octal 15, 20 is 24, 21 is 25, 22 is 26). Codes 14 and 15 are reserved by the memo and 16-19 and 23-31 not listed; usim exits on all of them; T0 stops UNIMPLEMENTED on them (design 3.3).").
 cadr_section_note(functional_destinations, "Codes are decimal (the memo writes octal: 8 is 10, 16 is 20, 24 is 30). Codes 3-7 are reserved, 20-23 and 28-31 unlisted; usim warns and ignores them. T0 stops UNIMPLEMENTED on them (design 3.3).").
 cadr_section_note(alu_functions, "Code is alu_function (bits 7-3) with alu_conditional clear. M is the M source, A the A source, c the carry-in bit 2, ~ complement, & and | bitwise. Arithmetic is modulo 2^32 on two's-complement values. Codes 0-15 are logical and ignore c; 16-31 arithmetic and add c. These are the sixteen 74181 functions the memo cites, permuted.").

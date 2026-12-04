@@ -2,66 +2,66 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
+require_relative "../../tools/lib/lm/cadr"
 require_relative "../../tools/lib/lm/uasm"
 
 # The microassembler (tools/lib/lm/uasm.rb, tools/uasm) and the microload
 # writer it uses (tools/lib/lm/microload.rb). The field cases are generated
-# from profiles/100/cadr.json, so every field it defines is encoded at the
+# from profiles/100/cadr.dl, so every field it defines is encoded at the
 # bit range it states.
 class TestUasm < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
-  CADR = File.join(ROOT, "profiles/100/cadr.json")
-  TABLE = JSON.parse(File.read(CADR)).freeze
-  SET = LM::Uasm::InstructionSet.load(CADR)
+  TABLE = LM::Cadr.profile
+  SET = LM::Uasm::InstructionSet.new(TABLE)
   Microload = LM::Microload
   Uasm = LM::Uasm
 
   def assemble(text) = Uasm.assemble(text, set: SET)
   def word(text) = assemble(text).imem.fetch(0)
-  def table_fields(klass) = TABLE["fields"].select { _1["classes"].include?(klass) && _1["name"] != "opcode" }
-  def opcode_bits(klass) = TABLE["classes"].find { _1["name"] == klass }["code"] << TABLE["fields"].find { _1["name"] == "opcode" }["bits"].last
+  def class_names = TABLE.code_tables.fetch("classes").map(&:name)
+  def table_fields(klass) = TABLE.fields.select { _1.classes.include?(klass) && _1.name != "opcode" }
+  def opcode_bits(klass) =
+    TABLE.code_tables.fetch("classes").find { _1.name == klass }.code << TABLE.fields.find { _1.name == "opcode" }.low
   def ones(high, low) = ((1 << (high - low + 1)) - 1) << low
 
-  # The default bits cadr.json gives class klass's fields, leaving out the
+  # The default bits the table gives class klass's fields, leaving out the
   # fields that touch a bit of mask.
   def default_bits(klass, mask: 0)
     table_fields(klass).map do |field|
-      high, low = field["bits"]
-      next 0 if (ones(high, low) & mask).nonzero?
+      next 0 if (ones(field.high, field.low) & mask).nonzero?
 
-      field.fetch("class_default_values", {}).fetch(klass, field["default_value"]) << low
+      field.class_defaults.fetch(klass, field.default_value) << field.low
     end.reduce(0, :|)
   end
 
   def test_every_field_of_every_class_is_encoded_at_its_bit_range
-    TABLE["classes"].map { _1["name"] }.each do |klass|
+    class_names.each do |klass|
       table_fields(klass).each do |field|
-        high, low = field["bits"]
+        high, low = field.high, field.low
         all = (1 << (high - low + 1)) - 1
         rest = opcode_bits(klass) | default_bits(klass, mask: ones(high, low))
         [1, all].each do |value|
-          assert_equal rest | (value << low), word("#{klass} #{field["name"]}=#{value}"), "#{klass} #{field["name"]}=#{value}"
+          assert_equal rest | (value << low), word("#{klass} #{field.name}=#{value}"), "#{klass} #{field.name}=#{value}"
         end
-        assert_equal ones(high, low), word("#{klass} #{field["name"]}=#{all}") ^ rest, field["name"]
+        assert_equal ones(high, low), word("#{klass} #{field.name}=#{all}") ^ rest, field.name
       end
     end
   end
 
   def test_every_class_sets_its_code_in_the_opcode_field_and_its_defaults
-    TABLE["classes"].each { assert_equal opcode_bits(_1["name"]) | default_bits(_1["name"]), word(_1["name"].downcase) }
+    class_names.each { assert_equal opcode_bits(_1) | default_bits(_1), word(_1.downcase) }
   end
 
   def test_every_dispatch_memory_field_is_encoded_with_odd_parity
-    parity = TABLE["dispatch_memory"]["fields"].find { _1["name"] == "parity" }["bits"].last
-    TABLE["dispatch_memory"]["fields"].reject { _1["name"] == "parity" }.each do |field|
-      high, low = field["bits"]
-      data = ones(high, low)
+    fields = TABLE.dispatch_memory.fields
+    parity = fields.find { _1.name == "parity" }.low
+    fields.reject { _1.name == "parity" }.each do |field|
+      data = ones(field.high, field.low)
       expected = data | ((data.digits(2).sum.even? ? 1 : 0) << parity)
-      assert_equal expected, assemble(".dmem 3 #{field["name"]}=#{data >> low}").dmem.fetch(3), field["name"]
+      assert_equal expected, assemble(".dmem 3 #{field.name}=#{data >> field.low}").dmem.fetch(3), field.name
     end
     assert_equal 1 << parity, assemble(".dmem 0 target=0").dmem.fetch(0)
   end
@@ -187,10 +187,17 @@ class TestUasm < Minitest::Test
     end
   end
 
-  def test_malformed_table_is_refused
-    wide = TABLE.merge("fields" => TABLE["fields"] + [{ "name" => "x", "classes" => ["ALU"], "bits" => [48, 40] }])
-    assert_raises(Uasm::TableError) { Uasm::InstructionSet.new(wide) }
-    assert_raises(Uasm::TableError) { Uasm::InstructionSet.new(TABLE.except("classes")) }
+  # The table's own checks are rules/cadr.dl's; the assembler refuses a
+  # table whose words the microload writer cannot hold, or without the
+  # fields it fills itself.
+  def test_a_table_the_assembler_cannot_use_is_refused
+    wider = TABLE.memories.map { _1.name == "control_store" ? _1.with(word_bits: 64) : _1 }
+    assert_raises(Uasm::TableError) { Uasm::InstructionSet.new(TABLE.with(memories: wider)) }
+    assert_raises(Uasm::TableError) { Uasm::InstructionSet.new(TABLE.with(fields: TABLE.fields.reject { _1.name == "opcode" })) }
+    no_parity = TABLE.dispatch_memory.fields.reject { _1.name == "parity" }
+    assert_raises(Uasm::TableError) do
+      Uasm::InstructionSet.new(TABLE.with(dispatch_memory: TABLE.dispatch_memory.with(fields: no_parity)))
+    end
   end
 
   def test_label_on_an_org_line_names_the_address_after_the_org

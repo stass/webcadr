@@ -235,7 +235,7 @@ census (H12) or the bus-address histogram (H19) shows whether it is used;
 a form in use is specified and implemented before the gate that needs it.
 
 The machine contract `docs/machine-contract.md` states each hardware fact
-the step relies on, with its citation from `cadr.json`.
+the step relies on, with its citation from `cadr.dl`.
 
 ### 4.2 The fetch source
 
@@ -288,7 +288,7 @@ The emulator and every tier are C. The Wasm emitter is C too, and is a
 build tool linked into `lm` and into no core library or deployed module.
 Generators and tools are Ruby. Field positions, source and destination
 numbers, the ALU table, the jump conditions and the device addresses reach
-C as headers generated from `cadr.json` and `io.json`. T0's executor is
+C as headers generated from `cadr.dl` and `io.json`. T0's executor is
 hand-written and decodes each word as it executes it. Specialised
 executors, if measurement calls for them, come from a reproducible
 generator over the same tables and are each tested against the
