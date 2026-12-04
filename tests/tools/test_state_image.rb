@@ -7,7 +7,7 @@ require_relative "../../tools/lib/lm/state_image"
 require_relative "../../tools/lib/lm/state_samples"
 
 # The Ruby validator against the reader-rule samples of
-# docs/state-contract.md section 4: it accepts V and Vp, and rejects every
+# docs/state-contract.md section 4: it accepts V, Vp and Vt, and rejects every
 # sample with the sample's rule.
 class TestStateImage < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
@@ -37,6 +37,11 @@ class TestStateImage < Minitest::Test
     summary = validator.call(BASES.fetch("Vp").bytes)
     assert summary.partial
     assert_equal %w[IDNT CPU AMEM PDLB MAPS PMEM DISK DEVS END], summary.tags
+  end
+
+  def test_image_with_vtime_below_icount_is_accepted
+    summary = validator.call(BASES.fetch("Vt").bytes)
+    assert_equal [7, 6], summary.cpu.values_at(:icount, :vtime)
   end
 
   def test_every_sample_is_rejected_with_its_rule

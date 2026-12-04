@@ -4,8 +4,8 @@
 # frozen_string_literal: true
 
 # Writes the state-image base images and reader-rule samples
-# (docs/state-contract.md 4, LM::StateSamples) into DIR: V.lmstate and
-# Vp.lmstate, which every reader accepts, one NAME.lmstate per sample,
+# (docs/state-contract.md 4, LM::StateSamples) into DIR: V.lmstate, Vp.lmstate
+# and Vt.lmstate, which every reader accepts, one NAME.lmstate per sample,
 # and MANIFEST, a line "NAME RULE LIMIT" per sample (LIMIT the host's
 # bound for the C reader, - for the absolute maximum). The C reader's
 # unit test, the seeded run and the libFuzzer target's corpus use them.

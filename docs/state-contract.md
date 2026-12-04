@@ -142,7 +142,9 @@ advances at each clock read while the tick waits for the next boundary
 (engine 9.1), and an interactive host advances `vtime` with its own
 clock (engine 9.2), so `next_tick` may lie at or below `vtime` in an
 image. The same holds for `timer_due`. Rule C3 checks what holds after
-every step.
+every step. No rule relates `vtime` to `icount`: in interactive mode `vtime`
+follows the host's clock (engine 9.2), whatever number of boundaries
+have passed.
 
 Every count, and DISK's write generation, is below 2^63 (rule C4). At
 one step per nanosecond that is about 290 years of running, and the bound
@@ -486,7 +488,7 @@ The C reader (`lm_load_state`) and the Ruby validator
 identifier.
 
 **Samples.** Each rule names one or more rejected samples. A sample is
-built from one of two valid base images, each change made by the test
+built from one of the valid base images, each change made by the test
 harness from the layout file:
 
 * **V**, complete: every section; IDNT for a base disk of 8 all-zero
@@ -500,6 +502,8 @@ harness from the layout file:
   the device contract (S2.2a, S2.2b) gives for a machine after reset.
 * **Vp**, partial: V with flags bit 0, IMEM and DMEM omitted (count 9)
   and frame 1 all zero.
+* **Vt**: V with `icount` 7 and `vtime` 6, a `vtime` below `icount`. No
+  sample is built from it; both readers accept it.
 
 The C reader's samples run in a core initialised with 4 frames, the
 host declaring V's base disk, and the host limit the absolute maximum.
@@ -510,7 +514,7 @@ not cover, so that it violates exactly one rule: for example, a sample
 that sets an IMEM bit also updates IDNT's control-store digest. A framing sample
 may break a second F rule, such as `length-past-end`, which also breaks
 F11; it is reported under the first rule in the order above. Both
-readers accept V and Vp; a sample passes only when a reader rejects it
+readers accept V, Vp and Vt; a sample passes only when a reader rejects it
 with the sample's rule.
 
 ### 4.1 Framing
@@ -676,7 +680,7 @@ under test ran.
 
 | Test | Passes when | Seeded failure it must catch |
 |---|---|---|
-| Base images | Both readers accept V and Vp | A reader that rejects a partial image's all-zero frame (P6 applied to Vp) |
+| Base images | Both readers accept V, Vp and Vt | A reader that rejects a partial image's all-zero frame (P6 applied to Vp); a reader that rejects a `vtime` below `icount` |
 | Reader rules | Every sample of section 4 is rejected by both readers with its rule (`make check-seeded`) | Each rule's check removed in turn from either reader: that rule's sample is accepted or reported under another rule |
 | Layout coverage | The generator accepts the layout file, and its tables equal this document's | A layout file with one CPU byte in no field, and one with two fields overlapping: the generator fails |
 | Facts | `lm_state_facts` on V's and Vp's prefixes returns their configured frames, disk blocks, flags and present sections, and rejects `size-over-max`, `size-over-limit`, `frames-0` and `disk-blocks-0` with their rules | A facts reader that skips P2: `frames-0` is accepted |

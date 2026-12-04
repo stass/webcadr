@@ -6,9 +6,9 @@ require "digest"
 require_relative "state_layout"
 
 module LM
-  # The reader-rule samples of docs/state-contract.md section 4: the two
-  # valid base images V (complete) and Vp (partial), and for every rule the
-  # samples that break it and nothing else. Each change is made through the
+  # The reader-rule samples of docs/state-contract.md section 4: the valid
+  # base images V (complete), Vp (partial) and Vt (`vtime` below `icount`),
+  # and for every rule the samples that break it and nothing else. Each change is made through the
   # layout file (StateLayout), so a field missing from a reader's table
   # fails its sample. Both readers, the C reader's unit test and the Ruby
   # validator's, take their samples from here.
@@ -168,7 +168,12 @@ module LM
        *disk(v, vp, ok), *device_record(model, v, ok)]
     end
 
-    def base_images(model, prom_sha256) = base(model, prom_sha256).then { { "V" => _1, "Vp" => partial(_1) } }
+    # V, Vp, and Vt: V with icount 7 and vtime 6. No rule relates `vtime` to
+    # `icount` (state contract 1.4), so every reader accepts it.
+    def base_images(model, prom_sha256) =
+      base(model, prom_sha256).then do |v|
+        { "V" => v, "Vp" => partial(v), "Vt" => v.set("CPU", "cpu", "icount", 7).set("CPU", "cpu", "vtime", 6) }
+      end
 
     # Overwrites the bytes at offset.
     def patch(bytes, at, value) = splice(bytes, at, value)

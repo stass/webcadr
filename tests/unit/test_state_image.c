@@ -75,6 +75,32 @@ LM_TEST(state_image_accepts_both_base_images)
 	}
 }
 
+static uint64_t
+le(const uint8_t *p, uint32_t size)
+{
+	uint64_t v = 0;
+
+	for (uint32_t b = size; b-- > 0;)
+		v = v << 8 | p[b];
+	return v;
+}
+
+/* Nothing relates vtime to icount (state contract 1.4): Vt has icount 7 and vtime 6. */
+LM_TEST(state_image_accepts_vtime_below_icount)
+{
+	size_t size = 0;
+	uint8_t *image = read_seed("Vt", &size);
+	lm_state_view_t view;
+
+	LM_CHECK(image != NULL);
+	if (image == NULL)
+		return;
+	LM_CHECK(read_with(image, size, UINT64_MAX, &view) == LM_STATE_OK);
+	LM_CHECK(le(view.payload[LM_STATE_SECTION_CPU] + LM_STATE_CPU_ICOUNT_AT, 8) == 7u);
+	LM_CHECK(le(view.payload[LM_STATE_SECTION_CPU] + LM_STATE_CPU_VTIME_AT, 8) == 6u);
+	free(image);
+}
+
 LM_TEST(state_image_rejects_every_sample_with_its_rule)
 {
 	const char *dir = getenv("LM_STATE_IMAGE_SEEDS");
@@ -168,16 +194,6 @@ new_fetch(void)
 	void *storage = malloc(lm_cadr_fetch_size());
 
 	return storage == NULL ? NULL : lm_cadr_fetch_init(storage, lm_cadr_fetch_size());
-}
-
-static uint64_t
-le(const uint8_t *p, uint32_t size)
-{
-	uint64_t v = 0;
-
-	for (uint32_t b = size; b-- > 0;)
-		v = v << 8 | p[b];
-	return v;
 }
 
 /*
