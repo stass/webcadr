@@ -687,14 +687,6 @@ that falls outside or between its packages.
   whether either word executes, before the gate that runs past them; the
   H12 counter counts only forms OA modification builds and does not
   answer it (engine 4.5).
-- [Medium] src/cadr/step.c `stop_form` and `write_destination`,
-  include/lm/cadr.h `LM_CADR_FORM_DEST_UNUSED_24`: an ALU or BYTE word
-  with bit 24 set and bit 25 clear executes, dropping the functional
-  destination and writing M and A. Machine contract 2.3 form S3 and
-  4.2 make it a stop whatever `dest_a_select` is (`cadr.json` `fields`
-  `dest_unused_24`, decision 3). Stop on the form alone and remove the
-  branch of `write_destination` that skips the functional destination.
-  Regression test first: such a word stops S3 and changes nothing.
 - [Medium] src/image/load.c `localp_derived`: `lm_load` peeks the entry
   state at `ap - 1` with `lm_mem_peek`, which meets an absent frame
   without a report and leaves `localp_known` clear. Make the derivation's

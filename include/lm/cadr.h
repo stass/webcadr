@@ -52,7 +52,7 @@ typedef enum lm_cadr_cause {
 	LM_CADR_CAUSE_NONE,
 	LM_CADR_CAUSE_S1_STATISTICS,      /* the statistics bit */
 	LM_CADR_CAUSE_S2_M_SOURCE,        /* functional source 4, 14-19, 23-31 */
-	LM_CADR_CAUSE_S3_DEST_UNUSED_24,  /* an A destination with bit 24 */
+	LM_CADR_CAUSE_S3_DEST_UNUSED_24,  /* an ALU or BYTE destination with bit 24 */
 	LM_CADR_CAUSE_S4_DEST_FUNCTIONAL, /* destination 3-7, 20-23, 28-31 */
 	LM_CADR_CAUSE_S5_POP_AND_PUSH,    /* source 20 with destination 9 */
 	LM_CADR_CAUSE_S6_JUMP_TEST,       /* JUMP condition 0 or 8-31 */
@@ -404,9 +404,8 @@ uint32_t lm_cadr_byte(uint32_t mode, uint32_t rotation, uint32_t length_minus_1,
  * lm_cadr_write_functional() writes value to destination code (the
  * dest_functional field, bits 23-19) and sets *request to the bus action
  * it starts; the caller performs it. It returns LM_CADR_UNIMPLEMENTED,
- * with nothing changed, for a code cadr.json leaves undefined. The step
- * applies dest_unused_24 (bit 24 with bit 25 clear drops the functional
- * destination, cadr.json default) before calling here.
+ * with nothing changed, for a code cadr.json leaves undefined. A word
+ * with dest_unused_24 set stops (S3) before the step calls here.
  */
 lm_cadr_status_t lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t *value);
 lm_cadr_status_t lm_cadr_write_functional(lm_cadr_t *m, uint32_t code, uint32_t value,
@@ -437,7 +436,7 @@ typedef struct lm_cadr_marks {
 typedef enum lm_cadr_form {
 	LM_CADR_FORM_STATISTICS,        /* bit 46 (S1) */
 	LM_CADR_FORM_M_SOURCE,          /* functional source 4, 14-19, 23-31 (S2) */
-	LM_CADR_FORM_DEST_UNUSED_24,    /* ALU or BYTE with bit 24 (S3 with an A destination) */
+	LM_CADR_FORM_DEST_UNUSED_24,    /* ALU or BYTE with bit 24 (S3) */
 	LM_CADR_FORM_DEST_FUNCTIONAL,   /* destination 3-7, 20-23, 28-31 (S4) */
 	LM_CADR_FORM_POP_AND_PUSH,      /* S5 */
 	LM_CADR_FORM_JUMP_TEST,         /* S6 */

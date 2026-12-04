@@ -266,6 +266,11 @@ LM_TEST(cadr_step_each_stop_form_leaves_the_state_unchanged)
 	    {dispatch(0, msrc(23)), LM_CADR_CAUSE_S2_M_SOURCE},
 	    {alu(LM_CADR_ALU_SETM, msrc(31)), LM_CADR_CAUSE_S2_M_SOURCE},
 	    {alu(LM_CADR_ALU_SETM, dest_a(1) | F(DEST_UNUSED_24, 1)), LM_CADR_CAUSE_S3_DEST_UNUSED_24},
+	    {alu(LM_CADR_ALU_SETM, F(DEST_UNUSED_24, 1) | F(DEST_M_ADDRESS, 6)),
+	     LM_CADR_CAUSE_S3_DEST_UNUSED_24},
+	    {alu(LM_CADR_ALU_SETO, F(DEST_UNUSED_24, 1) | dest_f(LM_CADR_DEST_PDL_BUFFER_POINTER)),
+	     LM_CADR_CAUSE_S3_DEST_UNUSED_24},
+	    {F(OPCODE, LM_CADR_CLASS_BYTE) | F(DEST_UNUSED_24, 1), LM_CADR_CAUSE_S3_DEST_UNUSED_24},
 	    {alu(LM_CADR_ALU_SETM, dest_f(3)), LM_CADR_CAUSE_S4_DEST_FUNCTIONAL},
 	    {alu(LM_CADR_ALU_SETM, dest_f(7)), LM_CADR_CAUSE_S4_DEST_FUNCTIONAL},
 	    {alu(LM_CADR_ALU_SETM, dest_f(20)), LM_CADR_CAUSE_S4_DEST_FUNCTIONAL},
@@ -314,6 +319,13 @@ LM_TEST(cadr_step_a_stop_form_built_by_oa_stops_and_keeps_oa)
 	m = busy_machine();
 	m->pending.oa = msrc(4);
 	check_stops_unchanged(m, alu(LM_CADR_ALU_SETM, 0), LM_CADR_CAUSE_S2_M_SOURCE);
+
+	/* An OA low half that sets destination bit 24 of an M destination. */
+	m = busy_machine();
+	m->pending.oa = F(DEST_UNUSED_24, 1);
+	check_stops_unchanged(m, alu(LM_CADR_ALU_SETO, F(DEST_M_ADDRESS, 6)),
+	                      LM_CADR_CAUSE_S3_DEST_UNUSED_24);
+	LM_CHECK(m->pending.oa == F(DEST_UNUSED_24, 1));
 }
 
 LM_TEST(cadr_step_inhibited_word_is_not_checked_for_stop_forms)
@@ -496,14 +508,11 @@ LM_TEST(cadr_step_destinations_write_m_and_a_as_their_select_bits_say_usim_defau
 	put(m, 10, alu(LM_CADR_ALU_ADD, F(M_ADDRESS, 1) | F(A_SOURCE, 2) | F(DEST_M_ADDRESS, 3)));
 	put(m, 11, alu(LM_CADR_ALU_SETO, dest_a(4)));
 	put(m, 12, alu(LM_CADR_ALU_SETO, 0));
-	put(m, 13, alu(LM_CADR_ALU_SETO, F(DEST_UNUSED_24, 1) | F(DEST_M_ADDRESS, 6) |
-	                                    dest_f(LM_CADR_DEST_PDL_BUFFER_POINTER)));
-	for (int i = 0; i < 4; i++)
+	for (int i = 0; i < 3; i++)
 		step_ok(m);
 	LM_CHECK(m->m_memory[3] == 42 && m->a_memory[3] == 42);
 	LM_CHECK(m->a_memory[4] == ONES && m->m_memory[4] == 0);
 	LM_CHECK(m->m_memory[0] == ONES && m->a_memory[0] == ONES);
-	LM_CHECK(m->m_memory[6] == ONES && m->a_memory[6] == ONES && m->pdl_pointer == 0);
 }
 
 LM_TEST(cadr_step_alu_word_updates_q_before_writing_its_destination)
