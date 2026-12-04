@@ -13,9 +13,13 @@ require "tmpdir"
 # writes usim.pbm; lm boot runs T0 to the same boundary and writes its
 # screen; the two files must be byte-identical. At the default boundary
 # the screen shows the cold boot's date prompt in Lisp Listener 1;
-# LM_BOOT_SCREEN_BOUNDARY overrides it. The runs are made in a directory
-# under LM_REF, kept when the screens differ and removed otherwise; the
-# reference's disk copy is always removed.
+# LM_BOOT_SCREEN_BOUNDARY overrides it. T0's vtime must be the virtual
+# time of the reference's log less the microsecond of the stop boundary's
+# work, which the log counts and the stopped machine has not done; at
+# boundary 1 that work adds nothing (docs/reference.md, Deterministic
+# mode). The runs are made in a directory under LM_REF, kept when a
+# check fails and removed otherwise; the reference's disk copy is
+# always removed.
 class TestBootScreen < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
@@ -35,13 +39,14 @@ class TestBootScreen < Minitest::Test
     dir = Dir.mktmpdir("boot-screen", ref)
     reference = File.join(dir, "usim")
     t0 = File.join(dir, "t0.pbm")
-    run_reference(dir, reference)
+    log_vtime = run_reference(dir, reference)
     out, err, status = Open3.capture3(ENV.fetch("LM"), "boot", "--boundaries", BOUNDARY.to_s,
                                       "--steps", STEPS.to_s, "--screen", t0, PROM,
                                       File.join(ref, "disk-sys-100-0.img"))
     assert_equal 0, status.exitstatus, err
     assert_match(/\Astop BOUNDARY: /, out)
     assert_includes out.lines, "icount #{BOUNDARY - 1}\n"
+    assert_includes out.lines, "vtime #{BOUNDARY > 1 ? log_vtime - 1 : log_vtime}\n"
     assert File.binread(File.join(reference, "usim.pbm")) == File.binread(t0),
            "the screens differ at boundary #{BOUNDARY}: #{reference}/usim.pbm and #{t0}"
     FileUtils.rm_rf(dir)
@@ -49,6 +54,7 @@ class TestBootScreen < Minitest::Test
 
   private
 
+  # Runs the reference to BOUNDARY under DIR and returns the virtual time its log reports.
   def run_reference(dir, reference)
     ini = File.join(dir, "adapter.ini")
     File.write(ini, "[adapter]\nrecord = events.log\nstop_at = #{BOUNDARY}\n")
@@ -59,6 +65,8 @@ class TestBootScreen < Minitest::Test
     # The wall-time limit also ends a run successfully: require the stop_at stop.
     log = File.read(File.join(reference, "usim.log"))
     assert_match(/^adapter: stopping after #{BOUNDARY} macroinstructions$/, log)
-    assert_match(/^adapter: virtual time \d+ us at count #{BOUNDARY - 1},/, log)
+    time = log[/^adapter: virtual time (\d+) us at count #{BOUNDARY - 1},/, 1]
+    refute_nil time, "the reference's log reports no virtual time at count #{BOUNDARY - 1}"
+    Integer(time, 10)
   end
 end

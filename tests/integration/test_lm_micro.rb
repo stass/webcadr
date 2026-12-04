@@ -329,6 +329,24 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  # The D line lm trace writes every --interval boundaries carries its
+  # boundary's dispatch step, as the I line does; the one it writes at the
+  # end carries one more, the step after the stop boundary's DISPATCH, as
+  # the reference's line written at exit does (docs/lockstep.md section 3).
+  def test_trace_end_d_line_counts_the_stop_boundarys_dispatch
+    skip "lm trace writes the end D line's step of docs/lockstep.md 3 once TODO.md's tools/lm/trace.c item lands"
+    release = release_disk
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "trace.txt")
+      _, err, status = lm("trace", "--full", "3", "--interval", "2", "--count", "3", PROM, release, path)
+      assert_equal 0, status.exitstatus, err
+      records = File.readlines(path).grep_v(/\A#/)
+      assert_equal %w[I I D I D], records.map { _1[0] }
+      i2, d2, i3, d3 = records.drop(1).map { Integer(_1.split.last, 10) }
+      assert_equal [i2, i3 + 1], [d2, d3]
+    end
+  end
+
   def test_trace_refuses_bad_usage_without_writing
     Dir.mktmpdir do |dir|
       out = File.join(dir, "trace.txt")

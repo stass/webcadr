@@ -659,15 +659,21 @@ that falls outside or between its packages.
   trace) and `lm trace --micro`, which do not exist; the tree has
   `lm trace-compare` and `lm micro-record`. Decide whether tracing from a
   state image is still the target, and edit the design in place (spec role).
-- [Low] tools/lm/trace.c, docs/lockstep.md 3 and 5, docs/reference.md (Trace
-  file): the run's last `D` line carries the step at which it was written.
-  `lm trace` writes it at the stop boundary, the same step as that
-  boundary's `I` line (2037845 at boundary 3); the reference writes it at
-  exit, one step later (2037846), so `lm trace-compare` reports a `step`
-  difference at the end of two traces whose `--interval` does not divide
-  `--count`. With the interval 1 they agree (test_lm_trace_compare.rb).
-  Spec role: settle which step the end `D` line names and say so in both
-  documents; then the tracer or the fork follows.
+- [Low] tools/lm/trace.c `lm_trace_main`: the end `D` line carries
+  `w.step`, the dispatch step of the last record, where docs/lockstep.md
+  section 3 gives it the reference's value: `m->counts.steps` when the
+  run ends, plus 1 only when `trace_run` reached boundary `--count` (its
+  return value), so a boundary refused for its shape and any other stop
+  take the steps as they are. Also start `w.last_d` at `UINT64_MAX`, as
+  the adapter starts `written`: a run that stops before boundary 1 then
+  writes `D 0` with the digest basis, as the reference does, where it now
+  writes no `D` line and `lm trace-compare` reports that one trace ends
+  first. Then remove the `skip` from
+  `test_trace_end_d_line_counts_the_stop_boundarys_dispatch`
+  (tests/integration/test_lm_micro.rb) and
+  `test_lm_trace_end_d_line_equals_the_reference_line_written_at_exit`
+  (tests/integration/test_lm_trace_compare.rb); both need `LM_REF`, and
+  the first expects the end step 2037846 where the tracer writes 2037845.
 - [Low] docs/microcode-notes/pager-contract.md 14.1, docs/microcode-engine.md
   7.2: 14.1 lists what a checkpoint does not compare (free frames, the X2
   meters) while 7.2 says a field is excluded only by name with evidence and
@@ -688,14 +694,6 @@ that falls outside or between its packages.
 - [Low] `src/host/wasm.c`: the stop report exports only cause, upc and
   word, not an ACCESS stop's request and access, so a `FAULT` under Wasm
   is reported less precisely than `lm boot`'s `print_stop_detail`.
-- [Low] `vtime` at a `stop_at` boundary: `lm boot --boundaries 150000000`
-  stops with `vtime` 150742998 (icount 149999999, 743000 clock reads),
-  while the reference's log at the same stop says `virtual time
-  150742999 us at count 149999999`; at boundary 1 both say 14. The
-  screens are byte-identical. Spec role: settle whether the fork's log
-  (or its state file) counts the macroinstruction that completed at the
-  stop boundary, and state the stop point's `vtime` in engine 9.1 so a
-  state comparison at a `stop_at` boundary knows which to expect.
 
 - [Medium] src/cadr/run.c `deliver_input`: the run loop trusts its
   `lm_cadr_run_t` `log` (include/lm/cadr.h states the rule): a word the

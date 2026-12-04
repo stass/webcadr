@@ -258,9 +258,24 @@ With `trace_steps = 1` the trace is version 3: the header's first line is
 `# usim adapter trace 3`, and each `D` and `I` line ends in one more
 decimal field, `step`, the microinstruction steps completed since power-on
 when the line was written (`docs/micro-record.md` section 1 defines the
-step). On an `I` line that is the number of the dispatch step itself. The
-rest of the trace is as in version 2, which is what a run without the
-setting writes. The lines are complete only in deterministic mode. Traces are run data: keep them outside the repository
+step). On an `I` line that is the number of the dispatch step itself,
+and so it is on a `D` line written every `trace_interval` instructions,
+which the adapter writes at the boundary before its DISPATCH executes.
+At exit the adapter writes one more `D` line unless the last count
+already has one, after the machine stopped (`adapter_quit`). Its `step`
+depends on where the run stopped (the fork's `adapter_boundary`,
+`adapter_step` and `ucode_run`):
+
+- at `stop_at`, the boundary's DISPATCH completes and is counted before
+  the exit, so the step is one more than that DISPATCH's;
+- at a dispatch of unexpected shape, the DISPATCH completes too, but the
+  adapter has stopped counting steps, so the step is that DISPATCH's own;
+- at any other stop (a halt, the wall-time limit), it is the steps
+  completed.
+
+A trace whose `stop_at` is a multiple of `trace_interval` ends instead
+with the boundary's own `D` line. The rest of the trace is as in version
+2, which is what a run without the setting writes. The lines are complete only in deterministic mode. Traces are run data: keep them outside the repository
 (`/Volumes/Optaine/lispm/traces` on the development machine).
 
 ### Deterministic mode: record and replay
@@ -285,7 +300,17 @@ function of the disk, the configuration and the event log
   boundary advance the counter several times but raise one TV interrupt);
   the interval timer interrupt (vector 274) comes 16 v microseconds after
   the guest writes v. No host timer runs, and idling is off. At exit the
-  log says `adapter: virtual time T us at count N, R clock reads`.
+  log says `adapter: virtual time T us at count N, R clock reads`. N is
+  the count before the last boundary dispatched (`stop_at` - 1 at a
+  `stop_at` stop), and T is read after that boundary's work, which
+  counts the microsecond of the macroinstruction before it: T is N + R
+  (the fork's `adapter_events_at_boundary`, which `adapter_boundary`
+  calls after the boundary's export and before its `stop_at` test, and
+  `adapter_events_quit`). An image exported at that boundary, and T0
+  stopped at it, are before the boundary's work, so their `vtime` is
+  R + N - 1, or R when N is 0. After a `stop_at` stop the line therefore
+  says one microsecond more than the stopped machine's `vtime` whenever
+  N is not 0, and a comparison subtracts it.
 - **Time of day is configured.** `start_time = YYYY-MM-DD HH:MM:SS` (GMT,
   1900-2035) in the `[adapter]` section is the time the local TIME server
   reports at virtual time 0; it answers `start_time` plus the virtual

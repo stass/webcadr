@@ -87,7 +87,8 @@ class TestLmTraceCompare < Minitest::Test
   # trace_interval equal to lm trace's options), lm trace runs T0 to the
   # same boundary, and lm trace-compare finds the traces the same. The
   # interval is 1 because the reference writes its last D line one step
-  # after lm trace writes its own (TODO.md, Run loop and lockstep).
+  # after lm trace writes its own (TODO.md, tools/lm/trace.c); the test
+  # below compares that line.
   def test_lm_trace_equals_the_reference_trace_to_the_third_boundary
     ref = ENV.fetch("LM_REF", "")
     disk = File.join(ref, "disk-sys-100-0.img")
@@ -95,13 +96,35 @@ class TestLmTraceCompare < Minitest::Test
                                                               File.file?(disk)
 
     Dir.mktmpdir("trace-lockstep", ref) do |dir|
-      reference = run_reference(dir)
+      reference = run_reference(dir, full: BOUNDARIES, interval: 1)
       t0 = File.join(dir, "t0.txt")
       _, err, status = Open3.capture3(LM, "trace", "--full", BOUNDARIES.to_s, "--interval", "1",
                                       "--count", BOUNDARIES.to_s, PROM, disk, t0)
       assert_equal 0, status.exitstatus, err
       out, err, status = Open3.capture3(LM, "trace-compare", reference, t0)
       assert_equal [0, "same: #{2 * BOUNDARIES} I and D lines\n", ""], [status.exitstatus, out, err]
+    end
+  end
+
+  # The reference stopped at boundary 3 with an interval of 2 writes I lines
+  # for boundaries 1 and 2, the D line of boundary 2, and a D line for
+  # boundary 3 at exit, after boundary 3's DISPATCH completed. lm trace with
+  # the same options writes the same four lines (docs/lockstep.md section 3).
+  def test_lm_trace_end_d_line_equals_the_reference_line_written_at_exit
+    skip "lm trace writes the end D line's step of docs/lockstep.md 3 once TODO.md's tools/lm/trace.c item lands"
+    ref = ENV.fetch("LM_REF", "")
+    disk = File.join(ref, "disk-sys-100-0.img")
+    skip "LM_REF holds no usim build and release disk" unless File.executable?(File.join(ref, "usim", "usim")) &&
+                                                              File.file?(disk)
+
+    Dir.mktmpdir("trace-lockstep", ref) do |dir|
+      reference = run_reference(dir, full: 2, interval: 2)
+      t0 = File.join(dir, "t0.txt")
+      _, err, status = Open3.capture3(LM, "trace", "--full", "2", "--interval", "2",
+                                      "--count", BOUNDARIES.to_s, PROM, disk, t0)
+      assert_equal 0, status.exitstatus, err
+      out, err, status = Open3.capture3(LM, "trace-compare", reference, t0)
+      assert_equal [0, "same: 4 I and D lines\n", ""], [status.exitstatus, out, err]
     end
   end
 
@@ -115,11 +138,12 @@ class TestLmTraceCompare < Minitest::Test
     Open3.capture3(LM, "trace-compare", *paths)
   end
 
-  # Runs the reference to the boundary under DIR and returns its trace's path.
-  def run_reference(dir)
+  # Runs the reference to the boundary under DIR with trace_full FULL and
+  # trace_interval INTERVAL, and returns its trace's path.
+  def run_reference(dir, full:, interval:)
     ini = File.join(dir, "adapter.ini")
     File.write(ini, "[adapter]\nrecord = events.log\ntrace = trace.txt\ntrace_steps = 1\n" \
-                    "trace_full = #{BOUNDARIES}\ntrace_interval = 1\nstop_at = #{BOUNDARIES}\n")
+                    "trace_full = #{full}\ntrace_interval = #{interval}\nstop_at = #{BOUNDARIES}\n")
     run = File.join(dir, "usim")
     output, status = Open3.capture2e(File.join(ROOT, "reference", "run-usim.sh"), run,
                                      REFERENCE_SECONDS.to_s, ini)

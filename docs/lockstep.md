@@ -115,9 +115,24 @@ line gives the digest of the boundaries up to `count`.
 
 `lm trace` writes an `I` line for each of the first `--full` boundaries
 (default all), a `D` line every `--interval` boundaries (default 1000000)
-and one at the end, and stops at boundary `--count`. It stops with a report
-naming the step and the word at a boundary whose DISPATCH lacks the
-adapter's five-condition shape (engine 7.1), as the adapter does. It writes
+and one at the end unless a `D` line for the last count was already
+written, and stops at boundary `--count`. It stops with a report naming
+the step and the word at a boundary whose DISPATCH lacks the adapter's
+five-condition shape (engine 7.1), as the adapter does.
+
+A `D` line every `--interval` boundaries carries the boundary's dispatch
+step, as its `I` line does. The end line carries the `step` the
+reference's line written at exit has ([`reference.md`](reference.md),
+Trace file):
+
+* at boundary `--count`, one more than the boundary's dispatch step,
+  because the reference completes and counts that DISPATCH before it
+  exits;
+* at a boundary refused for its shape, the boundary's dispatch step;
+* after any other stop, the steps completed, the step of a halt
+  included.
+
+`lm trace` writes
 no `X` lines: those mark the events the reference delivered (`disk`,
 `device`, `tick`, `timer`, `input`, `pending`) and the readers skip them.
 
@@ -249,7 +264,7 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | `lm trace-compare` as a command: same, a changed field, a trace that ends first, malformed input, usage | `tests/integration/test_lm_trace_compare.rb` |
 | `lm trace` against the reference's trace from power-on | `tests/integration/test_lm_trace_compare.rb` (reference; three boundaries) |
 | `tools/micro-lockstep`: T0's record equals the reference's from power-on | `tests/integration/test_micro_lockstep.rb` (reference; the first steps), `make check-micro-lockstep` (the whole PROM, gate G1p) |
-| The cold boot's screen against the reference's | `tests/integration/test_boot_screen.rb` (reference) |
+| The cold boot's screen against the reference's, and `lm boot`'s `vtime` against the reference log's | `tests/integration/test_boot_screen.rb` (reference) |
 | A typed session replayed to the reference's screen | `tests/integration/test_replay_screen.rb` (reference) |
 | The whole images at four checkpoints, `--save-state-at`, `lm state-diff` | `tests/integration/test_g2_images.rb`, `make check-g2` (reference) |
 

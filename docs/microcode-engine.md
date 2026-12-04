@@ -1053,7 +1053,13 @@ Deterministic mode uses the reference's rule (`docs/reference.md`; usim's
   before the boundary's work, is the clock reads so far plus `icount` -
   1, or the clock reads alone while `icount` is 0. The first clock read
   after boundary 1 (step 2,036,164) therefore returns the number of
-  clock reads before it, as the reference's micro record shows.
+  clock reads before it, as the reference's micro record shows. A
+  `BOUNDARY` stop is before the boundary's work (7.1), so a machine
+  stopped at boundary `icount` + 1 has this `vtime`, as the image the
+  adapter exports there does. After a `stop_at` stop at that boundary
+  the reference's log line at exit reads the time after the boundary's
+  work and says one more whenever `icount` is not 0
+  (`docs/reference.md`, Deterministic mode).
 * The 60 Hz tick is due at each multiple of 16,667 microseconds and is
   raised at the first boundary that reaches it. Each multiple `vtime` has
   passed counts the 60-cycle counter once (modulo 65,536), the TV raises
