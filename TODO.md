@@ -122,17 +122,11 @@ that falls outside or between its packages.
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
 - [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
-  section (docs/state-contract.md 2.3: TV memory and control register,
-  IOB CSR, mouse registers, Chaosnet interface, clock latch), so every
-  export loads with that state unknown and stops at its first keyboard
-  event, TV access, tick, mouse read or Chaosnet access (device contract
-  8). Write DEVS from the reference's device registers, keeping the
-  TV control word to bits 0-3 (the reference stores the whole word,
-  device contract 6.2) and refusing an export whose Chaosnet buffers
-  exceed 255 received or 253 transmit words (decimal), which the reader
-  rejects. The bus
-  interface status stays raw in MACH; which of its bits belong to a
-  device model is still to be classified (state contract 1.3).
+  section, so every export loads with the device registers unknown. Write
+  the record `profiles/100/devices.json` `devs` frames (docs/device-contract.md
+  section 2) from the reference's device registers, refusing an export
+  whose state the reader would reject (for example Chaosnet buffers over
+  their bounds).
 - [Low] usim fork (`adapter-export.c`): a stack page swapped out while its
   words are still in the PDL buffer stops the export; writing those words
   into the disk copy would remove the limit if a run ever meets one.
@@ -502,9 +496,6 @@ that falls outside or between its packages.
 - [Low] src/isa/decode.c: `required_destinations` (isa.json) is not
   applied: a misc instruction with a destination its entry does not allow
   decodes legal.
-- [Low] docs/device-contract.md 2.4: "a list of more than 177777 CCWs stops
-  before CCW 200000" is ambiguous by one; settle the wording when the
-  transfer is specified (S2.2a).
 
 ### Build
 

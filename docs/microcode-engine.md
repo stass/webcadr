@@ -866,8 +866,8 @@ hash table is tool code over the profile's layout tables.
 
 ### 8.2 Devices
 
-Each device is its registers at their bus addresses (`io.json`), an
-interrupt request and a reset.
+Each device is its registers at their bus addresses (`devices.json`,
+agreeing with `io.json`), an interrupt request and a reset.
 
 | Device | Bus address (octal) | Model |
 |---|---|---|

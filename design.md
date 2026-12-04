@@ -133,6 +133,7 @@ no source text.
 | Table | Content | Used by |
 |---|---|---|
 | `cadr` | microinstruction fields, functional sources and destinations, ALU function table, byte mask rule, jump conditions, transfer types, map layout, bus map, microload file format | T0, the tiers, `tools/uasm` |
+| `devices` | device register semantics, interrupts, bus reset, the device record's fields | devices, the state image |
 | `io` | device register addresses and layouts, interrupt assignments, display geometry | devices |
 | `ucode` | one record per microload, keyed by the SHA-256 of its control store: the boundary dispatch address and the registers the boundary record reads; Lisp-visible microcode variables and error-table entries | the run loop through the fetch source's lookup (4.2); tools |
 | `disk` | label format, partition table, band header, block geometry | disk attach, `lm label`, band reader |
@@ -429,14 +430,16 @@ Walking the guest's page hash table is tool code over the profile's
 layout tables.
 
 The disk is synchronous: a transfer completes inside the step that starts
-it, as the oracle's does (E5). A base read that fails, a block outside the
-disk or a full overlay stops the run; the engine never fabricates a
-controller status.
+it, as the oracle's does (E5). A base read that fails or a full overlay
+stops the run, and the engine never fabricates a controller status; a
+disk address outside the geometry is the guest-visible seek error the
+oracle reports (`devices.json`).
 
 ### 7.2 Devices
 
-Each device is its registers at their bus addresses (`io.json`), an
-interrupt request and a reset entry. The interrupt microcode fills the
+Each device is its registers at their bus addresses (`devices.json`,
+agreeing with `io.json`), an interrupt request and a reset entry. The
+interrupt microcode fills the
 guest's buffers, as on the CADR. The device models are
 [engine](docs/microcode-engine.md) 8.2;
 [the device contract](docs/device-contract.md) gives each register, its
