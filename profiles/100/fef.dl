@@ -1,0 +1,963 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% The fef table, written by profiles/100/extract from the
+% System 100 release; do not edit. rules/fef.dl and rules/metadata.dl
+% say what must hold of these facts; docs/profile-datalog.md is the design.
+
+archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file("sys/cold/qcom.lisp", "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+cited_file("sys/sys/qclap.lisp", "04b3263a8d2acf7b419580c79e2121cc4ca35fb823f7582990f66d961cef1c9d").
+cited_file("sys/sys/qcp1.lisp", "77816e7d1e04c9ccacbde2f144f0bce597c10c27fde10b6a6ea7605480dc13d6").
+cited_file("sys/sys/qfasl.lisp", "d6e657cea0554361b7ed831b65b98523495947d4747a7aff10235585875378ef").
+cited_file("sys/sys2/describe.lisp", "d7623e17f325bb4611e37ffe7324d14eab2dad66bb5e3695660c8eab1243628e").
+cited_file("sys/sys2/disass.lisp", "c5fb32231a5c3c158d072b52c0fee050bbad8d7016be01202a0871d20bbe6581").
+cited_file("sys/sys2/sgdefs.lisp", "c073fb430e2181ec4e80b78169c16249be053335d9f6b71f7eaddd763649eae2").
+cited_file("sys/ucadr/uc-call-return.lisp", "afe0fb8a6908a399412714c2e5186eeac02f4bfdb615a80f8569c1ff87b34a0d").
+cited_file("sys/ucadr/uc-parameters.lisp", "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50").
+cited_file("sys/ucadr/uc-storage-allocation.lisp", "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31").
+
+% header_words
+source(fef_header_words, list, "FEFHI-INDEXES").
+cite_line(fef_header_words, "sys/cold/qcom.lisp", 760).
+fef_assignment(fef_header_words_assignment, fef_header_words, 0, 0, 1).
+cite_line(fef_header_words_assignment, "sys/cold/qcom.lisp", 1428).
+fef_code(fef_header_words_entries0, fef_header_words, 0, "%FEFHI-IPC", 0, 0o0).
+cite_line(fef_header_words_entries0, "sys/cold/qcom.lisp", 761).
+fef_code(fef_header_words_entries1, fef_header_words, 1, "%FEFHI-STORAGE-LENGTH", 1, 0o1).
+cite_line(fef_header_words_entries1, "sys/cold/qcom.lisp", 762).
+fef_code(fef_header_words_entries2, fef_header_words, 2, "%FEFHI-FCTN-NAME", 2, 0o2).
+cite_line(fef_header_words_entries2, "sys/cold/qcom.lisp", 763).
+fef_code(fef_header_words_entries3, fef_header_words, 3, "%FEFHI-FAST-ARG-OPT", 3, 0o3).
+cite_line(fef_header_words_entries3, "sys/cold/qcom.lisp", 764).
+fef_code(fef_header_words_entries4, fef_header_words, 4, "%FEFHI-SV-BITMAP", 4, 0o4).
+cite_line(fef_header_words_entries4, "sys/cold/qcom.lisp", 765).
+fef_code(fef_header_words_entries5, fef_header_words, 5, "%FEFHI-MISC", 5, 0o5).
+cite_line(fef_header_words_entries5, "sys/cold/qcom.lisp", 766).
+fef_code(fef_header_words_entries6, fef_header_words, 6, "%FEFHI-SPECIAL-VALUE-CELL-PNTRS", 6, 0o6).
+cite_line(fef_header_words_entries6, "sys/cold/qcom.lisp", 767).
+
+% header_length
+fef_header_length(fef_header_length, 6).
+fef_header_length_name(fef_header_length, 0, "IFEFOFF").
+fef_header_length_name(fef_header_length, 1, "%FEF-HEADER-LENGTH").
+status(fef_header_length, derived).
+rule(fef_header_length, "the number of FEFHI-INDEXES less one").
+confirm(fef_header_length, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world").
+source(fef_header_length_from0, name, "IFEFOFF").
+cite_line(fef_header_length_from0, "sys/cold/qcom.lisp", 770).
+derived_from(fef_header_length, fef_header_length_from0).
+source(fef_header_length_from1, name, "%FEF-HEADER-LENGTH").
+cite_line(fef_header_length_from1, "sys/cold/qcom.lisp", 771).
+derived_from(fef_header_length, fef_header_length_from1).
+source(fef_header_length_from2, name, "FEFHI-INDEXES").
+cite_line(fef_header_length_from2, "sys/cold/qcom.lisp", 760).
+derived_from(fef_header_length, fef_header_length_from2).
+
+% header_fields
+source(fef_header_fields, list, "FEFH-CONSTANT-VALUES").
+cite_line(fef_header_fields, "sys/cold/qcom.lisp", 726).
+fef_constant(fef_header_fields_entries0, fef_header_fields, 0, "%FEFH-PC", 0o77777).
+fef_mask_of(fef_header_fields_entries0, "%%FEFH-PC").
+cite_line(fef_header_fields_entries0, "sys/cold/qcom.lisp", 727).
+fef_constant(fef_header_fields_entries1, fef_header_fields, 1, "%FEFH-NO-ADL", 0o1000000).
+fef_mask_of(fef_header_fields_entries1, "%%FEFH-NO-ADL").
+cite_line(fef_header_fields_entries1, "sys/cold/qcom.lisp", 728).
+fef_constant(fef_header_fields_entries2, fef_header_fields, 2, "%FEFH-FAST-ARG", 0o400000).
+fef_mask_of(fef_header_fields_entries2, "%%FEFH-FAST-ARG").
+cite_line(fef_header_fields_entries2, "sys/cold/qcom.lisp", 729).
+fef_constant(fef_header_fields_entries3, fef_header_fields, 3, "%FEFH-SV-BIND", 0o200000).
+fef_mask_of(fef_header_fields_entries3, "%%FEFH-SV-BIND").
+cite_line(fef_header_fields_entries3, "sys/cold/qcom.lisp", 730).
+fef_constant(fef_header_fields_entries4, fef_header_fields, 4, "%%FEFH-PC", 0o17).
+fef_byte(fef_header_fields_entries4, 0, 15).
+cite_line(fef_header_fields_entries4, "sys/cold/qcom.lisp", 731).
+fef_constant(fef_header_fields_entries5, fef_header_fields, 5, "%%FEFH-PC-IN-WORDS", 0o116).
+fef_byte(fef_header_fields_entries5, 1, 14).
+cite_line(fef_header_fields_entries5, "sys/cold/qcom.lisp", 732).
+fef_constant(fef_header_fields_entries6, fef_header_fields, 6, "%%FEFH-NO-ADL", 0o2201).
+fef_byte(fef_header_fields_entries6, 18, 1).
+cite_line(fef_header_fields_entries6, "sys/cold/qcom.lisp", 733).
+fef_constant(fef_header_fields_entries7, fef_header_fields, 7, "%%FEFH-GET-SELF-MAPPING-TABLE", 0o1701).
+fef_byte(fef_header_fields_entries7, 15, 1).
+cite_line(fef_header_fields_entries7, "sys/cold/qcom.lisp", 734).
+fef_constant(fef_header_fields_entries8, fef_header_fields, 8, "%%FEFH-FAST-ARG", 0o2101).
+fef_byte(fef_header_fields_entries8, 17, 1).
+cite_line(fef_header_fields_entries8, "sys/cold/qcom.lisp", 735).
+fef_constant(fef_header_fields_entries9, fef_header_fields, 9, "%%FEFH-SV-BIND", 0o2001).
+fef_byte(fef_header_fields_entries9, 16, 1).
+cite_line(fef_header_fields_entries9, "sys/cold/qcom.lisp", 736).
+
+% header_word_fields
+source(fef_header_word_fields, list, "FEFHI-VALUES").
+cite_line(fef_header_word_fields, "sys/cold/qcom.lisp", 773).
+fef_constant(fef_header_word_fields_entries0, fef_header_word_fields, 0, "%%FEFHI-FSO-MIN-ARGS", 0o606).
+fef_byte(fef_header_word_fields_entries0, 6, 6).
+cite_line(fef_header_word_fields_entries0, "sys/cold/qcom.lisp", 774).
+fef_constant(fef_header_word_fields_entries1, fef_header_word_fields, 1, "%%FEFHI-FSO-MAX-ARGS", 0o6).
+fef_byte(fef_header_word_fields_entries1, 0, 6).
+cite_line(fef_header_word_fields_entries1, "sys/cold/qcom.lisp", 775).
+fef_constant(fef_header_word_fields_entries2, fef_header_word_fields, 2, "%%FEFHI-MS-LOCAL-BLOCK-LENGTH", 0o7).
+fef_byte(fef_header_word_fields_entries2, 0, 7).
+cite_line(fef_header_word_fields_entries2, "sys/cold/qcom.lisp", 776).
+fef_constant(fef_header_word_fields_entries3, fef_header_word_fields, 3, "%%FEFHI-MS-ARG-DESC-ORG", 0o710).
+fef_byte(fef_header_word_fields_entries3, 7, 8).
+cite_line(fef_header_word_fields_entries3, "sys/cold/qcom.lisp", 777).
+fef_constant(fef_header_word_fields_entries4, fef_header_word_fields, 4, "%%FEFHI-MS-BIND-DESC-LENGTH", 0o1710).
+fef_byte(fef_header_word_fields_entries4, 15, 8).
+cite_line(fef_header_word_fields_entries4, "sys/cold/qcom.lisp", 778).
+fef_constant(fef_header_word_fields_entries5, fef_header_word_fields, 5, "%%FEFHI-MS-DEBUG-INFO-PRESENT", 0o2701).
+fef_byte(fef_header_word_fields_entries5, 23, 1).
+cite_line(fef_header_word_fields_entries5, "sys/cold/qcom.lisp", 779).
+fef_constant(fef_header_word_fields_entries6, fef_header_word_fields, 6, "%%FEFHI-SVM-ACTIVE", 0o2601).
+fef_byte(fef_header_word_fields_entries6, 22, 1).
+cite_line(fef_header_word_fields_entries6, "sys/cold/qcom.lisp", 780).
+fef_constant(fef_header_word_fields_entries7, fef_header_word_fields, 7, "%FEFHI-SVM-ACTIVE", 0o20000000).
+fef_mask_of(fef_header_word_fields_entries7, "%%FEFHI-SVM-ACTIVE").
+cite_line(fef_header_word_fields_entries7, "sys/cold/qcom.lisp", 781).
+fef_constant(fef_header_word_fields_entries8, fef_header_word_fields, 8, "%%FEFHI-SVM-BITS", 0o26).
+fef_byte(fef_header_word_fields_entries8, 0, 22).
+cite_line(fef_header_word_fields_entries8, "sys/cold/qcom.lisp", 782).
+fef_constant(fef_header_word_fields_entries9, fef_header_word_fields, 9, "%%FEFHI-SVM-HIGH-BIT", 0o2501).
+fef_byte(fef_header_word_fields_entries9, 21, 1).
+cite_line(fef_header_word_fields_entries9, "sys/cold/qcom.lisp", 783).
+
+% accessors
+fef_accessor_form("DEFINE-OFFSET-BYTE-MACROS").
+fef_accessor(fef_accessors_entries0, 0, "FEF-INITIAL-PC", 0, "%FEFHI-IPC", "%%FEFH-PC").
+fef_accessor_byte(fef_accessors_entries0, 0, 15).
+cite_line(fef_accessors_entries0, "sys/sys2/sgdefs.lisp", 190).
+fef_accessor(fef_accessors_entries1, 1, "FEF-NO-ADL-P", 0, "%FEFHI-IPC", "%%FEFH-NO-ADL").
+fef_accessor_byte(fef_accessors_entries1, 18, 1).
+cite_line(fef_accessors_entries1, "sys/sys2/sgdefs.lisp", 191).
+fef_accessor(fef_accessors_entries2, 2, "FEF-FAST-ARGUMENT-OPTION-P", 0, "%FEFHI-IPC", "%%FEFH-FAST-ARG").
+fef_accessor_byte(fef_accessors_entries2, 17, 1).
+cite_line(fef_accessors_entries2, "sys/sys2/sgdefs.lisp", 192).
+fef_accessor(fef_accessors_entries3, 3, "FEF-SPECIALS-BOUND-P", 0, "%FEFHI-IPC", "%%FEFH-SV-BIND").
+fef_accessor_byte(fef_accessors_entries3, 16, 1).
+cite_line(fef_accessors_entries3, "sys/sys2/sgdefs.lisp", 193).
+fef_accessor(fef_accessors_entries4, 4, "FEF-LENGTH", 1, "%FEFHI-STORAGE-LENGTH", "%%Q-POINTER").
+fef_accessor_byte(fef_accessors_entries4, 0, 25).
+cite_line(fef_accessors_entries4, "sys/sys2/sgdefs.lisp", 194).
+fef_accessor(fef_accessors_entries5, 5, "FEF-FAST-ARGUMENT-OPTION-WORD", 3, "%FEFHI-FAST-ARG-OPT", "%%Q-POINTER").
+fef_accessor_byte(fef_accessors_entries5, 0, 25).
+cite_line(fef_accessors_entries5, "sys/sys2/sgdefs.lisp", 196).
+fef_accessor(fef_accessors_entries6, 6, "FEF-BIT-MAP-P", 4, "%FEFHI-SV-BITMAP", "%%FEFHI-SVM-ACTIVE").
+fef_accessor_byte(fef_accessors_entries6, 22, 1).
+cite_line(fef_accessors_entries6, "sys/sys2/sgdefs.lisp", 197).
+fef_accessor(fef_accessors_entries7, 7, "FEF-BIT-MAP", 4, "%FEFHI-SV-BITMAP", "%%FEFHI-SVM-BITS").
+fef_accessor_byte(fef_accessors_entries7, 0, 22).
+cite_line(fef_accessors_entries7, "sys/sys2/sgdefs.lisp", 198).
+fef_accessor(fef_accessors_entries8, 8, "FEF-NUMBER-OF-REAL-LOCALS", 5, "%FEFHI-MISC", "%%FEFHI-MS-LOCAL-BLOCK-LENGTH").
+fef_accessor_byte(fef_accessors_entries8, 0, 7).
+cite_line(fef_accessors_entries8, "sys/sys2/sgdefs.lisp", 199).
+fef_accessor(fef_accessors_entries9, 9, "FEF-ADL-ORIGIN", 5, "%FEFHI-MISC", "%%FEFHI-ARG-DESC-ORG").
+cite_line(fef_accessors_entries9, "sys/sys2/sgdefs.lisp", 200).
+status(fef_accessors_entries9, unverified).
+confirm(fef_accessors_entries9, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world; %%FEFHI-ARG-DESC-ORG is not defined in sys/cold/qcom.lisp").
+fef_accessor(fef_accessors_entries10, 10, "FEF-ADL-LENGTH", 5, "%FEFHI-MISC", "%%FEFHI-BIND-DESC-LENGTH").
+cite_line(fef_accessors_entries10, "sys/sys2/sgdefs.lisp", 201).
+status(fef_accessors_entries10, unverified).
+confirm(fef_accessors_entries10, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world; %%FEFHI-BIND-DESC-LENGTH is not defined in sys/cold/qcom.lisp").
+
+% start_pc
+fef_start_pc(fef_start_pc, 0, "%FEFHI-IPC", "%%FEFH-PC", 0, 15, "%%FEFH-PC-IN-WORDS").
+status(fef_start_pc, derived).
+rule(fef_start_pc, "the start PC, in halfwords from the FEF's first word (as FEF-INSTRUCTION counts them), is the field FEF-INITIAL-PC reads; %%FEFH-PC-IN-WORDS is that PC halved").
+confirm(fef_start_pc, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world").
+source(fef_start_pc_from0, name, "FEF-INITIAL-PC").
+cite_line(fef_start_pc_from0, "sys/sys2/sgdefs.lisp", 190).
+derived_from(fef_start_pc, fef_start_pc_from0).
+source(fef_start_pc_from1, name, "%%FEFH-PC-IN-WORDS").
+cite_line(fef_start_pc_from1, "sys/cold/qcom.lisp", 732).
+derived_from(fef_start_pc, fef_start_pc_from1).
+source(fef_start_pc_from2, name, "%%FEFH-PC").
+cite_line(fef_start_pc_from2, "sys/ucadr/uc-call-return.lisp", 2158).
+derived_from(fef_start_pc, fef_start_pc_from2).
+fef_source_label(fef_start_pc_from2, "QLENTR").
+
+% instruction_fetch
+fef_instruction_fetch(fef_instruction_fetch, "FEF-INSTRUCTION", 2, "the halfword at PC is in word PC/2 (rounded down) of the FEF, in field even_pc when PC is even and odd_pc when it is odd").
+fef_fetch_half(fef_instruction_fetch, even_pc, "%%Q-LOW-HALF", 0, 16).
+fef_fetch_half(fef_instruction_fetch, odd_pc, "%%Q-HIGH-HALF", 16, 16).
+cite_line(fef_instruction_fetch, "sys/sys/qfasl.lisp", 947).
+
+% limit_pc
+fef_limit_pc(fef_limit_pc, "FEF-LIMIT-PC", 2, "the limit PC is twice the length in words, less one when the halfword before that is zero").
+fef_limit_length(fef_limit_pc, "FEF-LENGTH", 1, "%FEFHI-STORAGE-LENGTH", "%%Q-POINTER").
+cite_line(fef_limit_pc, "sys/sys/qfasl.lisp", 980).
+
+% argument_descriptor
+source(fef_argument_descriptor, list, "NUMERIC-ARG-DESC-INFO").
+cite_line(fef_argument_descriptor, "sys/cold/qcom.lisp", 518).
+fef_constant(fef_argument_descriptor_entries0, fef_argument_descriptor, 0, "%ARG-DESC-QUOTED-REST", 0o10000000).
+fef_mask_of(fef_argument_descriptor_entries0, "%%ARG-DESC-QUOTED-REST").
+cite_line(fef_argument_descriptor_entries0, "sys/cold/qcom.lisp", 519).
+fef_constant(fef_argument_descriptor_entries1, fef_argument_descriptor, 1, "%%ARG-DESC-QUOTED-REST", 0o2501).
+fef_byte(fef_argument_descriptor_entries1, 21, 1).
+cite_line(fef_argument_descriptor_entries1, "sys/cold/qcom.lisp", 520).
+fef_constant(fef_argument_descriptor_entries2, fef_argument_descriptor, 2, "%ARG-DESC-EVALED-REST", 0o4000000).
+fef_mask_of(fef_argument_descriptor_entries2, "%%ARG-DESC-EVALED-REST").
+cite_line(fef_argument_descriptor_entries2, "sys/cold/qcom.lisp", 521).
+fef_constant(fef_argument_descriptor_entries3, fef_argument_descriptor, 3, "%%ARG-DESC-EVALED-REST", 0o2401).
+fef_byte(fef_argument_descriptor_entries3, 20, 1).
+cite_line(fef_argument_descriptor_entries3, "sys/cold/qcom.lisp", 522).
+fef_constant(fef_argument_descriptor_entries4, fef_argument_descriptor, 4, "%%ARG-DESC-ANY-REST", 0o2402).
+fef_byte(fef_argument_descriptor_entries4, 20, 2).
+cite_line(fef_argument_descriptor_entries4, "sys/cold/qcom.lisp", 523).
+fef_constant(fef_argument_descriptor_entries5, fef_argument_descriptor, 5, "%ARG-DESC-FEF-QUOTE-HAIR", 0o2000000).
+fef_mask_of(fef_argument_descriptor_entries5, "%%ARG-DESC-FEF-QUOTE-HAIR").
+cite_line(fef_argument_descriptor_entries5, "sys/cold/qcom.lisp", 524).
+fef_constant(fef_argument_descriptor_entries6, fef_argument_descriptor, 6, "%%ARG-DESC-FEF-QUOTE-HAIR", 0o2301).
+fef_byte(fef_argument_descriptor_entries6, 19, 1).
+cite_line(fef_argument_descriptor_entries6, "sys/cold/qcom.lisp", 525).
+fef_constant(fef_argument_descriptor_entries7, fef_argument_descriptor, 7, "%ARG-DESC-INTERPRETED", 0o1000000).
+fef_mask_of(fef_argument_descriptor_entries7, "%%ARG-DESC-INTERPRETED").
+cite_line(fef_argument_descriptor_entries7, "sys/cold/qcom.lisp", 526).
+fef_constant(fef_argument_descriptor_entries8, fef_argument_descriptor, 8, "%%ARG-DESC-INTERPRETED", 0o2201).
+fef_byte(fef_argument_descriptor_entries8, 18, 1).
+cite_line(fef_argument_descriptor_entries8, "sys/cold/qcom.lisp", 527).
+fef_constant(fef_argument_descriptor_entries9, fef_argument_descriptor, 9, "%ARG-DESC-FEF-BIND-HAIR", 0o400000).
+fef_mask_of(fef_argument_descriptor_entries9, "%%ARG-DESC-FEF-BIND-HAIR").
+cite_line(fef_argument_descriptor_entries9, "sys/cold/qcom.lisp", 528).
+fef_constant(fef_argument_descriptor_entries10, fef_argument_descriptor, 10, "%%ARG-DESC-FEF-BIND-HAIR", 0o2101).
+fef_byte(fef_argument_descriptor_entries10, 17, 1).
+cite_line(fef_argument_descriptor_entries10, "sys/cold/qcom.lisp", 529).
+fef_constant(fef_argument_descriptor_entries11, fef_argument_descriptor, 11, "%%ARG-DESC-MIN-ARGS", 0o606).
+fef_byte(fef_argument_descriptor_entries11, 6, 6).
+cite_line(fef_argument_descriptor_entries11, "sys/cold/qcom.lisp", 530).
+fef_constant(fef_argument_descriptor_entries12, fef_argument_descriptor, 12, "%%ARG-DESC-MAX-ARGS", 0o6).
+fef_byte(fef_argument_descriptor_entries12, 0, 6).
+cite_line(fef_argument_descriptor_entries12, "sys/cold/qcom.lisp", 531).
+
+% fast_argument_option
+fef_fast_option(fef_fast_argument_option, 3, "%FEFHI-FAST-ARG-OPT", "NUMERIC-ARG-DESC-INFO", "%%FEFH-FAST-ARG").
+status(fef_fast_argument_option, derived).
+rule(fef_fast_argument_option, "when %%FEFH-FAST-ARG is set in the header, word %FEFHI-FAST-ARG-OPT is an argument descriptor: its fast-option fields are the argument descriptor's minimum and maximum fields").
+confirm(fef_fast_argument_option, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world").
+source(fef_fast_argument_option_from0, name, "%%FEFHI-FSO-MIN-ARGS").
+cite_line(fef_fast_argument_option_from0, "sys/cold/qcom.lisp", 774).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from0).
+source(fef_fast_argument_option_from1, name, "%%ARG-DESC-MIN-ARGS").
+cite_line(fef_fast_argument_option_from1, "sys/cold/qcom.lisp", 530).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from1).
+source(fef_fast_argument_option_from2, name, "%%FEFHI-FSO-MAX-ARGS").
+cite_line(fef_fast_argument_option_from2, "sys/cold/qcom.lisp", 775).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from2).
+source(fef_fast_argument_option_from3, name, "%%ARG-DESC-MAX-ARGS").
+cite_line(fef_fast_argument_option_from3, "sys/cold/qcom.lisp", 531).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from3).
+source(fef_fast_argument_option_from4, name, "%%FEFH-FAST-ARG").
+cite_line(fef_fast_argument_option_from4, "sys/ucadr/uc-call-return.lisp", 2166).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from4).
+fef_source_label(fef_fast_argument_option_from4, "QLENTR-NOT-METHOD").
+source(fef_fast_argument_option_from5, name, "%FEFHI-FAST-ARG-OPT").
+cite_line(fef_fast_argument_option_from5, "sys/ucadr/uc-call-return.lisp", 2167).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from5).
+fef_source_label(fef_fast_argument_option_from5, "QLENTR-NOT-METHOD").
+source(fef_fast_argument_option_from6, name, "%%ARG-DESC-QUOTED-REST").
+cite_line(fef_fast_argument_option_from6, "sys/ucadr/uc-call-return.lisp", 2171).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from6).
+fef_source_label(fef_fast_argument_option_from6, "QLENTR-NOT-METHOD").
+source(fef_fast_argument_option_from7, name, "%%ARG-DESC-EVALED-REST").
+cite_line(fef_fast_argument_option_from7, "sys/ucadr/uc-call-return.lisp", 2172).
+derived_from(fef_fast_argument_option, fef_fast_argument_option_from7).
+fef_source_label(fef_fast_argument_option_from7, "QLENTR-NOT-METHOD").
+
+% adl_fields
+source(fef_adl_fields, list, "ARG-DESC-FIELD-VALUES").
+cite_line(fef_adl_fields, "sys/cold/qcom.lisp", 537).
+fef_constant(fef_adl_fields_entries0, fef_adl_fields, 0, "%FEF-ARG-SYNTAX", 0o160).
+fef_mask_of(fef_adl_fields_entries0, "%%FEF-ARG-SYNTAX").
+cite_line(fef_adl_fields_entries0, "sys/cold/qcom.lisp", 538).
+fef_constant(fef_adl_fields_entries1, fef_adl_fields, 1, "%FEF-QUOTE-STATUS", 0o600).
+fef_mask_of(fef_adl_fields_entries1, "%%FEF-QUOTE-STATUS").
+cite_line(fef_adl_fields_entries1, "sys/cold/qcom.lisp", 539).
+fef_constant(fef_adl_fields_entries2, fef_adl_fields, 2, "%FEF-DES-DT", 0o17000).
+fef_mask_of(fef_adl_fields_entries2, "%%FEF-DES-DT").
+cite_line(fef_adl_fields_entries2, "sys/cold/qcom.lisp", 540).
+fef_constant(fef_adl_fields_entries3, fef_adl_fields, 3, "%FEF-INIT-OPTION", 0o17).
+fef_mask_of(fef_adl_fields_entries3, "%%FEF-INIT-OPTION").
+cite_line(fef_adl_fields_entries3, "sys/cold/qcom.lisp", 541).
+fef_constant(fef_adl_fields_entries4, fef_adl_fields, 4, "%FEF-SPECIAL-BIT", 0o40000).
+fef_mask_of(fef_adl_fields_entries4, "%%FEF-SPECIAL-BIT").
+cite_line(fef_adl_fields_entries4, "sys/cold/qcom.lisp", 542).
+fef_constant(fef_adl_fields_entries5, fef_adl_fields, 5, "%FEF-NAME-PRESENT", 0o200000).
+fef_mask_of(fef_adl_fields_entries5, "%%FEF-NAME-PRESENT").
+cite_line(fef_adl_fields_entries5, "sys/cold/qcom.lisp", 543).
+fef_constant(fef_adl_fields_entries6, fef_adl_fields, 6, "%%FEF-NAME-PRESENT", 0o2001).
+fef_byte(fef_adl_fields_entries6, 16, 1).
+cite_line(fef_adl_fields_entries6, "sys/cold/qcom.lisp", 545).
+fef_constant(fef_adl_fields_entries7, fef_adl_fields, 7, "%%FEF-SPECIAL-BIT", 0o1601).
+fef_byte(fef_adl_fields_entries7, 14, 1).
+cite_line(fef_adl_fields_entries7, "sys/cold/qcom.lisp", 546).
+fef_constant(fef_adl_fields_entries8, fef_adl_fields, 8, "%%FEF-SPECIALNESS", 0o1602).
+fef_byte(fef_adl_fields_entries8, 14, 2).
+cite_line(fef_adl_fields_entries8, "sys/cold/qcom.lisp", 547).
+fef_constant(fef_adl_fields_entries9, fef_adl_fields, 9, "%%FEF-FUNCTIONAL", 0o1501).
+fef_byte(fef_adl_fields_entries9, 13, 1).
+cite_line(fef_adl_fields_entries9, "sys/cold/qcom.lisp", 548).
+fef_constant(fef_adl_fields_entries10, fef_adl_fields, 10, "%%FEF-DES-DT", 0o1104).
+fef_byte(fef_adl_fields_entries10, 9, 4).
+cite_line(fef_adl_fields_entries10, "sys/cold/qcom.lisp", 549).
+fef_constant(fef_adl_fields_entries11, fef_adl_fields, 11, "%%FEF-QUOTE-STATUS", 0o702).
+fef_byte(fef_adl_fields_entries11, 7, 2).
+cite_line(fef_adl_fields_entries11, "sys/cold/qcom.lisp", 550).
+fef_constant(fef_adl_fields_entries12, fef_adl_fields, 12, "%%FEF-ARG-SYNTAX", 0o403).
+fef_byte(fef_adl_fields_entries12, 4, 3).
+cite_line(fef_adl_fields_entries12, "sys/cold/qcom.lisp", 551).
+fef_constant(fef_adl_fields_entries13, fef_adl_fields, 13, "%%FEF-INIT-OPTION", 0o4).
+fef_byte(fef_adl_fields_entries13, 0, 4).
+cite_line(fef_adl_fields_entries13, "sys/cold/qcom.lisp", 552).
+
+% adl_name_present
+source(fef_adl_name_present, list, "FEF-NAME-PRESENT").
+cite_line(fef_adl_name_present, "sys/cold/qcom.lisp", 559).
+fef_list_field(fef_adl_name_present, "%%FEF-NAME-PRESENT").
+fef_assignment(fef_adl_name_present_assignment, fef_adl_name_present, 16, 0, 1).
+cite_line(fef_adl_name_present_assignment, "sys/cold/qcom.lisp", 1425).
+fef_code(fef_adl_name_present_entries0, fef_adl_name_present, 0, "FEF-NM-NO", 0, 0o0).
+cite_line(fef_adl_name_present_entries0, "sys/cold/qcom.lisp", 560).
+fef_code(fef_adl_name_present_entries1, fef_adl_name_present, 1, "FEF-NM-YES", 1, 0o200000).
+cite_line(fef_adl_name_present_entries1, "sys/cold/qcom.lisp", 561).
+
+% adl_specialness
+source(fef_adl_specialness, list, "FEF-SPECIALNESS").
+cite_line(fef_adl_specialness, "sys/cold/qcom.lisp", 563).
+fef_list_field(fef_adl_specialness, "%%FEF-SPECIALNESS").
+fef_assignment(fef_adl_specialness_assignment, fef_adl_specialness, 14, 0, 1).
+cite_line(fef_adl_specialness_assignment, "sys/cold/qcom.lisp", 1427).
+fef_code(fef_adl_specialness_entries0, fef_adl_specialness, 0, "FEF-LOCAL", 0, 0o0).
+cite_line(fef_adl_specialness_entries0, "sys/cold/qcom.lisp", 564).
+fef_code(fef_adl_specialness_entries1, fef_adl_specialness, 1, "FEF-SPECIAL", 1, 0o40000).
+cite_line(fef_adl_specialness_entries1, "sys/cold/qcom.lisp", 565).
+fef_code(fef_adl_specialness_entries2, fef_adl_specialness, 2, "FEF-SPECIALNESS-UNUSED", 2, 0o100000).
+cite_line(fef_adl_specialness_entries2, "sys/cold/qcom.lisp", 566).
+fef_code(fef_adl_specialness_entries3, fef_adl_specialness, 3, "FEF-REMOTE", 3, 0o140000).
+cite_line(fef_adl_specialness_entries3, "sys/cold/qcom.lisp", 567).
+
+% adl_functional
+source(fef_adl_functional, list, "FEF-FUNCTIONAL").
+cite_line(fef_adl_functional, "sys/cold/qcom.lisp", 569).
+fef_list_field(fef_adl_functional, "%%FEF-FUNCTIONAL").
+fef_assignment(fef_adl_functional_assignment, fef_adl_functional, 13, 0, 1).
+cite_line(fef_adl_functional_assignment, "sys/cold/qcom.lisp", 1423).
+fef_code(fef_adl_functional_entries0, fef_adl_functional, 0, "FEF-FUNCTIONAL-DONTKNOW", 0, 0o0).
+cite_line(fef_adl_functional_entries0, "sys/cold/qcom.lisp", 570).
+fef_code(fef_adl_functional_entries1, fef_adl_functional, 1, "FEF-FUNCTIONAL-ARG", 1, 0o20000).
+cite_line(fef_adl_functional_entries1, "sys/cold/qcom.lisp", 571).
+
+% adl_data_types
+source(fef_adl_data_types, list, "FEF-DES-DT").
+cite_line(fef_adl_data_types, "sys/cold/qcom.lisp", 573).
+fef_list_field(fef_adl_data_types, "%%FEF-DES-DT").
+fef_assignment(fef_adl_data_types_assignment, fef_adl_data_types, 9, 0, 1).
+cite_line(fef_adl_data_types_assignment, "sys/cold/qcom.lisp", 1422).
+fef_code(fef_adl_data_types_entries0, fef_adl_data_types, 0, "FEF-DT-DONTCARE", 0, 0o0).
+cite_line(fef_adl_data_types_entries0, "sys/cold/qcom.lisp", 574).
+fef_code(fef_adl_data_types_entries1, fef_adl_data_types, 1, "FEF-DT-NUMBER", 1, 0o1000).
+cite_line(fef_adl_data_types_entries1, "sys/cold/qcom.lisp", 575).
+fef_code(fef_adl_data_types_entries2, fef_adl_data_types, 2, "FEF-DT-FIXNUM", 2, 0o2000).
+cite_line(fef_adl_data_types_entries2, "sys/cold/qcom.lisp", 576).
+fef_code(fef_adl_data_types_entries3, fef_adl_data_types, 3, "FEF-DT-SYM", 3, 0o3000).
+cite_line(fef_adl_data_types_entries3, "sys/cold/qcom.lisp", 577).
+fef_code(fef_adl_data_types_entries4, fef_adl_data_types, 4, "FEF-DT-ATOM", 4, 0o4000).
+cite_line(fef_adl_data_types_entries4, "sys/cold/qcom.lisp", 578).
+fef_code(fef_adl_data_types_entries5, fef_adl_data_types, 5, "FEF-DT-LIST", 5, 0o5000).
+cite_line(fef_adl_data_types_entries5, "sys/cold/qcom.lisp", 579).
+fef_code(fef_adl_data_types_entries6, fef_adl_data_types, 6, "FEF-DT-FRAME", 6, 0o6000).
+cite_line(fef_adl_data_types_entries6, "sys/cold/qcom.lisp", 580).
+
+% adl_quote_status
+source(fef_adl_quote_status, list, "FEF-QUOTE-STATUS").
+cite_line(fef_adl_quote_status, "sys/cold/qcom.lisp", 582).
+fef_list_field(fef_adl_quote_status, "%%FEF-QUOTE-STATUS").
+fef_assignment(fef_adl_quote_status_assignment, fef_adl_quote_status, 7, 0, 1).
+cite_line(fef_adl_quote_status_assignment, "sys/cold/qcom.lisp", 1426).
+fef_code(fef_adl_quote_status_entries0, fef_adl_quote_status, 0, "FEF-QT-DONTCARE", 0, 0o0).
+cite_line(fef_adl_quote_status_entries0, "sys/cold/qcom.lisp", 583).
+fef_code(fef_adl_quote_status_entries1, fef_adl_quote_status, 1, "FEF-QT-EVAL", 1, 0o200).
+cite_line(fef_adl_quote_status_entries1, "sys/cold/qcom.lisp", 584).
+fef_code(fef_adl_quote_status_entries2, fef_adl_quote_status, 2, "FEF-QT-QT", 2, 0o400).
+cite_line(fef_adl_quote_status_entries2, "sys/cold/qcom.lisp", 585).
+
+% adl_arg_syntax
+source(fef_adl_arg_syntax, list, "FEF-ARG-SYNTAX").
+cite_line(fef_adl_arg_syntax, "sys/cold/qcom.lisp", 587).
+fef_list_field(fef_adl_arg_syntax, "%%FEF-ARG-SYNTAX").
+fef_assignment(fef_adl_arg_syntax_assignment, fef_adl_arg_syntax, 4, 0, 1).
+cite_line(fef_adl_arg_syntax_assignment, "sys/cold/qcom.lisp", 1421).
+fef_code(fef_adl_arg_syntax_entries0, fef_adl_arg_syntax, 0, "FEF-ARG-REQ", 0, 0o0).
+cite_line(fef_adl_arg_syntax_entries0, "sys/cold/qcom.lisp", 588).
+fef_code(fef_adl_arg_syntax_entries1, fef_adl_arg_syntax, 1, "FEF-ARG-OPT", 1, 0o20).
+cite_line(fef_adl_arg_syntax_entries1, "sys/cold/qcom.lisp", 589).
+fef_code(fef_adl_arg_syntax_entries2, fef_adl_arg_syntax, 2, "FEF-ARG-REST", 2, 0o40).
+cite_line(fef_adl_arg_syntax_entries2, "sys/cold/qcom.lisp", 590).
+fef_code(fef_adl_arg_syntax_entries3, fef_adl_arg_syntax, 3, "FEF-ARG-AUX", 3, 0o60).
+cite_line(fef_adl_arg_syntax_entries3, "sys/cold/qcom.lisp", 591).
+fef_code(fef_adl_arg_syntax_entries4, fef_adl_arg_syntax, 4, "FEF-ARG-FREE", 4, 0o100).
+cite_line(fef_adl_arg_syntax_entries4, "sys/cold/qcom.lisp", 592).
+fef_code(fef_adl_arg_syntax_entries5, fef_adl_arg_syntax, 5, "FEF-ARG-INTERNAL", 5, 0o120).
+cite_line(fef_adl_arg_syntax_entries5, "sys/cold/qcom.lisp", 593).
+fef_code(fef_adl_arg_syntax_entries6, fef_adl_arg_syntax, 6, "FEF-ARG-INTERNAL-AUX", 6, 0o140).
+cite_line(fef_adl_arg_syntax_entries6, "sys/cold/qcom.lisp", 594).
+
+% adl_init_options
+source(fef_adl_init_options, list, "FEF-INIT-OPTION").
+cite_line(fef_adl_init_options, "sys/cold/qcom.lisp", 596).
+fef_list_field(fef_adl_init_options, "%%FEF-INIT-OPTION").
+fef_assignment(fef_adl_init_options_assignment, fef_adl_init_options, 0, 0, 1).
+cite_line(fef_adl_init_options_assignment, "sys/cold/qcom.lisp", 1424).
+fef_code(fef_adl_init_options_entries0, fef_adl_init_options, 0, "FEF-INI-NONE", 0, 0o0).
+cite_line(fef_adl_init_options_entries0, "sys/cold/qcom.lisp", 597).
+fef_code(fef_adl_init_options_entries1, fef_adl_init_options, 1, "FEF-INI-NIL", 1, 0o1).
+cite_line(fef_adl_init_options_entries1, "sys/cold/qcom.lisp", 598).
+fef_code(fef_adl_init_options_entries2, fef_adl_init_options, 2, "FEF-INI-PNTR", 2, 0o2).
+cite_line(fef_adl_init_options_entries2, "sys/cold/qcom.lisp", 599).
+fef_code(fef_adl_init_options_entries3, fef_adl_init_options, 3, "FEF-INI-C-PNTR", 3, 0o3).
+cite_line(fef_adl_init_options_entries3, "sys/cold/qcom.lisp", 600).
+fef_code(fef_adl_init_options_entries4, fef_adl_init_options, 4, "FEF-INI-OPT-SA", 4, 0o4).
+cite_line(fef_adl_init_options_entries4, "sys/cold/qcom.lisp", 601).
+fef_code(fef_adl_init_options_entries5, fef_adl_init_options, 5, "FEF-INI-COMP-C", 5, 0o5).
+cite_line(fef_adl_init_options_entries5, "sys/cold/qcom.lisp", 602).
+fef_code(fef_adl_init_options_entries6, fef_adl_init_options, 6, "FEF-INI-EFF-ADR", 6, 0o6).
+cite_line(fef_adl_init_options_entries6, "sys/cold/qcom.lisp", 603).
+fef_code(fef_adl_init_options_entries7, fef_adl_init_options, 7, "FEF-INI-SELF", 7, 0o7).
+cite_line(fef_adl_init_options_entries7, "sys/cold/qcom.lisp", 604).
+
+% adl_location
+fef_adl_location(fef_adl_location, "%FEFHI-MISC").
+fef_adl_bound(fef_adl_location, origin, "%%FEFHI-MS-ARG-DESC-ORG", 7, 8, "words").
+fef_adl_bound(fef_adl_location, length, "%%FEFHI-MS-BIND-DESC-LENGTH", 15, 8, "entries").
+fef_adl_origin_from(fef_adl_location, "the FEF's first word").
+status(fef_adl_location, derived).
+rule(fef_adl_location, "the ADL's first entry is the word origin words after the FEF's first word; the ADL is length entries, each one word followed by the words adl_entry_words gives, so a walk reads an entry, steps past its name and init words to the next entry and stops after length entries").
+confirm(fef_adl_location, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world").
+source(fef_adl_location_from0, name, "%%FEFHI-MS-ARG-DESC-ORG").
+cite_line(fef_adl_location_from0, "sys/ucadr/uc-call-return.lisp", 2398).
+derived_from(fef_adl_location, fef_adl_location_from0).
+fef_source_label(fef_adl_location_from0, "QRENT").
+fef_source_role(fef_adl_location_from0, "added to the FEF's address: the first entry's address").
+source(fef_adl_location_from1, name, "%%FEFHI-MS-BIND-DESC-LENGTH").
+cite_line(fef_adl_location_from1, "sys/ucadr/uc-call-return.lisp", 2399).
+derived_from(fef_adl_location, fef_adl_location_from1).
+fef_source_label(fef_adl_location_from1, "QRENT").
+fef_source_role(fef_adl_location_from1, "loaded as the count of entries left").
+source(fef_adl_location_from2, name, "M-E").
+cite_line(fef_adl_location_from2, "sys/ucadr/uc-call-return.lisp", 2410).
+derived_from(fef_adl_location, fef_adl_location_from2).
+fef_source_label(fef_adl_location_from2, "QBINDL").
+fef_source_role(fef_adl_location_from2, "counted down by one after reading an entry word").
+source(fef_adl_location_from3, name, "M-E").
+cite_line(fef_adl_location_from3, "sys/ucadr/uc-call-return.lisp", 2419).
+derived_from(fef_adl_location, fef_adl_location_from3).
+fef_source_label(fef_adl_location_from3, "QREW1").
+fef_source_role(fef_adl_location_from3, "counted down by one after reading an entry word").
+source(fef_adl_location_from4, name, "M-E").
+cite_line(fef_adl_location_from4, "sys/ucadr/uc-call-return.lisp", 2494).
+derived_from(fef_adl_location, fef_adl_location_from4).
+fef_source_label(fef_adl_location_from4, "QBD1").
+fef_source_role(fef_adl_location_from4, "counted down by one after reading an entry word").
+source(fef_adl_location_from5, name, "LAP-MFEF").
+cite_line(fef_adl_location_from5, "sys/sys/qclap.lisp", 470).
+derived_from(fef_adl_location, fef_adl_location_from5).
+fef_source_role(fef_adl_location_from5, "stores the value of tag DESC-LIST-ORG as the origin").
+source(fef_adl_location_from6, name, "QCOMPILE0").
+cite_line(fef_adl_location_from6, "sys/sys/qcp1.lisp", 553).
+derived_from(fef_adl_location, fef_adl_location_from6).
+fef_source_role(fef_adl_location_from6, "emits (QTAG DESC-LIST-ORG) with no word placed before the ADL").
+source(fef_adl_location_from7, name, "QLP2-Q").
+cite_line(fef_adl_location_from7, "sys/sys/qclap.lisp", 647).
+derived_from(fef_adl_location, fef_adl_location_from7).
+fef_source_role(fef_adl_location_from7, "defines the tag of (QTAG tag) as its halfword address halved").
+source(fef_adl_location_from8, name, "LAP-MFEF").
+cite_line(fef_adl_location_from8, "sys/sys/qclap.lisp", 469).
+derived_from(fef_adl_location, fef_adl_location_from8).
+fef_source_role(fef_adl_location_from8, "stores the entry count as the length").
+source(fef_adl_location_from9, name, "QLP-A-D-L").
+cite_line(fef_adl_location_from9, "sys/sys/qclap.lisp", 765).
+derived_from(fef_adl_location, fef_adl_location_from9).
+fef_source_role(fef_adl_location_from9, "counts the entries it emits").
+source(fef_adl_location_from10, name, "DESCRIBE-FEF").
+cite_line(fef_adl_location_from10, "sys/sys2/describe.lisp", 237).
+derived_from(fef_adl_location, fef_adl_location_from10).
+fef_source_role(fef_adl_location_from10, "reads the word before the ADL at the origin less one from the FEF").
+
+% adl_entry_words
+fef_adl_entry_words(fef_adl_entry_words).
+fef_entry_order(fef_adl_entry_words, 0, "entry").
+fef_entry_order(fef_adl_entry_words, 1, "name").
+fef_entry_order(fef_adl_entry_words, 2, "init").
+fef_name_word(fef_adl_entry_words_name_word, fef_adl_entry_words, "%%FEF-NAME-PRESENT", 1, "FEF-NM-YES").
+source(fef_adl_entry_words_name_word_from0, name, "DISASSEMBLE-ARG-NAME").
+cite_line(fef_adl_entry_words_name_word_from0, "sys/sys2/disass.lisp", 259).
+derived_from(fef_adl_entry_words_name_word, fef_adl_entry_words_name_word_from0).
+source(fef_adl_entry_words_name_word_from1, name, "DESCRIBE-FEF-ADL").
+cite_line(fef_adl_entry_words_name_word_from1, "sys/sys2/describe.lisp", 89).
+derived_from(fef_adl_entry_words_name_word, fef_adl_entry_words_name_word_from1).
+fef_init_word(fef_adl_entry_words, "%%FEF-INIT-OPTION", "%%FEF-ARG-SYNTAX").
+fef_init_syntax(fef_adl_entry_words_init_word_syntaxes0, fef_adl_entry_words, 0, "FEF-ARG-OPT", 1).
+cite_line(fef_adl_entry_words_init_word_syntaxes0, "sys/sys/qclap.lisp", 427).
+fef_init_syntax(fef_adl_entry_words_init_word_syntaxes1, fef_adl_entry_words, 1, "FEF-ARG-AUX", 3).
+cite_line(fef_adl_entry_words_init_word_syntaxes1, "sys/sys/qclap.lisp", 427).
+fef_init_option(fef_adl_entry_words, 0, "FEF-INI-PNTR", 2).
+fef_init_option_holds(fef_adl_entry_words, 0, "the initial value").
+fef_init_option(fef_adl_entry_words, 1, "FEF-INI-C-PNTR", 3).
+fef_init_option_holds(fef_adl_entry_words, 1, "a locative; the initial value is the contents of the cell it points to").
+fef_init_option(fef_adl_entry_words, 2, "FEF-INI-OPT-SA", 4).
+fef_init_option_holds(fef_adl_entry_words, 2, "a PC, in halfwords as start_pc counts: when the optional argument is supplied, execution starts there instead of at the start PC").
+fef_init_option(fef_adl_entry_words, 3, "FEF-INI-EFF-ADR", 6).
+fef_init_option_holds(fef_adl_entry_words, 3, "an operand address in the macroinstruction address format (a register and an offset); the initial value is the operand it addresses").
+status(fef_adl_entry_words, derived).
+rule(fef_adl_entry_words, "an entry is one word; a name word follows when name_word's field holds its code; then an init word follows when the entry's syntax is one of init_word.syntaxes and its init option one of init_word.options; nothing else follows").
+confirm(fef_adl_entry_words, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world").
+source(fef_adl_entry_words_from0, name, "DISASSEMBLE-ARG-NAME").
+cite_line(fef_adl_entry_words_from0, "sys/sys2/disass.lisp", 276).
+derived_from(fef_adl_entry_words, fef_adl_entry_words_from0).
+source(fef_adl_entry_words_from1, name, "DESCRIBE-FEF-ADL").
+cite_line(fef_adl_entry_words_from1, "sys/sys2/describe.lisp", 117).
+derived_from(fef_adl_entry_words, fef_adl_entry_words_from1).
+source(fef_adl_entry_words_from2, name, "QLP-A-D-L").
+cite_line(fef_adl_entry_words_from2, "sys/sys/qclap.lisp", 756).
+derived_from(fef_adl_entry_words, fef_adl_entry_words_from2).
+source(fef_adl_entry_words_from3, name, "LAP-ARGP").
+cite_line(fef_adl_entry_words_from3, "sys/sys/qclap.lisp", 427).
+derived_from(fef_adl_entry_words, fef_adl_entry_words_from3).
+fef_source_syntax(fef_adl_entry_words_from3, 0, "FEF-ARG-REQ").
+fef_source_syntax(fef_adl_entry_words_from3, 1, "FEF-ARG-OPT").
+fef_source_syntax(fef_adl_entry_words_from3, 2, "FEF-ARG-REST").
+fef_source_syntax(fef_adl_entry_words_from3, 3, "FEF-ARG-AUX").
+source(fef_adl_entry_words_from4, name, "VAR-COMPUTE-INIT").
+cite_line(fef_adl_entry_words_from4, "sys/sys/qcp1.lisp", 1748).
+derived_from(fef_adl_entry_words, fef_adl_entry_words_from4).
+fef_source_syntax(fef_adl_entry_words_from4, 0, "FEF-ARG-OPT").
+fef_source_syntax(fef_adl_entry_words_from4, 1, "FEF-ARG-AUX").
+fef_source_syntax(fef_adl_entry_words_from4, 2, "FEF-ARG-INTERNAL-AUX").
+
+% adl_dispatch
+fef_adl_dispatch(fef_adl_dispatch).
+fef_dispatch_flag(fef_adl_dispatch, 0, "P-BIT").
+fef_dispatch_flag(fef_adl_dispatch, 1, "R-BIT").
+fef_dispatch_flag(fef_adl_dispatch, 2, "INHIBIT-XCT-NEXT-BIT").
+source(fef_adl_dispatch_tables0, dispatch, "QREDT1").
+cite_line(fef_adl_dispatch_tables0, "sys/ucadr/uc-parameters.lisp", 1679).
+fef_dispatch_table(fef_adl_dispatch_tables0, fef_adl_dispatch, 0, "%%FEF-ARG-SYNTAX", "an argument is supplied for the entry", 3).
+source(fef_adl_dispatch_tables0_dispatched_at0, label, "QBNDL1").
+cite_line(fef_adl_dispatch_tables0_dispatched_at0, "sys/ucadr/uc-call-return.lisp", 2413).
+fef_dispatched_at(fef_adl_dispatch_tables0, 0, fef_adl_dispatch_tables0_dispatched_at0).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries0, fef_adl_dispatch_tables0, 0, 0, "QBRQA").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries0, "FEF-ARG-REQ").
+cite_line(fef_adl_dispatch_tables0_entries0, "sys/ucadr/uc-parameters.lisp", 1679).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries1, fef_adl_dispatch_tables0, 1, 1, "QBROP1").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries1, "FEF-ARG-OPT").
+cite_line(fef_adl_dispatch_tables0_entries1, "sys/ucadr/uc-parameters.lisp", 1680).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries2, fef_adl_dispatch_tables0, 2, 2, "QBRA").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries2, "FEF-ARG-REST").
+cite_line(fef_adl_dispatch_tables0_entries2, "sys/ucadr/uc-parameters.lisp", 1681).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries3, fef_adl_dispatch_tables0, 3, 3, "QBTMA2").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries3, "FEF-ARG-AUX").
+cite_line(fef_adl_dispatch_tables0_entries3, "sys/ucadr/uc-parameters.lisp", 1682).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries4, fef_adl_dispatch_tables0, 4, 4, "QBTMA2").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries4, "FEF-ARG-FREE").
+cite_line(fef_adl_dispatch_tables0_entries4, "sys/ucadr/uc-parameters.lisp", 1683).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries5, fef_adl_dispatch_tables0, 5, 5, "QBTMA2").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries5, "FEF-ARG-INTERNAL").
+cite_line(fef_adl_dispatch_tables0_entries5, "sys/ucadr/uc-parameters.lisp", 1684).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries6, fef_adl_dispatch_tables0, 6, 6, "QBTMA2").
+fef_dispatch_value_name(fef_adl_dispatch_tables0_entries6, "FEF-ARG-INTERNAL-AUX").
+cite_line(fef_adl_dispatch_tables0_entries6, "sys/ucadr/uc-parameters.lisp", 1685).
+fef_dispatch_entry(fef_adl_dispatch_tables0_entries7, fef_adl_dispatch_tables0, 7, 7, "ILLOP").
+fef_dispatch_entry_flag(fef_adl_dispatch_tables0_entries7, 0, "P-BIT").
+cite_line(fef_adl_dispatch_tables0_entries7, "sys/ucadr/uc-parameters.lisp", 1686).
+source(fef_adl_dispatch_tables1, dispatch, "QBOPNP").
+cite_line(fef_adl_dispatch_tables1, "sys/ucadr/uc-parameters.lisp", 1691).
+fef_dispatch_table(fef_adl_dispatch_tables1, fef_adl_dispatch, 1, "%%FEF-INIT-OPTION", "an optional argument is supplied", 3).
+fef_dispatch_default(fef_adl_dispatch_tables1, 0, "INHIBIT-XCT-NEXT-BIT").
+source(fef_adl_dispatch_tables1_dispatched_at0, label, "QBROP1").
+cite_line(fef_adl_dispatch_tables1_dispatched_at0, "sys/ucadr/uc-call-return.lisp", 2454).
+fef_dispatched_at(fef_adl_dispatch_tables1, 0, fef_adl_dispatch_tables1_dispatched_at0).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries0, fef_adl_dispatch_tables1, 0, 0, "QBRQA").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries0, "FEF-INI-NONE").
+cite_line(fef_adl_dispatch_tables1_entries0, "sys/ucadr/uc-parameters.lisp", 1691).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries1, fef_adl_dispatch_tables1, 1, 1, "QBRQA").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries1, "FEF-INI-NIL").
+cite_line(fef_adl_dispatch_tables1_entries1, "sys/ucadr/uc-parameters.lisp", 1692).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries2, fef_adl_dispatch_tables1, 2, 2, "QBOSP").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries2, "FEF-INI-PNTR").
+cite_line(fef_adl_dispatch_tables1_entries2, "sys/ucadr/uc-parameters.lisp", 1693).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries3, fef_adl_dispatch_tables1, 3, 3, "QBOSP").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries3, "FEF-INI-C-PNTR").
+cite_line(fef_adl_dispatch_tables1_entries3, "sys/ucadr/uc-parameters.lisp", 1694).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries4, fef_adl_dispatch_tables1, 4, 4, "QBOASA").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries4, "FEF-INI-OPT-SA").
+cite_line(fef_adl_dispatch_tables1_entries4, "sys/ucadr/uc-parameters.lisp", 1695).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries5, fef_adl_dispatch_tables1, 5, 5, "QBRQA").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries5, "FEF-INI-COMP-C").
+cite_line(fef_adl_dispatch_tables1_entries5, "sys/ucadr/uc-parameters.lisp", 1696).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries6, fef_adl_dispatch_tables1, 6, 6, "QBOSP").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries6, "FEF-INI-EFF-ADR").
+cite_line(fef_adl_dispatch_tables1_entries6, "sys/ucadr/uc-parameters.lisp", 1697).
+fef_dispatch_entry(fef_adl_dispatch_tables1_entries7, fef_adl_dispatch_tables1, 7, 7, "QBRQA").
+fef_dispatch_value_name(fef_adl_dispatch_tables1_entries7, "FEF-INI-SELF").
+cite_line(fef_adl_dispatch_tables1_entries7, "sys/ucadr/uc-parameters.lisp", 1698).
+status(fef_adl_dispatch_tables1, unverified).
+confirm(fef_adl_dispatch_tables1, "design.md 13.1: the lockstep differential against the reference microcode, once it covers FEF entry; QBOPNP has 8 entries for the 4-bit field %%FEF-INIT-OPTION, so what a value from 8 up does is unverified").
+source(fef_adl_dispatch_tables1_conflict0, name, "%%FEF-INIT-OPTION").
+cite_line(fef_adl_dispatch_tables1_conflict0, "sys/cold/qcom.lisp", 552).
+conflicts_with(fef_adl_dispatch_tables1, fef_adl_dispatch_tables1_conflict0).
+source(fef_adl_dispatch_tables2, dispatch, "QBDT2").
+cite_line(fef_adl_dispatch_tables2, "sys/ucadr/uc-parameters.lisp", 1703).
+fef_dispatch_table(fef_adl_dispatch_tables2, fef_adl_dispatch, 2, "%%FEF-ARG-SYNTAX", "no argument is left for the entry, or arguments remain past the last argument entry (too many arguments)", 3).
+source(fef_adl_dispatch_tables2_dispatched_at0, label, "QBD2A").
+cite_line(fef_adl_dispatch_tables2_dispatched_at0, "sys/ucadr/uc-call-return.lisp", 2497).
+fef_dispatched_at(fef_adl_dispatch_tables2, 0, fef_adl_dispatch_tables2_dispatched_at0).
+source(fef_adl_dispatch_tables2_dispatched_at1, label, "QBTMA2").
+cite_line(fef_adl_dispatch_tables2_dispatched_at1, "sys/ucadr/uc-call-return.lisp", 2606).
+fef_dispatched_at(fef_adl_dispatch_tables2, 1, fef_adl_dispatch_tables2_dispatched_at1).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries0, fef_adl_dispatch_tables2, 0, 0, "QBTFA1").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries0, "FEF-ARG-REQ").
+cite_line(fef_adl_dispatch_tables2_entries0, "sys/ucadr/uc-parameters.lisp", 1703).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries1, fef_adl_dispatch_tables2, 1, 1, "QBOPT1").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries1, "FEF-ARG-OPT").
+cite_line(fef_adl_dispatch_tables2_entries1, "sys/ucadr/uc-parameters.lisp", 1704).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries2, fef_adl_dispatch_tables2, 2, 2, "QBRA1").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries2, "FEF-ARG-REST").
+cite_line(fef_adl_dispatch_tables2_entries2, "sys/ucadr/uc-parameters.lisp", 1705).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries3, fef_adl_dispatch_tables2, 3, 3, "QBDAUX").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries3, "FEF-ARG-AUX").
+cite_line(fef_adl_dispatch_tables2_entries3, "sys/ucadr/uc-parameters.lisp", 1706).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries4, fef_adl_dispatch_tables2, 4, 4, "QBDFRE").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries4, "FEF-ARG-FREE").
+cite_line(fef_adl_dispatch_tables2_entries4, "sys/ucadr/uc-parameters.lisp", 1707).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries5, fef_adl_dispatch_tables2, 5, 5, "QBDINT").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries5, "FEF-ARG-INTERNAL").
+cite_line(fef_adl_dispatch_tables2_entries5, "sys/ucadr/uc-parameters.lisp", 1708).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries6, fef_adl_dispatch_tables2, 6, 6, "QBDINT").
+fef_dispatch_value_name(fef_adl_dispatch_tables2_entries6, "FEF-ARG-INTERNAL-AUX").
+cite_line(fef_adl_dispatch_tables2_entries6, "sys/ucadr/uc-parameters.lisp", 1709).
+fef_dispatch_entry(fef_adl_dispatch_tables2_entries7, fef_adl_dispatch_tables2, 7, 7, "ILLOP").
+fef_dispatch_entry_flag(fef_adl_dispatch_tables2_entries7, 0, "P-BIT").
+cite_line(fef_adl_dispatch_tables2_entries7, "sys/ucadr/uc-parameters.lisp", 1710).
+source(fef_adl_dispatch_tables3, dispatch, "QBOPTT").
+cite_line(fef_adl_dispatch_tables3, "sys/ucadr/uc-parameters.lisp", 1715).
+fef_dispatch_table(fef_adl_dispatch_tables3, fef_adl_dispatch, 3, "%%FEF-INIT-OPTION", "the variable is initialized without an argument", 3).
+fef_dispatch_default(fef_adl_dispatch_tables3, 0, "INHIBIT-XCT-NEXT-BIT").
+source(fef_adl_dispatch_tables3_dispatched_at0, label, "QBOPT4").
+cite_line(fef_adl_dispatch_tables3_dispatched_at0, "sys/ucadr/uc-call-return.lisp", 2535).
+fef_dispatched_at(fef_adl_dispatch_tables3, 0, fef_adl_dispatch_tables3_dispatched_at0).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries0, fef_adl_dispatch_tables3, 0, 0, "QBOPT3").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries0, "FEF-INI-NONE").
+cite_line(fef_adl_dispatch_tables3_entries0, "sys/ucadr/uc-parameters.lisp", 1715).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries1, fef_adl_dispatch_tables3, 1, 1, "QBOPT2").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries1, "FEF-INI-NIL").
+cite_line(fef_adl_dispatch_tables3_entries1, "sys/ucadr/uc-parameters.lisp", 1716).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries2, fef_adl_dispatch_tables3, 2, 2, "QBOPNR").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries2, "FEF-INI-PNTR").
+cite_line(fef_adl_dispatch_tables3_entries2, "sys/ucadr/uc-parameters.lisp", 1717).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries3, fef_adl_dispatch_tables3, 3, 3, "QBOCPT").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries3, "FEF-INI-C-PNTR").
+cite_line(fef_adl_dispatch_tables3_entries3, "sys/ucadr/uc-parameters.lisp", 1718).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries4, fef_adl_dispatch_tables3, 4, 4, "QBOPT5").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries4, "FEF-INI-OPT-SA").
+cite_line(fef_adl_dispatch_tables3_entries4, "sys/ucadr/uc-parameters.lisp", 1719).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries5, fef_adl_dispatch_tables3, 5, 5, "QBOPT3").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries5, "FEF-INI-COMP-C").
+cite_line(fef_adl_dispatch_tables3_entries5, "sys/ucadr/uc-parameters.lisp", 1722).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries6, fef_adl_dispatch_tables3, 6, 6, "QBOEFF").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries6, "FEF-INI-EFF-ADR").
+cite_line(fef_adl_dispatch_tables3_entries6, "sys/ucadr/uc-parameters.lisp", 1723).
+fef_dispatch_entry(fef_adl_dispatch_tables3_entries7, fef_adl_dispatch_tables3, 7, 7, "QBOPT3").
+fef_dispatch_value_name(fef_adl_dispatch_tables3_entries7, "FEF-INI-SELF").
+cite_line(fef_adl_dispatch_tables3_entries7, "sys/ucadr/uc-parameters.lisp", 1724).
+status(fef_adl_dispatch_tables3, unverified).
+confirm(fef_adl_dispatch_tables3, "design.md 13.1: the lockstep differential against the reference microcode, once it covers FEF entry; QBOPTT has 8 entries for the 4-bit field %%FEF-INIT-OPTION, so what a value from 8 up does is unverified").
+source(fef_adl_dispatch_tables3_conflict0, name, "%%FEF-INIT-OPTION").
+cite_line(fef_adl_dispatch_tables3_conflict0, "sys/cold/qcom.lisp", 552).
+conflicts_with(fef_adl_dispatch_tables3, fef_adl_dispatch_tables3_conflict0).
+confirm(fef_adl_dispatch, "design.md 13.1: the lockstep differential against the reference microcode, once it covers FEF entry").
+
+% boxed_layout
+fef_boxed_layout(fef_boxed_layout, "QCOMPILE0").
+fef_boxed_part(fef_boxed_layout_parts0, 0, "S-V-BLOCK", "value_cell_pointers", "one word per special variable: a pointer to its value cell", false).
+cite_line(fef_boxed_layout_parts0, "sys/sys/qcp1.lisp", 550).
+fef_boxed_part(fef_boxed_layout_parts1, 1, "SELF-FLAVOR", "self_flavor_name", "the flavor whose instance variables the function uses as SELF", true).
+fef_boxed_part_words(fef_boxed_layout_parts1, 1).
+cite_line(fef_boxed_layout_parts1, "sys/sys/qcp1.lisp", 552).
+fef_boxed_part(fef_boxed_layout_parts2, 2, "A-D-L", "adl", "the binding descriptors, each with the words after it (adl_entry_words)", false).
+cite_line(fef_boxed_layout_parts2, "sys/sys/qcp1.lisp", 559).
+fef_boxed_part(fef_boxed_layout_parts3, 3, "QTAG QUOTE-BASE", "literals", "one word per literal the instructions address", false).
+cite_line(fef_boxed_layout_parts3, "sys/sys/qcp1.lisp", 560).
+fef_boxed_part(fef_boxed_layout_parts4, 4, "VARIABLES-USED-IN-LEXICAL-CLOSURES", "lexical_closure_codes", "a list naming the variables that lexical closures of the function use, by argument number or local slot", true).
+fef_boxed_part_words(fef_boxed_layout_parts4, 1).
+cite_line(fef_boxed_layout_parts4, "sys/sys/qcp1.lisp", 563).
+fef_boxed_part(fef_boxed_layout_parts5, 5, "DEBUG-INFO", "debugging_info", "the debugging information alist", true).
+fef_boxed_part_words(fef_boxed_layout_parts5, 1).
+cite_line(fef_boxed_layout_parts5, "sys/sys/qcp1.lisp", 641).
+fef_boxed_part(fef_boxed_layout_parts6, 6, "PROGSA", "instructions", "the unboxed part: the packed instructions", false).
+cite_line(fef_boxed_layout_parts6, "sys/sys/qcp1.lisp", 642).
+status(fef_boxed_layout, derived).
+rule(fef_boxed_layout, "after the fixed header the boxed words are these parts, in order; a conditional part is absent when the compiler does not emit it, and any part may be empty; the last part is the unboxed code").
+confirm(fef_boxed_layout, "E2/S1.6: compare our FEF decoder with the guest's DISASSEMBLE and DESCRIBE on a FEF corpus in the booted LOD2 world").
+source(fef_boxed_layout_from0, name, "QCOMPILE0").
+cite_line(fef_boxed_layout_from0, "sys/sys/qcp1.lisp", 404).
+derived_from(fef_boxed_layout, fef_boxed_layout_from0).
+
+% fast_fef
+fef_fast_fef(fef_fast_fef, none, "%%HEADER-TYPE-FIELD").
+fef_fast_type(fef_fast_fef_types0, 0, "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-NO-LOCALS", 8).
+cite_line(fef_fast_fef_types0, "sys/cold/qcom.lisp", 349).
+fef_fast_type(fef_fast_fef_types1, 1, "%HEADER-TYPE-FAST-FEF-VAR-ARGS-NO-LOCALS", 9).
+cite_line(fef_fast_fef_types1, "sys/cold/qcom.lisp", 350).
+fef_fast_type(fef_fast_fef_types2, 2, "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-WITH-LOCALS", 10).
+cite_line(fef_fast_fef_types2, "sys/cold/qcom.lisp", 351).
+fef_fast_type(fef_fast_fef_types3, 3, "%HEADER-TYPE-FAST-FEF-VAR-ARGS-WITH-LOCALS", 11).
+cite_line(fef_fast_fef_types3, "sys/cold/qcom.lisp", 352).
+fef_constant(fef_fast_fef_fields0, fef_fast_fef, 0, "%%FEFH-ARGS-FOR-FANL", 0o1704).
+fef_byte(fef_fast_fef_fields0, 15, 4).
+cite_line(fef_fast_fef_fields0, "sys/cold/qcom.lisp", 746).
+fef_constant(fef_fast_fef_fields1, fef_fast_fef, 1, "%%FEFH-MIN-ARGS-FOR-VANL", 0o3602).
+fef_byte(fef_fast_fef_fields1, 30, 2).
+cite_line(fef_fast_fef_fields1, "sys/cold/qcom.lisp", 747).
+fef_constant(fef_fast_fef_fields2, fef_fast_fef, 2, "%%FEFH-MAX-ARGS-FOR-VANL", 0o1704).
+fef_byte(fef_fast_fef_fields2, 15, 4).
+cite_line(fef_fast_fef_fields2, "sys/cold/qcom.lisp", 748).
+fef_constant(fef_fast_fef_fields3, fef_fast_fef, 3, "%%FEFH-ARGS-FOR-FAWL", 0o3602).
+fef_byte(fef_fast_fef_fields3, 30, 2).
+cite_line(fef_fast_fef_fields3, "sys/cold/qcom.lisp", 749).
+fef_constant(fef_fast_fef_fields4, fef_fast_fef, 4, "%%FEFH-LOCALS-FOR-FAWL", 0o1704).
+fef_byte(fef_fast_fef_fields4, 15, 4).
+cite_line(fef_fast_fef_fields4, "sys/cold/qcom.lisp", 750).
+fef_constant(fef_fast_fef_fields5, fef_fast_fef, 5, "%%FEFH-MIN-ARGS-FOR-VAWL", 0o3602).
+fef_byte(fef_fast_fef_fields5, 30, 2).
+cite_line(fef_fast_fef_fields5, "sys/cold/qcom.lisp", 751).
+fef_constant(fef_fast_fef_fields6, fef_fast_fef, 6, "%%FEFH-MAX-ARGS-FOR-VAWL", 0o1702).
+fef_byte(fef_fast_fef_fields6, 15, 2).
+cite_line(fef_fast_fef_fields6, "sys/cold/qcom.lisp", 752).
+fef_constant(fef_fast_fef_fields7, fef_fast_fef, 7, "%%FEFH-LOCALS-FOR-VAWL", 0o2102).
+fef_byte(fef_fast_fef_fields7, 17, 2).
+cite_line(fef_fast_fef_fields7, "sys/cold/qcom.lisp", 753).
+fef_constant(fef_fast_fef_fields8, fef_fast_fef, 8, "%%FEFSL-NO-ADL", 0o3701).
+fef_byte(fef_fast_fef_fields8, 31, 1).
+cite_line(fef_fast_fef_fields8, "sys/cold/qcom.lisp", 754).
+source(fef_fast_fef_header_type_dispatches0, dispatch, "D-FSHSH").
+cite_line(fef_fast_fef_header_type_dispatches0, "sys/ucadr/uc-storage-allocation.lisp", 1107).
+fef_header_dispatch(fef_fast_fef_header_type_dispatches0, 0).
+fef_header_dispatched_at(fef_fast_fef_header_type_dispatches0_dispatched_at, fef_fast_fef_header_type_dispatches0).
+cite_line(fef_fast_fef_header_type_dispatches0_dispatched_at, "sys/ucadr/uc-storage-allocation.lisp", 1168).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches0_entries0, fef_fast_fef_header_type_dispatches0, 0, 8).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries0, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries0, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches0_entries0, "sys/ucadr/uc-storage-allocation.lisp", 1115).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches0_entries1, fef_fast_fef_header_type_dispatches0, 1, 9).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries1, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries1, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches0_entries1, "sys/ucadr/uc-storage-allocation.lisp", 1116).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches0_entries2, fef_fast_fef_header_type_dispatches0, 2, 10).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries2, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries2, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches0_entries2, "sys/ucadr/uc-storage-allocation.lisp", 1117).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches0_entries3, fef_fast_fef_header_type_dispatches0, 3, 11).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries3, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches0_entries3, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches0_entries3, "sys/ucadr/uc-storage-allocation.lisp", 1118).
+source(fef_fast_fef_header_type_dispatches1, dispatch, "D-SINFSH").
+cite_line(fef_fast_fef_header_type_dispatches1, "sys/ucadr/uc-storage-allocation.lisp", 1355).
+fef_header_dispatch(fef_fast_fef_header_type_dispatches1, 1).
+fef_header_dispatched_at(fef_fast_fef_header_type_dispatches1_dispatched_at, fef_fast_fef_header_type_dispatches1).
+cite_line(fef_fast_fef_header_type_dispatches1_dispatched_at, "sys/ucadr/uc-storage-allocation.lisp", 1351).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches1_entries0, fef_fast_fef_header_type_dispatches1, 0, 8).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries0, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries0, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches1_entries0, "sys/ucadr/uc-storage-allocation.lisp", 1363).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches1_entries1, fef_fast_fef_header_type_dispatches1, 1, 9).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries1, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries1, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches1_entries1, "sys/ucadr/uc-storage-allocation.lisp", 1364).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches1_entries2, fef_fast_fef_header_type_dispatches1, 2, 10).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries2, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries2, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches1_entries2, "sys/ucadr/uc-storage-allocation.lisp", 1365).
+fef_header_dispatch_entry(fef_fast_fef_header_type_dispatches1_entries3, fef_fast_fef_header_type_dispatches1, 3, 11).
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries3, 0, "P-BIT").
+fef_header_dispatch_item(fef_fast_fef_header_type_dispatches1_entries3, 1, "ILLOP").
+cite_line(fef_fast_fef_header_type_dispatches1_entries3, "sys/ucadr/uc-storage-allocation.lisp", 1366).
+source(fef_fast_fef_compiler_header_types0, name, "HEADER-TYPE-FEF").
+cite_line(fef_fast_fef_compiler_header_types0, "sys/sys/qclap.lisp", 452).
+fef_compiler_header_type(fef_fast_fef, 0, fef_fast_fef_compiler_header_types0).
+status(fef_fast_fef, derived).
+rule(fef_fast_fef, "a fast-FEF header type is not used: the storage microcode's D-FSHSH and D-SINFSH dispatches stop (ILLOP) on one, the call microcode enters a FEF without reading its header type, and this compiler's header emitter names no header type but HEADER-TYPE-FEF").
+confirm(fef_fast_fef, "S1.8, extended to count the header type of every FEF in the LOD2 band, finds no fast-FEF type").
+derived_from(fef_fast_fef, fef_fast_fef_types0).
+derived_from(fef_fast_fef, fef_fast_fef_types1).
+derived_from(fef_fast_fef, fef_fast_fef_types2).
+derived_from(fef_fast_fef, fef_fast_fef_types3).
+derived_from(fef_fast_fef, fef_fast_fef_fields0).
+derived_from(fef_fast_fef, fef_fast_fef_fields1).
+derived_from(fef_fast_fef, fef_fast_fef_fields2).
+derived_from(fef_fast_fef, fef_fast_fef_fields3).
+derived_from(fef_fast_fef, fef_fast_fef_fields4).
+derived_from(fef_fast_fef, fef_fast_fef_fields5).
+derived_from(fef_fast_fef, fef_fast_fef_fields6).
+derived_from(fef_fast_fef, fef_fast_fef_fields7).
+derived_from(fef_fast_fef, fef_fast_fef_fields8).
+derived_from(fef_fast_fef, fef_fast_fef_header_type_dispatches0).
+derived_from(fef_fast_fef, fef_fast_fef_header_type_dispatches1).
+derived_from(fef_fast_fef, fef_fast_fef_compiler_header_types0).
+
+% microcode_references
+fef_reference(fef_microcode_references_entries0, microcode_references, 0, "%%ARG-DESC-MIN-ARGS").
+fef_reference_label(fef_microcode_references_entries0, "QME1").
+cite_line(fef_microcode_references_entries0, "sys/ucadr/uc-call-return.lisp", 729).
+fef_reference(fef_microcode_references_entries1, microcode_references, 1, "%%ARG-DESC-MAX-ARGS").
+fef_reference_label(fef_microcode_references_entries1, "QME1").
+cite_line(fef_microcode_references_entries1, "sys/ucadr/uc-call-return.lisp", 731).
+fef_reference(fef_microcode_references_entries2, microcode_references, 2, "%%ARG-DESC-QUOTED-REST").
+fef_reference_label(fef_microcode_references_entries2, "UAPLY").
+cite_line(fef_microcode_references_entries2, "sys/ucadr/uc-call-return.lisp", 2051).
+fef_reference(fef_microcode_references_entries3, microcode_references, 3, "%%ARG-DESC-EVALED-REST").
+fef_reference_label(fef_microcode_references_entries3, "UAPLY").
+cite_line(fef_microcode_references_entries3, "sys/ucadr/uc-call-return.lisp", 2052).
+fef_reference(fef_microcode_references_entries4, microcode_references, 4, "%%FEFH-GET-SELF-MAPPING-TABLE").
+fef_reference_label(fef_microcode_references_entries4, "QLENTR").
+cite_line(fef_microcode_references_entries4, "sys/ucadr/uc-call-return.lisp", 2156).
+fef_reference(fef_microcode_references_entries5, microcode_references, 5, "%%FEFH-PC").
+fef_reference_label(fef_microcode_references_entries5, "QLENTR").
+cite_line(fef_microcode_references_entries5, "sys/ucadr/uc-call-return.lisp", 2158).
+fef_reference(fef_microcode_references_entries6, microcode_references, 6, "%%FEFH-FAST-ARG").
+fef_reference_label(fef_microcode_references_entries6, "QLENTR-NOT-METHOD").
+cite_line(fef_microcode_references_entries6, "sys/ucadr/uc-call-return.lisp", 2166).
+fef_reference(fef_microcode_references_entries7, microcode_references, 7, "%FEFHI-FAST-ARG-OPT").
+fef_reference_label(fef_microcode_references_entries7, "QLENTR-NOT-METHOD").
+cite_line(fef_microcode_references_entries7, "sys/ucadr/uc-call-return.lisp", 2167).
+fef_reference(fef_microcode_references_entries8, microcode_references, 8, "%%FEFHI-FSO-MAX-ARGS").
+fef_reference_label(fef_microcode_references_entries8, "QLENTR-NOT-METHOD").
+cite_line(fef_microcode_references_entries8, "sys/ucadr/uc-call-return.lisp", 2170).
+fef_reference(fef_microcode_references_entries9, microcode_references, 9, "%%ARG-DESC-QUOTED-REST").
+fef_reference_label(fef_microcode_references_entries9, "QLENTR-NOT-METHOD").
+cite_line(fef_microcode_references_entries9, "sys/ucadr/uc-call-return.lisp", 2171).
+fef_reference(fef_microcode_references_entries10, microcode_references, 10, "%%ARG-DESC-EVALED-REST").
+fef_reference_label(fef_microcode_references_entries10, "QLENTR-NOT-METHOD").
+cite_line(fef_microcode_references_entries10, "sys/ucadr/uc-call-return.lisp", 2172).
+fef_reference(fef_microcode_references_entries11, microcode_references, 11, "%%FEFHI-FSO-MIN-ARGS").
+fef_reference_label(fef_microcode_references_entries11, "QLENTR-NOT-METHOD").
+cite_line(fef_microcode_references_entries11, "sys/ucadr/uc-call-return.lisp", 2178).
+fef_reference(fef_microcode_references_entries12, microcode_references, 12, "%FEFHI-MISC").
+fef_reference_label(fef_microcode_references_entries12, "QFL1").
+cite_line(fef_microcode_references_entries12, "sys/ucadr/uc-call-return.lisp", 2186).
+fef_reference(fef_microcode_references_entries13, microcode_references, 13, "%%FEFHI-MS-LOCAL-BLOCK-LENGTH").
+fef_reference_label(fef_microcode_references_entries13, "QFL1").
+cite_line(fef_microcode_references_entries13, "sys/ucadr/uc-call-return.lisp", 2188).
+fef_reference(fef_microcode_references_entries14, microcode_references, 14, "%%FEFH-SV-BIND").
+fef_reference_label(fef_microcode_references_entries14, "QFL1A").
+cite_line(fef_microcode_references_entries14, "sys/ucadr/uc-call-return.lisp", 2196).
+fef_reference(fef_microcode_references_entries15, microcode_references, 15, "%%FEFHI-FSO-MIN-ARGS").
+fef_reference_label(fef_microcode_references_entries15, "QLFOA1").
+cite_line(fef_microcode_references_entries15, "sys/ucadr/uc-call-return.lisp", 2224).
+fef_reference(fef_microcode_references_entries16, microcode_references, 16, "%FEFHI-MISC").
+fef_reference_label(fef_microcode_references_entries16, "QLFOA6").
+cite_line(fef_microcode_references_entries16, "sys/ucadr/uc-call-return.lisp", 2244).
+fef_reference(fef_microcode_references_entries17, microcode_references, 17, "%%FEFHI-MS-LOCAL-BLOCK-LENGTH").
+fef_reference_label(fef_microcode_references_entries17, "QLFOA6").
+cite_line(fef_microcode_references_entries17, "sys/ucadr/uc-call-return.lisp", 2246).
+fef_reference(fef_microcode_references_entries18, microcode_references, 18, "%FEFHI-MISC").
+fef_reference_label(fef_microcode_references_entries18, "QLENTR-GET-SELF-MAPPING-TABLE").
+cite_line(fef_microcode_references_entries18, "sys/ucadr/uc-call-return.lisp", 2295).
+fef_reference(fef_microcode_references_entries19, microcode_references, 19, "%%FEFHI-MS-ARG-DESC-ORG").
+fef_reference_label(fef_microcode_references_entries19, "QLENTR-GET-SELF-MAPPING-TABLE").
+cite_line(fef_microcode_references_entries19, "sys/ucadr/uc-call-return.lisp", 2297).
+fef_reference(fef_microcode_references_entries20, microcode_references, 20, "%FEFHI-MISC").
+fef_reference_label(fef_microcode_references_entries20, "QRENT").
+cite_line(fef_microcode_references_entries20, "sys/ucadr/uc-call-return.lisp", 2391).
+fef_reference(fef_microcode_references_entries21, microcode_references, 21, "%FEFHI-SPECIAL-VALUE-CELL-PNTRS").
+fef_reference_label(fef_microcode_references_entries21, "QRENT").
+cite_line(fef_microcode_references_entries21, "sys/ucadr/uc-call-return.lisp", 2395).
+fef_reference(fef_microcode_references_entries22, microcode_references, 22, "%%FEFHI-MS-ARG-DESC-ORG").
+fef_reference_label(fef_microcode_references_entries22, "QRENT").
+cite_line(fef_microcode_references_entries22, "sys/ucadr/uc-call-return.lisp", 2397).
+fef_reference(fef_microcode_references_entries23, microcode_references, 23, "%%FEFHI-MS-BIND-DESC-LENGTH").
+fef_reference_label(fef_microcode_references_entries23, "QRENT").
+cite_line(fef_microcode_references_entries23, "sys/ucadr/uc-call-return.lisp", 2399).
+fef_reference(fef_microcode_references_entries24, microcode_references, 24, "%%FEF-NAME-PRESENT").
+fef_reference_label(fef_microcode_references_entries24, "QBINDL").
+cite_line(fef_microcode_references_entries24, "sys/ucadr/uc-call-return.lisp", 2411).
+fef_reference(fef_microcode_references_entries25, microcode_references, 25, "%%FEF-ARG-SYNTAX").
+fef_reference_label(fef_microcode_references_entries25, "QBNDL1").
+cite_line(fef_microcode_references_entries25, "sys/ucadr/uc-call-return.lisp", 2413).
+fef_reference(fef_microcode_references_entries26, microcode_references, 26, "%%FEF-NAME-PRESENT").
+fef_reference_label(fef_microcode_references_entries26, "QREW1").
+cite_line(fef_microcode_references_entries26, "sys/ucadr/uc-call-return.lisp", 2421).
+fef_reference(fef_microcode_references_entries27, microcode_references, 27, "%%FEF-ARG-SYNTAX").
+fef_reference_label(fef_microcode_references_entries27, "QBNDL2").
+cite_line(fef_microcode_references_entries27, "sys/ucadr/uc-call-return.lisp", 2423).
+fef_reference(fef_microcode_references_entries28, microcode_references, 28, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries28, "QBNDL2").
+cite_line(fef_microcode_references_entries28, "sys/ucadr/uc-call-return.lisp", 2427).
+fef_reference(fef_microcode_references_entries29, microcode_references, 29, "%%FEF-INIT-OPTION").
+fef_reference_label(fef_microcode_references_entries29, "QBROP1").
+cite_line(fef_microcode_references_entries29, "sys/ucadr/uc-call-return.lisp", 2454).
+fef_reference(fef_microcode_references_entries30, microcode_references, 30, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries30, "QBRQA").
+cite_line(fef_microcode_references_entries30, "sys/ucadr/uc-call-return.lisp", 2463).
+fef_reference(fef_microcode_references_entries31, microcode_references, 31, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries31, "QBRA").
+cite_line(fef_microcode_references_entries31, "sys/ucadr/uc-call-return.lisp", 2485).
+fef_reference(fef_microcode_references_entries32, microcode_references, 32, "%%FEF-NAME-PRESENT").
+fef_reference_label(fef_microcode_references_entries32, "QBD1").
+cite_line(fef_microcode_references_entries32, "sys/ucadr/uc-call-return.lisp", 2495).
+fef_reference(fef_microcode_references_entries33, microcode_references, 33, "%%FEF-ARG-SYNTAX").
+fef_reference_label(fef_microcode_references_entries33, "QBD2A").
+cite_line(fef_microcode_references_entries33, "sys/ucadr/uc-call-return.lisp", 2497).
+fef_reference(fef_microcode_references_entries34, microcode_references, 34, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries34, "QBD1A").
+cite_line(fef_microcode_references_entries34, "sys/ucadr/uc-call-return.lisp", 2513).
+fef_reference(fef_microcode_references_entries35, microcode_references, 35, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries35, "QBDINT").
+cite_line(fef_microcode_references_entries35, "sys/ucadr/uc-call-return.lisp", 2519).
+fef_reference(fef_microcode_references_entries36, microcode_references, 36, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries36, "QBDFRE").
+cite_line(fef_microcode_references_entries36, "sys/ucadr/uc-call-return.lisp", 2528).
+fef_reference(fef_microcode_references_entries37, microcode_references, 37, "%%FEF-INIT-OPTION").
+fef_reference_label(fef_microcode_references_entries37, "QBOPT4").
+cite_line(fef_microcode_references_entries37, "sys/ucadr/uc-call-return.lisp", 2535).
+fef_reference(fef_microcode_references_entries38, microcode_references, 38, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries38, "QBOPT3").
+cite_line(fef_microcode_references_entries38, "sys/ucadr/uc-call-return.lisp", 2546).
+fef_reference(fef_microcode_references_entries39, microcode_references, 39, "%%FEF-SPECIAL-BIT").
+fef_reference_label(fef_microcode_references_entries39, "QBOPT3").
+cite_line(fef_microcode_references_entries39, "sys/ucadr/uc-call-return.lisp", 2560).
+fef_reference(fef_microcode_references_entries40, microcode_references, 40, "%%FEF-ARG-SYNTAX").
+fef_reference_label(fef_microcode_references_entries40, "QBTMA2").
+cite_line(fef_microcode_references_entries40, "sys/ucadr/uc-call-return.lisp", 2606).
+fef_reference(fef_microcode_references_entries41, microcode_references, 41, "%%FEFHI-SVM-HIGH-BIT").
+fef_reference_label(fef_microcode_references_entries41, "QBSPCL").
+cite_line(fef_microcode_references_entries41, "sys/ucadr/uc-call-return.lisp", 2656).
+fef_reference(fef_microcode_references_entries42, microcode_references, 42, "%FEFHI-SV-BITMAP").
+fef_reference_label(fef_microcode_references_entries42, "FRMBN1").
+cite_line(fef_microcode_references_entries42, "sys/ucadr/uc-call-return.lisp", 2704).
+fef_reference(fef_microcode_references_entries43, microcode_references, 43, "%FEFHI-SPECIAL-VALUE-CELL-PNTRS").
+fef_reference_label(fef_microcode_references_entries43, "FRMBN1").
+cite_line(fef_microcode_references_entries43, "sys/ucadr/uc-call-return.lisp", 2707).
+fef_reference(fef_microcode_references_entries44, microcode_references, 44, "%%FEFHI-SVM-ACTIVE").
+fef_reference_label(fef_microcode_references_entries44, "FRMBN1").
+cite_line(fef_microcode_references_entries44, "sys/ucadr/uc-call-return.lisp", 2708).
+fef_reference(fef_microcode_references_entries45, microcode_references, 45, "%%FEFHI-SVM-BITS").
+fef_reference_label(fef_microcode_references_entries45, "FRMBN1").
+cite_line(fef_microcode_references_entries45, "sys/ucadr/uc-call-return.lisp", 2712).
+fef_reference(fef_microcode_references_entries46, microcode_references, 46, "%%FEFHI-SVM-HIGH-BIT").
+fef_reference_label(fef_microcode_references_entries46, "FRMBN2").
+cite_line(fef_microcode_references_entries46, "sys/ucadr/uc-call-return.lisp", 2714).
+fef_reference(fef_microcode_references_entries47, microcode_references, 47, "%%ARG-DESC-INTERPRETED").
+fef_reference_label(fef_microcode_references_entries47, "XARGI0").
+cite_line(fef_microcode_references_entries47, "sys/ucadr/uc-call-return.lisp", 3012).
+fef_reference(fef_microcode_references_entries48, microcode_references, 48, "%%ARG-DESC-MAX-ARGS").
+fef_reference_label(fef_microcode_references_entries48, "XARGI0").
+cite_line(fef_microcode_references_entries48, "sys/ucadr/uc-call-return.lisp", 3013).
+fef_reference(fef_microcode_references_entries49, microcode_references, 49, "%%ARG-DESC-MAX-ARGS").
+fef_reference_label(fef_microcode_references_entries49, "XAGISG").
+cite_line(fef_microcode_references_entries49, "sys/ucadr/uc-call-return.lisp", 3016).
+fef_reference(fef_microcode_references_entries50, microcode_references, 50, "%%ARG-DESC-MIN-ARGS").
+fef_reference_label(fef_microcode_references_entries50, "XAGAR1").
+cite_line(fef_microcode_references_entries50, "sys/ucadr/uc-call-return.lisp", 3041).
+fef_reference(fef_microcode_references_entries51, microcode_references, 51, "%FEFHI-FAST-ARG-OPT").
+fef_reference_label(fef_microcode_references_entries51, "XAGM1").
+cite_line(fef_microcode_references_entries51, "sys/ucadr/uc-call-return.lisp", 3044).

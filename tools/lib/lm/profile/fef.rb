@@ -391,7 +391,7 @@ module LM
           "rule" => "the start PC, in halfwords from the FEF's first word (as #{FETCH} counts them), is the " \
                     "field #{START_ACCESSOR} reads; #{PC_IN_WORDS} is that PC halved",
           "derived_from" => [accessor.slice("name", "citation"), in_words.slice("name", "citation"),
-                             *uses.map { _1.slice("name", "label", "citation") }],
+                             *uses.map { _1.slice("name", "label", "citation").compact }],
           "confirm" => CONFIRM }
       end
 
@@ -485,7 +485,7 @@ module LM
           "rule" => "when #{FAST_OPTION_BIT} is set in the header, word #{FAST_OPTION_WORD} is an argument " \
                     "descriptor: its fast-option fields are the argument descriptor's minimum and maximum fields",
           "derived_from" => [*pairs.flatten.map { _1.slice("name", "citation") },
-                             *[flag, read, *alongside].map { _1.slice("name", "label", "citation") }],
+                             *[flag, read, *alongside].map { _1.slice("name", "label", "citation").compact }],
           "confirm" => CONFIRM }
       end
 

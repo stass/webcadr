@@ -18,6 +18,7 @@ require_relative "../../tools/lib/lm/profile/disk"
 require_relative "../../tools/lib/lm/profile/disk_facts"
 require_relative "../../tools/lib/lm/profile/facts"
 require_relative "../../tools/lib/lm/profile/fef"
+require_relative "../../tools/lib/lm/profile/fef_facts"
 require_relative "../../tools/lib/lm/profile/io"
 require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/layout"
@@ -40,7 +41,8 @@ TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM:
 # The tables written as Datalog facts, T.dl, by a mapping of each
 # one's record (docs/profile-datalog.md section 2); an extractor with
 # facts of its own maps its sections instead.
-FACTS = { "disk" => LM::Profile::DiskFacts, "objects" => LM::Profile::ObjectsFacts }.freeze
+FACTS = { "disk" => LM::Profile::DiskFacts, "fef" => LM::Profile::FefFacts,
+          "objects" => LM::Profile::ObjectsFacts }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))

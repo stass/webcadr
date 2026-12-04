@@ -238,6 +238,23 @@ that falls outside or between its packages.
   order of a record's `derived_from` elements is carried only by their
   ids' `from<k>` suffix; give it an ordinal if a reader comes to depend
   on it.
+- [Medium] tools/gen-fef-layout, tools/gen-address-layout,
+  tools/lib/lm/objects.rb (tools/object-walk), Makefile: stage A2 of the fef
+  conversion: read the table through LM::Fef (the Hash it rebuilds), drop
+  the generator checks rules/fef.dl now holds (test_fef_conversion's
+  HOMES) and keep those that bind the table to src/isa/fef.c (RULES, the
+  fetch halves' bits, the entry-word order, the ADL and fast-option field
+  names, the ADL label reads, codes below 32), and write the negative
+  cases of rules/fef.dl's constraints against the facts. The extractor
+  already writes fef.dl through LM::Profile::FefFacts (A3). Stage B then
+  deletes fef.json, its tests' JSON reads and the transitional test.
+- [Low] profiles/100/rules/fef.dl: annotation rows are not tied to the
+  records they annotate (`fef_init_option_holds` to an init option,
+  `fef_source_label`/`_role`/`_syntax` to a derived_from source,
+  `fef_conflict_option` to a conflict), and a mark on an id the loader
+  does not read back (a fast type, a dispatch entry, a field list's
+  header) is accepted and lost. The mapping never writes either; a
+  hand-edited fef.dl could.
 - [Medium] tools/gen-decode-tables, tools/gen-catalog: stage A2 of the isa
   conversion: read the table through LM::Isa (the Hash it rebuilds), and
   write the negative cases of rules/isa.dl's constraints against the

@@ -73,12 +73,12 @@ module LM
       # The text of T.dl for table, extracted from archive (anything with
       # name and sha256). files maps every release path a cite_line names
       # to its SHA-256; schema maps every relation a fact states to its
-# columns and their types (Integer, Datalog::Octal, String, Symbol),
-# an integer column's type giving the base its values are written in;
-# sections are written in order, each fact in order. about is the
-# header's lines saying what the file is, an extracted table's by
-# default.
-def write(table:, archive:, files:, schema:, sections:, about: extracted(table))
+      # columns and their types (Integer, Datalog::Octal, String, Symbol),
+      # an integer column's type giving the base its values are written in;
+      # sections are written in order, each fact in order. about is the
+      # header's lines saying what the file is, an extracted table's by
+      # default.
+      def write(table:, archive:, files:, schema:, sections:, about: extracted(table))
         archived = fact("archive", name: archive.name, sha256: archive.sha256)
         # A file that is not a String is left to format_fact to refuse.
         cited = sections.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }
