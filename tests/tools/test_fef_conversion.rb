@@ -128,16 +128,19 @@ class TestFefConversion < Minitest::Test
     "fields agree between sections (one definition per name)" => %w[constant_list field_once],
     "a mask entry must equal its field's mask; plain values are fields or masks" =>
       %w[mask_named mask_field mask_value mask_conflict mask_unverified plain_value],
-    "an accessor reads its header word's field; an undefined field's accessor is unverified" =>
-      %w[accessor_word accessor_position accessor_size accessor_undefined accessor_defined accessor_unverified],
-    "start_pc: the field FEF-INITIAL-PC reads, of word word_name" =>
-      %w[start_word start_field start_accessor start_in_words],
+    "an accessor, start_pc, limit_pc and fast_argument_option name their header word's index; start_pc and " \
+    "limit_pc the field their accessor reads; every part the name the extractor looks up" =>
+      %w[located_word read_by_accessor anchored anchor_stated],
+    "an accessor of a defined field has its byte; an undefined field's accessor is unverified" =>
+      %w[accessor_position accessor_size accessor_undefined accessor_defined accessor_unverified],
+    "start_pc: a defined field; %%FEFH-PC-IN-WORDS a defined field" =>
+      %w[start_field start_in_words],
     "start_pc: %%FEFH-PC-IN-WORDS is the start field less its low bit" => %w[start_in_words_byte],
     "instruction_fetch: two halfwords to a word, even PC low" => %w[fetch_halves fetch_even fetch_odd fetch_word],
-    "limit_pc: two halfwords to a word; the length accessor reads field of word" =>
-      %w[limit_halfwords limit_word limit_accessor limit_accessor_byte],
-    "fast_argument_option: word, argument descriptor format, defined flag" =>
-      %w[fast_option_word fast_option_format fast_option_flag],
+    "limit_pc: two halfwords to a word; the length accessor has its byte" =>
+      %w[limit_halfwords limit_accessor_byte],
+    "fast_argument_option: argument descriptor format, defined flag" =>
+      %w[fast_option_format fast_option_flag],
     "adl_location: origin and length are the defined fields, in words and entries" =>
       %w[adl_word adl_bound_field adl_origin_unit adl_length_unit],
     "adl_entry_words: name and init words read with defined fields and codes" =>
@@ -146,8 +149,8 @@ class TestFefConversion < Minitest::Test
       %w[init_witness init_witness_known init_witness_syntax init_syntax_witnessed init_syntax_selected],
     "adl_entry_words is unverified when the walkers disagree" => %w[entry_words_conflict entry_words_settled],
     "adl_dispatch: each field value has its handler; a narrower table is unverified if it covers the values" =>
-      %w[dispatch_field dispatch_wide dispatch_narrow dispatch_full dispatch_conflict entry_in_order entry_range
-         entry_count dispatch_covers value_name value_name_needed entry_flag_known default_flag_known],
+      %w[dispatch_sites dispatch_field dispatch_wide dispatch_narrow dispatch_full dispatch_conflict entry_in_order
+         entry_range entry_count dispatch_covers value_name value_name_needed entry_flag_known default_flag_known],
     "boxed_layout: the last part is the unconditional instructions" =>
       %w[boxed_parts boxed_code_last boxed_code_always],
     "boxed_layout: every known part once, by its pseudo-op" => %w[boxed_known boxed_complete],

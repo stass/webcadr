@@ -266,6 +266,20 @@ that falls outside or between its packages.
   size passes and reaches `LM_FEF_LENGTH_POS`/`_MASK`. Check it against
   word.dl's field (load word.dl's facts beside fef.dl, or have
   gen-fef-layout compare it with LM::Word).
+- [Medium] profiles/100/rules/fef.dl (`fef_anchor`),
+  tools/lib/lm/profile/fef.rb: the names the extractor looks up are kept
+  by hand in step with its constants, in `fef_anchor`, `fef_anchored` and
+  test_fef_rules' `NAMED`; nothing checks the lists against the
+  extractor. Add a test that every String constant of LM::Profile::Fef
+  (Hash keys and Array items included) stated in a fef.dl column is in
+  `fef_anchor` or another closed vocabulary (`fef_flag_name`,
+  `fef_syntax_witness`, `fef_boxed_known`, `fef_unused_evidence`), or is
+  marked as found in the sources. Not yet anchored: the dispatch tables'
+  names (`ADL_DISPATCH`: `QREDT1`, `QBOPNP`, `QBDT2`, `QBOPTT`;
+  `HEADER_DISPATCHES` while the fast types' use is `unknown`) and the
+  witnesses' `source` names (`FAST_OPTION_FIELDS`, the walkers and
+  emitters); the generator reads none of them. `HEADER_TYPES` and
+  `FAST_FEF_FIELDS` are not stated as facts at all.
 - [Low] tests/tools/test_isa_rules.rb: edits isa.dl through its own copy
   of the schema-driven fact editor; use tests/tools/fact_editor.rb, which
   test_fef_rules.rb shares.

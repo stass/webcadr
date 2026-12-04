@@ -55,13 +55,19 @@ module FactEditor
     read.call(match)
   end
 
+  # A string literal's text with its escapes decoded: the inverse of those
+  # format_fact writes.
+  def self.unescape(text) =
+    text.gsub(/\\./) { UNESCAPES.fetch(_1) { |bad| raise ArgumentError, "bad escape #{bad} in #{text}" } }
+
+  UNESCAPES = LM::Profile::Facts::STRING_ESCAPES.invert.freeze
   VALUES = {
     Integer => [/\A-?\d+\z/, ->(match) { Integer(match[0], 10) }],
     LM::Datalog::Octal => [/\A-?0o[0-7]+\z/, ->(match) { Integer(match[0]) }],
-    String => [/\A"(.*)"\z/m, ->(match) { match[1].gsub(/\\(.)/) { LM::Datalog::ESCAPES.fetch(Regexp.last_match(1)) } }],
+    String => [/\A"(.*)"\z/m, ->(match) { unescape(match[1]) }],
     Symbol => [/\A[a-z]\w*\z/, ->(match) { match[0].to_sym }]
   }.freeze
-  private_class_method :parse_line, :value
+  private_class_method :parse_line, :value, :unescape
 
   private
 

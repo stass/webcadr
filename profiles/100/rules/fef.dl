@@ -71,6 +71,44 @@ fef_flag_name("INHIBIT-XCT-NEXT-BIT").
 fef_syntax_witness("LAP-ARGP").
 fef_syntax_witness("VAR-COMPUTE-INIT").
 
+% The names the extractor looks up rather than finds (the constants of
+% tools/lib/lm/profile/fef.rb), by the role of the part read from each: a
+% section's list, the header word, field, function or form a part is read
+% from. No source datum stands behind such a name, so a fact stating
+% another would pass every other check; `anchored` holds each fact to its
+% role's names (fef_anchored). start_accessor is the one role no fact
+% states: fef_read_by joins it.
+#decl fef_anchor(role: symbol, name: string).
+fef_anchor(fef_header_words, "FEFHI-INDEXES").
+fef_anchor(fef_header_fields, "FEFH-CONSTANT-VALUES").
+fef_anchor(fef_header_word_fields, "FEFHI-VALUES").
+fef_anchor(fef_argument_descriptor, "NUMERIC-ARG-DESC-INFO").
+fef_anchor(fef_adl_fields, "ARG-DESC-FIELD-VALUES").
+fef_anchor(fef_adl_name_present, "FEF-NAME-PRESENT").
+fef_anchor(fef_adl_specialness, "FEF-SPECIALNESS").
+fef_anchor(fef_adl_functional, "FEF-FUNCTIONAL").
+fef_anchor(fef_adl_data_types, "FEF-DES-DT").
+fef_anchor(fef_adl_quote_status, "FEF-QUOTE-STATUS").
+fef_anchor(fef_adl_arg_syntax, "FEF-ARG-SYNTAX").
+fef_anchor(fef_adl_init_options, "FEF-INIT-OPTION").
+fef_anchor(accessor_form, "DEFINE-OFFSET-BYTE-MACROS").
+fef_anchor(header_length, "IFEFOFF").
+fef_anchor(header_length, "%FEF-HEADER-LENGTH").
+fef_anchor(start_accessor, "FEF-INITIAL-PC").
+fef_anchor(start_in_words, "%%FEFH-PC-IN-WORDS").
+fef_anchor(instruction_fetch, "FEF-INSTRUCTION").
+fef_anchor(limit_pc, "FEF-LIMIT-PC").
+fef_anchor(fast_option_word, "%FEFHI-FAST-ARG-OPT").
+fef_anchor(fast_option_flag, "%%FEFH-FAST-ARG").
+fef_anchor(adl_word, "%FEFHI-MISC").
+fef_anchor(adl_origin, "%%FEFHI-MS-ARG-DESC-ORG").
+fef_anchor(adl_length, "%%FEFHI-MS-BIND-DESC-LENGTH").
+fef_anchor(name_field, "%%FEF-NAME-PRESENT").
+fef_anchor(init_field, "%%FEF-INIT-OPTION").
+fef_anchor(syntax_field, "%%FEF-ARG-SYNTAX").
+fef_anchor(boxed_layout, "QCOMPILE0").
+fef_anchor(header_type_field, "%%HEADER-TYPE-FIELD").
+
 % The parts the compiler places after the fixed header, each by the
 % pseudo-op that places it.
 #decl fef_boxed_known(pseudo_op: string, part: string).
@@ -356,11 +394,56 @@ mask_unverified :: :- status(C, unverified), fef_constant(C, L, _, N, V), F = ca
 plain_value :: :- fef_constant(C, _, _, N, _), substr(N, 1, 2) != "%%", not fef_mask_of(C, _),
     not status(C, unverified).
 
+% ---- Named parts ----
+
+% Each named part states the names the extractor looked it up by
+% (fef_anchor), every one of them where a role has two.
+#decl fef_anchored(role: symbol, name: string).
+fef_anchored(S, N) :- source(S, list, N), fef_code_section(S).
+fef_anchored(S, N) :- source(S, list, N), fef_field_section(S).
+fef_anchored(accessor_form, F) :- fef_accessor_form(F).
+fef_anchored(header_length, N) :- fef_header_length_name(_, _, N).
+fef_anchored(start_in_words, N) :- fef_start_pc(_, _, _, _, _, _, N).
+fef_anchored(instruction_fetch, N) :- fef_instruction_fetch(_, N, _, _).
+fef_anchored(limit_pc, N) :- fef_limit_pc(_, N, _, _).
+fef_anchored(fast_option_word, N) :- fef_fast_option(_, _, N, _, _).
+fef_anchored(fast_option_flag, N) :- fef_fast_option(_, _, _, _, N).
+fef_anchored(adl_word, N) :- fef_adl_location(_, N).
+fef_anchored(adl_origin, N) :- fef_adl_bound(_, origin, N, _, _, _).
+fef_anchored(adl_length, N) :- fef_adl_bound(_, length, N, _, _, _).
+fef_anchored(name_field, N) :- fef_name_word(_, _, N, _, _).
+fef_anchored(init_field, N) :- fef_init_word(_, N, _).
+fef_anchored(syntax_field, N) :- fef_init_word(_, _, N).
+fef_anchored(boxed_layout, N) :- fef_boxed_layout(_, N).
+fef_anchored(header_type_field, N) :- fef_fast_fef(_, _, N).
+anchored :: :- fef_anchored(R, N), not fef_anchor(R, N).
+% A role is stated where a fact states a name of it, and the header
+% length always (its names are a list that could be empty).
+#decl fef_stated_role(role: symbol).
+fef_stated_role(R) :- fef_anchored(R, _).
+fef_stated_role(header_length) :- fef_header_length(_, _).
+anchor_stated :: :- fef_anchor(R, N), fef_stated_role(R), not fef_anchored(R, N).
+
+% Each header word a fact locates (an accessor's, the start PC's, the
+% limit length's and the fast option's) is that word's index, and each
+% field it locates is the one its accessor reads there: FEF-INITIAL-PC's
+% for the start PC, the named accessor's for the limit length.
+#decl fef_located(name: string, word: 0..255).
+fef_located(N, W) :- fef_accessor(_, _, _, W, N, _).
+fef_located(N, W) :- fef_start_pc(_, W, N, _, _, _, _).
+fef_located(N, W) :- fef_limit_length(_, _, W, N, _).
+fef_located(N, W) :- fef_fast_option(_, W, N, _, _).
+located_word :: :- fef_located(N, W), not fef_header_word(N, W).
+
+#decl fef_read_by(accessor: string, word: 0..255, field: string).
+fef_read_by(A, W, F) :- fef_start_pc(_, W, _, F, _, _, _), fef_anchor(start_accessor, A).
+fef_read_by(A, W, F) :- fef_limit_length(_, A, W, _, F).
+read_by_accessor :: :- fef_read_by(A, W, F), not fef_accessor(_, _, A, W, _, F).
+
 % ---- Header words, accessors and PCs ----
 
-% An accessor reads field of the header word it names; it has a
-% defined field's position and size, and is unverified otherwise.
-accessor_word :: :- fef_accessor(_, _, _, W, N, _), not fef_header_word(N, W).
+% An accessor reads a field of its header word; it has a defined field's
+% position and size, and is unverified otherwise.
 accessor_position :: :- fef_accessor_byte(A, P, _), fef_accessor(A, _, _, _, _, F), fef_field(F, Q, _), P != Q.
 accessor_size :: :- fef_accessor_byte(A, _, Z), fef_accessor(A, _, _, _, _, F), fef_field(F, _, Y), Z != Y.
 accessor_undefined :: :- fef_accessor(A, _, _, _, _, _), not fef_accessor_byte(A, _, _), not status(A, unverified).
@@ -368,11 +451,9 @@ accessor_defined :: :- fef_accessor(A, _, _, _, _, F), fef_field(F, _, _), not f
 accessor_unverified :: :- status(A, unverified), fef_accessor_byte(A, _, _).
 accessor_fits :: :- fef_accessor_byte(_, P, Z), P + Z > 32.
 
-% The start PC is a defined field of the header word FEF-INITIAL-PC reads;
-% the start PC in words is that field without its low bit.
-start_word :: :- fef_start_pc(_, W, N, _, _, _, _), not fef_header_word(N, W).
+% The start PC is a defined field (the one FEF-INITIAL-PC reads); the
+% start PC in words is that field without its low bit.
 start_field :: :- fef_start_pc(_, _, _, F, P, Z, _), not fef_field(F, P, Z).
-start_accessor :: :- fef_start_pc(_, W, _, F, _, _, _), not fef_accessor(_, _, "FEF-INITIAL-PC", W, _, F).
 start_in_words :: :- fef_start_pc(_, _, _, _, _, _, F), not fef_field(F, _, _).
 start_in_words_byte :: :- fef_start_pc(_, _, _, _, P, Z, F), fef_field(F, _, _), Q = P + 1, Y = Z - 1,
     not fef_field(F, Q, Y).
@@ -384,16 +465,14 @@ fetch_even :: :- fef_fetch_half(_, even_pc, _, P, _), P != 0.
 fetch_odd :: :- fef_fetch_half(_, even_pc, _, _, Z), fef_fetch_half(_, odd_pc, _, P, _), P != Z.
 fetch_word :: :- fef_instruction_fetch(_, _, H, _), fef_fetch_half(_, _, _, _, Z), H * Z != 32.
 
-% The limit PC counts the halfwords of the length an accessor reads.
+% The limit PC counts the halfwords of the length an accessor reads (the
+% accessor FEF-LIMIT-PC calls, read_by_accessor).
 limit_halfwords :: :- fef_limit_pc(_, _, H, _), fef_instruction_fetch(_, _, G, _), H != G.
-limit_word :: :- fef_limit_length(_, _, W, N, _), not fef_header_word(N, W).
-limit_accessor :: :- fef_limit_length(_, A, W, _, F), not fef_accessor(_, _, A, W, _, F).
 limit_accessor_byte :: :- fef_limit_length(_, A, _, _, _), fef_accessor(I, _, A, _, _, _),
     not fef_accessor_byte(I, _, _).
 
 % The fast argument option is a header word in the argument descriptor's
 % format, present when a defined flag is set.
-fast_option_word :: :- fef_fast_option(_, W, N, _, _), not fef_header_word(N, W).
 fast_option_format :: :- fef_fast_option(_, _, _, F, _), not source(fef_argument_descriptor, list, F).
 fast_option_flag :: :- fef_fast_option(_, _, _, _, F), not fef_field(F, _, _).
 
@@ -439,9 +518,11 @@ init_syntax_selected :: :- fef_witnessed(N), not fef_init_syntax(_, _, _, N, _).
 entry_words_conflict :: :- status(E, unverified), fef_adl_entry_words(E), not conflicts_with(E, _).
 entry_words_settled :: :- conflicts_with(E, _), fef_adl_entry_words(E), not status(E, unverified).
 
-% A dispatch table on an ADL field has an entry for each value of its
-% bits, in order, covering every named value of the field with its name;
-% one narrower than its field is unverified, in conflict with the field.
+% A dispatch table on an ADL field is dispatched from at least one place
+% and has an entry for each value of its bits, in order, covering every
+% named value of the field with its name; one narrower than its field is
+% unverified, in conflict with the field.
+dispatch_sites :: :- fef_dispatch_table(T, _, _, _, _, _), not fef_dispatched_at(T, _, _).
 dispatch_field :: :- fef_dispatch_table(_, _, _, F, _, _), not fef_list_field(_, F).
 dispatch_wide :: :- fef_dispatch_table(_, _, _, F, _, B), fef_field(F, _, Z), B > Z.
 dispatch_narrow :: :- fef_dispatch_table(T, _, _, F, _, B), fef_field(F, _, Z), B < Z, not status(T, unverified).

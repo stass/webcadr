@@ -36,6 +36,14 @@ class TestFefRules < Minitest::Test
     assert_equal TEXT, FactEditor.write(LINES, schema: LM::Fef::SCHEMA)
   end
 
+  def test_the_editor_reads_back_every_escape_it_writes
+    rule = %(a "quoted" \\ rule,\ton\nlines\r)
+    text = edited(set("fef_limit_pc", {}, rule:))
+    lines = FactEditor.parse(text, schema: LM::Fef::SCHEMA)
+    assert_equal rule, lines.find { _1.is_a?(FactEditor::Fact) && _1.relation == "fef_limit_pc" }.values.fetch(:rule)
+    assert_equal text, FactEditor.write(lines, schema: LM::Fef::SCHEMA)
+  end
+
   # ---- Headers and evidence ----
 
   def test_a_code_list_whose_header_is_no_list_is_rejected =
@@ -160,10 +168,51 @@ class TestFefRules < Minitest::Test
                     drop("fef_mask_of", { constant: constant_id("%FEFH-PC") }))
   end
 
-  # ---- Header words, accessors and PCs ----
+  # ---- Named parts ----
 
-  def test_an_accessor_of_another_word_index_is_rejected =
-    assert_violates("accessor_word", set("fef_accessor", { name: "FEF-LENGTH" }, word: :succ.to_proc))
+  def test_a_fast_option_in_another_header_word_is_rejected =
+    assert_violates("anchored", set("fef_fast_option", {}, word: 2, word_name: "%FEFHI-FCTN-NAME"))
+
+  def test_a_header_word_of_another_index_is_rejected =
+    assert_violates("located_word", set("fef_accessor", { name: "FEF-LENGTH" }, word: :succ.to_proc))
+
+  def test_a_field_its_accessor_does_not_read_is_rejected =
+    assert_violates("read_by_accessor", set("fef_start_pc", {}, word: 4, word_name: "%FEFHI-SV-BITMAP",
+                                                                  field: "%%FEFHI-SVM-BITS"))
+
+  def test_a_role_missing_one_of_its_names_is_rejected =
+    assert_violates("anchor_stated", drop("fef_header_length_name", { ordinal: 1 }))
+
+  def test_a_header_length_without_its_names_is_rejected =
+    assert_rejected(/constraint anchor_stated violated/, drop("fef_header_length_name", {}))
+
+  # Each fact column that holds a name the extractor looks up. These and
+  # the loop below use assert_match: each constraint has its one
+  # assert_violates case above.
+  NAMED = [["source", { id: :fef_header_fields, kind: :list }, :name],
+           ["source", { id: :fef_adl_arg_syntax, kind: :list }, :name], ["fef_accessor_form", {}, :form],
+           ["fef_header_length_name", { ordinal: 0 }, :name], ["fef_start_pc", {}, :in_words_field],
+           ["fef_instruction_fetch", {}, :function], ["fef_limit_pc", {}, :function],
+           ["fef_fast_option", {}, :word_name], ["fef_fast_option", {}, :flag], ["fef_adl_location", {}, :word_name],
+           ["fef_adl_bound", { bound: :origin }, :name], ["fef_adl_bound", { bound: :length }, :name],
+           ["fef_name_word", {}, :field], ["fef_init_word", {}, :field], ["fef_init_word", {}, :syntax_field],
+           ["fef_boxed_layout", {}, :function], ["fef_fast_fef", {}, :field]].freeze
+
+  def test_every_name_the_extractor_looks_up_is_held_to_it
+    NAMED.each do |relation, match, column|
+      assert_match(/constraint anchored violated/, rejection(set(relation, match, column => "%%FEF-ELSEWHERE")),
+                   "#{relation}.#{column}")
+    end
+  end
+
+  def test_every_located_header_word_and_field_is_checked
+    %w[fef_accessor fef_start_pc fef_limit_length fef_fast_option].each do |relation|
+      assert_match(/constraint located_word violated/, rejection(set(relation, {}, word: :succ.to_proc)), relation)
+    end
+    assert_rejected(/constraint read_by_accessor violated/, set("fef_limit_length", {}, field: "%%FEFH-PC"))
+  end
+
+  # ---- Header words, accessors and PCs ----
 
   def test_an_accessor_at_another_position_is_rejected =
     assert_violates("accessor_position", set("fef_accessor_byte", { accessor: accessor_id("FEF-INITIAL-PC") }, position: 1))
@@ -185,15 +234,8 @@ class TestFefRules < Minitest::Test
   def test_an_unverified_accessor_with_a_byte_is_rejected =
     assert_violates("accessor_unverified", *unverified(accessor_id("FEF-INITIAL-PC")))
 
-  def test_a_start_pc_of_another_word_index_is_rejected =
-    assert_violates("start_word", set("fef_start_pc", {}, word: :succ.to_proc))
-
   def test_a_start_pc_not_its_fields_byte_is_rejected =
     assert_violates("start_field", set("fef_start_pc", {}, size: :pred.to_proc))
-
-  def test_a_start_pc_fef_initial_pc_does_not_read_is_rejected =
-    assert_violates("start_accessor", set("fef_start_pc", {}, word: 4, word_name: "%FEFHI-SV-BITMAP",
-                                                                field: "%%FEFHI-SVM-BITS"))
 
   def test_a_start_pc_in_words_not_the_start_field_less_its_low_bit_is_rejected
     in_words = constant_id("%%FEFH-PC-IN-WORDS")
@@ -219,17 +261,8 @@ class TestFefRules < Minitest::Test
   def test_a_limit_pc_counting_other_halfwords_is_rejected =
     assert_violates("limit_halfwords", set("fef_limit_pc", {}, halfwords_per_word: 4))
 
-  def test_a_limit_length_of_another_word_index_is_rejected =
-    assert_violates("limit_word", set("fef_limit_length", {}, word: :succ.to_proc))
-
-  def test_a_limit_length_no_accessor_reads_is_rejected =
-    assert_violates("limit_accessor", set("fef_limit_length", {}, field: "%%FEFH-PC"))
-
   def test_a_limit_length_accessor_without_a_byte_is_rejected =
     assert_violates("limit_accessor_byte", drop("fef_accessor_byte", { accessor: accessor_id("FEF-LENGTH") }))
-
-  def test_a_fast_option_of_another_word_index_is_rejected =
-    assert_violates("fast_option_word", set("fef_fast_option", {}, word: :succ.to_proc))
 
   def test_a_fast_option_in_another_format_is_rejected =
     assert_violates("fast_option_format", set("fef_fast_option", {}, format: "OTHER-ARG-DESC-INFO"))
@@ -300,6 +333,9 @@ class TestFefRules < Minitest::Test
     assert_violates("entry_words_settled",
                     add("conflicts_with", fact: :fef_adl_entry_words, other: :"#{NARROW_TABLE}_conflict0"))
   end
+
+  def test_a_dispatch_table_dispatched_from_nowhere_is_rejected =
+    assert_violates("dispatch_sites", drop("fef_dispatched_at", { table: SYNTAX_TABLE }))
 
   def test_a_dispatch_on_no_list_field_is_rejected =
     assert_violates("dispatch_field", set("fef_dispatch_table", { table: SYNTAX_TABLE }, field: "%%FEFH-PC"))
