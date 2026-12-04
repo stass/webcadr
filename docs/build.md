@@ -235,6 +235,19 @@ fails rather than write output from a malformed one. The set:
   cover A-memory once each, an unknown set or exclusion, an X5 on a
   compared word or none on another, and an X1 bit outside a Lisp-visible
   word.
+* `include/lm/cadr_table.h`, `src/cadr/alu_table.h` and
+  `tests/unit/cadr_alu_vectors.h`, which `tools/gen-cadr-tables`
+  (`tools/lib/lm/gen/cadr_tables.rb`) writes from `profiles/100/cadr.json`
+  (the latter two with `--alu-table` and `--alu-vectors`): the sizes of
+  the internal memories, the microinstruction fields and their decoder
+  (`lm_cadr_decode`), every code table as named constants, the bit fields
+  of the dispatch-memory word, the interrupt-control and mode registers and
+  the map words; the 32 ALU functions as rows of truth-table terms the ALU
+  (`src/cadr/alu.c`) evaluates; and the expected ALU results over edge
+  operands, computed by evaluating each formula directly. The generator
+  refuses a memory size that is not a power of two, a field outside the
+  word or wider than 16 bits, a formula it cannot parse or whose rows
+  disagree with its direct evaluation, and names that collide in C.
 
 Tables generated from the profile join the same list.
 

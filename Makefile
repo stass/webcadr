@@ -68,7 +68,7 @@ WASM_CFLAGS := --target=wasm32 $(WASM_FEATURES) -ffreestanding -nostdlibinc \
 	-O2 $(WARNINGS) -Iinclude -MMD -MP
 WASM_LDFLAGS := --no-entry --stack-first -z stack-size=65536 --fatal-warnings
 
-CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/dev/*.c)
+CORE_SRCS := $(wildcard src/core/*.c src/image/*.c src/isa/*.c src/dev/*.c src/cadr/*.c)
 LM_SRCS   := $(wildcard tools/lm/*.c)
 TEST_SRCS := $(wildcard tests/unit/test_*.c)
 WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
@@ -101,6 +101,9 @@ GENERATED += include/lm/transport_table.h
 GENERATED += include/lm/objects_table.h
 GENERATED += include/lm/interp_layout.h
 GENERATED += include/lm/state_layout.h
+GENERATED += include/lm/cadr_table.h
+GENERATED += src/cadr/alu_table.h
+GENERATED += tests/unit/cadr_alu_vectors.h
 GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
 GENERATED += tools/lm/catalog_rows.h
@@ -214,6 +217,21 @@ $(BUILD)/gen/include/lm/objects_table.h: FORCE
 $(BUILD)/gen/include/lm/state_layout.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-state-layout profiles/100/state.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/include/lm/cadr_table.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-cadr-tables profiles/100/cadr.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/src/cadr/alu_table.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-cadr-tables --alu-table profiles/100/cadr.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/tests/unit/cadr_alu_vectors.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100/cadr.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/profiles/100/catalog/catalog.json: FORCE
