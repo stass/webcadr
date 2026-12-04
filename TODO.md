@@ -664,16 +664,6 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
-- [Medium] src/cadr/step.c `call` (machine contract 7.2, decision 2;
-  `cadr.json` `sequencing` `return_address_wrap`): T0 pushes `unpc - n -
-  b` modulo 2^19, so a call with N whose following instruction is at
-  16383 (or, with `b`, at 16383 or 0) pushes a word with bits 18-14 set.
-  The reference fork reduces it modulo 2^14; push the 14-bit address and
-  change the two wrap tests in tests/unit/test_cadr_step.c
-  (`..._at_the_wrap_pushes_19_ones_usim_default`,
-  `..._dispatch_own_address_at_the_wrap_usim_default`) and the comment
-  above `call` that names the reference's word. Until then lockstep
-  diverges at the wrap, which no known word reaches.
 - [Medium] src/cadr/run.c `deliver_input`: a logged word the board
   refuses (wider than 24 bits) is consumed with no report, and
   `lm_cadr_run_t` `log` is not checked (width, `reserved` 0, counts in

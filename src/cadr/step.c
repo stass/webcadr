@@ -330,15 +330,15 @@ advance(step_t *s, bool *started)
 /* Call and return (7.2) */
 
 /*
- * The pushed word is unpc - n - b over the integers, modulo 2^19: below
- * zero it keeps bits 18-14 set, as the reference pushes it.
+ * The pushed word is (unpc - n - b) mod 16384: a 14-bit address with the
+ * software bits (18-14) zero.
  */
 static void
 call(step_t *s, uint32_t n, uint32_t b, uint32_t target)
 {
 	lm_cadr_pending_t *p = &s->m->pending;
 
-	spc_push(s, p->unpc - n - b);
+	spc_push(s, (p->unpc - n - b) & UPC_MASK);
 	p->unpc = target & UPC_MASK;
 	if (n)
 		p->inhibit = true;

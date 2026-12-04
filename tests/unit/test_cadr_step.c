@@ -840,19 +840,19 @@ LM_TEST(cadr_step_call_with_n_returns_to_the_inhibited_word)
 	LM_CHECK(m->spc_pointer == 0 && m->spc[1] == 101);
 }
 
-LM_TEST(cadr_step_call_with_n_at_the_wrap_pushes_19_ones_usim_default)
+LM_TEST(cadr_step_call_with_n_at_the_wrap_pushes_a_14_bit_address_usim_default)
 {
 	lm_cadr_t *m = machine_at(16382);
 
 	put(m, 16382, jump(LM_CADR_XFER_CALL, 1, 50));
 	step_ok(m);
-	LM_CHECK(m->spc[1] == UINT32_C(0x7ffff) && m->pending.unpc == 50 && m->pending.inhibit);
+	LM_CHECK(m->spc[1] == 16383 && m->pending.unpc == 50 && m->pending.inhibit);
 
-	/* The return through it advances the stream (bit 14). */
+	/* The word has no software bits, so the return does not advance the stream. */
 	put(m, 50, jump(LM_CADR_XFER_RETURN, 0, 0));
 	step_ok(m);
 	step_ok(m);
-	LM_CHECK(m->lc == 2 && m->pending.unpc == 16383);
+	LM_CHECK(m->lc == 0 && m->pending.unpc == 16383);
 }
 
 LM_TEST(cadr_step_return_with_bit_14_sets_bit_1_when_the_advance_started_no_fetch_usim_default)
@@ -949,14 +949,20 @@ LM_TEST(cadr_step_dispatch_own_address_without_n_changes_nothing_usim_default)
 	LM_CHECK(m->spc[1] == 202 && !m->pending.inhibit);
 }
 
-LM_TEST(cadr_step_dispatch_own_address_at_the_wrap_usim_default)
+LM_TEST(cadr_step_dispatch_own_address_at_the_wrap_reduces_modulo_16384_usim_default)
 {
 	lm_cadr_t *m = machine_at(16382);
 
 	set_dmem(m, 0x10, dmem(LM_CADR_XFER_CALL, 1, 60));
 	put(m, 16382, dispatch(0x10, F(DISPATCH_PUSH_OWN_ADDRESS, 1)));
 	step_ok(m);
-	LM_CHECK(m->spc[1] == UINT32_C(0x7fffe) && m->pending.unpc == 60);
+	LM_CHECK(m->spc[1] == 16382 && m->pending.unpc == 60);
+
+	m = machine_at(16383);
+	set_dmem(m, 0x10, dmem(LM_CADR_XFER_CALL, 1, 60));
+	put(m, 16383, dispatch(0x10, F(DISPATCH_PUSH_OWN_ADDRESS, 1)));
+	step_ok(m);
+	LM_CHECK(m->spc[1] == 16383 && m->pending.unpc == 60);
 
 	m = machine_at(16382);
 	set_dmem(m, 0x10, dmem(LM_CADR_XFER_FALL_THROUGH, 1, 60));
