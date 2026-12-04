@@ -207,6 +207,17 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [Medium] tools/lib/lm/profile/facts.rb: `fill` decides how to continue a
+  fact by reading back the text it has already laid out; build each
+  fact's lines from its structured arguments instead (the output stays
+  byte-identical, which regenerating the tables confirms).
+- [Low] tools/lib/lm/datalog/facts_text.rb: the guard's reader of the
+  facts syntax accepts a few inputs awklog then refuses (`x:-4`, a block
+  headed by an aggregate word, mixed named and positional arguments, raw
+  control bytes in strings, a comment between a column name and its
+  colon); none gets past awklog. The isa round-trip test compares sorted
+  lines, so it would not notice a fact moving between blocks. Both go
+  away with Strata (docs/ruby-datalog.md); fix them only if E1 loses.
 - [Medium] tools/lib/strata, tests/tools/strata: experiment E1 of
   docs/ruby-datalog.md (section 10): write Strata's language reference,
   build the engine and its tests, port `devices` and `layout` with their
