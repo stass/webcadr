@@ -5,25 +5,26 @@ This contract fixes the machine state of the microinstruction engine
 element's width and encoding, and the file that holds it: state image
 version 3 (engine 6.2, design.md 6.2). It states the framing, every
 section's layout, the CPU record, every rule a reader applies with the
-sample that proves the rule is checked, the refusals of a load, and what
-the image does not hold. The device record's per-device fields belong to
-the [device contract](device-contract.md); this contract gives the
-record's framing and the rules every device field obeys.
+sample that proves the rule is checked, the refusals of a load and a
+save, and what the image does not hold. The device record's per-device
+fields belong to the [device contract](device-contract.md); this contract
+gives the record's framing and the rules every device field obeys.
 
 Numbers are decimal unless marked octal; bus addresses are octal. Bit 0
 is the least significant. Widths come from `profiles/100/cadr.json`
 (cited as `cadr.json` with the entry's key); a width or behaviour that
 `cadr.json` marks unverified is labelled provisional here with the
 default it gives. Version 2 of the image is specified by this document
-at the git tag `macro-interpreter`; nothing reads it.
+at the git tag `macro-interpreter`; the version 3 reader does not read
+it.
 
 ## 1. The machine state
 
 Every element of engine 3.1 is held once, in one machine structure, and
 the image records every field of that structure (engine 6.1). Each value
-is stored little-endian in the field the layout of section 3 gives it; the
-bits above its width are zero in the image, and a reader rejects a value
-with any of them set (rule W1).
+is stored little-endian in the field the layout of section 3 gives it;
+the bits its field may not hold are zero in the image, and a reader
+rejects a value with any of them set (rule W1).
 
 ### 1.1 Memories
 
@@ -61,7 +62,7 @@ and IDNT names it by its SHA-256.
 | Dispatch constant | 10 | `dispatch_constant` | `cadr.json` `fields` `dispatch_constant`, `m_sources` `READ-I-ARG` |
 | PDL pointer, PDL index | 10 each | `pdl_pointer`, `pdl_index` | `cadr.json` `pdl_buffer` `geometry` |
 | SPC pointer | 5 | `spc_pointer` | `cadr.json` `spc_stack` `geometry` |
-| Page-fault latches: a cycle refused for lack of access permission, a write refused for lack of write permission | 1 each | `bits` bits 3 and 4 | Engine 3.1, 3.4; `cadr.json` `memory_interface` `page_fault_flag`. Provisional: under `cadr.json`'s defaults only the two latches' OR is observable (JUMP conditions 4 to 6; `map` `map_data_fault_bits` is computed from the entry), and `reset_and_boot` `reset_fault_flag` names one flag, which this contract encodes as the access-fault latch. H9b confirms what reset leaves |
+| Page-fault flag: the last started memory cycle was refused, held until the next cycle starts | 1 | `bits` bit 3 | `cadr.json` `memory_interface` `page_fault_flag` (the memo and usim agree on one flag); reset sets it (`reset_and_boot` `reset_fault_flag`, provisional, H9b) |
 | Halt | 1 | `bits` bit 2 | Set when the machine stops itself (engine 10, `HALT`); reset clears it (engine 3.7; `cadr.json` `reset_and_boot` `reset`, provisional, default usim's). While it is set, `lm_run` executes no step and stops `HALT`; the boot signal runs the machine again (engine 10) |
 | OPC registers | eight of 14 bits, slot 0 the newest | `opc` | `cadr.json` `opc` `registers`, provisional: usim keeps one register, the address of the instruction being executed, and that is the default, under which slot 0 holds it and slots 1-7 stay zero |
 | Mode register | 8, held by the fetch source (engine 3.6, 3.7) | `mode` | `cadr.json` `unibus_addresses` (766012), `reset_and_boot` |
@@ -83,24 +84,42 @@ therefore the image version.
 | `unpc` | 14 bits | Engine 3.2 |
 | `inhibit` | `bits` bit 0 | Engine 3.2; `cadr.json` `sequencing` `lookahead` |
 | OA register | u64, bits 25-0 the low half and bits 47-26 the high half, ORed into the next word that executes and then cleared | Engine 3.2, 3.6; `cadr.json` `sequencing` `oa_modification` (provisional; default usim's: an inhibited step leaves OA pending) |
-| A read's word due in MD | `md_due`, the number of steps until the word replaces MD at the start of a step: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.json` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the start, 0 for a refused read) |
+| A read's word due in MD | `md_due`, the number of step starts until the word replaces MD: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.json` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the one that started the read, 0 for a refused read) |
 | A control-store write due in the next step | `bits` bit 5; `cs_address` (14 bits); `cs_word` (48 bits) | Engine 3.2, 3.6; `cadr.json` `transfer_types` (usim's timing) |
-| A PROM-disable change due after the next step's fetch | `bits` bit 6; bit 7 the PROM-disable value fetches use until the change completes. The mode register field holds the register as last written, so its bit 5 is the value the change brings | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
+| A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
 
-Whether OA waits for a step that is not inhibited (engine 3.1) is not a
-separate field: an inhibited step leaves OA and the next step that
-executes takes it (engine 3.2), so a nonzero OA is a pending one.
+**A read's word, step by step.** A read started in step s leaves
+`md_due` 2 and the word in `md_word`. Step s + 1 starts by lowering
+`md_due` to 1. Step s + 2 starts by putting `md_word` in MD and clearing
+both fields. An inhibited step counts like any other, since the delivery
+comes before the inhibit test (engine 3.2). An image taken after step s
+therefore holds `md_due` 2, and one taken after step s + 1 holds 1.
+
+**PROM-disable.** A step's fetch uses the opposite of the mode
+register's bit 5 while bit 6 is set, and bit 5 itself otherwise. A
+mode-register write that changes bit 5 makes the change due at the end
+of its step by setting bit 6. The end of the next step completes the
+change and clears bit 6, unless that step's own write makes a new
+change due (engine 3.2). Nothing else changes the mode register between
+the two steps: reset does, but only as part of the boot signal, whose
+forced call fetches afresh and so completes a pending change (engine
+3.7; provisional, H9b). The value the next fetch uses is therefore
+always derived from bit 6 and the mode register, and every combination
+of the two is valid.
+
+OA needs no flag saying whether it waits for a step that is not
+inhibited: an inhibited step leaves OA and the next step that executes
+takes it (engine 3.2), so a nonzero OA is a pending one.
 
 An absent item's fields are zero: with `md_due` 0, `md_word` is 0; with
-bit 5 clear, `cs_address` and `cs_word` are 0; with bit 6 clear, bit 7
-is 0. Each state therefore has one encoding, so an image read and
+bit 5 clear, `cs_address` and `cs_word` are 0. Each state therefore has one encoding, so an image read and
 written again is byte-identical and a comparison is bit for bit (rule
 C2).
 
-The marks of the previous step's PDL-buffer, SPC and map writes, which
-engine 3.1 also lists in the group, feed only the H18 count. This
-contract keeps them out of the image (section 6); that is decision O3,
-open, and its alternative adds them to the CPU record.
+The marks of the previous step's PDL-buffer, SPC and map writes that
+the H18 count reads are not in the group: they belong to T0's
+measurement structure (engine 6.1), which is not machine state
+(section 6).
 
 ### 1.4 Counts
 
@@ -111,33 +130,35 @@ open, and its alternative adds them to the CPU record.
 | `vtime` | u64 | Virtual time in microseconds (engine 9.1, 9.2) |
 | `next_tick` | u64 | Virtual time of the next 60 Hz tick, a multiple of 16,667 |
 | `timer_due` | u64 | Virtual time the interval timer fires, 0 when not armed |
-| `events_delivered` | u64 | Logged inputs delivered in deterministic mode |
+| `events_delivered` | u64 | Logged inputs delivered |
 
-`next_tick` starts at 16,667 with `vtime` at 0, and each tick moves it to
-the next multiple of 16,667 above `vtime`. `vtime` only grows, so
-`next_tick` is never more than 16,667 above it. Inside a
-macroinstruction `vtime` advances at each clock read while the tick
-waits for the next boundary (engine 9.1), and an interactive host
-advances `vtime` with its own clock (engine 9.2), so `next_tick` may lie
-at or below `vtime` in an image. The same holds for `timer_due`. Rule C3
-checks what holds after every step.
+`next_tick` starts at 16,667 with `vtime` at 0. A tick sets it to
+(`vtime` div 16,667 + 1) x 16,667, the next multiple above `vtime`,
+whatever number of periods `vtime` has passed, so a late tick is one
+tick and not a burst (engine 9.2). `vtime` only grows, so `next_tick`
+is never more than 16,667 above it. Inside a macroinstruction `vtime`
+advances at each clock read while the tick waits for the next boundary
+(engine 9.1), and an interactive host advances `vtime` with its own
+clock (engine 9.2), so `next_tick` may lie at or below `vtime` in an
+image. The same holds for `timer_due`. Rule C3 checks what holds after
+every step.
 
 Every count, and DISK's write generation, is below 2^63 (rule C4). At
 one step per nanosecond that is about 290 years of running, and the bound
 keeps every sum the engine forms from a count, such as `vtime` + 16,667,
 free of wrap-around.
 
-Every count, and DISK's write generation, is below 2^63 (rule C4). At
-one step per nanosecond that is about 290 years of running, and the bound
-leaves every sum the engine forms from a count, such as `vtime` +
-16,667, free of wrap-around.
-
 ### 1.5 Devices
 
 Every device register of engine 8.2, and the TV memory, is in the device
 record, DEVS (section 3.8): the disk controller, TV, keyboard, mouse,
 clock and beeper, Chaosnet interface and bus interface, with the bus
-interface's interrupt status and error status. The device record always holds a
+interface's interrupt status and error status and the 16 Unibus map
+registers at 766140-766176 (`cadr.json` `unibus_map`). usim models the
+Unibus map, so the engine does. The device contract gives the
+registers' fields, whether the per-page buffer for the half-word not
+yet transferred (`unibus_map` `geometry`) is state the record holds,
+and a fixed power-on value in place of the hardware's random one. The device record always holds a
 value for every register (engine 8.2). The disk's written blocks are in
 DISK (section 3.7).
 
@@ -166,10 +187,8 @@ header and its payload. All integers are little-endian.
 | 16 | The payload |
 
 Every payload length is a multiple of 8, so sections follow each other
-with no padding and every section header is 8-byte aligned. design.md
-6.2 describes zero padding after a payload; because every version 3
-payload is a multiple of 8 long, that padding is always empty, and a
-reader rejects a length that would need it (rule F8).
+with no padding and every section header is 8-byte aligned. A reader
+rejects a length that is not (rule F8).
 
 The sections appear in this order, each once:
 
@@ -187,18 +206,55 @@ The sections appear in this order, each once:
 | `DEVS` | Device record (3.8) | 8 + the record body's length |
 | `END\0` | Digest (3.9) | 32 |
 
-A complete image holds all eleven. A partial image (CPU flags bit 1) may
+A complete image holds all eleven. A partial image (CPU flags bit 0) may
 omit IMEM, DMEM or both, and then holds ten or nine (engine 6.2, 7.4).
 No other section may be omitted, and no other tag exists in version 3.
 
-**The maximum image** has 15,360 recorded frames and 421,000 recorded
-blocks (`LM_DISK_MAX_BLOCKS`, the largest disk a label describes,
-`include/lm/disk_layout.h`), and is 450,478,048 bytes plus DEVS's
-payload length. A reader refuses a larger header file size before it
-reads any section (rule F2), and a host bounds the file to that size
-before it reads it into memory.
+**The maximum image.** An image of a machine with F configured frames
+and a disk of B blocks records at most F frames and B blocks, so it is
+at most
+
+    S(F, B) = 154,536 + 1,032 (F + B) + d
+
+bytes, where d is the device record body's length: 154,536 is the
+header, eleven section headers and the fixed payloads with empty PMEM
+and DISK record lists. The absolute maximum is S(15,360, 421,000) =
+450,478,056 + d, with 421,000 `LM_DISK_MAX_BLOCKS`, the largest disk a
+label describes (`include/lm/disk_layout.h`). Rule F2 bounds the header's
+file size by the smaller of a limit the host passes and S(F, B) for
+the loading machine (section 5); the Ruby validator, which has no
+machine, uses the absolute maximum. A host bounds the file by the same
+value before it reads it into memory (section 5, `lm_state_facts`).
 
 ## 3. Sections
+
+**The layout file.** Every fixed layout of sections 2 and 3 is also held,
+machine-readable, in `profiles/100/state-image.json`: the file header,
+the section header, IDNT and its partition, the CPU record, the fixed
+parts of PMEM, DISK and DEVS, the frame and block record headers, and
+the element of each array section. For each field it gives the offset,
+the width in bytes and one kind:
+
+* `value`, with the mask of the bits the field may hold: rule W1
+  rejects any other bit;
+* `reserved`: rule R1 rejects any nonzero byte;
+* `checked`, with the rule that bounds the field (a count, a number, a
+  name, a version);
+* `any`: every value is valid (a digest, a word).
+
+The device record's body layout is in the same file, written from the
+device contract (S2.2a, S2.2b). The C reader and writer, the Ruby
+validator and the W1 and R1 samples all take their field tables from
+the file, generated by S2.3a's generator; no reader restates a layout by
+hand. The generator fails the build when a byte of a layout belongs to
+no field or to two, so a field cannot be left out of a rule, and a byte
+cannot escape both a rule and the check that it is zero. It also fails
+when the file and this document's layout tables (sections 2 and 3)
+disagree on the offsets and widths: each table row's first cell is an
+offset, and its field cell starts with the field's type (`u8`, `u16`,
+`u32`, `u64`, `n x u16` or `n x u32`) or its byte count, which gives
+the width; every row must match a field of the file and every field a
+row.
 
 ### 3.1 IDNT
 
@@ -207,10 +263,9 @@ before it reads it into memory.
 | Offset | Field |
 |---|---|
 | 0 | Profile name, 16 bytes, NUL-padded: `100` |
-| 16 | u32 microcode version word: the running microload's `A-VERSION` word, 0 when the writer does not know it; descriptive, read and checked by nothing |
-| 20 | u32 bytes per disk block, 1,024 |
-| 24 | u32 disk blocks, 1 to 421,000 |
-| 28 | u32 reserved, 0 |
+| 16 | u32 bytes per disk block, 1,024 |
+| 20 | u32 disk blocks, 1 to 421,000 |
+| 24 | u64 reserved, 0 |
 | 32 | SHA-256 of the base disk image, 32 bytes |
 | 64 | Current band partition, 48 bytes (below) |
 | 112 | Current microload partition, 48 bytes |
@@ -227,6 +282,13 @@ A partition, as the disk label names it:
 | 8 | u32 length in blocks |
 | 12 | u32 reserved, 0 |
 | 16 | SHA-256 of the partition's blocks in the base image, 32 bytes |
+
+Nothing in the core reads the partition fields after rule I4 has
+checked them: they tell a person or a tool which band and microload the
+image was taken from (`lm state` prints them), and nothing uses them as
+a size or an index. A length of 0 is accepted; its digest is the
+SHA-256 of no bytes. The microcode's version is not in IDNT: it is the
+A-memory word `A-VERSION`, in AMEM.
 
 The PROM digest is the SHA-256 of the PROM image file, which the
 profile pins (`profiles/100/sources.lock`, `promh.mcr`, 20,480 bytes).
@@ -246,40 +308,44 @@ fetch source computes from the words loaded (engine 3.6).
 
 384 bytes: the fields of sections 1.2 to 1.4, the SPC stack and M-memory.
 
-| Offset | Field | Width |
+| Offset | Field | Bits it may hold, or the rule that checks it |
 |---|---|---|
-| 0 | u64 `steps` | 64 |
-| 8 | u64 `icount` | 64 |
-| 16 | u64 `vtime` | 64 |
-| 24 | u64 `next_tick` | 64 |
-| 32 | u64 `timer_due` | 64 |
-| 40 | u64 `events_delivered` | 64 |
-| 48 | u64 OA register | 48 |
-| 56 | u64 `cs_word` | 48 |
-| 64 | u32 flags: bit 0 deterministic time, bit 1 partial image | 2 |
-| 68 | u32 `bits`: 0 `inhibit`, 1 need-fetch, 2 halt, 3 access-fault latch, 4 write-fault latch, 5 control-store write due, 6 PROM-disable change due, 7 the PROM-disable value it brings | 8 |
-| 72 | u32 Q | 32 |
-| 76 | u32 VMA | 32 |
-| 80 | u32 MD | 32 |
-| 84 | u32 `md_word` | 32 |
-| 88 | u32 LC | 26 |
-| 92 | u32 `intctl` | bits 29-26 only |
-| 96 | u16 `upc` | 14 |
-| 98 | u16 `unpc` | 14 |
-| 100 | u16 `cs_address` | 14 |
-| 102 | u16 dispatch constant | 10 |
-| 104 | u16 PDL pointer | 10 |
-| 106 | u16 PDL index | 10 |
-| 108 | u8 SPC pointer | 5 |
-| 109 | u8 `md_due` | 0 to 2 |
-| 110 | u8 mode register | 8 |
-| 111 | u8 reserved | 0 |
-| 112 | 8 x u16 OPC registers, slot 0 first | 14 each |
-| 128 | 32 x u32 SPC stack, entry 0 first | 19 each |
-| 256 | 32 x u32 M-memory, location 0 first | 32 each |
+| 0 | u64 `steps` | below 2^63 (C4) |
+| 8 | u64 `icount` | below 2^63 (C4) |
+| 16 | u64 `vtime` | below 2^63 (C4) |
+| 24 | u64 `next_tick` | rule C3 |
+| 32 | u64 `timer_due` | below 2^63 (C4) |
+| 40 | u64 `events_delivered` | below 2^63 (C4) |
+| 48 | u64 OA register | 47-0 |
+| 56 | u64 `cs_word` | 47-0 |
+| 64 | u32 flags: bit 0 partial image | bit 0 |
+| 68 | u32 `bits`: 0 `inhibit`, 1 need-fetch, 2 halt, 3 page-fault flag, 5 control-store write due, 6 PROM-disable change due | 6-5, 3-0 |
+| 72 | u32 Q | 31-0 |
+| 76 | u32 VMA | 31-0 |
+| 80 | u32 MD | 31-0 |
+| 84 | u32 `md_word` | 31-0 |
+| 88 | u32 LC | 25-0 |
+| 92 | u32 `intctl` | 29-26 |
+| 96 | u16 `upc` | 13-0 |
+| 98 | u16 `unpc` | 13-0 |
+| 100 | u16 `cs_address` | 13-0 |
+| 102 | u16 dispatch constant | 9-0 |
+| 104 | u16 PDL pointer | 9-0 |
+| 106 | u16 PDL index | 9-0 |
+| 108 | u8 SPC pointer | 4-0 |
+| 109 | u8 `md_due` | 0 to 2 (rule C1) |
+| 110 | u8 mode register | 7-0 |
+| 111 | u8 reserved | none |
+| 112 | 8 x u16 OPC registers, slot 0 first | 13-0 each |
+| 128 | 32 x u32 SPC stack, entry 0 first | 18-0 each |
+| 256 | 32 x u32 M-memory, location 0 first | 31-0 each |
 
-Flags bit 0 records the time mode the image was taken in (decision O2);
-bit 1 marks a partial image (sections 2, 3.6 and 3.7).
+In the layout file a field that names a rule is of kind `checked`, the
+reserved byte is `reserved`, and every other field is a `value` whose
+mask is the bits shown; a `value` field that may hold every bit of its
+storage (Q, VMA, MD, `md_word`, the mode register, M-memory) has no W1
+sample. The image does not record the time mode it was
+taken in: a load accepts either kind in either mode (decision O2).
 
 ### 3.3 AMEM and PDLB
 
@@ -322,12 +388,16 @@ frame is never all zero, so each memory has one encoding. In a partial
 image an unrecorded frame is absent: it has no contents, and an engine
 that reaches it by any access stops `FAULT` naming it. A writer of a
 partial image therefore records every present frame, all-zero ones
-included. A reader does not check which frames a partial image holds.
+included.
+
+The set of present frames is structural: it is the set of recorded
+frame numbers, carried by the records themselves, with no separate field
+that could disagree with them. Any set that P4 and P5 allow is valid, so
+a reader checks nothing else about which frames a partial image holds.
 
 The configured frame count is part of the machine: the bus access checks
-physical addresses against it. Whether a load adopts the image's count
-or refuses one that differs from the count `lm_init` bound is decision
-O1.
+physical addresses against it. A load refuses an image whose count
+differs from the count `lm_init` bound (section 5, decision O1).
 
 ### 3.7 DISK
 
@@ -348,9 +418,15 @@ image every block written since the base image, each written at least
 once, so n is at most the write generation; in a partial image the
 present blocks, an unrecorded block being absent, and an engine that
 starts a transfer touching an absent block, read or write, stops
-`FAULT` naming it. A nonzero identifier names the host's persistent
-overlay at that write generation; no blocks are recorded, and a partial
-image never has one.
+`FAULT` naming it. As with frames, the set of present blocks is the set
+of recorded block numbers. A nonzero identifier names the host's
+persistent overlay at that write generation; no blocks are recorded, and
+a partial image never has one.
+
+The overlay identifier is 16 random bytes the host draws when it creates
+an overlay, nonzero. It is opaque: nothing reads meaning into it, and a
+host never derives it from a path, a user's name or any other identity,
+since an image travels to other hosts.
 
 ### 3.8 DEVS
 
@@ -361,17 +437,19 @@ image never has one.
 | 8 | The record body, whose layout and length the device contract gives for that version |
 
 The device contract defines one record version at a time, and a reader
-knows exactly that one. Its body length is a multiple of 8 (the record
-pads with reserved zero bytes). For every field the device contract
-states its width or range, and for every buffer three things: its
-capacity, the field holding its length, and the fields that index it,
-each with whether the index may equal the length. Every other field
-outside its range is rejected (rule V3); buffer lengths and indexes obey
-one rule (V4): the length
-is at most the capacity, every index is below the length (or at most
-the length where the contract allows it), and every slot from the
-length to the capacity is zero. Buffers that are not a power of two
-long, such as the Chaosnet buffers, are checked and never masked.
+knows exactly that one. Its body length is a multiple of 8. Every byte
+of the body belongs to exactly one field the device contract lists, and
+the layout file holds that list (section 3): padding is a field of kind
+`reserved`, whose only valid value is 0 (rule R1). For every field the
+device contract states its width or range, and for every buffer three
+things: its capacity, the field holding its length, and the fields that
+index it, each with whether the index may equal the length. Every other
+field outside its range is rejected (rule V3); buffer lengths and
+indexes obey one rule (V4): the length is at most the capacity, every
+index is below the length (or at most the length where the contract
+allows it), and every slot from the length to the capacity is zero.
+Buffers that are not a power of two long, such as the Chaosnet buffers,
+are checked and never masked.
 
 ### 3.9 END
 
@@ -381,44 +459,73 @@ Nothing follows END's payload.
 ## 4. Reader rules
 
 A reader takes the whole image in memory and treats every byte as
-untrusted. It checks the framing (the F rules, in their table's order,
-the section-header rules F7 to F10 at each section header), then the
-digest (rule D1), then the sections in file order, and only then delivers
-anything: a rejected image changes nothing. Within a section it checks
-the length first (L1 or L2), then R1 and W1, then the section's other
-rules in their table's order. No field is used as a length, count,
-offset or index before the rule that bounds it has passed; every sum
-and product of fields is computed in 64 bits after its operands are
-bounded; and every array index the engine later derives from loaded
-state is a bit field as wide as its array (engine 3.1). The C reader
-(`lm_load_state`) and the Ruby validator (`tools/state-image`) apply the
-same rules and report the rule's identifier.
+untrusted. It delivers nothing until every check has passed, so a
+rejected image changes nothing. The general rule is that no field is
+used as a length, count, offset or index before the rule that bounds it
+has passed; every sum and product of fields is computed in 64 bits after
+its operands are bounded; and every array index the engine later derives
+from loaded state is a bit field as wide as its array (engine 3.1). The
+order below follows from it:
+
+1. **Framing**, the F rules: F1's 32-byte minimum, then F2's bound on
+   the header's file size, then F1's comparison of that size with the
+   supplied size, then F3 to F6 on the header, then F7 to F10 at each
+   section header in file order, then F11 and F12 at END.
+2. **Digest**, rule D1, before any section is interpreted.
+3. **Sections** in file order. Within a section:
+   1. the length: L1 for a fixed section, L2 for PMEM, DISK and DEVS,
+      which proves the fixed part every later check reads is there;
+   2. the fixed part: R1 and W1 on its fields, then the section's
+      rules on fixed fields in their table's order (IDNT: I1 to I5;
+      CPU: C1 to C4, then M1, which reads flags bit 0 and the set of
+      tags the framing pass found; PMEM: P1 to P3; DISK: K1, K2, then C4
+      on the write generation, then K5 and K6; DEVS: V1 and V2). P3 and
+      K2 bound the record count by the payload length, so every record
+      lies inside the payload;
+   3. the elements or records in file order: in an array section W1 on
+      each element, then M2 for IMEM and DMEM; in PMEM, each frame
+      record's R1, then P4 to P6; in DISK, each block record's R1, then
+      K3 and K4; in DEVS, R1 and W1 on the body's fields, then V3 and
+      V4.
+
+The C reader (`lm_load_state`) and the Ruby validator
+(`tools/state-image`) apply the same rules and report the rule's
+identifier.
 
 **Samples.** Each rule names one or more rejected samples. A sample is
 built from one of two valid base images, each change made by the test
-harness from the layout above:
+harness from the layout file:
 
-* **V**, complete: every section; flags 0; `vtime` 0, `next_tick`
-  16,667 and the other counts 0; two recorded nonzero frames
+* **V**, complete: every section; IDNT for a base disk of 8 all-zero
+  blocks, with the band partition `LOD1` at blocks 4-5, the microload
+  partition `MCR1` at blocks 6-7, their digests and the base's those of
+  that disk, the profile's PROM digest and IMEM's and DMEM's digests
+  those of their payloads; flags 0; `vtime` 0, `next_tick` 16,667 and
+  the other counts 0; two recorded nonzero frames
   (0 and 1) of a configured 4; two recorded blocks with write generation
   2 and a zero identifier; every pending item absent; the device record
-  the device contract gives for a machine after reset.
-* **Vp**, partial: V with flags bit 1, IMEM and DMEM omitted (count 9)
+  the device contract (S2.2a, S2.2b) gives for a machine after reset.
+* **Vp**, partial: V with flags bit 0, IMEM and DMEM omitted (count 9)
   and frame 1 all zero.
 
+The C reader's samples run in a core initialised with 4 frames, the
+host declaring V's base disk, and the host limit the absolute maximum.
+
 Every sample but those of rules D and F has its END digest recomputed
-after the change, and changes any other field the rule does not cover
-so that it violates exactly one rule (for example, a sample that sets
-an IMEM bit also updates IDNT's control-store digest). Both readers
-accept V and Vp; a sample passes only when a reader rejects it with the
-sample's rule.
+after the change. A sample also changes any other field its rule does
+not cover, so that it violates exactly one rule: for example, a sample
+that sets an IMEM bit also updates IDNT's control-store digest. A framing sample
+may break a second F rule, such as `length-past-end`, which also breaks
+F11; it is reported under the first rule in the order above. Both
+readers accept V and Vp; a sample passes only when a reader rejects it
+with the sample's rule.
 
 ### 4.1 Framing
 
 | Rule | A reader rejects | Samples |
 |---|---|---|
 | F1 | A supplied size below 32 bytes, or a header file size that differs from the supplied size | `short-header`: V's first 31 bytes. `size-mismatch`: V with the header's file size plus 8 |
-| F2 | A header file size above the maximum image (section 2); checked after F1's 32-byte minimum and before its comparison | `size-over-max`: V with the header's file size set to the maximum plus 8 (the file unchanged) |
+| F2 | A header file size above the bound of section 2: the smaller of the host's limit and S(F, B) for the loading machine in the C reader, the absolute maximum in the Ruby validator. Checked after F1's 32-byte minimum and before its comparison | `size-over-max`: V with the header's file size set to the absolute maximum plus 8 (the file unchanged). `size-over-limit` (C reader): V presented with a host limit 8 below its size |
 | F3 | A magic other than `LMSTATE` NUL | `bad-magic`: V with byte 0 `X` |
 | F4 | A version other than 3 | `version-2`: V with version 2 |
 | F5 | A nonzero header reserved field | `header-reserved`: V with byte 24 set to 1 |
@@ -438,27 +545,27 @@ sample's rule.
 
 ### 4.3 Section contents
 
-Rules W1 and R1 are one rule each over a table of every field: the CPU
-fields of 3.2 with their widths, the array elements of 3.3 to 3.5, and
-every reserved field. Their samples are generated from that table, one
-per entry, so a field missing from a reader's table fails its sample.
+Rules W1 and R1 are one rule each over the layout file (section 3): W1
+over every field of kind `value`, R1 over every field of kind
+`reserved`. Their samples are generated from the file, one per field,
+so a field missing from a reader's table fails its sample.
 
 | Rule | A reader rejects | Samples |
 |---|---|---|
-| L1 | A fixed section (IDNT, CPU, AMEM, PDLB, MAPS, IMEM, DMEM) whose length is not the table's in section 2 | `length-<tag>`, one per fixed section: V with 8 zero bytes added to its payload and its length and the file size updated; for IMEM and DMEM, IDNT's digest is that of the lengthened payload |
+| L1 | A fixed section (IDNT, CPU, AMEM, PDLB, MAPS, IMEM, DMEM) whose length is not the table's in section 2 | `length-<tag>`, one per fixed section: V with 8 zero bytes added to its payload and its length and the file size updated |
 | L2 | A PMEM shorter than 16 bytes, a DISK shorter than 32 or a DEVS shorter than 8: the fixed part every later check of the section reads | `short-pmem`, `short-disk`, `short-devs`: V with the payload cut to 8, 24 and 0 bytes and the lengths updated |
-| R1 | A nonzero reserved field in a payload: IDNT 28, each partition's 12, CPU 111, PMEM 12, each frame record's 4, each block record's 4, DEVS 4 | `reserved-<field>`, one per field: V with the field set to 1 (in the last frame and block record) |
-| W1 | A value with a bit set that its field may not hold: every CPU field of 3.2 narrower than its storage (flags, `bits`, OA, `cs_word`, LC, `intctl`, `upc`, `unpc`, `cs_address`, dispatch constant, PDL pointer and index, SPC pointer, each OPC slot, each SPC entry), each level-1 and level-2 entry, each IMEM and DMEM word. `md_due` is rule C1 | `width-<field>`, one per CPU field and per array: V with the lowest bit the field may not hold set (bit 0 for `intctl`, the width otherwise); in an array, in the last element; the IMEM and DMEM samples also update IDNT's digest, and the `cs_address` and `cs_word` samples set `bits` bit 5 |
+| R1 | A nonzero byte in a field of kind `reserved` | `reserved-<field>`, one per field: V with the field set to 1 (in the last frame and block record) |
+| W1 | A value with a bit set outside its `value` field's mask | `width-<field>`, one per field and per array: V with the lowest bit outside the mask set (bit 4 for `bits`, bit 0 for `intctl`); in an array, in the last element; the IMEM and DMEM samples also update IDNT's digest, and the `cs_address` and `cs_word` samples set `bits` bit 5 |
 | I1 | A profile name other than `100` NUL-padded | `profile`: V with name `101` |
 | I2 | Bytes per block other than 1,024 | `block-bytes`: V with 512 |
 | I3 | Disk blocks 0 or above 421,000 | `disk-blocks-0`, `disk-blocks-over`: V with 0, 421,001 |
 | I4 | A partition name that is not 1 to 4 printable ASCII characters NUL-padded, or whose first block plus length exceeds the disk blocks (summed in 64 bits) | `band-name-empty`: the band's name all NUL. `band-name-gap`: name `A\0B\0`. `microload-past-disk`: first block equal to the disk blocks, length 1. `band-wrap`: first block 2^32 - 1, length 2 |
 | I5 | A PROM digest that is not the SHA-256 the profile pins (`sources.lock`) | `prom-digest`: V with one bit of the PROM digest flipped |
 | C1 | `md_due` above 2 | `md-due-3`: V with `md_due` 3 |
-| C2 | An absent pending item with a nonzero field (section 1.3) | `md-word-absent`: `md_word` 1 with `md_due` 0. `cs-address-absent`, `cs-word-absent`: `cs_address` 1, `cs_word` 1 with bit 5 clear. `prom-value-absent`: bit 7 set with bit 6 clear |
+| C2 | An absent pending item with a nonzero field (section 1.3) | `md-word-absent`: `md_word` 1 with `md_due` 0. `cs-address-absent`, `cs-word-absent`: `cs_address` 1, `cs_word` 1 with bit 5 clear |
 | C3 | A `next_tick` that is 0, not a multiple of 16,667, or more than 16,667 above `vtime` (compared as `next_tick` - 16,667 > `vtime` after the first two checks, so nothing wraps) | `tick-zero`: 0. `tick-unaligned`: `vtime` 1, `next_tick` 16,668. `tick-ahead`: `vtime` 0, `next_tick` 33,334 |
-| C4 | A `steps`, `icount`, `vtime`, `timer_due` or `events_delivered`, or a DISK write generation, at or above 2^63 (section 1.4) | `count-<field>`, one per field: V with the field 2^63 (for `vtime`, with `next_tick` its next multiple of 16,667 below 2^63 + 16,667 so C3 holds) |
-| M1 | An omitted IMEM or DMEM with flags bit 1 clear | `omit-imem-complete`, `omit-dmem-complete`: V without the section, count 10 and the file size updated |
+| C4 | A `steps`, `icount`, `vtime`, `timer_due` or `events_delivered`, or a DISK write generation, at or above 2^63 (section 1.4) | `count-<field>`, one per field: V with the field 2^63 |
+| M1 | An omitted IMEM or DMEM with flags bit 0 clear | `omit-imem-complete`, `omit-dmem-complete`: V without the section, count 10 and the file size updated |
 | M2 | An IMEM or DMEM payload whose SHA-256 is not IDNT's digest for it | `imem-digest`, `dmem-digest`: V with one bit of IDNT's digest flipped |
 | P1 | Words per frame other than 256 | `frame-words`: V with 512 |
 | P2 | Configured frames 0 or above 15,360 | `frames-0`, `frames-over`: V with 0, 15,361 |
@@ -478,39 +585,71 @@ per entry, so a field missing from a reader's table fails its sample.
 | V4 | A buffer length above the buffer's capacity; an index above its buffer's length, or equal to it where the device contract does not allow that; a nonzero slot at or after the length | `devs-length-over`, `devs-index-over`, `devs-tail`, one each per buffer the device contract lists: the length one above the capacity; an index one above the length, and `devs-index-equal`, an index equal to the length, for each index that may not equal it; a nonzero last slot with the length one below the capacity |
 
 A reader does not reject a level-2 entry naming a page outside the
-configured memory (3.4), any value of the microcode version word, Q,
-VMA, MD, LC (bit 0 may be set in halfword mode after a change of byte
-mode), M-memory, A-memory, the PDL buffer or physical memory, or
-`timer_due`: the machine can hold any of them, and nothing uses them as
-a size or an unchecked address.
+configured memory (3.4), or any value of Q, VMA, MD, LC (bit 0 may be
+set in halfword mode after a change of byte mode), M-memory, A-memory,
+the PDL buffer or physical memory: the machine can hold any of them, and
+nothing uses them as a size or an unchecked address.
 
-## 5. Loading
+## 5. Loading and saving
 
-`lm_load_state` builds a machine from a freshly initialised core and
-the image, so a build with a different structure layout reads the same
-image. Besides any reader rejection it refuses, with no machine built
-or changed:
+**Before loading.** A host learns what an image needs before it reads
+the image whole, with `lm_state_facts(prefix, size, limit)`. It reads
+only the prefix the host passes, the first min(file length, 154,416)
+bytes, which holds the header and every section up to PMEM's fixed part
+in a complete image. It checks the rules whose fields it reads (F1 as a
+prefix length other than min(header file size, 154,416), F2 against the
+smaller of the limit and the absolute maximum, F3 to F10 for the
+sections inside the prefix, L1, L2 for PMEM, R1 and W1 on the fields it
+reads, I2, I3, P1 and P2), rejects with the rule's identifier, and
+returns the header's file size, the configured frames, the disk blocks,
+flags bit 0 and whether IMEM and DMEM are present. It reads IDNT to
+DMEM, as present, whole, and PMEM's section header and 16-byte fixed
+part, and nothing past them; any of these that does not lie inside the
+prefix is F7. The facts are untrusted until `lm_load_state` has checked
+the whole image; the host uses them only within the bounds those rules
+give: it refuses a configured frame count other than its own (decision
+O1) and reads at most the file size, which F2 has bounded.
+
+**Loading.** `lm_load_state(core, image, size, limit, prom, imem, dmem)`
+builds a machine from a freshly initialised core and the image, so a
+build with a different structure layout reads the same image. The limit
+is the host's bound of rule F2. Besides any reader rejection it refuses
+the following. Every refusal is checked before anything is written: on
+a refusal the core, the overlay's slot table and its buffer are
+unchanged.
 
 | Refusal | Samples |
 |---|---|
 | A PROM image whose size or SHA-256 is not the profile's (the check `lm_power_on` makes). By rule I5 it then also hashes to IDNT's digest | `prom-other`: V loaded with a PROM image one byte changed |
 | A partial image with IMEM or DMEM omitted whose contents the caller does not supply, or supplies with a SHA-256 other than IDNT's | `imem-missing`, `dmem-missing`: Vp with no contents. `imem-other`, `dmem-other`: Vp with one word changed |
-| An image for another disk: IDNT's base-image digest or disk blocks differ from those the host declares for the attached base (the host interface, design.md 10.1 and 10.2, says how the host names its base; the core does not hash the disk on load) | `disk-other`: V loaded with a base disk one byte changed |
+| A configured frame count other than the one `lm_init` bound (decision O1) | `frames-other`: V (4 frames) loaded into a core initialised with 8 |
+| An image for another disk: IDNT's base-image digest or disk blocks differ from those the host declares for the attached base (the host interface, design.md 10.1 and 10.2, says how the host names its base; the core does not hash the disk on load) | `disk-other`: V loaded while the host declares another base-image digest |
 | A nonzero overlay identifier other than the attached overlay's, or the same identifier at another write generation | `overlay-generation`: an image with identifier and generation g loaded against that overlay at g + 1 |
+| A zero identifier with more recorded blocks than the attached overlay's capacity | `overlay-capacity`: V (2 blocks) loaded against an empty overlay of capacity 1 |
+| A zero identifier while the attached overlay holds any block: its blocks would mix with the image's | `overlay-not-empty`: V loaded against an overlay holding one block |
 
 These are load tests of the C core only; the Ruby validator has no PROM,
-disk or overlay to compare.
+disk, overlay or configuration to compare.
 
 A load increments the fetch source's generation (engine 3.6). The image
 is the machine as of its last completed step: the next `lm_run` executes
-the step `upc` and the pending group describe.
+the step `upc` and the pending group describe. A load accepts an image
+in either time mode, and the machine continues from the image's `vtime`
+(engine 9.2, decision O2).
+
+**Saving.** `lm_save_state` refuses a machine stopped `FAULT` (decision
+O4): such a machine is not known to be whole, and the image does not
+hold the stop, so a saved image would bring it back as runnable. A
+diagnostic dump is a separate tool.
 
 The fork's export (engine 7.5) writes the same sections from the
 reference's own structures. It does not flush the PDL buffer into
 memory, and it never writes a partial image; a builder restricts an
-export to a fixture (engine 7.4) by setting flags bit 1, dropping
+export to a fixture (engine 7.4) by setting flags bit 0, dropping
 unrecorded frames and blocks, and dropping IMEM or DMEM only when
-IDNT's digest for it is that of the committed `MCR1` contents.
+IDNT's digest for it is that of the committed `MCR1` contents. A fixture
+builder that needs a run reproducible from its inputs takes its export
+from a deterministic run itself; the image does not say.
 
 ## 6. What the image does not hold
 
@@ -525,13 +664,14 @@ None of the following is machine state, and none is in an image:
   not;
 * input the host has queued and no device has taken; the host keeps its
   queue across a checkpoint and loses it with the session (engine 8.2);
-* the host's monotonic time origin in interactive mode: a loaded
-  machine's `vtime` continues from the image's value (engine 9.2);
+* the host's monotonic time origin in interactive mode, and the time
+  mode itself: a loaded machine's `vtime` continues from the image's
+  value (engine 9.2);
 * the PROM image, the base disk and, with a nonzero identifier, the
   overlay's blocks, which the load is given and IDNT and DISK identify;
-* T0's measurement counters (H12, H14 and the H18 count) and the H18
-  write marks they read: no step's result depends on them (decision
-  O3).
+* T0's measurement structure: the H12, H14 and H18 counters and the H18
+  write marks (engine 6.1). No step's result depends on it, and a load
+  clears it (decision O3).
 
 ## 7. Tests
 
@@ -542,33 +682,31 @@ under test ran.
 |---|---|---|
 | Base images | Both readers accept V and Vp | A reader that rejects a partial image's all-zero frame (P6 applied to Vp) |
 | Reader rules | Every sample of section 4 is rejected by both readers with its rule (`make check-seeded`) | Each rule's check removed in turn from either reader: that rule's sample is accepted or reported under another rule |
-| Load refusals | Every sample of section 5 is refused | Each refusal removed in turn from `lm_load_state` |
+| Layout coverage | The generator accepts the layout file, and its tables equal this document's | A layout file with one CPU byte in no field, and one with two fields overlapping: the generator fails |
+| Facts | `lm_state_facts` on V's and Vp's prefixes returns their configured frames, disk blocks, flags and present sections, and rejects `size-over-max`, `size-over-limit`, `frames-0` and `disk-blocks-0` with their rules | A facts reader that skips P2: `frames-0` is accepted |
+| Load refusals | Every sample of section 5 is refused, and the core and overlay are byte-identical before and after | Each refusal removed in turn from `lm_load_state`; and a loader that writes the recorded blocks before checking the overlay's capacity, caught by the before-and-after comparison |
+| Save after `FAULT` | `lm_save_state` refuses a machine stopped `FAULT` and saves one stopped `HALT` | The refusal removed: the save succeeds |
 | Round trip | An image read and written again is byte-identical, for V, Vp and an image taken with every pending item present | A writer that writes `md_word` as 0 |
-| Resume after any step | Run T0 n steps, save, load into a fresh core, run m more: the image equals the one from n + m steps without the load, for n at each pending item's step in the H17 and H18 microprograms | A loader that drops the pending control-store write |
+| Resume after any step | Run T0 n steps, save, load into a fresh core, run m more: the image equals the one from n + m steps without the load, for n at each pending item's step in the H17 and H18 microprograms, the PROM's exit included | A loader that drops the pending control-store write; a loader that drops the pending PROM-disable change |
+| Boot signal across a PROM-disable change | A boot signal between a write that disables the PROM and the next step runs PROM location 0 | A boot signal that leaves the change pending, so location 0 comes from the control store |
 | Digest encoding | The control-store digest of IMEM equals the digest the fetch source computes for the loaded words | A fetch source that hashes words big-endian |
-| Fuzz | The libFuzzer target on the C reader runs under ASan and UBSan, its inputs bounded well below the maximum image; F2 is covered by its sample | Not seeded: a sanitizer report is a failure |
+| Fuzz | The libFuzzer target on the C reader runs under ASan and UBSan, its inputs bounded well below the maximum image; F2 is covered by its samples | Not seeded: a sanitizer report is a failure |
 
-## 8. Open decisions
+## 8. Decisions
 
-* **O1. Configured memory on load.** The image's configured frame count
-  can either replace the count `lm_init` bound or be required to equal
-  it. Recommendation: refuse a load whose count differs. The host
-  allocates memory from its configuration, and a load that changed the
-  count would make the host's allocation depend on untrusted input.
-* **O2. Time mode on load.** Flags bit 0 records the mode the image was
-  taken in. Recommendation: an interactive machine loads either kind and
-  continues from the image's `vtime`; a deterministic machine refuses an
-  image with bit 0 clear, since its run would no longer be a function of
-  the PROM, disk, configuration and event log alone.
-* **O3. The H18 write marks.** Engine 3.1 lists them in the pending
-  group. They feed only the H18 count, the reference does not hold them,
-  so a comparison at a checkpoint would have to exclude them, and a load
-  that clears them can miss at most one read in the H18 count.
-  Recommendation: keep them with the measurement counters, outside the
-  machine structure and the image, as section 6 states. The alternative
-  adds a u16 PDL index, a u8 SPC index and three `bits` flags to the CPU
-  record and an exclusion to engine 7.2.
-* **O4. Saving after `FAULT`.** A machine stopped `FAULT` is not known to
-  be whole, and an image does not hold the stop. Recommendation:
-  `lm_save_state` refuses such a machine, so no image resurrects it as
-  runnable; a diagnostic dump is a separate tool.
+* **O1. Configured memory on load.** A load refuses an image whose
+  configured frame count differs from the count `lm_init` bound. The
+  host allocates memory from its configuration, and a load that changed
+  the count would make that allocation depend on untrusted input. A host
+  that wants the image's count reads it first with `lm_state_facts`.
+* **O2. Time mode on load.** Both run modes load images taken in either
+  mode and continue from the image's `vtime`, so the image records no
+  time mode. A fixture builder that needs a deterministic origin
+  ensures it itself.
+* **O3. The H18 write marks.** They feed only the H18 count, and the
+  reference does not hold them. They belong to T0's measurement
+  structure with the H12 and H14 counters, outside the machine structure
+  and the image (engine 6.1); a load that clears them can miss at most
+  one read in the H18 count.
+* **O4. Saving after `FAULT`.** `lm_save_state` refuses a machine
+  stopped `FAULT`, so no image brings it back as runnable.

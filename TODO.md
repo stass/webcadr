@@ -58,10 +58,6 @@ that falls outside or between its packages.
   also removes the live-mode race in which the SDL keyboard thread's
   assert falls between the CPU thread's bit-15 test and its Chaosnet
   assert and the key is lost.
-- [Medium] usim fork: an adapter watch on guest accesses to the A-memory
-  window outside the window set (Lisp-visible words and 215-217) (docs/state-contract.md 1.2)
-  over a boot and Listener session, to confirm the runtime may stop on
-  them.
 - [Medium] usim fork: add an adapter record of device register accesses
   (register, value, microinstruction address, instruction count) to the
   trace. E12 observed them with `lldb` breakpoints (method in
@@ -122,8 +118,9 @@ that falls outside or between its packages.
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
 - [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
-  section, so every export loads with the device registers unknown. Write
-  the record `profiles/100/devices.json` `devs` frames (docs/device-contract.md
+  section, which version 3 requires (docs/state-contract.md 3.8), so no
+  export loads with the device registers known. Write the record
+  `profiles/100/devices.json` `devs` frames (docs/device-contract.md
   section 2) from the reference's device registers, refusing an export
   whose state the reader would reject (for example Chaosnet buffers over
   their bounds).
@@ -597,8 +594,15 @@ that falls outside or between its packages.
   runtime has no disk layer to take the DISK section's blocks. When it
   lands, a partial image's unrecorded blocks are absent and a transfer,
   read or write, that touches one stops with `FAULT` naming the block
-  (docs/state-contract.md 2.2), as an absent frame does with
+  (docs/state-contract.md 3.7), as an absent frame does with
   `LM_MEM_ABSENT`.
+- [Low] Version 2 image code (`include/lm/state.h`, `state_image.h`,
+  `devices.h`, `save.h`, `src/image/state_image.c`, `load.c`,
+  `tools/lib/lm/state_image.rb`, `tools/state-image`,
+  `tests/fuzz/state-image-seeds`, `tools/lm/state.c`, `checkpoint.c`):
+  comments cite state contract sections by their version 2 numbers
+  without the tag `macro-interpreter`. S2.3a rewrites this code; until
+  then a reader following a citation lands in the version 3 contract.
 - [Low] src/image/load.c `localp_derived`: the derivation takes the
   frame from MACH `ap` and the index from A-memory M-AP without checking
   that they name the same frame; with `A-PDL-BUFFER-VIRTUAL-ADDRESS` and

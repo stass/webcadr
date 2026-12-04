@@ -380,31 +380,31 @@ contains no host pointers, table slots or compiled code. Loading one starts
 from a freshly initialised core and fills it in, so a build with a
 different layout can read it.
 
-**Framing.** A 32-byte header holds the magic `LMSTATE\0`, u32 version 3,
-u32 section count, u64 file size and u64 zero. Each section is a 4-byte
-ASCII tag (NUL-padded), u32 zero, u64 payload length, the payload and zero
-bytes to the next multiple of 8. Every section appears once, in the
-table's order, except that a partial image may omit IMEM and DMEM. END
-comes last; its payload is the SHA-256 of every byte before END's header,
-and nothing follows it. A reader rejects any other magic, version, count
-or size, a tag missing, repeated or out of place, a length past the end of the
-file, nonzero reserved or padding bytes, a digest mismatch and any byte
-after END, and checks the digest before it interprets the sections.
+**Framing.** A 32-byte header holds the magic `LMSTATE\0`, u32 version
+3, u32 section count, u64 file size and u64 zero. Each section is a
+4-byte ASCII tag (NUL-padded), u32 zero, u64 payload length and the
+payload, whose length is a multiple of 8, so no padding follows it.
+Every section appears once, in the table's order, except that a partial
+image may omit IMEM and DMEM. END comes last; its payload is the SHA-256
+of every byte before END's header, and nothing follows it. A reader
+rejects any other magic, version, count or size, a tag missing, repeated
+or out of place, a length past the end of the file or not a multiple of
+8, nonzero reserved bytes, a digest mismatch and any byte after END, and
+checks the digest before it interprets the sections.
 
 | Section | Payload |
 |---|---|
-| IDNT | The profile name; the microcode version word; bytes per disk block and disk blocks; the SHA-256 of the base disk image; for each of the current band and the current microload, as the label names them, the partition's name, first block, length and SHA-256 in the base image; the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
-| CPU | The fixed record of the state contract: the counts, flags (deterministic time, partial image), `upc`, the pending group, the registers, the mode register, the PDL and SPC pointers, the SPC stack and M-memory |
+| IDNT | The profile name; bytes per disk block and disk blocks; the SHA-256 of the base disk image; for each of the current band and the current microload, as the label names them, the partition's name, first block, length and SHA-256 in the base image; the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
+| CPU | The fixed record of the state contract: the counts, flags (partial image), `upc`, the pending group, the registers, the mode register, the PDL and SPC pointers, the SPC stack and M-memory |
 | AMEM, PDLB, MAPS, IMEM, DMEM | A-memory; the PDL buffer; both map levels; the control store, 48 bits a word in 64-bit fields; dispatch memory |
 | PMEM | Words per frame, configured frames, recorded frames, then each recorded frame's number and words, in strictly increasing order. In a complete image an unrecorded frame is all zero; in a partial image it is absent, and an engine that reaches it stops `FAULT` |
 | DISK | Bytes per block, blocks recorded, the write generation, a 16-byte overlay identifier, then each recorded block. A zero identifier means the recorded blocks are every block written since the base image (oracle exports, fixtures); in a partial image an unrecorded block is absent; otherwise the identifier names the host's persistent overlay at that generation and no blocks are recorded |
 | DEVS | Every device register, in one versioned record |
 | END | SHA-256 of everything before it |
 
-The further reader rules (a field wider than its register, an IMEM or DMEM
-section whose digest is not IDNT's, a device buffer index beyond its
-buffer), the partial image, the PROM check on load and the oracle's export
-are [engine](docs/microcode-engine.md) section 6.2. Nothing trusts an IDNT
+Every section's layout, the further reader rules with their samples, the
+partial image, the refusals of a load and a save, and the oracle's export
+are the [state contract](docs/state-contract.md)'s. Nothing trusts an IDNT
 digest in place of contents: whatever depends on the control store is keyed
 on the digest the fetch source computes from the words loaded.
 
@@ -620,7 +620,8 @@ typedef struct lm_disk {               /* the read-only base image */
 | `lm_power_on` | Builds the power-on state with the disk and the PROM image attached, and raises the boot signal | A PROM image whose size or SHA-256 is not the profile's; a disk whose geometry the controller's address fields cannot hold |
 | `lm_boot_signal` | Raises the boot signal on a running machine (5.2) | A machine stopped `FAULT` |
 | `lm_run` | Runs one slice and returns its stop (8.4) | |
-| `lm_load_state`, `lm_save_state` | Reads or writes a state image (6.2); loading also takes the PROM image | Any reader rejection; a PROM image that `lm_power_on` would refuse or that does not hash to IDNT's digest; a partial image whose control store or dispatch memory the caller did not supply, or supplied with other contents; an image for another disk or overlay generation |
+| `lm_state_facts` | Reads an image's prefix and returns its file size, configured memory, disk blocks and partial flag, so the host can bound and configure before reading it whole (state contract 5) | A rejection by the rules the prefix covers |
+| `lm_load_state`, `lm_save_state` | Reads or writes a state image (6.2); loading also takes the PROM image and the host's size limit | Loading: any reader rejection; a PROM image that `lm_power_on` would refuse or that does not hash to IDNT's digest; a partial image whose control store or dispatch memory the caller did not supply, or supplied with other contents; another configured memory; an image for another disk or overlay generation, or with more blocks than the overlay holds or for an overlay that is not empty. Saving: a machine stopped `FAULT` |
 | `lm_post_event` | Queues host input for a device | An event for a device that is not attached |
 | `lm_peek` | Reads a virtual address through the map, for tools (7.1) | |
 

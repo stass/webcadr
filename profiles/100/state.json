@@ -6,6 +6,7 @@
   },
   "contract": {
     "file": "docs/state-contract.md",
+    "tag": "macro-interpreter",
     "sections": [
       "1.1",
       "1.2",

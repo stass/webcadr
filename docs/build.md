@@ -30,7 +30,7 @@ make check-repro
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
 | `check-repro` | two clean builds of `all` in `build/repro/a` and `build/repro/b`; their outputs must be byte-identical. Slow; not part of `check` |
 | `check-release-disk` | runs `lm label`, `lm band`, `lm census` and `lm disasm --band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` and `S1.8.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`, `test_release_census.rb`); prints a message and passes when the image is absent. Not part of `check` |
-| `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports (version 2, from the pinned fork) under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md` and `docs/state-contract.md`, then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
+| `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports (version 2, from the pinned fork) under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md` and the version 2 contract (`docs/state-contract.md` at the git tag `macro-interpreter`), then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
 | `check-microload-fixtures` | rebuilds the PROM and `MCR1` fixtures of `tests/fixtures/100/microload` from the pinned release artifacts in `LM_SOURCES` (`tools/extract-microload --check`) and fails unless the files and their `profiles/100/sources.lock` entries are byte-identical; prints a message and passes when the artifacts are absent. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
@@ -227,7 +227,8 @@ fails rather than write output from a malformed one. The set:
   (`tools/lib/lm/gen/state_layout.rb`) writes from
   `profiles/100/state.json`: M-AP's M-memory index (`LM_M_MEM_AP`), the
   PDL buffer's size (`LM_PDL_BUFFER_WORDS`), and the A-memory sets of
-  `docs/state-contract.md` sections 1.1-1.2 and 5 as range tables: the
+  `docs/state-contract.md` at the git tag `macro-interpreter`
+  (sections 1.1-1.2 and 5) as range tables: the
   words the A-memory window serves (`lm_state_window_a`), the words
   a checkpoint compares (`lm_state_compared_a`), the X2 words, X1's word
   and bit and X3's physical words. It refuses a table whose words do not

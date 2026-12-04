@@ -142,7 +142,7 @@ accuracy is a non-goal.
 | Element | Size | Indexed by |
 |---|---|---|
 | Control store (I-memory) | 16,384 words of 48 bits, writable | the 14-bit micro-PC |
-| PROM | 512 words, those the image does not supply reading 0; it stands in for the whole control store while the mode register's PROM-disable bit is clear, an address above 511 reading 0 (`cadr.json` `prom_geometry`) | the micro-PC |
+| PROM | 512 words, those the image does not supply reading 0; it stands in for the whole control store while the PROM-disable value fetches use is clear (3.6), an address above 511 reading 0 (`cadr.json` `prom_geometry`) | the micro-PC |
 | Dispatch memory (D-memory) | 2,048 words of 17 bits: a 14-bit address and the N, P and R bits; writable. A write's parity bit (17) is discarded | an 11-bit dispatch address |
 | A-memory | 1,024 words of 32 bits | instruction bits 41-32 |
 | M-memory | 32 words of 32 bits; a write to M location n also writes A location n | instruction bits 30-26 |
@@ -154,11 +154,12 @@ accuracy is a non-goal.
 | LC | 26 bits, with its need-fetch flag | |
 | Interrupt control | bits 26-29: sequence break, interrupt enable, bus reset, byte mode | |
 | Dispatch constant | 10 bits | |
-| Page-fault latches | two flags | |
+| Page-fault flag | one flag: the last started memory cycle was refused (3.4) | |
+| Halt | one flag: set when the machine stops itself, cleared by reset (3.7, 10) | |
 | OPC registers | eight of 14 bits | |
 | Mode register | 8 bits, held by the fetch source (3.6) | |
 | Sequencing | `upc`, the address of the instruction to execute | |
-| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high) and whether it waits for a step that is not inhibited; a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6); the marks of the previous step's PDL-buffer, SPC and map writes, which the H18 count reads. Reset leaves the group as it was (3.7) | |
+| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6). Reset leaves the group as it was; the boot signal completes a pending PROM-disable change (3.7) | |
 | Counts | `icount`, `vtime`, `next_tick`, `timer_due`, `events_delivered` (section 9); `steps` (6.1) | |
 | Physical memory | the configured frames of 256 words | a 22-bit physical address |
 | Devices | each device's registers (section 8) | |
@@ -179,7 +180,8 @@ flag give the same sequence of states:
 ```
 lm_step:
     write = the control-store write due in this step (3.6);  clear it
-    word  = fetch(upc)
+    word  = fetch(upc)       with the mode register's PROM-disable, or its
+                             opposite while a change is pending (3.6)
     this  = upc;  upc = unpc;  unpc = unpc + 1
     put a read's word in MD if it is due in this step (3.4)
     if inhibit:  inhibit = false            (no effect; OA waits)
@@ -194,7 +196,8 @@ lm_step:
         a control-store write pushes unpc and pops it again, and
         makes the write due in the next step
     if write:  store its word at its address
-    make a PROM-disable change due from the previous step (3.6)
+    complete the PROM-disable change due before this step; a mode-register
+    write in this step that changed PROM-disable is now due (3.6)
 ```
 
 A step is counted whether or not it was inhibited. The instruction that
@@ -218,9 +221,10 @@ same control store. The memo's version, a write one cycle later with a
 forced return and a cycle with no effect, is the discrepancy recorded in
 `cadr.json` `transfer_types`.
 
-`lm_step` keeps nothing outside the structure: no static variable and no
-host stack survives a step. Whatever one step must leave for the next is
-therefore a field of the pending group.
+`lm_step` keeps nothing outside the machine structure but T0's
+measurement structure, which no step's result reads (6.1): no static
+variable and no host stack survives a step. Whatever one step must leave
+for the next is therefore a field of the pending group.
 
 ### 3.3 Instructions
 
@@ -267,10 +271,11 @@ have no effect.
 A functional destination that starts a read or a write maps the VMA
 through the level-1 and level-2 maps. Without access permission, or
 without write permission on a write, the cycle is not performed and the
-matching fault latch is set; the latches hold until the next cycle
-starts. Otherwise the physical address is the entry's page number and VMA
-bits 7-0, and the bus access performs the cycle. JUMP condition 4 is a
-page fault, condition 5 a page fault or a pending interrupt, condition 6
+page-fault flag is set; it holds until the next cycle starts, as the
+memo and usim agree (`cadr.json` `memory_interface` `page_fault_flag`).
+Otherwise the physical address is the entry's page number and VMA bits
+7-0, and the bus access performs the cycle. JUMP condition 4 is a page
+fault, condition 5 a page fault or a pending interrupt, condition 6
 either of those or the sequence-break flag.
 
 T0 does all of this in the step that starts the cycle, as usim does, and
@@ -337,14 +342,18 @@ fetches; a bus access to the mode register's address is a call into the
 module (3.7).
 
 **Invariant.** Every function of that module that changes the control
-store, the PROM or the PROM-disable bit increments the source's
-*generation*, a 64-bit count that never decreases. Anything derived from
-fetched words records the generation it was derived at and is used only
-while the source's generation equals it.
+store, the PROM or the PROM-disable value fetches use increments the
+source's *generation*, a 64-bit count that never decreases. Anything
+derived from fetched words records the generation it was derived at and
+is used only while the source's generation equals it.
 
-The functions that change the source are the control-store write, a
-mode-register write that changes PROM-disable, reset, power-on and the
-load of a state image. A derived form does not need that list: it
+The functions that change the source are the control-store write, the
+completion of a PROM-disable change (at the end of the step after the
+mode-register write, or by the boot signal), reset, power-on and the
+load of a state image. The mode-register write itself changes nothing a
+fetch uses until the change completes. Like the control-store write's
+store, a completion happens after a step's fetch, so the generation
+changes between steps and never inside one. A derived form does not need that list: it
 compares one number. A mutator can be added only in the one file that can
 reach the storage, and a seeded test removes the increment from each in
 turn (section 12). The generation belongs to this host's copy of the
@@ -420,7 +429,13 @@ writes it during the bootstrap, so a write cannot be a stop.
 **Reset** is usim's (`cadr.json` `reset_and_boot`): it clears the halt
 and the mode register, which enables the PROM, and sets the page-fault
 flag; it leaves the pending group as it was. The memo's reset also
-clears the pipeline flags, which is the discrepancy.
+clears the pipeline flags, which is the discrepancy. The boot signal's
+forced call fetches location 0 afresh, so it completes a PROM-disable
+change the step before it left pending, and the PROM runs whatever that
+change was (provisional with H9b: usim fetches a word one step ahead
+and a forced call discards it). The same holds for `inhibit` and OA
+left by the step before: until H9b answers, the forced call clears them,
+so PROM location 0 executes unmodified, as the boot signal requires.
 A bus reset (8.2) is another operation and leaves the mode register
 alone: the memo zeroes the register on a machine reset, and the microcode
 resets the bus with the PROM disabled and goes on running.
@@ -717,38 +732,43 @@ its current digest, the decode cache, an installed module, the slice
 budget, the stop record, and input the host has queued but no device has
 taken.
 
+T0's **measurement structure** is a second structure, beside the machine
+structure, for what the experiments count: the H12 and H14 counters, the
+H18 count and the marks of the previous step's PDL-buffer, SPC and map
+writes that the H18 count reads. It is not machine state by its type: no
+step's result reads it, it is not in an image or compared, and a load
+clears it. A field is added to it only if no step's result depends on
+it; anything a result depends on is a field of the machine structure.
+
 ### 6.2 State image, version 3
 
-The framing is version 2's: the header, tagged sections in a fixed order,
-the closing SHA-256, the same reader rules. The sections:
+The [state contract](state-contract.md) gives the framing, every
+section's layout, the CPU record, the reader rules with their samples,
+the refusals of a load and a save, and the rules for the counts and
+time; this section says what each section holds.
 
 | Section | Payload |
 |---|---|
-| IDNT | Version 2's identity, and the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
-| CPU | A fixed record: the counts; flags (deterministic time, partial image); `upc`; the pending group; Q, VMA, MD; LC and need-fetch; interrupt control; the dispatch constant; the fault latches; the OPC registers; the mode register; the PDL pointer and index; the SPC pointer and its 32 words; the 32 M-memory words |
+| IDNT | The profile name; the disk's block size and blocks; the SHA-256 of the base disk image; the current band's and microload's partitions with their SHA-256 in the base image; the SHA-256 of the PROM image, of the control-store contents and of the dispatch-memory contents |
+| CPU | A fixed record: the counts; flags (partial image); `upc`; the pending group; Q, VMA, MD; LC and need-fetch; interrupt control; the dispatch constant; the page-fault flag; halt; the OPC registers; the mode register; the PDL pointer and index; the SPC pointer and its 32 words; the 32 M-memory words |
 | AMEM | The 1,024 A-memory words |
 | PDLB | The 1,024 PDL buffer words |
 | MAPS | The 2,048 level-1 entries and the 1,024 level-2 entries |
 | IMEM | The 16,384 control-store words, 48 bits each in a 64-bit field |
 | DMEM | The 2,048 dispatch-memory words |
-| PMEM | Physical frames, as version 2 |
-| DISK | Written blocks or the overlay's identifier and generation, as version 2 |
+| PMEM | The configured frame count and the recorded frames |
+| DISK | The write generation, the overlay identifier, and the blocks written since the base image or none when the identifier names an overlay |
 | DEVS | Every device register of section 8, in one versioned record; required. The mode register is in CPU and not here |
 | END | SHA-256 of everything before it |
 
-A reader rejects:
-
-* every version 2 framing error, and a time field version 2's rules
-  reject;
-* a field with bits set above its register's width;
-* an IMEM or DMEM section whose SHA-256 is not the one IDNT gives;
-* in DEVS, a buffer length or index beyond its buffer. The Chaosnet
-  buffers are not a power of two long, so they are checked and not masked.
-
-It does not reject a map entry whose page lies outside the configured
-memory: the machine can be in that state, and a use of the entry reaches
-the bus access, which decides. It reads version 3 only; no version 2 image
-is converted.
+A reader rejects a field with bits set that its register cannot hold, an
+IMEM or DMEM section whose SHA-256 is not the one IDNT gives, and a
+device buffer length or index beyond its buffer; the Chaosnet buffers are
+not a power of two long, so they are checked and not masked. It does not
+reject a map entry whose page lies outside the configured memory: the
+machine can be in that state, and a use of the entry reaches the bus
+access, which decides. It reads version 3 only; no version 2 image is
+converted.
 
 Nothing trusts an IDNT digest in place of contents. The digests identify;
 whatever depends on the control store is keyed on the digest the fetch
@@ -756,7 +776,10 @@ source computes from the words loaded (3.6).
 
 The PROM is not in an image. `lm_load_state` takes the PROM image as an
 input, checks it as `lm_power_on` does, and also refuses one that does
-not hash to IDNT's digest.
+not hash to IDNT's digest. It refuses an image whose configured memory
+differs from the machine's; `lm_state_facts` gives a host the image's
+configured memory and size before it reads the image whole.
+`lm_save_state` refuses a machine stopped `FAULT`.
 
 A partial image (a fixture) may omit IMEM and DMEM. The caller then
 supplies them, and the loader refuses contents that do not hash to IDNT's
@@ -877,7 +900,7 @@ agreeing with `io.json`), an interrupt request and a reset.
 | Mouse | Unibus 764104, 764106 | Two registers; the microcode tracks |
 | Clock, beeper | Unibus 764120-764124, 764110 | The microsecond latch, the 60-cycle counter and interval timer, the click |
 | Chaosnet | Unibus 764140-764156 | Registers and the interrupt request |
-| Bus interface | Unibus 766040-766044 | Interrupt status and vector, error status |
+| Bus interface | Unibus 766040-766044, Unibus map 766140-766176 | Interrupt status and vector, error status; the 16 Unibus map registers (`cadr.json` `unibus_map`), modelled as usim models them |
 
 The disk is synchronous: a transfer completes inside the step that starts
 it, as the oracle's does, so no step waits on storage and the core needs
@@ -1141,7 +1164,7 @@ simple macroinstructions and runs the microcode for everything else.
 Three rules make it safe whatever its construction:
 
 1. **Exact state.** A path leaves the machine in exactly the state the
-   microcode leaves, scratch registers, VMA, MD, the fault latches and the
+   microcode leaves, scratch registers, VMA, MD, the page-fault flag and the
    SPC stack included.
 2. **Guards before effects, or exits at the exact step.** Either every
    guard is tested before any state changes and a failure runs the
@@ -1219,7 +1242,7 @@ under its seed.
 | Memory and map | H6 and H7 microprograms: mapped read and write, both faults, map write and read-back, LC stepping across a word | The level-2 index built without the level-1 entry; a faulted write performed; need-fetch never set |
 | Delayed effects | H17 and H18 microprograms: the advance in a main-loop return's own step, with and without a fetch; a read's word reaching MD two steps after the start; a read that follows a PDL-buffer, SPC or map write | The advance made one step late; the forced bit 1 omitted; MD delivered at the next step; the write mark not kept, so the H18 count misses the read |
 | Images complete at every step | A run cut after every step, with a save and a load between, ends in the state of the uncut run, on the vectors and the fixtures | One pending field left out of the writer |
-| Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were | The generation increment removed from each mutator in turn; a bus reset that clears PROM-disable |
+| Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were; the step after a write that disables the PROM decodes PROM location 6, and after the change completes location 6 executes the control store's word | The generation increment removed from each mutator in turn; the increment moved from the completion of a PROM-disable change to the write; a bus reset that clears PROM-disable |
 | Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary address and registers are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
 | Experiment vectors ran | Each microprogram reaches its end address after the recorded number of steps | A vector with one result word changed; a program cut short, whose run must fail on the step count |
 | Census | Every control-store word of the PROM and `MCR1` has a handler | A microload with one word changed to a reserved functional source is reported at that address |

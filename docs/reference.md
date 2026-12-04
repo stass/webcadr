@@ -337,7 +337,8 @@ likely in the guest's keyboard buffer), while one word or one
 
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set
 together) write a state image, version 2 (design 10.3,
-`docs/state-contract.md` section 2.2), at boundary N: the Nth
+`docs/state-contract.md` section 2.2 at the git tag `macro-interpreter`),
+at boundary N: the Nth
 macroinstruction is about to be dispatched and N - 1 have completed, so
 `export_at = 1` is the first macroinstruction of the boot. The run
 continues; add `stop_at = N` to stop there. The export only reads the
@@ -346,7 +347,7 @@ machine, so the trace of a run with an export equals one without
 
 The image holds the identity (profile, `%MICROCODE-VERSION-NUMBER`, SHA-256
 of the disk before its first write and of the band and microload the label
-names as current), the MACH registers of contract section 2.2, the 1024
+names as current), the MACH registers of that contract's section 2.2, the 1024
 A-memory words (M-memory is not recorded: it equals A 0-37), every
 non-zero physical frame with the live PDL buffer words written into their
 frames (found through the guest's page hash table; the machine's own buffer

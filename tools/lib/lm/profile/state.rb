@@ -8,7 +8,8 @@ require_relative "symbol_file"
 module LM
   module Profile
     # The state table: every M-memory and A-memory word of the CADR, with
-    # the set docs/state-contract.md sections 1.1-1.2 put it in, the
+    # the set docs/state-contract.md sections 1.1-1.2 put it in (at the
+    # git tag macro-interpreter), the
     # lm_state_t field or device model holding a hidden word, and the
     # comparison exclusion (contract section 5, docs/lockstep.md 5.3) that
     # claims it. Three release files and two profile tables are read:
@@ -38,7 +39,10 @@ module LM
       PROFILE_TABLES = %w[ucode layout].freeze
       ORDER = %w[contract sets registers m_memory a_memory memory_exclusions].freeze
 
+      # The classification is the state contract's as it stood at this tag;
+      # the version 3 contract has none.
       CONTRACT = "docs/state-contract.md"
+      CONTRACT_TAG = "macro-interpreter"
       SETS = {
         "lisp_visible" => "The guest names it; it lives in guest memory at its A-memory window address and is compared there",
         "hidden" => "A later instruction depends on it and the guest does not name it: an lm_state_t field",
@@ -224,7 +228,7 @@ module LM
         a_entries = a_words + a_blocks(header, arrays:, a_size: sizes.fetch("A-MEM"))
         check_lisp_names(m_words + a_words, lisp_names)
         sections = {
-          "contract" => { "file" => CONTRACT, "sections" => %w[1.1 1.2 5] },
+          "contract" => { "file" => CONTRACT, "tag" => CONTRACT_TAG, "sections" => %w[1.1 1.2 5] },
           "sets" => SETS,
           "registers" => registers(constants, symbols:, sizes:),
           "m_memory" => { "size" => sizes.fetch("M-MEM"), "entries" => m_entries },
