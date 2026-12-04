@@ -5,7 +5,9 @@
  * The fetch source (machine contract section 11; engine 3.6). This file is
  * the only one that can reach the control store, the PROM, the mode
  * register and `due`. Every function here that changes what an address
- * fetches increments the generation (11.5); nothing else does.
+ * fetches increments the generation (11.5); nothing else does. The
+ * module also keeps the control store's digest and is the one way to a
+ * microload's record (engine 3.6).
  *
  * The PROM-disable value fetches use is derived, never stored: mode bit 5,
  * complemented while `due` is set (11.2, 11.3). Between steps `due` is 1
@@ -31,6 +33,14 @@ struct lm_cadr_fetch {
 	bool prom_disable_due;
 	uint64_t control_store[LM_CADR_CONTROL_STORE_WORDS];
 	uint64_t prom[LM_CADR_PROM_WORDS];
+
+	/*
+	 * The control-store digest, valid while digest_generation equals the
+	 * generation. Init sets it 0, which no generation after init equals:
+	 * init powers the source on, which increments the generation.
+	 */
+	uint64_t digest_generation;
+	uint8_t digest[LM_SHA256_BYTES];
 };
 
 /* The PROM-disable value the next fetch uses (11.2). */
@@ -62,6 +72,7 @@ lm_cadr_fetch_init(void *storage, size_t size)
 	lm_cadr_fetch_t *fetch = storage;
 
 	fetch->generation = 0;
+	fetch->digest_generation = 0;
 	lm_cadr_fetch_power_on(fetch);
 	return fetch;
 }
@@ -162,4 +173,55 @@ lm_cadr_fetch_load_mode(lm_cadr_fetch_t *fetch, uint32_t mode, bool prom_disable
 	fetch->mode = mode & MODE_MASK;
 	fetch->prom_disable_due = prom_disable_due;
 	fetch->generation++;
+}
+
+bool
+lm_cadr_fetch_digest(lm_cadr_fetch_t *fetch, uint8_t digest[LM_SHA256_BYTES])
+{
+	bool compute = fetch->digest_generation != fetch->generation;
+
+	if (compute) {
+		lm_sha256_t ctx;
+		uint8_t bytes[8];
+
+		lm_sha256_init(&ctx);
+		for (size_t i = 0; i < LM_CADR_CONTROL_STORE_WORDS; i++) {
+			for (size_t b = 0; b < sizeof(bytes); b++)
+				bytes[b] = (uint8_t)(fetch->control_store[i] >> (8 * b));
+			lm_sha256_update(&ctx, bytes, sizeof(bytes));
+		}
+		lm_sha256_final(&ctx, fetch->digest);
+		fetch->digest_generation = fetch->generation;
+	}
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		digest[i] = fetch->digest[i];
+	return compute;
+}
+
+static bool
+same_digest(const uint8_t *a, const uint8_t *b)
+{
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		if (a[i] != b[i])
+			return false;
+	return true;
+}
+
+const lm_cadr_microload_t *
+lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, const lm_cadr_microload_t *records, size_t count,
+                     bool *computed)
+{
+	uint8_t digest[LM_SHA256_BYTES];
+	bool fresh = false;
+	const lm_cadr_microload_t *found = NULL;
+
+	if (prom_disable(fetch)) {
+		fresh = lm_cadr_fetch_digest(fetch, digest);
+		for (size_t i = 0; i < count && found == NULL; i++)
+			if (same_digest(records[i].digest, digest))
+				found = &records[i];
+	}
+	if (computed != NULL)
+		*computed = fresh;
+	return found;
 }

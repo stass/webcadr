@@ -95,6 +95,9 @@
      "sources": [{"doc": "memo", "section": "Accessing Memory", "lines": [955, 965]}, {"doc": "usim", "file": "uvmem.c", "lines": [90, 91]}]},
     {"name": "map_level_2", "words": 1024, "word_bits": 24,
      "sources": [{"doc": "memo", "section": "Accessing Memory", "lines": [957, 960]}, {"doc": "usim", "file": "uvmem.c", "lines": [95, 96]}]},
+    {"name": "prom", "words": 512, "word_bits": 48,
+     "note": "The size reset_and_boot prom_geometry gives as its default (usim): words the image does not supply read 0.",
+     "sources": [{"doc": "memo", "section": "The Diagnostic Interface", "lines": [2062, 2063]}, {"doc": "usim", "file": "ucode.h", "lines": [58, 58]}, {"doc": "usim", "file": "uexec.c", "lines": [1076, 1097]}]},
     {"name": "physical_memory", "words": 4194304, "word_bits": 32,
      "note": "The 22-bit physical word address space, devices included (bus_address_space).",
      "sources": [{"doc": "memo", "section": "Overview", "lines": [93, 94]}, {"doc": "memo", "section": "The Bus Interface", "lines": [1361, 1361]}]}

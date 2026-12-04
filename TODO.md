@@ -606,6 +606,22 @@ that falls outside or between its packages.
   the host verifies its base and resumes its overlay's write generation.
 - [Low] tools/lm/state.c `lm_state_write_file`: a short write skips
   `close(fd)` and leaks the descriptor.
+- [Medium] src/cadr/fetch.c `lm_cadr_fetch_lookup`: the caller passes
+  the microload records in, so code holding the array can read a
+  record's boundary without the lookup, and engine 3.6's "a fact of one
+  microload reaches C only through the lookup" holds by convention. Once
+  S0.16b puts the `MCR1` record in the `ucode` table, generate it into a
+  table private to fetch.c and drop the parameter.
+- [Medium] tests/unit/test_cadr_run.c: the control-store digest test
+  computes its expected value with the same little-endian serialisation
+  as fetch.c, so a wrong byte order in both passes. Compare
+  `lm_cadr_fetch_digest` over `tests/fixtures/100/microload/mcr1.imem`
+  with that file's `profiles/100/sources.lock` SHA-256 (engine 12's
+  microload-record row), which needs the unit runner to find the fixture.
+- [Low] src/cadr/run.c includes lm/state_image.h only for
+  `LM_STATE_TICK_US` (next_tick at power-on); the CADR core should not
+  depend on the image layer for one constant. Move the tick period to a
+  header both include.
 
 ### State image
 
@@ -648,20 +664,15 @@ that falls outside or between its packages.
 
 ### Machine description and load
 
-- [Low] profiles/100/cadr.json, `sizes`: the PROM's size is recorded as
-  `reset_and_boot` `prom_geometry` `words` and `word_bits`, not as a
-  `sizes` entry, so `include/lm/cadr.h` still defines
-  `LM_CADR_PROM_WORDS` by hand. Moving it needs three edits made
-  together: a `prom` entry in `sizes`, `MEMORIES` in
-  `tests/tools/test_profile_cadr.rb`, and the hand definition removed
-  once `make generate` emits the constant (the generated name collides
-  with it).
-
 - [Medium] profiles/100/cadr.json, `m_sources` 13 and 22: `MCR1` reads
   reserved functional source 13 at control-store address 8541 and 22 at
   8645 (profiles/100/evidence/H12.md). Specify what the hardware reads
-  (H2 vectors), and whether either word executes (T0 counter), before the
-  gate that runs past them; until then T0 stops there.
+  (H2 vectors), and whether either word executes, before the gate that
+  runs past them. T0 reads 0 for both (src/cadr/functional.c, contract
+  4.1), not a stop as H12.md says, and the H12 counter counts only forms
+  OA modification builds, so it does not answer whether 8541 or 8645
+  executes: count executed reads of sources 13 and 22, or settle it in
+  lockstep, and correct H12.md's "the engine stops on both".
 - [Medium] src/image/load.c `localp_derived`: `lm_load` peeks the entry
   state at `ap - 1` with `lm_mem_peek`, which meets an absent frame
   without a report and leaves `localp_known` clear. Make the derivation's

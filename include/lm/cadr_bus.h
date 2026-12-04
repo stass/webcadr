@@ -55,7 +55,7 @@ typedef enum lm_cadr_bus_result {
 /* The access a stop names (8.12). */
 typedef struct lm_cadr_access {
 	uint32_t address;         /* physical address */
-	bool write;
+	uint32_t write;           /* 1 for a write, else 0 */
 	uint32_t detail;          /* the device contract's detail, else 0 */
 } lm_cadr_access_t;
 

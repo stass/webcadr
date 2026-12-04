@@ -32,8 +32,6 @@
 /* dispatch map_select: the level-2 bits dispatch_map 1 and 2 choose. */
 #define MAP_SELECT_1 BIT(18)
 #define MAP_SELECT_2 BIT(19)
-/* instruction_stream lc: LC is 26 bits (10.1). */
-#define LC_MASK LM_CADR_INDEX_MASK(26)
 /* map map_write_fields: VMA bits 26 and 25 enable the level-1 and level-2 writes. */
 #define VMA_MAP_LEVEL_1 BIT(LM_CADR_MAPWRITE_LEVEL_1_ENABLE_POS)
 #define VMA_MAP_LEVEL_2 BIT(LM_CADR_MAPWRITE_LEVEL_2_ENABLE_POS)
@@ -84,6 +82,14 @@ stop_step(step_t *s, lm_cadr_status_t status, lm_cadr_cause_t cause)
 	*s->stop = (lm_cadr_stop_t){
 	    .status = status, .cause = cause, .upc = s->pc, .word = s->word};
 	return status;
+}
+
+/* Names the access in a report stop_step() made. */
+static void
+report_access(lm_cadr_stop_t *stop, lm_cadr_request_t request, const lm_cadr_access_t *access)
+{
+	stop->request = request;
+	stop->access = *access;
 }
 
 /* 8.11: the requests that use the map. */
@@ -139,8 +145,7 @@ bus_request(step_t *s, lm_cadr_request_t request, uint32_t *value)
 		return true;
 	default: /* LM_CADR_BUS_FAULT */
 		stop_step(s, LM_CADR_FAULT, LM_CADR_CAUSE_ACCESS);
-		s->stop->request = request;
-		s->stop->access = access;
+		report_access(s->stop, request, &access);
 		return false;
 	}
 }
@@ -161,36 +166,104 @@ is_stop_destination(uint32_t code)
 	return (code >= 3 && code <= 7) || (code >= 20 && code <= 23) || code >= 28;
 }
 
-/* The first form S1 to S7 the word has, or LM_CADR_CAUSE_NONE. */
-static lm_cadr_cause_t
-stop_form(const lm_cadr_fields_t *f)
+#define FORM(name) (UINT32_C(1) << LM_CADR_FORM_##name)
+
+_Static_assert(LM_CADR_FORMS <= 32, "a form set fits in 32 bits");
+
+/*
+ * The census forms (lm_cadr_form_t) the word has, one bit each. The stop
+ * forms of contract 2.3 are derived from this one classification.
+ */
+static uint32_t
+word_forms(const lm_cadr_fields_t *f, uint64_t word)
 {
-	bool alu_or_byte = f->opcode == LM_CADR_CLASS_ALU || f->opcode == LM_CADR_CLASS_BYTE;
+	bool alu = f->opcode == LM_CADR_CLASS_ALU;
+	bool alu_or_byte = alu || f->opcode == LM_CADR_CLASS_BYTE;
 	bool jump = f->opcode == LM_CADR_CLASS_JUMP;
+	bool dispatch = f->opcode == LM_CADR_CLASS_DISPATCH;
 	bool writes_functional = alu_or_byte && !f->dest_a_select && !f->dest_unused_24;
 	bool reads = f->m_functional != 0;
+	uint32_t forms = 0;
 
 	if (f->statistics)
-		return LM_CADR_CAUSE_S1_STATISTICS;
+		forms |= FORM(STATISTICS);
 	if (reads && is_stop_source(f->m_address))
-		return LM_CADR_CAUSE_S2_M_SOURCE;
-	if (alu_or_byte && f->dest_a_select && f->dest_unused_24)
-		return LM_CADR_CAUSE_S3_DEST_UNUSED_24;
+		forms |= FORM(M_SOURCE);
+	if (alu_or_byte && f->dest_unused_24)
+		forms |= FORM(DEST_UNUSED_24);
 	if (writes_functional && is_stop_destination(f->dest_functional))
-		return LM_CADR_CAUSE_S4_DEST_FUNCTIONAL;
+		forms |= FORM(DEST_FUNCTIONAL);
 	if (writes_functional && f->dest_functional == LM_CADR_DEST_C_PDL_BUFFER_POINTER_PUSH &&
 	    reads && f->m_address == LM_CADR_MSRC_C_PDL_BUFFER_POINTER_POP)
-		return LM_CADR_CAUSE_S5_POP_AND_PUSH;
+		forms |= FORM(POP_AND_PUSH);
 	if (jump && f->jump_transfer != LM_CADR_XFER_WRITE_I_MEM && f->jump_test_kind &&
 	    (f->jump_test == LM_CADR_JCOND_ILLEGAL_0 || f->jump_test > LM_CADR_JCOND_JUMP_ALWAYS))
-		return LM_CADR_CAUSE_S6_JUMP_TEST;
+		forms |= FORM(JUMP_TEST);
 	if (f->popj &&
-	    ((f->opcode == LM_CADR_CLASS_DISPATCH && f->misc == LM_CADR_MISC_WRITE_DISPATCH_RAM) ||
+	    ((dispatch && f->misc == LM_CADR_MISC_WRITE_DISPATCH_RAM) ||
 	     (jump && f->jump_transfer == LM_CADR_XFER_WRITE_I_MEM) ||
 	     (reads && f->m_address == LM_CADR_MSRC_MICRO_STACK_PNTR_AND_DATA_POP) ||
 	     (writes_functional && f->dest_functional == LM_CADR_DEST_MICRO_STACK_DATA_PUSH)))
+		forms |= FORM(POPJ);
+	if (f->unused_47)
+		forms |= FORM(UNUSED_47);
+	if (reads && f->m_address == LM_CADR_MSRC_C_OPC_BUFFER)
+		forms |= FORM(M_SOURCE_OPC);
+	if (f->opcode == LM_CADR_CLASS_BYTE && f->byte_mode == LM_CADR_BYTE_MODE_UNNAMED_0)
+		forms |= FORM(BYTE_MODE_0);
+	if (jump && !f->jump_test_kind && f->misc == LM_CADR_MISC_INSTRUCTION_STREAM)
+		forms |= FORM(JUMP_BIT_MISC_3);
+	if (!jump && f->misc == LM_CADR_MISC_HALT_CONS)
+		forms |= FORM(MISC_1);
+	if (dispatch && f->misc == LM_CADR_MISC_WRITE_DISPATCH_RAM && f->dispatch_length != 0)
+		forms |= FORM(DMEM_WRITE_LENGTH);
+	if (alu && f->output_bus == LM_CADR_OBUS_BYTE_EXTRACTOR && word != 0)
+		forms |= FORM(OUTPUT_BUS_0);
+	if (alu && f->alu_unused_9)
+		forms |= FORM(ALU_UNUSED_9);
+	if (dispatch && f->dispatch_unused_23)
+		forms |= FORM(DISPATCH_UNUSED_23);
+	return forms;
+}
+
+/*
+ * The first form S1 to S7 among forms, or LM_CADR_CAUSE_NONE. S3 is bit
+ * 24 with an A destination; with an M destination the bit drops the
+ * functional destination instead (4.2).
+ */
+static lm_cadr_cause_t
+stop_form(const lm_cadr_fields_t *f, uint32_t forms)
+{
+	if (forms & FORM(STATISTICS))
+		return LM_CADR_CAUSE_S1_STATISTICS;
+	if (forms & FORM(M_SOURCE))
+		return LM_CADR_CAUSE_S2_M_SOURCE;
+	if ((forms & FORM(DEST_UNUSED_24)) && f->dest_a_select)
+		return LM_CADR_CAUSE_S3_DEST_UNUSED_24;
+	if (forms & FORM(DEST_FUNCTIONAL))
+		return LM_CADR_CAUSE_S4_DEST_FUNCTIONAL;
+	if (forms & FORM(POP_AND_PUSH))
+		return LM_CADR_CAUSE_S5_POP_AND_PUSH;
+	if (forms & FORM(JUMP_TEST))
+		return LM_CADR_CAUSE_S6_JUMP_TEST;
+	if (forms & FORM(POPJ))
 		return LM_CADR_CAUSE_S7_POPJ;
 	return LM_CADR_CAUSE_NONE;
+}
+
+/*
+ * H12 (engine 4.5): counts each form the executing word has that the
+ * word as fetched, before OA modification, does not.
+ */
+static void
+count_h12(lm_cadr_measure_t *measure, uint64_t fetched, uint32_t forms)
+{
+	lm_cadr_fields_t f = lm_cadr_decode(fetched);
+	uint32_t built = forms & ~word_forms(&f, fetched);
+
+	for (uint32_t i = 0; i < LM_CADR_FORMS; i++)
+		if (built & (UINT32_C(1) << i))
+			measure->h12[i]++;
 }
 
 /* The SPC stack (7.1) */
@@ -225,9 +298,9 @@ advance(step_t *s, bool *started)
 {
 	lm_cadr_t *m = s->m;
 	bool bytes = (m->interrupt_control & IC_BYTE_MODE) != 0;
-	uint32_t old = m->lc & LC_MASK;
+	uint32_t old = m->lc & LM_CADR_LC_MASK;
 
-	m->lc = (old + (bytes ? 1u : 2u)) & LC_MASK;
+	m->lc = (old + (bytes ? 1u : 2u)) & LM_CADR_LC_MASK;
 	*started = m->need_fetch;
 	if (m->need_fetch) {
 		m->need_fetch = false;
@@ -617,15 +690,24 @@ lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_c
 	/* 1. Fetch. */
 	s.word = lm_cadr_fetch_word(m->fetch, s.pc);
 
-	/* 2. Modify and check: a word that stops has no effect at all. */
+	/*
+	 * 2. Modify and check: a word that stops has no effect at all. A word
+	 * that executes is counted by the forms OA modification gave it (H12).
+	 */
 	if (!p->inhibit) {
+		uint64_t fetched = s.word;
+
 		s.word |= p->oa & LM_CADR_WORD48_MASK;
 		s.f = lm_cadr_decode(s.word);
 
-		lm_cadr_cause_t form = stop_form(&s.f);
+		uint32_t forms = word_forms(&s.f, s.word);
+
+		lm_cadr_cause_t form = stop_form(&s.f, forms);
 
 		if (form != LM_CADR_CAUSE_NONE)
 			return stop_step(&s, LM_CADR_UNIMPLEMENTED, form);
+		if (s.word != fetched)
+			count_h12(measure, fetched, forms);
 	}
 
 	/* 3. Advance; OPC slot 0 gets `this`, inhibited or not. */
@@ -678,8 +760,7 @@ lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_c
 		m->halted = true;
 	if (s.access_stopped) {
 		stop_step(&s, LM_CADR_UNIMPLEMENTED, LM_CADR_CAUSE_ACCESS);
-		stop->request = s.first_request;
-		stop->access = s.first_access;
+		report_access(stop, s.first_request, &s.first_access);
 		return LM_CADR_UNIMPLEMENTED;
 	}
 	if (halt)

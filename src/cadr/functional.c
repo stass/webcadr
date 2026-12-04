@@ -19,8 +19,6 @@
 
 /* m_sources 1: the SPC pointer in bits 28-24 over the top word. */
 #define SPC_SOURCE_POINTER_POS 24
-/* instruction_stream lc: LC is 26 bits. */
-#define LC_MASK LM_CADR_INDEX_MASK(26)
 /* m_sources 11: need-fetch in bit 31. */
 #define LC_SOURCE_NEED_FETCH BIT(31)
 /* functional_destinations 14 and 15: OA bits 25-0 and 47-26. */
@@ -41,7 +39,7 @@ _Static_assert(SPC_SOURCE_POINTER_POS >= LM_CADR_SPC_STACK_WORD_BITS,
 static uint32_t
 lc_bit_0_mask(const lm_cadr_t *m)
 {
-	return (m->interrupt_control & IC_BYTE_MODE) ? LC_MASK : LC_MASK & ~UINT32_C(1);
+	return (m->interrupt_control & IC_BYTE_MODE) ? LM_CADR_LC_MASK : LM_CADR_LC_MASK & ~UINT32_C(1);
 }
 
 static uint32_t

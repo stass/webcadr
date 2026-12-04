@@ -26,28 +26,75 @@
 
 #include "lm/cadr_bus.h"
 #include "lm/cadr_table.h"
-
-/*
- * The PROM's size: usim's 512 words, every address above 511 reading 0
- * while the PROM is enabled (cadr.json reset_and_boot prom_geometry,
- * default). cadr.json `sizes` does not list the PROM.
- */
-#define LM_CADR_PROM_WORDS 512u
+#include "lm/sha256.h"
 
 #define LM_CADR_INDEX_MASK(bits) ((UINT32_C(1) << (bits)) - 1u)
 #define LM_CADR_FIELD_MASK(size) LM_CADR_INDEX_MASK(size)
 #define LM_CADR_WORD48_MASK ((UINT64_C(1) << LM_CADR_WORD_BITS) - 1u)
+/* LC is 26 bits (cadr.json instruction_stream lc). */
+#define LM_CADR_LC_MASK LM_CADR_INDEX_MASK(26)
 
 /*
  * Whether an operation completed or met something T0 does not implement;
  * a step can also halt the machine or find it no longer whole (FAULT).
+ * Only the run loop returns BUDGET: its budget is spent (engine 9.3).
  */
 typedef enum lm_cadr_status {
 	LM_CADR_OK,
 	LM_CADR_UNIMPLEMENTED,
 	LM_CADR_HALT,
-	LM_CADR_FAULT
+	LM_CADR_FAULT,
+	LM_CADR_BUDGET
 } lm_cadr_status_t;
+
+/* What a stop names (machine contract 2.3, 8.12). */
+typedef enum lm_cadr_cause {
+	LM_CADR_CAUSE_NONE,
+	LM_CADR_CAUSE_S1_STATISTICS,      /* the statistics bit */
+	LM_CADR_CAUSE_S2_M_SOURCE,        /* functional source 4, 14-19, 23-31 */
+	LM_CADR_CAUSE_S3_DEST_UNUSED_24,  /* an A destination with bit 24 */
+	LM_CADR_CAUSE_S4_DEST_FUNCTIONAL, /* destination 3-7, 20-23, 28-31 */
+	LM_CADR_CAUSE_S5_POP_AND_PUSH,    /* source 20 with destination 9 */
+	LM_CADR_CAUSE_S6_JUMP_TEST,       /* JUMP condition 0 or 8-31 */
+	LM_CADR_CAUSE_S7_POPJ,            /* POPJ where it is forbidden */
+	LM_CADR_CAUSE_ACCESS,             /* `request` stopped at `access` */
+	LM_CADR_CAUSE_INVARIANT,          /* the step's own tables disagree */
+	LM_CADR_CAUSE_HALT                /* a JUMP with misc 1 */
+} lm_cadr_cause_t;
+
+/*
+ * The report of a step. status is LM_CADR_OK when the step completed and
+ * the machine runs on, and nothing else is set. Otherwise upc is `this`,
+ * the address of the word that stopped, and word that word as OA modified
+ * it.
+ *
+ * - UNIMPLEMENTED with a word form (S1-S7): the step has had no effect.
+ * - UNIMPLEMENTED with ACCESS (8.12): the access did nothing, the step
+ *   went on to its end (a halt included, which sets the halt flag), and
+ *   request and access name the first access that stopped.
+ * - HALT: the step is complete.
+ * - FAULT: the step ended at once; the machine is not whole and is not
+ *   run or saved again (engine 10). ACCESS names the request that failed,
+ *   INVARIANT a disagreement between the step's stop check and the
+ *   functional sources and destinations.
+ *
+ * The type has no padding, so a report the step or the run loop writes
+ * is defined in every byte and can be copied out whole.
+ */
+typedef struct lm_cadr_stop {
+	lm_cadr_status_t status;
+	lm_cadr_cause_t cause;
+	uint32_t upc;
+	uint32_t reserved;         /* 0 */
+	uint64_t word;
+	lm_cadr_request_t request; /* ACCESS only */
+	lm_cadr_access_t access;   /* ACCESS only */
+} lm_cadr_stop_t;
+
+_Static_assert(sizeof(lm_cadr_access_t) == 3 * sizeof(uint32_t), "an access has no padding");
+_Static_assert(sizeof(lm_cadr_stop_t) == 4 * sizeof(uint32_t) + sizeof(uint64_t) +
+                                         sizeof(lm_cadr_request_t) + sizeof(lm_cadr_access_t),
+               "a stop report has no padding");
 
 /* The OPC registers (cadr.json opc registers; docs/state-contract.md 1.2). */
 #define LM_CADR_OPC_REGISTERS 8u
@@ -129,6 +176,42 @@ void lm_cadr_fetch_end_step(lm_cadr_fetch_t *fetch, uint32_t mode_at_start);
 /* Sets the mode register and the due flag as a state image holds them. */
 void lm_cadr_fetch_load_mode(lm_cadr_fetch_t *fetch, uint32_t mode, bool prom_disable_due);
 
+/*
+ * The control-store digest (engine 3.6; docs/state-contract.md 3.9): the
+ * SHA-256 of the 16,384 words, each 8 bytes little-endian. The module
+ * keeps it with the generation it was computed at and computes it again
+ * only when the generation has changed since. Returns whether this call
+ * computed it, which the run loop charges 16,384 budget units (engine
+ * 9.3).
+ */
+bool lm_cadr_fetch_digest(lm_cadr_fetch_t *fetch, uint8_t digest[LM_SHA256_BYTES]);
+
+/*
+ * The facts of one microload (engine 3.6, 7.1): where its macroinstruction
+ * boundary is and which registers the boundary record reads, keyed by the
+ * digest of the control store they hold for. They reach C only through
+ * lm_cadr_fetch_lookup().
+ */
+typedef struct lm_cadr_microload {
+	uint8_t digest[LM_SHA256_BYTES];
+	uint32_t boundary;              /* the dispatch address of a boundary DISPATCH */
+	uint32_t a_pdl_virtual_address; /* the A address of the PDL buffer's virtual address */
+	uint32_t a_pdl_head;            /* the A address of the PDL buffer's head */
+	uint32_t m_ap;                  /* the M address of M-AP */
+} lm_cadr_microload_t;
+
+/*
+ * The one way to a microload's facts (engine 3.6): NULL while the next
+ * fetch uses the PROM, with no digest computed; otherwise the first of
+ * the count records whose digest equals the control store's, or NULL.
+ * records may be NULL only when count is 0. *computed, when computed is
+ * non-NULL, says whether the lookup computed the digest
+ * (lm_cadr_fetch_digest()).
+ */
+const lm_cadr_microload_t *lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch,
+                                                const lm_cadr_microload_t *records,
+                                                size_t count, bool *computed);
+
 
 /*
  * What one step leaves for the next (machine contract 1;
@@ -192,9 +275,17 @@ typedef struct lm_cadr {
 	bool halted;
 	lm_cadr_pending_t pending;
 	lm_cadr_counts_t counts;
+
+	/*
+	 * Not machine state (engine 6.1): the stop record, the terminal stop
+	 * (UNIMPLEMENTED or FAULT) the run loop returned, or status OK. No
+	 * image holds it; power-on, the boot signal and the load of an image
+	 * clear it.
+	 */
+	lm_cadr_stop_t stopped;
 } lm_cadr_t;
 
-/* Every register and memory 0, the fetch source attached. */
+/* Every byte 0, the fetch source attached. */
 void lm_cadr_init(lm_cadr_t *m, lm_cadr_fetch_t *fetch);
 
 /* Masked accessors, the one way code indexes the machine's memories. */
@@ -333,57 +424,108 @@ typedef struct lm_cadr_marks {
 	bool map_marked;
 } lm_cadr_marks_t;
 
+/*
+ * The word forms the microload census finds in no loaded word of the PROM
+ * or MCR1 (engine 4.5 H12; profiles/100/evidence/H12.md). A word with one
+ * of them reaches a step only if a control-store write or OA modification
+ * built it. The first seven are, or include, the stop forms of contract
+ * 2.3: a word with a stop form stops instead of executing.
+ */
+typedef enum lm_cadr_form {
+	LM_CADR_FORM_STATISTICS,        /* bit 46 (S1) */
+	LM_CADR_FORM_M_SOURCE,          /* functional source 4, 14-19, 23-31 (S2) */
+	LM_CADR_FORM_DEST_UNUSED_24,    /* ALU or BYTE with bit 24 (S3 with an A destination) */
+	LM_CADR_FORM_DEST_FUNCTIONAL,   /* destination 3-7, 20-23, 28-31 (S4) */
+	LM_CADR_FORM_POP_AND_PUSH,      /* S5 */
+	LM_CADR_FORM_JUMP_TEST,         /* S6 */
+	LM_CADR_FORM_POPJ,              /* S7 */
+	LM_CADR_FORM_UNUSED_47,         /* bit 47 */
+	LM_CADR_FORM_M_SOURCE_OPC,      /* functional source 6 */
+	LM_CADR_FORM_BYTE_MODE_0,       /* BYTE with MR 0 and SR 0 */
+	LM_CADR_FORM_JUMP_BIT_MISC_3,   /* misc 3 in a bit-testing JUMP */
+	LM_CADR_FORM_MISC_1,            /* misc 1 outside JUMP */
+	LM_CADR_FORM_DMEM_WRITE_LENGTH, /* a dispatch-memory write with a byte length */
+	LM_CADR_FORM_OUTPUT_BUS_0,      /* ALU output bus 0, the word not all zero */
+	LM_CADR_FORM_ALU_UNUSED_9,      /* ALU bit 9 */
+	LM_CADR_FORM_DISPATCH_UNUSED_23, /* DISPATCH bit 23 */
+	LM_CADR_FORMS
+} lm_cadr_form_t;
+
 typedef struct lm_cadr_measure {
 	lm_cadr_marks_t marks;
 	uint64_t h18;             /* steps the CADR would see a stale word or map */
+	/*
+	 * H12: for each form, the executed words that have it only through
+	 * OA modification: the word as modified has it, the fetched word not.
+	 * A word that stops by its form (S1-S7) is not counted, its stop
+	 * report naming it, and an inhibited step executes no word.
+	 */
+	uint64_t h12[LM_CADR_FORMS];
 } lm_cadr_measure_t;
-
-/* What a stop names (machine contract 2.3, 8.12). */
-typedef enum lm_cadr_cause {
-	LM_CADR_CAUSE_NONE,
-	LM_CADR_CAUSE_S1_STATISTICS,      /* the statistics bit */
-	LM_CADR_CAUSE_S2_M_SOURCE,        /* functional source 4, 14-19, 23-31 */
-	LM_CADR_CAUSE_S3_DEST_UNUSED_24,  /* an A destination with bit 24 */
-	LM_CADR_CAUSE_S4_DEST_FUNCTIONAL, /* destination 3-7, 20-23, 28-31 */
-	LM_CADR_CAUSE_S5_POP_AND_PUSH,    /* source 20 with destination 9 */
-	LM_CADR_CAUSE_S6_JUMP_TEST,       /* JUMP condition 0 or 8-31 */
-	LM_CADR_CAUSE_S7_POPJ,            /* POPJ where it is forbidden */
-	LM_CADR_CAUSE_ACCESS,             /* `request` stopped at `access` */
-	LM_CADR_CAUSE_INVARIANT,          /* the step's own tables disagree */
-	LM_CADR_CAUSE_HALT                /* a JUMP with misc 1 */
-} lm_cadr_cause_t;
-
-/*
- * The report of a step. status is LM_CADR_OK when the step completed and
- * the machine runs on, and nothing else is set. Otherwise upc is `this`,
- * the address of the word that stopped, and word that word as OA modified
- * it.
- *
- * - UNIMPLEMENTED with a word form (S1-S7): the step has had no effect.
- * - UNIMPLEMENTED with ACCESS (8.12): the access did nothing, the step
- *   went on to its end (a halt included, which sets the halt flag), and
- *   request and access name the first access that stopped.
- * - HALT: the step is complete.
- * - FAULT: the step ended at once; the machine is not whole and is not
- *   run or saved again (engine 10). ACCESS names the request that failed,
- *   INVARIANT a disagreement between the step's stop check and the
- *   functional sources and destinations.
- */
-typedef struct lm_cadr_stop {
-	lm_cadr_status_t status;
-	lm_cadr_cause_t cause;
-	uint32_t upc;
-	uint64_t word;
-	lm_cadr_request_t request; /* ACCESS only */
-	lm_cadr_access_t access;   /* ACCESS only */
-} lm_cadr_stop_t;
 
 /*
  * One microinstruction step (machine contract 2.1); returns stop->status.
  * Every pointer is non-NULL. The step keeps nothing outside m, its fetch
- * source and measure, and reaches the memory side only through bus.
+ * source and measure, and reaches the memory side only through bus. It
+ * neither reads nor writes the stop record: the run loop is the one
+ * caller that honours it.
  */
 lm_cadr_status_t lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
                          lm_cadr_stop_t *stop);
+
+/* Between steps: power-on, the boot signal and the run loop */
+
+/*
+ * Power-on (machine contract 12.5): the machine m, with fetch attached as
+ * its fetch source, gets every element of section 1's machine state at
+ * its power-on value (all 0 but next_tick, 16,667), the stop record and
+ * measure are cleared, the PROM image of count words is installed (the
+ * rest reading 0), and the boot signal is raised with no keyboard word.
+ * The fetch source's generation is not reset; it only grows.
+ *
+ * The caller has checked the image against the profile's size and digest
+ * (engine 8.3) and powers the devices on (step 2 of 12.5). Returns false,
+ * with nothing changed, when count exceeds LM_CADR_PROM_WORDS or prom is
+ * NULL with count nonzero.
+ */
+bool lm_cadr_power_on(lm_cadr_t *m, lm_cadr_fetch_t *fetch, lm_cadr_measure_t *measure,
+                      const uint64_t *prom, size_t count);
+
+/* The kinds of boot signal (engine 5.2). */
+typedef enum lm_cadr_boot {
+	LM_CADR_BOOT_COLD,
+	LM_CADR_BOOT_WARM
+} lm_cadr_boot_t;
+
+/*
+ * The boot signal (machine contract 12.3): reset (12.2), then unpc 0,
+ * inhibit 1 and oa 0; nothing is pushed and nothing else changes. The
+ * stop record is cleared, so the machine runs again after any stop but
+ * FAULT.
+ *
+ * The processor's part is the same for both kinds. *keyboard_word is
+ * set to the kind's keyboard word, 077600046 cold and 077600062 warm,
+ * which the host presents to the I/O board before any step runs (device
+ * contract 7.2). Returns false, with nothing changed and no word, for a
+ * kind other than cold or warm and on a machine whose stop record is
+ * FAULT (engine 10). Every pointer is non-NULL.
+ */
+bool lm_cadr_boot_signal(lm_cadr_t *m, lm_cadr_boot_t kind, uint32_t *keyboard_word);
+
+/*
+ * The run loop (engine 9.3, 10): steps m until budget steps have run
+ * (BUDGET), the machine halts (HALT) or a step stops (UNIMPLEMENTED,
+ * FAULT), and returns stop->status. A BUDGET report sets nothing else;
+ * any other is the step's (lm_step).
+ *
+ * UNIMPLEMENTED and FAULT are terminal (machine contract 2.3): the stop
+ * becomes the stop record, and while it is set the run executes no step
+ * and returns the record again. A halted machine executes no step and
+ * stops HALT (12.4), naming OPC slot 0, the halting word's address; only
+ * the halting step's own report also carries the word.
+ * Every pointer is non-NULL, and stop is not &m->stopped.
+ */
+lm_cadr_status_t lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
+                             uint64_t budget, lm_cadr_stop_t *stop);
 
 #endif

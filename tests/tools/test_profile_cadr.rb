@@ -19,7 +19,7 @@ class TestProfileCadr < Minitest::Test
   # lower-case one such as reserved_13.
   SYMBOL = /\A[A-Za-z][A-Za-z0-9_+-]*\z/
   MEMORIES = %w[a_memory control_store dispatch_memory m_memory map_level_1 map_level_2
-                pdl_buffer physical_memory spc_stack].freeze
+                pdl_buffer physical_memory prom spc_stack].freeze
 
   def test_header_names_the_table_and_the_archive_of_the_other_tables
     word = JSON.parse(File.read(File.join(PROFILE, "word.json")))
@@ -135,6 +135,13 @@ class TestProfileCadr < Minitest::Test
     assert_equal TABLE["word"]["width"], sizes["control_store"]["word_bits"]
     assert_equal TABLE["dispatch_memory"]["entries"], sizes["dispatch_memory"]["words"]
     assert_equal 1 << 14, sizes["control_store"]["words"], "a 14-bit micro-PC addresses the control store"
+  end
+
+  def test_prom_size_is_the_geometry_reset_and_boot_gives
+    prom = TABLE["sizes"].find { _1["name"] == "prom" }
+    geometry = TABLE["reset_and_boot"].find { _1["name"] == "prom_geometry" }
+
+    assert_equal geometry.slice("words", "word_bits"), prom.slice("words", "word_bits")
   end
 
   def test_dispatch_memory_fields_tile_the_entry
