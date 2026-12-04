@@ -120,7 +120,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows fuzz FORCE
 
 all: native wasm
 
@@ -448,6 +448,16 @@ check-s4-errors: $(LM_BIN)
 # message, without it.
 check-s4-gc: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_s4_gc.rb
+
+# S4.2: the window-system session (tests/integration/test_s4_windows.rb):
+# the editor, Peek and the Listener selected in turn with System-key
+# commands, a definition evaluated in the editor and called at the
+# Listener, T0's whole state images against the reference's at a
+# checkpoint on each screen shown and the last screens equal. Not part of
+# check: it needs the reference build and runs both machines for minutes.
+# Skipped, with a message, without it.
+check-s4-windows: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_s4_windows.rb
 
 # Gate G2w: the Wasm core under Node (tools/wasm-boot.mjs) replays the
 # typed session and its state images and screen must equal lm boot's

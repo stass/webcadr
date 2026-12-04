@@ -97,11 +97,13 @@ data outside the repository: the lockstep tests make that run as the
 session's own `lm boot` (no extra run), require the file to end with
 `end`, and, when the environment variable `LM_MEASURE_DIR` names a
 directory outside the repository, copy it there as `NAME.measure` once
-the session passes (NAME is `g2-images`, `s4-errors` or `s4-gc`; an
-existing file is replaced). S4.8 collects that directory and reads the
-`h18 COUNT` record (H18 holds where it is 0; a count that is not is
-attributed by the `h18 SPACE ADDRESS COUNT` records, as
-`profiles/100/evidence/H18.md` does, and engine 4.5 gives what T0 does)
+the session passes (NAME is the `name:` the test passes to
+`assert_lockstep_session`: `g2-images`, `s4-errors`, `s4-gc` or
+`s4-windows`; an existing file is replaced). S4.8 collects that
+directory and reads the `h18 COUNT` record (H18 holds where it is 0;
+a count that is not is attributed by the `h18 SPACE ADDRESS COUNT`
+records, as `profiles/100/evidence/H18.md` does, and engine 4.5 gives
+what T0 does)
 and takes the union of the `h19` addresses, which H19 needs to lie
 within the addresses engine section 8 lists. The file holds addresses and
 counts, no guest
@@ -315,4 +317,5 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | The whole images at four checkpoints, `--save-state-at`, `lm state-diff` | `tests/integration/test_g2_images.rb`, `make check-g2` (reference) |
 | The error-handler session's whole images at three checkpoints and its last screen | `tests/integration/test_s4_errors.rb`, `make check-s4-errors` (reference) |
 | The collector session's whole images at four checkpoints across two flips and its last screen | `tests/integration/test_s4_gc.rb`, `make check-s4-gc` (reference) |
+| The window-system session's whole images at four checkpoints, one on each screen it shows, and its last screen | `tests/integration/test_s4_windows.rb`, `make check-s4-windows` (reference) |
 

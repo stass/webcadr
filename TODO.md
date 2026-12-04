@@ -34,7 +34,7 @@ that falls outside or between its packages.
   mouse, which the SDL3 backend applies by writing `A-MOUSE-X/Y`,
   `A-MOUSE-WAKEUP` and the IOB mouse registers from the main thread. Record
   it as an event delivered at a boundary.
-- [Low] usim fork: model the mouse as the I/O board's counter registers
+- [Medium] usim fork: model the mouse as the I/O board's counter registers
   instead of writing A memory; settles `profiles/100/devices.json` iob
   `mouse_input` (docs/device-contract.md 7.3).
 - [Medium] usim fork: a keyboard boot code delivered at a boundary calls
@@ -859,6 +859,21 @@ that falls outside or between its packages.
 
 ## Planned features
 
+- [Medium] include/lm/events.h, src/cadr/iob.c,
+  tests/integration/test_s4_windows.rb: S4.2's scripted pointer session
+  (plan.md) cannot be written, so test_s4_windows.rb drives the window
+  system from the keyboard only. T0 needs a `mouse` event kind in its log
+  (it has `key`, `type` and `chaos` lines only) and a run loop that
+  delivers it at a boundary: `lm_cadr_iob_mouse`, the one entry, refuses
+  input whenever the machine is deterministic, so log-driven delivery
+  needs that refusal changed. Prerequisites in the usim fork items above:
+  its record/replay log carries no mouse event (deterministic mode ignores
+  the mouse), it applies the mouse to A memory as well as the I/O board
+  registers where T0 writes only the counter registers (the two must
+  apply an event the same way, or the first image after it differs), and
+  the TV frame interrupt never occurs (`TRACK-MOUSE` never runs), which
+  may keep the guest from reading the mouse at all. The line's format is
+  the fork's to define; T0 follows it.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet
   peer is attached (`lm_cadr_chaos_host_t` `transmit` NULL, nothing calls
   `lm_cadr_chaos_offer`), so the machine sees only its own loopback and
