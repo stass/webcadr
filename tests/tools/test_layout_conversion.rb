@@ -4,18 +4,19 @@
 
 require "json"
 require "minitest/autorun"
-require "open3"
-require "rbconfig"
+require "tmpdir"
 require_relative "../../tools/lib/lm/layout"
+require_relative "../../tools/lib/lm/profile/layout"
 
-# Transitional (docs/profile-datalog.md section 9, steps A1 and A2):
-# layout.json and its facts form layout.dl say the same. The converter
-# writes the committed layout.dl; the model the loader builds from the
-# facts equals the one built here from the JSON; every citation, named
-# source and mark of the JSON, mapped here independently of the
-# converter, is a row of the export and the export holds no other; the
-# generators, which read the facts, write the committed headers; and
-# every check the generators made of the layout data has its home.
+# Transitional (docs/profile-datalog.md section 9, until step B):
+# layout.json and its facts form layout.dl say the same. The extractor's
+# mapping of the committed layout.json writes the committed layout.dl; the
+# model the loader builds from the facts equals the one built here from
+# the JSON; every citation, named source and mark of the JSON, mapped here
+# independently of the extractor, is a row of the export and the export
+# holds no other; the generators, which read the facts, write the
+# committed headers; and every check the generators made of the layout
+# data has its home.
 class TestLayoutConversion < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROFILE = File.join(ROOT, "profiles/100")
@@ -25,12 +26,61 @@ class TestLayoutConversion < Minitest::Test
 
   def id(*parts) = LM::Profile::Facts.id(*parts)
 
-  def test_the_converter_writes_the_committed_facts
-    out, err, status = Open3.capture3(RbConfig.ruby, File.join(ROOT, "tools/convert-layout-dl"),
-                                      File.join(PROFILE, "layout.json"))
-    assert status.success?, err
-    assert_equal File.read(File.join(PROFILE, "layout.dl")), out, "layout.dl is not what layout.json converts to"
+  # layout.dl as the extractor writes it from sections (layout.json's).
+  def write(sections)
+    archive = Data.define(:name, :sha256).new(**JSON_TABLE.fetch("archive").transform_keys(&:to_sym))
+    files = citations(sections).to_h { _1.values_at("file", "sha256") }
+    LM::Profile::Facts.write(table: "layout", archive:, files:, schema: LM::Profile::Layout::SCHEMA,
+                             sections: LM::Profile::Layout.facts(sections))
   end
+
+  def test_the_extractor_writes_the_committed_facts_from_the_committed_json
+    assert_equal File.read(File.join(PROFILE, "layout.dl")), write(JSON_TABLE.except("table", "archive")),
+                 "layout.dl is not what the extractor writes"
+  end
+
+  # The committed table has no conflict; the extractor writes one, with
+  # an unverified status, when two sources disagree. The area layout that
+  # the builder places elsewhere loads; a page value or a window that
+  # disagrees with the microcode, or a probe stride that is not the entry
+  # size, is written and then refused by the rule it breaks, as the
+  # generators refuse it.
+  def test_each_conflict_the_extractor_can_write_is_loaded_or_refused_by_its_rule
+    layout = edited do |sections|
+      origin = { "name" => "SYSTEM-COMMUNICATION-AREA", "value" => 17, "citation" => sections.dig("areas", "citation") }
+      sections.fetch("area_layout").merge!("status" => "unverified", "conflicts_with" => [origin])
+    end
+    assert_equal [{ fact: :layout_area_layout, other: :layout_area_layout_conflict0 }],
+                 load_text(layout).metadata.fetch("conflicts_with")
+
+    { "microcode_byte" => ["page_hash_fields", "microcode", "position"],
+      "window_internal" => ["address_windows", "internal", "value"] }.each do |rule, (section, key, field)|
+      text = edited do |sections|
+        entry = sections.dig(section, "entries").find { _1[key] }
+        entry.fetch(key)[field] += 1
+        entry.merge!("status" => "unverified", "conflicts_with" => [key], "confirm" => "E15")
+      end
+      assert_match(/constraint #{rule} violated/, assert_raises(LM::Datalog::Error) { load_text(text) }.message)
+    end
+    stride = edited do |sections|
+      sections.fetch("page_hash_table").then { _1.merge!("status" => "unverified", "conflicts_with" => ["probe_stride"]) }
+              .fetch("probe_stride")["value"] += 1
+    end
+    assert_match(/constraint probe_stride violated/, assert_raises(LM::Datalog::Error) { load_text(stride) }.message)
+  end
+
+  # layout.dl from a copy of the committed sections that change edits.
+  def edited
+    sections = JSON.parse(JSON.generate(JSON_TABLE.except("table", "archive")))
+    yield sections
+    write(sections)
+  end
+
+  def load_text(text) =
+    Dir.mktmpdir do |dir|
+      File.write(File.join(dir, "layout.dl"), text)
+      L.load(PROFILE, layout: File.join(dir, "layout.dl"))
+    end
 
   def test_the_models_built_from_the_json_and_from_the_facts_are_equal
     json_model.each { |section, value| assert_equal value, MODEL.public_send(section), section.to_s }
@@ -297,18 +347,11 @@ class TestLayoutConversion < Minitest::Test
   # source and mark of the JSON, by a walk of the whole table: a record's
   # id is its section's, layout_<section>; an entries element's is its
   # list's and its name; a sub-object's under key K is its owner's and K;
-  # a list element's its owner's, K and its index. The one departure is
-  # map_loads, which has no citation or value of its own: its confirm is
-  # the reload's, the one unproven fact under it, and the reload derives
-  # from its cited parts.
+  # a list element's its owner's, K and its index; a derived_from string
+  # names a key of the record, whose sub-object it derives from.
   def json_metadata
     rows = Hash.new { |h, k| h[k] = [] }
     JSON_TABLE.except("table", "archive").each { |name, value| walk(value, id(:layout, name), rows) }
-    confirm = rows.fetch("confirm").find { _1[:fact] == :layout_map_loads }
-    rows["confirm"] = rows.fetch("confirm") - [confirm] + [confirm.merge(fact: :layout_map_loads_reload)]
-    %w[dispatch verify word map_bits entry_bits].each do |part|
-      rows["derived_from"] << { fact: :layout_map_loads_reload, source: id(:layout_map_loads_reload, part) }
-    end
     files = citations(JSON_TABLE.except("archive")).map { _1.values_at("file", "sha256") }.uniq
     rows.merge("archive" => [JSON_TABLE.fetch("archive").transform_keys(&:to_sym)],
                "cited_file" => files.map { |file, sha256| { file:, sha256: } })
@@ -345,6 +388,8 @@ class TestLayoutConversion < Minitest::Test
     record["confirm"]&.then { rows["confirm"] << { fact: record_id, text: _1 } }
     rows["rule"] << { fact: record_id, text: record.fetch("rule") } if record["status"] == "derived"
     record.fetch("derived_from", []).each_with_index do |source, k|
+      next rows["derived_from"] << { fact: record_id, source: id(record_id, source) } if source.is_a?(String)
+
       source_id = id(record_id, "from#{k}")
       rows["derived_from"] << { fact: record_id, source: source_id }
       walk(source, source_id, rows)

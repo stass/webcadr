@@ -179,7 +179,7 @@ module LM
         in [:constants, { name: /\A%%/ => name, value: Integer => value, position: Integer, size: Integer,
                           citation: Hash => citation, **nil }]
           cited(Facts.fact("named_value", id: Facts.id(:word, :field, name), list:, ordinal:, name:,
-                                          value: Facts::Octal.new(value:)), citation)
+                                          value:), citation)
         in [:constants, { name: String => name, value: Integer => value, citation: Hash => citation, **nil }] unless name.start_with?("%%")
           cited(Facts.fact("named_value", id: Facts.id(:word, :value, name), list:, ordinal:, name:, value:), citation)
         in [:per_array_type, { name: String => name, value: Integer | nil => value, citation: Hash => citation, **nil }]

@@ -17,7 +17,8 @@ class TestProfileFacts < Minitest::Test
   ARCHIVE = Archive.new(name: "sys-100-0.tar.gz", sha256: "3" * 64)
   QCOM = "sys/cold/qcom.lisp"
   FILES = { QCOM => "a" * 64, "sys/io/disk.lisp" => "b" * 64, "sys/unused.lisp" => "c" * 64 }.freeze
-  SCHEMA = Facts::METADATA.merge("entry" => { id: Symbol, name: String, value: Integer }).freeze
+  SCHEMA = Facts::METADATA.merge("entry" => { id: Symbol, name: String, value: Integer },
+                                 "mask" => { id: Symbol, value: LM::Datalog::Octal }).freeze
 
   def write(sections, schema: SCHEMA, files: FILES) =
     Facts.write(table: "word", archive: ARCHIVE, files:, schema:, sections:)
@@ -25,6 +26,7 @@ class TestProfileFacts < Minitest::Test
   def section(*facts, comment: nil) = Facts::Section.new(comment:, facts:)
 
   def entry(value, name: "X") = Facts.fact("entry", id: :word_x, name:, value:)
+  def mask(value) = Facts.fact("mask", id: :word_m, value:)
 
   def refusal(pattern, &) = assert_match(pattern, assert_raises(LM::Profile::ExtractError, &).message)
 
@@ -32,7 +34,7 @@ class TestProfileFacts < Minitest::Test
     text = write([section(Facts.fact("source", id: :word_from0, kind: :name, name: "%%Q-POINTER"),
                           Facts.cite(:word_from0, { "file" => "sys/io/disk.lisp", "line" => 54, "sha256" => "b" * 64 }),
                           comment: "Q fields (sys/io/disk.lisp)"),
-                  section(Facts.fact("entry", value: Facts::Octal.new(value: 0o766042), name: "X", id: :word_x),
+                  section(Facts.fact("entry", value: 0o766042, name: "X", id: :word_x),
                           Facts.cite(:word_x, { "file" => QCOM, "line" => 7 }),
                           Facts.cite(:word_x, { "file" => "sys/io/disk.lisp", "line" => 9 }))])
     assert_equal <<~DL, text
@@ -51,16 +53,16 @@ class TestProfileFacts < Minitest::Test
       source(word_from0, name, "%%Q-POINTER").
       cite_line(word_from0, "sys/io/disk.lisp", 54).
 
-      entry(word_x, "X", 0o766042).
+      entry(word_x, "X", 257058).
       cite_line(word_x, "sys/cold/qcom.lisp", 7).
       cite_line(word_x, "sys/io/disk.lisp", 9).
     DL
   end
 
-  def test_writes_negative_and_zero_integers_in_their_base
-    sections = [section(entry(-5), entry(Facts::Octal.new(value: -0o17)), entry(Facts::Octal.new(value: 0)))]
-    assert_match(/^entry\(word_x, "X", -5\)\.\nentry\(word_x, "X", -0o17\)\.\nentry\(word_x, "X", 0o0\)\.$/,
-                 write(sections))
+  def test_writes_each_integer_in_its_columns_base
+    text = write([section(entry(-5), entry(0o17), mask(-0o17), mask(0), mask(0o766042))])
+    assert_match(/^entry\(word_x, "X", -5\)\.\nentry\(word_x, "X", 15\)\.\nmask\(word_m, -0o17\)\.\n/, text)
+    assert_match(/^mask\(word_m, 0o0\)\.\nmask\(word_m, 0o766042\)\.$/, text)
   end
 
   def test_escapes_quote_backslash_newline_tab_and_carriage_return
@@ -70,27 +72,30 @@ class TestProfileFacts < Minitest::Test
   # Every value the writer accepts reads back from awklog as written.
   def test_awklog_reads_back_every_value_the_writer_writes
     names = ["a\"b\\c\nd\te\rf", "%%Q-POINTER", " ", "", "tail\\"]
-    values = [(2**53) - 1, -((2**53) - 1), Facts::Octal.new(value: (2**53) - 1), 0, 1]
+    values = [(2**53) - 1, -((2**53) - 1), 0o17, 0, 1]
     rows = names.zip(values).each_with_index.map do |(name, value), index|
       Facts.fact("entry", id: :"word_x#{index}", name:, value:)
     end
+    masks = [(2**53) - 1, -((2**53) - 1), 0o766042, 0].each_with_index.map { Facts.fact("mask", id: :"word_m#{_2}", value: _1) }
     exported = Dir.mktmpdir do |dir|
       path = File.join(dir, "word.dl")
-      File.write(path, write([section(*rows)]))
+      File.write(path, write([section(*rows, *masks)]))
       rules = File.join(dir, "rules.dl")
       File.write(rules, "#decl entry(id: symbol, name: string, value: integer).\n" \
+                        "#decl mask(id: symbol, value: integer).\nfact(I, mask) :- mask(I, _).\n" \
                         "#decl archive(name: string, sha256: string).\n#decl cited_file(file: string, sha256: string).\n" \
                         "#decl fact(name: symbol, relation: symbol).\nfact(I, entry) :- entry(I, _, _).\n")
-      LM::Datalog.load(facts: [path], rules: [rules], stated: %w[archive cited_file entry],
-                       columns: { "entry" => SCHEMA.fetch("entry") })
+      LM::Datalog.load(facts: [path], rules: [rules], stated: %w[archive cited_file entry mask],
+                       columns: SCHEMA.slice("entry", "mask"))
     end
-    expected = rows.map { |fact| fact.values.transform_values { _1.is_a?(Facts::Octal) ? _1.value : _1 } }
-    assert_equal expected.sort_by { _1[:id] }, exported.fetch("entry").sort_by { _1[:id] }
+    assert_equal rows.map(&:values).sort_by { _1[:id] }, exported.fetch("entry").sort_by { _1[:id] }
+    assert_equal masks.map(&:values).sort_by { _1[:id] }, exported.fetch("mask").sort_by { _1[:id] }
   end
 
   def test_an_integer_outside_awklogs_exact_range_is_refused
-    [2**53, -(2**53), Facts::Octal.new(value: 2**53)].each do |value|
+    [2**53, -(2**53)].each do |value|
       refusal(/entry\.value: -?9007199254740992 is outside awklog's exact range/) { write([section(entry(value))]) }
+      refusal(/mask\.value: -?9007199254740992 is outside awklog's exact range/) { write([section(mask(value))]) }
     end
   end
 
@@ -102,8 +107,9 @@ class TestProfileFacts < Minitest::Test
 
   def test_a_value_of_the_wrong_type_is_refused
     [["7", /entry\.value: expected Integer, got "7"/], [nil, /entry\.value: expected Integer, got nil/],
-     [true, /expected Integer, got/], [1.0, /expected Integer, got/], [Facts::Octal.new(value: "7"), /expected Integer, got/]]
+     [true, /expected Integer, got/], [1.0, /expected Integer, got/]]
       .each { |value, pattern| refusal(pattern) { write([section(entry(value))]) } }
+    refusal(/mask\.value: expected LM::Datalog::Octal, got "7"/) { write([section(mask("7"))]) }
     refusal(/entry\.name: expected String, got :x/) { write([section(entry(1, name: :x))]) }
     refusal(/entry\.id: expected Symbol, got "word_x"/) do
       write([section(Facts.fact("entry", id: "word_x", name: "X", value: 1))])

@@ -79,9 +79,23 @@ nested(idnt, band, 64, partition).
 
 **Values.**
 
-* Integers are written in the base the source uses: octal sources as
-  `0o766042`, decimal as decimal, a mask the contract states in octal as
-  `0o37777777777`. awklog reads every base as the same integer and writes
+* An integer is written in the base its column declares, so the base is
+  a function of the column, never of the value or of how a source spelt
+  it. A column of bit patterns is octal: an address (`0o766042`), a mask
+  (`0o37777777777`), a byte specifier (PPSS, `0o3602`), a map or word
+  value, and a release list's constants where these are most of the list
+  (word's `named_value`, whose bits, masks and shifts the release writes
+  in octal too). Every other integer column is decimal, a column whose
+  values are of both kinds included unless bit patterns are most of
+  them (layout's `layout_value`, a probe stride and the all-ones no-entry
+  index; `layout_region_bit`, whose region codes outnumber its byte
+  specifiers): counts, sizes,
+  bit positions and widths, ordinals, indexes, codes (a map field's
+  value, such as an access code) and line numbers. An
+  extracted table's schema states each column's base (`Integer` decimal,
+  `LM::Datalog::Octal` octal; "The writer" below), so the writer applies
+  it; a hand-written table (devices, state-image) follows the same rule
+  by hand. awklog reads every base as the same integer and writes
   decimal; the generators choose the base of what they emit. An integer is
   exact within +-(2^53 - 1). A value wider than 53 bits is written as two
   facts of named halves, or as a string the generator parses, and the
@@ -190,7 +204,7 @@ no key is folded into another and each can be checked on its own:
 | `"safety"` | `safety(Id, "reason")`, `lone per fact` |
 | `"census"` | `census(Id, "text")`, `lone per fact` |
 | `"discrepancy"` | `discrepancy(Id, "text")`, `lone per fact` |
-| `"conflicts_with"` | `conflicts_with(Id, Other)` per conflicting fact, `Other` typed by `fact`; each element of an extracted table's list is a named source ("Extracted tables" below) |
+| `"conflicts_with"` | `conflicts_with(Id, Other)` per conflicting fact, `Other` typed by `fact`; each element of an extracted table's list names a source or a part of the fact ("Extracted tables" below) |
 | `"statement"`, `"doc"`, `"note"` prose | `statement(Id, "text")`, `note(Id, "text")` |
 
 A mark is never inferred from the absence of another. Every metadata rule
@@ -250,7 +264,9 @@ with the table's own. The extractor and the loader use the same
 constant, so a column is named in the declaration and in that one Ruby
 list. The writer:
 
-* writes a fixed header comment, `archive(Name, Sha256)`, one
+* writes a fixed header comment naming `profiles/100/extract`, the
+  file's writer (a stage-A converter, section 9, writes the extractor's
+  bytes, so it writes the same header), `archive(Name, Sha256)`, one
   `cited_file(File, Sha256)` per release file a `cite_line` names, sorted
   by path, then the sections in the order given, one fact per line, each
   fact's values in the schema's column order. The text is a function of
@@ -258,10 +274,11 @@ list. The writer:
   order, as it fixes the JSON's.
 * refuses a relation the schema lacks, a missing or extra column, and a
   value whose Ruby type is not its column's.
-* writes an `Integer` in decimal and a `Facts::Octal` (a value the
-  source writes in octal) as `0o...`, and refuses either outside
+* writes an `Integer` in its column's base ("Values" above): decimal in
+  a column of type `Integer`, `0o...` in one of type `LM::Datalog::Octal`
+  (which the loader reads as an `Integer`), and refuses either outside
   +-(2^53 - 1); a wider value is the table's to split or carry as a
-  string ("Values" above).
+  string.
 * writes a `String` quoted, with `\`, `"`, newline, tab and carriage
   return escaped, so a fact stays on one line, and refuses any other
   control byte, DEL and any byte outside ASCII: awklog refuses the
@@ -346,14 +363,17 @@ converter or extractor that meets a key no row covers fails:
 |---|---|
 | a `derived_from` element `{K: "NAME", citation}`, `K` in `source_kind` | `source(F_from<k>, K, "NAME")`, its `cite_line`, and `derived_from(F, F_from<k>)` |
 | further keys of such an element (fef's `role`, `syntaxes`, and `label` beside `name`; isa's `tested`, `mask` and `added`) | relations of the table keyed by the source, first column `source` typed by `source`: `fef_source_role(Source, "text")` |
-| a `derived_from` element that is a string (transport's `"access_kinds"`, `"Q-DATA-TYPE"`) | `derived_from(F, Id)`, `Id` the fact of this table the string names: an entry's id, or a section's facts: its header source when the header is cited, else one row per fact the section's rows introduce (transport's `"map_bits"` and `"dispatches"`, lists; `"handlers"`, an object with `trap_restart` and `entries`; `"access_kinds"`, whose header `form` is uncited data); a string that names none fails |
+| a `derived_from` element that is a string (transport's `"access_kinds"`, `"Q-DATA-TYPE"`; layout's map reload's `"dispatch"`) | `derived_from(F, Id)`, `Id` the fact of this table the string names: a key of `F` that holds a sub-object (the reload's cited parts `dispatch`, `verify`, `word`, `map_bits`, `entry_bits`), whose fact is `F_J`; an entry's id; or a section's facts: its header source when the header is cited, else one row per fact the section's rows introduce (transport's `"map_bits"` and `"dispatches"`, lists; `"handlers"`, an object with `trap_restart` and `entries`; `"access_kinds"`, whose header `form` is uncited data); a string that names none fails |
 | a `derived_from` element that cites a value, not a name (disk's `{"halfword": 0, citation}`, isa's `{"opcode": 13, citation}`) | a row of a table relation with id `F_from<k>`, its `cite_line`, and `derived_from(F, F_from<k>)` |
 | a section header `{K: "NAME", citation, ...}` | `source(S, K, "NAME")` and its `cite_line`; the section's marks (`status`, `confirm`) are on `S`; its other scalar keys (`assignment`, `bits`, `default`) are table relations keyed by `S`; each entry names `S` in a column typed by `source` |
-| a section without a header that carries values or marks (layout's `address_space`) | a row of a table relation with id `<table>_<S>` |
+| a section without a header that carries marks (layout's `address_space`, `address_windows`) | a fact: a row of a table relation with id `<table>_<S>`, with its marks and its uncited values. It has no citation of its own, so its evidence is its sources': a derived section's by `derived_from`; a section whose mark covers its entries alike (`address_windows`' `confirm`, E4 for every window) by its entries', through an `evidenced` rule in the table's rules file. A mark that concerns one entry is that entry's (the map reload's `confirm`, not `map_loads`') |
+| a section without a header that carries only uncited values (layout's `constants` and its `form`) | a one-row table relation without an id: nothing cites or marks it, so it is no fact. A section that carries neither (`map_loads`, `state_registers`) has no row |
 | a sub-object `{K: "NAME", citation}` under key `J` of `F` (layout's `hash`, `dispatch`, `verify`) | `source(F_J, K, "NAME")`, its `cite_line`, and a table relation that joins `F` to `F_J` |
 | a cited sub-object under key `J` of `F` that carries values (layout's `microcode`, `{name, position, size, citation}`; `internal`, `{name, value, citation}`; `probe_stride`, `{value, citation}`) | a row of a table relation with id `F_J`, its name a column, and its `cite_line`; a table relation joins `F` to it. A `null` sub-object is a missing row |
 | a second citation of `F` (`initial_citation` with `initial_form`) | the cited key is the fact `F_J` (`J` the key without `_citation`, here `F_initial`): `source(F_initial, name, "NAME")` when it names a release name, else a table row, with the second citation; the value it supports (`initial`) stays a column of `F` |
 | a `conflicts_with` element `{name, line}` (fef: a line of `F`'s own file) | `source(F_conflict<k>, name, "NAME")`, `cite_line` at that line of the file `F` cites, and `conflicts_with(F, F_conflict<k>)` |
+| a `conflicts_with` element `{K: "NAME", citation, value}`, `K` in `source_kind`: a source the table holds nowhere else, with the value it gives (layout's builder origin of an area) | `source(F_conflict<k>, K, "NAME")`, its `cite_line` and `conflicts_with(F, F_conflict<k>)`; the value is a relation of the table keyed by the source (`layout_source_value(Source, Value)`) |
+| a `conflicts_with` element that is a string naming a key of `F` that holds a cited sub-object (layout's page value `"microcode"`, window `"internal"`, page hash table `"probe_stride"`) | `conflicts_with(F, F_J)`: the sub-object is already the fact `F_J`, so a conflict with it is not written twice |
 | a list under key `J` of `F` whose elements are cited sub-objects (fef's `dispatched_at`, `{label, citation}`; objects' `sites`) | each element by the two sub-object rows above, with id `F_J<k>` |
 | a derived record that names no `derived_from` (isa's `register_7` and `long_branch`, layout's map reload) | `derived_from(F, P)` for each cited part `P` joined to `F`: the derivation compares its parts |
 | a list of bare citations under key `citations` of `F` (isa's `register_7.microcode.citations`, where `F` is the sub-object's fact) | one `cite_line` row on `F` per citation: each supports the whole record |
@@ -804,7 +824,8 @@ part is one reviewed commit that leaves the tree working:
   headers byte-identical; the negative cases of the Ruby checks section
   2 moves to Datalog are written against the facts.
 * **A3**: the extractor writes `T.dl` through the writer, equal to A1's
-  `T.dl`; the converter is retired.
+  `T.dl` (or to it with only what A3 settles changed, such as a column's
+  base); the converter is retired.
 * **B**: the switch-over: `T.json`, its Ruby checks, the JSON loader and
   the transitional test are deleted.
 

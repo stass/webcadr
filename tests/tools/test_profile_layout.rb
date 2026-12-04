@@ -197,6 +197,17 @@ class TestProfileLayout < Minitest::Test
 
   def edit(path, from, to) = { path => TEXTS.fetch(path).sub(from, to).tap { refute_equal TEXTS.fetch(path), _1 } }
 
+  # The facts of layout.dl for sections, as [relation, values], once the
+  # writer has checked them against the schema.
+  def facts(sections)
+    found = L.facts(sections)
+    files = found.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }.to_h { [_1, "0" * 64] }
+    LM::Profile::Facts.write(table: "layout", archive: Data.define(:name, :sha256).new(name: "a", sha256: "0" * 64),
+                             files:, schema: L::SCHEMA, sections: found)
+    found.flat_map(&:facts).map { [_1.relation, _1.values] }
+  end
+
+
   def test_sections_come_in_a_fixed_order
     assert_equal L::ORDER, table.keys
   end
@@ -253,6 +264,12 @@ class TestProfileLayout < Minitest::Test
     layout = table(edit(L::BUILDER, "(+ 20 sym:%sys-com-two)", "(+ 21 sym:%sys-com-two)")).fetch("area_layout")
     assert_equal "unverified", layout.fetch("status")
     assert_equal [17], layout.fetch("conflicts_with").map { _1.fetch("value") }
+    found = facts(table(edit(L::BUILDER, "(+ 20 sym:%sys-com-two)", "(+ 21 sym:%sys-com-two)")))
+    origin = :layout_area_layout_conflict0
+    assert_equal [["source", { id: origin, kind: :name, name: "SYSTEM-COMMUNICATION-AREA" }],
+                  ["layout_source_value", { source: origin, value: 17 }],
+                  ["conflicts_with", { fact: :layout_area_layout, other: origin }]],
+                 found.select { |relation, values| relation != "cite_line" && values.values.include?(origin) }
     refuse(edit(L::BUILDER, "(+ adr sym:%sys-com-one)", "(+ 20 sym:%sys-com-one)"), /2 system-communication origins/)
   end
 
@@ -283,6 +300,12 @@ class TestProfileLayout < Minitest::Test
 
     moved = table(edit(L::PAGE_FAULT, "PHT1-VALID-BIT 1 0", "PHT1-VALID-BIT 1 3")).fetch("page_hash_fields")
     assert_equal "unverified", named(moved.fetch("entries"), "%%PHT1-VALID-BIT").fetch("status")
+    valid_id = :layout_page_hash_fields_pht1_valid_bit
+    found = facts(table(edit(L::PAGE_FAULT, "PHT1-VALID-BIT 1 0", "PHT1-VALID-BIT 1 3")))
+    assert_includes found, ["status", { fact: valid_id, status: :unverified }]
+    assert_includes found, ["confirm", { fact: valid_id, text: L::FIELD_CONFIRM }]
+    assert_includes found, ["conflicts_with", { fact: valid_id, other: :"#{valid_id}_microcode" }]
+    assert_includes found, ["layout_microcode_field", { id: :"#{valid_id}_microcode", name: "PHT1-VALID-BIT", position: 3, size: 1 }]
     refuse(edit(L::PAGE_FAULT, "OTHER-FIELD 3 0", "OTHER-FIELD 3 36"), /OTHER-FIELD passes bit 32/)
   end
 
@@ -299,8 +322,12 @@ class TestProfileLayout < Minitest::Test
     unlimited = table(edit(L::PAGE_FAULT, "(POPJ-LESS-THAN M-T A-PHT-INDEX-LIMIT)", "(POPJ)")).fetch("page_hash_table")
     assert_equal "unverified", unlimited.fetch("status")
 
-    odd = table(edit(L::PAGE_FAULT, "ADD M-T (A-CONSTANT 2)", "ADD M-T (A-CONSTANT 3)")).fetch("page_hash_table")
-    assert_equal ["unverified", [3]], [odd.fetch("status"), odd.fetch("conflicts_with").map { _1.fetch("value") }]
+    strided = table(edit(L::PAGE_FAULT, "ADD M-T (A-CONSTANT 2)", "ADD M-T (A-CONSTANT 3)"))
+    odd = strided.fetch("page_hash_table")
+    assert_equal ["unverified", ["probe_stride"], 3],
+                 [odd.fetch("status"), odd.fetch("conflicts_with"), odd.dig("probe_stride", "value")]
+    assert_includes facts(strided),
+                    ["conflicts_with", { fact: :layout_page_hash_table, other: :layout_page_hash_table_probe_stride }]
     refuse(edit(L::PAGE_FAULT, "(BYTE-FIELD 5 11)", "(BYTE-FIELD FOO 11)"), /malformed BYTE-FIELD/)
   end
 
@@ -334,8 +361,12 @@ class TestProfileLayout < Minitest::Test
 
     off = table(edit(L::MACHINE, "IO-SPACE-VIRTUAL-ADDRESS 30000", "IO-SPACE-VIRTUAL-ADDRESS 31000"))
     io = off.fetch("address_windows").fetch("entries")[1]
-    assert_equal ["unverified", ["INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS"]],
-                 [io.fetch("status"), io.fetch("conflicts_with").map { _1.fetch("name") }]
+    assert_equal ["unverified", ["internal"], "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS"],
+                 [io.fetch("status"), io.fetch("conflicts_with"), io.dig("internal", "name")]
+    io_id = :layout_address_windows_io_space_virtual_address
+    found = facts(off)
+    assert_includes found, ["confirm", { fact: io_id, text: L::WINDOW_CONFIRM }]
+    assert_includes found, ["conflicts_with", { fact: io_id, other: :"#{io_id}_internal" }]
     refuse(edit(L::CONSTANTS, "0026 17760000 1", "0026 17760000 2"), /is not \(%P-LDB-OFFSET ppss literal 1\)/)
     refuse(edit(L::MACHINE, "(ASSIGN LOWEST-UNIBUS-VIRTUAL-ADDRESS 17774000)", ""), /no ASSIGN LOWEST-UNIBUS/)
     refuse(edit(L::MACHINE, "(ASSIGN INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS 34000)", "(ASSIGN LOWEST-UNIBUS-VIRTUAL-ADDRESS 1)"),
@@ -384,6 +415,11 @@ class TestProfileLayout < Minitest::Test
     assert_equal [L::PAGE_FAULT, 41], reload.fetch("citation").values_at("file", "line")
     assert_equal "D-PGF-PHT", reload.dig("dispatch", "dispatch")
     assert_equal [0, 16], reload.fetch("word").values_at("position", "size")
+    assert_equal L::MAP_CONFIRM, reload.fetch("confirm")
+    found = facts(table)
+    sources = found.filter_map { |relation, values| values[:source] if relation == "derived_from" && values[:fact] == :layout_map_loads_reload }
+    assert_equal L::RELOAD_PARTS.map { :"layout_map_loads_reload_#{_1}" }, sources
+    sources.each { |part| assert(found.any? { |relation, values| relation != "derived_from" && values[:id] == part }, part) }
 
     moved = table(edit(L::PAGE_FAULT, "PHT2-ACCESS-STATUS-AND-META-BITS 6 12", "PHT2-ACCESS-STATUS-AND-META-BITS 6 11"))
     assert_equal "unverified", moved.dig("map_loads", "reload", "status")

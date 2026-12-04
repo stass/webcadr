@@ -148,6 +148,10 @@
 % A-MEMORY-ARRAY-LOCATIONS.
 #decl layout_a_memory_array(id: symbol, list: source, name: string, value: 0..65535) lone per id, lone per name.
 
+% The value a named source in a conflicts_with gives (docs/profile-datalog.md
+% section 2, "Named sources"): the builder's origin of an area.
+#decl layout_source_value(source: source, value: 0..4294967295) lone per source.
+
 % ---- Facts, evidence and texts, for rules/metadata.dl ----
 
 #decl layout_fact(name: symbol, relation: symbol) lone per name.
@@ -179,6 +183,11 @@ fact(I, R) :- layout_fact(I, R).
 % The address windows section has no citation of its own; it rests on
 % its windows' (it carries the confirm of them all).
 evidenced(S) :- layout_address_windows(S, _), layout_window(W, S, _, _, _, _, _, _), evidenced(W).
+
+% A fact the extractor computes by its rule but marks unverified, because
+% a check of the result fails, rests on the sources it is computed from,
+% as a derived fact does.
+evidenced(I) :- status(I, unverified), rule(I, _), derived_from(I, S), evidenced(S), layout_fact(I, _).
 
 % The rules the data holds as text: the lookup end's and the wired map's.
 text(I, T) :- layout_lookup_end(I, _, T).

@@ -26,8 +26,6 @@ module LM
       Fact = Data.define(:relation, :values)
       # Facts headed by a one-line comment, or by none when comment is nil.
       Section = Data.define(:comment, :facts)
-      # An integer the source writes in octal, written as 0o... in the facts.
-      Octal = Data.define(:value)
 
       # The shared relations an extracted table states (rules/metadata.dl):
       # the archive, the release files it cites with their digests, its
@@ -75,10 +73,12 @@ module LM
       # The text of T.dl for table, extracted from archive (anything with
       # name and sha256). files maps every release path a cite_line names
       # to its SHA-256; schema maps every relation a fact states to its
-      # columns and their Ruby types (Integer, String, Symbol); sections are
-      # written in order, each fact in order. about is the header's lines
-      # saying what the file is, an extracted table's by default.
-      def write(table:, archive:, files:, schema:, sections:, about: extracted(table))
+# columns and their types (Integer, Datalog::Octal, String, Symbol),
+# an integer column's type giving the base its values are written in;
+# sections are written in order, each fact in order. about is the
+# header's lines saying what the file is, an extracted table's by
+# default.
+def write(table:, archive:, files:, schema:, sections:, about: extracted(table))
         archived = fact("archive", name: archive.name, sha256: archive.sha256)
         # A file that is not a String is left to format_fact to refuse.
         cited = sections.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }
@@ -128,8 +128,7 @@ module LM
       def format_value(value, type, where)
         case value
         in Integer if type == Integer then integer(value, where).to_s
-        in Octal[value: Integer => number] if type == Integer
-          "#{'-' if number.negative?}0o#{integer(number, where).abs.to_s(8)}"
+        in Integer if type == Datalog::Octal then "#{'-' if value.negative?}0o#{integer(value, where).abs.to_s(8)}"
         in String if type == String then %("#{string(value, where)}")
         in Symbol if type == Symbol then symbol(value).to_s
         else raise ExtractError, "#{where}: expected #{type.name}, got #{value.inspect}"

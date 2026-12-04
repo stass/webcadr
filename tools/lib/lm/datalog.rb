@@ -29,8 +29,15 @@ module LM
     # string. A rule, a constraint, a query or a declaration does not match.
     FACT_LINE = /\A(?:\s*(?:%.*)?|([a-z]\w*)(?:\((?:[^()"%]|"(?:[^"\\]|\\.)*")*\))?\.\s*(?:%.*)?)\z/
     ESCAPES = { "\\" => "\\", "t" => "\t", "n" => "\n", "r" => "\r", "e" => "" }.freeze
+    # The column type of an integer the facts write in octal: an address,
+    # a mask, a byte specifier or another bit pattern (docs/profile-datalog.md
+    # section 2, "Values"). awklog exports every integer in decimal, so it
+    # reads as an Integer.
+    Octal = Class.new
+    INTEGER = ->(cell) { cell.match?(/\A-?\d+\z/) ? Integer(cell, 10) : raise(Error, "not an integer: #{cell}") }
     CELL = {
-      Integer => ->(cell) { cell.match?(/\A-?\d+\z/) ? Integer(cell, 10) : raise(Error, "not an integer: #{cell}") },
+      Integer => INTEGER,
+      Octal => INTEGER,
       String => ->(cell) { unescape(cell) },
       Symbol => ->(cell) { unescape(cell).to_sym }
     }.freeze
@@ -55,7 +62,7 @@ module LM
     # The relations columns names, from one run over the facts files and
     # the rules files: for each name, its rows as hashes from column to
     # value. columns gives each relation's columns in order with their Ruby
-    # type (Integer, String or Symbol); a relation the export lacks, or
+    # type (Integer, Octal, String or Symbol); a relation the export lacks, or
     # whose columns differ, fails. stated names the relations the facts
     # files may state; a facts file holding anything else (a rule, or a
     # row of a relation the rules derive and negate) fails, so no facts

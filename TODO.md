@@ -228,15 +228,6 @@ that falls outside or between its packages.
   `objects`, `isa` and `cadr` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
-- [Medium] tools/lib/lm/profile/layout.rb, profiles/100/layout.json: the
-  map reload (`map_loads.reload`) is derived but has no `derived_from` or
-  `confirm` of its own, against README.md's marks; its confirm is on
-  `map_loads`. tools/convert-layout-dl writes that confirm on the reload
-  and derives the reload from its cited parts (dispatch, verify, word,
-  map_bits, entry_bits); the extractor must write the same when it writes
-  layout.dl (docs/profile-datalog.md 9, A3), and must map the shapes the
-  committed table lacks: `conflicts_with` on a page value, a window and
-  `area_layout`, which the converter refuses.
 - [Medium] profiles/100/isa.json, tools/convert-isa-dl: `register_7` and
   `long_branch` are derived but name no `derived_from`; the converter
   derives each from its cited parts (docs/profile-datalog.md 2), and the

@@ -2627,7 +2627,15 @@
           "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
         }
       },
-      "rule": "a reference that misses the level-2 map to a page whose entry is found with one of swap_statuses (the others first set it to normal and fall into the block) halts when the entry's map status is one of verify halting_map_statuses, and otherwise loads the map with the entry's second word through word, so the map's access, status and meta bits, among them the oldspace and extra-PDL meta bits, are the entry's entry_bits. Only this path is described: a meta-bit check on a page whose map is not loaded reads the region's bits"
+      "rule": "a reference that misses the level-2 map to a page whose entry is found with one of swap_statuses (the others first set it to normal and fall into the block) halts when the entry's map status is one of verify halting_map_statuses, and otherwise loads the map with the entry's second word through word, so the map's access, status and meta bits, among them the oldspace and extra-PDL meta bits, are the entry's entry_bits. Only this path is described: a meta-bit check on a page whose map is not loaded reads the region's bits",
+      "derived_from": [
+        "dispatch",
+        "verify",
+        "word",
+        "map_bits",
+        "entry_bits"
+      ],
+      "confirm": "E6: read the level-2 map of a wired page and of a resident page after boot and compare them with wired map_bits and the entry's second word"
     },
     "wired": {
       "block": "INIMAP3",
@@ -2669,8 +2677,7 @@
         }
       },
       "rule": "at boot each page below the wired size (the word count %SYS-COM-WIRED-SIZE, which wired_size reads) is mapped to the frame of the same number with map_bits, decoded into the other fields; wired pages have no page hash table entry"
-    },
-    "confirm": "E6: read the level-2 map of a wired page and of a resident page after boot and compare them with wired map_bits and the entry's second word"
+    }
   },
   "address_windows": {
     "form": "DEFCONST",

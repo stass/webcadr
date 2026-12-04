@@ -56,7 +56,7 @@ module LM
     RELATIONS = {
       "enumerated" => { id: Symbol, list: Symbol, name: String, code: Integer },
       "assign_values" => { id: Symbol, list: Symbol, shift: Integer, init: Integer, delta: Integer },
-      "named_value" => { id: Symbol, list: Symbol, ordinal: Integer, name: String, value: Integer },
+      "named_value" => { id: Symbol, list: Symbol, ordinal: Integer, name: String, value: Datalog::Octal },
       "array_type_entry" => { id: Symbol, list: Symbol, ordinal: Integer, array_type: String },
       "array_type_value" => { entry: Symbol, value: Integer },
       "fixnum" => { id: Symbol, bits: Integer, min: Integer, max: Integer }

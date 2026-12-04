@@ -96,9 +96,11 @@ module LM
     end
 
     # The relations of rules/layout.dl the facts state, by name, with
-    # their columns in order and the Ruby type of each. The converter
-    # writes layout.dl with these columns (and Facts::METADATA's), and the
-    # loader reads them back by the same lists.
+    # their columns in order and the type of each, an integer column's
+    # giving its base (Datalog::Octal for addresses, masks, byte specifiers
+    # and other bit patterns; docs/profile-datalog.md section 2, "Values").
+    # The extractor writes layout.dl with these columns (and
+    # Facts::METADATA's), and the loader reads them back by the same lists.
     TABLE = {
       "layout_constants" => { form: String },
       "layout_constant" => { id: Symbol, name: String, value: Integer },
@@ -111,8 +113,8 @@ module LM
       "layout_fixed_area" => { area: Symbol },
       "layout_area_set" => { set: Symbol, list: Symbol },
       "layout_area_in_set" => { area: Symbol, set: Symbol },
-      "layout_area_layout" => { id: Symbol, dynamic_origin: Integer },
-      "layout_area_place" => { area: Symbol, origin: Integer, words: Integer },
+      "layout_area_layout" => { id: Symbol, dynamic_origin: Datalog::Octal },
+      "layout_area_place" => { area: Symbol, origin: Datalog::Octal, words: Integer },
       "layout_assignment" => { id: Symbol, shift: Integer, init: Integer, delta: Integer },
       "layout_sys_com_word" => { id: Symbol, list: Symbol, name: String, code: Integer, value: Integer },
       "layout_scratch_pad" => { id: Symbol },
@@ -120,7 +122,7 @@ module LM
       "layout_scratch_offset" => { word: Symbol, offset: Integer },
       "layout_region_bit" => { id: Symbol, list: Symbol, ordinal: Integer, name: String, value: Integer },
       "layout_byte_spec" => { entry: Symbol, position: Integer, size: Integer },
-      "layout_page_value" => { id: Symbol, list: Symbol, name: String, value: Integer },
+      "layout_page_value" => { id: Symbol, list: Symbol, name: String, value: Datalog::Octal },
       "layout_microcode_field" => { id: Symbol, name: String, position: Integer, size: Integer },
       "layout_microcode_only" => { list: Symbol, field: Symbol },
       "layout_page_hash_table" => { id: Symbol, entry_words: Integer, cold_load_pages: Integer,
@@ -129,10 +131,10 @@ module LM
       "layout_hash_byte" => { id: Symbol, hash: Symbol, ordinal: Integer, position: Integer },
       "layout_hash_byte_size" => { byte: Symbol, size: Integer },
       "layout_hash_byte_size_less" => { byte: Symbol, name: String, minus: Integer },
-      "layout_hash_constant" => { id: Symbol, hash: Symbol, ordinal: Integer, value: Integer },
+      "layout_hash_constant" => { id: Symbol, hash: Symbol, ordinal: Integer, value: Datalog::Octal },
       "layout_hash_register" => { hash: Symbol, ordinal: Integer, name: String },
       "layout_lookup_end" => { id: Symbol, ending: String, rule: String },
-      "layout_memory_symbol" => { id: Symbol, name: String, memory: String, value: Integer },
+      "layout_memory_symbol" => { id: Symbol, name: String, memory: String, value: Datalog::Octal },
       "layout_pht_register" => { table: Symbol, ordinal: Integer, symbol: Symbol },
       "layout_physical_page_data" => { id: Symbol, cold_load_pages: Integer, cold_load_frames: Integer,
                                        cold_load_memory_words: Integer },
@@ -140,17 +142,18 @@ module LM
       "layout_map_reload" => { reload: Symbol },
       "layout_swap_status" => { reload: Symbol, status: Integer },
       "layout_halting_map_status" => { verify: Symbol, status: Integer },
-      "layout_wired_map" => { wired: Symbol, map_bits: Integer, access_code: Integer, status_code: Integer,
-                              meta_bits: Integer, representation_type: Integer, extra_pdl_meta_bit: Integer,
+      "layout_wired_map" => { wired: Symbol, map_bits: Datalog::Octal, access_code: Integer, status_code: Integer,
+                              meta_bits: Datalog::Octal, representation_type: Integer, extra_pdl_meta_bit: Integer,
                               oldspace_meta_bit: Integer, rule: String },
       "layout_wired_byte_value" => { wired: Symbol, field: String, value: Integer, position: Integer },
       "layout_address_windows" => { id: Symbol, form: String },
-      "layout_window" => { id: Symbol, section: Symbol, window: Symbol, name: String, address: Integer,
-                           literal: Integer, position: Integer, size: Integer },
-      "layout_assign" => { id: Symbol, name: String, value: Integer },
-      "layout_lowest_direct" => { symbol: Symbol, initial: Integer, initial_form: Symbol },
+      "layout_window" => { id: Symbol, section: Symbol, window: Symbol, name: String, address: Datalog::Octal,
+                           literal: Datalog::Octal, position: Integer, size: Integer },
+      "layout_assign" => { id: Symbol, name: String, value: Datalog::Octal },
+      "layout_lowest_direct" => { symbol: Symbol, initial: Datalog::Octal, initial_form: Symbol },
       "layout_state_register" => { ordinal: Integer, symbol: Symbol },
-      "layout_a_memory_array" => { id: Symbol, list: Symbol, name: String, value: Integer }
+      "layout_a_memory_array" => { id: Symbol, list: Symbol, name: String, value: Datalog::Octal },
+      "layout_source_value" => { source: Symbol, value: Datalog::Octal }
     }.freeze
 
     # The schema of layout.dl: the shared relations an extracted table

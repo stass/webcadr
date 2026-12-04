@@ -253,13 +253,13 @@ named_value(word_field_array_named_structure_flag, word_array_fields, 6, "%%ARRA
 cite_line(word_field_array_named_structure_flag, "sys/cold/qcom.lisp", 615).
 named_value(word_field_array_index_length_if_short, word_array_fields, 7, "%%ARRAY-INDEX-LENGTH-IF-SHORT", 0o12).
 cite_line(word_field_array_index_length_if_short, "sys/cold/qcom.lisp", 616).
-named_value(word_value_array_max_short_index_length, word_array_fields, 8, "%ARRAY-MAX-SHORT-INDEX-LENGTH", 1023).
+named_value(word_value_array_max_short_index_length, word_array_fields, 8, "%ARRAY-MAX-SHORT-INDEX-LENGTH", 0o1777).
 cite_line(word_value_array_max_short_index_length, "sys/cold/qcom.lisp", 617).
 
 % array_leader_fields: ARRAY-LEADER-FIELD-VALUES
 source(word_array_leader_fields, list, "ARRAY-LEADER-FIELD-VALUES").
 cite_line(word_array_leader_fields, "sys/cold/qcom.lisp", 620).
-named_value(word_value_array_leader_length, word_array_leader_fields, 0, "%ARRAY-LEADER-LENGTH", 262143).
+named_value(word_value_array_leader_length, word_array_leader_fields, 0, "%ARRAY-LEADER-LENGTH", 0o777777).
 cite_line(word_value_array_leader_length, "sys/cold/qcom.lisp", 621).
 named_value(word_field_array_leader_length, word_array_leader_fields, 1, "%%ARRAY-LEADER-LENGTH", 0o22).
 cite_line(word_field_array_leader_length, "sys/cold/qcom.lisp", 622).
@@ -269,19 +269,19 @@ cite_line(word_field_array_leader_funcall_as_hash_table, "sys/cold/qcom.lisp", 6
 % array_misc: ARRAY-MISC-VALUES
 source(word_array_misc, list, "ARRAY-MISC-VALUES").
 cite_line(word_array_misc, "sys/cold/qcom.lisp", 626).
-named_value(word_value_array_dim_mult, word_array_misc, 0, "ARRAY-DIM-MULT", 4096).
+named_value(word_value_array_dim_mult, word_array_misc, 0, "ARRAY-DIM-MULT", 0o10000).
 cite_line(word_value_array_dim_mult, "sys/cold/qcom.lisp", 627).
-named_value(word_value_array_dimension_shift, word_array_misc, 1, "ARRAY-DIMENSION-SHIFT", -12).
+named_value(word_value_array_dimension_shift, word_array_misc, 1, "ARRAY-DIMENSION-SHIFT", -0o14).
 cite_line(word_value_array_dimension_shift, "sys/cold/qcom.lisp", 628).
-named_value(word_value_array_type_shift, word_array_misc, 2, "ARRAY-TYPE-SHIFT", -19).
+named_value(word_value_array_type_shift, word_array_misc, 2, "ARRAY-TYPE-SHIFT", -0o23).
 cite_line(word_value_array_type_shift, "sys/cold/qcom.lisp", 629).
-named_value(word_value_array_leader_bit, word_array_misc, 3, "ARRAY-LEADER-BIT", 131072).
+named_value(word_value_array_leader_bit, word_array_misc, 3, "ARRAY-LEADER-BIT", 0o400000).
 cite_line(word_value_array_leader_bit, "sys/cold/qcom.lisp", 630).
-named_value(word_value_array_displaced_bit, word_array_misc, 4, "ARRAY-DISPLACED-BIT", 65536).
+named_value(word_value_array_displaced_bit, word_array_misc, 4, "ARRAY-DISPLACED-BIT", 0o200000).
 cite_line(word_value_array_displaced_bit, "sys/cold/qcom.lisp", 631).
-named_value(word_value_array_long_length_flag, word_array_misc, 5, "ARRAY-LONG-LENGTH-FLAG", 2048).
+named_value(word_value_array_long_length_flag, word_array_misc, 5, "ARRAY-LONG-LENGTH-FLAG", 0o4000).
 cite_line(word_value_array_long_length_flag, "sys/cold/qcom.lisp", 632).
-named_value(word_value_array_named_structure_flag, word_array_misc, 6, "ARRAY-NAMED-STRUCTURE-FLAG", 1024).
+named_value(word_value_array_named_structure_flag, word_array_misc, 6, "ARRAY-NAMED-STRUCTURE-FLAG", 0o2000).
 cite_line(word_value_array_named_structure_flag, "sys/cold/qcom.lisp", 633).
 
 % array_elements_per_q: ARRAY-ELEMENTS-PER-Q

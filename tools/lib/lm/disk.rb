@@ -83,7 +83,7 @@ module LM
       "disk_field_to_end" => { field: Symbol, from_offset: Integer, characters_per_word: Integer },
       "disk_partition_table" => { count_field: Symbol, stride_field: Symbol },
       "disk_header_word" => { id: Symbol, ordinal: Integer, listed_at: Symbol, word: Integer, read: Symbol },
-      "disk_page_number" => { id: Symbol, mask: Integer, shift: Integer, shift_field: Symbol },
+      "disk_page_number" => { id: Symbol, mask: Datalog::Octal, shift: Integer, shift_field: Symbol },
       "disk_band_format" => { id: Symbol, flag: String, value: Integer },
       "disk_band_layout" => { id: Symbol, layout: Symbol, value: Integer, label: String },
       "disk_bits" => { id: Symbol, position: Integer, size: Integer },

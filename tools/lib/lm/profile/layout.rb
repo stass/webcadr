@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require_relative "../layout"
 require_relative "../profile"
+require_relative "layout_facts"
 require_relative "symbol_file"
 
 module LM
@@ -57,6 +59,8 @@ module LM
       ORDER = %w[constants address_space areas area_layout system_communication scratch_pad region_bits
                  page_hash_fields page_hash_table physical_page_data map_loads address_windows state_registers
                  a_memory_arrays].freeze
+      # The relations layout.dl states, the writer's schema.
+      SCHEMA = LM::Layout::SCHEMA
 
       # The integer constants of each file, in this order.
       CONSTANT_NAMES = {
@@ -112,6 +116,8 @@ module LM
       # block writes from the entry's second word, which must cover the
       # second word's access, status and meta bits.
       RELOAD_DISPATCH = "D-PGF-PHT"
+      # The reload's cited parts, the keys its derived_from names.
+      RELOAD_PARTS = %w[dispatch verify word map_bits entry_bits].freeze
       RELOAD_BLOCK = "PGF-RL"
       MAP_WORD_FIELD = "MAP-WRITE-SECOND-LEVEL-MAP"
       MAP_BITS_FIELD = "MAP-ACCESS-STATUS-AND-META-BITS"
@@ -145,8 +151,14 @@ module LM
                     "them with wired map_bits and the entry's second word"
       PPD_CONFIRM = "E4: read PHYSICAL-PAGE-DATA after boot against the page hash table"
       WINDOW_CONFIRM = "E4: reference each window in usim and compare with the device it reaches"
+      FIELD_CONFIRM = "E15: decode page hash table entries after boot by the PAGE-VALUES byte specifier and by " \
+                      "the microcode's DEF-DATA-FIELD of the same name"
 
       module_function
+
+      # The facts of layout.dl from the sections extract returns
+      # (layout.json's shape), by LayoutFacts.
+      def facts(sections) = LayoutFacts.call(sections, order: ORDER)
 
       # The table's sections, in a fixed order, from the files in SOURCES.
       def extract(*files)
@@ -419,7 +431,7 @@ module LM
 
       # PAGE-VALUES, each byte specifier given with the page-fault
       # microcode's DEF-DATA-FIELD of the same name less "%%" when there is
-      # one, and unverified, with it in conflicts_with, when they differ.
+      # one, and unverified, naming it in conflicts_with, when they differ.
       # microcode_only lists the microcode's PHT fields the list lacks.
       def page_hash_fields(qcom, file:, items:)
         section = Profile.alternating(qcom, "PAGE-VALUES")
@@ -430,7 +442,8 @@ module LM
           next entry unless field && entry.fetch("name").start_with?("%%")
 
           same = entry.values_at("position", "size") == field.values_at("position", "size")
-          entry.merge(**(same ? {} : { "status" => "unverified", "conflicts_with" => [field] }), "microcode" => field)
+          entry.merge(**(same ? {} : { "status" => "unverified", "conflicts_with" => ["microcode"], "confirm" => FIELD_CONFIRM }),
+                      "microcode" => field)
         end
         section.merge("entries" => entries, "microcode_only" => defined.reject { names.include?(_1.fetch("name")) })
       end
@@ -471,7 +484,8 @@ module LM
         size = pages * value.("PAGE-SIZE")
         raise ExtractError, "#{CONSTANTS}: PAGE-TABLE-AREA is not a whole number of entries" unless (size % words.size).zero?
 
-        agrees = stride.first.fetch("value") == words.size && hash_shape?(hash)
+        stride_agrees = stride.first.fetch("value") == words.size
+        agrees = stride_agrees && hash_shape?(hash)
         { "status" => agrees ? "derived" : "unverified", "entry_words" => words.size,
           "probe_stride" => stride.first, "cold_load_pages" => pages, "cold_load_entries" => size / words.size,
           "hash" => { "block" => HASH_BLOCK, "citation" => hash.fetch(:citation), "byte_fields" => hash.fetch(:byte_fields),
@@ -485,7 +499,7 @@ module LM
                     "registers); its ALU operations are not read",
           "derived_from" => [fields.slice("list", "citation"), { "name" => PROBE_BLOCK, "citation" => probe.fetch(:citation) },
                              { "name" => HASH_BLOCK, "citation" => hash.fetch(:citation) }],
-          **(agrees ? {} : { "conflicts_with" => [stride.first] }),
+          **(stride_agrees ? {} : { "conflicts_with" => ["probe_stride"] }),
           "confirm" => PHT_CONFIRM }
       end
 
@@ -544,8 +558,7 @@ module LM
         raise ExtractError, "#{file.path}: #{outside} lies outside #{MAP_WORD_FIELD}" if outside
 
         { "reload" => map_reload(file, items, field:),
-          "wired" => wired_map(cold_disk, Profile.microcode_items(cold_disk), field:),
-          "confirm" => MAP_CONFIRM }
+          "wired" => wired_map(cold_disk, Profile.microcode_items(cold_disk), field:) }
       end
 
       def map_reload(file, items, field:)
@@ -573,7 +586,8 @@ module LM
                     "entry's map status is one of verify halting_map_statuses, and otherwise loads the map with " \
                     "the entry's second word through word, so the map's access, status and meta bits, among them " \
                     "the oldspace and extra-PDL meta bits, are the entry's entry_bits. Only this path is " \
-                    "described: a meta-bit check on a page whose map is not loaded reads the region's bits" }
+                    "described: a meta-bit check on a page whose map is not loaded reads the region's bits",
+          "derived_from" => RELOAD_PARTS, "confirm" => MAP_CONFIRM }
       end
 
       # (DISPATCH status-field READ-MEMORY-DATA verify-table)
@@ -742,9 +756,10 @@ module LM
           # The value each microcode ASSIGN should hold, by name.
           expected = { lowest => address.fetch("address"), internal => address.fetch("address") & mask }.except(nil)
           assigned = expected.keys.to_h { [_1, assigns[_1] || raise(ExtractError, "#{file.path}: no ASSIGN #{_1}")] }
-          wrong = assigned.values.reject { _1.fetch("value") == expected.fetch(_1.fetch("name")) }
-          { "window" => window, **address, "microcode" => assigned[lowest], "internal" => assigned[internal],
-            **(wrong.empty? ? {} : { "status" => "unverified", "conflicts_with" => wrong }) }
+          parts = { "microcode" => assigned[lowest], "internal" => assigned[internal] }
+          wrong = parts.select { |_, assign| assign && assign.fetch("value") != expected.fetch(assign.fetch("name")) }.keys
+          { "window" => window, **address, **parts,
+            **(wrong.empty? ? {} : { "status" => "unverified", "conflicts_with" => wrong, "confirm" => WINDOW_CONFIRM }) }
         end
         { "form" => "DEFCONST", "confirm" => WINDOW_CONFIRM, "entries" => entries,
           "lowest_direct" => lowest_direct_address(**lowest_direct, assigns:) }

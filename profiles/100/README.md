@@ -51,7 +51,8 @@ An entry read directly from the source has no `status`. Otherwise:
 * `"status": "unverified"`: a value no source settles, with a `"confirm"`
   string naming the experiment that will. No value is ever guessed. An
   entry that conflicts with others is kept as read, marked unverified and
-  lists them in `"conflicts_with"` (name and line).
+  lists them in `"conflicts_with"`: each a cited name, or the key of the
+  entry that holds the conflicting cited value.
 
 ## Value conventions
 
@@ -331,7 +332,8 @@ An entry read directly from the source has no `status`. Otherwise:
   have no placement in the release files and are unverified.
   `page_hash_fields` compares each byte specifier of `PAGE-VALUES` with
   the page-fault microcode's `DEF-DATA-FIELD` of the same name less `%%`
-  (unverified when they differ); `microcode_only` lists its `PHT` fields
+  (unverified when they differ, with `"microcode"` in `conflicts_with`
+  and a `confirm` for E15); `microcode_only` lists its `PHT` fields
   the list lacks. `page_hash_table` (derived) has a word per `PHTn` prefix
   (`entry_words`), compared with the constant `probe_stride` the probe
   block `SPHT1` adds to an index; its cold-load size; and the `hash` as
@@ -375,7 +377,8 @@ An entry read directly from the source has no `status`. Otherwise:
   literal, which the release loads from the literal's first bignum
   digit), the microcode's `ASSIGN` of it (`microcode`) and of it below
   `mapped_bits` (`internal`); a window is unverified when they
-  disagree. The Multibus window has no microcode counterpart on the CADR.
+  disagree, with the keys of the disagreeing `ASSIGN`s in
+  `conflicts_with` and the section's `confirm` as its own. The Multibus window has no microcode counterpart on the CADR.
   `lowest_direct` is `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`, the address from
   which the microcode treats a reference as direct rather than paged: its
   A-memory address (`value`, from `ucadr.sym`) and its initial value.
@@ -407,7 +410,9 @@ An entry read directly from the source has no `status`. Otherwise:
   shows that a later change of the region's bits (a flip, a region freed
   and reused) also updates resident entries. `status` is unverified when
   the entry's and the map's access-status-and-meta fields differ or the
-  written field does not cover them. `wired`: at boot `INITIAL-MAP`
+  written field does not cover them. The reload's `derived_from` names
+  the keys that hold its cited parts (`dispatch`, `verify`, `word`,
+  `map_bits`, `entry_bits`), and its `confirm` is E6's. `wired`: at boot `INITIAL-MAP`
   reads `%SYS-COM-WIRED-SIZE` (`wired_size`) and `INIMAP3` maps each page
   below it to the frame of the same number with one constant,
   `map_bits`, decoded from its `BYTE-VALUE`s into the map fields: access

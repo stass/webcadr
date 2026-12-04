@@ -237,7 +237,7 @@ module LM
         path = %w[band page_number]
         shift_field = :disk_band_page_number_shift
         [*cited(record, "disk_page_number", :disk_band_page_number, [*path, "citation"],
-                mask: Facts::Octal.new(value: record[*path, "mask"]), shift: record[*path, "shift"], shift_field:),
+                mask: record[*path, "mask"], shift: record[*path, "shift"], shift_field:),
          Facts.fact("source", id: shift_field, kind: :name, name: record[*path, "shift_field"]),
          Facts.cite(shift_field, record.citation(*path, "shift_citation"))]
       end
