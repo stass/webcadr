@@ -91,14 +91,20 @@ one space, counts in decimal:
 | last | `end`; a file without it was cut short and is not a measurement |
 
 S4.8 closes H18 and H19 from these files. Each S4 session (and the boot
-and session of gate G2) runs its `lm boot` once more with `--measure`, to
-the same last boundary, and keeps the file with the session's other run
-data outside the repository. S4.8 reads the `h18 COUNT` record (H18 holds
-where it is 0; a count that is not is attributed by the
-`h18 SPACE ADDRESS COUNT` records, as `profiles/100/evidence/H18.md` does, and engine 4.5 gives
-what T0 does) and takes the union of the `h19`
-addresses, which H19 needs to lie within the addresses engine section 8
-lists. The file holds addresses and counts, no guest
+and session of gate G2) runs its `lm boot` with `--measure`, to
+the last boundary, and keeps the file with the session's other run
+data outside the repository: the lockstep tests make that run as the
+session's own `lm boot` (no extra run), require the file to end with
+`end`, and, when the environment variable `LM_MEASURE_DIR` names a
+directory outside the repository, copy it there as `NAME.measure` once
+the session passes (NAME is `g2-images`, `s4-errors` or `s4-gc`; an
+existing file is replaced). S4.8 collects that directory and reads the
+`h18 COUNT` record (H18 holds where it is 0; a count that is not is
+attributed by the `h18 SPACE ADDRESS COUNT` records, as
+`profiles/100/evidence/H18.md` does, and engine 4.5 gives what T0 does)
+and takes the union of the `h19` addresses, which H19 needs to lie
+within the addresses engine section 8 lists. The file holds addresses and
+counts, no guest
 words. Files of one session whose spans do not overlap may be added record
 by record; a file names its span, so an overlap is visible. A load clears
 the previous step's write marks, so the first step after `--load-state`

@@ -4,6 +4,7 @@
 
 require "fileutils"
 require "open3"
+require "pathname"
 require "tmpdir"
 
 # A scripted session run in lockstep with the reference
@@ -17,8 +18,9 @@ require "tmpdir"
 # test_s4_gc.rb, which include it in a Minitest::Test and call
 # assert_lockstep_session: its methods make Minitest assertions and read
 # LM (the lm binary) and LM_REF (the reference build and the release
-# disk) from the environment. The reference's disk copies are always
-# removed.
+# disk) from the environment, and LM_MEASURE_DIR (where to keep the
+# session's measurement file, docs/lockstep.md section 2). The
+# reference's disk copies are always removed.
 module LockstepSession
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
@@ -33,12 +35,16 @@ module LockstepSession
   # and asserts that at each checkpoint the two state images are
   # byte-identical and, with screen, that the last screens are too. The
   # runs are made in a directory under LM_REF named after name, kept when
-  # a check fails and removed otherwise.
+  # a check fails and removed otherwise. The lm boot run also writes its
+  # measurement file (lm boot --measure), which must be complete; with
+  # LM_MEASURE_DIR set, a session that passes copies it there as
+  # name.measure (a failing session keeps it in its runs directory).
   def assert_lockstep_session(name:, script:, recorded:, checkpoints:, steps:, seconds:, screen: false)
     ref = ENV.fetch("LM_REF", "")
     skip "LM_REF is not set" if ref.empty?
     skip "LM_REF holds no usim build" unless File.executable?(File.join(ref, "usim", "usim"))
 
+    measure_dir = measurement_dir
     dir = Dir.mktmpdir(name, ref)
     script_file = File.join(dir, "script.txt")
     File.write(script_file, script)
@@ -46,11 +52,45 @@ module LockstepSession
     log = File.join(reference.last, "events.log")
     assert File.read(log) == File.read(recorded), "the recorded keys differ from #{recorded}"
     t0_screen = File.join(dir, "t0.pbm") if screen
-    t0 = boot(dir, log, checkpoints, steps:, screen: t0_screen)
+    measurement = File.join(dir, "t0.measure")
+    t0 = boot(dir, log, checkpoints, steps:, screen: t0_screen, measurement:)
+    assert_complete_measurement(measurement)
     reports = image_reports(checkpoints, reference, t0)
     reports += screen_reports(File.join(reference.last, "usim.pbm"), t0_screen) if screen
     assert reports.empty?, reports.join("\n")
+    keep_measurement(measurement, dir: measure_dir, name:) if measure_dir
     FileUtils.rm_rf(dir)
+  end
+
+  # The directory LM_MEASURE_DIR names, created when missing, or nil when
+  # it is unset. Measurement files hold run data, which stays out of the
+  # repository, so a directory inside it is refused before any run starts.
+  def measurement_dir
+    dir = ENV.fetch("LM_MEASURE_DIR", "")
+    return nil if dir.empty?
+
+    path = File.expand_path(dir)
+    FileUtils.mkdir_p(path)
+    refute inside_repository?(File.realpath(path)), "LM_MEASURE_DIR #{path} is inside the repository"
+    path
+  end
+
+  # Whether path (a real path) is the repository or lies in it: some
+  # ancestor is the same file as ROOT, which holds whatever the spelling
+  # (symbolic links, letter case).
+  def inside_repository?(path) =
+    path.then { [_1, *Pathname.new(_1).ascend.map(&:to_s)] }.any? { File.identical?(_1, ROOT) }
+
+  def assert_complete_measurement(path) =
+    assert_equal "end\n", File.readlines(path).last, "#{path} is not a complete measurement"
+
+  # Puts the measurement in dir as name.measure: written under a new name
+  # and renamed over the target, so an existing file or link there is
+  # replaced, never written through.
+  def keep_measurement(path, dir:, name:)
+    staged = File.join(dir, ".#{name}.#{Process.pid}.tmp")
+    File.open(staged, File::WRONLY | File::CREAT | File::EXCL, 0o644) { _1.write(File.binread(path)) }
+    File.rename(staged, File.join(dir, "#{name}.measure"))
   end
 
   # No report, or one naming the two screen files when they differ: the
@@ -98,14 +138,15 @@ module LockstepSession
   end
 
   # Runs lm boot replaying log to the last checkpoint, saving t0-B.lmstate
-  # at each, and the last screen to screen when given; every logged key
-  # must have been delivered. Returns the images.
-  def boot(dir, log, checkpoints, steps:, screen: nil)
+  # at each, the last screen to screen when given and the H18/H19
+  # measurement to measurement; every logged key must have been
+  # delivered. Returns the images.
+  def boot(dir, log, checkpoints, steps:, measurement:, screen: nil)
     images = checkpoints.map { File.join(dir, "t0-#{_1}.lmstate") }
     saves = checkpoints.zip(images)[0...-1].flat_map { ["--save-state-at", "#{_1}:#{_2}"] }
     out, err, status = Open3.capture3(ENV.fetch("LM"), "boot", "--boundaries", checkpoints.last.to_s,
                                       "--steps", steps.to_s, "--events", log, *saves,
-                                      "--save-state", images.last, *(screen ? ["--screen", screen] : []),
+                                      "--save-state", images.last, "--measure", measurement, *(screen ? ["--screen", screen] : []),
                                       PROM, File.join(ENV.fetch("LM_REF"), "disk-sys-100-0.img"))
     assert_equal 0, status.exitstatus, err
     assert_match(/\Astop BOUNDARY: /, out)
