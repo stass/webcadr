@@ -45,22 +45,13 @@ that falls outside or between its packages.
 - [Medium] usim fork: in replay the local Chaosnet backend still queues
   answers to the guest's requests that are never polled, so its queue grows
   for the run; give replay a sink instead of a backend.
-- [High] usim fork (`tv.c`): adopt the CADR's TV vertical flag, two
-  deviations (`vertical_interrupt`, `bus_reset` `tv`; E12, TV frame
-  interrupt: the schematics), which T0's src/cadr/tv.c already follows.
-  The CADR sets mode bit 4 at every frame whatever bit 3 holds and raises
-  the Xbus interrupt only while bit 3 is also set; a bus reset clears bit
-  4 and nothing else. usim sets bit 4 only with bit 3 set, so `INTRX0`
-  never finds it and the 60-cycle work (`TRACK-MOUSE`, the disk idle
-  count, the sequence-break clock, the Chaosnet wake-up after a transmit
-  abort) never runs in the reference. Fork change: `tv_assert_interrupt`
-  sets bit 4 at every tick and calls `assert_xbus_interrupt` only when bit
-  3 is set; `tv_bus_reset` clears bit 4. Until the fork adopts it, the
-  lockstep sessions diverge from T0 at the first Xbus interrupt entry
-  after a tick. The change starts the 60-cycle work, the sequence-break
-  clock included, in every reference run, so the lockstep sessions (G2,
-  S4.2, S4.3), the H18/H19 measurements and the Listener checkpoint are
-  re-recorded after it, and the E12 mouse and clock observations re-run.
+- [Low] E12 (`profiles/100/evidence/E12.md`, Open): the 60-cycle handler
+  (the Chaosnet retry, the disk idle count, `TRACK-MOUSE`, the
+  sequence-break clock) and the
+  microcode mouse path are unobserved; the fork runs them because it sets
+  the TV vertical flag at every tick, so a watched run (method in E12)
+  over a boot and session would observe them and settle the mouse and
+  clock rows.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer
@@ -876,11 +867,10 @@ that falls outside or between its packages.
   its record/replay log carries no mouse event (deterministic mode ignores
   the mouse), it applies the mouse to A memory as well as the I/O board
   registers where T0 writes only the counter registers (the two must
-  apply an event the same way, or the first image after it differs), and
-  `TRACK-MOUSE` never runs until both adopt the TV's vertical flag (the
-  usim fork item above); even then it runs only at Xbus interrupt entries
-  after a tick, since nothing enables the frame interrupt. The line's format is
-  the fork's to define; T0 follows it.
+  apply an event the same way, or the first image after it differs). The
+  line's format is the fork's to define; T0 follows it. `TRACK-MOUSE`
+  runs only at Xbus interrupt entries after a tick, since nothing enables
+  the frame interrupt.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet
   peer is attached (`lm_cadr_chaos_host_t` `transmit` NULL, nothing calls
   `lm_cadr_chaos_offer`), so the machine sees only its own loopback and

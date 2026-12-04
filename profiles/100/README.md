@@ -763,7 +763,9 @@ It differs from the extracted tables in three ways:
   and the default is a stop or a safe value, with the reason in `safety`;
   `deviation`, a departure from usim that the reference fork is to adopt,
   where `discrepancy` gives usim's behaviour and a `TODO.md` item names the
-  entry for the fork change; `unused`, when the entry
+  entry for the fork change (once the fork changes, the entry is settled if
+  a document or schematic sheet shows the fork's behaviour, and otherwise
+  takes the `usim` basis); `unused`, when the entry
   carries `census` and keeps a stop; or `documents_agree`.
 
 A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not

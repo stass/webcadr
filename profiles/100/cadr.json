@@ -68,7 +68,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "e5236178e9b1c28ba7fdafae6f97bee30fcc770d"
+      "commit": "0f668fab68c4e45c4d148d8d1384e034a19ac901"
     }
   },
   "word": {

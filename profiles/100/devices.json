@@ -64,7 +64,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "e5236178e9b1c28ba7fdafae6f97bee30fcc770d"
+      "commit": "0f668fab68c4e45c4d148d8d1384e034a19ac901"
     }
   },
   "devs": {
@@ -2787,8 +2787,8 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                214,
-                223
+                222,
+                231
               ]
             }
           ],
@@ -2825,16 +2825,16 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                252,
-                259
+                260,
+                267
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                284,
-                307
+                292,
+                315
               ]
             },
             {
@@ -2878,16 +2878,16 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                261,
-                272
+                269,
+                280
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                309,
-                317
+                317,
+                325
               ]
             }
           ],
@@ -2913,21 +2913,21 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                274,
-                280
+                282,
+                288
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                319,
-                324
+                327,
+                332
               ]
             }
           ],
           "status": "unverified",
-          "discrepancy": "The register is write-only (tv.c 274); usim's read sets Xbus NXM and leaves the bus word uninitialised.",
+          "discrepancy": "The register is write-only (tv.c 282); usim's read sets Xbus NXM and leaves the bus word uninitialised.",
           "confirm": "H11: the TV control schematic; H19 shows whether the guest reads it",
           "default": "A read gives 0 with Xbus NXM.",
           "default_basis": "safety",
@@ -2958,16 +2958,16 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                274,
-                280
+                282,
+                288
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                326,
-                329
+                334,
+                337
               ]
             }
           ],
@@ -2994,16 +2994,16 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                277,
-                280
+                285,
+                288
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                331,
-                334
+                339,
+                342
               ]
             },
             {
@@ -3040,8 +3040,8 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                201,
-                212
+                209,
+                220
               ]
             }
           ],
@@ -3052,14 +3052,14 @@
         },
         {
           "name": "vertical_interrupt",
-          "statement": "At each 60 Hz tick (microcode-engine.md 9) the TV sets mode bit 4, the vertical flag, whatever bit 3 holds; if mode bit 3 is set it also raises the Xbus interrupt (interrupts xbus_line: interrupt-status bit 14 latches). The microcode's Xbus entry INTRX0, reached for every Xbus interrupt (the disk controller's included) and, while the PDP-11 arbitrates the Unibus, when no Unibus channel is ready (uc-interrupt 68, 289), finds bit 4, writes the mode back with bit 4 clear, and runs its 60-cycle work (uc-interrupt 307-327), so with bit 3 clear that work runs at the next such entry after a tick. On the CADR the flag is set by the sync program's clear-TVMA function once per frame (schematic cadrtv/nsyreg C04 TVMA CLR L into cadrtv/nxbctl E14 -SET) and the request is bit 3 AND the flag (nxbctl D10 74S08, SEND INTR to XBUS.INTR L on cadrtv/xbdata F14), held as a level; the model requests at the tick only, which differs only after a write that sets bit 3 while bit 4 is set, which nothing in a boot makes (E12).",
+          "statement": "At each 60 Hz tick (microcode-engine.md 9) the TV sets mode bit 4, the vertical flag, whatever bit 3 holds; if mode bit 3 is set it also raises the Xbus interrupt (interrupts xbus_line: interrupt-status bit 14 latches). The microcode's Xbus entry INTRX0, reached for every Xbus interrupt (the disk controller's included) and, while the PDP-11 arbitrates the Unibus, when no Unibus channel is ready (uc-interrupt 68, 289), finds bit 4, writes the mode back with bit 4 clear, and runs its 60-cycle work (uc-interrupt 307-327), so with bit 3 clear that work runs at the next such entry after a tick. On the CADR the flag is set by the sync program's clear-TVMA function once per frame (schematic cadrtv/nsyreg C04 TVMA CLR L into cadrtv/nxbctl E14 -SET) and the request is bit 3 AND the flag (nxbctl D10 74S08, SEND INTR to XBUS.INTR L on cadrtv/xbdata F14), held as a level; the model raises the request at the tick and latches it (xbus_line).",
           "sources": [
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
                 158,
-                167
+                176
               ]
             },
             {
@@ -3093,12 +3093,7 @@
                 327
               ]
             }
-          ],
-          "status": "unverified",
-          "discrepancy": "usim sets bit 4 only when bit 3 is set, together with the interrupt (tv.c 158-167), so with bit 3 clear, as in every boot of the release, INTRX0 never finds the flag and the 60-cycle work never runs.",
-          "confirm": "The schematics settle it (E12, TV frame interrupt: the schematics); the deviation ends when the fork sets the flag at every tick, and lockstep then compares the INTRX0 entries",
-          "default": "The schematics': the flag is set at every tick; the interrupt only with bit 3 set.",
-          "default_basis": "deviation"
+          ]
         },
         {
           "name": "display",
@@ -3116,24 +3111,24 @@
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                169,
-                199
+                177,
+                207
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                290,
-                305
+                298,
+                313
               ]
             },
             {
               "doc": "usim",
               "file": "tv.c",
               "lines": [
-                347,
-                366
+                355,
+                374
               ]
             }
           ],
@@ -3965,20 +3960,20 @@
           "file": "tv.c",
           "lines": [
             158,
-            166
+            176
           ]
         },
         {
           "doc": "usim",
           "file": "tv.c",
           "lines": [
-            283,
-            306
+            291,
+            314
           ]
         }
       ],
       "status": "unverified",
-      "discrepancy": "The memo: bit 14 is the Xbus interrupt-request line itself, read-only, so it reads 1 exactly while some Xbus device requests. usim latches it, sets it at each device's assertion and clears it only at a disk command write with both enables clear, so it can stay set after the TV's request is serviced.",
+      "discrepancy": "The memo: bit 14 is the Xbus interrupt-request line itself, read-only, so it reads 1 exactly while some Xbus device requests. usim latches it, sets it at each device's assertion and clears it only at a disk command write with both enables clear, so it can stay set after the TV's request is serviced. For the TV, whose request the CADR holds as a level while mode bits 3 and 4 are both set (vertical_interrupt), the latch differs in two cases, both needing bit 3, which nothing in a boot sets (E12): a mode write that sets bit 3 while bit 4 is set requests nothing until the next tick, and a mode write or bus reset that clears bit 3 or bit 4 after a request leaves bit 14 set until a disk command write clears it.",
       "confirm": "H11: lockstep over the boot and a session, comparing the interrupt status at each read and the microcode's interrupt entries",
       "default": "usim's latch.",
       "default_basis": "usim"
@@ -4136,7 +4131,7 @@
     },
     {
       "name": "tv",
-      "statement": "A bus reset clears mode bit 4, the vertical flag, and leaves the rest of the TV unchanged, its memory included.",
+      "statement": "A bus reset clears mode bit 4, the vertical flag, and leaves the rest of the TV unchanged, its memory included. On the CADR XBUS INIT clears the flag (schematic cadrtv/nxbctl E14 -CLR from RESET L, cadrtv/xbdata F15 XBUS INIT IN), while mode bits 3-0 (nxbctl F12) and the vertical spacing (cadrtv/ntvinc A07) clear only at power reset (E12); that the processor bus reset drives XBUS INIT rests on the memo (trigger).",
       "sources": [
         {
           "doc": "memo",
@@ -4150,16 +4145,11 @@
           "doc": "usim",
           "file": "tv.c",
           "lines": [
-            368,
-            371
+            376,
+            383
           ]
         }
-      ],
-      "status": "unverified",
-      "discrepancy": "usim's TV ignores the bus reset (tv.c 368-371). On the CADR XBUS INIT clears the vertical flag (cadrtv/nxbctl E14 -CLR from RESET L, cadrtv/xbdata F15 XBUS INIT IN) and leaves mode bits 3-0 (nxbctl F12) and the vertical spacing (cadrtv/ntvinc A07), which clear only at power reset; that the processor's bus reset drives XBUS INIT rests on the memo (trigger).",
-      "confirm": "The schematics settle it (E12, TV frame interrupt: the schematics); the deviation ends when the fork's bus reset clears the flag",
-      "default": "The schematics': a bus reset clears mode bit 4.",
-      "default_basis": "deviation"
+      ]
     },
     {
       "name": "chaosnet",

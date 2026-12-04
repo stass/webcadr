@@ -582,11 +582,13 @@ tick.
 
 On the CADR the sync program sets the flag once per frame, and the
 request is bit 3 and the flag, held as a level (schematic sheets
-`cadrtv/nxbctl`, `cadrtv/nsyreg`; E12). The model requests at the tick,
-which differs only after a write that sets bit 3 while bit 4 is set.
-
-usim sets the flag only with bit 3 set; the fork is to adopt the
-CADR's flag (a `deviation`, `TODO.md`).
+`cadrtv/nxbctl`, `cadrtv/nsyreg`; E12). The model, like the reference
+fork, requests at the tick and latches interrupt-status bit 14
+(`xbus_line`), which differs from the CADR's level in two cases, both
+needing bit 3, which nothing in a boot sets (E12). A write that sets
+bit 3 while bit 4 is set requests nothing until the next tick. A mode
+write or a bus reset that clears bit 3 or bit 4 after a request leaves
+bit 14 set until a disk command write clears it.
 
 ### 8.3 Display, power-on and bus reset
 
@@ -600,8 +602,7 @@ runs (decimal). The display changes no device state.
 At power-on every field is 0 (`power_on`). A bus reset clears mode bit
 4 and nothing else (`bus_reset` `tv`): on the CADR the Xbus reset line
 clears only the flag, and mode bits 3-0 clear only at power reset
-(`cadrtv/nxbctl` E14, F12). usim's TV ignores the bus reset; this too
-is a `deviation` the fork is to adopt.
+(`cadrtv/nxbctl` E14, F12). The reference fork does the same.
 
 ## 9. The Chaosnet interface
 
@@ -782,7 +783,7 @@ usim's behaviour unless marked:
 | `mouse_input` | (usim writes A memory) | the documents' counters (deviation: no host write into internal memory) |
 | `iob_interrupts` | ready bits request while set | edge at the event, not held |
 | `mode` (TV) | bits 5-7 read-only sync status | every bit as written |
-| `vertical_interrupt` | the flag set at every frame; interrupt only with bit 3 (`cadrtv/nxbctl`) | the flag at every tick; interrupt only with bit 3 (deviation: usim sets the flag only with bit 3) |
+| `vertical_interrupt` | the flag set at every frame; interrupt only with bit 3 (`cadrtv/nxbctl`) | the flag at every tick; interrupt only with bit 3, requested at the tick and latched (`xbus_line`) |
 | `sync_address`, `vertical_spacing`, `undecoded` (TV) | write-only | read 0 and Xbus NXM (safety: usim returns host residue) |
 | `csr` (Chaosnet) | bits 3, 8, 13 write-only; lost count; CRC error; bit 6 read-only | bits 8-10, 12 and 6 stored; lost count and CRC error never set |
 | `host_address_transmit` | storing clears transmit aborted | bit 6 unchanged; words past 7776 dropped |
@@ -793,7 +794,7 @@ usim's behaviour unless marked:
 | `transmit` | waits for the cable, may abort | at once, never aborts; loopback and self-addressed overwrite the receive buffer |
 | `check_word` | CRC word | usim checksum |
 | `bus_reset` `iob`, `chaosnet` | Unibus INIT and XBUS.INIT reset devices | no effect |
-| `bus_reset` `tv` | XBUS.INIT clears the vertical flag (`cadrtv/nxbctl`) | the same (deviation: usim ignores the bus reset) |
+| `bus_reset` `tv` | XBUS.INIT clears the vertical flag (`cadrtv/nxbctl`) | the same |
 
 The oracle-only entries, whose only source is usim, are listed in
 `docs/compatibility.md`.

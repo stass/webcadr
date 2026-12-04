@@ -44,6 +44,7 @@ conversion, with history, of the upstream fossil repository
 | Declare the unit-test stubs from usim.h | The stubs take their declarations from the header they replace |
 | Take boundary images before the boundary's deliveries | The state image export and the fixture windows' images are the machine before the boundary's deliveries (State image export, Fixture windows below); the window table is searched by binary search |
 | Write state image version 3 at an export | State image export below: the export and the fixture windows write version 3, the machine between two steps with its pending group, PDL buffer and device registers (`adapter-devs.c`), and `export_upc` exports before the first boundary; reset clears, and a mode-register write records, the whole mode byte |
+| Set the TV vertical flag at every tick, as the CADR does | The TV sets mode bit 4 at every 60 Hz tick whatever bit 3 holds and raises the Xbus interrupt only with bit 3 set; a bus reset clears bit 4 (device contract 8.2, 8.3). The microcode's 60-cycle work (the Chaosnet retry, the disk idle count, mouse tracking, the sequence-break clock) runs at the first Xbus interrupt entry after a tick |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
 revisions and licenses.
@@ -99,10 +100,13 @@ is 1, with a newline after pixel i (from 0) whenever i is a positive
 multiple of 70 and none after the last. `lm boot --screen` writes the same
 text from T0's TV (`lm_cadr_tv_pbm`), and `tests/integration/test_boot_screen.rb`
 requires the two to be byte-identical at a boundary the reference reaches
-with `stop_at`. The characters are the memory's bits. The cold boot leaves
-the TV mode register 0 (mode bit 2 clear) at least to boundary
-150,000,000, so whether the fork's file inverts with mode bit 2 set is
-unverified; a run that sets the bit would show it.
+with `stop_at`. The characters are the memory's bits. Nothing in the
+cold boot writes the TV mode register except the microcode's Xbus
+interrupt entry, which writes back what it read with bit 4 (the
+vertical flag the TV sets at every tick) clear, so mode bit 2 stays
+clear at least to boundary 150,000,000 and whether the fork's file
+inverts with it set is unverified; a run that sets the bit would show
+it.
 
 ## Configuration
 
@@ -295,9 +299,10 @@ function of the disk, the configuration and the event log
   `INTR-OUTDEV-BUSY-WAIT`) ends, after a time that depends only on what it
   waits for: `%BEEP` with duration d >= 1 advances the clock by d + 1 however
   many microinstructions its loop costs. The clock reads virtual time; the
-  60 Hz TV interrupt and 60-cycle counter tick at each multiple of 16667
-  us, at the first boundary that reaches it (several ticks due at one
-  boundary advance the counter several times but raise one TV interrupt);
+  60 Hz TV tick (the vertical flag, and the interrupt when mode bit 3 is
+  set) and 60-cycle counter tick at each multiple of 16667 us, at the
+  first boundary that reaches it (several ticks due at one boundary
+  advance the counter several times, and the repeated TV ticks have the effect of one);
   the interval timer interrupt (vector 274) comes 16 v microseconds after
   the guest writes v. No host timer runs, and idling is off. At exit the
   log says `adapter: virtual time T us at count N, R clock reads`. N is
