@@ -345,10 +345,11 @@ supported(uint32_t code)
 }
 
 /*
- * START (6.5): the stop for a code the controller does not model is
- * decided from the command alone, before anything changes; a START on an
- * off-line unit then does nothing; every command that runs on unit 0
- * completes (6.7).
+ * START (6.5). disk_access has already dropped a START in the reset
+ * condition (test 1). A START on an off-line unit does nothing, whatever
+ * its code, and does not stop (test 2, start_offline). On unit 0 a code
+ * the controller does not model stops before anything changes, and every
+ * other command completes (test 3, 6.7).
  */
 static lm_cadr_device_result_t
 start(lm_cadr_disk_t *disk, uint32_t *detail)
@@ -356,12 +357,12 @@ start(lm_cadr_disk_t *disk, uint32_t *detail)
 	lm_cadr_dskc_t *s = &disk->state;
 	uint32_t code = s->command & COMMAND_CODE_MASK;
 
+	if (!unit_0_selected(disk))
+		return LM_CADR_DEVICE_OK;
 	if (!supported(code)) {
 		*detail = s->command;
 		return LM_CADR_DEVICE_UNIMPLEMENTED;
 	}
-	if (!unit_0_selected(disk))
-		return LM_CADR_DEVICE_OK;
 	switch (code) {
 	case CODE_READ:
 	case CODE_READ_COMPARE:

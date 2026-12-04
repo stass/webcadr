@@ -756,21 +756,6 @@ that falls outside or between its packages.
   `timer_due` 0, which means disarmed, so vector 274 is lost; the usim
   fork fires it at the next boundary. Reachable only before the first
   boundary; settle in device contract 7.4 (`interval_timer`).
-- [Medium] src/cadr/disk.c `start`: an unsupported command code stops
-  `UNIMPLEMENTED` before the selected unit is tested, so a START with
-  such a code and an off-line unit (1-7) selected stops. Device
-  contract 6.5 orders the tests: the reset condition, then the off-line
-  unit, for which nothing happens and the step does not stop
-  (`devices.json` `start_offline`), then the code
-  (`unsupported_commands`). Test the selected unit before the code, and
-  make the comment above `start` say so. Regression test first: a START
-  of code 2 with unit 3 selected changes no register, flag or interrupt
-  and does not stop. tests/unit/test_cadr_disk.c
-  `cadr_disk_unsupported_command_stops_before_changing_anything` selects
-  unit 3 for every other code and expects the stop; narrow it to unit
-  0. No test reads the disk address after a transfer that ends on a
-  page at or above the configured memory; add one: the register holds
-  the block whose page failed (device contract 6.6, `transfer_nxm`).
 - [Medium] src/cadr/bus.c `bus_interface_access`: after a guest write of
   766040 or 766042 a Unibus device holding an interrupt request presents
   it again (device contract 3, 4; the Chaosnet interface does, 9.5). No

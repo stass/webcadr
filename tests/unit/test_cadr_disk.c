@@ -481,7 +481,7 @@ LM_TEST(cadr_disk_off_line_unit_ignores_start_and_reads_not_on_line)
 	LM_CHECK(reg_read(REG_ADDRESS) == 0x777);
 }
 
-LM_TEST(cadr_disk_unsupported_command_stops_before_changing_anything)
+LM_TEST(cadr_disk_unsupported_command_on_unit_0_stops_before_changing_anything)
 {
 	static const uint32_t codes[] = {1, 2, 3, 7, 012, 013, 014, 015, 016, 017};
 
@@ -493,7 +493,7 @@ LM_TEST(cadr_disk_unsupported_command_stops_before_changing_anything)
 		(void)setup();
 		memory_words[0] = PAGE(3);
 		reg_write(REG_STATUS, command);
-		reg_write(REG_DISK, DISK_ADDRESS(i % 2 ? 0 : 3, 0, 0, 0)); /* on-line or not */
+		reg_write(REG_DISK, DISK_ADDRESS(0, 0, 0, 0));
 		disk.state.flags = LM_CADR_DSKC_ATTENTION;
 		memory.busi = (lm_cadr_busi_t){.interrupt_status = 0x44, .error_status = 0};
 		before = disk.state;
@@ -504,6 +504,52 @@ LM_TEST(cadr_disk_unsupported_command_stops_before_changing_anything)
 		LM_CHECK(memory.busi.interrupt_status == 0x44 && memory.busi.error_status == 0);
 		LM_CHECK(reads == 0 && writes == 0 && memory_words[PAGE(3)] == 0);
 	}
+}
+
+LM_TEST(cadr_disk_unsupported_command_on_an_off_line_unit_does_nothing_and_does_not_stop)
+{
+	static const uint32_t codes[] = {1, 2, 3, 7, 012, 013, 014, 015, 016, 017};
+
+	for (size_t i = 0; i < sizeof(codes) / sizeof(codes[0]); i++) {
+		for (uint32_t unit = 1; unit < 8; unit++) {
+			uint32_t command = 0x7ffff000u | CMD_DONE_ENABLE | codes[i]; /* never exactly 16 */
+			lm_cadr_dskc_t before;
+			lm_cadr_access_t access;
+
+			(void)setup();
+			memory_words[0] = PAGE(3);
+			reg_write(REG_STATUS, command);
+			reg_write(REG_DISK, DISK_ADDRESS(unit, 0, 0, 0));
+			disk.state.flags = LM_CADR_DSKC_ATTENTION;
+			memory.busi = (lm_cadr_busi_t){.interrupt_status = 0x44, .error_status = 0};
+			before = disk.state;
+			LM_CHECK(lm_cadr_memory_write(&machine, &memory, REG_START, 0, &access) == LM_CADR_BUS_OK);
+			LM_CHECK(same_state(&before, &disk.state));
+			LM_CHECK(memory.busi.interrupt_status == 0x44 && memory.busi.error_status == 0);
+			LM_CHECK(reads == 0 && writes == 0 && memory_words[PAGE(3)] == 0);
+		}
+	}
+}
+
+LM_TEST(cadr_disk_nxm_leaves_the_disk_address_at_the_block_whose_page_or_ccw_failed)
+{
+	/* The second page is outside memory: the register holds the second block. */
+	(void)setup();
+	memory_words[0] = PAGE(3) | CCW_MORE;
+	memory_words[1] = PAGE(FRAMES);
+	run(CMD_READ, 0, DISK_ADDRESS(0, 0, 1, SECTORS - 1));
+	LM_CHECK(disk.state.flags == LM_CADR_DSKC_NONEXISTENT_MEMORY);
+	LM_CHECK(page_holds_block(3, BLOCK_INDEX(0, 1, SECTORS - 1)));
+	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 1, 0, 0));
+	LM_CHECK(disk.state.memory_address == PAGE(FRAMES));
+	/* The second CCW lies outside memory: the register holds the block it would have named. */
+	(void)setup();
+	memory_words[PAGE(FRAMES) - 1] = PAGE(3) | CCW_MORE;
+	run(CMD_READ, PAGE(FRAMES) - 1, DISK_ADDRESS(0, 0, 0, 1));
+	LM_CHECK(disk.state.flags == (LM_CADR_DSKC_NONEXISTENT_MEMORY | LM_CADR_DSKC_CCW_CYCLE));
+	LM_CHECK(page_holds_block(3, 1));
+	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 0, 0, 2));
+	LM_CHECK(disk.state.memory_address == PAGE(FRAMES));
 }
 
 LM_TEST(cadr_disk_store_failure_faults_naming_the_block_before_it_moves)
