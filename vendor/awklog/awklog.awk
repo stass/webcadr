@@ -32,6 +32,7 @@ END {
 	if (dying)
 		exit exit_code
 	parse_all()
+	decl_name_facts()
 	decl_resolve()
 	load_facts()
 	check_program()
@@ -57,6 +58,10 @@ END {
 		output_write()
 	} else if (!complete)
 		exit_code = 1
+	else if (opt_schema && !opt_dump) {
+		decl_schema()
+		output_write()
+	}
 	if (opt_verbose)
 		print_stats()
 	exit exit_code
@@ -113,6 +118,7 @@ function init(   code, n, x, y) {
 	opt_scan = opt_flag(awklog_scan, "scan")
 	opt_typed = opt_flag(awklog_typed, "typed")
 	opt_export = opt_flag(awklog_export, "export")
+	opt_schema = opt_flag(awklog_schema, "schema")
 	opt_verbose = opt_num(awklog_verbose, "AWKLOG_VERBOSE", 0)
 	# Undocumented, and deliberately absent from the wrapper: the test
 	# harness sets it to have every relation printed after evaluation, so
@@ -130,6 +136,18 @@ function init(   code, n, x, y) {
 		usage_error("unknown output format: " opt_format)
 	if (opt_mode != "semi" && opt_mode != "naive")
 		usage_error("unknown evaluation mode: " opt_mode)
+	# -d writes nothing but the schema, so an option that asks for no
+	# output or a query's rows contradicts it, and so does -E, which
+	# writes nothing but the export.  It evaluates nothing: past these
+	# checks it is -c that also writes the schema.
+	if (opt_schema && opt_export)
+		usage_error("-d (schema) cannot be used with -E (export)")
+	if (opt_schema && opt_quiet)
+		usage_error("-d (schema) cannot be used with -n (quiet)")
+	if (opt_schema && opt_query != "")
+		usage_error("-d (schema) cannot be used with -q (query)")
+	if (opt_schema)
+		opt_check = 1
 	# -E is the whole of standard output, so an option that asks for no
 	# evaluation, no output or a query's rows contradicts it.  -s is
 	# implied, as the export is always sorted.
@@ -222,10 +240,12 @@ function init(   code, n, x, y) {
 	FUNCTION_ARITY["bxor"] = 2
 	FUNCTION_ARITY["shl"] = 2
 	FUNCTION_ARITY["shr"] = 2
+	FUNCTION_ARITY["matches"] = 2
 	# The calls that cannot fail over a plain term, which the planner runs
 	# with the tests that cannot fail (see operand_total()).
 	TOTAL_CALL["is_symbol"] = 1
 	TOTAL_CALL["is_integer"] = 1
+	TOTAL_CALL["matches"] = 1
 	# The widest field hex and oct pad to: the digits of a 64-bit word,
 	# 16 and 22, which cover the 14 and 18 that INT_EXACT_MAX takes; cat
 	# builds a wider one.
@@ -516,6 +536,14 @@ function source_where(i, col) {
 	return src_file[i] ":" src_fnr[i]
 }
 
+# Lines i <= j come from one file when no file starts after line i and by
+# line j.  The names cannot tell, since one file may be given twice; but FNR
+# starts again at 1 in each file, so a file starting between them leaves
+# src_fnr[j] - src_fnr[i] short of j - i.
+function source_same_file(i, j) {
+	return src_fnr[j] - src_fnr[i] == j - i
+}
+
 # Query text from -q becomes ordinary source lines, so it lexes with the same
 # cursor and reports the same file:line:col diagnostics.  Several -q queries
 # arrive joined by newlines and so become several lines of "<query>".
@@ -578,9 +606,10 @@ function lex_peek() {
 # The kind of the token after the lookahead, with its text in pk2_text, for
 # the places the grammar needs two: whether a statement begins with a label,
 # "name ::", whether a literal that begins with a name is an atom or an
-# operand, "foo = X" or "n mod 2", and whether a name in an expression is a
-# call.  The scanner is a function of the cursor alone, so it runs ahead and
-# the cursor and the lookahead slot are put back afterwards.  A lexical error
+# operand, "foo = X" or "n mod 2", whether a name in an expression is a
+# call, and whether a head's first argument is named, "column :".  The
+# scanner is a function of the cursor alone, so it runs ahead and the
+# cursor and the lookahead slot are put back afterwards.  A lexical error
 # in that second token stops the run here rather than in the parser a step
 # later, with the same message, since the parser scans that token next
 # either way.
@@ -735,7 +764,7 @@ function lex_scan(   line, c, span, two) {
 	c = substr(line, lex_col, 1)
 
 	if (c == "\"")
-		return lex_string(line)
+		return lex_strings(line)
 
 	if (c == "#")
 		return lex_directive(line)
@@ -931,6 +960,35 @@ function spelled_value(t,   prefix) {
 	    (t == "" || lex_span(t, 1, DIGITS) != byte_count(t)))
 		return -1
 	return literal_value(t)
+}
+
+# String literals with only space, line ends and comments between them are
+# one STR token, their values joined with nothing between, so a long text can
+# be written over several lines.  The token stands at its first part; an
+# error inside a later part is reported at that part.  Skipping the space
+# after the last part is harmless, since the next scan would skip it anyway
+# and leave the same end-of-input location.  Under lex_quiet an error in a
+# part returns, so the loop stops on lex_bad instead of reading on; lex_bad
+# is only tested there, since a scan ahead leaves it set behind.  Parts join
+# only within one file: a statement may run on into the next file, but a
+# string that ends one file and a string that starts the next are two
+# tokens.
+function lex_strings(line,   out, first) {
+	first = lex_i
+	lex_string(line)
+	out = pk_text
+	while (!(lex_quiet && lex_bad)) {
+		lex_skip_space()
+		if (lex_i > src_n || !source_same_file(first, lex_i))
+			break
+		line = src_text[lex_i]
+		if (substr(line, lex_col, 1) != "\"")
+			break
+		lex_string(line)
+		out = out pk_text
+	}
+	pk_text = out
+	return pk_kind = "STR"
 }
 
 # String literals do not span lines; the escapes are \\ \" \n \t \r and no
@@ -1300,11 +1358,49 @@ function parse_statement(query_only,   r, fact) {
 	# the whole thing, and marking its predicate as defined on the way
 	# through would silence an undefined warning that belongs elsewhere.
 	if (fact)
-		fact_store(r)
+		fact_store(r, fact == 2)
 	else if (!rule_is_query[r]) {
 		pred_has_rule[rule_head_pred[r]] = 1
 		stat_rules++
 	}
+	if (fact == 2)
+		parse_block(r)
+}
+
+# block := fact-head "{" fact* "}"   -- the head, fact r, is already stored.
+#
+# A block is only spelling: each fact inside states the row it would state
+# written out, the head's first argument put before its own, and keeps its
+# own place for diagnostics.  The id travels to parse_atom() through
+# block_open, block_kind and block_val; fact r's slot is reused by the next
+# statement, so they are copied first.  A block ends at its "}", so only
+# facts may stand inside.  A statement that its first tokens show is no
+# fact, a #decl, a ":-" or a label, is refused before it is parsed; any
+# other is refused by parse_headed() once its first literal is read.
+function parse_block(r,   s) {
+	block_open = 1
+	block_kind = rule_head_kind[r, 1]
+	block_val = rule_head_val[r, 1]
+	for (;;) {
+		if (lex_peek() == "}") {
+			lex_next()
+			break
+		}
+		if (pk_kind == "EOF")
+			die(source_where(pk_ln, pk_col), "syntax error: expected " \
+				"a fact or '}', found " token_desc(pk_kind, pk_text))
+		if (pk_kind == "#decl" || pk_kind == ":-" ||
+		    (pk_kind == "IDENT" && lex_peek2() == "::"))
+			block_not_fact(pk_ln, pk_col)
+		s = rule_new(pk_ln, pk_col)
+		parse_headed(s)
+		fact_store(s, 0)
+	}
+	block_open = 0
+}
+
+function block_not_fact(ln, col) {
+	die(source_where(ln, col), "syntax error: a block holds only facts")
 }
 
 # label := name "::"
@@ -1328,18 +1424,33 @@ function parse_label(r) {
 
 # A statement that starts with a literal: a fact, a rule or a query, told
 # apart by what follows the first literal.  Returns 1 for a fact, which the
-# caller moves out of the rule's slot.
+# caller moves out of the rule's slot, and 2 for a fact followed by "{",
+# which heads a block (parse_block()).  Inside a block only a fact may
+# stand, so the other statements are refused there once their first literal
+# is read.
 #
 # A head's arguments may be expressions and folds (parse_head_term()), which
 # head_assign() moves into the body.  The folds take the positions after the
 # head's own, 2 to n, so then the body begins after them.  A fact holds terms
 # only: it states a row as written, and every check of a fact reads it so.
+#
+# A head's arguments may be named (parse_arg_name()); only a fact may keep
+# them, since only a fact states a row its declaration can put in order.
 function parse_headed(r,   k, n) {
 	parse_head = 1
 	head_expr_k = 0
+	head_named = 0
 	n = parse_literal(r, 1)
 	parse_head = 0
 	k = lex_peek()
+	if (block_open && (k == ":-" || k == "," || k == "?"))
+		block_not_fact(rule_line[r], rule_col[r])
+	if (block_open && k == "{")
+		die(source_where(rule_line[r], rule_col[r]),
+			"syntax error: blocks do not nest")
+	if (head_named && (k == ":-" || k == "," || k == "?"))
+		die(source_where(head_named_line, head_named_col),
+			"syntax error: named arguments stand only in a fact")
 	if (k == ":-") {
 		lex_next()
 		if (rule_lit_kind[r, 1] != 1)
@@ -1349,7 +1460,7 @@ function parse_headed(r,   k, n) {
 		rule_body_n[r] = parse_body(r, n > 1 ? n : 0)
 		expect(".", "'.'")
 		head_assign(r, n)
-	} else if (k == ".") {
+	} else if (k == "." || k == "{") {
 		lex_next()
 		if (rule_lit_kind[r, 1] != 1)
 			die(source_where(rule_line[r], rule_col[r]),
@@ -1360,7 +1471,13 @@ function parse_headed(r,   k, n) {
 				"syntax error: a fact's arguments are terms; a " \
 				"computed value needs a rule with a body")
 		rule_promote_head(r)
-		return 1
+		if (k == ".")
+			return 1
+		if (rule_head_arity[r] == 0)
+			die(source_where(rule_line[r], rule_col[r]),
+				"syntax error: a block's head needs an argument " \
+				"to share")
+		return 2
 	} else if (k == "," || k == "?") {
 		if (head_expr_k > 0)
 			die(source_where(head_term_line[head_expr_k],
@@ -1376,6 +1493,9 @@ function parse_headed(r,   k, n) {
 		rule_query_head(r)
 		query_n++
 		query_rule[query_n] = r
+	} else if (block_open) {
+		die(source_where(pk_ln, pk_col), "syntax error: expected '.', " \
+			"found " token_desc(pk_kind, pk_text))
 	} else {
 		die(source_where(pk_ln, pk_col), "syntax error: expected ':-', '.' " \
 			"or '?', found " token_desc(pk_kind, pk_text))
@@ -1506,7 +1626,16 @@ function head_assign(r, n,   k, j, s) {
 # diagnostics that point at where a relation is first stated:
 # pred_first_fact[p] is that fact, pred_rules_before[p] counts the rules
 # before it, and stated_pred[1..stated_n] lists the predicates by it.
-function fact_store(r,   p, n, k, name, argv) {
+#
+# A fact whose arguments are named is stored in the order written, its
+# predicate taking the arity written, and its names are kept as
+# fact_names[f], joined by SUBSEP; named_fact[1..named_fact_n] lists those
+# facts in source order.  Its declaration may come later in the program, so
+# decl_name_facts() puts the row in column order once every statement is
+# read.  Inside a block the first name is empty, the block's id standing
+# there; a named fact that heads a block (block_head) is listed in
+# named_block_head[f], since its first name must be the first column's.
+function fact_store(r, block_head,   p, n, k, name, argv) {
 	p = rule_head_pred[r]
 	n = rule_head_arity[r]
 	for (k = 1; k <= n; k++) {
@@ -1524,6 +1653,15 @@ function fact_store(r,   p, n, k, name, argv) {
 	fact_key[fact_n] = tuple_key(p, n, argv)
 	fact_line[fact_n] = rule_line[r]
 	fact_col[fact_n] = rule_col[r]
+	if (head_named) {
+		name = head_arg_name[1]
+		for (k = 2; k <= n; k++)
+			name = name SUBSEP head_arg_name[k]
+		fact_names[fact_n] = name
+		named_fact[++named_fact_n] = fact_n
+		if (block_head)
+			named_block_head[fact_n] = 1
+	}
 	rule_n--
 	if (!(p in pred_first_fact)) {
 		pred_first_fact[p] = fact_n
@@ -1761,17 +1899,49 @@ function atom_not_call(r, i, name, ln, col) {
 
 # atom := IDENT [ "(" [term ("," term)*] ")" ]   -- the name is already read.
 # The caller has set rule_lit_kind, which the mask depends on.
-function parse_atom(r, i, name, ln, col,   argc, k, mask) {
+#
+# The atom that may be a head may name its arguments, "column: term": a
+# name followed by ":" before the first argument says so, and then every
+# argument must be named.  Otherwise none may be, so a ":" after a later
+# argument mixes the two kinds.  Only the first argument is looked at
+# twice, so a positional fact pays for one token's lookahead at most.
+#
+# Inside a block the head's first argument is the block's id, already in
+# place before the arguments written, and it has no name.
+function parse_atom(r, i, name, ln, col,   argc, k, mask, head) {
 	argc = 0
+	head = i == 1 && parse_head
+	if (head && block_open) {
+		argc = 1
+		term_kind[r, 1, 1] = block_kind
+		term_val[r, 1, 1] = block_val
+		head_arg_name[1] = ""
+	}
 	if (lex_peek() == "(") {
 		lex_next()
 		if (lex_peek() == ")") {
 			lex_next()
 		} else {
+			if (head && (pk_kind == "IDENT" || pk_kind == "VAR")) {
+				k = lex_peek2()
+				if (k == ":" || k == ":-") {
+					head_named = 1
+					head_named_line = pk_ln
+					head_named_col = pk_col
+					head_named_stamp++
+				}
+			}
 			for (;;) {
 				argc++
-				if (i == 1 && parse_head) {
+				if (head) {
+					if (head_named)
+						parse_arg_name(name, argc)
 					parse_head_term(r, argc)
+					if (!head_named && lex_peek() == ":")
+						die(source_where(head_term_line[argc],
+							head_term_col[argc]), "syntax " \
+							"error: " name " mixes named " \
+							"and positional arguments")
 				} else {
 					parse_atom_term(r, i, name, ln, col)
 					term_kind[r, i, argc] = pt_kind
@@ -1814,18 +1984,51 @@ function parse_head_term(r, k) {
 		head_expr_k = k
 }
 
+# "column :" before argument k of a head whose arguments are named, pred
+# being the atom's name.  The name goes to head_arg_name[k], for
+# fact_store(); head_name_seen marks the names this head has given, by the
+# stamp parse_atom() gives each named head, so a repeat costs one lookup.
+#
+# The lexer reads ":-" as the rule's neck wherever it stands, so "width:-4"
+# is a name and a neck; the error says how to write what was meant.
+function parse_arg_name(pred, k,   ln, col, name) {
+	lex_peek()
+	ln = pk_ln
+	col = pk_col
+	if (pk_kind == "IDENT" || pk_kind == "VAR") {
+		lex_next()
+		name = tok_text
+		if (lex_peek() == ":-")
+			die(source_where(pk_ln, pk_col), "syntax error: write " \
+				"': -' with a space; ':-' begins a rule's body")
+	}
+	if (pk_kind != ":")
+		die(source_where(ln, col), "syntax error: " pred " mixes " \
+			"named and positional arguments")
+	lex_next()
+	if ((name in head_name_seen) && head_name_seen[name] == head_named_stamp)
+		die(source_where(ln, col), "error: " pred ": column " name \
+			" is given twice")
+	head_name_seen[name] = head_named_stamp
+	head_arg_name[k] = name
+}
+
 # One argument of an atom, which is a term: a parenthesis, an operator or a
 # call there would make it an expression, which only an operand may be.
 # When an operator or a comparator follows the atom's group, as in
 # "foo(X + 1) > 2", the whole was meant as a call, and that is the error.
-# The atom's own name and place come along for that message.
+# The atom's own name and place come along for that message.  A ":" after
+# the term was meant to name it, which only a fact may do.
 function parse_atom_term(r, i, name, ln, col,   tln, tcol, k2) {
 	lex_peek()
 	tln = pk_ln
 	tcol = pk_col
 	if (pk_kind != "(") {
 		parse_term(r)
-		if (lex_peek() != "(" && !operator_p(pk_kind, pk_text))
+		if (lex_peek() == ":")
+			die(source_where(tln, tcol), "syntax error: named " \
+				"arguments stand only in a fact")
+		if (pk_kind != "(" && !operator_p(pk_kind, pk_text))
 			return
 	}
 	k2 = lex_after_group(pk_kind == "(" ? 2 : 1)
@@ -1863,15 +2066,23 @@ function parse_comparison(r, i,   op) {
 }
 
 # Whether operand k of comparison i cannot fail: a lone term, or a call of
-# TOTAL_CALL over one.  Such a guard then runs as soon as its term is bound,
-# like any other test that cannot fail, so is_symbol(T) = 1 protects a
-# symbol(T) wherever the two are written.  An argument that is itself an
-# expression may fail, and leaves the call fallible.
-function operand_total(r, i, k,   e) {
+# TOTAL_CALL over terms.  Such a guard then runs as soon as its terms are
+# bound, like any other test that cannot fail, so is_symbol(T) = 1 protects
+# a symbol(T) wherever the two are written.  An argument that is itself an
+# expression may fail, and leaves the call fallible.  Every step but a
+# call's pushes one value, so when all the steps before the last are terms,
+# a call as the last step takes them all as its arguments.
+function operand_total(r, i, k,   e, n, j) {
 	if (term_kind[r, i, k] != 5)
 		return 1
 	e = term_val[r, i, k]
-	return expr_n[e] == 2 && (expr_op[e, 2] in TOTAL_CALL)
+	n = expr_n[e]
+	if (!(expr_op[e, n] in TOTAL_CALL))
+		return 0
+	for (j = 1; j < n; j++)
+		if (expr_op[e, j] != "v" && expr_op[e, j] != "c")
+			return 0
+	return 1
 }
 
 # An expression is a postfix program over one value stack:
@@ -2003,7 +2214,8 @@ function parse_primary(r, e) {
 # The arguments' steps come first, then one step that pops them and pushes
 # the result, so a call is evaluated in the same loop as an operator.  A call
 # nests like a parenthesis toward the depth limit.
-function parse_call(r, e,   name, ln, col, argc, start) {
+function parse_call(r, e,   name, ln, col, argc, start, pat_at, pat_ln,
+    pat_col) {
 	lex_next()
 	name = tok_text
 	ln = tok_ln
@@ -2024,6 +2236,12 @@ function parse_call(r, e,   name, ln, col, argc, start) {
 		for (;;) {
 			argc++
 			start = expr_n[e] + 1
+			if (argc == 2) {
+				lex_peek()
+				pat_at = start
+				pat_ln = pk_ln
+				pat_col = pk_col
+			}
 			parse_sum(r, e)
 			expr_check_wild(r, e, start, "an argument of " name)
 			if (lex_peek() != ",")
@@ -2034,6 +2252,8 @@ function parse_call(r, e,   name, ln, col, argc, start) {
 	expect(")", "')'")
 	expr_depth--
 	arity_check(name, argc, FUNCTION_ARITY[name], ln, col)
+	if (name == "matches")
+		pattern_arg(e, pat_at, pat_ln, pat_col)
 	expr_emit(e, name, argc, ln, col)
 }
 
@@ -2245,13 +2465,18 @@ function expect(kind, what) {
 # A declaration names a relation's columns and gives each a type.  It adds no
 # rule and no fact, and nothing that plans or evaluates reads it: the decl_*
 # arrays are read only by tuple_add() and the functions named decl_* and
-# static_* (make lint checks it), each of which can only refuse or report.
-# So deleting a declaration from a program that runs never changes its
-# result.
+# static_* (make lint checks it).  Each of those can only refuse or report,
+# except decl_name_facts(), which puts the arguments of a fact that names
+# them in column order.  So deleting a declaration from a program that runs
+# never changes the rows it computes: the run computes the same rows or,
+# where a fact names its columns, stops.  Renaming or reordering a
+# declaration's columns changes which row such a fact states, which is what
+# naming them means.
 #
 #	decl_name[d], decl_arity[d], decl_by_name[name]
 #	decl_where[d]		where its #decl is written
 #	decl_col_name[d, k]	column k's name
+#	decl_col_at[d, name]	the column of that name
 #	decl_col_base[d, k]	"n", "s" or "q": the type tag its values carry
 #	decl_col_ranged[d, k]	set for an interval column, which has
 #	decl_col_lo[d, k], decl_col_hi[d, k]	its bounds; a plain integer
@@ -2271,10 +2496,14 @@ function expect(kind, what) {
 #	decl_mul_mask[d, j]	the columns after its per, as a projection mask
 #	decl_mul_col[d, j]	the column of "some per c" or "one per c"
 #	decl_mul_text[d, j]	the clause as messages quote it
+#	decl_distinct[d]	set when its clauses include distinct, to the
+#				number of multiplicity clauses before it
+#	decl_stated[key]	the first fact to state the row of that key,
+#				for each stated row of a distinct relation
 
 # declaration := "#decl" name ["(" [column ("," column)*] ")"]
 #	[clause ("," clause)*] "."
-function decl_parse(query_only,   d, seen, clauses, what) {
+function decl_parse(query_only,   d, seen, clauses, what, every) {
 	lex_next()
 	if (query_only)
 		die(source_where(tok_ln, tok_col),
@@ -2311,24 +2540,49 @@ function decl_parse(query_only,   d, seen, clauses, what) {
 			what = ""
 		} else if (pk_kind != "IDENT")
 			expect(".", (what == "" ? "" : what " or ") "'.'")
-		decl_parse_clause(d, what)
+		decl_parse_clause(d, what, every)
 	}
+	# A lone over every column is reported only here, once every clause is
+	# read, since a distinct after it decides how the message ends.
+	if (("where" in every))
+		die(every["where"], "error: " every["text"] " names every " \
+			"column of " decl_name[d] ", so it always holds" \
+			((d in decl_distinct) ? "" : \
+			"; distinct reports a row stated twice"))
 	lex_next()
 }
 
-# clause := ("lone" | "one" | "some") ["per" columns], as clause j of
-# declaration d.  The words are Alloy's multiplicities: lone is at most one
-# row, some at least one, one exactly one.  The columns are kept as a
-# projection mask, which is also what two clauses must not share.  what,
+# clause := ("lone" | "one" | "some") ["per" columns] | "distinct", as
+# clause j of declaration d.  The words are Alloy's multiplicities: lone is
+# at most one row, some at least one, one exactly one.  The columns are kept
+# as a projection mask, which is also what two clauses must not share.  what,
 # when not empty, is another token that was also expected here.
-function decl_parse_clause(d, what,   where, j, n, text) {
+#
+# distinct is not a multiplicity: a relation is a set, so no clause over its
+# rows could see a row stated twice.  It is a flag that load_facts() reads
+# through decl_fact_stated(), as the facts are stored.
+#
+# A lone clause over every column always holds, an error that decl_parse()
+# reports once the declaration is read; every[] keeps the first such
+# clause's location and text for it.
+function decl_parse_clause(d, what, every,   where, j, n, text) {
 	lex_next()
 	where = source_where(tok_ln, tok_col)
 	if (tok_kind != "IDENT" ||
-	    (tok_text != "lone" && tok_text != "one" && tok_text != "some"))
+	    (tok_text != "lone" && tok_text != "one" && tok_text != "some" &&
+	    tok_text != "distinct"))
 		die(where, "syntax error: expected " \
-			(what == "" ? "" : what ", ") "lone, one or some, found " \
-			token_desc(tok_kind, tok_text))
+			(what == "" ? "" : what ", ") "lone, one, some or " \
+			"distinct, found " token_desc(tok_kind, tok_text))
+	if (tok_text == "distinct") {
+		if ((d in decl_distinct))
+			die(where, "error: distinct is given twice")
+		if (lex_peek() == "IDENT" && pk_text == "per")
+			die(where, "error: distinct takes no per: it is about " \
+				"whole rows")
+		decl_distinct[d] = decl_mul_n[d]
+		return
+	}
 	j = ++decl_mul_n[d]
 	decl_mul_word[d, j] = tok_text
 	n = decl_parse_per(d, j)
@@ -2336,9 +2590,11 @@ function decl_parse_clause(d, what,   where, j, n, text) {
 	if (decl_mul_word[d, j] == "lone" && decl_arity[d] == 0)
 		die(where, "error: " text ": " decl_name[d] " has no columns, " \
 			"so it always holds")
-	if (decl_mul_word[d, j] == "lone" && n == decl_arity[d])
-		die(where, "error: " text " names every column of " \
-			decl_name[d] ", so it always holds")
+	if (decl_mul_word[d, j] == "lone" && n == decl_arity[d] &&
+	    !("where" in every)) {
+		every["where"] = where
+		every["text"] = text
+	}
 	if (decl_mul_word[d, j] != "lone" && n > 1)
 		die(where, "error: " text ": some and one take one column")
 	if (decl_mul_word[d, j] != "lone" && n == 1 &&
@@ -2414,6 +2670,7 @@ function decl_parse_column(d, k, seen) {
 			"error: column name repeats: " tok_text)
 	seen[tok_text] = 1
 	decl_col_name[d, k] = tok_text
+	decl_col_at[d, tok_text] = k
 	expect(":", "':'")
 	if (lex_peek() == "-" || pk_kind == "INT") {
 		decl_parse_interval(d, k)
@@ -2456,6 +2713,80 @@ function decl_parse_bound() {
 			"integer, found " token_desc(pk_kind, pk_text))
 	parse_term(0)
 	return substr(pt_val, 3) + 0
+}
+
+# Once every statement is parsed, puts the row of each fact whose arguments
+# are named in the order of its declaration's columns, and checks that the
+# names are those columns, each given once (parse_arg_name() refuses a
+# repeat).  A relation is declared at most once whatever its arity, so the
+# name alone finds the declaration.  A fact whose names do not fit stops the
+# run, at the first in source order: it is a mistake in how the fact is
+# written, not bad data, and its predicate has the arity written, which no
+# later stage may see.  This runs before decl_resolve(), which would
+# otherwise report that arity as a use of the relation.
+#
+# A block supplies the first column of each fact inside it, under an empty
+# name, so such a fact names every column but that one.  The block's id is
+# its head's first argument as written, so a named head must give the first
+# column first.
+function decl_name_facts(   i, f, p, d, n, j, k, names, argv, row, given,
+    missing, m) {
+	for (i = 1; i <= named_fact_n; i++) {
+		f = named_fact[i]
+		p = fact_pred(f)
+		if (!(pred_name[p] in decl_by_name))
+			die(statement_where(-f), "error: " pred_name[p] " has no " \
+				"declaration, so its columns have no names")
+		d = decl_by_name[pred_name[p]]
+		n = split(fact_names[f], names, SUBSEP)
+		fact_row(f, argv)
+		for (j = 1; j <= n; j++) {
+			if (names[j] == "") {
+				row[1] = argv[j]
+				given[1] = i
+				continue
+			}
+			if (!((d, names[j]) in decl_col_at))
+				die(statement_where(-f), "error: " decl_name[d] \
+					" has no column " names[j] " (" \
+					decl_column_list(d) ")")
+			k = decl_col_at[d, names[j]]
+			if (k == 1 && names[1] == "")
+				die(statement_where(-f), "error: " decl_name[d] \
+					": column " names[j] " is given by the block")
+			row[k] = argv[j]
+			given[k] = i
+		}
+		if ((f in named_block_head) && decl_col_at[d, names[1]] != 1)
+			die(statement_where(-f), "error: " decl_name[d] ": a " \
+				"block's head gives the first column, " \
+				decl_col_name[d, 1] ", first")
+		if (n < decl_arity[d]) {
+			missing = ""
+			m = 0
+			for (k = 1; k <= decl_arity[d]; k++)
+				if (!(k in given) || given[k] != i)
+					missing = missing (m++ ? ", " : "") \
+						decl_col_name[d, k]
+			die(statement_where(-f), "error: " decl_name[d] ": " \
+				(m > 1 ? "columns " missing " are" : \
+				"column " missing " is") " not given")
+		}
+		fact_key[f] = tuple_key(p, n, row)
+		delete fact_names[f]
+		if (f in named_block_head)
+			delete named_block_head[f]
+	}
+}
+
+# The columns of declaration d, as a message lists them.
+function decl_column_list(d,   text, k) {
+	if (decl_arity[d] == 0)
+		return "it has no columns"
+	text = "its columns: " decl_col_name[d, 1]
+	for (k = 2; k <= decl_arity[d]; k++)
+		text = text ", " decl_col_name[d, k]
+	return text
 }
 
 # Once every statement is parsed, gives each domain-typed column its base
@@ -2502,6 +2833,26 @@ function decl_fact_fits(f, p, n, argv,   why) {
 	if (why == "")
 		return 1
 	stderr_line(statement_where(-f) ": error: " why)
+	return 0
+}
+
+# Whether fact f, a row of predicate p that fits its declaration, is the
+# first statement of its row, when the declaration is distinct; a
+# restatement is reported at the fact, naming the first.  Only a distinct
+# relation's rows are recorded.  Like fact_key, the record is not charged
+# against -L, since the statements it follows are already held.
+function decl_fact_stated(f, p, n, argv,   d, first) {
+	if (!(p in decl_of) || !(decl_of[p] in decl_distinct))
+		return 1
+	d = decl_of[p]
+	if (!(fact_key[f] in decl_stated)) {
+		decl_stated[fact_key[f]] = f
+		return 1
+	}
+	first = decl_stated[fact_key[f]]
+	stderr_line(statement_where(-f) ": error: " decl_name[d] ": row " \
+		"stated twice, first at " statement_where(-first) \
+		" (distinct): " decl_row_text(d, n, argv))
 	return 0
 }
 
@@ -2591,7 +2942,10 @@ function decl_misfit(d, n, argv,   k, v, base, x, why) {
 	return ""
 }
 
+# A row as a fact would state it; a row without columns is the bare name.
 function decl_row_text(d, n, argv,   text, k) {
+	if (n == 0)
+		return decl_name[d]
 	text = decl_name[d] "("
 	for (k = 1; k <= n; k++)
 		text = text (k > 1 ? ", " : "") format_value(argv[k])
@@ -2843,6 +3197,60 @@ function decl_export(   d, p, n, i, k, names) {
 	}
 }
 
+# -d: each declaration in source order as a relation line, then a line for
+# each column by position and one for each clause in source order.  Every
+# field is a word, an integer or an interval, so none needs quoting in any
+# format; the fields are separated by a comma under -F csv and by a tab
+# otherwise, so that the text a shell script reads splits the same way as
+# tsv.  The lines go through output_add(), so they count towards -L.
+function decl_schema(   d, j, k, sep) {
+	sep = opt_format == "csv" ? "," : "\t"
+	for (d = 1; d <= decl_n; d++) {
+		limit_at(decl_where[d], " while writing the schema; the " \
+		    "schema needs a larger ")
+		output_add("relation" sep decl_name[d] sep decl_arity[d])
+		for (k = 1; k <= decl_arity[d]; k++)
+			output_add("column" sep decl_name[d] sep k sep \
+			    decl_col_name[d, k] sep decl_schema_type(d, k) sep \
+			    decl_schema_base(decl_col_base[d, k]))
+		for (j = 0; j <= decl_mul_n[d]; j++) {
+			if (j > 0)
+				decl_schema_clause(d, j, sep)
+			if ((d in decl_distinct) && decl_distinct[d] == j)
+				output_add("clause" sep decl_name[d] sep \
+				    "distinct")
+		}
+	}
+}
+
+# The type column k of declaration d is written with, as -d writes it.
+function decl_schema_type(d, k) {
+	if (((d, k) in decl_col_dom))
+		return decl_col_dom[d, k]
+	if (((d, k) in decl_col_ranged))
+		return number_text(decl_col_lo[d, k]) ".." \
+		    number_text(decl_col_hi[d, k])
+	return decl_schema_base(decl_col_base[d, k])
+}
+
+function decl_schema_base(base) {
+	if (base == "n")
+		return "integer"
+	if (base == "s")
+		return "symbol"
+	return "string"
+}
+
+# Multiplicity clause j of declaration d as a -d line: its word, then the
+# columns after its per in column order.
+function decl_schema_clause(d, j, sep,   line, k) {
+	line = "clause" sep decl_name[d] sep decl_mul_word[d, j]
+	for (k = 1; k <= decl_arity[d]; k++)
+		if (substr(decl_mul_mask[d, j], k, 1) == "1")
+			line = line sep decl_col_name[d, k]
+	output_add(line)
+}
+
 # The first line of declaration d's -E block, for a relation of n rows.
 function decl_export_name(d, n) {
 	output_add(format_field(value_encode("s",
@@ -3057,6 +3465,10 @@ function decl_mark(p) {
 # stored once.  The report is written straight to standard error and charges
 # nothing, so the good facts cost what they would without the bad ones.
 #
+# A row a distinct relation states again is bad data too, and counts in
+# fact_misfits the same way; the row is stored once either way, so the
+# repeat is counted as a duplicate like any other.
+#
 # Each misfit is also listed under its predicate, as misfit_fact[p, i] for i
 # up to misfit_n[p], so that a "some" or "one" clause does not report a value
 # the user did write a row for as missing (misfit_holds()).
@@ -3080,6 +3492,8 @@ function load_facts(   f, p, n, argv) {
 			stat_input_facts++
 		else
 			stat_dup_facts++
+		if (!decl_fact_stated(f, p, n, argv))
+			fact_misfits++
 	}
 	limit_at_statement(0, "")
 }
@@ -4737,6 +5151,8 @@ function call_apply(e, j, op, stack, base, argc,   a, b) {
 		return text_integer(e, j, a)
 	if (op == "is_integer")
 		return value_encode("n", spells_integer(a))
+	if (op == "matches")
+		return value_encode("n", pattern_match(b, value_text(a)))
 	if (op == "band" || op == "bor" || op == "bxor")
 		return bits_logic(e, j, op, a, b)
 	if (op == "shl" || op == "shr")
@@ -4935,6 +5351,248 @@ function range_fault(v, what, low, high,   x) {
 		return what " is " number_text(x) ", not from " \
 			number_text(low) " to " number_text(high)
 	return ""
+}
+
+# -------------------------------------------------------------- patterns ---
+#
+# matches(S, P) asks whether the whole of S's text matches pattern P.  P is
+# a string literal, compiled when the program is read, so a malformed
+# pattern is a syntax error and a call never fails.  The pattern language
+# is the engine's own rather than the awk's regular expressions, whose
+# syntax the awks do not agree on ({n} is missing from some mawk builds).
+# It has no groups, alternation or anchors, and refuses ( ) | ^ $ unescaped
+# so that a later extension cannot change what a pattern matches.
+#
+# A compiled pattern is a sequence of items, each one byte of a class
+# repeated a counted number of times, kept under the pattern's encoded
+# value v:
+#
+#	pat_items[v]		its number of items
+#	pat_neg[v, k]		1 when item k takes a byte outside its class
+#	pat_ranges[v, k]	the number of ranges in item k's class
+#	pat_from[v, k, m], pat_to[v, k, m]	the first and last byte of
+#				range m
+#	pat_low[v, k], pat_high[v, k]	the bounds of its count; a high
+#				of -1 has no bound
+#
+# A literal byte is a class of one range of one byte, and "." the negation
+# of an empty class.  The ranges compare one-byte strings, which init()
+# requires the awk to order bytewise.
+
+# The pattern argument of a matches call, the steps of e from "at" on,
+# which begins at (ln, col): it must be a single step pushing a string.
+function pattern_arg(e, at, ln, col,   v) {
+	if (expr_n[e] != at || expr_op[e, at] != "c" ||
+	    substr(expr_arg[e, at], 1, 1) != "q")
+		die(source_where(ln, col), "syntax error: the pattern of " \
+			"matches is written as a string literal")
+	v = expr_arg[e, at]
+	if (!(v in pat_items))
+		pattern_compile(v, ln, col)
+}
+
+function pattern_compile(v, ln, col,   p, len, i, c, k, counted) {
+	p = value_decode(substr(v, 3))
+	len = byte_count(p)
+	k = 0
+	# Whether a count here would follow one, or start the pattern.
+	counted = 1
+	for (i = 1; i <= len; i++) {
+		c = substr(p, i, 1)
+		if (index("?*+{", c) > 0) {
+			if (counted)
+				pattern_error(ln, col, p, "nothing to repeat " \
+					"at byte " i)
+			i = pattern_count(v, k, p, i, ln, col)
+			counted = 1
+			continue
+		}
+		if (index("]}()|^$", c) > 0)
+			pattern_error(ln, col, p, "'" c "' at byte " i \
+				" must be escaped")
+		k++
+		pat_neg[v, k] = 0
+		pat_ranges[v, k] = 0
+		pat_low[v, k] = 1
+		pat_high[v, k] = 1
+		counted = 0
+		if (c == ".") {
+			pat_neg[v, k] = 1
+			continue
+		}
+		if (c == "[") {
+			i = pattern_class(v, k, p, i, ln, col)
+			continue
+		}
+		if (c == "\\") {
+			if (i == len)
+				pattern_escapes_nothing(ln, col, p, i)
+			c = substr(p, ++i, 1)
+		}
+		pattern_range(v, k, c, c)
+	}
+	pat_items[v] = k
+}
+
+function pattern_range(v, k, from, to,   m) {
+	m = ++pat_ranges[v, k]
+	pat_from[v, k, m] = from
+	pat_to[v, k, m] = to
+}
+
+# The class whose "[" is byte "at" of pattern p, as item k; returns the
+# position of its "]".  A "-" is a range between the bytes on either side,
+# so one first or last is a byte of its own.
+function pattern_class(v, k, p, at, ln, col,   i, lo, lo_at, hi, c) {
+	i = at + 1
+	if (substr(p, i, 1) == "^") {
+		pat_neg[v, k] = 1
+		i++
+	}
+	if (substr(p, i, 1) == "]")
+		pattern_error(ln, col, p, "class at byte " at " is empty")
+	for (;;) {
+		if (substr(p, i, 1) == "]")
+			return i
+		lo_at = i
+		lo = pattern_class_byte(p, i, at, ln, col)
+		i = pattern_after
+		hi = lo
+		c = substr(p, i + 1, 1)
+		if (substr(p, i, 1) == "-" && c != "]" && c != "") {
+			hi = pattern_class_byte(p, i + 1, at, ln, col)
+			i = pattern_after
+			if (hi < lo)
+				pattern_error(ln, col, p, "range at byte " \
+					lo_at " runs backwards")
+		}
+		pattern_range(v, k, lo, hi)
+	}
+}
+
+# The byte at position i of the class whose "[" is byte "at" of pattern p,
+# taking a "\" with the byte after it; pattern_after is then the position
+# that follows.
+function pattern_class_byte(p, i, at, ln, col,   c) {
+	c = substr(p, i, 1)
+	if (c == "")
+		pattern_error(ln, col, p, "'[' at byte " at " is not closed")
+	pattern_after = i + 1
+	if (c != "\\")
+		return c
+	c = substr(p, i + 1, 1)
+	if (c == "")
+		pattern_escapes_nothing(ln, col, p, i)
+	pattern_after = i + 2
+	return c
+}
+
+# The count at byte "at" of pattern p, for item k; returns the position of
+# its last byte.  A bound is an integer, so it must lie in the exact range.
+function pattern_count(v, k, p, at, ln, col,   c, i, lo, hi) {
+	c = substr(p, at, 1)
+	if (c != "{") {
+		pat_low[v, k] = (c == "+") ? 1 : 0
+		pat_high[v, k] = (c == "?") ? 1 : -1
+		return at
+	}
+	i = at + 1
+	lo = pattern_digits(p, i)
+	i += byte_count(lo)
+	hi = lo
+	if (substr(p, i, 1) == ",") {
+		i++
+		hi = pattern_digits(p, i)
+		i += byte_count(hi)
+	}
+	if (lo == "" || substr(p, i, 1) != "}")
+		pattern_error(ln, col, p, "count at byte " at " is malformed")
+	if (!pattern_bound(lo) || (hi != "" && !pattern_bound(hi)))
+		pattern_error(ln, col, p, "count at byte " at " is outside " \
+			"the exact integer range")
+	pat_low[v, k] = lo + 0
+	pat_high[v, k] = (hi == "") ? -1 : hi + 0
+	if (hi != "" && hi + 0 < lo + 0)
+		pattern_error(ln, col, p, "count at byte " at " runs backwards")
+	return i
+}
+
+# The run of decimal digits at position i of p, perhaps empty.
+function pattern_digits(p, i,   j, c) {
+	for (j = i; ; j++) {
+		c = substr(p, j, 1)
+		if (c == "" || index("0123456789", c) == 0)
+			break
+	}
+	return substr(p, i, j - i)
+}
+
+# Whether the digits d spell an integer in the exact range.  Every integer
+# of more than 16 digits is outside it, and the awk's conversion of 16 or
+# fewer rounds any value past the range to 2^53 or more.
+function pattern_bound(d) {
+	return byte_count(d) <= 16 && int_exact(d + 0)
+}
+
+function pattern_escapes_nothing(ln, col, p, i) {
+	pattern_error(ln, col, p, "'\\' at byte " i " escapes nothing")
+}
+
+function pattern_error(ln, col, p, msg) {
+	die(source_where(ln, col), "syntax error: pattern " text_quote(p) \
+		": " msg)
+}
+
+# Whether text s matches compiled pattern v, as 1 or 0.  reach[t, q] says
+# whether the items so far can end at position q of s, after its first q
+# bytes; before the first item only 0 is reached.  An item takes a reached
+# position p on to q when every byte from p + 1 to q is of its class and
+# its count admits q - p.  Sweeping q upward, run is the least p from which
+# every byte up to q is of the class, so q is reached when some reached p
+# lies from max(run, q - high) to q - low, and below[], the number of
+# reached positions under each, answers that in one subtraction.  Each item
+# is one pass over s whatever the pattern, so there is no backtracking to
+# blow up, and the match ends early once no position is reached.
+function pattern_match(v, s,   len, bytes, reach, below, t, u, q, k, low,
+    high, run, from, to, any) {
+	len = byte_count(s)
+	for (q = 1; q <= len; q++)
+		bytes[q] = substr(s, q, 1)
+	t = 0
+	reach[t, 0] = 1
+	for (q = 1; q <= len; q++)
+		reach[t, q] = 0
+	for (k = 1; k <= pat_items[v]; k++) {
+		u = 1 - t
+		low = pat_low[v, k]
+		high = pat_high[v, k]
+		run = 0
+		any = 0
+		below[0] = 0
+		for (q = 0; q <= len; q++) {
+			below[q + 1] = below[q] + reach[t, q]
+			if (q > 0 && !pattern_takes(v, k, bytes[q]))
+				run = q
+			from = run
+			if (high >= 0 && q - high > from)
+				from = q - high
+			to = q - low
+			reach[u, q] = (to >= from && below[to + 1] > below[from])
+			any += reach[u, q]
+		}
+		if (!any)
+			return 0
+		t = u
+	}
+	return reach[t, len]
+}
+
+# Whether item k of pattern v takes byte c.
+function pattern_takes(v, k, c,   m) {
+	for (m = 1; m <= pat_ranges[v, k]; m++)
+		if (c >= pat_from[v, k, m] && c <= pat_to[v, k, m])
+			return !pat_neg[v, k]
+	return pat_neg[v, k]
 }
 
 # --------------------------------------------------------- bit operations ---
