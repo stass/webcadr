@@ -607,15 +607,6 @@ typedef struct lm_cadr_event {
  * given the same one. With stop_at_boundary set the run returns BOUNDARY
  * at each boundary but one its call starts on.
  *
- * pause, when not NULL, is called with pause_ctx by lm_cadr_run_to
- * between two calls of the run loop: after a boundary below its target
- * (every boundary when the target is 0), or after a call that ended early
- * on device work's budget units; never at the target, at a stop, or once
- * the steps are spent. It is where an interactive host delivers its time
- * (lm_cadr_advance_time) and may deliver input; it must not step, load or
- * replace the machine, whose steps the run would neither charge nor fold.
- * A deterministic run leaves pause NULL; lm_cadr_run ignores it.
- *
  * The builder of a log checks it once: each word is within 24 bits and
  * is not a boot word. The run skips a wider word unreported, and a boot
  * word would raise the boot signal inside the boundary's work.
@@ -626,8 +617,6 @@ typedef struct lm_cadr_run {
 	const lm_cadr_event_t *log;
 	size_t log_count;
 	bool stop_at_boundary;
-	void (*pause)(void *ctx);
-	void *pause_ctx;
 } lm_cadr_run_t;
 
 /* The 60 Hz tick period in microseconds (docs/state-contract.md 1.4). */
@@ -763,7 +752,7 @@ typedef struct lm_cadr_record_digest {
  * lm_cadr_run call would. Each call of the run loop is given the steps
  * left, and a step costs at least one budget unit, so no call oversteps;
  * a call that ends early, on device work's units or at an earlier
- * boundary, is followed by another, after run's pause.
+ * boundary, is followed by another.
  */
 lm_cadr_status_t lm_cadr_run_to(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
                                 const lm_cadr_run_t *run, uint64_t boundary, uint64_t *left,

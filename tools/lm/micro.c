@@ -221,9 +221,9 @@ lm_micro_compare_main(int argc, char **argv)
 
 /*
  * The most steps between two deliveries of the host's time under
- * interactive time, which also comes at each boundary and early return
- * of the run (boot_run): well under a 60 Hz tick of host time at T0's
- * speed, so the guest sees the ticks the host's time gives (engine 9.2).
+ * interactive time (boot_run): well under a 60 Hz tick of host time at
+ * T0's speed, so the guest sees the ticks the host's time gives (engine
+ * 9.2).
  */
 #define INTERACTIVE_SLICE UINT64_C(50000)
 
@@ -365,10 +365,8 @@ typedef struct boot_clock {
  * boot's start plus the host time since then (lm_cadr_advance_time).
  */
 static void
-deliver_host_time(void *ctx)
+deliver_host_time(const boot_clock_t *clock)
 {
-	const boot_clock_t *clock = ctx;
-
 	lm_micro_machine_advance_time(clock->vm, clock->vtime + (monotonic_us() - clock->start));
 }
 
@@ -377,28 +375,30 @@ deliver_host_time(void *ctx)
  * boundary `boundary` (BOUNDARY), or it stops; *left is what remains. A
  * boundary is numbered by its record count, icount + 1; `boundary` 0
  * runs to no boundary. The run folds the record of every boundary it
- * passes into *digest (lm_cadr_run_to). Under interactive time the host's
- * time is delivered every INTERACTIVE_SLICE steps and at each pause of
- * the run (a boundary it passes, or an early return on device work's
- * units), from one clock every call of the boot shares, so time spent
- * between calls (saving an image) is delivered too. Deterministic time
- * delivers none: the run is one slice of *left, without pauses.
+ * passes into *digest (lm_cadr_run_to).
+ *
+ * Deterministic time is one run. Under interactive time the host owns its
+ * delivery: before each slice of at most INTERACTIVE_SLICE steps it
+ * delivers its time, until the run as a whole ends. Every boot_run call
+ * of one boot shares one clock, so the time spent between calls (saving
+ * an image) arrives before the run resumes.
  */
 static lm_cadr_status_t
-boot_run(lm_micro_machine_t *vm, const boot_options_t *o, boot_clock_t *clock, uint64_t boundary,
+boot_run(lm_micro_machine_t *vm, const boot_options_t *o, const boot_clock_t *clock, uint64_t boundary,
          uint64_t *left, lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
 {
+	if (!o->interactive)
+		return lm_micro_machine_run_to(vm, boundary, left, digest, stop);
 	for (;;) {
-		uint64_t slice = o->interactive && *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
+		uint64_t slice = *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
 		uint64_t rest = slice;
-		lm_cadr_status_t status = lm_micro_machine_run_to(vm, boundary, &rest, digest, stop,
-		                                                  o->interactive ? deliver_host_time : NULL, clock);
+		lm_cadr_status_t status;
 
+		deliver_host_time(clock);
+		status = lm_micro_machine_run_to(vm, boundary, &rest, digest, stop);
 		*left -= slice - rest;
 		if (status != LM_CADR_BUDGET || *left == 0)
 			return status;
-		/* Only under interactive time: a deterministic run's one slice is *left. */
-		deliver_host_time(clock);
 	}
 }
 

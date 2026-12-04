@@ -225,6 +225,35 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  # Interactive vtime moves only when the host delivers its time. From boundary
+  # 1 to 4, saving images at 2 and 3, the run takes far fewer steps than a
+  # slice, so the vtime it gains is the host time delivered as it resumes
+  # after each save. Its digests are those of the deterministic run.
+  def test_boot_delivers_host_time_when_it_resumes_after_saving_an_image
+    release = release_disk
+
+    Dir.mktmpdir do |dir|
+      path = ->(name) { File.join(dir, "#{name}.lmstate") }
+      vtime = ->(out) { out.lines.grep(/\Avtime /).first.split[1].to_i }
+      digests = ->(out) { out.lines.grep(/digest /) }
+      run = ->(*options) { lm("boot", *options, PROM, release) }
+      out, err, status = run.("--boundaries", "1", "--save-state", path.("stop1"))
+      assert status.success?, err
+      loaded = vtime.(out)
+      across = ->(mode, tag) do
+        run.(*mode, "--load-state", path.("stop1"), "--boundaries", "4",
+             "--save-state-at", "2:#{path.("#{tag}2")}", "--save-state-at", "3:#{path.("#{tag}3")}")
+      end
+      out, err, status = across.(["--interactive"], "i")
+      assert status.success?, err
+      assert_includes out.lines, "icount 3\n"
+      assert_operator vtime.(out), :>, loaded
+      deterministic, err, status = across.([], "d")
+      assert status.success?, err
+      assert_equal [3, digests.(deterministic)], [digests.(out).size, digests.(out)]
+    end
+  end
+
   def test_boot_refuses_bad_options_and_images
     Dir.mktmpdir do |dir|
       [[], %w[--steps 0], %w[--boundaries 0], %w[--boundaries 1 --boundaries 2], %w[--steps 1 --steps 2],

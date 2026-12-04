@@ -370,7 +370,5 @@ lm_cadr_run_to(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bu
 			*stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
 			return LM_CADR_BUDGET;
 		}
-		if (run->pause != NULL)
-			run->pause(run->pause_ctx);
 	}
 }
