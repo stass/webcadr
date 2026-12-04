@@ -582,17 +582,15 @@ order of execution.
 **Call with N bit `n`, own-address bit `b` and target T.** `b` is 0
 except in a DISPATCH (7.4 rule 5).
 
-1. Let `v = unpc - n - b`, computed over the integers. Push `v` modulo
-   2^19 (`transfer_types` `CALL`, `sequencing` `call_return_address`,
-   `return_address_wrap` [D]).
+1. Let `v = (unpc - n - b) mod 16384`. Push `v` (`transfer_types`
+   `CALL`, `sequencing` `call_return_address`, `return_address_wrap`
+   [D]).
 2. `unpc = T`. If `n` is 1, set `inhibit`.
 
-Whenever `v` is not negative the pushed word is the address `v` with
-bits 18-14 zero. `v` is negative only when `unpc` is below `n + b`: the
-instruction that follows in execution is at address 16383, or, with
-`b`, at 16383 or 0. The pushed word then has bits 18-14 set, as the
-reference pushes it, and a return through it advances the instruction
-stream.
+The pushed word is the address `v` with bits 18-14 zero. The reduction
+matters only when `unpc` is below `n + b`: the instruction that follows
+in execution is at address 16383, or, with `b`, at 16383 or 0. The
+reference reduces the address the same way.
 
 Without N the instruction after the call executes and the return
 address is the one after it. With N the instruction after the call is
@@ -1158,7 +1156,7 @@ order and reports whether it started a fetch.
 
 1. `old` = LC.
 2. LC = (LC + 2) mod 2^26, or (LC + 1) mod 2^26 when interrupt-control
-   bit 29 is set (`instruction_stream` `lc_wrap` [D]). Nothing but LC
+   bit 29 is set (`instruction_stream` `lc_wrap`). Nothing but LC
    changes: interrupt control is not touched by a wrap.
 3. If need-fetch is set: clear it, set VMA = `old` divided by 4 (a
    24-bit value; VMA bits 31-24 become 0), and start a read (8.3). The
@@ -1181,12 +1179,10 @@ when no fetch started, which skips the two microinstructions that test
 for a fault and take the fetched word; a DISPATCH ignores it.
 
 In usim LC shares a variable with a copy of interrupt-control bits
-29-26, and an advance past the last unit carries into that copy, which
-source 11 then returns until interrupt control is next written. T0
-holds LC as 26 bits and does not reproduce the carry. Only macrocode
-running off the last word of the 24-bit address space reaches the wrap
-(`instruction_stream` `lc_wrap` [D], a deviation from usim; decision 7
-of section 15).
+29-26, and the advance wraps its sum modulo 2^26, leaving that copy
+alone, as T0 does. Only macrocode running off the last word of the
+24-bit address space reaches the wrap (`instruction_stream` `lc_wrap`;
+decision 7 of section 15).
 
 ### 10.3 Interrupt control
 
@@ -1443,12 +1439,11 @@ were: the signal clears no main memory and no disk state, and the PROM
 and the microcode do the rest (`reset_and_boot` `boot_sequence`,
 `prom_duties`).
 
-usim keeps a pending OA value across its boot, so the word at location
-0 would execute ORed with it; the memo's reset clears such flags. T0
-clears it, the one place this section departs from usim (a
-deviation), because the boot signal is the host's recovery from a machine stuck in a loop and
-must not depend on the step it falls on (`reset_and_boot` `boot_oa`
-[D]; decision 6 of section 15).
+Step 3 discards a pending OA value, so the word at location 0 executes
+as the PROM holds it; the memo's reset clears such flags, and usim's
+boot clears it too. The boot signal is the host's recovery from a
+machine stuck in a loop and must not depend on the step it falls on
+(`reset_and_boot` `boot_oa` [D]; decision 6 of section 15).
 
 `lm_boot_signal` takes a kind, cold or warm, and refuses any other
 value. With the trap, before any step runs, it presents a keyboard word
@@ -1550,7 +1545,6 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `instruction_stream` `lc_rotate_halfword` | 6.1 |
 | `instruction_stream` `byte_mode` | 4.1, 4.2, 6.1, 10.1, 10.2 |
 | `instruction_stream` `advance_timing` | 7.2, 10.2 |
-| `instruction_stream` `lc_wrap` | 10.2 |
 | `interrupt_control` `bus_reset` | 4.2, 10.5 |
 | `memory_interface` `cycle_timing` | 8, 8.4 |
 | `memory_interface` `refused_cycle` | 8.3, 8.4 |
@@ -1629,12 +1623,12 @@ states it.
 | | Decision | Reason |
 |---|---|---|
 | 1 | **The state after a word-form stop.** The forms of 2.3 are checked before the step has any effect, so the machine stops in the state before the offending word and `steps` does not count it | Every form of sections 1 to 7 is a function of the word alone, so one check serves all seven; the machine at the stop is about to execute the word the report names, and no later rule has to say what a half-executed step leaves. A control-store write the step before requested is still pending, not lost; the reference has stored it by then |
-| 2 | **The return address at the wrap.** The documents' rule, a 14-bit return address with zero software bits, becomes the default of `sequencing` `return_address_wrap` when the reference fork reduces its next-fetch address wherever it decrements it (`TODO.md`). Until the fork does, 7.2 pushes usim's word, with bits 18-14 set at the wrap, and 7.4 reduces the fetch address for safety | The change removes the oracle's fetch outside its control store and one rule that exists only to match it. The fork comes first so that lockstep holds at every commit. No word of the PROM or microcode 323 is known to reach the case, and no census has looked |
+| 2 | **The return address at the wrap.** The documents' rule: a call pushes a 14-bit return address with zero software bits, the next-fetch address reduced modulo 16384 wherever it is decremented (7.2, 7.4; `sequencing` `return_address_wrap`, `own_address_wrap`). The reference fork reduces it the same way | The rule removes the oracle's fetch outside its control store and a pushed word that exists only to match it. No word of the PROM or microcode 323 is known to reach the case, and no census has looked |
 | 3 | **Bit 24 of the destination.** An ALU or BYTE word with `dest_unused_24` set stops (S3) whether bit 25 is set or clear, on the `unused` basis (`fields` `dest_unused_24`). usim, with bit 25 clear, drops the functional destination and still writes M and A | Every destination no document defines is treated one way, as the reserved codes of S4 are. The census finds no word of the PROM or microcode 323 that sets bit 24, so the stop cannot make lockstep diverge |
 | 4 | **The state after a stop that depends on an address.** The access does nothing, the step finishes, and the stop `UNIMPLEMENTED` is reported at its end and is terminal (8.12) | Such a step cannot be stopped before it has any effect, as a word-form stop is: its sources have been read and their pointers moved. The machine is then always between two steps, so a boot signal after the stop starts from a whole machine, and no rule has to say which of the step's later effects a half-finished step keeps. The machine never runs on past the dropped access |
 | 5 | **Reset's enabling of the PROM.** Reset's clearing of mode bit 5 is a change like any other and takes effect after the next step's fetch (11.3 rule 2), as in the reference, which fetches one word ahead | One rule serves every change of the bit, and reset is not among the functions that change the generation. The alternative, a reset that enables the PROM at once, differs only in the source of one inhibited fetch after a boot signal on a running machine, which no lockstep run compares |
-| 6 | **A pending OA value at the boot signal.** The boot signal clears it (12.3), a `deviation` until the reference fork clears it too (`TODO.md`). usim keeps it, so PROM word 0 would execute ORed with it | The boot signal is the user's way out of a stuck machine and must not depend on the step it falls on. With the fork changed, a boot signal inside a lockstep run compares |
-| 7 | **LC at the end of the address space.** LC wraps modulo 2^26 (10.2), a `deviation` until the reference fork masks its sum to 26 bits (`TODO.md`); `instruction_stream` `lc_wrap` is then settled by the memo's width. usim carries out of LC into its copy of the interrupt-control bits | The machine state holds LC as 26 bits and could hold usim's carry only with five more bits of state that exist to match it |
+| 6 | **A pending OA value at the boot signal.** The boot signal clears it (12.3), as the reference fork's boot does (`reset_and_boot` `boot_oa`) | The boot signal is the user's way out of a stuck machine and must not depend on the step it falls on. A boot signal inside a lockstep run compares |
+| 7 | **LC at the end of the address space.** LC wraps modulo 2^26 (10.2), and the wrap does not touch interrupt control; the reference fork masks its sum the same way, and `instruction_stream` `lc_wrap` is settled by the memo's width | The machine state holds LC as 26 bits and could hold a carry out of LC only with five more bits of state that exist to match it |
 | 8 | **The mouse.** The I/O board's mouse is the documents' 12-bit counters, a `deviation` until the reference fork adopts them (device contract 7.3; `devices.json` `mouse_input`; `TODO.md`) | usim's host writes into A memory give the host a path into the processor's internal memory, which no device has |
-| 9 | **The boundary stop.** `BOUNDARY` is a resumable stop taken before any of a boundary's work, and never before the first step of a call to `lm_run`; the reference fork's adapter exports before its deliveries (engine 7.1 and section 10; `TODO.md`) | The stop needs no state, and an image cut at it is the machine before the boundary, which is what the fork then exports |
+| 9 | **The boundary stop.** `BOUNDARY` is a resumable stop taken before any of a boundary's work, and never before the first step of a call to `lm_run`; the reference fork's adapter exports before its deliveries (engine 7.1 and section 10) | The stop needs no state, and an image cut at it is the machine before the boundary, which is what the fork then exports |
 | 10 | **The meaning of `deviation`.** A departure from usim that the reference fork is to adopt: the entry gives usim's behaviour as its `discrepancy`, and a `TODO.md` item names the entry for the fork change (engine 4.2) | A deviation is not a question left open. It ends when the fork changes, after which the entry's basis is `usim` |

@@ -64,7 +64,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "f4df0e77cc4114ef30ceb89e7aa7373e90cbe2eb"
+      "commit": "ef9d5d9a241cda9dafee617d824d3250449d5a9b"
     }
   },
   "devs": {
@@ -3999,8 +3999,8 @@
           "doc": "usim",
           "file": "uexec.c",
           "lines": [
-            353,
-            364
+            352,
+            363
           ]
         },
         {

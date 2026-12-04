@@ -460,8 +460,8 @@ the SPC stack. The step after the signal is therefore inhibited, with
 the word the machine was about to execute, and the step after it
 executes PROM location 0 (`cadr.json` `boot_trap`; provisional with
 H9b). The trap also clears OA, so PROM location 0 executes unmodified
-whatever step the signal falls on; usim keeps OA, and `cadr.json`
-`boot_oa` records why T0 does not. The signal clears no memory, disk or device register. The
+whatever step the signal falls on, as usim's boot does (`cadr.json`
+`boot_oa`). The signal clears no memory, disk or device register. The
 memo requires the PROM to clear the internal memories and load the
 microcode and main memory from the disk ("Self Bootstrapping"). This
 PROM loads the microcode only; the band load belongs to the microcode's cold

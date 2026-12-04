@@ -37,6 +37,12 @@ conversion, with history, of the upstream fossil repository
 | Export a state image at the first arrival at a micro-PC | State image export below: `export_upc` |
 | Tighten the micro record's ends, modes and description | Micro record below; the trace and the record are created owner-only |
 | Record no word for an inhibited step; mask IC and SPC to the hardware | Micro record below |
+| Stub usim.c's adapter symbols in the unit-test link | The fork's unit tests (`make -f Makefile.talu`) link without `usim.c` |
+| Clear a pending OA modification at the boot signal | The word at PROM location 0 executes as stored whatever step the boot signal falls on (machine contract 12.3) |
+| Wrap LC modulo 2^26 when the instruction stream advances | An advance past the last unit of the address space wraps LC to 0 and leaves the interrupt-control bits held above it alone (machine contract 10.2) |
+| Wrap the micro-PC modulo 2^14 for a call's return address | A call with N pushes its return address reduced modulo 2^14, with bits 18-14 zero; a DISPATCH with bit 25 and N reduces the decremented next-fetch address, so a FALL-THROUGH fetches inside the control store (machine contract 7.2, 7.4) |
+| Declare the unit-test stubs from usim.h | The stubs take their declarations from the header they replace |
+| Take boundary images before the boundary's deliveries | The state image export and the fixture windows' images are the machine before the boundary's deliveries (State image export, Fixture windows below); the window table is searched by binary search |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
 revisions and licenses.
@@ -361,6 +367,14 @@ continues; add `stop_at = N` to stop there. The export only reads the
 machine, so the trace of a run with an export equals one without
 (`profiles/100/evidence/S0.7.md`).
 
+At a boundary the adapter writes its images (this export and the fixture
+windows' entry and exit images) and marks the windows' touch logs
+first, and only then makes the boundary's deliveries (the 60 Hz tick,
+the interval timer, logged input; Deterministic mode above). An image is
+therefore the machine before any of the boundary's work, the one T0
+stops at with `BOUNDARY` (machine contract decision 9), and a run
+resumed from it makes that boundary's deliveries itself.
+
 The image holds the identity (profile, `%MICROCODE-VERSION-NUMBER`, SHA-256
 of the disk before its first write and of the band and microload the label
 names as current), the MACH registers of that contract's section 2.2, the 1024
@@ -372,8 +386,10 @@ started. In MACH, `fef` is the PDL buffer word `M-AP` indexes (the frame's
 `%LP-FEF`), and `pc` is the halfword index, within that FEF, of the byte
 address `LOCATION-COUNTER` - 2; `ap`, `ipmark` (`A-IPMARK`) and
 `sp` are converted to virtual addresses like `sp` in the trace. In
-deterministic mode `vtime` is the instruction count plus the clock reads
-(the virtual time of the rule above), and `next_tick`, `timer_due` and
+deterministic mode `vtime` is the virtual time of the rule above as it
+stands before the boundary's own advance: the clock reads plus the
+instruction count less one, or the clock reads alone at instruction
+count 0, and `next_tick`, `timer_due` and
 `events_delivered` come from the event layer, with flags bit 0 set;
 outside deterministic mode all four are zero and bit 0 is clear. An
 export is never a partial image (flags bit 1 clear).
@@ -435,11 +451,15 @@ one's M, at most 256 windows, NAME of 1 to 40 characters from `a-z`, `0-9`
 and `-`, used once; single spaces, LF line ends, nothing else. A malformed
 file stops usim at start, naming the line where one is at fault. For each window the adapter
 writes full records for boundaries N to M, `NAME.entry.lmstate` at N,
-`NAME.exit.lmstate` at M (version 2 images, both taken after the
+`NAME.exit.lmstate` at M (version 2 images, both taken before the
 boundary's deliveries, like
 `export_at`), and `NAME.frames`: the header `# usim adapter frames 1`, a
 line `window N M`, then the decimal number of every physical frame
 `main_memory_read` or `main_memory_write` reached from N to M, increasing.
+Since both images and both edges of the touch log come before their
+boundary's deliveries, a window's frames span boundary N's deliveries
+up to boundary M's, M's own excluded: exactly the run from the entry
+image to the exit image.
 Disk transfers and the export's own copy do not mark frames; a window with
 a disk transfer is not clean anyway. Files are written owner-only under a
 `.tmp` name and renamed when complete. A window the run does not finish is

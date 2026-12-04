@@ -12,31 +12,25 @@ that falls outside or between its packages.
 
 ### Reference simulator (usim fork)
 
-- [Medium] usim fork, `adapter.c` (`adapter_boundary`): the adapter makes
-  a boundary's deliveries before it writes the export and the window
-  images, so an export at boundary N is a machine no run resumes from
-  without making the deliveries twice. Export before the deliveries
-  (machine contract decision 9, engine 7.1), so that the export is the
-  machine at T0's `BOUNDARY` stop, and say so in docs/reference.md.
-- [Low] usim fork, `uexec.c` (`dsp`, `jmp`): the next-fetch address is
-  decremented and subtracted from without reduction. A DISPATCH with bit
-  25, N and FALL-THROUGH whose following instruction is at address 16383
-  then fetches outside the control-store array, and a call with N there
-  pushes a return word with bits 18-14 set. Reduce the address modulo
-  16384, then make `profiles/100/cadr.json` `sequencing`
-  `return_address_wrap` the documents' rule and
-  docs/machine-contract.md 7.2 push a 14-bit address (its decision 2).
-- [Low] usim fork, `uexec.c` (`advanceLC`): LC is advanced in the
-  variable that also holds the copy of interrupt-control bits 29-26, so
-  an advance from the last unit of the address space carries into that
-  copy. Mask the sum to 26 bits, then settle `profiles/100/cadr.json`
-  `instruction_stream` `lc_wrap` (docs/machine-contract.md 10.2, its
-  decision 7).
-- [Low] usim fork, `machine-control.c` (`machine_control_boot`): a
-  pending OA value survives the boot, so the word at PROM location 0
-  executes ORed with it. Clear it, as docs/machine-contract.md 12.3 does
-  (`cadr.json` `reset_and_boot` `boot_oa`, decision 6), before the
-  adapter is given a boot signal inside a run.
+- [Medium] usim fork, `uexec.c` (`dsp`), triage: a deterministic boot
+  keystroke delivered inside the DISPATCH step is overwritten when `dsp()`
+  sets `npc` to the dispatch target, so the delivery would be lost.
+  Inferred from the code, not run; confirm with a recorded keystroke at a
+  boundary and the micro record across it.
+- [Medium] usim fork, `adapter.c` (`adapter_boundary`), triage: virtual
+  time does not advance at boundary 1 (`now` = count), where engine 9.1
+  advances it by one at every boundary. An image with `icount` >= 1 has
+  `vtime` = `icount` - 1 + clock reads, and one with `icount` 0 the clock
+  reads alone. Decide whether the fork or the engine's rule changes.
+- [Medium] usim fork, `adapter-events.c` (about 606-610), triage: a late
+  60 Hz tick is delivered as a burst of ticks, one per period passed,
+  where docs/state-contract.md 2.2 and engine 9.2 deliver one late tick
+  and move `next_tick` to the next multiple above `vtime`.
+- [Medium] usim fork (`dump.c`, `adapter-export.c`), triage: a pending OA
+  modification (`oal`, `oah`) is in neither usim's dump nor the state
+  image export, so an image cut between an OA write and the word it
+  modifies does not resume as the run did. The boundary images are cut
+  where none is pending; say so, or record it.
 - [Medium] usim fork, E4: no run records the addresses the guest reaches
   through the direct-address paths, so whether anything touches the gap
   (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
@@ -695,6 +689,16 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Medium] src/cadr/step.c `call` (machine contract 7.2, decision 2;
+  `cadr.json` `sequencing` `return_address_wrap`): T0 pushes `unpc - n -
+  b` modulo 2^19, so a call with N whose following instruction is at
+  16383 (or, with `b`, at 16383 or 0) pushes a word with bits 18-14 set.
+  The reference fork reduces it modulo 2^14; push the 14-bit address and
+  change the two wrap tests in tests/unit/test_cadr_step.c
+  (`..._at_the_wrap_pushes_19_ones_usim_default`,
+  `..._dispatch_own_address_at_the_wrap_usim_default`) and the comment
+  above `call` that names the reference's word. Until then lockstep
+  diverges at the wrap, which no known word reaches.
 - [Medium] src/cadr/run.c `lm_cadr_run`, the `BOUNDARY` stop (engine 7.1
   and section 10, machine contract decision 9; plan S2.7a): the run
   loop makes no lookup (engine 3.6), tests no boundary and charges
