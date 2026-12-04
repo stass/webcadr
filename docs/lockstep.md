@@ -84,17 +84,19 @@ one space, counts in decimal:
 |---|---|
 | 1 | `# lm-measure 1` |
 | 2 | `steps FROM TO`: the step counts from power-on where the measurement starts and where the run stopped; it covers steps `FROM` to `TO - 1`. A step that stops before it completes is not in the step count, but its access is counted (`h19`). `FROM` is 0 from power-on and the image's step count after `--load-state` |
-| 3 | `h18 COUNT`: the H18 count over that span: the reads of a PDL-buffer or SPC location the previous step wrote, and the map uses in the step after a map write |
+| 3 | `h18 COUNT`: the H18 count over that span: the reads of a PDL-buffer or SPC location the previous step wrote, and the map uses in the step after a map write (machine contract 2.4, 8.11) |
 | 4 on | `h19 ADDRESS READS WRITES`, one for each physical bus address at or above Xbus I/O (17000000) the span reached, in increasing address order, `ADDRESS` as eight octal digits; an access that stopped the run is counted. Addresses the span never reached have no record |
 | last | `end`; a file without it was cut short and is not a measurement |
 
 S4.8 closes H18 and H19 from these files. Each S4 session (and the boot
 and session of gate G2) runs its `lm boot` once more with `--measure`, to
 the same last boundary, and keeps the file with the session's other run
-data outside the repository. S4.8 reads the `h18` records (H18 holds only
-where each is 0; otherwise engine 4.5 gives what T0 does) and takes the
-union of the `h19` addresses, which H19 needs to lie within the addresses
-engine section 8 lists. The file holds addresses and counts, no guest
+data outside the repository. S4.8 reads the `h18` records (H18 holds
+where each is 0; a count that is not is attributed to its executing
+addresses by an instrumented run, as `profiles/100/evidence/H18.md` does,
+and engine 4.5 gives what T0 does) and takes the union of the `h19`
+addresses, which H19 needs to lie within the addresses engine section 8
+lists. The file holds addresses and counts, no guest
 words. Files of one session whose spans do not overlap may be added record
 by record; a file names its span, so an overlap is visible. A load clears
 the previous step's write marks, so the first step after `--load-state`

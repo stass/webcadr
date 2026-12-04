@@ -1056,10 +1056,14 @@ instruction to use the map; T0 writes at once (8.9). The map mark of
 VMA bit 26 or bit 25 set leaves the mark set; every other step, an
 inhibited one included, leaves it clear. A step that finds the mark set
 and uses the map adds one to the H18 count, once however many uses it
-makes. The uses are a started cycle (8.3), source 9, a map dispatch with
-`dispatch_map` not 0, and a map write with VMA bit 25 set, which reads
-level 1. Like the other marks it is in the measurement structure and no
-rule of the machine reads it.
+makes. The uses are the reads of the map through MD in the step's own
+cycle: source 9 and a map dispatch with `dispatch_map` not 0. A started
+cycle (8.3) and a map write are not uses: on the CADR each reaches the
+map in the cycle after its step, when the previous step's write has
+landed, so it sees the new entry as T0's does (memo "Accessing Memory";
+for a level-2 write's level-1 index an inference from the memo, which
+the PROM assumes; `profiles/100/evidence/H18.md`). Like the other marks it is in the
+measurement structure and no rule of the machine reads it.
 
 ### 8.12 Stops that depend on an address
 
@@ -1602,7 +1606,7 @@ the test must fail under it.
 | 8.7 | A read and a write one word past the configured memory: all ones, no error bit, the store unchanged (under ASan); 17377400 and an unclaimed Unibus address: 0 and error-status bit 0 or bit 3 alone; a Unibus read with a register holding 177777 gives bits 31-16 zero | The store indexed without the check; an error bit set for memory; Xbus parity error set with Xbus NXM |
 | 8.8 | Reads of 766020 and 766022 (174377 and 10); a write of 1 and of 3 to 766006; a read of 766012 and of 766010 | Flag register 2 formed from the flag before the read's cycle; clock control accepting 3; the PC register returning a value |
 | 8.9, 8.10 | A map write with each pair of VMA bits 26 and 25, the level-1 entry changing in the both-set case; source 9 for entries with each permission, read after a refused cycle to another page | Level 2 indexed by the old level-1 entry; the address taken from VMA; source 9's bits 31 and 30 taken from the last cycle; bit 29 zero |
-| 8.11 | A map write followed by a read through the map, and the same with one step between: the H18 count is 1, then 0 | The mark kept for two steps; a map write with neither enable bit setting the mark |
+| 8.11 | A map write followed by source 9, by a map dispatch, and source 9 with one step between: the H18 count is 1, 1, then 0; a level-1 map write followed by a level-2 map write, and a level-2 map write followed by a started read: the count is 0 | The mark kept for two steps; a map write with neither enable bit setting the mark; a map write or a started cycle counted as a use |
 | 8.12 | A write to Unibus 772520 by a word that also pops the PDL buffer and returns: the stop names the address and direction, and the state equals that of the same step with the destination's cycle removed, flag 0; a second `lm_run` returns the stop again and `lm_save_state` refuses, until a boot signal | A word put in flight by a stopped read; the step ended at the cycle, so the pending control-store write is lost; a second `lm_run` that executes the next step |
 | 9 | A push at pointer 1023 and a pop at pointer 0; source 20 with destination 8 in one word; destination 12 in a word that reads source 21 | The pointer not reduced modulo 1,024; the destination written through the pointer before the pop |
 | 10.2 | H7 and H17: LC loaded with the address of each halfword of a word and advanced four times, recording which advances fetch, VMA, and bit 1 of the return target; the same in byte mode; an advance from 377777776 | Need-fetch computed from the old LC; VMA formed from the new LC; the carry out of LC reaching interrupt control or need-fetch |
