@@ -24,13 +24,13 @@ require "json"
 require_relative "lib/lm/band"
 require_relative "lib/lm/disk"
 require_relative "lib/lm/disk_label"
+require_relative "lib/lm/fef"
 require_relative "lib/lm/layout"
 require_relative "lib/lm/objects"
 require_relative "lib/lm/objects_table"
 require_relative "lib/lm/word"
 
 PROFILE = File.expand_path("../profiles/100", __dir__)
-table = ->(name) { JSON.parse(File.read(File.join(PROFILE, "#{name}.json"))) }
 
 # The partition named name's bytes, checked to lie in the image.
 def band_bytes(io, label, name, block_bytes:)
@@ -83,7 +83,7 @@ begin
   abort "usage: tools/object-walk IMAGE [BAND [AREA [NAMES]]]" unless (1..4).cover?(ARGV.size)
   disk = LM::Disk.load(PROFILE).table
   layout = LM::Objects::Layout.new(objects: LM::ObjectsTable.load(PROFILE), word: LM::Word.load(PROFILE),
-                                   fef: table.call("fef"))
+                                   fef: LM::Fef.load(PROFILE).table)
   layout_table = LM::Layout.load(PROFILE)
   areas = layout_table.areas.entries.to_h { [_1.name, _1.number] }
   bits = LM::Objects::Field.new(**layout_table.region_bits.entries

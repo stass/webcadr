@@ -57,6 +57,31 @@ fef_entry_word("entry").
 fef_entry_word("name").
 fef_entry_word("init").
 
+% The flags the call microcode's dispatch entries set beside their
+% handler; every one is stated, none other.
+#decl fef_flag_name(flag: string).
+fef_flag_name("P-BIT").
+fef_flag_name("R-BIT").
+fef_flag_name("INHIBIT-XCT-NEXT-BIT").
+
+% The functions whose syntax lists decide which syntaxes take an init
+% word: the assembler's, which emits init data, and the compiler's, which
+% allows an init form.
+#decl fef_syntax_witness(name: string).
+fef_syntax_witness("LAP-ARGP").
+fef_syntax_witness("VAR-COMPUTE-INIT").
+
+% The parts the compiler places after the fixed header, each by the
+% pseudo-op that places it.
+#decl fef_boxed_known(pseudo_op: string, part: string).
+fef_boxed_known("S-V-BLOCK", "value_cell_pointers").
+fef_boxed_known("SELF-FLAVOR", "self_flavor_name").
+fef_boxed_known("A-D-L", "adl").
+fef_boxed_known("QTAG QUOTE-BASE", "literals").
+fef_boxed_known("VARIABLES-USED-IN-LEXICAL-CLOSURES", "lexical_closure_codes").
+fef_boxed_known("DEBUG-INFO", "debugging_info").
+fef_boxed_known("PROGSA", "instructions").
+
 % The lists of microcode references: every symbolic use of a name the
 % table defines in the call microcode, and its reads of the header type.
 #decl fef_reference_list(name: symbol).
@@ -120,7 +145,7 @@ fef_reference_list(call_microcode_header_type_reads).
 
 % The call microcode's dispatch tables on ADL fields.
 #decl fef_adl_dispatch(id: symbol) one.
-#decl fef_dispatch_flag(adl_dispatch: fef_adl_dispatch, ordinal: 0..255, flag: string) lone per ordinal,
+#decl fef_dispatch_flag(adl_dispatch: fef_adl_dispatch, ordinal: 0..255, flag: fef_flag_name) lone per ordinal,
     lone per flag.
 #decl fef_dispatch_table(table: source, adl_dispatch: fef_adl_dispatch, ordinal: 0..255, field: string, when: string,
                          bits: 1..16) lone per table, lone per ordinal.
@@ -227,6 +252,7 @@ text(S, T) :- fef_source_role(S, T).
 text(E, T) :- fef_init_option_holds(E, _, T).
 text(I, T) :- fef_boxed_part(I, _, _, T, _, _).
 text(L, T) :- fef_adl_origin_from(L, T).
+text(E, H) :- fef_dispatch_entry(E, _, _, _, H).
 
 % ---- Lists ----
 
@@ -340,15 +366,20 @@ accessor_size :: :- fef_accessor_byte(A, _, Z), fef_accessor(A, _, _, _, _, F), 
 accessor_undefined :: :- fef_accessor(A, _, _, _, _, _), not fef_accessor_byte(A, _, _), not status(A, unverified).
 accessor_defined :: :- fef_accessor(A, _, _, _, _, F), fef_field(F, _, _), not fef_accessor_byte(A, _, _).
 accessor_unverified :: :- status(A, unverified), fef_accessor_byte(A, _, _).
+accessor_fits :: :- fef_accessor_byte(_, P, Z), P + Z > 32.
 
-% The start PC is a defined field of a header word an accessor reads.
+% The start PC is a defined field of the header word FEF-INITIAL-PC reads;
+% the start PC in words is that field without its low bit.
 start_word :: :- fef_start_pc(_, W, N, _, _, _, _), not fef_header_word(N, W).
 start_field :: :- fef_start_pc(_, _, _, F, P, Z, _), not fef_field(F, P, Z).
-start_accessor :: :- fef_start_pc(_, W, _, F, _, _, _), not fef_accessor(_, _, _, W, _, F).
+start_accessor :: :- fef_start_pc(_, W, _, F, _, _, _), not fef_accessor(_, _, "FEF-INITIAL-PC", W, _, F).
 start_in_words :: :- fef_start_pc(_, _, _, _, _, _, F), not fef_field(F, _, _).
+start_in_words_byte :: :- fef_start_pc(_, _, _, _, P, Z, F), fef_field(F, _, _), Q = P + 1, Y = Z - 1,
+    not fef_field(F, Q, Y).
 
-% A word's halfwords: the even PC's from bit 0, the odd PC's above it,
-% together the word.
+% A word's two halfwords: the even PC's from bit 0, the odd PC's above
+% it, together the word.
+fetch_halves :: :- fef_instruction_fetch(_, _, H, _), H != 2.
 fetch_even :: :- fef_fetch_half(_, even_pc, _, P, _), P != 0.
 fetch_odd :: :- fef_fetch_half(_, even_pc, _, _, Z), fef_fetch_half(_, odd_pc, _, P, _), P != Z.
 fetch_word :: :- fef_instruction_fetch(_, _, H, _), fef_fetch_half(_, _, _, _, Z), H * Z != 32.
@@ -386,6 +417,23 @@ init_option_code :: :- fef_init_option(E, _, N, C), fef_init_word(E, F, _), not 
 init_syntaxes :: :- fef_init_word(E, _, _), not fef_init_syntax(_, E, _, _, _).
 init_options :: :- fef_init_word(E, _, _), not fef_init_option(E, _, _, _).
 
+% The syntaxes that take an init word are those both witnesses' syntax
+% lists among the entry words' sources name, and no other; each witness
+% names at least one.
+#decl fef_witness_syntax(source: source, syntax: string).
+fef_witness_syntax(S, N) :- derived_from(E, S), fef_adl_entry_words(E), fef_source_syntax(S, _, N).
+#decl fef_witness_listed(name: string).
+fef_witness_listed(W) :- fef_witness_syntax(S, _), source(S, _, W).
+init_witness :: :- fef_syntax_witness(W), not fef_witness_listed(W).
+init_witness_known :: :- fef_witness_listed(W), not fef_syntax_witness(W).
+init_witness_syntax :: :- fef_witness_syntax(_, N), fef_init_word(_, _, F), not fef_list_code(F, _, N).
+#decl fef_witness_misses(syntax: string).
+fef_witness_misses(N) :- fef_witness_syntax(_, N), fef_witness_syntax(S, _), not fef_witness_syntax(S, N).
+#decl fef_witnessed(syntax: string).
+fef_witnessed(N) :- fef_witness_syntax(_, N), not fef_witness_misses(N).
+init_syntax_witnessed :: :- fef_init_syntax(_, _, _, N, _), not fef_witnessed(N).
+init_syntax_selected :: :- fef_witnessed(N), not fef_init_syntax(_, _, _, N, _).
+
 % The entry words are unverified exactly when the other walker pops a
 % word for other options, which it names as a conflict.
 entry_words_conflict :: :- status(E, unverified), fef_adl_entry_words(E), not conflicts_with(E, _).
@@ -399,6 +447,8 @@ dispatch_wide :: :- fef_dispatch_table(_, _, _, F, _, B), fef_field(F, _, Z), B 
 dispatch_narrow :: :- fef_dispatch_table(T, _, _, F, _, B), fef_field(F, _, Z), B < Z, not status(T, unverified).
 dispatch_full :: :- status(T, unverified), fef_dispatch_table(T, _, _, F, _, B), fef_field(F, _, B).
 dispatch_conflict :: :- status(T, unverified), fef_dispatch_table(T, _, _, F, _, _), not fef_conflict_name(T, F).
+handler_flag :: :- fef_dispatch_entry(_, _, _, _, H), fef_flag_name(H).
+dispatch_flags :: :- fef_flag_name(F), not fef_dispatch_flag(_, _, F).
 entry_in_order :: :- fef_dispatch_entry(_, _, K, V, _), K != V.
 entry_range :: :- fef_dispatch_entry(_, T, _, V, _), fef_dispatch_table(T, _, _, _, _, B), V > shl(1, B) - 1.
 entry_count :: :- fef_dispatch_table(T, _, _, _, _, B), M = shl(1, B) - 1, not fef_dispatch_entry(_, T, _, M, _).
@@ -413,7 +463,8 @@ default_flag_known :: :- fef_dispatch_default(_, _, G), not fef_dispatch_flag(_,
 
 % ---- The boxed layout ----
 
-% The last part is the code, always emitted.
+% The last part is the code, always emitted; every known part is placed,
+% by its own pseudo-op, and no other.
 #decl fef_boxed_ordinal(ordinal: 0..255).
 fef_boxed_ordinal(K) :- fef_boxed_part(_, K, _, _, _, _).
 #decl fef_boxed_last(part: fef_boxed_part).
@@ -421,11 +472,14 @@ fef_boxed_last(I) :- fef_boxed_part(I, K, _, _, _, _), J = K + 1, not fef_boxed_
 boxed_parts :: :- fef_boxed_layout(_, _), not fef_boxed_ordinal(0).
 boxed_code_last :: :- fef_boxed_last(I), fef_boxed_part(I, _, _, P, _, _), P != "instructions".
 boxed_code_always :: :- fef_boxed_last(I), fef_boxed_part(I, _, _, _, _, true).
+boxed_known :: :- fef_boxed_part(_, _, O, P, _, _), not fef_boxed_known(O, P).
+boxed_complete :: :- fef_boxed_known(_, P), not fef_boxed_part(_, _, _, P, _, _).
 
 % ---- Fast FEFs ----
 
-% The types are the header types named FAST-FEF; each header-type
+% The types are the header types named FAST-FEF, at least one; each header-type
 % dispatch has an entry for each of their codes and no other.
+fast_types :: :- fef_fast_fef(_, _, _), not fef_fast_type(_, 0, _, _).
 fast_type_name :: :- fef_fast_type(_, _, N, _), index(N, "FAST-FEF") = 0.
 fast_dispatch_codes :: :- fef_header_dispatch(T, _), fef_fast_type(_, _, _, C), not fef_header_dispatch_entry(_, T, _, C).
 fast_dispatch_types :: :- fef_header_dispatch_entry(_, _, _, C), not fef_fast_type(_, _, _, C).
@@ -462,4 +516,5 @@ fast_none_emitted :: :- fef_fast_fef(_, none, _), fef_compiler_header_type(_, _,
 fef_defined(N) :- fef_code(_, _, _, N, _, _).
 fef_defined(N) :- fef_constant(_, _, _, N, _).
 fef_defined(N) :- fef_accessor(_, _, N, _, _, _).
+fef_defined(N) :- fef_header_length_name(_, _, N).
 reference_defined :: :- fef_reference(_, microcode_references, _, N), not fef_defined(N).

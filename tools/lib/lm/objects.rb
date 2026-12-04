@@ -7,7 +7,7 @@ require_relative "error"
 module LM
   # Reads objects out of a band's memory with the objects table
   # (LM::ObjectsTable, profiles/100/objects.dl), the word table's fields and names (the
-  # LM::Word model of word.dl) and the FEF name word (fef.json): the
+  # LM::Word model of word.dl) and the FEF name word (the LM::Fef table): the
   # regions of an area, the object boundaries in a region, and a symbol's
   # print name.
   #

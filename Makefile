@@ -200,15 +200,16 @@ $(BUILD)/gen/src/isa/decode_tables.h: profiles/100/isa.dl profiles/100/documents
 	AWK="$(AWK)" $(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/address_layout.h: profiles/100/layout.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/layout.dl profiles/100/io.json profiles/100/fef.json FORCE
+$(BUILD)/gen/include/lm/address_layout.h: profiles/100/layout.dl profiles/100/fef.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/layout.dl profiles/100/rules/fef.dl profiles/100/io.json FORCE
 	@mkdir -p $(@D)
 	AWK="$(AWK)" $(RUBY) tools/gen-address-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/fef_layout.h: FORCE
+$(BUILD)/gen/include/lm/fef_layout.h: profiles/100/fef.dl profiles/100/documents.dl \
+		profiles/100/rules/fef.dl profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-fef-layout profiles/100/fef.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-fef-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/transport_table.h: FORCE

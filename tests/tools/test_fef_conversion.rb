@@ -123,7 +123,8 @@ class TestFefConversion < Minitest::Test
       %w[adl_list_field list_field_name list_field_defined code_fits],
     "an ADL list shifted off its field is unverified, in conflict with it" =>
       %w[shift_off_field shift_on_field shift_conflict],
-    "a byte specifier is position*64+size and fits a 32-bit word" => %w[byte_named byte_needed byte_value byte_fits],
+    "a byte specifier is position*64+size and fits a 32-bit word" =>
+      %w[byte_named byte_needed byte_value byte_fits accessor_fits],
     "fields agree between sections (one definition per name)" => %w[constant_list field_once],
     "a mask entry must equal its field's mask; plain values are fields or masks" =>
       %w[mask_named mask_field mask_value mask_conflict mask_unverified plain_value],
@@ -131,7 +132,8 @@ class TestFefConversion < Minitest::Test
       %w[accessor_word accessor_position accessor_size accessor_undefined accessor_defined accessor_unverified],
     "start_pc: the field FEF-INITIAL-PC reads, of word word_name" =>
       %w[start_word start_field start_accessor start_in_words],
-    "instruction_fetch: two halfwords to a word, even PC low" => %w[fetch_even fetch_odd fetch_word],
+    "start_pc: %%FEFH-PC-IN-WORDS is the start field less its low bit" => %w[start_in_words_byte],
+    "instruction_fetch: two halfwords to a word, even PC low" => %w[fetch_halves fetch_even fetch_odd fetch_word],
     "limit_pc: two halfwords to a word; the length accessor reads field of word" =>
       %w[limit_halfwords limit_word limit_accessor limit_accessor_byte],
     "fast_argument_option: word, argument descriptor format, defined flag" =>
@@ -140,14 +142,19 @@ class TestFefConversion < Minitest::Test
       %w[adl_word adl_bound_field adl_origin_unit adl_length_unit],
     "adl_entry_words: name and init words read with defined fields and codes" =>
       %w[name_word_value init_field init_syntax_field init_syntax_code init_option_code init_syntaxes init_options],
+    "init_word syntaxes: those both the assembler's and the compiler's lists name" =>
+      %w[init_witness init_witness_known init_witness_syntax init_syntax_witnessed init_syntax_selected],
     "adl_entry_words is unverified when the walkers disagree" => %w[entry_words_conflict entry_words_settled],
     "adl_dispatch: each field value has its handler; a narrower table is unverified if it covers the values" =>
       %w[dispatch_field dispatch_wide dispatch_narrow dispatch_full dispatch_conflict entry_in_order entry_range
          entry_count dispatch_covers value_name value_name_needed entry_flag_known default_flag_known],
     "boxed_layout: the last part is the unconditional instructions" =>
       %w[boxed_parts boxed_code_last boxed_code_always],
+    "boxed_layout: every known part once, by its pseudo-op" => %w[boxed_known boxed_complete],
+    "a dispatch entry has one target besides its flags, P-BIT, R-BIT and INHIBIT-XCT-NEXT-BIT" =>
+      %w[handler_flag dispatch_flags],
     "fast_fef: unused only when the dispatches stop, nothing reads or emits the types" =>
-      %w[fast_type_name fast_dispatch_codes fast_dispatch_types fast_entry_items fast_reads_field fast_none_derived
+      %w[fast_types fast_type_name fast_dispatch_codes fast_dispatch_types fast_entry_items fast_reads_field fast_none_derived
          fast_unknown_unverified fast_none_dispatched fast_none_compiled fast_none_illop fast_none_reads
          fast_none_emitted],
     "microcode_references name what the table defines" => %w[reference_defined]

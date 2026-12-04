@@ -11,21 +11,22 @@
 #
 #   tools/gen-address-layout profiles/100 > include/lm/address_layout.h
 #
-# It reads PROFILE-DIR/layout.dl (LM::Layout, which runs the vendored awklog
-# with $AWK), PROFILE-DIR/io.json and PROFILE-DIR/fef.json.
+# It reads PROFILE-DIR/layout.dl and PROFILE-DIR/fef.dl (LM::Layout and
+# LM::Fef, which run the vendored awklog with $AWK) and PROFILE-DIR/io.json.
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
 require "json"
+require_relative "lib/lm/fef"
 require_relative "lib/lm/gen/address_layout"
 require_relative "lib/lm/layout"
 
 abort "usage: tools/gen-address-layout PROFILE-DIR" unless ARGV.size == 1
 profile_dir = ARGV.first
 begin
-  io, fef = %w[io fef].map { JSON.parse(File.read(File.join(profile_dir, "#{_1}.json")), symbolize_names: true) }
-  print LM::Gen::AddressLayout.call(layout: LM::Layout.load(profile_dir), fef:, io:,
+  io = JSON.parse(File.read(File.join(profile_dir, "io.json")), symbolize_names: true)
+  print LM::Gen::AddressLayout.call(layout: LM::Layout.load(profile_dir), fef: LM::Fef.load(profile_dir).symbolized_table, io:,
                                     profile: File.basename(File.expand_path(profile_dir)))
 rescue LM::Error, JSON::ParserError, SystemCallError => e
   abort "gen-address-layout: #{e.message}"

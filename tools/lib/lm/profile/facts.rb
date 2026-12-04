@@ -114,6 +114,8 @@ module LM
         raise ExtractError, "a facts comment is one line of printable ASCII: #{text.inspect}"
       end
 
+      # One fact as its line of a facts file, its values formatted by the
+      # schema's column types; the test cases' fact editor writes with it too.
       def format_fact(fact, schema)
         columns = schema.fetch(fact.relation) { raise ExtractError, "no relation #{fact.relation} in the schema" }
         unless fact.values.keys.sort == columns.keys.sort
@@ -162,7 +164,7 @@ module LM
                             "underscores, and not #{RESERVED.join(', ')}"
       end
 
-      private_class_method :extracted, :header, :format_section, :comment_text, :format_fact, :integer,
+      private_class_method :extracted, :header, :format_section, :comment_text, :integer,
                            :string, :symbol
     end
   end

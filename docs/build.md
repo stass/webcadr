@@ -232,7 +232,7 @@ fails rather than write output from a malformed one. The set:
   from `profiles/100/layout.dl` (through `LM::Layout`, whose rules
   `profiles/100/rules/layout.dl` check the table), the `windows` aliases of
   `profiles/100/io.json` and the `instruction_fetch` rule of
-  `profiles/100/fef.json`: the page geometry, the paged space, the gap,
+  `profiles/100/fef.dl` (through `LM::Fef`): the page geometry, the paged space, the gap,
   the direct windows and their 24-bit forms the access funnel
   (`src/core/mem.c`) routes with, the M-memory size, the page hash table
   entry size, and the halfword a code fetch selects. The rules refuse
@@ -246,13 +246,17 @@ fails rather than write output from a malformed one. The set:
   with bit `mapped_bits` clear, and a halfword rule other than the two
   16-bit halves of a word.
 * `include/lm/fef_layout.h`, which `tools/gen-fef-layout`
-  (`tools/lib/lm/gen/fef_layout.rb`) writes from `profiles/100/fef.json`:
-  the FEF header word indexes and fields, the start PC, halfword fetch and
-  limit PC, the fast argument option, the ADL bounds, and the ADL entry
-  fields and codes of the ADL walk that the FEF reader (`src/isa/fef.c`)
-  uses. The generator refuses a table whose start PC, fetch, limit, ADL
-  location or ADL entry-word rule is not the one the reader implements,
-  and marks the ADL bounds unverified while the table marks the guest's
+  (`tools/lib/lm/gen/fef_layout.rb`) writes from `profiles/100/fef.dl`
+  (through `LM::Fef`, whose rules `profiles/100/rules/fef.dl` check the
+  table): the FEF header word indexes and fields, the start PC, halfword
+  fetch and limit PC, the fast argument option, the ADL bounds, and the
+  ADL entry fields and codes of the ADL walk that the FEF reader
+  (`src/isa/fef.c`) uses. The generator refuses a table that is not the
+  one the reader implements: a start PC, fetch, limit, ADL location or ADL
+  entry-word rule other than the reader's, other fetch halves, ADL bounds
+  or entry fields other than the ones the reader names, fast-option
+  fields other than the argument descriptor's, or a bit-set code of 32 or
+  more; and it marks the ADL bounds unverified while the table marks the guest's
   ADL accessors so.
 * `tools/lm/catalog_rows.h`, which `tools/gen-catalog-rows`
   (`tools/lib/lm/gen/catalog_rows.rb`) writes from

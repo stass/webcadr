@@ -10,7 +10,7 @@ module LM
     # Turns a profile's layout table (the LM::Layout model of
     # profiles/*/layout.dl), the window aliases of its io table
     # (profiles/*/io.json `windows`) and the instruction-fetch rule of its
-    # fef table (profiles/*/fef.json), both parsed with symbolized keys,
+    # fef table (the LM::Fef table), both with symbolized keys,
     # into the C header include/lm/address_layout.h that the access funnel
     # (src/core/mem.c) routes with.
     #

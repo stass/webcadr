@@ -23,7 +23,20 @@ module LM
   # list comes back in its ordinal order. metadata holds the exported
   # metadata relations.
   module Fef
-    Model = Data.define(:table, :metadata)
+    Model = Data.define(:table, :metadata) do
+      # A fresh copy of the table with Symbol keys, the shape the C
+      # generators read (LM::Gen::FefLayout, LM::Gen::AddressLayout).
+      def symbolized_table = symbolized(table)
+
+      private def symbolized(value)
+        case value
+        when Hash then value.to_h { |key, inner| [key.to_sym, symbolized(inner)] }
+        when Array then value.map { symbolized(_1) }
+        when String then value.dup
+        else value
+        end
+      end
+    end
 
     I = Integer
     O = Datalog::Octal

@@ -4,6 +4,7 @@
 
 require "json"
 require "minitest/autorun"
+require_relative "../../tools/lib/lm/fef"
 require_relative "../../tools/lib/lm/gen/address_layout"
 require_relative "../../tools/lib/lm/layout"
 
@@ -16,7 +17,8 @@ require_relative "../../tools/lib/lm/layout"
 class TestGenAddressLayout < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   LAYOUT = LM::Layout.load(PROFILE)
-  IO_TABLE, FEF = %w[io fef].map { JSON.parse(File.read(File.join(PROFILE, "#{_1}.json")), symbolize_names: true) }
+  IO_TABLE = JSON.parse(File.read(File.join(PROFILE, "io.json")), symbolize_names: true)
+  FEF = LM::Fef.load(PROFILE).symbolized_table
   G = LM::Gen::AddressLayout
 
   def generate(layout: LAYOUT, fef: FEF, io: IO_TABLE) = G.call(layout:, fef:, io:, profile: "100")

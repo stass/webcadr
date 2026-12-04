@@ -7,19 +7,23 @@
 # word indexes and fields, start PC, halfword fetch, limit PC, fast argument
 # option and ADL bounds (tools/lib/lm/gen/fef_layout.rb).
 #
-#   tools/gen-fef-layout profiles/100/fef.json > include/lm/fef_layout.h
+#   tools/gen-fef-layout profiles/100 > include/lm/fef_layout.h
+#
+# It reads PROFILE-DIR/fef.dl (LM::Fef, which runs the vendored awklog with
+# $AWK); rules/fef.dl has checked the table, so the generator checks only
+# that it is the table src/isa/fef.c implements.
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
-require "json"
+require_relative "lib/lm/fef"
 require_relative "lib/lm/gen/fef_layout"
 
-abort "usage: tools/gen-fef-layout FEF-JSON" unless ARGV.size == 1
-path = ARGV.first
+abort "usage: tools/gen-fef-layout PROFILE-DIR" unless ARGV.size == 1
+profile_dir = ARGV.first
 begin
-  table = JSON.parse(File.read(path), symbolize_names: true)
-  print LM::Gen::FefLayout.call(table, profile: File.basename(File.dirname(path)))
-rescue LM::Error, JSON::ParserError, SystemCallError => e
+  print LM::Gen::FefLayout.call(LM::Fef.load(profile_dir).symbolized_table,
+                                profile: File.basename(File.expand_path(profile_dir)))
+rescue LM::Error, SystemCallError => e
   abort "gen-fef-layout: #{e.message}"
 end

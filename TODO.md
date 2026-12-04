@@ -251,16 +251,24 @@ that falls outside or between its packages.
   of a record's `derived_from` and `conflicts_with` elements is carried
   only by their ids' `from<k>` and `conflict<k>` suffixes; give them an
   ordinal if a reader comes to depend on it.
-- [Medium] tools/gen-fef-layout, tools/gen-address-layout,
-  tools/lib/lm/objects.rb (tools/object-walk), Makefile: stage A2 of the fef
-  conversion: read the table through LM::Fef (the Hash it rebuilds), drop
-  the generator checks rules/fef.dl now holds (test_fef_conversion's
-  HOMES) and keep those that bind the table to src/isa/fef.c (RULES, the
-  fetch halves' bits, the entry-word order, the ADL and fast-option field
-  names, the ADL label reads, codes below 32), and write the negative
-  cases of rules/fef.dl's constraints against the facts. The extractor
-  already writes fef.dl through LM::Profile::FefFacts (A3). Stage B then
-  deletes fef.json, its tests' JSON reads and the transitional test.
+- [Medium] profiles/100/fef.json, tests/tools/test_fef_conversion.rb:
+  stage B of the fef conversion: delete fef.json, the extractor's JSON
+  output of it and the transitional test; the tests that still read
+  fef.json (test_objects; the comments of test_layout_conversion and
+  test_lm_census) move to
+  LM::Fef, and the "Generated ... from" lines of fef_layout.h and
+  address_layout.h (and the comments citing `fef.json` in src/isa/fef.c,
+  include/lm/fef.h, include/lm/mem.h, tests/unit/test_fef.c and
+  tools/lib/lm/fef.rb) name fef.dl.
+- [Medium] profiles/100/rules/fef.dl: an accessor of a field the fef
+  table does not define (`FEF-LENGTH` reads `%%Q-POINTER`, from the word
+  table) has its byte checked only to fit the word, so a wrong position or
+  size passes and reaches `LM_FEF_LENGTH_POS`/`_MASK`. Check it against
+  word.dl's field (load word.dl's facts beside fef.dl, or have
+  gen-fef-layout compare it with LM::Word).
+- [Low] tests/tools/test_isa_rules.rb: edits isa.dl through its own copy
+  of the schema-driven fact editor; use tests/tools/fact_editor.rb, which
+  test_fef_rules.rb shares.
 - [Low] profiles/100/rules/fef.dl: annotation rows are not tied to the
   records they annotate (`fef_init_option_holds` to an init option,
   `fef_source_label`/`_role`/`_syntax` to a derived_from source,
@@ -552,8 +560,6 @@ that falls outside or between its packages.
   one region-table accessor, so the census walks only regions the decoder
   vouched for. (Both already accept a region's extent by one rule,
   `lm_band_region_extent_valid`.)
-- [Low] tools/lib/lm/gen/fef_layout.rb: `adl_walk_block` does not check
-  that the name code and init codes fit their fields.
 - [Low] tools/lib/lm/decode_tables.rb `name`: a private helper of an
   `extend self` module that hides `Module#name`, so
   `LM::DecodeTables.name` raises `NoMethodError`; rename it (for example
