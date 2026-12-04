@@ -54,6 +54,14 @@ addresses. An address of a device usim models and the engine does not
 either flag register and a write of 1 to clock control act as usim's,
 and every other access stops (`microcode-engine.md` 3.3).
 
+**Stops.** Every stop of this contract is decided from the address, the
+direction and, for the disk controller's START, the command register,
+before the access changes anything: the device record is as it was
+before the access, and no error bit or interrupt is raised. The machine
+contract (8.12) gives what the step then does and the one form of the
+report: the step's address and word, the physical address, the
+direction, and the detail this contract names, if any.
+
 ## 2. The device record
 
 The DEVS section of the state image (`microcode-engine.md` 6.2) holds
@@ -284,7 +292,7 @@ interrupt changes and no completion follows (`start_offline`).
 | 4 | seek | moves to the disk address's position; seek error if outside the geometry; attention set |
 | 5 | at ease, and with bit 9 recalibrate, and with bit 8 fault clear, in that order | at ease clears attention; recalibrate moves to block 0 and clears fault and seek error and sets attention; fault clear clears fault |
 | 6 | offset clear | none |
-| any other | | stop `UNIMPLEMENTED` naming the command word (`unsupported_commands`) |
+| any other | | stop `UNIMPLEMENTED`, decided before the START changes anything, with the command word as the report's detail (`unsupported_commands`) |
 
 Seek, at ease, recalibrate and fault clear leave the disk-address
 register as it was. Unit 0's seek error, fault and attention change only

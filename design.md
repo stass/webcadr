@@ -267,14 +267,15 @@ like the other diagnostic registers. Bit 5 is PROM-disable, and the rest
 are stored and inert, as in usim; the memo's boot (bit 7) and reset (bit
 6) are recorded as the discrepancy. **Reset** is usim's: it clears the
 halt and the mode register, which enables the PROM, sets the page-fault
-flag and leaves the pending group as it was. A bus reset
-is a different operation and leaves the mode register alone. **The boot
-signal** is reset followed by a forced call to location 0, so the PROM
-runs; it clears no memory, disk or device register. Its sources are
-power-on and the host. It gives a cold
-boot only: a boot that keeps the running world is not offered until H20
-establishes where the boot character is held and what such a boot
-preserves (engine 3.7).
+flag and leaves the pending group as it was. A bus reset is a different
+operation and leaves the mode register alone. **The boot signal** is
+reset followed by a trap to location 0 that inhibits the instruction
+already fetched, so the PROM runs; it clears no memory, disk or device
+register. Its sources are power-on and the host. `lm_boot_signal` takes
+cold or warm and presents that code as a keyboard word: the PROM reloads
+the microcode either way, and the microcode's boot path reads the word
+and reloads the band (cold) or keeps main memory (warm) (engine 3.7,
+5.2; [machine contract](docs/machine-contract.md) 12.3).
 
 ### 4.4 Language and generated code
 

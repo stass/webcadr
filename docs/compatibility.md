@@ -40,3 +40,10 @@ These `profiles/100/cadr.json` entries have the same status.
 | `conditional_alu` `decode` | schematic sheet 3D04, the decoder of the multiply and divide steps |
 | `conditional_alu` `carry` | the ALUC4 schematic sheet |
 | `conditional_alu` `divide_bits_6_and_5` | the ALUC4 schematic sheet |
+| `bus_access` `unclaimed_unibus` | H11 for the value read; H19, the bus-address histogram |
+| `unibus_addresses` `tape_controller` | H19, the bus-address histogram |
+| `xbus_io_devices` `tv_memory` | H11 and H19: the TV schematic and the bus-address histogram |
+| `xbus_io_devices` `color_tv_memory`, `color_tv_control` | H19, the bus-address histogram with the color TV off |
+| `xbus_io_devices` `tv_control` | H11: the TV schematic |
+| `xbus_io_devices` `prom_parity_fix_word` | H19; the bus interface schematic for the value read |
+| `reset_and_boot` `reset_fault_flag` | H9b: the comparison at the PROM's exit |

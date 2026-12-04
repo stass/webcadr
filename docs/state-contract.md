@@ -86,7 +86,7 @@ therefore the image version.
 | OA register | u64, bits 25-0 the low half and bits 47-26 the high half, ORed into the next word that executes and cleared as that word takes it, before it executes | Engine 3.2, 3.6; `cadr.json` `sequencing` `oa_modification` (provisional; default usim's: an inhibited step leaves OA pending) |
 | A read's word due in MD | `md_due`, the number of step starts until the word replaces MD: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.json` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the one that started the read, 0 for a refused read) |
 | A control-store write due in the next step | `bits` bit 5; `cs_address` (14 bits); `cs_word` (48 bits) | Engine 3.2, 3.6; `cadr.json` `transfer_types` (usim's timing) |
-| A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
+| A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written or as reset cleared it, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write or the reset | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
 
 **A read's word, step by step.** A read started in step s leaves
 `md_due` 2 and the word in `md_word`. Step s + 1 starts by lowering
@@ -100,10 +100,11 @@ register's bit 5 while bit 6 is set, and bit 5 itself otherwise. A
 mode-register write that changes bit 5 makes the change due at the end
 of its step by setting bit 6. The end of the next step completes the
 change and clears bit 6, unless that step's own write makes a new
-change due (engine 3.2). Nothing else changes the mode register between
-the two steps: reset does, but only as part of the boot signal, whose
-forced call fetches afresh and so completes a pending change (engine
-3.7; provisional, H9b). The value the next fetch uses is therefore
+change due (engine 3.2). Reset, which only the boot signal performs, clears the mode register
+between two steps, and its clearing of bit 5 is a change like a
+write's: it leaves bit 6 holding the value the next step's fetch would
+have used, so that fetch is unchanged and every later one uses the PROM
+(engine 3.7; machine contract 11.3; provisional, H9b). The value the next fetch uses is therefore
 always derived from bit 6 and the mode register, and every combination
 of the two is valid.
 
@@ -629,9 +630,12 @@ the step `upc` and the pending group describe. A load accepts an image
 in either time mode, and the machine continues from the image's `vtime`
 (engine 9.2, decision O2).
 
-**Saving.** `lm_save_state` refuses a machine stopped `FAULT` (decision
-O4): such a machine is not known to be whole, and the image does not
-hold the stop, so a saved image would bring it back as runnable. A
+**Saving.** `lm_save_state` refuses a machine stopped `FAULT` or
+`UNIMPLEMENTED` (decision O4). A machine stopped `FAULT` is not known
+to be whole, and one stopped `UNIMPLEMENTED` has reached hardware the
+engine does not model, possibly with an access dropped (machine
+contract 8.12). The image does not hold the stop, so a saved image
+would bring either back as runnable. A
 diagnostic dump is a separate tool.
 
 The fork's export (engine 7.5) writes the same sections from the
@@ -677,10 +681,10 @@ under test ran.
 | Layout coverage | The generator accepts the layout file, and its tables equal this document's | A layout file with one CPU byte in no field, and one with two fields overlapping: the generator fails |
 | Facts | `lm_state_facts` on V's and Vp's prefixes returns their configured frames, disk blocks, flags and present sections, and rejects `size-over-max`, `size-over-limit`, `frames-0` and `disk-blocks-0` with their rules | A facts reader that skips P2: `frames-0` is accepted |
 | Load refusals | Every sample of section 5 is refused, and the core and overlay are byte-identical before and after | Each refusal removed in turn from `lm_load_state`; and a loader that writes the recorded blocks before checking the overlay's capacity, caught by the before-and-after comparison |
-| Save after `FAULT` | `lm_save_state` refuses a machine stopped `FAULT` and saves one stopped `HALT` | The refusal removed: the save succeeds |
+| Save after a terminal stop | `lm_save_state` refuses a machine stopped `FAULT` and one stopped `UNIMPLEMENTED`, and saves one stopped `HALT` | Either refusal removed: the save succeeds |
 | Round trip | An image read and written again is byte-identical, for V, Vp and an image taken with every pending item present | A writer that writes `md_word` as 0 |
 | Resume after any step | Run T0 n steps, save, load into a fresh core, run m more: the image equals the one from n + m steps without the load, for n at each pending item's step in the H17 and H18 microprograms, the PROM's exit included | A loader that drops the pending control-store write; a loader that drops the pending PROM-disable change |
-| Boot signal across a PROM-disable change | A boot signal between a write that disables the PROM and the next step runs PROM location 0 | A boot signal that leaves the change pending, so location 0 comes from the control store |
+| Boot signal across a PROM-disable change | A boot signal raised between a write that disables the PROM and the next step, and one raised while the PROM is disabled: the image saved after the signal holds bit 6 as the value the next fetch would have used (0, then 1), the next step is inhibited, and the step after it executes PROM location 0 | A reset that leaves the mode register's bit 5 set, so location 0 comes from the control store; a reset that clears bit 6, so the inhibited step's fetch changes source |
 | Digest encoding | The control-store digest of IMEM equals the digest the fetch source computes for the loaded words | A fetch source that hashes words big-endian |
 | Fuzz | The libFuzzer target on the C reader runs under ASan and UBSan, its inputs bounded well below the maximum image; F2 is covered by its samples | Not seeded: a sanitizer report is a failure |
 
@@ -700,5 +704,6 @@ under test ran.
   structure with the H12 and H14 counters, outside the machine structure
   and the image (engine 6.1); a load that clears them can miss at most
   one read in the H18 count.
-* **O4. Saving after `FAULT`.** `lm_save_state` refuses a machine
-  stopped `FAULT`, so no image brings it back as runnable.
+* **O4. Saving after a terminal stop.** `lm_save_state` refuses a
+  machine stopped `FAULT` or `UNIMPLEMENTED`, so no image brings it back
+  as runnable.

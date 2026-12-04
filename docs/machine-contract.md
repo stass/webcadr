@@ -12,8 +12,12 @@ and reads neither the reference simulator nor the microcode.
 Sections 1 to 7 give the machine state, the step, the four instruction
 classes, the functional sources and destinations, the ALU, the BYTE
 instruction, and the JUMP and DISPATCH instructions with everything that
-changes the order of execution. Sections 8 to 12 give the memory
-interface, the instruction stream, the fetch source and reset.
+changes the order of execution. Sections 8 to 12 give memory cycles, the
+map and the bus access; PDL buffer addressing; the instruction stream
+and interrupts; the fetch source and its generation; and the mode
+register, reset, the boot signal, the halt and power-on. Device
+registers are the [device contract](device-contract.md)'s, and the
+layout of a state image the [state contract](state-contract.md)'s.
 
 **Conventions.** Numbers are decimal unless marked octal. Bit 0 is the
 least significant; a field is written high-low (`word` `bit_numbering`).
@@ -67,7 +71,7 @@ The pending group holds:
 | `oa` | 48 bits, zero when no modification waits: bits 25-0 the low half, bits 47-26 the high half | destinations 14 and 15 (4.2) | 2.1 |
 | control-store write | present or absent; a 14-bit address and a 48-bit word | a JUMP with R and P set (7.6) | 2.1 |
 | read in flight | section 8 | section 8 | 2.1 |
-| PROM-disable change | section 11 | section 12 | 2.1 |
+| PROM-disable change, `due` | 1 bit (11.1) | 2.1 step 9 and reset (11.3) | `fetch` (11.2) |
 
 `oa` needs no flag saying whether a modification waits: ORing a zero half
 into a word changes nothing, so a nonzero `oa` is a pending one
@@ -182,6 +186,11 @@ The forms are tested in the order S1 to S7 and the report names the
 first that holds. An inhibited step is not checked: its word has no
 effect. Section 8 adds the stops that depend on a bus address; they are
 not forms of the word and this rule does not cover them.
+
+An `UNIMPLEMENTED` stop, of this table or of 8.12, is terminal:
+`lm_run` executes no further step and returns the stop again until a
+boot signal or the load of a state image, and `lm_save_state` refuses
+the machine (engine section 10; `docs/state-contract.md` 5).
 
 `HALT` is the machine stopping itself and is not in this table (2.1
 step 12).
@@ -751,39 +760,728 @@ word at 301, then stores W. A later fetch of 301 reads W.
 
 ## 8. Memory cycles and the map
 
-Part 2 of this contract (plan S2.1b). Part 1 relies on it for: the
-delivery of a read's word to MD (2.1 step 5); the cycles and the map
-write that destinations 17-19 and 25-27 start (4.2); the layout of
-source 9 (4.1); the level-2 entry a map dispatch reads (7.4 rule 2); the
-page-fault flag JUMP conditions 4 to 6 test (7.3); the map's write mark
-(2.4); and the stops that depend on a bus address (2.3).
+The processor reaches main memory and every device through one
+operation, the memory cycle. VMA holds the address and MD the data; the
+map turns the address into a physical one and says whether the cycle is
+allowed; the bus access performs it. T0 does all of this in the step
+that starts the cycle (`memory_interface` `cycle_timing` [D]). The one
+effect left for later steps is a read's word, which reaches MD two steps
+on (8.4). There are no waits, no clock phases and no memory parity
+(`memory_interface` `parity_trap`; engine 3).
+
+In sections 8 to 12 physical addresses, Unibus addresses, page numbers
+and register values written with a leading address are octal; bit
+numbers and everything else are decimal unless marked.
+
+### 8.1 VMA and MD
+
+VMA and MD are 32-bit registers. Sources 8 and 10 read them and
+destinations 16-19 and 24-27 load them (4.1, 4.2; `memory_interface`
+`vma`, `md`). The map uses bits 23-0 of an address and ignores bits
+31-24. VMA bits 31-24 are stored and read back; only a map write uses
+them (8.9).
+
+A cycle takes its address from VMA and a write takes its data from MD,
+whichever register the destination loaded. The destination loads its
+register first and then starts what it starts (`memory_interface`
+`destinations`):
+
+| Destination | Loads | Then |
+|---|---|---|
+| 17 VMA-START-READ | VMA | a read at the new VMA |
+| 18 VMA-START-WRITE | VMA | a write of MD at the new VMA |
+| 19 VMA-WRITE-MAP | VMA | a map write: controls and data from the new VMA, address from MD (8.9) |
+| 25 MD-START-READ | MD | a read at VMA as it stands; MD holds O until the word arrives (8.4) |
+| 26 MD-START-WRITE | MD | a write of the new MD at VMA as it stands |
+| 27 MD-WRITE-MAP | MD | a map write: address from the new MD, controls and data from VMA |
+
+### 8.2 The map
+
+The map is two memories (`map` `level_1`, `level_2`; `sizes`
+`map_level_1`, `map_level_2`):
+
+* level 1: 2,048 entries of 5 bits, one for each block of 32 pages;
+* level 2: 1,024 entries of 24 bits.
+
+A page is 256 words. For a 32-bit word `a`, of which bits 23-0 are
+used, `map(a)` is the pair (`l1`, `l2`):
+
+```
+l1 = level_1[a[23-13]]
+l2 = level_2[l1 * 32 + a[12-8]]
+```
+
+Both indexes are fields exactly as wide as their memories, so no value
+of `a` or of a level-1 entry addresses outside them (section 1).
+
+A level-2 entry holds (`map` `level_2_entry`):
+
+| Bits | Field | Meaning |
+|---|---|---|
+| 23 | access | 1: a cycle is permitted (`map` `permission_polarity` [D]) |
+| 22 | write | 1: a write is permitted, when access is too [D] |
+| 21-14 | software | not used by a cycle; a map dispatch reads bits 18 and 19 (7.4) |
+| 13-0 | page | the physical page number |
+
+The map is used with VMA by a cycle (8.3) and with MD by source 9
+(8.10), by a map dispatch (7.4) and by a map write (8.9)
+(`memory_interface` `map_address`). Nothing else reads or writes it: the
+microcode loads it from the guest's page tables, and the runtime never
+reads those tables (engine 3.4). At power-on every entry is 0, so every
+page refuses every cycle until the PROM maps it.
+
+### 8.3 Starting a cycle
+
+`start(kind)`, with `kind` read or write, is the one routine behind
+destinations 17 and 25 (read), 18 and 26 (write) and the fetch the
+instruction stream makes (read, 10.2). It does the following in order.
+
+1. `(l1, l2) = map(VMA)`.
+2. The cycle is **granted** if `l2` bit 23 is 1 and, for a write, `l2`
+   bit 22 is 1 as well (`map` `permission_polarity` [D]).
+3. The page-fault flag becomes 1 if the cycle is not granted and 0 if it
+   is, replacing whatever it held (8.5).
+4. A cycle that is not granted is **refused**: nothing reaches the bus,
+   memory and every device are unchanged, and no error bit is set
+   (`memory_interface` `refused_cycle` [D]). A refused read takes the
+   word 0.
+5. A granted cycle goes where 8.6 sends it. A read takes the word that
+   comes back; a write sends MD.
+6. A read, granted or refused, puts its word in flight (8.4).
+
+A write changes nothing of the read in flight, and neither kind changes
+MD in the step that starts it.
+
+Each cycle a step starts is made when the step reaches it, by the rules
+above and independently of any other, so a later cycle's VMA,
+page-fault flag and read in flight replace an earlier one's. One step
+starts at most two: its destination's, and then the fetch the stream
+makes when the word's POPJ returns through a main-loop address (7.2
+rule 3).
+
+### 8.4 The read in flight
+
+The pending group holds one read in flight: `md_due`, the number of step
+starts until the word replaces MD (0 for none, else 1 or 2), and
+`md_word`, the word (`docs/state-contract.md` 1.3; `memory_interface`
+`cycle_timing` [D]).
+
+* A read started in step s sets `md_due` to 2 and `md_word` to its word.
+  A read already in flight is replaced: its word never reaches MD.
+* Step 5 of 2.1, in every step, inhibited or not: if `md_due` is not 0,
+  subtract 1; if it is then 0, MD takes `md_word` and `md_word` becomes
+  0.
+
+So step s + 1 still reads the old MD, and step s + 2 reads the word,
+from its first source on. An MD load in step s + 1, or by the starting
+step itself (destination 25), is overwritten at the start of step s + 2.
+A read started in step s + 1 puts the count back to 2, and the first
+read's word is lost. A refused read delivers 0 the same way
+(`memory_interface` `refused_cycle` [D]).
+
+The memo has the machine wait when an instruction touches VMA, MD or the
+map while a cycle is in progress; T0 never waits. H6a tests whether any
+order of instructions tells the two apart.
+
+### 8.5 The page-fault flag
+
+One flag: the last started cycle was refused (`memory_interface`
+`page_fault_flag`; `docs/state-contract.md` 1.2). It is written by step
+3 of 8.3 at every start, by a destination or by the instruction stream,
+and by reset, which sets it (12.2; `reset_and_boot` `reset_fault_flag`
+[D]). Nothing else changes it: a map write, source 9 and a map dispatch
+leave it alone.
+
+JUMP conditions 4, 5 and 6 read it (7.3). A JUMP has no destination, so
+the only cycle a JUMP's own step can start is the stream's fetch, made
+by its return after the condition has been evaluated; the condition
+therefore sees the flag as the previous steps left it.
+
+Read and write permission differ, so a write to an address a read was
+just granted can still be refused; the flag after the write is the
+write's.
+
+### 8.6 Where a granted cycle goes
+
+With `page` = `l2[13-0]`, the first row that applies decides:
+
+| When | The cycle reaches | Fact |
+|---|---|---|
+| `page` is 35774 to 35777 | A memory, word (`page` - 35774) * 256 + VMA[7-0], which is 0 to 1023. A write stores MD there and does not write M memory, even below location 32 | `bus_address_space` `xbus_memory_top` [D]; `sequencing` `m_writes_a` |
+| `page` is 36000 | the bus access (8.7) at physical address 17000000 + VMA[14-0], inside the TV memory | `bus_access` `tv_page_rule` [D] |
+| otherwise | the bus access at physical address `page` * 256 + VMA[7-0], a 22-bit address | `map` `physical_address` |
+
+The first two rows belong to the cycle, not to the bus: they apply
+whatever the configured memory is. A disk transfer makes no cycle and
+does not use the bus access: it reads and writes main memory through
+the physical-memory store routine of 8.7, with the device contract's own
+rule for an address outside the configured memory (device contract
+6.6), so it meets neither these rows nor the tables of 8.7.
+
+### 8.7 The bus access
+
+The bus access is one routine pair, a read and a write of a 22-bit
+physical word address, and the only path from guest addresses to host
+memory outside the internal memories (engine 8.1, 8.3). With `frames`
+the configured memory in pages (`docs/state-contract.md` 3.6):
+
+| Physical address | Read | Write | Fact |
+|---|---|---|---|
+| below `frames` * 256 | the store's word, by checked index | stores the word | `bus_address_space` `xbus_memory` |
+| from `frames` * 256 to 16777777 | 37777777777 (all ones); no error bit | dropped; no error bit | `bus_access` `nonexistent_memory` [D] |
+| 17000000-17377777 | Xbus I/O, below | | `bus_address_space` `xbus_io` |
+| 17400000-17777777 | the Unibus, below | | `bus_address_space` `unibus` |
+
+One store routine is the single writer of physical memory; the bus
+access and the disk controller's transfers both call it. In a partial
+state image a frame the image does not record is absent, and a cycle
+that reaches it stops `FAULT` (`docs/state-contract.md` 3.6).
+
+**Xbus I/O.** A register is 32 bits. The first row that applies:
+
+| Physical address | Reaches | Fact |
+|---|---|---|
+| 17000000-17077777 | the TV memory (device contract 8) | `xbus_io_devices` `tv_memory` [D] |
+| 17377760-17377767 | the TV control registers (device contract 8) | `xbus_io_devices` `tv_control` [D] |
+| 17377774-17377777 | the disk controller (device contract 6) | `xbus_io_devices` `disk_controller` |
+| any other | unclaimed: a read gives 0, a write is dropped, and each sets Xbus NXM, bit 0 of the bus interface's error status, and no other bit | `bus_access` `nonexistent_memory` [D] |
+
+The unclaimed addresses the boot or the system is known to reach are
+17377400, which the PROM reads and rewrites once per boot
+(`xbus_io_devices` `prom_parity_fix_word` [D]), the color TV's ranges
+(`color_tv_memory`, `color_tv_control` [D]) and the second disk
+controller's (device contract 1).
+
+**The Unibus.** Word n of the range is Unibus byte address 2n, so the
+Unibus address is (physical address - 17400000) * 2, always even. A
+register is 16 bits: a read returns it in bits 15-0 with bits 31-16
+zero, and a write sends bits 15-0 of MD (`bus_address_space` `unibus`).
+The first row that applies:
+
+| Unibus address | Reaches | Fact |
+|---|---|---|
+| 140000-177777 | the Unibus map's window: stop (8.12) | `unibus_addresses` `unibus_map_window`; engine 3.3 |
+| 764000-764176 | the I/O board and the Chaosnet interface (device contract 7, 9) | `unibus_addresses` `iob` |
+| 766000-766036 | the diagnostic interface (8.8) | `unibus_addresses` `diagnostic_interface` |
+| 766040-766136 | the bus interface (device contract 3), whose debugger link at 766100-766116 stops | `unibus_addresses` `bus_interface` |
+| 766140-766176 | the Unibus map registers: stop (8.12) | `unibus_addresses` `unibus_map_registers`; engine 3.3 |
+| 772520-772532 | a tape controller usim models and T0 does not: stop (8.12) | `unibus_addresses` `tape_controller` [D] |
+| any other | unclaimed: a read gives 0, a write is dropped, and each sets Unibus NXM, bit 3 of the error status | `bus_access` `unclaimed_unibus` [D] |
+
+Inside a device's range the device contract says what each address
+does, the addresses the device leaves undecoded included. The error
+status is the bus interface's register (`bus_interface_registers`
+`error_status` [D]; device contract 3): the bus access sets its bits and
+the guest reads and clears it there. Since every Unibus-map access
+stops, the memo's path from a Unibus-map write to MD (`unibus_map`
+`md_path`) is never taken.
+
+### 8.8 The diagnostic interface
+
+The diagnostic interface is part of the processor and no device holds
+it. T0 answers four accesses as usim does and stops on the rest
+(`spy_registers`; engine 3.3):
+
+| Unibus address | Access | Result | Fact |
+|---|---|---|---|
+| 766012 | write | the mode register takes the word (12.1) | `spy_registers` `Mode register` [D] |
+| 766020 | read | 174377 | `spy_registers` `Flag Register 1` [D] |
+| 766022 | read | 10: bit 3 is the complement of the page-fault flag, which the read's own granted cycle has just cleared | `spy_registers` `Flag Register 2` [D] |
+| 766006 | write of the 16-bit value 1 | accepted; nothing changes | `spy_registers` `Clock control` [D] |
+| 766006 | write of any other value | stop (8.12) | `spy_registers` `Clock control` [D] |
+| any other address from 766000 to 766036, either direction | | stop (8.12) | `unibus_addresses` `diagnostic_interface` [D]; `spy_registers` `OPC control` [D] |
+
+A read of 766012 is the diagnostic PC register, not the mode register,
+and stops like the others.
+
+### 8.9 The map write
+
+Destinations 19 and 27 write the map in their own step, after the load
+of 8.1 (`map` `map_write_fields`, `write_timing` [D]). MD gives the
+address and VMA the controls and the data:
+
+1. If VMA bit 26 is 1: `level_1[MD[23-13]] = VMA[31-27]`.
+2. If VMA bit 25 is 1: `level_2[level_1[MD[23-13]] * 32 + MD[12-8]] =
+   VMA[23-0]`.
+
+Rule 1 comes first, so with both bits set the level-2 write is indexed
+by the level-1 entry just written (`map` `write_both_levels` [D]). VMA
+bit 24 is not used. With neither bit set nothing is written. A map
+write starts no cycle and leaves the page-fault flag and the read in
+flight alone. The next step's use of the map sees the new entries.
+
+### 8.10 Source 9
+
+Source 9 reads the map for the address in MD. With `(l1, l2) = map(MD)`
+(`map` `map_data_source`):
+
+| Bits | Value | Fact |
+|---|---|---|
+| 31 | NOT `l2` bit 22: a write to this page would be refused for want of write permission | `map` `map_data_fault_bits` [D] |
+| 30 | NOT `l2` bit 23: any cycle to this page would be refused | `map` `map_data_fault_bits` [D] |
+| 29 | 1 | `map` `map_data_bit_29` [D] |
+| 28-24 | `l1` | |
+| 23-0 | `l2` | |
+
+Bits 31 and 30 are computed from the entry MD addresses and have nothing
+to do with the page-fault flag or the last cycle; the memo's version,
+which reports the last cycle, is the discrepancy.
+
+### 8.11 The map mark
+
+The memo applies a map write one cycle late and forbids the next
+instruction to use the map; T0 writes at once (8.9). The map mark of
+2.4 counts the steps that could tell the two apart (`map` `write_timing`
+[D]; engine 4.5, H18). A step that executes destination 19 or 27 with
+VMA bit 26 or bit 25 set leaves the mark set; every other step, an
+inhibited one included, leaves it clear. A step that finds the mark set
+and uses the map adds one to the H18 count, once however many uses it
+makes. The uses are a started cycle (8.3), source 9, a map dispatch with
+`dispatch_map` not 0, and a map write with VMA bit 25 set, which reads
+level 1. Like the other marks it is in the measurement structure and no
+rule of the machine reads it.
+
+### 8.12 Stops that depend on an address
+
+The stops of 8.7 and 8.8, and the stops a device makes for an address or
+a value it does not model (device contract 1), depend on what the step
+computes, so the check of 2.3 cannot make them before the step has any
+effect. Each is decided before the access changes anything, and a cycle
+that reaches one behaves as follows.
+
+1. The access does nothing: no register or device is read or written, a
+   read puts no word in flight and leaves the one already in flight, and
+   no error bit or interrupt is raised. Steps 1 to 3 of 8.3 have been
+   done, so the page-fault flag is 0.
+2. The step goes on to its end as if the cycle had completed: the rest
+   of 2.2, a second cycle included (8.3), and steps 8 to 11 of 2.1.
+3. The step then ends with the stop `UNIMPLEMENTED`. The report names
+   `this`, the 48-bit word, the physical address, whether the access was
+   a read or a write, and a detail where the device contract names one
+   (the disk controller's command word). If both of a step's cycles
+   stop, the report is the first's. If the step also halts (2.1 step
+   12), the halt flag is set and the stop reported is `UNIMPLEMENTED`.
+
+Nothing is substituted for the access, and the stop is terminal, as
+every `UNIMPLEMENTED` stop is (2.3): the machine never runs on past a
+dropped access and is not saved. It is left between two steps, so a
+boot signal after the stop starts from a whole machine (12.3). Decision
+4 of section 15 is this rule.
+
+A `FAULT` (an absent frame, a host failure inside a device) ends the
+step at once; the machine is then not known to be whole and is not run
+or saved again (engine section 10).
 
 ## 9. PDL buffer addressing
 
-Part 2 of this contract (plan S2.1b). The pointer and index operations
-of the sources and destinations are in 4.1 and 4.2.
+The PDL buffer is 1,024 words of 32 bits with two 10-bit registers, the
+pointer and the index (`pdl_buffer` `geometry`; `sizes` `pdl_buffer`).
+The microcode keeps the top of the Lisp stack in it; to the processor it
+is a memory addressed in two ways. The operations are those of 4.1 and
+4.2:
+
+| Addressed by | Read | Written | Register read | Register loaded |
+|---|---|---|---|---|
+| the pointer | source 21; source 20, which then decrements the pointer | destination 8; destination 9, which first increments the pointer | source 2 | destination 12, from O[9-0] |
+| the index | source 5 | destination 10 | source 3 | destination 11, from O[9-0] |
+
+1. The pointer addresses the top valid word: a pop reads and then
+   decrements, a push increments and then writes (`pdl_buffer`
+   `push_pop`).
+2. The pointer counts modulo 1,024 in both directions: a push at 1023
+   writes location 0 and a pop at 0 leaves the pointer at 1023. Overflow
+   and underflow are not detected, and nothing links the buffer to main
+   memory: the microcode moves words between them (`pdl_buffer`
+   `no_bounds`).
+3. The index never counts; only destination 11 changes it.
+4. A word that pops through source 20 and pushes through destination 9
+   is stop form S5 (`pdl_buffer` `push_and_pop` [D]). Source 4 is stop
+   form S2 (`m_sources` `illegal_4` [D]).
+5. Sources are read before destinations are written (2.2), so a word
+   that pops through source 20 and writes through destination 8 writes
+   the location below the one it read, and a word that loads the pointer
+   or the index through destination 12 or 11 reads through the old
+   value.
+6. A write takes effect in its own step and the next step's read
+   returns the new word (`sequencing` `pass_around` [D]); the PDL mark
+   of 2.4 counts the reads for which the CADR would return the old one.
 
 ## 10. Instruction stream and interrupts
 
-Part 2 of this contract (plan S2.1b). Part 1 relies on it for: the
-advance, and whether it started a fetch (7.2 rule 3, 7.4 rule 6); the
-interrupt request (7.3); and the bus reset that a write of interrupt
-control with bit 28 set makes (4.2).
+### 10.1 LC and need-fetch
+
+LC is 26 bits and holds the byte address of the next unit of
+macrocode: a 16-bit halfword, or a byte when interrupt-control bit 29
+is set (`instruction_stream` `lc`, `byte_mode` [D]). A memory word holds
+two halfwords, the first in bits 15-0, and LC divided by 4 is the
+word's address. Need-fetch is one flag: the next advance must read a new
+word (`instruction_stream` `need_fetch` [D]).
+
+Destination 1 loads LC and sets need-fetch, and source 11 reads both
+with interrupt control (4.1, 4.2). `misc` 3 makes the rotator select
+the unit LC names (6.1). Nothing else but the advance touches them.
+
+### 10.2 The advance
+
+The stream advances in two places: in a return through an SPC word
+whose bit 14 is set (7.2 rule 3) and in a DISPATCH with
+`dispatch_advance_stream` set (7.4 rule 6). In both it is made in that
+step, after the step has read its sources (`instruction_stream`
+`advance`, `advance_timing` [D]). The advance does the following in
+order and reports whether it started a fetch.
+
+1. `old` = LC.
+2. LC = (LC + 2) mod 2^26, or (LC + 1) mod 2^26 when interrupt-control
+   bit 29 is set (`instruction_stream` `lc_wrap` [D]). Nothing but LC
+   changes: interrupt control is not touched by a wrap.
+3. If need-fetch is set: clear it, set VMA = `old` divided by 4 (a
+   24-bit value; VMA bits 31-24 become 0), and start a read (8.3). The
+   advance started a fetch. The read is a cycle like any other: it
+   writes the page-fault flag and puts its word in flight, due in MD at
+   the second step after this one.
+4. Otherwise the advance started no fetch: VMA, MD, the page-fault flag
+   and the read in flight are unchanged.
+5. Need-fetch becomes 1 if the new LC points at the first unit of a
+   word, and 0 otherwise: in halfwords when LC bit 1 is 0, in bytes when
+   LC bits 1 and 0 are both 0 (`instruction_stream` `need_fetch`,
+   `byte_mode` [D]).
+
+Step 5 follows step 3, so an advance that fetches can leave need-fetch
+set again: after LC is loaded with the address of a word's second
+halfword, two advances in a row fetch.
+
+The caller uses the report: the return of 7.2 sets bit 1 of its target
+when no fetch started, which skips the two microinstructions that test
+for a fault and take the fetched word; a DISPATCH ignores it.
+
+In usim LC shares a variable with a copy of interrupt-control bits
+29-26, and an advance past the last unit carries into that copy, which
+source 11 then returns until interrupt control is next written. T0
+holds LC as 26 bits and does not reproduce the carry. Only macrocode
+running off the last word of the 24-bit address space reaches the wrap
+(`instruction_stream` `lc_wrap` [D]; decision 7 of section 15).
+
+### 10.3 Interrupt control
+
+Interrupt control is four stored bits, written by destination 2 from
+O[29-26] and read back in bits 29-26 of source 11 (`interrupt_control`
+`register`):
+
+| Bit | Name | Effect |
+|---|---|---|
+| 29 | byte mode | the stream's unit is a byte (10.1, 10.2, 6.1), from the write on |
+| 28 | bus reset | a write with this bit 1 resets the busses (10.5); the bit is stored like the others and has no other effect |
+| 27 | interrupt enable | lets the interrupt request reach JUMP conditions 5 and 6 |
+| 26 | sequence break | read by JUMP condition 6 |
+
+The processor only stores and tests the sequence-break bit. When a
+sequence break is wanted, deferred or taken is the microcode's
+business, kept in A memory (`interrupt_control`
+`sequence_break_protocol`).
+
+### 10.4 The interrupt request
+
+The interrupt request is one derived bit: the OR of bits 14 (Xbus) and
+15 (Unibus) of the bus interface's interrupt status (`interrupt_control`
+`request` [D]; `devices.json` `interrupts` `processor_request`). It is
+not stored in the processor: a JUMP reads the interrupt status as it is
+when its condition is evaluated.
+
+| JUMP condition | True when | Fact |
+|---|---|---|
+| 4 | the page-fault flag is set | `jump_conditions` `JUMP-ON-PAGE-FAULT` |
+| 5 | condition 4, or the request is 1 while interrupt-control bit 27 is 1 | `jump_conditions` `JUMP-ON-PAGE-FAULT-OR-INTERRUPT-PENDING` [D] |
+| 6 | condition 5, or interrupt-control bit 26 is 1, whatever bit 27 is | `jump_conditions` `JUMP-ON-PAGE-FAULT-OR-INTERRUPT-PENDING-OR-SEQUENCE-BREAK` [D] |
+
+That is the whole of the processor's part. An interrupt forces no
+transfer, saves nothing and fetches no vector: the microcode tests the
+conditions where it chooses, reads the interrupt status at Unibus 766040
+and services the device, so interrupts are taken exactly where the
+microcode takes them (engine 3.5).
+
+The two status bits are the devices' to set and clear (device contract
+4):
+
+* Bit 15, with the vector in bits 9-2, is set when a Unibus device
+  raises an interrupt while interrupt-status bit 10 is set
+  (`devices.json` `interrupts` `unibus_acceptance` [D]).
+* Bit 14 is a latch an Xbus device sets when it raises its interrupt,
+  cleared only by the disk controller's command writes (`devices.json`
+  `interrupts` `xbus_line` [D]).
+
+A device changes them inside the step whose cycle writes one of its
+registers, or when the run loop delivers time or input, at the points
+engine section 9 gives.
+
+### 10.5 Bus reset
+
+Every execution of destination 2 with O bit 28 set resets the busses,
+in that step, after the four bits are stored (`interrupt_control`
+`bus_reset` [D]; `devices.json` `bus_reset` `trigger`). A write with bit
+28 clear resets nothing, whatever the bit held before; the memo's reset
+on the change from 1 to 0 is the discrepancy.
+
+A bus reset calls each device's reset entry, with the effect the device
+contract gives (device contract 5; `devices.json` `bus_reset`): the bus
+interface's error status is cleared and its interrupt status kept [D],
+and the disk controller, the I/O board, the TV and the Chaosnet
+interface keep their state [D]. It does not reach the processor: not the
+mode register, the page-fault flag, the halt flag, the map, any internal
+memory or main memory.
 
 ## 11. Fetch source and generation
 
-Part 2 of this contract (plan S2.1b). Part 1 relies on it for `fetch`
-(2.1 step 1), the store of a control-store word (2.1 step 8) and the
-PROM-disable change (2.1 step 9).
+### 11.1 What it is
+
+The word a step executes comes from the fetch source: the control
+store, the PROM and the mode register, whose PROM-disable bit chooses
+between the two for every address (engine 3.6). It is a member of the
+machine structure that one module owns: no other code reads or writes
+its storage, so every change to what an address fetches goes through
+the functions of this section.
+
+| Held | Size | Machine state | Fact |
+|---|---|---|---|
+| Control store | 16,384 words of 48 bits | yes | `sizes` `control_store` |
+| PROM | 512 words of 48 bits; a word the image does not supply is 0 | yes; not in a state image, which names it by digest | `reset_and_boot` `prom_geometry` (`words`, `word_bits`) [D] |
+| Mode register | 8 bits | yes | `spy_registers` `Mode register` [D] |
+| `due`: a PROM-disable change is due | 1 bit, `bits` bit 6 of the state image | yes | `reset_and_boot` `prom_exit` [D] |
+| Generation | 64 bits | no | engine 3.6 |
+| Digest of the control store, and the generation it was computed at | | no | engine 3.6 |
+
+There is no second copy of PROM-disable: the value a fetch uses is
+derived from the mode register and `due` (11.3), as
+`docs/state-contract.md` 1.3 records them.
+
+Dispatch memory is not part of the fetch source. It is a member of the
+machine structure like A memory, written only by the dispatch write of
+7.7 and read by every DISPATCH of every tier at run time. No fetched
+word depends on it and nothing is derived from it, so a write to it
+changes no generation.
+
+### 11.2 Fetch
+
+`fetch(a)`, for a 14-bit address `a`:
+
+```
+disabled = mode bit 5, complemented while due is set
+fetch(a) = control_store[a]            if disabled
+         = prom[a]                     if not disabled and a < 512
+         = 0                           if not disabled and a >= 512
+```
+
+While the PROM is enabled every address fetches from it, the addresses
+above its 512 words reading 0 (`reset_and_boot` `prom_geometry` [D]; the
+memo has the PROM replace locations 0-1023 only). A fetch changes
+nothing.
+
+### 11.3 PROM-disable: one rule
+
+**Whenever mode bit 5 is given a new value, the next step's fetch still
+uses the value it would have used, and every fetch after it uses the new
+bit** (`reset_and_boot` `prom_exit` [D]). This is usim fetching each
+word one step ahead, from the source selected when that step starts. The
+rule covers a write of the mode register (12.1) and reset (12.2) alike,
+and there is no other way to change the bit.
+
+In state, `due` is 1 exactly when the next fetch uses the complement of
+mode bit 5. Between steps the pair is kept so by two rules:
+
+1. **Step 9 of 2.1.** At the end of every step, `due` becomes 1 if mode
+   bit 5 differs from what it was when the step began, and 0 otherwise.
+   That one assignment completes a change made in the step before and
+   makes due a change made in this step. A step makes at most one bus
+   write, so "differs" is "this step's mode-register write changed bit
+   5"; the step carries that fact from the write to step 9 in a local,
+   and the write itself does not touch `due`.
+2. **Reset**, which happens between steps: `due` becomes the value the
+   next fetch would have used, and then the mode register becomes 0
+   (12.2).
+
+A PROM-disable write in step w is therefore seen first by the fetch of
+step w + 2. At the PROM's exit the PROM writes 44 to the mode register
+in the delay slot of a jump to location 6: the next step executes PROM
+location 6, and every step after it fetches from the control store.
+
+Every combination of mode bit 5 and `due` is a valid state, and a state
+image taken between any two steps carries both.
+
+### 11.4 The store of a control-store word
+
+The control-store write of 7.6 reaches the store through one function,
+called by step 8 of 2.1 with the address and word the step before left
+pending: `control_store[address] = word`. The address is 14 bits and the
+word 48, so the store cannot leave the array. The address and word in
+flight are fields of the pending group (section 1), not of the fetch
+source, since no fetch depends on them until they are stored.
+
+### 11.5 The generation
+
+The generation is a 64-bit count that never decreases. **Every function
+of the module that changes what some address fetches increments it**,
+and anything derived from fetched words (the decode cache, a digest, an
+installed compiled module) records the generation it was derived at and
+is used only while the two are equal (engine 3.6). The functions are:
+
+| Function | When | Increments |
+|---|---|---|
+| The store of 11.4 | step 8 of 2.1 | always |
+| The end-of-step rule of 11.3 | step 9 of 2.1 | when `due` was set as the step began: the next fetch uses another source than this step's did |
+| Installing the PROM image | power-on (12.5) | always |
+| Loading a state image | `lm_load_state` | always |
+
+What does not increment it: a mode-register write (nothing a fetch uses
+changes until step 9), reset (the next fetch uses what it would have
+used, 11.3), a dispatch-memory write (11.1) and a fetch.
+
+Both increments inside a step come in steps 8 and 9, after the step's
+word has been fetched and executed. The generation therefore changes
+between steps and never between a step's fetch and its execution, and a
+lookup made before a step describes the source that step's word comes
+from. The generation is not machine state and is not in an image.
+
+The digest of the control store, the lookup of a microload's facts by
+that digest and its cost are engine 3.6's; this contract adds nothing
+to them.
 
 ## 12. Mode register, reset and the boot signal
 
-Part 2 of this contract (plan S2.1b).
+### 12.1 The mode register
+
+The mode register is 8 bits, held by the fetch source (11.1). A write of
+Unibus 766012 stores bits 7-0 of the 16-bit word written and discards
+bits 15-8 (`spy_registers` `Mode register` [D]). It cannot be read: a
+read of 766012 stops (8.8).
+
+| Bits | Name in the memo | Effect in T0 |
+|---|---|---|
+| 7 | boot | stored; none. The memo's boot is the discrepancy [D] |
+| 6 | reset | stored; none. The memo's reset is the discrepancy [D] |
+| 5 | PROM-disable | selects the fetch source by the rule of 11.3 |
+| 4 | parity-trap enable | stored; none: memory parity is not modelled (`memory_interface` `parity_trap`) |
+| 3 | statistics-halt enable | stored; none: the statistics counter is not modelled |
+| 2 | error stop | stored; none: no hardware error occurs |
+| 1-0 | speed | stored; none: the model has no cycle time |
+
+The values known to be written are 4 and 44 by the PROM and 46 by the
+microcode's warm-boot path (`reset_and_boot` `prom_exit`;
+`profiles/100/evidence/H20.md`). Only reset and a write change the
+register; a bus reset does not (10.5).
+
+### 12.2 Reset
+
+Reset is an operation between steps. It is usim's (`reset_and_boot`
+`reset` [D]):
+
+1. the halt flag becomes 0;
+2. the page-fault flag becomes 1, so JUMP condition 4 is true until the
+   first cycle starts (`reset_and_boot` `reset_fault_flag` [D]);
+3. `due` becomes the value the next fetch would have used, and the mode
+   register becomes 0 (11.3 rule 2): the PROM is enabled for every fetch
+   after the next.
+
+It changes nothing else: no memory, no other register, no device, no
+count, and no field of the pending group, so `unpc`, `inhibit`, `oa`, a
+read in flight and a pending control-store write are as they were. The
+memo's reset also clears the pipeline flags, which is the discrepancy.
+
+Nothing but the boot signal performs a reset: mode bit 6 is inert
+(12.1).
+
+### 12.3 The boot signal
+
+The boot signal is reset followed by a trap to location 0. It is raised
+between steps, by power-on (12.5) and by the host's `lm_boot_signal`
+(engine 5.2). In order:
+
+1. Reset (12.2).
+2. `unpc` = 0 and `inhibit` = 1 (`reset_and_boot` `boot_trap` [D]).
+3. `oa` = 0 (`reset_and_boot` `boot_oa` [D]).
+
+Step 2 is the state a taken transfer to location 0 with its N bit set
+would leave, so the steps that follow need no rule of their own:
+
+* The first step after the signal fetches at `upc`, the address the
+  machine was about to execute, from the source chosen before the signal
+  (11.3), and is inhibited: it has no effect, it is counted, and it
+  delivers a read that is due and stores a pending control-store write
+  as any step does.
+* The second step executes location 0. Its fetch uses mode bit 5, which
+  reset cleared, so the word is PROM word 0, and because the signal
+  cleared `oa` it executes as the PROM holds it.
+
+Nothing is pushed on the SPC stack, and the SPC pointer, every memory,
+every register not named above, the counts and the devices are as they
+were: the signal clears no main memory and no disk state, and the PROM
+and the microcode do the rest (`reset_and_boot` `boot_sequence`,
+`prom_duties`).
+
+usim keeps a pending OA value across its boot, so the word at location
+0 would execute ORed with it; the memo's reset clears such flags. T0
+clears it, the one place this section departs from usim, because the
+boot signal is the host's recovery from a machine stuck in a loop and
+must not depend on the step it falls on (`reset_and_boot` `boot_oa`
+[D]; decision 6 of section 15).
+
+`lm_boot_signal` takes a kind, cold or warm, and refuses any other
+value. With the trap, before any step runs, it presents a keyboard word
+to the I/O board: 077600046 for cold and 077600062 for warm, with the
+keyboard-ready bit set and the keyboard interrupt raised as the device
+contract gives (device contract 7.2; `profiles/100/evidence/H20.md`).
+The PROM takes no notice of it; the microcode's boot path reads the
+word: a code of 46 in its low six bits, or a keyboard that is not ready,
+is a cold boot, and any other code is a warm boot. Power-on presents no word, so its boot is
+cold. `lm_boot_signal` is refused on a machine stopped `FAULT` and
+accepted after any other stop (engine 10).
+
+The memo's other sources of the signal are not modelled: mode bit 7 is
+inert (12.1), and a boot by Chaosnet packets or a panel button does not
+exist (`reset_and_boot` `boot_sources`).
+
+### 12.4 The halt
+
+The halt flag is set in one way: step 12 of 2.1, after a step that
+executed a JUMP with `misc` 1 (`misc_functions` `HALT-CONS`). The memo's
+error halts (a parity error with error stop set, a statistics-counter
+overflow) cannot occur, since neither is modelled (12.1).
+
+While the flag is set `lm_run` executes no step and stops `HALT`
+(engine 10; `docs/state-contract.md` 1.2). Only reset clears it, so only
+a boot signal runs a halted machine again. The flag is machine state and
+is in a state image; the report of a stop is not.
+
+`UNIMPLEMENTED` and `FAULT` are stops of the run and do not set the
+flag.
+
+### 12.5 Power-on
+
+`lm_power_on` builds the machine in this order (engine 5.1;
+`reset_and_boot` `boot_sequence`):
+
+1. Every element of section 1's machine state is 0: every memory,
+   register, flag, pending field and count, except `next_tick`, which is
+   16,667 (`docs/state-contract.md` 1.4). The map is therefore all 0 and
+   every page refuses every cycle. The fetch source's generation is not
+   machine state and is not reset.
+2. Each device has its power-on state (device contract; the bus
+   interface's two registers are 0). The bus reset the memo makes at
+   power-on changes nothing in that state (10.5).
+3. The PROM image, already checked against the profile's size and
+   SHA-256 (engine 8.3), is installed in the fetch source, which
+   increments the generation (11.5).
+4. The boot signal is raised (12.3), with no keyboard word.
+
+The state `lm_power_on` returns is then: `upc` 0, `unpc` 0, `inhibit`
+1, the page-fault flag 1, the halt flag 0, the mode register 0, `due`
+0, and everything else as steps 1 and 2 left it. Step 0 is inhibited and executes no word, leaving `upc` 0 and `unpc` 1; step 1 executes
+PROM word 0. This is the reference's record of the first two steps
+(`docs/micro-record.md` 3).
 
 ## 13. Defaults in force
 
-Each row is a `cadr.json` entry whose status is `unverified` or
-`oracle-only` and on which a rule of sections 1 to 7 rests. The rule is
+Each row is a `cadr.json` entry, or a `devices.json` entry where the
+row says so, whose status is `unverified` or `oracle-only` and on which
+a rule of sections 1 to 12 rests. The rule is
 the entry's `default`. The entry's `default_basis` gives the basis and
 its `confirm` the experiment that closes it, by the letters of engine
 4.5's register; this table does not repeat them. If an experiment
@@ -805,7 +1503,7 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `byte_modes` `unnamed_0` | 6.3 |
 | `jump_conditions` `illegal_0`, `codes_8_to_31` | 2.3 S6 |
 | `jump_conditions` `JUMP-LESS-THAN`, `JUMP-LESS-OR-EQUAL` | 7.3 |
-| `jump_conditions` `JUMP-ON-PAGE-FAULT-OR-INTERRUPT-PENDING`, `JUMP-ON-PAGE-FAULT-OR-INTERRUPT-PENDING-OR-SEQUENCE-BREAK`; `interrupt_control` `request` | 7.3 |
+| `jump_conditions` `JUMP-ON-PAGE-FAULT-OR-INTERRUPT-PENDING`, `JUMP-ON-PAGE-FAULT-OR-INTERRUPT-PENDING-OR-SEQUENCE-BREAK`; `interrupt_control` `request` | 7.3, 10.4 |
 | `jump_conditions` `lc_rotate_jump` | 3.2, 7.3 |
 | `transfer_types` `WRITE-I-MEM` | 2.3 S6, 7.6 |
 | `dispatch` `map_select` | 7.4 |
@@ -815,17 +1513,38 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `sequencing` `popj_bit` | 7.3, 7.5 |
 | `sequencing` `popj_forbidden` | 2.3 S7 |
 | `sequencing` `oa_modification` | 2.1, 7.8 |
-| `sequencing` `pass_around` | 2.4, 4.2 |
+| `sequencing` `pass_around` | 2.4, 4.2, 9 |
 | `sequencing` `return_address_wrap` | 7.2 |
 | `sequencing` `own_address_wrap` | 7.4 |
-| `pdl_buffer` `push_and_pop` | 2.3 S5 |
+| `pdl_buffer` `push_and_pop` | 2.3 S5, 9 |
 | `opc` `registers` | 1, 2.1, 4.1 |
-| `instruction_stream` `need_fetch` | 4.1, 4.2 |
+| `instruction_stream` `need_fetch` | 4.1, 4.2, 10.1, 10.2 |
 | `instruction_stream` `lc_rotate_halfword` | 6.1 |
-| `instruction_stream` `byte_mode` | 4.1, 4.2, 6.1 |
-| `instruction_stream` `advance_timing` | 7.2 |
-| `interrupt_control` `bus_reset` | 4.2 |
-| `reset_and_boot` `prom_geometry` | 1 |
+| `instruction_stream` `byte_mode` | 4.1, 4.2, 6.1, 10.1, 10.2 |
+| `instruction_stream` `advance_timing` | 7.2, 10.2 |
+| `instruction_stream` `lc_wrap` | 10.2 |
+| `interrupt_control` `bus_reset` | 4.2, 10.5 |
+| `memory_interface` `cycle_timing` | 8, 8.4 |
+| `memory_interface` `refused_cycle` | 8.3, 8.4 |
+| `map` `permission_polarity` | 8.2, 8.3 |
+| `map` `map_data_fault_bits`, `map_data_bit_29` | 8.10 |
+| `map` `write_both_levels`, `write_timing` | 8.9, 8.11 |
+| `bus_address_space` `xbus_memory_top` | 8.6 |
+| `bus_access` `tv_page_rule` | 8.6 |
+| `bus_access` `nonexistent_memory`, `unclaimed_unibus` | 8.7 |
+| `xbus_io_devices` `tv_memory`, `tv_control`, `color_tv_memory`, `color_tv_control`, `prom_parity_fix_word` | 8.7 |
+| `unibus_addresses` `tape_controller` | 8.7 |
+| `unibus_addresses` `diagnostic_interface` | 8.8 |
+| `bus_interface_registers` `error_status` | 8.7 |
+| `spy_registers` `Mode register` | 8.8, 11.1, 12.1 |
+| `spy_registers` `Flag Register 1`, `Flag Register 2`, `Clock control`, `OPC control` | 8.8 |
+| `devices.json` `interrupts` `unibus_acceptance`, `xbus_line` | 10.4 |
+| `devices.json` `bus_reset` `bus_interface`, `disk_controller`, `iob`, `tv`, `chaosnet` | 10.5 |
+| `reset_and_boot` `prom_geometry` | 1, 11.1, 11.2 |
+| `reset_and_boot` `prom_exit` | 11.3 |
+| `reset_and_boot` `reset` | 12.2 |
+| `reset_and_boot` `reset_fault_flag` | 8.5, 12.2 |
+| `reset_and_boot` `boot_trap`, `boot_oa` | 12.3 |
 
 ## 14. Tests
 
@@ -853,6 +1572,23 @@ the test must fail under it.
 | 7.2, 7.4 | A JUMP CALL with N executed at 16382: the pushed word is all ones in 19 bits, and the return through it advances the stream. A DISPATCH with `b` 1 while `unpc` is 0: a CALL pushes 2^19 - 2, and a FALL-THROUGH makes the next fetch address 16383 | The return address reduced modulo 16384; the FALL-THROUGH's `unpc` not reduced |
 | 7.8 | A word modified through its high half that itself writes OA-REG-LOW: the next word is modified in its low half only | `oa` cleared after the word executes, so the write is lost; `oa` not cleared, so the high half is applied again |
 | 7.6, 7.7 | The sequences of 7.9; a dispatch write with a nonzero length and bit 24 set | The M byte ORed into the write address; the stream advanced; the control-store word stored in the JUMP's own step |
+| 8.3, 8.5 | A read and a write of a page mapped with each of the four values of bits 23 and 22: the flag, the word delivered, and memory unchanged by a refused write; then a granted cycle clears the flag | A write granted on bit 22 alone; a granted cycle leaving the flag set; a refused write reaching the store |
+| 8.4 | H6a: MD read in the step after a read starts and in the step after that; an MD load in the step between; the step between inhibited; a second read started in the step between; a refused read with a known word in MD | The word delivered one step after the start; an inhibited step not counted; the second read's count not restarted; a refused read leaving MD |
+| 8.6 | A mapped write and read of pages 35774 and 35777 at offset 0 and 255, with M and A location 3 differing; a page mapped to 36000 at a virtual address with bits 14-8 not 0 | The alias writing M memory; the alias index taken from the physical address; the TV address formed from VMA bits 7-0 |
+| 8.7 | A read and a write one word past the configured memory: all ones, no error bit, the store unchanged (under ASan); 17377400 and an unclaimed Unibus address: 0 and error-status bit 0 or bit 3 alone; a Unibus read with a register holding 177777 gives bits 31-16 zero | The store indexed without the check; an error bit set for memory; Xbus parity error set with Xbus NXM |
+| 8.8 | Reads of 766020 and 766022 (174377 and 10); a write of 1 and of 3 to 766006; a read of 766012 and of 766010 | Flag register 2 formed from the flag before the read's cycle; clock control accepting 3; the PC register returning a value |
+| 8.9, 8.10 | A map write with each pair of VMA bits 26 and 25, the level-1 entry changing in the both-set case; source 9 for entries with each permission, read after a refused cycle to another page | Level 2 indexed by the old level-1 entry; the address taken from VMA; source 9's bits 31 and 30 taken from the last cycle; bit 29 zero |
+| 8.11 | A map write followed by a read through the map, and the same with one step between: the H18 count is 1, then 0 | The mark kept for two steps; a map write with neither enable bit setting the mark |
+| 8.12 | A write to Unibus 772520 by a word that also pops the PDL buffer and returns: the stop names the address and direction, and the state equals that of the same step with the destination's cycle removed, flag 0; a second `lm_run` returns the stop again and `lm_save_state` refuses, until a boot signal | A word put in flight by a stopped read; the step ended at the cycle, so the pending control-store write is lost; a second `lm_run` that executes the next step |
+| 9 | A push at pointer 1023 and a pop at pointer 0; source 20 with destination 8 in one word; destination 12 in a word that reads source 21 | The pointer not reduced modulo 1,024; the destination written through the pointer before the pop |
+| 10.2 | H7 and H17: LC loaded with the address of each halfword of a word and advanced four times, recording which advances fetch, VMA, and bit 1 of the return target; the same in byte mode; an advance from 377777776 | Need-fetch computed from the old LC; VMA formed from the new LC; the carry out of LC reaching interrupt control or need-fetch |
+| 10.4 | H8: the request raised by a device with interrupt-control bit 27 clear and set, and bit 26 set with bit 27 clear, tested by conditions 4, 5 and 6 | The request seen without the enable; the sequence break gated by the enable |
+| 10.5 | Destination 2 with O bit 28 set after an unclaimed access, twice running, then with it clear: the error status is cleared by each of the first two, the interrupt status and the mode register are kept, bit 28 reads back in source 11 | The reset made on the change from 1 to 0; the reset clearing the mode register or the interrupt status |
+| 11.3 | The PROM's exit: the mode-register write's step, the next step from the PROM, the one after from the control store; a write that leaves bit 5 as it is; two writes in consecutive steps; a state image saved and loaded after each step | The change made at the write; the change made two steps late; `due` not cleared when the second write restores the bit |
+| 11.5 | Each function of the table increments the generation, and a mode-register write, a reset, a dispatch-memory write and a fetch do not (engine section 12 removes each increment in turn) | An increment made at the mode-register write, inside its step; a decode-cache entry used across a completed PROM-disable change |
+| 12.1 | A write of 177777 to 766012: the register holds 377, the machine neither boots nor resets, and the step after the next fetches from the control store | Bit 7 raising the boot signal; bit 6 resetting; bits 15-8 kept |
+| 12.3, 12.5 | Power-on: step 0 is inhibited with `upc` 0, `unpc` 1 and the page-fault flag set, and step 1 executes PROM word 0. A boot signal on a machine running with the PROM disabled, raised after a step that wrote OA and pushed nothing: the next step is inhibited and fetched from the control store, the one after executes PROM word 0 unmodified, and the SPC stack and pointer are unchanged | A boot signal without the inhibited step; a boot signal that pushes a return address; `oa` kept, so PROM word 0 executes modified; reset clearing `due`, so the inhibited step's fetch is from the PROM |
+| 12.4 | A halted machine: `lm_run` executes no step and stops `HALT`; after a boot signal it runs; an image of it loads halted | Reset leaving the halt flag set; the flag not saved |
 
 ## 15. Decisions for the owner
 
@@ -861,11 +1597,10 @@ the test must fail under it.
    state before the offending word and `steps` does not count it. The
    alternative is to stop where each form is met, leaving the state
    partly advanced. Recommended: as written. Every form of sections 1 to
-   7 is a function of the word alone, so one check serves all seven, a
-   state image taken at the stop shows the machine about to execute the
-   word the report names, and no later rule has to say what a
+   7 is a function of the word alone, so one check serves all seven, the machine at the stop is about to execute
+   the word the report names, and no later rule has to say what a
    half-executed step leaves. A control-store write the step before
-   requested is then still pending in that image, not lost; the
+   requested is then still pending, not lost; the
    reference has stored it by then.
 2. **The return address at the wrap.** The reference subtracts from its
    next-fetch address without reducing the result, so a call with N
@@ -887,3 +1622,42 @@ the test must fail under it.
    supports (no word of the PROM or microcode 323 sets bit 24), so that
    every destination no document defines is treated one way. The
    contract follows the profile entry.
+4. **The state after a stop that depends on an address.** A step that
+   reaches a stopping address (8.12) cannot be stopped before it has any
+   effect, as a word-form stop is: its sources have been read and their
+   pointers moved. This contract makes the access do nothing, lets the
+   step finish, and reports the stop at its end. The alternative is to
+   end the step at the cycle. Recommended: as written. The machine is
+   then always between two steps, so a boot signal after the stop starts
+   from a whole machine, and no rule has to say which of the step's
+   later effects (the POPJ, the pending control-store write, the
+   PROM-disable rule, the count) a half-finished step keeps. The stop is
+   terminal, so the machine never runs on past the dropped access.
+5. **Reset's enabling of the PROM.** The reference fetches one word
+   ahead, so the word it inhibits after a boot comes from the source
+   chosen before the signal, and its micro record says so. This
+   contract follows the reference by making reset's clearing of bit 5 a
+   change like any other (11.3 rule 2). The alternative is a reset that
+   enables the PROM at once, for the fetch of the inhibited step too.
+   Recommended: as written. It leaves one
+   rule for every change of the bit and removes reset from the
+   functions that change the generation. The two differ only in the source of one
+   inhibited fetch after a boot signal on a running machine, which no
+   lockstep run compares.
+6. **A pending OA value at the boot signal.** usim keeps it, so PROM
+   word 0 would execute ORed with it; the memo's reset clears the
+   pipeline flags. This contract clears it, on the `safety` basis: the
+   boot signal is the user's way out of a stuck machine and must not
+   depend on the step it falls on. Recommended: as written, and the
+   same change in the reference fork, so that a boot signal inside a
+   lockstep run, once the adapter can take one, compares. Engine 4.2
+   words the `safety` basis for defaults that are stops; if that wording
+   is to hold strictly, the alternative is usim's behaviour with the
+   failure documented.
+7. **LC at the end of the address space.** usim carries out of LC into
+   its copy of the interrupt-control bits (10.2); the machine state
+   holds LC as 26 bits and cannot hold that carry without five more
+   bits of state that exist only to match it. This contract wraps LC.
+   Recommended: mask the sum to 26 bits in the reference fork
+   (`TODO.md`), after which the two agree and `instruction_stream`
+   `lc_wrap` is settled by the memo's width.

@@ -20,6 +20,17 @@ that falls outside or between its packages.
   16384, then make `profiles/100/cadr.json` `sequencing`
   `return_address_wrap` the documents' rule and
   docs/machine-contract.md 7.2 push a 14-bit address (its decision 2).
+- [Low] usim fork, `uexec.c` (`advanceLC`): LC is advanced in the
+  variable that also holds the copy of interrupt-control bits 29-26, so
+  an advance from the last unit of the address space carries into that
+  copy. Mask the sum to 26 bits, then settle `profiles/100/cadr.json`
+  `instruction_stream` `lc_wrap` (docs/machine-contract.md 10.2, its
+  decision 7).
+- [Low] usim fork, `machine-control.c` (`machine_control_boot`): a
+  pending OA value survives the boot, so the word at PROM location 0
+  executes ORed with it. Clear it, as docs/machine-contract.md 12.3 does
+  (`cadr.json` `reset_and_boot` `boot_oa`, decision 6), before the
+  adapter is given a boot signal inside a run.
 - [Medium] usim fork, E4: no run records the addresses the guest reaches
   through the direct-address paths, so whether anything touches the gap
   (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
@@ -626,6 +637,15 @@ that falls outside or between its packages.
   `A-LOCALP` to a virtual address and compare it directly.
 
 ### Machine description and load
+
+- [Low] profiles/100/cadr.json, `sizes`: the PROM's size is recorded as
+  `reset_and_boot` `prom_geometry` `words` and `word_bits`, not as a
+  `sizes` entry, so `include/lm/cadr.h` still defines
+  `LM_CADR_PROM_WORDS` by hand. Moving it needs three edits made
+  together: a `prom` entry in `sizes`, `MEMORIES` in
+  `tests/tools/test_profile_cadr.rb`, and the hand definition removed
+  once `make generate` emits the constant (the generated name collides
+  with it).
 
 - [Medium] profiles/100/cadr.json, `m_sources` 13 and 22: `MCR1` reads
   reserved functional source 13 at control-store address 8541 and 22 at

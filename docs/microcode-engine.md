@@ -156,10 +156,10 @@ accuracy is a non-goal.
 | Dispatch constant | 10 bits | |
 | Page-fault flag | one flag: the last started memory cycle was refused (3.4) | |
 | Halt | one flag: set when the machine stops itself, cleared by reset (3.7, 10) | |
-| OPC registers | eight of 14 bits | |
+| OPC registers | eight of 14 bits; under the default each step writes slot 0 with the address it fetched from, functional source 6 reads slot 0, and slots 1-7 stay zero (`cadr.json` `opc`) | |
 | Mode register | 8 bits, held by the fetch source (3.6) | |
 | Sequencing | `upc`, the address of the instruction to execute | |
-| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6). Reset leaves the group as it was; the boot signal completes a pending PROM-disable change (3.7) | |
+| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6). Reset leaves the group as it was, its clearing of PROM-disable being a change like a write's (3.6); the boot signal's trap then sets `unpc` and `inhibit` and clears OA (3.7) | |
 | Counts | `icount`, `vtime`, `next_tick`, `timer_due`, `events_delivered` (section 9); `steps` (6.1) | |
 | Physical memory | the configured frames of 256 words | a 22-bit physical address |
 | Devices | each device's registers (section 8) | |
@@ -342,7 +342,10 @@ store, the PROM and the mode register, whose PROM-disable bit chooses
 between the two for every address. One module owns the three. Their
 storage is private to it, so no other code can change what an address
 fetches; a bus access to the mode register's address is a call into the
-module (3.7).
+module (3.7). The fetch source is a member of the machine structure. It
+also holds the flag that a PROM-disable change is due, so the value a
+fetch uses is derived from the register and that flag and has no second
+copy (`docs/state-contract.md` 1.3).
 
 **Invariant.** Every function of that module that changes the control
 store, the PROM or the PROM-disable value fetches use increments the
@@ -350,11 +353,13 @@ source's *generation*, a 64-bit count that never decreases. Anything
 derived from fetched words records the generation it was derived at and
 is used only while the source's generation equals it.
 
-The functions that change the source are the control-store write, the
-completion of a PROM-disable change (at the end of the step after the
-mode-register write, or by the boot signal), reset, power-on and the
-load of a state image. The mode-register write itself changes nothing a
-fetch uses until the change completes. Like the control-store write's
+The functions that change the source are the store of a control-store
+write, the completion of a PROM-disable change at the end of the step
+after the one that changed the bit, the installing of the PROM image at
+power-on and the load of a state image. A mode-register write and reset
+change nothing a fetch uses until the change completes: the next step's
+fetch still uses the value it would have used
+([machine contract](machine-contract.md) 11.3). Like the control-store write's
 store, a completion happens after a step's fetch, so the generation
 changes between steps and never inside one. A derived form does not need that list: it
 compares one number. A mutator can be added only in the one file that can
@@ -398,9 +403,11 @@ T0 follows usim (3.2, H5). The word is A source bits 15-0 over M source
 bits 31-0. The address and word in flight between the JUMP and the end
 of the next step are a pending field.
 
-Dispatch memory has one store routine, reached by miscellaneous function
-2. Every tier reads it at run time for each DISPATCH, so nothing is
-derived from it and it needs no generation.
+Dispatch memory is not part of the fetch source: no fetched word
+depends on it, and it is a member of the machine structure like
+A-memory. It has one store routine, reached by miscellaneous function 2.
+Every tier reads it at run time for each DISPATCH, so nothing is derived
+from it and a write to it changes no generation.
 
 The OA register is ORed into the next word that executes and cleared; an
 inhibited step leaves it (3.2). A word so modified is executed by T0 and
@@ -431,20 +438,22 @@ writes it during the bootstrap, so a write cannot be a stop.
 
 **Reset** is usim's (`cadr.json` `reset_and_boot`): it clears the halt
 and the mode register, which enables the PROM, and sets the page-fault
-flag; it leaves the pending group as it was. The memo's reset also
-clears the pipeline flags, which is the discrepancy. The boot signal's
-forced call fetches location 0 afresh, so it completes a PROM-disable
-change the step before it left pending, and the PROM runs whatever that
-change was (provisional with H9b: usim fetches a word one step ahead
-and a forced call discards it). The same holds for `inhibit` and OA
-left by the step before: until H9b answers, the forced call clears them,
-so PROM location 0 executes unmodified, as the boot signal requires.
+flag; it leaves the pending group as it was. Its clearing of
+PROM-disable is a change like a write's, so the next step's fetch still
+uses the source chosen before it (3.6). The memo's reset also clears the
+pipeline flags, which is the discrepancy.
 A bus reset (8.2) is another operation and leaves the mode register
 alone: the memo zeroes the register on a machine reset, and the microcode
 resets the bus with the PROM disabled and goes on running.
 
-**The boot signal** is reset followed by a forced call to location 0, so
-the PROM runs. The signal clears no memory, disk or device register. The
+**The boot signal** is reset followed by a trap to location 0: `unpc`
+becomes 0 and `inhibit` is set, as usim does, and nothing is pushed on
+the SPC stack. The step after the signal is therefore inhibited, with
+the word the machine was about to execute, and the step after it
+executes PROM location 0 (`cadr.json` `boot_trap`; provisional with
+H9b). The trap also clears OA, so PROM location 0 executes unmodified
+whatever step the signal falls on; usim keeps OA, and `cadr.json`
+`boot_oa` records why T0 does not. The signal clears no memory, disk or device register. The
 memo requires the PROM to clear the internal memories and load the
 microcode and main memory from the disk ("Self Bootstrapping"). This
 PROM loads the microcode only; the band load belongs to the microcode's cold
@@ -462,7 +471,7 @@ memo's "load the microcode and main memory from the disk" is the
 discrepancy for the PROM: the PROM loads the microcode, and the band load
 belongs to the microcode's cold path.
 
-What reset and the forced call leave in the SPC stack and the registers
+What reset and the trap leave in the SPC stack and the registers
 is provisional (H9b), as is the source of the instruction that follows a
 write of PROM-disable (H9c). usim fetches each word one step ahead, so
 the word after a write's step still comes from the old source; T0 makes a
@@ -1039,7 +1048,7 @@ Stops are a closed set:
 |---|---|
 | `BUDGET` | The slice finished; resumable |
 | `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
-| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
+| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted. Not resumable: `lm_run` returns the stop again until a boot signal or a load, and `lm_save_state` refuses the machine ([machine contract](machine-contract.md) 2.3, 8.12) |
 | `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
 
 A guest trap is not a stop: it is microcode. There is no idle stop.
