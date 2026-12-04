@@ -1,0 +1,90 @@
+#!/bin/sh
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# Microinstruction lockstep of T0 with the reference (docs/micro-record.md
+# section 5): records one window of steps from power-on on both machines
+# and compares the records.
+#
+#   tools/micro-lockstep [--start N] [--steps N] [--digest K] RUNDIR
+#
+# The window is START (default 0) and STEPS (default 1352365, the PROM's
+# whole run: gate G1p); DIGEST (default 4096, 0 for S lines) is the digest
+# interval. The reference runs deterministically to its first
+# macroinstruction boundary, step 2035603, so the window must end before
+# it. RUNDIR must not exist; it receives usim/ (the reference's run, its
+# record usim/micro.txt) and t0.txt (T0's record). The build of the
+# reference is found in $LM_REF (reference/build-usim.sh), the release disk
+# image beside it; lm is $LM (default build/native/lm).
+#
+# The exit status is lm micro-compare's: 0 the records are the same, 1 they
+# differ or one is incomplete, 2 a record or the arguments are refused.
+#
+# Two passes narrow a divergence: a run with a digest interval names the
+# first window of K steps whose digests differ, and prints the second pass,
+# a run of that window with S lines (--start FIRST --steps COUNT --digest
+# 0), whose comparison names the first differing step and field.
+
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+lm=${LM:-$root/build/native/lm}
+start=0
+steps=1352365
+digest=4096
+
+usage() {
+  echo "usage: tools/micro-lockstep [--start N] [--steps N] [--digest K] RUNDIR" >&2
+  exit 2
+}
+
+# A count: decimal without leading zeros (the shell would read them as
+# octal), at most 18 digits so the shell's arithmetic cannot overflow.
+count() {
+  case $1 in
+    '' | *[!0-9]* | 0?* | ???????????????????*) usage ;;
+  esac
+  echo "$1"
+}
+
+while [ $# -gt 1 ]; do
+  case $1 in
+    --start) start=$(count "$2") ;;
+    --steps) steps=$(count "$2") ;;
+    --digest) digest=$(count "$2") ;;
+    *) break ;;
+  esac
+  shift 2
+done
+[ $# -eq 1 ] || usage
+run=$1
+case $run in -*) usage ;; esac
+[ "$steps" -gt 0 ] || usage
+[ $((start + steps)) -le 2035603 ] || { echo "micro-lockstep: the window ends past step 2035603" >&2; exit 2; }
+[ -n "${LM_REF:-}" ] || { echo "micro-lockstep: set LM_REF to the reference build" >&2; exit 2; }
+[ -x "$lm" ] || { echo "micro-lockstep: no lm at $lm (make native)" >&2; exit 2; }
+
+# Owner-only: the records hold microcode and memory words.
+mkdir -m 700 -- "$run" || exit 2
+cat >"$run/adapter.ini" <<EOF
+[adapter]
+record = events.log
+micro = micro.txt
+micro_start = $start
+micro_steps = $steps
+micro_digest = $digest
+stop_at = 1
+EOF
+"$root/reference/run-usim.sh" "$run/usim" 300 "$run/adapter.ini" || exit 2
+
+# T0 stopping early still leaves a record to compare: the comparison
+# reports it incomplete, after the stop lm micro-record has printed.
+status=0
+"$lm" micro-record --start "$start" --steps "$steps" --digest "$digest" \
+  "$root/tests/fixtures/100/microload/promh.mcr" "$LM_REF/disk-sys-100-0.img" \
+  "$run/t0.txt" || status=$?
+[ "$status" -le 1 ] || exit 2
+
+# The records stay for a second pass; the reference's disk copy does not.
+rm -f -- "$run/usim/disk-sys-100-0.img"
+exec "$lm" micro-compare --start "$start" "$run/usim/micro.txt" "$run/t0.txt"

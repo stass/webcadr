@@ -165,6 +165,9 @@ void lm_cadr_fetch_write_mode(lm_cadr_fetch_t *fetch, uint32_t value);
 /* Whether a PROM-disable change is due (the state image's bit 6). */
 bool lm_cadr_fetch_prom_disable_due(const lm_cadr_fetch_t *fetch);
 
+/* Whether the next fetch reads the PROM rather than the control store (11.2). */
+bool lm_cadr_fetch_from_prom(const lm_cadr_fetch_t *fetch);
+
 /*
  * Step 9 of 2.1 (11.3 rule 1): `due` becomes whether mode bit 5 differs
  * from its value in mode_at_start, the mode register as the step began.
@@ -451,6 +454,21 @@ typedef enum lm_cadr_form {
 	LM_CADR_FORMS
 } lm_cadr_form_t;
 
+/*
+ * What the last step that completed executed, for the micro record
+ * (docs/micro-record.md 3), which reads it with the machine's state after
+ * the step; the address it executed is OPC slot 0. A step that stops with
+ * no effect or with a FAULT leaves the previous step's.
+ */
+typedef struct lm_cadr_executed {
+	uint64_t word;            /* the word as OA modified it; 0 when inhibited */
+	bool prom;                /* the word was fetched from the PROM */
+	bool inhibited;           /* the step had no effect */
+	bool written;             /* an ALU or BYTE word wrote its destination */
+	uint32_t dest;            /* its destination field, bits 25-14 */
+	uint32_t out;             /* the value it wrote */
+} lm_cadr_executed_t;
+
 typedef struct lm_cadr_measure {
 	lm_cadr_marks_t marks;
 	uint64_t h18;             /* steps the CADR would see a stale word or map */
@@ -461,6 +479,7 @@ typedef struct lm_cadr_measure {
 	 * report naming it, and an inhibited step executes no word.
 	 */
 	uint64_t h12[LM_CADR_FORMS];
+	lm_cadr_executed_t executed;
 } lm_cadr_measure_t;
 
 /*
@@ -490,6 +509,19 @@ lm_cadr_status_t lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr
  */
 bool lm_cadr_power_on(lm_cadr_t *m, lm_cadr_fetch_t *fetch, lm_cadr_measure_t *measure,
                       const uint64_t *prom, size_t count);
+
+/* The profile's PROM image, sys/ubin/promh.mcr, in bytes (sources.lock). */
+#define LM_CADR_PROM_IMAGE_BYTES 20480u
+
+/*
+ * The PROM image reader: true, with prom set (0 past the image's words)
+ * and *count the words to install, when image is the profile's PROM image
+ * by size and SHA-256 and its first section, type 1, fits the PROM
+ * (cadr.json microload prom_image, prom_load). Otherwise false, with
+ * nothing written. The words for lm_cadr_power_on().
+ */
+bool lm_cadr_prom_read(const uint8_t *image, size_t size, uint64_t prom[LM_CADR_PROM_WORDS],
+                       size_t *count);
 
 /* The kinds of boot signal (engine 5.2). */
 typedef enum lm_cadr_boot {

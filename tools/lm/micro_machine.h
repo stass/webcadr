@@ -1,0 +1,44 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+#ifndef LM_TOOL_MICRO_MACHINE_H
+#define LM_TOOL_MICRO_MACHINE_H
+
+/*
+ * The machine `lm micro-record` runs: T0 powered on with the boot PROM
+ * (lm_cadr_prom_read(), lm_cadr_power_on()), its memory side
+ * (lm/cadr_memory.h) with the reference's 2048K words, and the run loop
+ * one step at a time. No device model is attached: the memory side's
+ * placeholders stop the step UNIMPLEMENTED at a device access (machine
+ * contract 8.12). The disk image is checked to open; attaching it is the
+ * disk controller's part.
+ */
+
+#include <stdbool.h>
+#include <stddef.h>
+
+#include "lm/cadr.h"
+
+typedef struct lm_micro_machine lm_micro_machine_t;
+
+/* NULL with error set when the PROM image or the disk image is refused. */
+lm_micro_machine_t *lm_micro_machine_power_on(const char *prom_path, const char *disk_path,
+                                              char *error, size_t size);
+void lm_micro_machine_free(lm_micro_machine_t *vm);
+
+/*
+ * One step through the run loop. Returns stop->status: LM_CADR_BUDGET
+ * when the step completed and the machine runs on.
+ */
+lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop);
+
+/*
+ * The machine, what its last completed step executed, and whether the
+ * interrupt request is pending, which the bus answers without changing
+ * anything (lm/cadr_bus.h).
+ */
+const lm_cadr_t *lm_micro_machine_cadr(const lm_micro_machine_t *vm);
+const lm_cadr_executed_t *lm_micro_machine_executed(const lm_micro_machine_t *vm);
+bool lm_micro_machine_interrupt(lm_micro_machine_t *vm);
+
+#endif

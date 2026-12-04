@@ -21,7 +21,7 @@ module LM
     # line's `next` is `next_upc` here.
     FIELDS = {
       step: 64, upc: 14, next_upc: 14, unpc: 14, flags: 7, word: 48, dest: 12, out: 32,
-      q: 32, vma: 32, md: 32, lc: 32, pdlp: 32, pdli: 32, spcp: 5, spc: 32, ic: 32
+      q: 32, vma: 32, md: 32, lc: 32, pdlp: 32, pdli: 32, spcp: 5, spc: 19, ic: 32
     }.freeze
 
     # The flag bits of section 3.

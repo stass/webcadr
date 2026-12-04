@@ -78,7 +78,8 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 # The unit tests also cover the lockstep record, trace, event log and
 # checkpoint comparison (tools/lm).
 TEST_TOOL_SRCS := tools/lm/state_records.c tools/lm/lockstep.c \
-	tools/lm/events.c tools/lm/checkpoint.c tools/lm/tv_dump.c
+	tools/lm/events.c tools/lm/checkpoint.c tools/lm/tv_dump.c \
+	tools/lm/micro_record.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
@@ -113,7 +114,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-oracle-state check-microload-fixtures fuzz FORCE
+.PHONY: check-oracle-state check-microload-fixtures check-micro-lockstep fuzz FORCE
 
 all: native wasm
 
@@ -296,7 +297,8 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_state.rb \
-		tests/integration/test_state_image_seeds.rb
+		tests/integration/test_state_image_seeds.rb \
+		tests/integration/test_lm_micro.rb tests/integration/test_micro_lockstep.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -371,6 +373,20 @@ check-oracle-state: $(LM_BIN)
 			$(RUBY) tests/integration/test_oracle_state.rb; \
 	else \
 		echo "check-oracle-state: skipped: no S0.7 images under $(ORACLE_TRACES) (set ORACLE_TRACES)"; \
+	fi
+
+# Gate G1p: tools/micro-lockstep records the PROM's whole run, 1,352,365
+# steps from power-on, on T0 and on the reference in LM_REF, and requires
+# the records to be the same. The run directory, which holds microcode
+# words, is made under LM_REF and kept for a second pass. Not part of
+# check: it needs the reference build. Skipped, with a message, without it.
+check-micro-lockstep: $(LM_BIN)
+	@if [ -n "$$LM_REF" ] && [ -x "$$LM_REF/usim/usim" ]; then \
+		dir=`mktemp -d "$$LM_REF/micro-lockstep.XXXXXX"` && \
+		echo "check-micro-lockstep: run in $$dir/run" && \
+		LM=$(LM_BIN) tools/micro-lockstep "$$dir/run"; \
+	else \
+		echo "check-micro-lockstep: skipped: LM_REF holds no usim build (reference/build-usim.sh)"; \
 	fi
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of

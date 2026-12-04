@@ -70,6 +70,7 @@ typedef struct step {
 	uint32_t a_value;
 	bool popj;                /* a POPJ bit not yet cancelled */
 	lm_cadr_marks_t marks;    /* this step's write marks */
+	lm_cadr_executed_t executed; /* published at rule 10 */
 	bool map_used;            /* 8.11: the step used the map */
 	bool access_stopped;      /* 8.12: an access stopped; report at the end */
 	lm_cadr_request_t first_request; /* the first that stopped */
@@ -456,6 +457,9 @@ write_destination(step_t *s, uint32_t o)
 	const lm_cadr_fields_t *f = &s->f;
 	lm_cadr_t *m = s->m;
 
+	s->executed.written = true;
+	s->executed.dest = f->destination;
+	s->executed.out = o;
 	if (f->dest_a_select) {
 		/* dest_unused_24 is clear: stop_form() refused it set (S3). */
 		*lm_cadr_a(m, f->dest_a_address) = o;
@@ -688,6 +692,7 @@ lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_c
 	*stop = (lm_cadr_stop_t){.status = LM_CADR_OK};
 
 	/* 1. Fetch. */
+	s.executed.prom = lm_cadr_fetch_from_prom(m->fetch);
 	s.word = lm_cadr_fetch_word(m->fetch, s.pc);
 
 	/*
@@ -731,9 +736,11 @@ lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_c
 	}
 
 	/* 6, 7. An inhibited step has no effect and leaves OA; else execute. */
+	s.executed.inhibited = p->inhibit;
 	if (p->inhibit) {
 		p->inhibit = false;
 	} else {
+		s.executed.word = s.word;
 		p->oa = 0;
 		if (!execute(&s))
 			return stop->status;
@@ -747,10 +754,11 @@ lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_c
 	/* 9. PROM-disable (11.3 rule 1). */
 	lm_cadr_fetch_end_step(m->fetch, mode_at_start);
 
-	/* 10. Marks: this step's replace the previous step's (2.4, 8.11). */
+	/* 10. Marks and what the step executed replace the previous step's (2.4, 8.11). */
 	if (s.map_used && measure->marks.map_marked)
 		measure->h18++;
 	measure->marks = s.marks;
+	measure->executed = s.executed;
 
 	/* 11. Count. */
 	m->counts.steps++;

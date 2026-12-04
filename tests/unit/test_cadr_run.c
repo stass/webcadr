@@ -582,3 +582,18 @@ LM_TEST(cadr_h12_does_not_count_a_near_miss_of_a_form)
 		LM_CHECK(h12_total() == 0);
 	}
 }
+
+/* The PROM image reader refuses an image that is not the profile's. */
+LM_TEST(cadr_prom_read_refuses_another_size_or_digest)
+{
+	static uint8_t image[LM_CADR_PROM_IMAGE_BYTES + 1u];
+	uint64_t prom[LM_CADR_PROM_WORDS] = {[0] = 7};
+	size_t count = 99;
+
+	LM_CHECK(!lm_cadr_prom_read(NULL, 0, prom, &count));
+	LM_CHECK(!lm_cadr_prom_read(image, LM_CADR_PROM_IMAGE_BYTES - 1u, prom, &count));
+	LM_CHECK(!lm_cadr_prom_read(image, LM_CADR_PROM_IMAGE_BYTES + 1u, prom, &count));
+	/* The right size with another SHA-256. */
+	LM_CHECK(!lm_cadr_prom_read(image, LM_CADR_PROM_IMAGE_BYTES, prom, &count));
+	LM_CHECK(prom[0] == 7 && count == 99);
+}

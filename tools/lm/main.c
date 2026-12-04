@@ -10,6 +10,7 @@
 #include "census.h"
 #include "disasm.h"
 #include "label.h"
+#include "micro.h"
 #include "state.h"
 #include "lm/core.h"
 
@@ -23,7 +24,9 @@ usage(void)
 	    "       lm band IMAGE NAME [PAGES]\n"
 	    "       lm census IMAGE BAND\n"
 	    "       lm state IMAGE\n"
-	    "       lm state --rewrite IN OUT\n",
+	    "       lm state --rewrite IN OUT\n"
+	    "       lm micro-record [--start N] --steps N [--digest K] PROM DISK OUT\n"
+	    "       lm micro-compare [--start N] REFERENCE T0\n",
 	    stderr);
 	return 2;
 }
@@ -51,6 +54,10 @@ run(int argc, char **argv)
 	if (argc == 5 && strcmp(argv[1], "state") == 0 &&
 	    strcmp(argv[2], "--rewrite") == 0)
 		return lm_state_rewrite_main(argv[3], argv[4]);
+	if (argc >= 2 && strcmp(argv[1], "micro-record") == 0)
+		return lm_micro_record_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "micro-compare") == 0)
+		return lm_micro_compare_main(argc - 2, argv + 2);
 	return usage();
 }
 

@@ -153,6 +153,13 @@ lm_cadr_fetch_prom_disable_due(const lm_cadr_fetch_t *fetch)
 	return fetch->prom_disable_due;
 }
 
+/* The source of the next fetch: the PROM unless PROM-disable is in force. */
+bool
+lm_cadr_fetch_from_prom(const lm_cadr_fetch_t *fetch)
+{
+	return !prom_disable(fetch);
+}
+
 /*
  * One assignment completes a change due from the step before and makes
  * due the change this step's write made (11.3 rule 1).

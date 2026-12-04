@@ -1297,3 +1297,54 @@ LM_TEST(cadr_step_a_transfer_cancels_popj_usim_default)
 		LM_CHECK(m->pending.unpc == cases[i].unpc && m->spc_pointer == cases[i].spc_pointer);
 	}
 }
+
+/* The micro record's view of a step (docs/micro-record.md 3). */
+LM_TEST(cadr_step_leaves_what_it_executed_for_the_micro_record)
+{
+	lm_cadr_t *m = machine_at(10);
+	uint64_t word = alu(LM_CADR_ALU_SETO, dest_a(5));
+	uint64_t oa = F(ALU_UNUSED_9, 1);
+	lm_cadr_executed_t before;
+
+	put(m, 10, word);
+	m->pending.oa = oa;
+	step_ok(m);
+	LM_CHECK(m->opc[0] == 10 && measure.executed.word == (word | oa));
+	LM_CHECK(!measure.executed.prom && !measure.executed.inhibited);
+	LM_CHECK(measure.executed.written && measure.executed.out == UINT32_MAX);
+	LM_CHECK(measure.executed.dest == ((dest_a(5) >> LM_CADR_F_DESTINATION_POS) &
+	                                   LM_CADR_FIELD_MASK(LM_CADR_F_DESTINATION_SIZE)));
+
+	/* An inhibited step executes no word and writes nothing. */
+	put(m, 11, word);
+	m->pending.inhibit = true;
+	step_ok(m);
+	LM_CHECK(m->opc[0] == 11 && measure.executed.inhibited);
+	LM_CHECK(measure.executed.word == 0 && !measure.executed.written);
+
+	/* A word that stops leaves the last completed step's view. */
+	put(m, 12, word | F(STATISTICS, 1));
+	before = measure.executed;
+	LM_CHECK(step(m) == LM_CADR_UNIMPLEMENTED);
+	LM_CHECK(memcmp(&measure.executed, &before, sizeof before) == 0);
+
+	/* An access that stops ends a step that completes and is published. */
+	m = machine_at(20);
+	put(m, 20, alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_VMA_START_WRITE)));
+	stub.result[LM_CADR_REQUEST_WRITE] = LM_CADR_BUS_UNIMPLEMENTED;
+	LM_CHECK(step(m) == LM_CADR_UNIMPLEMENTED && stop.cause == LM_CADR_CAUSE_ACCESS);
+	LM_CHECK(m->counts.steps == 1 && measure.executed.written &&
+	         measure.executed.out == UINT32_MAX);
+
+	/* A halting step is published. */
+	m = machine_at(30);
+	put(m, 30, jump(LM_CADR_XFER_BRANCH, 0, 40) | F(MISC, LM_CADR_MISC_HALT_CONS));
+	LM_CHECK(step(m) == LM_CADR_HALT);
+	LM_CHECK(m->opc[0] == 30 && measure.executed.word != 0 && !measure.executed.written);
+
+	/* With PROM-disable clear the word comes from the PROM. */
+	m = machine_at(0);
+	lm_cadr_fetch_load_mode(fetch_source, 0, false);
+	step_ok(m);
+	LM_CHECK(measure.executed.prom && m->opc[0] == 0);
+}

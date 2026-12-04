@@ -38,7 +38,8 @@ typedef enum lm_cadr_request {
 	LM_CADR_REQUEST_BUS_RESET,   /* 10.5: reset the busses */
 	LM_CADR_REQUEST_MAP_DATA,    /* 8.10: *value = source 9 for MD */
 	LM_CADR_REQUEST_MAP_LEVEL_2, /* 8.2: *value = the level-2 entry of MD (7.4) */
-	LM_CADR_REQUEST_INTERRUPT    /* 10.4: *value = the interrupt request, 0 or 1 */
+	/* 10.4: *value = the interrupt request, 0 or 1; it changes nothing */
+	LM_CADR_REQUEST_INTERRUPT
 } lm_cadr_request_t;
 
 typedef enum lm_cadr_bus_result {

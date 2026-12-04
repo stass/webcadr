@@ -1,0 +1,224 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+/* lm micro-record and lm micro-compare; micro.h describes them. */
+
+#include "micro.h"
+
+#include <fcntl.h>
+#include <inttypes.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#include "micro_machine.h"
+#include "micro_record.h"
+
+/* The options both commands take; a count is decimal, 64 bits at most. */
+typedef struct options {
+	uint64_t start, steps, digest;
+	bool has_steps;
+	int first;                /* the first operand in argv */
+} options_t;
+
+static bool
+parse_count(const char *text, uint64_t *value)
+{
+	uint64_t v = 0;
+
+	if (*text == '\0')
+		return false;
+	for (; *text != '\0'; text++) {
+		if (*text < '0' || *text > '9' || v > (UINT64_MAX - (uint64_t)(*text - '0')) / 10u)
+			return false;
+		v = v * 10u + (uint64_t)(*text - '0');
+	}
+	*value = v;
+	return true;
+}
+
+/* Parses the options of argv; `record` allows --steps and --digest. */
+static bool
+parse_options(int argc, char **argv, bool record, options_t *o)
+{
+	int i = 0;
+
+	*o = (options_t){0};
+	for (; i + 1 < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
+		uint64_t *target = NULL;
+
+		if (strcmp(argv[i], "--start") == 0)
+			target = &o->start;
+		else if (record && strcmp(argv[i], "--steps") == 0)
+			target = &o->steps;
+		else if (record && strcmp(argv[i], "--digest") == 0)
+			target = &o->digest;
+		if (target == NULL || !parse_count(argv[i + 1], target))
+			return false;
+		o->has_steps |= target == &o->steps;
+	}
+	o->first = i;
+	return true;
+}
+
+static const char *
+status_name(lm_cadr_status_t status)
+{
+	switch (status) {
+	case LM_CADR_OK: return "OK";
+	case LM_CADR_BUDGET: return "BUDGET";
+	case LM_CADR_UNIMPLEMENTED: return "UNIMPLEMENTED";
+	case LM_CADR_HALT: return "HALT";
+	case LM_CADR_FAULT: return "FAULT";
+	}
+	return "?";
+}
+
+static const char *
+cause_name(lm_cadr_cause_t cause)
+{
+	switch (cause) {
+	case LM_CADR_CAUSE_NONE: return "none";
+	case LM_CADR_CAUSE_S1_STATISTICS: return "S1 statistics bit";
+	case LM_CADR_CAUSE_S2_M_SOURCE: return "S2 functional source";
+	case LM_CADR_CAUSE_S3_DEST_UNUSED_24: return "S3 A destination with bit 24";
+	case LM_CADR_CAUSE_S4_DEST_FUNCTIONAL: return "S4 functional destination";
+	case LM_CADR_CAUSE_S5_POP_AND_PUSH: return "S5 pop and push";
+	case LM_CADR_CAUSE_S6_JUMP_TEST: return "S6 JUMP condition";
+	case LM_CADR_CAUSE_S7_POPJ: return "S7 POPJ";
+	case LM_CADR_CAUSE_ACCESS: return "access";
+	case LM_CADR_CAUSE_INVARIANT: return "invariant";
+	case LM_CADR_CAUSE_HALT: return "halt";
+	}
+	return "?";
+}
+
+static void
+report_stop(const lm_cadr_stop_t *stop, uint64_t step)
+{
+	fprintf(stderr,
+	        "lm micro-record: T0 stopped %s at step %" PRIu64 ": %s, upc %" PRIo32
+	        ", word %" PRIo64,
+	        status_name(stop->status), step, cause_name(stop->cause), stop->upc, stop->word);
+	if (stop->cause == LM_CADR_CAUSE_ACCESS)
+		fprintf(stderr, ", request %d, address %" PRIo32 "%s", (int)stop->request,
+		        stop->access.address, stop->access.write ? " (write)" : "");
+	fputc('\n', stderr);
+}
+
+/* Runs vm until the window is written or T0 stops; true when it is written. */
+static bool
+record_window(lm_micro_machine_t *vm, lm_micro_writer_t *w)
+{
+	const lm_cadr_t *m = lm_micro_machine_cadr(vm);
+
+	while (!lm_micro_writer_done(w)) {
+		uint64_t before = m->counts.steps;
+		lm_cadr_stop_t stop;
+		lm_cadr_status_t status = lm_micro_machine_step(vm, &stop);
+
+		/*
+		 * A step that completed is recorded, a halting one included. An
+		 * access stop also counts the step, but the access did nothing
+		 * and the state it leaves is not the CADR's, so it is not.
+		 */
+		if (m->counts.steps != before &&
+		    (status == LM_CADR_BUDGET || status == LM_CADR_HALT)) {
+			lm_micro_line_t line = lm_micro_sample(m, lm_micro_machine_executed(vm),
+			                                       lm_micro_machine_interrupt(vm));
+
+			lm_micro_writer_step(w, &line);
+		}
+		if (status != LM_CADR_BUDGET) {
+			report_stop(&stop, before);
+			break;
+		}
+	}
+	lm_micro_writer_end_run(w);
+	return lm_micro_writer_done(w);
+}
+
+/* The record is run data: created owner-only, never over an existing file. */
+static FILE *
+create_record(const char *path)
+{
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+	FILE *f;
+
+	if (fd < 0)
+		return NULL;
+	f = fdopen(fd, "w");
+	if (f == NULL)
+		close(fd);
+	return f;
+}
+
+int
+lm_micro_record_main(int argc, char **argv)
+{
+	options_t o;
+	char error[256];
+	lm_micro_machine_t *vm;
+	lm_micro_writer_t w;
+	FILE *out;
+	bool complete;
+
+	if (!parse_options(argc, argv, true, &o) || argc - o.first != 3 || !o.has_steps ||
+	    o.steps == 0 || o.start > UINT64_MAX - o.steps) {
+		fputs("usage: lm micro-record [--start N] --steps N [--digest K] PROM DISK OUT\n",
+		      stderr);
+		return 2;
+	}
+	vm = lm_micro_machine_power_on(argv[o.first], argv[o.first + 1], error, sizeof error);
+	if (vm == NULL) {
+		fprintf(stderr, "lm micro-record: %s\n", error);
+		return 2;
+	}
+	out = create_record(argv[o.first + 2]);
+	if (out == NULL) {
+		fprintf(stderr, "lm micro-record: cannot create %s\n", argv[o.first + 2]);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	lm_micro_writer_start(&w, out, o.start, o.steps, o.digest);
+	complete = record_window(vm, &w);
+	lm_micro_machine_free(vm);
+	if (ferror(out) || fclose(out) != 0) {
+		fprintf(stderr, "lm micro-record: write error on %s\n", argv[o.first + 2]);
+		return 2;
+	}
+	return complete ? 0 : 1;
+}
+
+int
+lm_micro_compare_main(int argc, char **argv)
+{
+	options_t o;
+	FILE *ref, *t0;
+	lm_micro_diff_t d;
+
+	if (!parse_options(argc, argv, false, &o) || argc - o.first != 2) {
+		fputs("usage: lm micro-compare [--start N] REFERENCE T0\n", stderr);
+		return 2;
+	}
+	ref = fopen(argv[o.first], "rb");
+	t0 = fopen(argv[o.first + 1], "rb");
+	if (ref == NULL || t0 == NULL) {
+		fprintf(stderr, "lm micro-compare: cannot open %s\n",
+		        ref == NULL ? argv[o.first] : argv[o.first + 1]);
+		if (ref != NULL)
+			fclose(ref);
+		if (t0 != NULL)
+			fclose(t0);
+		return 2;
+	}
+	lm_micro_compare(ref, t0, o.start, &d);
+	fclose(ref);
+	fclose(t0);
+	lm_micro_report(stdout, &d);
+	switch (d.outcome) {
+	case LM_MICRO_SAME: return 0;
+	case LM_MICRO_REFUSED: return 2;
+	default: return 1;
+	}
+}

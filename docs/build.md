@@ -23,7 +23,7 @@ make check-repro
 | `check` | `check-dev` and `check-asan` |
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
-| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band`, `lm census` and `lm state` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`, `test_lm_state.rb`), and the check that `lm state` accepts and rewrites every state image seed (`test_state_image_seeds.rb`) |
+| `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band`, `lm census` and `lm state` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`, `test_lm_state.rb`), the check that `lm state` accepts and rewrites every state image seed (`test_state_image_seeds.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
 | `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
@@ -32,6 +32,7 @@ make check-repro
 | `check-release-disk` | runs `lm label`, `lm band`, `lm census` and `lm disasm --band` on the unpacked release disk (`RELEASE_DISK`) and checks the facts in `profiles/100/evidence/E11.md` and `S1.8.md` (`tests/integration/test_release_label.rb`, `test_release_band.rb`, `test_release_census.rb`); prints a message and passes when the image is absent. Not part of `check` |
 | `check-oracle-state` | runs `lm state` on the two S0.7 oracle exports (version 2, from the pinned fork) under `ORACLE_TRACES` and checks the facts in `profiles/100/evidence/S0.7.md` and the version 2 contract (`docs/state-contract.md` at the git tag `macro-interpreter`), then requires `lm state --rewrite` to reproduce each byte for byte (`tests/integration/test_oracle_state.rb`); prints a message and passes when the images are absent. Not part of `check` |
 | `check-microload-fixtures` | rebuilds the PROM and `MCR1` fixtures of `tests/fixtures/100/microload` from the pinned release artifacts in `LM_SOURCES` (`tools/extract-microload --check`) and fails unless the files and their `profiles/100/sources.lock` entries are byte-identical; prints a message and passes when the artifacts are absent. Not part of `check` |
+| `check-micro-lockstep` | gate G1p: `tools/micro-lockstep` records the PROM's whole run from power-on on T0 and on the reference build in `LM_REF`, and fails unless the micro records are the same (`docs/micro-record.md` 5); the run directory is made under `LM_REF`. Prints a message and passes when `LM_REF` holds no build. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
 | `clean` | removes `build/` |
@@ -70,6 +71,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `RELEASE_DISK` | `var/ref/disk-sys-100-0.img` | the unpacked release disk `check-release-disk` reads |
 | `ORACLE_TRACES` | `var/ref/traces` | the directory holding `s07v2-first/first.lmstate` and `s07v2-listener/listener.lmstate`, the S0.7 exports from the pinned fork, which `check-oracle-state` reads |
 | `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with the pinned release artifacts, which `check-microload-fixtures` reads |
+| `LM_REF` | empty | the reference build of `reference/build-usim.sh`, which `check-micro-lockstep` and the lockstep tests run |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow

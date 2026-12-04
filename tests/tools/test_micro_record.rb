@@ -37,6 +37,24 @@ class TestMicroRecord < Minitest::Test
     assert_equal 0x77dc4e5b7535411a, LM::MicroRecord.digest(read(HEADER + LINE))
   end
 
+  # The same window digests are pinned by tests/unit/test_micro_record.c,
+  # so the C writer and this reader agree on them.
+  WINDOW = [
+    "S 0 0 0 1 23 0 0 0 0 0 0 0 0 0 0 0 0\n",
+    "S 1 0 1 45 31 200000000450247 0 0 0 0 0 0 0 0 0 0 0\n",
+    "S 2 1 45 46 25 7777777777777777 7777 37777777777 1 2 3 25000000123 1777 5 37 777777 5000000000\n"
+  ].freeze
+
+  def test_window_digests_equal_the_c_writers
+    steps = read(HEADER + WINDOW.join)
+    assert_equal [0x0a8afa1a42dbc2d7, 0xc9ffb4694be8dd36, 0x374ba55eb5f92589],
+                 (1..3).map { LM::MicroRecord.digest(steps.take(_1)) }
+  end
+
+  def test_spc_wider_than_19_bits_is_refused
+    assert_raises(LM::MicroRecord::FormatError) { read(HEADER + LINE.sub(" 26 27 30", " 26 2000000 30")) }
+  end
+
   def test_a_line_out_of_order_is_refused_before_it_is_yielded
     seen = []
     assert_raises(LM::MicroRecord::FormatError) do

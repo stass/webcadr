@@ -6,8 +6,9 @@ macroinstruction boundary ([engine](microcode-engine.md) 7.3): compared
 over their `S`, `D` and `E` lines (headers and comments differ by
 producer), the first line on which two records differ is the first step,
 or the first K steps, where the two machines part. The reference's adapter writes it (`docs/reference.md`, Micro
-record); `lm trace --micro` writes the same format, and
-`tools/lib/lm/micro_record.rb` reads it.
+record); `lm micro-record` writes T0's in the same format,
+`lm micro-compare` compares two, and `tools/lib/lm/micro_record.rb`
+reads it.
 
 ## 1. Steps
 
@@ -21,7 +22,7 @@ same number is the `step` field of version 3 trace lines
 ## 2. Format, version 1
 
 Text, one line per record, LF line ends, ASCII. The first line is
-`# usim micro record 1` (`# lm micro record 1` from `lm trace`); further
+`# usim micro record 1` (`# lm micro record 1` from `lm micro-record`); further
 lines starting with `#` are comments and carry nothing compared. Then one
 of the following per line, fields separated by single spaces:
 
@@ -130,6 +131,19 @@ macroinstruction boundary. A window may start at step 0, so the PROM and
 the cold boot before the first boundary are recorded whole; for millions
 of steps the digest interval keeps the record small and narrows a
 difference to K steps, which a second run records in full.
+
+`tools/micro-lockstep` records one window on both machines from power-on
+and compares the records. A divergence is narrowed in two passes. The
+first records the window with a digest interval K, and the comparison
+names the first K steps whose digests differ (or the part of a window a
+run reached before it ended); it prints the second pass, which records
+those steps with `S` lines on both sides (`micro_start`, `micro_steps`,
+`micro_digest = 0`; `--start`, `--steps`, `--digest 0`). Its comparison
+names the first differing step, each differing field with both values,
+and the executed word with its fields as `cadr.json` decodes them. A
+record that ends without `E` is never the same as another: when every
+line both hold is equal, the comparison reports it incomplete, and the
+step after its last is where that run stopped.
 
 `word` is microcode: a record of the release's PROM (`promh.mcr`) and
 microload carries words of an AGPL work, and `md` and `out` carry words of memory, typed input
