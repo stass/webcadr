@@ -8,6 +8,16 @@ items are deleted; git history is the record.
 The plan's stages are tracked in [plan.md](plan.md); this file holds work
 that falls outside or between its packages.
 
+- [Medium] Evidence data (profiles/100/evidence/*.md, docs/microcode-engine.md
+  33, 50, 1447, docs/microcode-notes/, docs/reference.md 283): about 40
+  citations name run data by a path on the development machine
+  (`/Volumes/Optaine/lispm/...`, "not in git"), which no other reader can
+  follow and which disappears with the scratch disk. Keep the data each
+  note's claims rest on (scripts, event logs, digests, small extracts; not
+  the multi-GB traces, which a note's commands regenerate) in a separate
+  evidence repository and cite it by path and commit. Needs an owner
+  decision on that repository's location and what it keeps.
+
 ## Bugs by subsystem
 
 ### Reference simulator (usim fork)
