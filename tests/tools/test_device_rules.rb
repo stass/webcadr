@@ -71,7 +71,7 @@ class TestDeviceRules < Minitest::Test
                                                       "release_file(usim, \"sys/usim\", \"#{'0' * 64}\").")])
 
   def test_a_document_with_no_source_is_rejected =
-    assert_violates("no_source", documents: [without('commit(usim, "b25bfb7194071fc1429bf6ccd37c8fc1bb529930").')])
+    assert_violates("no_source", documents: [without(TEXT[:documents][/^commit\(usim, "\h{40}"\)\.$/])])
 
   def test_a_release_file_outside_sys_is_rejected =
     assert_violates("release_path", documents: [['"sys/doc/disk.text"', '"doc/disk.text"']])

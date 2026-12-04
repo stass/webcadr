@@ -1059,7 +1059,7 @@ default_basis(irq_xbus_line, usim).
 bus_reset(rst_trigger, trigger).
 statement(rst_trigger, "A bus reset happens at every write of interrupt control with bit 28 set (cadr.json interrupt_control bus_reset gives the dispute and its default). It reaches the bus interface and every device; it does not reach the processor's mode register, main memory or the processor.").
 cite_section(rst_trigger, memo, "Interrupts and Sequence Breaks", 1769, 1772).
-cite_file(rst_trigger, usim, "uexec.c", 382, 393).
+cite_file(rst_trigger, usim, "uexec.c", 396, 407).
 cite_file(rst_trigger, usim, "bus-interface.c", 302, 320).
 cite_file(rst_trigger, usim, "main-memory.c", 170, 173).
 cite_lines(rst_trigger, uc_cold_disk, 10, 16).

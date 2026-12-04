@@ -64,6 +64,6 @@ release_file(serial, "sys/io1/serial.lisp", "5aeef843a550770981a487673372aabfa71
 cites_by(serial, lines).
 
 document(usim, "usim, the reference simulator (project fork)").
-commit(usim, "b25bfb7194071fc1429bf6ccd37c8fc1bb529930").
+commit(usim, "f650bdb1fe3afafa6ee9d08259bab87b4c676a76").
 pin(usim, "reference/usim.pin").
 cites_by(usim, file).

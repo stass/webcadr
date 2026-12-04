@@ -620,7 +620,7 @@ transfer's target, and the rule is the same.
    count (10.2). An advance of the
    instruction stream becomes due at the end of the next step (10.2;
    `transfer_types` `RETURN`; `instruction_stream` `advance`,
-   `advance_timing` [D]).
+   `advance_timing`).
 4. `unpc = T`.
 
 The return of a JUMP, of a DISPATCH and of the POPJ bit are this one
@@ -1179,7 +1179,7 @@ the unit LC names (6.1). Nothing else but the advance touches them.
 
 A step advances the stream at most once, at its end: after its
 instruction has executed (2.1 step 7) or been inhibited (step 6)
-(`instruction_stream` `advance`, `advance_timing` [D];
+(`instruction_stream` `advance`, `advance_timing`;
 evidence/H17.md). It does when either holds, and makes one advance when
 both do:
 
@@ -1253,6 +1253,23 @@ This happens in two ways:
   step n + 2.
 
 A due advance and a DISPATCH's own advance in one step are one advance.
+
+At a boundary (engine 7.1) no advance is due, so LC is the address of
+the unit after the macroinstruction being dispatched, and the boundary
+record takes `pc` as LC minus 2. A due step is the one after a bit-14
+return: the returning word's successor in the control store, or the
+target of a transfer whose delayed word returns. In microcode 323 the
+return targets are `QMLP`, `DMLP`, `SINGLE-STEP` and `STEP-BREAK`, or
+those plus 2 when bit 1 is forced, and the boundary DISPATCHes through
+`OPDTB` (`QMLP` + 2, `DMLP-1` and the one in `SINGLE-STEP`) follow words
+that do not return; `QMLP` + 2 is named only by the forced return, and
+the one jump to `DMLP-1` has no `XCT-NEXT`. So a boundary DISPATCH is
+the return's target or comes after it, at least two steps after the
+return, and the advance has been made by then. The exception would be
+two bit-14 returns in consecutive steps, which needs two bit-14 words on
+the SPC stack: the microcode pushes one only where the last has been
+popped (evidence/H17.md, The boundary; a reading of the source, which no
+run has checked).
 
 In usim LC shares a variable with a copy of interrupt-control bits
 29-26, and the advance wraps its sum modulo 2^26, leaving that copy
@@ -1622,7 +1639,6 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `instruction_stream` `need_fetch` | 4.1, 4.2, 10.1, 10.2 |
 | `instruction_stream` `lc_rotate_halfword` | 6.1 |
 | `instruction_stream` `byte_mode` | 4.1, 4.2, 6.1, 10.1, 10.2 |
-| `instruction_stream` `advance_timing` | 7.2, 10.2 |
 | `dispatch` `advance` | 2.1, 7.4, 10.2 |
 | `interrupt_control` `bus_reset` | 4.2, 10.5 |
 | `memory_interface` `cycle_timing` | 8, 8.4 |

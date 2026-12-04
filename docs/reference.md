@@ -46,6 +46,7 @@ conversion, with history, of the upstream fossil repository
 | Write state image version 3 at an export | State image export below: the export and the fixture windows write version 3, the machine between two steps with its pending group, PDL buffer and device registers (`adapter-devs.c`), and `export_upc` exports before the first boundary; reset clears, and a mode-register write records, the whole mode byte |
 | Set the TV vertical flag at every tick, as the CADR does | The TV sets mode bit 4 at every 60 Hz tick whatever bit 3 holds and raises the Xbus interrupt only with bit 3 set; a bus reset clears bit 4 (device contract 8.2, 8.3). The microcode's 60-cycle work (the Chaosnet retry, the disk idle count, mouse tracking, the sequence-break clock) runs at the first Xbus interrupt entry after a tick |
 | Apply mouse events to the I/O board's counters; log and replay them | Every backend turns host pointer motion and button changes into mouse events applied to the counters and switches (switch 1 when pressed), and nothing writes A memory (device contract 7.3); the SDL3 backend queues them for the CPU thread, and deterministic mode takes, records and replays `mouse` lines (Deterministic mode below) |
+| Advance the instruction stream at the end of the step after a main-loop return, as the CADR does | A return through an SPC word with bit 14 forces bit 1 of its target from need-fetch at the pop and makes the advance due; the next step, executed or inhibited, makes it at its end from the LC, need-fetch and byte mode it began with, and the fetch's VMA replaces a VMA that step wrote. A DISPATCH with bit 24 advances at the end of its own step, a step advances at most once, and reset clears a due advance, which the CPU record carries as `bits` bit 4. A due step that writes LC, or starts a memory cycle while the advance fetches, exits with a report (machine contract 7.2 rule 3, 10.2; `profiles/100/evidence/H17.md`) |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
 revisions and licenses.
@@ -233,7 +234,7 @@ microcode's registers (addresses from `sys/ubin/ucadr.sym`, octal):
 
 | Value | Definition |
 |---|---|
-| `pc` | `LOCATION-COUNTER` minus 2: the virtual byte address of the instruction being dispatched (word `pc >> 2`, halfword `(pc >> 1) & 1`) |
+| `pc` | `LOCATION-COUNTER` minus 2: the virtual byte address of the instruction being dispatched (word `pc >> 2`, halfword `(pc >> 1) & 1`); no stream advance is due at a boundary (machine contract 10.2) |
 | `sp` | `PDL-BUFFER-POINTER` as a virtual address: `A-PDL-BUFFER-VIRTUAL-ADDRESS` (A 431) + ((pointer - `A-PDL-BUFFER-HEAD` (A 432)) mod 1024), 24-bit pointer field, as the microcode's `CONVERT-PDL-BUFFER-ADDRESS` computes it |
 | `tos` | the PDL buffer word at `PDL-BUFFER-POINTER`, 32 bits |
 | `fp` | `M-AP` (M 21), the current frame's PDL buffer index, converted like `sp` |
@@ -436,12 +437,13 @@ macroinstruction is about to be dispatched and N - 1 have completed, so
 `export_at = 1` is the first macroinstruction of the boot. The image is
 the machine between two steps: the one before the step that executes the
 boundary's `OPDTB` DISPATCH. The adapter learns of the boundary inside
-that step, so the image takes the pending group (micro-PC and the address
-after it, OA, a due MD word, a control-store write) the step found as it
-started. The run continues; add `stop_at = N` to stop there. The export
-only reads the machine, so in deterministic mode a run with an export
-takes the same path as one without (compared for the version 2 exporter,
-`profiles/100/evidence/S0.7.md`); in live mode the export's wall time shifts the host clock.
+that step, so the image takes the pending group (micro-PC and the
+address after it, OA, a due MD word, a control-store write, a due stream
+advance) the step found as it started. The run continues; add
+`stop_at = N` to stop there. The export only reads the machine, so in deterministic
+mode a run with an export takes the same path as one without (compared
+for the version 2 exporter, `profiles/100/evidence/S0.7.md`); in live
+mode the export's wall time shifts the host clock.
 
 At a boundary the adapter writes its images (this export and the fixture
 windows' entry and exit images) and marks the windows' touch logs

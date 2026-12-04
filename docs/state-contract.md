@@ -90,7 +90,7 @@ rather than drop the advance.
 | `inhibit` | `bits` bit 0 | Engine 3.2; `cadr.json` `sequencing` `lookahead` |
 | OA register | u64, bits 25-0 the low half and bits 47-26 the high half, ORed into the next word that executes and cleared as that word takes it, before it executes | Engine 3.2, 3.6; `cadr.json` `sequencing` `oa_modification` (provisional; default usim's: an inhibited step leaves OA pending) |
 | A read's word due in MD | `md_due`, the number of step starts until the word replaces MD: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.json` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the one that started the read, 0 for a refused read) |
-| A stream advance due in the next step | `bits` bit 4 | Engine 3.5; machine contract 10.2; `cadr.json` `instruction_stream` `advance_timing` (a `deviation`: the schematics' timing, not usim's) |
+| A stream advance due in the next step | `bits` bit 4 | Engine 3.5; machine contract 10.2; `cadr.json` `instruction_stream` `advance_timing` (the schematics' timing) |
 | A control-store write due in the next step | `bits` bit 5; `cs_address` (14 bits); `cs_word` (48 bits) | Engine 3.2, 3.6; `cadr.json` `transfer_types` (usim's timing) |
 | A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written or as reset cleared it, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write or the reset | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
 

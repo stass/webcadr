@@ -98,44 +98,6 @@ that falls outside or between its packages.
   the latch (E12, The `b1` halt and the `b2` cursor): the change is for
   observable results, not a cause of that halt; the dumps differ in the
   map-reload and PDL-fault meters and the map reuse pointer.
-- [High] usim fork, deviations `advance_timing` (`cadr.json`
-  `instruction_stream`) and `advance` (`dispatch`; evidence/H17.md): `advanceLC` (`uexec.c` at
-  `b25bfb7`, 209-261) runs in the step of a return through a bit-14 SPC
-  word (the DISPATCH return 919-926, the JUMP return 1025-1032, the POPJ
-  bit 1260-1272), so the delayed instruction of an `XCT-NEXT` return
-  reads the fetch address in `VMA`; the CADR advances at the end of the
-  next step. `QCDR-SB-1`'s `CDR-NEXT` delay slot (`uc-fctns.lisp` 74-79)
-  then computes the instruction address plus one, and E12 run `b1`
-  halts in `ILLOP` (E12, The `b1` halt and the `b2` cursor). Change: the
-  return keeps forcing bit 1 from need-fetch in its own step and records
-  an advance due; the next step makes it after its own effects, also
-  when inhibited (the early return at 1196-1201): LC incremented, and
-  with need-fetch `VMA` = old LC / 4, replacing a `VMA` that step wrote,
-  and the read started with MD due two steps later. A DISPATCH with bit
-  24 (905-908) advances at the end of its own step, one advance when
-  one is also due; a dispatch-memory write (`misc` 2) makes only a due
-  one. Bit 1 of a return's target comes from need-fetch before any
-  advance of the returning step (H17, The return target and the step's
-  own advance), so the bit-24 advance moves after the transfer. Every
-  advance reads LC, need-fetch and byte mode as its step began, not as
-  the step left them (contract 10.2). Reset clears the due flag (lcc
-  3E12), and the flag goes into the adapter's export. Tests: halfword
-  mode, LC = 2, a due step that writes interrupt control with bit 29
-  set leaves LC = 4 and need-fetch set (not 3 and clear); a DISPATCH
-  with bit 24 in halfword mode with LC = 6 and need-fetch clear whose
-  dispatch word returns through a bit-14 word sets bit 1, leaves LC = 8,
-  and the next step fetches with VMA = 2 and leaves LC = 10; two
-  bit-14 returns in consecutive steps make two advances, at the ends of
-  the two steps after them; a dispatch-memory write with bit 24 in a due
-  step makes one advance; a word that starts a read and returns through
-  a bit-14 word with need-fetch set loses the read's word to the fetch; a
-  MISC `CDR-SAFE` to D-IGNORE of a `CDR-NEXT` cons followed by a branch
-  on `M-T` leaves the cdr (cons address plus one, list type) and takes
-  the branch; `b1`'s script runs past count 170,721,851 without the
-  halt. The S4.2 pointer session (docs/todo-mouse.md section 2) waits
-  on this item. T0 makes the CADR's timing, so until the pin moves to
-  the fork's change a lockstep session against the pin differs at the
-  first due advance whose step writes or reads `VMA`, LC or MD.
 - [Low] Machine contract 10.1, need-fetch (spec): the CADR does not
   store need-fetch; each step derives it from LC, byte mode and a
   flip-flop an LC write sets (lcc 3E09, 3E11, 3E17, 1E07;
@@ -820,6 +782,14 @@ that falls outside or between its packages.
   packets as one ordered log (device contract 7.2). Give
   `lm_cadr_event_t` a packet kind offered to the Chaosnet interface while
   `receive_empty` is set, with the word-blocks-packet order.
+- [Low] src/cadr/run.c `lm_cadr_take_record`: `pc` is LC minus 2, which
+  is the dispatched macroinstruction only when no stream advance is due
+  in the boundary step. Microcode 323 never has one due there (machine
+  contract 10.2; evidence/H17.md, The boundary), a reading of the source
+  that no run checks. Give `lm_cadr_take_record` a distinct result
+  when the pending group has an advance due, and have the digest loop
+  (`run.c` near 380), which skips any other result, stop with a
+  precise report on it rather than drop the record.
 - [Medium] src/cadr/run.c `lm_cadr_take_record`: its lookup can compute
   the digest uncharged, so a tool that calls it after a control-store
   change shifts later slices' budget. Give fetch.c a lookup that answers
@@ -983,7 +953,7 @@ that falls outside or between its packages.
 session (plan.md) is not written: test_s4_windows.rb drives the window
 system from the keyboard only, and check-mouse-lockstep compares device
 state only, at an idle Listener where the guest does not read the
-counters. It waits on the E12 run `b1` halt being explained.
+counters.
 docs/todo-mouse.md section 2 sketches it: run `(si:setup-cpt)`, home
 the cursor, move it,
   click the right button twice for the System menu, and compare in
