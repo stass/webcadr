@@ -449,18 +449,18 @@ module LM
                                            "buffers (chaos_buffer_leader) on the system-communication lists; Lisp " \
                                            "also reaches the Chaosnet registers (sys/network/chaos/chsncp.lisp, " \
                                            "which the profile reader does not read: unverified)", [chaos]],
-          ["mouse", "derived", "microcode_polled", "the TV (frame clock) interrupt calls #{MOUSE_ROUTINE}, which reads the " \
+          ["mouse", "derived", "microcode_polled", "the Xbus interrupt entry, finding the TV vertical flag, calls #{MOUSE_ROUTINE}, which reads the " \
                                         "mouse registers and updates the mouse variables and buttons buffer in " \
                                         "A-memory; Lisp also reads the button bits (sys/window/mouse.lisp, which " \
                                         "the profile reader does not read: unverified)", [mouse]],
           ["clock", "unverified", "registers", "Lisp reads the microsecond clock registers (sys/io1/time.lisp, which the " \
-                                 "profile reader does not read: unverified); the sequence-break clock is the TV " \
-                                 "frame interrupt (tv_flag), and the interval-timer vector serves timed Unibus " \
+                                 "profile reader does not read: unverified); the sequence-break clock counts the TV " \
+                                 "vertical flag (tv_flag), and the interval-timer vector serves timed Unibus " \
                                  "output only", [interrupts.fetch("tv_flag"), timer]],
           ["tv", "unverified", "memory", "the frame buffer is guest memory (its address is defined in " \
                                          "sys/window/shwarm.lisp, which the profile reader does not read); the " \
                                          "microcode clears the TV " \
-                           "interrupt flag (tv_flag)", [interrupts.fetch("tv_flag")]]
+                           "vertical flag (tv_flag)", [interrupts.fetch("tv_flag")]]
         ]
         entries.map do |device, status, path, rule, evidence|
           { "device" => device, "status" => status, "path" => path, "rule" => rule,

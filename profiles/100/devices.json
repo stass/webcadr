@@ -2804,9 +2804,9 @@
           "io": [
             "TV-REGS-ADDRESS-BASE"
           ],
-          "statement": "The TV mode register: bits 1-0 clock mode, 2 black on white, 3 interrupt enable, 4 vertical flag (the interrupt request).",
+          "statement": "The TV mode register: bits 1-0 clock mode, 2 black on white, 3 interrupt enable, 4 vertical flag (set at each frame; with bit 3, the interrupt request).",
           "read": "The stored mode, all 32 bits.",
-          "write": "All 32 bits are stored, bit 4 included: writing bit 4 clear clears the flag, as the microcode's handler does (uc-interrupt 307-312), and writing it set raises nothing.",
+          "write": "All 32 bits are stored, bit 4 included: writing bit 4 clear clears the flag, as the microcode's handler does (uc-interrupt 307-312), and writing it set with bit 3 clear raises nothing.",
           "power_on": "power_on",
           "bus_reset": "bus_reset",
           "devs": [
@@ -2846,8 +2846,8 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "usim's own notes from the schematic (tv.c 21-39) make bits 5-7 read-only sync status (vertical sync, horizontal sync, sync PROM enable); its code stores and returns whatever was written.",
-          "confirm": "H11: the TV control schematic (sch nxbctl, synmod)",
+          "discrepancy": "The schematic makes bits 7-5 read-only status (cadrtv/nxbctl 74LS244 F11: VSYNC, HSYNC, SYNC PROM ENB), as usim's notes say (tv.c 21-39); usim's code stores and returns whatever was written.",
+          "confirm": "The schematic gives bits 3-0 (cadrtv/nxbctl F12), bit 4 (E14) and bits 7-5 (F11) (E12); what a read gives in bits 31-8 was not traced. Lockstep against the reference can show only whether a guest read depends on bits 7-5, not what the CADR returns",
           "default": "usim's code: every bit reads as written.",
           "default_basis": "usim"
         },
@@ -3052,7 +3052,7 @@
         },
         {
           "name": "vertical_interrupt",
-          "statement": "At each 60 Hz tick (microcode-engine.md 9), if mode bit 3 is set the TV sets mode bit 4 and raises the Xbus interrupt (interrupts xbus_line: interrupt-status bit 14 latches). With bit 3 clear the tick leaves the TV alone. The microcode's handler finds bit 4, writes the mode back with bit 4 clear, and runs its 60-cycle work (uc-interrupt 307-327).",
+          "statement": "At each 60 Hz tick (microcode-engine.md 9) the TV sets mode bit 4, the vertical flag, whatever bit 3 holds; if mode bit 3 is set it also raises the Xbus interrupt (interrupts xbus_line: interrupt-status bit 14 latches). The microcode's Xbus entry INTRX0, reached for every Xbus interrupt (the disk controller's included) and, while the PDP-11 arbitrates the Unibus, when no Unibus channel is ready (uc-interrupt 68, 289), finds bit 4, writes the mode back with bit 4 clear, and runs its 60-cycle work (uc-interrupt 307-327), so with bit 3 clear that work runs at the next such entry after a tick. On the CADR the flag is set by the sync program's clear-TVMA function once per frame (schematic cadrtv/nsyreg C04 TVMA CLR L into cadrtv/nxbctl E14 -SET) and the request is bit 3 AND the flag (nxbctl D10 74S08, SEND INTR to XBUS.INTR L on cadrtv/xbdata F14), held as a level; the model requests at the tick only, which differs only after a write that sets bit 3 while bit 4 is set, which nothing in a boot makes (E12).",
           "sources": [
             {
               "doc": "usim",
@@ -3094,10 +3094,11 @@
               ]
             }
           ],
-          "status": "oracle-only",
-          "confirm": "H11: the TV schematic for the flag's timing; lockstep compares the interrupt boundaries",
-          "default": "usim's: the flag is set at each tick while enabled.",
-          "default_basis": "usim"
+          "status": "unverified",
+          "discrepancy": "usim sets bit 4 only when bit 3 is set, together with the interrupt (tv.c 158-167), so with bit 3 clear, as in every boot of the release, INTRX0 never finds the flag and the 60-cycle work never runs.",
+          "confirm": "The schematics settle it (E12, TV frame interrupt: the schematics); the deviation ends when the fork sets the flag at every tick, and lockstep then compares the INTRX0 entries",
+          "default": "The schematics': the flag is set at every tick; the interrupt only with bit 3 set.",
+          "default_basis": "deviation"
         },
         {
           "name": "display",
@@ -3986,7 +3987,7 @@
   "bus_reset": [
     {
       "name": "trigger",
-      "statement": "A bus reset happens at every write of interrupt control with bit 28 set (cadr.json interrupt_control bus_reset gives the dispute and its default). It reaches the bus interface and every device; it does not reach the mode register, main memory or the processor.",
+      "statement": "A bus reset happens at every write of interrupt control with bit 28 set (cadr.json interrupt_control bus_reset gives the dispute and its default). It reaches the bus interface and every device; it does not reach the processor's mode register, main memory or the processor.",
       "sources": [
         {
           "doc": "memo",
@@ -4135,7 +4136,7 @@
     },
     {
       "name": "tv",
-      "statement": "A bus reset leaves the TV unchanged, its memory included.",
+      "statement": "A bus reset clears mode bit 4, the vertical flag, and leaves the rest of the TV unchanged, its memory included.",
       "sources": [
         {
           "doc": "memo",
@@ -4155,10 +4156,10 @@
         }
       ],
       "status": "unverified",
-      "discrepancy": "The memo: the Xbus reset line resets all devices. usim's TV ignores the bus reset.",
-      "confirm": "H11: the I/O board, TV and Chaosnet schematics for the reset line; lockstep compares the record after the microcode's reset",
-      "default": "usim's: no effect.",
-      "default_basis": "usim"
+      "discrepancy": "usim's TV ignores the bus reset (tv.c 368-371). On the CADR XBUS INIT clears the vertical flag (cadrtv/nxbctl E14 -CLR from RESET L, cadrtv/xbdata F15 XBUS INIT IN) and leaves mode bits 3-0 (nxbctl F12) and the vertical spacing (cadrtv/ntvinc A07), which clear only at power reset; that the processor's bus reset drives XBUS INIT rests on the memo (trigger).",
+      "confirm": "The schematics settle it (E12, TV frame interrupt: the schematics); the deviation ends when the fork's bus reset clears the flag",
+      "default": "The schematics': a bus reset clears mode bit 4.",
+      "default_basis": "deviation"
     },
     {
       "name": "chaosnet",

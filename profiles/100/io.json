@@ -1352,7 +1352,7 @@
       "device": "mouse",
       "status": "derived",
       "path": "microcode_polled",
-      "rule": "the TV (frame clock) interrupt calls TRACK-MOUSE, which reads the mouse registers and updates the mouse variables and buttons buffer in A-memory; Lisp also reads the button bits (sys/window/mouse.lisp, which the profile reader does not read: unverified)",
+      "rule": "the Xbus interrupt entry, finding the TV vertical flag, calls TRACK-MOUSE, which reads the mouse registers and updates the mouse variables and buttons buffer in A-memory; Lisp also reads the button bits (sys/window/mouse.lisp, which the profile reader does not read: unverified)",
       "derived_from": [
         {
           "file": "sys/ucadr/uc-interrupt.lisp",
@@ -1366,7 +1366,7 @@
       "device": "clock",
       "status": "unverified",
       "path": "registers",
-      "rule": "Lisp reads the microsecond clock registers (sys/io1/time.lisp, which the profile reader does not read: unverified); the sequence-break clock is the TV frame interrupt (tv_flag), and the interval-timer vector serves timed Unibus output only",
+      "rule": "Lisp reads the microsecond clock registers (sys/io1/time.lisp, which the profile reader does not read: unverified); the sequence-break clock counts the TV vertical flag (tv_flag), and the interval-timer vector serves timed Unibus output only",
       "derived_from": [
         {
           "file": "sys/ucadr/uc-interrupt.lisp",
@@ -1385,7 +1385,7 @@
       "device": "tv",
       "status": "unverified",
       "path": "memory",
-      "rule": "the frame buffer is guest memory (its address is defined in sys/window/shwarm.lisp, which the profile reader does not read); the microcode clears the TV interrupt flag (tv_flag)",
+      "rule": "the frame buffer is guest memory (its address is defined in sys/window/shwarm.lisp, which the profile reader does not read); the microcode clears the TV vertical flag (tv_flag)",
       "derived_from": [
         {
           "file": "sys/ucadr/uc-interrupt.lisp",

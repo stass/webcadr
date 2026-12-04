@@ -470,9 +470,13 @@ device record always holds a value for every register. Input the host has
 queued and no device has taken is not in it: the host keeps its queue
 across a checkpoint.
 
-The reference never raises the TV frame interrupt, which the CADR does.
-Deterministic mode follows the reference and the discrepancy is recorded
-(`TODO.md`).
+Neither the reference nor the CADR booting the release raises the TV
+frame interrupt: its enable bit is clear from power-on and nothing in a
+boot sets it. The CADR still sets the TV's vertical flag at every frame,
+which the microcode finds at its next Xbus interrupt entry and answers with the
+60-cycle work; usim does not. The fork is to adopt the CADR's flag, a
+deviation (`profiles/100/devices.json` `vertical_interrupt`, E12,
+`TODO.md`); until it does, deterministic mode follows the reference.
 
 ## 8. Time, the run loop and failure
 
@@ -992,7 +996,7 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 | A divergence is harder to read than a named unimplemented operation, and the clean-room hand-off slows it | Locating is mechanical; the micro record carries the macroinstruction disassembly beside it; the specification role's output is a small failing vector |
 | T0 in Wasm is slower than usim, or T1 gains too little, or an engine cannot instantiate its module | Reported; the checkpoint hides boot time; H16 runs before the emitter is written; the product runs on T0 |
 | AGPL data in tests and assets is handled incorrectly | Committed fixtures with provenance; separate assets, notices and corresponding source are a release checklist item |
-| The reference's devices differ from the CADR's (the frame interrupt) | Deterministic mode follows the reference and the discrepancy is recorded |
+| The reference's devices differ from the CADR's (the TV's vertical flag) | A deviation the fork adopts; until then deterministic mode follows the reference and the discrepancy is recorded |
 | An idle machine uses a full core | The host policy of 8.2, measured in the browser |
 | Only V8 is measured | The measurement runs SpiderMonkey and JavaScriptCore; plan on 1.1 to 1.5 times native until then |
 

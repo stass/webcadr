@@ -1065,8 +1065,8 @@ Deterministic mode uses the reference's rule (`docs/reference.md`; usim's
   (`docs/reference.md`, Deterministic mode).
 * The 60 Hz tick is due at each multiple of 16,667 microseconds and is
   raised at the first boundary that reaches it. Each multiple `vtime` has
-  passed counts the 60-cycle counter once (modulo 65,536), the TV raises
-  one interrupt however many have passed, and `next_tick` moves to the
+  passed counts the 60-cycle counter once (modulo 65,536), the TV ticks
+  once however many have passed, and `next_tick` moves to the
   first multiple above `vtime`. A long `%BEEP`, for example, can pass
   several multiples inside one macroinstruction. Interactive time counts
   one tick instead (9.2).
@@ -1391,7 +1391,7 @@ run in lockstep where the session is deterministic.
 | A compiled microload is a derived work of AGPL code | Decision O4: it is never committed and ships as a separate asset with the AGPL notice and corresponding source |
 | Tests and the fast start need AGPL data | Decisions O2 and O8: committed fixtures with provenance, and a checkpoint shipped as the disk is |
 | A divergence is harder to read than an unimplemented operation | The micro record with the macroinstruction disassembly beside it; the specification role reads it against the microcode (4.4) |
-| The reference's device behaviour differs from the CADR's (the frame interrupt, `TODO.md`) | Deterministic mode follows the reference and the discrepancy is recorded |
+| The reference's device behaviour differs from the CADR's (the TV's vertical flag, `TODO.md`) | A deviation the fork adopts; until then deterministic mode follows the reference and the discrepancy is recorded |
 | An idle machine uses a full core | The host policy of 9.2, measured in the browser |
 | Only V8 is measured | The measurement runs SpiderMonkey and JavaScriptCore; plan on 1.1 to 1.5 times native until then |
 

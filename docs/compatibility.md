@@ -146,7 +146,6 @@ it confirms the choice along with the fact.
 | `tv` `memory` | H11, H19, as `cadr.json` `tv_memory` | `cadrtv/xbadr`, `cadrtv/nxbctl` |
 | `tv` `sync_data` | H11 | `cadrtv/ntvinc`, `cadrtv/nsyadr` (usim's citations), `cadrtv/nsyram` |
 | `tv` `power_on` | H11 | `cadrtv/nsyreg`, `cadrtv/ntvinc`; the frame buffer's power-on contents are random on real memory |
-| `tv` `vertical_interrupt` | H11 | `cadrtv/nsyclk`, `cadrtv/nxbctl` |
 | `tv` `display` | H11; a frame dump of the CADR at the Listener | `cadrtv/nrashf`, `cadrtv/synmod` |
 | `chaosnet` `obsolete_150` | H19 | `chaos/qadadr` |
 | `chaosnet` `obsolete_154` | H19 | `chaos/qadadr` |
