@@ -252,6 +252,20 @@ stop_form(const lm_cadr_fields_t *f, uint32_t forms)
 	return LM_CADR_CAUSE_NONE;
 }
 
+lm_cadr_word_class_t
+lm_cadr_word_class(uint64_t word)
+{
+	lm_cadr_fields_t f = lm_cadr_decode(word);
+	uint32_t forms = word_forms(&f, word);
+
+	return (lm_cadr_word_class_t){
+	    .forms = forms,
+	    .stop = stop_form(&f, forms),
+	    .reserved_source = f.m_functional &&
+	                       (f.m_address == LM_CADR_MSRC_RESERVED_13 ||
+	                        f.m_address == LM_CADR_MSRC_RESERVED_22)};
+}
+
 /*
  * H12 (engine 4.5): counts each form the executing word has that the
  * word as fetched, before OA modification, does not.

@@ -12,6 +12,7 @@
 #include "label.h"
 #include "micro.h"
 #include "state.h"
+#include "ucensus.h"
 #include "lm/core.h"
 
 static int
@@ -26,7 +27,9 @@ usage(void)
 	    "       lm state IMAGE\n"
 	    "       lm state --rewrite IN OUT\n"
 	    "       lm micro-record [--start N] --steps N [--digest K] PROM DISK OUT\n"
-	    "       lm micro-compare [--start N] REFERENCE T0\n",
+	    "       lm micro-compare [--start N] REFERENCE T0\n"
+	    "       lm ucensus prom PROM\n"
+	    "       lm ucensus imem IMEM [COUNT]\n",
 	    stderr);
 	return 2;
 }
@@ -58,6 +61,8 @@ run(int argc, char **argv)
 		return lm_micro_record_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "micro-compare") == 0)
 		return lm_micro_compare_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "ucensus") == 0)
+		return lm_ucensus_main(argc - 2, argv + 2);
 	return usage();
 }
 

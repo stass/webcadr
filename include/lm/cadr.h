@@ -455,6 +455,24 @@ typedef enum lm_cadr_form {
 } lm_cadr_form_t;
 
 /*
+ * The classification of a control-store word as fetched, before OA
+ * modification (a form that only OA modification builds is H12's counter).
+ * forms has one LM_CADR_FORM bit for each census form the word has, and
+ * stop is the first stop form S1-S7 among them or LM_CADR_CAUSE_NONE; the
+ * step checks each word with the same functions. reserved_source is for
+ * the census alone: the word reads functional source 13 or 22, which are
+ * reserved and not a stop; lm_cadr_read_functional() reads them as 0
+ * (contract 4.1).
+ */
+typedef struct lm_cadr_word_class {
+	uint32_t forms;
+	lm_cadr_cause_t stop;
+	bool reserved_source;
+} lm_cadr_word_class_t;
+
+lm_cadr_word_class_t lm_cadr_word_class(uint64_t word);
+
+/*
  * What the last step that completed executed, for the micro record
  * (docs/micro-record.md 3), which reads it with the machine's state after
  * the step; the address it executed is OPC slot 0. A step that stops with
