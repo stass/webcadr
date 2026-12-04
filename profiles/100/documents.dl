@@ -9,6 +9,7 @@ archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c
 
 document(memo, "AI Memo 528, The CADR Microprocessor (release copy)").
 release_file(memo, "sys/doc/cadr.text", "31b3788fe5a0c468ae058232b03d5c75f2d543ab7986038f5693e75e1e5152c1").
+document_note(memo, "Line numbers count the file as stored; NUL bytes in it do not change them. The copy has lost the complement bars of the ALU table and the less-or-equal sign of jump condition 2, and has a damaged run in the OPC text.").
 cites_by(memo, section).
 
 document(disk, "Programming the disk controller").
@@ -74,6 +75,35 @@ cites_by(rddefs, lines).
 document(serial, "Serial interface").
 release_file(serial, "sys/io1/serial.lisp", "5aeef843a550770981a487673372aabfa7156a5299966e79d99f33035f00277b").
 cites_by(serial, lines).
+
+document(cadsym, "CADR microassembler initial symbols").
+release_file(cadsym, "sys/sys/cadsym.lisp", "8cfd1115a0e21083159b29d07a0093b5552033d4c6a4badf1fabac395e102275").
+document_note(cadsym, "Values are octal; N_P means N shifted left by P, where P is decimal only when written with a trailing dot.").
+cites_by(cadsym, lines).
+
+document(cadrlp, "CADR microassembler").
+release_file(cadrlp, "sys/sys/cadrlp.lisp", "1e4373d9fee4d273e95cc30ad3ff184e6f1d79294ba7df56c0d27436c3b0b848").
+cites_by(cadrlp, lines).
+
+document(qwmcr, "CADR microassembler: MCR file writer").
+release_file(qwmcr, "sys/sys/qwmcr.lisp", "b6ec6e0f92d39c9c81a931ba889f5abf829b381daa84ded7c04cd04204f30521").
+cites_by(qwmcr, lines).
+
+document(mcrdoc, "The MCR file format").
+release_file(mcrdoc, "sys/doc/mcrdoc.text", "ec931ff5296d345023cdd026a5b88e8ed73c5df44dbe5ba7e9dbd7e9252712fa").
+cites_by(mcrdoc, lines).
+
+document(promh_locs, "PROM assembly: locations used").
+release_file(promh_locs, "sys/ubin/promh.locs", "5d9c761a33c2ef0dd125204b770497d56121072b37cf3c71b6099d263c9b3c70").
+cites_by(promh_locs, lines).
+
+document(prom_image, "Assembled PROM microload").
+release_file(prom_image, "sys/ubin/promh.mcr", "2c667f99f014a7130a55b255d31df02588d9396beace78abfe9325269e4ff3e6").
+cites_by(prom_image, bytes).
+
+document(pagefault, "Microcode page-fault handler and map field definitions").
+release_file(pagefault, "sys/ucadr/uc-page-fault.lisp", "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962").
+cites_by(pagefault, lines).
 
 document(usim, "usim, the reference simulator (project fork)").
 commit(usim, "f650bdb1fe3afafa6ee9d08259bab87b4c676a76").

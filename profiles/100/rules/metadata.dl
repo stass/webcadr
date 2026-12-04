@@ -117,6 +117,11 @@ byte_position(P + 1) :- byte_position(P), P < 64.
 #decl fact(name: symbol, relation: symbol) lone per name.
 fact(I, source) :- source(I, _, _).
 
+% hand_fact(Name): Name is a fact of a hand-maintained table (devices,
+% cadr), whose rules file feeds it. Such a table derives nothing, and
+% guesses a value for each unproven fact; an extracted table guesses none.
+#decl hand_fact(name: fact).
+
 % Lines from 1 of a document; of a named section of it; of a named file
 % of it; byte offsets from 0 of a binary document.
 #decl cite_lines(fact: fact, doc: document, first: 1..10000000, last: 1..10000000).
@@ -191,11 +196,14 @@ cites_form :: :- cites(I, D, F, _, _), not cites_by(D, F).
 range_order :: :- cites(I, D, _, A, B), A > B.
 
 % An unproven fact names the experiment that would settle it; a settled
-% fact carries no default, basis, discrepancy or safety reason. Whether
-% an unproven fact needs a default, and whether a settled one may name an
-% experiment, differs by table: the hand-written tables' rules say
-% (default_needed and settled_confirm in rules/devices.dl).
+% fact carries no default, basis, discrepancy or safety reason. A
+% hand-maintained table's fact is never derived, has a default while it
+% is unproven, and names no experiment once settled; an extracted table's
+% settled fact may name the experiment that checks it.
 confirm_needed :: :- status(I, _), not confirm(I, _).
+no_derived :: :- status(I, derived), hand_fact(I).
+default_needed :: :- status(I, _), hand_fact(I), not default(I, _).
+settled_confirm :: :- confirm(I, _), hand_fact(I), not status(I, _).
 settled_default :: :- default(I, _), not status(I, _).
 settled_basis :: :- default_basis(I, _), not status(I, _).
 settled_discrepancy :: :- discrepancy(I, _), not status(I, _).

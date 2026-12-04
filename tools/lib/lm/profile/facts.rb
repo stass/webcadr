@@ -76,8 +76,9 @@ module LM
       # name and sha256). files maps every release path a cite_line names
       # to its SHA-256; schema maps every relation a fact states to its
       # columns and their Ruby types (Integer, String, Symbol); sections are
-      # written in order, each fact in order.
-      def write(table:, archive:, files:, schema:, sections:)
+      # written in order, each fact in order. about is the header's lines
+      # saying what the file is, an extracted table's by default.
+      def write(table:, archive:, files:, schema:, sections:, about: extracted(table))
         archived = fact("archive", name: archive.name, sha256: archive.sha256)
         # A file that is not a String is left to format_fact to refuse.
         cited = sections.flat_map(&:facts).filter_map { _1.values[:file] if _1.relation == "cite_line" }
@@ -88,16 +89,18 @@ module LM
         head = Section.new(comment: nil,
                            facts: [archived, *cited.map { fact("cited_file", file: _1, sha256: files.fetch(_1)) }])
         body = [head, *sections].map { format_section(_1, schema) }
-        "#{header(table)}\n#{body.join("\n")}"
+        "#{header(about)}\n#{body.join("\n")}"
       end
 
-      def header(table) = <<~HEAD
+      def extracted(table) = ["The #{symbol(table.to_sym)} table, written by profiles/100/extract from the",
+                              "System 100 release; do not edit. rules/#{table}.dl and rules/metadata.dl",
+                              "say what must hold of these facts; docs/profile-datalog.md is the design."]
+
+      def header(about) = <<~HEAD
         % SPDX-License-Identifier: MIT
         % Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
         %
-        % The #{symbol(table.to_sym)} table, written by profiles/100/extract from the
-        % System 100 release; do not edit. rules/#{table}.dl and rules/metadata.dl
-        % say what must hold of these facts; docs/profile-datalog.md is the design.
+        #{about.map { "% #{comment_text(_1)}".rstrip }.join("\n")}
       HEAD
 
       def format_section(section, schema)
@@ -157,8 +160,8 @@ module LM
                             "underscores, and not #{RESERVED.join(', ')}"
       end
 
-      private_class_method :header, :format_section, :comment_text, :format_fact, :format_value, :integer, :string,
-                           :symbol
+      private_class_method :extracted, :header, :format_section, :comment_text, :format_fact, :format_value, :integer,
+                           :string, :symbol
     end
   end
 end

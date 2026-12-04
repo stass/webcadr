@@ -27,7 +27,9 @@ class TestMetadataRules < Minitest::Test
                 .then { Archive.new(name: _1[1], sha256: _1[2]) }
   QCOM = "sys/cold/qcom.lisp"
   QCOM_SHA = "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
-  UC = "sys/ucadr/uc-page-fault.lisp"
+  # A path in no release, so no document of documents.dl names it and its
+  # fake digest meets no release_file row.
+  UC = "sys/test/not-a-release-file.lisp"
   UC_SHA = "b" * 64
 
   # A derived fact (a source here, as no table relation is loaded) from

@@ -207,13 +207,13 @@ profiles/100/README.md) has one home after conversion:
 | usim's commit is `reference/usim.pin`'s | Ruby, on the exported metadata: the pin is a file outside the profile |
 | names are unique within each list | `lone per` on the list's key (`lone per (device, name)`) |
 | a status is one of the table's statuses | `status`'s domain-typed column |
-| cadr and devices have no derived facts | `no_derived :: :- status(Id, derived), devices_fact(Id, _).` in `rules/devices.dl`, and the same over `cadr_fact` in cadr's |
+| cadr and devices have no derived facts | `no_derived :: :- status(Id, derived), hand_fact(Id).` in `rules/metadata.dl`, over `hand_fact(Id)`, the facts of the hand-maintained tables, which each such table's rules file feeds (`hand_fact(I) :- devices_fact(I, _).`, and the same from `cadr_fact`) |
 | every fact with a status has a confirm | `confirm_needed :: :- status(Id, _), not confirm(Id, _).` |
-| an unverified or oracle-only fact has a default | hand-written tables only, since an extracted table guesses no value: `default_needed :: :- status(Id, _), devices_fact(Id, _), not default(Id, _).` in `rules/devices.dl`, and the same over `cadr_fact` |
+| an unverified or oracle-only fact has a default | hand-written tables only, since an extracted table guesses no value: `default_needed :: :- status(Id, _), hand_fact(Id), not default(Id, _).` |
 | every unproven fact names the basis of its default | devices only, in `rules/devices.dl`: `basis_needed :: :- status(Id, _), devices_fact(Id, _), not default_basis(Id, _).`; cadr has oracle-only entries without a basis |
 | a disputed fact (a discrepancy or a basis) has a basis in the closed set | `disputed_basis :: :- discrepancy(Id, _), not default_basis(Id, _).`; the set is `default_basis`'s domain |
 | a derived fact has a rule and at least one source fact, each of which exists | `derived_rule :: :- status(Id, derived), not rule(Id, _).`, `derived_sources` the same for `derived_from`, and `derived_from`'s second column typed by `fact` |
-| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled_default :: :- default(Id, _), not status(Id, _).` and one per relation (`settled_basis`, ...); `settled_confirm` over `devices_fact` in `rules/devices.dl` (and `cadr_fact`), since an extracted table's settled fact may name the experiment that checks it |
+| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled_default :: :- default(Id, _), not status(Id, _).` and one per relation (`settled_basis`, ...); `settled_confirm` over `hand_fact`, since an extracted table's settled fact may name the experiment that checks it |
 | every discrepancy is on an unverified fact | `disputed :: :- discrepancy(Id, _), not status(Id, unverified).` devices' rule; cadr's data meets it and adopts it |
 | a safety reason goes with the safety basis, and only with it | `safety_basis :: :- default_basis(Id, safety), not safety(Id, _).` and its converse `safety_reason` |
 | a usim-based default has a usim citation | `usim_basis :: :- default_basis(Id, usim), not cite_file(Id, usim, _, _, _).` |
@@ -379,8 +379,8 @@ unverified fact names its experiment and has no default, since no value
 is guessed, and may cite nothing, being a value no source settles (28
 in transport, one in isa), so such a table's rules add
 `evidenced(I) :- status(I, unverified), transport_fact(I, _).`; a settled fact may carry a `confirm` (objects' `strings`).
-So `default_needed` and `settled_confirm` are rules of the hand-written
-tables (rules/devices.dl, and cadr's), not of metadata.dl.
+So `default_needed` and `settled_confirm` hold of the hand-written
+tables' facts only, `hand_fact`, which their rules files feed.
 
 ## 3. Checks as declarations and constraints
 
@@ -730,8 +730,11 @@ read. The test compares the complete metadata: it maps every JSON entry's citati
    same change; the negative tests move to the facts form (section 7) and
    the checks section 2 leaves in Ruby read the exported metadata. Every
    other reader of the JSON file moves to the loader in the same change;
-   for `cadr` those are `tools/ucode-census`, `tools/lib/lm/micro_census.rb`,
-   `tools/lib/lm/microload.rb` and `tools/uasm`.
+   for `cadr` those are `tools/gen-cadr-tables`, `tools/ucode-census`,
+   `tools/lib/lm/micro_census.rb`, `tools/lib/lm/microload.rb`,
+   `tools/uasm` with `tools/lib/lm/uasm/instruction_set.rb`, and the tests
+   that read `cadr.json` (`test_profile_devices`, `test_profile_ucode`,
+   `test_gen_cadr_tables`, `test_micro_census`, `test_uasm`).
    The three pilot tables have no extractor; an extracted table adds the
    extractor's step below.
 
@@ -759,6 +762,11 @@ real data before `layout`, the first large one; `transport` once its kept
 consumer is settled (section 10). `cadr` is
 hand-maintained and takes the pilots' steps above, after `isa` or
 wherever its turn comes; nothing in the extracted tables waits for it.
+Its many readers split it like a large table: stage A writes `cadr.dl`
+with `tools/convert-cadr-dl`, `rules/cadr.dl`, the loader and the
+transitional test while `cadr.json` stays authoritative; stage B moves
+the readers and deletes the JSON, its checks, the converter and the
+transitional test together.
 
 An extracted table `T` converts by these steps:
 
