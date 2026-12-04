@@ -287,7 +287,7 @@ typedef struct lm_cadr {
 
 	/*
 	 * Not machine state (engine 6.1): the stop record, the terminal stop
-	 * (UNIMPLEMENTED or FAULT) the run loop returned, or status OK. No
+	 * (UNIMPLEMENTED or FAULT) a step or the run loop reported, or status OK. No
 	 * image holds it; power-on, the boot signal and the load of an image
 	 * clear it.
 	 */
@@ -517,9 +517,10 @@ typedef struct lm_cadr_measure {
 /*
  * One microinstruction step (machine contract 2.1); returns stop->status.
  * Every pointer is non-NULL. The step keeps nothing outside m, its fetch
- * source and measure, and reaches the memory side only through bus. It
- * neither reads nor writes the stop record: the run loop is the one
- * caller that honours it.
+ * source and measure, and reaches the memory side only through bus. A
+ * terminal stop (UNIMPLEMENTED, FAULT) also becomes the stop record,
+ * whoever called the step; the step never reads the record: the run loop
+ * is the one caller that honours it.
  */
 lm_cadr_status_t lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
                          lm_cadr_stop_t *stop);

@@ -25,6 +25,21 @@ typedef struct lm_file_bytes {
 bool lm_read_file(const char *path, uint64_t max, lm_file_bytes_t *out);
 
 /*
+ * Reads up to n bytes from the start of the regular file at path into
+ * bytes and sets *got; never waits on a FIFO or device. Prints the
+ * problem and returns false when path is not a regular file.
+ */
+bool lm_read_prefix(const char *path, uint8_t *bytes, size_t n, size_t *got);
+
+/*
+ * Writes bytes[0, size) as a new file at path, as lm_create_private()
+ * creates one. On a failed write the file is removed through the
+ * directory it was created in, held open, never by resolving path again.
+ * False on any failure.
+ */
+bool lm_write_private(const char *path, const uint8_t *bytes, size_t size);
+
+/*
  * Creates the file at path for run data (records, traces, screen dumps):
  * owner-only (0600), never over an existing file and never through a
  * symbolic link. NULL when it is refused.

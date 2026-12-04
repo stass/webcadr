@@ -145,7 +145,6 @@ typedef struct machine {
 	lm_cadr_t cpu;
 	uint32_t words[FRAMES * LM_STATE_FRAME_WORDS];
 	lm_cadr_physical_t memory;
-	uint8_t present[(FRAMES + 7) / 8];
 	lm_state_identity_t identity;
 	lm_state_source_t source;
 } machine_t;
@@ -162,24 +161,14 @@ view_block(const void *context, uint32_t i, uint32_t *number)
 static void
 load(machine_t *m, const lm_state_view_t *view, lm_cadr_fetch_t *fetch)
 {
-	memset(m->words, 0, sizeof m->words);
-	memset(m->present, 0, sizeof m->present);
 	lm_cadr_init(&m->cpu, fetch);
 	lm_state_view_cpu(view, &m->cpu);
 	m->memory = (lm_cadr_physical_t){ .words = m->words, .frames = lm_state_view_configured_frames(view) };
-	for (uint32_t i = 0; i < lm_state_view_frames(view); i++) {
-		uint32_t number;
-		const uint8_t *w = lm_state_view_frame(view, i, &number);
-
-		for (uint32_t k = 0; k < LM_STATE_FRAME_WORDS; k++)
-			m->words[number * LM_STATE_FRAME_WORDS + k] = (uint32_t)w[4 * k] |
-			    (uint32_t)w[4 * k + 1] << 8 | (uint32_t)w[4 * k + 2] << 16 | (uint32_t)w[4 * k + 3] << 24;
-		m->present[number / 8] |= (uint8_t)(1u << (number % 8));
-	}
+	lm_state_view_memory(view, &m->memory);
 	lm_state_view_identity(view, &m->identity);
 	m->source = (lm_state_source_t){
 		.identity = &m->identity, .cpu = &m->cpu, .memory = &m->memory,
-		.present = lm_state_view_partial(view) ? m->present : NULL,
+		.partial = lm_state_view_partial(view),
 		.omit_imem = view->payload[LM_STATE_SECTION_IMEM] == NULL,
 		.omit_dmem = view->payload[LM_STATE_SECTION_DMEM] == NULL,
 		.blocks = { .count = lm_state_view_blocks(view), .context = view, .record = view_block },

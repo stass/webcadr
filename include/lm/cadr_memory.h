@@ -15,15 +15,16 @@
  * the bus access (lm_cadr_memory_read(), lm_cadr_memory_write()). A read
  * answers with its word; the step puts it in flight (8.4). The bus access
  * is the only path from a guest address to host memory: it reads and
- * writes physical memory through lm_cadr_physical_load() and
- * lm_cadr_physical_store(), answers nonexistent and unclaimed addresses
- * and the bus interface's range itself, and hands every other device
- * address to the device attached to its range. A disk transfer reaches physical memory through the same load
- * and store and never through the bus access.
+ * writes physical memory through lm_cadr_physical_read() and
+ * lm_cadr_physical_write(), answers nonexistent and unclaimed addresses
+ * and the bus interface's range itself, stops FAULT at an absent frame,
+ * and hands every other device address to the device attached to its
+ * range. A disk transfer reaches physical memory through the same read
+ * and write and never through the bus access.
  *
  * Bounds. Physical memory is storage the host allocates and hands to
- * lm_cadr_memory_init() with its configured frame count; every load and
- * store compares its address with that count before indexing. Physical
+ * lm_cadr_memory_init() with its configured frame count; every read and
+ * write compares its address with that count before indexing. Physical
  * addresses are reduced to 22 bits at every entry, map indexes are fields
  * exactly as wide as the maps, and the A-memory alias goes through the
  * masked accessor of lm/cadr.h.
@@ -75,31 +76,49 @@ typedef enum lm_cadr_cycle {
  * Physical memory: frames * 256 words of host storage. The words pointer
  * and the frame count are set by lm_cadr_memory_init(), which checks one
  * against the other, and are read-only after it: every bound below rests
- * on them. Only lm_cadr_physical_store() writes a word.
+ * on them.
+ *
+ * A frame below the count is present or absent. A frame is present unless
+ * a load of a partial image left it absent (docs/state-contract.md 3.6):
+ * an absent frame has no contents, its words hold 0, and every read and
+ * write of it is refused, so whoever reaches it, the bus access or a disk
+ * transfer, stops FAULT. A zeroed structure has every frame present.
+ * lm_cadr_physical_write() and lm_cadr_physical_reset_frame() are the
+ * only writers of a word.
  */
 typedef struct lm_cadr_physical {
 	uint32_t *words;
 	uint32_t frames;
+	uint8_t absent[LM_CADR_FRAMES_MAX / 8u]; /* bit f % 8 of byte f / 8: frame f is absent */
 } lm_cadr_physical_t;
 
-/*
- * The word at a 22-bit physical address, or false, with *word unset, when
- * the address is at or above the configured memory.
- */
-bool lm_cadr_physical_load(const lm_cadr_physical_t *memory, uint32_t address, uint32_t *word);
+_Static_assert(LM_CADR_FRAMES_MAX % 8u == 0, "the absent set has a bit for every frame");
+
+/* What an address of physical memory is, for a read or a write of its word. */
+typedef enum lm_cadr_physical_result {
+	LM_CADR_PHYSICAL_OK,          /* in a present frame: the word was read or written */
+	LM_CADR_PHYSICAL_NONEXISTENT, /* at or above the configured memory: nothing done */
+	LM_CADR_PHYSICAL_ABSENT       /* in an absent frame: nothing done; the access stops FAULT */
+} lm_cadr_physical_result_t;
+
+/* Reads the word at a 22-bit physical address into *word; *word is unset unless OK. */
+lm_cadr_physical_result_t lm_cadr_physical_read(const lm_cadr_physical_t *memory, uint32_t address,
+                                                uint32_t *word);
+
+/* Writes word at a 22-bit physical address; nothing changes unless OK. */
+lm_cadr_physical_result_t lm_cadr_physical_write(lm_cadr_physical_t *memory, uint32_t address, uint32_t word);
 
 /*
- * The one writer of physical memory: stores word at a 22-bit physical
- * address, or returns false, with nothing changed, when the address is at
- * or above the configured memory.
+ * What every word of the page holding a 22-bit physical address is: a
+ * read or write of any of them answers this.
  */
-bool lm_cadr_physical_store(lm_cadr_physical_t *memory, uint32_t address, uint32_t word);
+lm_cadr_physical_result_t lm_cadr_physical_page(const lm_cadr_physical_t *memory, uint32_t address);
 
 /*
- * Whether every word of the page holding a 22-bit physical address is in
- * the configured memory, so that a load or store of any of them succeeds.
+ * For a load: frame's words become 0 and the frame present or absent.
+ * Does nothing for a frame at or above the configured memory.
  */
-bool lm_cadr_physical_page_present(const lm_cadr_physical_t *memory, uint32_t address);
+void lm_cadr_physical_reset_frame(lm_cadr_physical_t *memory, uint32_t frame, bool present);
 
 /*
  * The devices of profiles/100/devices.json a host attaches, by the

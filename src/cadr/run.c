@@ -312,8 +312,6 @@ lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
 		lm_cadr_status_t status = lm_step(m, measure, bus, stop);
 
 		spent += 1 + (bus_work(bus) - work);
-		if (status == LM_CADR_UNIMPLEMENTED || status == LM_CADR_FAULT)
-			m->stopped = *stop;
 		if (status != LM_CADR_OK)
 			return status;
 	}

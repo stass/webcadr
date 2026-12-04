@@ -78,34 +78,60 @@ _Static_assert(LM_CADR_UNIBUS_CHAOS_FIRST >= LM_CADR_UNIBUS_IOB_FIRST &&
                    LM_CADR_UNIBUS_CHAOS_LAST <= LM_CADR_UNIBUS_IOB_LAST,
                "the Chaosnet interface's registers lie inside the I/O board's range");
 
-bool
-lm_cadr_physical_load(const lm_cadr_physical_t *memory, uint32_t address, uint32_t *word)
+/* The frame f is absent: a load of a partial image left it so. */
+static bool
+frame_absent(const lm_cadr_physical_t *memory, uint32_t f)
 {
-	address &= LM_CADR_PHYSICAL_MASK;
-	if (address >= memory->frames * LM_CADR_PAGE_WORDS)
-		return false;
-	*word = memory->words[address];
-	return true;
-}
-
-bool
-lm_cadr_physical_store(lm_cadr_physical_t *memory, uint32_t address, uint32_t word)
-{
-	address &= LM_CADR_PHYSICAL_MASK;
-	if (address >= memory->frames * LM_CADR_PAGE_WORDS)
-		return false;
-	memory->words[address] = word;
-	return true;
+	return (memory->absent[f / 8u] >> (f % 8u) & 1u) != 0;
 }
 
 /*
- * Configured memory is the whole frames below frames * 256, so the page's
- * first word decides for all of its words.
+ * Configured memory is the whole frames below frames * 256, and presence
+ * is a frame's, so the page's first word decides for all of its words.
  */
-bool
-lm_cadr_physical_page_present(const lm_cadr_physical_t *memory, uint32_t address)
+lm_cadr_physical_result_t
+lm_cadr_physical_page(const lm_cadr_physical_t *memory, uint32_t address)
 {
-	return (address & LM_CADR_PHYSICAL_MASK) / LM_CADR_PAGE_WORDS < memory->frames;
+	uint32_t f = (address & LM_CADR_PHYSICAL_MASK) / LM_CADR_PAGE_WORDS;
+
+	if (f >= memory->frames)
+		return LM_CADR_PHYSICAL_NONEXISTENT;
+	return frame_absent(memory, f) ? LM_CADR_PHYSICAL_ABSENT : LM_CADR_PHYSICAL_OK;
+}
+
+lm_cadr_physical_result_t
+lm_cadr_physical_read(const lm_cadr_physical_t *memory, uint32_t address, uint32_t *word)
+{
+	lm_cadr_physical_result_t result = lm_cadr_physical_page(memory, address);
+
+	if (result == LM_CADR_PHYSICAL_OK)
+		*word = memory->words[address & LM_CADR_PHYSICAL_MASK];
+	return result;
+}
+
+lm_cadr_physical_result_t
+lm_cadr_physical_write(lm_cadr_physical_t *memory, uint32_t address, uint32_t word)
+{
+	lm_cadr_physical_result_t result = lm_cadr_physical_page(memory, address);
+
+	if (result == LM_CADR_PHYSICAL_OK)
+		memory->words[address & LM_CADR_PHYSICAL_MASK] = word;
+	return result;
+}
+
+void
+lm_cadr_physical_reset_frame(lm_cadr_physical_t *memory, uint32_t frame, bool present)
+{
+	uint8_t bit = (uint8_t)(1u << (frame % 8u));
+
+	if (frame >= memory->frames)
+		return;
+	for (uint32_t w = 0; w < LM_CADR_PAGE_WORDS; w++)
+		memory->words[frame * LM_CADR_PAGE_WORDS + w] = 0;
+	if (present)
+		memory->absent[frame / 8u] &= (uint8_t)~bit;
+	else
+		memory->absent[frame / 8u] |= bit;
 }
 
 /*
@@ -402,12 +428,23 @@ bus_access(lm_cadr_t *m, lm_cadr_memory_t *memory, uint32_t physical, lm_cadr_cy
 	if (kind == LM_CADR_CYCLE_READ)
 		*value = 0;
 	if (physical < LM_CADR_ADDR_XBUS_IO_FIRST) {
-		/* Beyond the configured memory a read gives all ones and a write is dropped. */
-		if (kind == LM_CADR_CYCLE_WRITE)
-			(void)lm_cadr_physical_store(&memory->physical, physical, *value);
-		else if (!lm_cadr_physical_load(&memory->physical, physical, value))
-			*value = NONEXISTENT_WORD;
-		return LM_CADR_BUS_OK;
+		lm_cadr_physical_result_t word = kind == LM_CADR_CYCLE_WRITE
+		                                     ? lm_cadr_physical_write(&memory->physical, physical, *value)
+		                                     : lm_cadr_physical_read(&memory->physical, physical, value);
+
+		switch (word) {
+		case LM_CADR_PHYSICAL_OK:
+			return LM_CADR_BUS_OK;
+		case LM_CADR_PHYSICAL_NONEXISTENT:
+			/* Beyond the configured memory a read gives all ones and a write is dropped. */
+			if (kind == LM_CADR_CYCLE_READ)
+				*value = NONEXISTENT_WORD;
+			return LM_CADR_BUS_OK;
+		case LM_CADR_PHYSICAL_ABSENT:
+			break;
+		}
+		/* An absent frame of a partial image (docs/state-contract.md 3.6); *access names it. */
+		return LM_CADR_BUS_FAULT;
 	}
 	if (memory->histogram != NULL)
 		count_h19(memory->histogram, physical, kind);

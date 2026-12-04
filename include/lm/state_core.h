@@ -56,12 +56,19 @@ typedef struct lm_state_core {
 	uint8_t overlay_id[LM_STATE_OVERLAY_BYTES];
 
 	/*
-	 * Set by a load: whether the machine came from a partial image, and its
-	 * present frames (bit f % 8 of byte f / 8). A save of such a machine
-	 * writes a partial image with the same frames.
+	 * Set by a load: whether the machine came from a partial image, which
+	 * of IMEM and DMEM that image omitted, and the digests IDNT named for
+	 * them. A save of such a machine writes a partial image of the frames
+	 * physical memory holds present (lm/cadr_memory.h), omitting a section
+	 * the image omitted while its contents still have that digest, so a
+	 * loaded image saves back as its own bytes and a changed control store
+	 * or dispatch memory is saved, never lost.
 	 */
 	bool partial;
-	uint8_t present[LM_STATE_MAX_FRAMES / 8u];
+	bool omit_imem;
+	bool omit_dmem;
+	uint8_t imem_sha256[LM_SHA256_BYTES];
+	uint8_t dmem_sha256[LM_SHA256_BYTES];
 
 	/* A save's device record, built here before the writer copies it. */
 	uint8_t devs[LM_STATE_DEVS_BYTES];
@@ -83,7 +90,8 @@ typedef struct lm_state_core {
  * nothing has changed. On LM_STATE_OK the machine is the image's, as of
  * its last completed step: the fetch source's generation has grown, the
  * stop record and the measurement structure are clear, every slot's held
- * interrupt request has been presented, and with a zero overlay
+ * interrupt request has been presented, a partial image's unrecorded
+ * frames are absent (lm/cadr_memory.h), and with a zero overlay
  * identifier the overlay holds exactly the image's blocks. The image's
  * device record replaces every device register, the Chaosnet interface's
  * host address included.
@@ -99,8 +107,8 @@ uint64_t lm_save_state_size(lm_state_core_t *core);
  * Writes core's image to out[0, capacity) and sets *size. LM_STATE_STOPPED
  * for a machine stopped FAULT or UNIMPLEMENTED, LM_STATE_ESPACE when
  * capacity is below lm_save_state_size(); out is then unwritten. The stop
- * is the one lm_cadr_run() recorded (cpu->stopped): a host that steps the
- * machine otherwise must not save after a terminal stop.
+ * is the stop record (cpu->stopped), which the step itself sets at a
+ * terminal stop (lm_step), whichever entry point ran it.
  */
 lm_state_rule_t lm_save_state(lm_state_core_t *core, uint8_t *out, size_t capacity, size_t *size);
 

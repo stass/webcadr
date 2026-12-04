@@ -38,7 +38,6 @@ round_trip(const uint8_t *data, size_t size, const lm_state_view_t *view)
 {
 	static void *storage;
 	lm_cadr_physical_t memory = { .words = words, .frames = lm_state_view_configured_frames(view) };
-	uint8_t present[(FRAMES + 7) / 8] = { 0 };
 	lm_state_identity_t identity;
 	lm_state_source_t source;
 	size_t written = 0;
@@ -49,19 +48,11 @@ round_trip(const uint8_t *data, size_t size, const lm_state_view_t *view)
 		return; /* a load refuses another configured count (state contract 5) */
 	lm_cadr_init(&cpu, lm_cadr_fetch_init(storage, lm_cadr_fetch_size()));
 	lm_state_view_cpu(view, &cpu);
-	memset(words, 0, sizeof words);
-	for (uint32_t i = 0; i < lm_state_view_frames(view); i++) {
-		uint32_t number;
-		const uint8_t *w = lm_state_view_frame(view, i, &number);
-
-		for (uint32_t k = 0; k < LM_STATE_FRAME_WORDS; k++)
-			memcpy(&words[number * LM_STATE_FRAME_WORDS + k], w + 4 * k, 4); /* little-endian host */
-		present[number / 8] |= (uint8_t)(1u << (number % 8));
-	}
+	lm_state_view_memory(view, &memory);
 	lm_state_view_identity(view, &identity);
 	source = (lm_state_source_t){
 		.identity = &identity, .cpu = &cpu, .memory = &memory,
-		.present = lm_state_view_partial(view) ? present : NULL,
+		.partial = lm_state_view_partial(view),
 		.omit_imem = view->payload[LM_STATE_SECTION_IMEM] == NULL,
 		.omit_dmem = view->payload[LM_STATE_SECTION_DMEM] == NULL,
 		.blocks = { .count = lm_state_view_blocks(view), .context = view, .record = block },

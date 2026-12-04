@@ -138,16 +138,13 @@ static bool
 read_prom(const char *path, uint8_t image[LM_CADR_PROM_IMAGE_BYTES + 1u],
           uint64_t prom[LM_CADR_PROM_WORDS], size_t *count, char *error, size_t size)
 {
-	FILE *f = fopen(path, "rb");
 	size_t n;
 
-	if (f == NULL) {
-		snprintf(error, size, "%s: cannot open the PROM image", path);
+	/* One byte more than the image shows a file that is too long. */
+	if (!lm_read_prefix(path, image, LM_CADR_PROM_IMAGE_BYTES + 1u, &n)) {
+		snprintf(error, size, "%s: cannot read the PROM image", path);
 		return false;
 	}
-	/* One byte more than the image shows a file that is too long. */
-	n = fread(image, 1, LM_CADR_PROM_IMAGE_BYTES + 1u, f);
-	fclose(f);
 	if (!lm_cadr_prom_read(image, n, prom, count)) {
 		snprintf(error, size, "%s: not the profile's PROM image (size or SHA-256)", path);
 		return false;
@@ -394,7 +391,6 @@ lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *erro
 	uint8_t *image;
 	size_t written = 0;
 	lm_state_rule_t rule;
-	FILE *f;
 	bool ok;
 
 	if (core == NULL)
@@ -409,40 +405,41 @@ lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *erro
 		free(image);
 		return false;
 	}
-	if ((f = lm_create_private(path)) == NULL) {
-		snprintf(error, size, "cannot create %s", path);
-		free(image);
-		return false;
-	}
-	ok = fwrite(image, 1, written, f) == written;
-	ok = fclose(f) == 0 && ok;
+	ok = lm_write_private(path, image, written);
 	free(image);
-	if (!ok) {
-		/* Just created, never over an existing file: a partial image is not left behind. */
-		unlink(path);
-		snprintf(error, size, "write error on %s", path);
-	}
+	if (!ok)
+		snprintf(error, size, "cannot write %s", path);
 	return ok;
 }
 
 bool
 lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 {
-	lm_state_core_t *core = lm_micro_machine_core(vm, error, size);
-	uint64_t limit = lm_micro_machine_state_limit(vm);
 	lm_file_bytes_t file;
+	bool ok;
+
+	if (!lm_read_file(path, lm_micro_machine_state_limit(vm), &file)) {
+		snprintf(error, size, "cannot read the state image %s, or it is larger than this machine's", path);
+		return false;
+	}
+	ok = lm_micro_machine_load_image(vm, file.bytes, file.size, path, error, size);
+	free(file.bytes);
+	return ok;
+}
+
+bool
+lm_micro_machine_load_image(lm_micro_machine_t *vm, const uint8_t *image, size_t image_size, const char *name,
+                            char *error, size_t size)
+{
+	lm_state_core_t *core = lm_micro_machine_core(vm, error, size);
 	lm_state_rule_t rule;
 
 	if (core == NULL)
 		return false;
-	if (!lm_read_file(path, limit, &file)) {
-		snprintf(error, size, "cannot read the state image %s, or it is larger than this machine's", path);
-		return false;
-	}
-	rule = lm_load_state(core, file.bytes, file.size, limit, vm->prom, LM_CADR_PROM_IMAGE_BYTES, NULL, 0, NULL, 0);
-	free(file.bytes);
+	rule = lm_load_state(core, image, image_size, lm_micro_machine_state_limit(vm), vm->prom,
+	                     LM_CADR_PROM_IMAGE_BYTES, NULL, 0, NULL, 0);
 	if (rule != LM_STATE_OK) {
-		snprintf(error, size, "%s: the state image is refused: %s", path, lm_state_rule_name(rule));
+		snprintf(error, size, "%s: the state image is refused: %s", name, lm_state_rule_name(rule));
 		return false;
 	}
 	return true;

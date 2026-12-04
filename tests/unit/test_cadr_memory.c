@@ -157,7 +157,7 @@ LM_TEST(cadr_memory_granted_read_clears_page_fault_and_answers_the_word)
 	uint32_t word = 0;
 
 	map_page(m, 0x1234500, 3, ACCESS | 5);
-	LM_CHECK(lm_cadr_physical_store(&memory.physical, 5 * 256 + 0x42, 0xdeadbeef));
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 5 * 256 + 0x42, 0xdeadbeef) == LM_CADR_PHYSICAL_OK);
 	m->page_fault = true;
 	m->md = 7;
 	LM_CHECK(cycle(m, 0xff234542, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
@@ -173,7 +173,7 @@ LM_TEST(cadr_memory_refused_read_sets_page_fault_and_answers_zero)
 
 	attach_everywhere(&r);
 	map_page(m, 0x4000, 1, WRITE | 2); /* write without access refuses both */
-	LM_CHECK(lm_cadr_physical_store(&memory.physical, 2 * 256, 55));
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 2 * 256, 55) == LM_CADR_PHYSICAL_OK);
 	LM_CHECK(cycle(m, 0x4000, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
 	LM_CHECK(m->page_fault && word == 0);
 	LM_CHECK(r.calls == 0 && memory.busi.error_status == 0);
@@ -185,13 +185,13 @@ LM_TEST(cadr_memory_refused_write_leaves_memory_and_md)
 	uint32_t word = 0;
 
 	map_page(m, 0x4000, 1, ACCESS | 2); /* readable, not writable */
-	LM_CHECK(lm_cadr_physical_store(&memory.physical, 2 * 256 + 1, 55));
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 2 * 256 + 1, 55) == LM_CADR_PHYSICAL_OK);
 	LM_CHECK(cycle(m, 0x4001, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
 	LM_CHECK(!m->page_fault && word == 55);
 	m->md = 66;
 	LM_CHECK(cycle(m, 0x4001, LM_CADR_REQUEST_WRITE, NULL) == LM_CADR_BUS_OK);
 	LM_CHECK(m->page_fault && m->md == 66);
-	LM_CHECK(lm_cadr_physical_load(&memory.physical, 2 * 256 + 1, &word) && word == 55);
+	LM_CHECK(lm_cadr_physical_read(&memory.physical, 2 * 256 + 1, &word) == LM_CADR_PHYSICAL_OK && word == 55);
 }
 
 LM_TEST(cadr_memory_granted_write_stores_md)
@@ -204,7 +204,7 @@ LM_TEST(cadr_memory_granted_write_stores_md)
 	m->page_fault = true;
 	LM_CHECK(cycle(m, 0x40ff, LM_CADR_REQUEST_WRITE, NULL) == LM_CADR_BUS_OK);
 	LM_CHECK(!m->page_fault && m->md == 0x12345678);
-	LM_CHECK(lm_cadr_physical_load(&memory.physical, 2 * 256 + 0xff, &word) && word == 0x12345678);
+	LM_CHECK(lm_cadr_physical_read(&memory.physical, 2 * 256 + 0xff, &word) == LM_CADR_PHYSICAL_OK && word == 0x12345678);
 }
 
 LM_TEST(cadr_memory_mapped_read_of_nonexistent_memory_answers_all_ones)
@@ -505,24 +505,57 @@ LM_TEST(cadr_memory_every_address_dependent_stop_leaves_state_unchanged)
 	}
 }
 
-LM_TEST(cadr_memory_physical_store_checks_the_configured_memory_and_never_reaches_the_bus)
+LM_TEST(cadr_memory_physical_write_checks_the_configured_memory_and_never_reaches_the_bus)
 {
 	recorder_t r = {0};
 	uint32_t word = 1;
 
 	(void)fresh_machine();
 	attach_everywhere(&r);
-	LM_CHECK(lm_cadr_physical_store(&memory.physical, FRAMES * LM_CADR_PAGE_WORDS - 1, 42));
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, FRAMES * LM_CADR_PAGE_WORDS - 1, 42) == LM_CADR_PHYSICAL_OK);
 	LM_CHECK(memory_words[FRAMES * LM_CADR_PAGE_WORDS - 1] == 42);
-	LM_CHECK(!lm_cadr_physical_store(&memory.physical, FRAMES * LM_CADR_PAGE_WORDS, 42));
-	LM_CHECK(!lm_cadr_physical_store(&memory.physical, 017000000u, 42));
-	LM_CHECK(!lm_cadr_physical_store(&memory.physical, 017377774u, 42));
-	LM_CHECK(!lm_cadr_physical_store(&memory.physical, UNIBUS(0766012u), 42));
-	LM_CHECK(!lm_cadr_physical_load(&memory.physical, 017377774u, &word) && word == 1);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, FRAMES * LM_CADR_PAGE_WORDS, 42) == LM_CADR_PHYSICAL_NONEXISTENT);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 017000000u, 42) == LM_CADR_PHYSICAL_NONEXISTENT);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 017377774u, 42) == LM_CADR_PHYSICAL_NONEXISTENT);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, UNIBUS(0766012u), 42) == LM_CADR_PHYSICAL_NONEXISTENT);
+	LM_CHECK(lm_cadr_physical_read(&memory.physical, 017377774u, &word) == LM_CADR_PHYSICAL_NONEXISTENT && word == 1);
 	/* Bits above 22 are dropped: the address is word 5. */
-	LM_CHECK(lm_cadr_physical_store(&memory.physical, (UINT32_C(1) << 22) | 5, 43));
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, (UINT32_C(1) << 22) | 5, 43) == LM_CADR_PHYSICAL_OK);
 	LM_CHECK(memory_words[5] == 43);
 	LM_CHECK(r.calls == 0 && memory.busi.error_status == 0 && lm_cadr_fetch_mode(fetch_source) == 0);
+}
+
+/*
+ * docs/state-contract.md 3.6: an absent frame holds 0 and refuses every
+ * read and write, the page answer included, while its neighbours work; a
+ * bus access to it stops FAULT naming the address, and resetting it
+ * present makes it ordinary memory again.
+ */
+LM_TEST(cadr_memory_absent_frame_refuses_every_access_and_the_bus_access_faults)
+{
+	lm_cadr_access_t access;
+	uint32_t word = 7;
+
+	(void)fresh_machine();
+	memory_words[2 * LM_CADR_PAGE_WORDS + 3] = 99;
+	lm_cadr_physical_reset_frame(&memory.physical, 2, false);
+	LM_CHECK(memory_words[2 * LM_CADR_PAGE_WORDS + 3] == 0);
+	LM_CHECK(lm_cadr_physical_page(&memory.physical, 2 * LM_CADR_PAGE_WORDS + 0xff) == LM_CADR_PHYSICAL_ABSENT);
+	LM_CHECK(lm_cadr_physical_read(&memory.physical, 2 * LM_CADR_PAGE_WORDS, &word) == LM_CADR_PHYSICAL_ABSENT &&
+	         word == 7);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 2 * LM_CADR_PAGE_WORDS + 3, 5) == LM_CADR_PHYSICAL_ABSENT);
+	LM_CHECK(memory_words[2 * LM_CADR_PAGE_WORDS + 3] == 0);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 3 * LM_CADR_PAGE_WORDS, 5) == LM_CADR_PHYSICAL_OK);
+	LM_CHECK(lm_cadr_physical_read(&memory.physical, LM_CADR_PAGE_WORDS - 1, &word) == LM_CADR_PHYSICAL_OK);
+	LM_CHECK(lm_cadr_memory_read(&machine, &memory, 2 * LM_CADR_PAGE_WORDS + 4, &word, &access) ==
+	         LM_CADR_BUS_FAULT);
+	LM_CHECK(access.address == 2 * LM_CADR_PAGE_WORDS + 4 && access.write == 0);
+	LM_CHECK(lm_cadr_memory_write(&machine, &memory, 2 * LM_CADR_PAGE_WORDS + 4, 1, &access) ==
+	         LM_CADR_BUS_FAULT);
+	LM_CHECK(access.address == 2 * LM_CADR_PAGE_WORDS + 4 && access.write == 1);
+	lm_cadr_physical_reset_frame(&memory.physical, 2, true);
+	LM_CHECK(lm_cadr_physical_write(&memory.physical, 2 * LM_CADR_PAGE_WORDS + 3, 5) == LM_CADR_PHYSICAL_OK);
+	LM_CHECK(memory_words[2 * LM_CADR_PAGE_WORDS + 3] == 5);
 }
 
 LM_TEST(cadr_memory_init_and_attach_refuse_bad_arguments)

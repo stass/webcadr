@@ -214,7 +214,7 @@ source_of(lm_state_core_t *c, block_cursor_t *cursor)
 		.identity = &c->identity,
 		.cpu = c->cpu,
 		.memory = &c->memory->physical,
-		.present = c->partial ? c->present : NULL,
+		.partial = c->partial,
 		.disk = { .generation = lm_disk_write_generation() },
 		.blocks = { .count = own ? lm_disk_overlay_used() : 0u, .context = cursor,
 		            .record = overlay_record },
@@ -223,6 +223,14 @@ source_of(lm_state_core_t *c, block_cursor_t *cursor)
 
 	for (uint32_t i = 0; i < LM_STATE_OVERLAY_BYTES; i++)
 		s.disk.overlay[i] = c->overlay_id[i];
+	/* A section stays omitted only while the contents are the ones a load can be given again. */
+	if (c->omit_imem || c->omit_dmem) {
+		uint8_t imem[LM_SHA256_BYTES], dmem[LM_SHA256_BYTES];
+
+		lm_state_memory_digests(c->cpu, imem, dmem);
+		s.omit_imem = c->omit_imem && same(imem, c->imem_sha256, LM_SHA256_BYTES);
+		s.omit_dmem = c->omit_dmem && same(dmem, c->dmem_sha256, LM_SHA256_BYTES);
+	}
 	return s;
 }
 
@@ -287,29 +295,6 @@ refusal(const lm_state_core_t *c, const lm_state_view_t *v)
 	return LM_STATE_OK;
 }
 
-/* Physical memory: every word 0, then the recorded frames; the present set for a partial image. */
-static void
-memory_in(lm_state_core_t *c, const lm_state_view_t *v)
-{
-	lm_cadr_physical_t *memory = &c->memory->physical;
-	uint32_t words = memory->frames * LM_STATE_FRAME_WORDS;
-
-	for (uint32_t a = 0; a < words; a++)
-		(void)lm_cadr_physical_store(memory, a, 0);
-	for (uint32_t i = 0; i < sizeof c->present; i++)
-		c->present[i] = 0;
-	for (uint32_t i = 0; i < lm_state_view_frames(v); i++) {
-		uint32_t number;
-		const uint8_t *w = lm_state_view_frame(v, i, &number);
-
-		/* P5 holds number below the configured frames, which are memory's. */
-		for (uint32_t k = 0; k < LM_STATE_FRAME_WORDS; k++)
-			(void)lm_cadr_physical_store(memory, number * LM_STATE_FRAME_WORDS + k, get32(w + 4u * k));
-		c->present[number / 8u] |= (uint8_t)(1u << (number % 8u));
-	}
-	c->partial = lm_state_view_partial(v);
-}
-
 /* The device models from DEVS, which the reader has checked field by field. */
 static void
 devs_in(lm_state_core_t *c, const lm_state_view_t *v)
@@ -361,6 +346,7 @@ lm_load_state(lm_state_core_t *c, const uint8_t *image, size_t size, uint64_t li
 	size_t prom_count;
 	lm_state_view_t v;
 	lm_state_disk_t disk;
+	bool omit_imem, omit_dmem;
 	lm_cadr_fetch_t *fetch = c->cpu->fetch;
 	bool deterministic = c->cpu->deterministic;
 	lm_state_rule_t rule;
@@ -369,6 +355,9 @@ lm_load_state(lm_state_core_t *c, const uint8_t *image, size_t size, uint64_t li
 		return rule;
 	if (prom == NULL || !lm_cadr_prom_read(prom, prom_size, prom_words, &prom_count))
 		return LM_STATE_PROM_OTHER;
+	/* What the image omits, before the supply fills the view: a save omits it again. */
+	omit_imem = v.payload[LM_STATE_SECTION_IMEM] == NULL;
+	omit_dmem = v.payload[LM_STATE_SECTION_DMEM] == NULL;
 	if ((rule = lm_state_view_supply(&v, imem, imem_size, dmem, dmem_size)) != LM_STATE_OK ||
 	    (rule = refusal(c, &v)) != LM_STATE_OK)
 		return rule;
@@ -381,7 +370,13 @@ lm_load_state(lm_state_core_t *c, const uint8_t *image, size_t size, uint64_t li
 	lm_state_view_cpu(&v, c->cpu);
 	for (size_t i = 0; i < sizeof *c->measure; i++)
 		((uint8_t *)c->measure)[i] = 0;
-	memory_in(c, &v);
+	lm_state_view_memory(&v, &c->memory->physical);
+	c->partial = lm_state_view_partial(&v);
+	c->omit_imem = omit_imem;
+	c->omit_dmem = omit_dmem;
+	/* The supply held both to IDNT's digests, which a save compares the contents with. */
+	if (omit_imem || omit_dmem)
+		lm_state_memory_digests(c->cpu, c->imem_sha256, c->dmem_sha256);
 	devs_in(c, &v);
 	lm_state_view_disk(&v, &disk);
 	overlay_in(&v, &disk);

@@ -303,7 +303,7 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
-		tests/integration/test_micro_lockstep.rb
+		tests/integration/test_micro_lockstep.rb tests/integration/test_lm_state.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \

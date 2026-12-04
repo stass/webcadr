@@ -17,7 +17,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "file.h"
 #include "lm/cadr.h"
@@ -31,7 +30,6 @@ typedef struct state {
 	lm_cadr_t cpu;
 	uint32_t *words;
 	lm_cadr_physical_t memory;
-	uint8_t present[LM_STATE_MAX_FRAMES / 8u];
 	lm_state_identity_t identity;
 } state_t;
 
@@ -52,16 +50,11 @@ state_read(const char *path, state_t *s)
 	lm_state_facts_t facts;
 	lm_state_rule_t rule;
 	lm_cadr_fetch_t *fetch;
-	FILE *f = fopen(path, "rb");
 	size_t n;
 
 	*s = (state_t){0};
-	if (f == NULL) {
-		fprintf(stderr, "lm state: cannot open %s\n", path);
+	if (!lm_read_prefix(path, prefix, sizeof prefix, &n))
 		return false;
-	}
-	n = fread(prefix, 1, sizeof prefix, f);
-	fclose(f);
 	if ((rule = lm_state_facts(prefix, n, UINT64_MAX, &facts)) != LM_STATE_OK) {
 		fprintf(stderr, "lm state: %s: rejected by rule %s\n", path, lm_state_rule_name(rule));
 		return false;
@@ -87,17 +80,7 @@ state_read(const char *path, state_t *s)
 	lm_cadr_init(&s->cpu, fetch);
 	lm_state_view_cpu(&s->view, &s->cpu);
 	s->memory = (lm_cadr_physical_t){.words = s->words, .frames = facts.frames};
-	for (uint32_t i = 0; i < lm_state_view_frames(&s->view); i++) {
-		uint32_t number;
-		const uint8_t *w = lm_state_view_frame(&s->view, i, &number);
-
-		/* Rule P5 holds number below the configured frames. */
-		for (uint32_t k = 0; k < LM_STATE_FRAME_WORDS; k++)
-			s->words[(size_t)number * LM_STATE_FRAME_WORDS + k] =
-			    (uint32_t)w[4 * k] | (uint32_t)w[4 * k + 1] << 8 | (uint32_t)w[4 * k + 2] << 16 |
-			    (uint32_t)w[4 * k + 3] << 24;
-		s->present[number / 8u] |= (uint8_t)(1u << (number % 8u));
-	}
+	lm_state_view_memory(&s->view, &s->memory);
 	lm_state_view_identity(&s->view, &s->identity);
 	return true;
 }
@@ -168,7 +151,6 @@ rewrite(const char *in, const char *out)
 	uint8_t *image = NULL;
 	size_t written = 0;
 	lm_state_rule_t rule;
-	FILE *f;
 	int status = 1;
 
 	if (!state_read(in, &s))
@@ -182,7 +164,7 @@ rewrite(const char *in, const char *out)
 	    .identity = &s.identity,
 	    .cpu = &s.cpu,
 	    .memory = &s.memory,
-	    .present = lm_state_view_partial(&s.view) ? s.present : NULL,
+	    .partial = lm_state_view_partial(&s.view),
 	    .blocks = {.count = lm_state_view_blocks(&s.view), .context = &s.view, .record = view_block},
 	    .devs = lm_state_view_devs(&s.view),
 	};
@@ -196,17 +178,8 @@ rewrite(const char *in, const char *out)
 		fprintf(stderr, "lm state: %s: the rewrite fails: %s\n", in, lm_state_rule_name(rule));
 		goto out;
 	}
-	if ((f = lm_create_private(out)) == NULL) {
-		fprintf(stderr, "lm state: cannot create %s\n", out);
-		goto out;
-	}
-	bool ok = fwrite(image, 1, written, f) == written;
-
-	ok = fclose(f) == 0 && ok;
-	if (!ok) {
-		/* Just created, never over an existing file: a partial image is not left behind. */
-		unlink(out);
-		fprintf(stderr, "lm state: write error on %s\n", out);
+	if (!lm_write_private(out, image, written)) {
+		fprintf(stderr, "lm state: cannot write %s\n", out);
 		goto out;
 	}
 	status = 0;

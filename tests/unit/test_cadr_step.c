@@ -228,6 +228,9 @@ check_stops_unchanged(lm_cadr_t *m, uint64_t word, lm_cadr_cause_t cause)
 	LM_CHECK(stop.status == LM_CADR_UNIMPLEMENTED && stop.cause == cause);
 	LM_CHECK(stop.upc == before.upc);
 	LM_CHECK(stop.word == (word | before.pending.oa));
+	/* The stop record, which is not machine state, holds the terminal stop. */
+	LM_CHECK(memcmp(&m->stopped, &stop, sizeof stop) == 0);
+	before.stopped = stop;
 	LM_CHECK(memcmp(&before, m, sizeof(before)) == 0);
 	LM_CHECK(memcmp(&measure_before, &measure, sizeof(measure)) == 0);
 	LM_CHECK(lm_cadr_fetch_generation(m->fetch) == generation);
@@ -625,6 +628,8 @@ LM_TEST(cadr_step_a_fault_ends_the_step_at_once)
 	LM_CHECK(step(m) == LM_CADR_FAULT);
 	LM_CHECK(stop.cause == LM_CADR_CAUSE_ACCESS && stop.request == LM_CADR_REQUEST_READ);
 	LM_CHECK(m->m_memory[2] == 0 && m->counts.steps == 0);
+	/* The step itself records the terminal stop, whoever called it. */
+	LM_CHECK(memcmp(&m->stopped, &stop, sizeof stop) == 0);
 }
 
 LM_TEST(cadr_step_map_data_source_asks_the_bus)

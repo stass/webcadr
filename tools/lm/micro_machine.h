@@ -98,6 +98,10 @@ bool lm_micro_machine_interrupt(lm_micro_machine_t *vm);
 bool lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 bool lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
 
+/* The load of image[0, image_size), already read; name is its source, for the message. */
+bool lm_micro_machine_load_image(lm_micro_machine_t *vm, const uint8_t *image, size_t image_size, const char *name,
+                                 char *error, size_t size);
+
 /* Empties the disk overlay, the guest's writes since power-on dropped, as a fresh machine's. */
 void lm_micro_machine_discard_overlay(lm_micro_machine_t *vm);
 

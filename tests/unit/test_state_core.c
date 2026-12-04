@@ -289,6 +289,111 @@ LM_TEST(state_load_then_save_gives_the_image_back)
 	free(v.bytes);
 }
 
+/* The control store and dispatch memory Vp omits: V's, which it was cut from. */
+static bool
+omitted_memories(uint8_t imem[LM_STATE_IMEM_SIZE], uint8_t dmem[LM_STATE_DMEM_SIZE])
+{
+	lm_file_bytes_t v = {0};
+	lm_state_view_t view;
+	bool ok = read_named("V", &v) &&
+	          lm_state_image_read(v.bytes, v.size, &(lm_state_bounds_t){LIMIT, 4, DISK_BLOCKS}, &view) == LM_STATE_OK;
+
+	if (ok) {
+		memcpy(imem, view.payload[LM_STATE_SECTION_IMEM], LM_STATE_IMEM_SIZE);
+		memcpy(dmem, view.payload[LM_STATE_SECTION_DMEM], LM_STATE_DMEM_SIZE);
+	}
+	free(v.bytes);
+	return ok;
+}
+
+/* Loads Vp into a fresh rig; vp holds the image, which the caller frees. */
+static bool
+load_vp(lm_file_bytes_t *vp)
+{
+	static uint8_t imem[LM_STATE_IMEM_SIZE], dmem[LM_STATE_DMEM_SIZE];
+
+	*vp = (lm_file_bytes_t){0};
+	if (!read_named("Vp", vp) || !omitted_memories(imem, dmem) || !rig_power_on(4, DISK_BLOCKS, vp))
+		return false;
+	check_load(vp, prom.bytes, imem, dmem, LM_STATE_OK);
+	return true;
+}
+
+/* Whether core saves as exactly the bytes of image. */
+static bool
+saves_as(const lm_file_bytes_t *image)
+{
+	uint8_t *out = malloc(image->size);
+	size_t written = 0;
+	bool same = out != NULL && lm_save_state_size(&rig.core) == image->size &&
+	            lm_save_state(&rig.core, out, image->size, &written) == LM_STATE_OK && written == image->size &&
+	            memcmp(out, image->bytes, image->size) == 0;
+
+	free(out);
+	return same;
+}
+
+/* A loaded partial image saves back as itself: its omitted sections stay omitted. */
+LM_TEST(state_partial_load_then_save_gives_the_image_back)
+{
+	lm_file_bytes_t vp;
+
+	LM_CHECK(load_vp(&vp));
+	LM_CHECK(saves_as(&vp));
+	free(vp.bytes);
+}
+
+/*
+ * A control store changed since the load is saved, not omitted: the image
+ * then loads with only the dispatch memory supplied, and the change is
+ * kept.
+ */
+LM_TEST(state_partial_save_keeps_a_changed_control_store)
+{
+	static uint8_t imem[LM_STATE_IMEM_SIZE], dmem[LM_STATE_DMEM_SIZE];
+	lm_file_bytes_t vp, saved = {0};
+	size_t written = 0;
+	uint64_t word;
+
+	LM_CHECK(load_vp(&vp) && omitted_memories(imem, dmem));
+	word = lm_cadr_fetch_control_word(rig.cpu.fetch, 5) ^ 1u;
+	lm_cadr_fetch_store(rig.cpu.fetch, 5, word);
+	saved.size = (size_t)lm_save_state_size(&rig.core);
+	LM_CHECK(saved.size > vp.size + LM_STATE_IMEM_SIZE && (saved.bytes = malloc(saved.size)) != NULL);
+	if (saved.bytes != NULL) {
+		LM_CHECK(lm_save_state(&rig.core, saved.bytes, saved.size, &written) == LM_STATE_OK);
+		LM_CHECK(rig_power_on(4, DISK_BLOCKS, &vp));
+		check_load(&saved, prom.bytes, NULL, dmem, LM_STATE_OK);
+		LM_CHECK(lm_cadr_fetch_control_word(rig.cpu.fetch, 5) == word);
+	}
+	free(saved.bytes);
+	free(vp.bytes);
+}
+
+/*
+ * Vp records frames 0 and 1 of its 4: frames 2 and 3 are absent, and the
+ * memory side's access to them, read or write, stops FAULT naming it and
+ * writes nothing.
+ */
+LM_TEST(state_partial_load_faults_on_an_absent_frame)
+{
+	lm_file_bytes_t vp;
+	lm_cadr_access_t access = {0};
+	uint32_t word = 0;
+
+	LM_CHECK(load_vp(&vp));
+	LM_CHECK(lm_cadr_memory_read(&rig.cpu, &rig.memory, 2 * LM_CADR_PAGE_WORDS + 5, &word, &access) ==
+	         LM_CADR_BUS_FAULT);
+	LM_CHECK(access.address == 2 * LM_CADR_PAGE_WORDS + 5 && access.write == 0);
+	LM_CHECK(lm_cadr_memory_write(&rig.cpu, &rig.memory, 3 * LM_CADR_PAGE_WORDS, 42, &access) ==
+	         LM_CADR_BUS_FAULT);
+	LM_CHECK(access.address == 3 * LM_CADR_PAGE_WORDS && access.write == 1);
+	LM_CHECK(lm_cadr_memory_read(&rig.cpu, &rig.memory, LM_CADR_PAGE_WORDS + 5, &word, &access) ==
+	         LM_CADR_BUS_OK);
+	LM_CHECK(saves_as(&vp));
+	free(vp.bytes);
+}
+
 LM_TEST(state_save_refuses_a_machine_stopped_fault_or_unimplemented)
 {
 	static const struct {

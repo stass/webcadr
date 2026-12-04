@@ -21,12 +21,26 @@ typedef struct image_buffer {
 	size_t size;
 } image_buffer_t;
 
-/* The window's run: the stop and the image's digest after each step. */
+/*
+ * The window's run after each step: the whole stop report, the steps
+ * executed and, when the stop allows a save, the image's digest. A stop
+ * that refuses the save leaves no image, so its report and step count are
+ * all two runs can be compared by there.
+ */
 typedef struct step_result {
-	lm_cadr_status_t status;
+	lm_cadr_stop_t stop;
+	uint64_t steps;
 	bool saved; /* false: the stop refused the save */
 	uint8_t digest[LM_SHA256_BYTES];
 } step_result_t;
+
+/* The report has no padding (lm/cadr.h), so its bytes compare it whole. */
+static bool
+same_result(const step_result_t *a, const step_result_t *b)
+{
+	return memcmp(&a->stop, &b->stop, sizeof a->stop) == 0 && a->steps == b->steps && a->saved == b->saved &&
+	       memcmp(a->digest, b->digest, sizeof a->digest) == 0;
+}
 
 static bool
 save(lm_state_core_t *core, image_buffer_t *b, char *error, size_t size)
@@ -86,8 +100,8 @@ step(lm_micro_machine_t *vm, lm_state_core_t *core, image_buffer_t *b, step_resu
 	do
 		status = lm_micro_machine_step(vm, &stop);
 	while (status == LM_CADR_BUDGET && core->cpu->counts.steps == before);
-	*r = (step_result_t){.status = status};
-	if (r->status == LM_CADR_FAULT || r->status == LM_CADR_UNIMPLEMENTED)
+	*r = (step_result_t){.stop = stop, .steps = core->cpu->counts.steps};
+	if (status == LM_CADR_FAULT || status == LM_CADR_UNIMPLEMENTED)
 		return true;
 	if (!save(core, b, error, size))
 		return false;
@@ -132,8 +146,7 @@ lm_cut_check(lm_micro_machine_t *vm, uint64_t steps, uint64_t *checked, char *er
 		if (!save(core, &image, error, size) || !reload(vm, core, &image, error, size) ||
 		    !step(vm, core, &image, &cut, error, size))
 			goto out;
-		if (cut.status != u->status || cut.saved != u->saved ||
-		    memcmp(cut.digest, u->digest, sizeof cut.digest) != 0) {
+		if (!same_result(&cut, u)) {
 			result = LM_CUT_DIFFER;
 			goto out;
 		}
@@ -147,26 +160,42 @@ out:
 }
 
 /*
- * Whether the image at path, just loaded into vm, saves back as the same
+ * Whether image, just loaded into vm from path, saves back as the same
  * bytes: the harness at zero steps over an export.
  */
 static bool
-saves_back(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+saves_back(lm_micro_machine_t *vm, const lm_file_bytes_t *image, const char *path, char *error, size_t size)
 {
 	lm_state_core_t *core = lm_micro_machine_core(vm, error, size);
-	image_buffer_t image = {0};
-	lm_file_bytes_t file;
+	image_buffer_t saved = {0};
 	bool same;
 
-	if (core == NULL || !lm_read_file(path, lm_micro_machine_state_limit(vm), &file))
+	if (core == NULL || !save(core, &saved, error, size)) {
+		free(saved.bytes);
 		return false;
-	same = save(core, &image, error, size) && image.size == file.size &&
-	       memcmp(image.bytes, file.bytes, file.size) == 0;
+	}
+	same = saved.size == image->size && memcmp(saved.bytes, image->bytes, image->size) == 0;
 	if (!same)
 		snprintf(error, size, "%s does not save back as the same bytes", path);
-	free(file.bytes);
-	free(image.bytes);
+	free(saved.bytes);
 	return same;
+}
+
+/* Loads the image at path into vm and checks that it saves back as itself. */
+static bool
+load_and_check(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	lm_file_bytes_t image;
+	bool ok;
+
+	if (!lm_read_file(path, lm_micro_machine_state_limit(vm), &image)) {
+		snprintf(error, size, "cannot read the state image %s, or it is larger than this machine's", path);
+		return false;
+	}
+	ok = lm_micro_machine_load_image(vm, image.bytes, image.size, path, error, size) &&
+	     saves_back(vm, &image, path, error, size);
+	free(image.bytes);
+	return ok;
 }
 
 static bool
@@ -215,8 +244,7 @@ lm_cut_main(int argc, char **argv)
 	}
 	vm = lm_micro_machine_power_on(argv[i], argv[i + 1], error, sizeof error);
 	if (vm == NULL || (events != NULL && !lm_micro_machine_replay(vm, events, error, sizeof error)) ||
-	    (load != NULL && (!lm_micro_machine_load_state(vm, load, error, sizeof error) ||
-	                      !saves_back(vm, load, error, sizeof error)))) {
+	    (load != NULL && !load_and_check(vm, load, error, sizeof error))) {
 		fprintf(stderr, "lm cut: %s\n", error);
 		lm_micro_machine_free(vm);
 		return 2;

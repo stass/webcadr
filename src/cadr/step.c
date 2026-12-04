@@ -691,8 +691,8 @@ execute(step_t *s)
 
 /* The step (2.1) */
 
-lm_cadr_status_t
-lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr_stop_t *stop)
+static lm_cadr_status_t
+step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr_stop_t *stop)
 {
 	lm_cadr_pending_t *p = &m->pending;
 	uint32_t mode_at_start = lm_cadr_fetch_mode(m->fetch);
@@ -784,4 +784,19 @@ lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_c
 	if (halt)
 		return stop_step(&s, LM_CADR_HALT, LM_CADR_CAUSE_HALT);
 	return LM_CADR_OK;
+}
+
+/*
+ * The step's terminal stop becomes the stop record here, so every caller,
+ * the run loop or a host that steps, leaves a machine that lm_cadr_run,
+ * lm_cadr_boot_signal and lm_save_state see as stopped.
+ */
+lm_cadr_status_t
+lm_step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr_stop_t *stop)
+{
+	lm_cadr_status_t status = step(m, measure, bus, stop);
+
+	if (status == LM_CADR_UNIMPLEMENTED || status == LM_CADR_FAULT)
+		m->stopped = *stop;
+	return status;
 }

@@ -11,7 +11,7 @@
  * and the disk address, then START. START runs the command to completion
  * inside the write (6.5, 6.8): a transfer reads its CCWs from physical
  * memory and moves whole pages between physical memory and the block
- * store, through lm_cadr_physical_load() and lm_cadr_physical_store(),
+ * store, through lm_cadr_physical_read() and lm_cadr_physical_write(),
  * never the bus access (machine contract 8.6). At completion, with
  * command bit 11 set, the controller latches its interrupt request and
  * raises the Xbus interrupt through the funnel of lm/cadr_memory.h.
@@ -28,9 +28,10 @@
  *
  * Stops. A START of a command code the controller does not model stops
  * UNIMPLEMENTED with the command word as its detail, decided before
- * anything changes. A block the store cannot read or write stops FAULT
- * with the block number as its detail, before that block moves; what
- * moved before it stays moved.
+ * anything changes. A block the store cannot read or write, or a CCW or
+ * page in a frame a partial image left absent, stops FAULT with the
+ * number of the block about to move as its detail, before that block
+ * moves; what moved before it stays moved.
  */
 
 #ifndef LM_CADR_DISK_H

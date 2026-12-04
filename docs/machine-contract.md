@@ -946,8 +946,9 @@ the configured memory in pages (`docs/state-contract.md` 3.6):
 | 17000000-17377777 | Xbus I/O, below | | `bus_address_space` `xbus_io` |
 | 17400000-17777777 | the Unibus, below | | `bus_address_space` `unibus` |
 
-One store routine is the single writer of physical memory; the bus
-access and the disk controller's transfers both call it. In a partial
+One write routine is the single writer of physical memory while the
+machine runs; the bus access and the disk controller's transfers both
+call it, and only a load also resets frames. In a partial
 state image a frame the image does not record is absent, and a cycle
 that reaches it stops `FAULT` (`docs/state-contract.md` 3.6).
 

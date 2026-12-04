@@ -221,14 +221,25 @@ pack_block(const uint32_t words[LM_CADR_PAGE_WORDS], uint8_t bytes[LM_CADR_DISK_
 typedef enum page_result {
 	PAGE_MOVED,
 	PAGE_NONEXISTENT, /* the page is outside the configured memory; nothing moved */
-	PAGE_FAULT        /* a host failure: the store failed the block, or memory failed a present page */
+	/*
+	 * The machine stops FAULT: the store failed the block, the page is in
+	 * a partial image's absent frame, or memory failed a present page.
+	 */
+	PAGE_FAULT
 } page_result_t;
+
+/* A page that is not OK: outside the configured memory, or in an absent frame, which stops FAULT. */
+static page_result_t
+page_not_ok(lm_cadr_physical_result_t answer)
+{
+	return answer == LM_CADR_PHYSICAL_NONEXISTENT ? PAGE_NONEXISTENT : PAGE_FAULT;
+}
 
 /*
  * Moves one page (6.6 step 4) between the page at the 22-bit, aligned
  * address page and block. Read and read-compare take the block from the
  * store before checking the page; write checks the page before storing
- * the block. Once the page is present every load and store of it
+ * the block. Once the page is present every read and write of it
  * succeeds, so a failure there is a host failure, not the guest's
  * nonexistent memory.
  */
@@ -238,12 +249,13 @@ move_page(lm_cadr_disk_t *disk, uint32_t code, uint32_t page, uint32_t block)
 	lm_cadr_physical_t *physical = &disk->memory->physical;
 	uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES] = {0}; /* no host residue if a store under-fills */
 	uint32_t words[LM_CADR_PAGE_WORDS];
+	lm_cadr_physical_result_t answer;
 
 	if (code == CODE_WRITE) {
-		if (!lm_cadr_physical_page_present(physical, page))
-			return PAGE_NONEXISTENT;
+		if ((answer = lm_cadr_physical_page(physical, page)) != LM_CADR_PHYSICAL_OK)
+			return page_not_ok(answer);
 		for (uint32_t w = 0; w < LM_CADR_PAGE_WORDS; w++) {
-			if (!lm_cadr_physical_load(physical, page + w, &words[w]))
+			if (lm_cadr_physical_read(physical, page + w, &words[w]) != LM_CADR_PHYSICAL_OK)
 				return PAGE_FAULT;
 		}
 		pack_block(words, bytes);
@@ -251,16 +263,16 @@ move_page(lm_cadr_disk_t *disk, uint32_t code, uint32_t page, uint32_t block)
 	}
 	if (!disk->store.read(disk->store.context, block, bytes))
 		return PAGE_FAULT;
-	if (!lm_cadr_physical_page_present(physical, page))
-		return PAGE_NONEXISTENT;
+	if ((answer = lm_cadr_physical_page(physical, page)) != LM_CADR_PHYSICAL_OK)
+		return page_not_ok(answer);
 	unpack_block(bytes, words);
 	for (uint32_t w = 0; w < LM_CADR_PAGE_WORDS; w++) {
 		uint32_t word;
 
 		if (code == CODE_READ) {
-			if (!lm_cadr_physical_store(physical, page + w, words[w]))
+			if (lm_cadr_physical_write(physical, page + w, words[w]) != LM_CADR_PHYSICAL_OK)
 				return PAGE_FAULT;
-		} else if (!lm_cadr_physical_load(physical, page + w, &word)) {
+		} else if (lm_cadr_physical_read(physical, page + w, &word) != LM_CADR_PHYSICAL_OK) {
 			return PAGE_FAULT;
 		} else if (word != words[w]) {
 			disk->state.flags |= LM_CADR_DSKC_READ_COMPARE_DIFFERENCE;
@@ -271,8 +283,9 @@ move_page(lm_cadr_disk_t *disk, uint32_t code, uint32_t page, uint32_t block)
 
 /*
  * The transfer (6.6) of code over the CLP and the disk address. Answers
- * FAULT, with *detail the block, on a host failure, at once: the machine
- * is not whole and the registers are left as the failure found them. The
+ * FAULT, with *detail the block, on a host failure or a CCW or page in an
+ * absent frame, at once: the machine is not whole and the registers are
+ * left as the failure found them. The
  * transfer's own errors are flags, and the command then completes.
  */
 static lm_cadr_device_result_t
@@ -295,9 +308,15 @@ transfer(lm_cadr_disk_t *disk, uint32_t code, uint32_t *detail)
 		uint32_t ccw_address = s->clp + (i & CCW_OFFSET_MASK);
 		uint32_t block = block_index(&disk->store, p);
 		uint32_t ccw, page;
+		lm_cadr_physical_result_t answer;
 		page_result_t moved;
 
-		if (!lm_cadr_physical_load(physical, ccw_address, &ccw)) {
+		answer = lm_cadr_physical_read(physical, ccw_address, &ccw);
+		if (answer == LM_CADR_PHYSICAL_ABSENT) {
+			*detail = block;
+			return LM_CADR_DEVICE_FAULT;
+		}
+		if (answer == LM_CADR_PHYSICAL_NONEXISTENT) {
 			s->flags |= LM_CADR_DSKC_NONEXISTENT_MEMORY | LM_CADR_DSKC_CCW_CYCLE;
 			s->memory_address = ccw_address;
 			break;

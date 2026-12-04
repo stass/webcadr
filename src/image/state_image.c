@@ -690,6 +690,23 @@ lm_state_view_devs(const lm_state_view_t *v)
 	return v->payload[LM_STATE_SECTION_DEVS];
 }
 
+void
+lm_state_view_memory(const lm_state_view_t *v, lm_cadr_physical_t *memory)
+{
+	bool partial = lm_state_view_partial(v);
+
+	for (uint32_t f = 0; f < memory->frames; f++)
+		lm_cadr_physical_reset_frame(memory, f, !partial);
+	for (uint32_t i = 0; i < lm_state_view_frames(v); i++) {
+		uint32_t number;
+		const uint8_t *w = lm_state_view_frame(v, i, &number);
+
+		lm_cadr_physical_reset_frame(memory, number, true);
+		for (uint32_t k = 0; k < LM_STATE_FRAME_WORDS; k++)
+			(void)lm_cadr_physical_write(memory, number * LM_STATE_FRAME_WORDS + k, get32(w + 4u * k));
+	}
+}
+
 static void
 words_in(uint32_t *dst, const uint8_t *src, uint32_t count, uint32_t size)
 {
@@ -763,11 +780,12 @@ _Static_assert(LM_STATE_IMEM_WORDS_COUNT == LM_CADR_CONTROL_STORE_WORDS, "contro
 
 /* ---- The writer ---- */
 
+/* A partial image records the present frames, a complete one the nonzero frames. */
 static bool
 frame_recorded(const lm_state_source_t *s, uint32_t f)
 {
-	if (s->present != NULL)
-		return (s->present[f / 8] >> (f % 8) & 1u) != 0;
+	if (s->partial)
+		return lm_cadr_physical_page(s->memory, f * LM_STATE_FRAME_WORDS) == LM_CADR_PHYSICAL_OK;
 	return !all_zero((const uint8_t *)(s->memory->words + (uint64_t)f * LM_STATE_FRAME_WORDS),
 	    4u * LM_STATE_FRAME_WORDS);
 }
@@ -835,8 +853,8 @@ words_out(uint8_t *dst, const uint32_t *src, uint32_t count, uint32_t size)
  * The SHA-256 of the IMEM and DMEM payloads the machine's contents make,
  * whether the image holds them or omits them.
  */
-static void
-memory_digests(const lm_cadr_t *m, uint8_t *imem, uint8_t *dmem)
+void
+lm_state_memory_digests(const lm_cadr_t *m, uint8_t imem[LM_SHA256_BYTES], uint8_t dmem[LM_SHA256_BYTES])
 {
 	lm_sha256_t ctx;
 	uint8_t word[8];
@@ -867,7 +885,7 @@ put_identity(uint8_t *p, const lm_state_source_t *s)
 	partition_put(p + LM_STATE_IDNT_BAND_NAME_AT, &id->band);
 	partition_put(p + LM_STATE_IDNT_MICROLOAD_NAME_AT, &id->microload);
 	copy(p + LM_STATE_IDNT_PROM_SHA256_AT, id->prom_sha256, LM_SHA256_BYTES);
-	memory_digests(s->cpu, p + LM_STATE_IDNT_IMEM_SHA256_AT, p + LM_STATE_IDNT_DMEM_SHA256_AT);
+	lm_state_memory_digests(s->cpu, p + LM_STATE_IDNT_IMEM_SHA256_AT, p + LM_STATE_IDNT_DMEM_SHA256_AT);
 }
 
 static void
@@ -889,7 +907,7 @@ put_cpu(uint8_t *p, const lm_state_source_t *s)
 	put(p + LM_STATE_CPU_EVENTS_DELIVERED_AT, m->counts.events_delivered, 8);
 	put(p + LM_STATE_CPU_OA_AT, m->pending.oa, 8);
 	put(p + LM_STATE_CPU_CS_WORD_AT, m->pending.cs_write_word, 8);
-	put(p + LM_STATE_CPU_FLAGS_AT, s->present != NULL ? CPU_FLAG_PARTIAL : 0u, 4);
+	put(p + LM_STATE_CPU_FLAGS_AT, s->partial ? CPU_FLAG_PARTIAL : 0u, 4);
 	put(p + LM_STATE_CPU_BITS_AT, bits, 4);
 	put(p + LM_STATE_CPU_Q_AT, m->q, 4);
 	put(p + LM_STATE_CPU_VMA_AT, m->vma, 4);

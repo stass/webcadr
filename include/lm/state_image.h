@@ -222,6 +222,17 @@ lm_state_rule_t lm_state_view_supply(lm_state_view_t *view, const uint8_t *imem,
 void lm_state_view_cpu(const lm_state_view_t *view, lm_cadr_t *m);
 
 /*
+ * Fills physical memory from PMEM: every word 0, then the recorded
+ * frames. In a complete image every frame is present; in a partial image
+ * the recorded frames are and every other one is absent (section 3.6).
+ * memory's configured frames must be the view's, which rule P5 holds each
+ * recorded frame number below.
+ */
+void lm_state_view_memory(const lm_state_view_t *view, lm_cadr_physical_t *memory);
+
+_Static_assert(LM_STATE_MAX_FRAMES <= LM_CADR_FRAMES_MAX, "physical memory holds every image's frames");
+
+/*
  * The disk's records for the writer: count records in increasing number
  * order; record(context, i, &number) returns record i's 1,024 bytes, or
  * NULL to fail the write with LM_STATE_ESOURCE.
@@ -238,17 +249,22 @@ typedef struct lm_state_source {
 	const lm_cadr_t *cpu;               /* with its fetch source */
 	const lm_cadr_physical_t *memory;
 	/*
-	 * NULL for a complete image, which records every nonzero frame; for a
-	 * partial image the present frames, bit f % 8 of byte f / 8 for frame f,
-	 * each recorded, all-zero ones included.
+	 * A complete image records every nonzero frame; a partial image every
+	 * frame present in memory (lm/cadr_memory.h), all-zero ones included.
 	 */
-	const uint8_t *present;
+	bool partial;
 	bool omit_imem;                     /* partial only */
 	bool omit_dmem;                     /* partial only */
 	lm_state_disk_t disk;
 	lm_state_blocks_t blocks;
 	const uint8_t *devs;                /* LM_STATE_DEVS_BYTES */
 } lm_state_source_t;
+
+/*
+ * The SHA-256 digests IDNT records of m's control store and dispatch
+ * memory, in IMEM's and DMEM's encoding.
+ */
+void lm_state_memory_digests(const lm_cadr_t *m, uint8_t imem[LM_SHA256_BYTES], uint8_t dmem[LM_SHA256_BYTES]);
 
 /* The size of the image lm_state_image_write() writes from source. */
 uint64_t lm_state_image_size(const lm_state_source_t *source);

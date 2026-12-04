@@ -620,12 +620,6 @@ that falls outside or between its packages.
   the text says, and treats "n frame records" and the section header's
   "The payload" rows as the record list and the end. Say so in the
   text (spec role).
-- [Medium] src/cadr/bus.c `lm_cadr_physical_load`, `lm_cadr_physical_store`:
-  T0's physical memory has no set of present frames, so a partial state
-  image's unrecorded frame reads as zero instead of stopping `FAULT`
-  (docs/state-contract.md 3.6). Add the set, and a `FAULT` result from
-  both routines, when the version 3 loader fills physical memory. That
-  loader fills `lm_cadr_physical_t`.
 
 - [Medium] src/image/state_core.c, Makefile check-seeded: the seeded
   failures of the load refusals (docs/state-contract.md 7, Load
@@ -671,12 +665,20 @@ that falls outside or between its packages.
   reads another store passes the overlay checks against the wrong disk.
   Give the core the overlay it loads into (with S2.13's rewrite of the
   disk layer), so the loaded disk is the attached one by construction.
+- [Low] docs/state-contract.md 3.6, include/lm/cadr_disk.h: a disk
+  transfer whose CCW or page lies in an absent frame stops `FAULT` with
+  the block about to move as its detail, as a store failure does; the
+  contract says the stop names the frame. Either say in the contract
+  that the disk's report names the block, or give the device report a
+  way to name the frame (spec role).
+- [Low] src/image/state_image.c `frame_recorded`: a writer source with
+  `partial` false over memory holding absent frames writes them as
+  zero frames of a complete image. Only `lm_load_state` makes absent
+  frames and sets `partial` with them; refuse such a source in the
+  writer so no other host can.
 - [Low] include/lm/state_core.h: the save's 180 KB device-record
   scratch lives in `lm_state_core_t`; a writer that fills DEVS through
   a callback into its own payload would remove it.
-- [Low] tools/lm/state.c `state_read`: the prefix is read with `fopen`,
-  which blocks on a FIFO, before `lm_read_file` refuses anything but a
-  regular file; open it the way `lm_read_file` does.
 
 ### Machine description and load
 
@@ -780,12 +782,6 @@ that falls outside or between its packages.
   count as the store's `blocks` (tools/lm/micro_machine.c does); a host
   that passes the label's count would instead stop FAULT at the first
   missing block. Refuse it in the disk layer.
-- [Low] src/cadr/disk.c `transfer`: a CCW fetch that fails is guest
-  nonexistent memory and a word of a present page that fails is a host
-  FAULT, decided per call site. When absent frames of a partial state
-  image are modelled (machine contract 8.7), decide nonexistence only by
-  `lm_cadr_physical_page_present` (or a word-level twin) and treat every
-  other failed load or store as FAULT.
 - [Low] include/lm/cadr_memory.h `LM_CADR_UNIBUS_CHAOS_FIRST`/`LAST`,
   src/cadr/chaos.c `REG_`: the Chaosnet interface's range and register
   addresses are written by hand; cadr.json has no range of its own for

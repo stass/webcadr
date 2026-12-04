@@ -28,8 +28,9 @@ typedef enum lm_cut_result {
  * same window cut at every step: before each step it saves the image,
  * empties the disk overlay, loads the image and steps, and the image after
  * the step must equal the uncut run's at that step, byte for byte, with
- * the same stop. A stop that refuses the save (FAULT, UNIMPLEMENTED) ends
- * the window; the cut run must stop there the same way. At zero steps the
+ * the same stop report, every field of it, and step count. A stop that
+ * refuses the save (FAULT, UNIMPLEMENTED) ends the window; the cut run
+ * must stop there with the same report and step count. At zero steps the
  * harness checks that the starting image loads and saves again unchanged.
  * *checked is the steps compared; on LM_CUT_DIFFER the step that differed
  * (from 0, the window's first) is *checked.
