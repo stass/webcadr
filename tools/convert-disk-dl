@@ -1,0 +1,16 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the disk table's facts from its JSON form, through the mapping the
+# extractor uses (LM::Profile::DiskFacts), for the conversion of
+# docs/profile-datalog.md section 9:
+#
+#   tools/convert-disk-dl profiles/100/disk.json > profiles/100/disk.dl
+
+require "json"
+require_relative "lib/lm/profile/disk_facts"
+
+abort "usage: tools/convert-disk-dl DISK-JSON" unless ARGV.size == 1
+print LM::Profile::DiskFacts.write(JSON.parse(File.read(ARGV.fetch(0))))

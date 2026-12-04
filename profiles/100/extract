@@ -15,6 +15,7 @@
 require "json"
 require "optparse"
 require_relative "../../tools/lib/lm/profile/disk"
+require_relative "../../tools/lib/lm/profile/disk_facts"
 require_relative "../../tools/lib/lm/profile/facts"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/io"
@@ -34,6 +35,11 @@ TABLES = { "word" => LM::Profile::Word, "isa" => LM::Profile::Isa, "misc" => LM:
            "fef" => LM::Profile::Fef, "disk" => LM::Profile::Disk, "io" => LM::Profile::Io,
            "layout" => LM::Profile::Layout, "ucode" => LM::Profile::Ucode, "transport" => LM::Profile::Transport,
            "objects" => LM::Profile::Objects }.freeze
+
+# The tables written as Datalog facts, T.dl, by a mapping of each
+# one's record (docs/profile-datalog.md section 2); an extractor with
+# facts of its own maps its sections instead.
+FACTS = { "disk" => LM::Profile::DiskFacts }.freeze
 
 def archive(dir)
   lock = LM::Sources.parse_lock(File.read(File.join(PROFILE, "sources.lock")))
@@ -63,16 +69,20 @@ def extract(name, extractor, archive)
   files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
   tables = profile_tables(extractor, archive)
   sections = extractor.extract(*files, **tables)
-  # A table with facts is written as Datalog facts, T.dl, and as T.json only
-  # while the profile still holds that file: until its switch-over
+  # A table with facts, its extractor's own or a mapping of its record
+  # (FACTS), is written as Datalog facts, T.dl, and as T.json only while the
+  # profile still holds that file: until its switch-over
   # (docs/profile-datalog.md section 9) deletes it. Every text is made
   # before any is written.
-  facts = extractor.respond_to?(:facts)
+  mapping = FACTS[name]
+  facts = mapping || extractor.respond_to?(:facts)
+  json = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
   outputs = {}
-  if !facts || File.exist?(File.join(PROFILE, "#{name}.json"))
-    outputs["#{name}.json"] = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
-  end
-  if facts
+  outputs["#{name}.json"] = json if !facts || File.exist?(File.join(PROFILE, "#{name}.json"))
+  if mapping
+    # A mapping reads the record as its JSON text holds it: plain values.
+    outputs["#{name}.dl"] = mapping.write(JSON.parse(json))
+  elsif facts
     outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: files.to_h { [_1.path, _1.sha256] },
                                                     schema: extractor::SCHEMA, sections: extractor.facts(sections))
   end
