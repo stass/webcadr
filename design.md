@@ -311,8 +311,11 @@ Listener (section 11.2).
 
 The PROM is not on the disk. It is the release's `sys/ubin/promh.mcr`,
 accepted only when its size and SHA-256 are the ones
-`profiles/100/sources.lock` records. That the PROM runs on T0 from an
-all-zero power-on state is provisional (H9a); if it cannot, a C loader
+`profiles/100/sources.lock` records. The PROM runs on T0 from an
+all-zero power-on state, in lockstep with the oracle to its exit
+(`profiles/100/evidence/H9.md`). That the memories it loads equal the
+oracle's at the first macroinstruction is provisional (H9a); if they do
+not for a reason no source settles, a C loader
 fills the memories from the current microload and enters it where the
 PROM does, and every word that differs at the first macroinstruction
 because the PROM did not run is listed by name (engine 5.3).

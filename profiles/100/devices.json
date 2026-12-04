@@ -2449,7 +2449,7 @@
         },
         {
           "name": "boot_word",
-          "statement": "lm_boot_signal (microcode-engine.md 5.2) takes usim's boot word, 077600046 for cold and 077600062 for warm, through keyboard_input at once, whatever CSR bit 5 holds; the boot signal therefore precedes the word, which the loaded microcode reads at location 6 (profiles/100/evidence/H20.md). A host keyboard word equal to either is taken the same way when CSR bit 5 is clear.",
+          "statement": "lm_boot_signal (microcode-engine.md 5.2) takes usim's boot word, 077600046 for cold and 077600062 for warm, through keyboard_input at once, whatever CSR bit 5 holds; the boot signal therefore precedes the word, which the loaded microcode reads from location 10 (profiles/100/evidence/H20.md). A host keyboard word equal to either is taken the same way when CSR bit 5 is clear.",
           "sources": [
             {
               "doc": "iob",

@@ -2,7 +2,9 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "digest"
 require_relative "../profile"
+require_relative "../sources"
 require_relative "symbol_file"
 
 module LM
@@ -34,6 +36,16 @@ module LM
     #   ANNOTATIONS, the entry names the error handler files apart from the
     #   errors, are written from ASSURE-TABLE-PROCESSED in sys/eh/eh.lisp,
     #   which the reader cannot read whole.
+    # * The microload records (docs/microcode-engine.md 3.6) join two
+    #   things: the key, which is the SHA-256 profiles/100/sources.lock
+    #   records for the committed control-store contents of a microload
+    #   (tests/fixtures/100/microload), and the symbol file's addresses of
+    #   the dispatch table and registers the reference's boundary record
+    #   reads (docs/reference.md, Boundary and State and digest). The lock
+    #   and the contents are not release files, so they are read here and
+    #   not listed in SOURCES. The symbol file and the contents are
+    #   separate artifacts, so a record is written only when the contents
+    #   hold the boundary dispatches the symbols describe (microloads).
     #
     # Forms are matched as plain data (datum): a symbol is its name, an
     # integer itself, a proper list an array and 'x the list (QUOTE x).
@@ -50,7 +62,7 @@ module LM
       SOURCES = { CONSTANTS => {}, COLD_LOAD => {}, SYMBOLS => { base: 8 }, ERRORS => { base: 8 },
                   LOADER => {}, ASSEMBLER => {} }.freeze
       ORDER = %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables m_memory_variables
-                 other_forwarded meters symbols continuation_tokens error_table].freeze
+                 other_forwarded meters symbols continuation_tokens microloads error_table].freeze
 
       NUMBER = SymbolFile::NUMBER
       VERSION_SYMBOL = "VERSION-NUMBER"
@@ -104,6 +116,42 @@ module LM
         Token.new(label: "XLOAD-FROM-HIGHER-CONTEXT-2", offset: 2, address: 0o20675, contract: "#{CALLEE} 4.3"),
         Token.new(label: "XLOAD-FROM-HIGHER-CONTEXT-3", offset: 0, address: 0o20710, contract: "#{CALLEE} 4.3")
       ].freeze
+      # The microloads the table holds a record for, by partition name: the
+      # committed file holding the whole control store as the microload
+      # leaves it, each word 8 bytes, least significant first. The engine's
+      # digest of a control store is the SHA-256 of exactly those bytes, so
+      # the file's SHA-256 in the lock is the record's key.
+      MICROLOADS = { "MCR1" => "tests/fixtures/100/microload/mcr1.imem" }.freeze
+      # A contents file: its path, the SHA-256 the lock records for it and
+      # its bytes.
+      Contents = Data.define(:path, :sha256, :bytes)
+      LOCK = "profiles/100/sources.lock"
+      WORD_BYTES = 8
+      KEY = "control_store_sha256: the SHA-256 of the control-store words in address order, each as " \
+            "#{WORD_BYTES} bytes, least significant first, which is the SHA-256 of the contents file"
+      # A macroinstruction boundary is a DISPATCH through this dispatch
+      # table; the boundary record reads these registers, each in its
+      # memory, for the values named (docs/reference.md).
+      BOUNDARY = "OPDTB"
+      BOUNDARY_DEFINITIONS = "docs/reference.md, Boundary and State and digest"
+      INSTRUCTION_REGISTER = "M-INST-BUFFER"
+      BOUNDARY_REGISTERS = { INSTRUCTION_REGISTER => ["M-MEM", %w[inst]],
+                             "M-AP" => ["M-MEM", %w[fp]],
+                             "A-PDL-BUFFER-VIRTUAL-ADDRESS" => ["A-MEM", %w[sp fp]],
+                             "A-PDL-BUFFER-HEAD" => ["A-MEM", %w[sp fp]] }.freeze
+      # Microinstruction fields (cadr.json fields): the opcode, whose code 2
+      # is DISPATCH; the M source; a DISPATCH's dispatch address; the
+      # miscellaneous function; the rotation's top bit.
+      OPCODE = (43..44)
+      DISPATCH = 2
+      M_SOURCE = (26..31)
+      DISPATCH_ADDRESS = (12..22)
+      MISC = (10..11)
+      ROTATION_TOP = (4..4)
+      # Miscellaneous function 3 on a DISPATCH: LC chooses the halfword of
+      # the M source the byte is taken from. (Function 2 would make the
+      # word a dispatch-memory write and not a dispatch.)
+      HALFWORD_BY_LC = 3
       # A virtual address fits the pointer field (word.json %%Q-POINTER).
       POINTER_BITS = 25
 
@@ -143,9 +191,10 @@ module LM
 
       module_function
 
-      # The table's sections, in a fixed order, from the files in SOURCES.
-      # tokens is replaced only by tests.
-      def extract(*files, tokens: CONTINUATION_TOKENS)
+      # The table's sections, in a fixed order, from the files in SOURCES
+      # and the lock's entries for MICROLOADS. tokens and contents are
+      # replaced only by tests.
+      def extract(*files, tokens: CONTINUATION_TOKENS, contents: committed_contents)
         by_path = files.to_h { [_1.path, _1] }
         file = ->(path) { by_path.fetch(path) { raise ExtractError, "#{path} was not read" } }
         constants = file[CONSTANTS]
@@ -167,6 +216,7 @@ module LM
           "meters" => meters(constants, a_variables:, **layout),
           "symbols" => named_symbols(symbols, errors:),
           "continuation_tokens" => continuation_tokens(symbols, tokens:, sizes:),
+          "microloads" => microloads(symbols, contents:, sizes:),
           "error_table" => errors
         }
         unique_names(sections.values_at("a_memory_variables", "m_memory_variables", "other_forwarded", "meters"))
@@ -470,6 +520,76 @@ module LM
         { "entries" => entries }
       end
 
+      # The committed control-store contents of each of MICROLOADS, by
+      # partition name, with the SHA-256 the lock records for the file.
+      def committed_contents
+        root = File.expand_path("../../../..", __dir__)
+        lock = Sources.parse_lock(File.read(File.join(root, LOCK)))
+        MICROLOADS.transform_values do |path|
+          fixture = lock.fixtures.find(-> { raise ExtractError, "#{LOCK} has no fixture #{path}" }) { _1.path == path }
+          Contents.new(path:, sha256: fixture.sha256, bytes: File.binread(File.join(root, path)))
+        end
+      end
+
+      # One record per microload: its key, the boundary's dispatch table and
+      # the registers the boundary record reads, each the symbol file's
+      # symbol in the memory stated. A record is refused unless its
+      # contents are the file the lock records, hold the whole control
+      # store (else the file's SHA-256 is not the digest the engine
+      # computes) and hold the boundary dispatches the symbols describe.
+      def microloads(symbols, contents:, sizes:)
+        entries = contents.map do |name, store|
+          boundary = SymbolFile.fetch(symbols, BOUNDARY, memory: "D-MEM")
+          registers = registers(symbols)
+          source = registers.find { _1.fetch("name") == INSTRUCTION_REGISTER }.fetch("value")
+          words = control_store(store, words: sizes.fetch("I-MEM"))
+          check_boundary_dispatches(words, path: store.path, table: boundary.value, source:)
+          { "name" => name, "contents" => store.path, "control_store_sha256" => store.sha256,
+            "boundary" => boundary.to_h, "registers" => registers }
+        end
+        { "key" => KEY, "lock" => LOCK, "definitions" => BOUNDARY_DEFINITIONS, "entries" => entries }
+      end
+
+      # Each of BOUNDARY_REGISTERS with its address and the values it gives.
+      def registers(symbols)
+        BOUNDARY_REGISTERS.map do |name, (memory, gives)|
+          symbol = SymbolFile.fetch(symbols, name, memory:)
+          { **symbol.to_h.except("citation"), "gives" => gives, "citation" => symbol.citation }
+        end
+      end
+
+      # The words of a contents file, which must be the file the lock
+      # records and hold exactly the control store.
+      def control_store(store, words:)
+        actual = Digest::SHA256.hexdigest(store.bytes)
+        raise ExtractError, "#{store.path}: SHA-256 #{actual} is not the #{store.sha256} of #{LOCK}" unless actual == store.sha256
+        unless store.bytes.bytesize == words * WORD_BYTES
+          raise ExtractError, "#{store.path}: #{store.bytes.bytesize} bytes, the control store is #{words * WORD_BYTES}"
+        end
+
+        store.bytes.unpack("Q<*")
+      end
+
+      # The symbol file describes these contents only if they dispatch
+      # macroinstructions as the boundary record's definitions assume
+      # (docs/reference.md): at least one DISPATCH goes through the table,
+      # and every one takes its byte from the instruction register at
+      # address source, the halfword chosen by LC, with the rotation's top
+      # bit set.
+      def check_boundary_dispatches(words, path:, table:, source:)
+        field = ->(word, bits) { (word >> bits.begin) & ((1 << bits.size) - 1) }
+        through = words.each_with_index.select { |word, _| field[word, OPCODE] == DISPATCH && field[word, DISPATCH_ADDRESS] == table }
+        raise ExtractError, "#{path}: no DISPATCH goes through #{BOUNDARY} (#{table.to_s(8)})" if through.empty?
+
+        other = through.reject do |word, _|
+          field[word, M_SOURCE] == source && field[word, MISC] == HALFWORD_BY_LC && field[word, ROTATION_TOP] == 1
+        end
+        return if other.empty?
+
+        raise ExtractError, "#{path}: the DISPATCH through #{BOUNDARY} at #{other.map { _2.to_s(8) }.join(", ")} " \
+                            "does not take a halfword of #{INSTRUCTION_REGISTER} (#{source.to_s(8)}) chosen by LC"
+      end
+
       # The error table after its version form: the writer's citation, the
       # annotation names and every entry.
       def error_table(file, assembler:, sizes:)
@@ -528,7 +648,8 @@ module LM
                            :a_memory_virtual_address, :cold_load_stores, :one_loop, :store_call?, :a_memory_loop,
                            :m_memory_loop, :forwarding, :other_forwarded, :listed, :meters, :m_memory_variables, :forwarding_properties, :entry,
                            :labels_by_address, :pointer?, :unique_names, :named_symbols, :continuation_tokens, :error_table, :error_entry,
-                           :list_symbol, :defconst, :defun, :cite_defun, :nodes_in
+                           :list_symbol, :defconst, :defun, :cite_defun, :nodes_in, :microloads, :registers, :control_store,
+                           :check_boundary_dispatches
     end
   end
 end

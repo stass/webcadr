@@ -465,8 +465,8 @@ word at once, whatever CSR bit 5 holds, so a hung guest cannot refuse the
 host's reset; a host keyboard word equal to either is taken the same way,
 when bit 5 is clear. A host keyboard word wider than 24 bits, and a
 mouse count outside -4096 to 4096 (decimal), are refused at the host
-interface. The microcode at location 6 reads bit 5 and the low
-six bits to choose cold or warm.
+interface. The microcode's own code, from location 10, reads bit 5 and
+the low six bits to choose cold or warm.
 
 ### 7.3 Mouse
 

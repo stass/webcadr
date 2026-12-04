@@ -96,13 +96,36 @@ class TestProfileUcode < Minitest::Test
             U::Token.new(label: "XFIRST", offset: 0o11, address: 0o51,
                          contract: "docs/microcode-notes/instruction-contract.md 17.10")].freeze
 
-  def table(tokens: TOKENS, **changes)
+  # The symbols a microload record names, in place of the file's closing -1.
+  WITH_BOUNDARY = SYMBOLS.sub(/^-1\n\z/, <<~SYM)
+    OPDTB D-MEM 140
+    M-INST-BUFFER M-MEM 7
+    M-AP M-MEM 6
+    A-PDL-BUFFER-VIRTUAL-ADDRESS A-MEM 41
+    A-PDL-BUFFER-HEAD A-MEM 42
+    -1
+  SYM
+  # A DISPATCH through dispatch address 140 that takes its byte from M 7,
+  # the halfword chosen by LC (miscellaneous function 3), rotation 27:
+  # the shape of a boundary dispatch under WITH_BOUNDARY.
+  DISPATCH = (2 << 43) | (0o7 << 26) | (0o140 << 12) | (3 << 10) | 0o27
+  # Invented control-store contents, 1000 (octal) words, with the words
+  # given at their addresses and 0 elsewhere, and the digest a lock would
+  # record for them.
+  def self.store(words = { 0o166 => DISPATCH, 0o224 => DISPATCH })
+    bytes = Array.new(0o1000) { words.fetch(_1, 0) }.pack("Q<*")
+    U::Contents.new(path: "tests/fixtures/invented/store.imem", sha256: Digest::SHA256.hexdigest(bytes), bytes:)
+  end
+  STORE = store
+  ROOT = File.expand_path("../..", __dir__)
+
+  def table(tokens: TOKENS, contents: {}, **changes)
     texts = TEXTS.merge(changes.transform_keys { U.const_get(_1) })
     files = U::SOURCES.map do |path, options|
       text = texts.fetch(path)
       P.read(Member.new(path:, bytes: text, sha256: Digest::SHA256.hexdigest(text)), **options)
     end
-    U.extract(*files.reverse, tokens:)
+    U.extract(*files.reverse, tokens:, contents:)
   end
 
   def entries(section, **changes) = table(**changes).fetch(section).fetch("entries")
@@ -116,7 +139,93 @@ class TestProfileUcode < Minitest::Test
 
   def test_sections_come_in_a_fixed_order
     assert_equal %w[version symbol_file a_memory_virtual_address forwarding a_memory_variables
-                    m_memory_variables other_forwarded meters symbols continuation_tokens error_table], table.keys
+                    m_memory_variables other_forwarded meters symbols continuation_tokens microloads error_table],
+                 table.keys
+  end
+
+  def test_a_microload_record_has_its_contents_digest_its_boundary_and_the_registers_read
+    record = table(contents: { "MCRX" => STORE }, SYMBOLS: WITH_BOUNDARY).fetch("microloads").fetch("entries").fetch(0)
+    assert_equal ["MCRX", STORE.path, STORE.sha256], record.values_at("name", "contents", "control_store_sha256")
+    assert_equal ["OPDTB", "D-MEM", 0o140, U::SYMBOLS],
+                 [*record.fetch("boundary").values_at("name", "memory", "value"), record.dig("boundary", "citation", "file")]
+    assert_equal [["M-INST-BUFFER", "M-MEM", 0o7, %w[inst]], ["M-AP", "M-MEM", 0o6, %w[fp]],
+                  ["A-PDL-BUFFER-VIRTUAL-ADDRESS", "A-MEM", 0o41, %w[sp fp]],
+                  ["A-PDL-BUFFER-HEAD", "A-MEM", 0o42, %w[sp fp]]],
+                 record.fetch("registers").map { _1.values_at("name", "memory", "value", "gives") }
+  end
+
+  def test_without_committed_contents_there_is_no_record_and_no_symbol_is_needed
+    assert_empty table.fetch("microloads").fetch("entries")
+  end
+
+  def refuse_store(pattern, store, symbols: WITH_BOUNDARY) = refuse(pattern, contents: { "MCRX" => store }, SYMBOLS: symbols)
+
+  def test_contents_must_be_the_file_the_lock_records
+    refuse_store(/store\.imem: SHA-256 #{STORE.sha256} is not the #{"ab" * 32} of/, STORE.with(sha256: "ab" * 32))
+  end
+
+  def test_contents_that_are_not_the_whole_control_store_are_refused
+    short = STORE.bytes.byteslice(8..)
+    refuse_store(/store\.imem: 4088 bytes, the control store is 4096/,
+                 STORE.with(bytes: short, sha256: Digest::SHA256.hexdigest(short)))
+  end
+
+  def test_contents_must_dispatch_through_the_boundary_table
+    refuse_store(/no DISPATCH goes through OPDTB \(140\)/, self.class.store({}))
+    # The same word as a JUMP (opcode 1) is not a dispatch.
+    refuse_store(/no DISPATCH goes through OPDTB/, self.class.store({ 0o166 => DISPATCH ^ (3 << 43) }))
+  end
+
+  def test_every_dispatch_through_the_boundary_table_must_have_the_boundary_shape
+    { "another M source" => DISPATCH ^ (1 << 26), "a functional M source" => DISPATCH | (1 << 31),
+      "a dispatch-memory write" => DISPATCH ^ (1 << 10), "no miscellaneous function" => DISPATCH ^ (3 << 10),
+      "rotation below 20" => DISPATCH ^ (1 << 4) }.each do |what, word|
+      store = self.class.store({ 0o166 => DISPATCH, 0o224 => word })
+      error = assert_raises(P::ExtractError, what) { table(contents: { "MCRX" => store }, SYMBOLS: WITH_BOUNDARY) }
+      assert_match(/the DISPATCH through OPDTB at 224 does not take a halfword of M-INST-BUFFER \(7\) chosen by LC/,
+                   error.message, what)
+    end
+  end
+
+  def test_a_boundary_symbol_must_be_in_its_memory
+    refuse_store(/OPDTB is not a symbol in D-MEM/, STORE, symbols: WITH_BOUNDARY.sub("OPDTB D-MEM", "OPDTB I-MEM"))
+    refuse_store(/M-AP is not a symbol in M-MEM/, STORE, symbols: WITH_BOUNDARY.sub("M-AP M-MEM 6\n", ""))
+  end
+
+  def test_the_field_positions_are_the_cadr_tables
+    cadr = JSON.parse(File.read(File.join(ROOT, "profiles/100/cadr.json")))
+    bits = cadr.fetch("fields").to_h { [_1.fetch("name"), _1.fetch("bits")] }
+    assert_equal bits.values_at("opcode", "m_source", "dispatch_address", "misc").map(&:reverse),
+                 [U::OPCODE, U::M_SOURCE, U::DISPATCH_ADDRESS, U::MISC].map(&:minmax)
+    assert_equal [bits.fetch("rotation").first] * 2, U::ROTATION_TOP.minmax
+    assert_equal U::DISPATCH, cadr.fetch("classes").find { _1.fetch("name") == "DISPATCH" }.fetch("code")
+  end
+
+  def committed_record
+    entries = JSON.parse(File.read(File.join(ROOT, "profiles/100/ucode.json"))).fetch("microloads").fetch("entries")
+    assert_equal U::MICROLOADS.keys, entries.map { _1.fetch("name") }
+    entries.fetch(0)
+  end
+
+  def test_the_mcr1_record_is_keyed_by_the_digest_of_the_committed_contents
+    record = committed_record
+    contents = File.binread(File.join(ROOT, record.fetch("contents")))
+    assert_equal Digest::SHA256.hexdigest(contents), record.fetch("control_store_sha256")
+    assert_equal U.committed_contents.fetch("MCR1").sha256, record.fetch("control_store_sha256")
+    # MCR1 loads 12,449 words (mcr1.sections); the rest of the store is 0.
+    assert contents.unpack("Q<*").drop(12_449).all?(&:zero?)
+  end
+
+  def test_the_mcr1_record_names_the_dispatches_and_registers_of_the_committed_contents
+    record = committed_record
+    words = File.binread(File.join(ROOT, record.fetch("contents"))).unpack("Q<*")
+    assert_equal [0o2300, 0o31, 0o21, 0o431, 0o432],
+                 [record.fetch("boundary"), *record.fetch("registers")].map { _1.fetch("value") }
+    through = words.each_with_index.select { |word, _| (word >> 43) & 3 == 2 && (word >> 12) & 0o3777 == 0o2300 }
+    # QMLP+2, DMLP-1 and SINGLE-STEP+4 (docs/reference.md, Boundary).
+    assert_equal [0o166, 0o207, 0o224], through.map(&:last)
+    # Each: M source, miscellaneous function (bits 11-10), rotation bit 4.
+    assert_equal [[0o31, 3, 1]] * 3, through.map { |word, _| [(word >> 26) & 0o77, (word >> 10) & 3, (word >> 4) & 1] }
   end
 
   def test_continuation_tokens_are_a_label_plus_an_octal_offset

@@ -609,9 +609,17 @@ that falls outside or between its packages.
 - [Medium] src/cadr/fetch.c `lm_cadr_fetch_lookup`: the caller passes
   the microload records in, so code holding the array can read a
   record's boundary without the lookup, and engine 3.6's "a fact of one
-  microload reaches C only through the lookup" holds by convention. Once
-  S0.16b puts the `MCR1` record in the `ucode` table, generate it into a
-  table private to fetch.c and drop the parameter.
+  microload reaches C only through the lookup" holds by convention.
+  Generate the `MCR1` record of `profiles/100/ucode.json` `microloads`
+  into a table private to fetch.c and drop the parameter. A 431, A 432,
+  M 21 and M 31 are also constants of include/lm/state_layout.h
+  (`LM_AM_A_PDL_BUFFER_VIRTUAL_ADDRESS` and its neighbours), which hold
+  for microcode 323 only: boundary code takes them from the record.
+- [Medium] include/lm/cadr.h `lm_cadr_microload_t`, src/cadr/fetch.c:
+  the record has no field for the M address of `M-INST-BUFFER` (M 31),
+  which the boundary record reads for `inst` (engine 7.1;
+  `ucode.json` `microloads`; `profiles/100/evidence/H9.md` 5). Add it
+  beside `m_ap`; its other four fields are the table's.
 - [Medium] tests/unit/test_cadr_run.c: the control-store digest test
   computes its expected value with the same little-endian serialisation
   as fetch.c, so a wrong byte order in both passes. Compare

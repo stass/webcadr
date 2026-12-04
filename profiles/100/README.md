@@ -625,6 +625,22 @@ An entry read directly from the source has no `status`. Otherwise:
     I-memory and that no two tokens share one. `contract` names the file
     and section that give the token's continuation. A contract that
     names a new token adds it here.
+  - `microloads`: the microload records of docs/microcode-engine.md 3.6,
+    one per microload (`name` is its partition). `control_store_sha256`
+    is the record's key, formed as `key` says; it is the SHA-256 that
+    `sources.lock` (`lock`) records for the committed control-store
+    contents (`contents`). `boundary`
+    is the dispatch table whose DISPATCH is a macroinstruction boundary,
+    and `registers` are the A-memory and M-memory registers the boundary
+    record reads, each with the values it `gives` (`definitions` names
+    where those are defined). Each is a `ucadr.sym` symbol in the memory
+    stated, as `symbols` records one. The symbol file and the contents
+    are separate artifacts, so the extractor reads the contents file and
+    writes the record only if the file has the SHA-256 the lock records,
+    holds the whole control store, and has at least one DISPATCH through
+    `boundary`, every one of them taking a halfword of `M-INST-BUFFER`
+    chosen by LC (that M source, miscellaneous function 3, rotation bit 4
+    set). `evidence/H9.md` section 5 gives the field set's reasons.
   - `error_table`: every entry of `sys/ubin/ucadr.tbl` (`list`, written in
     base 8 by `WRITE-ERROR-TABLE`, `writer`), with `confirm` for E7. An
     entry's `address` is what the table's `address` key says (from the
@@ -986,5 +1002,5 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
 | `state.json` | `sys/ubin/ucadr.sym`, `sys/ucadr/uc-parameters.lisp`, `sys/cold/qcom.lisp`; `ucode.json`, `layout.json`; the classification in `tools/lib/lm/profile/state.rb` | every M-memory and A-memory word: address, microcode names, definition, set, `lm_state_t` field or device model, comparison exclusion; M-AP's index, the PDL buffer's size, X1's bit, X3's words |
 | `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, forward addresses, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived), direct-address outcome (derived) |
-| `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp` | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, error-table entries with restart addresses |
+| `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, the `MCR1` microload record, error-table entries with restart addresses |
 | `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |

@@ -371,8 +371,10 @@ increments it.
 **Facts of one microload.** Some facts hold for one microload only:
 where its macroinstruction boundary is and which registers the boundary
 record reads (7.1). For microcode 323 they are
-one record of the profile's `ucode` table, keyed by the SHA-256 of the
-control-store contents they hold for. Compiled code (11.3, 11.4) carries
+one record of the profile's `ucode` table (`microloads`), keyed by the
+SHA-256 of the control-store contents they hold for: the dispatch table
+`OPDTB` and the addresses of `M-INST-BUFFER`, `M-AP`,
+`A-PDL-BUFFER-VIRTUAL-ADDRESS` and `A-PDL-BUFFER-HEAD`. Compiled code (11.3, 11.4) carries
 the same kind of key. The fetch-source module gives the one way to reach
 any of them: a *lookup* by the control store's current digest, which
 returns the record and the installed compiled code whose key equals it,
@@ -466,18 +468,25 @@ The character typed with the keyboard's boot keys reaches the loaded
 microcode as a keyboard word: the signal sets the keyboard-ready bit of the
 I/O board and the low six bits of the word are 046 for a cold boot and 062
 for a warm boot (H20). `lm_boot_signal` takes cold or warm and presents the
-word before the PROM runs; the microcode at location 6 chooses (5.2). The
+word before the PROM runs; the microcode's own code, from location 10,
+chooses (5.2). The
 memo's "load the microcode and main memory from the disk" is the
 discrepancy for the PROM: the PROM loads the microcode, and the band load
 belongs to the microcode's cold path.
 
-What reset and the trap leave in the SPC stack and the registers
-is provisional (H9b), as is the source of the instruction that follows a
-write of PROM-disable (H9c). usim fetches each word one step ahead, so
-the word after a write's step still comes from the old source; T0 makes a
-PROM-disable change after the next step's fetch, a pending field, and the
-PROM's exit therefore executes PROM location 6 once before the control
-store (`cadr.json` `prom_exit`).
+usim fetches each word one step ahead, so the word after a write's step
+still comes from the old source; T0 makes a PROM-disable change after the
+next step's fetch, a pending field. The PROM and the microload hold the
+same two-word loop at locations 6 and 7, and the PROM writes PROM-disable
+in the delay slot of a jump to 6. The machine therefore executes PROM
+location 6 once, continues the loop from the control store, and reaches
+the microload's own code at location 10 (`cadr.json` `prom_exit`). T0
+equals usim at power-on and across the exit
+(`profiles/100/evidence/H9.md`). What reset and the trap leave on a
+running machine is usim's as its code reads, and is not yet observed
+(H9b). Which source the CADR itself uses for the step after the write
+cannot be seen at this exit, because both sources hold the loop's words
+(H9c).
 
 ### 3.8 Language and generated code
 
@@ -636,9 +645,9 @@ would be unsafe in the runtime (4.2).
 | H6d | A read of nonexistent memory returns all ones and sets no error bit, and an unclaimed Xbus I/O address reads 0 and sets Xbus NXM (usim); the documents expect the NXM bit for memory | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only. The microcode sizes memory by probing, so this closes before the cold boot can run |
 | H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo, and usim's rotation where the memo's formula contradicts its own closing sentence (`cadr.json` `instruction_stream`) |
 | H8 | JUMP conditions 5 and 6 see the interrupt request only while interrupt enable is set, and the sequence-break flag always | A microprogram with a device raising a request | The memo |
-| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register and enters the microload at control-store address 6; T0 from an all-zero power-on state passes the PROM's self-test | Parse the image; boot T0 and the oracle from power-on and compare at the PROM's exit | The loader of section 5.3. The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`) |
-| H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | usim's reset code as the cited source; the comparison at the PROM's exit | usim's behaviour, marked oracle-only |
-| H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | The oracle's micro record across the PROM's exit; the schematic's fetch timing | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
+| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register inside a two-word loop at locations 6 and 7 that the microload also holds, so the control store supplies the loop and the microload's own code starts at 10; T0 from an all-zero power-on state passes the PROM's self-test and leaves the control store and dispatch memory `MCR1` gives | Closed by G1p and `profiles/100/evidence/H9.md`, except two parts: the A-memory, M-memory and main-memory contents the PROM loads, closed by the comparison at the first macroinstruction; and the PROM's size, closed by its schematic sheet | The loader of section 5.3. The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`) |
+| H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | Closed at power-on: usim's reset and boot code is read, and T0 equals the oracle's micro record there (`profiles/100/evidence/H9.md`). Open for a signal on a running machine: a boot signal raised at a chosen step of the oracle, with the micro record across it | usim's behaviour, marked oracle-only; the trap clears OA (`cadr.json` `boot_oa`) |
+| H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | Closed for T0 against usim by the micro record across the PROM's exit (`profiles/100/evidence/H9.md`). The CADR's own timing is open and cannot be seen at that exit, where both sources hold the same words: the schematic's fetch timing | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
 | H10 | The machine halts only through a JUMP with miscellaneous function 1 (HALT-CONS) | Closed: usim's rule, and the H12 census shows microcode 323's halts (`ILLOP` at 19, `XHALT` at 112) are such JUMPs | T0 halts after the step of a JUMP with miscellaneous function 1 (`cadr.json` `misc_functions`); no address list exists |
 | H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
 | H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field (the Ruby census of `profiles/100/evidence/H12-census.md`, and `lm ucensus`, which classifies each word with the step's own `lm_cadr_word_class` and reports a word T0 would stop at by its form, S1-S7, at its address); a T0 counter for forms that arise only after OA modification | A form outside the set stops where it executes |
@@ -649,7 +658,7 @@ would be unsafe in the runtime (4.2).
 | H17 | The instruction-stream advance after a main-loop return happens in the return's own step, after that step's instruction has read its sources; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | usim's timing, as 3.5 gives it; the memo's following cycle is the discrepancy |
 | H18 | Microcode 323 and the PROM never read, as an M source, a PDL-buffer or SPC location the previous step wrote, and never use the map in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around | A T0 check on every step over the boot and the system sessions; usim's code for what the reference returns | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each such read or map use |
 | H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An address of a device usim models and section 8 does not stops where it is reached; an address no device claims answers as usim's bus does (8.1) |
-| H20 | A boot signal presents a keyboard word to the microcode: location 6 of the loaded microcode reads CSR bit 5 and the low six bits of the word, takes a cold boot (reload the band) for octal 046 or no word, and a warm boot (no band reload) for any other code, 062 for RETURN (`ukbd.lisp`, `nboot.text`). The I/O board schematic is not in the release tree; that a warm boot of the oracle and of T0 from one checkpoint agree is not compared (`profiles/100/evidence/H20.md`) | The warm-boot comparison of S4.6, which needs a usim fork change (state restore with export, or a clean boot at a boundary); the specification role reads `showmcr` output for a main-memory section of the MCR | usim's behaviour: the signal presents usim's word (077600046 cold, 077600062 warm) and runs the PROM; main memory is kept except word 777 and any MCR main-memory section; if the fork is not changed the default stands uncompared |
+| H20 | A boot signal presents a keyboard word to the microcode: the loaded microcode's own code, from location 10, reads CSR bit 5 and the low six bits of the word, takes a cold boot (reload the band) for octal 046 or no word, and a warm boot (no band reload) for any other code, 062 for RETURN (`ukbd.lisp`, `nboot.text`). The I/O board schematic is not in the release tree; that a warm boot of the oracle and of T0 from one checkpoint agree is not compared (`profiles/100/evidence/H20.md`) | The warm-boot comparison of S4.6, which needs a usim fork change (state restore with export, or a clean boot at a boundary); the specification role reads `showmcr` output for a main-memory section of the MCR | usim's behaviour: the signal presents usim's word (077600046 cold, 077600062 warm) and runs the PROM; main memory is kept except word 777 and any MCR main-memory section; if the fork is not changed the default stands uncompared |
 
 ## 5. Boot
 
@@ -822,7 +831,8 @@ The boundary record is computed from registers by the adapter's own
 definitions (`docs/reference.md`): `pc` is LC minus 2, `sp` and `fp` are
 the PDL pointer and `M-AP` turned into virtual addresses with A 431 and
 A 432 (the record's addresses), `tos` is the PDL buffer word at the
-pointer, `inst` the halfword the microcode fetched, and `upc` the
+pointer, `inst` the halfword of `M-INST-BUFFER` (the record's address)
+that `pc` selects, and `upc` the
 DISPATCH's address, which is compared. Digests and the three commands
 are as `docs/lockstep.md` defines them.
 

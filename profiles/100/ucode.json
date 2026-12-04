@@ -3995,6 +3995,84 @@
       }
     ]
   },
+  "microloads": {
+    "key": "control_store_sha256: the SHA-256 of the control-store words in address order, each as 8 bytes, least significant first, which is the SHA-256 of the contents file",
+    "lock": "profiles/100/sources.lock",
+    "definitions": "docs/reference.md, Boundary and State and digest",
+    "entries": [
+      {
+        "name": "MCR1",
+        "contents": "tests/fixtures/100/microload/mcr1.imem",
+        "control_store_sha256": "c007209ab6ef7e633fd8c5f9c868c4085f8e7637251c084f53a5a13e5d658465",
+        "boundary": {
+          "name": "OPDTB",
+          "memory": "D-MEM",
+          "value": 1216,
+          "citation": {
+            "file": "sys/ubin/ucadr.sym",
+            "line": 1665,
+            "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+          }
+        },
+        "registers": [
+          {
+            "name": "M-INST-BUFFER",
+            "memory": "M-MEM",
+            "value": 25,
+            "gives": [
+              "inst"
+            ],
+            "citation": {
+              "file": "sys/ubin/ucadr.sym",
+              "line": 1537,
+              "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+            }
+          },
+          {
+            "name": "M-AP",
+            "memory": "M-MEM",
+            "value": 17,
+            "gives": [
+              "fp"
+            ],
+            "citation": {
+              "file": "sys/ubin/ucadr.sym",
+              "line": 1357,
+              "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+            }
+          },
+          {
+            "name": "A-PDL-BUFFER-VIRTUAL-ADDRESS",
+            "memory": "A-MEM",
+            "value": 281,
+            "gives": [
+              "sp",
+              "fp"
+            ],
+            "citation": {
+              "file": "sys/ubin/ucadr.sym",
+              "line": 2438,
+              "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+            }
+          },
+          {
+            "name": "A-PDL-BUFFER-HEAD",
+            "memory": "A-MEM",
+            "value": 282,
+            "gives": [
+              "sp",
+              "fp"
+            ],
+            "citation": {
+              "file": "sys/ubin/ucadr.sym",
+              "line": 2396,
+              "sha256": "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a"
+            }
+          }
+        ]
+      }
+    ]
+  },
   "error_table": {
     "list": "MICROCODE-ERROR-TABLE",
     "citation": {
