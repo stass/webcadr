@@ -329,12 +329,25 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  # A run that stops before boundary 1 writes the one D line, for count 0, with
+  # the digest basis and the steps completed (the halt's step included), which
+  # is the step its own stop report names (docs/lockstep.md section 3).
+  def test_trace_that_stops_before_boundary_one_writes_d_zero_with_the_steps_completed
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "trace.txt")
+      _, err, status = lm("trace", "--count", "1", PROM, disk(dir), path)
+      assert_equal 1, status.exitstatus, err
+      stop_step = err[/step (\d+)/, 1]
+      refute_nil stop_step, err
+      assert_equal ["D 0 cbf29ce484222325 #{stop_step}\n"], File.readlines(path).grep_v(/\A#/)
+    end
+  end
+
   # The D line lm trace writes every --interval boundaries carries its
   # boundary's dispatch step, as the I line does; the one it writes at the
   # end carries one more, the step after the stop boundary's DISPATCH, as
   # the reference's line written at exit does (docs/lockstep.md section 3).
   def test_trace_end_d_line_counts_the_stop_boundarys_dispatch
-    skip "lm trace writes the end D line's step of docs/lockstep.md 3 once TODO.md's tools/lm/trace.c item lands"
     release = release_disk
     Dir.mktmpdir do |dir|
       path = File.join(dir, "trace.txt")

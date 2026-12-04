@@ -111,7 +111,6 @@ class TestLmTraceCompare < Minitest::Test
   # boundary 3 at exit, after boundary 3's DISPATCH completed. lm trace with
   # the same options writes the same four lines (docs/lockstep.md section 3).
   def test_lm_trace_end_d_line_equals_the_reference_line_written_at_exit
-    skip "lm trace writes the end D line's step of docs/lockstep.md 3 once TODO.md's tools/lm/trace.c item lands"
     ref = ENV.fetch("LM_REF", "")
     disk = File.join(ref, "disk-sys-100-0.img")
     skip "LM_REF holds no usim build and release disk" unless File.executable?(File.join(ref, "usim", "usim")) &&

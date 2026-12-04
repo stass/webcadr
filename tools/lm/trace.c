@@ -87,18 +87,22 @@ parse_options(int argc, char **argv, options_t *o)
 	return true;
 }
 
-/* The writer's state: the digest over the records so far, and the last D line's count. */
+/*
+ * The writer's state: the digest over the records so far, and the last D
+ * line's count (UINT64_MAX before any, so a run that stops before boundary 1
+ * still writes the end line, for count 0).
+ */
 typedef struct writer {
 	FILE *out;
 	uint64_t digest;
-	uint64_t count, step; /* the last record's */
+	uint64_t count; /* the last record's */
 	uint64_t last_d;
 } writer_t;
 
 static void
-write_d(writer_t *w)
+write_d(writer_t *w, uint64_t step)
 {
-	fprintf(w->out, "D %" PRIu64 " %016" PRIx64 " %" PRIu64 "\n", w->count, w->digest, w->step);
+	fprintf(w->out, "D %" PRIu64 " %016" PRIx64 " %" PRIu64 "\n", w->count, w->digest, step);
 	w->last_d = w->count;
 }
 
@@ -107,13 +111,12 @@ write_record(writer_t *w, const options_t *o, const lm_cadr_record_t *c, uint64_
 {
 	w->digest = lm_cadr_record_digest_fold(w->digest, c);
 	w->count = c->count;
-	w->step = step;
 	if (c->count <= o->full)
 		fprintf(w->out, "I %" PRIu64 " %" PRIo32 " %" PRIo32 " %" PRIo32 " %" PRIo32 " %" PRIo32
 		        " %" PRIo32 " %" PRIu64 "\n",
 		        c->count, c->upc, c->pc, c->inst, c->sp, c->tos, c->fp, step);
 	if (c->count % o->interval == 0)
-		write_d(w);
+		write_d(w, step);
 }
 
 /* Runs to boundary o->count, writing each record; true when it was reached. */
@@ -153,7 +156,7 @@ lm_trace_main(int argc, char **argv)
 	options_t o;
 	char error[256];
 	lm_micro_machine_t *vm;
-	writer_t w = {.digest = LM_CADR_RECORD_DIGEST_BASIS};
+	writer_t w = {.digest = LM_CADR_RECORD_DIGEST_BASIS, .last_d = UINT64_MAX};
 	bool reached;
 
 	if (!parse_options(argc, argv, &o)) {
@@ -174,8 +177,16 @@ lm_trace_main(int argc, char **argv)
 	fputs(LM_TRACE_MAGIC_LM_3 "\n"
 	      "# D count digest step | I count upc pc inst sp tos fp step\n", w.out);
 	reached = trace_run(vm, &o, &w);
+	/*
+	 * The end line carries the steps completed, one more when the run
+	 * reached its boundary: the reference completes and counts that
+	 * boundary's DISPATCH before it exits (docs/lockstep.md section 3).
+	 * trace_run stops at a boundary before its DISPATCH executes, and a
+	 * halt's step is already counted, so every other stop takes the steps
+	 * as they are.
+	 */
 	if (w.count != w.last_d)
-		write_d(&w);
+		write_d(&w, lm_micro_machine_cadr(vm)->counts.steps + (reached ? 1 : 0));
 	lm_micro_machine_free(vm);
 	bool failed = ferror(w.out) != 0;
 

@@ -659,21 +659,6 @@ that falls outside or between its packages.
   trace) and `lm trace --micro`, which do not exist; the tree has
   `lm trace-compare` and `lm micro-record`. Decide whether tracing from a
   state image is still the target, and edit the design in place (spec role).
-- [Low] tools/lm/trace.c `lm_trace_main`: the end `D` line carries
-  `w.step`, the dispatch step of the last record, where docs/lockstep.md
-  section 3 gives it the reference's value: `m->counts.steps` when the
-  run ends, plus 1 only when `trace_run` reached boundary `--count` (its
-  return value), so a boundary refused for its shape and any other stop
-  take the steps as they are. Also start `w.last_d` at `UINT64_MAX`, as
-  the adapter starts `written`: a run that stops before boundary 1 then
-  writes `D 0` with the digest basis, as the reference does, where it now
-  writes no `D` line and `lm trace-compare` reports that one trace ends
-  first. Then remove the `skip` from
-  `test_trace_end_d_line_counts_the_stop_boundarys_dispatch`
-  (tests/integration/test_lm_micro.rb) and
-  `test_lm_trace_end_d_line_equals_the_reference_line_written_at_exit`
-  (tests/integration/test_lm_trace_compare.rb); both need `LM_REF`, and
-  the first expects the end step 2037846 where the tracer writes 2037845.
 - [Low] docs/microcode-notes/pager-contract.md 14.1, docs/microcode-engine.md
   7.2: 14.1 lists what a checkpoint does not compare (free frames, the X2
   meters) while 7.2 says a field is excluded only by name with evidence and
