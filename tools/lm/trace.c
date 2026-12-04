@@ -237,7 +237,7 @@ lm_trace_compare_main(int argc, char **argv)
 			status = 1;
 			break;
 		case LM_TRACE_SHORT:
-			printf("%s ends after %" PRIu64 " equal lines\n", d.ended->path, d.compared);
+			printf("%s ends after %" PRIu64 " equal lines\n", d.ended, d.compared);
 			status = 1;
 			break;
 		case LM_TRACE_BAD:

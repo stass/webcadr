@@ -126,7 +126,7 @@ typedef struct lm_trace_diff {
 	uint64_t compared;               /* I and D lines found equal */
 	lm_trace_line_t ref, t0;         /* the lines last read */
 	const char *field;               /* DIFFER */
-	const lm_trace_reader_t *ended;  /* SHORT */
+	const char *ended;               /* SHORT: the path of the trace that ended */
 	const char *path, *rule;         /* BAD */
 	uint64_t lineno;                 /* BAD */
 } lm_trace_diff_t;

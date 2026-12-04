@@ -364,7 +364,7 @@ lm_trace_compare(lm_trace_reader_t *ref, lm_trace_reader_t *t0, lm_trace_diff_t 
 		if (a == LM_TRACE_END && b == LM_TRACE_END)
 			return d->verdict;
 		if (a == LM_TRACE_END || b == LM_TRACE_END) {
-			d->ended = a == LM_TRACE_END ? ref : t0;
+			d->ended = a == LM_TRACE_END ? ref->path : t0->path;
 			return d->verdict = LM_TRACE_SHORT;
 		}
 		if ((d->field = first_difference(&d->ref, &d->t0)) != NULL)

@@ -308,7 +308,7 @@ LM_TEST(lockstep_trace_compare_finds_one_swapped_field)
 	LM_CHECK(compare_with("# lm trace 3\n"
 	                      "I 1 166 11537654 10 634010 34002327735 634010 2035603\n",
 	                      &d) == LM_TRACE_SHORT &&
-	         strcmp(d.ended->path, "t0") == 0 && d.compared == 1);
+	         strcmp(d.ended, "t0") == 0 && d.compared == 1);
 
 	/* A version 2 trace is refused against version 3. */
 	LM_CHECK(compare_with("# lm trace 2\nI 1 166 11537654 10 634010 34002327735 634010\n", &d) ==
