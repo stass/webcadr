@@ -75,11 +75,11 @@ WASM_SRCS := $(CORE_SRCS) src/host/wasm.c
 
 CORE_OBJS := $(CORE_SRCS:%.c=$(O)/%.o)
 LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
-# The unit tests also cover the lockstep record, trace, event log and
-# checkpoint comparison (tools/lm).
+# The unit tests also cover the lockstep record, trace, event log,
+# checkpoint comparison and the micro-record machine (tools/lm).
 TEST_TOOL_SRCS := tools/lm/state_records.c tools/lm/lockstep.c \
 	tools/lm/events.c tools/lm/checkpoint.c tools/lm/tv_dump.c \
-	tools/lm/micro_record.c
+	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)

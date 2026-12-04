@@ -101,8 +101,9 @@ report_stop(const lm_cadr_stop_t *stop, uint64_t step)
 	        ", word %" PRIo64,
 	        status_name(stop->status), step, cause_name(stop->cause), stop->upc, stop->word);
 	if (stop->cause == LM_CADR_CAUSE_ACCESS)
-		fprintf(stderr, ", request %d, address %" PRIo32 "%s", (int)stop->request,
-		        stop->access.address, stop->access.write ? " (write)" : "");
+		fprintf(stderr, ", request %d, address %" PRIo32 "%s, detail %" PRIo32,
+		        (int)stop->request, stop->access.address,
+		        stop->access.write ? " (write)" : "", stop->access.detail);
 	fputc('\n', stderr);
 }
 

@@ -21,12 +21,6 @@
 #define MEMORY_FRAMES 8192u
 #define FRAME_WORDS 256u
 
-/*
- * Blocks the write overlay holds: a full overlay stops the run FAULT
- * (device contract 6.6 storage). The PROM and the boot write few blocks.
- */
-#define OVERLAY_BLOCKS 8192u
-
 _Static_assert(LM_DISK_BLOCK_BYTES == LM_CADR_DISK_BLOCK_BYTES, "one block size");
 
 struct lm_micro_machine {
@@ -65,8 +59,12 @@ store_write(void *context, uint32_t block, const uint8_t bytes[LM_CADR_DISK_BLOC
 /*
  * Opens the disk image read-only, reads its label and attaches it to the
  * kept disk layer with an in-memory write overlay, so the guest's writes
- * never reach the file. The controller's geometry is the label's, and its
- * block count the image's own.
+ * never reach the file. The overlay holds one block per block of the
+ * disk, so it never fills (design 10.2): the boot writes thousands of
+ * paging-partition blocks. The layer fills overlay slots in first-write
+ * order, so resident memory grows with the distinct blocks written. The
+ * image holds exactly the label's blocks; the controller's geometry is
+ * the label's.
  */
 static bool
 attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
@@ -81,8 +79,13 @@ attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 		snprintf(error, size, "%s: the disk image's label is refused", path);
 		return false;
 	}
+	/* Checked before the overlay is allocated, so a label alone sizes nothing. */
+	if (vm->image.blocks != vm->label.blocks) {
+		snprintf(error, size, "%s: the image does not hold its geometry's blocks", path);
+		return false;
+	}
 	vm->slots = calloc(vm->label.blocks, sizeof vm->slots[0]);
-	vm->overlay = calloc(OVERLAY_BLOCKS, sizeof vm->overlay[0]);
+	vm->overlay = calloc(vm->label.blocks, sizeof vm->overlay[0]);
 	if (vm->slots == NULL || vm->overlay == NULL) {
 		snprintf(error, size, "out of memory");
 		return false;
@@ -91,7 +94,7 @@ attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 	                                        .base = &vm->image,
 	                                        .slots = vm->slots,
 	                                        .overlay = vm->overlay,
-	                                        .capacity = OVERLAY_BLOCKS})) {
+	                                        .capacity = vm->label.blocks})) {
 		snprintf(error, size, "%s: the disk layer refuses the image", path);
 		return false;
 	}
@@ -102,7 +105,7 @@ attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 	                               .blocks_per_track = vm->label.blocks_per_track,
 	                               .blocks = vm->image.blocks};
 	if (!lm_cadr_disk_init(&vm->disk, &vm->memory, &store)) {
-		snprintf(error, size, "%s: the image does not hold its geometry's blocks", path);
+		snprintf(error, size, "%s: the disk controller refuses the image's geometry", path);
 		return false;
 	}
 	return true;
