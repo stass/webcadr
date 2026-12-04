@@ -30,6 +30,7 @@
 #define LM_CADR_TV_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "lm/cadr_memory.h"
@@ -75,5 +76,37 @@ bool lm_cadr_tv_init(lm_cadr_tv_t *tv, lm_cadr_memory_t *memory);
  * sets and the Xbus interrupt is raised; with bit 3 clear nothing changes.
  */
 void lm_cadr_tv_tick(lm_cadr_tv_t *tv);
+
+/*
+ * The display (device contract 8.3): lines of LM_CADR_TV_WIDTH pixels,
+ * LM_CADR_TV_LINE_WORDS words each, from word 0; pixel i of the memory is
+ * bit i mod 32 of word i / 32, bit 0 leftmost. The memory holds
+ * LM_CADR_TV_MAX_HEIGHT whole lines (decimal 1365); the host chooses how
+ * many it shows: 896 for the CPT monitor, LM_CADR_TV_REFERENCE_HEIGHT
+ * (963, usim's "other") for the oracle's.
+ */
+#define LM_CADR_TV_WIDTH 768u
+#define LM_CADR_TV_LINE_WORDS (LM_CADR_TV_WIDTH / 32u)
+#define LM_CADR_TV_MAX_HEIGHT (LM_CADR_TV_MEMORY_WORDS / LM_CADR_TV_LINE_WORDS)
+#define LM_CADR_TV_REFERENCE_HEIGHT 963u
+
+/*
+ * The screen's first height lines as a plain PBM (P1), byte for byte as
+ * the reference writes its screenshot (docs/reference.md, Build and run):
+ * the header "P1\n768 HEIGHT\n", then one character per pixel in display
+ * order, '1' where the memory bit is 1 and '0' where it is 0, with a
+ * newline after pixel i (counted from 0) whenever i is a positive
+ * multiple of 70, and nothing after the last pixel. The characters are
+ * the memory's bits, not the colours mode bit 2 selects; a PBM viewer
+ * shows 1 as black, as the screen does with mode bit 2 set. A pure
+ * function of the state: the display changes nothing.
+ *
+ * lm_cadr_tv_pbm_size() is the length of that text, 0 for a height of 0
+ * or above LM_CADR_TV_MAX_HEIGHT. lm_cadr_tv_pbm() writes it to out and
+ * returns its length; it returns 0, with nothing written, for a refused
+ * height or a size smaller than the length.
+ */
+size_t lm_cadr_tv_pbm_size(uint32_t height);
+size_t lm_cadr_tv_pbm(const lm_cadr_tvds_t *state, uint32_t height, char *out, size_t size);
 
 #endif

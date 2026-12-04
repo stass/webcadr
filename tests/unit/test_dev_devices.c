@@ -17,8 +17,6 @@
 #include "lm_test.h"
 #include "test_pht.h"
 
-#include "../../tools/lm/tv_dump.h"
-
 #define XBUS   0177000000u
 #define UNIBUS 0177400000u
 #define UB(u)  (UNIBUS + (u) / 2u)
@@ -194,38 +192,3 @@ LM_TEST(dev_mouse_beeper_timer_and_other_unibus_registers)
 /* --- The tick -------------------------------------------------------------- */
 
 /* --- The keyboard (section 3.2) -------------------------------------------- */
-
-/* --- The TV dump (6.3) ----------------------------------------------------- */
-
-LM_TEST(dev_tv_dump_writes_a_p4_pbm_with_pixel_0_in_bit_7)
-{
-	static uint8_t buf[32 + 963 * 96];
-	FILE *f;
-	size_t n;
-	const char header[] = "P4\n768 963\n";
-
-	setup();
-	f = tmpfile();
-	LM_CHECK(f != NULL && !lm_tv_dump(&vm, f));
-	lm_devices_power_on();
-	poke(XBUS + 0, 1);                       /* line 0, pixel 0 */
-	poke(XBUS + 1, 0x80000000u);             /* line 0, pixel 63 */
-	poke(XBUS + 962 * 24 + 23, 0x00000102u); /* line 962, pixels 737, 744 */
-	rewind(f);
-	LM_CHECK(lm_tv_dump(&vm, f));
-	rewind(f);
-	n = fread(buf, 1, sizeof buf, f);
-	fclose(f);
-	LM_CHECK(n == sizeof header - 1 + 963u * 96u);
-	LM_CHECK(memcmp(buf, header, sizeof header - 1) == 0);
-	{
-		const uint8_t *px = buf + sizeof header - 1;
-		size_t ones = 0;
-
-		LM_CHECK(px[0] == 0x80 && px[7] == 0x01);
-		LM_CHECK(px[962 * 96 + 92] == 0x40 && px[962 * 96 + 93] == 0x80);
-		for (size_t i = 0; i < 963u * 96u; i++)
-			ones += px[i] != 0;
-		LM_CHECK(ones == 4);
-	}
-}

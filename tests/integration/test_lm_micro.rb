@@ -106,4 +106,66 @@ class TestLmMicro < Minitest::Test
       end
     end
   end
+
+  def boot(dir, *options) = lm("boot", *options, PROM, disk(dir))
+
+  def test_boot_runs_its_budget_and_dumps_an_owner_only_screen
+    Dir.mktmpdir do |dir|
+      screen = File.join(dir, "screen.pbm")
+      out, err, status = boot(dir, "--steps", "50", "--screen", screen)
+      assert status.success?, err
+      assert_equal ["stop BUDGET: none, upc 0, word 0", "steps 50", "icount 0", "vtime 0", "tv mode 0"],
+                   out.lines(chomp: true)
+      text = File.binread(screen)
+      assert_equal ["P1\n768 963\n", 750_160], [text[0, 11], text.bytesize]
+      assert_equal 0o600, File.stat(screen).mode & 0o777
+    end
+  end
+
+  def test_boot_steps_bound_a_run_that_never_reaches_its_boundary
+    Dir.mktmpdir do |dir|
+      out, err, status = boot(dir, "--boundaries", "1", "--steps", "60")
+      assert status.success?, err
+      assert_equal ["stop BUDGET: none, upc 0, word 0", "steps 60", "icount 0"], out.lines(chomp: true)[0, 3]
+    end
+  end
+
+  def test_boot_runs_under_interactive_time
+    Dir.mktmpdir do |dir|
+      out, err, status = boot(dir, "--interactive", "--steps", "120000")
+      assert status.success?, err
+      assert_includes out.lines, "steps 120000\n"
+    end
+  end
+
+  def test_boot_refuses_an_existing_screen_file_before_it_runs
+    Dir.mktmpdir do |dir|
+      screen = File.join(dir, "screen.pbm")
+      File.write(screen, "keep")
+      out, err, status = boot(dir, "--steps", "50", "--screen", screen)
+      assert_equal [2, "", "keep"], [status.exitstatus, out, File.read(screen)]
+      assert_match(/cannot create/, err)
+      link = File.join(dir, "link.pbm")
+      File.symlink(File.join(dir, "absent.pbm"), link)
+      assert_equal 2, boot(dir, "--steps", "50", "--screen", link)[2].exitstatus
+      refute File.exist?(File.join(dir, "absent.pbm"))
+    end
+  end
+
+  def test_boot_refuses_bad_options_and_images
+    Dir.mktmpdir do |dir|
+      [[], %w[--steps 0], %w[--boundaries 0], %w[--boundaries 1 --boundaries 2], %w[--steps 1 --steps 2],
+       %w[--steps 1x], %w[--interactive --interactive --steps 1], %w[--steps 1 --screen a --screen b],
+       %w[--start 1 --steps 1]].each do |options|
+        _, err, status = boot(dir, *options)
+        assert_equal 2, status.exitstatus, options.join(" ")
+        assert_match(/\Ausage: lm boot/, err)
+      end
+      assert_equal 2, lm("boot", "--steps", "1", PROM)[2].exitstatus
+      assert_equal 2, lm("boot", "--steps", "1", "--screen")[2].exitstatus
+      _, err, status = lm("boot", "--steps", "1", disk(dir), disk(dir))
+      assert_equal 2, status.exitstatus
+      assert_match(/not the profile's PROM image/, err)
+    end
+  end
 end

@@ -218,6 +218,27 @@ boundary_work(lm_cadr_t *m, const lm_cadr_run_t *run)
 	c->icount++;
 }
 
+bool
+lm_cadr_advance_time(lm_cadr_t *m, const lm_cadr_run_t *run, uint64_t vtime)
+{
+	lm_cadr_counts_t *c = &m->counts;
+
+	if (m->deterministic)
+		return false;
+	if (vtime > c->vtime)
+		c->vtime = vtime;
+	if (c->vtime >= c->next_tick) {
+		if (run->iob != NULL)
+			lm_cadr_iob_tick(run->iob);
+		if (run->tv != NULL)
+			lm_cadr_tv_tick(run->tv);
+		c->next_tick = (c->vtime / LM_CADR_TICK_US + 1u) * LM_CADR_TICK_US;
+	}
+	if (run->iob != NULL)
+		lm_cadr_iob_timer(run->iob);
+	return true;
+}
+
 /* --- The run loop (engine 9.3, 10) ---------------------------------------- */
 
 /*

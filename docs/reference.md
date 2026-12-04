@@ -91,6 +91,18 @@ microinstruction, writes `usim.state` and `usim.pbm` (the screen), and
 exits. The script fails if usim exits early or leaves either file missing.
 The run directory also holds `usim.log`.
 
+`usim.pbm` is a plain PBM (P1) of the TV memory's first 963 lines
+(observed in the fork's output, 750160 bytes): the header `P1\n768 963\n`,
+then one character per pixel in display order, `1` where the memory bit
+is 1, with a newline after pixel i (from 0) whenever i is a positive
+multiple of 70 and none after the last. `lm boot --screen` writes the same
+text from T0's TV (`lm_cadr_tv_pbm`), and `tests/integration/test_boot_screen.rb`
+requires the two to be byte-identical at a boundary the reference reaches
+with `stop_at`. The characters are the memory's bits. The cold boot leaves
+the TV mode register 0 (mode bit 2 clear) at least to boundary
+150,000,000, so whether the fork's file inverts with mode bit 2 set is
+unverified; a run that sets the bit would show it.
+
 ## Configuration
 
 `run-usim.sh` writes the release's `usim-100-0.ini` settings that matter

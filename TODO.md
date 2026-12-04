@@ -655,6 +655,15 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Low] `vtime` at a `stop_at` boundary: `lm boot --boundaries 150000000`
+  stops with `vtime` 150742998 (icount 149999999, 743000 clock reads),
+  while the reference's log at the same stop says `virtual time
+  150742999 us at count 149999999`; at boundary 1 both say 14. The
+  screens are byte-identical. Spec role: settle whether the fork's log
+  (or its state file) counts the macroinstruction that completed at the
+  stop boundary, and state the stop point's `vtime` in engine 9.1 so a
+  state comparison at a `stop_at` boundary knows which to expect.
+
 - [Medium] src/cadr/run.c `deliver_input`: a logged word the board
   refuses (wider than 24 bits) is consumed with no report, and
   `lm_cadr_run_t` `log` is not checked (width, `reserved` 0, counts in
@@ -688,6 +697,14 @@ that falls outside or between its packages.
   so a later divergence can be found.
 
 ### Devices
+
+- [Low] docs/device-contract.md 8.3 display polarity: the contract
+  says a 1 bit shows white on black with mode bit 2 clear, and the cold
+  boot leaves the mode register 0 (`lm boot --boundaries 150000000`
+  prints `tv mode 0`), so its date prompt would show as white text on a
+  black screen. If the CADR's usual dark-on-light screen is what this
+  boot shows, the polarity is the other way. Spec role: confirm it from
+  the schematics before the browser display (S4) chooses its colours.
 
 - [Low] src/cadr/disk.c `move_page`: a read whose page does not exist
   calls the store before the page check and is not charged to the budget

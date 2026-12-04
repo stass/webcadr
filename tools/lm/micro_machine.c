@@ -219,6 +219,26 @@ lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop)
 	return lm_micro_machine_run(vm, 1, false, stop);
 }
 
+void
+lm_micro_machine_set_interactive(lm_micro_machine_t *vm)
+{
+	vm->m.deterministic = false;
+}
+
+bool
+lm_micro_machine_advance_time(lm_micro_machine_t *vm, uint64_t vtime)
+{
+	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv};
+
+	return lm_cadr_advance_time(&vm->m, &run, vtime);
+}
+
+const lm_cadr_tvds_t *
+lm_micro_machine_tv(const lm_micro_machine_t *vm)
+{
+	return &vm->tv.state;
+}
+
 lm_cadr_take_t
 lm_micro_machine_take_record(lm_micro_machine_t *vm, lm_cadr_record_t *r)
 {

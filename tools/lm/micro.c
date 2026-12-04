@@ -1,18 +1,19 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-/* lm micro-record and lm micro-compare; micro.h describes them. */
+/* lm micro-record, lm micro-compare and lm boot; micro.h describes them. */
 
 #include "micro.h"
 
-#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
+#include <time.h>
 
+#include "file.h"
 #include "micro_machine.h"
 #include "micro_record.h"
+#include "tv_dump.h"
 
 /* The options both commands take; a count is decimal, 64 bits at most. */
 typedef struct options {
@@ -95,18 +96,25 @@ cause_name(lm_cadr_cause_t cause)
 	return "?";
 }
 
+/* A stop's cause, address and word, and the access an ACCESS stop names. */
+static void
+print_stop_detail(FILE *out, const lm_cadr_stop_t *stop)
+{
+	fprintf(out, "%s, upc %" PRIo32 ", word %" PRIo64, cause_name(stop->cause), stop->upc,
+	        stop->word);
+	if (stop->cause == LM_CADR_CAUSE_ACCESS)
+		fprintf(out, ", request %d, address %" PRIo32 "%s, detail %" PRIo32,
+		        (int)stop->request, stop->access.address,
+		        stop->access.write ? " (write)" : "", stop->access.detail);
+	fputc('\n', out);
+}
+
 static void
 report_stop(const lm_cadr_stop_t *stop, uint64_t step)
 {
-	fprintf(stderr,
-	        "lm micro-record: T0 stopped %s at step %" PRIu64 ": %s, upc %" PRIo32
-	        ", word %" PRIo64,
-	        status_name(stop->status), step, cause_name(stop->cause), stop->upc, stop->word);
-	if (stop->cause == LM_CADR_CAUSE_ACCESS)
-		fprintf(stderr, ", request %d, address %" PRIo32 "%s, detail %" PRIo32,
-		        (int)stop->request, stop->access.address,
-		        stop->access.write ? " (write)" : "", stop->access.detail);
-	fputc('\n', stderr);
+	fprintf(stderr, "lm micro-record: T0 stopped %s at step %" PRIu64 ": ",
+	        status_name(stop->status), step);
+	print_stop_detail(stderr, stop);
 }
 
 /* Runs vm until the window is written or T0 stops; true when it is written. */
@@ -141,21 +149,6 @@ record_window(lm_micro_machine_t *vm, lm_micro_writer_t *w)
 	return lm_micro_writer_done(w);
 }
 
-/* The record is run data: created owner-only, never over an existing file. */
-static FILE *
-create_record(const char *path)
-{
-	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
-	FILE *f;
-
-	if (fd < 0)
-		return NULL;
-	f = fdopen(fd, "w");
-	if (f == NULL)
-		close(fd);
-	return f;
-}
-
 int
 lm_micro_record_main(int argc, char **argv)
 {
@@ -177,7 +170,7 @@ lm_micro_record_main(int argc, char **argv)
 		fprintf(stderr, "lm micro-record: %s\n", error);
 		return 2;
 	}
-	out = create_record(argv[o.first + 2]);
+	out = lm_create_private(argv[o.first + 2]);
 	if (out == NULL) {
 		fprintf(stderr, "lm micro-record: cannot create %s\n", argv[o.first + 2]);
 		lm_micro_machine_free(vm);
@@ -224,4 +217,156 @@ lm_micro_compare_main(int argc, char **argv)
 	case LM_MICRO_REFUSED: return 2;
 	default: return 1;
 	}
+}
+
+/* --- lm boot ---------------------------------------------------------------- */
+
+/*
+ * Steps between two deliveries of the host's time under interactive time:
+ * well under a 60 Hz tick of host time at T0's speed, so the guest sees
+ * the ticks the host's time gives (engine 9.2).
+ */
+#define INTERACTIVE_SLICE UINT64_C(50000)
+
+typedef struct boot_options {
+	uint64_t steps;      /* 0: no step limit */
+	uint64_t boundaries; /* 0: no boundary to stop at */
+	const char *screen;  /* NULL: no screen dump */
+	bool interactive;
+	const char *prom, *disk;
+} boot_options_t;
+
+/* At least one of --steps and --boundaries, each a positive count; every option at most once. */
+static bool
+parse_boot_options(int argc, char **argv, boot_options_t *o)
+{
+	int i = 0;
+
+	*o = (boot_options_t){0};
+	for (; i < argc && strncmp(argv[i], "--", 2) == 0; i++) {
+		const char *name = argv[i];
+		uint64_t *count = strcmp(name, "--steps") == 0        ? &o->steps
+		                  : strcmp(name, "--boundaries") == 0 ? &o->boundaries
+		                                                      : NULL;
+
+		if (strcmp(name, "--interactive") == 0) {
+			if (o->interactive)
+				return false;
+			o->interactive = true;
+			continue;
+		}
+		/* Every other option takes the next argument as its value. */
+		if (++i >= argc)
+			return false;
+		if (count != NULL) {
+			if (*count != 0 || !parse_count(argv[i], count) || *count == 0)
+				return false;
+		} else if (strcmp(name, "--screen") == 0 && o->screen == NULL) {
+			o->screen = argv[i];
+		} else {
+			return false;
+		}
+	}
+	if (argc - i != 2 || (o->steps == 0 && o->boundaries == 0))
+		return false;
+	o->prom = argv[i];
+	o->disk = argv[i + 1];
+	return true;
+}
+
+/* The host's monotonic time in microseconds. */
+static uint64_t
+monotonic_us(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (uint64_t)ts.tv_sec * UINT64_C(1000000) + (uint64_t)ts.tv_nsec / UINT64_C(1000);
+}
+
+/*
+ * Runs vm until it has taken o->steps steps (BUDGET), it stands at
+ * boundary o->boundaries (BOUNDARY: the boundary whose record count,
+ * icount + 1, is that number, where the reference's stop_at stops), or it
+ * stops. A call's budget is the steps left, and a step costs at least one
+ * unit, so no call oversteps; a call that ends early on device work's
+ * units is followed by another. Under interactive time the host's time is
+ * delivered after each return of the run loop, at most INTERACTIVE_SLICE
+ * steps apart.
+ */
+static lm_cadr_status_t
+boot_run(lm_micro_machine_t *vm, const boot_options_t *o, lm_cadr_stop_t *stop)
+{
+	const lm_cadr_t *m = lm_micro_machine_cadr(vm);
+	uint64_t left = o->steps != 0 ? o->steps : UINT64_MAX;
+	uint64_t start = monotonic_us(), vtime = m->counts.vtime;
+
+	for (;;) {
+		uint64_t before = m->counts.steps;
+		uint64_t budget = o->interactive && left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : left;
+		lm_cadr_status_t status = lm_micro_machine_run(vm, budget, o->boundaries != 0, stop);
+
+		left -= m->counts.steps - before;
+		if (status == LM_CADR_BOUNDARY && m->counts.icount + 1u >= o->boundaries)
+			return status;
+		if (status != LM_CADR_BOUNDARY && status != LM_CADR_BUDGET)
+			return status;
+		if (left == 0) {
+			*stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
+			return LM_CADR_BUDGET;
+		}
+		if (o->interactive)
+			lm_micro_machine_advance_time(vm, vtime + (monotonic_us() - start));
+	}
+}
+
+int
+lm_boot_main(int argc, char **argv)
+{
+	boot_options_t o;
+	char error[256];
+	lm_micro_machine_t *vm;
+	lm_cadr_stop_t stop;
+	lm_cadr_status_t status;
+	const lm_cadr_t *m;
+	FILE *screen = NULL;
+	bool dumped = true;
+
+	if (!parse_boot_options(argc, argv, &o)) {
+		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] [--interactive] "
+		      "PROM DISK\n",
+		      stderr);
+		return 2;
+	}
+	vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof error);
+	if (vm == NULL) {
+		fprintf(stderr, "lm boot: %s\n", error);
+		return 2;
+	}
+	/* Created before the run, so a long run never ends at a refused file. */
+	if (o.screen != NULL && (screen = lm_create_private(o.screen)) == NULL) {
+		fprintf(stderr, "lm boot: cannot create %s\n", o.screen);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	if (o.interactive)
+		lm_micro_machine_set_interactive(vm);
+	status = boot_run(vm, &o, &stop);
+	m = lm_micro_machine_cadr(vm);
+	printf("stop %s: ", status_name(status));
+	print_stop_detail(stdout, &stop);
+	printf("steps %" PRIu64 "\nicount %" PRIu64 "\nvtime %" PRIu64 "\ntv mode %" PRIo32 "\n",
+	       m->counts.steps, m->counts.icount, m->counts.vtime, lm_micro_machine_tv(vm)->mode);
+	if (screen != NULL)
+		dumped = lm_tv_dump(screen, lm_micro_machine_tv(vm), LM_CADR_TV_REFERENCE_HEIGHT);
+	lm_micro_machine_free(vm);
+	if (!dumped) {
+		/*
+		 * The partial file stays: the path may name another file by now,
+		 * so removing it by name could remove that one.
+		 */
+		fprintf(stderr, "lm boot: write error on %s\n", o.screen);
+		return 2;
+	}
+	return status == LM_CADR_BUDGET || status == LM_CADR_BOUNDARY ? 0 : 1;
 }

@@ -131,3 +131,72 @@ lm_cadr_tv_tick(lm_cadr_tv_t *tv)
 		lm_cadr_interrupt_raise_xbus(tv->memory);
 	}
 }
+
+/* --- The screen as a PBM (display) ---------------------------------------- */
+
+/*
+ * The reference's screenshot breaks its pixel text after pixel i (from 0)
+ * whenever i is a positive multiple of 70: the first text line holds 71
+ * pixels, every later one 70.
+ */
+#define PBM_LINE_PIXELS 70u
+
+/* The header up to the height; the width it spells is LM_CADR_TV_WIDTH. */
+static const char PBM_HEADER[] = "P1\n768 ";
+_Static_assert(LM_CADR_TV_WIDTH == 768u, "PBM_HEADER spells the width");
+_Static_assert(LM_CADR_TV_MAX_HEIGHT * LM_CADR_TV_LINE_WORDS <= LM_CADR_TV_MEMORY_WORDS,
+               "every line a PBM shows is in the memory");
+_Static_assert(LM_CADR_TV_MAX_HEIGHT < 10000u, "a height has at most four digits");
+
+/* The decimal digits of height, most significant first; returns their count. */
+static size_t
+height_digits(uint32_t height, char digits[4])
+{
+	size_t n = height >= 1000u ? 4u : height >= 100u ? 3u : height >= 10u ? 2u : 1u;
+
+	for (size_t i = n; i > 0; i--, height /= 10u)
+		digits[i - 1u] = (char)('0' + height % 10u);
+	return n;
+}
+
+size_t
+lm_cadr_tv_pbm_size(uint32_t height)
+{
+	char digits[4];
+	size_t pixels = (size_t)LM_CADR_TV_WIDTH * height;
+
+	if (height == 0 || height > LM_CADR_TV_MAX_HEIGHT)
+		return 0;
+	/*
+	 * The header, its closing newline, the pixels and a break after each
+	 * pixel i in 1 .. pixels - 1 that is a multiple of 70. pixels - 1 never
+	 * is one (768 h is 68 h mod 70, an even number, never 1), so no break
+	 * follows the last pixel.
+	 */
+	return sizeof PBM_HEADER - 1u + height_digits(height, digits) + 1u + pixels +
+	       (pixels - 1u) / PBM_LINE_PIXELS;
+}
+
+size_t
+lm_cadr_tv_pbm(const lm_cadr_tvds_t *state, uint32_t height, char *out, size_t size)
+{
+	size_t length = lm_cadr_tv_pbm_size(height);
+	size_t pixels = (size_t)LM_CADR_TV_WIDTH * height;
+	size_t digit_count, n = 0;
+	char digits[4];
+
+	if (length == 0 || size < length)
+		return 0;
+	for (size_t i = 0; i < sizeof PBM_HEADER - 1u; i++)
+		out[n++] = PBM_HEADER[i];
+	digit_count = height_digits(height, digits);
+	for (size_t i = 0; i < digit_count; i++)
+		out[n++] = digits[i];
+	out[n++] = '\n';
+	for (size_t i = 0; i < pixels; i++) {
+		out[n++] = (char)('0' + ((state->memory[i / 32u] >> (i % 32u)) & 1u));
+		if (i != 0 && i % PBM_LINE_PIXELS == 0)
+			out[n++] = '\n';
+	}
+	return n;
+}

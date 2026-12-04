@@ -509,3 +509,34 @@ LM_TEST(cadr_iob_every_stop_leaves_the_records_untouched)
 	for (uint32_t a = 0764170u; a <= 0764176u; a += 2)
 		check_stop(a, true);
 }
+
+/* --- Interactive time between slices (engine 9.2) ------------------------- */
+
+LM_TEST(cadr_advance_time_ticks_once_moves_next_tick_and_never_steps_back)
+{
+	lm_cadr_run_t run = {.iob = &iob};
+
+	setup_board(false);
+	memory.busi.interrupt_status = ACCEPT_UNIBUS;
+	machine.counts.next_tick = LM_CADR_TICK_US;
+	machine.counts.timer_due = 40000;
+	/* Three periods passed: one tick, the next tick above vtime, the timer due. */
+	LM_CHECK(lm_cadr_advance_time(&machine, &run, 50000));
+	LM_CHECK(machine.counts.vtime == 50000 && iob.state.line_clock == 1);
+	LM_CHECK(machine.counts.next_tick == 3u * LM_CADR_TICK_US);
+	LM_CHECK(machine.counts.timer_due == 0 && vector_pending(LM_CADR_IOB_VECTOR_CLOCK));
+	/* An earlier host time leaves vtime and raises no tick. */
+	LM_CHECK(lm_cadr_advance_time(&machine, &run, 100));
+	LM_CHECK(machine.counts.vtime == 50000 && iob.state.line_clock == 1);
+}
+
+LM_TEST(cadr_advance_time_is_refused_under_deterministic_time)
+{
+	lm_cadr_run_t run = {.iob = &iob};
+
+	setup_board(true);
+	machine.counts.next_tick = LM_CADR_TICK_US;
+	LM_CHECK(!lm_cadr_advance_time(&machine, &run, 50000));
+	LM_CHECK(machine.counts.vtime == 0 && iob.state.line_clock == 0);
+	LM_CHECK(machine.counts.next_tick == LM_CADR_TICK_US);
+}

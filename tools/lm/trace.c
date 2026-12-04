@@ -23,12 +23,11 @@
 
 #include "trace.h"
 
-#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-#include <unistd.h>
 
+#include "file.h"
 #include "lockstep.h"
 #include "micro_machine.h"
 
@@ -77,21 +76,6 @@ parse_options(int argc, char **argv, options_t *o)
 	o->disk = argv[i + 1];
 	o->out = argv[i + 2];
 	return true;
-}
-
-/* The trace is run data: created owner-only, never over an existing file. */
-static FILE *
-create_trace(const char *path)
-{
-	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
-	FILE *f;
-
-	if (fd < 0)
-		return NULL;
-	f = fdopen(fd, "w");
-	if (f == NULL)
-		close(fd);
-	return f;
 }
 
 /* The writer's state: the digest over the records so far, and the last D line's count. */
@@ -174,7 +158,7 @@ lm_trace_main(int argc, char **argv)
 		fprintf(stderr, "lm trace: %s\n", error);
 		return 2;
 	}
-	if ((w.out = create_trace(o.out)) == NULL) {
+	if ((w.out = lm_create_private(o.out)) == NULL) {
 		fprintf(stderr, "lm trace: cannot create %s\n", o.out);
 		lm_micro_machine_free(vm);
 		return 2;

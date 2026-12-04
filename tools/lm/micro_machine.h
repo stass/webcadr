@@ -5,17 +5,19 @@
 #define LM_TOOL_MICRO_MACHINE_H
 
 /*
- * The machine `lm micro-record` runs: T0 powered on with the boot PROM
- * (lm_cadr_prom_read(), lm_cadr_power_on()), its memory side
- * (lm/cadr_memory.h) with the reference's 2048K words, and the run loop
- * one step at a time. The memory side answers the bus interface itself;
+ * The machine `lm micro-record`, `lm trace` and `lm boot` run: T0 powered
+ * on with the boot PROM (lm_cadr_prom_read(), lm_cadr_power_on()), its
+ * memory side (lm/cadr_memory.h) with the reference's 2048K words, and the
+ * run loop. The memory side answers the bus interface itself;
  * the disk controller (lm/cadr_disk.h) is attached over the disk image,
  * read-only, through the kept disk layer (lm/devices.h) with an in-memory
  * write overlay. The I/O board (lm/cadr_iob.h), under deterministic time
  * with no audio, the TV (lm/cadr_tv.h) and the Chaosnet interface
  * (lm/cadr_chaos.h), with the reference's host address and no network, so
  * it receives only its own loopback and self-addressed packets, are
- * attached after it; nothing here delivers time, ticks or input to them.
+ * attached after it. The run loop delivers deterministic time and ticks
+ * to them; under interactive time lm_micro_machine_advance_time() does;
+ * nothing here delivers input.
  * The disk layer is one per process, so one machine runs at a time.
  */
 
@@ -24,6 +26,7 @@
 #include <stdint.h>
 
 #include "lm/cadr.h"
+#include "lm/cadr_tv.h"
 
 typedef struct lm_micro_machine lm_micro_machine_t;
 
@@ -44,6 +47,18 @@ lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *s
  */
 lm_cadr_status_t lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
                                       lm_cadr_stop_t *stop);
+
+/*
+ * Interactive time (engine 9.2) in place of the reference's deterministic
+ * time: set_interactive switches the machine over, before its first
+ * step; advance_time is lm_cadr_advance_time() with the machine's I/O
+ * board and TV, false under deterministic time.
+ */
+void lm_micro_machine_set_interactive(lm_micro_machine_t *vm);
+bool lm_micro_machine_advance_time(lm_micro_machine_t *vm, uint64_t vtime);
+
+/* The TV's state, which the display reads (lm_cadr_tv_pbm). */
+const lm_cadr_tvds_t *lm_micro_machine_tv(const lm_micro_machine_t *vm);
 
 /* The record of the boundary the machine stands at (lm_cadr_take_record). */
 lm_cadr_take_t lm_micro_machine_take_record(lm_micro_machine_t *vm, lm_cadr_record_t *r);

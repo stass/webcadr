@@ -17,9 +17,25 @@
  *   divergence (micro_record.h); START is the window's first step. 0 when
  *   the records are the same, 1 when they differ or one is incomplete, 2
  *   when a record is refused.
+ *
+ * lm boot [--steps N] [--boundaries B] [--screen OUT] [--interactive] PROM DISK
+ *   Powers T0 on with the PROM and disk images and runs it, under the
+ *   reference's deterministic time unless --interactive asks for the
+ *   host's (docs/microcode-engine.md 9.1, 9.2), until it has taken N
+ *   steps, until it stands at boundary B (the reference's stop_at B), or
+ *   until it stops; at least one of N and B is given, and N bounds a run
+ *   to B that never gets there. Prints the stop, the counts (steps,
+ *   icount, vtime) and the TV's mode register, whose bit 2 says how the
+ *   screen shows. With --screen it writes the screen's 963 lines to OUT,
+ *   which must not exist, as the reference's usim.pbm (lm_cadr_tv_pbm),
+ *   whatever ended the run; a failed write leaves it partial, an interrupted run
+ *   leaves it empty. 0 when the step count or the boundary ended the run,
+ *   1 when the machine stopped first, 2 on a usage error, a refused image
+ *   or file, or a failed write.
  */
 
 int lm_micro_record_main(int argc, char **argv);
 int lm_micro_compare_main(int argc, char **argv);
+int lm_boot_main(int argc, char **argv);
 
 #endif

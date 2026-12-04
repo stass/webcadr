@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-/* Reading a whole input file, bounded (file.h). */
+/* Reading a whole input file, bounded, and creating an output file (file.h). */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -54,4 +54,18 @@ lm_read_file(const char *path, uint64_t max, lm_file_bytes_t *out)
 		return false;
 	}
 	return true;
+}
+
+FILE *
+lm_create_private(const char *path)
+{
+	int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+	FILE *f;
+
+	if (fd < 0)
+		return NULL;
+	f = fdopen(fd, "w");
+	if (f == NULL)
+		close(fd);
+	return f;
 }

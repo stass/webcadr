@@ -12,10 +12,19 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
 #include "lm/cadr.h"
 #include "lm/cadr_memory.h"
 #include "lm/cadr_tv.h"
 #include "lm_test.h"
+
+#include "../../tools/lm/file.h"
+#include "../../tools/lm/tv_dump.h"
 
 #define FRAMES 4u
 
@@ -214,4 +223,113 @@ LM_TEST(cadr_tv_init_refuses_a_null_argument)
 	setup();
 	LM_CHECK(!lm_cadr_tv_init(NULL, &memory));
 	LM_CHECK(!lm_cadr_tv_init(&tv, NULL));
+}
+
+/* --- The screen as a PBM (8.3, display) ------------------------------------ */
+
+/* The text of a full-height PBM, with room to spare. */
+static char pbm[1100000];
+
+static size_t
+count_of(const char *text, size_t length, char c)
+{
+	size_t n = 0;
+
+	for (size_t i = 0; i < length; i++)
+		n += text[i] == c;
+	return n;
+}
+
+LM_TEST(cadr_tv_pbm_size_is_the_reference_screenshots_and_refuses_bad_heights)
+{
+	/* usim.pbm of a reference run is 750160 bytes: 11 of header, 739584 pixels, 10565 breaks. */
+	LM_CHECK(lm_cadr_tv_pbm_size(LM_CADR_TV_REFERENCE_HEIGHT) == 750160u);
+	LM_CHECK(lm_cadr_tv_pbm_size(1) == 9u + 768u + 10u);
+	LM_CHECK(lm_cadr_tv_pbm_size(LM_CADR_TV_MAX_HEIGHT) ==
+	         12u + 1365u * 768u + (1365u * 768u - 1u) / 70u);
+	LM_CHECK(lm_cadr_tv_pbm_size(0) == 0);
+	LM_CHECK(lm_cadr_tv_pbm_size(LM_CADR_TV_MAX_HEIGHT + 1u) == 0);
+	LM_CHECK(lm_cadr_tv_pbm_size(UINT32_MAX) == 0);
+}
+
+LM_TEST(cadr_tv_pbm_writes_pixel_0_from_bit_0_and_breaks_after_every_70th_pixel)
+{
+	const char header[] = "P1\n768 1\n";
+	size_t n;
+
+	setup();
+	tv.state.memory[0] = 1u;            /* pixel 0 */
+	tv.state.memory[1] = 0x80000000u;   /* pixel 63 */
+	tv.state.memory[2] = 0x2u;          /* pixel 65 */
+	tv.state.memory[23] = 0x80000000u;  /* pixel 767, the line's last */
+	tv.state.memory[24] = 0xffffffffu;  /* line 1, not shown */
+	n = lm_cadr_tv_pbm(&tv.state, 1, pbm, sizeof pbm);
+	LM_CHECK(n == lm_cadr_tv_pbm_size(1));
+	LM_CHECK(memcmp(pbm, header, sizeof header - 1u) == 0);
+	/* Pixels 0-70 come first, then a break, then 70 a line. */
+	LM_CHECK(pbm[9] == '1' && pbm[9 + 63] == '1' && pbm[9 + 64] == '0');
+	LM_CHECK(pbm[9 + 71] == '\n' && pbm[9 + 72] == '0' && pbm[9 + 71 + 1 + 70] == '\n');
+	LM_CHECK(pbm[9 + 65] == '1');
+	LM_CHECK(pbm[n - 1u] == '1');
+	/* The header's two 1s and the four pixels; the rest of the pixels 0; no break at the end. */
+	LM_CHECK(count_of(pbm, n, '1') == 2u + 4u);
+	LM_CHECK(count_of(pbm, n, '0') == 768u - 4u);
+	LM_CHECK(count_of(pbm, n, '\n') == 2u + 767u / 70u);
+}
+
+LM_TEST(cadr_tv_pbm_reads_line_y_from_word_24y_and_the_last_line_of_the_memory)
+{
+	size_t n;
+
+	setup();
+	tv.state.memory[24] = 1u;                                    /* line 1, pixel 0 */
+	tv.state.memory[LM_CADR_TV_MAX_HEIGHT * 24u - 1u] = 1u << 31; /* the last pixel */
+	n = lm_cadr_tv_pbm(&tv.state, LM_CADR_TV_MAX_HEIGHT, pbm, sizeof pbm);
+	LM_CHECK(n == lm_cadr_tv_pbm_size(LM_CADR_TV_MAX_HEIGHT));
+	/* Pixel 768 is the 768th after the break that follows pixel 70: header, 769 pixels, 10 breaks. */
+	LM_CHECK(pbm[12 + 768 + 10] == '1');
+	LM_CHECK(pbm[n - 1u] == '1');
+	LM_CHECK(count_of(pbm, n, '1') == 2u + 2u); /* "P1", "1365" and the two pixels */
+}
+
+LM_TEST(cadr_tv_pbm_writes_nothing_into_a_short_buffer_or_for_a_refused_height)
+{
+	size_t length = lm_cadr_tv_pbm_size(2);
+
+	setup();
+	memset(pbm, 'x', sizeof pbm);
+	LM_CHECK(lm_cadr_tv_pbm(&tv.state, 2, pbm, length - 1u) == 0);
+	LM_CHECK(lm_cadr_tv_pbm(&tv.state, 0, pbm, sizeof pbm) == 0);
+	LM_CHECK(lm_cadr_tv_pbm(&tv.state, LM_CADR_TV_MAX_HEIGHT + 1u, pbm, sizeof pbm) == 0);
+	LM_CHECK(count_of(pbm, sizeof pbm, 'x') == sizeof pbm);
+	LM_CHECK(lm_cadr_tv_pbm(&tv.state, 2, pbm, length) == length && pbm[length] == 'x');
+}
+
+LM_TEST(cadr_tv_dump_writes_an_owner_only_file_and_create_refuses_an_existing_one)
+{
+	const char *tmp = getenv("TMPDIR");
+	char dir[512], path[600];
+	struct stat st;
+	FILE *f;
+
+	setup();
+	tv.state.memory[0] = 1u;
+	snprintf(dir, sizeof dir, "%s/lm-tv-dump-XXXXXX", tmp != NULL && *tmp != '\0' ? tmp : "/tmp");
+	if (mkdtemp(dir) == NULL) {
+		LM_CHECK(false);
+		return;
+	}
+	snprintf(path, sizeof path, "%s/screen.pbm", dir);
+	f = lm_create_private(path);
+	LM_CHECK(f != NULL && lm_tv_dump(f, &tv.state, LM_CADR_TV_REFERENCE_HEIGHT));
+	LM_CHECK(stat(path, &st) == 0 && (st.st_mode & 0777) == 0600 && st.st_size == 750160);
+	LM_CHECK(lm_create_private(path) == NULL);
+	LM_CHECK(stat(path, &st) == 0 && st.st_size == 750160);
+	/* A refused height writes nothing and still closes the file. */
+	unlink(path);
+	f = lm_create_private(path);
+	LM_CHECK(f != NULL && !lm_tv_dump(f, &tv.state, 0));
+	LM_CHECK(stat(path, &st) == 0 && st.st_size == 0);
+	unlink(path);
+	rmdir(dir);
 }

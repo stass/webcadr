@@ -667,6 +667,19 @@ lm_cadr_status_t lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_
                              const lm_cadr_run_t *run, uint64_t budget, lm_cadr_stop_t *stop);
 
 /*
+ * Interactive time between slices (engine 9.2): vtime becomes the host's
+ * vtime, the machine's starting value plus the host's monotonic time since
+ * power-on or load, and never moves backwards. When it has reached
+ * next_tick, the line clock and the TV of run tick once
+ * (lm_cadr_iob_tick, lm_cadr_tv_tick) and next_tick moves to the next
+ * multiple of LM_CADR_TICK_US above vtime, so a slow host gives fewer
+ * ticks, not a burst; then the interval timer is checked
+ * (lm_cadr_iob_timer). Returns false, with nothing changed, under
+ * deterministic time, whose run loop makes these deliveries itself.
+ */
+bool lm_cadr_advance_time(lm_cadr_t *m, const lm_cadr_run_t *run, uint64_t vtime);
+
+/*
  * The boundary record (engine 7.1; docs/reference.md, State and digest),
  * in the adapter's fields: count is icount + 1, upc the DISPATCH's
  * address, pc LC minus 2 (26 bits), inst the halfword of M-INST-BUFFER

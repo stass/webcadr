@@ -78,7 +78,7 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 # The unit tests also cover the lockstep record, trace, event log and the
 # micro-record machine (tools/lm).
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
-	tools/lm/events.c tools/lm/tv_dump.c \
+	tools/lm/events.c tools/lm/tv_dump.c tools/lm/file.c \
 	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
@@ -115,7 +115,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen fuzz FORCE
 
 all: native wasm
 
@@ -399,6 +399,13 @@ check-micro-lockstep: $(LM_BIN)
 	else \
 		echo "check-micro-lockstep: skipped: LM_REF holds no usim build (reference/build-usim.sh)"; \
 	fi
+
+# The cold boot's screen against the reference's at one boundary
+# (tests/integration/test_boot_screen.rb). Not part of check: it needs the
+# reference build and runs both machines for minutes. Skipped, with a
+# message, without it.
+check-boot-screen: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_boot_screen.rb
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
 # tests/fixtures/100/microload from the pinned release artifacts in
