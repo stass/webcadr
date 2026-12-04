@@ -8,14 +8,288 @@
  * src/host/wasm-imports.txt, which `make check` compares with the module's
  * import section. The module also exports its linear memory as "memory";
  * docs/build.md says why the core owns the memory rather than importing it.
+ *
+ * One machine per module instance, as lm boot assembles it
+ * (tools/lm/micro_machine.c): the reference's configured memory, the
+ * PROM, a disk whose read-only base image the host serves block by block
+ * through lm_host.disk_read, an in-memory write overlay of a capacity the
+ * host chooses, the IOB, TV and Chaosnet devices, and deterministic time
+ * with a replayed event log. docs/build.md, The Wasm machine interface,
+ * lists the exports and how a host drives them.
+ *
+ * Memory comes from a bump allocator over memory.grow and is never freed:
+ * a machine lives as long as its instance. Fresh linear memory is zero,
+ * so every buffer the host can read (the state image, the screen) is
+ * defined in every byte before the core writes it. The host owns the
+ * whole linear memory and is trusted with it; what is checked here is
+ * what the host passes as data (the PROM image, the disk's contents, the
+ * event log), which the core validates as it does natively, and that
+ * every range the host names lies inside the memory.
  */
 
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include "lm/cadr.h"
+#include "lm/cadr_chaos.h"
+#include "lm/cadr_disk.h"
+#include "lm/cadr_iob.h"
+#include "lm/cadr_memory.h"
+#include "lm/cadr_tv.h"
 #include "lm/core.h"
+#include "lm/devices.h"
+#include "lm/disk.h"
+#include "lm/events.h"
+#include "lm/state_core.h"
 
 #define LM_WASM_EXPORT(name) __attribute__((export_name(name)))
+#define LM_WASM_IMPORT(module, name) __attribute__((import_module(module), import_name(name)))
+
+/*
+ * The host's read of the base disk image: `count` blocks of
+ * LM_DISK_BLOCK_BYTES from block `block` into the memory at `dst`.
+ * Returns 0 only after filling all of them, and nonzero on failure; it
+ * never throws or calls into the module. The core asks only for
+ * blocks below the count lm_create was given.
+ */
+LM_WASM_IMPORT("lm_host", "disk_read")
+int32_t lm_host_disk_read(uint32_t block, uint32_t count, void *dst);
 
 LM_WASM_EXPORT("lm_version") const char *lm_wasm_version(void);
 LM_WASM_EXPORT("lm_selftest") int lm_wasm_selftest(void);
+LM_WASM_EXPORT("lm_alloc") void *lm_wasm_alloc(size_t size);
+LM_WASM_EXPORT("lm_error") const char *lm_wasm_error(void);
+LM_WASM_EXPORT("lm_create")
+bool lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, const uint8_t *log,
+                    size_t log_size, uint32_t overlay_blocks);
+LM_WASM_EXPORT("lm_run") int32_t lm_wasm_run(uint64_t steps, uint64_t boundary);
+LM_WASM_EXPORT("lm_steps") uint64_t lm_wasm_steps(void);
+LM_WASM_EXPORT("lm_icount") uint64_t lm_wasm_icount(void);
+LM_WASM_EXPORT("lm_vtime") uint64_t lm_wasm_vtime(void);
+LM_WASM_EXPORT("lm_events_delivered") uint64_t lm_wasm_events_delivered(void);
+LM_WASM_EXPORT("lm_events_logged") uint64_t lm_wasm_events_logged(void);
+LM_WASM_EXPORT("lm_tv_mode") uint32_t lm_wasm_tv_mode(void);
+LM_WASM_EXPORT("lm_stop_cause") uint32_t lm_wasm_stop_cause(void);
+LM_WASM_EXPORT("lm_stop_upc") uint32_t lm_wasm_stop_upc(void);
+LM_WASM_EXPORT("lm_stop_word") uint64_t lm_wasm_stop_word(void);
+LM_WASM_EXPORT("lm_save_state") const uint8_t *lm_wasm_save_state(void);
+LM_WASM_EXPORT("lm_saved_size") size_t lm_wasm_saved_size(void);
+LM_WASM_EXPORT("lm_screen") const char *lm_wasm_screen(void);
+LM_WASM_EXPORT("lm_screen_size") size_t lm_wasm_screen_size(void);
+
+/* The reference's memory, 2048K words, and its Chaosnet address, as lm boot configures them. */
+#define MEMORY_FRAMES 8192u
+#define FRAME_WORDS 256u
+#define CHAOS_HOST_ADDRESS 03050u
+
+#define WASM_PAGE_BYTES 65536u
+
+_Static_assert(LM_DISK_BLOCK_BYTES == LM_CADR_DISK_BLOCK_BYTES, "one block size");
+
+typedef struct wasm_machine {
+	lm_cadr_t m;
+	lm_cadr_measure_t measure;
+	lm_cadr_memory_t memory;
+	lm_cadr_bus_t bus;
+	lm_cadr_disk_t disk;
+	lm_cadr_iob_t iob;
+	lm_cadr_tv_t tv;
+	lm_cadr_chaos_t chaos;
+	lm_disk_t base;
+	lm_disk_label_t label;
+	lm_cadr_event_t *log;
+	size_t log_count;
+	lm_cadr_stop_t stop;
+	/* The machine as a state image sees it; its identity once computed. */
+	lm_state_core_t core;
+	bool identified;
+	/* The last state image saved, in a buffer sized for the largest. */
+	uint8_t *image;
+	size_t image_capacity;
+	size_t image_size;
+	/* The last screen dumped. */
+	char *screen;
+	size_t screen_size;
+} wasm_machine_t;
+
+/* The linker's end of static data; the heap grows from here. */
+extern unsigned char __heap_base;
+
+static uintptr_t heap_next;
+static wasm_machine_t *vm;
+static bool created;
+static char error_text[192];
+static uint64_t prom_words[LM_CADR_PROM_WORDS];
+
+/* The linear memory's size in bytes; at most 4 GiB, so 64 bits hold it. */
+static uint64_t
+memory_bytes(void)
+{
+	return (uint64_t)__builtin_wasm_memory_size(0) * WASM_PAGE_BYTES;
+}
+
+/* Whether [p, p + size) lies inside the linear memory. */
+static bool
+in_memory(const void *p, size_t size)
+{
+	return (uint64_t)(uintptr_t)p + size <= memory_bytes();
+}
+
+/*
+ * `size` bytes aligned to `align` (a power of two), zero since nothing is
+ * ever freed; NULL when the memory cannot grow to hold them.
+ */
+static void *
+heap_alloc(size_t size, size_t align)
+{
+	uint64_t start, end;
+
+	if (heap_next == 0)
+		heap_next = (uintptr_t)&__heap_base;
+	start = ((uint64_t)heap_next + align - 1u) & ~(uint64_t)(align - 1u);
+	end = start + size;
+	if (end > UINT32_MAX)
+		return NULL;
+	if (end > memory_bytes()) {
+		uint64_t pages = (end - memory_bytes() + WASM_PAGE_BYTES - 1u) / WASM_PAGE_BYTES;
+
+		if (__builtin_wasm_memory_grow(0, (size_t)pages) == (size_t)-1)
+			return NULL;
+	}
+	heap_next = (uintptr_t)end;
+	return (void *)(uintptr_t)start;
+}
+
+/* Sets the error text to a, at and b, then ": " and rule, cut to the buffer; returns false. */
+static bool
+fail_at(const char *a, const char *at, const char *rule)
+{
+	const char *parts[] = {a, at, ": ", rule};
+	size_t n = 0;
+
+	for (size_t i = 0; i < sizeof parts / sizeof parts[0]; i++) {
+		for (const char *s = parts[i]; *s != '\0' && n < sizeof error_text - 1u; s++)
+			error_text[n++] = *s;
+	}
+	error_text[n] = '\0';
+	return false;
+}
+
+/* Sets the error text to a followed by b; returns false. */
+static bool
+fail(const char *a, const char *b)
+{
+	size_t n = 0;
+
+	for (const char *s = a; *s != '\0' && n < sizeof error_text - 1u; s++)
+		error_text[n++] = *s;
+	for (const char *s = b; *s != '\0' && n < sizeof error_text - 1u; s++)
+		error_text[n++] = *s;
+	error_text[n] = '\0';
+	return false;
+}
+
+/* v in decimal, in out; returns out. */
+static const char *
+decimal(uint64_t v, char out[21])
+{
+	char digits[20];
+	size_t n = 0, k = 0;
+
+	do {
+		digits[n++] = (char)('0' + v % 10u);
+		v /= 10u;
+	} while (v != 0);
+	while (n > 0)
+		out[k++] = digits[--n];
+	out[k] = '\0';
+	return out;
+}
+
+static int
+base_read(void *ctx, uint32_t block, uint32_t count, void *dst)
+{
+	(void)ctx;
+	return lm_host_disk_read(block, count, dst) == 0 ? 0 : 1;
+}
+
+/* The disk controller's block store over the kept disk layer (lm/devices.h). */
+static bool
+store_read(void *context, uint32_t block, uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
+{
+	(void)context;
+	return lm_disk_read_block(block, bytes);
+}
+
+static bool
+store_write(void *context, uint32_t block, const uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
+{
+	(void)context;
+	return lm_disk_write_block(block, bytes);
+}
+
+/*
+ * Reads the base's label and attaches the disk with an overlay of
+ * overlay_blocks blocks, at most the label's: a guest write that finds it
+ * full stops the machine FAULT (design 10.2). The base holds exactly the
+ * label's blocks; the controller's geometry is the label's.
+ */
+static bool
+attach_disk(wasm_machine_t *v, uint32_t disk_blocks, uint32_t overlay_blocks)
+{
+	lm_disk_error_t error;
+	uint32_t *slots;
+	uint8_t(*overlay)[LM_DISK_BLOCK_BYTES];
+
+	v->base = (lm_disk_t){.read = base_read, .blocks = disk_blocks};
+	if ((error = lm_disk_read_label(&v->base, &v->label)) != LM_DISK_OK)
+		return fail("the disk image's label is refused: ", lm_disk_strerror(error));
+	if (disk_blocks != v->label.blocks)
+		return fail("the disk image does not hold its geometry's blocks", "");
+	if (overlay_blocks == 0 || overlay_blocks > v->label.blocks)
+		return fail("the overlay holds from 1 block to the disk's blocks", "");
+	slots = heap_alloc((size_t)v->label.blocks * sizeof slots[0], sizeof slots[0]);
+	overlay = heap_alloc((size_t)overlay_blocks * LM_DISK_BLOCK_BYTES, 16u);
+	if (slots == NULL || overlay == NULL)
+		return fail("out of memory for the disk overlay", "");
+	if (!lm_disk_attach(&(lm_disk_config_t){.label = &v->label,
+	                                        .base = &v->base,
+	                                        .slots = slots,
+	                                        .overlay = overlay,
+	                                        .capacity = overlay_blocks}))
+		return fail("the disk layer refuses the image", "");
+	if (!lm_cadr_disk_init(&v->disk, &v->memory,
+	                       &(lm_cadr_disk_store_t){.read = store_read,
+	                                               .write = store_write,
+	                                               .cylinders = v->label.cylinders,
+	                                               .heads = v->label.heads,
+	                                               .blocks_per_track = v->label.blocks_per_track,
+	                                               .blocks = v->base.blocks}))
+		return fail("the disk controller refuses the image's geometry", "");
+	return true;
+}
+
+/* The log's keyboard words, checked whole (lm/events.h); an empty log replays nothing. */
+static bool
+read_log(wasm_machine_t *v, const uint8_t *bytes, size_t size)
+{
+	lm_event_log_t log;
+	uint64_t at;
+	const char *rule;
+	char number[21];
+
+	/* The reader refuses a log over 64 MB, which holds at most about 8.4 million events (lm/events.h). */
+	if ((rule = lm_event_log_parse(bytes, size, &log, &at)) != NULL)
+		return fail_at("the event log is refused at line ", decimal(at, number), rule);
+	if (log.events > 0 &&
+	    (v->log = heap_alloc((size_t)log.events * sizeof v->log[0], sizeof(uint64_t))) == NULL)
+		return fail("out of memory for the event log", "");
+	if ((rule = lm_event_log_keys(&log, v->log, &at)) != NULL)
+		return fail_at("the event log is refused at event (from 0) ", decimal(at, number), rule);
+	v->log_count = (size_t)log.events;
+	return true;
+}
 
 /* Returns the version line's address in the exported memory. */
 const char *
@@ -28,4 +302,259 @@ int
 lm_wasm_selftest(void)
 {
 	return lm_selftest();
+}
+
+/* A buffer of size bytes for the host to fill (the PROM image, the log); 0 when memory is out. */
+void *
+lm_wasm_alloc(size_t size)
+{
+	return heap_alloc(size, 16u);
+}
+
+/* The last refusal's text, NUL-terminated; empty when nothing was refused. */
+const char *
+lm_wasm_error(void)
+{
+	return error_text;
+}
+
+/*
+ * Assembles the machine into v as lm boot does (tools/lm/micro_machine.c)
+ * from the checked PROM words. False, with the reason set, on a refusal.
+ */
+static bool
+assemble(wasm_machine_t *v, size_t prom_count, uint32_t disk_blocks, const uint8_t *log, size_t log_size,
+         uint32_t overlay_blocks)
+{
+	size_t align = lm_cadr_fetch_align();
+	size_t storage = (lm_cadr_fetch_size() + align - 1u) / align * align;
+	size_t words = (size_t)MEMORY_FRAMES * FRAME_WORDS;
+	void *fetch_storage = heap_alloc(storage, align);
+	uint32_t *memory_words = heap_alloc(words * sizeof memory_words[0], 16u);
+	lm_cadr_fetch_t *fetch;
+	uint64_t image_max;
+
+	if (fetch_storage == NULL || memory_words == NULL)
+		return fail("out of memory for the machine", "");
+	fetch = lm_cadr_fetch_init(fetch_storage, storage);
+	if (fetch == NULL || !lm_cadr_memory_init(&v->memory, memory_words, words, MEMORY_FRAMES) ||
+	    !lm_cadr_power_on(&v->m, fetch, &v->measure, prom_words, prom_count))
+		return fail("power-on failed", "");
+	if (!attach_disk(v, disk_blocks, overlay_blocks))
+		return false;
+	/* The reference runs deterministic time and no audio (engine 9.1). */
+	v->m.deterministic = true;
+	if (!lm_cadr_iob_init(&v->iob, &v->m, &v->memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
+	    !lm_cadr_tv_init(&v->tv, &v->memory) ||
+	    !lm_cadr_chaos_init(&v->chaos, &v->memory, CHAOS_HOST_ADDRESS,
+	                        &(lm_cadr_chaos_host_t){.transmit = NULL}))
+		return fail("the device models refuse to attach", "");
+	v->bus = lm_cadr_memory_bus(&v->memory);
+	v->core = (lm_state_core_t){.cpu = &v->m, .measure = &v->measure, .memory = &v->memory,
+	                            .disk = &v->disk, .iob = &v->iob, .tv = &v->tv, .chaos = &v->chaos};
+	/* An image records at most the overlay's blocks; the screen is the reference's height. */
+	image_max = lm_state_image_max(MEMORY_FRAMES, overlay_blocks);
+	v->screen_size = lm_cadr_tv_pbm_size(LM_CADR_TV_REFERENCE_HEIGHT);
+	if (image_max > SIZE_MAX || (v->image = heap_alloc((size_t)image_max, 16u)) == NULL ||
+	    (v->screen = heap_alloc(v->screen_size, 16u)) == NULL)
+		return fail("out of memory for the state image and the screen", "");
+	v->image_capacity = (size_t)image_max;
+	return read_log(v, log, log_size);
+}
+
+/*
+ * Powers the machine on: the PROM image at prom (the profile's, by size
+ * and SHA-256), a base disk image of disk_blocks blocks served by
+ * lm_host.disk_read, the event log at log (log_size 0 for none) replayed
+ * from power-on, and a write overlay of overlay_blocks blocks, from 1 to
+ * the disk's blocks. The host's buffers are read here only and may be
+ * reused afterwards. False, with the reason in lm_error, on a refusal;
+ * the instance then holds no machine, and a second call is refused
+ * whatever the first's result.
+ */
+bool
+lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, const uint8_t *log,
+               size_t log_size, uint32_t overlay_blocks)
+{
+	size_t count;
+	wasm_machine_t *v;
+
+	if (created)
+		return fail("a module instance holds one machine", "");
+	created = true;
+	if (!in_memory(prom, prom_size) || !in_memory(log, log_size))
+		return fail("a buffer lies outside the memory", "");
+	if (!lm_cadr_prom_read(prom, prom_size, prom_words, &count))
+		return fail("not the profile's PROM image (size or SHA-256)", "");
+	if ((v = heap_alloc(sizeof *v, 16u)) == NULL)
+		return fail("out of memory for the machine", "");
+	if (!assemble(v, count, disk_blocks, log, log_size, overlay_blocks)) {
+		lm_disk_detach();
+		return false;
+	}
+	vm = v;
+	error_text[0] = '\0';
+	return true;
+}
+
+/*
+ * Runs the machine as lm boot does: until it has taken `steps` steps
+ * (BUDGET), it stands at boundary `boundary` (BOUNDARY), or it stops. A
+ * boundary is numbered by its record count, icount + 1, as the
+ * reference's stop_at counts; `boundary` 0 runs to no boundary. Each call
+ * of the run loop (lm_cadr_run) is given the steps left, and a step costs
+ * at least one budget unit, so no call oversteps; a call that ends early,
+ * on device work's units or at an earlier boundary, is followed by
+ * another. Returns the stop's status (lm_cadr_status_t), whose cause and
+ * address lm_stop_cause and lm_stop_upc give; -1 with no machine.
+ */
+int32_t
+lm_wasm_run(uint64_t steps, uint64_t boundary)
+{
+	lm_cadr_run_t run;
+	uint64_t left = steps;
+
+	if (vm == NULL)
+		return -1;
+	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count,
+	                      .stop_at_boundary = boundary != 0};
+	for (;;) {
+		uint64_t before = vm->m.counts.steps;
+		lm_cadr_status_t status = lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run, left, &vm->stop);
+
+		left -= vm->m.counts.steps - before;
+		if (status == LM_CADR_BOUNDARY && vm->m.counts.icount + 1u >= boundary)
+			return (int32_t)status;
+		if (status != LM_CADR_BOUNDARY && status != LM_CADR_BUDGET)
+			return (int32_t)status;
+		if (left == 0) {
+			vm->stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
+			return LM_CADR_BUDGET;
+		}
+	}
+}
+
+/* The machine's counts (lm_cadr_counts_t) and the TV's mode register; 0 with no machine. */
+uint64_t
+lm_wasm_steps(void)
+{
+	return vm != NULL ? vm->m.counts.steps : 0;
+}
+
+uint64_t
+lm_wasm_icount(void)
+{
+	return vm != NULL ? vm->m.counts.icount : 0;
+}
+
+uint64_t
+lm_wasm_vtime(void)
+{
+	return vm != NULL ? vm->m.counts.vtime : 0;
+}
+
+uint64_t
+lm_wasm_events_delivered(void)
+{
+	return vm != NULL ? vm->m.counts.events_delivered : 0;
+}
+
+/* The replayed log's events. */
+uint64_t
+lm_wasm_events_logged(void)
+{
+	return vm != NULL ? vm->log_count : 0;
+}
+
+uint32_t
+lm_wasm_tv_mode(void)
+{
+	return vm != NULL ? vm->tv.state.mode : 0;
+}
+
+/* The last run's stop report (lm_cadr_stop_t); 0 with no machine. */
+uint32_t
+lm_wasm_stop_cause(void)
+{
+	return vm != NULL ? (uint32_t)vm->stop.cause : 0;
+}
+
+uint32_t
+lm_wasm_stop_upc(void)
+{
+	return vm != NULL ? vm->stop.upc : 0;
+}
+
+uint64_t
+lm_wasm_stop_word(void)
+{
+	return vm != NULL ? vm->stop.word : 0;
+}
+
+/*
+ * Saves the machine as a state image (lm_save_state) and returns its
+ * address, lm_saved_size bytes long, valid until the next save. NULL,
+ * with the reason in lm_error, when there is no machine or the save is
+ * refused. The first save computes the identity, reading the whole base
+ * image.
+ */
+const uint8_t *
+lm_wasm_save_state(void)
+{
+	lm_state_rule_t rule;
+
+	if (vm == NULL) {
+		fail("no machine", "");
+		return NULL;
+	}
+	vm->image_size = 0;
+	if (!vm->identified) {
+		if (!lm_state_identify(&vm->base, &vm->label, &vm->core.identity)) {
+			fail("cannot hash the disk image, or its label's current band or microload names no "
+			     "partition",
+			     "");
+			return NULL;
+		}
+		vm->identified = true;
+	}
+	if ((rule = lm_save_state(&vm->core, vm->image, vm->image_capacity, &vm->image_size)) !=
+	    LM_STATE_OK) {
+		vm->image_size = 0;
+		fail("the state is not saved: ", lm_state_rule_name(rule));
+		return NULL;
+	}
+	return vm->image;
+}
+
+size_t
+lm_wasm_saved_size(void)
+{
+	return vm != NULL ? vm->image_size : 0;
+}
+
+/*
+ * The screen as a PBM of the reference's height (lm_cadr_tv_pbm), as lm
+ * boot --screen writes it; lm_screen_size bytes long, valid until the
+ * next call. NULL, with the reason in lm_error, with no machine or a
+ * dump that does not fill the buffer.
+ */
+const char *
+lm_wasm_screen(void)
+{
+	if (vm == NULL) {
+		fail("no machine", "");
+		return NULL;
+	}
+	if (lm_cadr_tv_pbm(&vm->tv.state, LM_CADR_TV_REFERENCE_HEIGHT, vm->screen, vm->screen_size) !=
+	    vm->screen_size) {
+		fail("the screen cannot be dumped", "");
+		return NULL;
+	}
+	return vm->screen;
+}
+
+size_t
+lm_wasm_screen_size(void)
+{
+	return vm != NULL ? vm->screen_size : 0;
 }

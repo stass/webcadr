@@ -115,7 +115,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w fuzz FORCE
 
 all: native wasm
 
@@ -303,7 +303,7 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
 		$(WASM_CORE) src/host/wasm-imports.txt
-	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE)
+	$(NODE) tests/wasm/selftest.mjs $(WASM_CORE) tests/fixtures/100/microload/promh.mcr
 
 check-ascii:
 	$(RUBY) tools/check-ascii
@@ -425,6 +425,14 @@ check-replay-screen: $(LM_BIN)
 # message, without it.
 check-g2: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_g2_images.rb
+
+# Gate G2w: the Wasm core under Node (tools/wasm-boot.mjs) replays the
+# typed session and its state images and screen must equal lm boot's
+# (tests/integration/test_g2w_images.rb): to boundary 2,000,000, or with
+# LM_G2W_FULL=1 to check-g2's checkpoints. Not part of check: it needs the
+# release disk in LM_REF. Skipped, with a message, without it or Node.
+check-g2w: $(LM_BIN) $(WASM_CORE)
+	LM=$(LM_BIN) LM_WASM=$(WASM_CORE) NODE=$(NODE) $(RUBY) tests/integration/test_g2w_images.rb
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
 # tests/fixtures/100/microload from the pinned release artifacts in

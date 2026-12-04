@@ -27,6 +27,7 @@ require_relative "typed_session"
 class TestG2Images < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
+  RECORDED = File.join(ROOT, "tests/fixtures/100/typed-session.events")
   include TypedSession
   # The first boundary; one 10000 after the confirming y (typed at
   # 160000000); the Listener's banner complete; the form's value shown.
@@ -54,6 +55,8 @@ class TestG2Images < Minitest::Test
     runs = threads.map(&:value)
     reference = CHECKPOINTS.zip(runs).map { |b, (run, output, success)| check_export(run, output, success, b) }
     log = File.join(reference.last, "events.log")
+    # check-g2w replays the committed copy of this recording.
+    assert File.read(log) == File.read(RECORDED), "the recorded keys differ from #{RECORDED}"
     t0 = boot(dir, log)
     reports = CHECKPOINTS.zip(reference, t0).filter_map do |b, run, image|
       ref_image = File.join(run, "state.lmstate")

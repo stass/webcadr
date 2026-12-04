@@ -24,7 +24,7 @@ make check-repro
 | `check-dev` | `check-ascii`, `check-generated`, `check-tools`, `check-native`, `check-wasm` |
 | `check-native`, `check-asan` | `check-unit` in the `native` or `asan` variant (a sub-make) |
 | `check-unit` | builds and runs the unit tests in the current `VARIANT`, then runs `lm --version` and the host-side tests of `lm label`, `lm disasm`, `lm band` and `lm census` (`tests/integration/test_lm_label.rb`, `test_lm_band.rb`, `test_lm_disasm.rb`, `test_lm_census.rb`), `lm micro-record` and `lm micro-compare` on the PROM fixture (`test_lm_micro.rb`), `lm ucensus` on the PROM and `MCR1` fixtures (`test_lm_ucensus.rb`), and, when `LM_REF` holds a reference build, the micro lockstep of the PROM's first 20,000 steps (`test_micro_lockstep.rb`) |
-| `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node |
+| `check-wasm` | validates the Wasm core against exactly the pinned feature set, compares its imports with `src/host/wasm-imports.txt`, and runs `tests/wasm/selftest.mjs` under Node: the self-test, the version line and `lm_create`'s refusals |
 | `check-ascii` | `tools/check-ascii`: every file git tracks or would track, except Markdown, is ASCII |
 | `check-generated` | regenerates each committed generated file under `build/gen` and fails if the committed copy differs |
 | `check-tools` | the Ruby tool tests, `tests/tools/test_*.rb` |
@@ -35,7 +35,8 @@ make check-repro
 | `check-micro-lockstep` | gate G1p: `tools/micro-lockstep` records the PROM's whole run from power-on on T0 and on the reference build in `LM_REF`, and fails unless the micro records are the same (`docs/micro-record.md` 5, `docs/lockstep.md` 5); the run directory is made under `LM_REF`. Prints a message and passes when `LM_REF` holds no build. Not part of `check` |
 | `check-boot-screen` | the cold boot's screen: the reference build in `LM_REF` runs to boundary 150,000,000 (`stop_at`, or `LM_BOOT_SCREEN_BOUNDARY`) and writes `usim.pbm`, `lm boot --boundaries` runs T0 to the same boundary with `--screen`, and the two files must be byte-identical (`tests/integration/test_boot_screen.rb`); the runs are made under `LM_REF`. Skips when `LM_REF` holds no build. Not part of `check` |
 | `check-replay-screen` | a typed session: the reference build in `LM_REF` replays a script that types a date at the cold boot's prompt and `(expt 2 10)` at the Listener, records its keys to `events.log` and stops at boundary 250,000,000; `lm boot --events events.log` runs T0 to the same boundary, every logged key must be delivered and the screens must be byte-identical, and the reference's screen without the form's keys must differ (`tests/integration/test_replay_screen.rb`); the runs are made under `LM_REF`. Skips when `LM_REF` holds no build. Not part of `check` |
-| `check-g2` | gate G2's whole images: the reference build in `LM_REF` replays the same typed session once per checkpoint (boundaries 1, 160,010,000, 160,060,000 and 250,000,000), in parallel, each run exporting a version 3 state image there (`export_at`, `stop_at`); `lm boot --events` replays the last run's `events.log` on T0 once, saving an image at each earlier checkpoint (`--save-state-at B:OUT`) and at the last (`--save-state`), and each pair must be byte-identical, a differing pair reported with `lm state-diff` (`tests/integration/test_g2_images.rb`); the runs are made under `LM_REF`. Skips when `LM_REF` holds no build. Not part of `check` |
+| `check-g2` | gate G2's whole images: the reference build in `LM_REF` replays the same typed session once per checkpoint (boundaries 1, 160,010,000, 160,060,000 and 250,000,000), in parallel, each run exporting a version 3 state image there (`export_at`, `stop_at`); the last run's `events.log` must equal `tests/fixtures/100/typed-session.events`, which `check-g2w` replays, and `lm boot --events` replays it on T0 once, saving an image at each earlier checkpoint (`--save-state-at B:OUT`) and at the last (`--save-state`), and each pair must be byte-identical, a differing pair reported with `lm state-diff` (`tests/integration/test_g2_images.rb`); the runs are made under `LM_REF`. Skips when `LM_REF` holds no build. Not part of `check` |
+| `check-g2w` | gate G2w: `tools/wasm-boot.mjs` runs the Wasm core under Node and `lm boot` runs T0 natively, in parallel, both replaying the typed session's recorded keys (`tests/fixtures/100/typed-session.events`) on the release disk in `LM_REF` to boundary 2,000,000, with the session's first eight keys moved to fall due from boundary 1,000,000 so that keys are delivered, saving a state image at boundary 1 and at the stop and dumping the screen; the images, the screens and the printed counts must be byte-identical, a differing pair of images reported with `lm state-diff` (`tests/integration/test_g2w_images.rb`). `LM_G2W_FULL=1` takes `check-g2`'s four checkpoints to boundary 250,000,000 instead (about 10 minutes native and 12 under Node). The runs are made under `LM_REF`. Skips when `LM_REF` holds no release disk or `NODE` is missing. Not part of `check` |
 | `fuzz` | builds the libFuzzer targets under `build/fuzz/` (see [Fuzzing](#fuzzing)); does not run them |
 | `generate` | rewrites the committed generated files from their inputs |
 | `clean` | removes `build/` |
@@ -102,8 +103,8 @@ to acquire an import is to declare it in `src/host/wasm.c` with
 `import_module`/`import_name`; `check-wasm` then requires it to be listed
 in `src/host/wasm-imports.txt`, and so also catches a link flag such as
 `--allow-undefined` that would turn undefined symbols into imports. The
-list is empty: the core makes no host calls. `src/host/wasm.c` also
-defines every export.
+one import is `lm_host.disk_read`, the base disk image's block reads
+(below). `src/host/wasm.c` also defines every export.
 
 The instruction set is pinned rather than left to the compiler's default
 CPU, which changes between LLVM releases: `WASM_FEATURES` is
@@ -128,6 +129,44 @@ decides its own initial size and layout, and the same memory object is
 passed on to every generated module. Importing would only move the size
 decision into each host. The function table's export and stub block are
 the linking spike's subject (plan.md S1.7) and are not part of this build.
+
+### The Wasm machine interface
+
+`src/host/wasm.c` assembles one machine per module instance, as `lm boot`
+does natively (`tools/lm/micro_machine.c`): the reference's 2048K words
+of memory, the PROM, the disk, the IOB, TV and Chaosnet devices, and
+deterministic time with a replayed event log. All of it lives in the
+module's linear memory, taken from a bump allocator over `memory.grow`
+that never frees, so every buffer the host reads is fresh, zeroed memory
+before the core writes it.
+
+The release disk is hundreds of megabytes, so it never enters linear
+memory: the core reads base blocks through the import
+`lm_host.disk_read(block, count, dst) -> i32`, which fills `count`
+blocks of 1024 bytes at `dst` and returns 0, or nonzero on failure (the
+disk layer then stops the machine `FAULT`). Guest writes go to an
+in-memory overlay of a capacity the host chooses (design.md 10.2): an
+overlay of the disk's block count never fills, and a smaller one bounds
+memory at the price of a `FAULT` when it fills.
+
+| Export | Effect |
+|---|---|
+| `lm_alloc(size)` | A zeroed buffer for the host to fill (the PROM image, the event log); 0 when memory cannot grow |
+| `lm_create(prom, prom_size, disk_blocks, log, log_size, overlay_blocks)` | Powers the machine on; false, with the reason in `lm_error()`, on a refusal: the PROM's size or SHA-256, the disk's label or geometry, a buffer outside the memory, the event log's rules (`include/lm/events.h`), an overlay of 0 or more than the disk's blocks. Once per instance |
+| `lm_run(steps, boundary)` | Runs until `steps` steps (BUDGET), the machine standing at boundary `boundary` (BOUNDARY; 0 for none), or another stop; returns the `lm_cadr_status_t`, -1 with no machine |
+| `lm_steps`, `lm_icount`, `lm_vtime`, `lm_events_delivered`, `lm_events_logged` (the log's events), `lm_tv_mode` | The counts and the TV's mode |
+| `lm_stop_cause`, `lm_stop_upc`, `lm_stop_word` | The last stop's report |
+| `lm_save_state()`, `lm_saved_size()` | A version 3 state image, in a core buffer sized at `lm_create` for the largest the overlay allows (address space comparable to the overlay's, touched only as far as a save writes), valid until the next save; the first save hashes the whole base image for IDNT |
+| `lm_screen()`, `lm_screen_size()` | The screen as `lm boot --screen` writes it |
+| `lm_error()` | The last refusal's text |
+
+`tools/wasm-boot.mjs` is the Node host. It takes `lm boot`'s options
+(`--steps`, `--boundaries`, `--events`, `--save-state-at`,
+`--save-state`, `--screen`) and `--overlay-blocks`, then the module, the
+PROM image and the disk image; it prints `lm boot`'s count lines, and its
+speed on stderr. On the development machine it runs the typed session at
+about 13 million steps a second over the whole 250,000,000-boundary
+session, four fifths of the native `lm boot`'s 16 million.
 
 ## The unit-test runner
 
@@ -366,7 +405,7 @@ lands.
 | `src/isa/`, `src/prim/`, `src/image/`, `src/dev/` | `make check-unit` with the affected tests | `make check` |
 | `src/cadr/` | `make check-unit` with the affected `cadr_...` tests | `make check`, a `fuzz-cadr-step` run |
 | `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |
-| `src/host/wasm.c`, `src/host/wasm-imports.txt` | `make check-wasm` | `make check` |
+| `src/host/wasm.c`, `src/host/wasm-imports.txt`, `tools/wasm-boot.mjs` | `make check-wasm`, `make check-g2w` | `make check`, `make check-g2w` |
 | `tools/lm/` | `make check-unit` | `make check` |
 | `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |

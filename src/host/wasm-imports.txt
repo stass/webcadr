@@ -5,4 +5,6 @@
 # blank lines and lines starting with # are ignored. `make check` fails
 # unless build/wasm/lm-core.wasm imports exactly these, counting functions,
 # memories, tables and globals alike. Each function is declared in
-# src/host/wasm.c. The list is empty: the core makes no host calls.
+# src/host/wasm.c. lm_host disk_read serves the base disk image block by
+# block, so the image (hundreds of MB) never has to sit in linear memory.
+lm_host disk_read

@@ -652,6 +652,22 @@ that falls outside or between its packages.
   meters) while 7.2 says a field is excluded only by name with evidence and
   names none for memory. Spec role: name the exclusions in 7.2 with their
   evidence, or drop them from 14.1.
+- [Medium] `src/host/wasm.c` and `tools/lm/micro_machine.c` each assemble
+  the same machine (memory size, Chaosnet address, the order of the
+  device inits, deterministic time, the overlay, the run-to-boundary
+  loop of `lm_wasm_run` and `boot_run`). `check-g2w` catches a
+  divergence, but one owner in the core, taking caller-owned buffers,
+  would leave each host only its allocation and I/O; S5.1's worker is
+  the third host and the moment to do it.
+- [Medium] `tests/wasm/selftest.mjs`: `check` covers only `lm_create`'s
+  refusals that need no disk label. A successful create, the overlay and
+  event-log refusals, `lm_run`'s budget and boundary stops, a save and
+  the overlay-full `FAULT` are exercised only by `check-g2w`, which needs
+  the release disk. A labelled disk synthesised in the self-test's
+  `lm_host.disk_read` (a T-80 label, zeros elsewhere) would cover them.
+- [Low] `src/host/wasm.c`: the stop report exports only cause, upc and
+  word, not an ACCESS stop's request and access, so a `FAULT` under Wasm
+  is reported less precisely than `lm boot`'s `print_stop_detail`.
 - [Low] `vtime` at a `stop_at` boundary: `lm boot --boundaries 150000000`
   stops with `vtime` 150742998 (icount 149999999, 743000 clock reads),
   while the reference's log at the same stop says `virtual time
