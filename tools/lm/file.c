@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-/* Reading a whole input file, bounded, and creating an output file (file.h). */
+/* Reading a whole input file, bounded, creating an output file, and parsing a count (file.h). */
 
 #include <errno.h>
 #include <fcntl.h>
@@ -199,4 +199,20 @@ lm_create_private(const char *path)
 	if (f == NULL)
 		close(fd);
 	return f;
+}
+
+bool
+lm_parse_count(const char *text, uint64_t *value)
+{
+	uint64_t v = 0;
+
+	if (*text == '\0')
+		return false;
+	for (; *text != '\0'; text++) {
+		if (*text < '0' || *text > '9' || v > (UINT64_MAX - (uint64_t)(*text - '0')) / 10u)
+			return false;
+		v = v * 10u + (uint64_t)(*text - '0');
+	}
+	*value = v;
+	return true;
 }

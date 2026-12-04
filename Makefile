@@ -116,7 +116,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 fuzz FORCE
 
 all: native wasm
 
@@ -303,7 +303,8 @@ check-unit: $(TEST_BIN) $(LM_BIN)
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
-		tests/integration/test_micro_lockstep.rb tests/integration/test_lm_state.rb
+		tests/integration/test_micro_lockstep.rb tests/integration/test_lm_state.rb \
+		tests/integration/test_lm_state_diff.rb
 
 check-wasm: $(WASM_CORE)
 	tools/check-wasm-imports $(WASM_TOOLS) $(WASM_VALIDATE_FEATURES) \
@@ -422,6 +423,14 @@ check-boot-screen: $(LM_BIN)
 
 check-replay-screen: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_replay_screen.rb
+
+# Gate G2: the typed session's whole state images, T0's against the
+# reference's, at four checkpoints of the boot and the session
+# (tests/integration/test_g2_images.rb). Not part of check: it needs the
+# reference build and runs both machines for minutes. Skipped, with a
+# message, without it.
+check-g2: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_g2_images.rb
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
 # tests/fixtures/100/microload from the pinned release artifacts in

@@ -154,12 +154,82 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  # The first boundary comes at step 2035603 (test_boot_screen.rb): a 60-step run never stands at one.
+  def test_boot_reports_a_save_state_at_boundary_the_run_never_reached
+    Dir.mktmpdir do |dir|
+      image = File.join(dir, "first.lmstate")
+      out, err, status = boot(dir, "--steps", "60", "--save-state-at", "1:#{image}")
+      assert_equal [1, "stop BUDGET: none, upc 0, word 0"], [status.exitstatus, out.lines(chomp: true).first]
+      assert_equal "lm boot: the run did not stand at boundary 1: #{image} not written\n", err
+      refute File.exist?(image)
+    end
+  end
+
+  def test_boot_refuses_an_existing_image_file_before_it_runs
+    Dir.mktmpdir do |dir|
+      image = File.join(dir, "kept.lmstate")
+      File.write(image, "keep")
+      [["--save-state-at", "1:#{image}"], ["--save-state", image]].each do |option|
+        out, err, status = boot(dir, "--steps", "50", *option)
+        assert_equal [2, "", "lm boot: #{image}: exists\n", "keep"], [status.exitstatus, out, err, File.read(image)]
+      end
+      # Refused before the screen is created, and a path two outputs share is refused as usage.
+      screen = File.join(dir, "screen.pbm")
+      assert_equal 2, boot(dir, "--steps", "50", "--screen", screen, "--save-state", image)[2].exitstatus
+      refute File.exist?(screen)
+      _, err, status = boot(dir, "--steps", "50", "--screen", screen, "--save-state-at", "1:#{screen}")
+      assert_equal [2, false], [status.exitstatus, File.exist?(screen)]
+      assert_match(/\Ausage: lm boot/, err)
+      # A path that cannot be looked up (a file as its directory) is refused too.
+      _, err, status = boot(dir, "--steps", "50", "--save-state-at", "1:#{image}/x.lmstate")
+      assert_equal [2, "lm boot: #{image}/x.lmstate: Not a directory\n"], [status.exitstatus, err]
+    end
+  end
+
+  # With the release disk in LM_REF (reference/build-usim.sh), runs past the
+  # first boundaries, which come about 2,035,600 steps from power-on.
+  def test_boot_saves_images_on_the_way_as_runs_stopping_there_save_them
+    release = File.join(ENV.fetch("LM_REF", ""), "disk-sys-100-0.img")
+    skip "LM_REF holds no release disk" unless File.file?(release)
+
+    Dir.mktmpdir do |dir|
+      path = ->(name) { File.join(dir, "#{name}.lmstate") }
+      run = ->(*options) { lm("boot", *options, PROM, release) }
+      %w[1 2].each { |b| assert run.("--boundaries", b, "--save-state", path.("stop#{b}"))[2].success? }
+      _, err, status = run.("--boundaries", "3", "--save-state-at", "1:#{path.('at1')}",
+                            "--save-state-at", "2:#{path.('at2')}")
+      assert status.success?, err
+      %w[1 2].each { |b| assert File.binread(path.("stop#{b}")) == File.binread(path.("at#{b}")), "boundary #{b}" }
+
+      # One --steps budget for the whole run: it ends between the two images.
+      out, err, status = run.("--steps", "2035700", "--save-state-at", "1:#{path.('b1')}",
+                              "--save-state-at", "2:#{path.('b2')}")
+      assert_equal 1, status.exitstatus
+      assert_match(/\Astop BUDGET: /, out)
+      assert_equal "lm boot: the run did not stand at boundary 2: #{path.('b2')} not written\n", err
+      assert File.binread(path.("stop1")) == File.binread(path.("b1"))
+      refute File.exist?(path.("b2"))
+
+      # A loaded state past the image's boundary misses it and goes on to its own stop.
+      out, err, status = run.("--load-state", path.("stop2"), "--boundaries", "3",
+                              "--save-state-at", "1:#{path.('c1')}")
+      assert_equal [1, "lm boot: the run did not stand at boundary 1: #{path.('c1')} not written\n"],
+                   [status.exitstatus, err]
+      assert_includes out.lines, "icount 2\n"
+    end
+  end
+
   def test_boot_refuses_bad_options_and_images
     Dir.mktmpdir do |dir|
       [[], %w[--steps 0], %w[--boundaries 0], %w[--boundaries 1 --boundaries 2], %w[--steps 1 --steps 2],
        %w[--steps 1x], %w[--interactive --interactive --steps 1], %w[--steps 1 --screen a --screen b],
        %w[--start 1 --steps 1], %w[--steps 1 --events a --events b],
-       %w[--steps 1 --events a --interactive]].each do |options|
+       %w[--steps 1 --events a --interactive], %w[--steps 1 --save-state-at 0:a],
+       %w[--steps 1 --save-state-at 5], %w[--steps 1 --save-state-at 5:], %w[--steps 1 --save-state-at :a],
+       %w[--steps 1 --save-state-at 5x:a], %w[--steps 1 --save-state-at 5:a --save-state-at 5:b],
+       %w[--boundaries 4 --save-state-at 5:a], %w[--boundaries 5 --save-state-at 5:a],
+       %w[--steps 1 --save-state-at 1:a --save-state-at 2:a], %w[--steps 1 --save-state a --save-state-at 1:a],
+       %w[--steps 1 --save-state-at 1:a --save-state a]].each do |options|
         _, err, status = boot(dir, *options)
         assert_equal 2, status.exitstatus, options.join(" ")
         assert_match(/\Ausage: lm boot/, err)

@@ -6,40 +6,25 @@ require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
+require_relative "typed_session"
 
-# A typed session replayed on T0 against the reference (docs/reference.md,
-# Deterministic mode). With LM_REF holding a build of the pinned fork, the
-# reference replays SCRIPT, which types a date at the cold boot's prompt,
-# confirms it, and types FORM at the Listener; it records the keys it
-# delivers to events.log and stops at boundary BOUNDARY, where the form's
-# value is on the screen, writing usim.pbm. lm boot --events replays
-# events.log on T0 to the same boundary; every logged key must have been
-# delivered and the two screens must be byte-identical. The reference also
-# replays the log without the form's keys to the same boundary: that
-# screen must differ, so the form and its value are part of what the
-# screens show. The runs are made in a directory under LM_REF, kept when a
-# check fails and removed otherwise; the reference's disk copies are
-# always removed.
+# A typed session replayed on T0 against the reference
+# (docs/reference.md, Deterministic mode). With LM_REF holding a build
+# of the pinned fork, the reference replays SCRIPT (TypedSession), which
+# types a date at the cold boot's prompt, confirms it, and types FORM at
+# the Listener; it records the keys it delivers to events.log and stops
+# at boundary BOUNDARY, where the form's value is on the screen, writing
+# usim.pbm. lm boot --events replays events.log on T0 to the same
+# boundary; every logged key must have been delivered and the two
+# screens must be byte-identical. The reference also replays the log
+# without the form's keys to the same boundary: that screen must differ,
+# so the form and its value are part of what the screens show. The runs
+# are made in a directory under LM_REF, kept when a check fails and
+# removed otherwise; the reference's disk copies are always removed.
 class TestReplayScreen < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
-  FORM = "(expt 2 10)"
-  FORM_AT = 230_000_000
-  # The date prompt is up by 150000000; after the confirming y, the
-  # Listener's banner is complete by 160060000 (not yet at 160030000).
-  SCRIPT = <<~EVENTS
-    150000000 type 12/2/86 12:00
-    150000000 key return
-    160000000 type y
-    #{FORM_AT} type #{FORM}
-    #{FORM_AT} key return
-  EVENTS
-  BOUNDARY = 250_000_000
-  # The reference's wall-time limit in seconds, and T0's step limit: the
-  # session takes about 37 steps a boundary, so this is ample and a T0
-  # that never reaches the boundary still ends.
-  REFERENCE_SECONDS = 2400
-  STEPS = 4_000_000 + (BOUNDARY * 64)
+  include TypedSession
 
   def test_t0_replays_a_typed_form_to_the_reference_screen
     ref = ENV.fetch("LM_REF", "")

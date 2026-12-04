@@ -632,15 +632,20 @@ that falls outside or between its packages.
   oracle's version 3 exports. Add one that, when LM_REF holds a build
   that writes version 3, exports at a boundary and at a PROM address,
   runs `lm state --rewrite` and `lm cut --steps 0 --load-state` over
-  each export (both must give its bytes back), and compares
-  `lm boot --save-state` at the same point with the export byte for
-  byte; it skips without one.
+  each export (both must give its bytes back); it skips without one.
+  `make check-g2` already compares `lm boot`'s images with boundary
+  exports byte for byte.
 - [Low] src/image/state_core.c, tools/lm/cut.c: a load stores every word
   of physical memory and a save scans it, and each harness step saves
   twice and loads once, hashing every image: about 10 ms a step from
   power-on and 1 s a step from a booted image of 23 MB. The harness
   windows stay short; a faster path (a store of whole frames, the
   image's digest kept from the writer) would allow longer ones.
+- [Low] tools/gen-state-layout, tools/lm/state_diff.c: `lm state-diff`
+  prints a field as bytes when it is wider than 8 bytes or its name ends
+  in `name` (`is_bytes`); `state-image.json` already types those fields
+  `bytes`, but the generator drops the type. Emit it into
+  `lm_state_field_t` and delete the name rule.
 - [Low] tools/lm/state.c `lm state --rewrite`: a partial image that
   omits IMEM or DMEM is refused, since the writer hashes the machine's
   control store; take the contents to supply (`lm_state_view_supply`)

@@ -29,9 +29,10 @@ usage(void)
 	    "       lm micro-record [--start N] --steps N [--digest K] [--events LOG] PROM DISK OUT\n"
 	    "       lm micro-compare [--start N] REFERENCE T0\n"
 	    "       lm boot [--steps N] [--boundaries B] [--screen OUT] [--events LOG | --interactive]\n"
-	    "               [--load-state IN] [--save-state OUT] PROM DISK\n"
+	    "               [--load-state IN] [--save-state OUT] [--save-state-at B:OUT ...] PROM DISK\n"
 	    "       lm state IMAGE\n"
 	    "       lm state --rewrite IN OUT\n"
+	    "       lm state-diff [--max N] A B\n"
 	    "       lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK\n"
 	    "       lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT\n"
 	    "       lm trace-compare REFERENCE T0\n"
@@ -65,6 +66,8 @@ run(int argc, char **argv)
 		return lm_micro_compare_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "state") == 0)
 		return lm_state_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "state-diff") == 0)
+		return lm_state_diff_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "cut") == 0)
 		return lm_cut_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "boot") == 0)

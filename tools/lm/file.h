@@ -1,7 +1,10 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-/* Reading a whole input file, bounded, and creating an output file, for the lm commands. */
+/*
+ * Reading a whole input file, bounded, creating an output file, and
+ * parsing a command line count, for the lm commands.
+ */
 
 #ifndef LM_TOOL_FILE_H
 #define LM_TOOL_FILE_H
@@ -48,5 +51,11 @@ bool lm_write_private(const char *path, const uint8_t *bytes, size_t size);
  * symbolic link. NULL when it is refused.
  */
 FILE *lm_create_private(const char *path);
+
+/*
+ * A command line count: decimal digits only, no sign or space, at most
+ * UINT64_MAX. False, *value unchanged, for anything else.
+ */
+bool lm_parse_count(const char *text, uint64_t *value);
 
 #endif /* LM_TOOL_FILE_H */

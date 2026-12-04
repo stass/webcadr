@@ -5,6 +5,8 @@
  * lm state IMAGE: a version 3 state image's facts and a summary.
  * lm state --rewrite IN OUT: the image read and written again by the
  * codec (lm/state_image.h), which must give the same bytes.
+ * lm state-diff [--max N] A B: every field two images differ in
+ * (state_diff.c).
  *
  * The image is untrusted: the file, at most the largest image any
  * machine can have, is read once, lm_state_facts() takes the bounds from
@@ -14,6 +16,8 @@
 
 #include "state.h"
 
+#include <errno.h>
+#include <fcntl.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -43,46 +47,59 @@ state_free(state_t *s)
 }
 
 /*
- * Reads and checks the image at path into s; prints the problem and
- * returns false otherwise. The file is read once, and the bounds the
- * reader checks it against are the facts of those same bytes, so the
- * memory sized from them is the image's.
+ * Reads and checks the image at path: the file, at most the largest image
+ * any machine can have, is read once, and the bounds the reader checks it
+ * against are the facts of those same bytes. Prints the problem under who
+ * and returns false otherwise.
  */
+bool
+lm_state_read_view(const char *who, const char *path, lm_file_bytes_t *file, lm_state_view_t *view)
+{
+	lm_state_facts_t facts;
+	lm_state_rule_t rule;
+
+	*file = (lm_file_bytes_t){0};
+	if (!lm_read_file(path, lm_state_image_max(LM_STATE_MAX_FRAMES, LM_STATE_MAX_DISK_BLOCKS), file))
+		return false;
+	rule = lm_state_facts(file->bytes, file->size < LM_STATE_PREFIX_BYTES ? file->size : LM_STATE_PREFIX_BYTES,
+	                      UINT64_MAX, &facts);
+	if (rule == LM_STATE_OK) {
+		rule = lm_state_image_read(file->bytes, file->size,
+		                           &(lm_state_bounds_t){.limit = facts.file_size, .frames = facts.frames,
+		                                                .disk_blocks = facts.disk_blocks},
+		                           view);
+	}
+	if (rule != LM_STATE_OK) {
+		fprintf(stderr, "%s: %s: rejected by rule %s\n", who, path, lm_state_rule_name(rule));
+		free(file->bytes);
+		*file = (lm_file_bytes_t){0};
+		return false;
+	}
+	return true;
+}
+
+/* Reads and checks the image at path into s; prints the problem and returns false otherwise. */
 static bool
 state_read(const char *path, state_t *s)
 {
 	size_t align = lm_cadr_fetch_align(), storage = (lm_cadr_fetch_size() + align - 1u) / align * align;
-	lm_state_facts_t facts;
-	lm_state_rule_t rule;
 	lm_cadr_fetch_t *fetch;
+	uint32_t frames;
 
 	*s = (state_t){0};
-	if (!lm_read_file(path, lm_state_image_max(LM_STATE_MAX_FRAMES, LM_STATE_MAX_DISK_BLOCKS), &s->file))
+	if (!lm_state_read_view("lm state", path, &s->file, &s->view))
 		return false;
-	rule = lm_state_facts(s->file.bytes,
-	                      s->file.size < LM_STATE_PREFIX_BYTES ? s->file.size : LM_STATE_PREFIX_BYTES,
-	                      UINT64_MAX, &facts);
-	if (rule == LM_STATE_OK) {
-		rule = lm_state_image_read(s->file.bytes, s->file.size,
-		                           &(lm_state_bounds_t){.limit = facts.file_size, .frames = facts.frames,
-		                                                .disk_blocks = facts.disk_blocks},
-		                           &s->view);
-	}
-	if (rule != LM_STATE_OK) {
-		fprintf(stderr, "lm state: %s: rejected by rule %s\n", path, lm_state_rule_name(rule));
-		state_free(s);
-		return false;
-	}
+	frames = lm_state_view_configured_frames(&s->view);
 	if ((s->fetch_storage = aligned_alloc(align, storage)) == NULL ||
 	    (fetch = lm_cadr_fetch_init(s->fetch_storage, storage)) == NULL ||
-	    (s->words = calloc((size_t)facts.frames * LM_STATE_FRAME_WORDS, sizeof s->words[0])) == NULL) {
+	    (s->words = calloc((size_t)frames * LM_STATE_FRAME_WORDS, sizeof s->words[0])) == NULL) {
 		fprintf(stderr, "lm state: out of memory\n");
 		state_free(s);
 		return false;
 	}
 	lm_cadr_init(&s->cpu, fetch);
 	lm_state_view_cpu(&s->view, &s->cpu);
-	s->memory = (lm_cadr_physical_t){.words = s->words, .frames = facts.frames};
+	s->memory = (lm_cadr_physical_t){.words = s->words, .frames = frames};
 	lm_state_view_memory(&s->view, &s->memory);
 	lm_state_view_identity(&s->view, &s->identity);
 	return true;

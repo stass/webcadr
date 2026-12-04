@@ -482,6 +482,18 @@ sections 2 to 4: framing, every section's layout and rules, the closing
 SHA-256) and prints a summary; a malformed image exits 1 with the first
 problem found.
 
+`lm state-diff [--max N] A B` compares two images, each checked by the
+reader first, and lists every field they differ in, one line each (the
+first N, 50 by default): the section, the field (a CPU register, an
+A-memory, M-memory or map address, a physical frame and word, a disk
+block and byte, a device field) and both values. It exits 0 when the
+images are byte-identical, 1 when they differ and 2 when either is
+refused. `lm boot --save-state-at B:OUT`, repeatable, saves T0's image at
+boundary B on the way to the run's stop (B below `--boundaries`;
+`--save-state` saves the stop), the same machine an export at
+`export_at = B` takes; `make check-g2` compares the two at gate G2's
+checkpoints.
+
 ### Fixture windows
 
 `windows = FILE` in the `[adapter]` section names the fixture windows of

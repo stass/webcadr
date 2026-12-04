@@ -5,9 +5,11 @@
 
 #include "micro.h"
 
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 
 #include "file.h"
@@ -22,22 +24,6 @@ typedef struct options {
 	const char *events;       /* record: the event log replayed, or NULL */
 	int first;                /* the first operand in argv */
 } options_t;
-
-static bool
-parse_count(const char *text, uint64_t *value)
-{
-	uint64_t v = 0;
-
-	if (*text == '\0')
-		return false;
-	for (; *text != '\0'; text++) {
-		if (*text < '0' || *text > '9' || v > (UINT64_MAX - (uint64_t)(*text - '0')) / 10u)
-			return false;
-		v = v * 10u + (uint64_t)(*text - '0');
-	}
-	*value = v;
-	return true;
-}
 
 /*
  * Parses the options of argv; `record` allows --steps, --digest and
@@ -64,7 +50,7 @@ parse_options(int argc, char **argv, bool record, options_t *o)
 			target = &o->steps;
 		else if (record && strcmp(argv[i], "--digest") == 0)
 			target = &o->digest;
-		if (target == NULL || !parse_count(argv[i + 1], target))
+		if (target == NULL || !lm_parse_count(argv[i + 1], target))
 			return false;
 		o->has_steps |= target == &o->steps;
 	}
@@ -240,6 +226,15 @@ lm_micro_compare_main(int argc, char **argv)
  */
 #define INTERACTIVE_SLICE UINT64_C(50000)
 
+/* The most --save-state-at options one run takes: a fixed table, ample for a session's checkpoints. */
+#define MAX_SAVES 16u
+
+/* --save-state-at B:OUT: the machine saved to path when it stands at boundary B. */
+typedef struct save_at {
+	uint64_t boundary;
+	const char *path;
+} save_at_t;
+
 typedef struct boot_options {
 	uint64_t steps;      /* 0: no step limit */
 	uint64_t boundaries; /* 0: no boundary to stop at */
@@ -247,9 +242,39 @@ typedef struct boot_options {
 	const char *events;  /* NULL: no event log replayed */
 	const char *load;    /* NULL: the run starts at power-on */
 	const char *save;    /* NULL: no state image saved at the stop */
+	save_at_t saves[MAX_SAVES]; /* images saved on the way, boundaries increasing */
+	size_t nsaves;
 	bool interactive;
 	const char *prom, *disk;
 } boot_options_t;
+
+/* B:OUT, B a positive boundary count and OUT not empty. */
+static bool
+parse_save_at(const char *text, save_at_t *out)
+{
+	const char *colon = strchr(text, ':');
+	char digits[24];
+	size_t n;
+
+	if (colon == NULL || colon[1] == '\0' || (n = (size_t)(colon - text)) >= sizeof digits)
+		return false;
+	memcpy(digits, text, n);
+	digits[n] = '\0';
+	out->path = colon + 1;
+	return lm_parse_count(digits, &out->boundary) && out->boundary != 0;
+}
+
+/* True when path is among the files the options write so far: the images and the screen. */
+static bool
+saved_already(const boot_options_t *o, const char *path)
+{
+	if ((o->save != NULL && strcmp(o->save, path) == 0) || (o->screen != NULL && strcmp(o->screen, path) == 0))
+		return true;
+	for (size_t k = 0; k < o->nsaves; k++)
+		if (strcmp(o->saves[k].path, path) == 0)
+			return true;
+	return false;
+}
 
 /*
  * At least one of --steps and --boundaries, each a positive count; every
@@ -257,6 +282,9 @@ typedef struct boot_options {
  * delivers it. --load-state starts the run from a state image instead of
  * power-on; --boundaries counts from power-on either way, --steps from
  * the run's start. --save-state saves the machine where the run stopped.
+ * --save-state-at B:OUT, repeatable with B increasing and below
+ * --boundaries (--save-state saves the stop itself), saves it at boundary
+ * B on the way. No two output files share a path.
  */
 static bool
 parse_boot_options(int argc, char **argv, boot_options_t *o)
@@ -280,22 +308,34 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 		if (++i >= argc)
 			return false;
 		if (count != NULL) {
-			if (*count != 0 || !parse_count(argv[i], count) || *count == 0)
+			if (*count != 0 || !lm_parse_count(argv[i], count) || *count == 0)
 				return false;
 		} else if (strcmp(name, "--screen") == 0 && o->screen == NULL) {
+			if (saved_already(o, argv[i]))
+				return false;
 			o->screen = argv[i];
 		} else if (strcmp(name, "--events") == 0 && o->events == NULL) {
 			o->events = argv[i];
 		} else if (strcmp(name, "--load-state") == 0 && o->load == NULL) {
 			o->load = argv[i];
 		} else if (strcmp(name, "--save-state") == 0 && o->save == NULL) {
+			if (saved_already(o, argv[i]))
+				return false;
 			o->save = argv[i];
+		} else if (strcmp(name, "--save-state-at") == 0 && o->nsaves < MAX_SAVES) {
+			save_at_t *at = &o->saves[o->nsaves];
+
+			if (!parse_save_at(argv[i], at) || saved_already(o, at->path) ||
+			    (o->nsaves > 0 && at->boundary <= at[-1].boundary))
+				return false;
+			o->nsaves++;
 		} else {
 			return false;
 		}
 	}
 	if (argc - i != 2 || (o->steps == 0 && o->boundaries == 0) ||
-	    (o->interactive && o->events != NULL))
+	    (o->interactive && o->events != NULL) ||
+	    (o->nsaves > 0 && o->boundaries != 0 && o->saves[o->nsaves - 1].boundary >= o->boundaries))
 		return false;
 	o->prom = argv[i];
 	o->disk = argv[i + 1];
@@ -312,39 +352,47 @@ monotonic_us(void)
 	return (uint64_t)ts.tv_sec * UINT64_C(1000000) + (uint64_t)ts.tv_nsec / UINT64_C(1000);
 }
 
+/* The boot's clock under interactive time: the host time and the virtual time at its start. */
+typedef struct boot_clock {
+	uint64_t start;
+	uint64_t vtime;
+} boot_clock_t;
+
 /*
- * Runs vm until it has taken o->steps steps (BUDGET), it stands at
- * boundary o->boundaries (BOUNDARY: the boundary whose record count,
- * icount + 1, is that number, where the reference's stop_at stops), or it
- * stops. A call's budget is the steps left, and a step costs at least one
- * unit, so no call oversteps; a call that ends early on device work's
- * units is followed by another. Under interactive time the host's time is
+ * Runs vm until it has taken the *left steps (BUDGET), it stands at
+ * boundary `boundary` (BOUNDARY), or it stops; *left is what remains. A
+ * boundary is numbered by its record count, icount + 1, as the
+ * reference's stop_at counts; `boundary` 0 runs to no boundary. A call's
+ * budget is the steps left, and a step costs at least one unit, so no
+ * call oversteps; a call that ends early on device work's units is
+ * followed by another. Under interactive time the host's time is
  * delivered after each return of the run loop, at most INTERACTIVE_SLICE
- * steps apart.
+ * steps apart: the virtual time at the boot's start plus the host time
+ * since then, one clock every call of the boot shares, so time spent
+ * between calls (saving an image) is delivered too.
  */
 static lm_cadr_status_t
-boot_run(lm_micro_machine_t *vm, const boot_options_t *o, lm_cadr_stop_t *stop)
+boot_run(lm_micro_machine_t *vm, const boot_options_t *o, const boot_clock_t *clock, uint64_t boundary,
+         uint64_t *left, lm_cadr_stop_t *stop)
 {
 	const lm_cadr_t *m = lm_micro_machine_cadr(vm);
-	uint64_t left = o->steps != 0 ? o->steps : UINT64_MAX;
-	uint64_t start = monotonic_us(), vtime = m->counts.vtime;
 
 	for (;;) {
 		uint64_t before = m->counts.steps;
-		uint64_t budget = o->interactive && left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : left;
-		lm_cadr_status_t status = lm_micro_machine_run(vm, budget, o->boundaries != 0, stop);
+		uint64_t budget = o->interactive && *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
+		lm_cadr_status_t status = lm_micro_machine_run(vm, budget, boundary != 0, stop);
 
-		left -= m->counts.steps - before;
-		if (status == LM_CADR_BOUNDARY && m->counts.icount + 1u >= o->boundaries)
+		*left -= m->counts.steps - before;
+		if (status == LM_CADR_BOUNDARY && m->counts.icount + 1u >= boundary)
 			return status;
 		if (status != LM_CADR_BOUNDARY && status != LM_CADR_BUDGET)
 			return status;
-		if (left == 0) {
+		if (*left == 0) {
 			*stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
 			return LM_CADR_BUDGET;
 		}
 		if (o->interactive)
-			lm_micro_machine_advance_time(vm, vtime + (monotonic_us() - start));
+			lm_micro_machine_advance_time(vm, clock->vtime + (monotonic_us() - clock->start));
 	}
 }
 
@@ -359,10 +407,16 @@ lm_boot_main(int argc, char **argv)
 	const lm_cadr_t *m;
 	FILE *screen = NULL;
 	bool dumped = true;
+	uint64_t left;
+	boot_clock_t clock;
+	size_t missed = 0;
+	bool at_boundary = false; /* the last run stopped at a boundary: the machine stands at icount + 1 */
+	bool ended = false;       /* the last run ended: BUDGET or a stop */
 
 	if (!parse_boot_options(argc, argv, &o)) {
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
-		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT] PROM DISK\n",
+		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT]\n"
+		      "               [--save-state-at B:OUT ...] PROM DISK\n",
 		      stderr);
 		return 2;
 	}
@@ -374,6 +428,24 @@ lm_boot_main(int argc, char **argv)
 		lm_micro_machine_free(vm);
 		return 2;
 	}
+	/*
+	 * An image is created when it is saved, never over an existing file:
+	 * one that exists already, or a path that cannot be looked up, is
+	 * refused now rather than at its boundary.
+	 */
+	for (size_t k = 0; k <= o.nsaves; k++) {
+		const char *path = k < o.nsaves ? o.saves[k].path : o.save;
+		struct stat st;
+
+		if (path == NULL)
+			continue;
+		errno = ENOENT; /* lstat leaves errno alone when it succeeds */
+		if (lstat(path, &st) == 0 || errno != ENOENT) {
+			fprintf(stderr, "lm boot: %s: %s\n", path, errno == ENOENT ? "exists" : strerror(errno));
+			lm_micro_machine_free(vm);
+			return 2;
+		}
+	}
 	/* Created before the run, so a long run never ends at a refused file. */
 	if (o.screen != NULL && (screen = lm_create_private(o.screen)) == NULL) {
 		fprintf(stderr, "lm boot: cannot create %s\n", o.screen);
@@ -382,8 +454,41 @@ lm_boot_main(int argc, char **argv)
 	}
 	if (o.interactive)
 		lm_micro_machine_set_interactive(vm);
-	status = boot_run(vm, &o, &stop);
 	m = lm_micro_machine_cadr(vm);
+	left = o.steps != 0 ? o.steps : UINT64_MAX;
+	clock = (boot_clock_t){.start = monotonic_us(), .vtime = m->counts.vtime};
+	/*
+	 * The images on the way, in boundary order: a run to each boundary
+	 * saves the machine there, or misses the image when it passes the
+	 * boundary (a loaded state beyond it, or the one the loaded state
+	 * stands at, since a run steps before it stops). Once a run ends
+	 * (BUDGET or a stop) every image left is missed. The run then goes on
+	 * to its own stop, unless it stands there already, as it would without
+	 * them.
+	 */
+	status = LM_CADR_BUDGET;
+	for (size_t k = 0; k < o.nsaves; k++) {
+		const save_at_t *at = &o.saves[k];
+
+		if (!ended && !(at_boundary && m->counts.icount + 1u >= at->boundary)) {
+			status = boot_run(vm, &o, &clock, at->boundary, &left, &stop);
+			at_boundary = status == LM_CADR_BOUNDARY;
+			ended = !at_boundary;
+		}
+		if (!at_boundary || m->counts.icount + 1u != at->boundary) {
+			missed++;
+			fprintf(stderr, "lm boot: the run did not stand at boundary %" PRIu64 ": %s not written\n",
+			        at->boundary, at->path);
+		} else if (!lm_micro_machine_save_state(vm, at->path, error, sizeof error)) {
+			fprintf(stderr, "lm boot: %s\n", error);
+			if (screen != NULL)
+				fclose(screen);
+			lm_micro_machine_free(vm);
+			return 2;
+		}
+	}
+	if (!ended && !(at_boundary && o.boundaries != 0 && m->counts.icount + 1u >= o.boundaries))
+		status = boot_run(vm, &o, &clock, o.boundaries, &left, &stop);
 	printf("stop %s: ", status_name(status));
 	print_stop_detail(stdout, &stop);
 	printf("steps %" PRIu64 "\nicount %" PRIu64 "\nvtime %" PRIu64 "\nevents %" PRIu64
@@ -406,5 +511,7 @@ lm_boot_main(int argc, char **argv)
 		fprintf(stderr, "lm boot: write error on %s\n", o.screen);
 		return 2;
 	}
+	if (missed > 0)
+		return 1;
 	return status == LM_CADR_BUDGET || status == LM_CADR_BOUNDARY ? 0 : 1;
 }
