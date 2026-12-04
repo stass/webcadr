@@ -45,6 +45,7 @@ conversion, with history, of the upstream fossil repository
 | Take boundary images before the boundary's deliveries | The state image export and the fixture windows' images are the machine before the boundary's deliveries (State image export, Fixture windows below); the window table is searched by binary search |
 | Write state image version 3 at an export | State image export below: the export and the fixture windows write version 3, the machine between two steps with its pending group, PDL buffer and device registers (`adapter-devs.c`), and `export_upc` exports before the first boundary; reset clears, and a mode-register write records, the whole mode byte |
 | Set the TV vertical flag at every tick, as the CADR does | The TV sets mode bit 4 at every 60 Hz tick whatever bit 3 holds and raises the Xbus interrupt only with bit 3 set; a bus reset clears bit 4 (device contract 8.2, 8.3). The microcode's 60-cycle work (the Chaosnet retry, the disk idle count, mouse tracking, the sequence-break clock) runs at the first Xbus interrupt entry after a tick |
+| Apply mouse events to the I/O board's counters; log and replay them | Every backend turns host pointer motion and button changes into mouse events applied to the counters and switches (switch 1 when pressed), and nothing writes A memory (device contract 7.3); the SDL3 backend queues them for the CPU thread, and deterministic mode takes, records and replays `mouse` lines (Deterministic mode below) |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
 revisions and licenses.
@@ -332,16 +333,17 @@ function of the disk, the configuration and the event log
   record run into the script (the boot's request and its connection index
   are the same in every run). In live mode `start_time` is ignored with a
   warning, and TIME answers the host clock.
-- **Inputs arrive at boundaries.** Keyboard codes and received Chaosnet
-  packets are delivered just before a macroinstruction is dispatched,
-  when the device can take them (keyboard buffer or receive buffer empty).
-  Disk transfers are synchronous in usim and are not inputs. The mouse is
-  not handled: live mouse input is ignored, and a `mouse` line is
-  refused (below). Record and replay require
+- **Inputs arrive at boundaries.** Keyboard codes, mouse events and
+  received Chaosnet packets are delivered just before a macroinstruction
+  is dispatched, when the device can take them (keyboard buffer or
+  receive buffer empty; the mouse counters take every event). Live mouse
+  input is queued and applied at a boundary like a live key. Disk
+  transfers are synchronous in usim and are not inputs. Record and replay require
   `[chaos] backend = local` (the `daemon` and `udp` backends change the
   receive buffer in ways the log does not capture, and reach real hosts).
-- **The record is private data.** It holds every keystroke and received
-  packet, and is created readable by its owner only.
+- **The record is private data.** It holds every keystroke, mouse event
+  and received packet (mouse events reveal menu choices as keystrokes
+  reveal text), and is created readable by its owner only.
 - **record** writes each delivered input with the count it was delivered
   at. **replay** delivers a log's events and ignores live input. With both,
   the record holds the replay's inputs as delivered, which turns a script
@@ -358,9 +360,9 @@ decimal and do not decrease:
 | `N chaos W...` | a received packet: the receive buffer's 16-bit words, octal |
 | `N mouse DX DY B` | mouse motion `DX`, `DY` (decimal, -2048 to 2047) added to the I/O board's counters and the switches pressed `B` (0-7: 1 `MOUSE-L`, 2 middle, 4 `MOUSE-R`); `docs/device-contract.md` 7.3 gives its form and meaning |
 
-T0 takes a `mouse` line (`src/core/events.c`); the pinned fork refuses
-it as an unknown kind (`adapter-events.c` 309), and `TODO.md` holds the
-fork's change. The header stays at version 2, since a reader without the
+T0 (`src/core/events.c`) and the fork (`adapter-events.c` 362-373) take
+a `mouse` line, and the fork records each delivered mouse event as one
+with single spaces. The header stays at version 2, since a reader without the
 kind refuses a log that has it rather than misreading it.
 
 The guest reads the mouse only when `TRACK-MOUSE` runs, at an Xbus

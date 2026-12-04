@@ -475,7 +475,7 @@ time. Under deterministic time keyboard words, mouse events (7.3) and
 packets are one log, delivered in order: at each boundary the engine
 takes events whose count has been reached while the head event's device
 can take it, so a word or packet its device cannot take holds back every
-later event (`adapter-events.c` 617-619). A word not taken
+later event (`adapter-events.c` 734-736). A word not taken
 stays in the host's queue, outside the record. The microcode's handler
 reads 764102 and then 764100 (`uc-interrupt` 120-128), which clears
 bit 5 and lets the next word in.
@@ -536,7 +536,7 @@ changes nothing included: a convention, since the board sets bit 4 only
 for a change (`iob` 46-47). A logged event is a change by definition,
 so delivery never depends on the counters' state; System 100 does not
 read CSR bit 4 for the mouse (`TRACK-MOUSE` reads 764104 whatever it
-holds), and usim sets it at every call (`iob.c` 127). The range is what one `TRACK-MOUSE` reading
+holds), and usim sets it at every event (`iob.c` 129). The range is what one `TRACK-MOUSE` reading
 can carry; events taken between two readings add, and their sum reads
 as itself only while it stays in the range, as on the CADR. The runtime
 has no remote mouse (CSR bit 0, the mouse through the keyboard, `iob`
@@ -565,17 +565,16 @@ the readers as for every line: the fork accepts runs of spaces and tabs,
 T0 exactly one space; this changes which lines are accepted, never what
 an accepted line does.
 
-usim's SDL3 backend, the reference build's, instead writes the host
-pointer's position into `A-MOUSE-X` and `A-MOUSE-Y` and sets
-`A-MOUSE-WAKEUP`, passing counters of 0 to the board (`sdl3-mouse.c`
-55-75, `iob.c` 113-133); the X11 and SDL2 backends write A memory the
-same way (`mouse.c` 37-52). The SDL3 backend stores a switch as 0 when pressed and 1 when released
-(`sdl3-mouse.c` 103-121). That is not equivalent: it bypasses the bus
-and `TRACK-MOUSE`'s scaling, hysteresis and buttons buffer, so the
-cursor and the guest's A memory differ from what the counters produce.
-It is a deviation (`mouse_input`), and `TODO.md` holds the fork's change
-to the counters; the fork ignores the mouse under deterministic time, so
-lockstep cannot see the difference.
+The reference fork applies a mouse event exactly so, through one entry
+(`iob.c` 111-134), and nothing in it writes A memory. Its event log
+takes and records the `mouse` line in this form (`adapter-events.c`
+40-50, 439-446). Its host backends turn pointer motion and button changes
+into events (`mouse.c` 30-52, `sdl3-mouse.c` 19-30, 88-140), which the
+SDL3 backend queues for the CPU thread to apply, at a boundary under
+deterministic time and from `iob_poll` under live time
+(`adapter-events.c` 61-65). That every event sets CSR bit 4, and that the
+counters take events whatever CSR bit 0 holds, rest on usim
+(`mouse_input`).
 No release source found enables vector 264 for the mouse; the serial
 interface's channel uses vector 264 (`sys/io1/serial.lisp` 348-358).
 
@@ -866,7 +865,7 @@ usim's behaviour unless marked:
 | `power_on` (I/O board) | ready bits random | 0 |
 | `keyboard_input` | later key replaces an unread one | host queue, offered while CSR bit 5 is clear |
 | `boot_word` | (usim queues it behind unread keys) | taken at once (safety: a hung guest cannot refuse the reset) |
-| `mouse_input` | (usim writes A memory) | the documents' counters (deviation: no host write into internal memory) |
+| `mouse_input` | CSR bit 4 set for a change; remote mouse (CSR bit 0) | bit 4 set at every event; the counters take events whatever bit 0 holds |
 | `iob_interrupts` | ready bits request while set | edge at the event, not held |
 | `mode` (TV) | bits 5-7 read-only sync status | every bit as written |
 | `vertical_interrupt` | the flag set at every frame; interrupt only with bit 3 (`cadrtv/nxbctl`) | the flag at every tick; interrupt only with bit 3, requested at the tick and latched (`xbus_line`) |

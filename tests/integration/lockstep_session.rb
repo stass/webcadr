@@ -15,9 +15,9 @@ require "tmpdir"
 # lm boot replays that log on T0 in one run to the last checkpoint,
 # saving an image at each earlier one (--save-state-at) and at its stop
 # (--save-state). Shared by test_g2_images.rb, test_s4_errors.rb,
-# test_s4_gc.rb and test_s4_windows.rb, which include it in a
-# Minitest::Test and call assert_lockstep_session: its methods make
-# Minitest assertions and read LM (the lm binary) and LM_REF (the
+# test_s4_gc.rb, test_s4_windows.rb and test_mouse_lockstep.rb, which
+# include it in a Minitest::Test and call assert_lockstep_session: its
+# methods make Minitest assertions and read LM (the lm binary) and LM_REF (the
 # reference build and the release disk) from the environment, and
 # LM_MEASURE_DIR (where to keep the session's measurement file,
 # docs/lockstep.md section 2). The reference's disk copies are always

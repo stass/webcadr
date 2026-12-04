@@ -40,21 +40,17 @@ that falls outside or between its packages.
   loses characters, most likely by outrunning the guest's keyboard buffer
   (E10's first run). Scripts pace input by hand (docs/reference.md); a per-character
   minimum interval in the event would make `type` safe for any length.
-- [Medium] usim fork (`iob.c`, `sdl3-mouse.c`, `adapter-events.c`): the
-  mouse backends write `A-MOUSE-X/Y` and `A-MOUSE-WAKEUP` instead of
-  moving the I/O board's counters (the `mouse_input` deviation,
-  docs/device-contract.md 7.3), the SDL3 switches read 0 when pressed,
-  and deterministic mode ignores the mouse. Apply the `mouse` event to
-  the counters, log and record it, and feed live input through the
-  same queue; the change, its tests and an owner decision on pointer
-  capture are in docs/todo-mouse.md section 1.
+- [Low] usim fork (`mouse.c`, `sdl2.c`): the X11 and SDL2 mouse backends
+  keep the pointer's baseline when it leaves the window, and the SDL2
+  change has not been seen to compile. Record and replay refuse these
+  builds, so lockstep never runs them; the items and an owner decision on
+  pointer capture are in docs/todo-mouse.md section 1.
 - [Low] usim fork (`sdl3-keyboard.c`, `iob.c`): live keys are applied
   from the SDL main thread (`iob_set_keyboard_ready`) while the CPU
   thread clears CSR bit 5 on a read of 764100, both read-modify-writes
   of `iob_csr`, so a race can restore bit 5 and deliver a word twice
   (inferred from the code; the thread structure is not traced). Queue
-  live keys to the CPU thread as docs/todo-mouse.md section 1 does for
-  the mouse.
+  live keys to the CPU thread as `adapter_post_mouse` does for the mouse.
 - [Medium] usim fork: a keyboard boot code delivered at a boundary calls
   `machine_control_boot` inside the dispatch microinstruction, whose `dsp()`
   then overwrites `npc`; the reboot starts only after `npc` wraps, and
@@ -998,11 +994,12 @@ that falls outside or between its packages.
 ## Planned features
 
 - [Medium] tests/integration/test_s4_windows.rb: S4.2's scripted pointer
-  session (plan.md) cannot be written until the fork's mouse item lands
-  and the E12 run `b1` halt is explained;
-  test_s4_windows.rb drives the window system from the keyboard only.
-  docs/todo-mouse.md section 2 sketches it: run `(si:setup-cpt)`, home
-  the cursor, move it,
+session (plan.md) is not written: test_s4_windows.rb drives the window
+system from the keyboard only, and check-mouse-lockstep compares device
+state only, at an idle Listener where the guest does not read the
+counters. It waits on the E12 run `b1` halt being explained.
+docs/todo-mouse.md section 2 sketches it: run `(si:setup-cpt)`, home
+the cursor, move it,
   click the right button twice for the System menu, and compare in
   lockstep with the reference.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet

@@ -188,7 +188,7 @@ The E items are the guest-side experiments. Each note is
 | E11 | `LOD2` and the disk: partitions, size (257.1 MiB unpacked), no local file system in the band | Settled except a file system created in `FILE` and kept across a reboot | The file peer (11.1); the in-memory disk (10.2) |
 | E12 | Which device registers Lisp itself touches, and which paths the interrupt microcode buffers | Observed for the IOB and Chaosnet CSRs, mouse register 1, the microsecond clock | Devices are modelled at register level in any case (7.2) |
 | E13 | A module instantiated in the worker installs over stub slots in the core's function table | Settled in Node and in Playwright's Chromium, Firefox and WebKit; the installed Safari is open | T1 linking (9.3) |
-| E14 | usim replays deterministically from a recorded event log | Settled, except that the mouse is not recorded | Lockstep (13.1) |
+| E14 | usim replays deterministically from a recorded event log | Settled; the fork records and replays mouse events too (`check-mouse-lockstep`) | Lockstep (13.1) |
 | E15 | Physical memory size is a configuration value | Open until H6d closes: the microcode sizes memory by probing; the cold-load sizes are extracted (`layout.json`) | Configured memory (7.1) |
 
 ## 4. The processor
@@ -996,7 +996,7 @@ for everything in it [4]; `muir-sys` and `muir-sim` are AGPLv3-or-later
 | A divergence is harder to read than a named unimplemented operation, and the clean-room hand-off slows it | Locating is mechanical; the micro record carries the macroinstruction disassembly beside it; the specification role's output is a small failing vector |
 | T0 in Wasm is slower than usim, or T1 gains too little, or an engine cannot instantiate its module | Reported; the checkpoint hides boot time; H16 runs before the emitter is written; the product runs on T0 |
 | AGPL data in tests and assets is handled incorrectly | Committed fixtures with provenance; separate assets, notices and corresponding source are a release checklist item |
-| The reference's devices differ from the CADR's (the mouse) | A deviation the fork adopts; until then deterministic mode follows the reference and the discrepancy is recorded |
+| The reference's devices differ from the CADR's | A deviation the fork adopts; until then deterministic mode follows the reference and the discrepancy is recorded |
 | An idle machine uses a full core | The host policy of 8.2, measured in the browser |
 | Only V8 is measured | The measurement runs SpiderMonkey and JavaScriptCore; plan on 1.1 to 1.5 times native until then |
 

@@ -2,39 +2,26 @@
 
 The mouse event is specified in `docs/device-contract.md` 7.3 (the
 device and the `mouse` line) and `profiles/100/devices.json` iob
-`mouse_input`. Two pieces of work remain, in this order: the usim fork
-applies and records it, and S4.2's scripted pointer session uses it.
-`TODO.md` summarises each.
+`mouse_input`. The usim fork applies, records and replays it; what
+remains is the fork's other backends and the pointer capture decision
+(section 1), and S4.2's scripted pointer session, which uses it
+(section 2). `TODO.md` summarises each.
 
 ## 1. The usim fork
 
-Files: `iob.c`, `sdl3-mouse.c`, `mouse.c`, `adapter-events.c`.
+Files: `mouse.c`, `sdl2.c`, `x11.c`, `sdl3-mouse.c`.
 
-The mouse backends write `A-MOUSE-X/Y` and `A-MOUSE-WAKEUP` instead of
-moving the I/O board's counters (the `mouse_input` deviation), and
-deterministic mode ignores the mouse. The change:
+Record and replay refuse a build other than SDL3 (`adapter-events.c`
+669-671), and `reference/build-usim.sh` builds SDL3, so lockstep never
+runs the X11 and SDL2 backends. Two items remain in them:
 
-1. One device entry applies a mouse event as 7.3 states: the X and Y
-   counters plus dx and dy modulo 4096, masked with octal `07777` (where
-   `iob.c` 125-126 masks hex `0x7777`); 764104 bits 14-12 set to the
-   switches; the raw encoder bits 0; CSR bit 4 set; vector 264 only with
-   CSR bit 1. Nothing writes A memory.
-2. The event log takes `N mouse DX DY B` in exactly 7.3's form and
-   ranges and refuses anything else. A mouse event is delivered at a
-   boundary in log order like a key and is always taken. record writes
-   each delivered mouse event with single spaces, and the private-data
-   bullet of `docs/reference.md` names mouse events, which reveal menu
-   choices as keystrokes reveal text.
-3. Live input becomes events through one funnel: the SDL3 backend turns
-   host changes into mouse events (relative motion in counts, each event
-   clamped to the range; the switches with 1 pressed, SDL button 1 tail,
-   2 middle, 3 head, where `sdl3-mouse.c` 103-121 stores 0 when pressed)
-   and queues them; the CPU thread applies them at a boundary, under
-   record and in live mode alike, so no host thread changes `iob_csr` or
-   the counters.
-4. `docs/reference.md` (the `mouse` row and the paragraph after the
-   table, the inputs bullet) and `design.md`'s E14 row describe the
-   fork once it lands, with the pin moved.
+1. The SDL2 backend's change (`sdl2.c`, motion, press and release as
+   separate `mouse_event` calls) is not built by `reference/build-usim.sh`
+   and has not been seen to compile; build it once (`make sdl2`).
+2. The X11 and SDL2 backends (`mouse.c`) reset the pointer's baseline
+   only at a warp, not when the pointer leaves the window, as the SDL3
+   backend does (`sdl3_mouse_leave`); re-entering the window elsewhere
+   moves the guest's cursor by the distance travelled outside.
 
 Owner decision: whether live SDL3 mode captures the host pointer
 (relative mode) so the guest's cursor is the only one, as design.md's
@@ -42,10 +29,6 @@ browser host does ("pointer events with capture"); the warp that reads
 `A-MOUSE-X/Y` to move the host pointer then goes. Recommended, with a
 documented release key, since a captured pointer otherwise traps the
 user.
-
-Tests: a replayed log with mouse lines gives the same trace twice,
-recording a replay reproduces its mouse lines, and each malformed line
-is refused.
 
 ## 2. S4.2's scripted pointer session
 

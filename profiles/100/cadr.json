@@ -68,7 +68,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "0f668fab68c4e45c4d148d8d1384e034a19ac901"
+      "commit": "b25bfb7194071fc1429bf6ccd37c8fc1bb529930"
     }
   },
   "word": {
@@ -1287,7 +1287,7 @@
      "default": "The trap clears the OA register, as usim's boot does.",
      "default_basis": "usim"},
     {"name": "boot_sources", "statement": "A boot is started by the diagnostic interface (mode bit 7), a panel button, the bus interface, a Chaosnet message sequence, or the keyboard's left and right control-meta, whose accompanying character is available to the bootstrap.",
-     "sources": [{"doc": "memo", "section": "Self Bootstrapping", "lines": [1703, 1712]}, {"doc": "usim", "file": "iob.c", "lines": [88, 100]}]},
+     "sources": [{"doc": "memo", "section": "Self Bootstrapping", "lines": [1703, 1712]}, {"doc": "usim", "file": "iob.c", "lines": [85, 97]}]},
     {"name": "prom_duties", "statement": "The PROM clears the internal memories, resets the Unibus before using it, enables error halts, sets the normal speed, runs self-tests, loads the microload and the initial main memory from the disk, and enters the microcode through the diagnostic interface. A failed self-test loops with the failure visible in the PC.",
      "sources": [{"doc": "memo", "section": "Self Bootstrapping", "lines": [1719, 1729]}, {"doc": "promh", "lines": [355, 416]}]},
     {"name": "prom_exit", "statement": "The PROM writes 44 (octal: PROM-disable and error stop) to the mode register by a VMA-START-WRITE to virtual address 1005, which its map sends to Unibus 766012, in the delay slot of a jump to location 6. PROM locations 6 and 7 are a loop that counts Q-R down from 256, and the microload holds the same two words there. When the count runs out the loop falls through to location 10, where the PROM halts at its FAILED-TO-JUMP-INTO-RAM address and the microload's own code starts; the machine reaches the microload's if the write takes effect while the loop runs.",

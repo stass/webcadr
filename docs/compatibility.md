@@ -27,7 +27,8 @@ Node, and prints a skip message without it.
 | The typed session | The whole version 3 state image at boundaries 1, 160,010,000, 160,060,000 and 250,000,000, byte for byte; `lm state-diff` reports any difference (`tests/integration/test_g2_images.rb`) | `check-g2` | G2 |
 | The error-handler session: from the typed session's date, `(car 5)` inspected with Control-B and proceeded with a replacement argument, `foo` proceeded with a value, `(cons 1)` aborted, each in the debugger (`tests/integration/test_s4_errors.rb`) | The whole version 3 state image at boundaries 225,000,000, 272,000,000 and 305,000,000, one after each error's handling, and the screen at the last, byte for byte; `lm state-diff` reports any difference | `check-s4-errors` | S4.1 |
 | The collector session: from the typed session's date, `(gc-on)` (its two questions answered y and n, keeping it incremental; it flips at once), `(gc-status)`, an allocating loop, a flip forced with `(si:gc-flip-now)`, `(gc-status)`, a second allocating loop and `(gc-status)` (`tests/integration/test_s4_gc.rb`) | The whole version 3 state image at boundaries 192,000,000, 218,000,000, 238,000,000 and 300,000,000, after the first flip and its status, the first loop, the forced flip and the last status, and the screen at the last, byte for byte; `lm state-diff` reports any difference | `check-s4-gc` | S4.3 |
-| The window-system session: from the typed session's date, System E selects the editor, `(defun two (x) (list x x))` is typed into its buffer and evaluated with Control-Shift-E, System P selects Peek, a space dismisses its help and p selects its process display, and System L returns to Lisp Listener 1, where `(two 12)` prints `(12 12)` (`tests/integration/test_s4_windows.rb`) | The whole version 3 state image at boundaries 188,000,000, 199,000,000, 218,000,000 and 245,000,000, on the editor with the definition evaluated, Peek's help, Peek's process display and the Listener with the value, and the screen at the last, byte for byte; `lm state-diff` reports any difference. The keyboard only: the pointer half of S4.2 needs mouse events in both machines' event logs (TODO.md) | `check-s4-windows` | S4.2 |
+| The window-system session: from the typed session's date, System E selects the editor, `(defun two (x) (list x x))` is typed into its buffer and evaluated with Control-Shift-E, System P selects Peek, a space dismisses its help and p selects its process display, and System L returns to Lisp Listener 1, where `(two 12)` prints `(12 12)` (`tests/integration/test_s4_windows.rb`) | The whole version 3 state image at boundaries 188,000,000, 199,000,000, 218,000,000 and 245,000,000, on the editor with the definition evaluated, Peek's help, Peek's process display and the Listener with the value, and the screen at the last, byte for byte; `lm state-diff` reports any difference. The keyboard only: the pointer half of S4.2 needs `(si:setup-cpt)` and waits on the E12 run `b1` halt (TODO.md) | `check-s4-windows` | S4.2 |
+| Mouse events: from the typed session's date, four `mouse` lines at the idle Listener, both counters wrapped below 0 and the head switch pressed and released (`tests/integration/test_mouse_lockstep.rb`) | The whole version 3 state image at boundary 172,000,000, after the mouse lines, byte for byte, the I/O board's counters, switches and CSR included; the screen is not compared: without `(si:setup-cpt)` the guest does not read the counters at an idle Listener (`profiles/100/evidence/E12.md`, Idle mouse tracking) | `check-mouse-lockstep` | |
 | The Wasm core under Node against native T0 on the typed session's log | The state images, the final screen and the record digest over every boundary, byte for byte (`tests/integration/test_g2w_images.rb`). By default the checkpoints are boundaries 1 and 2,000,000 and the log's first keys are moved to fall due from boundary 1,000,000; `LM_G2W_FULL=1` replays the log unchanged to `check-g2`'s checkpoints | `check-g2w` | G2w |
 
 `check-g2w` compares the Wasm core with native T0, and `check-g2` native
@@ -36,10 +37,11 @@ and the committed log is the one `check-g2` records, so together they
 make the Wasm core's images the reference's; the default run shares only
 boundary 1 with `check-g2`.
 
-Behaviour outside these workloads is not compared: anything after
-boundary 250,000,000, any input other than the typed session, and any
-device use the session does not make (the mouse, Chaosnet, the serial
-interface, and disk transfers other than the boot's and the session's).
+Behaviour outside these workloads is not compared: anything after a
+session's last checkpoint, any input other than the sessions', and any
+device use the sessions do not make (the mouse beyond the device state
+above, Chaosnet, the serial interface, and disk transfers other than the
+boot's and the sessions').
 
 ## A boot signal on a running machine
 

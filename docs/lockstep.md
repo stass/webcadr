@@ -318,4 +318,5 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | The error-handler session's whole images at three checkpoints and its last screen | `tests/integration/test_s4_errors.rb`, `make check-s4-errors` (reference) |
 | The collector session's whole images at four checkpoints across two flips and its last screen | `tests/integration/test_s4_gc.rb`, `make check-s4-gc` (reference) |
 | The window-system session's whole images at four checkpoints, one on each screen it shows, and its last screen | `tests/integration/test_s4_windows.rb`, `make check-s4-windows` (reference) |
+| Mouse events' whole image (the I/O board's counters, switches and CSR) at a checkpoint after them | `tests/integration/test_mouse_lockstep.rb`, `make check-mouse-lockstep` (reference) |
 

@@ -79,7 +79,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "0f668fab68c4e45c4d148d8d1384e034a19ac901"
+      "commit": "b25bfb7194071fc1429bf6ccd37c8fc1bb529930"
     }
   },
   "devs": {
@@ -1794,16 +1794,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                302,
-                303
+                300,
+                301
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                387,
-                388
+                385,
+                386
               ]
             },
             {
@@ -1845,16 +1845,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                148,
-                154
+                146,
+                152
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                312,
-                314
+                310,
+                312
               ]
             }
           ]
@@ -1883,8 +1883,8 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                155,
-                161
+                153,
+                159
               ]
             },
             {
@@ -1929,8 +1929,8 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                162,
-                169
+                160,
+                167
               ]
             },
             {
@@ -1966,21 +1966,21 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                170,
-                177
+                168,
+                175
               ]
             },
             {
               "doc": "usim",
-              "file": "sdl3-mouse.c",
+              "file": "iob.c",
               "lines": [
-                54,
-                75
+                111,
+                134
               ]
             }
           ],
           "status": "unverified",
-          "discrepancy": "iob.text: bits 12-15 carry the raw X and Y encoder inputs. usim's SDL3 build passes 0 for both.",
+          "discrepancy": "iob.text: bits 12-15 carry the raw X and Y encoder inputs. usim keeps only the 12-bit counter in the register, so they read 0 (iob.c 115-116, 127).",
           "confirm": "H11: the I/O board schematic; the microcode's TRACK-MOUSE reads only the counters and the switches (uc-track-mouse 137-182)",
           "default": "usim's: bits 15-12 read 0.",
           "default_basis": "usim"
@@ -2010,16 +2010,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                205,
-                221
+                203,
+                219
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                324,
-                338
+                322,
+                336
               ]
             }
           ],
@@ -2052,16 +2052,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                225,
-                229
+                223,
+                227
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                339,
-                342
+                337,
+                340
               ]
             }
           ],
@@ -2087,16 +2087,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                302,
-                303
+                300,
+                301
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                387,
-                388
+                385,
+                386
               ]
             }
           ],
@@ -2133,16 +2133,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                233,
-                238
+                231,
+                236
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                437,
-                444
+                551,
+                558
               ]
             }
           ]
@@ -2171,8 +2171,8 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                239,
-                243
+                237,
+                241
               ]
             }
           ]
@@ -2201,32 +2201,32 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                245,
-                249
+                243,
+                247
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                349,
-                367
+                347,
+                365
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                462,
-                466
+                576,
+                580
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                617,
-                621
+                734,
+                738
               ]
             },
             {
@@ -2272,16 +2272,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                251,
-                255
+                249,
+                253
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                387,
-                388
+                385,
+                386
               ]
             }
           ],
@@ -2307,16 +2307,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                302,
-                303
+                300,
+                301
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                387,
-                388
+                385,
+                386
               ]
             }
           ],
@@ -2341,16 +2341,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                286,
-                292
+                284,
+                290
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                381,
-                386
+                379,
+                384
               ]
             }
           ],
@@ -2375,16 +2375,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                294,
-                300
+                292,
+                298
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                387,
-                388
+                385,
+                386
               ]
             }
           ],
@@ -2411,20 +2411,20 @@
               "file": "iob.c",
               "lines": [
                 37,
-                40
+                42
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                79,
-                81
+                78,
+                78
               ]
             }
           ],
           "status": "unverified",
-          "discrepancy": "iob.text: CSR bits 0-3 power up 0 and bits 4-6 (the ready bits) power up random; the other registers' power-on values are not given. usim's -w warm start presets keyboard_word to the boot code 062 and sets CSR bit 5 before the first boot (iob.c 440-449), so that the first PROM run takes the warm path; the oracle runs cold boots only (reference/run-usim.sh never passes -w, and the state image export refuses a warm boot), and the record's power-on values are the cold boot's.",
+          "discrepancy": "iob.text: CSR bits 0-3 power up 0 and bits 4-6 (the ready bits) power up random; the other registers' power-on values are not given. usim's -w warm start presets keyboard_word to the boot code 062 and sets CSR bit 5 before the first boot (iob.c 439-448), so that the first PROM run takes the warm path; the oracle runs cold boots only (reference/run-usim.sh never passes -w, and the state image export refuses a warm boot), and the record's power-on values are the cold boot's.",
           "confirm": "H11: the I/O board schematic; lockstep from power-on compares the record",
           "default": "usim's: every register 0.",
           "default_basis": "usim"
@@ -2451,24 +2451,24 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                87,
-                108
+                84,
+                105
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                376,
-                395
+                450,
+                472
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                397,
-                408
+                474,
+                485
               ]
             }
           ],
@@ -2493,8 +2493,8 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                87,
-                102
+                84,
+                99
               ]
             },
             {
@@ -2589,42 +2589,42 @@
             },
             {
               "doc": "usim",
-              "file": "adapter-events.c",
-              "lines": [
-                26,
-                27
-              ]
-            },
-            {
-              "doc": "usim",
-              "file": "sdl3-mouse.c",
-              "lines": [
-                55,
-                121
-              ]
-            },
-            {
-              "doc": "usim",
-              "file": "mouse.c",
-              "lines": [
-                37,
-                52
-              ]
-            },
-            {
-              "doc": "usim",
               "file": "iob.c",
               "lines": [
-                113,
-                133
+                111,
+                134
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                40,
+                50
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                61,
+                65
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                439,
+                446
               ]
             }
           ],
           "status": "unverified",
-          "discrepancy": "usim's mouse backends write the host pointer's position into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leave the I/O board counters 0, setting only the switches and CSR bit 4; this bypasses the bus and TRACK-MOUSE's scaling, hysteresis and buttons buffer, so it is not equivalent to the counters. The SDL3 backend stores a switch as 0 when pressed and 1 when released, against iob.text and TV:MOUSE-BUTTONS (1 for each button held down), and its counter encoding masks a count with hex 7777 where octal 7777 is meant (iob.c 125-126). The fork ignores the mouse under deterministic time, so lockstep cannot see the difference; TODO.md holds the fork's change to the counters and the mouse event line.",
-          "confirm": "The S4.2 pointer session in lockstep with the fork once it applies mouse lines to the counters: its micro records show TRACK-MOUSE reading the counters and moving A-MOUSE-X and A-MOUSE-Y, and the session's screens show the cursor and the menu it clicks for. No release source found enables vector 264 for the mouse (the serial channel uses 264); a register trace of a session with CSR writes would show whether any sets CSR bit 1. A register trace of the CSR writes over a session would confirm that none sets bit 0.",
-          "default": "The documents' counters.",
-          "default_basis": "deviation"
+          "discrepancy": "iob.text: the board sets CSR bit 4 when the counters or switches change (iob 46-47). usim sets it at every event, one that changes nothing included (iob.c 111-134), the convention the statement gives; a logged event is a change by definition, and System 100 does not read CSR bit 4 for the mouse. The documents do not say whether the counters take motion while CSR bit 0 (remote mouse) is set; usim feeds them whatever bit 0 holds.",
+          "confirm": "H11: the I/O board schematic shows whether the board sets CSR bit 4 for an event that changes nothing and whether CSR bit 0 stops the counters; System 100 never reads CSR bit 4 for the mouse, so no lockstep shows the first. The S4.2 pointer session in lockstep with the reference: its micro records show TRACK-MOUSE reading the counters and moving A-MOUSE-X and A-MOUSE-Y, and its screens show the cursor and the menu it clicks for. No release source found enables vector 264 for the mouse (the serial channel uses 264); a register trace of the CSR writes over a session would show whether any sets bit 1 or bit 0.",
+          "default": "usim's: every event sets CSR bit 4, and the counters take events whatever CSR bit 0 holds.",
+          "default_basis": "usim"
         },
         {
           "name": "iob_interrupts",
@@ -2641,24 +2641,24 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                103,
-                107
+                100,
+                104
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                128,
-                132
+                129,
+                131
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                617,
-                621
+                734,
+                738
               ]
             },
             {
@@ -2699,8 +2699,8 @@
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                602,
-                616
+                719,
+                733
               ]
             }
           ]
@@ -2721,23 +2721,23 @@
               "file": "adapter-events.c",
               "lines": [
                 11,
-                25
+                22
               ]
             },
             {
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                437,
-                444
+                551,
+                558
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                233,
-                238
+                231,
+                236
               ]
             }
           ]
@@ -2750,16 +2750,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                312,
-                323
+                310,
+                321
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                343,
-                348
+                341,
+                346
               ]
             }
           ],
@@ -3147,8 +3147,8 @@
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                602,
-                616
+                719,
+                733
               ]
             },
             {
@@ -3361,16 +3361,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                261,
-                264
+                259,
+                262
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                372,
-                375
+                370,
+                373
               ]
             }
           ],
@@ -3423,16 +3423,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                265,
-                268
+                263,
+                266
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                376,
-                380
+                374,
+                378
               ]
             }
           ],
@@ -3514,16 +3514,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                273,
-                275
+                271,
+                273
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                376,
-                380
+                374,
+                378
               ]
             }
           ],
@@ -3563,8 +3563,8 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                276,
-                280
+                274,
+                278
               ]
             },
             {
@@ -3600,16 +3600,16 @@
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                281,
-                284
+                279,
+                282
               ]
             },
             {
               "doc": "usim",
               "file": "iob.c",
               "lines": [
-                387,
-                388
+                385,
+                386
               ]
             }
           ],
@@ -3724,8 +3724,8 @@
               "doc": "usim",
               "file": "adapter-events.c",
               "lines": [
-                376,
-                395
+                450,
+                472
               ]
             },
             {
@@ -3746,7 +3746,7 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "iob.text: the interface itself takes only packets for its host number or for host 0 (or any with match any destination), aborts one that arrives while the buffer is full and counts it in lost count. usim's peer filters by destination before offering, and offers only into an empty buffer. Live usim's local backend also offers only while the buffer is empty and CSR bit 4 (receive enable) is set (uch11-local.c 441-454); deterministic replay, the reference for lockstep, delivers whenever the buffer is empty, whatever the CSR holds (adapter-events.c 384-392), as stated. A reset or receiver clear (CSR bits 13, 3) with a packet unread leaves receive_size 0 and receive_empty clear, after which usim offers no further packet until a loopback or self-addressed one; the microcode's word count is bits 11-4 of the bit count, so a packet over 255 words (decimal) leaves words unread and reaches that state.",
+          "discrepancy": "iob.text: the interface itself takes only packets for its host number or for host 0 (or any with match any destination), aborts one that arrives while the buffer is full and counts it in lost count. usim's peer filters by destination before offering, and offers only into an empty buffer. Live usim's local backend also offers only while the buffer is empty and CSR bit 4 (receive enable) is set (uch11-local.c 441-454); deterministic replay, the reference for lockstep, delivers whenever the buffer is empty, whatever the CSR holds (adapter-events.c 458-466), as stated. A reset or receiver clear (CSR bits 13, 3) with a packet unread leaves receive_size 0 and receive_empty clear, after which usim offers no further packet until a loopback or self-addressed one; the microcode's word count is bits 11-4 of the bit count, so a packet over 255 words (decimal) leaves words unread and reaches that state.",
           "confirm": "Not observable in lockstep, where both take the logged packets at the same boundaries; H11 for the hardware",
           "default": "usim's: the host filters and queues; the device takes a packet only when empty.",
           "default_basis": "usim"
@@ -4175,8 +4175,8 @@
           "doc": "usim",
           "file": "iob.c",
           "lines": [
-            434,
-            437
+            433,
+            436
           ]
         },
         {

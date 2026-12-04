@@ -120,7 +120,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep fuzz FORCE
 
 all: native wasm
 
@@ -458,6 +458,16 @@ check-s4-gc: $(LM_BIN)
 # Skipped, with a message, without it.
 check-s4-windows: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_s4_windows.rb
+
+# Mouse events in lockstep (tests/integration/test_mouse_lockstep.rb): from
+# the typed session's date, four `mouse` lines at the idle Listener (a
+# wrap of the counters below 0, a switch pressed and released), T0's
+# whole state image against the reference's at a checkpoint after them.
+# Device state only: the screen is not compared. Not part of check: it
+# needs the reference build and runs both machines for minutes. Skipped,
+# with a message, without it.
+check-mouse-lockstep: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_mouse_lockstep.rb
 
 # Gate G2w: the Wasm core under Node (tools/wasm-boot.mjs) replays the
 # typed session and its state images and screen must equal lm boot's
