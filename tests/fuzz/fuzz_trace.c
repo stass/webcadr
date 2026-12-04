@@ -3,7 +3,7 @@
 
 /*
  * libFuzzer target for the lockstep trace reader (tools/lm/lockstep.h,
- * docs/lockstep.md 9): the first input byte's low bit sets `comments`,
+ * docs/lockstep.md 3): the first input byte's low bit sets `comments`,
  * so both modes are fuzzed, and the rest is read as a whole trace, line by
  * line, to its end or its first refusal.
  */

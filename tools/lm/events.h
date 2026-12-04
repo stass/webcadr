@@ -6,7 +6,7 @@
 
 /*
  * A replayed event log (docs/reference.md, Deterministic mode;
- * docs/lockstep.md 4 and 9), checked whole before a run and offered to
+ * docs/lockstep.md 2), checked whole before a run and offered to
  * the interpreter as its event source (lm_events_t).
  *
  * The source yields each event in turn: `key CODE` as a key event with

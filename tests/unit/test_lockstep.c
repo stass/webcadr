@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The lockstep pieces of tools/lm (docs/lockstep.md 3, 5.3, 9): the
+ * The lockstep pieces of tools/lm (docs/lockstep.md 2 and 3): the
  * digest against a byte-wise FNV-1a written here, the trace line parser
  * and stream reader, and the event log reader.
  */

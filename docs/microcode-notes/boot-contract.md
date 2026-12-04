@@ -6,9 +6,9 @@ Specifies no code: microcode 323 implements what it describes. The design.md ref
 cold boot directly from a disk image, without running the PROM or the
 microcode. This contract says what that state is and how each part of it
 is made. It is correct when the result equals the oracle's export at
-boundary 1 (`s07v2-first`), compared as `docs/lockstep.md` section 5.3
-compares a checkpoint, with the exclusions of `docs/state-contract.md`
-section 5 and nothing else (design 10.2, plan S3.1).
+boundary 1 (`s07v2-first`), compared as `lm state-diff` compares a checkpoint
+(`docs/lockstep.md` section 1), with the exclusions `docs/microcode-engine.md`
+7.2 names and nothing else (design 10.2, plan S3.1).
 
 The evidence is E6 (`profiles/100/evidence/E6.md`), which read the PROM
 and cold-boot microcode and compared an earlier export word by word.
@@ -25,7 +25,7 @@ the word with data type `DTP-FIX` (5) and pointer n: `1200000000` + n.
 
 ## 1. What `lm_boot` shares with `lm_load`
 
-`lm_load` (`include/lm/load.h`, `docs/lockstep.md` section 2) fills an
+`lm_load` (`include/lm/load.h`, `docs/state-contract.md` section 5) fills an
 `lm_t` from a state image. `lm_boot` fills the same `lm_t` from a disk.
 They differ only in where the values come from; the result has the same
 shape:
@@ -33,7 +33,7 @@ shape:
 * the store, `configured_frames` frames, every frame present (a boot is
   never partial);
 * the page hash table declared to the funnel from its origin, index mask,
-  index limit and the wired size (lockstep 2, step 3);
+  index limit and the wired size;
 * `a_memory` holding the A-memory window set of state contract 1.2 (the
   Lisp-visible words and the Lisp-named temporaries 215-217) and the
   device-model words, and nothing else, with the A-memory window's
@@ -415,7 +415,7 @@ The first instruction's fetch makes no eighth page-in: `pc` 34 lies in
 the FEF's own page 2479, resident after page-in 7. (Should another
 world's first instruction lie on another page, its fetch belongs to the
 first instruction's run, not to `lm_boot`; a run's first boundary follows
-no fetch (`docs/lockstep.md` section 3), so its record's peek of that
+no fetch, so its record's peek of that
 instruction stops `FAULT` until the boot pages it in.)
 
 **`lm_boot` pages them in.** It obtains each value of B13-B16 by an

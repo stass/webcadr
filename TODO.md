@@ -638,20 +638,20 @@ that falls outside or between its packages.
   trace) and `lm trace --micro`, which do not exist; the tree has
   `lm trace-compare` and `lm micro-record`. Decide whether tracing from a
   state image is still the target, and edit the design in place (spec role).
-- [Low] tools/lm/events.h, events.c, lockstep.h, lockstep.c, include/lm/interp.h,
-  include/lm/mem.h, tests/unit/test_lockstep.c, test_resident.c,
-  tests/fuzz/fuzz_events.c, fuzz_trace.c: comments cite sections of
-  docs/lockstep.md (2.1, 3, 4, 5.3, 9) that docs/lockstep.md does not have;
-  so do docs/microcode-notes/boot-contract.md (lines 9, 28, 418) and
-  pager-contract.md (604). Point them at docs/lockstep.md 2 and 3 (the commands, the trace and
-  the event log limits) or at reference.md.
-- [Low] tools/lm/trace.c, tools/lm/cut.c, tools/lm/state.c: no test checks
-  the text `lm trace` writes (exit 0), runs `lm trace-compare`, runs the
-  `lm cut` command line or checks the summary `lm state IMAGE` prints, and
-  none compares an `lm trace` with the reference's trace
-  (docs/lockstep.md 5 and 7). Add reference-gated cases beside
-  test_boot_screen.rb: boundary 1 needs the release disk, not the blank
-  disk of test_lm_micro.rb.
+- [Low] tools/lm/trace.c, docs/lockstep.md 3 and 5, docs/reference.md (Trace
+  file): the run's last `D` line carries the step at which it was written.
+  `lm trace` writes it at the stop boundary, the same step as that
+  boundary's `I` line (2037845 at boundary 3); the reference writes it at
+  exit, one step later (2037846), so `lm trace-compare` reports a `step`
+  difference at the end of two traces whose `--interval` does not divide
+  `--count`. With the interval 1 they agree (test_lm_trace_compare.rb).
+  Spec role: settle which step the end `D` line names and say so in both
+  documents; then the tracer or the fork follows.
+- [Low] docs/microcode-notes/pager-contract.md 14.1, docs/microcode-engine.md
+  7.2: 14.1 lists what a checkpoint does not compare (free frames, the X2
+  meters) while 7.2 says a field is excluded only by name with evidence and
+  names none for memory. Spec role: name the exclusions in 7.2 with their
+  evidence, or drop them from 14.1.
 - [Low] `vtime` at a `stop_at` boundary: `lm boot --boundaries 150000000`
   stops with `vtime` 150742998 (icount 149999999, 743000 clock reads),
   while the reference's log at the same stop says `virtual time

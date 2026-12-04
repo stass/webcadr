@@ -186,11 +186,17 @@ class TestLmMicro < Minitest::Test
     end
   end
 
-  # With the release disk in LM_REF (reference/build-usim.sh), runs past the
-  # first boundaries, which come about 2,035,600 steps from power-on.
+  # The release disk in LM_REF (reference/build-usim.sh); the test skips without it.
+  def release_disk
+    File.join(ENV.fetch("LM_REF", ""), "disk-sys-100-0.img").tap do |path|
+      skip "LM_REF holds no release disk" unless File.file?(path)
+    end
+  end
+
+  # With the release disk, runs past the first boundaries, which come about
+  # 2,035,600 steps from power-on.
   def test_boot_saves_images_on_the_way_as_runs_stopping_there_save_them
-    release = File.join(ENV.fetch("LM_REF", ""), "disk-sys-100-0.img")
-    skip "LM_REF holds no release disk" unless File.file?(release)
+    release = release_disk
 
     Dir.mktmpdir do |dir|
       path = ->(name) { File.join(dir, "#{name}.lmstate") }
@@ -296,6 +302,72 @@ class TestLmMicro < Minitest::Test
       end
       refute File.exist?(File.join(dir, "trace.txt"))
       refute File.exist?(File.join(dir, "record.txt"))
+    end
+  end
+
+  # lm trace to the third boundary on the release disk writes the documented
+  # lines: the header, an I line for each of the first --full boundaries, a D
+  # line every --interval boundaries and one at the end, and no X lines. The
+  # values are compared with the reference's in test_lm_trace_compare.rb.
+  def test_trace_writes_the_header_and_the_i_and_d_lines
+    release = release_disk
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "trace.txt")
+      out, err, status = lm("trace", "--full", "2", "--interval", "2", "--count", "3", PROM, release, path)
+      assert_equal [0, "", ""], [status.exitstatus, out, err]
+      lines = File.readlines(path)
+      assert_equal "# lm trace 3\n", lines.first
+      assert lines.all? { _1.ascii_only? && _1.bytesize <= 128 && _1.end_with?("\n") }, "a line is not ASCII, within 128 bytes and LF-ended"
+      octal = " [0-7]+"
+      records = lines.grep_v(/\A#/)
+      assert_equal 4, records.size, "no I line for the third boundary, and no X lines"
+      assert_match(/\AI 1#{octal * 6} \d+\n\z/, records[0])
+      assert_match(/\AI 2#{octal * 6} \d+\n\z/, records[1])
+      assert_match(/\AD 2 \h{16} \d+\n\z/, records[2])
+      assert_match(/\AD 3 \h{16} \d+\n\z/, records[3])
+      assert_equal 0o600, File.stat(path).mode & 0o777
+    end
+  end
+
+  def test_trace_refuses_bad_usage_without_writing
+    Dir.mktmpdir do |dir|
+      out = File.join(dir, "trace.txt")
+      [[], %w[--count 0], %w[--count 1 --interval 0], %w[--count 1 --bogus 1]].each do |options|
+        o, err, status = lm("trace", *options, PROM, disk(dir), out)
+        assert_equal [2, ""], [status.exitstatus, o], options.inspect
+        refute_empty err, options.inspect
+      end
+      refute File.exist?(out)
+    end
+  end
+
+  def test_cut_agrees_at_every_step_of_a_short_window_from_power_on_and_from_an_image
+    release = release_disk
+    Dir.mktmpdir do |dir|
+      out, err, status = lm("cut", "--steps", "20", PROM, release)
+      assert_equal [0, "cut at every step: 20 steps agree\n", ""], [status.exitstatus, out, err]
+      image = File.join(dir, "at50.lmstate")
+      _, err, status = lm("boot", "--steps", "50", "--save-state", image, PROM, release)
+      assert status.success?, err
+      out, err, status = lm("cut", "--steps", "10", "--load-state", image, PROM, release)
+      assert_equal [0, "cut at every step: 10 steps agree\n", ""], [status.exitstatus, out, err]
+    end
+  end
+
+  def test_cut_refuses_bad_usage_a_missing_image_and_a_window_the_run_never_reaches
+    Dir.mktmpdir do |dir|
+      [[], %w[--steps 5 --bogus 1]].each do |options|
+        out, err, status = lm("cut", *options, PROM, disk(dir))
+        assert_equal [2, ""], [status.exitstatus, out], options.inspect
+        assert_match(/\Ausage: lm cut /, err, options.inspect)
+      end
+      out, err, status = lm("cut", "--steps", "5", "--load-state", File.join(dir, "none.lmstate"), PROM, disk(dir))
+      assert_equal [2, ""], [status.exitstatus, out]
+      assert_match(/cannot read the state image/, err)
+      # The blank disk's run stops, with its first boundary far off, before the window.
+      out, err, status = lm("cut", "--start", "5000000", "--steps", "5", PROM, disk(dir))
+      assert_equal [2, ""], [status.exitstatus, out]
+      assert_match(/\Alm cut: the machine stopped before the window, at step \d+\n\z/, err)
     end
   end
 end

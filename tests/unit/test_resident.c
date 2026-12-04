@@ -3,7 +3,7 @@
 
 /*
  * The resident-page fill and the peek (lm/mem.h, "Resident pages" and
- * lm_mem_peek; design.md 8.2, docs/lockstep.md 2.1), on a synthetic page
+ * lm_mem_peek; design.md 8.2), on a synthetic page
  * hash table in the last frame (test_pht.h).
  */
 

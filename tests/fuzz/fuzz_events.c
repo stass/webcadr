@@ -3,7 +3,7 @@
 
 /*
  * libFuzzer target for the event log reader (tools/lm/events.h,
- * docs/lockstep.md 9): the input is checked as a whole log, and the
+ * docs/lockstep.md 2): the input is checked as a whole log, and the
  * source it yields is asked for its first event.
  */
 

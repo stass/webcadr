@@ -45,7 +45,7 @@ an overlay that a saved state image records and `--load-state` restores.
 | `lm trace-compare REFERENCE T0` | Compares two boundary traces over their `I` and `D` lines | 0 same; 1 differ or one ends first; 2 refused |
 | `lm state IMAGE` / `lm state --rewrite IN OUT` | Prints an image's facts and summary; or writes the image again through the codec (a test compares the bytes) | 0; 1 the image is refused or the rewrite failed; 2 usage |
 | `lm state-diff [--max N] A B` | Prints every field in which two images differ (first N, default 50), then `differences COUNT` | 0 identical; 1 differ; 2 refused |
-| `lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK` | The cut-at-every-step harness: over a window that starts `--start` steps after the run's start, a run cut at each step (save, load, step) must equal the uncut run | 0 every step agreed; 1 a step differed; 2 refused |
+| `lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK` | The cut-at-every-step harness: over a window that starts `--start` steps after the run's start, a run cut at each step (save, load, step) must equal the uncut run | 0 every step agreed; 1 a step differed; 2 refused, or the run stopped before the window |
 
 Notes on `lm boot`:
 
@@ -229,11 +229,11 @@ and the tests do.
 
 ## 7. Tests
 
-Every command and record above has a test, listed here; the gaps follow
-the table. Tests marked (reference) skip, with a message, when `LM_REF`
-holds no usim, and run through `make check-micro-lockstep`,
-`check-boot-screen`, `check-replay-screen` and `check-g2`; the others run in
-`make check-unit`.
+Every command and record above has a test, listed here. The tests run in
+`make check-unit`; those marked (reference) or needing the release disk skip,
+with a message, when `LM_REF` holds no usim or no release disk. The reference
+tests also run through `make check-micro-lockstep`, `check-boot-screen`,
+`check-replay-screen` and `check-g2`.
 
 | Subject | Test |
 |---|---|
@@ -243,16 +243,13 @@ holds no usim, and run through `make check-micro-lockstep`,
 | `lm micro-record`, `lm micro-compare` on the PROM | `tests/integration/test_lm_micro.rb` (`test_record_of_the_first_steps_is_complete_and_owner_only`, `test_digest_record_compares_same_with_itself`, `test_a_t0_record_cut_short_compares_incomplete`, `test_an_existing_file_or_link_is_never_overwritten`, `test_another_prom_image_and_bad_usage_are_refused`) |
 | `lm boot`: budget, screen, interactive time, saves, loads, refusals | `tests/integration/test_lm_micro.rb` (`test_boot_*`; the saves at boundaries need the release disk) |
 | `lm state-diff` | `tests/integration/test_lm_state_diff.rb` |
-| `lm state --rewrite`, refusal of a non-regular file | `tests/integration/test_lm_state.rb` |
+| `lm state IMAGE` summary and refusals, `lm state --rewrite`, refusal of a non-regular file | `tests/integration/test_lm_state.rb` |
 | The cut harness (the library `lm cut` runs) | `tests/unit/test_state_core.c`; `make check-seeded` shows it catches a state left out of the image |
+| `lm trace`: the lines it writes (needs the release disk in `LM_REF`) and its refusals; `lm cut`: a window from power-on and from an image (needs the release disk) and its refusals | `tests/integration/test_lm_micro.rb` (`test_trace_*`, `test_cut_*`) |
+| `lm trace-compare` as a command: same, a changed field, a trace that ends first, malformed input, usage | `tests/integration/test_lm_trace_compare.rb` |
+| `lm trace` against the reference's trace from power-on | `tests/integration/test_lm_trace_compare.rb` (reference; three boundaries) |
 | `tools/micro-lockstep`: T0's record equals the reference's from power-on | `tests/integration/test_micro_lockstep.rb` (reference; the first steps), `make check-micro-lockstep` (the whole PROM, gate G1p) |
 | The cold boot's screen against the reference's | `tests/integration/test_boot_screen.rb` (reference) |
 | A typed session replayed to the reference's screen | `tests/integration/test_replay_screen.rb` (reference) |
 | The whole images at four checkpoints, `--save-state-at`, `lm state-diff` | `tests/integration/test_g2_images.rb`, `make check-g2` (reference) |
 
-Gaps, listed in `TODO.md`: no test checks the text `lm trace` writes (only
-its refusals and its exit 1 when the run stops before the count), runs
-the `lm trace-compare` command, runs the `lm cut` command line, or checks
-the summary `lm state IMAGE` prints. Their libraries and formats are
-covered by the unit tests above. No test compares an `lm trace` with the
-reference's trace, so narrowing step 2 is untested end to end.

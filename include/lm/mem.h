@@ -535,8 +535,8 @@ lm_mem_status_t lm_mem_fetch_code(lm_vaddr_t fef, uint32_t pc,
 void lm_mem_guard_fetched_word(bool on);
 
 /*
- * A read that changes nothing (docs/lockstep.md 2.1): the word at paged
- * address va, through its xlate entry or, on a miss, the entry the
+ * A read that changes nothing (docs/microcode-notes/instruction-contract.md):
+ * the word at paged address va, through its xlate entry or, on a miss, the entry the
  * resident-page fill would make, with no fill, no report and no device
  * call. A page the fill leaves to the pager is LM_MEM_PAGE_FAULT, an
  * entry whose map status halts the reload LM_MEM_HALT, a broken

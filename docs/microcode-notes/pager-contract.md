@@ -600,8 +600,8 @@ the CADR's answer depends on whether its map happens to hold the page
 
 ### 14.1 Words compared
 
-A checkpoint compares all of guest memory less the state contract's
-exclusions (docs/lockstep.md 5.3), so at every checkpoint these are
+A checkpoint compares all of guest memory less the
+exclusions the engine design names (docs/microcode-engine.md 7.2), so at every checkpoint these are
 compared bit for bit:
 
 - every word of the PHT, both words of every entry, holes included (a
@@ -622,7 +622,7 @@ times each, `%CHANGE-PAGE-STATUS` 133 times and `%PAGE-STATUS` 178 times
 (`catalog/frequency.txt`), moves `findcore_scan` from 263 to 2560, and
 writes no block (evidence/S0.7.md): every eviction in that window takes a
 clean or dummy page. A partial image compares the table words in the
-frames it records (lockstep 5.3).
+frames it records (docs/microcode-engine.md 7.2).
 
 ### 14.2 Determinism
 
@@ -726,7 +726,7 @@ at index 0: PHT1 at 0 := 1277777502, PPD[17777] := 0, PHT2 at 1 :=
   the state contract's exclusions by name with that reason.
 - **P5** No device input is serviced inside a transfer's wait in either
   engine: usim completes the transfer before the next microinstruction
-  (E5) and delivers logged events at boundaries (lockstep 4). A logged
+  (E5) and delivers logged events at boundaries (docs/lockstep.md 2). A logged
   event whose count falls inside a faulting instruction would show it.
   The wait's `CHECK-PAGE-READ` (`dk` 135) could also take a pending 60 Hz
   tick, which updates the hidden TV clock counter; the runtime takes it

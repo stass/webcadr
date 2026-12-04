@@ -4,7 +4,7 @@
 /*
  * The machine a state image loads into and saves from (lm/load.h,
  * lm/save.h): its state, its A-memory and the facts read from it, and the
- * replayed event types of docs/lockstep.md 4.
+ * replayed event types of docs/lockstep.md 2.
  */
 
 #ifndef LM_INTERP_H
@@ -18,7 +18,7 @@
 #include "lm/state.h"
 
 /*
- * A replayed event (docs/lockstep.md 4): the boundary count it is due at
+ * A replayed event (docs/lockstep.md 2): the boundary count it is due at
  * and what it is. A key event carries its key code for the keyboard
  * (docs/device-contract.md 3.2); a chaos event the receive buffer's 16-bit
  * words, 1 to LM_EVENT_CHAOS_MAX_WORDS of them, for the Chaosnet

@@ -2,10 +2,9 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The boundary record, its digest and the trace text (docs/lockstep.md 3
- * and 9). The trace is untrusted: every line is bounded, every field
- * checked against its width, and a message names the rule, never the
- * line's bytes.
+ * The boundary record, its digest and the trace text (docs/lockstep.md 3).
+ * The trace is untrusted: every line is bounded, every field checked
+ * against its width, and a message names the rule, never the line's bytes.
  */
 
 #include <stdbool.h>

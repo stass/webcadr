@@ -5,7 +5,7 @@
  * The event log reader (events.h). The log is untrusted: its size and
  * line length are bounded, every byte is printable ASCII, and every line
  * is one of the four event forms with fields within their widths.
- * Provisional (docs/lockstep.md 9): key names and the words of one packet
+ * Provisional (docs/lockstep.md 2): key names and the words of one packet
  * are the event package's (plan S3.4); here any key name is accepted in
  * form, and only a key given by its code can be delivered. A chaos line
  * holds 1 to 255 (decimal) words of 16 bits (docs/device-contract.md
