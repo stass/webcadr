@@ -249,44 +249,6 @@ An entry read directly from the source has no `status`. Otherwise:
   `init_word.options[].holds`, each `adl_dispatch` table's `when`, and each
   `boxed_layout` part's `part`, `contents` and `words`.
 
-* In the frame table, a frame's words are indexed from its frame pointer
-  (the microcode's `M-AP`): `call_block`'s `value` is the index of each
-  call-block word, and arguments start at `call_block_layout`'s
-  `first_argument`. `call_block_layout` (derived) gives the block's `words`,
-  the `frame_pointer` word (index 0) and the `lowest_index`; it is
-  unverified, with the constant in `conflicts_with`, when `LLPFRM` is not
-  the block's length or the first argument does not directly follow the
-  block. Each `state_fields` entry names the call-block `word` it is a field
-  of, taken from its prefix (`%%LP-CLS-` call state, `%%LP-EXS-` exit
-  state, `%%LP-ENS-` entry state, as the list's comments group them); a
-  field whose position counts within another field gives that field as
-  `within` and its position in the word as `word_position`. Fields of one
-  word may share bits: aliases, or one field including another, as the
-  source's comments say. `accessors` are the guest's call-block accessors:
-  each reads `field` of the `word` its `word_macro` indexes, with the
-  field's `position` and `size`; one whose field is undefined, or is a
-  field of another word (`conflicts_with`), is unverified. `adi_kinds` and
-  `adi_storing_options` give the values of the ADI `field` named, as
-  `code`. `micro_stack_fields`, `m_flags_fields` and
-  `error_substatus_fields` are each compared with the microcode's own
-  definition of those bits in `sys/ucadr/uc-parameters.lisp` (read as the
-  isa table reads microcode): the `%%-PPB` data fields for the micro-stack,
-  and the `DEF-NEXT-BIT`/`DEF-NEXT-FIELD` fields of the `M-FLAGS` and
-  `M-ERROR-SUBSTATUS` registers, placed one after another from bit 0 as
-  the microcode assembler places them. Each entry lists in `microcode` the
-  microcode fields with its position and size, and is unverified when there
-  are none; `microcode_only` lists the microcode fields no entry matches.
-  `adi_layout` and `special_pdl_records` are prose written from the
-  microcode blocks they cite by `label` (unverified): which words a record
-  takes and what each holds. The extractor checks that the labels exist
-  and that the `fields` the prose names are defined (a stack-group state
-  field is looked up in `SG-STATE-FIELD-VALUES`); `highest_word`, the
-  index of the topmost ADI word, is the call block's lowest index less one.
-  On the special PDL, which grows upward, a two-word record's `lower` is
-  the word pushed first and `upper` the other; a record of varying length
-  (`words` null) describes its words in `contents`. `discriminator` says
-  how a walker tells records apart, and a binding's `swapped` what its
-  words hold while its stack group is switched out with them swapped.
 * In the disk table, a label word `w` is word `w` of the label read as
   one array: `label.blocks` lists the disk blocks READ-DISK-LABEL reads,
   and the i-th holds label words from i * `block.words`. `word_encoding`
@@ -340,36 +302,6 @@ An entry read directly from the source has no `status`. Otherwise:
   disagrees with another source (a format DESCRIBE-PARTITION does not
   test, a rounding that is not one page). `tools/band-decode IMAGE
   [BAND]` decodes a band with this table alone (evidence/E11.md part 2).
-* The sg table:
-  - `leader`, `regular_pdl_leader`, `special_pdl_leader`: a leader word's
-    `code` is its leader index (each list must be numbered 0, 1, 2, ...).
-  - `structure`, `regular_pdl_structure`, `special_pdl_structure`: the
-    guest's DEFSTRUCT of that leader. An unnamed `:ARRAY-LEADER` structure
-    keeps slot i in leader word i, and the accessor is its `:CONC-NAME`
-    (empty by default) followed by the slot name (sys/sys2/struct.lisp). A
-    word with byte fields lists them in `fields`, each with `position` and
-    `size`, and `byte_specifier` when the source names one.
-  - Disagreements: each structure is compared word by word with its leader
-    list, and the state word's fields with `state_fields` by position and
-    size; each side names its counterpart (`accessor`, `field`). A word or
-    field whose name differs or that has no counterpart is unverified on
-    each side that has it, with the other side's name and citation in
-    `conflicts_with` (the other list's own when it has no such word).
-  - `states`, `inst_dispatches`: each names the state `field` its values
-    are stored in.
-  - `saved_block` (derived): the `first` through `last` leader words the
-    switch microcode writes and reads as one block, `words` long. Leader
-    word i of a stack group at address a is at a - (`leader_offset` + i).
-  - `saved_state`: what each word of the saved block holds, and the
-    micro-stack state kept outside it. Each entry gives its `leader_words`
-    (from `list` when given), whether it is `microcode` state, what it
-    `holds` (prose written from the cited lines) and the `sites` that set,
-    save or restore it, each the one instruction under `label` containing
-    `symbols`. The entries' leader words are the block's words, each once.
-  - `microcode_references`: as in the fef table, every symbol in the
-    stack-group microcode and the trap entry naming something the table
-    defines.
-
 * In the layout table, addresses and sizes count words. `constants` are
   the integer `DEFCONST`s it uses; one written as feature conditionals
   takes its `#+CADR` value. `address_space` (derived) numbers virtual
@@ -992,14 +924,12 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 |---|---|---|
 | `disk.json` | `sys/cold/qcom.lisp`, `sys/io/disk.lisp`, `sys/io/dledit.lisp`, `sys/ucadr/uc-cold-disk.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-page-fault.lisp` | block size, label word encoding and character order (derived), pack geometry, label blocks, check word, validity tests and PROM bound, label fields, partition descriptor layout, band header block, system-communication words and band formats, page-number rule, valid-size floor; band data layout: format dispatch, low pages, region tables and walk, incremental-band blocks |
 | `fef.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/sys/qfasl.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/sys/qclap.lisp`, `sys/sys/qcp1.lisp`, `sys/sys2/disass.lisp`, `sys/sys2/describe.lisp`, `sys/ucadr/uc-storage-allocation.lisp` | header word indexes and length (derived), header fields, header word fields, header accessors, start PC (derived), halfword fetch, limit PC, argument descriptor fields, fast argument option (derived), ADL fields and their values, ADL origin and length units (derived), words after each ADL entry, ADL dispatch tables, boxed-part order, fast-FEF header types (unused), call-microcode references |
-| `frame.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-call-return.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/ucadr/uc-stack-groups.lisp` | call-block words and layout (derived), call, exit and entry state fields, call-block accessors, ADI kinds, storing options, fields and layout, special-PDL fields and records, micro-stack, M-FLAGS and error-substatus fields compared with the microcode |
 | `devices.json` | hand-written: `sys/doc/cadr.text`, `sys/doc/disk.text`, `sys/ucadr/promh.text`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-disk.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-cold-disk.lisp`, usim | device register semantics (read, write, power-on, bus reset, interrupts) and the device record's (DEVS) framing and fields, with status, discrepancy and default per disputed fact; addresses checked against `io.json` and `cadr.json` |
 | `io.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/window/cold.lisp`, `sys/window/tvdefs.lisp` | microcode device assigns, Xbus I/O and Unibus windows (derived) with Lisp's window definitions, device addresses placed in their windows (derived), Unibus channel words and CSR bits, the keyboard's wired channel and CSR modes, keyboard field names (values in `word`), interrupt-status fields, Unibus vector handlers, TV flag, frame-clock calls and disk request bit, Chaosnet CSR fields, register offsets and buffer leader, display depth (geometry unverified), device input paths (E12, derived) |
 | `isa.json` | `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-macrocode.lisp`, `sys/cold/defmic.lisp`, `sys/sys/qclap.lisp`, `sys/sys2/disass.lisp`, `sys/sys/qfasl.lisp` | instruction width (derived), instruction fields, opcode, register and branch dispatch, LAP symbol values, destination field, branch conditions, instruction length, displacement sign extension, microcode branch and register-7 tests, branch displacement sign (derived), misc-number encoding (derived), misc-instruction required destinations, operation names, operand modes, register 7 bounds (derived), extended-address and long-branch layouts (long branch derived) |
 | `layout.json` | `sys/cold/qcom.lisp`, `sys/cold/qdefs.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-cadr.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-cold-disk.lisp`, `sys/ubin/ucadr.sym` | integer and hardware-size constants, address space (derived), areas with cold-load sizes and sets, fixed-area layout (derived), system-communication words, scratch-pad words (derived), region bits, page hash table fields compared with the microcode, page hash table geometry, hash (derived) and A-memory registers, physical-page data (derived), map reload and wired map bits (derived), direct address windows and the lowest direct address, state registers, A-memory arrays |
 | `objects.json` | `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-storage-allocation.lisp`, `sys/ucadr/uc-fctns.lisp`, `sys/ucadr/uc-arith.lisp` | region-list encoding and the fixed areas' regions, the size dispatches of STRUCTURE-INFO with each target's size kind and values, array element counts, symbol words and cells, print-name reading, string packing, the bignum, flonum and small-flonum fields and exponent constants |
 | `misc.json` | `sys/cold/defmic.lisp` | miscellaneous instructions: number, function and instruction names, argument counts, Lisp-function and QINTCMP flags |
-| `sg.json` | `sys/cold/qcom.lisp`, `sys/sys2/sgdefs.lisp`, `sys/ucadr/uc-stack-groups.lisp`, `sys/ucadr/uc-interrupt.lisp`, `sys/ucadr/uc-call-return.lisp` | stack-group, regular-PDL and special-PDL leader words and structures, state-word fields, state codes, instruction dispatches, saved block (derived), what the saved state holds (microcode state marked), stack-group microcode references |
 | `state-image.json` | `docs/state-contract.md` 2 and 3 (no release source: the image is the project's format) | the fixed layouts of state image version 3: every field's offset, width, element count and kind (value with its mask, reserved, checked with its rule, or any), the section order; `tools/gen-state-layout` checks it against the contract's tables and writes `include/lm/state_layout.h` |
 | `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, forward addresses, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived), direct-address outcome (derived) |
 | `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, the `MCR1` microload record, error-table entries with restart addresses |

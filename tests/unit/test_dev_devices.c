@@ -13,7 +13,6 @@
 #include <string.h>
 
 #include "lm/devices.h"
-#include "lm/interp_layout.h"
 #include "lm_test.h"
 #include "test_pht.h"
 

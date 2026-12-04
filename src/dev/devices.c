@@ -16,7 +16,6 @@
 #include "lm/interp.h"
 #include "dev_internal.h"
 #include "lm/address_layout.h"
-#include "lm/interp_layout.h"
 
 /* The windows' 25-bit first addresses (contract section 1). */
 #define XBUS_FIRST   0177000000u

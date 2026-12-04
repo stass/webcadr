@@ -138,12 +138,13 @@ no source text.
 | `ucode` | one record per microload, keyed by the SHA-256 of its control store: the boundary dispatch address and the registers the boundary record reads; Lisp-visible microcode variables and error-table entries | the run loop through the fetch source's lookup (4.2); tools |
 | `disk` | label format, partition table, band header, block geometry | disk attach, `lm label`, band reader |
 | `word`, `isa`, `misc`, `layout` | word fields and datatypes; macroinstruction fields and operations; fixed areas and wired table formats | tools: disassembler, band reader, census, the divergence report, page-hash-table walks |
-| `fef`, `frame`, `sg`, `transport`, `catalog/` | microcode 323's behaviour at macroinstruction level | notes and tool input; they specify no runtime code |
+| `fef`, `transport`, `catalog/` | microcode 323's behaviour at macroinstruction level | notes and tool input; they specify no runtime code |
 
 The eight contracts that describe microcode 323 at macroinstruction level
 (instruction, numbers, callee, nonlocal exit, stack group, allocator,
 pager, boot) are notes in the same sense (decision O1): the microcode
-implements what they describe.
+implements what they describe. Where they cite `frame.json` or `sg.json`, they mean the profile tables of
+that name as of commit f97f00d, whose content they restate inline.
 
 Source priority for hardware facts: AI Memo 528 and the CADR manual first,
 then the schematics, then usim's source [1-3]. For guest facts: the

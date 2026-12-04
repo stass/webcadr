@@ -192,13 +192,6 @@ fails rather than write output from a malformed one. The set:
   location or ADL entry-word rule is not the one the reader implements,
   and marks the ADL bounds unverified while the table marks the guest's
   ADL accessors so.
-* `include/lm/interp_layout.h`, which `tools/gen-interp-layout`
-  (`tools/lib/lm/gen/interp_layout.rb`) writes from
-  `profiles/100/frame.json` and `ucode.json`: the call block indexes, the
-  first argument's index and the frame state fields, and the virtual address of every
-  Lisp-visible A-memory variable (`LM_AVAR_SELF` ...). It refuses a
-  malformed entry, an address outside the 25-bit pointer and names that
-  collide in C.
 * `tools/lm/catalog_rows.h`, which `tools/gen-catalog-rows`
   (`tools/lib/lm/gen/catalog_rows.rb`) writes from
   `profiles/100/catalog/catalog.json`: each catalog row's id and how its

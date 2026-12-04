@@ -15,7 +15,6 @@
 #include "lm/devices.h"
 #include "lm/fef_layout.h"
 #include "lm/interp.h"
-#include "lm/interp_layout.h"
 #include "lm_test.h"
 #include "test_pht.h"
 
@@ -41,7 +40,6 @@
 #define RECEIVE_LIST  0422u
 #define A_RETRY  0257u
 #define A_ABORT  0260u
-#define M_SBS    (LM_MVAR_SEQUENCE_BREAK_SOURCE_ENABLE - LM_WINDOW_BASE)
 
 #define NIL_WORD  w(0, LM_DTP_SYMBOL, 0400000u)
 #define T_WORD    w(0, LM_DTP_SYMBOL, 0400005u)

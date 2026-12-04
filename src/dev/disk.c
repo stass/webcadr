@@ -14,7 +14,6 @@
 
 #include "lm/interp.h"
 #include "lm/devices.h"
-#include "lm/interp_layout.h"
 
 /*
  * A block's slot: SLOT_BASE for the base image's block, SLOT_ABSENT for a

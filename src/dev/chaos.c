@@ -25,7 +25,6 @@
 #include "lm/address_layout.h"
 #include "lm/devices.h"
 #include "lm/disk_layout.h"
-#include "lm/interp_layout.h"
 
 /* Register byte offsets from the CSR, Unibus 764140 (13.3). */
 enum {
