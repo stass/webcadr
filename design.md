@@ -318,12 +318,11 @@ The PROM is not on the disk. It is the release's `sys/ubin/promh.mcr`,
 accepted only when its size and SHA-256 are the ones
 `profiles/100/sources.lock` records. The PROM runs on T0 from an
 all-zero power-on state, in lockstep with the oracle to its exit
-(`profiles/100/evidence/H9.md`). That the memories it loads equal the
-oracle's at the first macroinstruction is provisional (H9a); if they do
-not for a reason no source settles, a C loader
-fills the memories from the current microload and enters it where the
-PROM does, and every word that differs at the first macroinstruction
-because the PROM did not run is listed by name (engine 5.3).
+(`profiles/100/evidence/H9.md`), and the whole machine at the first
+macroinstruction, every memory it and the microcode's cold path load
+included, is the oracle's (H9a, gate G2). Boot therefore has no loader;
+the C loader of engine 5.3, which fills the memories from the current
+microload, is the fallback for a PROM that cannot run.
 
 ### 5.2 Booting a running machine
 
@@ -840,8 +839,8 @@ step in a window of boundaries ([engine](docs/microcode-engine.md) 7).
 checks the records and digests at intervals and reports the bracket a divergence lies in;
 `lm trace --micro` and the adapter's micro record locate it to the first
 differing step. At a checkpoint the whole image is compared bit for bit,
-device record and OPC registers included; `steps` is compared when H1
-holds. A field is excluded only by name, with evidence that the oracle
+device record, OPC registers and `steps` included: the oracle counts
+steps as T0 does (H1). A field is excluded only by name, with evidence that the oracle
 does not model that hardware. [The lockstep design](docs/lockstep.md)
 defines the commands, the record, the digest and the narrowing; under
 this design `upc` is the DISPATCH's address and is compared (engine 7.1).

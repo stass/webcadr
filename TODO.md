@@ -796,6 +796,17 @@ that falls outside or between its packages.
 
 ### Devices
 
+- [Low] profiles/100/devices.json and cadr.json `confirm` fields that
+  name H11 (the `bus_reset` entries, `interrupt_control` `bus_reset` and
+  the disk controller's register entries) still name "lockstep over the
+  boot" as what confirms them. That lockstep has run
+  (`profiles/100/evidence/H11.md`) and cannot separate T0 from usim where
+  T0 follows usim's rule; rewrite each to the schematic sheet or the
+  unreached path that remains. Spec role.
+- [Low] H9c (engine 4.5): count PROM-disable changes after step
+  1,352,364 on T0 over the G2 and S4 sessions, to show whether any write
+  of the mode register meets the fetch-timing rule outside the writes a
+  source search finds (`profiles/100/evidence/H9.md` section 4).
 - [Low] docs/device-contract.md 8.3 display polarity: the contract
   says a 1 bit shows white on black with mode bit 2 clear, and the cold
   boot leaves the mode register 0 (`lm boot --boundaries 150000000`

@@ -468,8 +468,8 @@ whatever step the signal falls on, as usim's boot does (`cadr.json`
 memo requires the PROM to clear the internal memories and load the
 microcode and main memory from the disk ("Self Bootstrapping"). This
 PROM loads the microcode only; the band load belongs to the microcode's cold
-path (5.2). That the PROM's load matches is checked by H9a's comparison at
-its exit. The
+path (5.2). That the PROM's load matches is checked at its exit and at the
+first macroinstruction (H9a). The
 signal's sources are power-on and the host (`lm_boot_signal`). A boot signal sent by Chaosnet packets is not
 modelled.
 
@@ -492,7 +492,7 @@ location 6 once, continues the loop from the control store, and reaches
 the microload's own code at location 10 (`cadr.json` `prom_exit`). T0
 equals usim at power-on and across the exit
 (`profiles/100/evidence/H9.md`). What reset and the trap leave on a
-running machine is usim's as its code reads, and is not yet observed
+running machine is usim's as its code reads, and no run observes it
 (H9b). Which source the CADR itself uses for the step after the write
 cannot be seen at this exit, because both sources hold the loop's words
 (H9c).
@@ -646,7 +646,7 @@ would be unsafe in the runtime (4.2).
 
 | ID | Provisional statement | Closed by | Default |
 |---|---|---|---|
-| H1 | The oracle counts one microinstruction per step, inhibited steps included | The adapter writes its cumulative count at each boundary; compare over the boot | `steps` is compared between this engine's own tiers only |
+| H1 | The oracle counts one microinstruction per step, inhibited steps included | Closed: usim's count is read, and the oracle's cumulative count at every boundary of the G2 typed session, its 250,000,000 boundaries, equals T0's `steps` (`profiles/100/evidence/H1.md`) | `steps` is compared with the oracle's count (7.2) |
 | H2 | ALU results, carry out, the three magnitude conditions of JUMP and the two output-bus shifts are as the memo's table states for all 32 functions and both carry-ins | Vectors from a microprogram over every function, both carries and boundary operands; usim's ALU code as the cited source for what the memo omits | usim's behaviour, marked oracle-only |
 | H3 | The multiply step, divide step, remainder correction and initial divide step, and the Q shifts, are as the memo states | Vectors: products and quotients of boundary operands | usim's behaviour, marked oracle-only |
 | H4 | A byte whose mask index overflows 32 selects no bits; the four MR and SR combinations are as the memo states | Vectors over all 32 x 32 rotation and length pairs | The memo, except where usim differs: MR = 0 and SR = 0 output 0, as usim (`cadr.json` `byte_modes`) |
@@ -657,11 +657,11 @@ would be unsafe in the runtime (4.2).
 | H6d | A read of nonexistent memory returns all ones and sets no error bit, and an unclaimed Xbus I/O address reads 0 and sets Xbus NXM (usim); the documents expect the NXM bit for memory | A microprogram; usim's memory code as the cited source | usim's behaviour, marked oracle-only. The microcode sizes memory by probing, so this closes before the cold boot can run |
 | H7 | Need-fetch and miscellaneous function 3 are as the memo states for halfword mode | A microprogram stepping LC through a word | The memo, and usim's rotation where the memo's formula contradicts its own closing sentence (`cadr.json` `instruction_stream`) |
 | H8 | JUMP conditions 5 and 6 see the interrupt request only while interrupt enable is set, and the sequence-break flag always | A microprogram with a device raising a request | The memo |
-| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register inside a two-word loop at locations 6 and 7 that the microload also holds, so the control store supplies the loop and the microload's own code starts at 10; T0 from an all-zero power-on state passes the PROM's self-test and leaves the control store and dispatch memory `MCR1` gives | Closed by G1p and `profiles/100/evidence/H9.md`, except two parts: the A-memory, M-memory and main-memory contents the PROM loads, closed by the comparison at the first macroinstruction; and the PROM's size, closed by its schematic sheet | The loader of section 5.3. The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`) |
+| H9a | The PROM image `sys/ubin/promh.mcr` (20,480 bytes) is in the microload format; the PROM disables itself through the mode register inside a two-word loop at locations 6 and 7 that the microload also holds, so the control store supplies the loop and the microload's own code starts at 10; T0 from an all-zero power-on state passes the PROM's self-test and leaves the control store and dispatch memory `MCR1` gives, and the machine at the first macroinstruction is the oracle's | Closed by G1p, G2's state image at boundary 1 and `profiles/100/evidence/H9.md`. Two facts of the CADR itself stay open, and neither can make T0 differ from the oracle on the pinned PROM: the PROM's size (its schematic sheet) and that its chips held the image's words (a dump of them) | The PROM's geometry is usim's: 512 words, 0 where the image supplies no word, and every address fetched from it while enabled (`cadr.json` `prom_geometry`); the chips hold the image as usim reads it (`prom_load`) |
 | H9b | Reset and the boot signal leave the SPC stack and the registers as 3.7 says | Closed at power-on: usim's reset and boot code is read, and T0 equals the oracle's micro record there (`profiles/100/evidence/H9.md`). Open for a signal on a running machine: a boot signal raised at a chosen step of the oracle, with the micro record across it | usim's behaviour, marked oracle-only; the trap clears OA (`cadr.json` `boot_oa`) |
-| H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | Closed for T0 against usim by the micro record across the PROM's exit (`profiles/100/evidence/H9.md`). The CADR's own timing is open and cannot be seen at that exit, where both sources hold the same words: the schematic's fetch timing | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
+| H9c | The word executed in the step after a write that changes PROM-disable comes from the old source, because the CADR has fetched it by then | Closed for T0 against usim by the micro record across the PROM's exit (`profiles/100/evidence/H9.md`). The CADR's own timing is open. It decides no word at the exit, where both sources hold the same words, nor at any write of the mode register a search of the release's sources finds, the microload's and Lisp's, each of which leaves PROM-disable set; code with no source in the release, or a user's `%UNIBUS-WRITE`, could still change it, which a T0 count of PROM-disable changes after the exit would show. The schematic's fetch timing would settle it | usim's behaviour, marked oracle-only: the change takes effect after the next step's fetch, a pending field (3.6, 3.7) |
 | H10 | The machine halts only through a JUMP with miscellaneous function 1 (HALT-CONS) | Closed: usim's rule, and the H12 census shows microcode 323's halts (`ILLOP` at 19, `XHALT` at 112) are such JUMPs | T0 halts after the step of a JUMP with miscellaneous function 1 (`cadr.json` `misc_functions`); no address list exists |
-| H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | The memo's disk and bus chapters, `disk.text`, `iob.text`, usim's device code as cited source, and the boot in lockstep | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
+| H11 | Disk controller, IOB, TV, Chaosnet and bus-interface registers behave as section 8 states, and a bus reset returns each device to the state its documents give | Closed for T0 against usim over the boot and the G2 typed session: the boundary records and step counts are the oracle's at every boundary, and the whole image, device record and written disk blocks included, at four checkpoints after the microcode's bus reset (`profiles/100/evidence/H11.md`). Open: the CADR's own behaviour where usim is the only source (`docs/compatibility.md`, the bus reset of every device but the TV, and the reset's trigger: the memo resets when bit 28 goes from one to zero), settled from the memo's disk and bus chapters, `disk.text`, `iob.text` and the schematics; and device behaviour the session does not reach, such as Chaosnet traffic, the interval timer's interrupt and the TV's frame interrupt | usim's behaviour, marked oracle-only; a bus reset at every write of interrupt-control bit 28 as one, the bus interface's error status included (8.2) |
 | H12 | The PROM and `MCR1` use only instruction forms 3.3 implements | The microload census: every control-store word classified by field (the Ruby census of `profiles/100/evidence/H12-census.md`, and `lm ucensus`, which classifies each word with the step's own `lm_cadr_word_class` and reports a word T0 would stop at by its form, S1-S7, at its address); a T0 counter for forms that arise only after OA modification. The counter has one count for each form the census finds in no loaded word, and adds one when a word that executes has the form and the same word as fetched, before OA modification, does not. It counts nothing a loaded word holds, and a word with a stop form does not execute and is not counted: its stop report is the record. Whether a loaded word executes is read from the micro record, not from this counter | A form outside the set stops where it executes |
 | H13 | The PROM and cold boot before the first macroinstruction are a small part of the 7.4 G microinstructions to the Listener, and a large part of the rest is waiting on virtual time | The adapter's count at boundary 1 and a histogram of micro-PCs by phase over the boot | None needed for correctness; it sets section 11's priorities |
 | H14 | OA modification precedes a few per cent of executed instructions; microcode 323 never writes the control store after the PROM's load and writes dispatch memory rarely | T0 counters over the boot and a Listener session | T1 stays correct at any frequency; only its gain changes. If the microcode writes the control store after the load, each digest the boot passes through gets a microload record, and the build emits the control store at the Listener |
@@ -900,7 +900,8 @@ write and compare them are as `docs/lockstep.md` defines them.
 At a checkpoint the whole image is compared bit for bit, device record
 included. The OPC registers are compared: they are a functional source,
 and the memo has trap routines read them, so they are guest-visible.
-`steps` is compared when H1 holds. No other field is left out. A field is
+`steps` is compared: the oracle counts steps as this engine does (H1).
+No field is left out; a field would be
 excluded only by name, with evidence that the oracle does not model that
 hardware.
 
@@ -999,12 +1000,17 @@ stops the run; the engine never fabricates a controller status.
 The mode register's address, Unibus 766012, belongs to no device: the bus
 access passes a write of it to the fetch source (3.7).
 
-**Bus reset.** Every write of interrupt control with bit 28 set resets
+**Bus reset.** Every write of interrupt control with bit 28 set reaches
 the bus interface, its error status included, and every device, as usim
 does; the memo resets on the change from one to zero. The microcode does
 this at the start of each boot. Each device model has a reset entry with the effect the
-device contract gives (usim's: the bus interface's error status clears
-and every other device keeps its state); H11 settles it. A bus reset does not reach the mode register.
+device contract gives (section 5 there: the bus interface's error status
+and the TV's vertical flag clear, and every other device keeps its
+state). The boot in lockstep shows T0's reset leaves the reference's
+device state; what the CADR's reset clears in the bus interface, the disk
+controller, the I/O board and the Chaosnet interface stays unverified
+until their schematics are read (H11). A bus reset does not reach the
+mode register.
 
 The device record always holds a value for every register. Input the host
 has queued and no device has taken is not in it: the host keeps its queue
