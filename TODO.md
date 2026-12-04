@@ -217,10 +217,9 @@ that falls outside or between its packages.
   a_memory_variables and meters (about 14,000 lines) are read by nothing
   kept. Decide whether tools still need them, else drop them from the
   extractor.
-- [Low] profiles/100/transport.json, isa.json: their consumers
-  (`lm_transport_actions` in src/core/mem.c; src/isa decode tables for the
-  tool-only disassembler and census) are macro-level code; settle whether
-  they outlive the microcode engine before converting either to Datalog
+- [Low] profiles/100/transport.json: its consumer
+  (`lm_transport_actions` in src/core/mem.c) is macro-level code; settle
+  whether it outlives the microcode engine before converting it to Datalog
   (docs/profile-datalog.md 10).
 - [Medium] profiles/100/*.json, rules/: convert `layout`, `fef`,
   `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
@@ -235,6 +234,21 @@ that falls outside or between its packages.
   layout.dl (docs/profile-datalog.md 9, A3), and must map the shapes the
   committed table lacks: `conflicts_with` on a page value, a window and
   `area_layout`, which the converter refuses.
+- [Medium] profiles/100/isa.json, tools/convert-isa-dl: `register_7` and
+  `long_branch` are derived but name no `derived_from`; the converter
+  derives each from its cited parts (docs/profile-datalog.md 2), and the
+  extractor must write the same when it writes isa.dl (A3). The extractor
+  must also map `conflicts_with` on `destination_field` (README.md), which
+  the committed table lacks and the converter refuses; rules/isa.dl's
+  `destination_field` must then admit a disagreement that names it. The
+  order of a record's `derived_from` elements is carried only by their
+  ids' `from<k>` suffix; give it an ordinal if a reader comes to depend
+  on it.
+- [Medium] tools/gen-decode-tables, tools/gen-catalog: stage A2 of the isa
+  conversion: read the table through LM::Isa (the Hash it rebuilds), and
+  write the negative cases of rules/isa.dl's constraints against the
+  facts; gen-catalog's input digest then names isa.dl, which changes
+  catalog.json's `inputs`.
 - [Medium] profiles/100/rules/layout.dl: the wired map word (`map_bits`)
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with

@@ -355,6 +355,7 @@ converter or extractor that meets a key no row covers fails:
 | a second citation of `F` (`initial_citation` with `initial_form`) | the cited key is the fact `F_J` (`J` the key without `_citation`, here `F_initial`): `source(F_initial, name, "NAME")` when it names a release name, else a table row, with the second citation; the value it supports (`initial`) stays a column of `F` |
 | a `conflicts_with` element `{name, line}` (fef: a line of `F`'s own file) | `source(F_conflict<k>, name, "NAME")`, `cite_line` at that line of the file `F` cites, and `conflicts_with(F, F_conflict<k>)` |
 | a list under key `J` of `F` whose elements are cited sub-objects (fef's `dispatched_at`, `{label, citation}`; objects' `sites`) | each element by the two sub-object rows above, with id `F_J<k>` |
+| a derived record that names no `derived_from` (isa's `register_7` and `long_branch`, layout's map reload) | `derived_from(F, P)` for each cited part `P` joined to `F`: the derivation compares its parts |
 | a list of bare citations under key `citations` of `F` (isa's `register_7.microcode.citations`, where `F` is the sub-object's fact) | one `cite_line` row on `F` per citation: each supports the whole record |
 | a list of bare citations under another key `J` of `F` (isa's `instruction_length` of `long_branch`) | they cite the value of `J`: a fact `F_J`, a row of a table relation, with one `cite_line` per citation; `F` names it in a table relation |
 | a list of uncited strings or integers under key `J` (transport's `tested_by`) | a relation of the table, `T_J(F, Value)`, with an ordinal column when the order carries meaning (section 2) |
@@ -754,8 +755,8 @@ The order:
 The extracted tables follow, in the order `word`, `disk`, `layout`,
 `fef`, `objects`, `transport`, `isa`: the small tables first, so the
 writer and the named-source mapping (section 2, "Extracted tables") meet
-real data before `layout`, the first large one; `transport` and `isa`
-once their kept consumers are settled (section 10). `cadr` is
+real data before `layout`, the first large one; `transport` once its kept
+consumer is settled (section 10). `cadr` is
 hand-maintained and takes the pilots' steps above, after `isa` or
 wherever its turn comes; nothing in the extracted tables waits for it.
 
@@ -833,8 +834,11 @@ stated in the conversion's commit message.
 The decision point is the `devices` conversion: `state-image` tests the
 wiring and settles nothing, and `devices` carries the metadata that
 makes most of the cost. Each later table is weighed the same way in its
-commit message; `transport` and `isa` first need the question whether
-their kept consumers outlive the macro-level code (`TODO.md`).
+commit message; `transport` first needs the question whether its kept
+consumer outlives the macro-level code (`TODO.md`). `isa`'s consumers
+are the tool code the [engine design](microcode-engine.md) A.2 keeps:
+the decode tables of `lm disasm`, `lm census` and the divergence report,
+and the catalog.
 
 **The devices pilot.** Before and after, across the whole system
 (code lines are non-blank, non-comment lines):
