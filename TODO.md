@@ -741,19 +741,6 @@ that falls outside or between its packages.
 
 ### Devices
 
-- [Low] docs/device-contract.md 8.2, profiles/100/devices.json tv
-  `xbus_line`, profiles/100/evidence/E12.md: the "two cases" where the TV
-  model differs from the CADR are incomplete. A mode write that sets bit 4
-  while bit 3 is set asserts on the CADR at once but raises nothing in the
-  model until a tick, and a disk command write that clears the model's
-  latch leaves the CADR still requesting. State the general difference
-  (the model latches a request at the tick; the CADR holds a level while
-  bits 3 and 4 are set) instead of listing cases (spec role).
-- [Low] src/cadr/step.c H18, profiles/100/evidence/H18.md: the S4.2
-  windows session counts 6 H18 reads at control-store 13506 besides the
-  known 14061 ones (/Volumes/Optaine/lispm/measure/sessions-tvflag/
-  s4-windows.measure). Attribute them as H18.md did for 14061 and record
-  whether the read value reaches anything (spec role).
 - [Low] docs/device-contract.md 8.3 display polarity: the contract
   says a 1 bit shows white on black with mode bit 2 clear, and the cold
   boot leaves the mode register 0 (`lm boot --boundaries 150000000`

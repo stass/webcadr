@@ -654,12 +654,17 @@ tick.
 On the CADR the sync program sets the flag once per frame, and the
 request is bit 3 and the flag, held as a level (schematic sheets
 `cadrtv/nxbctl`, `cadrtv/nsyreg`; E12). The model, like the reference
-fork, requests at the tick and latches interrupt-status bit 14
-(`xbus_line`), which differs from the CADR's level in two cases, both
-needing bit 3, which nothing in a boot sets (E12). A write that sets
-bit 3 while bit 4 is set requests nothing until the next tick. A mode
-write or a bus reset that clears bit 3 or bit 4 after a request leaves
-bit 14 set until a disk command write clears it.
+fork, requests only at the tick and latches interrupt-status bit 14
+(`xbus_line`). The CADR requests exactly while bits 3 and 4 are both
+set, however they were set and whatever clears them; the model latches
+the TV's request only at a tick with bit 3 set, and bit 14 falls only
+at a disk command write. For example, a mode write that sets bit 3 while bit 4 is
+set, or bit 4 while bit 3 is set, requests at once on the CADR and
+nothing in the model until the next tick; a mode write or a bus reset
+that clears bit 3 or bit 4 after a request ends the CADR's request but
+leaves bit 14 set; and a disk command write that clears bit 14 while
+bits 3 and 4 are still set leaves the CADR requesting. Every difference
+needs bit 3, which nothing in a boot sets (E12).
 
 ### 8.3 Display, power-on and bus reset
 
