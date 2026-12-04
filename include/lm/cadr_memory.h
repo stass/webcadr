@@ -103,17 +103,27 @@ bool lm_cadr_physical_page_present(const lm_cadr_physical_t *memory, uint32_t ad
 
 /*
  * The devices of profiles/100/devices.json a host attaches, by the
- * cadr.json address ranges each one names (8.7). The I/O board and the
- * Chaosnet interface share the Unibus range iob, so one model answers it.
- * The bus interface (Unibus 766040-766136) is not a slot: the memory side
- * holds its registers and answers its range itself.
+ * cadr.json address ranges each one names (8.7). The Chaosnet interface's
+ * registers lie inside the Unibus range iob (device contract 1); its slot
+ * answers them and the I/O board's the rest of the range. The bus
+ * interface (Unibus 766040-766136) is not a slot: the memory side holds
+ * its registers and answers its range itself.
  */
 typedef enum lm_cadr_device {
-	LM_CADR_DEVICE_TV,   /* Xbus TV memory and control registers */
-	LM_CADR_DEVICE_DISK, /* Xbus disk controller */
-	LM_CADR_DEVICE_IOB,  /* Unibus 764000-764176: I/O board and Chaosnet interface */
+	LM_CADR_DEVICE_TV,    /* Xbus TV memory and control registers */
+	LM_CADR_DEVICE_DISK,  /* Xbus disk controller */
+	LM_CADR_DEVICE_IOB,   /* Unibus 764000-764176 apart from the Chaosnet interface's */
+	LM_CADR_DEVICE_CHAOS, /* Unibus 764140-764156: the Chaosnet interface */
 	LM_CADR_DEVICE_COUNT
 } lm_cadr_device_t;
+
+/*
+ * The Chaosnet interface's registers (device contract 1, 9.1; devices.json
+ * chaosnet registers 764140-764154, and 764156, which usim also decodes).
+ * cadr.json has no range of their own; they lie inside iob.
+ */
+#define LM_CADR_UNIBUS_CHAOS_FIRST 0764140u
+#define LM_CADR_UNIBUS_CHAOS_LAST 0764156u
 
 typedef enum lm_cadr_device_result {
 	LM_CADR_DEVICE_OK,
@@ -151,9 +161,17 @@ typedef enum lm_cadr_reset {
 
 typedef void (*lm_cadr_device_reset_fn_t)(void *context, lm_cadr_reset_t kind);
 
+/*
+ * A device's held Unibus request (device contract 4): true, with *vector
+ * set, while the device holds one. The device derives it from its own
+ * registers, so the funnel keeps no copy that could disagree with them.
+ */
+typedef bool (*lm_cadr_device_request_fn_t)(const void *context, uint32_t *vector);
+
 typedef struct lm_cadr_device_slot {
 	lm_cadr_device_fn_t access;
 	lm_cadr_device_reset_fn_t reset;
+	lm_cadr_device_request_fn_t request; /* NULL: the device holds no request */
 	void *context;
 } lm_cadr_device_slot_t;
 
@@ -225,11 +243,13 @@ bool lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count
 
 /*
  * Attaches a device model to its ranges, with the reset entry the resets
- * call; false for an unknown device or a null entry.
+ * call and, for a device that holds its Unibus request, the request entry
+ * the funnel asks (NULL for one that raises its interrupts at the event
+ * only); false for an unknown device or a null access or reset entry.
  */
 bool lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
                            lm_cadr_device_fn_t access, lm_cadr_device_reset_fn_t reset,
-                           void *context);
+                           lm_cadr_device_request_fn_t request, void *context);
 
 /*
  * Resets the bus interface and then calls every slot's reset entry with
@@ -250,10 +270,19 @@ void lm_cadr_memory_reset(lm_cadr_memory_t *memory, lm_cadr_reset_t kind);
  * replacing any vector pending, and the result is true; with bit 10 clear
  * nothing changes and the result is false. Bit 15 is cleared only by the
  * guest's write of 766042 and by power-on.
+ *
+ * present offers the request device holds, if its request entry reports
+ * one, and only while bit 15 is clear, so it never replaces a pending
+ * vector (device contract 4, 9.5); accepted as raise_unibus accepts. The
+ * device calls it at its own events; the bus interface calls it for every
+ * slot, in slot order, after each guest write of 766040 or 766042, so a
+ * request refused earlier is presented again without the device
+ * remembering the refusal.
  */
 void lm_cadr_interrupt_raise_xbus(lm_cadr_memory_t *memory);
 void lm_cadr_interrupt_clear_xbus(lm_cadr_memory_t *memory);
 bool lm_cadr_interrupt_raise_unibus(lm_cadr_memory_t *memory, uint32_t vector);
+void lm_cadr_interrupt_present(lm_cadr_memory_t *memory, lm_cadr_device_t device);
 
 /* The step's interface to memory (lm/cadr_bus.h); memory must outlive it. */
 lm_cadr_bus_t lm_cadr_memory_bus(lm_cadr_memory_t *memory);

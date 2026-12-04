@@ -12,9 +12,11 @@
  * the disk controller (lm/cadr_disk.h) is attached over the disk image,
  * read-only, through the kept disk layer (lm/devices.h) with an in-memory
  * write overlay. The I/O board (lm/cadr_iob.h), under deterministic time
- * with no audio, and the TV (lm/cadr_tv.h) are attached after it; nothing
- * here delivers time, ticks or input to them. The disk layer is one per
- * process, so one machine runs at a time.
+ * with no audio, the TV (lm/cadr_tv.h) and the Chaosnet interface
+ * (lm/cadr_chaos.h), with the reference's host address and no network, so
+ * it receives only its own loopback and self-addressed packets, are
+ * attached after it; nothing here delivers time, ticks or input to them.
+ * The disk layer is one per process, so one machine runs at a time.
  */
 
 #include <stdbool.h>

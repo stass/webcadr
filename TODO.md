@@ -681,11 +681,11 @@ that falls outside or between its packages.
   against a reference run that exits between boundaries.
 - [Low] tools/lib/lm/gen/microload_table.rb: two entries with one digest
   are not refused (the lookup takes the first).
-- [Medium] reference: T0 stops `UNIMPLEMENTED` at step 3,022,061
-  (boundary 20,463) writing Unibus 764140, the Chaosnet interface's CSR,
-  which T0 does not model (device contract 9); boundary records 1 to
-  20,462 equal the reference's (usim ef9d5d9). Lockstep goes no further
-  until the interface is modelled.
+- [Low] tools/micro-lockstep: the reference run gets a fixed 300 s
+  (`run-usim.sh` argument), which ends it near step 3,340,000,000, so no
+  window past that can be compared; T0 agrees with usim ef9d5d9 over steps
+  0 to 3,000,000,000 (digest interval 1,048,576). Make the limit an option
+  so a later divergence can be found.
 
 ### Devices
 
@@ -712,22 +712,10 @@ that falls outside or between its packages.
   boot word for the caller to forward, so a host that calls it instead of
   `lm_cadr_iob_boot` boots with no keyboard word and a warm boot becomes
   cold. Make `lm_cadr_iob_boot` the one public boot (S3.4a).
-- [Low] src/cadr/iob.c, src/cadr/bus.c: the Chaosnet registers
-  764140-764156 are routed to the I/O board, which stops there. Give the
-  Chaosnet interface its own slot and a route row before the board's, so
-  the board never forwards to it (S3.3b).
 - [Low] src/cadr/iob.c interval timer: a write of 0 at `vtime` 0 makes
   `timer_due` 0, which means disarmed, so vector 274 is lost; the usim
   fork fires it at the next boundary. Reachable only before the first
   boundary; settle in device contract 7.4 (`interval_timer`).
-- [Medium] src/cadr/bus.c `bus_interface_access`: after a guest write of
-  766040 or 766042 a Unibus device holding an interrupt request presents
-  it again (device contract 3, 4; the Chaosnet interface does, 9.5). No
-  device model holds one yet, so nothing is presented; add the
-  re-presentation path with the Chaosnet model (S3.3b). Prefer a shape
-  that holds by construction: the funnel keeps each device's asserted
-  request and vector and re-offers it itself on those writes, so devices
-  only assert and deassert instead of each remembering a refusal.
 - [Low] src/dev/disk.c `lm_disk_attach` accepts a base image shorter
   than the label, which device contract 6.1 says the attach refuses. The
   disk controller refuses it when the host passes the image's real block
@@ -740,6 +728,21 @@ that falls outside or between its packages.
   image are modelled (machine contract 8.7), decide nonexistence only by
   `lm_cadr_physical_page_present` (or a word-level twin) and treat every
   other failed load or store as FAULT.
+- [Low] include/lm/cadr_memory.h `LM_CADR_UNIBUS_CHAOS_FIRST`/`LAST`,
+  src/cadr/chaos.c `REG_`: the Chaosnet interface's range and register
+  addresses are written by hand; cadr.json has no range of its own for
+  them (they lie inside `iob`) and nothing ties them to devices.json
+  `chaosnet` `registers`. Give cadr.json a `chaosnet` range (specification
+  role) so the route comes from the generated table, or have
+  tests/tools/test_profile_devices.rb check the constants.
+- [Low] src/cadr/chaos.c, include/lm/cadr_chaos.h: the interface's held
+  request is presented at its own events and at the guest's writes of
+  766040 and 766042, which keeps "held with interrupt-status bit 10 set
+  implies bit 15 set". A state image whose BUSI and CHAO blocks break
+  that (bit 10 set, bit 15 clear, the request held) is accepted, and the
+  request then waits for the next such event. When the version 3 loader
+  restores DEVS (S2.3b), present every slot's request after the restore
+  (`lm_cadr_interrupt_present`) or reject the combination.
 
 - [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
 - [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
@@ -786,6 +789,11 @@ that falls outside or between its packages.
   includes that nothing uses in save.c, disk.c, chaos.c, devices.c and
   test_lockstep.c; comments that describe behaviour the code no longer has in
   devices.h, events.h, lockstep.h, pht.h and load.c. Remove them.
+- [Low] src/dev/chaos.c, src/dev/devices.c, src/dev/dev_internal.h,
+  include/lm/devices.h `lm_chaos_*`, tests/unit/test_dev_chaos.c: the kept
+  Chaosnet model (255- and 253-word buffers, a record of its own) is
+  superseded by src/cadr/chaos.c and reached only through the kept device
+  layer. Delete it with that layer, so one model of the interface is built.
 
 ## Security residuals
 
@@ -805,15 +813,19 @@ that falls outside or between its packages.
   carry earlier network traffic. If the guest cannot read past a length
   (device contract 9), the writer zeroes those words and the reader rejects
   nonzero ones, by construction; otherwise state which words are guest
-  visible and keep only those.
+  visible and keep only those. Chaosnet `transmit_buffer[2]` is guest
+  visible whatever `transmit_pointer` is: a transmission with the pointer
+  below 2 routes on it (device contract 9.4), so zeroing it on save would
+  change routing after a restore.
 
 ## Planned features
 
-- [Low] docs/device-contract.md 13.9, src/dev/chaos.c: no Chaosnet medium
-  can be attached (`lm_chaos_medium_t`, `lm_chaos_attach_medium`): a
-  medium answers through `lm_event_queue_t`, the event package's queue
-  (plan S3.4), which does not exist yet. The interface runs with none
-  attached, its default (13.1). Add both with the event package.
+- [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet
+  peer is attached (`lm_cadr_chaos_host_t` `transmit` NULL, nothing calls
+  `lm_cadr_chaos_offer`), so the machine sees only its own loopback and
+  self-addressed packets, while the reference's local backend answers
+  STATUS, TIME and UPTIME (docs/reference.md). Add the peer and logged
+  packets with the event package (plan S3.4, S4.4).
 - [Low] tests/fuzz/fuzz_events.c: asks the event source for ascending
   indexes only, so the kept event of tools/lm/events.c (the same index
   again, a lower index while one is kept) is not fuzzed. Drive the index

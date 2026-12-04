@@ -448,5 +448,5 @@ lm_cadr_disk_init(lm_cadr_disk_t *disk, lm_cadr_memory_t *memory,
 		return false;
 	*disk = (lm_cadr_disk_t){.memory = memory, .store = *store};
 	disk_reset(disk, LM_CADR_RESET_POWER_ON);
-	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_DISK, disk_access, disk_reset, disk);
+	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_DISK, disk_access, disk_reset, NULL, disk);
 }

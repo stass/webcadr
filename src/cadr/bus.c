@@ -42,6 +42,8 @@ static const route_t xbus_routes[] = {
 static const route_t unibus_routes[] = {
     OTHER(LM_CADR_UNIBUS_UNIBUS_MAP_WINDOW_FIRST, LM_CADR_UNIBUS_UNIBUS_MAP_WINDOW_LAST,
           ROUTE_STOP),
+    /* Before the board's range, which holds it (device contract 1). */
+    DEVICE(LM_CADR_UNIBUS_CHAOS_FIRST, LM_CADR_UNIBUS_CHAOS_LAST, LM_CADR_DEVICE_CHAOS),
     DEVICE(LM_CADR_UNIBUS_IOB_FIRST, LM_CADR_UNIBUS_IOB_LAST, LM_CADR_DEVICE_IOB),
     OTHER(LM_CADR_UNIBUS_DIAGNOSTIC_INTERFACE_FIRST, LM_CADR_UNIBUS_DIAGNOSTIC_INTERFACE_LAST,
           ROUTE_DIAGNOSTIC),
@@ -72,6 +74,9 @@ _Static_assert(LM_CADR_FRAMES_MAX * LM_CADR_PAGE_WORDS <= LM_CADR_PHYSICAL_MEMOR
                "the largest memory lies inside the 22-bit physical address space");
 _Static_assert(LM_CADR_ADDR_UNIBUS_LAST == LM_CADR_PHYSICAL_MASK,
                "the Unibus ends the physical address space");
+_Static_assert(LM_CADR_UNIBUS_CHAOS_FIRST >= LM_CADR_UNIBUS_IOB_FIRST &&
+                   LM_CADR_UNIBUS_CHAOS_LAST <= LM_CADR_UNIBUS_IOB_LAST,
+               "the Chaosnet interface's registers lie inside the I/O board's range");
 
 bool
 lm_cadr_physical_load(const lm_cadr_physical_t *memory, uint32_t address, uint32_t *word)
@@ -142,31 +147,45 @@ placeholder_reset(void *context, lm_cadr_reset_t kind)
 #define UNIBUS_VECTOR_MASK 01774u  /* bits 9-2 hold the accepted vector */
 #define ERROR_STATUS_MASK 011u     /* bits 0 and 3 */
 
+/* Every held Unibus request is presented again (device contract 3, 4). */
+static void
+present_every_request(lm_cadr_memory_t *memory)
+{
+	for (size_t i = 0; i < LM_CADR_DEVICE_COUNT; i++)
+		lm_cadr_interrupt_present(memory, (lm_cadr_device_t)i);
+}
+
 /*
  * One access of 766040-766136. The debugger link stops (a host channel the
  * guest never has); a read of the clear register and every address the
  * interface leaves undecoded answer as unclaimed, 0 and Unibus NXM, which
- * the bus access sets.
+ * the bus access sets. A write of 766040 or 766042 presents the held
+ * requests again.
  */
 static lm_cadr_device_result_t
-bus_interface_access(lm_cadr_busi_t *busi, uint32_t address, lm_cadr_cycle_t kind,
+bus_interface_access(lm_cadr_memory_t *memory, uint32_t address, lm_cadr_cycle_t kind,
                      uint32_t *value)
 {
+	lm_cadr_busi_t *busi = &memory->busi;
+
 	if (address >= BUSI_DEBUGGER_LINK_FIRST && address <= BUSI_DEBUGGER_LINK_LAST)
 		return LM_CADR_DEVICE_UNIMPLEMENTED;
 	switch (address) {
 	case BUSI_INTERRUPT_STATUS:
-		if (kind == LM_CADR_CYCLE_READ)
+		if (kind == LM_CADR_CYCLE_READ) {
 			*value = busi->interrupt_status | STATUS_READS_ONE;
-		else
-			busi->interrupt_status = (busi->interrupt_status & ~STATUS_WRITE_MASK) |
-			                         (*value & STATUS_WRITE_MASK);
+			return LM_CADR_DEVICE_OK;
+		}
+		busi->interrupt_status = (busi->interrupt_status & ~STATUS_WRITE_MASK) |
+		                         (*value & STATUS_WRITE_MASK);
+		present_every_request(memory);
 		return LM_CADR_DEVICE_OK;
 	case BUSI_INTERRUPT_CLEAR:
 		if (kind == LM_CADR_CYCLE_READ)
 			return LM_CADR_DEVICE_UNDECODED;
 		busi->interrupt_status =
 		    (busi->interrupt_status & ~CLEAR_WRITE_MASK) | (*value & CLEAR_WRITE_MASK);
+		present_every_request(memory);
 		return LM_CADR_DEVICE_OK;
 	case BUSI_ERROR_STATUS:
 		if (kind == LM_CADR_CYCLE_READ)
@@ -211,12 +230,12 @@ lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count, uin
 bool
 lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
                       lm_cadr_device_fn_t access, lm_cadr_device_reset_fn_t reset,
-                      void *context)
+                      lm_cadr_device_request_fn_t request, void *context)
 {
 	if ((unsigned)device >= LM_CADR_DEVICE_COUNT || access == NULL || reset == NULL)
 		return false;
-	memory->devices[device] =
-	    (lm_cadr_device_slot_t){.access = access, .reset = reset, .context = context};
+	memory->devices[device] = (lm_cadr_device_slot_t){
+	    .access = access, .reset = reset, .request = request, .context = context};
 	return true;
 }
 
@@ -250,6 +269,21 @@ lm_cadr_interrupt_raise_unibus(lm_cadr_memory_t *memory, uint32_t vector)
 	busi->interrupt_status = (busi->interrupt_status & ~UNIBUS_VECTOR_MASK) |
 	                         (vector & UNIBUS_VECTOR_MASK) | LM_CADR_INTERRUPT_UNIBUS;
 	return true;
+}
+
+void
+lm_cadr_interrupt_present(lm_cadr_memory_t *memory, lm_cadr_device_t device)
+{
+	const lm_cadr_device_slot_t *slot;
+	uint32_t vector;
+
+	if ((unsigned)device >= LM_CADR_DEVICE_COUNT)
+		return;
+	slot = &memory->devices[device];
+	if (slot->request == NULL || (memory->busi.interrupt_status & LM_CADR_INTERRUPT_UNIBUS) != 0)
+		return;
+	if (slot->request(slot->context, &vector))
+		(void)lm_cadr_interrupt_raise_unibus(memory, vector);
 }
 
 static const route_t *
@@ -309,7 +343,7 @@ routed_access(lm_cadr_t *m, lm_cadr_memory_t *memory, const route_t *route, uint
 		case ROUTE_STOP:
 			return LM_CADR_BUS_UNIMPLEMENTED;
 		case ROUTE_BUS_INTERFACE:
-			result = bus_interface_access(&memory->busi, address, kind, value);
+			result = bus_interface_access(memory, address, kind, value);
 			break;
 		case ROUTE_DEVICE: {
 			const lm_cadr_device_slot_t *slot = &memory->devices[route->device];

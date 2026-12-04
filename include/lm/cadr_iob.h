@@ -4,7 +4,9 @@
 /*
  * The I/O board (docs/device-contract.md section 7; profiles/100/devices.json
  * iob): the keyboard, the mouse, the beeper, the microsecond clock, the
- * 60 Hz line clock and the interval timer, at Unibus 764000-764176.
+ * 60 Hz line clock and the interval timer, at Unibus 764000-764176 apart
+ * from the Chaosnet interface's registers 764140-764156, which the bus
+ * routes to that interface's own slot (lm/cadr_chaos.h).
  *
  * Data flow. The guest reads and writes the registers through the bus
  * access, which hands every address of the range to lm_cadr_iob_t's slot.
@@ -23,10 +25,10 @@
  * refused with nothing changed.
  *
  * Stops. The addresses the contract stops at (764000-764076, 764114-764116,
- * 764130-764136, a write of 764126 or 764170-764176) and the Chaosnet
- * interface's registers (764140-764156, device contract 9), which this
- * model does not answer, stop UNIMPLEMENTED, decided from the address and
- * the direction before anything changes.
+ * 764130-764136, a write of 764126 or 764170-764176) stop UNIMPLEMENTED,
+ * decided from the address and the direction before anything changes. The
+ * board decodes none of the Chaosnet interface's registers, so one that
+ * reached it would stop too.
  */
 
 #ifndef LM_CADR_IOB_H

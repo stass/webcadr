@@ -120,7 +120,7 @@ lm_cadr_tv_init(lm_cadr_tv_t *tv, lm_cadr_memory_t *memory)
 		return false;
 	tv->memory = memory;
 	tv_reset(tv, LM_CADR_RESET_POWER_ON);
-	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_TV, tv_access, tv_reset, tv);
+	return lm_cadr_memory_attach(memory, LM_CADR_DEVICE_TV, tv_access, tv_reset, NULL, tv);
 }
 
 void

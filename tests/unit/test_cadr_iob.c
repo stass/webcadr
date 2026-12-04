@@ -500,8 +500,8 @@ LM_TEST(cadr_iob_every_stop_leaves_the_records_untouched)
 		check_stop(a, false);
 		check_stop(a, true);
 	}
-	/* The unassigned words and the Chaosnet interface's registers. */
-	for (uint32_t a = 0764130u; a <= 0764156u; a += 2) {
+	/* The unassigned words; the Chaosnet interface's registers have a slot of their own. */
+	for (uint32_t a = 0764130u; a <= 0764136u; a += 2) {
 		check_stop(a, false);
 		check_stop(a, true);
 	}

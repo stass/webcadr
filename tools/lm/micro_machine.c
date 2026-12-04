@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include "image.h"
+#include "lm/cadr_chaos.h"
 #include "lm/cadr_disk.h"
 #include "lm/cadr_iob.h"
 #include "lm/cadr_memory.h"
@@ -20,6 +21,9 @@
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
 #define MEMORY_FRAMES 8192u
 #define FRAME_WORDS 256u
+
+/* The reference's Chaosnet address, MIT-LISPM-1 (docs/reference.md, usim configuration). */
+#define CHAOS_HOST_ADDRESS 03050u
 
 _Static_assert(LM_DISK_BLOCK_BYTES == LM_CADR_DISK_BLOCK_BYTES, "one block size");
 
@@ -31,6 +35,7 @@ struct lm_micro_machine {
 	lm_cadr_disk_t disk;
 	lm_cadr_iob_t iob;
 	lm_cadr_tv_t tv;
+	lm_cadr_chaos_t chaos;
 	void *fetch_storage;
 	uint32_t *words;
 	/* The disk: the image read through fd, the label, the kept layer's overlay. */
@@ -168,7 +173,9 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 	/* The reference runs deterministic time and no audio (engine 9.1). */
 	vm->m.deterministic = true;
 	if (!lm_cadr_iob_init(&vm->iob, &vm->m, &vm->memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
-	    !lm_cadr_tv_init(&vm->tv, &vm->memory)) {
+	    !lm_cadr_tv_init(&vm->tv, &vm->memory) ||
+	    !lm_cadr_chaos_init(&vm->chaos, &vm->memory, CHAOS_HOST_ADDRESS,
+	                        &(lm_cadr_chaos_host_t){.transmit = NULL})) {
 		lm_micro_machine_free(vm);
 		snprintf(error, size, "the device models refuse to attach");
 		return NULL;
