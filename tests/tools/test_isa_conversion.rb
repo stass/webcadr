@@ -131,28 +131,28 @@ class TestIsaConversion < Minitest::Test
       %w[lap_field lap_field_width lap_fields_all lap_field_value lap_repeated],
     "branch conditions give their sub-opcode" => %w[condition_field condition_value condition_held],
     "sign extensions record the test, threshold and mask" => %w[sign_mask sign_test],
-    "branch_displacement compares the microcode bit with the disassembler extension; unverified when they differ" =>
-      %w[displacement_field displacement_parts displacement_disassembler micro_bound micro_in_displacement micro_label
-         micro_load disassembler_bound disassembler_bound_eq disassembler_sign displacement_agree],
-    "misc_encoding: misc and misc1 + extension cited opcodes, misc1 + extension misc with the tested bit, extension one past DISP (no extension)" =>
+    "branch_displacement compares the microcode bit, the displacement top its recorded test reads, with the disassembler extension; unverified when they differ" =>
+      %w[displacement_field displacement_disp micro_bound micro_in_displacement micro_label micro_test micro_tested micro_top
+         disassembler_bound disassembler_bound_eq disassembler_sign displacement_agree],
+    "misc_encoding: misc and misc1 + extension cited opcodes, misc1 + extension misc with the tested bit, extension one past DISP (no extension), the misc opcodes dispatch to MISC and MISC1" =>
       %w[misc_tested misc_added misc_mask_bit misc_mask_field misc_extension misc_opcode misc1_opcode
-         misc_next],
-    "required destinations' codes are their destinations' field values" =>
-      %w[required_code required_code_named required_code_listed],
+         misc_next misc_named misc_handler],
+    "required destinations are LAP symbols, their codes the destinations' field values" =>
+      %w[required_code required_code_named required_code_listed required_destination],
     "name lists: indexed by a variable read, 2^size names for a bit field (no name at index, unknown variable)" =>
       %w[names_variable names_count names_held sets_variable index_variable index_when offset_variable],
     "address modes: the mask is the one-word offset field; runs cover each register and offset once" =>
       %w[mask_offset mode_registers mode_offsets mode_register_range mode_offset_range mode_overlap mode_cover
          mode_named_undefined mode_index],
     "register 7's bounds are compared between microcode and disassembler, and its handler and modes" =>
-      %w[reg7_parts reg7_bounds reg7_disassembler reg7_handler reg7_handler_all reg7_order reg7_order_pop reg7_agree
+      %w[reg7_handler reg7_handler_all reg7_order reg7_order_pop reg7_agree
          reg7_mapped reg7_undefined reg7_pop],
     "the extended address: register field, offset fields fill offset_bits, pc_advance 1, OP narrow" =>
       %w[extended_register extended_offset_bits extended_offset_chain extended_offset_overlap extended_offset_overlap_end
          extended_offset_word extended_advance extended_op],
     "the long branch against instruction_length and the microcode, its second word and sign" =>
-      %w[long_parts long_marker long_sign long_second_word long_negative long_sign_extension long_constant long_from long_label
-         long_targets long_target],
+      %w[long_marker long_sign long_second_word long_negative long_sign_extension long_constant long_from long_label],
+    "a record has each part its relation lists, of the relation its key names" => %w[part_kind part_present],
     "an extracted table guesses no value" => %w[no_default no_default_source no_oracle_only derived_target derived_parts]
   }.freeze
 

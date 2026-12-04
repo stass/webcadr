@@ -278,6 +278,14 @@ that falls outside or between its packages.
   passes on the wide read. Join the condition to its own function's read
   (the length clauses' OP and DISP are pinned by `length_opcode` and
   `length_displacement`).
+- [Medium] profiles/100/rules/isa.dl, tools/lib/lm/isa.rb (`dispatch`,
+  `source_header`): no rule requires the three dispatch sections
+  (`DISPATCHES`), so an isa.dl without `isa_branches` passes the rules and
+  the loader raises NoMethodError instead of LM::Error. Require each
+  section by rule and have the loader raise LM::Error.
+- [Low] profiles/100/rules/isa.dl (`isa_micro_test`): the tested register
+  is not tied to the register the cited load writes (the load source
+  records only its field). Record the load's register to tie them.
 - [Medium] profiles/100/rules/isa.dl, tools/lib/lm/catalog/decoder.rb: an
   extra opcode cited in `misc_encoding`'s derived_from loads, and the
   catalog decoder (`misc_clause?`) then reads that opcode as MISC. Require

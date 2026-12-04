@@ -270,12 +270,13 @@ class TestIsaRules < Minitest::Test
     assert_violates("displacement_field",
                     set("isa_branch_displacement", { id: :isa_branch_displacement }, field: "M-INST-NOWHERE"))
 
-  def test_a_displacement_without_its_microcode_part_is_rejected =
-    assert_violates("displacement_parts", drop("isa_part", { owner: :isa_branch_displacement, key: :microcode }))
-
-  def test_a_displacement_without_its_disassembler_part_is_rejected =
-    assert_violates("displacement_disassembler",
-                    drop("isa_part", { owner: :isa_branch_displacement, key: :disassembler }))
+# M-INST-REGISTER's top bit is buffer bit 8 too, so the recorded test
+# still reads the record's bit 2 of it.
+def test_a_displacement_field_other_than_disp_is_rejected =
+  assert_violates("displacement_disp",
+                  set("isa_branch_displacement", { id: :isa_branch_displacement }, field: "M-INST-REGISTER"),
+                  set("isa_branch_microcode", { id: :isa_branch_displacement_microcode },
+                      negative_from: 4, displacement_bit: 2))
 
   def test_a_microcode_bound_not_the_power_of_its_bit_is_rejected =
     assert_violates("micro_bound", set("isa_branch_microcode", { id: :isa_branch_displacement_microcode },
@@ -291,8 +292,29 @@ class TestIsaRules < Minitest::Test
     assert_violates("micro_label",
                     set("isa_branch_microcode", { id: :isa_branch_displacement_microcode }, label: "QNOWHERE"))
 
-  def test_a_microcode_bound_without_its_load_is_rejected =
-    assert_violates("micro_load", drop("isa_part", { owner: :isa_branch_displacement_microcode, key: :load }))
+  # A bound one bit down, consistent in itself, contradicts the bit the
+  # recorded test reads.
+  def test_a_microcode_bound_not_the_bit_its_test_reads_is_rejected =
+    assert_violates("micro_tested", set("isa_branch_microcode", { id: :isa_branch_displacement_microcode },
+                                        displacement_bit: :pred.to_proc, negative_from: ->(bound) { bound / 2 }))
+
+# The first test at the label reads another bit; a later one reads the
+# record's.
+def test_a_microcode_bit_test_not_the_first_at_its_label_is_rejected =
+  assert_violates("micro_test",
+                  set("isa_operand_bits", { test: :isa_test_0, ordinal: 0 }, position: :pred.to_proc),
+                  add("isa_test", id: :isa_test_late, ordinal: 8, label: "QBRALW", instruction: "CALL-IF-BIT-SET"),
+                  add("isa_operand_bits", test: :isa_test_late, ordinal: 0, position: 9, size: 1),
+                  add("isa_operand_name", test: :isa_test_late, ordinal: 1, name: "M-B"),
+                  copy("cite_line", { fact: :isa_test_0 }, fact: :isa_test_late))
+
+  # The test and the record moved one bit down together: the bit read is
+  # no longer the displacement field's top.
+  def test_a_microcode_bit_test_below_the_displacement_top_is_rejected =
+    assert_violates("micro_top",
+                    set("isa_branch_microcode", { id: :isa_branch_displacement_microcode },
+                        bit: :pred.to_proc, displacement_bit: :pred.to_proc, negative_from: ->(bound) { bound / 2 }),
+                    set("isa_operand_bits", { test: :isa_test_0, ordinal: 0 }, position: :pred.to_proc))
 
   def test_a_disassembler_bound_not_one_past_a_greater_than_threshold_is_rejected =
     assert_violates("disassembler_bound", set("isa_branch_disassembler", { id: :isa_branch_displacement_disassembler },
@@ -338,6 +360,15 @@ class TestIsaRules < Minitest::Test
   def test_a_misc_extension_on_another_sub_opcode_bit_is_rejected =
     assert_violates("misc_next", set("isa_source_test", { source: :isa_misc_encoding_from4 }, mask: ->(mask) { mask * 2 }))
 
+# The symbol, its source and the dispatch entry renamed together.
+def test_a_misc_base_not_the_lap_symbol_misc_is_rejected =
+  assert_violates("misc_named", set("isa_lap_symbol", { name: "MISC" }, name: "QADD"),
+                  set("source", { id: :isa_misc_encoding_from0 }, name: "QADD"),
+                  set("isa_entry", { owner: :isa_opcodes_13, label: "MISC" }, label: "QADD"))
+
+  def test_a_misc_opcode_dispatching_to_another_handler_is_rejected =
+    assert_violates("misc_handler", set("isa_entry", { owner: :isa_opcodes_13, label: "MISC" }, label: "QADD"))
+
   # ---- Required destinations ----
 
   # The largest code the column admits lies past any destination field.
@@ -349,6 +380,12 @@ class TestIsaRules < Minitest::Test
 
   def test_a_destination_code_not_listed_is_rejected =
     assert_violates("required_code_listed", drop("isa_required_code", { required: :isa_required_3 }))
+
+  # D-NEXT still supplies D-PDL's code, so required_code_named holds and
+  # only the name is wrong.
+  def test_a_required_destination_that_is_no_lap_symbol_is_rejected =
+    assert_violates("required_destination",
+                    set("isa_required_destination", { required: :isa_required_0, name: "D-PDL" }, name: "D-NONEXISTENT"))
 
   # ---- Opcode and register ----
 
@@ -403,8 +440,22 @@ class TestIsaRules < Minitest::Test
   def test_an_offset_of_an_unread_variable_is_rejected =
     assert_violates("offset_variable", set("isa_offset", { owner: :isa_op_6_cases1 }, variable: "OFFSET"))
 
-  def test_a_case_of_no_clause_is_rejected =
-    assert_violates("case_owner", set("isa_case", { id: :isa_op_7_cases7 }, operation: :isa_address_modes_mask))
+  # A cited, unconditional case of a case, which is otherwise well formed:
+  # cases nest one level.
+  def test_a_case_of_a_case_is_rejected =
+    assert_violates("case_owner", add("isa_case", id: :isa_nested, operation: :isa_op_6_cases0, ordinal: 0),
+                    copy("cite_line", { fact: :isa_op_6_cases0 }, fact: :isa_nested))
+
+  # Past the rules, the loader stops at a case of a case before it
+  # recurses into it.
+  def test_the_loader_refuses_a_case_of_a_case =
+    assert_match(/nest/, assert_raises(LM::Error) do
+      reading do |relations|
+        cite = relations.fetch("cite_line").find { _1[:fact] == :isa_op_6_cases0 }
+        relations.merge("isa_case" => [*relations.fetch("isa_case"), { id: :isa_nested, operation: :isa_op_6_cases0, ordinal: 0 }],
+                        "cite_line" => [*relations.fetch("cite_line"), cite.merge(fact: :isa_nested)])
+      end
+    end.message)
 
   def test_operations_not_ending_in_the_undefined_fallback_are_rejected =
     assert_violates("operations_fallback", drop("isa_undefined", { owner: :isa_op_9 }))
@@ -443,15 +494,6 @@ class TestIsaRules < Minitest::Test
     assert_violates("mode_index", set("isa_address_mode", { id: :isa_one_word_5 }, index_minus: :succ.to_proc))
 
   # ---- Register 7 ----
-
-  def test_register_7_without_its_handler_is_rejected =
-    assert_violates("reg7_parts", drop("isa_part", { owner: :isa_register_7, key: :handler }))
-
-  def test_register_7_without_its_microcode_bounds_is_rejected =
-    assert_violates("reg7_bounds", drop("isa_part", { owner: :isa_register_7, key: :microcode }))
-
-  def test_register_7_without_its_disassembler_bounds_is_rejected =
-    assert_violates("reg7_disassembler", drop("isa_part", { owner: :isa_register_7, key: :disassembler }))
 
   def test_a_handler_entry_the_dispatch_does_not_list_is_rejected =
     assert_violates("reg7_handler", set("isa_entry", { owner: :isa_register_7_handler }, label: "QNOWHERE"))
@@ -515,9 +557,6 @@ class TestIsaRules < Minitest::Test
 
   # ---- Long branch ----
 
-  def test_a_long_branch_without_its_displacement_is_rejected =
-    assert_violates("long_parts", drop("isa_part", { owner: :isa_long_branch, key: :displacement }))
-
   def test_a_long_marker_no_two_halfword_clause_tests_is_rejected =
     assert_violates("long_marker", set("isa_when_value", { owner: :isa_length_0, ordinal: 1 }, value: :pred.to_proc))
 
@@ -544,11 +583,23 @@ class TestIsaRules < Minitest::Test
   def test_a_microcode_label_of_the_long_branch_in_no_listed_block_is_rejected =
     assert_violates("long_label", set("isa_long_microcode", { id: :isa_long_branch_microcode }, label: "QNOWHERE"))
 
-  def test_a_long_branch_without_its_short_target_is_rejected =
-    assert_violates("long_targets", drop("isa_part", { owner: :isa_long_branch, key: :short_target }))
+  def test_a_record_without_a_part_its_relation_lists_is_rejected =
+    assert_violates("part_present", drop("isa_part", { owner: :isa_long_branch, key: :second_word }))
 
-  def test_a_long_branch_without_its_long_target_is_rejected =
-    assert_violates("long_target", drop("isa_part", { owner: :isa_long_branch, key: :long_target }))
+  def test_parts_under_each_others_keys_are_rejected =
+    assert_violates("part_kind", *exchanged_parts.map { |key, part| set("isa_part", { owner: :isa_long_branch, key: }, part:) })
+
+  # Past the rules, the loader reports a part of the wrong relation as a
+  # profile error, not a failed lookup.
+  def test_the_loader_refuses_parts_under_each_others_keys
+    parts = exchanged_parts
+    assert_match(/second_word/, assert_raises(LM::Error) do
+      reading do |relations|
+        swapped = relations.fetch("isa_part").map { _1[:owner] == :isa_long_branch ? _1.merge(part: parts.fetch(_1[:key], _1[:part])) : _1 }
+        relations.merge("isa_part" => swapped)
+      end
+    end.message)
+  end
 
   # ---- Declarations the generators rely on ----
 
@@ -597,6 +648,21 @@ class TestIsaRules < Minitest::Test
   end
 
   def assert_violates(label, *edits) = assert_match(/constraint #{label} violated/, rejection(*edits))
+
+  # The table the loader rebuilds from the checked relations of isa.dl as
+  # the block changes them, past the rules: the loader's own guards.
+  def reading
+    relations = LM::Datalog.load(facts: LM::Isa.facts(PROFILE), rules: LM::Isa.rules(PROFILE), stated: LM::Isa::STATED,
+                                 columns: LM::Isa::SCHEMA)
+    LM::Isa::Reader.new(yield(relations)).table
+  end
+
+  # The long branch's second_word and short_target parts, each under the
+  # other's key.
+  def exchanged_parts
+    part = ->(key) { value_at("isa_part", { owner: :isa_long_branch, key: }, :part) }
+    { second_word: part.(:short_target), short_target: part.(:second_word) }
+  end
 
   def selects?(line, relation, match) =
     line.is_a?(Fact) && line.relation == relation && match.all? { |column, pattern| pattern === line.values.fetch(column) }

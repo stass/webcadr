@@ -189,7 +189,11 @@ module LM
       end
 
       def part(owner, key) = @parts.fetch([owner, key]) { raise Error, "isa: #{owner} has no #{key}" }
-      def part_row(name, owner, key) = by(name, :id).fetch(part(owner, key))
+
+      def part_row(name, owner, key)
+        id = part(owner, key)
+        by(name, :id).fetch(id) { raise Error, "isa: #{owner}'s #{key}, #{id}, is no #{name}" }
+      end
 
       def citation(id)
         found = @citations.fetch(id, [])
@@ -299,10 +303,10 @@ module LM
       def branch_displacement
         row = one("isa_branch_displacement")
         micro = part_row("isa_branch_microcode", row[:id], :microcode)
-        load = part(micro[:id], :load)
+        load = part_row("source", micro[:id], :load)
         record(row[:id], row.slice(:field), cited: false).merge(
           "microcode" => cited_row(micro, :negative_from, :displacement_bit, :label, :register, :bit)
-                           .merge("loaded_from" => @sources.fetch(load)[:name], "load_citation" => citation(load)),
+                           .merge("loaded_from" => load[:name], "load_citation" => citation(load[:id])),
           "disassembler" => cited_row(part_row("isa_branch_disassembler", row[:id], :disassembler),
                                       :negative_from, :variable, :test, :threshold, :or_mask)
         )
@@ -327,11 +331,15 @@ module LM
       end
 
       # A clause of DISASSEMBLE-INSTRUCTION or one of its cases: its
-      # conditions and each key it has.
-      def clause(id)
+      # conditions and each key it has. Cases nest one level (rules/isa.dl
+      # case_owner); a case of a case is refused before it is read, so the
+      # recursion is one deep whatever the facts hold.
+      def clause(id, depth: 0)
         names = rows("isa_names").select { _1[:owner] == id }.sort_by { _1[:ordinal] }.map { names_hash(_1) }
         sets = owned("isa_sets", id).map { _1[:variable] }
         cases = rows("isa_case").select { _1[:operation] == id }.sort_by { _1[:ordinal] }
+        raise Error, "isa: #{id} is a case with cases; cases nest one level" if depth.positive? && cases.any?
+
         index = rows("isa_index").find { _1[:owner] == id }
         name = rows("isa_case_name").find { _1[:clause] == id }
         offset = rows("isa_offset").find { _1[:owner] == id }
@@ -339,7 +347,7 @@ module LM
           **(names.empty? ? {} : { "names" => names }),
           **(flag?("isa_address", id) ? { "address" => true } : {}),
           **(sets.empty? ? {} : { "sets" => sets }),
-          **(cases.empty? ? {} : { "cases" => cases.map { clause(_1[:id]) } }),
+          **(cases.empty? ? {} : { "cases" => cases.map { clause(_1[:id], depth: depth + 1) } }),
           **(index ? { "index" => index_hash(index) } : {}),
           **(flag?("isa_undefined", id) ? { "undefined" => true } : {}),
           **(name ? { "name" => name[:name] } : {}),

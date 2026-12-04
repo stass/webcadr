@@ -222,6 +222,24 @@ derived_target :: :- derived_from(F, S), isa_fact(F, _), not source(S, _, _), no
     not isa_part(F, _, S).
 derived_parts :: :- status(F, derived), isa_part(F, _, P), not derived_from(F, P).
 
+% The relation of the part each key of a record's relation names; a
+% record has a part under each key its relation lists.
+#decl isa_part_kind(owner: symbol, key: symbol, part: symbol) lone per (owner, key).
+isa_part_kind(isa_branch_displacement, microcode, isa_branch_microcode).
+isa_part_kind(isa_branch_displacement, disassembler, isa_branch_disassembler).
+isa_part_kind(isa_branch_microcode, load, source).
+isa_part_kind(isa_register_7, handler, isa_handler).
+isa_part_kind(isa_register_7, microcode, isa_bounds).
+isa_part_kind(isa_register_7, disassembler, isa_bounds).
+isa_part_kind(isa_long_branch, displacement, isa_long_displacement).
+isa_part_kind(isa_long_branch, second_word, isa_second_word).
+isa_part_kind(isa_long_branch, short_target, isa_target).
+isa_part_kind(isa_long_branch, long_target, isa_target).
+isa_part_kind(isa_long_branch, instruction_length, isa_citations).
+isa_part_kind(isa_long_branch, microcode, isa_long_microcode).
+part_kind :: :- isa_part(O, K, P), fact(O, R), fact(P, Q), not isa_part_kind(R, K, Q).
+part_present :: :- isa_part_kind(R, K, _), fact(O, R), not isa_part(O, K, _).
+
 % ---- Derived relations ----
 
 % two_to(Bits, Value): Value is 2 to the power Bits.
@@ -420,12 +438,31 @@ sign_test :: :- isa_sign_extension(_, _, _, T, _, _), T != ">", T != ">=".
 % is the first value its sign extension accepts; disagreeing bounds are
 % unverified.
 displacement_field :: :- isa_branch_displacement(_, F), not isa_field(_, _, F, _, _).
-displacement_parts :: :- isa_branch_displacement(D, _), not isa_part(D, microcode, _).
-displacement_disassembler :: :- isa_branch_displacement(D, _), not isa_part(D, disassembler, _).
+% It lies where the disassembler's DISP does, the field the decoder's
+% bounds apply to.
+displacement_disp :: :- isa_branch_displacement(_, F), isa_field(_, _, F, P, S), not isa_displacement(P, S).
 micro_bound :: :- isa_branch_microcode(_, N, B, _, _, _), isa_two_to(B, M), N != M.
 micro_in_displacement :: :- isa_branch_microcode(_, N, _, _, _, _), isa_displacement(_, S), isa_two_to(S, M), N > M.
 micro_label :: :- isa_branch_microcode(_, _, _, L, _, _), not isa_test_block(_, L).
-micro_load :: :- isa_branch_microcode(M, _, _, _, _, _), not isa_part(M, load, _).
+% The record's bit test is the first instruction at its label (the
+% extractor's), a CALL-IF-BIT-SET of the record's bit of its register.
+#decl isa_micro_test(fact: isa_branch_microcode, test: isa_test).
+isa_micro_test(M, T) :- isa_branch_microcode(M, _, _, L, R, X), isa_test(T, K, L, "CALL-IF-BIT-SET"),
+    not isa_test_before(L, K), isa_operand_bits(T, 0, X, 1), isa_operand_name(T, 1, R).
+#decl isa_test_before(label: string, ordinal: 0..255).
+isa_test_before(L, K) :- isa_test(_, K, L, _), isa_test(_, J, L, _), J < K.
+micro_test :: :- isa_branch_microcode(M, _, _, _, _, _), not isa_micro_test(M, _).
+% The displacement bit is the one that test reads: bit X of a register
+% loaded from a field at P wider than X is buffer bit (P + X) mod 32,
+% which is bit ((P + X) mod 32) - Q of the displacement field at Q; it
+% is that field's top bit.
+#decl isa_micro_tested(fact: isa_branch_microcode, bit: -31..31).
+isa_micro_tested(M, ((P + X) mod 32) - Q) :- isa_branch_displacement(D, F), isa_part(D, microcode, M),
+    isa_micro_test(M, _), isa_branch_microcode(M, _, _, _, _, X), isa_part(M, load, S), source(S, name, G),
+    isa_field(_, _, G, P, Z), X < Z, isa_field(_, _, F, Q, _).
+micro_tested :: :- isa_branch_microcode(M, _, B, _, _, _), not isa_micro_tested(M, B).
+micro_top :: :- isa_branch_displacement(D, F), isa_part(D, microcode, M), isa_branch_microcode(M, _, B, _, _, _),
+    isa_field(_, _, F, _, S), B != S - 1.
 disassembler_bound :: :- isa_branch_disassembler(_, N, _, ">", T, _), N != T + 1.
 disassembler_bound_eq :: :- isa_branch_disassembler(_, N, _, ">=", T, _), N != T.
 disassembler_sign :: :- isa_branch_disassembler(_, _, V, T, H, M), not isa_sign_extension(_, _, V, T, H, M).
@@ -450,16 +487,33 @@ misc1_opcode :: :- isa_misc_encoding(I, _, M, E), W = M + E, not isa_misc_word(I
 % misc1 plus the extension is misc with the tested bit set in place.
 misc_next :: :- isa_misc_encoding(I, M, M1, E), isa_misc_mask(I, T, K), isa_disasm_field(T, P, _), isa_two_to(P, N),
     M1 + E != M + K * N.
+% Each misc range starts at a word: misc for misc, misc1 plus the
+% extension for misc1. Its base (misc, misc1) is the value of the LAP
+% symbol MISC or MISC1, a named source of the encoding, and the opcode
+% of the start word dispatches to one handler, labelled with that name.
+#decl isa_misc_start(fact: isa_misc_encoding, word: 0..131071, base: 0..65535, name: string).
+isa_misc_start(I, M, M, "MISC") :- isa_misc_encoding(I, M, _, _).
+isa_misc_start(I, W, M1, "MISC1") :- isa_misc_encoding(I, _, M1, E), W = M1 + E.
+#decl isa_misc_base(fact: isa_misc_encoding, base: 0..65535, name: string).
+isa_misc_base(I, B, N) :- isa_misc_start(I, _, B, N), derived_from(I, S), source(S, name, N), isa_lap_symbol(_, _, N, B).
+misc_named :: :- isa_misc_start(I, _, B, N), not isa_misc_base(I, B, N).
+#decl isa_misc_handler(fact: isa_misc_encoding, word: 0..131071).
+isa_misc_handler(I, W) :- isa_misc_start(I, W, _, N), isa_dispatch_field(isa_opcodes, F), isa_field(_, _, F, P, Z),
+    isa_two_to(P, K), isa_two_to(Z, C), O = (W / K) mod C, isa_dispatch(D, isa_opcodes, O), isa_entry(D, 0, N),
+    not isa_entry(D, 1, _).
+misc_handler :: :- isa_misc_start(I, W, _, _), not isa_misc_handler(I, W).
 
 % A required destination code is a value of the destination field.
 required_code :: :- isa_required_code(_, _, C), isa_destination_field(_, _, _, _, S), isa_two_to(S, N), C >= N.
-% Its codes are the M-INST-DEST values of its destinations that are LAP
-% symbols, and no others.
+% Its codes are the M-INST-DEST values of its destinations' LAP symbols,
+% and no others.
 #decl isa_destination_code(required: isa_required, code: 0..65535).
 isa_destination_code(R, C) :- isa_required_destination(R, _, N), isa_lap_symbol(Y, _, N, _),
     isa_lap_field(Y, _, "M-INST-DEST", C).
 required_code_named :: :- isa_required_code(R, _, C), not isa_destination_code(R, C).
 required_code_listed :: :- isa_destination_code(R, C), not isa_required_code(R, _, C).
+% Each destination it names is a LAP symbol (and so has an M-INST-DEST value).
+required_destination :: :- isa_required_destination(_, _, N), not isa_lap_symbol(_, _, N, _).
 
 % DISASSEMBLE-INSTRUCTION's opcode: the narrow and the wide field are
 % the disassembler's OP fields, the wide one bit wider; the bound fits
@@ -490,8 +544,11 @@ sets_variable :: :- isa_sets(_, _, V), not isa_disasm_field(V, _, _).
 index_variable :: :- isa_index(_, _, V, _, _, _), not isa_disasm_field(V, _, _).
 index_when :: :- isa_index(I, _, _, _, _, _), C = count { isa_when(I, _, _, _) }, C != 1.
 offset_variable :: :- isa_offset(_, V, _), not isa_disasm_field(V, _, _).
-% A case belongs to a clause; the operations end in the undefined fallback.
-case_owner :: :- isa_case(_, O, _), not isa_operation(O, _), not isa_case(O, _, _).
+% A case belongs to an operation, so cases nest one level: the release's
+% DISASSEMBLE-INSTRUCTION nests no deeper, and the generators
+% (LM::DecodeTables, LM::Catalog::Decoder) read one level of cases. The
+% operations end in the undefined fallback.
+case_owner :: :- isa_case(_, O, _), not isa_operation(O, _).
 operations_fallback :: :- isa_operation(I, K), J = K + 1, not isa_operation(_, J), not isa_undefined(I).
 
 % DISASSEMBLE-ADDRESS: the one-word mask is the offset below the register
@@ -511,9 +568,6 @@ mode_index :: :- isa_address_mode(_, _, _, _, _, A, _, _, M), M > A.
 
 % Register 7: the handler is the register dispatch's entry; the bounds
 % are ordered, agree unless unverified, and start the one-word modes.
-reg7_parts :: :- isa_register_7(R, _), not isa_part(R, handler, _).
-reg7_bounds :: :- isa_register_7(R, _), not isa_part(R, microcode, _).
-reg7_disassembler :: :- isa_register_7(R, _), not isa_part(R, disassembler, _).
 reg7_handler :: :- isa_register_7(R, V), isa_part(R, handler, H), isa_entry(H, K, L), isa_dispatch(D, isa_registers, V),
     not isa_entry(D, K, L).
 reg7_handler_all :: :- isa_register_7(R, V), isa_part(R, handler, H), isa_dispatch(D, isa_registers, V),
@@ -547,7 +601,6 @@ extended_op :: :- isa_extended_address(A, _, _, _, _, _), isa_when(A, K, "OP", _
 % tests, sign-extended over the displacement; the second word is the
 % instruction's width, negative from its top bit as the disassembler's
 % sign extension says; the microcode compares the marker.
-long_parts :: :- isa_long_branch(L), not isa_part(L, displacement, _).
 long_marker :: :- isa_long_displacement(_, V, _), not isa_long_marker(V).
 long_sign :: :- isa_long_displacement(_, V, X), isa_displacement(_, S), isa_two_to(S, N), X != V - N.
 long_second_word :: :- isa_second_word(_, B, _), isa_instruction(_, W), B != W.
@@ -559,5 +612,3 @@ long_constant :: :- isa_long_microcode(_, _, _, C, H, F), isa_two_to(H, N), C !=
 long_from :: :- isa_long_branch(L), isa_part(L, microcode, M), isa_long_microcode(M, _, _, _, _, F),
     isa_part(L, displacement, D), isa_long_displacement(D, V, _), F != V, not status(L, unverified).
 long_label :: :- isa_long_microcode(_, L, _, _, _, _), not isa_test_block(_, L).
-long_targets :: :- isa_long_branch(L), not isa_part(L, short_target, _).
-long_target :: :- isa_long_branch(L), not isa_part(L, long_target, _).
