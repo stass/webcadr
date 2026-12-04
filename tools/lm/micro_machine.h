@@ -11,10 +11,10 @@
  * one step at a time. The memory side answers the bus interface itself;
  * the disk controller (lm/cadr_disk.h) is attached over the disk image,
  * read-only, through the kept disk layer (lm/devices.h) with an in-memory
- * write overlay. The TV and the I/O board are the memory side's
- * placeholders, which stop the step UNIMPLEMENTED at an access (machine
- * contract 8.12). The disk layer is one per process, so one machine runs
- * at a time.
+ * write overlay. The I/O board (lm/cadr_iob.h), under deterministic time
+ * with no audio, and the TV (lm/cadr_tv.h) are attached after it; nothing
+ * here delivers time, ticks or input to them. The disk layer is one per
+ * process, so one machine runs at a time.
  */
 
 #include <stdbool.h>

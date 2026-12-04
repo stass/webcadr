@@ -60,10 +60,6 @@ lm_cadr_power_on(lm_cadr_t *m, lm_cadr_fetch_t *fetch, lm_cadr_measure_t *measur
 	return true;
 }
 
-/* 12.3: the keyboard words of a cold and a warm boot (device contract 7.2). */
-#define BOOT_WORD_COLD UINT32_C(077600046)
-#define BOOT_WORD_WARM UINT32_C(077600062)
-
 bool
 lm_cadr_boot_signal(lm_cadr_t *m, lm_cadr_boot_t kind, uint32_t *keyboard_word)
 {
@@ -71,7 +67,7 @@ lm_cadr_boot_signal(lm_cadr_t *m, lm_cadr_boot_t kind, uint32_t *keyboard_word)
 	    m->stopped.status == LM_CADR_FAULT)
 		return false;
 	raise_boot_signal(m);
-	*keyboard_word = kind == LM_CADR_BOOT_COLD ? BOOT_WORD_COLD : BOOT_WORD_WARM;
+	*keyboard_word = kind == LM_CADR_BOOT_COLD ? LM_CADR_BOOT_WORD_COLD : LM_CADR_BOOT_WORD_WARM;
 	return true;
 }
 

@@ -12,7 +12,9 @@
 
 #include "image.h"
 #include "lm/cadr_disk.h"
+#include "lm/cadr_iob.h"
 #include "lm/cadr_memory.h"
+#include "lm/cadr_tv.h"
 #include "lm/devices.h"
 
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
@@ -33,6 +35,8 @@ struct lm_micro_machine {
 	lm_cadr_memory_t memory;
 	lm_cadr_bus_t bus;
 	lm_cadr_disk_t disk;
+	lm_cadr_iob_t iob;
+	lm_cadr_tv_t tv;
 	void *fetch_storage;
 	uint32_t *words;
 	/* The disk: the image read through fd, the label, the kept layer's overlay. */
@@ -156,6 +160,14 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 	}
 	if (!attach_disk(vm, disk_path, error, size)) {
 		lm_micro_machine_free(vm);
+		return NULL;
+	}
+	/* The reference runs deterministic time and no audio (engine 9.1). */
+	if (!lm_cadr_iob_init(&vm->iob, &vm->m, &vm->memory,
+	                      &(lm_cadr_iob_host_t){.deterministic = true}) ||
+	    !lm_cadr_tv_init(&vm->tv, &vm->memory)) {
+		lm_micro_machine_free(vm);
+		snprintf(error, size, "the device models refuse to attach");
 		return NULL;
 	}
 	vm->bus = lm_cadr_memory_bus(&vm->memory);

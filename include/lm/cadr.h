@@ -239,7 +239,7 @@ typedef struct lm_cadr_counts {
 	uint64_t icount;
 	uint64_t vtime;
 	uint64_t next_tick;
-	bool timer_due;
+	uint64_t timer_due; /* the interval timer's due time; 0 not armed */
 	uint64_t events_delivered;
 } lm_cadr_counts_t;
 
@@ -546,6 +546,10 @@ typedef enum lm_cadr_boot {
 	LM_CADR_BOOT_COLD,
 	LM_CADR_BOOT_WARM
 } lm_cadr_boot_t;
+
+/* 12.3: the keyboard words of a cold and a warm boot (device contract 7.2). */
+#define LM_CADR_BOOT_WORD_COLD UINT32_C(077600046)
+#define LM_CADR_BOOT_WORD_WARM UINT32_C(077600062)
 
 /*
  * The boot signal (machine contract 12.3): reset (12.2), then unpc 0,

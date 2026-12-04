@@ -695,6 +695,33 @@ that falls outside or between its packages.
 
 ### Devices
 
+- [High] src/cadr/run.c: the run loop delivers no time to the devices.
+  Engine 9.1 advances `vtime` at each boundary DISPATCH, raises the 60 Hz
+  tick when `vtime` reaches `next_tick` (`lm_cadr_iob_tick`,
+  `lm_cadr_tv_tick`), checks the interval timer (`lm_cadr_iob_timer`) and
+  delivers logged keyboard words (`lm_cadr_iob_offer_key`); none of it is
+  called, so a lockstep run diverges at the first clock read after a
+  boundary or the first tick the reference raises. No plan package names
+  this work; it belongs before or with S3.4a.
+- [Medium] src/cadr/iob.c, src/cadr/run.c: the time mode has two owners.
+  The I/O board's host services carry `deterministic` (clock reads advance
+  `vtime`, mouse input refused) while engine 9.1 makes the mode the run's
+  (a microload with no record runs interactive); and the board holds its
+  own `lm_cadr_t` pointer for the counts. Keep the mode in one place the
+  board reads, and pass the machine to the device entry points
+  (`lm_cadr_device_fn_t`, tick, timer, offer) instead of storing it.
+- [Medium] include/lm/cadr.h `lm_cadr_boot_signal`: public, it returns the
+  boot word for the caller to forward, so a host that calls it instead of
+  `lm_cadr_iob_boot` boots with no keyboard word and a warm boot becomes
+  cold. Make `lm_cadr_iob_boot` the one public boot (S3.4a).
+- [Low] src/cadr/iob.c, src/cadr/bus.c: the Chaosnet registers
+  764140-764156 are routed to the I/O board, which stops there. Give the
+  Chaosnet interface its own slot and a route row before the board's, so
+  the board never forwards to it (S3.3b).
+- [Low] src/cadr/iob.c interval timer: a write of 0 at `vtime` 0 makes
+  `timer_due` 0, which means disarmed, so vector 274 is lost; the usim
+  fork fires it at the next boundary. Reachable only before the first
+  boundary; settle in device contract 7.4 (`interval_timer`).
 - [Medium] src/cadr/bus.c `bus_interface_access`: after a guest write of
   766040 or 766042 a Unibus device holding an interrupt request presents
   it again (device contract 3, 4; the Chaosnet interface does, 9.5). No
