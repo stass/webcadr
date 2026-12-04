@@ -9,7 +9,8 @@
 %
 % A table's rules file feeds each of its cited relations into fact(Name,
 % Relation), so a fact id names one row of one relation across the
-% profile, and adds its own prose to text(Owner, Text). A citation or mark
+% profile, and adds its own prose to text(Owner, Text); the shared
+% source relation is fed here. A citation or mark
 % names its fact in a column named fact, typed by fact, so it can only
 % name a fact that exists. The loader (tools/lib/lm/datalog.rb) checks
 % that every row of a relation whose first column is named id has its
@@ -40,6 +41,19 @@ basis(unused).
 basis(safety).
 basis(deviation).
 basis(documents_agree).
+
+% What a named source of an extracted table names: a symbol a form
+% defines or uses; a list a DEFCONST quotes; a microcode routine by its
+% first label; a microcode dispatch table; a microcode label; a variable
+% of a release function; a top-level form by its head.
+#decl source_kind(name: symbol).
+source_kind(name).
+source_kind(list).
+source_kind(block).
+source_kind(dispatch).
+source_kind(label).
+source_kind(variable).
+source_kind(form).
 
 #decl hex_digit(digit: string).
 hex_digit("0").
@@ -85,9 +99,23 @@ byte_position(P + 1) :- byte_position(P), P < 64.
 #decl document_note(doc: document, note: string) lone per doc.
 #decl cites_by(doc: document, form: form) one per doc.
 
+% ---- The facts an extracted table states besides its own ----
+
+% A release file an extracted table cites by line, with its SHA-256. The
+% extractor writes one row per file its citations name, and the archive
+% row above, so two tables extracted from different releases fail
+% archive's one and cited_file's lone per file.
+#decl cited_file(file: string, sha256: string) lone per file.
+
+% A named source: the fact Id is the thing of kind Kind the release
+% calls Name, cited by line. A derived fact's derived_from, a section's
+% header and a conflict name one (docs/profile-datalog.md section 2).
+#decl source(id: symbol, kind: source_kind, name: string) lone per id.
+
 % ---- Citations and marks, joined by fact id ----
 
 #decl fact(name: symbol, relation: symbol) lone per name.
+fact(I, source) :- source(I, _, _).
 
 % Lines from 1 of a document; of a named section of it; of a named file
 % of it; byte offsets from 0 of a binary document.
@@ -95,6 +123,8 @@ byte_position(P + 1) :- byte_position(P), P < 64.
 #decl cite_section(fact: fact, doc: document, section: string, first: 1..10000000, last: 1..10000000).
 #decl cite_file(fact: fact, doc: document, file: string, first: 1..10000000, last: 1..10000000).
 #decl cite_bytes(fact: fact, doc: document, first: 0..10000000, last: 0..10000000).
+% A line from 1 of a release file an extracted table cites.
+#decl cite_line(fact: fact, file: cited_file, line: 1..10000000).
 
 #decl status(fact: fact, status: status_kind) lone per fact.
 #decl confirm(fact: fact, text: string) lone per fact.
@@ -105,6 +135,8 @@ byte_position(P + 1) :- byte_position(P), P < 64.
 #decl discrepancy(fact: fact, text: string) lone per fact.
 #decl rule(fact: fact, text: string) lone per fact.
 #decl derived_from(fact: fact, source: fact).
+% A fact whose evidence another fact contradicts.
+#decl conflicts_with(fact: fact, other: fact).
 #decl statement(fact: fact, text: string) lone per fact.
 #decl note(fact: fact, text: string) lone per fact.
 
@@ -125,28 +157,45 @@ text(I, T) :- rule(I, T).
 text(I, T) :- safety(I, T).
 text(I, T) :- census(I, T).
 text(I, T) :- discrepancy(I, T).
+text(I, T) :- source(I, _, T).
+
+% evidenced(Fact): the fact is cited, or is derived from an evidenced
+% fact. A table whose unverified facts may have no source adds its own
+% rule over its facts (docs/profile-datalog.md section 2).
+#decl evidenced(fact: fact).
+evidenced(I) :- cites(I, _, _, _, _).
+evidenced(I) :- cite_line(I, _, _).
+evidenced(I) :- status(I, derived), derived_from(I, S), evidenced(S).
+
+% digested(File, Sha256): every release file, a document's or one an
+% extracted table cites by line; a file has one digest, whichever names it.
+#decl digested(file: string, sha256: string) lone per file.
+digested(F, S) :- release_file(_, F, S).
+digested(F, S) :- cited_file(F, S).
 
 % ---- Constraints ----
 
-% Documents: a release file under sys/ with a 64-digit hex digest, or a
-% commit, never both and never neither.
+% Documents: a release file or a commit, never both and never neither.
+% Every release file lies under sys/ and has a 64-digit hex digest.
 two_sources :: :- release_file(D, _, _), commit(D, _).
 no_source :: :- document(D, _), not release_file(D, _, _), not commit(D, _).
-release_path :: :- release_file(D, F, _), substr(F, 1, 4) != "sys/".
-digest_length :: :- release_file(D, _, S), length(S) != 64.
-digest_hex :: :- release_file(D, _, S), byte_position(P), C = substr(S, P, 1), not hex_digit(C).
+release_path :: :- digested(F, _), substr(F, 1, 4) != "sys/".
+digest_length :: :- digested(F, S), length(S) != 64.
+digest_hex :: :- digested(F, S), byte_position(P), C = substr(S, P, 1), not hex_digit(C).
 
-% Every fact cites a source, in its document's form, first to last.
-cited :: :- fact(I, _), not cites(I, _, _, _, _).
+% Every fact rests on evidence: it cites a document in its form, first
+% to last, or a line of a release file, or it is derived from a fact that
+% does, so a derivation that only loops back to itself has none.
+cited :: :- fact(I, _), not evidenced(I).
 cites_form :: :- cites(I, D, F, _, _), not cites_by(D, F).
 range_order :: :- cites(I, D, _, A, B), A > B.
 
-% An unproven fact names the experiment that would settle it and the
-% default the model takes meanwhile; a settled fact carries neither, nor
-% a basis, a discrepancy or a safety reason.
+% An unproven fact names the experiment that would settle it; a settled
+% fact carries no default, basis, discrepancy or safety reason. Whether
+% an unproven fact needs a default, and whether a settled one may name an
+% experiment, differs by table: the hand-written tables' rules say
+% (default_needed and settled_confirm in rules/devices.dl).
 confirm_needed :: :- status(I, _), not confirm(I, _).
-default_needed :: :- status(I, S), S != derived, not default(I, _).
-settled_confirm :: :- confirm(I, _), not status(I, _).
 settled_default :: :- default(I, _), not status(I, _).
 settled_basis :: :- default_basis(I, _), not status(I, _).
 settled_discrepancy :: :- discrepancy(I, _), not status(I, _).

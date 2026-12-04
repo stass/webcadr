@@ -157,10 +157,8 @@ rules require `First <= Last` and the document's declared form
 (`cites_form :: :- cites(_, D, F, _, _), not cites_by(D, F).`), so a
 memo citation without a section, a usim citation without a file and a
 byte citation of a text document all fail. `cites_by` is `one per doc`
-over `document`. A citation of a release file by line and digest
-(README.md's `citation` form, in the extracted tables) is
-`cite_line(Id, File, Line)`, its `File` typed by a relation of the
-release files the table cites, each with its digest.
+over `document`. An extracted table cites release files by line instead
+(`cite_line`, "Extracted tables" below).
 
 A document's other keys: `pin` (the file that pins usim's commit) is
 `pin(Doc, "reference/usim.pin")`, `lone per doc`; `note` is
@@ -192,7 +190,7 @@ no key is folded into another and each can be checked on its own:
 | `"safety"` | `safety(Id, "reason")`, `lone per fact` |
 | `"census"` | `census(Id, "text")`, `lone per fact` |
 | `"discrepancy"` | `discrepancy(Id, "text")`, `lone per fact` |
-| `"conflicts_with"` | neither pilot has one; an extracted table's names an entry with a line or a citation (`fef.json`), and its relation is designed when that table converts |
+| `"conflicts_with"` | `conflicts_with(Id, Other)` per conflicting fact, `Other` typed by `fact`; each element of an extracted table's list is a named source ("Extracted tables" below) |
 | `"statement"`, `"doc"`, `"note"` prose | `statement(Id, "text")`, `note(Id, "text")` |
 
 A mark is never inferred from the absence of another. Every metadata rule
@@ -201,19 +199,21 @@ profiles/100/README.md) has one home after conversion:
 
 | Rule | Home |
 |---|---|
-| every id-bearing fact cites at least one source | constraint `cited`: `:- fact(Id, _), not cites(Id, _, _, _, _).`; the first extracted table adds `not cite_line(Id, _, _)` with `cite_line` |
+| every id-bearing fact cites at least one source | constraint `cited`: `:- fact(Id, _), not evidenced(Id).`, `evidenced` holding of a fact with a `cites` or `cite_line` row and, recursively, of a derived fact (`status` `derived`) that derives from an evidenced fact, so a derived fact rests on its sources and a derivation that only loops has none; a table whose unverified facts may have no source adds an `evidenced` rule over its own facts |
 | a citation names a known document, in its declared form, `First <= Last`, lines from 1 and bytes from 0 | domain-typed `Doc` column, `cites_form`, intervals, and `range_order :: :- cites(Id, _, _, A, B), A > B.` |
-| every document but usim names a release file under `sys/` and a 64-digit hex digest | `release_file` and `commit` each `lone per doc`; `two_sources :: :- release_file(D, _, _), commit(D, _).` and `no_source :: :- document(D, _), not release_file(D, _, _), not commit(D, _).`; `release_path :: :- release_file(_, F, _), substr(F, 1, 4) != "sys/".`, and `digest_length` (64) and `digest_hex`, every byte, through a `byte_position` relation of 1 to 64, in a closed `hex_digit` vocabulary |
+| a citation by line names a release file with its digest, lines from 1 | `cite_line`'s `File` typed by `cited_file`, `cited_file` `lone per file`, `Line` declared `1..10000000` |
+| every document but usim names a release file under `sys/` and a 64-digit hex digest, and so does every file an extracted table cites | `release_file` and `commit` each `lone per doc`; `two_sources :: :- release_file(D, _, _), commit(D, _).` and `no_source :: :- document(D, _), not release_file(D, _, _), not commit(D, _).`; over `digested(F, S)`, which unites `release_file` and `cited_file`: `release_path :: :- digested(F, _), substr(F, 1, 4) != "sys/".`, and `digest_length` (64) and `digest_hex`, every byte, through a `byte_position` relation of 1 to 64, in a closed `hex_digit` vocabulary |
+| an extracted table comes from the release the documents cite | the `archive` row its facts state, under `archive`'s `one` |
 | usim's commit is `reference/usim.pin`'s | Ruby, on the exported metadata: the pin is a file outside the profile |
 | names are unique within each list | `lone per` on the list's key (`lone per (device, name)`) |
 | a status is one of the table's statuses | `status`'s domain-typed column |
 | cadr and devices have no derived facts | `no_derived :: :- status(Id, derived), devices_fact(Id, _).` in `rules/devices.dl`, and the same over `cadr_fact` in cadr's |
 | every fact with a status has a confirm | `confirm_needed :: :- status(Id, _), not confirm(Id, _).` |
-| an unverified or oracle-only fact has a default | `default_needed :: :- status(Id, S), S != derived, not default(Id, _).` |
+| an unverified or oracle-only fact has a default | hand-written tables only, since an extracted table guesses no value: `default_needed :: :- status(Id, _), devices_fact(Id, _), not default(Id, _).` in `rules/devices.dl`, and the same over `cadr_fact` |
 | every unproven fact names the basis of its default | devices only, in `rules/devices.dl`: `basis_needed :: :- status(Id, _), devices_fact(Id, _), not default_basis(Id, _).`; cadr has oracle-only entries without a basis |
 | a disputed fact (a discrepancy or a basis) has a basis in the closed set | `disputed_basis :: :- discrepancy(Id, _), not default_basis(Id, _).`; the set is `default_basis`'s domain |
 | a derived fact has a rule and at least one source fact, each of which exists | `derived_rule :: :- status(Id, derived), not rule(Id, _).`, `derived_sources` the same for `derived_from`, and `derived_from`'s second column typed by `fact` |
-| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled_confirm :: :- confirm(Id, _), not status(Id, _).` and one per relation (`settled_default`, ...) |
+| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled_default :: :- default(Id, _), not status(Id, _).` and one per relation (`settled_basis`, ...); `settled_confirm` over `devices_fact` in `rules/devices.dl` (and `cadr_fact`), since an extracted table's settled fact may name the experiment that checks it |
 | every discrepancy is on an unverified fact | `disputed :: :- discrepancy(Id, _), not status(Id, unverified).` devices' rule; cadr's data meets it and adopts it |
 | a safety reason goes with the safety basis, and only with it | `safety_basis :: :- default_basis(Id, safety), not safety(Id, _).` and its converse `safety_reason` |
 | a usim-based default has a usim citation | `usim_basis :: :- default_basis(Id, usim), not cite_file(Id, usim, _, _, _).` |
@@ -225,10 +225,161 @@ profiles/100/README.md) has one home after conversion:
 | an oracle-only fact is named in `docs/compatibility.md` | Ruby, on the exported metadata: prose |
 | `census` marks exactly the entries whose form no loaded word has | `tools/ucode-census`, reading the exported `census` and `status` relations once cadr converts (section 9) |
 | a conflict names a fact of the table | `conflicts_with`'s second column typed by `fact` |
-| every required text (confirm, default, rule, safety, census, discrepancy, and a table's own, such as a device record field's rule) is not blank | `text(Owner, T)` unites them, a table's rules file adding its own; `blank :: :- text(Id, T), length(T) = 0.` and `blank_start :: :- text(Id, T), E = substr(T, 1, 1), blank_byte(E).` with `blank_end` for the last byte, `blank_byte` the closed set `" "`, `"\t"`, `"\n"`, `"\r"`; so a text is non-empty and trimmed, which is stricter than Ruby's `strip.empty?` and implies it |
+| every required text (confirm, default, rule, safety, census, discrepancy, a named source's name, and a table's own, such as a device record field's rule) is not blank | `text(Owner, T)` unites them, a table's rules file adding its own; `blank :: :- text(Id, T), length(T) = 0.` and `blank_start :: :- text(Id, T), E = substr(T, 1, 1), blank_byte(E).` with `blank_end` for the last byte, `blank_byte` the closed set `" "`, `"\t"`, `"\n"`, `"\r"`; so a text is non-empty and trimmed, which is stricter than Ruby's `strip.empty?` and implies it |
 
 A JSON key that has no row in this mapping makes the converter fail, so no
 metadata is dropped in silence.
+
+### Extracted tables
+
+The tables `profiles/100/extract` writes (`word`, `disk`, `layout`,
+`fef`, `objects`, `transport`, `isa`) share three things beyond the
+pilots': one writer, citations by line, and named sources. Each is
+settled here once, so a table's conversion adds only its own relations,
+rules and loader.
+
+**The writer.** An extractor does not format facts. It builds
+`LM::Profile::Facts::Fact` values (a relation and its values by column
+name), groups them in `Section`s (facts under an optional one-line
+comment), and passes them to `LM::Profile::Facts.write`
+(`tools/lib/lm/profile/facts.rb`) with the table's schema, the archive
+and the digest of every release file it read. The schema has the shape
+of the `columns` a loader passes `LM::Datalog.load`: `Facts::METADATA`
+(the shared relations below and the marks, `LM::Datalog::MARKS`) merged
+with the table's own. The extractor and the loader use the same
+constant, so a column is named in the declaration and in that one Ruby
+list. The writer:
+
+* writes a fixed header comment, `archive(Name, Sha256)`, one
+  `cited_file(File, Sha256)` per release file a `cite_line` names, sorted
+  by path, then the sections in the order given, one fact per line, each
+  fact's values in the schema's column order. The text is a function of
+  the arguments alone; the extractor's walk of the release fixes the
+  order, as it fixes the JSON's.
+* refuses a relation the schema lacks, a missing or extra column, and a
+  value whose Ruby type is not its column's.
+* writes an `Integer` in decimal and a `Facts::Octal` (a value the
+  source writes in octal) as `0o...`, and refuses either outside
+  +-(2^53 - 1); a wider value is the table's to split or carry as a
+  string ("Values" above).
+* writes a `String` quoted, with `\`, `"`, newline, tab and carriage
+  return escaped, so a fact stays on one line, and refuses any other
+  control byte, DEL and any byte outside ASCII: awklog refuses the
+  first two, `check-ascii` the third.
+* writes a `Symbol` bare and refuses one that is not a lowercase letter
+  followed by lowercase letters, digits and underscores, or that is
+  `not`, awklog's one keyword. `Facts.id(prefix, name, ...)` builds an id
+  from release names: each part lower-cased, each run of other bytes made
+  one `_`, the parts joined by `_` (`Facts.id(:word, "%%Q-POINTER")` is
+  `word_q_pointer`). Two names that differ only in punctuation give one
+  id, which `lone per id` refuses; the table's conversion then names
+  them apart.
+
+Only the writer knows the syntax (`format_fact` and `format_value` the
+facts, `header` and `format_section` the comments and the layout), so a
+change to it, such as named arguments or a block that groups one id's
+facts, is a change there and in no extractor. An extractor writes one record's
+facts together (its row, its citations, its marks), so such a block is
+a run of consecutive facts with one id.
+
+**Citations by line.** An extracted table cites release files, not
+documents. README.md's `citation`, `{file, line, sha256}`, is
+`cite_line(Fact, File, Line)`, `Line` from 1 and `File` typed by
+`cited_file(File, Sha256)`, `lone per file`, so a digest is stated once
+per file rather than per citation. `Facts.cite(id, citation)` makes the
+fact from the hash `LM::Profile::SourceFile#cite` returns, and the
+writer adds the `cited_file` rows. `cited_file` joins `release_file` in
+`digested(File, Sha256)`, over which `release_path`, `digest_length`
+and `digest_hex` run, so a cited file lies under `sys/` and has a
+64-digit hex digest like a document's. The `archive` row meets
+documents.dl's under `archive`'s `one`, so a table extracted from
+another release fails, and two tables of one run that give one file two
+digests fail `lone per file`; `digested` is `lone per file` too, so a
+file cited by line has the digest documents.dl gives it. `cited`
+accepts either form of citation.
+
+A record with a second citation for one of its keys (layout's
+`initial_citation`, disk's `word_citation`, objects' `words_citation`)
+is two facts: each citation cites one fact, so a reader knows which
+value it supports. The second
+citation and the keys it cites become a fact of their own, by the rows
+below.
+
+**Named sources.** Most keys of an extracted table that name something
+name a symbol, list, routine or table of the release, with its
+citation: a `derived_from` element (`{"name": "PAGE-SIZE", citation}`),
+a section's header (`{"list": "AREA-LIST", citation, "entries": ...}`),
+a sub-object (layout's `"hash": {"block": "COMPUTE-PAGE-HASH",
+citation}`), a conflict. Each is one fact of the shared relation
+`source(Id, Kind, "NAME")`, cited by `cite_line`. `Kind` is the JSON key
+the name is under, in rules/metadata.dl's closed `source_kind`: `name`
+(a symbol a form defines or uses), `list` (a list a DEFCONST quotes),
+`block` (a microcode routine by its first label), `dispatch` (a
+microcode dispatch table), `label` (a microcode label), `variable` (a
+variable of a release function) and `form` (a top-level form by its
+head); a table whose sources need another kind adds it there. An
+element that carries two of these keys (fef's `name` with the `label`
+it is used at) takes the first in that order as its kind, and the other
+is an annotation of the source (below). The name
+is a required text. rules/metadata.dl feeds `source` into `fact` itself,
+so `cited`, `derived_from` and `conflicts_with` cover sources unchanged,
+and a table relation that names one types that column by `source`.
+
+A source is identified by where it is named, not by its name: a name
+cited at one line and used by three derived facts is three `source`
+rows. An id therefore never depends on a release name, and the writer
+needs no table of names. Ids extend the id of the fact `F` that holds
+the key:
+
+| Where the source is named | Id |
+|---|---|
+| element `k` of `F`'s `derived_from` (from 0) | `F_from<k>` |
+| element `k` of `F`'s `conflicts_with` | `F_conflict<k>` |
+| key `J` of `F` (a sub-object, a second citation) | `F_J` |
+| element `k` of a list under key `J` of `F` | `F_J<k>` |
+| the header of a section `S` | the section's id, `<table>_<S>` |
+
+Every key of a cited record maps to facts by one of these rows; a
+converter or extractor that meets a key no row covers fails:
+
+| JSON | Facts |
+|---|---|
+| a `derived_from` element `{K: "NAME", citation}`, `K` in `source_kind` | `source(F_from<k>, K, "NAME")`, its `cite_line`, and `derived_from(F, F_from<k>)` |
+| further keys of such an element (fef's `role`, `syntaxes`, and `label` beside `name`; isa's `tested`, `mask` and `added`) | relations of the table keyed by the source, first column `source` typed by `source`: `fef_source_role(Source, "text")` |
+| a `derived_from` element that is a string (transport's `"access_kinds"`, `"Q-DATA-TYPE"`) | `derived_from(F, Id)`, `Id` the fact of this table the string names: an entry's id, or a section's facts: its header source when the header is cited, else one row per fact the section's rows introduce (transport's `"map_bits"` and `"dispatches"`, lists; `"handlers"`, an object with `trap_restart` and `entries`; `"access_kinds"`, whose header `form` is uncited data); a string that names none fails |
+| a `derived_from` element that cites a value, not a name (disk's `{"halfword": 0, citation}`, isa's `{"opcode": 13, citation}`) | a row of a table relation with id `F_from<k>`, its `cite_line`, and `derived_from(F, F_from<k>)` |
+| a section header `{K: "NAME", citation, ...}` | `source(S, K, "NAME")` and its `cite_line`; the section's marks (`status`, `confirm`) are on `S`; its other scalar keys (`assignment`, `bits`, `default`) are table relations keyed by `S`; each entry names `S` in a column typed by `source` |
+| a section without a header that carries values or marks (layout's `address_space`) | a row of a table relation with id `<table>_<S>` |
+| a sub-object `{K: "NAME", citation}` under key `J` of `F` (layout's `hash`, `dispatch`, `verify`) | `source(F_J, K, "NAME")`, its `cite_line`, and a table relation that joins `F` to `F_J` |
+| a cited sub-object under key `J` of `F` that carries values (layout's `microcode`, `{name, position, size, citation}`; `internal`, `{name, value, citation}`; `probe_stride`, `{value, citation}`) | a row of a table relation with id `F_J`, its name a column, and its `cite_line`; a table relation joins `F` to it. A `null` sub-object is a missing row |
+| a second citation of `F` (`initial_citation` with `initial_form`) | the cited key is the fact `F_J` (`J` the key without `_citation`, here `F_initial`): `source(F_initial, name, "NAME")` when it names a release name, else a table row, with the second citation; the value it supports (`initial`) stays a column of `F` |
+| a `conflicts_with` element `{name, line}` (fef: a line of `F`'s own file) | `source(F_conflict<k>, name, "NAME")`, `cite_line` at that line of the file `F` cites, and `conflicts_with(F, F_conflict<k>)` |
+| a list under key `J` of `F` whose elements are cited sub-objects (fef's `dispatched_at`, `{label, citation}`; objects' `sites`) | each element by the two sub-object rows above, with id `F_J<k>` |
+| a list of bare citations under key `citations` of `F` (isa's `register_7.microcode.citations`, where `F` is the sub-object's fact) | one `cite_line` row on `F` per citation: each supports the whole record |
+| a list of bare citations under another key `J` of `F` (isa's `instruction_length` of `long_branch`) | they cite the value of `J`: a fact `F_J`, a row of a table relation, with one `cite_line` per citation; `F` names it in a table relation |
+| a list of uncited strings or integers under key `J` (transport's `tested_by`) | a relation of the table, `T_J(F, Value)`, with an ordinal column when the order carries meaning (section 2) |
+| a JSON key that is itself a release name (transport's `D-TRANSPORT`, isa's `M-INST-ADR`) | a table relation with the name as a string column and the key's value beside it: a release name is never a symbol or a column name |
+| an uncited sub-object under key `J` of `F` that carries marks (transport's handler `otherwise` and action `map_bit_set`, each with `status` and `confirm`) | a fact `F_J`, a row of a table relation with its values, with its own marks |
+| an uncited, unmarked sub-object under key `J` of `F` (isa's `registers`, `{from, to}`; `index`, `{of, minus}`) | data of `F`, not a fact: its scalar keys are columns of a table relation keyed by `F` and named after `J` (`isa_registers(Mode, From, To)`), or of `F`'s own relation when every record has it; its nested keys map by these rows |
+| any other scalar key of a record: data, not a name the release cites (layout's `literal`, `memory`, `window`) | a column of the record's table relation, or a relation of its own when only some records carry it ("Relations mirror the JSON sections" above). A list or object key that no row above covers fails |
+
+Table relations live in the table's own rules file; only `source`,
+`cited_file`, `cite_line` and `conflicts_with` are shared. A relation
+that introduces facts, its first column `id` (layout's microcode rows),
+feeds `T_fact`; an annotation of a fact that exists, its first column
+named after what it annotates (`fef_source_role(source: source, ...)`),
+does not, since its id is already a fact of `source` and a second row
+of `fact` would fail `lone per name`.
+
+The extracted tables keep README.md's marks: a derived fact has a rule,
+its `derived_from` and a `confirm`, and no citation of its own, so
+`cited` accepts a derived fact whose sources are evidenced; an
+unverified fact names its experiment and has no default, since no value
+is guessed, and may cite nothing, being a value no source settles (28
+in transport, one in isa), so such a table's rules add
+`evidenced(I) :- status(I, unverified), transport_fact(I, _).`; a settled fact may carry a `confirm` (objects' `strings`).
+So `default_needed` and `settled_confirm` are rules of the hand-written
+tables (rules/devices.dl, and cadr's), not of metadata.dl.
 
 ## 3. Checks as declarations and constraints
 
@@ -413,8 +564,9 @@ awk is mawk. The vendored copy is pinned by commit and SHA-256
 update is a commit that changes the files and the digests together.
 
 Extracted tables stay reproducible from the pinned sources: the extractor
-writes `T.dl` deterministically, as it writes JSON, with one fact per
-line in a fixed order.
+writes `T.dl` through `LM::Profile::Facts` (section 2), whose text is a
+function of the facts it is given, one fact per line in the order the
+extractor walks the release.
 
 ## 6. Error reporting
 
@@ -579,8 +731,8 @@ read. The test compares the complete metadata: it maps every JSON entry's citati
    other reader of the JSON file moves to the loader in the same change;
    for `cadr` those are `tools/ucode-census`, `tools/lib/lm/micro_census.rb`,
    `tools/lib/lm/microload.rb` and `tools/uasm`.
-   The three pilot tables have no extractor; for a later, extracted table
-   the extractor writes `T.dl`.
+   The three pilot tables have no extractor; an extracted table adds the
+   extractor's step below.
 
 The order:
 
@@ -592,13 +744,63 @@ The order:
    metadata at scale.
 2. **`devices`.** The device registers and the device record's fields:
    citations and marks at scale (67 marked entries), masks, the `devs`
-   fields state-image reads, so it also proves a two-table run. This is
-   the decision point (section 10): the move goes on only if this
-   conversion removes more mechanism than it adds.
+   fields state-image reads, so it also proves a two-table run. It was
+   the decision point (section 10), which the owner settled for going on.
 3. **`cadr`.** Microinstruction fields, bit ranges, functional sources
    and destinations, the ALU table: the bit-field width and OR checks,
    code coverage, and three generator outputs (`cadr_table.h`,
    `alu_table.h`, the ALU vectors).
+
+The extracted tables follow, in the order `word`, `disk`, `layout`,
+`fef`, `objects`, `transport`, `isa`: the small tables first, so the
+writer and the named-source mapping (section 2, "Extracted tables") meet
+real data before `layout`, the first large one; `transport` and `isa`
+once their kept consumers are settled (section 10). `cadr` is
+hand-maintained and takes the pilots' steps above, after `isa` or
+wherever its turn comes; nothing in the extracted tables waits for it.
+
+An extracted table `T` converts by these steps:
+
+1. **Facts, rules and loader.** A converter writes `T.dl` from `T.json`
+   through `LM::Profile::Facts`, the writer the extractor will use, by
+   section 2's mapping; it fails on a key no row covers.
+   `rules/T.dl` declares the table's relations, feeds `T_fact` and states
+   the checks of `T`'s Ruby loader and tests. The loader reads `T.dl`
+   with `documents.dl`, `rules/metadata.dl` and `rules/T.dl` and builds
+   the model the JSON loader builds; its column lists, `Facts::METADATA`
+   merged with the table's own, are the writer's schema too.
+2. **Transitional test.** As for the pilots (step 2 above): the model
+   both ways, the complete metadata (every citation, `derived_from`
+   element, source and mark of the JSON mapped independently of the
+   converter) and the generated headers compared; every Ruby check has
+   its home and every Datalog home a negative case.
+3. **Extractor.** The extractor writes `T.dl` through the writer instead
+   of `T.json` (`profiles/100/extract`, `Facts.write` in place of
+   `LM::Profile.document` and `dump`), and its output from the pinned
+   archive must equal the converter's `T.dl` byte for byte, which retires
+   the converter. The test that the committed table is what the
+   extractor writes moves from `T.json` to `T.dl`.
+4. **Switch-over.** As step 3 above: `T.json`, its JSON loader, its Ruby
+   checks, the transitional test and the converter are deleted together;
+   every other reader moves to the loader.
+
+A small table (`word`, `disk`) is one change of the four steps. A large
+one (`layout`, and likewise `fef`, `transport`, `isa`) splits so each
+part is one reviewed commit that leaves the tree working:
+
+* **A1**: `T.dl` from the converter, `rules/T.dl`, the loader and the
+  transitional test; `T.json` stays authoritative and the generators
+  still read it.
+* **A2**: the generators and other readers move to the loader, the
+  headers byte-identical; the negative cases of the Ruby checks section
+  2 moves to Datalog are written against the facts.
+* **A3**: the extractor writes `T.dl` through the writer, equal to A1's
+  `T.dl`; the converter is retired.
+* **B**: the switch-over: `T.json`, its Ruby checks, the JSON loader and
+  the transitional test are deleted.
+
+Until B, a change to the extraction regenerates both files, and the
+transitional test fails if they disagree.
 
 ## 10. What stays JSON
 
@@ -611,8 +813,8 @@ is deleted, not converted.
 
 | Class | Tables |
 |---|---|
-| Datalog: the pilots, in order (`cadr` only past the decision point) | `state-image`, `devices`, `cadr` |
-| Datalog after the pilots, if `devices` passes the decision point, each on its own merit | `word`, `disk`, `layout`, `fef`, `objects`, `transport`, `isa` |
+| Datalog: the pilots | `state-image`, `devices`, `cadr` |
+| Datalog after the pilots, in section 9's order | `word`, `disk`, `layout`, `fef`, `objects`, `transport`, `isa` |
 | JSON: reference data | `io`, `misc`, `ucode` |
 
 A conversion is weighed by the whole mechanism it adds against the whole
@@ -628,14 +830,10 @@ loader's validation and the lookups the checks build. A maintainer's
 model is the measure: concepts, files and obligations before and after,
 stated in the conversion's commit message.
 
-The decision point is the `devices` conversion. `state-image` tests the
-wiring and settles nothing. `devices` carries the metadata that makes
-most of the cost, so the move to `cadr` and the later tables proceeds
-only if the `devices` change removes more mechanism than it adds by
-that comparison. If it does not, `devices` stays JSON, the move stops
-there, this document records the stop, and the owner decides whether
-`state-image` keeps its conversion. Each later table is weighed the same
-way on its own; `transport` and `isa` first need the question whether
+The decision point is the `devices` conversion: `state-image` tests the
+wiring and settles nothing, and `devices` carries the metadata that
+makes most of the cost. Each later table is weighed the same way in its
+commit message; `transport` and `isa` first need the question whether
 their kept consumers outlive the macro-level code (`TODO.md`).
 
 **The devices pilot.** Before and after, across the whole system
@@ -679,12 +877,12 @@ mechanism than it adds: the 141 code lines of Ruby checks it deletes
 become 174 lines of Datalog, and the loader, the id
 conventions and the negative cases come on top. Its gains are in the
 quality of checking, and the shared metadata rules pay back only for
-tables that convert later. Recommendation: stop the move here and
-convert neither `cadr` nor the later tables. The rule above sends
-`devices` back to JSON; the recommendation is instead that `devices` and
-`state-image` keep their conversion, since its checks are stricter and
-each further table, not these two, is where the cost recurs. The owner
-decides, and this section then states the decision.
+tables that convert later. The owner's decision: `devices` and
+`state-image` keep their conversion, and the move goes on to `cadr` and
+the extracted tables (section 9). The per-table cost is held down by
+settling what every extracted table needs once (section 2, "Extracted
+tables"); each conversion still states its before and after in its
+commit message by the measure above.
 
 ## 11. Limits
 

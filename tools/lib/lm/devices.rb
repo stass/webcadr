@@ -48,10 +48,7 @@ module LM
       "cite_section" => { fact: Symbol, doc: Symbol, section: String, first: Integer, last: Integer },
       "cite_file" => { fact: Symbol, doc: Symbol, file: String, first: Integer, last: Integer },
       "cite_bytes" => { fact: Symbol, doc: Symbol, first: Integer, last: Integer },
-      "status" => { fact: Symbol, status: Symbol },
-      **%w[confirm default safety census discrepancy rule statement note].to_h { [_1, { fact: Symbol, text: String }] },
-      "default_basis" => { fact: Symbol, basis: Symbol },
-      "derived_from" => { fact: Symbol, source: Symbol }
+      **Datalog::MARKS
     }.freeze
 
     # The relations the model is built from, besides METADATA.

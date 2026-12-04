@@ -283,11 +283,10 @@ that falls outside or between its packages.
   tool-only disassembler and census) are macro-level code; settle whether
   they outlive the microcode engine before converting either to Datalog
   (docs/profile-datalog.md 10).
-- [Medium] Datalog profile tables, the owner's decision
-  (docs/profile-datalog.md 10, "The devices pilot"): the devices
-  conversion does not remove more mechanism than it adds. Decide whether
-  `devices` and `state-image` stay converted and whether `cadr` converts,
-  then edit section 10's rule in place to say what was decided.
+- [Medium] profiles/100/*.json, rules/: convert `word`, `disk`, `layout`,
+  `fef`, `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
+  the order and by the steps of docs/profile-datalog.md 9, the extracted
+  tables through LM::Profile::Facts by section 2's mapping.
 - [Low] tools/gen-disk-layout: 36 structural checks and no
   `tests/tools/test_gen_disk_layout.rb`; add one.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table

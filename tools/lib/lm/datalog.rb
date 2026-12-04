@@ -35,6 +35,17 @@ module LM
       Symbol => ->(cell) { unescape(cell).to_sym }
     }.freeze
 
+    # The mark relations of rules/metadata.dl, joined by fact id, with the
+    # columns a loader reads them by: every cited table, hand-written or
+    # extracted, states them in this form.
+    MARKS = {
+      "status" => { fact: Symbol, status: Symbol },
+      **%w[confirm default safety census discrepancy rule statement note].to_h { [_1, { fact: Symbol, text: String }] },
+      "default_basis" => { fact: Symbol, basis: Symbol },
+      "derived_from" => { fact: Symbol, source: Symbol },
+      "conflicts_with" => { fact: Symbol, other: Symbol }
+    }.freeze
+
     # One exported relation: its column names and its rows as cell strings
     # (a relation without columns has one empty row when true).
     Relation = Data.define(:columns, :rows)

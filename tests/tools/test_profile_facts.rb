@@ -1,0 +1,147 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+require "minitest/autorun"
+require "tmpdir"
+require_relative "../../tools/lib/lm/profile/facts"
+
+# LM::Profile::Facts, the writer every extractor writes T.dl through
+# (docs/profile-datalog.md section 2, "Extracted tables"): its exact
+# output, its escaping and integer forms, what it refuses, and that awklog
+# reads back every value it writes.
+class TestProfileFacts < Minitest::Test
+  Facts = LM::Profile::Facts
+  PROFILE = File.expand_path("../../profiles/100", __dir__)
+  Archive = Data.define(:name, :sha256)
+  ARCHIVE = Archive.new(name: "sys-100-0.tar.gz", sha256: "3" * 64)
+  QCOM = "sys/cold/qcom.lisp"
+  FILES = { QCOM => "a" * 64, "sys/io/disk.lisp" => "b" * 64, "sys/unused.lisp" => "c" * 64 }.freeze
+  SCHEMA = Facts::METADATA.merge("entry" => { id: Symbol, name: String, value: Integer }).freeze
+
+  def write(sections, schema: SCHEMA, files: FILES) =
+    Facts.write(table: "word", archive: ARCHIVE, files:, schema:, sections:)
+
+  def section(*facts, comment: nil) = Facts::Section.new(comment:, facts:)
+
+  def entry(value, name: "X") = Facts.fact("entry", id: :word_x, name:, value:)
+
+  def refusal(pattern, &) = assert_match(pattern, assert_raises(LM::Profile::ExtractError, &).message)
+
+  def test_writes_the_header_the_archive_the_cited_files_and_each_section_in_order
+    text = write([section(Facts.fact("source", id: :word_from0, kind: :name, name: "%%Q-POINTER"),
+                          Facts.cite(:word_from0, { "file" => "sys/io/disk.lisp", "line" => 54, "sha256" => "b" * 64 }),
+                          comment: "Q fields (sys/io/disk.lisp)"),
+                  section(Facts.fact("entry", value: Facts::Octal.new(value: 0o766042), name: "X", id: :word_x),
+                          Facts.cite(:word_x, { "file" => QCOM, "line" => 7 }),
+                          Facts.cite(:word_x, { "file" => "sys/io/disk.lisp", "line" => 9 }))])
+    assert_equal <<~DL, text
+      % SPDX-License-Identifier: MIT
+      % Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+      %
+      % The word table, written by profiles/100/extract from the
+      % System 100 release; do not edit. rules/word.dl and rules/metadata.dl
+      % say what must hold of these facts; docs/profile-datalog.md is the design.
+
+      archive("sys-100-0.tar.gz", "#{'3' * 64}").
+      cited_file("sys/cold/qcom.lisp", "#{'a' * 64}").
+      cited_file("sys/io/disk.lisp", "#{'b' * 64}").
+
+      % Q fields (sys/io/disk.lisp)
+      source(word_from0, name, "%%Q-POINTER").
+      cite_line(word_from0, "sys/io/disk.lisp", 54).
+
+      entry(word_x, "X", 0o766042).
+      cite_line(word_x, "sys/cold/qcom.lisp", 7).
+      cite_line(word_x, "sys/io/disk.lisp", 9).
+    DL
+  end
+
+  def test_writes_negative_and_zero_integers_in_their_base
+    sections = [section(entry(-5), entry(Facts::Octal.new(value: -0o17)), entry(Facts::Octal.new(value: 0)))]
+    assert_match(/^entry\(word_x, "X", -5\)\.\nentry\(word_x, "X", -0o17\)\.\nentry\(word_x, "X", 0o0\)\.$/,
+                 write(sections))
+  end
+
+  def test_escapes_quote_backslash_newline_tab_and_carriage_return
+    assert_includes write([section(entry(1, name: "a\"b\\c\nd\te\rf"))]), 'entry(word_x, "a\\"b\\\\c\\nd\\te\\rf", 1).'
+  end
+
+  # Every value the writer accepts reads back from awklog as written.
+  def test_awklog_reads_back_every_value_the_writer_writes
+    names = ["a\"b\\c\nd\te\rf", "%%Q-POINTER", " ", "", "tail\\"]
+    values = [(2**53) - 1, -((2**53) - 1), Facts::Octal.new(value: (2**53) - 1), 0, 1]
+    rows = names.zip(values).each_with_index.map do |(name, value), index|
+      Facts.fact("entry", id: :"word_x#{index}", name:, value:)
+    end
+    exported = Dir.mktmpdir do |dir|
+      path = File.join(dir, "word.dl")
+      File.write(path, write([section(*rows)]))
+      rules = File.join(dir, "rules.dl")
+      File.write(rules, "#decl entry(id: symbol, name: string, value: integer).\n" \
+                        "#decl archive(name: string, sha256: string).\n#decl cited_file(file: string, sha256: string).\n" \
+                        "#decl fact(name: symbol, relation: symbol).\nfact(I, entry) :- entry(I, _, _).\n")
+      LM::Datalog.load(facts: [path], rules: [rules], stated: %w[archive cited_file entry],
+                       columns: { "entry" => SCHEMA.fetch("entry") })
+    end
+    expected = rows.map { |fact| fact.values.transform_values { _1.is_a?(Facts::Octal) ? _1.value : _1 } }
+    assert_equal expected.sort_by { _1[:id] }, exported.fetch("entry").sort_by { _1[:id] }
+  end
+
+  def test_an_integer_outside_awklogs_exact_range_is_refused
+    [2**53, -(2**53), Facts::Octal.new(value: 2**53)].each do |value|
+      refusal(/entry\.value: -?9007199254740992 is outside awklog's exact range/) { write([section(entry(value))]) }
+    end
+  end
+
+  def test_a_string_with_a_byte_that_is_not_printable_ascii_is_refused
+    ["caf\u00e9", "esc\e", "del\x7f", "nul\0", "\xff".b, "\xff".dup.force_encoding("UTF-8")].each do |name|
+      refusal(/entry\.name: .* holds a byte that is not printable ASCII/) { write([section(entry(1, name:))]) }
+    end
+  end
+
+  def test_a_value_of_the_wrong_type_is_refused
+    [["7", /entry\.value: expected Integer, got "7"/], [nil, /entry\.value: expected Integer, got nil/],
+     [true, /expected Integer, got/], [1.0, /expected Integer, got/], [Facts::Octal.new(value: "7"), /expected Integer, got/]]
+      .each { |value, pattern| refusal(pattern) { write([section(entry(value))]) } }
+    refusal(/entry\.name: expected String, got :x/) { write([section(entry(1, name: :x))]) }
+    refusal(/entry\.id: expected Symbol, got "word_x"/) do
+      write([section(Facts.fact("entry", id: "word_x", name: "X", value: 1))])
+    end
+  end
+
+  def test_a_symbol_awklog_cannot_read_is_refused
+    [*%i[Word 1word word-x _word not], :"w#{'x' * 65_536}"].each do |id|
+      refusal(/is not a symbol/) { write([section(Facts.fact("entry", id:, name: "X", value: 1))]) }
+    end
+  end
+
+  def test_a_fact_whose_columns_differ_from_its_relations_is_refused
+    refusal(/entry has columns id, name, value, the fact gives id, value/) do
+      write([section(Facts.fact("entry", id: :word_x, value: 1))])
+    end
+    refusal(/entry has columns id, name, value, the fact gives id, name, value, extra/) do
+      write([section(Facts.fact("entry", id: :word_x, name: "X", value: 1, extra: 2))])
+    end
+    refusal(/no relation entries in the schema/) { write([section(Facts.fact("entries", id: :word_x))]) }
+  end
+
+  def test_a_comment_that_is_not_one_printable_line_is_refused
+    ["two\nlines", "caf\u00e9", :symbol].each do |comment|
+      refusal(/a facts comment is one line of printable ASCII/) { write([section(entry(1), comment:)]) }
+    end
+  end
+
+  def test_a_citation_of_a_file_without_a_digest_is_refused
+    refusal(%r{word: no digest for cited "sys/sys/qmisc\.lisp"}) do
+      write([section(Facts.cite(:word_x, { "file" => "sys/sys/qmisc.lisp", "line" => 1 }))])
+    end
+  end
+
+  def test_an_id_joins_its_parts_lower_cased_with_punctuation_runs_made_underscores
+    assert_equal :layout_q_pointer, Facts.id(:layout, "%%Q-POINTER")
+    assert_equal :layout_scratch_args_loaded_from0, Facts.id("layout", "SCRATCH-#-ARGS-LOADED", "from0")
+    refusal(/"1" is not a symbol|:"1" is not a symbol/) { Facts.id("1+") }
+    refusal(/is not a symbol/) { Facts.id("%%") }
+  end
+end
