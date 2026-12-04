@@ -851,7 +851,7 @@ It differs from the extracted tables in three ways:
   documents' version (docs/microcode-engine.md 4.2). Every entry with a
   `discrepancy` names the basis of its default in `default_basis`:
   `usim`; `safety`, when usim's behaviour would be unsafe in the runtime
-  and the default is a stop, with the reason in `safety`; `unused`, when
+  and the default is a stop or a safe value, with the reason in `safety`; `unused`, when
   the entry carries `census` and keeps a stop; or `documents_agree`.
 
 A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not

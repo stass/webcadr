@@ -763,8 +763,9 @@ time; this section says what each section holds.
 
 A reader rejects a field with bits set that its register cannot hold, an
 IMEM or DMEM section whose SHA-256 is not the one IDNT gives, and a
-device buffer length or index beyond its buffer; the Chaosnet buffers are
-not a power of two long, so they are checked and not masked. It does not
+device buffer length or index beyond its buffer; the Chaosnet buffer
+pointers are bounded by their buffers, not by masks, so they are checked
+and not masked. It does not
 reject a map entry whose page lies outside the configured memory: the
 machine can be in that state, and a use of the entry reaches the bus
 access, which decides. It reads version 3 only; no version 2 image is
@@ -915,9 +916,9 @@ access passes a write of it to the fetch source (3.7).
 **Bus reset.** Every write of interrupt control with bit 28 set resets
 the bus interface, its error status included, and every device, as usim
 does; the memo resets on the change from one to zero. The microcode does
-this at the start of each boot. Each device model has a reset entry that returns it to
-the state its documents give for a reset; which registers survive one is
-part of H11. A bus reset does not reach the mode register.
+this at the start of each boot. Each device model has a reset entry with the effect the
+device contract gives (usim's: the bus interface's error status clears
+and every other device keeps its state); H11 settles it. A bus reset does not reach the mode register.
 
 The device record always holds a value for every register. Input the host
 has queued and no device has taken is not in it: the host keeps its queue

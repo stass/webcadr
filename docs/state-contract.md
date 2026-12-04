@@ -430,22 +430,18 @@ since an image travels to other hosts.
 ### 3.8 DEVS
 
 The payload is the device record exactly as device contract section 2
-gives it: a u32 record version, then one block per device in the order
-`devices.json` `devs` lists them, each a 4-byte tag, a u32 byte length
+gives it: a u32 record version and a reserved u32, then one block per
+device in the order `devices.json` `devs` lists them, each a 4-byte tag, a u32 byte length
 and the device's u32 fields. The device contract defines one record
 version at a time, and a reader knows exactly that one. Every field has
 a mask and may have a rule (`devs_fields`); the rules include each
-buffer's length against its capacity, each index against its buffer's
-length, and zero slots past the length. Buffers that are not a power of
-two long, such as the Chaosnet buffers, are checked and never masked.
+buffer's length against its capacity and each index against its
+buffer's length (device contract 2.1). A bound that is not a
+mask, such as the Chaosnet buffer pointers, is checked, never masked.
 
-The record's length must be a multiple of 8 (rule F8). The device
-record's format does not guarantee that: a version and blocks of 8 + 4n
-bytes are a multiple of 8 only when the record holds an odd number of
-u32 fields in all (the bus interface and disk controller blocks hold
-7, a 48-byte record). Until the device contract makes the alignment
-hold by construction, S2.2b keeps the total odd, and the generator
-fails the build when it is not.
+The record's length is a multiple of 8 (rule F8) by construction: the
+version and its reserved word make 8 bytes, and every block is an even
+number of u32 (device contract section 2).
 
 ### 3.9 END
 
@@ -549,7 +545,7 @@ so a field missing from a reader's table fails its sample.
 | Rule | A reader rejects | Samples |
 |---|---|---|
 | L1 | A fixed section (IDNT, CPU, AMEM, PDLB, MAPS, IMEM, DMEM) whose length is not the table's in section 2 | `length-<tag>`, one per fixed section: V with 8 zero bytes added to its payload and its length and the file size updated |
-| L2 | A PMEM shorter than 16 bytes, a DISK shorter than 32 or a DEVS shorter than 4: the fixed part every later check of the section reads | `short-pmem`, `short-disk`, `short-devs`: V with the payload cut to 8, 24 and 0 bytes and the lengths updated |
+| L2 | A PMEM shorter than 16 bytes, a DISK shorter than 32 or a DEVS shorter than 8: the fixed part every later check of the section reads | `short-pmem`, `short-disk`, `short-devs`: V with the payload cut to 8, 24 and 4 bytes and the lengths updated |
 | R1 | A nonzero byte in a field of kind `reserved` | `reserved-<field>`, one per field: V with the field set to 1 (in the last frame and block record) |
 | W1 | A value with a bit set outside its `value` field's mask | `width-<field>`, one per field and per array: V with the lowest bit outside the mask set (bit 4 for `bits`, bit 0 for `intctl`); in an array, in the last element; the IMEM and DMEM samples also update IDNT's digest, and the `cs_address` and `cs_word` samples set `bits` bit 5 |
 | I1 | A profile name other than `100` NUL-padded | `profile`: V with name `101` |
@@ -575,10 +571,10 @@ so a field missing from a reader's table fails its sample.
 | K4 | A block number at or above IDNT's disk blocks | `block-past-disk`: V's second block numbered the disk blocks |
 | K5 | A zero identifier in a complete image with a write generation below the recorded blocks | `disk-generation`: V with write generation 1 |
 | K6 | A nonzero identifier with any recorded block, or in a partial image | `overlay-with-blocks`: V with identifier byte 0 set to 1. `overlay-partial`: Vp with identifier byte 0 set to 1 and no recorded blocks |
-| V1 | A record version other than the one the device contract defines | `devs-version`: V with the version plus 1 |
+| V1 | A record version other than the one the device contract defines, or a nonzero reserved word after it | `devs-version`: V with the version plus 1. `devs-reserved`: V with the reserved word 1 |
 | V2 | A block missing, extra or out of order; a tag or byte length other than `devs`'s; any byte after the last block | `devs-block-order`: V with the first two blocks exchanged. `devs-block-length`: the first block's byte length plus 4. `devs-trailing`: 8 zero bytes after the last block, the lengths updated |
-| V3 | A device field with a bit set outside its mask | `devs-mask-<field>`, one per field whose mask is narrower than 32 bits: V with the lowest bit outside the mask set |
-| V4 | A device field that breaks its `devs_fields` rule, buffer lengths and indexes included | `devs-rule-<field>`, one per rule: V with the field set as the rule's entry gives |
+| V3 | A device field with a bit set outside its mask | `devs-mask-<tag>-<field>`, one per block and field whose mask is narrower than 32 bits: V with the lowest bit outside the mask set |
+| V4 | A device field that breaks its `devs_fields` rule, buffer lengths and indexes included | `devs-rule-<tag>-<field>`, one per block and rule: V with the field set as the rule's entry gives |
 
 A reader does not reject a level-2 entry naming a page outside the
 configured memory (3.4), or any value of Q, VMA, MD, LC (bit 0 may be

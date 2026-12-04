@@ -18,7 +18,7 @@ as (`transfer_nxm`), is the `devices.json` entry that holds the fact.
 
 Where the documents and the reference simulator disagree, the model does
 what usim does, and the entry records the documents' version as its
-discrepancy and the experiment that settles it (section 9). The
+discrepancy and the experiment that settles it (section 11). The
 exceptions are stops where usim's behaviour would give the guest a host
 capability or hide a host failure; each names its safety reason.
 
@@ -60,24 +60,35 @@ The DEVS section of the state image (`microcode-engine.md` 6.2) holds
 every device register, in one versioned record (`devices.json` `devs`).
 Its payload is little-endian:
 
-* a u32 record version, 1;
+* a u32 record version, 1, and a reserved u32, 0;
 * one block per device, in the order `devs.blocks` lists them: a 4-byte
   ASCII tag, a u32 byte length, then the device's fields in the order of
   its `devs_fields`. A field is one u32, or a run of u32 where the field
   gives a count. The byte length is 4 times the number of u32.
 
-A reader rejects a version other than 1; a block missing, extra or out
-of order; a tag or byte length other than the table's; a field with a
-bit set outside its mask; a field that breaks its rule; and any byte
-after the last block. Each field's mask and rule are in its
-`devs_fields` entry; the masks and cross-field rules refuse every state
-the model cannot reach, so a record read and written again stays
-byte-identical.
+Every block is an even number of u32, its tag and length words included;
+a device whose fields would leave it odd ends with a reserved field
+(`pad`, mask 0). With the version and its reserved word, the payload is
+therefore a whole number of 8-byte units, as every state-image section
+must be, whatever fields a device adds. The profile test checks the
+parity of every block.
+
+A reader rejects a version other than 1; a nonzero reserved word or
+reserved field; a block missing, extra or out of order; a tag or byte
+length other than the table's; a field with a bit set outside its mask;
+a field that breaks its rule, including an index above its buffer
+(section 2.1); and any byte after the last block. Each field's mask and
+rule are in its `devs_fields` entry; the masks and cross-field rules
+refuse every state the model cannot reach, so a record read and written
+again stays byte-identical.
 
 | Block | Device | Fields (u32 each) |
 |---|---|---|
 | `BUSI` | bus interface | `interrupt_status` (mask 177775), `error_status` (mask 11) |
-| `DSKC` | disk controller | `command`, `clp`, `disk_address` (32 bits; 0 in the reset condition), `flags` (mask 277), `memory_address` (32 bits) |
+| `DSKC` | disk controller | `command`, `clp`, `disk_address` (32 bits; 0 in the reset condition), `flags` (mask 277), `memory_address` (32 bits), `pad` |
+| `IOBD` | I/O board | `csr` (mask 77), `keyboard_word` (24 bits), `mouse_y` (mask 77777), `mouse_x` (mask 7777), `microsecond_latch` (32 bits), `line_clock` (16 bits) |
+| `TVDS` | TV | `mode` (32 bits), `sync_pointer` (mask 7777), `vertical_spacing` (32 bits), `sync_ram` (10000 x mask 377), `memory` (100000 x 32 bits), `pad` |
+| `CHAO` | Chaosnet interface | `csr` (mask 113767), `host_address` (16 bits), `receive_size`, `receive_pointer` (mask 17777 each), `transmit_pointer` (mask 7777), `flags` (mask 1), `receive_buffer`, `transmit_buffer` (10000 x 16 bits each) |
 
 The disk controller's `flags` are: bit 0 reset condition, 1 interrupt
 request, 2 read-compare difference, 3 CCW cycle, 4 nonexistent memory,
@@ -91,9 +102,28 @@ reads 1. The disk's interrupt enables are bits 11 and 10 of the stored
 command. The controller is never active between steps, so its not-active
 bit always reads 1. Units 1-7 never change. Unit 0's head position
 is not observable apart from the disk-address register, which a transfer
-sets. The interrupt-control register and the mode register are processor
-state (the CPU section), not device state. The IOB, TV and Chaosnet
-blocks follow the two above (sections 7-9).
+sets. The interrupt-control register, the mode register and the interval
+timer's due time (`timer_due`) are processor state (the CPU section),
+not device state. The Chaosnet bit count derives from `receive_size`
+(section 9.2).
+
+### 2.1 Buffer indices
+
+Three devices index a buffer with a value the guest controls. Each index
+field names its buffer and bound (`bounds`), and the reader checks it
+before any use; the device models index only below the bound, so a
+record that passes cannot make a model reach outside its buffer.
+
+| Index | Buffer (u32 count) | Bound | Rule |
+|---|---|---|---|
+| TV `sync_pointer` | `sync_ram` (10000) | 7777 | the mask; every value indexes |
+| Chaosnet `receive_size` | `receive_buffer` (10000) | 10000 | at most the buffer |
+| Chaosnet `receive_pointer` | `receive_buffer` | 10000 | at most `receive_size` when that is nonzero; equal to it exactly when `receive_empty` is set |
+| Chaosnet `transmit_pointer` | `transmit_buffer` (10000) | 7776 | leaves the two words a transmission appends inside the buffer |
+
+The TV `memory` is reached only by its register range, which is exactly
+its length. The Chaosnet buffers are 10000 words (4096 decimal), usim's
+length; a reader compares, it does not mask.
 
 ## 3. The bus interface
 
@@ -165,7 +195,7 @@ the processor. Its effect per device:
 |---|---|
 | Bus interface | error status cleared; interrupt status unchanged (`bus_reset` `bus_interface`) |
 | Disk controller | none (`bus_reset` `disk_controller`) |
-| IOB, TV, Chaosnet | their contracts (sections 7-9) |
+| I/O board, TV, Chaosnet | none (`bus_reset` `iob`, `tv`, `chaosnet`) |
 
 ## 6. The disk controller
 
@@ -368,24 +398,299 @@ assumed:
   host work;
 * host storage failures stop the run instead of becoming a status.
 
-## 7. The IOB
+## 7. The I/O board
 
-The keyboard, mouse, beeper and clock registers at 764000-764176, their
-interrupts and vectors, their bus reset and their DEVS block. Plan
-package S2.2b writes this section.
+### 7.1 Registers
+
+The I/O board (`iob`) answers Unibus 764000-764176 except the Chaosnet
+interface's 764140-764156 (section 9).
+
+| Address | Read | Write | DEVS |
+|---|---|---|---|
+| 764000-764076 | stop `UNIMPLEMENTED` | stop `UNIMPLEMENTED` | - |
+| 764100 | `keyboard_word` bits 15-0; clears CSR bit 5 | dropped | `keyboard_word`, `csr` |
+| 764102 | `keyboard_word` bits 23-16 in bits 7-0, bits 15-8 zero | dropped | `keyboard_word` |
+| 764104 | `mouse_y`: Y counter (11-0), tail, middle, head (12-14); clears CSR bit 4 | dropped | `mouse_y`, `csr` |
+| 764106 | `mouse_x`: X counter (11-0); raw encoder bits 15-12 read 0 | dropped | `mouse_x` |
+| 764110 | 0; a speaker click | a speaker click, data ignored | - |
+| 764112 | CSR bits 5-0; bits 15-6 read 0 | bits 3-0 take the written bits | `csr` |
+| 764114-764116 | stop `UNIMPLEMENTED` | stop `UNIMPLEMENTED` | - |
+| 764120 | latches the virtual time into `microsecond_latch`, returns its bits 15-0 | dropped | `microsecond_latch` |
+| 764122 | `microsecond_latch` bits 31-16 | dropped | `microsecond_latch` |
+| 764124 | `line_clock` | arms the interval timer | `line_clock` |
+| 764126 | 0 | stop `UNIMPLEMENTED` | - |
+| 764130-764136 | stop `UNIMPLEMENTED` | stop `UNIMPLEMENTED` | - |
+| 764160-764166 | 0 (the serial interface, not modelled) | dropped | - |
+| 764170-764176 | 0 | stop `UNIMPLEMENTED` | - |
+
+No access here sets an error bit (`read_only_writes`). The stops are
+where usim ends its process (`errx`), so a guest that reaches one has
+already left the reference's behaviour.
+
+The CSR's bits are: 0 remote mouse enable, 1 mouse interrupt enable,
+2 keyboard interrupt enable, 3 clock interrupt enable, 4 mouse ready,
+5 keyboard ready, 6 clock ready. Only bits 3-0 are written; bit 6 is
+never set (`csr`, `interval_timer`).
+
+### 7.2 Keyboard
+
+The keyboard is a 24-bit word (`keyboard_input`). Taking a word w: if w
+is a boot word the boot signal is raised first (`microcode-engine.md`
+3.7); then `keyboard_word` becomes w, CSR bit 5 sets, and with CSR bit 2
+set vector 260 is raised. The host offers its queued words one at a time
+and only while CSR bit 5 is clear, between slices under interactive
+time. Under deterministic time keyboard words and packets are one log,
+delivered in order: at each boundary the engine takes events whose
+count has been reached while the head event's device can take it, so a
+word that cannot be taken holds back a later packet and the reverse
+(`adapter-events.c` 617-619). A word not taken
+stays in the host's queue, outside the record. The microcode's handler
+reads 764102 and then 764100 (`uc-interrupt` 120-128), which clears
+bit 5 and lets the next word in.
+
+The boot words are usim's, 077600046 cold and 077600062 warm
+(`boot_word`, `profiles/100/evidence/H20.md`). `lm_boot_signal` takes its
+word at once, whatever CSR bit 5 holds, so a hung guest cannot refuse the
+host's reset; a host keyboard word equal to either is taken the same way,
+when bit 5 is clear. A host keyboard word wider than 24 bits, and a
+mouse count outside -4096 to 4096 (decimal), are refused at the host
+interface. The microcode at location 6 reads bit 5 and the low
+six bits to choose cold or warm.
+
+### 7.3 Mouse
+
+The host offers motion as signed X and Y counts and the three switches
+(`mouse_input`). The device adds the counts to the 12-bit counters
+modulo 4096 (decimal), stores the switches, sets CSR bit 4 and, with
+CSR bit 1 set, raises vector 264. The microcode reads the counters at
+each 60 Hz interrupt and moves the cursor by their 12-bit differences
+(`uc-track-mouse` 137-182). usim instead writes the cursor position into
+A memory from the host; the runtime gives no host service that path, and
+since the oracle ignores the mouse under deterministic time lockstep
+cannot see the difference. Which direction of a counter moves the cursor
+which way is provisional until an interactive test at the Listener.
+
+### 7.4 Clocks, interval timer and beeper
+
+The microsecond clock reads the virtual time (`clock_time`,
+`microcode-engine.md` 9): a read of 764120 latches the low 32 bits of `vtime` and,
+under deterministic time, then advances `vtime` by one microsecond; 764122
+returns the latch's high half and changes nothing.
+
+`line_clock` increments, modulo 65536 (decimal), at each 60 Hz tick
+(`line_clock`).
+
+A write of n to 764124 arms the interval timer (`interval_timer`): the
+CPU section's `timer_due` becomes the virtual time plus 16 x n, replacing
+an armed timer. When the virtual time reaches `timer_due` at a boundary
+the timer disarms and raises vector 274, whatever CSR bit 3 holds; CSR
+bit 6 never changes.
+
+Every reference to 764110 is a speaker click: the device reports it to
+the host's audio service with the virtual time and keeps no state, since
+the speaker level is not readable.
+
+### 7.5 Interrupts, power-on and bus reset
+
+The board raises its vectors at the event only and holds no request
+(`iob_interrupts`): an interrupt the bus interface does not accept is
+lost, setting an enable while its ready bit is set raises nothing, and a
+write of 766040 or 766042 presents nothing again. A vector it raises
+replaces one pending (section 4), so a keyboard interrupt replaced
+before the microcode takes it leaves CSR bit 5 set and stops keyboard
+input until the guest reads 764100, as in usim.
+
+At power-on every field is 0 and the timer is disarmed (`power_on`). A
+bus reset changes nothing (`bus_reset` `iob`).
 
 ## 8. The TV
 
-The TV memory at 17000000-17077777, the control registers at
-17377760-17377767, the TV's Xbus interrupt and its DEVS block. Plan
-package S2.2b writes this section.
+### 8.1 Registers
+
+| Address | Read | Write | DEVS |
+|---|---|---|---|
+| 17000000-17077777 | the memory word | stores the word | `memory` |
+| 17377760 | `mode`, all 32 bits | `mode` takes all 32 bits | `mode` |
+| 17377761 | `sync_ram[sync_pointer]` when `vertical_spacing` bit 7 is set, else 0 | `sync_ram[sync_pointer]` takes bits 7-0 when bit 7 is set, else dropped | `sync_ram` |
+| 17377762 | 0, sets Xbus NXM | `sync_pointer` takes bits 11-0 | `sync_pointer` |
+| 17377763 | 0, sets Xbus NXM | `vertical_spacing` takes all 32 bits | `vertical_spacing` |
+| 17377764-17377767 | 0, sets Xbus NXM | dropped, sets Xbus NXM | - |
+
+The memory is 100000 words (32768 decimal); the microcode's run lights
+(17051763) are a word of it. A virtual page whose map entry names
+physical page 36000 reaches the memory by `cadr.json`'s `tv_page_rule`
+(physical address 17000000 plus VMA bits 14-0), which the bus access
+applies before the device sees the address.
+
+The mode bits are 1-0 clock mode, 2 black on white, 3 interrupt enable,
+4 vertical flag. Every bit reads as written (`mode`); usim's notes put
+read-only sync status in bits 5-7, which its code does not model. The
+sync RAM and vertical spacing hold what the guest writes and change
+nothing on the display. Reads of the write-only registers return 0 where
+usim leaves the bus word uninitialised, so no host residue reaches the
+guest.
+
+### 8.2 Vertical interrupt
+
+At each 60 Hz tick, with mode bit 3 set, the TV sets mode bit 4 and
+raises the Xbus interrupt, which latches interrupt-status bit 14
+(`vertical_interrupt`, section 4); with bit 3 clear the tick leaves the
+TV alone. The microcode finds bit 4, writes the mode back with it clear
+and runs its 60-cycle work: Chaosnet retry, disk idle time and mouse
+tracking (`uc-interrupt` 307-327). A guest write of bit 4 set raises
+nothing.
+
+### 8.3 Display, power-on and bus reset
+
+The display reads the memory as lines of 768 pixels (decimal), 24 words
+each, from word 0; pixel i is bit i mod 32 of word i / 32, bit 0
+leftmost (`display`). A 1 bit is white on black, or black on white with
+mode bit 2 set. The screen height is the host's configuration: 896
+lines for the CPT monitor, 963 for usim's "other", which the oracle
+runs (decimal). The display changes no device state.
+
+At power-on every field is 0 (`power_on`). A bus reset changes nothing
+(`bus_reset` `tv`).
 
 ## 9. The Chaosnet interface
 
-The interface registers at 764140-764156, its held interrupt request
-(section 4) and its DEVS block. Plan package S2.2b writes this section.
+### 9.1 Registers
 
-## 10. Unverified points
+The CSR's bits are: 0 timer interrupt enable (no effect), 1 loopback,
+2 match any destination (no effect), 3 receiver clear, 4 receive
+interrupt enable, 5 transmit interrupt enable, 6 transmit aborted,
+7 transmit done, 8 transmitter clear, 12-9 lost count, 13 reset, 14 CRC
+error, 15 receive done.
+
+| Address | Read | Write | DEVS |
+|---|---|---|---|
+| 764140 | `csr` | the CSR write (9.3) | `csr` |
+| 764142 | `host_address` | appends to the transmit buffer | `host_address`, `transmit_buffer`, `transmit_pointer` |
+| 764144 | the next received word (9.2) | dropped | `receive_buffer`, `receive_pointer`, `receive_size`, `flags` |
+| 764146 | 16 x `receive_size` - 1 (decimal) when nonzero, else 7777 | dropped | `receive_size` |
+| 764150 | 0 | dropped | - |
+| 764152 | `host_address`, and transmits (9.4) | dropped | - |
+| 764154-764156 | 0 | stop `UNIMPLEMENTED` | - |
+
+No access here sets an error bit. `host_address` is the host's
+configuration, fixed for the session; lockstep needs the oracle's, which
+usim takes from its host table.
+
+### 9.2 Receiving
+
+The host offers a packet of 1 to 10000 words (4096 decimal): its data,
+then the destination, source and CRC words (`receive`). The device takes
+it only while `receive_empty` is set, whatever the CSR holds; a packet
+not taken stays with the host. Taking it fills `receive_buffer` from
+word 0, sets `receive_size` to its length, clears `receive_empty`, sets
+`receive_pointer` to 0 and CSR bit 15, and presents the request (9.5).
+The core's receive entry point checks 1 <= n <= 10000 and refuses any
+other length whole, never truncating.
+
+A read of 764144 with `receive_pointer` below `receive_size` returns
+that word and advances; reaching `receive_size` sets `receive_empty`. A
+read past the end returns 0, clears bit 15 and sets `receive_size` to 0,
+leaving the pointer and `receive_empty`. The bit count does not fall as words are read
+(`bit_count`); the microcode reads it before the words (`uc-chaos`
+23-28). CSR bit 15 is therefore set whenever `receive_size` is nonzero (step 4
+of 9.3 can leave it set with the size 0), and the bit count derives from
+the size alone.
+
+A reset or receiver clear (9.3 steps 1 and 2) with a packet unread
+leaves `receive_size` 0 and `receive_empty` clear, and the host then
+offers nothing until a loopback or self-addressed packet arrives
+(usim's behaviour, `receive`). The microcode reads bits 11-4 of the bit
+count as its word count (`uc-chaos` 23-28), so a packet over 377 words
+(255 decimal) leaves words unread and reaches that state; so does a
+packet taken before Lisp's interface reset. `TODO.md` holds the
+question of bounding host packets.
+
+### 9.3 The CSR write
+
+With v the written bits (`csr`): bits 3, 7, 11, 14 and 15 keep their
+values and the others take v's. Then, in order:
+
+1. if bit 13 is now set: both pointers and `receive_size` become 0, bits
+   13 and 15 clear, bit 7 sets;
+2. if v bit 3 is set: `receive_pointer` and `receive_size` become 0, bit
+   15 clears;
+3. if v bit 7 or 8 is set: `transmit_pointer` becomes 0, bit 6 clears,
+   bit 7 sets;
+4. if bit 4 is set: with `receive_empty` set, `receive_pointer` and
+   `receive_size` become 0, bit 15 unchanged; then if `receive_size` is
+   nonzero reading restarts: pointer 0, bit 15 set, the request
+   presented;
+5. if bit 5 is set, bit 7 sets;
+6. the request is presented (9.5).
+
+Bits 0-2, 8-10 and 12 read back as written, and bit 6 unless step 3
+clears it; lost count and CRC error
+are never set.
+
+### 9.4 Transmitting
+
+A write of 764142: if `transmit_pointer` is below 7776 (4094 decimal)
+the word is stored there and the pointer advances; otherwise the word
+is dropped. Either way CSR bit 7 clears. A read of 764152 transmits (`transmit`): with p the
+pointer, word p becomes `host_address` and word p+1 the check word
+(`check_word`, usim's checksum: c = ~fold16(sum of swap16(w_i) for
+i = 0..p), the bytes of each word swapped before the sum, the result
+stored as is), and the packet is
+words 0 to p+1. If CSR bit 1 (loopback) is set, or else word 2 (the
+header's destination, `chsncp` 495-510) equals `host_address`, the packet
+is received at once (9.2), replacing whatever the receive buffer held.
+Otherwise it goes to the host's network service. Then the pointer
+becomes 0, bit 7 sets and the request is presented. Transmission takes
+no time and never aborts.
+
+**Without a network** the host drops every packet it is given: the guest
+sees each transmission complete, receives nothing but its own loopback
+and self-addressed packets, and gets no answer to a request such as the
+time server's. Nothing reaches the host beyond the packet bytes.
+
+### 9.5 Interrupt, power-on and bus reset
+
+The interface holds a request while bits 15 and 4, or bits 7 and 5, are
+set (`chaos_interrupt`). It presents vector 270 only while
+interrupt-status bit 15 is clear, after each CSR write, reception and
+transmission and after each write of 766040 or 766042 (section 4). The
+microcode ends its handler by recomputing the two enables (`uc-chaos`
+83-110).
+
+At power-on the CSR is 0, so transmit done is clear (`power_on`; the
+documents power it up 1); `receive_empty` is set and the pointers,
+size and buffers are 0. A bus reset changes nothing (`bus_reset`
+`chaosnet`); CSR bit 13 is the interface's own reset.
+
+### 9.6 Security
+
+The guest controls every index: the transmit pointer stops at 7776, the
+receive pointer reads only below `receive_size`, and `receive_size` is
+set only from a host packet of at most 10000 words or a transmitted one
+of at most 10000. The state-image reader checks all three against their
+buffers (section 2.1). The guest reaches the network only through the
+host's service, which the host attaches or not (`microcode-engine.md`
+8.3).
+
+## 10. Host services
+
+The devices of sections 7-9 need these from the host; none gives the
+guest a path, URL or host file.
+
+| Service | Device | Direction | Contract |
+|---|---|---|---|
+| Keyboard | I/O board | host to guest | 24-bit words, queued by the host and offered while CSR bit 5 is clear (7.2) |
+| Boot signal | I/O board | host to guest | `lm_boot_signal` cold or warm (7.2) |
+| Mouse | I/O board | host to guest | signed X and Y counts and three switches; interactive time only (7.3) |
+| Audio | I/O board | guest to host | a click per reference to 764110, with its virtual time (7.4) |
+| Time | I/O board, TV | host to guest | monotonic time under interactive time (`microcode-engine.md` 9.2) |
+| Display | TV | guest to host | the memory and mode bit 2, read by the host (8.3) |
+| Network | Chaosnet | both | packets of 1 to 10000 words offered while `receive_empty` is set; transmitted packets to `net_send`, dropped without a peer (9.2, 9.4) |
+
+Under deterministic time the logged keyboard words and packets are the
+only inputs, and no mouse input arrives.
+
+## 11. Unverified points
 
 Every `devices.json` entry with a `status` names the experiment that
 settles it (`confirm`) and the default the models follow until then.
@@ -415,6 +720,27 @@ usim's behaviour unless marked:
 | `xbus_line` | bit 14 is the live line | latch |
 | `bus_reset` `bus_interface` | reset bits unspecified | error status cleared only |
 | `bus_reset` `disk_controller` | XBUS.INIT resets all devices | no effect |
+| `keyboard_high` | bits 8-15 random | 0 |
+| `mouse_x` | raw encoder bits | 0 |
+| `csr` (I/O board) | clock ready set by the timer; bits 8-15 random | bit 6 never set; bits 15-7 read 0 |
+| `interval_timer` | clears clock ready; interrupts only with CSR bit 3 | 274 at expiry whatever bit 3 holds |
+| `gpio` | input and output lines | read 0, write stops |
+| `power_on` (I/O board) | ready bits random | 0 |
+| `keyboard_input` | later key replaces an unread one | host queue, offered while CSR bit 5 is clear |
+| `boot_word` | (usim queues it behind unread keys) | taken at once (safety: a hung guest cannot refuse the reset) |
+| `mouse_input` | (usim writes A memory) | the documents' counters (safety: no host write into internal memory) |
+| `iob_interrupts` | ready bits request while set | edge at the event, not held |
+| `mode` (TV) | bits 5-7 read-only sync status | every bit as written |
+| `sync_address`, `vertical_spacing`, `undecoded` (TV) | write-only | read 0 and Xbus NXM (safety: usim returns host residue) |
+| `csr` (Chaosnet) | bits 3, 8, 13 write-only; lost count; CRC error; bit 6 read-only | bits 8-10, 12 and 6 stored; lost count and CRC error never set |
+| `host_address_transmit` | storing clears transmit aborted | bit 6 unchanged; words past 7776 dropped |
+| `receive_buffer` | receive done cleared only by CSR bits 3, 13 | cleared by a read past the end |
+| `bit_count` | bits remaining | fixed 16n - 1, 7777 when empty |
+| `power_on` (Chaosnet) | transmit done powers up 1 | 0 |
+| `receive` | hardware filters by destination, counts lost packets | the host filters; taken only when empty |
+| `transmit` | waits for the cable, may abort | at once, never aborts; loopback and self-addressed overwrite the receive buffer |
+| `check_word` | CRC word | usim checksum |
+| `bus_reset` `iob`, `tv`, `chaosnet` | Unibus INIT and XBUS.INIT reset devices | no effect |
 
 The oracle-only entries, whose only source is usim, are listed in
 `docs/compatibility.md`.

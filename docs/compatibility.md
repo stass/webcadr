@@ -17,3 +17,18 @@ nothing about the CADR. Each names what would confirm it.
 | `transfer_memory_width` | the disk controller schematic (its Xbus address width) |
 | `transfer_bad_start` | the controller and Trident drive documentation |
 | `transfer_order` | the disk controller schematic |
+| `unassigned_low` | H19, the bus-address histogram |
+| `beeper` | H11: the I/O board schematic for the value a read drives |
+| `unassigned_114` | H19, the bus-address histogram |
+| `unassigned_130` | H19, the bus-address histogram |
+| `serial` | H19, the bus-address histogram |
+| `unassigned_high` | H19, the bus-address histogram |
+| `read_only_writes` | H11: the I/O board schematic |
+| `memory` | H11 and H19, as cadr.json tv_memory |
+| `sync_data` | H11: the TV sync schematic (sch ntvinc) |
+| `tv` `power_on` | H11: the TV schematic; the frame buffer's power-on contents are random on real memory |
+| `vertical_interrupt` | H11: the TV schematic for the flag's timing; lockstep compares the interrupt boundaries |
+| `display` | H11: the TV schematic; a frame-dump comparison at the Listener |
+| `obsolete_150` | H19, the bus-address histogram |
+| `obsolete_154` | H19, the bus-address histogram |
+| `chaos_interrupt` | H11: the Chaosnet interface's bus request logic |

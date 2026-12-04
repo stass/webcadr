@@ -164,9 +164,47 @@ class TestProfileDevices < Minitest::Test
     blocks.each { assert_match(/\A[A-Z]{4}\z/, _1["tag"]) }
   end
 
+  # The state image's sections are whole 8-byte units: the version and its
+  # reserved word make one, and every block is an even number of u32.
+  def test_the_record_is_a_whole_number_of_eight_byte_units_by_construction
+    assert_equal 1, TABLE["devs"]["reserved_words"]
+    devices.each do |device|
+      words = 2 + device["devs_fields"].sum { _1.fetch("count", 1) }
+      assert words.even?, "#{device["name"]}: #{words} u32 in its block"
+    end
+  end
+
+  def test_reserved_fields_are_single_zero_words
+    devices.flat_map { _1["devs_fields"] }.select { _1["reserved"] }.each do |field|
+      assert_equal "0", field["mask"], field["name"]
+      refute field["count"], field["name"]
+    end
+  end
+
+  # A guest-controlled index into a buffer is checked against the buffer's
+  # length when a record is read; every buffer is reached either through such
+  # an index or as a register range exactly its length.
+  def test_every_buffer_index_names_its_buffer_and_stays_inside_it
+    devices.each do |device|
+      buffers = device["devs_fields"].select { _1["count"] }.to_h { [_1["name"], _1["count"]] }
+      indexed = device["devs_fields"].filter_map do |field|
+        next unless (bounds = field["bounds"])
+
+        count = buffers.fetch(bounds["buffer"]) { flunk("#{field["name"]}: no buffer #{bounds["buffer"]}") }
+        assert_operator bounds["max"], :<=, count, field["name"]
+        assert_operator bounds["max"], :<=, octal(field["mask"]), "#{field["name"]}: the mask admits the bound"
+        assert_match(/at most|indexes/i, field["rule"], "#{field["name"]}: the rule states the bound")
+        bounds["buffer"]
+      end
+      windows = registers_of(device).filter_map { |r| r["devs"].first if r["devs"].size == 1 && range(r).size == buffers[r["devs"].first] }
+      buffers.each_key { assert_includes indexed + windows, _1, "#{device["name"]}: buffer #{_1} has no checked index" }
+      buffers.each_value { assert_operator _1, :>, 0 }
+    end
+  end
+
   def test_record_fields_fit_their_width_and_every_one_belongs_to_a_register
     devices.each do |device|
-      fields = device["devs_fields"]
+      fields = device["devs_fields"].reject { _1["reserved"] }
       used = registers_of(device).flat_map { _1.fetch("devs") }
 
       assert_empty used - fields.map { _1["name"] }, device["name"]

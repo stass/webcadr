@@ -4,7 +4,7 @@
     "name": "sys-100-0.tar.gz",
     "sha256": "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d"
   },
-  "scope": "Device register semantics for the microinstruction emulator: what each register reads and accepts, its power-on and bus-reset values, the interrupts it raises and the fields it contributes to the state image's device record (DEVS). This part covers the device record's framing, the bus interface, interrupts as devices raise them, bus reset and the disk controller; the IOB, the TV and the Chaosnet interface are added by their own plan package. Bit layouts cadr.json already gives (bus_interface_registers, unibus_map) are referenced, not repeated. Xbus addresses are physical word addresses; Unibus addresses are Unibus byte addresses; both octal.",
+  "scope": "Device register semantics for the microinstruction emulator: what each register reads and accepts, its power-on and bus-reset values, the interrupts it raises and the fields it contributes to the state image's device record (DEVS). It covers the device record's framing, the bus interface, interrupts as devices raise them, bus reset, the disk controller, the I/O board, the TV and the Chaosnet interface. Bit layouts cadr.json already gives (bus_interface_registers, unibus_map, tv_page_rule) are referenced, not repeated. Xbus addresses are physical word addresses; Unibus addresses are Unibus byte addresses; both octal.",
   "documents": {
     "memo": {
       "title": "AI Memo 528, The CADR Microprocessor (release copy)",
@@ -41,6 +41,26 @@
       "file": "sys/ucadr/uc-cold-disk.lisp",
       "sha256": "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2"
     },
+    "iob": {
+      "title": "Programming documentation on the I/O board",
+      "file": "sys/doc/iob.text",
+      "sha256": "a7ec7e7f03a8745d42e92cbeaf4097643c6831a778427548d70d8187af86b6c1"
+    },
+    "uc_chaos": {
+      "title": "Microcode Chaosnet interrupt handler",
+      "file": "sys/ucadr/uc-chaos.lisp",
+      "sha256": "6f74c15b8998c08d3f24c7556ece4354f95bea98fade535310719b4d63f2e730"
+    },
+    "uc_track_mouse": {
+      "title": "Microcode mouse tracking",
+      "file": "sys/ucadr/uc-track-mouse.lisp",
+      "sha256": "38ca491fe7e8b0fc760492ff2fda0375da9f887434fed04fcadcbff6f3bbf459"
+    },
+    "chsncp": {
+      "title": "Chaosnet NCP (packet layout)",
+      "file": "sys/network/chaos/chsncp.lisp",
+      "sha256": "5eff2295f6cf9c62d8e54f534a76d5da523260cb00e46369d83dd18e793f3f7c"
+    },
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
@@ -50,7 +70,7 @@
   "devs": {
     "design": "docs/microcode-engine.md 6.2",
     "version": 1,
-    "statement": "The DEVS payload is little-endian: a u32 record version, then one block per entry of blocks, in that order. A block is a 4-byte ASCII tag, a u32 byte length and the block's fields: each field is one u32, or count consecutive u32 where the field gives a count, in the order the device's devs_fields list them. The byte length is 4 times the number of u32 the fields hold. A reader rejects a version other than 1, a missing, extra or reordered block, a tag or length other than the table's, a field with a bit set outside its mask, a field that breaks its rule, and bytes after the last block. Every field is always present: the record holds a value for every register (microcode-engine.md 8.2).",
+    "statement": "The DEVS payload is little-endian: a u32 record version, a reserved u32 that is 0, then one block per entry of blocks, in that order. A block is a 4-byte ASCII tag, a u32 byte length and the block's fields: each field is one u32, or count consecutive u32 where the field gives a count, in the order the device's devs_fields list them. The byte length is 4 times the number of u32 the fields hold. Every block holds an even number of u32, its tag and length words included: a device whose fields would leave it odd ends with a reserved field (reserved true, mask 0). The payload is therefore a whole number of 8-byte units, as the state image's sections require. A reader rejects a version other than 1, a nonzero reserved word or reserved field, a missing, extra or reordered block, a tag or length other than the table's, a field with a bit set outside its mask, a field that breaks its rule, an index field above its bounds, and bytes after the last block. Every field is always present: the record holds a value for every register (microcode-engine.md 8.2).",
     "blocks": [
       {
         "tag": "BUSI",
@@ -59,8 +79,21 @@
       {
         "tag": "DSKC",
         "device": "disk_controller"
+      },
+      {
+        "tag": "IOBD",
+        "device": "iob"
+      },
+      {
+        "tag": "TVDS",
+        "device": "tv"
+      },
+      {
+        "tag": "CHAO",
+        "device": "chaosnet"
       }
-    ]
+    ],
+    "reserved_words": 1
   },
   "devices": [
     {
@@ -1689,6 +1722,2110 @@
           "width": 32,
           "mask": "37777777777",
           "rule": "Unit 0's last memory reference; any value."
+        },
+        {
+          "name": "pad",
+          "width": 32,
+          "mask": "0",
+          "reserved": true,
+          "rule": "Reserved: 0. Pads the block to an even number of u32 (devs statement)."
+        }
+      ]
+    },
+    {
+      "name": "iob",
+      "bus": "unibus",
+      "cadr": [
+        {
+          "section": "unibus_addresses",
+          "name": "iob"
+        }
+      ],
+      "io_devices": [
+        "clock",
+        "mouse",
+        "beeper"
+      ],
+      "registers": [
+        {
+          "name": "unassigned_low",
+          "address": "764000",
+          "last": "764076",
+          "width": 16,
+          "statement": "I/O board addresses below the keyboard that no register occupies.",
+          "read": "Stops UNIMPLEMENTED naming the address.",
+          "write": "Stops UNIMPLEMENTED naming the address.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                302,
+                303
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                387,
+                388
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "bus-adaptor.c",
+              "lines": [
+                369,
+                373
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "A stop, where usim ends the process (errx).",
+          "default_basis": "usim"
+        },
+        {
+          "name": "keyboard_low",
+          "address": "764100",
+          "width": 16,
+          "statement": "The low 16 bits of the last keyboard word taken (keyboard_input).",
+          "read": "Bits 15-0 of keyboard_word; clears CSR bit 5 (keyboard ready).",
+          "write": "Dropped; no error bit is set (read_only_writes).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "keyboard_word",
+            "csr"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                59,
+                72
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                148,
+                154
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                312,
+                314
+              ]
+            }
+          ]
+        },
+        {
+          "name": "keyboard_high",
+          "address": "764102",
+          "width": 16,
+          "statement": "The high bits of the last keyboard word taken.",
+          "read": "Bits 23-16 of keyboard_word in bits 7-0; bits 15-8 read 0. CSR bit 5 is unchanged. The microcode reads this word before 764100 (uc-interrupt 120-128).",
+          "write": "Dropped; no error bit is set (read_only_writes).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "keyboard_word"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                74,
+                75
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                155,
+                161
+              ]
+            },
+            {
+              "doc": "uc_interrupt",
+              "lines": [
+                120,
+                128
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: bits 8-15 are random. usim returns the word shifted right 16, so they read 0 for a 24-bit word.",
+          "confirm": "H11: the I/O board schematic; the microcode keeps only bits 7-0 of this word in Lisp's buffer, so lockstep cannot see bits 15-8 differ",
+          "default": "usim's: bits 15-8 read 0.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "mouse_y",
+          "address": "764104",
+          "width": 16,
+          "io": [
+            "MOUSE-HARDWARE-VIRTUAL-ADDRESS"
+          ],
+          "statement": "The mouse's Y counter and switches.",
+          "read": "Bits 11-0 the Y counter, 12 tail, 13 middle, 14 head switch (1 pressed), 15 zero: the stored mouse_y. Clears CSR bit 4 (mouse ready).",
+          "write": "Dropped; no error bit is set (read_only_writes).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "mouse_y",
+            "csr"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                82,
+                91
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                162,
+                169
+              ]
+            },
+            {
+              "doc": "uc_track_mouse",
+              "lines": [
+                137,
+                182
+              ]
+            }
+          ]
+        },
+        {
+          "name": "mouse_x",
+          "address": "764106",
+          "width": 16,
+          "statement": "The mouse's X counter and raw encoder inputs.",
+          "read": "Bits 11-0 the X counter; bits 15-12, the raw encoder inputs, read 0. CSR bit 4 is unchanged.",
+          "write": "Dropped; no error bit is set (read_only_writes).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "mouse_x"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                93,
+                95
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                170,
+                177
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "sdl3-mouse.c",
+              "lines": [
+                54,
+                75
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: bits 12-15 carry the raw X and Y encoder inputs. usim's SDL3 build passes 0 for both.",
+          "confirm": "H11: the I/O board schematic; the microcode's TRACK-MOUSE reads only the counters and the switches (uc-track-mouse 137-182)",
+          "default": "usim's: bits 15-12 read 0.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "beeper",
+          "address": "764110",
+          "width": 16,
+          "io": [
+            "BEEP-HARDWARE-VIRTUAL-ADDRESS"
+          ],
+          "statement": "The keyboard speaker: any reference complements its audio output.",
+          "read": "0. The reference is a speaker click, reported to the host's audio service with the virtual time.",
+          "write": "Data ignored. The reference is a speaker click, as a read.",
+          "power_on": "none: the speaker level is not readable and not in the record",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                77,
+                78
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                205,
+                221
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                324,
+                338
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the I/O board schematic for the value a read drives",
+          "default": "usim's: a read gives 0.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "csr",
+          "address": "764112",
+          "width": 16,
+          "statement": "The I/O board command/status register: bit 0 remote mouse enable, 1 mouse interrupt enable, 2 keyboard interrupt enable, 3 clock interrupt enable, 4 mouse ready, 5 keyboard ready, 6 clock ready.",
+          "read": "The stored csr: bits 5-0. Bit 6 and bits 15-7 read 0.",
+          "write": "Bits 3-0 take the written bits; bits 5-4 keep theirs. Setting an enable while its ready bit is set raises nothing (iob_interrupts).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "csr"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                35,
+                55
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                225,
+                229
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                339,
+                342
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: clock ready (bit 6) sets when the interval timer finishes and clears at a write of 764124; bits 8-15 are random. usim never sets bit 6, and bits 15-7 read 0.",
+          "confirm": "H11: the I/O board schematic; H19 shows whether the microcode or Lisp reads bit 6",
+          "default": "usim's: bit 6 is always 0 and bits 15-7 read 0.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "unassigned_114",
+          "address": "764114",
+          "last": "764116",
+          "width": 16,
+          "statement": "Two I/O board addresses between the CSR and the clock that no register occupies.",
+          "read": "Stops UNIMPLEMENTED naming the address.",
+          "write": "Stops UNIMPLEMENTED naming the address.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                302,
+                303
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                387,
+                388
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "A stop, where usim ends the process (errx).",
+          "default_basis": "usim"
+        },
+        {
+          "name": "clock_low",
+          "address": "764120",
+          "width": 16,
+          "io": [
+            "MICROSECOND-CLOCK-HARDWARE-VIRTUAL-ADDRESS",
+            "MICROSECOND-CLOCK-PHYSICAL-ADDRESS"
+          ],
+          "statement": "The low half of the microsecond clock.",
+          "read": "Copies the virtual time's low 32 bits into microsecond_latch and returns the latch's bits 15-0; under deterministic time the read then advances the virtual time by one microsecond (clock_time).",
+          "write": "Dropped; no error bit is set (read_only_writes).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "microsecond_latch"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                24,
+                28
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                233,
+                238
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                437,
+                444
+              ]
+            }
+          ]
+        },
+        {
+          "name": "clock_high",
+          "address": "764122",
+          "width": 16,
+          "statement": "The high half of the microsecond clock as last latched.",
+          "read": "Bits 31-16 of microsecond_latch; nothing else changes.",
+          "write": "Dropped; no error bit is set (read_only_writes).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "microsecond_latch"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                29,
+                33
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                239,
+                243
+              ]
+            }
+          ]
+        },
+        {
+          "name": "interval_timer",
+          "address": "764124",
+          "width": 16,
+          "statement": "Read, the 60-cycle counter; written, the interval timer.",
+          "read": "line_clock (line_clock).",
+          "write": "Arms the interval timer for 16 x n microseconds (n the written 16 bits), replacing an armed one: the CPU section's timer_due becomes the virtual time plus 16 x n. CSR bit 6 is unchanged. When the virtual time reaches timer_due the timer disarms and raises vector 274 whatever CSR bit 3 holds (iob_interrupts).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "line_clock"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                11,
+                22
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                245,
+                249
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                349,
+                367
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                462,
+                466
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                617,
+                621
+              ]
+            },
+            {
+              "doc": "uc_interrupt",
+              "lines": [
+                52,
+                54
+              ]
+            },
+            {
+              "doc": "uc_interrupt",
+              "lines": [
+                265,
+                270
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: a write clears clock ready (CSR bit 6), which sets again when the interval ends and only then interrupts to 274, if CSR bit 3 is set. usim leaves bit 6 alone and raises 274 at the end of the interval whatever bit 3 holds.",
+          "confirm": "H11: the I/O board schematic; lockstep over a workload that arms the timer (the microcode's timed-output path, uc-interrupt 265-270)",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "gpio",
+          "address": "764126",
+          "width": 16,
+          "statement": "The general-purpose input and output lines.",
+          "read": "0; no error bit is set.",
+          "write": "Stops UNIMPLEMENTED naming the address.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                3,
+                7
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                251,
+                255
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                387,
+                388
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: a read gives the 16 input lines and a write sets 16 output lines. usim reads 0 and ends the process at a write.",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "usim's read of 0; a write stops, where usim ends the process.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "unassigned_130",
+          "address": "764130",
+          "last": "764136",
+          "width": 16,
+          "statement": "I/O board addresses between the clock and the Chaosnet interface that no register occupies.",
+          "read": "Stops UNIMPLEMENTED naming the address.",
+          "write": "Stops UNIMPLEMENTED naming the address.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                302,
+                303
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                387,
+                388
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "A stop, where usim ends the process (errx).",
+          "default_basis": "usim"
+        },
+        {
+          "name": "serial",
+          "address": "764160",
+          "last": "764166",
+          "width": 16,
+          "statement": "The serial interface (io1/serial.lisp drives it); not modelled.",
+          "read": "0; no error bit is set.",
+          "write": "Dropped; no error bit is set.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                286,
+                292
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                381,
+                386
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "usim's: reads give 0, writes are dropped.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "unassigned_high",
+          "address": "764170",
+          "last": "764176",
+          "width": 16,
+          "statement": "The last I/O board addresses, undocumented.",
+          "read": "0; no error bit is set.",
+          "write": "Stops UNIMPLEMENTED naming the address.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                294,
+                300
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                387,
+                388
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "usim's read of 0; a write stops, where usim ends the process.",
+          "default_basis": "usim"
+        }
+      ],
+      "behaviour": [
+        {
+          "name": "power_on",
+          "statement": "At power-on csr, keyboard_word, mouse_y, mouse_x, microsecond_latch and line_clock are 0 and the interval timer is disarmed (timer_due 0).",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                37,
+                55
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                37,
+                40
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                79,
+                81
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: CSR bits 0-3 power up 0 and bits 4-6 (the ready bits) power up random; the other registers' power-on values are not given.",
+          "confirm": "H11: the I/O board schematic; lockstep from power-on compares the record",
+          "default": "usim's: every register 0.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "keyboard_input",
+          "statement": "A keyboard word is 24 bits (iob.text's 24-clock character). Taking a word w: if w is a boot word (boot_word) the boot signal is raised first (microcode-engine.md 3.7); then keyboard_word becomes w, CSR bit 5 is set, and if CSR bit 2 is set vector 260 is raised. The host offers its queued words one at a time, only while CSR bit 5 is clear, at a boundary under deterministic time and between slices otherwise; a word not taken stays in the host's queue, outside the record.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                59,
+                65
+              ]
+            },
+            {
+              "doc": "iob",
+              "lines": [
+                159,
+                175
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                87,
+                108
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                376,
+                395
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                397,
+                408
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: the register holds the last character typed when several arrive before a read, so a later key replaces an unread one. usim's keyboard queues and offers the next word only after the guest has read the last.",
+          "confirm": "Not observable in lockstep (both sides take the logged words at the same boundaries); H11 for the hardware",
+          "default": "usim's: the host queues and offers a word only while CSR bit 5 is clear.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "boot_word",
+          "statement": "lm_boot_signal (microcode-engine.md 5.2) takes usim's boot word, 077600046 for cold and 077600062 for warm, through keyboard_input at once, whatever CSR bit 5 holds; the boot signal therefore precedes the word, which the loaded microcode reads at location 6 (profiles/100/evidence/H20.md). A host keyboard word equal to either is taken the same way when CSR bit 5 is clear.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                187,
+                191
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                87,
+                102
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "sdl3-keyboard.c",
+              "lines": [
+                380,
+                396
+              ]
+            },
+            {
+              "doc": "uc_cadr",
+              "lines": [
+                64,
+                81
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "usim queues the boot word with the other keys, so it takes effect only once the guest has read every earlier word; the keyboard hardware recognises the boot keys itself (iob.text 187-191). usim's word also differs from the firmware's in bits 10-17 (H20).",
+          "confirm": "H20's warm-boot comparison (S4.6)",
+          "default": "The word is taken at once, whatever CSR bit 5 holds.",
+          "default_basis": "safety",
+          "safety": "The boot signal is the user's recovery from a stuck machine (microcode-engine.md 5.2); gating it on the guest reading its keyboard would let a hung guest refuse the host's reset."
+        },
+        {
+          "name": "mouse_input",
+          "statement": "The host offers mouse motion as signed X and Y counts and the three switch states. The device adds the counts to the 12-bit X and Y counters modulo 4096 (decimal), stores the switches in mouse_y bits 12-14, sets CSR bit 4 and, if CSR bit 1 is set, raises vector 264. The microcode's TRACK-MOUSE reads the counters at each 60 Hz interrupt and moves the cursor by their 12-bit differences (uc-track-mouse 137-182). Under deterministic time the host offers no mouse input.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                80,
+                95
+              ]
+            },
+            {
+              "doc": "uc_track_mouse",
+              "lines": [
+                137,
+                182
+              ]
+            },
+            {
+              "doc": "uc_interrupt",
+              "lines": [
+                320,
+                320
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                26,
+                27
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "sdl3-mouse.c",
+              "lines": [
+                54,
+                75
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                113,
+                133
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "usim's SDL3 mouse writes the cursor position straight into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leaves the I/O board counters 0, setting only the switches and CSR bit 4.",
+          "confirm": "An interactive test: the cursor follows host motion at the Listener; the counter direction against TRACK-MOUSE's sign is provisional until it does",
+          "default": "The documents' counters.",
+          "default_basis": "safety",
+          "safety": "A host write into internal memory bypasses the bus access and the microcode, a path the runtime gives no host service (microcode-engine.md 8.3); the oracle ignores the mouse under deterministic time, so lockstep cannot see the difference."
+        },
+        {
+          "name": "iob_interrupts",
+          "statement": "The I/O board raises a Unibus interrupt only at an event: vector 260 when a keyboard word is taken with CSR bit 2 set, 264 when mouse input arrives with CSR bit 1 set, 274 when the interval timer expires. It holds no request: an interrupt the bus interface does not accept (interrupt-status bit 10 clear) is lost, and a write of 766040 or 766042 presents nothing again.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                46,
+                53
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                103,
+                107
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                128,
+                132
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                617,
+                621
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "ucode.c",
+              "lines": [
+                133,
+                162
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: each ready bit 'causes interrupt', which on a Unibus device is a request held while the ready bit and its enable are set. usim raises each once, at the event.",
+          "confirm": "H11: the I/O board schematic; lockstep over keyboard input with the keyboard enable toggled",
+          "default": "usim's: edge at the event, not held.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "line_clock",
+          "statement": "line_clock increments by one, modulo 65536 (decimal), at each 60 Hz tick (microcode-engine.md 9).",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                17,
+                22
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "usim.c",
+              "lines": [
+                125,
+                141
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                602,
+                616
+              ]
+            }
+          ]
+        },
+        {
+          "name": "clock_time",
+          "statement": "The microsecond clock reads the virtual time of microcode-engine.md 9: under deterministic time a read of 764120 returns the time before it advances by one microsecond, so two reads in one macroinstruction differ; under interactive time it follows the host's monotonic clock.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                24,
+                33
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                11,
+                25
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                437,
+                444
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                233,
+                238
+              ]
+            }
+          ]
+        },
+        {
+          "name": "read_only_writes",
+          "statement": "A write of 764100-764106, 764120 or 764122 is dropped and sets no error bit; a read has no side effect other than the ones the register entries give.",
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                312,
+                323
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                343,
+                348
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the I/O board schematic",
+          "default": "usim's: dropped without an error bit.",
+          "default_basis": "usim"
+        }
+      ],
+      "devs_fields": [
+        {
+          "name": "csr",
+          "width": 16,
+          "mask": "77",
+          "rule": "Bits 15-6 are 0: the model never sets clock ready."
+        },
+        {
+          "name": "keyboard_word",
+          "width": 24,
+          "mask": "77777777",
+          "rule": "Any value."
+        },
+        {
+          "name": "mouse_y",
+          "width": 16,
+          "mask": "77777",
+          "rule": "Bits 11-0 the Y counter, 14-12 head, middle and tail; bit 15 is 0."
+        },
+        {
+          "name": "mouse_x",
+          "width": 16,
+          "mask": "7777",
+          "rule": "Bits 11-0 the X counter; the raw encoder bits are 0."
+        },
+        {
+          "name": "microsecond_latch",
+          "width": 32,
+          "mask": "37777777777",
+          "rule": "Any value."
+        },
+        {
+          "name": "line_clock",
+          "width": 16,
+          "mask": "177777",
+          "rule": "Any value."
+        }
+      ]
+    },
+    {
+      "name": "tv",
+      "bus": "xbus",
+      "cadr": [
+        {
+          "section": "xbus_io_devices",
+          "name": "tv_memory"
+        },
+        {
+          "section": "xbus_io_devices",
+          "name": "tv_control"
+        }
+      ],
+      "io_devices": [
+        "tv",
+        "run_lights"
+      ],
+      "registers": [
+        {
+          "name": "memory",
+          "address": "17000000",
+          "last": "17077777",
+          "width": 32,
+          "statement": "The frame buffer: 100000 words (32768 decimal) of 32 bits. The microcode's run lights (io.json DISK-RUN-LIGHT-VIRTUAL-ADDRESS, 17051763) are a word of it. A virtual page mapped to physical page 36000 reaches it by cadr.json's tv_page_rule.",
+          "read": "The word at the address's offset from 17000000.",
+          "write": "Stores the word; the host's display shows it (display).",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "memory"
+          ],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "bus-adaptor.c",
+              "lines": [
+                71,
+                78
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                214,
+                223
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11 and H19, as cadr.json tv_memory",
+          "default": "usim's: a 32-bit store of 100000 words.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "mode",
+          "address": "17377760",
+          "width": 32,
+          "io": [
+            "TV-REGS-ADDRESS-BASE"
+          ],
+          "statement": "The TV mode register: bits 1-0 clock mode, 2 black on white, 3 interrupt enable, 4 vertical flag (the interrupt request).",
+          "read": "The stored mode, all 32 bits.",
+          "write": "All 32 bits are stored, bit 4 included: writing bit 4 clear clears the flag, as the microcode's handler does (uc-interrupt 307-312), and writing it set raises nothing.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "mode"
+          ],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                21,
+                39
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                252,
+                259
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                284,
+                307
+              ]
+            },
+            {
+              "doc": "uc_interrupt",
+              "lines": [
+                307,
+                312
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "usim's own notes from the schematic (tv.c 21-39) make bits 5-7 read-only sync status (vertical sync, horizontal sync, sync PROM enable); its code stores and returns whatever was written.",
+          "confirm": "H11: the TV control schematic (sch nxbctl, synmod)",
+          "default": "usim's code: every bit reads as written.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "sync_data",
+          "address": "17377761",
+          "width": 32,
+          "statement": "The sync RAM's data port, addressed by sync_pointer.",
+          "read": "With vertical_spacing bit 7 set, sync_ram[sync_pointer]; otherwise 0.",
+          "write": "With vertical_spacing bit 7 set, sync_ram[sync_pointer] takes the written bits 7-0; otherwise dropped. The sync RAM does not change the display.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "sync_ram",
+            "sync_pointer",
+            "vertical_spacing"
+          ],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                104,
+                109
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                261,
+                272
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                309,
+                317
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the TV sync schematic (sch ntvinc)",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "sync_address",
+          "address": "17377762",
+          "width": 32,
+          "statement": "The sync RAM address register.",
+          "read": "0, and Xbus NXM is set in the error status.",
+          "write": "sync_pointer takes the written bits 11-0.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "sync_pointer"
+          ],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                274,
+                280
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                319,
+                324
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "The register is write-only (tv.c 274); usim's read sets Xbus NXM and leaves the bus word uninitialised.",
+          "confirm": "H11: the TV control schematic; H19 shows whether the guest reads it",
+          "default": "A read gives 0 with Xbus NXM.",
+          "default_basis": "safety",
+          "safety": "usim returns an uninitialised host word; the model returns 0 so no host residue reaches the guest."
+        },
+        {
+          "name": "vertical_spacing",
+          "address": "17377763",
+          "width": 32,
+          "statement": "The vertical spacing register; bit 7 set disables the sync PROM and opens the sync RAM.",
+          "read": "0, and Xbus NXM is set in the error status.",
+          "write": "All 32 bits are stored.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "vertical_spacing"
+          ],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                104,
+                109
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                274,
+                280
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                326,
+                329
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "Write-only; usim's read sets Xbus NXM and leaves the bus word uninitialised.",
+          "confirm": "H11: the TV control schematic; H19 shows whether the guest reads it",
+          "default": "A read gives 0 with Xbus NXM.",
+          "default_basis": "safety",
+          "safety": "usim returns an uninitialised host word; the model returns 0 so no host residue reaches the guest."
+        },
+        {
+          "name": "undecoded",
+          "address": "17377764",
+          "last": "17377767",
+          "width": 32,
+          "statement": "The rest of the TV control range (the color register of other machines).",
+          "read": "0, and Xbus NXM is set in the error status.",
+          "write": "Dropped, and Xbus NXM is set.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                277,
+                280
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                331,
+                334
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "bus-adaptor.c",
+              "lines": [
+                93,
+                100
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "usim's read sets Xbus NXM and leaves the bus word uninitialised.",
+          "confirm": "H11: the TV control schematic; H19",
+          "default": "A read gives 0 with Xbus NXM; a write is dropped with Xbus NXM.",
+          "default_basis": "safety",
+          "safety": "usim returns an uninitialised host word; the model returns 0 so no host residue reaches the guest."
+        }
+      ],
+      "behaviour": [
+        {
+          "name": "power_on",
+          "statement": "At power-on mode, sync_pointer, vertical_spacing, every sync_ram byte and every memory word are 0.",
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                87,
+                102
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                201,
+                212
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the TV schematic; the frame buffer's power-on contents are random on real memory",
+          "default": "usim's: all 0 (its tv_reset is never called; the static stores start 0).",
+          "default_basis": "usim"
+        },
+        {
+          "name": "vertical_interrupt",
+          "statement": "At each 60 Hz tick (microcode-engine.md 9), if mode bit 3 is set the TV sets mode bit 4 and raises the Xbus interrupt (interrupts xbus_line: interrupt-status bit 14 latches). With bit 3 clear the tick leaves the TV alone. The microcode's handler finds bit 4, writes the mode back with bit 4 clear, and runs its 60-cycle work (uc-interrupt 307-327).",
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                158,
+                167
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "usim.c",
+              "lines": [
+                125,
+                141
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "ucode.c",
+              "lines": [
+                175,
+                184
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                602,
+                616
+              ]
+            },
+            {
+              "doc": "uc_interrupt",
+              "lines": [
+                307,
+                327
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the TV schematic for the flag's timing; lockstep compares the interrupt boundaries",
+          "default": "usim's: the flag is set at each tick while enabled.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "display",
+          "statement": "The host's display shows the memory as lines of 768 pixels (decimal), 24 words each, from word 0; pixel i of the screen is bit i mod 32 of word i / 32, bit 0 leftmost. A 1 bit is white on black, or black on white when mode bit 2 is set. The screen height is the host's configuration: 896 lines for the CPT monitor, 963 for usim's 'other' (decimal), which the oracle uses. The display reads the memory and changes nothing.",
+          "sources": [
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                50,
+                66
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                169,
+                199
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                290,
+                305
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "tv.c",
+              "lines": [
+                347,
+                366
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the TV schematic; a frame-dump comparison at the Listener",
+          "default": "usim's layout.",
+          "default_basis": "usim"
+        }
+      ],
+      "devs_fields": [
+        {
+          "name": "mode",
+          "width": 32,
+          "mask": "37777777777",
+          "rule": "Any value."
+        },
+        {
+          "name": "sync_pointer",
+          "width": 12,
+          "mask": "7777",
+          "bounds": {
+            "buffer": "sync_ram",
+            "max": 4095
+          },
+          "rule": "Any value; it indexes sync_ram, whose 4096 entries (decimal) the mask covers."
+        },
+        {
+          "name": "vertical_spacing",
+          "width": 32,
+          "mask": "37777777777",
+          "rule": "Any value."
+        },
+        {
+          "name": "sync_ram",
+          "width": 8,
+          "mask": "377",
+          "count": 4096,
+          "rule": "Any value."
+        },
+        {
+          "name": "memory",
+          "width": 32,
+          "mask": "37777777777",
+          "count": 32768,
+          "rule": "Any value; word i is the frame buffer at 17000000 + i."
+        },
+        {
+          "name": "pad",
+          "width": 32,
+          "mask": "0",
+          "reserved": true,
+          "rule": "Reserved: 0. Pads the block to an even number of u32 (devs statement)."
+        }
+      ]
+    },
+    {
+      "name": "chaosnet",
+      "bus": "unibus",
+      "cadr": [
+        {
+          "section": "unibus_addresses",
+          "name": "iob"
+        }
+      ],
+      "io_devices": [
+        "chaosnet"
+      ],
+      "registers": [
+        {
+          "name": "csr",
+          "address": "764140",
+          "width": 16,
+          "io": [
+            "CHAOS-CSR-ADDRESS"
+          ],
+          "statement": "The command/status register: bit 0 timer interrupt enable (no effect), 1 loopback, 2 match any destination, 3 receiver clear, 4 receive interrupt enable, 5 transmit interrupt enable, 6 transmit aborted, 7 transmit done, 8 transmitter clear, 12-9 lost count, 13 reset, 14 CRC error, 15 receive done.",
+          "read": "The stored csr.",
+          "write": "With v the written bits: bits 3, 7, 11, 14 and 15 keep their values and every other bit takes v's (mask 033567 written). Then, in order: (1) if bit 13 is now set, receive_pointer, receive_size and transmit_pointer become 0, bits 13 and 15 clear and bit 7 sets; (2) if v bit 3 is set, receive_pointer and receive_size become 0 and bit 15 clears; (3) if v bit 7 or bit 8 is set, transmit_pointer becomes 0, bit 6 clears and bit 7 sets; (4) if bit 4 is set: when receive_empty is set, receive_pointer and receive_size become 0 (bit 15 unchanged); then if receive_size is nonzero reading restarts: receive_pointer 0, bit 15 set, the request presented; (5) if bit 5 is set, bit 7 sets; (6) the interrupt request is presented (chaos_interrupt). Bits 0-2, 8-10 and 12 stay as written; bit 6 stays as written unless step 3 clears it.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "csr",
+            "receive_pointer",
+            "receive_size",
+            "transmit_pointer",
+            "flags"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                99,
+                139
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                225,
+                312
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11-backend.h",
+              "lines": [
+                8,
+                21
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: bits 3, 8 and 13 are write-only actions; transmit aborted (bit 6) is read-only and sets on a collision; lost count counts aborted receptions; CRC error reports a bad packet. usim stores bits 8-10 and 12 as written so they read back, lets the guest write bit 6, never counts lost packets (its read adds lost count shifted into bits 9-12 masked with 017, which is always 0) and never sets CRC error.",
+          "confirm": "H11: the Chaosnet interface schematic; lockstep over a Chaosnet workload",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "host_address_transmit",
+          "address": "764142",
+          "width": 16,
+          "statement": "Read, this interface's host number; written, the transmit buffer.",
+          "read": "host_address.",
+          "write": "If transmit_pointer is below 7776 (4094 decimal), transmit_buffer[transmit_pointer] takes the word and transmit_pointer advances; otherwise the word is dropped. Either way csr bit 7 (transmit done) clears; bit 6 is unchanged.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "host_address",
+            "transmit_buffer",
+            "transmit_pointer",
+            "csr"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                141,
+                141
+              ]
+            },
+            {
+              "doc": "iob",
+              "lines": [
+                153,
+                153
+              ]
+            },
+            {
+              "doc": "iob",
+              "lines": [
+                120,
+                124
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                216,
+                223
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                261,
+                264
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                372,
+                375
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: storing the first word of a packet also clears transmit aborted; the hardware buffer's length is not given. usim leaves bit 6 alone and drops words past 4094 (decimal), keeping room for the source and check words.",
+          "confirm": "H11: the Chaosnet interface schematic",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "receive_buffer",
+          "address": "764144",
+          "width": 16,
+          "statement": "The receive buffer's read port.",
+          "read": "If receive_pointer is below receive_size: receive_buffer[receive_pointer], receive_pointer advances, and receive_empty sets when it reaches receive_size. Otherwise 0, csr bit 15 (receive done) clears and receive_size becomes 0; receive_pointer is unchanged.",
+          "write": "Dropped; no error bit is set.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "receive_buffer",
+            "receive_pointer",
+            "receive_size",
+            "flags",
+            "csr"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                143,
+                143
+              ]
+            },
+            {
+              "doc": "iob",
+              "lines": [
+                138,
+                139
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                194,
+                214
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                265,
+                268
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                376,
+                380
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: receive done clears only at power-up and at a write of CSR bit 3 or 13. usim clears it at a read past the packet's end.",
+          "confirm": "H11: the Chaosnet interface schematic; lockstep over received packets",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "bit_count",
+          "address": "764146",
+          "width": 16,
+          "statement": "The receive bit count.",
+          "read": "16 x receive_size - 1 (decimal) when receive_size is nonzero, else 7777. It does not count down as words are read.",
+          "write": "Dropped; no error bit is set.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "receive_size"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                145,
+                145
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                117,
+                133
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                185,
+                192
+              ]
+            },
+            {
+              "doc": "uc_chaos",
+              "lines": [
+                23,
+                28
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: the count of bits remaining, which falls as words are read. usim keeps the packet's count minus one until the packet is gone, and 7777 with none.",
+          "confirm": "H11: the Chaosnet interface schematic; the microcode reads the count before the words (uc-chaos 23-28), where both readings agree",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "obsolete_150",
+          "address": "764150",
+          "width": 16,
+          "statement": "An obsolete Chaosnet address.",
+          "read": "0; no error bit is set.",
+          "write": "Dropped; no error bit is set.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                155,
+                157
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                273,
+                275
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                376,
+                380
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "usim's: 0 and dropped.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "transmit",
+          "address": "764152",
+          "width": 16,
+          "statement": "Read to start a transmission.",
+          "read": "host_address, and the packet is sent (transmit).",
+          "write": "Dropped; no error bit is set.",
+          "power_on": "power_on",
+          "bus_reset": "bus_reset",
+          "devs": [
+            "host_address",
+            "transmit_buffer",
+            "transmit_pointer",
+            "receive_buffer",
+            "receive_size",
+            "receive_pointer",
+            "flags",
+            "csr"
+          ],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                147,
+                151
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                276,
+                280
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                168,
+                183
+              ]
+            }
+          ]
+        },
+        {
+          "name": "obsolete_154",
+          "address": "764154",
+          "last": "764156",
+          "width": 16,
+          "statement": "Obsolete Chaosnet addresses.",
+          "read": "0; no error bit is set.",
+          "write": "Stops UNIMPLEMENTED naming the address.",
+          "power_on": "none",
+          "bus_reset": "none",
+          "devs": [],
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                155,
+                157
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                281,
+                284
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "iob.c",
+              "lines": [
+                387,
+                388
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it",
+          "default": "usim's read of 0; a write stops, where usim ends the process.",
+          "default_basis": "usim"
+        }
+      ],
+      "behaviour": [
+        {
+          "name": "power_on",
+          "statement": "At power-on csr is 0, receive_empty is set, the pointers, receive_size and both buffers are 0, and host_address is the host's configuration, fixed for the session (lockstep requires the oracle's, which usim takes from its host table entry for its configured name).",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                104,
+                139
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                41,
+                57
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                355,
+                360
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                395,
+                395
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: transmit done powers up 1. usim's csr starts 0, so transmit done is clear until the first reset, clear or transmit enable.",
+          "confirm": "H11: the Chaosnet interface schematic; the microcode resets the interface before use",
+          "default": "usim's: csr 0.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "chaos_interrupt",
+          "statement": "The interface holds an interrupt request while csr bits 15 and 4, or bits 7 and 5, are both set. It presents the request, vector 270, only when interrupt-status bit 15 is clear, and does so after every csr write, a reception, a transmission, and every write of 766040 or 766042 (interrupts unibus_acceptance). The microcode ends its handler by recomputing the enables (uc-chaos 83-110).",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                118,
+                119
+              ]
+            },
+            {
+              "doc": "iob",
+              "lines": [
+                138,
+                139
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                136,
+                159
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "bus-interface.c",
+              "lines": [
+                184,
+                200
+              ]
+            },
+            {
+              "doc": "uc_chaos",
+              "lines": [
+                83,
+                110
+              ]
+            }
+          ],
+          "status": "oracle-only",
+          "confirm": "H11: the Chaosnet interface's bus request logic",
+          "default": "usim's level request, presented as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "receive",
+          "statement": "The host offers a received packet of 1 to 10000 words (4096 decimal), its data followed by the destination, source and CRC words; the device takes it only while receive_empty is set, whatever csr holds. Taking it: receive_buffer[0..n-1] holds the words, receive_size is n, receive_empty clears, receive_pointer is 0, csr bit 15 sets and the request is presented. A packet not taken stays with the host, outside the record. The host refuses a packet of another length at its interface.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                108,
+                117
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "adapter-events.c",
+              "lines": [
+                376,
+                395
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                117,
+                134
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11-local.c",
+              "lines": [
+                432,
+                479
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: the interface itself takes only packets for its host number or for host 0 (or any with match any destination), aborts one that arrives while the buffer is full and counts it in lost count. usim's peer filters by destination before offering, and offers only into an empty buffer. A reset or receiver clear (CSR bits 13, 3) with a packet unread leaves receive_size 0 and receive_empty clear, after which usim offers no further packet until a loopback or self-addressed one; the microcode's word count is bits 11-4 of the bit count, so a packet over 255 words (decimal) leaves words unread and reaches that state.",
+          "confirm": "Not observable in lockstep, where both take the logged packets at the same boundaries; H11 for the hardware",
+          "default": "usim's: the host filters and queues; the device takes a packet only when empty.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "transmit",
+          "statement": "A read of 764152 sends: with p = transmit_pointer, transmit_buffer[p] becomes host_address and transmit_buffer[p+1] the check word (check_word); the packet is words 0 to p+1. Then: if csr bit 1 (loopback) is set, or else if transmit_buffer[2] (the header's destination, chsncp 495-510) equals host_address, the packet is received at once whatever the receive state (receive_buffer takes it, receive_size p+2, receive_empty clear, receive_pointer 0, csr bit 15 set). Otherwise the packet goes to the host's network service, which drops it when no peer is attached. Finally transmit_pointer becomes 0, csr bit 7 sets and the request is presented. The transmission takes no time.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                104,
+                106
+              ]
+            },
+            {
+              "doc": "iob",
+              "lines": [
+                147,
+                151
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                168,
+                183
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11-local.c",
+              "lines": [
+                283,
+                310
+              ]
+            },
+            {
+              "doc": "chsncp",
+              "lines": [
+                495,
+                510
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: transmission waits for the cable, may abort on a collision (transmit aborted), and a loopback packet goes through the receiver's normal acceptance. usim completes every transmission at once, never aborts, and its loopback and self-addressed paths overwrite the receive buffer.",
+          "confirm": "H11: the Chaosnet interface schematic; lockstep over a workload that sends to the machine itself",
+          "default": "usim's, as stated.",
+          "default_basis": "usim"
+        },
+        {
+          "name": "check_word",
+          "statement": "The check word over the packet's words 0 to p (p+1 words, the source included) is the ones' complement of the end-around-carry sum of the words with their bytes swapped, as usim computes it on a little-endian host.",
+          "sources": [
+            {
+              "doc": "iob",
+              "lines": [
+                147,
+                151
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                91,
+                115
+              ]
+            },
+            {
+              "doc": "usim",
+              "file": "uch11.c",
+              "lines": [
+                177,
+                179
+              ]
+            }
+          ],
+          "status": "unverified",
+          "discrepancy": "iob.text: the interface appends a CRC word. usim appends this checksum instead.",
+          "confirm": "H11: the CRC generator on the schematic; only loopback and self-addressed packets show the word to the guest",
+          "default": "usim's checksum.",
+          "default_basis": "usim"
+        }
+      ],
+      "devs_fields": [
+        {
+          "name": "csr",
+          "width": 16,
+          "mask": "113767",
+          "rule": "Bits 3, 11, 13 and 14 are 0: bits 3 and 13 act and are not stored, lost count and CRC error are never set. Bit 15 is set whenever receive_size is nonzero (it can stay set with receive_size 0)."
+        },
+        {
+          "name": "host_address",
+          "width": 16,
+          "mask": "177777",
+          "rule": "Any value."
+        },
+        {
+          "name": "receive_size",
+          "width": 13,
+          "mask": "17777",
+          "bounds": {
+            "buffer": "receive_buffer",
+            "max": 4096
+          },
+          "rule": "At most 10000 (4096 decimal), receive_buffer's length."
+        },
+        {
+          "name": "receive_pointer",
+          "width": 13,
+          "mask": "17777",
+          "bounds": {
+            "buffer": "receive_buffer",
+            "max": 4096
+          },
+          "rule": "At most 10000 (4096 decimal); when receive_size is nonzero, at most receive_size, and equal to it exactly when receive_empty is set."
+        },
+        {
+          "name": "transmit_pointer",
+          "width": 12,
+          "mask": "7777",
+          "bounds": {
+            "buffer": "transmit_buffer",
+            "max": 4094
+          },
+          "rule": "At most 7776 (4094 decimal), so the two words a transmission appends stay inside transmit_buffer."
+        },
+        {
+          "name": "flags",
+          "width": 1,
+          "mask": "1",
+          "bits": [
+            {
+              "bit": 0,
+              "name": "receive_empty"
+            }
+          ],
+          "rule": "Bit 0 receive_empty: the guest has read every word of the last packet, or none arrived; the device takes a packet from the host only while it is set."
+        },
+        {
+          "name": "receive_buffer",
+          "width": 16,
+          "mask": "177777",
+          "count": 4096,
+          "rule": "Any value."
+        },
+        {
+          "name": "transmit_buffer",
+          "width": 16,
+          "mask": "177777",
+          "count": 4096,
+          "rule": "Any value."
         }
       ]
     }
@@ -1943,6 +4080,102 @@
       "status": "unverified",
       "discrepancy": "The memo: the Xbus reset line resets all devices. usim's disk controller ignores the bus reset.",
       "confirm": "H11: the controller schematic for XBUS.INIT; lockstep compares the controller's registers after the microcode's reset (each boot resets the bus before its first disk command)",
+      "default": "usim's: no effect.",
+      "default_basis": "usim"
+    },
+    {
+      "name": "iob",
+      "statement": "A bus reset leaves the I/O board unchanged.",
+      "sources": [
+        {
+          "doc": "memo",
+          "section": "Interrupts and Sequence Breaks",
+          "lines": [
+            1769,
+            1772
+          ]
+        },
+        {
+          "doc": "usim",
+          "file": "iob.c",
+          "lines": [
+            434,
+            437
+          ]
+        },
+        {
+          "doc": "usim",
+          "file": "bus-interface.c",
+          "lines": [
+            302,
+            320
+          ]
+        }
+      ],
+      "status": "unverified",
+      "discrepancy": "The memo resets the busses, which on the Unibus is INIT to every device; iob.text gives no reset values. usim's I/O board ignores the bus reset.",
+      "confirm": "H11: the I/O board, TV and Chaosnet schematics for the reset line; lockstep compares the record after the microcode's reset",
+      "default": "usim's: no effect.",
+      "default_basis": "usim"
+    },
+    {
+      "name": "tv",
+      "statement": "A bus reset leaves the TV unchanged, its memory included.",
+      "sources": [
+        {
+          "doc": "memo",
+          "section": "The Bus Interface",
+          "lines": [
+            1654,
+            1657
+          ]
+        },
+        {
+          "doc": "usim",
+          "file": "tv.c",
+          "lines": [
+            368,
+            371
+          ]
+        }
+      ],
+      "status": "unverified",
+      "discrepancy": "The memo: the Xbus reset line resets all devices. usim's TV ignores the bus reset.",
+      "confirm": "H11: the I/O board, TV and Chaosnet schematics for the reset line; lockstep compares the record after the microcode's reset",
+      "default": "usim's: no effect.",
+      "default_basis": "usim"
+    },
+    {
+      "name": "chaosnet",
+      "statement": "A bus reset leaves the Chaosnet interface unchanged; csr bit 13 is its own reset.",
+      "sources": [
+        {
+          "doc": "memo",
+          "section": "Interrupts and Sequence Breaks",
+          "lines": [
+            1769,
+            1772
+          ]
+        },
+        {
+          "doc": "iob",
+          "lines": [
+            131,
+            133
+          ]
+        },
+        {
+          "doc": "usim",
+          "file": "bus-interface.c",
+          "lines": [
+            302,
+            320
+          ]
+        }
+      ],
+      "status": "unverified",
+      "discrepancy": "The memo resets the busses, which on the Unibus is INIT to every device. usim's interface has no bus reset (the I/O board's, which would reach it, is empty).",
+      "confirm": "H11: the I/O board, TV and Chaosnet schematics for the reset line; lockstep compares the record after the microcode's reset",
       "default": "usim's: no effect.",
       "default_basis": "usim"
     }

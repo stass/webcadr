@@ -646,6 +646,7 @@ that falls outside or between its packages.
 
 ### Devices
 
+- [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
 - [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
   write-behind persistence needs the overlay blocks written since the
   host's last pass (a dirty mark a write sets and the host clears between
