@@ -1109,7 +1109,9 @@ Listener shows what it executes; the default is no throttling.
 a compiled block (11.3). The budget is a host counter of work and is
 separate from `steps`, which counts steps only. A step takes one unit. The
 step that starts a disk transfer takes one more unit for each block it
-moves, and a CCW list is at most 65,535 entries. A lookup that computes
+moves or compares; a transfer ends at the geometry's last block at the
+latest (device contract 6.10), so a slice exceeds its budget by at most
+the geometry's block count. A lookup that computes
 the control store's digest takes 16,384 units (3.6).
 
 Each step is thus a bounded amount of host work, and that is the whole

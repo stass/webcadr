@@ -514,8 +514,8 @@ executes; the default is no throttling (engine 9.2).
 
 `lm_run(vm, budget)` runs until the budget is spent, plus the remainder of
 a compiled block. A step takes one unit; the step that starts a disk
-transfer takes one more for each block it moves, and a CCW list has at
-most 65,535 entries; a lookup that computes the control-store digest takes
+transfer takes one more for each block it moves or compares, at most the
+geometry's block count (device contract 6.10); a lookup that computes the control-store digest takes
 16,384. Each step is therefore a bounded amount of host work, and that is
 the whole mechanism: a microcode loop over guest data is a sequence of
 steps the slice cuts like any other, and a macroinstruction that never

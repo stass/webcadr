@@ -689,6 +689,16 @@ that falls outside or between its packages.
 
 ### Devices
 
+- [Low] src/cadr/disk.c `move_page`: a read whose page does not exist
+  calls the store before the page check and is not charged to the budget
+  (at most one block per START); count each store read or write inside
+  `move_page`.
+- [Medium] include/lm/cadr_bus.h `work`: the budget charge for device work
+  holds only for buses made by `lm_cadr_memory_bus`; a bus that wraps
+  `memory_call` must pass `.work` on by hand. When a second production
+  bus appears, have each bus call report its work through an
+  out-parameter that `lm_step` sums, so any wrapper passes it on by
+  returning the inner result.
 - [Medium] tools/lm/trace.c, tools/lm/micro_machine.c: `lm trace` and
   `lm micro-record` pass no event log to the run loop, which delivers
   logged keyboard words (`lm_cadr_run_t` `log`); a replayed session
@@ -779,6 +789,13 @@ that falls outside or between its packages.
 
 ## Security residuals
 
+- [Low] src/cadr/disk.c, docs/microcode-engine.md 9.3: one START can move
+  the whole disk inside a single step (about 257 MiB for the release
+  disk); the budget charges it afterwards but cannot split it. The
+  geometry is bounded by the `LM_CADR_DISK_*_MAX` limits and the host's
+  image-size limit. State the worst-case time of one step in 9.3, or end
+  a transfer's step after a fixed number of blocks if a host needs a
+  tighter slice.
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
   needs the usim fork to be reachable from another machine; it has no
   public URL yet (`reference/usim.pin`).
