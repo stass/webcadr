@@ -572,28 +572,28 @@ LM_TEST(cadr_step_an_access_stop_reports_the_first_of_two_cycles)
 {
 	lm_cadr_t *m = machine_at(10);
 
-	/* The POPJ returns through a main-loop address and the stream fetches. */
+	/* A map DISPATCH that advances the stream reads the map, then fetches. */
+	stub.result[LM_CADR_REQUEST_MAP_LEVEL_2] = LM_CADR_BUS_UNIMPLEMENTED;
 	stub.result[LM_CADR_REQUEST_READ] = LM_CADR_BUS_UNIMPLEMENTED;
 	m->need_fetch = true;
-	m->spc_pointer = 1;
-	m->spc[1] = (UINT32_C(1) << 14) | 300;
-	put(m, 10, alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_VMA_START_READ) | F(POPJ, 1)));
+	set_dmem(m, 0x10, dmem(LM_CADR_XFER_BRANCH, 0, 300));
+	put(m, 10, dispatch(0x10, F(DISPATCH_ADVANCE_STREAM, 1) | F(DISPATCH_MAP, 1)));
 	LM_CHECK(step(m) == LM_CADR_UNIMPLEMENTED);
 	LM_CHECK(stub.count == 2 && stop.access.address == 0100 && !stop.access.write);
-	LM_CHECK(m->pending.unpc == 300);
+	LM_CHECK(stop.request == LM_CADR_REQUEST_MAP_LEVEL_2 && m->pending.unpc == 300);
 }
 
 LM_TEST(cadr_step_an_access_stop_in_a_halting_step_sets_the_halt_flag)
 {
 	lm_cadr_t *m = machine_at(10);
 
+	/* The advance due at the end of the halting step fetches (10.2). */
 	stub.result[LM_CADR_REQUEST_READ] = LM_CADR_BUS_UNIMPLEMENTED;
 	m->need_fetch = true;
-	m->spc_pointer = 1;
-	m->spc[1] = (UINT32_C(1) << 14) | 300;
-	put(m, 10, jump(LM_CADR_XFER_RETURN, 0, 0) | F(MISC, LM_CADR_MISC_HALT_CONS));
+	m->pending.advance_due = true;
+	put(m, 10, jump(LM_CADR_XFER_BRANCH, 0, 300) | F(MISC, LM_CADR_MISC_HALT_CONS));
 	LM_CHECK(step(m) == LM_CADR_UNIMPLEMENTED && stop.cause == LM_CADR_CAUSE_ACCESS);
-	LM_CHECK(m->halted && m->pending.unpc == 300);
+	LM_CHECK(m->halted && m->pending.unpc == 300 && stub.count == 1);
 }
 
 LM_TEST(cadr_step_a_read_word_is_put_in_flight_by_the_step_and_a_stopped_read_puts_none)
@@ -860,7 +860,7 @@ LM_TEST(cadr_step_call_with_n_at_the_wrap_pushes_a_14_bit_address_usim_default)
 	LM_CHECK(m->lc == 0 && m->pending.unpc == 16383);
 }
 
-LM_TEST(cadr_step_return_with_bit_14_sets_bit_1_when_the_advance_started_no_fetch_usim_default)
+LM_TEST(cadr_step_return_with_bit_14_sets_bit_1_when_the_advance_it_makes_due_will_not_fetch)
 {
 	for (uint32_t started = 0; started < 2; started++) {
 		lm_cadr_t *m = machine_at(10);
@@ -872,13 +872,18 @@ LM_TEST(cadr_step_return_with_bit_14_sets_bit_1_when_the_advance_started_no_fetc
 		put(m, 10, jump(LM_CADR_XFER_RETURN, 0, 0));
 		step_ok(m);
 		LM_CHECK(m->pending.unpc == (started ? 0x100u : 0x102u));
-		LM_CHECK(stub.count == started && m->lc == 0x42);
+		LM_CHECK(m->pending.advance_due && stub.count == 0 && m->lc == 0x40);
+		step_ok(m);
+		LM_CHECK(!m->pending.advance_due && stub.count == started && m->lc == 0x42);
 	}
 }
 
 /* 10.2: the advance */
 
-/* One return through a main-loop address; the advance's LC and need-fetch. */
+/*
+ * One return through a main-loop address and the step after it, which
+ * makes the advance; the advance's LC and need-fetch.
+ */
 static lm_cadr_t *
 advance_from(bool bytes, uint32_t lc, bool need_fetch)
 {
@@ -891,6 +896,7 @@ advance_from(bool bytes, uint32_t lc, bool need_fetch)
 	m->spc_pointer = 1;
 	m->spc[1] = (UINT32_C(1) << 14) | 0x100;
 	put(m, 10, jump(LM_CADR_XFER_RETURN, 0, 0));
+	step_ok(m);
 	step_ok(m);
 	return m;
 }
@@ -916,6 +922,262 @@ LM_TEST(cadr_step_advance_steps_by_bytes_in_byte_mode_and_wraps_usim_default)
 	LM_CHECK(m->lc == 4 && m->need_fetch);
 	m = advance_from(false, 0x3fffffe, false);
 	LM_CHECK(m->lc == 0 && m->need_fetch && m->interrupt_control == 0);
+}
+
+/* 10.2: the advance a main-loop return makes due, at the end of the next step */
+
+#define MAIN_LOOP (UINT32_C(1) << 14)
+#define BYTE_MODE (UINT32_C(1) << LM_CADR_IC_BYTE_MODE_POS)
+
+/* A machine at 10 whose returns pop the main-loop addresses targets[0], [1], ... */
+static lm_cadr_t *
+returning_machine(uint32_t lc, bool need_fetch, const uint32_t *targets, uint32_t count)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->lc = lc;
+	m->need_fetch = need_fetch;
+	m->spc_pointer = count;
+	for (uint32_t i = 0; i < count; i++)
+		m->spc[count - i] = MAIN_LOOP | targets[i];
+	return m;
+}
+
+#define ONE_RETURN(target) ((const uint32_t[]){target}), 1
+
+LM_TEST(cadr_step_due_advance_follows_the_delayed_word_of_a_return_without_n)
+{
+	lm_cadr_t *m = returning_machine(0x1234, true, ONE_RETURN(0x100));
+
+	/* A cons read; a return; in its delay slot M 5 = VMA + 1. */
+	stub.answer[LM_CADR_REQUEST_READ] = 0x111;
+	m->m_memory[1] = 0x2000;
+	m->a_memory[2] = 1;
+	put(m, 10, alu(LM_CADR_ALU_SETM, F(M_ADDRESS, 1) | dest_f(LM_CADR_DEST_VMA_START_READ)));
+	put(m, 11, jump(LM_CADR_XFER_RETURN, 0, 0));
+	put(m, 12, alu(LM_CADR_ALU_ADD, msrc(LM_CADR_MSRC_VMA) | F(A_SOURCE, 2) | F(DEST_M_ADDRESS, 5)));
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(m->pending.advance_due && m->lc == 0x1234 && m->need_fetch && stub.count == 1);
+	LM_CHECK(m->pending.unpc == 0x100 && m->vma == 0x2000);
+	step_ok(m);
+	LM_CHECK(m->m_memory[5] == 0x2001 && m->md == 0x111 && !m->pending.advance_due);
+	LM_CHECK(m->lc == 0x1236 && !m->need_fetch && m->upc == 0x100);
+	LM_CHECK(stub.count == 2 && stub.vma[1] == 0x48d && m->vma == 0x48d);
+}
+
+LM_TEST(cadr_step_due_advance_step_reads_md_a_read_before_the_return_delivered)
+{
+	lm_cadr_t *m = returning_machine(0x40, true, ONE_RETURN(0x100));
+
+	stub.answer[LM_CADR_REQUEST_READ] = 0x333;
+	put(m, 10, alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_VMA_START_READ)));
+	put(m, 11, jump(LM_CADR_XFER_RETURN, 0, 0));
+	put(m, 12, alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_READ_MEMORY_DATA) | F(DEST_M_ADDRESS, 6)));
+	step_ok(m);
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(m->m_memory[6] == 0x333 && m->lc == 0x42 && m->upc == 0x100);
+	LM_CHECK(stub.count == 2 && stub.vma[1] == 0x10 && m->vma == 0x10);
+}
+
+LM_TEST(cadr_step_due_advance_step_reads_lc_as_the_return_left_it)
+{
+	lm_cadr_t *m = returning_machine(0x40, true, ONE_RETURN(0x100));
+
+	put(m, 10, jump(LM_CADR_XFER_RETURN, 0, 0));
+	put(m, 11, alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_LOCATION_COUNTER) | F(DEST_M_ADDRESS, 6)));
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK((m->m_memory[6] & LM_CADR_LC_MASK) == 0x40 && (m->m_memory[6] >> 31) == 1);
+	LM_CHECK(m->lc == 0x42 && !m->need_fetch);
+}
+
+LM_TEST(cadr_step_due_advance_is_made_in_the_inhibited_step_after_a_return_with_n)
+{
+	lm_cadr_t *m = returning_machine(0x1234, true, ONE_RETURN(0x100));
+
+	/* The inhibited word writes LC; it has no effect, so nothing stops. */
+	put(m, 10, jump(LM_CADR_XFER_RETURN, 1, 0));
+	put(m, 11, alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_LOCATION_COUNTER)));
+	step_ok(m);
+	LM_CHECK(m->pending.advance_due && m->pending.inhibit && m->lc == 0x1234 && stub.count == 0);
+	step_ok(m);
+	LM_CHECK(!m->pending.advance_due && m->lc == 0x1236 && !m->need_fetch && m->upc == 0x100);
+	LM_CHECK(stub.count == 1 && stub.made[0] == LM_CADR_REQUEST_READ && m->vma == 0x48d);
+}
+
+LM_TEST(cadr_step_due_advance_fetch_replaces_a_vma_the_step_wrote)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->pending.advance_due = true;
+	m->lc = 0x1234;
+	m->need_fetch = true;
+	m->m_memory[1] = 0x777;
+	put(m, 10, alu(LM_CADR_ALU_SETM, F(M_ADDRESS, 1) | dest_f(LM_CADR_DEST_VMA)));
+	step_ok(m);
+	LM_CHECK(m->vma == 0x48d && stub.count == 1 && stub.vma[0] == 0x48d && m->lc == 0x1236);
+}
+
+LM_TEST(cadr_step_due_advance_and_a_dispatch_advance_are_one_advance)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->pending.advance_due = true;
+	m->lc = 8;
+	m->need_fetch = true;
+	set_dmem(m, 0x10, dmem(LM_CADR_XFER_BRANCH, 0, 60));
+	put(m, 10, dispatch(0x10, F(DISPATCH_ADVANCE_STREAM, 1)));
+	step_ok(m);
+	LM_CHECK(m->lc == 10 && !m->need_fetch && stub.count == 1 && !m->pending.advance_due);
+}
+
+LM_TEST(cadr_step_dispatch_advance_returning_to_the_main_loop_decides_bit_1_before_it)
+{
+	lm_cadr_t *m = returning_machine(6, false, ONE_RETURN(0x100));
+
+	set_dmem(m, 0x10, dmem(LM_CADR_XFER_RETURN, 0, 0));
+	put(m, 10, dispatch(0x10, F(DISPATCH_ADVANCE_STREAM, 1)));
+	step_ok(m);
+	LM_CHECK(m->pending.unpc == 0x102 && m->lc == 8 && m->need_fetch && m->pending.advance_due);
+	LM_CHECK(stub.count == 0);
+	step_ok(m);
+	LM_CHECK(m->lc == 10 && !m->need_fetch && !m->pending.advance_due);
+	LM_CHECK(stub.count == 1 && stub.vma[0] == 2 && m->vma == 2);
+}
+
+LM_TEST(cadr_step_two_main_loop_returns_in_a_row_make_two_advances)
+{
+	lm_cadr_t *m = returning_machine(6, false, (const uint32_t[]){0x100, 0x200}, 2);
+
+	put(m, 10, jump(LM_CADR_XFER_RETURN, 0, 0));
+	put(m, 11, jump(LM_CADR_XFER_RETURN, 0, 0));
+	step_ok(m);
+	LM_CHECK(m->pending.unpc == 0x102 && m->lc == 6 && m->pending.advance_due);
+	/* Bit 1 from need-fetch before the advance this step makes. */
+	step_ok(m);
+	LM_CHECK(m->pending.unpc == 0x202 && m->lc == 8 && m->need_fetch && m->pending.advance_due);
+	LM_CHECK(stub.count == 0);
+	step_ok(m);
+	LM_CHECK(m->opc[0] == 0x102 && m->lc == 10 && !m->need_fetch && !m->pending.advance_due);
+	LM_CHECK(stub.count == 1 && stub.vma[0] == 2);
+}
+
+LM_TEST(cadr_step_due_advance_counts_in_the_unit_byte_mode_gave_as_the_step_began)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->pending.advance_due = true;
+	m->lc = 2;
+	m->m_memory[1] = BYTE_MODE;
+	put(m, 10, alu(LM_CADR_ALU_SETM, F(M_ADDRESS, 1) | dest_f(LM_CADR_DEST_INTERRUPT_CONTROL)));
+	step_ok(m);
+	LM_CHECK(m->interrupt_control == BYTE_MODE && m->lc == 4 && m->need_fetch && stub.count == 0);
+}
+
+LM_TEST(cadr_step_due_advance_fetch_replaces_the_read_of_the_returning_word)
+{
+	lm_cadr_t *m = returning_machine(0x1234, true, ONE_RETURN(0x100));
+
+	stub.answer[LM_CADR_REQUEST_READ] = 0x111;
+	m->m_memory[1] = 0x2000;
+	put(m, 10, alu(LM_CADR_ALU_SETM, F(M_ADDRESS, 1) | dest_f(LM_CADR_DEST_VMA_START_READ) |
+	                                     F(POPJ, 1)));
+	step_ok(m);
+	LM_CHECK(stub.count == 1 && m->vma == 0x2000 && m->pending.md_due == 2);
+	LM_CHECK(m->pending.md_word == 0x111 && m->pending.advance_due && m->pending.unpc == 0x100);
+	stub.answer[LM_CADR_REQUEST_READ] = 0x222;
+	step_ok(m);
+	LM_CHECK(stub.count == 2 && m->vma == 0x48d && m->pending.md_due == 2);
+	LM_CHECK(m->pending.md_word == 0x222 && m->md == 0);
+	step_ok(m);
+	LM_CHECK(m->md == 0 && m->pending.md_due == 1);
+	step_ok(m);
+	LM_CHECK(m->md == 0x222 && m->pending.md_due == 0);
+}
+
+LM_TEST(cadr_step_due_advance_stops_an_lc_write_and_a_cycle_while_need_fetch_is_set)
+{
+	const struct {
+		uint64_t word;
+		bool need_fetch;
+	} cases[] = {
+	    {alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_LOCATION_COUNTER)), false},
+	    {alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_LOCATION_COUNTER)), true},
+	    {alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_VMA_START_READ)), true},
+	    {alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_MD_START_READ)), true},
+	    {alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_VMA_START_WRITE)), true},
+	    {alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_MD_START_WRITE)), true},
+	    /* A BYTE word, and a source that pops the PDL buffer: still no effect. */
+	    {F(OPCODE, LM_CADR_CLASS_BYTE) | F(BYTE_MODE, LM_CADR_BYTE_MODE_LDB) |
+	         dest_f(LM_CADR_DEST_LOCATION_COUNTER), false},
+	    {alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_C_PDL_BUFFER_POINTER_POP) |
+	                               dest_f(LM_CADR_DEST_VMA_START_READ)), true},
+	};
+
+	for (size_t i = 0; i < COUNT(cases); i++) {
+		lm_cadr_t *m = busy_machine();
+
+		m->pending.advance_due = true;
+		m->pending.oa = 1;
+		m->lc = 8;
+		m->need_fetch = cases[i].need_fetch;
+		check_stops_unchanged(m, cases[i].word, LM_CADR_CAUSE_DUE_ADVANCE);
+		LM_CHECK(stub.count == 0);
+	}
+}
+
+LM_TEST(cadr_step_due_advance_allows_a_cycle_when_it_does_not_fetch)
+{
+	static const uint32_t starts[] = {LM_CADR_DEST_VMA_START_READ, LM_CADR_DEST_VMA_START_WRITE};
+
+	for (size_t i = 0; i < COUNT(starts); i++) {
+		lm_cadr_t *m = machine_at(10);
+
+		m->pending.advance_due = true;
+		m->lc = 6;
+		put(m, 10, alu(LM_CADR_ALU_SETO, dest_f(starts[i])));
+		step_ok(m);
+		LM_CHECK(stub.count == 1 && m->vma == ONES && m->lc == 8 && m->need_fetch);
+	}
+}
+
+LM_TEST(cadr_step_due_advance_allows_an_a_memory_write_whose_bits_name_lc)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->pending.advance_due = true;
+	m->lc = 6;
+	put(m, 10, alu(LM_CADR_ALU_SETO, dest_a(LM_CADR_DEST_LOCATION_COUNTER)));
+	step_ok(m);
+	LM_CHECK(m->a_memory[LM_CADR_DEST_LOCATION_COUNTER] == ONES && m->lc == 8);
+}
+
+LM_TEST(cadr_step_inhibited_dispatch_makes_no_advance_of_its_own)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->lc = 8;
+	m->need_fetch = true;
+	m->pending.inhibit = true;
+	set_dmem(m, 0x10, dmem(LM_CADR_XFER_BRANCH, 0, 60));
+	put(m, 10, dispatch(0x10, F(DISPATCH_ADVANCE_STREAM, 1)));
+	step_ok(m);
+	LM_CHECK(m->lc == 8 && m->need_fetch && stub.count == 0 && m->pending.unpc == 12);
+}
+
+LM_TEST(cadr_step_boot_signal_clears_a_due_advance)
+{
+	lm_cadr_t *m = machine_at(10);
+	uint32_t keyboard_word = 0;
+
+	m->pending.advance_due = true;
+	m->need_fetch = true;
+	LM_CHECK(lm_cadr_boot_signal(m, LM_CADR_BOOT_COLD, &keyboard_word));
+	LM_CHECK(!m->pending.advance_due);
+	step_ok(m);
+	LM_CHECK(m->lc == 0 && stub.count == 0);
 }
 
 /* 7.4: DISPATCH */
@@ -1067,8 +1329,22 @@ LM_TEST(cadr_step_dispatch_write_stores_a_at_the_plain_address_usim_default)
 	step_ok(m);
 	LM_CHECK((*lm_cadr_dmem(m, 0x40)) == UINT32_C(0x15678));
 	LM_CHECK((*lm_cadr_dmem(m, 0x47)) == 0);
-	LM_CHECK(stub.count == 0 && m->dispatch_constant == 9);
+	LM_CHECK(stub.count == 0 && m->dispatch_constant == 9 && m->lc == 0);
 	LM_CHECK(m->pending.unpc == 12 && !m->pending.inhibit && m->spc_pointer == 0);
+}
+
+LM_TEST(cadr_step_dispatch_write_makes_a_due_advance_once)
+{
+	lm_cadr_t *m = machine_at(10);
+
+	m->pending.advance_due = true;
+	m->lc = 8;
+	m->need_fetch = true;
+	put(m, 10, dispatch(0x40, F(MISC, LM_CADR_MISC_WRITE_DISPATCH_RAM) | F(A_SOURCE, 4) |
+	                              F(DISPATCH_ADVANCE_STREAM, 1)));
+	step_ok(m);
+	LM_CHECK(m->lc == 10 && !m->need_fetch && !m->pending.advance_due);
+	LM_CHECK(stub.count == 1 && stub.vma[0] == 2);
 }
 
 /* 7.6, 7.9: the control-store write and the generation */

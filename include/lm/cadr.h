@@ -62,7 +62,8 @@ typedef enum lm_cadr_cause {
 	LM_CADR_CAUSE_ACCESS,             /* `request` stopped at `access` */
 	LM_CADR_CAUSE_INVARIANT,          /* the step's own tables disagree */
 	LM_CADR_CAUSE_HALT,               /* a JUMP with misc 1 */
-	LM_CADR_CAUSE_NO_MICROLOAD        /* deterministic time, no record (engine 9.1) */
+	LM_CADR_CAUSE_NO_MICROLOAD,       /* deterministic time, no record (engine 9.1) */
+	LM_CADR_CAUSE_DUE_ADVANCE         /* an LC write or a cycle the due advance forbids (10.2) */
 } lm_cadr_cause_t;
 
 /*
@@ -224,9 +225,10 @@ const lm_cadr_microload_t *lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *co
 
 /*
  * What one step leaves for the next (machine contract 1;
- * docs/state-contract.md 1.3). Reset leaves it as it was. The
- * PROM-disable change due is held by the fetch source, beside the mode
- * register it is derived from. An absent item's fields are zero.
+ * docs/state-contract.md 1.3). Reset leaves it as it was but for the
+ * stream advance due, which it clears (12.2). The PROM-disable change
+ * due is held by the fetch source, beside the mode register it is
+ * derived from. An absent item's fields are zero.
  */
 typedef struct lm_cadr_pending {
 	uint32_t unpc;            /* 14 bits: the address fetched after upc */
@@ -234,6 +236,7 @@ typedef struct lm_cadr_pending {
 	uint64_t oa;              /* ORed into the next word that executes */
 	uint32_t md_due;          /* step starts until md_word replaces MD: 0-2 */
 	uint32_t md_word;
+	bool advance_due;         /* a stream advance at the end of the next step */
 	bool cs_write_due;        /* a control-store write in the next step */
 	uint32_t cs_write_address;
 	uint64_t cs_write_word;
@@ -521,8 +524,9 @@ typedef struct lm_cadr_measure {
 	/*
 	 * H12: for each form, the executed words that have it only through
 	 * OA modification: the word as modified has it, the fetched word not.
-	 * A word that stops by its form (S1-S7) is not counted, its stop
-	 * report naming it, and an inhibited step executes no word.
+	 * A word that stops by its form (S1-S7) or against a due stream
+	 * advance is not counted, its stop report naming it, and an
+	 * inhibited step executes no word.
 	 */
 	uint64_t h12[LM_CADR_FORMS];
 	lm_cadr_executed_t executed;

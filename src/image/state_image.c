@@ -273,6 +273,7 @@ identity(const lm_state_view_t *v)
 #define CPU_BIT_NEED_FETCH 1u
 #define CPU_BIT_HALT 2u
 #define CPU_BIT_PAGE_FAULT 3u
+#define CPU_BIT_ADVANCE_DUE 4u
 #define CPU_BIT_CS_WRITE_DUE 5u
 #define CPU_BIT_PROM_DISABLE_DUE 6u
 #define CPU_FLAG_PARTIAL 1u
@@ -735,6 +736,7 @@ lm_state_view_cpu(const lm_state_view_t *v, lm_cadr_t *m)
 	m->need_fetch = BIT(CPU_BIT_NEED_FETCH);
 	m->halted = BIT(CPU_BIT_HALT);
 	m->page_fault = BIT(CPU_BIT_PAGE_FAULT);
+	m->pending.advance_due = BIT(CPU_BIT_ADVANCE_DUE);
 	m->pending.cs_write_due = BIT(CPU_BIT_CS_WRITE_DUE);
 	m->q = get32(p + LM_STATE_CPU_Q_AT);
 	m->vma = get32(p + LM_STATE_CPU_VMA_AT);
@@ -912,6 +914,7 @@ put_cpu(uint8_t *p, const lm_state_source_t *s)
 	    (uint32_t)m->need_fetch << CPU_BIT_NEED_FETCH |
 	    (uint32_t)m->halted << CPU_BIT_HALT |
 	    (uint32_t)m->page_fault << CPU_BIT_PAGE_FAULT |
+	    (uint32_t)m->pending.advance_due << CPU_BIT_ADVANCE_DUE |
 	    (uint32_t)m->pending.cs_write_due << CPU_BIT_CS_WRITE_DUE |
 	    (uint32_t)lm_cadr_fetch_prom_disable_due(m->fetch) << CPU_BIT_PROM_DISABLE_DUE;
 

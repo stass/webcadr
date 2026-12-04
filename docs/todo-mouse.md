@@ -75,8 +75,9 @@ until a record run on the fork sets it.
    The `b1` halt and the `b2` cursor). The CADR loads `VMA` one step
    later (`profiles/100/evidence/H17.md`), so this is the reference's
    `advance_timing` deviation, not a System 100 defect, and the session
-   keeps the menu: it cannot pass until the fork and T0 adopt the
-   CADR's timing (the two `TODO.md` items on `advance_timing`).
+   keeps the menu: it cannot pass until the reference fork adopts the
+   CADR's timing, which T0 makes (the `TODO.md` item on the fork's
+   `advance_timing`).
 5. Pass: T0 in lockstep with the reference over the recorded log, and
    the final frame dump, showing the menu, equal to the reference's
    screen.

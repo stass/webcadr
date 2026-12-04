@@ -160,7 +160,7 @@ static const lm_state_field_t lm_state_fields_partition[] = {
 #define LM_STATE_CPU_FLAGS_AT 64u
 #define LM_STATE_CPU_FLAGS_MASK UINT64_C(0x1)
 #define LM_STATE_CPU_BITS_AT 68u
-#define LM_STATE_CPU_BITS_MASK UINT64_C(0x6f)
+#define LM_STATE_CPU_BITS_MASK UINT64_C(0x7f)
 #define LM_STATE_CPU_Q_AT 72u
 #define LM_STATE_CPU_Q_MASK UINT64_C(0xffffffff)
 #define LM_STATE_CPU_VMA_AT 76u
@@ -210,7 +210,7 @@ static const lm_state_field_t lm_state_fields_cpu[] = {
 	{ "oa", 48u, 8u, 1u, LM_STATE_VALUE, UINT64_C(0xffffffffffff) },
 	{ "cs_word", 56u, 8u, 1u, LM_STATE_VALUE, UINT64_C(0xffffffffffff) },
 	{ "flags", 64u, 4u, 1u, LM_STATE_VALUE, UINT64_C(0x1) },
-	{ "bits", 68u, 4u, 1u, LM_STATE_VALUE, UINT64_C(0x6f) },
+	{ "bits", 68u, 4u, 1u, LM_STATE_VALUE, UINT64_C(0x7f) },
 	{ "q", 72u, 4u, 1u, LM_STATE_VALUE, UINT64_C(0xffffffff) },
 	{ "vma", 76u, 4u, 1u, LM_STATE_VALUE, UINT64_C(0xffffffff) },
 	{ "md", 80u, 4u, 1u, LM_STATE_VALUE, UINT64_C(0xffffffff) },

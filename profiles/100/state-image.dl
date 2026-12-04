@@ -125,7 +125,7 @@ value(cpu, cs_word, 0o7777777777777777).
 field(cpu, flags, 64, u32, 1).
 value(cpu, flags, 0o1).
 field(cpu, bits, 68, u32, 1).
-value(cpu, bits, 0o157).
+value(cpu, bits, 0o177).
 field(cpu, q, 72, u32, 1).
 value(cpu, q, 0o37777777777).
 field(cpu, vma, 76, u32, 1).

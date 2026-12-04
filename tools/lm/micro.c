@@ -89,6 +89,7 @@ cause_name(lm_cadr_cause_t cause)
 	case LM_CADR_CAUSE_INVARIANT: return "invariant";
 	case LM_CADR_CAUSE_HALT: return "halt";
 	case LM_CADR_CAUSE_NO_MICROLOAD: return "no microload record";
+	case LM_CADR_CAUSE_DUE_ADVANCE: return "LC write or cycle in a due advance";
 	}
 	return "?";
 }

@@ -257,6 +257,7 @@ LM_TEST(state_image_round_trips_every_pending_item)
 	a->pending.cs_write_address = 0x3fffu;
 	a->pending.cs_write_word = UINT64_C(0xfedcba987654);
 	a->pending.unpc = 0x1234u;
+	a->pending.advance_due = true;
 	a->halted = a->page_fault = a->need_fetch = true;
 	a->counts.timer_due = 33334u;
 	/* Every other CPU field distinct and nonzero, so a dropped one shows. */
@@ -282,7 +283,7 @@ LM_TEST(state_image_round_trips_every_pending_item)
 	LM_CHECK(read_with(out, written, UINT64_MAX, &back) == LM_STATE_OK);
 	load(&machine_b, &back, fb);
 	LM_CHECK(b->pending.inhibit && b->pending.oa == a->pending.oa && b->pending.md_due == 2);
-	LM_CHECK(b->pending.md_word == a->pending.md_word && b->pending.cs_write_due);
+	LM_CHECK(b->pending.md_word == a->pending.md_word && b->pending.cs_write_due && b->pending.advance_due);
 	LM_CHECK(b->pending.cs_write_address == 0x3fffu && b->pending.cs_write_word == a->pending.cs_write_word);
 	LM_CHECK(b->pending.unpc == 0x1234u && b->halted && b->page_fault && b->need_fetch);
 	LM_CHECK(b->counts.timer_due == 33334u);
@@ -294,6 +295,81 @@ LM_TEST(state_image_round_trips_every_pending_item)
 	LM_CHECK(lm_cadr_fetch_mode(b->fetch) == 0x20u && lm_cadr_fetch_prom_disable_due(b->fetch));
 	LM_CHECK(lm_state_image_write(&machine_b.source, second, sizeof second, &again) == LM_STATE_OK);
 	LM_CHECK(again == written && memcmp(second, out, written) == 0);
+out:
+	free(image);
+	free(fa);
+	free(fb);
+}
+
+/* A bus that grants every request; a read answers a fixed word. */
+static lm_cadr_bus_result_t
+grant(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *value,
+      lm_cadr_access_t *access)
+{
+	(void)context;
+	(void)m;
+	(void)request;
+	(void)access;
+	*value = 0x5a5au;
+	return LM_CADR_BUS_OK;
+}
+
+/* One step of a machine; true if it ran on. */
+static bool
+step_one(lm_cadr_t *m)
+{
+	static const lm_cadr_bus_t bus = { .call = grant };
+	lm_cadr_measure_t measure = { 0 };
+	lm_cadr_stop_t stop;
+
+	return lm_step(m, &measure, &bus, &stop) == LM_CADR_OK;
+}
+
+/*
+ * 1.3, resume after any step: saved between a main-loop return and the
+ * step that makes the advance it made due, loaded into a fresh core and
+ * run on, the machine equals the one that was never saved.
+ */
+LM_TEST(state_image_resumes_a_due_stream_advance)
+{
+	/* A JUMP that always returns (cadr.json fields, transfer_types). */
+	static const uint64_t ret = (uint64_t)LM_CADR_CLASS_JUMP << LM_CADR_F_OPCODE_POS |
+	    (uint64_t)LM_CADR_XFER_RETURN << LM_CADR_F_JUMP_TRANSFER_POS |
+	    UINT64_C(1) << LM_CADR_F_JUMP_TEST_KIND_POS |
+	    (uint64_t)LM_CADR_JCOND_JUMP_ALWAYS << LM_CADR_F_JUMP_TEST_POS;
+	static uint8_t saved[1u << 20], resumed[1u << 20];
+	lm_cadr_fetch_t *fa = new_fetch(), *fb = new_fetch();
+	size_t size = 0, written = 0, again = 0;
+	uint8_t *image = read_seed("V", &size);
+	lm_state_view_t view, back;
+	lm_cadr_t *a = &machine_a.cpu, *b = &machine_b.cpu;
+
+	if (fa == NULL || fb == NULL || image == NULL || read_with(image, size, UINT64_MAX, &view) != LM_STATE_OK) {
+		LM_CHECK(false);
+		goto out;
+	}
+	load(&machine_a, &view, fa);
+	lm_cadr_fetch_load_mode(a->fetch, UINT32_C(1) << LM_CADR_MODE_PROMDISABLE_POS, false);
+	lm_cadr_fetch_store(a->fetch, 10, ret);
+	lm_cadr_fetch_store(a->fetch, 11, 0); /* the word whose step makes the advance */
+	a->upc = 10;
+	a->pending = (lm_cadr_pending_t){ .unpc = 11 };
+	a->halted = false;
+	a->lc = 0x1234;
+	a->need_fetch = true;
+	a->spc_pointer = 1;
+	a->spc[1] = UINT32_C(1) << 14 | 0x100;
+	LM_CHECK(step_one(a) && a->pending.advance_due && a->lc == 0x1234);
+	LM_CHECK(lm_state_image_write(&machine_a.source, saved, sizeof saved, &written) == LM_STATE_OK);
+	LM_CHECK(read_with(saved, written, UINT64_MAX, &back) == LM_STATE_OK);
+	LM_CHECK((back.payload[LM_STATE_SECTION_CPU][LM_STATE_CPU_BITS_AT] & 0x10u) != 0);
+	load(&machine_b, &back, fb);
+	LM_CHECK(b->pending.advance_due);
+	LM_CHECK(step_one(a) && step_one(b));
+	LM_CHECK(a->lc == 0x1236 && a->vma == 0x48d && !a->pending.advance_due);
+	LM_CHECK(lm_state_image_write(&machine_a.source, saved, sizeof saved, &written) == LM_STATE_OK);
+	LM_CHECK(lm_state_image_write(&machine_b.source, resumed, sizeof resumed, &again) == LM_STATE_OK);
+	LM_CHECK(again == written && memcmp(saved, resumed, written) == 0);
 out:
 	free(image);
 	free(fa);

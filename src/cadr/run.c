@@ -34,14 +34,16 @@
 #define SHAPE_IC_BIT_29 (UINT32_C(1) << LM_CADR_IC_BYTE_MODE_POS)
 
 /*
- * Reset (12.2): the halt flag 0, the page-fault flag 1, and the fetch
- * source's PROM-disable rule 2 (11.3). Nothing else changes.
+ * Reset (12.2): the halt flag 0, the page-fault flag 1, no stream
+ * advance due, and the fetch source's PROM-disable rule 2 (11.3).
+ * Nothing else changes.
  */
 static void
 reset(lm_cadr_t *m)
 {
 	m->halted = false;
 	m->page_fault = true;
+	m->pending.advance_due = false;
 	lm_cadr_fetch_reset(m->fetch);
 }
 

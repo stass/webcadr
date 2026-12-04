@@ -133,32 +133,9 @@ that falls outside or between its packages.
   on `M-T` leaves the cdr (cons address plus one, list type) and takes
   the branch; `b1`'s script runs past count 170,721,851 without the
   halt. The S4.2 pointer session (docs/todo-mouse.md section 2) waits
-  on this item and the next.
-- [High] T0, instruction stream (machine contract 7.2 rule 3, 10.2, step
-  order steps 4, 6 and 7): implement the due advance as the contract
-  gives it, the CADR's timing (`advance_timing`). Add it to the state
-  contract's pending group as `bits` bit 4 of image version 3 (state
-  contract 1.3; the version stays 3): the `bits`
-  mask 0o177 in `profiles/100/state-image.dl` and so 0x7f in the
-  regenerated `include/lm/state_layout.h` (163), the W1 sample
-  `width-bits` with bit 7; and the resume test at the due step (state
-  contract 1.3, the resume-after-any-step row), and to the adapter's
-  comparison. Until then the mask stays 0o157, so no reader accepts an
-  image with a due advance that T0 would drop. Vectors
-  (contract section 10, row 10.2): a cons read, then a return through a
-  bit-14 word with `XCT-NEXT` whose delayed instruction writes VMA plus
-  1 to an M location, leaving the cons address plus one;
-  the same without `XCT-NEXT` (advance in the inhibited step); need-fetch
-  clear (bit 1 forced, `VMA` unchanged); a `VMA` write in the due step
-  with a fetch (fetch address kept); a due advance in a DISPATCH with
-  `dispatch_advance_stream` (one advance); the two stops (LC written in
-  the due step; a memory cycle started there while the advance fetches),
-  both before the step has any effect; reset and the boot signal clearing
-  a due advance; the rest of contract row 10.2 (the DISPATCH return
-  with LC = 6, consecutive bit-14 returns, the write form with bit 24,
-  the byte-mode write in a due step, MD delivered to the due step, a
-  read in the returning word replaced by the fetch).
-  Lockstep with the fork waits on the fork item.
+  on this item. T0 makes the CADR's timing, so until the pin moves to
+  the fork's change a lockstep session against the pin differs at the
+  first due advance whose step writes or reads `VMA`, LC or MD.
 - [Low] Machine contract 10.1, need-fetch (spec): the CADR does not
   store need-fetch; each step derives it from LC, byte mode and a
   flip-flop an LC write sets (lcc 3E09, 3E11, 3E17, 1E07;

@@ -7,8 +7,9 @@
  *
  * lm_step() follows the twelve rules of contract 2.1 in order; each is
  * marked below by its number. The word is checked for every stop form of
- * contract 2.3 before the step has any effect, so a word that stops
- * leaves the machine exactly as it was. Memory cycles, the map, the bus
+ * contract 2.3, and against a due stream advance (10.2), before the step
+ * has any effect, so a word that stops leaves the machine exactly as it
+ * was. Memory cycles, the map, the bus
  * reset and the interrupt request are reached only through the bus
  * interface of lm/cadr_bus.h.
  */
@@ -25,7 +26,7 @@
 
 /* spc_stack word: bit 14 marks the main loop's return address (7.2). */
 #define SPC_ADVANCE BIT(14)
-/* transfer_types RETURN: the bit of T a return sets when no fetch started. */
+/* transfer_types RETURN: the bit of T a return sets when the advance it makes due will not fetch. */
 #define RETURN_NO_FETCH BIT(1)
 /* transfer_types WRITE-I-MEM: A[15-0] over M in the control-store word. */
 #define CS_WRITE_A_MASK UINT32_C(0xffff)
@@ -66,6 +67,10 @@ typedef struct step {
 	lm_cadr_fields_t f;
 	uint32_t pc;              /* `this`: the executing word's address */
 	uint64_t word;            /* the word as OA modified it */
+	/* The stream as the step began, which its advance reads (10.2). */
+	uint32_t lc;
+	bool need_fetch;
+	bool bytes;               /* interrupt-control bit 29 */
 	uint32_t m_value;         /* the M and A sources as read (2.2) */
 	uint32_t a_value;
 	bool popj;                /* a POPJ bit not yet cancelled */
@@ -253,6 +258,40 @@ stop_form(uint32_t forms)
 	return LM_CADR_CAUSE_NONE;
 }
 
+/*
+ * 2.1 step 2, 10.2: with an advance due, a word that writes LC, or that
+ * starts a memory cycle while the advance fetches, stops before the step
+ * has any effect. Only an ALU or BYTE word writes a destination.
+ */
+static bool
+due_advance_conflict(const lm_cadr_fields_t *f, bool need_fetch)
+{
+	bool writes_functional = (f->opcode == LM_CADR_CLASS_ALU || f->opcode == LM_CADR_CLASS_BYTE) &&
+	                         !f->dest_a_select && !f->dest_unused_24;
+
+	if (!writes_functional)
+		return false;
+	switch (f->dest_functional) {
+	case LM_CADR_DEST_LOCATION_COUNTER:
+		return true;
+	case LM_CADR_DEST_VMA_START_READ:
+	case LM_CADR_DEST_MD_START_READ:
+	case LM_CADR_DEST_VMA_START_WRITE:
+	case LM_CADR_DEST_MD_START_WRITE:
+		return need_fetch;
+	default:
+		return false;
+	}
+}
+
+/* 7.4 rule 6, 7.7: a DISPATCH that advances the stream of its own. */
+static bool
+dispatch_advances(const lm_cadr_fields_t *f)
+{
+	return f->opcode == LM_CADR_CLASS_DISPATCH && f->misc != LM_CADR_MISC_WRITE_DISPATCH_RAM &&
+	       f->dispatch_advance_stream;
+}
+
 lm_cadr_word_class_t
 lm_cadr_word_class(uint64_t word)
 {
@@ -305,27 +344,28 @@ spc_pop(lm_cadr_t *m)
 }
 
 /*
- * The advance of the instruction stream (10.2): LC moves on one unit; if
- * need-fetch was set, the word LC pointed at is fetched by a read. Sets
- * *started to whether it fetched.
+ * The advance of the instruction stream (10.2), made at the end of the
+ * step from LC, need-fetch and byte mode as the step began: LC moves on
+ * one unit; if need-fetch was set, the word LC pointed at is fetched by a
+ * read, whose VMA replaces one the step wrote. Nothing else in an
+ * advancing step changes LC or need-fetch: a DISPATCH writes no
+ * destination, and an LC write in a due step stops (due_advance_conflict()).
  */
 static bool
-advance(step_t *s, bool *started)
+advance(step_t *s)
 {
 	lm_cadr_t *m = s->m;
-	bool bytes = (m->interrupt_control & IC_BYTE_MODE) != 0;
-	uint32_t old = m->lc & LM_CADR_LC_MASK;
+	uint32_t old = s->lc & LM_CADR_LC_MASK;
 
-	m->lc = (old + (bytes ? 1u : 2u)) & LM_CADR_LC_MASK;
-	*started = m->need_fetch;
-	if (m->need_fetch) {
+	m->lc = (old + (s->bytes ? 1u : 2u)) & LM_CADR_LC_MASK;
+	if (s->need_fetch) {
 		m->need_fetch = false;
 		m->vma = old >> 2;
 		if (!bus_request(s, LM_CADR_REQUEST_READ, NULL))
 			return false;
 	}
 	/* Need-fetch: the new LC is at the first unit of a word. */
-	m->need_fetch = (m->lc & (bytes ? 3u : 2u)) == 0;
+	m->need_fetch = (m->lc & (s->bytes ? 3u : 2u)) == 0;
 	return true;
 }
 
@@ -346,22 +386,25 @@ call(step_t *s, uint32_t n, uint32_t b, uint32_t target)
 		p->inhibit = true;
 }
 
-static bool
+/*
+ * 7.2 rule 3: a return through a main-loop address sets bit 1 of the
+ * target when need-fetch is clear, as this step's destinations left it
+ * and before any advance this step makes at its end, and makes the
+ * advance due at the end of the next step.
+ */
+static void
 transfer_return(step_t *s)
 {
-	uint32_t x = spc_pop(s->m);
+	lm_cadr_t *m = s->m;
+	uint32_t x = spc_pop(m);
 	uint32_t target = x & UPC_MASK;
 
 	if (x & SPC_ADVANCE) {
-		bool started;
-
-		if (!advance(s, &started))
-			return false;
-		if (!started)
+		if (!m->need_fetch)
 			target |= RETURN_NO_FETCH;
+		m->pending.advance_due = true;
 	}
-	s->m->pending.unpc = target;
-	return true;
+	m->pending.unpc = target;
 }
 
 /*
@@ -600,8 +643,7 @@ jump(step_t *s)
 		call(s, f->jump_n, 0, f->jump_new_pc);
 		return true;
 	default: /* LM_CADR_XFER_RETURN */
-		if (!transfer_return(s))
-			return false;
+		transfer_return(s);
 		if (f->jump_n)
 			p->inhibit = true;
 		return true;
@@ -641,12 +683,9 @@ dispatch(step_t *s)
 	uint32_t n = (d >> LM_CADR_DMEM_N_POS) & 1u;
 	uint32_t transfer = (((d >> LM_CADR_DMEM_R_POS) & 1u) << 1) | ((d >> LM_CADR_DMEM_P_POS) & 1u);
 	uint32_t b = f->dispatch_push_own_address & n;
-	bool started;
 
 	m->dispatch_constant = f->dispatch_constant;
-	/* Whether the advance fetched alters nothing here (7.4 rule 6). */
-	if (f->dispatch_advance_stream && !advance(s, &started))
-		return false;
+	/* 7.4 rule 6: dispatch_advance_stream advances at the step's end (step()). */
 	if (n)
 		p->inhibit = true;
 
@@ -661,7 +700,8 @@ dispatch(step_t *s)
 		return true;
 	case LM_CADR_XFER_RETURN:
 		s->popj = false;
-		return transfer_return(s);
+		transfer_return(s);
+		return true;
 	default: /* LM_CADR_XFER_FALL_THROUGH */
 		p->unpc = (p->unpc - b) & UPC_MASK;
 		return true;
@@ -701,7 +741,9 @@ execute(step_t *s)
 	if (!done)
 		return false;
 	/* POPJ (7.5): a return that never inhibits. */
-	return !s->popj || transfer_return(s);
+	if (s->popj)
+		transfer_return(s);
+	return true;
 }
 
 /* The step (2.1) */
@@ -711,7 +753,9 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 {
 	lm_cadr_pending_t *p = &m->pending;
 	uint32_t mode_at_start = lm_cadr_fetch_mode(m->fetch);
-	step_t s = {.m = m, .measure = measure, .bus = bus, .stop = stop, .pc = m->upc & UPC_MASK};
+	step_t s = {.m = m, .measure = measure, .bus = bus, .stop = stop, .pc = m->upc & UPC_MASK,
+	            .lc = m->lc, .need_fetch = m->need_fetch,
+	            .bytes = (m->interrupt_control & IC_BYTE_MODE) != 0};
 	bool halt = false;
 
 	*stop = (lm_cadr_stop_t){.status = LM_CADR_OK};
@@ -736,6 +780,8 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 
 		if (form != LM_CADR_CAUSE_NONE)
 			return stop_step(&s, LM_CADR_UNIMPLEMENTED, form);
+		if (p->advance_due && due_advance_conflict(&s.f, m->need_fetch))
+			return stop_step(&s, LM_CADR_UNIMPLEMENTED, LM_CADR_CAUSE_DUE_ADVANCE);
 		if (s.word != fetched)
 			count_h12(measure, fetched, forms);
 	}
@@ -745,14 +791,16 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 	p->unpc = (p->unpc + 1u) & UPC_MASK;
 	m->opc[0] = s.pc;
 
-	/* 4. Take the control-store write the previous step requested. */
+	/* 4. Take the control-store write and the stream advance the previous step left. */
 	bool store = p->cs_write_due;
 	uint32_t store_address = p->cs_write_address;
 	uint64_t store_word = p->cs_write_word;
+	bool advances = p->advance_due;
 
 	p->cs_write_due = false;
 	p->cs_write_address = 0;
 	p->cs_write_word = 0;
+	p->advance_due = false;
 
 	/* 5. Deliver a read (8.4). */
 	if (p->md_due != 0 && --p->md_due == 0) {
@@ -760,7 +808,11 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 		p->md_word = 0;
 	}
 
-	/* 6, 7. An inhibited step has no effect and leaves OA; else execute. */
+	/*
+	 * 6, 7. An inhibited step has no effect and leaves OA; else execute.
+	 * Either ends with the stream advance, one for a due advance, a
+	 * DISPATCH's own or both (10.2).
+	 */
 	s.executed.inhibited = p->inhibit;
 	if (p->inhibit) {
 		p->inhibit = false;
@@ -770,7 +822,10 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 		if (!execute(&s))
 			return stop->status;
 		halt = s.f.opcode == LM_CADR_CLASS_JUMP && s.f.misc == LM_CADR_MISC_HALT_CONS;
+		advances = advances || dispatch_advances(&s.f);
 	}
+	if (advances && !advance(&s))
+		return stop->status;
 
 	/* 8. Store the control-store write taken in 4. */
 	if (store)
