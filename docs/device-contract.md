@@ -5,7 +5,7 @@ microinstruction emulator models (`docs/microcode-engine.md` section 8):
 for each register, what a read returns, what a write does, its power-on
 and bus-reset values, the interrupts it raises and the fields it
 contributes to the state image's device record (DEVS). It is the prose
-over `profiles/100/devices.json`, which holds every fact with its
+over `profiles/100/devices.dl`, which holds every fact with its
 citations, its status and, for a disputed fact, its default and the
 basis of that default (`microcode-engine.md` 4.2). It is written for the
 implementer of the device models, who works from it and the profile
@@ -14,7 +14,7 @@ tables alone.
 Numbers are octal unless marked decimal; bit positions are decimal, bit 0
 the least significant. Xbus addresses are physical word addresses;
 Unibus addresses are Unibus byte addresses. A name in parentheses, such
-as (`transfer_nxm`), is the `devices.json` entry that holds the fact.
+as (`transfer_nxm`), is the `devices.dl` entry that holds the fact.
 
 Where the documents and the reference simulator disagree, the model does
 what usim does, and the entry records the documents' version as its
@@ -68,7 +68,7 @@ direction, and the detail this contract names, if any.
 ## 2. The device record
 
 The DEVS section of the state image (`microcode-engine.md` 6.2) holds
-every device register, in one versioned record (`devices.json` `devs`).
+every device register, in one versioned record (`devices.dl` `devs`).
 Its payload is little-endian:
 
 * a u32 record version, 1, and a reserved u32, 0;
@@ -829,7 +829,7 @@ and packets are the only inputs.
 
 ## 11. Unverified points
 
-Every `devices.json` entry with a `status` names the experiment that
+Every `devices.dl` entry with a `status` names the experiment that
 settles it (`confirm`) and the default the models follow until then.
 The entries that depart from the documents or stop, all defaulting to
 usim's behaviour unless marked:

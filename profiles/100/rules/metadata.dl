@@ -5,7 +5,7 @@
 % as facts, and of the documents they cite (documents.dl). Every run that
 % loads a cited table names this file and documents.dl once
 % (docs/profile-datalog.md section 2, which maps each rule here to the
-% JSON-era check it replaces; README.md describes the marks).
+% Ruby check it replaces; README.md describes the marks).
 %
 % A table's rules file feeds each of its cited relations into fact(Name,
 % Relation), so a fact id names one row of one relation across the

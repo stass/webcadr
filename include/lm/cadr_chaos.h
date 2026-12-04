@@ -3,7 +3,7 @@
 
 /*
  * The Chaosnet interface (docs/device-contract.md section 9;
- * profiles/100/devices.json chaosnet) at Unibus 764140-764156, a slot of
+ * profiles/100/devices.dl chaosnet) at Unibus 764140-764156, a slot of
  * its own inside the I/O board's range.
  *
  * Data flow. The guest reads and writes the registers through the bus
@@ -52,7 +52,7 @@
 #define LM_CADR_CHAOS_TRANSMIT_LIMIT (LM_CADR_CHAOS_BUFFER_WORDS - 2u)
 
 /*
- * The CHAO block of the device record (device contract 2; devices.json
+ * The CHAO block of the device record (device contract 2; devices.dl
  * chaosnet devs_fields), in its order. Who changes what is in chaos.c.
  */
 typedef struct lm_cadr_chao {

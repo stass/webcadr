@@ -247,6 +247,25 @@ class TestDeviceRules < Minitest::Test
 
   def test_a_buffer_without_a_checked_index_is_rejected = assert_violates("buffer_unreached", devices: [without(BOUND)])
 
+  def test_two_blocks_with_one_tag_are_rejected =
+    assert_match(/2 rows for tag=/, rejection(devices: [['"CHAO", 4', '"TVDS", 4']]))
+
+  def test_a_record_version_other_than_one_is_rejected =
+    assert_match(/outside 1\.\.1/, rejection(devices: [["devs_record(1, 1,", "devs_record(2, 1,"]]))
+
+  def test_a_second_reserved_word_is_rejected =
+    assert_match(/outside 1\.\.1/, rejection(devices: [["devs_record(1, 1,", "devs_record(1, 2,"]]))
+
+  def test_a_field_wider_than_a_word_is_rejected =
+    assert_match(/outside 1\.\.32/, rejection(devices: [[PAD, PAD.sub("pad, 1, 32", "pad, 1, 33")]]))
+
+  def test_a_field_of_no_words_is_rejected =
+    assert_match(/outside 1\.\.65536/, rejection(devices: [[PAD, PAD.sub("pad, 1, 32", "pad, 0, 32")]]))
+
+  def test_two_flag_bits_with_one_name_are_rejected =
+    assert_match(/2 rows/, rejection(devices: [["devs_bit(disk_controller, flags, 1, interrupt_request).",
+                                                "devs_bit(disk_controller, flags, 1, reset_condition)."]]))
+
   # ---- The loader ----
 
   # A cited relation the rules leave out of fact would escape cited and

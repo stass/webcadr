@@ -47,11 +47,11 @@ order, a device record's fields). A position that is a quantity is
 never stored as an ordinal: the word a device-record field starts at is
 not dense, since a field of `count` words starting at word `W` occupies
 `W` to `W + count - 1`, so a four-word buffer at word 1 puts the next
-field at word 5. devices.json states only the order and the counts, so
-the facts do the same, and the start words are a derived relation,
+field at word 5. The device table states only the order and the counts,
+so the facts do the same, and the start words are a derived relation,
 contiguous extents by construction:
-`start(D, 0, 0) :- devs_block(D, _).` and
-`start(D, I + 1, W + C) :- start(D, I, W), devs_field(D, I, _, C).` Nothing the sources never stated, such as a
+`devs_start(D, 0, 0) :- devs_block(D, _, _).` and
+`devs_start(D, I + 1, W + C) :- devs_start(D, I, W), devs_field(D, I, _, C, _, _, _).` Nothing the sources never stated, such as a
 block's size, is written as a fact for a constraint to check the
 converter against. A long string stays
 on its line; awklog strings cannot span lines. `%` comments may head a
@@ -98,15 +98,18 @@ nested(idnt, band, 64, partition).
 **Fact ids.** A relation whose rows are cited or marked has an `id` first
 column, a symbol unique across the table, so citations and marks are
 relations joined by id rather than one citation relation per fact
-relation. Uniqueness is two declarations. Each id-bearing relation
+relation. The prefix says which list an id comes from (devices'
+`reg_`, `beh_`, `irq_` and `rst_`, then the device and the entry's
+name), since one device may have a register and a behaviour of one
+name. Uniqueness is two declarations. Each id-bearing relation
 declares its own id column unique (`#decl register(id: symbol, ...) lone
 per id`), so two rows of one relation with one id fail. Every id-bearing
-relation also feeds `fact(Id, Relation)`, declared `lone per id`, so one
-id in two relations fails. The projection alone is not enough: two rows
-`register(irq, ...)` project to the one row `fact(irq, register)`, which
-`lone per id` accepts. Each table's rules file feeds its id-bearing
+relation also feeds `fact(Name, Relation)`, declared `lone per name`, so
+one id in two relations fails. The projection alone is not enough: two
+rows `register(irq, ...)` project to the one row `fact(irq, register)`,
+which `lone per name` accepts. Each table's rules file feeds its id-bearing
 relations once into a relation of its own, `devices_fact(Id, Relation)`
-for devices, and derives `fact(Id, R) :- devices_fact(Id, R).`; a rule
+for devices, and derives `fact(I, R) :- devices_fact(I, R).`; a rule
 that holds for one table only ranges over that table's relation. Which
 relations feed it is a list a maintainer writes, so the loader checks it
 by construction: every row `(Id)` of every exported relation `R` whose
@@ -116,7 +119,9 @@ cannot pass `cited` or a table-only rule unseen; an empty relation
 needs no row. Mark and citation relations are joined by id but are not
 facts: their first column is named `fact` and typed by `fact`
 (`#decl status(fact: fact, status: status_kind) lone per fact`), so the
-check passes over them. A relation keyed by a natural key that nothing
+check passes over them; `fact` and `devices_fact` name theirs `name`,
+and a derived relation keyed by a fact (`register_range`) names its key
+after the relation (`register`), for the same reason. A relation keyed by a natural key that nothing
 cites (state-image's `(layout, name)`) has no id column; its key is
 declared unique the same way (`lone per (layout, name)`).
 
@@ -168,7 +173,7 @@ table: `profiles/100/documents.dl` holds every document once, and
 the `status_kind` and `basis` vocabularies and the constraints of the
 table below. Every run names both once, whatever tables it holds, so a
 two-table run (devices with cadr) declares nothing twice. Fact ids are
-unique across the profile, which `fact`'s `lone per id` checks in every
+unique across the profile, which `fact`'s `lone per name` checks in every
 run that holds two tables; a table whose natural names could collide
 prefixes its ids (`cadr_`, `dev_`). A rule that holds for one table only
 (devices' basis on every unproven entry) lives in that table's rules
@@ -191,15 +196,14 @@ no key is folded into another and each can be checked on its own:
 | `"statement"`, `"doc"`, `"note"` prose | `statement(Id, "text")`, `note(Id, "text")` |
 
 A mark is never inferred from the absence of another. Every metadata rule
-the JSON tables enforce today (`tests/tools/test_profile_cadr.rb`,
-`tests/tools/test_profile_devices.rb`, profiles/100/README.md) has one
-home after conversion:
+the JSON tables enforce (`tests/tools/test_profile_cadr.rb`,
+profiles/100/README.md) has one home after conversion:
 
 | Rule | Home |
 |---|---|
-| every id-bearing fact cites at least one source | constraint `cited`: `:- fact(Id, _), not cites(Id, _, _, _, _), not cite_line(Id, _, _).` |
+| every id-bearing fact cites at least one source | constraint `cited`: `:- fact(Id, _), not cites(Id, _, _, _, _).`; the first extracted table adds `not cite_line(Id, _, _)` with `cite_line` |
 | a citation names a known document, in its declared form, `First <= Last`, lines from 1 and bytes from 0 | domain-typed `Doc` column, `cites_form`, intervals, and `range_order :: :- cites(Id, _, _, A, B), A > B.` |
-| every document but usim names a release file under `sys/` and a 64-digit hex digest | `release_file` and `commit` each `lone per doc`; `two_sources :: :- release_file(D, _, _), commit(D, _).` and `no_source :: :- document(D, _), not release_file(D, _, _), not commit(D, _).`; `release_path :: :- release_file(_, F, _), substr(F, 1, 4) != "sys/".`, and the digest's length 64 with every byte in a closed `hex_digit` vocabulary |
+| every document but usim names a release file under `sys/` and a 64-digit hex digest | `release_file` and `commit` each `lone per doc`; `two_sources :: :- release_file(D, _, _), commit(D, _).` and `no_source :: :- document(D, _), not release_file(D, _, _), not commit(D, _).`; `release_path :: :- release_file(_, F, _), substr(F, 1, 4) != "sys/".`, and `digest_length` (64) and `digest_hex`, every byte, through a `byte_position` relation of 1 to 64, in a closed `hex_digit` vocabulary |
 | usim's commit is `reference/usim.pin`'s | Ruby, on the exported metadata: the pin is a file outside the profile |
 | names are unique within each list | `lone per` on the list's key (`lone per (device, name)`) |
 | a status is one of the table's statuses | `status`'s domain-typed column |
@@ -208,10 +212,10 @@ home after conversion:
 | an unverified or oracle-only fact has a default | `default_needed :: :- status(Id, S), S != derived, not default(Id, _).` |
 | every unproven fact names the basis of its default | devices only, in `rules/devices.dl`: `basis_needed :: :- status(Id, _), devices_fact(Id, _), not default_basis(Id, _).`; cadr has oracle-only entries without a basis |
 | a disputed fact (a discrepancy or a basis) has a basis in the closed set | `disputed_basis :: :- discrepancy(Id, _), not default_basis(Id, _).`; the set is `default_basis`'s domain |
-| a derived fact has a rule and at least one source fact, each of which exists | `derived_rule :: :- status(Id, derived), not rule(Id, _).`, the same for `derived_from`, and `derived_from`'s second column typed by `fact` |
-| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled :: :- confirm(Id, _), not status(Id, _).` and one per relation |
+| a derived fact has a rule and at least one source fact, each of which exists | `derived_rule :: :- status(Id, derived), not rule(Id, _).`, `derived_sources` the same for `derived_from`, and `derived_from`'s second column typed by `fact` |
+| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled_confirm :: :- confirm(Id, _), not status(Id, _).` and one per relation (`settled_default`, ...) |
 | every discrepancy is on an unverified fact | `disputed :: :- discrepancy(Id, _), not status(Id, unverified).` devices' rule; cadr's data meets it and adopts it |
-| a safety reason goes with the safety basis, and only with it | `safety_basis :: :- default_basis(Id, safety), not safety(Id, _).` and its converse |
+| a safety reason goes with the safety basis, and only with it | `safety_basis :: :- default_basis(Id, safety), not safety(Id, _).` and its converse `safety_reason` |
 | a usim-based default has a usim citation | `usim_basis :: :- default_basis(Id, usim), not cite_file(Id, usim, _, _, _).` |
 | an unused-based default has a census | `unused_basis :: :- default_basis(Id, unused), not census(Id, _).` |
 | `documents_agree` has no discrepancy | `agree_basis :: :- default_basis(Id, documents_agree), discrepancy(Id, _).` |
@@ -221,7 +225,7 @@ home after conversion:
 | an oracle-only fact is named in `docs/compatibility.md` | Ruby, on the exported metadata: prose |
 | `census` marks exactly the entries whose form no loaded word has | `tools/ucode-census`, reading the exported `census` and `status` relations once cadr converts (section 9) |
 | a conflict names a fact of the table | `conflicts_with`'s second column typed by `fact` |
-| every required text (confirm, default, rule, safety, census, discrepancy) is not blank | `text(Id, T)` unites them; `blank :: :- text(Id, T), length(T) = 0.` and `blank_edge :: :- text(Id, T), E = substr(T, 1, 1), blank_byte(E).` with the same for the last byte, `blank_byte` the closed set `" "`, `"\t"`, `"\n"`, `"\r"`; so a text is non-empty and trimmed, which is stricter than Ruby's `strip.empty?` and implies it |
+| every required text (confirm, default, rule, safety, census, discrepancy, and a table's own, such as a device record field's rule) is not blank | `text(Owner, T)` unites them, a table's rules file adding its own; `blank :: :- text(Id, T), length(T) = 0.` and `blank_start :: :- text(Id, T), E = substr(T, 1, 1), blank_byte(E).` with `blank_end` for the last byte, `blank_byte` the closed set `" "`, `"\t"`, `"\n"`, `"\r"`; so a text is non-empty and trimmed, which is stricter than Ruby's `strip.empty?` and implies it |
 
 A JSON key that has no row in this mapping makes the converter fail, so no
 metadata is dropped in silence.
@@ -249,7 +253,7 @@ are cadr's words and their bit fields.
 | widths sum to the word | a size per layout or word (`lsize(L, Bytes) one per layout`, `word_bits`) and `fills`: the last field ends there |
 | alignment | `aligned :: :- flat(L, N, O, Leaf, F), field(Leaf, F, _, T, _), width(T, S), O mod S != 0.`, over the expansion, so a nested layout at an odd offset fails too |
 | a mask fits its type | `mask_fits :: :- value(L, N, M), size(L, N, S), shr(M, min(8 * S, 53)) != 0, MO = oct(M, 1).` (`shr` counts at most 53 bits, so a u64 mask is bounded by its declared interval) |
-| a device block is an even number of u32 | `devs_even :: :- devs_block(T, _), W = sum(C) { devs_field(T, _, _, C) }, W mod 2 != 0.` |
+| a device block is an even number of u32 | `devs_even :: :- devs_block(D, T, _), W = sum(C) { devs_field(D, _, _, C, _, _, _) }, W mod 2 != 0.` |
 | a mask is the OR of its fields | `mask_or :: :- word(W, M), M != bor(F) { bits(W, _, F) }.` |
 | a code range is covered once | a declared range relation (`code(0..N-1)`, derived by a bounded recursive rule) and `#decl entry(code: code, ...) one per code` |
 | a reference resolves | a domain-typed column, or `known :: :- ref(_, X), not entry(X, _).` across tables |
@@ -453,7 +457,8 @@ things, and each has a guard:
    tool test that feeds a broken copy of the facts and asserts the
    violation's label (for state-image, `test_state_layout.rb`'s overlap,
    gap and odd device block cases; its contract-table cases stay with the
-   Ruby check of section 3), plus a case per new constraint. Section 8
+   Ruby check of section 3; for devices, `test_device_rules.rb`), plus a
+   case per new constraint. Section 8
    lists the violations a scratch conversion's constraints draw on
    hand-broken copies.
 2. **Return wrong rows.** At conversion the loader's model and the
@@ -530,12 +535,24 @@ steps, so the default limits hold with a wide margin. Each constraint
 has a hand-broken copy of the facts in `tests/tools/test_state_layout.rb`
 that draws its label.
 
-Provisional: `devices.json` (4,198 JSON lines) and `cadr.json` (1,327
-lines, but dense) are expected to land between the two rows, a second or
-two each under BWK awk, so `make generate` grows by a few seconds. The
-devices pilot measures it; if a table takes more than about 5 s, its
-loader caches the export under `$(BUILD)` keyed by the digests of its
-input files, and nothing else changes.
+The device table (`devices.dl` with `documents.dl`, 1,010 facts;
+`rules/metadata.dl` and `rules/devices.dl`, 52 declarations, 25 rules,
+55 constraints) and the two-table run state-image's loader makes, wall
+time, median of five runs:
+
+| Run | BWK awk 20200816 | mawk 1.3.4 | gawk |
+|---|---|---|---|
+| devices: check and export | 0.65 s | 0.33 s | 0.46 s |
+| state-image with devices: check and export | 0.84 s | 0.44 s | 0.61 s |
+| the two-table export under `-D naive` | 2.5 s | | |
+| the two-table export under `-I` | 1.2 s | | |
+
+`LM::Devices.load` takes 0.73 s and `LM::StateLayout.load` 0.92 s, Ruby
+start-up included, far inside the 5 s budget, so no loader caches its
+export. If a table takes more than about 5 s, its loader caches the
+export under `$(BUILD)` keyed by the digests of its input files, and
+nothing else changes. The device table's 61 negative cases take 7 s of
+wall time run in parallel (58 s of CPU).
 
 ## 9. Conversion and pilot order
 
@@ -620,6 +637,54 @@ there, this document records the stop, and the owner decides whether
 `state-image` keeps its conversion. Each later table is weighed the same
 way on its own; `transport` and `isa` first need the question whether
 their kept consumers outlive the macro-level code (`TODO.md`).
+
+**The devices pilot.** Before and after, across the whole system
+(code lines are non-blank, non-comment lines):
+
+| | JSON form | Datalog form |
+|---|---|---|
+| data | `devices.json`, 4,254 lines, nested lists with optional keys | `devices.dl` (963 facts) and `documents.dl` (47 facts), one fact per line |
+| checks of the table itself | 15 of 22 Ruby tests, 219 code lines with the other 7 and the helpers | 55 labelled constraints and 52 declarations: `rules/metadata.dl` 104 lines (shared by every cited table), `rules/devices.dl` 70 lines |
+| checks against other files | 7 of the same Ruby tests | 7 Ruby tests, 78 code lines, on the loaded model (io.json, cadr.json, the usim pin, `TODO.md`, compatibility) |
+| loading | none for the tests (they read the JSON); 20 lines in `LM::StateLayout` | `LM::Devices`, 90 lines (four `Data` types, the column lists); `LM::StateLayout` reads the record from the same run; `LM::Datalog`'s id-to-fact check, 10 lines |
+| negative cases | none | 61 tests, about 190 code lines |
+| run time | Ruby only | 0.65 s per load of the table (BWK awk), state-image's load 0.29 s to 0.92 s |
+
+What it adds to a maintainer's model: fact ids with a prefix per list,
+the `fact` feed and the loader's check of it, the convention that only
+an id-bearing relation's first column is named `id`, the split between
+shared and table rules, the two-table run's file lists, and for each new
+column three places to name it (the facts, the declaration and, when a
+loader reads it, its column list) plus a negative case per new
+constraint. What it removes: the JSON's optional keys and nesting, the
+hand-written traversals (`entries`, `registers_of`, the octal parsing)
+and the Ruby odd-block check. What it gains that is not mechanism:
+every violation is reported, labelled, with its row, rather than the
+first failed assertion; eleven checks are stricter than the Ruby ones
+(trimmed texts, a register range that ends before it starts, dense
+field order, flag bits, bounds and reserved marks that name no field,
+the tag's letters byte by byte); and the metadata rules are stated once
+for every table that converts later.
+
+awklog needed three workarounds, none a defect: a `lone per` that names
+every column is refused (a relation never holds a row twice), so
+`devs_reserved` has no multiplicity; there are no regular expressions,
+so the tag and digest checks go byte by byte through `byte_position`,
+and the bound rule's wording through `index(lower(R), ...)`; and the
+reference evaluator (`-D naive`) is three times slower than the default
+on the two-table run, which the equivalence test pays.
+
+By section 10's measure the devices conversion does not remove more
+mechanism than it adds: the 141 code lines of Ruby checks it deletes
+become 174 lines of Datalog, and the loader, the id
+conventions and the negative cases come on top. Its gains are in the
+quality of checking, and the shared metadata rules pay back only for
+tables that convert later. Recommendation: stop the move here and
+convert neither `cadr` nor the later tables. The rule above sends
+`devices` back to JSON; the recommendation is instead that `devices` and
+`state-image` keep their conversion, since its checks are stricter and
+each further table, not these two, is where the cost recurs. The owner
+decides, and this section then states the decision.
 
 ## 11. Limits
 

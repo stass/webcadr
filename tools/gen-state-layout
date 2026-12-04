@@ -4,7 +4,7 @@
 # frozen_string_literal: true
 
 # Writes the C field tables of state image version 3 to standard output,
-# from PROFILE-DIR/state-image.dl and PROFILE-DIR/devices.json, after
+# from PROFILE-DIR/state-image.dl and PROFILE-DIR/devices.dl, after
 # PROFILE-DIR/rules/state-image.dl has checked the layouts (every byte of
 # every layout in exactly one field, among the rest) and the layout tables
 # of CONTRACT (docs/state-contract.md) give the same offsets and widths.

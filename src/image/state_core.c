@@ -15,7 +15,7 @@
 #include "lm/sha256.h"
 
 /*
- * The DEVS blocks, in devices.json devs order, and the model state each
+ * The DEVS blocks, in devices.dl devs order, and the model state each
  * one is: its fields in the block's order, the block's pad, where it has
  * one, not stored (device contract 2).
  */
@@ -30,7 +30,7 @@ _Static_assert(sizeof(lm_cadr_tvds_t) == 4u * LM_STATE_DEVS_TVDS_PAD, "TVDS is t
 _Static_assert(sizeof(lm_cadr_chao_t) == 4u * (LM_STATE_DEVS_CHAO_TRANSMIT_BUFFER + LM_CADR_CHAOS_BUFFER_WORDS),
                "CHAO is the interface's state");
 
-/* Each state structure holds its block's fields at their words (devices.json devs_fields). */
+/* Each state structure holds its block's fields at their words (devices.dl devs_fields). */
 #define AT(type, field, word) (offsetof(type, field) == 4u * (word))
 _Static_assert(AT(lm_cadr_busi_t, interrupt_status, LM_STATE_DEVS_BUSI_INTERRUPT_STATUS) &&
                    AT(lm_cadr_busi_t, error_status, LM_STATE_DEVS_BUSI_ERROR_STATUS),

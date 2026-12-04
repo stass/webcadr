@@ -9,7 +9,7 @@
 
 #include "lm/cadr_tv.h"
 
-/* Control register offsets from 17377760 (devices.json tv registers). */
+/* Control register offsets from 17377760 (devices.dl tv registers). */
 enum {
 	REG_MODE,             /* read and write: mode */
 	REG_SYNC_DATA,        /* sync_ram[sync_pointer], with vertical_spacing bit 7 */

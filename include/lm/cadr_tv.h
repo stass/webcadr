@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The TV (docs/device-contract.md section 8; profiles/100/devices.json tv):
+ * The TV (docs/device-contract.md section 8; profiles/100/devices.dl tv):
  * the TV memory at Xbus 17000000-17077777 and the control registers at
  * 17377760-17377767.
  *
@@ -45,7 +45,7 @@
 #define LM_CADR_TV_MODE_VERTICAL (UINT32_C(1) << 4)
 
 /*
- * The TVDS block of the device record (device contract 2; devices.json
+ * The TVDS block of the device record (device contract 2; devices.dl
  * tv devs_fields), in its order; the pad field is the record's. The guest
  * changes every field through the registers; the tick sets mode bit 4;
  * power-on clears every field; the bus reset clears mode bit 4 and

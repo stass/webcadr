@@ -18,7 +18,7 @@
 
 #include "lm/cadr_iob.h"
 
-/* Register addresses (devices.json iob registers; device contract 7.1). */
+/* Register addresses (devices.dl iob registers; device contract 7.1). */
 #define REG_KEYBOARD_LOW 0764100u
 #define REG_KEYBOARD_HIGH 0764102u
 #define REG_MOUSE_Y 0764104u

@@ -706,7 +706,7 @@ LM_TEST(cadr_chaos_present_ignores_slots_without_a_request_and_unknown_devices)
 	LM_CHECK(vector_pending(LM_CADR_IOB_VECTOR_MOUSE));
 }
 
-/* The state-image reader's rules for the CHAO block (device contract 2.1; devices.json devs_fields). */
+/* The state-image reader's rules for the CHAO block (device contract 2.1; devices.dl devs_fields). */
 static bool
 record_valid(const lm_cadr_chao_t *s)
 {

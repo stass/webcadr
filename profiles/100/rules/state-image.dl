@@ -17,7 +17,7 @@
 % part ends there. A layout with a contract table is the n-th layout
 % table (first cell Offset) of the contract's sections 2 and 3, which
 % tools/gen-state-layout compares with it. The DEVS section holds the
-% device record, devices.json devs (device contract 2).
+% device record, devices.dl devs (device contract 2).
 %
 % Reading awklog (its language is the upstream README that
 % vendor/awklog/README names): a #decl gives a relation's columns; a

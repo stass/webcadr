@@ -158,7 +158,7 @@ placeholder_reset(void *context, lm_cadr_reset_t kind)
 }
 
 /*
- * The bus interface (device contract 3; devices.json bus_interface): its
+ * The bus interface (device contract 3; devices.dl bus_interface): its
  * registers by Unibus byte address, and the bits a write of each takes.
  */
 #define BUSI_INTERRUPT_STATUS 0766040u

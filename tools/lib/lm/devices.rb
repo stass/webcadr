@@ -12,7 +12,8 @@ module LM
   # declarations and constraints check the citations, the marks, the
   # register ranges and the device record; those files list every check.
   #
-  # The model holds what the checks Datalog does not make read: each
+  # The model holds what the Ruby checks, the ones Datalog does not make,
+  # read: each
   # device's registers with their address ranges and io.json names, and
   # the cadr.json ranges they lie in, the cited entries by id, and the
   # exported citation and mark relations (tests/tools/test_profile_devices.rb

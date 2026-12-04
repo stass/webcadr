@@ -441,11 +441,11 @@ The disk is synchronous: a transfer completes inside the step that starts
 it, as the oracle's does (E5). A base read that fails or a full overlay
 stops the run, and the engine never fabricates a controller status; a
 disk address outside the geometry is the guest-visible seek error the
-oracle reports (`devices.json`).
+oracle reports (`devices.dl`).
 
 ### 7.2 Devices
 
-Each device is its registers at their bus addresses (`devices.json`,
+Each device is its registers at their bus addresses (`devices.dl`,
 agreeing with `io.json`), an interrupt request and a reset entry. The
 interrupt microcode fills the
 guest's buffers, as on the CADR. The device models are
@@ -474,7 +474,7 @@ frame interrupt: its enable bit is clear from power-on and nothing in a
 boot sets it. The TV still sets its vertical flag at every frame, which
 the microcode finds at its next Xbus interrupt entry and answers with the
 60-cycle work: the Chaosnet retry, the disk idle count, mouse tracking
-and the sequence-break clock (`profiles/100/devices.json` `vertical_interrupt`,
+and the sequence-break clock (`profiles/100/devices.dl` `vertical_interrupt`,
 E12). The reference fork sets the flag as the CADR does, so that work
 runs in deterministic mode too.
 

@@ -1282,7 +1282,7 @@ business, kept in A memory (`interrupt_control`
 
 The interrupt request is one derived bit: the OR of bits 14 (Xbus) and
 15 (Unibus) of the bus interface's interrupt status (`interrupt_control`
-`request` [D]; `devices.json` `interrupts` `processor_request`). It is
+`request` [D]; `devices.dl` `interrupts` `processor_request`). It is
 not stored in the processor: a JUMP reads the interrupt status as it is
 when its condition is evaluated.
 
@@ -1303,9 +1303,9 @@ The two status bits are the devices' to set and clear (device contract
 
 * Bit 15, with the vector in bits 9-2, is set when a Unibus device
   raises an interrupt while interrupt-status bit 10 is set
-  (`devices.json` `interrupts` `unibus_acceptance` [D]).
+  (`devices.dl` `interrupts` `unibus_acceptance` [D]).
 * Bit 14 is a latch an Xbus device sets when it raises its interrupt,
-  cleared only by the disk controller's command writes (`devices.json`
+  cleared only by the disk controller's command writes (`devices.dl`
   `interrupts` `xbus_line` [D]).
 
 A device changes them inside the step whose cycle writes one of its
@@ -1316,12 +1316,12 @@ engine section 9 gives.
 
 Every execution of destination 2 with O bit 28 set resets the busses,
 in that step, after the four bits are stored (`interrupt_control`
-`bus_reset` [D]; `devices.json` `bus_reset` `trigger`). A write with bit
+`bus_reset` [D]; `devices.dl` `bus_reset` `trigger`). A write with bit
 28 clear resets nothing, whatever the bit held before; the memo's reset
 on the change from 1 to 0 is the discrepancy.
 
 A bus reset calls each device's reset entry, with the effect the device
-contract gives (device contract 5; `devices.json` `bus_reset`): the bus
+contract gives (device contract 5; `devices.dl` `bus_reset`): the bus
 interface's error status is cleared and its interrupt status kept [D],
 and the disk controller, the I/O board, the TV and the Chaosnet
 interface keep their state [D]. It does not reach the processor: not the
@@ -1579,7 +1579,7 @@ PROM word 0. This is the reference's record of the first two steps
 
 ## 13. Defaults in force
 
-Each row is a `cadr.json` entry, or a `devices.json` entry where the
+Each row is a `cadr.json` entry, or a `devices.dl` entry where the
 row says so, whose status is `unverified` or `oracle-only` and on which
 a rule of sections 1 to 12 rests. The rule is
 the entry's `default`. The entry's `default_basis` gives the basis and
@@ -1639,8 +1639,8 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `bus_interface_registers` `error_status` | 8.7 |
 | `spy_registers` `Mode register` | 8.8, 11.1, 12.1 |
 | `spy_registers` `Flag Register 1`, `Flag Register 2`, `Clock control`, `OPC control` | 8.8 |
-| `devices.json` `interrupts` `unibus_acceptance`, `xbus_line` | 10.4 |
-| `devices.json` `bus_reset` `bus_interface`, `disk_controller`, `iob`, `tv`, `chaosnet` | 10.5 |
+| `devices.dl` `interrupts` `unibus_acceptance`, `xbus_line` | 10.4 |
+| `devices.dl` `bus_reset` `bus_interface`, `disk_controller`, `iob`, `tv`, `chaosnet` | 10.5 |
 | `reset_and_boot` `prom_geometry` | 1, 11.1, 11.2 |
 | `reset_and_boot` `prom_exit` | 11.3 |
 | `reset_and_boot` `reset` | 12.2 |
@@ -1708,6 +1708,6 @@ states it.
 | 5 | **Reset's enabling of the PROM.** Reset's clearing of mode bit 5 is a change like any other and takes effect after the next step's fetch (11.3 rule 2), as in the reference, which fetches one word ahead | One rule serves every change of the bit, and reset is not among the functions that change the generation. The alternative, a reset that enables the PROM at once, differs only in the source of one inhibited fetch after a boot signal on a running machine, which no lockstep run compares |
 | 6 | **A pending OA value at the boot signal.** The boot signal clears it (12.3), as the reference fork's boot does (`reset_and_boot` `boot_oa`) | The boot signal is the user's way out of a stuck machine and must not depend on the step it falls on. A boot signal inside a lockstep run compares |
 | 7 | **LC at the end of the address space.** LC wraps modulo 2^26 (10.2), and the wrap does not touch interrupt control; the reference fork masks its sum the same way, and `instruction_stream` `lc_wrap` is settled by the memo's width | The machine state holds LC as 26 bits and could hold a carry out of LC only with five more bits of state that exist to match it |
-| 8 | **The mouse.** The I/O board's mouse is the documents' 12-bit counters, which the reference fork applies (device contract 7.3; `devices.json` `mouse_input`) | upstream usim's host writes into A memory give the host a path into the processor's internal memory, which no device has |
+| 8 | **The mouse.** The I/O board's mouse is the documents' 12-bit counters, which the reference fork applies (device contract 7.3; `devices.dl` `mouse_input`) | upstream usim's host writes into A memory give the host a path into the processor's internal memory, which no device has |
 | 9 | **The boundary stop.** `BOUNDARY` is a resumable stop taken before any of a boundary's work, and never before the first step of a call to `lm_run`; the reference fork's adapter exports before its deliveries (engine 7.1 and section 10) | The stop needs no state, and an image cut at it is the machine before the boundary, which is what the fork then exports |
 | 10 | **The meaning of `deviation`.** A departure from usim that the reference fork is to adopt: the entry gives usim's behaviour as its `discrepancy`, and a `TODO.md` item names the entry for the fork change (engine 4.2) | A deviation is not a question left open. It ends when the fork changes: the entry is then settled if a document or schematic sheet shows the fork's behaviour, and otherwise its basis is `usim` |

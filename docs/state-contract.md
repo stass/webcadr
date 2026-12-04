@@ -170,7 +170,7 @@ free of wrap-around.
 
 Every device register of engine 8.2, and the TV memory, is in the device
 record, DEVS (section 3.8), in the blocks the device contract gives
-(device contract 2; `devices.json` `devs`): the bus interface's
+(device contract 2; `devices.dl` `devs`): the bus interface's
 interrupt and error status, the disk controller, and the IOB, TV and
 Chaosnet blocks that follow them. The Unibus map is not modelled: every
 access to its registers (766140-766176) or its window stops
@@ -258,7 +258,7 @@ the width in bytes and one kind:
   name, a version);
 * `any`: every value is valid (a digest, a word).
 
-The device record's layout is `devices.json` `devs` and each device's
+The device record's layout is `devices.dl` `devs` and each device's
 `devs_fields` (device contract 2): u32 fields only, each with its mask
 and rule, so every byte of the record is a block header or a field by
 construction. The C reader and writer, the Ruby validator and the W1,
@@ -449,7 +449,7 @@ since an image travels to other hosts.
 
 The payload is the device record exactly as device contract section 2
 gives it: a u32 record version and a reserved u32, then one block per
-device in the order `devices.json` `devs` lists them, each a 4-byte tag, a u32 byte length
+device in the order `devices.dl` `devs` lists them, each a 4-byte tag, a u32 byte length
 and the device's u32 fields. The device contract defines one record
 version at a time, and a reader knows exactly that one. Every field has
 a mask and may have a rule (`devs_fields`); the rules include each

@@ -275,7 +275,9 @@ fails rather than write output from a malformed one. The set:
   `tools/lib/lm/state_layout.rb`) writes from the facts
   `profiles/100/state-image.dl`, checked by
   `profiles/100/rules/state-image.dl` (run by the vendored awklog with
-  `$(AWK)`), and `profiles/100/devices.json` `devs`:
+  `$(AWK)`), and the device record of `profiles/100/devices.dl`, checked
+  in the same run by `profiles/100/rules/devices.dl` and
+  `profiles/100/rules/metadata.dl`:
   the offset, element count and mask of every field of state image
   version 3, a field table per layout, the section table and the device
   record's blocks and fields, which the C reader and writer take. The Ruby

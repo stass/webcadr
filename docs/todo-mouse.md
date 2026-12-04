@@ -1,7 +1,7 @@
 # Open work: the mouse event
 
 The mouse event is specified in `docs/device-contract.md` 7.3 (the
-device and the `mouse` line) and `profiles/100/devices.json` iob
+device and the `mouse` line) and `profiles/100/devices.dl` iob
 `mouse_input`. The usim fork applies, records and replays it; what
 remains is the fork's other backends and the pointer capture decision
 (section 1), and S4.2's scripted pointer session, which uses it

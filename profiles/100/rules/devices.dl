@@ -26,8 +26,9 @@ bus(unibus).
 
 % ---- The facts of devices.dl ----
 
-% The record: its version, its reserved u32 count after the version, and
-% one block per device in the order the payload holds them.
+% The record: its version, its reserved u32 count after the version, the
+% design section that defines it and its framing in prose; and one block
+% per device in the order the payload holds them.
 #decl devs_record(version: 1..1, reserved_words: 1..1, design: string, statement: string) one.
 #decl devs_block(device: device, tag: string, ordinal: 0..255) one per device, lone per tag, lone per ordinal.
 
@@ -71,6 +72,7 @@ devices_fact(I, behaviour) :- behaviour(I, _, _).
 devices_fact(I, interrupt) :- interrupt(I, _).
 devices_fact(I, bus_reset) :- bus_reset(I, _).
 fact(I, R) :- devices_fact(I, R).
+% A record field's rule is a required text, owned by the field's name.
 text(F, R) :- devs_field(_, _, F, _, _, _, R).
 
 % ---- Derived relations the loaders read ----

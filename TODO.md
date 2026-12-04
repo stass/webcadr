@@ -71,7 +71,7 @@ that falls outside or between its packages.
   session would observe them and settle the mouse and clock rows; the
   S4.2 pointer session is such a run for the mouse.
 - [High] usim fork (`tv.c`, `ucode.c`) and T0 (the TV and bus-interface
-  devices; `devices.json` `tv` `vertical_interrupt`, `interrupts`
+  devices; `devices.dl` `tv` `vertical_interrupt`, `interrupts`
   `xbus_line`; docs/device-contract.md 4, 8.2): the TV's Xbus request
   is latched into interrupt-status bit 14 at a tick and falls only at a
   disk command write, where the CADR requests exactly while mode bits 3
@@ -90,7 +90,7 @@ that falls outside or between its packages.
   docs/state-contract.md format note). Tests: a mode write clearing bit
   4 drops bit 14 with no disk request held; a disk command write while
   the TV level holds leaves it set; a bus reset clearing bit 4 drops
-  the TV's part. Update `devices.json` `tv` `vertical_interrupt` and
+  the TV's part. Update `devices.dl` `tv` `vertical_interrupt` and
   `interrupts` `xbus_line`, and contract sections 2, 3 (the 766040
   read), 4, 5 (bus reset), 6.7 and 8.2, in the same change. A fork
   build with this rule (`/Volumes/Optaine/lispm/s44-level/level.patch`)
@@ -208,7 +208,7 @@ that falls outside or between its packages.
 - [Low] usim fork, triage: which Chaosnet CSR bits a write leaves as
   written rests on `CHAOS_CSR_LOST_COUNT`, which `uch11-backend.h` gives as
   bit 11 while usim also includes headers under `chaos/` that the licence
-  rule keeps unread (`profiles/100/devices.json` chaos `csr`). Write 017000
+  rule keeps unread (`profiles/100/devices.dl` chaos `csr`). Write 017000
   to the CSR in an oracle run with no packet moving and read it back; the
   bits of 9-12 that do not stick are the mask.
 - [Low] usim fork (`adapter-export.c` `adapter_export_after_step`):
@@ -283,14 +283,11 @@ that falls outside or between its packages.
   tool-only disassembler and census) are macro-level code; settle whether
   they outlive the microcode engine before converting either to Datalog
   (docs/profile-datalog.md 10).
-- [Medium] Datalog profile pilots (docs/profile-datalog.md 9): convert
-  devices.json (the decision point), then cadr.json, each in its own
-  change with `tools/lib/lm/datalog.rb`, byte-identical generated headers
-  and the negative tests kept in facts form. The devices conversion moves
-  `tools/lib/lm/state_layout.rb`'s odd-device-block check into
-  `rules/devices.dl`, and adds `tools/lib/lm/datalog.rb`'s check that
-  every row of an id-bearing relation feeds `fact` (design section 2),
-  which state-image, having no ids, does not need.
+- [Medium] Datalog profile tables, the owner's decision
+  (docs/profile-datalog.md 10, "The devices pilot"): the devices
+  conversion does not remove more mechanism than it adds. Decide whether
+  `devices` and `state-image` stay converted and whether `cadr` converts,
+  then edit section 10's rule in place to say what was decided.
 - [Low] tools/gen-disk-layout: 36 structural checks and no
   `tests/tools/test_gen_disk_layout.rb`; add one.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
@@ -687,7 +684,7 @@ that falls outside or between its packages.
   load_disk.c, tools/lm/checkpoint.c or `state.json`, which the version 3
   image code replaced (spec role).
 
-- [Medium] profiles/100/devices.json `devs_fields`, src/image/state_image.c
+- [Medium] profiles/100/devices.dl `devs_fields`, src/image/state_image.c
   `device_rules`, tools/lib/lm/state_image.rb `disk_controller` and
   `chaosnet`: the device record's cross-field rules (V4: the disk
   controller's reset condition and CCW cycle, the Chaosnet receive
@@ -861,7 +858,7 @@ that falls outside or between its packages.
 
 ### Devices
 
-- [Low] profiles/100/devices.json and cadr.json `confirm` fields that
+- [Low] profiles/100/devices.dl and cadr.json `confirm` fields that
   name H11 (the `bus_reset` entries, `interrupt_control` `bus_reset` and
   the disk controller's register entries) still name "lockstep over the
   boot" as what confirms them. That lockstep has run
@@ -911,7 +908,7 @@ that falls outside or between its packages.
 - [Low] include/lm/cadr_memory.h `LM_CADR_UNIBUS_CHAOS_FIRST`/`LAST`,
   src/cadr/chaos.c `REG_`: the Chaosnet interface's range and register
   addresses are written by hand; cadr.json has no range of its own for
-  them (they lie inside `iob`) and nothing ties them to devices.json
+  them (they lie inside `iob`) and nothing ties them to devices.dl
   `chaosnet` `registers`. Give cadr.json a `chaosnet` range (specification
   role) so the route comes from the generated table, or have
   tests/tools/test_profile_devices.rb check the constants.

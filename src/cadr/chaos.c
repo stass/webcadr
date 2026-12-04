@@ -30,7 +30,7 @@
 
 #include "lm/state_layout.h"
 
-/* Register addresses (devices.json chaosnet registers; device contract 9.1). */
+/* Register addresses (devices.dl chaosnet registers; device contract 9.1). */
 #define REG_CSR 0764140u
 #define REG_HOST_ADDRESS 0764142u /* read: host_address; write: the transmit buffer */
 #define REG_RECEIVE 0764144u

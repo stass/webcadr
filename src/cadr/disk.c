@@ -9,7 +9,7 @@
 
 #include "lm/cadr_disk.h"
 
-/* Register offsets from 17377774 (devices.json disk_controller registers). */
+/* Register offsets from 17377774 (devices.dl disk_controller registers). */
 enum {
 	REG_STATUS_COMMAND,  /* read: status (6.3); write: command (6.4) */
 	REG_ADDRESS_CLP,     /* read: memory address; write: CLP */
@@ -33,7 +33,7 @@ enum {
 #define CODE_READ_COMPARE 010u
 #define CODE_WRITE 011u
 
-/* Disk-address fields (devices.json disk_controller disk_address). */
+/* Disk-address fields (devices.dl disk_controller disk_address). */
 #define ADDRESS_UNIT(a) (((a) >> 28) & 07u)
 #define ADDRESS_CYLINDER(a) (((a) >> 16) & 07777u)
 #define ADDRESS_HEAD(a) (((a) >> 8) & 0377u)

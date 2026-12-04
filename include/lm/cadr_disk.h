@@ -3,7 +3,7 @@
 
 /*
  * The disk controller (docs/device-contract.md section 6;
- * profiles/100/devices.json disk_controller): four Xbus registers at
+ * profiles/100/devices.dl disk_controller): four Xbus registers at
  * 17377774-17377777 over unit 0, the attached disk, and seven off-line
  * units.
  *
@@ -55,7 +55,7 @@
 #define LM_CADR_DISK_BLOCKS_PER_TRACK_MAX 0400u
 
 /*
- * The DSKC block of the device record (device contract 2; devices.json
+ * The DSKC block of the device record (device contract 2; devices.dl
  * devs_fields), whose pad field is the record's, not the model's.
  */
 typedef struct lm_cadr_dskc {

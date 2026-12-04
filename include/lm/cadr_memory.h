@@ -121,7 +121,7 @@ lm_cadr_physical_result_t lm_cadr_physical_page(const lm_cadr_physical_t *memory
 void lm_cadr_physical_reset_frame(lm_cadr_physical_t *memory, uint32_t frame, bool present);
 
 /*
- * The devices of profiles/100/devices.json a host attaches, by the
+ * The devices of profiles/100/devices.dl a host attaches, by the
  * cadr.json address ranges each one names (8.7). The Chaosnet interface's
  * registers lie inside the Unibus range iob (device contract 1); its slot
  * answers them and the I/O board's the rest of the range. The bus
@@ -137,7 +137,7 @@ typedef enum lm_cadr_device {
 } lm_cadr_device_t;
 
 /*
- * The Chaosnet interface's registers (device contract 1, 9.1; devices.json
+ * The Chaosnet interface's registers (device contract 1, 9.1; devices.dl
  * chaosnet registers 764140-764154, and 764156, which usim also decodes).
  * cadr.json has no range of their own; they lie inside iob.
  */

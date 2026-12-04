@@ -223,7 +223,7 @@ devs_layout_covers_record(void)
 	return at == LM_STATE_DEVS_BYTES;
 }
 
-/* The device records, block by block and field by field (devices.json devs). */
+/* The device records, block by block and field by field (devices.dl devs). */
 static void
 diff_devs(diff_t *d, const uint8_t *a, const uint8_t *b)
 {
