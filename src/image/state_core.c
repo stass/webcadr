@@ -234,6 +234,42 @@ source_of(lm_state_core_t *c, block_cursor_t *cursor)
 	return s;
 }
 
+/*
+ * The partition the label's string `current` names, as IDNT records it:
+ * its name, place and the SHA-256 of its blocks in base. False when the
+ * label names no partition it holds.
+ */
+static bool
+current_partition(const lm_disk_t *base, const lm_disk_label_t *label, lm_disk_string_t current,
+                  lm_state_partition_t *out)
+{
+	for (uint32_t i = 0; i < label->partition_count; i++) {
+		const lm_disk_partition_t *p = &label->partitions[i];
+		const uint8_t *name = lm_disk_string(label, p->name);
+
+		if (p->name.length == 0 || p->name.length > LM_STATE_NAME_BYTES ||
+		    current.length != p->name.length ||
+		    !same(name, lm_disk_string(label, current), current.length))
+			continue;
+		*out = (lm_state_partition_t){.first = p->start, .length = p->size};
+		for (uint32_t k = 0; k < p->name.length; k++)
+			out->name[k] = (char)name[k];
+		return lm_disk_sha256(base, p->start, p->size, out->sha256);
+	}
+	return false;
+}
+
+bool
+lm_state_identify(const lm_disk_t *base, const lm_disk_label_t *label, lm_state_identity_t *id)
+{
+	id->disk_blocks = label->blocks;
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		id->prom_sha256[i] = lm_cadr_prom_sha256[i];
+	return lm_disk_sha256(base, 0, base->blocks, id->disk_sha256) &&
+	       current_partition(base, label, label->current_band, &id->band) &&
+	       current_partition(base, label, label->current_microload, &id->microload);
+}
+
 uint64_t
 lm_save_state_size(lm_state_core_t *c)
 {

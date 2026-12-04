@@ -33,6 +33,7 @@
 #include "lm/cadr_iob.h"
 #include "lm/cadr_memory.h"
 #include "lm/cadr_tv.h"
+#include "lm/disk.h"
 #include "lm/state_image.h"
 
 typedef struct lm_state_core {
@@ -99,6 +100,18 @@ typedef struct lm_state_core {
 lm_state_rule_t lm_load_state(lm_state_core_t *core, const uint8_t *image, size_t size,
     uint64_t limit, const uint8_t *prom, size_t prom_size, const uint8_t *imem, size_t imem_size,
     const uint8_t *dmem, size_t dmem_size);
+
+/*
+ * The identity a host declares for the base disk image it attached
+ * (lm_state_core_t identity): the label's blocks, the SHA-256 of the
+ * base's blocks, the partitions the label's current band and microload
+ * name with the SHA-256 of their blocks in the base, and the profile's
+ * PROM digest. It reads the whole base image. False when a block cannot
+ * be read or the label's current band or microload names no partition
+ * it holds; *id is then unspecified.
+ */
+bool lm_state_identify(const lm_disk_t *base, const lm_disk_label_t *label,
+    lm_state_identity_t *id);
 
 /* The size of the image lm_save_state() writes of core now. */
 uint64_t lm_save_state_size(lm_state_core_t *core);

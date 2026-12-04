@@ -13,7 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../tools/lm/events.h"
+#include "lm/events.h"
 #include "../../tools/lm/lockstep.h"
 #include "lm/address_layout.h"
 #include "lm/pht.h"
@@ -240,10 +240,22 @@ log_keys(const char *text, lm_cadr_event_t **events, size_t *count,
     uint64_t *index)
 {
 	static lm_event_log_t log;
+	const char *rule;
 
+	*events = NULL;
+	*count = 0;
 	if (parse_log(text, &log) != NULL)
 		return "the log is refused";
-	return lm_event_log_keys(&log, events, count, index);
+	if (log.events > 0 &&
+	    (*events = calloc((size_t)log.events, sizeof **events)) == NULL)
+		return "out of memory";
+	if ((rule = lm_event_log_keys(&log, *events, index)) != NULL) {
+		free(*events);
+		*events = NULL;
+		return rule;
+	}
+	*count = (size_t)log.events;
+	return NULL;
 }
 
 LM_TEST(lockstep_event_log_keys_are_the_run_loops_words_in_order)

@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * libFuzzer target for the event log reader (tools/lm/events.h,
+ * libFuzzer target for the event log reader (lm/events.h,
  * docs/lockstep.md 2): the input is checked as a whole log, and the
  * source it yields is asked for its first event.
  */
@@ -10,7 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "events.h"
+#include "lm/events.h"
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 

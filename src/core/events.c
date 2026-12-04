@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The event log reader (events.h). The log is untrusted: its size and
+ * The event log reader (lm/events.h). The log is untrusted: its size and
  * line length are bounded, every byte is printable ASCII, and every line
  * is one of the four event forms with fields within their widths.
  * Provisional (docs/lockstep.md 2): key names and the words of one packet
@@ -15,10 +15,19 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-#include <stdlib.h>
-#include <string.h>
 
-#include "events.h"
+#include "lm/events.h"
+
+/* Whether the n bytes at a and b are the same (the core has no C library). */
+static bool
+same_bytes(const char *a, const char *b, size_t n)
+{
+	for (size_t i = 0; i < n; i++) {
+		if (a[i] != b[i])
+			return false;
+	}
+	return true;
+}
 
 typedef struct cursor {
 	const char *p;
@@ -73,9 +82,11 @@ octal(cursor_t *c, unsigned bits, uint32_t *out)
 static bool
 word(cursor_t *c, const char *w)
 {
-	size_t n = strlen(w);
+	size_t n = 0;
 
-	if ((size_t)(c->end - c->p) <= n || memcmp(c->p, w, n) != 0 ||
+	while (w[n] != '\0')
+		n++;
+	if ((size_t)(c->end - c->p) <= n || !same_bytes(c->p, w, n) ||
 	    c->p[n] != ' ')
 		return false;
 	c->p += n + 1;
@@ -163,11 +174,14 @@ next_line(const lm_event_log_t *log, size_t *offset, cursor_t *c)
 {
 	const char *p = (const char *)log->bytes + *offset;
 	const char *end = (const char *)log->bytes + log->size;
-	const char *nl;
+	const char *nl = p;
 
 	if (p >= end)
 		return false;
-	nl = memchr(p, '\n', (size_t)(end - p));
+	while (nl < end && *nl != '\n')
+		nl++;
+	if (nl == end)
+		nl = NULL;
 	*c = (cursor_t){p, nl != NULL ? nl : end};
 	*offset = (size_t)((nl != NULL ? nl + 1 : end) -
 	    (const char *)log->bytes);
@@ -248,9 +262,9 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 			size_t n = (size_t)(c.end - c.p);
 
 			if (*lineno == 1 && n >= sizeof prefix - 1 &&
-			    memcmp(c.p, prefix, sizeof prefix - 1) == 0 &&
+			    same_bytes(c.p, prefix, sizeof prefix - 1) &&
 			    (n != sizeof LM_EVENTS_HEADER - 1 ||
-			    memcmp(c.p, LM_EVENTS_HEADER, n) != 0))
+			    !same_bytes(c.p, LM_EVENTS_HEADER, n)))
 				return "the header is not this version's";
 			continue;
 		}
@@ -284,17 +298,10 @@ keyboard_rule(const lm_event_t *ev)
 }
 
 const char *
-lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t **events, size_t *count,
+lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
     uint64_t *index)
 {
-	lm_cadr_event_t *out = NULL;
-
-	*events = NULL;
-	*count = 0;
 	*index = 0;
-	if (log->events > 0 &&
-	    (out = calloc((size_t)log->events, sizeof out[0])) == NULL)
-		return "out of memory";
 	for (uint64_t i = 0; i < log->events; i++) {
 		lm_event_t ev;
 		const char *rule;
@@ -302,13 +309,9 @@ lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t **events, size_t *count,
 		*index = i;
 		rule = log->source.next(log->source.ctx, i, &ev)
 		    ? keyboard_rule(&ev) : "the event cannot be read";
-		if (rule != NULL) {
-			free(out);
+		if (rule != NULL)
 			return rule;
-		}
-		out[i] = (lm_cadr_event_t){.count = ev.count, .word = ev.code};
+		events[i] = (lm_cadr_event_t){.count = ev.count, .word = ev.code};
 	}
-	*events = out;
-	*count = (size_t)log->events;
 	return NULL;
 }

@@ -12,7 +12,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#include "events.h"
 #include "file.h"
 #include "image.h"
 #include "lm/cadr_chaos.h"
@@ -22,6 +21,7 @@
 #include "lm/cadr_tv.h"
 #include "lm/devices.h"
 #include "lm/disk.h"
+#include "lm/events.h"
 #include "lm/state_core.h"
 
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
@@ -230,7 +230,6 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	lm_file_bytes_t file;
 	lm_event_log_t log;
 	lm_cadr_event_t *events = NULL;
-	size_t count = 0;
 	uint64_t at;
 	const char *rule;
 
@@ -244,13 +243,18 @@ lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, s
 	}
 	if ((rule = lm_event_log_parse(file.bytes, file.size, &log, &at)) != NULL)
 		snprintf(error, size, "%s line %" PRIu64 ": %s", path, at, rule);
-	else if ((rule = lm_event_log_keys(&log, &events, &count, &at)) != NULL)
+	else if (log.events > 0 && (events = calloc((size_t)log.events, sizeof events[0])) == NULL) {
+		rule = "out of memory";
+		snprintf(error, size, "%s", rule);
+	} else if ((rule = lm_event_log_keys(&log, events, &at)) != NULL)
 		snprintf(error, size, "%s event %" PRIu64 " (from 0): %s", path, at, rule);
 	free(file.bytes);
-	if (rule != NULL)
+	if (rule != NULL) {
+		free(events);
 		return false;
+	}
 	vm->log = events;
-	vm->log_count = count;
+	vm->log_count = (size_t)log.events;
 	return true;
 }
 
@@ -320,51 +324,18 @@ lm_micro_machine_interrupt(lm_micro_machine_t *vm)
 }
 
 /*
- * The partition the label's current band or microload names, as IDNT
- * records it: its name, place and the SHA-256 of its blocks in the base
- * image. False when the label names no partition it holds.
- */
-static bool
-current_partition(const lm_micro_machine_t *vm, lm_disk_string_t current, lm_state_partition_t *out)
-{
-	const lm_disk_label_t *label = &vm->label;
-
-	for (uint32_t i = 0; i < label->partition_count; i++) {
-		const lm_disk_partition_t *p = &label->partitions[i];
-
-		if (p->name.length == 0 || p->name.length > LM_STATE_NAME_BYTES ||
-		    current.length != p->name.length ||
-		    memcmp(lm_disk_string(label, p->name), lm_disk_string(label, current), current.length) != 0)
-			continue;
-		*out = (lm_state_partition_t){.first = p->start, .length = p->size};
-		memcpy(out->name, lm_disk_string(label, p->name), p->name.length);
-		return lm_disk_sha256(&vm->image, p->start, p->size, out->sha256);
-	}
-	return false;
-}
-
-/*
- * What the host declares about what it attached (lm/state_core.h): the
- * base disk image's blocks and SHA-256, the current band and microload,
- * and the PROM's digest. Computed once, at the first save or load, since
- * it reads the whole disk image.
+ * What the host declares about what it attached (lm_state_identify),
+ * computed once, at the first save or load, since it reads the whole disk
+ * image.
  */
 lm_state_core_t *
 lm_micro_machine_core(lm_micro_machine_t *vm, char *error, size_t size)
 {
-	lm_state_identity_t *id = &vm->core.identity;
-
 	if (vm->identified)
 		return &vm->core;
-	id->disk_blocks = vm->label.blocks;
-	memcpy(id->prom_sha256, lm_cadr_prom_sha256, LM_SHA256_BYTES);
-	if (!lm_disk_sha256(&vm->image, 0, vm->image.blocks, id->disk_sha256)) {
-		snprintf(error, size, "cannot read the disk image to hash it");
-		return NULL;
-	}
-	if (!current_partition(vm, vm->label.current_band, &id->band) ||
-	    !current_partition(vm, vm->label.current_microload, &id->microload)) {
-		snprintf(error, size, "the disk label's current band or microload names no partition");
+	if (!lm_state_identify(&vm->image, &vm->label, &vm->core.identity)) {
+		snprintf(error, size, "cannot hash the disk image, or its label's current band or "
+		                      "microload names no partition");
 		return NULL;
 	}
 	vm->identified = true;

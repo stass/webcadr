@@ -45,7 +45,7 @@ void lm_micro_machine_free(lm_micro_machine_t *vm);
 lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop);
 
 /*
- * Reads the event log at path (events.h: at most 64 MB, checked whole)
+ * Reads the event log at path (lm/events.h: at most 64 MB, checked whole)
  * and makes its keyboard words the machine's logged input
  * (lm_event_log_keys), which the run loop delivers from the machine's
  * first boundary on. False with error set, nothing changed, when the

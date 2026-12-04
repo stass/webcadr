@@ -78,7 +78,7 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 # The unit tests also cover the lockstep record, trace, event log and the
 # micro-record machine (tools/lm).
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
-	tools/lm/events.c tools/lm/tv_dump.c tools/lm/file.c \
+	tools/lm/tv_dump.c tools/lm/file.c \
 	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c \
 	tools/lm/cut.c tests/unit/small_disk.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
@@ -374,7 +374,7 @@ $(SEEDED)/state-image-seeded: tests/seeded/state_image_seeded.c $(CORE_SRCS) \
 # find the difference within the first CUT_SEEDED_STEPS steps after power-on.
 CUT_SEEDED_STEPS := 100
 CUT_SEEDED_SRCS := tests/seeded/cut_seeded.c tests/unit/small_disk.c tools/lm/cut.c \
-	tools/lm/micro_machine.c tools/lm/image.c tools/lm/file.c tools/lm/events.c
+	tools/lm/micro_machine.c tools/lm/image.c tools/lm/file.c
 $(SEEDED)/cut-seeded: $(CUT_SEEDED_SRCS) $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h tools/lm/*.h tests/unit/*.h)
 	@mkdir -p $(@D)
@@ -484,11 +484,11 @@ $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -Itools/lm -o $@ tests/fuzz/fuzz_trace.c \
 		tools/lm/lockstep.c $(CORE_SRCS)
 
-$(F)/fuzz-events: tests/fuzz/fuzz_events.c tools/lm/events.c \
-		tools/lm/events.h $(wildcard include/lm/*.h)
+$(F)/fuzz-events: tests/fuzz/fuzz_events.c src/core/events.c \
+		include/lm/events.h $(wildcard include/lm/*.h)
 	@mkdir -p $(@D)
-	$(FUZZ_CC) $(FUZZ_CFLAGS) -Itools/lm -o $@ tests/fuzz/fuzz_events.c \
-		tools/lm/events.c
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_events.c \
+		src/core/events.c
 
 $(F)/fuzz-objects: tests/fuzz/fuzz_objects.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)

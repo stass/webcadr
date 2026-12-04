@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
-#ifndef LM_TOOL_EVENTS_H
-#define LM_TOOL_EVENTS_H
+#ifndef LM_EVENTS_H
+#define LM_EVENTS_H
 
 /*
  * A replayed event log (docs/reference.md, Deterministic mode;
@@ -61,11 +61,11 @@ const char *lm_event_log_parse(const uint8_t *bytes, size_t size,
 
 /*
  * The checked log's events as the run loop's logged keyboard words
- * (lm_cadr_run_t log), in order, into *events, a new array the caller
- * frees (NULL for an empty log), and their number into *count.
+ * (lm_cadr_run_t log), in order, into events, which holds log->events
+ * entries (none for an empty log); the caller owns it.
  *
- * Returns NULL, or the rule an event breaks; then *events is NULL and
- * *index holds that event's number, from 0.
+ * Returns NULL, or the rule an event breaks; then *index holds that
+ * event's number, from 0, and the entries before it are filled.
  *
  * Refused: a chaos packet, a key given by name and type text, since the
  * run loop delivers keyboard codes only (a recording of the reference
@@ -73,10 +73,10 @@ const char *lm_event_log_parse(const uint8_t *bytes, size_t size,
  * contract 7.2), which would raise the boot signal inside a boundary's
  * work, where the reference's rule is not stated.
  *
- * The shortest event line is 9 bytes, so a 64 MB log makes at most about
- * 7.5 million events, 120 MB of array.
+ * The shortest event line is 8 bytes, so a 64 MB log makes at most about
+ * 8.4 million events, 134 MB of array.
  */
-const char *lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t **events,
-    size_t *count, uint64_t *index);
+const char *lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
+    uint64_t *index);
 
 #endif
