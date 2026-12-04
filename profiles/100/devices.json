@@ -2540,11 +2540,10 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "usim's SDL3 mouse writes the cursor position straight into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leaves the I/O board counters 0, setting only the switches and CSR bit 4.",
+          "discrepancy": "usim's SDL3 mouse writes the cursor position straight into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leaves the I/O board counters 0, setting only the switches and CSR bit 4. The documents give 12-bit counter registers; a host write into internal memory bypasses the bus access and the microcode, a path the runtime gives no host service (microcode-engine.md 8.3), and the oracle ignores the mouse under deterministic time, so lockstep cannot see the difference.",
           "confirm": "An interactive test: the cursor follows host motion at the Listener; the counter direction against TRACK-MOUSE's sign is provisional until it does",
           "default": "The documents' counters.",
-          "default_basis": "safety",
-          "safety": "A host write into internal memory bypasses the bus access and the microcode, a path the runtime gives no host service (microcode-engine.md 8.3); the oracle ignores the mouse under deterministic time, so lockstep cannot see the difference."
+          "default_basis": "deviation"
         },
         {
           "name": "iob_interrupts",

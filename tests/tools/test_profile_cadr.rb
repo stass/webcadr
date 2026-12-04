@@ -13,7 +13,8 @@ class TestProfileCadr < Minitest::Test
   TABLE = JSON.parse(File.read(File.join(PROFILE, "cadr.json"))).freeze
   WORD_BITS = (0..47)
   STATUSES = [nil, "unverified", "oracle-only"].freeze
-  BASES = %w[usim unused safety documents_agree].freeze
+  BASES = %w[usim unused safety deviation documents_agree].freeze
+  TODO_MD = File.read(File.expand_path("../../TODO.md", __dir__)).freeze
   # A code-table entry name: the assembler's mnemonic, or a stable
   # lower-case one such as reserved_13.
   SYMBOL = /\A[A-Za-z][A-Za-z0-9_+-]*\z/
@@ -252,7 +253,7 @@ class TestProfileCadr < Minitest::Test
   end
 
   # A disputed fact defaults to usim unless usim would be unsafe in the
-  # runtime or the census shows no loaded word has the form; the basis
+  # runtime, a deviation is pending, or the census shows no loaded word has the form; the basis
   # says which, and carries its evidence.
   def test_every_disputed_entry_names_the_basis_of_its_default
     entries.select { |_, entry| entry["discrepancy"] || entry["default_basis"] }.each do |where, entry|
@@ -264,6 +265,7 @@ class TestProfileCadr < Minitest::Test
       in "safety" then refute_empty entry["safety"].strip, "#{where}: safety basis needs a reason"
       in "unused" then assert entry["census"], "#{where}: unused basis needs a census member"
       in "documents_agree" then refute entry["discrepancy"], "#{where}: a discrepancy contradicts documents_agree"
+      in "deviation" then assert_deviation_is_tracked(where, entry)
       end
     end
   end
@@ -275,6 +277,14 @@ class TestProfileCadr < Minitest::Test
   end
 
   private
+
+  # A deviation departs from usim pending an owner decision: it gives usim's
+  # behaviour as its discrepancy and a TODO.md item names the entry.
+  def assert_deviation_is_tracked(where, entry)
+    refute_empty entry["discrepancy"].to_s.strip, "#{where}: a deviation gives usim's behaviour as its discrepancy"
+    name = entry.fetch("name") { where }
+    assert TODO_MD.each_line.any? { _1.include?("`#{name}`") }, "#{where}: no TODO.md line names the deviation"
+  end
 
   def fields = TABLE["fields"]
 

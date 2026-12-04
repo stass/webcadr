@@ -1159,7 +1159,8 @@ In usim LC shares a variable with a copy of interrupt-control bits
 source 11 then returns until interrupt control is next written. T0
 holds LC as 26 bits and does not reproduce the carry. Only macrocode
 running off the last word of the 24-bit address space reaches the wrap
-(`instruction_stream` `lc_wrap` [D]; decision 7 of section 15).
+(`instruction_stream` `lc_wrap` [D], a deviation from usim; decision 7
+of section 15).
 
 ### 10.3 Interrupt control
 
@@ -1418,8 +1419,8 @@ and the microcode do the rest (`reset_and_boot` `boot_sequence`,
 
 usim keeps a pending OA value across its boot, so the word at location
 0 would execute ORed with it; the memo's reset clears such flags. T0
-clears it, the one place this section departs from usim, because the
-boot signal is the host's recovery from a machine stuck in a loop and
+clears it, the one place this section departs from usim (a
+deviation), because the boot signal is the host's recovery from a machine stuck in a loop and
 must not depend on the step it falls on (`reset_and_boot` `boot_oa`
 [D]; decision 6 of section 15).
 
@@ -1646,18 +1647,16 @@ the test must fail under it.
    lockstep run compares.
 6. **A pending OA value at the boot signal.** usim keeps it, so PROM
    word 0 would execute ORed with it; the memo's reset clears the
-   pipeline flags. This contract clears it, on the `safety` basis: the
-   boot signal is the user's way out of a stuck machine and must not
+   pipeline flags. This contract clears it, as a `deviation` from usim:
+   the boot signal is the user's way out of a stuck machine and must not
    depend on the step it falls on. Recommended: as written, and the
-   same change in the reference fork, so that a boot signal inside a
-   lockstep run, once the adapter can take one, compares. Engine 4.2
-   words the `safety` basis for defaults that are stops; if that wording
-   is to hold strictly, the alternative is usim's behaviour with the
-   failure documented.
+   same change in the reference fork (`TODO.md`), so that a boot signal
+   inside a lockstep run, once the adapter can take one, compares. The
+   alternative is usim's behaviour with the failure documented.
 7. **LC at the end of the address space.** usim carries out of LC into
    its copy of the interrupt-control bits (10.2); the machine state
    holds LC as 26 bits and cannot hold that carry without five more
-   bits of state that exist only to match it. This contract wraps LC.
-   Recommended: mask the sum to 26 bits in the reference fork
-   (`TODO.md`), after which the two agree and `instruction_stream`
-   `lc_wrap` is settled by the memo's width.
+   bits of state that exist only to match it. This contract wraps LC,
+   as a `deviation` from usim. Recommended: mask the sum to 26 bits in
+   the reference fork (`TODO.md`), after which the two agree and
+   `instruction_stream` `lc_wrap` is settled by the memo's width.

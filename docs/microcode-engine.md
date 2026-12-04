@@ -550,12 +550,17 @@ usim running the real microcode, which is the reference, and until an
 experiment settles the fact the default is usim's behaviour. The profile
 entry records usim's behaviour with its usim citation as the default, the
 documents' version as the discrepancy, and the experiment that settles
-it. The one exception is usim behaviour that would be unsafe in the
-runtime, such as a write outside an array: the default is then a stop,
-recorded the same way with the safety reason. A form the microload census
+it. The exceptions are usim behaviour that would be unsafe in the
+runtime, such as a write outside an array, where the default is a stop or
+a safe value recorded with the safety reason, and a deviation, where the
+default departs from usim and the discrepancy gives usim's behaviour. A
+form the microload census
 (H12) finds in no loaded word may also keep a stop, since it cannot make
 lockstep diverge. Each such entry names its basis in `default_basis`:
-`usim`, `safety`, `unused` (the census) or `documents_agree`. A fact whose only source is usim is
+`usim`, `safety`, `deviation` (a departure from usim pending an owner
+decision: the `discrepancy` gives usim's behaviour and a `TODO.md` item
+names the entry for the fork change), `unused` (the census) or
+`documents_agree`. A fact whose only source is usim is
 marked so in the table and listed in `docs/compatibility.md`: T0 agrees
 with the oracle on it by derivation, so that agreement says nothing about
 the CADR, and the entry names the schematic sheet that would confirm it.

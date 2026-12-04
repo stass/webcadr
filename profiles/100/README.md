@@ -848,11 +848,16 @@ It differs from the extracted tables in three ways:
   then only ever meets a word built at run time.
 * Where the documents and usim disagree, `default` is usim's behaviour
   with a usim citation in `sources`, and `discrepancy` gives the
-  documents' version (docs/microcode-engine.md 4.2). Every entry with a
+  documents' version (docs/microcode-engine.md 4.2); under `deviation`
+  and `safety` the default departs from usim and `discrepancy` gives
+  usim's behaviour beside the documents'. Every entry with a
   `discrepancy` names the basis of its default in `default_basis`:
   `usim`; `safety`, when usim's behaviour would be unsafe in the runtime
-  and the default is a stop or a safe value, with the reason in `safety`; `unused`, when
-  the entry carries `census` and keeps a stop; or `documents_agree`.
+  and the default is a stop or a safe value, with the reason in `safety`;
+  `deviation`, a deliberate departure from usim pending an owner decision,
+  where `discrepancy` gives usim's behaviour and a `TODO.md` item names the
+  entry for the fork change that would settle it; `unused`, when the entry
+  carries `census` and keeps a stop; or `documents_agree`.
 
 A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not
 overlap unless both name each other in `shares` (a field and its sub-fields,

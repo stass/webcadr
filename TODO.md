@@ -48,6 +48,9 @@ that falls outside or between its packages.
   mouse, which the SDL3 backend applies by writing `A-MOUSE-X/Y`,
   `A-MOUSE-WAKEUP` and the IOB mouse registers from the main thread. Record
   it as an event delivered at a boundary.
+- [Low] usim fork: model the mouse as the I/O board's counter registers
+  instead of writing A memory; settles `profiles/100/devices.json` iob
+  `mouse_input` (docs/device-contract.md 7.3).
 - [Medium] usim fork: a keyboard boot code delivered at a boundary calls
   `machine_control_boot` inside the dispatch microinstruction, whose `dsp()`
   then overwrites `npc`; the reboot starts only after `npc` wraps. Apply the

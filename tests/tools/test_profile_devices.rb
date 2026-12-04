@@ -15,7 +15,8 @@ class TestProfileDevices < Minitest::Test
   CADR = JSON.parse(File.read(File.join(PROFILE, "cadr.json"))).freeze
   IO_TABLE = JSON.parse(File.read(File.join(PROFILE, "io.json"))).freeze
   STATUSES = [nil, "unverified", "oracle-only"].freeze
-  BASES = %w[usim unused safety documents_agree].freeze
+  BASES = %w[usim unused safety deviation documents_agree].freeze
+  TODO_MD = File.read(File.expand_path("../../TODO.md", __dir__)).freeze
   XBUS_IO_FIRST = 0o17000000
   WINDOWS = { "xbus" => "xbus_io", "unibus" => "unibus" }.freeze
   CADR_SECTIONS = { "xbus" => "xbus_io_devices", "unibus" => "unibus_addresses" }.freeze
@@ -72,7 +73,7 @@ class TestProfileDevices < Minitest::Test
   end
 
   # A disputed fact defaults to usim unless usim would be unsafe in the
-  # runtime or the census shows the form unused; the basis says which and
+  # runtime, a deviation is pending, or the census shows the form unused; the basis says which and
   # carries its evidence.
   def test_every_disputed_entry_names_the_basis_of_its_default
     entries.select { |_, entry| entry["discrepancy"] || entry["default_basis"] }.each do |where, entry|
@@ -84,12 +85,13 @@ class TestProfileDevices < Minitest::Test
       in "safety" then refute_empty entry["safety"].strip, "#{where}: safety basis needs a reason"
       in "unused" then assert entry["census"], "#{where}: unused basis needs a census member"
       in "documents_agree" then refute entry["discrepancy"], "#{where}: a discrepancy contradicts documents_agree"
+      in "deviation" then assert_deviation_is_tracked(where, entry)
       end
     end
   end
 
   # A default is what the model does instead of an unsettled fact, so it
-  # always says why: usim's behaviour, a safety reason or the census.
+  # always says why: usim's behaviour, a safety reason, a deviation or the census.
   def test_every_unproven_entry_names_the_basis_of_its_default
     entries.select { |_, entry| entry["status"] }.each do |where, entry|
       assert_includes BASES, entry["default_basis"], where
@@ -228,6 +230,14 @@ class TestProfileDevices < Minitest::Test
   end
 
   private
+
+  # A deviation departs from usim pending an owner decision: it gives usim's
+  # behaviour as its discrepancy and a TODO.md item names the entry.
+  def assert_deviation_is_tracked(where, entry)
+    refute_empty entry["discrepancy"].to_s.strip, "#{where}: a deviation gives usim's behaviour as its discrepancy"
+    name = entry.fetch("name") { where }
+    assert TODO_MD.each_line.any? { _1.include?("`#{name}`") }, "#{where}: no TODO.md line names the deviation"
+  end
 
   def devices = TABLE["devices"]
 

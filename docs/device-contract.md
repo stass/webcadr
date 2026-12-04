@@ -20,7 +20,10 @@ Where the documents and the reference simulator disagree, the model does
 what usim does, and the entry records the documents' version as its
 discrepancy and the experiment that settles it (section 11). The
 exceptions are stops where usim's behaviour would give the guest a host
-capability or hide a host failure; each names its safety reason.
+capability or hide a host failure, each naming its safety reason, and
+deviations, deliberate departures from usim pending an owner decision,
+where the entry gives usim's behaviour as its discrepancy and a
+`TODO.md` item names the fork change that would settle it.
 
 ## 1. Where devices live
 
@@ -473,9 +476,10 @@ modulo 4096 (decimal), stores the switches, sets CSR bit 4 and, with
 CSR bit 1 set, raises vector 264. The microcode reads the counters at
 each 60 Hz interrupt and moves the cursor by their 12-bit differences
 (`uc-track-mouse` 137-182). usim instead writes the cursor position into
-A memory from the host; the runtime gives no host service that path, and
-since the oracle ignores the mouse under deterministic time lockstep
-cannot see the difference. Which direction of a counter moves the cursor
+A memory from the host; the runtime gives no host service that path (a
+deviation, settled by a fork change in `TODO.md`), and since the oracle
+ignores the mouse under deterministic time, lockstep cannot see the
+difference. Which direction of a counter moves the cursor
 which way is provisional until an interactive test at the Listener.
 
 ### 7.4 Clocks, interval timer and beeper
@@ -736,7 +740,7 @@ usim's behaviour unless marked:
 | `power_on` (I/O board) | ready bits random | 0 |
 | `keyboard_input` | later key replaces an unread one | host queue, offered while CSR bit 5 is clear |
 | `boot_word` | (usim queues it behind unread keys) | taken at once (safety: a hung guest cannot refuse the reset) |
-| `mouse_input` | (usim writes A memory) | the documents' counters (safety: no host write into internal memory) |
+| `mouse_input` | (usim writes A memory) | the documents' counters (deviation: no host write into internal memory) |
 | `iob_interrupts` | ready bits request while set | edge at the event, not held |
 | `mode` (TV) | bits 5-7 read-only sync status | every bit as written |
 | `sync_address`, `vertical_spacing`, `undecoded` (TV) | write-only | read 0 and Xbus NXM (safety: usim returns host residue) |
