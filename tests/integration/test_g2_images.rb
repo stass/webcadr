@@ -2,9 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "fileutils"
 require "minitest/autorun"
-require "tmpdir"
 require_relative "lockstep_session"
 require_relative "typed_session"
 
@@ -33,20 +31,8 @@ class TestG2Images < Minitest::Test
   CHECKPOINTS = [1, 160_010_000, 160_060_000, BOUNDARY].freeze
 
   def test_t0_images_equal_the_reference_images_at_every_checkpoint
-    ref = ENV.fetch("LM_REF", "")
-    skip "LM_REF is not set" if ref.empty?
-    skip "LM_REF holds no usim build" unless File.executable?(File.join(ref, "usim", "usim"))
-
-    dir = Dir.mktmpdir("g2-images", ref)
-    script = File.join(dir, "script.txt")
-    File.write(script, SCRIPT)
-    reference = reference_exports(dir, script, CHECKPOINTS, seconds: REFERENCE_SECONDS)
-    log = File.join(reference.last, "events.log")
     # check-g2w replays the committed copy of this recording.
-    assert File.read(log) == File.read(RECORDED), "the recorded keys differ from #{RECORDED}"
-    t0 = boot(dir, log, CHECKPOINTS, steps: STEPS)
-    reports = image_reports(CHECKPOINTS, reference, t0)
-    assert reports.empty?, reports.join("\n")
-    FileUtils.rm_rf(dir)
+    assert_lockstep_session(name: "g2-images", script: SCRIPT, recorded: RECORDED, checkpoints: CHECKPOINTS,
+                            steps: STEPS, seconds: REFERENCE_SECONDS)
   end
 end

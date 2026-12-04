@@ -4,6 +4,7 @@
 
 require "fileutils"
 require "open3"
+require "tmpdir"
 
 # A scripted session run in lockstep with the reference
 # (docs/reference.md, Deterministic mode and State image export): the
@@ -12,17 +13,50 @@ require "open3"
 # there, the run to the last checkpoint recording the keys it delivers;
 # lm boot replays that log on T0 in one run to the last checkpoint,
 # saving an image at each earlier one (--save-state-at) and at its stop
-# (--save-state). Shared by test_g2_images.rb and test_s4_errors.rb,
-# which include it in a Minitest::Test: its methods make Minitest
-# assertions and read LM (the lm binary) and LM_REF (the reference build
-# and the release disk) from the environment. The reference's disk
-# copies are always removed.
+# (--save-state). Shared by test_g2_images.rb, test_s4_errors.rb and
+# test_s4_gc.rb, which include it in a Minitest::Test and call
+# assert_lockstep_session: its methods make Minitest assertions and read
+# LM (the lm binary) and LM_REF (the reference build and the release
+# disk) from the environment. The reference's disk copies are always
+# removed.
 module LockstepSession
   ROOT = File.expand_path("../..", __dir__)
   PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
   DIFF_LINES = 40
 
   private
+
+  # Skips without a reference build in LM_REF. Otherwise runs script (the
+  # event script's text) on the reference to each checkpoint, asserts that
+  # the last run's recorded keys equal the committed log recorded (a
+  # path), replays that log on T0 with lm boot under the step limit steps,
+  # and asserts that at each checkpoint the two state images are
+  # byte-identical and, with screen, that the last screens are too. The
+  # runs are made in a directory under LM_REF named after name, kept when
+  # a check fails and removed otherwise.
+  def assert_lockstep_session(name:, script:, recorded:, checkpoints:, steps:, seconds:, screen: false)
+    ref = ENV.fetch("LM_REF", "")
+    skip "LM_REF is not set" if ref.empty?
+    skip "LM_REF holds no usim build" unless File.executable?(File.join(ref, "usim", "usim"))
+
+    dir = Dir.mktmpdir(name, ref)
+    script_file = File.join(dir, "script.txt")
+    File.write(script_file, script)
+    reference = reference_exports(dir, script_file, checkpoints, seconds:)
+    log = File.join(reference.last, "events.log")
+    assert File.read(log) == File.read(recorded), "the recorded keys differ from #{recorded}"
+    t0_screen = File.join(dir, "t0.pbm") if screen
+    t0 = boot(dir, log, checkpoints, steps:, screen: t0_screen)
+    reports = image_reports(checkpoints, reference, t0)
+    reports += screen_reports(File.join(reference.last, "usim.pbm"), t0_screen) if screen
+    assert reports.empty?, reports.join("\n")
+    FileUtils.rm_rf(dir)
+  end
+
+  # No report, or one naming the two screen files when they differ: the
+  # screens are 750 KB, too large to diff in a failure message.
+  def screen_reports(ref_screen, t0_screen) =
+    File.binread(ref_screen) == File.binread(t0_screen) ? [] : ["the screens differ: #{ref_screen} and #{t0_screen}"]
 
   # Runs the reference once per checkpoint in dir, replaying script, in
   # threads, and asserts, once all have ended, that each succeeded and

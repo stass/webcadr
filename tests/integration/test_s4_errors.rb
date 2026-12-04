@@ -2,9 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "fileutils"
 require "minitest/autorun"
-require "tmpdir"
 require_relative "lockstep_session"
 require_relative "typed_session"
 
@@ -65,23 +63,7 @@ class TestS4Errors < Minitest::Test
   STEPS = 4_000_000 + (CHECKPOINTS.last * 64)
 
   def test_t0_images_and_screen_equal_the_reference_after_each_error
-    ref = ENV.fetch("LM_REF", "")
-    skip "LM_REF is not set" if ref.empty?
-    skip "LM_REF holds no usim build" unless File.executable?(File.join(ref, "usim", "usim"))
-
-    dir = Dir.mktmpdir("s4-errors", ref)
-    script = File.join(dir, "script.txt")
-    File.write(script, SCRIPT)
-    reference = reference_exports(dir, script, CHECKPOINTS, seconds: REFERENCE_SECONDS)
-    log = File.join(reference.last, "events.log")
-    assert File.read(log) == File.read(RECORDED), "the recorded keys differ from #{RECORDED}"
-    screen = File.join(dir, "t0.pbm")
-    t0 = boot(dir, log, CHECKPOINTS, steps: STEPS, screen:)
-    reports = image_reports(CHECKPOINTS, reference, t0)
-    ref_screen = File.join(reference.last, "usim.pbm")
-    # assert ==, not assert_equal: a failure names the kept files instead of diffing 750 KB screens.
-    reports << "the screens differ: #{ref_screen} and #{screen}" unless File.binread(ref_screen) == File.binread(screen)
-    assert reports.empty?, reports.join("\n")
-    FileUtils.rm_rf(dir)
+    assert_lockstep_session(name: "s4-errors", script: SCRIPT, recorded: RECORDED, checkpoints: CHECKPOINTS,
+                            steps: STEPS, seconds: REFERENCE_SECONDS, screen: true)
   end
 end

@@ -304,4 +304,5 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | A typed session replayed to the reference's screen | `tests/integration/test_replay_screen.rb` (reference) |
 | The whole images at four checkpoints, `--save-state-at`, `lm state-diff` | `tests/integration/test_g2_images.rb`, `make check-g2` (reference) |
 | The error-handler session's whole images at three checkpoints and its last screen | `tests/integration/test_s4_errors.rb`, `make check-s4-errors` (reference) |
+| The collector session's whole images at four checkpoints across two flips and its last screen | `tests/integration/test_s4_gc.rb`, `make check-s4-gc` (reference) |
 

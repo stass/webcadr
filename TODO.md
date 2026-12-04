@@ -657,6 +657,13 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Low] tests/integration/test_s4_gc.rb: the session shows its two flips
+  only on the reference's screens, read when the script was written; the
+  test checks T0 against the reference, not that a flip happened, so a
+  reference build that declined or never flipped would still pass. A
+  spec-role fact naming the state word that counts flips would let it
+  assert the count rises at 192000000 and again at 238000000 in the
+  reference's images.
 - [Low] tests/integration/test_lm_micro.rb
   `test_boot_delivers_host_time_when_it_resumes_after_saving_an_image`:
   passes if host time is delivered only once, before the first run. Check
