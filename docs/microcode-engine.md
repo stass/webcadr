@@ -185,7 +185,7 @@ lm_step:
     this  = upc;  upc = unpc;  unpc = unpc + 1
     put a read's word in MD if it is due in this step (3.4)
     if inhibit:  inhibit = false            (no effect; OA waits)
-    else execute word OR oa, fetched from address `this`;  oa = 0:
+    else word = word OR oa;  oa = 0;  execute word, fetched from `this`:
         read the A and M sources;
         compute, write the destinations;
         a taken transfer to T sets unpc = T, and inhibit if its N bit is set;
@@ -252,6 +252,9 @@ the 48-bit word and the field, on:
   mode register (3.7), a read of either flag register and a write of 1
   to clock control, which act as usim's (`cadr.json` `spy_registers`);
 * any Unibus-map access.
+
+The [machine contract](machine-contract.md) (2.3) lists every form of the
+word that stops, each with the `cadr.json` default it rests on.
 
 The microload census (H12, `profiles/100/evidence/H12.md`) shows that no
 loaded word of the PROM or microcode 323 sets bit 46 or reads functional

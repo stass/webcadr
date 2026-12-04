@@ -109,8 +109,8 @@
   "fields": [
     {
       "name": "unused_47", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [47, 47], "default_value": 0,
-      "meaning": "unused; programs leave it zero",
-      "sources": [{"doc": "memo", "section": "Overview", "lines": [185, 185]}]
+      "meaning": "unused; programs leave it zero, and a set bit has no effect (usim reads no such bit)",
+      "sources": [{"doc": "usim", "file": "uexec.c", "lines": [1110, 1231]}, {"doc": "memo", "section": "Overview", "lines": [185, 185]}]
     },
     {
       "name": "statistics", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [46, 46], "default_value": 0,
@@ -145,9 +145,9 @@
     },
     {
       "name": "m_source", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [31, 26], "default_value": 0,
-      "meaning": "M bus source: bit 31 selects a functional source, bits 30-26 the M-memory address or functional source number",
+      "meaning": "M bus source: bit 31 selects a functional source, bits 30-26 the M-memory address or functional source number; the source is read in every class, with its side effect, whether or not the class uses the value",
       "shares": ["m_functional", "m_address"],
-      "sources": [{"doc": "memo", "section": "Sources", "lines": [239, 243]}, {"doc": "cadsym", "lines": [4, 5]}, {"doc": "usim", "file": "uexec.c", "lines": [1193, 1197]}]
+      "sources": [{"doc": "usim", "file": "uexec.c", "lines": [1197, 1198]}, {"doc": "memo", "section": "Sources", "lines": [239, 243]}, {"doc": "cadsym", "lines": [4, 5]}, {"doc": "usim", "file": "uexec.c", "lines": [1193, 1197]}]
     },
     {
       "name": "m_functional", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [31, 31], "default_value": 0,
@@ -221,8 +221,8 @@
     },
     {
       "name": "alu_unused_9", "classes": ["ALU"], "bits": [9, 9], "default_value": 0,
-      "meaning": "unused",
-      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [386, 386]}, {"doc": "usim", "file": "uexec.c", "lines": [772, 772]}]
+      "meaning": "unused; a set bit has no effect (usim reads no such bit)",
+      "sources": [{"doc": "usim", "file": "uexec.c", "lines": [768, 781]}, {"doc": "memo", "section": "The ALU Instruction", "lines": [386, 386]}, {"doc": "usim", "file": "uexec.c", "lines": [772, 772]}]
     },
     {
       "name": "alu_conditional", "classes": ["ALU"], "bits": [8, 8], "default_value": 0,
@@ -347,8 +347,8 @@
     },
     {
       "name": "dispatch_unused_23", "classes": ["DISPATCH"], "bits": [23, 23], "default_value": 0,
-      "meaning": "unused",
-      "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [714, 714]}, {"doc": "usim", "file": "uexec.c", "lines": [787, 787]}]
+      "meaning": "unused; a set bit has no effect (usim reads no such bit)",
+      "sources": [{"doc": "usim", "file": "uexec.c", "lines": [782, 899]}, {"doc": "memo", "section": "The DISPATCH Instruction", "lines": [714, 714]}, {"doc": "usim", "file": "uexec.c", "lines": [787, 787]}]
     },
     {
       "name": "dispatch_address", "classes": ["DISPATCH"], "bits": [22, 12], "default_value": 0,
@@ -374,7 +374,7 @@
      "sources": [{"doc": "memo", "section": "Overview", "lines": [196, 196]}, {"doc": "cadsym", "lines": [73, 73]}, {"doc": "usim", "file": "uexec.c", "lines": [947, 950]}, {"doc": "usim", "file": "uexec.c", "lines": [799, 805]}, {"doc": "usim", "file": "uexec.c", "lines": [1042, 1044]}]},
     {"code": 2, "name": "WRITE-DISPATCH-RAM", "effect": "in a DISPATCH, write dispatch memory instead of dispatching (table dispatch, write); no effect named for other classes",
      "sources": [{"doc": "memo", "section": "Overview", "lines": [197, 197]}, {"doc": "cadsym", "lines": [72, 72]}, {"doc": "usim", "file": "uexec.c", "lines": [799, 803]}]},
-    {"code": 3, "name": "INSTRUCTION-STREAM", "effect": "the rotation field of a BYTE, DISPATCH or bit-testing JUMP is modified by LC (instruction_stream lc_rotate_halfword)",
+    {"code": 3, "name": "INSTRUCTION-STREAM", "effect": "the rotation field of a BYTE or DISPATCH is modified by LC (instruction_stream lc_rotate_halfword, byte_mode); the memo applies it to a bit-testing JUMP too, which usim does not (jump_conditions lc_rotate_jump); no effect in ALU, whose output selector 0 rotates by the unmodified bits (output_bus byte_extractor)",
      "sources": [{"doc": "memo", "section": "Overview", "lines": [198, 200]}, {"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1160, 1165]}, {"doc": "cadsym", "lines": [71, 71]}, {"doc": "usim", "file": "uexec.c", "lines": [804, 805]}]}
   ],
   "m_sources": [
@@ -472,11 +472,11 @@
   "functional_destinations_note": "Codes are decimal (the memo writes octal: 8 is 10, 16 is 20, 24 is 30). Codes 3-7 are reserved, 20-23 and 28-31 unlisted; usim warns and ignores them. T0 stops UNIMPLEMENTED on them (design 3.3).",
   "output_bus": [
     {"code": 0, "name": "byte_extractor", "effect": "usim gives the M source rotated left by bits 4-0, unmasked",
-     "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [380, 380]}, {"doc": "usim", "file": "uexec.c", "lines": [514, 517]}],
+     "sources": [{"doc": "usim", "file": "uexec.c", "lines": [516, 516]}, {"doc": "memo", "section": "The ALU Instruction", "lines": [380, 380]}, {"doc": "usim", "file": "uexec.c", "lines": [514, 517]}],
      "status": "unverified",
      "discrepancy": "The memo names the byte extractor output without saying what an ALU word's other bits make the extractor do; usim returns the rotated M source with no mask or merge.",
      "confirm": "H2: an ALU word with output selector 0 over chosen operands; H12 census for use",
-     "default": "usim's behaviour.",
+     "default": "usim's behaviour: the output bus is the M source rotated left by instruction bits 4-0 as they stand in the word (in an ALU word alu_function bits 1-0, carry_in and q_control), with no mask and no merge; misc function 3 does not modify the count; the ALU result is still computed and Q is still operated from it.",
      "default_basis": "usim"},
     {"code": 1, "name": "OUTPUT-SELECTOR-NORMAL", "effect": "ALU output",
      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [381, 381]}, {"doc": "cadsym", "lines": [34, 35]}, {"doc": "usim", "file": "uexec.c", "lines": [518, 520]}]},
@@ -485,7 +485,7 @@
      "status": "unverified",
      "discrepancy": "The memo says only that the correct sign is shifted in regardless of overflow; the exact rule for logical operations and the multiply/divide steps is usim's.",
      "confirm": "H2 and H3: vectors with overflowing sums and logical operations under right shift",
-     "default": "usim's behaviour.",
+     "default": "usim's behaviour: for an arithmetic function, the function's result formula (alu_functions) is evaluated over the integers, with M, A and each parenthesised bitwise term taken as signed 32-bit values and no partial result reduced to 32 bits, and bit 31 gets bit 32 of that value, which is 1 exactly when the value is negative; for a logical function, and for a multiply or divide step that passes M through, bit 31 gets bit 31 of the result.",
      "default_basis": "usim"},
     {"code": 3, "name": "OUTPUT-SELECTOR-LEFTSHIFT-1", "effect": "ALU output shifted left one; bit 0 gets bit 31 of Q as it was before this instruction's Q operation",
      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [384, 385]}, {"doc": "memo", "section": "Multiplication, Division, and the Q register", "lines": [1189, 1191]}, {"doc": "cadsym", "lines": [38, 39]}, {"doc": "usim", "file": "uexec.c", "lines": [529, 531]}, {"doc": "usim", "file": "uexec.c", "lines": [486, 486]}],
@@ -550,7 +550,7 @@
     "default_basis": "usim"
   },
   "conditional_alu": [
-    {"name": "decode", "statement": "With alu_conditional set, instruction bits 4-3 choose: 0 multiply step, 1 divide step (modified by bits 6 and 5), 2 or 3 the ordinary function of bits 7-3. Bit 7 and the carry-in bit 2 have no effect on the multiply and divide steps, and bits 7-5 none on the multiply step.",
+    {"name": "decode", "statement": "With alu_conditional set, instruction bits 4-3 choose: 0 multiply step, 1 divide step (modified by bits 6 and 5), 2 or 3 the ordinary function of bits 7-3. Bit 7 and the carry-in bit 2 have no effect on the multiply and divide steps, and bits 7-5 none on the multiply step. So codes 4, 8, 12, 16, 20, 24 and 28 are the multiply step, and codes 17, 21, 25 and 29 are codes 1, 5, 9 and 13.",
      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [390, 395]}, {"doc": "usim", "file": "uexec.c", "lines": [733, 765]}],
      "status": "oracle-only",
      "confirm": "H2 and H3: vectors over all 32 conditional codes and both carry-ins; usim names schematic 3D04 as the decoder",
@@ -564,6 +564,12 @@
      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [394, 394]}, {"doc": "memo", "section": "Multiplication, Division, and the Q register", "lines": [1296, 1300]}, {"doc": "cadsym", "lines": [298, 298]}, {"doc": "usim", "file": "uexec.c", "lines": [704, 731]}]},
     {"code": 9, "name": "DIVIDE-FIRST-STEP", "statement": "Bit 6 set: as DIVIDE-STEP with Q bit 0 taken as 1, so M - |A|. The assembler pairs it with SHIFT-Q-LEFT and the left-shifted output bus.",
      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [395, 395]}, {"doc": "memo", "section": "Multiplication, Division, and the Q register", "lines": [1290, 1291]}, {"doc": "cadsym", "lines": [293, 294]}, {"doc": "usim", "file": "uexec.c", "lines": [704, 731]}]},
+    {"code": 13, "name": "divide_bits_6_and_5", "statement": "Bits 6 and 5 both set: the result is M, whatever Q bit 0 and the sign of A are. Neither the memo nor the assembler names the code.",
+     "sources": [{"doc": "usim", "file": "uexec.c", "lines": [704, 731]}],
+     "status": "oracle-only",
+     "confirm": "H3: vectors over all 32 conditional codes, both signs of A and both values of Q bit 0; the ALUC4 schematic sheet",
+     "default": "usim's behaviour.",
+     "default_basis": "usim"},
     {"name": "carry", "statement": "The steps add with carry-in 0 and subtract as a true difference (M - A); the right-shift sign is that of the exact result.",
      "sources": [{"doc": "usim", "file": "uexec.c", "lines": [696, 701]}, {"doc": "usim", "file": "uexec.c", "lines": [721, 729]}, {"doc": "usim", "file": "m32.h", "lines": [24, 34]}],
      "status": "oracle-only",
@@ -606,7 +612,7 @@
      "census": "H12: no word of the PROM or MCR1 has this form (evidence/H12-census.md)",
      "confirm": "H2 and H12: a JUMP with condition 0 over chosen M words; the census for use",
      "discrepancy": "The memo defines condition 0; usim exits on it.",
-     "default": "usim's behaviour: the machine stops (usim exits on condition 0); T0 stops UNIMPLEMENTED.",
+     "default": "usim's behaviour: the machine stops (usim exits on condition 0); T0 stops UNIMPLEMENTED. A JUMP that writes the control store evaluates no condition and is not stopped (transfer_types WRITE-I-MEM).",
      "default_basis": "usim"},
     {"code": 1, "name": "JUMP-LESS-THAN", "statement": "M < A, signed 32-bit",
      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [772, 772]}, {"doc": "memo", "section": "Multiplication, Division, and the Q register", "lines": [1318, 1318]}, {"doc": "cadsym", "lines": [51, 52]}, {"doc": "usim", "file": "uexec.c", "lines": [914, 915]}, {"doc": "usim", "file": "ucode.h", "lines": [45, 46]}],
@@ -645,7 +651,7 @@
      "census": "H12: no word of the PROM or MCR1 has this form (evidence/H12-census.md)",
      "confirm": "H12: the microload census reports any JUMP condition above 7",
      "discrepancy": "Memo: a five-bit condition field with 0-7 defined. usim: four bits decoded, exits on 8-15.",
-     "default": "T0 stops UNIMPLEMENTED on a condition number above 7.",
+     "default": "T0 stops UNIMPLEMENTED on a condition number above 7 in a JUMP that evaluates its condition, which a control-store write does not.",
      "default_basis": "unused"},
     {"name": "invert", "statement": "jump_invert complements the condition, for bit tests and internal conditions alike.",
      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [789, 792]}, {"doc": "usim", "file": "uexec.c", "lines": [978, 980]}]},
@@ -672,7 +678,7 @@
      "status": "unverified",
      "discrepancy": "The memo makes the write conditional and places it one cycle later with a forced return. usim writes at once, unconditionally, pushes and pops the SPC stack in the same step and continues without a forced return or extra cycle.",
      "confirm": "H5: microprograms that write the word after themselves, with and without N, with the condition true and false, recording which instructions execute and the SPC stack",
-     "default": "usim's behaviour, as design 3.2 states it: the write is unconditional and is stored after the next step has fetched its word, so the instruction after the JUMP executes, with its old word if it is the one written; the return address is pushed and popped in the JUMP's own step, which leaves the pointer unchanged and that address in the word above it; there is no transfer, forced return or inhibited step, and N has no effect.",
+     "default": "usim's behaviour, as design 3.2 states it: the write is unconditional and is stored after the next step has fetched its word, so the instruction after the JUMP executes, with its old word if it is the one written; the return address is pushed and popped in the JUMP's own step, which leaves the pointer unchanged and that address in the word above it; there is no transfer, forced return or inhibited step, and N has no effect. The condition is not evaluated: the invert, test-kind and test fields are not read.",
      "default_basis": "usim"}
   ],
   "dispatch": [
@@ -694,7 +700,7 @@
      "status": "unverified",
      "discrepancy": "The memo keeps normal addressing (the M byte is ORed in, so length should be 0) and loads the dispatch constant anyway. usim writes at dispatch_address alone, stores all 32 bits of A, and leaves the dispatch constant unchanged.",
      "confirm": "H5: a microprogram that writes dispatch memory with a nonzero length and reads the dispatch constant afterwards; H12 census for nonzero lengths in dispatch writes",
-     "default": "usim's behaviour: the A source is stored at the dispatch address (instruction bits 22-12) alone, with no M byte ORed in, and the dispatch constant is unchanged. usim keeps all 32 bits of A; a dispatch reads only bits 16-0, which T0 keeps.",
+     "default": "usim's behaviour: the A source is stored at the dispatch address (instruction bits 22-12) alone, with no M byte ORed in, and the dispatch constant is unchanged. usim keeps all 32 bits of A; a dispatch reads only bits 16-0, which T0 keeps. Nothing else of a DISPATCH happens in a write: bit 24 does not advance the instruction stream, and bit 25 and the N, P and R bits have no effect.",
      "default_basis": "usim"},
     {"name": "n_bit", "statement": "N from the dispatch word inhibits the next instruction, for every transfer type including fall-through.",
      "sources": [{"doc": "memo", "section": "Control", "lines": [621, 626]}, {"doc": "usim", "file": "uexec.c", "lines": [875, 876]}]},
@@ -705,7 +711,7 @@
      "confirm": "H5: a microprogram that records the SPC stack and the executed addresses after bit 25 with each transfer type",
      "default": "usim's behaviour: with N set, bit 25 moves the next fetch address back by one before the transfer, so a CALL saves the DISPATCH's own address and a FALL-THROUGH re-fetches the inhibited instruction.",
      "default_basis": "usim"},
-    {"name": "advance", "statement": "Bit 24 advances the instruction stream in this step; the return address is not altered.",
+    {"name": "advance", "statement": "Bit 24 advances the instruction stream in this step; the return address is not altered. usim makes the advance after the dispatch address is formed and the dispatch word read, and before the transfer, for every transfer type.",
      "sources": [{"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1149, 1159]}, {"doc": "usim", "file": "uexec.c", "lines": [871, 874]}]},
     {"name": "popj", "statement": "The POPJ bit is overruled by BRANCH, CALL and RETURN from the dispatch word (one pop for RETURN) and takes effect with FALL-THROUGH.",
      "sources": [{"doc": "memo", "section": "Control", "lines": [685, 689]}, {"doc": "usim", "file": "uexec.c", "lines": [877, 878]}, {"doc": "usim", "file": "uexec.c", "lines": [893, 894]}],
@@ -736,6 +742,21 @@
      "sources": [{"doc": "memo", "section": "Control", "lines": [584, 609]}, {"doc": "usim", "file": "uexec.c", "lines": [1154, 1160]}]},
     {"name": "call_return_address", "statement": "A CALL without N pushes 1 + the address of the instruction that follows it in execution; with N, the address of the inhibited instruction (not always PC+1 when a transfer is already in progress).",
      "sources": [{"doc": "memo", "section": "Control", "lines": [652, 659]}, {"doc": "usim", "file": "uexec.c", "lines": [981, 986]}]},
+    {"name": "return_address_wrap", "statement": "The micro-PC wraps modulo 16384 (pc) and a CALL's return address carries zero software bits (transfer_types CALL). usim subtracts from its next-fetch address without reducing the result: a CALL with N made while that address is 0, and a DISPATCH CALL with bit 25 and N made while it is 0 or 1, push a word whose bits 18-14 are all ones, and a return through it advances the instruction stream.",
+     "sources": [{"doc": "memo", "section": "Control", "lines": [652, 659]}, {"doc": "usim", "file": "uexec.c", "lines": [866, 866]}, {"doc": "usim", "file": "uexec.c", "lines": [881, 883]}, {"doc": "usim", "file": "uexec.c", "lines": [983, 985]}],
+     "status": "unverified",
+     "discrepancy": "The documents: a 14-bit return address with zero software bits. usim: the low bits of the unreduced difference, with bits 18-14 set when it is negative.",
+     "confirm": "H5: a CALL with N whose following instruction is at address 16383, recording the SPC word; a T0 counter for a negative return address; the SPC schematic sheet for the bits a call writes above the address",
+     "default": "usim's behaviour: the return address is computed without wrapping and its low 19 bits are pushed.",
+     "default_basis": "usim"},
+    {"name": "own_address_wrap", "statement": "A DISPATCH with bit 25 and N moves the next-fetch address back by one (dispatch push_own_address). When that address is 0 and the dispatch word is a FALL-THROUGH, usim's next fetch indexes its control-store array with the unreduced value.",
+     "sources": [{"doc": "usim", "file": "uexec.c", "lines": [866, 866]}, {"doc": "usim", "file": "uexec.c", "lines": [1082, 1082]}],
+     "status": "unverified",
+     "discrepancy": "usim fetches outside its array. The documents give a 14-bit micro-PC that wraps (pc).",
+     "confirm": "H5: a DISPATCH with bit 25, N and FALL-THROUGH whose following instruction is at address 16383; the oracle can answer only with its fetch address reduced",
+     "default": "The next-fetch address is reduced modulo 16384, so the fetch is of address 16383.",
+     "default_basis": "safety",
+     "safety": "usim indexes its control store with an unreduced address; the runtime reduces it, as every micro-PC is reduced (pc)."},
     {"name": "jump_taken", "statement": "A JUMP transfers only when its condition holds; when it does not, execution continues and a POPJ bit still returns.",
      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [793, 797]}, {"doc": "usim", "file": "uexec.c", "lines": [995, 1003]}]},
     {"name": "popj_bit", "statement": "The POPJ bit performs a RETURN without N in addition to the instruction: the instruction that follows it still executes. A taken JUMP cancels it (usim); the memo asks programs to combine it with JUMP only as a RETURN.",
@@ -753,11 +774,11 @@
      "default": "T0 stops UNIMPLEMENTED.",
      "default_basis": "unused"},
     {"name": "oa_modification", "statement": "An OA write ORs into the next instruction fetched for execution; only one half can be modified per instruction. usim keeps a pending OA value across an inhibited step and applies it to the next executed one.",
-     "sources": [{"doc": "memo", "section": "Program Modification", "lines": [827, 849]}, {"doc": "usim", "file": "uexec.c", "lines": [1162, 1175]}],
+     "sources": [{"doc": "usim", "file": "uexec.c", "lines": [415, 424]}, {"doc": "memo", "section": "Program Modification", "lines": [827, 849]}, {"doc": "usim", "file": "uexec.c", "lines": [1162, 1175]}],
      "status": "unverified",
      "confirm": "H5: a microprogram that tries to build an OA write followed by an inhibited step",
      "discrepancy": "usim keeps OA pending across an inhibited step. The memo ORs OA into the next instruction and does not say whether an inhibited one takes it.",
-     "default": "usim's behaviour: an inhibited step leaves OA pending, and OA is ORed into the next word that executes (design 3.2).",
+     "default": "usim's behaviour: an inhibited step leaves OA pending, and OA is ORed into the next word that executes (design 3.2). The step clears the pending value when it takes it, before the word executes, so an OA destination in that word starts from zero: loading a half and ORing into it are the same, and a half no destination wrote is zero.",
      "default_basis": "usim"},
     {"name": "pass_around", "statement": "A and M reads see the previous instruction's write. PDL-buffer reads and SPC reads as an M source do not; the RETURN path of the SPC stack does.",
      "sources": [{"doc": "memo", "section": "Clocks", "lines": [865, 878]}, {"doc": "usim", "file": "uexec.c", "lines": [126, 131]}, {"doc": "usim", "file": "uexec.c", "lines": [388, 402]}],
@@ -803,7 +824,7 @@
      "discrepancy": "The memo says the readable OPC is what the PC was eight clocks ago (the passage is damaged in the release copy); usim returns the executing instruction's own address.",
      "census": "H12: no word of the PROM or MCR1 has this form (evidence/H12-census.md)",
      "confirm": "A microprogram that reads source 6 after a known sequence of transfers and inhibited steps, run on the oracle; the OPC schematic sheet for the CADR itself",
-     "default": "usim's behaviour.",
+     "default": "usim's behaviour: one register, which takes the address of each step's instruction, an inhibited step included, so source 6 reads the address of the instruction that reads it.",
      "default_basis": "usim"}
   ],
   "instruction_stream": [
@@ -832,10 +853,10 @@
      "default": "The memo's stated effect, as usim implements it.",
      "default_basis": "usim"},
     {"name": "byte_mode", "statement": "Byte mode (interrupt-control bit 29) is not used by microcode 323.",
-     "sources": [{"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1081, 1083]}, {"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1167, 1170]}, {"doc": "usim", "file": "uexec.c", "lines": [146, 160]}, {"doc": "usim", "file": "uexec.c", "lines": [190, 194]}, {"doc": "usim", "file": "uexec.c", "lines": [216, 230]}],
+     "sources": [{"doc": "usim", "file": "uexec.c", "lines": [144, 160]}, {"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1081, 1083]}, {"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1167, 1170]}, {"doc": "usim", "file": "uexec.c", "lines": [146, 160]}, {"doc": "usim", "file": "uexec.c", "lines": [190, 194]}, {"doc": "usim", "file": "uexec.c", "lines": [216, 230]}],
      "status": "unverified",
      "confirm": "H12: the census and a T0 counter show whether byte mode is ever set",
-     "default": "usim's behaviour: an advance adds 1 to LC, need-fetch is set when LC bits 1 and 0 are both 0 after it, and misc function 3 selects the byte LC names.",
+     "default": "usim's behaviour: an advance adds 1 to LC, need-fetch is set when LC bits 1 and 0 are both 0 after it, and misc function 3 selects the byte LC names: rotation bits 2-0 are kept, bit 3 is XORed with LC bit 0, and bit 4 with LC bit 1 XOR LC bit 0.",
      "default_basis": "usim"}
   ],
   "memory_interface": [

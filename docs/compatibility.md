@@ -32,3 +32,11 @@ nothing about the CADR. Each names what would confirm it.
 | `obsolete_150` | H19, the bus-address histogram |
 | `obsolete_154` | H19, the bus-address histogram |
 | `chaos_interrupt` | H11: the Chaosnet interface's bus request logic |
+
+These `profiles/100/cadr.json` entries have the same status.
+
+| Entry | Confirmed by |
+|---|---|
+| `conditional_alu` `decode` | schematic sheet 3D04, the decoder of the multiply and divide steps |
+| `conditional_alu` `carry` | the ALUC4 schematic sheet |
+| `conditional_alu` `divide_bits_6_and_5` | the ALUC4 schematic sheet |

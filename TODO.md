@@ -12,6 +12,14 @@ that falls outside or between its packages.
 
 ### Reference simulator (usim fork)
 
+- [Low] usim fork, `uexec.c` (`dsp`, `jmp`): the next-fetch address is
+  decremented and subtracted from without reduction. A DISPATCH with bit
+  25, N and FALL-THROUGH whose following instruction is at address 16383
+  then fetches outside the control-store array, and a call with N there
+  pushes a return word with bits 18-14 set. Reduce the address modulo
+  16384, then make `profiles/100/cadr.json` `sequencing`
+  `return_address_wrap` the documents' rule and
+  docs/machine-contract.md 7.2 push a 14-bit address (its decision 2).
 - [Medium] usim fork, E4: no run records the addresses the guest reaches
   through the direct-address paths, so whether anything touches the gap
   (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
