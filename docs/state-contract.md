@@ -78,7 +78,11 @@ usim where the memo differs, except the stream advance, which follows
 the memo and the schematics (H17, `profiles/100/evidence/H17.md`), and
 H5, H6a and H9c test whether the CADR delays anything else. A missing effect is a wrong model, which
 lockstep finds; adding or removing an item changes the CPU record and
-therefore the image version.
+therefore the image version. The stream advance due is the exception:
+it is `bits` bit 4 of version 3. An image without a due advance has
+the bit 0 and reads the same under a `bits` mask without it (0o157),
+and a reader with that mask rejects an image whose bit 4 is set (W1)
+rather than drop the advance.
 
 | Item | Encoding | Source |
 |---|---|---|
@@ -563,7 +567,7 @@ so a field missing from a reader's table fails its sample.
 | L1 | A fixed section (IDNT, CPU, AMEM, PDLB, MAPS, IMEM, DMEM) whose length is not the table's in section 2 | `length-<tag>`, one per fixed section: V with 8 zero bytes added to its payload and its length and the file size updated |
 | L2 | A PMEM shorter than 16 bytes, a DISK shorter than 32 or a DEVS shorter than 8: the fixed part every later check of the section reads | `short-pmem`, `short-disk`, `short-devs`: V with the payload cut to 8, 24 and 4 bytes and the lengths updated |
 | R1 | A nonzero byte in a field of kind `reserved` | `reserved-<field>`, one per field: V with the field set to 1 (in the last frame and block record) |
-| W1 | A value with a bit set outside its `value` field's mask | `width-<field>`, one per field and per array: V with the lowest bit outside the mask set (bit 4 for `bits`, bit 0 for `intctl`); in an array, in the last element; the IMEM and DMEM samples also update IDNT's digest, and the `cs_address` and `cs_word` samples set `bits` bit 5 |
+| W1 | A value with a bit set outside its `value` field's mask | `width-<field>`, one per field and per array: V with the lowest bit outside the mask set (bit 7 for `bits`, bit 0 for `intctl`); in an array, in the last element; the IMEM and DMEM samples also update IDNT's digest, and the `cs_address` and `cs_word` samples set `bits` bit 5 |
 | I1 | A profile name other than `100` NUL-padded | `profile`: V with name `101` |
 | I2 | Bytes per block other than 1,024 | `block-bytes`: V with 512 |
 | I3 | Disk blocks 0 or above 421,000 | `disk-blocks-0`, `disk-blocks-over`: V with 0, 421,001 |

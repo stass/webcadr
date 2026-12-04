@@ -159,7 +159,7 @@ accuracy is a non-goal.
 | OPC registers | eight of 14 bits; under the default each step writes slot 0 with the address it fetched from, functional source 6 reads slot 0, and slots 1-7 stay zero (`cadr.json` `opc`) | |
 | Mode register | 8 bits, held by the fetch source (3.6) | |
 | Sequencing | `upc`, the address of the instruction to execute | |
-| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6). Reset leaves the group as it was, its clearing of PROM-disable being a change like a write's (3.6); the boot signal's trap then sets `unpc` and `inhibit` and clears OA (3.7) | |
+| Pending | What one step leaves for the next: `unpc` and `inhibit` (3.2); the OA register (26 low bits, 22 high); a read's word due in MD, and in how many steps (3.4); a control-store write due in the next step, its address and word (3.6); a PROM-disable change due after the next step's fetch (3.6); a stream advance due at the end of the next step (3.5). Reset leaves the group as it was except the due stream advance, which it clears (3.7), its clearing of PROM-disable being a change like a write's (3.6); the boot signal's trap then sets `unpc` and `inhibit` and clears OA (3.7) | |
 | Counts | `icount`, `vtime`, `next_tick`, `timer_due`, `events_delivered` (section 9); `steps` (6.1) | |
 | Physical memory | the configured frames of 256 words | a 22-bit physical address |
 | Devices | each device's registers (section 8) | |
@@ -180,11 +180,13 @@ flag give the same sequence of states:
 ```
 lm_step:
     write = the control-store write due in this step (3.6);  clear it
+    advance = the stream advance due in this step (3.5);  clear it
     word  = fetch(upc)       with the mode register's PROM-disable, or its
                              opposite while a change is pending (3.6)
     this  = upc;  upc = unpc;  unpc = unpc + 1
     put a read's word in MD if it is due in this step (3.4)
     if inhibit:  inhibit = false            (no effect; OA waits)
+                 if advance: advance the stream (3.5)
     else word = word OR oa;  oa = 0;  execute word, fetched from `this`:
         read the A and M sources;
         compute, write the destinations;
@@ -195,7 +197,11 @@ lm_step:
         main-loop return makes a stream advance due in the next step,
         which makes it at its end, executed or inhibited (3.5);
         a control-store write pushes unpc and pops it again, and
-        makes the write due in the next step
+        makes the write due in the next step;
+        then, if advance, or the word is a DISPATCH with bit 24 that
+        does not write dispatch memory: advance the stream once, from
+        LC, need-fetch and byte mode as the step began (3.5)
+
     if write:  store its word at its address
     complete the PROM-disable change due before this step; a mode-register
     write in this step that changed PROM-disable is now due (3.6)
@@ -321,18 +327,24 @@ parts:
 
 1. In the return itself, if need-fetch is clear, bit 1 of the return
    address is forced to one. That skips the two microinstructions that
-   test for a fault and take a fetched word.
+   test for a fault and take a fetched word. Need-fetch is taken as the
+   step began, or as the step's own LC write set it; an advance the
+   returning step makes itself, at its end, is not seen.
 2. At the end of the next step, executed or inhibited, after that
    step's own effects, the stream advances: LC goes up by 2 (by 1 in
    byte mode), and if a fetch was needed VMA is loaded with the old LC
    divided by 4 and a read starts.
 
-So a microinstruction in the return's delay slot reads LC, VMA and MD as
-the return left them. This is the memo's timing and the schematics'
+So a microinstruction in the return's delay slot reads LC and VMA as
+the return left them, and MD as 3.4 delivers it at the step's start
+(a read started just before the return arrives there as usual). This is
+the memo's timing and the schematics'
 (H17, `profiles/100/evidence/H17.md`); usim makes part 2 in the return's
 own step, a `deviation` the reference fork is to adopt (`cadr.json`
 `instruction_stream` `advance_timing`). A DISPATCH with bit 24 set
-advances the stream in its own step and alters no return address.
+advances the stream at the end of its own step and alters no return
+address; a step with a due advance and such a DISPATCH advances once,
+and a dispatch-memory write advances only when an advance is due.
 Miscellaneous function 3 makes the rotator select the halfword LC names.
 H7 and H17 cover these rules.
 
@@ -453,7 +465,9 @@ writes it during the bootstrap, so a write cannot be a stop.
 
 **Reset** is usim's (`cadr.json` `reset_and_boot`): it clears the halt
 and the mode register, which enables the PROM, and sets the page-fault
-flag; it leaves the pending group as it was. Its clearing of
+flag; it leaves the pending group as it was, except a due stream
+advance (3.5), which it clears as the CADR's reset clears the flip-flop
+that holds it (evidence/H17.md; machine contract 12.2). Its clearing of
 PROM-disable is a change like a write's, so the next step's fetch still
 uses the source chosen before it (3.6). The memo's reset also clears the
 pipeline flags, which is the discrepancy.

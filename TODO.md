@@ -57,9 +57,13 @@ that falls outside or between its packages.
   the mouse.
 - [Medium] usim fork: a keyboard boot code delivered at a boundary calls
   `machine_control_boot` inside the dispatch microinstruction, whose `dsp()`
-  then overwrites `npc`; the reboot starts only after `npc` wraps. Apply the
-  boot between `uexec_step` calls (deterministic in record and replay, but
-  not clean).
+  then overwrites `npc`; the reboot starts only after `npc` wraps, and
+  the step it was delivered in still makes its stream advance (the due
+  advance of `f650bdb`). Apply the boot between `uexec_step` calls
+  (deterministic in record and replay, but not clean).
+- [Low] usim fork: the `errx` stops (`f650bdb`) end the process
+  without closing the trace and micro records, so a run that stops that
+  way leaves them truncated. Close them on the stop path.
 - [Medium] usim fork: in replay the local Chaosnet backend still queues
   answers to the guest's requests that are never polled, so its queue grows
   for the run; give replay a sink instead of a backend.
@@ -98,8 +102,8 @@ that falls outside or between its packages.
   the latch (E12, The `b1` halt and the `b2` cursor): the change is for
   observable results, not a cause of that halt; the dumps differ in the
   map-reload and PDL-fault meters and the map reuse pointer.
-- [High] usim fork, deviation `advance_timing` (`cadr.json`
-  `instruction_stream`; evidence/H17.md): `advanceLC` (`uexec.c` at
+- [High] usim fork, deviations `advance_timing` (`cadr.json`
+  `instruction_stream`) and `advance` (`dispatch`; evidence/H17.md): `advanceLC` (`uexec.c` at
   `b25bfb7`, 209-261) runs in the step of a return through a bit-14 SPC
   word (the DISPATCH return 919-926, the JUMP return 1025-1032, the POPJ
   bit 1260-1272), so the delayed instruction of an `XCT-NEXT` return
@@ -113,8 +117,22 @@ that falls outside or between its packages.
   with need-fetch `VMA` = old LC / 4, replacing a `VMA` that step wrote,
   and the read started with MD due two steps later. A DISPATCH with bit
   24 (905-908) advances at the end of its own step, one advance when
-  one is also due. Reset clears the due flag (lcc 3E12), and the flag
-  goes into the adapter's export. Tests: a
+  one is also due; a dispatch-memory write (`misc` 2) makes only a due
+  one. Bit 1 of a return's target comes from need-fetch before any
+  advance of the returning step (H17, The return target and the step's
+  own advance), so the bit-24 advance moves after the transfer. Every
+  advance reads LC, need-fetch and byte mode as its step began, not as
+  the step left them (contract 10.2). Reset clears the due flag (lcc
+  3E12), and the flag goes into the adapter's export. Tests: halfword
+  mode, LC = 2, a due step that writes interrupt control with bit 29
+  set leaves LC = 4 and need-fetch set (not 3 and clear); a DISPATCH
+  with bit 24 in halfword mode with LC = 6 and need-fetch clear whose
+  dispatch word returns through a bit-14 word sets bit 1, leaves LC = 8,
+  and the next step fetches with VMA = 2 and leaves LC = 10; two
+  bit-14 returns in consecutive steps make two advances, at the ends of
+  the two steps after them; a dispatch-memory write with bit 24 in a due
+  step makes one advance; a word that starts a read and returns through
+  a bit-14 word with need-fetch set loses the read's word to the fetch; a
   MISC `CDR-SAFE` to D-IGNORE of a `CDR-NEXT` cons followed by a branch
   on `M-T` leaves the cdr (cons address plus one, list type) and takes
   the branch; `b1`'s script runs past count 170,721,851 without the
@@ -123,9 +141,14 @@ that falls outside or between its packages.
 - [High] T0, instruction stream (machine contract 7.2 rule 3, 10.2, step
   order steps 4, 6 and 7): implement the due advance as the contract
   gives it, the CADR's timing (`advance_timing`). Add it to the state
-  contract's pending group as a `bits` bit, with the image version bump
-  and the resume test at the due step (state contract 1.3, the
-  resume-after-any-step row), and to the adapter's comparison. Vectors
+  contract's pending group as `bits` bit 4 of image version 3 (state
+  contract 1.3; the version stays 3): the `bits`
+  mask 0o177 in `profiles/100/state-image.dl` and so 0x7f in the
+  regenerated `include/lm/state_layout.h` (163), the W1 sample
+  `width-bits` with bit 7; and the resume test at the due step (state
+  contract 1.3, the resume-after-any-step row), and to the adapter's
+  comparison. Until then the mask stays 0o157, so no reader accepts an
+  image with a due advance that T0 would drop. Vectors
   (contract section 10, row 10.2): a cons read, then a return through a
   bit-14 word with `XCT-NEXT` whose delayed instruction writes VMA plus
   1 to an M location, leaving the cons address plus one;
@@ -135,8 +158,24 @@ that falls outside or between its packages.
   `dispatch_advance_stream` (one advance); the two stops (LC written in
   the due step; a memory cycle started there while the advance fetches),
   both before the step has any effect; reset and the boot signal clearing
-  a due advance.
+  a due advance; the rest of contract row 10.2 (the DISPATCH return
+  with LC = 6, consecutive bit-14 returns, the write form with bit 24,
+  the byte-mode write in a due step, MD delivered to the due step, a
+  read in the returning word replaced by the fetch).
   Lockstep with the fork waits on the fork item.
+- [Low] Machine contract 10.1, need-fetch (spec): the CADR does not
+  store need-fetch; each step derives it from LC, byte mode and a
+  flip-flop an LC write sets (lcc 3E09, 3E11, 3E17, 1E07;
+  evidence/H17.md, The return target and the step's own advance). The
+  contract's stored flag differs in two cases. A write that changes
+  interrupt-control bit 29 while LC is odd with bit 1 clear changes the
+  CADR's need-fetch at once (to 1 when byte mode is cleared, to 0 when
+  it is set). Reset sets the flip-flop (3E12 pin 1 clears its Q,
+  `-NEWLC`), so need-fetch is 1 after reset whatever LC holds, where
+  12.2 leaves the flag. Census (H12) whether microcode 323 ever writes
+  bit 29 as 1, and whether any advance falls between a reset and the
+  next LC write; if neither, record both cases as limitations in 10.1
+  and delete this item, otherwise make need-fetch derived.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer

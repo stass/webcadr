@@ -71,7 +71,7 @@ The pending group holds:
 | `oa` | 48 bits, zero when no modification waits: bits 25-0 the low half, bits 47-26 the high half | destinations 14 and 15 (4.2) | 2.1 |
 | control-store write | present or absent; a 14-bit address and a 48-bit word | a JUMP with R and P set (7.6) | 2.1 |
 | read in flight | section 8 | section 8 | 2.1 |
-| stream advance due | 1 bit | a return through an SPC word whose bit 14 is set (7.2) | 2.1, 10.2 |
+| stream advance due | 1 bit | a return through an SPC word whose bit 14 is set (7.2); reset clears it (12.2) | 2.1, 10.2 |
 | PROM-disable change, `due` | 1 bit (11.1) | 2.1 step 9 and reset (11.3) | `fetch` (11.2) |
 
 `oa` needs no flag saying whether a modification waits: ORing a zero half
@@ -123,8 +123,9 @@ following, in this order.
    due stream advance, remove it: this step advances the stream (10.2).
 5. **Deliver a read.** If a read's word is due in MD in this step, MD
    takes it (section 8).
-6. **Inhibited step.** If `inhibit` is set: clear it, make this step's
-   stream advance, if any (10.2), and go to step 8.
+6. **Inhibited step.** If `inhibit` is set: clear it, make the due
+   advance if step 4 took one (10.2), and go to step 8. An inhibited
+   DISPATCH makes no advance of its own (`dispatch` `advance` [D]).
    The instruction has no effect; `oa` is kept for the next step that
    executes (`sequencing` `lookahead`, `oa_modification` [D]).
 7. **Execute.** Otherwise set `oa = 0`, then execute `w` as 2.2 gives.
@@ -132,8 +133,10 @@ following, in this order.
    this word writes into a zero `oa` (7.8). `w` is used for every field,
    class and POPJ included; the control store is not changed by the
    modification. Then make this step's stream advance, if any: one
-   advance when step 4 took a due one, the word is a DISPATCH with
-   `dispatch_advance_stream` set (7.4 rule 6), or both (10.2).
+   advance when step 4 took a due one, the word is a DISPATCH whose
+   `misc` is not 2 with `dispatch_advance_stream` set (7.4 rule 6), or
+   both (10.2). A dispatch-memory write (`misc` 2, 7.7) makes a due
+   advance and none of its own.
 8. **Store the control-store write.** If step 4 took one, store its word
    at its address through the fetch source (section 11). A write that
    step 7 requested is not stored here; it is the next step's.
@@ -612,7 +615,9 @@ transfer's target, and the rule is the same.
 2. `T = x[13-0]`.
 3. If bit 14 of `x` is 1, the return ends a macroinstruction: bit 1 of
    `T` is set if need-fetch is clear once this step has written its
-   destinations (a write of LC sets it, 10.1), and an advance of the
+   destinations (a write of LC sets it, 10.1). An advance this step
+   makes itself, due or a DISPATCH's, comes at its end and does not
+   count (10.2). An advance of the
    instruction stream becomes due at the end of the next step (10.2;
    `transfer_types` `RETURN`; `instruction_stream` `advance`,
    `advance_timing` [D]).
@@ -681,7 +686,9 @@ following applies. Otherwise, in this order:
    is 1, and 0 otherwise (`dispatch` `push_own_address` [D]).
 6. **Advance.** If `dispatch_advance_stream` is 1 the step advances the
    instruction stream at its end (2.1 step 7, section 10). No return
-   address is altered (`dispatch` `advance`).
+   address is altered, and a RETURN transfer of this DISPATCH through
+   a bit-14 word takes bit 1 from need-fetch before this advance (7.2
+   rule 3, 10.2; `dispatch` `advance` [D]).
 7. **Inhibit.** If N is 1, set `inhibit`, for every transfer type
    (`dispatch` `n_bit`).
 8. **Transfer**, by R and P (`transfer_types`):
@@ -744,7 +751,8 @@ A DISPATCH with `misc` 2 (`dispatch` `write` [D]):
    memory at `a_source`. No byte of M and no map bit enters the address.
 2. Does nothing else: the dispatch constant is unchanged, the
    instruction stream does not advance even if `dispatch_advance_stream`
-   is 1, no dispatch word is read, and there is no transfer and
+   is 1 (an advance already due is made, 2.1 step 7), no dispatch word
+   is read, and there is no transfer and
    no inhibit.
 
 ### 7.8 OA modification
@@ -876,12 +884,20 @@ instruction stream makes (read, 10.2). It does the following in order.
 A write changes nothing of the read in flight, and neither kind changes
 MD in the step that starts it.
 
-Each cycle a step starts is made when the step reaches it, by the rules
-above and independently of any other, so a later cycle's VMA,
-page-fault flag and read in flight replace an earlier one's. One step
-starts at most two: its destination's, and then the fetch the stream
-makes when the word's POPJ returns through a main-loop address (7.2
-rule 3).
+A step starts at most one cycle: its destination's, or the fetch of
+the stream advance it makes at its end (2.1 steps 6 and 7, 10.2). The
+two never meet: a DISPATCH, the only word with an advance of its own,
+writes no destination, and a step with a due advance that starts a
+cycle while need-fetch is set stops before it has any effect (2.1 step
+2). A word that starts a cycle and returns through a bit-14 SPC word
+(by its POPJ bit, say) starts its cycle in its own step, s; the fetch,
+if the advance makes one, is made at the end of step s + 1. A later
+cycle's VMA, page-fault flag and read in flight replace an earlier
+one's, so the fetch replaces those the word's cycle left. A read the
+word started is due in MD at the start of step s + 2 (8.4); the fetch
+replaces it first, so its word never reaches MD. Step s + 1 reads MD
+before any of this: the word's own read is not yet due there, so MD is
+as step s left it or takes the word of a read started in step s - 1.
 
 ### 8.4 The read in flight
 
@@ -1088,12 +1104,11 @@ that reaches one behaves as follows.
    no error bit or interrupt is raised. Steps 1 to 3 of 8.3 have been
    done, so the page-fault flag is 0.
 2. The step goes on to its end as if the cycle had completed: the rest
-   of 2.2, a second cycle included (8.3), and steps 8 to 11 of 2.1.
+   of 2.2 and of the stream advance (10.2), and steps 8 to 11 of 2.1.
 3. The step then ends with the stop `UNIMPLEMENTED`. The report names
    `this`, the 48-bit word, the physical address, whether the access was
    a read or a write, and a detail where the device contract names one
-   (the disk controller's command word). If both of a step's cycles
-   stop, the report is the first's. If the step also halts (2.1 step
+   (the disk controller's command word). If the step also halts (2.1 step
    12), the halt flag is set and the stop reported is `UNIMPLEMENTED`.
 
 Nothing is substituted for the access, and the stop is terminal, as
@@ -1170,9 +1185,15 @@ both do:
 
 * **A due advance.** The previous step returned through an SPC word
   whose bit 14 is set (7.2 rule 3), which made the advance due
-  (the pending group, section 1). The step's instruction, executed or not, reads
-  LC, VMA and MD as the return left them.
-* **A DISPATCH** with `dispatch_advance_stream` set (7.4 rule 6).
+  (the pending group, section 1). The step's instruction, executed or
+  not, reads LC and VMA as the return left them. MD is as 8.4 gives it:
+  a read in flight whose word is due at this step's start is delivered
+  first (2.1 step 5), so a read started in the step before the return
+  is seen here.
+* **A DISPATCH** that executes (2.1 step 7), whose `misc` is not 2,
+  with `dispatch_advance_stream` set (7.4 rule 6). An inhibited
+  DISPATCH and a dispatch-memory write (7.7) make no advance of their
+  own (`dispatch` `advance`, `write` [D]).
 
 The advance reads LC, need-fetch and interrupt-control bit 29 as they
 were when the step began. Of the step's own effects it overrides only
@@ -1195,7 +1216,8 @@ The advance does the following in order.
    and the read in flight are as the step left them.
 5. Need-fetch becomes 1 if the new LC points at the first unit of a
    word, and 0 otherwise: in halfwords when LC bit 1 is 0, in bytes when
-   LC bits 1 and 0 are both 0 (`instruction_stream` `need_fetch`,
+   LC bits 1 and 0 are both 0, the unit being the one interrupt-control
+   bit 29 gave as the step began (`instruction_stream` `need_fetch`,
    `byte_mode` [D]).
 
 Step 5 follows step 3, so an advance that fetches can leave need-fetch
@@ -1203,11 +1225,34 @@ set again: after LC is loaded with the address of a word's second
 halfword, two advances in a row fetch.
 
 Bit 1 of a main-loop return's target (7.2 rule 3) is decided in the
-return's own step from need-fetch before that step's own advance, if it
-has one, and the next step cannot change need-fetch without stopping
-(it would have to write LC). So bit 1 is set exactly when the advance
-the return makes due will not fetch; it skips the two
-microinstructions that test for a fault and take the fetched word.
+return's own step from need-fetch as that step began, or as its LC
+write set it. An advance the returning step makes itself, due or a
+DISPATCH's, is made at the step's end and is not seen: on the CADR the
+bit comes from a gate on need-fetch, which LC, a flag set by an LC
+write and the step's own LC write give, and LC changes only at the
+step's end (evidence/H17.md, The return target and the step's own
+advance). Bit 1 skips the two microinstructions that test for a fault
+and take the fetched word.
+
+When the returning step makes no advance of its own, bit 1 is set
+exactly when the advance it makes due will not fetch: the next step
+cannot change need-fetch before that advance without stopping (it
+would have to write LC). A returning step that also advances decides
+bit 1 before that advance, so bit 1 and the fetch of the advance it
+makes due can disagree; T0 makes each as given, and nothing stops.
+This happens in two ways:
+
+* A DISPATCH with `dispatch_advance_stream` whose RETURN pops a bit-14
+  word. In halfword mode with LC = 6 and need-fetch clear it sets bit 1
+  of the target; its own advance leaves LC = 8 and need-fetch set; the
+  due advance at the end of the next step fetches with VMA = 2 and
+  leaves LC = 10.
+* A return through a bit-14 word in step n + 1 after one in step n.
+  Its bit 1 comes from need-fetch before step n's advance, which is
+  made at the end of step n + 1; its own advance is due at the end of
+  step n + 2.
+
+A due advance and a DISPATCH's own advance in one step are one advance.
 
 In usim LC shares a variable with a copy of interrupt-control bits
 29-26, and the advance wraps its sum modulo 2^26, leaving that copy
@@ -1578,6 +1623,7 @@ way, and `docs/compatibility.md` lists a fact whose only source is usim
 | `instruction_stream` `lc_rotate_halfword` | 6.1 |
 | `instruction_stream` `byte_mode` | 4.1, 4.2, 6.1, 10.1, 10.2 |
 | `instruction_stream` `advance_timing` | 7.2, 10.2 |
+| `dispatch` `advance` | 2.1, 7.4, 10.2 |
 | `interrupt_control` `bus_reset` | 4.2, 10.5 |
 | `memory_interface` `cycle_timing` | 8, 8.4 |
 | `memory_interface` `refused_cycle` | 8.3, 8.4 |
@@ -1637,7 +1683,7 @@ the test must fail under it.
 | 8.11 | A map write followed by source 9, by a map dispatch, and source 9 with one step between: the H18 count is 1, 1, then 0; a level-1 map write followed by a level-2 map write, and a level-2 map write followed by a started read: the count is 0 | The mark kept for two steps; a map write with neither enable bit setting the mark; a map write or a started cycle counted as a use |
 | 8.12 | A write to Unibus 772520 by a word that also pops the PDL buffer and returns: the stop names the address and direction, and the state equals that of the same step with the destination's cycle removed, flag 0; a second `lm_run` returns the stop again and `lm_save_state` refuses, until a boot signal | A word put in flight by a stopped read; the step ended at the cycle, so the pending control-store write is lost; a second `lm_run` that executes the next step |
 | 9 | A push at pointer 1023 and a pop at pointer 0; source 20 with destination 8 in one word; destination 12 in a word that reads source 21 | The pointer not reduced modulo 1,024; the destination written through the pointer before the pop |
-| 10.2 | H7 and H17: LC loaded with the address of each halfword of a word and advanced four times, recording which advances fetch, VMA, and bit 1 of the return target; the same in byte mode; an advance from 377777776; a return through a bit-14 word with and without `XCT-NEXT` whose next step reads LC, VMA and MD and writes VMA, with need-fetch set and clear; a due advance in a DISPATCH with `dispatch_advance_stream`; the two stops | Need-fetch computed from the old LC; VMA formed from the new LC; the carry out of LC reaching interrupt control or need-fetch; the advance made in the return's own step or skipped in an inhibited step; a VMA write kept over the fetch address |
+| 10.2 | H7 and H17: LC loaded with the address of each halfword of a word and advanced four times, recording which advances fetch, VMA, and bit 1 of the return target; the same in byte mode; an advance from 377777776; a return through a bit-14 word with and without `XCT-NEXT` whose next step reads LC, VMA and MD and writes VMA, with need-fetch set and clear; a due advance in a DISPATCH with `dispatch_advance_stream`; a DISPATCH with `dispatch_advance_stream` in halfword mode with LC = 6 and need-fetch clear whose RETURN pops a bit-14 word: bit 1 set, LC = 8 after its step, a fetch with VMA = 2 and LC = 10 after the next; two consecutive bit-14 returns; a dispatch-memory write with bit 24 with and without a due advance (one advance, none); a due step in halfword mode with LC = 2 that writes interrupt control with bit 29 set: LC = 4 and need-fetch set; a read started in the step before the return, seen in MD by the due step; a word that starts a read and returns through a bit-14 word with need-fetch set: the fetch's VMA, flag and word replace the read's; the two stops | Need-fetch computed from the old LC; VMA formed from the new LC; the carry out of LC reaching interrupt control or need-fetch; the advance made in the return's own step or skipped in an inhibited step; a VMA write kept over the fetch address; bit 1 decided after the step's own advance; two advances made in one step; the write form advancing or dropping a due advance; the advance using the byte mode the step wrote (LC = 3, need-fetch clear); MD frozen at the return's value |
 | 10.4 | H8: the request raised by a device with interrupt-control bit 27 clear and set, and bit 26 set with bit 27 clear, tested by conditions 4, 5 and 6 | The request seen without the enable; the sequence break gated by the enable |
 | 10.5 | Destination 2 with O bit 28 set after an unclaimed access, twice running, then with it clear: the error status is cleared by each of the first two, the interrupt status and the mode register are kept, bit 28 reads back in source 11 | The reset made on the change from 1 to 0; the reset clearing the mode register or the interrupt status |
 | 11.3 | The PROM's exit: the mode-register write's step, the next step from the PROM, the one after from the control store; a write that leaves bit 5 as it is; two writes in consecutive steps; a state image saved and loaded after each step | The change made at the write; the change made two steps late; `due` not cleared when the second write restores the bit |
