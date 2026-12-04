@@ -109,7 +109,7 @@ class TestG2wImages < Minitest::Test
   # boundary at each checkpoint: B records at checkpoint B.
   def check_run(run, checkpoints)
     assert_equal 0, run.status.exitstatus, "#{run.name}: #{run.err}"
-    assert_match(/^stop BOUNDARY: /, run.out)
+    assert_match(/\Astop BOUNDARY: /, run.out)
     assert_includes run.out.lines, "icount #{checkpoints.last - 1}\n"
     digests = run.out.lines.grep(/digest/).map { _1.sub(/digest \h{16} /, "digest X ") }
     expected = checkpoints[0...-1].map { "boundary #{_1} digest X records #{_1}\n" }

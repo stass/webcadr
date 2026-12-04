@@ -6,11 +6,12 @@
 // replays an event log in deterministic time, saves state images at
 // boundaries and at the stop, and dumps the screen, as `lm boot` does with
 // the same options, so the two runs' files can be compared byte for byte.
-// It prints the counts and the record digest in lm boot's lines (the
-// digest at each image saved on the way and at the stop), the stop with
-// its cause number and address only (not lm boot's access detail), and
-// the run's speed on stderr. The PROM, the event log and the disk must be
-// regular files, the first two no larger than the core accepts.
+// It prints lm boot's lines in lm boot's order: the stop, with its cause
+// number and address only (not lm boot's access detail), the counts, the
+// record digest at each image saved on the way and at the stop; and the
+// run's speed on stderr. The module, the PROM, the event log and the disk
+// must be regular files, the first three of bounded size (the PROM and
+// the log no larger than the core accepts).
 //
 //   node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG]
 //       [--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT]
@@ -22,13 +23,15 @@
 // that fills it stops FAULT. An output file is created, never replaced.
 // No npm dependencies.
 
-import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, writeFileSync } from "node:fs";
 
 const BLOCK_BYTES = 1024;
 // The core's limits (include/lm/cadr.h LM_CADR_PROM_IMAGE_BYTES,
 // include/lm/events.h LM_EVENTS_MAX_BYTES), checked here before a read.
 const PROM_BYTES = 20480;
 const EVENTS_MAX_BYTES = 64 * 1024 * 1024;
+// The core module, ample for T0's: a bound that keeps a wrong file from being read whole.
+const MODULE_MAX_BYTES = 64 * 1024 * 1024;
 const STATUS = ["OK", "UNIMPLEMENTED", "HALT", "FAULT", "BUDGET", "BOUNDARY"];
 const BUDGET = 4;
 const BOUNDARY = 5;
@@ -185,7 +188,7 @@ function saveState(core, path) {
 const o = parseOptions(process.argv.slice(2));
 let core;
 const disk = openDisk(o.disk, () => core.memory);
-const { instance } = await WebAssembly.instantiate(readFileSync(o.module), {
+const { instance } = await WebAssembly.instantiate(readBounded(o.module, MODULE_MAX_BYTES, "the module"), {
   lm_host: { disk_read: disk.read },
 });
 core = instance.exports;
@@ -218,6 +221,8 @@ const digest = () => {
   const value = BigInt.asUintN(64, core.lm_digest()).toString(16).padStart(16, "0");
   return `digest ${value} records ${core.lm_digest_records()}`;
 };
+// The digest at each image written, printed after the stop as lm boot does.
+const written = [];
 const standsAt = (boundary) => atBoundary && core.lm_icount() + 1n >= boundary;
 for (const at of o.saves) {
   if (!ended && !standsAt(at.boundary)) run(at.boundary);
@@ -225,7 +230,7 @@ for (const at of o.saves) {
     missed++;
     console.error(`wasm-boot: the run did not stand at boundary ${at.boundary}: ${at.path} not written`);
   } else {
-    console.log(`boundary ${at.boundary} ${digest()}`);
+    written.push(`boundary ${at.boundary} ${digest()}`);
     saveState(core, at.path);
   }
 }
@@ -236,6 +241,7 @@ const name = STATUS[status] ?? `status ${status}`;
 console.log(`stop ${name}: cause ${core.lm_stop_cause()} upc ${core.lm_stop_upc().toString(8)}`);
 console.log(`steps ${core.lm_steps()}\nicount ${core.lm_icount()}\nvtime ${core.lm_vtime()}`);
 console.log(`events ${core.lm_events_delivered()}\ntv mode ${core.lm_tv_mode().toString(8)}`);
+for (const line of written) console.log(line);
 console.log(digest());
 const steps = core.lm_steps();
 console.error(`wasm-boot: ${steps} steps in ${seconds.toFixed(1)} s, ${(Number(steps) / seconds / 1e6).toFixed(2)} M steps/s`);

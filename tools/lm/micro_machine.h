@@ -62,9 +62,13 @@ bool lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *err
 lm_cadr_status_t lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
                                       lm_cadr_stop_t *stop);
 
-/* The run to a boundary, folding each boundary's record (lm_cadr_run_to), likewise. */
+/*
+ * The run to a boundary, folding each boundary's record (lm_cadr_run_to),
+ * likewise; pause(ctx), when not NULL, is the run's pause (lm_cadr_run_t).
+ */
 lm_cadr_status_t lm_micro_machine_run_to(lm_micro_machine_t *vm, uint64_t boundary, uint64_t *left,
-                                         lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop);
+                                         lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop,
+                                         void (*pause)(void *ctx), void *ctx);
 
 /*
  * Interactive time (engine 9.2) in place of the reference's deterministic

@@ -220,9 +220,10 @@ lm_micro_compare_main(int argc, char **argv)
 /* --- lm boot ---------------------------------------------------------------- */
 
 /*
- * Steps between two deliveries of the host's time under interactive time:
- * well under a 60 Hz tick of host time at T0's speed, so the guest sees
- * the ticks the host's time gives (engine 9.2).
+ * The most steps between two deliveries of the host's time under
+ * interactive time, which also comes at each boundary and early return
+ * of the run (boot_run): well under a 60 Hz tick of host time at T0's
+ * speed, so the guest sees the ticks the host's time gives (engine 9.2).
  */
 #define INTERACTIVE_SLICE UINT64_C(50000)
 
@@ -352,11 +353,24 @@ monotonic_us(void)
 	return (uint64_t)ts.tv_sec * UINT64_C(1000000) + (uint64_t)ts.tv_nsec / UINT64_C(1000);
 }
 
-/* The boot's clock under interactive time: the host time and the virtual time at its start. */
+/* The boot's clock under interactive time: its machine, and the host time and virtual time at its start. */
 typedef struct boot_clock {
+	lm_micro_machine_t *vm;
 	uint64_t start;
 	uint64_t vtime;
 } boot_clock_t;
+
+/*
+ * Delivers the host's time to the clock's machine: the virtual time at the
+ * boot's start plus the host time since then (lm_cadr_advance_time).
+ */
+static void
+deliver_host_time(void *ctx)
+{
+	const boot_clock_t *clock = ctx;
+
+	lm_micro_machine_advance_time(clock->vm, clock->vtime + (monotonic_us() - clock->start));
+}
 
 /*
  * Runs vm until it has taken the *left steps (BUDGET), it stands at
@@ -364,25 +378,27 @@ typedef struct boot_clock {
  * boundary is numbered by its record count, icount + 1; `boundary` 0
  * runs to no boundary. The run folds the record of every boundary it
  * passes into *digest (lm_cadr_run_to). Under interactive time the host's
- * time is delivered every INTERACTIVE_SLICE steps: the virtual time at
- * the boot's start plus the host time since then, one clock every call of
- * the boot shares, so time spent between calls (saving an image) is
- * delivered too.
+ * time is delivered every INTERACTIVE_SLICE steps and at each pause of
+ * the run (a boundary it passes, or an early return on device work's
+ * units), from one clock every call of the boot shares, so time spent
+ * between calls (saving an image) is delivered too. Deterministic time
+ * delivers none: the run is one slice of *left, without pauses.
  */
 static lm_cadr_status_t
-boot_run(lm_micro_machine_t *vm, const boot_options_t *o, const boot_clock_t *clock, uint64_t boundary,
+boot_run(lm_micro_machine_t *vm, const boot_options_t *o, boot_clock_t *clock, uint64_t boundary,
          uint64_t *left, lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
 {
 	for (;;) {
 		uint64_t slice = o->interactive && *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
 		uint64_t rest = slice;
-		lm_cadr_status_t status = lm_micro_machine_run_to(vm, boundary, &rest, digest, stop);
+		lm_cadr_status_t status = lm_micro_machine_run_to(vm, boundary, &rest, digest, stop,
+		                                                  o->interactive ? deliver_host_time : NULL, clock);
 
 		*left -= slice - rest;
 		if (status != LM_CADR_BUDGET || *left == 0)
 			return status;
 		/* Only under interactive time: a deterministic run's one slice is *left. */
-		lm_micro_machine_advance_time(vm, clock->vtime + (monotonic_us() - clock->start));
+		deliver_host_time(clock);
 	}
 }
 
@@ -403,6 +419,12 @@ lm_boot_main(int argc, char **argv)
 	bool at_boundary = false; /* the last run stopped at a boundary: the machine stands at icount + 1 */
 	bool ended = false;       /* the last run ended: BUDGET or a stop */
 	lm_cadr_record_digest_t digest = LM_CADR_RECORD_DIGEST_INIT;
+	/* The digest at each image written, printed after the stop. */
+	struct {
+		uint64_t boundary;
+		lm_cadr_record_digest_t digest;
+	} written[sizeof o.saves / sizeof o.saves[0]];
+	size_t nwritten = 0;
 
 	if (!parse_boot_options(argc, argv, &o)) {
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
@@ -447,7 +469,7 @@ lm_boot_main(int argc, char **argv)
 		lm_micro_machine_set_interactive(vm);
 	m = lm_micro_machine_cadr(vm);
 	left = o.steps != 0 ? o.steps : UINT64_MAX;
-	clock = (boot_clock_t){.start = monotonic_us(), .vtime = m->counts.vtime};
+	clock = (boot_clock_t){.vm = vm, .start = monotonic_us(), .vtime = m->counts.vtime};
 	/*
 	 * The images on the way, in boundary order: a run to each boundary
 	 * saves the machine there, or misses the image when it passes the
@@ -472,9 +494,8 @@ lm_boot_main(int argc, char **argv)
 			        at->boundary, at->path);
 			continue;
 		}
-		/* The digest of the run so far, which a host replaying the same log prints alike. */
-		printf("boundary %" PRIu64 " digest %016" PRIx64 " records %" PRIu64 "\n", at->boundary,
-		       digest.value, digest.records);
+		written[nwritten].boundary = at->boundary;
+		written[nwritten++].digest = digest;
 		if (!lm_micro_machine_save_state(vm, at->path, error, sizeof error)) {
 			fprintf(stderr, "lm boot: %s\n", error);
 			if (screen != NULL)
@@ -491,6 +512,10 @@ lm_boot_main(int argc, char **argv)
 	       "\ntv mode %" PRIo32 "\n",
 	       m->counts.steps, m->counts.icount, m->counts.vtime, m->counts.events_delivered,
 	       lm_micro_machine_tv(vm)->mode);
+	/* The digests of the run, which a host replaying the same log prints alike: each image's, then the stop's. */
+	for (size_t k = 0; k < nwritten; k++)
+		printf("boundary %" PRIu64 " digest %016" PRIx64 " records %" PRIu64 "\n", written[k].boundary,
+		       written[k].digest.value, written[k].digest.records);
 	printf("digest %016" PRIx64 " records %" PRIu64 "\n", digest.value, digest.records);
 	if (screen != NULL)
 		dumped = lm_tv_dump(screen, lm_micro_machine_tv(vm), LM_CADR_TV_REFERENCE_HEIGHT);
