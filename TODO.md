@@ -287,6 +287,19 @@ that falls outside or between its packages.
   `fef`, `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
+- [Medium] tools/lib/lm/profile/layout.rb, profiles/100/layout.json: the
+  map reload (`map_loads.reload`) is derived but has no `derived_from` or
+  `confirm` of its own, against README.md's marks; its confirm is on
+  `map_loads`. tools/convert-layout-dl writes that confirm on the reload
+  and derives the reload from its cited parts (dispatch, verify, word,
+  map_bits, entry_bits); the extractor must write the same when it writes
+  layout.dl (docs/profile-datalog.md 9, A3), and must map the shapes the
+  committed table lacks: `conflicts_with` on a page value, a window and
+  `area_layout`, which the converter refuses.
+- [Medium] profiles/100/rules/layout.dl: the wired map word (`map_bits`)
+  is not related to its `byte_values` or to its decoded access, status and
+  meta fields, so a contradicting word loads; state it field by field with
+  `shr` (awklog has no sum reducer).
 - [Low] tools/gen-disk-layout: 36 structural checks and no
   `tests/tools/test_gen_disk_layout.rb`; add one.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table

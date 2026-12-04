@@ -1,0 +1,841 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% The layout table, written by profiles/100/extract from the
+% System 100 release; do not edit. rules/layout.dl and rules/metadata.dl
+% say what must hold of these facts; docs/profile-datalog.md is the design.
+
+archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file("sys/cold/coldut.lisp", "7f5d92f5423f3292ba2a9e858f9848d3fecf79294324be75ab4dc928da06d204").
+cited_file("sys/cold/qcom.lisp", "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+cited_file("sys/cold/qdefs.lisp", "5f170ca7425073da29553def82e17d80d518a05d4f81f8d3bdc003a8a8f7f64d").
+cited_file("sys/ubin/ucadr.sym", "9071decf16fa8f11d7970c4662db0d6e95600fe43ec86ac41c77b37dbd7caa2a").
+cited_file("sys/ucadr/uc-cadr.lisp", "6d5ff406ff821168eb1b1b95ff931c6aa372f1d6cb22ea82c891068bca9d3d18").
+cited_file("sys/ucadr/uc-cold-disk.lisp", "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2").
+cited_file("sys/ucadr/uc-page-fault.lisp", "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962").
+cited_file("sys/ucadr/uc-parameters.lisp", "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50").
+
+% constants
+layout_constants("DEFCONST").
+layout_constant(layout_constants_page_size, "PAGE-SIZE", 256).
+cite_line(layout_constants_page_size, "sys/cold/qcom.lisp", 788).
+layout_constant(layout_constants_size_of_area_arrays, "SIZE-OF-AREA-ARRAYS", 255).
+cite_line(layout_constants_size_of_area_arrays, "sys/cold/qcom.lisp", 790).
+layout_constant(layout_constants_address_space_map_byte_size, "%ADDRESS-SPACE-MAP-BYTE-SIZE", 8).
+cite_line(layout_constants_address_space_map_byte_size, "sys/cold/qcom.lisp", 793).
+layout_constant(layout_constants_address_space_quantum_size, "%ADDRESS-SPACE-QUANTUM-SIZE", 16384).
+cite_line(layout_constants_address_space_quantum_size, "sys/cold/qcom.lisp", 794).
+layout_constant(layout_constants_micro_code_symbol_area_size, "MICRO-CODE-SYMBOL-AREA-SIZE", 1024).
+cite_line(layout_constants_micro_code_symbol_area_size, "sys/cold/qcom.lisp", 215).
+layout_constant(layout_constants_size_of_hardware_control_memory, "SIZE-OF-HARDWARE-CONTROL-MEMORY", 16384).
+cite_line(layout_constants_size_of_hardware_control_memory, "sys/cold/qcom.lisp", 957).
+layout_constant(layout_constants_size_of_hardware_dispatch_memory, "SIZE-OF-HARDWARE-DISPATCH-MEMORY", 2048).
+cite_line(layout_constants_size_of_hardware_dispatch_memory, "sys/cold/qcom.lisp", 958).
+layout_constant(layout_constants_size_of_hardware_a_memory, "SIZE-OF-HARDWARE-A-MEMORY", 1024).
+cite_line(layout_constants_size_of_hardware_a_memory, "sys/cold/qcom.lisp", 959).
+layout_constant(layout_constants_size_of_hardware_m_memory, "SIZE-OF-HARDWARE-M-MEMORY", 32).
+cite_line(layout_constants_size_of_hardware_m_memory, "sys/cold/qcom.lisp", 960).
+layout_constant(layout_constants_size_of_hardware_pdl_buffer, "SIZE-OF-HARDWARE-PDL-BUFFER", 1024).
+cite_line(layout_constants_size_of_hardware_pdl_buffer, "sys/cold/qcom.lisp", 961).
+layout_constant(layout_constants_size_of_hardware_micro_stack, "SIZE-OF-HARDWARE-MICRO-STACK", 32).
+cite_line(layout_constants_size_of_hardware_micro_stack, "sys/cold/qcom.lisp", 962).
+layout_constant(layout_constants_size_of_hardware_level_1_map, "SIZE-OF-HARDWARE-LEVEL-1-MAP", 2048).
+cite_line(layout_constants_size_of_hardware_level_1_map, "sys/cold/qcom.lisp", 963).
+layout_constant(layout_constants_size_of_hardware_level_2_map, "SIZE-OF-HARDWARE-LEVEL-2-MAP", 1024).
+cite_line(layout_constants_size_of_hardware_level_2_map, "sys/cold/qcom.lisp", 964).
+layout_constant(layout_constants_size_of_hardware_unibus_map, "SIZE-OF-HARDWARE-UNIBUS-MAP", 16).
+cite_line(layout_constants_size_of_hardware_unibus_map, "sys/cold/qcom.lisp", 965).
+layout_constant(layout_constants_scratch_pad_parameter_offset, "SCRATCH-PAD-PARAMETER-OFFSET", 16).
+cite_line(layout_constants_scratch_pad_parameter_offset, "sys/cold/qdefs.lisp", 328).
+layout_constant(layout_constants_scratch_pad_temp_offset, "SCRATCH-PAD-TEMP-OFFSET", 16).
+cite_line(layout_constants_scratch_pad_temp_offset, "sys/cold/qdefs.lisp", 346).
+
+% address_space
+layout_address_space(layout_address_space, 256, 8, 25, 24, 65536).
+status(layout_address_space, derived).
+rule(layout_address_space, "a virtual page is PAGE-SIZE words, numbered by PHT1-VIRTUAL-PAGE-NUMBER, which starts at bit log2(PAGE-SIZE); mapped_bits is where it ends, and pointer bits from there up are not part of the page number").
+confirm(layout_address_space, "E1/E4: translate addresses that differ only above mapped_bits in the booted LOD2 world and compare the words read").
+source(layout_address_space_from0, name, "PAGE-SIZE").
+cite_line(layout_address_space_from0, "sys/cold/qcom.lisp", 788).
+derived_from(layout_address_space, layout_address_space_from0).
+source(layout_address_space_from1, name, "%%Q-POINTER").
+cite_line(layout_address_space_from1, "sys/cold/qcom.lisp", 54).
+derived_from(layout_address_space, layout_address_space_from1).
+source(layout_address_space_from2, name, "PHT1-VIRTUAL-PAGE-NUMBER").
+cite_line(layout_address_space_from2, "sys/ucadr/uc-page-fault.lisp", 63).
+derived_from(layout_address_space, layout_address_space_from2).
+
+% areas
+source(layout_areas, list, "AREA-LIST").
+cite_line(layout_areas, "sys/cold/qcom.lisp", 221).
+source(layout_areas_last_fixed, name, "INIT-LIST-AREA").
+cite_line(layout_areas_last_fixed, "sys/cold/coldut.lisp", 395).
+layout_part(layout_areas, last_fixed, layout_areas_last_fixed).
+source(layout_areas_sizes, list, "COLD-LOAD-AREA-SIZES").
+cite_line(layout_areas_sizes, "sys/cold/qcom.lisp", 280).
+layout_part(layout_areas, sizes, layout_areas_sizes).
+source(layout_areas_region_sizes, list, "COLD-LOAD-REGION-SIZES").
+cite_line(layout_areas_region_sizes, "sys/cold/qdefs.lisp", 237).
+layout_part(layout_areas, region_sizes, layout_areas_region_sizes).
+source(layout_areas_sets_wired, list, "WIRED-AREA-LIST").
+cite_line(layout_areas_sets_wired, "sys/cold/qdefs.lisp", 207).
+layout_area_set(wired, layout_areas_sets_wired).
+source(layout_areas_sets_read_only, list, "READ-ONLY-AREA-LIST").
+cite_line(layout_areas_sets_read_only, "sys/cold/qdefs.lisp", 223).
+layout_area_set(read_only, layout_areas_sets_read_only).
+source(layout_areas_sets_pdl_buffer, list, "PDL-BUFFER-AREA-LIST").
+cite_line(layout_areas_sets_pdl_buffer, "sys/cold/qdefs.lisp", 197).
+layout_area_set(pdl_buffer, layout_areas_sets_pdl_buffer).
+source(layout_areas_sets_list_structured, list, "LIST-STRUCTURED-AREAS").
+cite_line(layout_areas_sets_list_structured, "sys/cold/qdefs.lisp", 249).
+layout_area_set(list_structured, layout_areas_sets_list_structured).
+source(layout_areas_sets_static, list, "STATIC-AREAS").
+cite_line(layout_areas_sets_static, "sys/cold/qdefs.lisp", 279).
+layout_area_set(static, layout_areas_sets_static).
+layout_area(layout_areas_resident_symbol_area, layout_areas, 0, "RESIDENT-SYMBOL-AREA").
+cite_line(layout_areas_resident_symbol_area, "sys/cold/qcom.lisp", 222).
+layout_fixed_area(layout_areas_resident_symbol_area).
+layout_area_in_set(layout_areas_resident_symbol_area, wired).
+layout_area(layout_areas_system_communication_area, layout_areas, 1, "SYSTEM-COMMUNICATION-AREA").
+cite_line(layout_areas_system_communication_area, "sys/cold/qcom.lisp", 223).
+layout_fixed_area(layout_areas_system_communication_area).
+layout_area_in_set(layout_areas_system_communication_area, wired).
+layout_area_in_set(layout_areas_system_communication_area, list_structured).
+layout_area(layout_areas_scratch_pad_init_area, layout_areas, 2, "SCRATCH-PAD-INIT-AREA").
+cite_line(layout_areas_scratch_pad_init_area, "sys/cold/qcom.lisp", 224).
+layout_fixed_area(layout_areas_scratch_pad_init_area).
+layout_area_in_set(layout_areas_scratch_pad_init_area, wired).
+layout_area_in_set(layout_areas_scratch_pad_init_area, read_only).
+layout_area_in_set(layout_areas_scratch_pad_init_area, list_structured).
+layout_area(layout_areas_micro_code_symbol_area, layout_areas, 3, "MICRO-CODE-SYMBOL-AREA").
+cite_line(layout_areas_micro_code_symbol_area, "sys/cold/qcom.lisp", 225).
+layout_area_pages(layout_areas_micro_code_symbol_area, 4).
+layout_fixed_area(layout_areas_micro_code_symbol_area).
+layout_area_in_set(layout_areas_micro_code_symbol_area, wired).
+layout_area_in_set(layout_areas_micro_code_symbol_area, read_only).
+layout_area_in_set(layout_areas_micro_code_symbol_area, list_structured).
+layout_area(layout_areas_region_origin, layout_areas, 4, "REGION-ORIGIN").
+cite_line(layout_areas_region_origin, "sys/cold/qcom.lisp", 228).
+layout_fixed_area(layout_areas_region_origin).
+layout_area_in_set(layout_areas_region_origin, wired).
+layout_area_in_set(layout_areas_region_origin, list_structured).
+layout_area(layout_areas_region_length, layout_areas, 5, "REGION-LENGTH").
+cite_line(layout_areas_region_length, "sys/cold/qcom.lisp", 229).
+layout_fixed_area(layout_areas_region_length).
+layout_area_in_set(layout_areas_region_length, wired).
+layout_area_in_set(layout_areas_region_length, list_structured).
+layout_area(layout_areas_region_bits, layout_areas, 6, "REGION-BITS").
+cite_line(layout_areas_region_bits, "sys/cold/qcom.lisp", 230).
+layout_fixed_area(layout_areas_region_bits).
+layout_area_in_set(layout_areas_region_bits, wired).
+layout_area_in_set(layout_areas_region_bits, list_structured).
+layout_area(layout_areas_region_free_pointer, layout_areas, 7, "REGION-FREE-POINTER").
+cite_line(layout_areas_region_free_pointer, "sys/cold/qcom.lisp", 231).
+layout_fixed_area(layout_areas_region_free_pointer).
+layout_area_in_set(layout_areas_region_free_pointer, wired).
+layout_area_in_set(layout_areas_region_free_pointer, list_structured).
+layout_area(layout_areas_page_table_area, layout_areas, 8, "PAGE-TABLE-AREA").
+cite_line(layout_areas_page_table_area, "sys/cold/qcom.lisp", 233).
+layout_area_pages(layout_areas_page_table_area, 128).
+layout_fixed_area(layout_areas_page_table_area).
+layout_area_in_set(layout_areas_page_table_area, wired).
+layout_area_in_set(layout_areas_page_table_area, list_structured).
+layout_area(layout_areas_physical_page_data, layout_areas, 9, "PHYSICAL-PAGE-DATA").
+cite_line(layout_areas_physical_page_data, "sys/cold/qcom.lisp", 234).
+layout_area_pages(layout_areas_physical_page_data, 32).
+layout_fixed_area(layout_areas_physical_page_data).
+layout_area_in_set(layout_areas_physical_page_data, wired).
+layout_area_in_set(layout_areas_physical_page_data, list_structured).
+layout_area(layout_areas_address_space_map, layout_areas, 10, "ADDRESS-SPACE-MAP").
+cite_line(layout_areas_address_space_map, "sys/cold/qcom.lisp", 238).
+layout_area_pages(layout_areas_address_space_map, 1).
+layout_fixed_area(layout_areas_address_space_map).
+layout_area_in_set(layout_areas_address_space_map, wired).
+layout_area(layout_areas_region_gc_pointer, layout_areas, 11, "REGION-GC-POINTER").
+cite_line(layout_areas_region_gc_pointer, "sys/cold/qcom.lisp", 240).
+layout_fixed_area(layout_areas_region_gc_pointer).
+layout_area_in_set(layout_areas_region_gc_pointer, list_structured).
+layout_area(layout_areas_region_list_thread, layout_areas, 12, "REGION-LIST-THREAD").
+cite_line(layout_areas_region_list_thread, "sys/cold/qcom.lisp", 241).
+layout_fixed_area(layout_areas_region_list_thread).
+layout_area_in_set(layout_areas_region_list_thread, list_structured).
+layout_area(layout_areas_area_name, layout_areas, 13, "AREA-NAME").
+cite_line(layout_areas_area_name, "sys/cold/qcom.lisp", 243).
+layout_fixed_area(layout_areas_area_name).
+layout_area_in_set(layout_areas_area_name, list_structured).
+layout_area(layout_areas_area_region_list, layout_areas, 14, "AREA-REGION-LIST").
+cite_line(layout_areas_area_region_list, "sys/cold/qcom.lisp", 244).
+layout_fixed_area(layout_areas_area_region_list).
+layout_area_in_set(layout_areas_area_region_list, list_structured).
+layout_area(layout_areas_area_region_bits, layout_areas, 15, "AREA-REGION-BITS").
+cite_line(layout_areas_area_region_bits, "sys/cold/qcom.lisp", 245).
+layout_fixed_area(layout_areas_area_region_bits).
+layout_area_in_set(layout_areas_area_region_bits, list_structured).
+layout_area(layout_areas_area_region_size, layout_areas, 16, "AREA-REGION-SIZE").
+cite_line(layout_areas_area_region_size, "sys/cold/qcom.lisp", 246).
+layout_fixed_area(layout_areas_area_region_size).
+layout_area_in_set(layout_areas_area_region_size, list_structured).
+layout_area(layout_areas_area_maximum_size, layout_areas, 17, "AREA-MAXIMUM-SIZE").
+cite_line(layout_areas_area_maximum_size, "sys/cold/qcom.lisp", 247).
+layout_fixed_area(layout_areas_area_maximum_size).
+layout_area_in_set(layout_areas_area_maximum_size, list_structured).
+layout_area(layout_areas_support_entry_vector, layout_areas, 18, "SUPPORT-ENTRY-VECTOR").
+cite_line(layout_areas_support_entry_vector, "sys/cold/qcom.lisp", 248).
+layout_fixed_area(layout_areas_support_entry_vector).
+layout_area_in_set(layout_areas_support_entry_vector, read_only).
+layout_area_in_set(layout_areas_support_entry_vector, list_structured).
+layout_area(layout_areas_constants_area, layout_areas, 19, "CONSTANTS-AREA").
+cite_line(layout_areas_constants_area, "sys/cold/qcom.lisp", 249).
+layout_fixed_area(layout_areas_constants_area).
+layout_area_in_set(layout_areas_constants_area, read_only).
+layout_area_in_set(layout_areas_constants_area, list_structured).
+layout_area(layout_areas_extra_pdl_area, layout_areas, 20, "EXTRA-PDL-AREA").
+cite_line(layout_areas_extra_pdl_area, "sys/cold/qcom.lisp", 251).
+layout_area_pages(layout_areas_extra_pdl_area, 75).
+layout_fixed_area(layout_areas_extra_pdl_area).
+layout_area(layout_areas_micro_code_entry_area, layout_areas, 21, "MICRO-CODE-ENTRY-AREA").
+cite_line(layout_areas_micro_code_entry_area, "sys/cold/qcom.lisp", 253).
+layout_area_pages(layout_areas_micro_code_entry_area, 4).
+layout_fixed_area(layout_areas_micro_code_entry_area).
+layout_area_in_set(layout_areas_micro_code_entry_area, list_structured).
+layout_area(layout_areas_micro_code_entry_name_area, layout_areas, 22, "MICRO-CODE-ENTRY-NAME-AREA").
+cite_line(layout_areas_micro_code_entry_name_area, "sys/cold/qcom.lisp", 255).
+layout_area_pages(layout_areas_micro_code_entry_name_area, 4).
+layout_fixed_area(layout_areas_micro_code_entry_name_area).
+layout_area_in_set(layout_areas_micro_code_entry_name_area, list_structured).
+layout_area(layout_areas_micro_code_entry_args_info_area, layout_areas, 23, "MICRO-CODE-ENTRY-ARGS-INFO-AREA").
+cite_line(layout_areas_micro_code_entry_args_info_area, "sys/cold/qcom.lisp", 256).
+layout_area_pages(layout_areas_micro_code_entry_args_info_area, 4).
+layout_fixed_area(layout_areas_micro_code_entry_args_info_area).
+layout_area_in_set(layout_areas_micro_code_entry_args_info_area, list_structured).
+layout_area(layout_areas_micro_code_entry_max_pdl_usage, layout_areas, 24, "MICRO-CODE-ENTRY-MAX-PDL-USAGE").
+cite_line(layout_areas_micro_code_entry_max_pdl_usage, "sys/cold/qcom.lisp", 257).
+layout_area_pages(layout_areas_micro_code_entry_max_pdl_usage, 4).
+layout_fixed_area(layout_areas_micro_code_entry_max_pdl_usage).
+layout_area_in_set(layout_areas_micro_code_entry_max_pdl_usage, list_structured).
+layout_area(layout_areas_micro_code_paging_area, layout_areas, 25, "MICRO-CODE-PAGING-AREA").
+cite_line(layout_areas_micro_code_paging_area, "sys/cold/qcom.lisp", 258).
+layout_area_pages(layout_areas_micro_code_paging_area, 512).
+layout_fixed_area(layout_areas_micro_code_paging_area).
+layout_area(layout_areas_page_gc_bits, layout_areas, 26, "PAGE-GC-BITS").
+cite_line(layout_areas_page_gc_bits, "sys/cold/qcom.lisp", 259).
+layout_area_pages(layout_areas_page_gc_bits, 32).
+layout_fixed_area(layout_areas_page_gc_bits).
+layout_area(layout_areas_micro_code_entry_arglist_area, layout_areas, 27, "MICRO-CODE-ENTRY-ARGLIST-AREA").
+cite_line(layout_areas_micro_code_entry_arglist_area, "sys/cold/qcom.lisp", 261).
+layout_area_pages(layout_areas_micro_code_entry_arglist_area, 4).
+layout_fixed_area(layout_areas_micro_code_entry_arglist_area).
+layout_area_in_set(layout_areas_micro_code_entry_arglist_area, list_structured).
+layout_area(layout_areas_micro_code_symbol_name_area, layout_areas, 28, "MICRO-CODE-SYMBOL-NAME-AREA").
+cite_line(layout_areas_micro_code_symbol_name_area, "sys/cold/qcom.lisp", 262).
+layout_area_pages(layout_areas_micro_code_symbol_name_area, 4).
+layout_fixed_area(layout_areas_micro_code_symbol_name_area).
+layout_area_in_set(layout_areas_micro_code_symbol_name_area, read_only).
+layout_area_in_set(layout_areas_micro_code_symbol_name_area, list_structured).
+layout_area(layout_areas_linear_pdl_area, layout_areas, 29, "LINEAR-PDL-AREA").
+cite_line(layout_areas_linear_pdl_area, "sys/cold/qcom.lisp", 263).
+layout_area_pages(layout_areas_linear_pdl_area, 64).
+layout_fixed_area(layout_areas_linear_pdl_area).
+layout_area_in_set(layout_areas_linear_pdl_area, pdl_buffer).
+layout_area(layout_areas_linear_bind_pdl_area, layout_areas, 30, "LINEAR-BIND-PDL-AREA").
+cite_line(layout_areas_linear_bind_pdl_area, "sys/cold/qcom.lisp", 264).
+layout_area_pages(layout_areas_linear_bind_pdl_area, 8).
+layout_fixed_area(layout_areas_linear_bind_pdl_area).
+layout_area(layout_areas_init_list_area, layout_areas, 31, "INIT-LIST-AREA").
+cite_line(layout_areas_init_list_area, "sys/cold/qcom.lisp", 265).
+layout_area_pages(layout_areas_init_list_area, 224).
+layout_fixed_area(layout_areas_init_list_area).
+layout_area_in_set(layout_areas_init_list_area, read_only).
+layout_area_in_set(layout_areas_init_list_area, list_structured).
+layout_area_in_set(layout_areas_init_list_area, static).
+layout_area(layout_areas_working_storage_area, layout_areas, 32, "WORKING-STORAGE-AREA").
+cite_line(layout_areas_working_storage_area, "sys/cold/qcom.lisp", 267).
+layout_area_pages(layout_areas_working_storage_area, 256).
+layout_area_region_size(layout_areas_working_storage_area, 262144).
+layout_area(layout_areas_permanent_storage_area, layout_areas, 33, "PERMANENT-STORAGE-AREA").
+cite_line(layout_areas_permanent_storage_area, "sys/cold/qcom.lisp", 268).
+layout_area_pages(layout_areas_permanent_storage_area, 128).
+layout_area_region_size(layout_areas_permanent_storage_area, 131072).
+layout_area_in_set(layout_areas_permanent_storage_area, static).
+layout_area(layout_areas_property_list_area, layout_areas, 34, "PROPERTY-LIST-AREA").
+cite_line(layout_areas_property_list_area, "sys/cold/qcom.lisp", 269).
+layout_area_pages(layout_areas_property_list_area, 64).
+layout_area_region_size(layout_areas_property_list_area, 65536).
+layout_area_in_set(layout_areas_property_list_area, list_structured).
+layout_area(layout_areas_p_n_string, layout_areas, 35, "P-N-STRING").
+cite_line(layout_areas_p_n_string, "sys/cold/qcom.lisp", 270).
+layout_area_pages(layout_areas_p_n_string, 384).
+layout_area_region_size(layout_areas_p_n_string, 131072).
+layout_area_in_set(layout_areas_p_n_string, read_only).
+layout_area_in_set(layout_areas_p_n_string, static).
+layout_area(layout_areas_control_tables, layout_areas, 36, "CONTROL-TABLES").
+cite_line(layout_areas_control_tables, "sys/cold/qcom.lisp", 271).
+layout_area_pages(layout_areas_control_tables, 11).
+layout_area_in_set(layout_areas_control_tables, static).
+layout_area(layout_areas_nr_sym, layout_areas, 37, "NR-SYM").
+cite_line(layout_areas_nr_sym, "sys/cold/qcom.lisp", 272).
+layout_area_pages(layout_areas_nr_sym, 320).
+layout_area_region_size(layout_areas_nr_sym, 65536).
+layout_area_in_set(layout_areas_nr_sym, static).
+layout_area(layout_areas_macro_compiled_program, layout_areas, 38, "MACRO-COMPILED-PROGRAM").
+cite_line(layout_areas_macro_compiled_program, "sys/cold/qcom.lisp", 273).
+layout_area_pages(layout_areas_macro_compiled_program, 512).
+layout_area_region_size(layout_areas_macro_compiled_program, 131072).
+layout_area_in_set(layout_areas_macro_compiled_program, read_only).
+layout_area_in_set(layout_areas_macro_compiled_program, static).
+layout_area(layout_areas_pdl_area, layout_areas, 39, "PDL-AREA").
+cite_line(layout_areas_pdl_area, "sys/cold/qcom.lisp", 274).
+layout_area_pages(layout_areas_pdl_area, 192).
+layout_area_region_size(layout_areas_pdl_area, 65536).
+layout_area_in_set(layout_areas_pdl_area, pdl_buffer).
+layout_area(layout_areas_fasl_table_area, layout_areas, 40, "FASL-TABLE-AREA").
+cite_line(layout_areas_fasl_table_area, "sys/cold/qcom.lisp", 275).
+layout_area_pages(layout_areas_fasl_table_area, 129).
+layout_area(layout_areas_fasl_temp_area, layout_areas, 41, "FASL-TEMP-AREA").
+cite_line(layout_areas_fasl_temp_area, "sys/cold/qcom.lisp", 276).
+layout_area_pages(layout_areas_fasl_temp_area, 32).
+
+% area_layout
+layout_area_layout(layout_area_layout, 294912).
+status(layout_area_layout, derived).
+rule(layout_area_layout, "from address 0 in AREA-LIST order each fixed area takes its cold-load pages, one when unlisted, of PAGE-SIZE words; the last fixed area is padded so that its end, where the dynamic areas begin, is a multiple of %ADDRESS-SPACE-QUANTUM-SIZE").
+confirm(layout_area_layout, "E6: compare with REGION-ORIGIN and REGION-LENGTH of the fixed areas in LOD2, whose cold load may have used other sizes").
+source(layout_area_layout_from0, name, "PAGE-SIZE").
+cite_line(layout_area_layout_from0, "sys/cold/qcom.lisp", 788).
+derived_from(layout_area_layout, layout_area_layout_from0).
+source(layout_area_layout_from1, name, "%ADDRESS-SPACE-QUANTUM-SIZE").
+cite_line(layout_area_layout_from1, "sys/cold/qcom.lisp", 794).
+derived_from(layout_area_layout, layout_area_layout_from1).
+source(layout_area_layout_from2, list, "AREA-LIST").
+cite_line(layout_area_layout_from2, "sys/cold/qcom.lisp", 221).
+derived_from(layout_area_layout, layout_area_layout_from2).
+source(layout_area_layout_from3, list, "COLD-LOAD-AREA-SIZES").
+cite_line(layout_area_layout_from3, "sys/cold/qcom.lisp", 280).
+derived_from(layout_area_layout, layout_area_layout_from3).
+source(layout_area_layout_from4, name, "CREATE-AREAS").
+cite_line(layout_area_layout_from4, "sys/cold/coldut.lisp", 383).
+derived_from(layout_area_layout, layout_area_layout_from4).
+source(layout_area_layout_from5, name, "GET-AREA-SIZE").
+cite_line(layout_area_layout_from5, "sys/cold/coldut.lisp", 497).
+derived_from(layout_area_layout, layout_area_layout_from5).
+layout_area_place(layout_areas_resident_symbol_area, 0, 256).
+layout_area_place(layout_areas_system_communication_area, 256, 256).
+layout_area_place(layout_areas_scratch_pad_init_area, 512, 256).
+layout_area_place(layout_areas_micro_code_symbol_area, 768, 1024).
+layout_area_place(layout_areas_region_origin, 1792, 256).
+layout_area_place(layout_areas_region_length, 2048, 256).
+layout_area_place(layout_areas_region_bits, 2304, 256).
+layout_area_place(layout_areas_region_free_pointer, 2560, 256).
+layout_area_place(layout_areas_page_table_area, 2816, 32768).
+layout_area_place(layout_areas_physical_page_data, 35584, 8192).
+layout_area_place(layout_areas_address_space_map, 43776, 256).
+layout_area_place(layout_areas_region_gc_pointer, 44032, 256).
+layout_area_place(layout_areas_region_list_thread, 44288, 256).
+layout_area_place(layout_areas_area_name, 44544, 256).
+layout_area_place(layout_areas_area_region_list, 44800, 256).
+layout_area_place(layout_areas_area_region_bits, 45056, 256).
+layout_area_place(layout_areas_area_region_size, 45312, 256).
+layout_area_place(layout_areas_area_maximum_size, 45568, 256).
+layout_area_place(layout_areas_support_entry_vector, 45824, 256).
+layout_area_place(layout_areas_constants_area, 46080, 256).
+layout_area_place(layout_areas_extra_pdl_area, 46336, 19200).
+layout_area_place(layout_areas_micro_code_entry_area, 65536, 1024).
+layout_area_place(layout_areas_micro_code_entry_name_area, 66560, 1024).
+layout_area_place(layout_areas_micro_code_entry_args_info_area, 67584, 1024).
+layout_area_place(layout_areas_micro_code_entry_max_pdl_usage, 68608, 1024).
+layout_area_place(layout_areas_micro_code_paging_area, 69632, 131072).
+layout_area_place(layout_areas_page_gc_bits, 200704, 8192).
+layout_area_place(layout_areas_micro_code_entry_arglist_area, 208896, 1024).
+layout_area_place(layout_areas_micro_code_symbol_name_area, 209920, 1024).
+layout_area_place(layout_areas_linear_pdl_area, 210944, 16384).
+layout_area_place(layout_areas_linear_bind_pdl_area, 227328, 2048).
+layout_area_place(layout_areas_init_list_area, 229376, 65536).
+
+% system_communication
+source(layout_system_communication, list, "SYSTEM-COMMUNICATION-AREA-QS").
+cite_line(layout_system_communication, "sys/cold/qcom.lisp", 125).
+layout_assignment(layout_system_communication_assignment, 0, 0, 1).
+cite_line(layout_system_communication_assignment, "sys/cold/qcom.lisp", 1439).
+layout_part(layout_system_communication, assignment, layout_system_communication_assignment).
+layout_sys_com_word(layout_system_communication_sys_com_area_origin_pntr, layout_system_communication, "%SYS-COM-AREA-ORIGIN-PNTR", 0, 0).
+cite_line(layout_system_communication_sys_com_area_origin_pntr, "sys/cold/qcom.lisp", 149).
+layout_sys_com_word(layout_system_communication_sys_com_valid_size, layout_system_communication, "%SYS-COM-VALID-SIZE", 1, 1).
+cite_line(layout_system_communication_sys_com_valid_size, "sys/cold/qcom.lisp", 150).
+layout_sys_com_word(layout_system_communication_sys_com_page_table_pntr, layout_system_communication, "%SYS-COM-PAGE-TABLE-PNTR", 2, 2).
+cite_line(layout_system_communication_sys_com_page_table_pntr, "sys/cold/qcom.lisp", 153).
+layout_sys_com_word(layout_system_communication_sys_com_page_table_size, layout_system_communication, "%SYS-COM-PAGE-TABLE-SIZE", 3, 3).
+cite_line(layout_system_communication_sys_com_page_table_size, "sys/cold/qcom.lisp", 154).
+layout_sys_com_word(layout_system_communication_sys_com_obarray_pntr, layout_system_communication, "%SYS-COM-OBARRAY-PNTR", 4, 4).
+cite_line(layout_system_communication_sys_com_obarray_pntr, "sys/cold/qcom.lisp", 155).
+layout_sys_com_word(layout_system_communication_sys_com_ether_free_list, layout_system_communication, "%SYS-COM-ETHER-FREE-LIST", 5, 5).
+cite_line(layout_system_communication_sys_com_ether_free_list, "sys/cold/qcom.lisp", 159).
+layout_sys_com_word(layout_system_communication_sys_com_ether_transmit_list, layout_system_communication, "%SYS-COM-ETHER-TRANSMIT-LIST", 6, 6).
+cite_line(layout_system_communication_sys_com_ether_transmit_list, "sys/cold/qcom.lisp", 160).
+layout_sys_com_word(layout_system_communication_sys_com_ether_receive_list, layout_system_communication, "%SYS-COM-ETHER-RECEIVE-LIST", 7, 7).
+cite_line(layout_system_communication_sys_com_ether_receive_list, "sys/cold/qcom.lisp", 161).
+layout_sys_com_word(layout_system_communication_sys_com_band_format, layout_system_communication, "%SYS-COM-BAND-FORMAT", 8, 8).
+cite_line(layout_system_communication_sys_com_band_format, "sys/cold/qcom.lisp", 163).
+layout_sys_com_word(layout_system_communication_sys_com_gc_generation_number, layout_system_communication, "%SYS-COM-GC-GENERATION-NUMBER", 9, 9).
+cite_line(layout_system_communication_sys_com_gc_generation_number, "sys/cold/qcom.lisp", 169).
+layout_sys_com_word(layout_system_communication_sys_com_unibus_interrupt_list, layout_system_communication, "%SYS-COM-UNIBUS-INTERRUPT-LIST", 10, 10).
+cite_line(layout_system_communication_sys_com_unibus_interrupt_list, "sys/cold/qcom.lisp", 171).
+layout_sys_com_word(layout_system_communication_sys_com_temporary, layout_system_communication, "%SYS-COM-TEMPORARY", 11, 11).
+cite_line(layout_system_communication_sys_com_temporary, "sys/cold/qcom.lisp", 173).
+layout_sys_com_word(layout_system_communication_sys_com_free_area_list, layout_system_communication, "%SYS-COM-FREE-AREA#-LIST", 12, 12).
+cite_line(layout_system_communication_sys_com_free_area_list, "sys/cold/qcom.lisp", 175).
+layout_sys_com_word(layout_system_communication_sys_com_free_region_list, layout_system_communication, "%SYS-COM-FREE-REGION#-LIST", 13, 13).
+cite_line(layout_system_communication_sys_com_free_region_list, "sys/cold/qcom.lisp", 176).
+layout_sys_com_word(layout_system_communication_sys_com_memory_size, layout_system_communication, "%SYS-COM-MEMORY-SIZE", 14, 14).
+cite_line(layout_system_communication_sys_com_memory_size, "sys/cold/qcom.lisp", 177).
+layout_sys_com_word(layout_system_communication_sys_com_wired_size, layout_system_communication, "%SYS-COM-WIRED-SIZE", 15, 15).
+cite_line(layout_system_communication_sys_com_wired_size, "sys/cold/qcom.lisp", 178).
+layout_sys_com_word(layout_system_communication_sys_com_chaos_free_list, layout_system_communication, "%SYS-COM-CHAOS-FREE-LIST", 16, 16).
+cite_line(layout_system_communication_sys_com_chaos_free_list, "sys/cold/qcom.lisp", 184).
+layout_sys_com_word(layout_system_communication_sys_com_chaos_transmit_list, layout_system_communication, "%SYS-COM-CHAOS-TRANSMIT-LIST", 17, 17).
+cite_line(layout_system_communication_sys_com_chaos_transmit_list, "sys/cold/qcom.lisp", 185).
+layout_sys_com_word(layout_system_communication_sys_com_chaos_receive_list, layout_system_communication, "%SYS-COM-CHAOS-RECEIVE-LIST", 18, 18).
+cite_line(layout_system_communication_sys_com_chaos_receive_list, "sys/cold/qcom.lisp", 186).
+layout_sys_com_word(layout_system_communication_sys_com_debugger_requests, layout_system_communication, "%SYS-COM-DEBUGGER-REQUESTS", 19, 19).
+cite_line(layout_system_communication_sys_com_debugger_requests, "sys/cold/qcom.lisp", 189).
+layout_sys_com_word(layout_system_communication_sys_com_debugger_keep_alive, layout_system_communication, "%SYS-COM-DEBUGGER-KEEP-ALIVE", 20, 20).
+cite_line(layout_system_communication_sys_com_debugger_keep_alive, "sys/cold/qcom.lisp", 190).
+layout_sys_com_word(layout_system_communication_sys_com_debugger_data_1, layout_system_communication, "%SYS-COM-DEBUGGER-DATA-1", 21, 21).
+cite_line(layout_system_communication_sys_com_debugger_data_1, "sys/cold/qcom.lisp", 191).
+layout_sys_com_word(layout_system_communication_sys_com_debugger_data_2, layout_system_communication, "%SYS-COM-DEBUGGER-DATA-2", 22, 22).
+cite_line(layout_system_communication_sys_com_debugger_data_2, "sys/cold/qcom.lisp", 192).
+layout_sys_com_word(layout_system_communication_sys_com_major_version, layout_system_communication, "%SYS-COM-MAJOR-VERSION", 23, 23).
+cite_line(layout_system_communication_sys_com_major_version, "sys/cold/qcom.lisp", 194).
+layout_sys_com_word(layout_system_communication_sys_com_desired_microcode_version, layout_system_communication, "%SYS-COM-DESIRED-MICROCODE-VERSION", 24, 24).
+cite_line(layout_system_communication_sys_com_desired_microcode_version, "sys/cold/qcom.lisp", 196).
+layout_sys_com_word(layout_system_communication_sys_com_highest_virtual_address, layout_system_communication, "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS", 25, 25).
+cite_line(layout_system_communication_sys_com_highest_virtual_address, "sys/cold/qcom.lisp", 205).
+layout_sys_com_word(layout_system_communication_sys_com_pointer_width, layout_system_communication, "%SYS-COM-POINTER-WIDTH", 26, 26).
+cite_line(layout_system_communication_sys_com_pointer_width, "sys/cold/qcom.lisp", 207).
+
+% scratch_pad
+layout_scratch_pad(layout_scratch_pad).
+status(layout_scratch_pad, derived).
+rule(layout_scratch_pad, "a pointer is at its index in SCRATCH-PAD-INIT-AREA, a parameter at SCRATCH-PAD-PARAMETER-OFFSET plus its index").
+confirm(layout_scratch_pad, "E6: read SCRATCH-PAD-INIT-AREA in LOD2 and the boot microcode that loads it").
+source(layout_scratch_pad_from0, name, "SCRATCH-STORE-Q").
+cite_line(layout_scratch_pad_from0, "sys/cold/coldut.lisp", 964).
+derived_from(layout_scratch_pad, layout_scratch_pad_from0).
+source(layout_scratch_pad_from1, name, "SCRATCH-PAD-PARAMETER-OFFSET").
+cite_line(layout_scratch_pad_from1, "sys/cold/qdefs.lisp", 328).
+derived_from(layout_scratch_pad, layout_scratch_pad_from1).
+source(layout_scratch_pad_from2, list, "SCRATCH-PAD-POINTERS").
+cite_line(layout_scratch_pad_from2, "sys/cold/qdefs.lisp", 320).
+derived_from(layout_scratch_pad, layout_scratch_pad_from2).
+source(layout_scratch_pad_from3, list, "SCRATCH-PAD-PARAMETERS").
+cite_line(layout_scratch_pad_from3, "sys/cold/qdefs.lisp", 333).
+derived_from(layout_scratch_pad, layout_scratch_pad_from3).
+source(layout_scratch_pad_pointers, list, "SCRATCH-PAD-POINTERS").
+cite_line(layout_scratch_pad_pointers, "sys/cold/qdefs.lisp", 320).
+layout_part(layout_scratch_pad, pointers, layout_scratch_pad_pointers).
+layout_scratch_word(layout_scratch_pad_pointers_initial_top_level_function, layout_scratch_pad_pointers, "INITIAL-TOP-LEVEL-FUNCTION", 0).
+layout_scratch_offset(layout_scratch_pad_pointers_initial_top_level_function, 0).
+cite_line(layout_scratch_pad_pointers_initial_top_level_function, "sys/cold/qdefs.lisp", 321).
+layout_scratch_word(layout_scratch_pad_pointers_error_handler_stack_group, layout_scratch_pad_pointers, "ERROR-HANDLER-STACK-GROUP", 1).
+layout_scratch_offset(layout_scratch_pad_pointers_error_handler_stack_group, 1).
+cite_line(layout_scratch_pad_pointers_error_handler_stack_group, "sys/cold/qdefs.lisp", 322).
+layout_scratch_word(layout_scratch_pad_pointers_current_stack_group, layout_scratch_pad_pointers, "CURRENT-STACK-GROUP", 2).
+layout_scratch_offset(layout_scratch_pad_pointers_current_stack_group, 2).
+cite_line(layout_scratch_pad_pointers_current_stack_group, "sys/cold/qdefs.lisp", 323).
+layout_scratch_word(layout_scratch_pad_pointers_initial_stack_group, layout_scratch_pad_pointers, "INITIAL-STACK-GROUP", 3).
+layout_scratch_offset(layout_scratch_pad_pointers_initial_stack_group, 3).
+cite_line(layout_scratch_pad_pointers_initial_stack_group, "sys/cold/qdefs.lisp", 324).
+layout_scratch_word(layout_scratch_pad_pointers_last_array_element_accessed, layout_scratch_pad_pointers, "LAST-ARRAY-ELEMENT-ACCESSED", 4).
+layout_scratch_offset(layout_scratch_pad_pointers_last_array_element_accessed, 4).
+cite_line(layout_scratch_pad_pointers_last_array_element_accessed, "sys/cold/qdefs.lisp", 325).
+source(layout_scratch_pad_parameters, list, "SCRATCH-PAD-PARAMETERS").
+cite_line(layout_scratch_pad_parameters, "sys/cold/qdefs.lisp", 333).
+layout_part(layout_scratch_pad, parameters, layout_scratch_pad_parameters).
+layout_scratch_word(layout_scratch_pad_parameters_error_trap_in_progress, layout_scratch_pad_parameters, "ERROR-TRAP-IN-PROGRESS", 0).
+layout_scratch_offset(layout_scratch_pad_parameters_error_trap_in_progress, 16).
+cite_line(layout_scratch_pad_parameters_error_trap_in_progress, "sys/cold/qdefs.lisp", 334).
+layout_scratch_word(layout_scratch_pad_parameters_default_cons_area, layout_scratch_pad_parameters, "DEFAULT-CONS-AREA", 1).
+layout_scratch_offset(layout_scratch_pad_parameters_default_cons_area, 17).
+cite_line(layout_scratch_pad_parameters_default_cons_area, "sys/cold/qdefs.lisp", 335).
+layout_scratch_word(layout_scratch_pad_parameters_bind_cons_area, layout_scratch_pad_parameters, "BIND-CONS-AREA", 2).
+layout_scratch_offset(layout_scratch_pad_parameters_bind_cons_area, 18).
+cite_line(layout_scratch_pad_parameters_bind_cons_area, "sys/cold/qdefs.lisp", 336).
+layout_scratch_word(layout_scratch_pad_parameters_last_array_accessed_type, layout_scratch_pad_parameters, "LAST-ARRAY-ACCESSED-TYPE", 3).
+layout_scratch_offset(layout_scratch_pad_parameters_last_array_accessed_type, 19).
+cite_line(layout_scratch_pad_parameters_last_array_accessed_type, "sys/cold/qdefs.lisp", 337).
+layout_scratch_word(layout_scratch_pad_parameters_last_array_accessed_index, layout_scratch_pad_parameters, "LAST-ARRAY-ACCESSED-INDEX", 4).
+layout_scratch_offset(layout_scratch_pad_parameters_last_array_accessed_index, 20).
+cite_line(layout_scratch_pad_parameters_last_array_accessed_index, "sys/cold/qdefs.lisp", 338).
+layout_scratch_word(layout_scratch_pad_parameters_invoke_mode, layout_scratch_pad_parameters, "INVOKE-MODE", 5).
+layout_scratch_offset(layout_scratch_pad_parameters_invoke_mode, 21).
+cite_line(layout_scratch_pad_parameters_invoke_mode, "sys/cold/qdefs.lisp", 339).
+layout_scratch_word(layout_scratch_pad_parameters_invisible_mode, layout_scratch_pad_parameters, "INVISIBLE-MODE", 6).
+layout_scratch_offset(layout_scratch_pad_parameters_invisible_mode, 22).
+cite_line(layout_scratch_pad_parameters_invisible_mode, "sys/cold/qdefs.lisp", 340).
+layout_scratch_word(layout_scratch_pad_parameters_cdr_atom_mode, layout_scratch_pad_parameters, "CDR-ATOM-MODE", 7).
+layout_scratch_offset(layout_scratch_pad_parameters_cdr_atom_mode, 23).
+cite_line(layout_scratch_pad_parameters_cdr_atom_mode, "sys/cold/qdefs.lisp", 341).
+layout_scratch_word(layout_scratch_pad_parameters_car_atom_mode, layout_scratch_pad_parameters, "CAR-ATOM-MODE", 8).
+layout_scratch_offset(layout_scratch_pad_parameters_car_atom_mode, 24).
+cite_line(layout_scratch_pad_parameters_car_atom_mode, "sys/cold/qdefs.lisp", 342).
+layout_scratch_word(layout_scratch_pad_parameters_active_micro_code_entries, layout_scratch_pad_parameters, "ACTIVE-MICRO-CODE-ENTRIES", 9).
+layout_scratch_offset(layout_scratch_pad_parameters_active_micro_code_entries, 25).
+cite_line(layout_scratch_pad_parameters_active_micro_code_entries, "sys/cold/qdefs.lisp", 343).
+source(layout_scratch_pad_temps, list, "SCRATCH-PAD-TEMPS").
+cite_line(layout_scratch_pad_temps, "sys/cold/qdefs.lisp", 351).
+status(layout_scratch_pad_temps, unverified).
+confirm(layout_scratch_pad_temps, "E6: find where the boot microcode places SCRATCH-PAD-TEMPS; no release file places them in SCRATCH-PAD-INIT-AREA").
+layout_part(layout_scratch_pad, temps, layout_scratch_pad_temps).
+layout_scratch_word(layout_scratch_pad_temps_last_instruction, layout_scratch_pad_temps, "LAST-INSTRUCTION", 0).
+cite_line(layout_scratch_pad_temps_last_instruction, "sys/cold/qdefs.lisp", 352).
+layout_scratch_word(layout_scratch_pad_temps_temp_trap_code, layout_scratch_pad_temps, "TEMP-TRAP-CODE", 1).
+cite_line(layout_scratch_pad_temps_temp_trap_code, "sys/cold/qdefs.lisp", 353).
+layout_scratch_word(layout_scratch_pad_temps_local_block_offset, layout_scratch_pad_temps, "LOCAL-BLOCK-OFFSET", 2).
+cite_line(layout_scratch_pad_temps_local_block_offset, "sys/cold/qdefs.lisp", 354).
+layout_scratch_word(layout_scratch_pad_temps_scratch_args_loaded, layout_scratch_pad_temps, "SCRATCH-#-ARGS-LOADED", 3).
+cite_line(layout_scratch_pad_temps_scratch_args_loaded, "sys/cold/qdefs.lisp", 355).
+layout_scratch_word(layout_scratch_pad_temps_temp_pc, layout_scratch_pad_temps, "TEMP-PC", 4).
+cite_line(layout_scratch_pad_temps_temp_pc, "sys/cold/qdefs.lisp", 356).
+layout_scratch_word(layout_scratch_pad_temps_specials_in_last_block_slow_entered, layout_scratch_pad_temps, "SPECIALS-IN-LAST-BLOCK-SLOW-ENTERED", 5).
+cite_line(layout_scratch_pad_temps_specials_in_last_block_slow_entered, "sys/cold/qdefs.lisp", 357).
+
+% region_bits
+source(layout_region_bits, list, "Q-REGION-BITS-VALUES").
+cite_line(layout_region_bits, "sys/cold/qcom.lisp", 84).
+layout_region_bit(layout_region_bits_region_map_bits, layout_region_bits, 0, "%%REGION-MAP-BITS", 906).
+layout_byte_spec(layout_region_bits_region_map_bits, 14, 10).
+cite_line(layout_region_bits_region_map_bits, "sys/cold/qcom.lisp", 85).
+layout_region_bit(layout_region_bits_region_oldspace_meta_bit, layout_region_bits, 1, "%%REGION-OLDSPACE-META-BIT", 1217).
+layout_byte_spec(layout_region_bits_region_oldspace_meta_bit, 19, 1).
+cite_line(layout_region_bits_region_oldspace_meta_bit, "sys/cold/qcom.lisp", 87).
+layout_region_bit(layout_region_bits_region_extra_pdl_meta_bit, layout_region_bits, 2, "%%REGION-EXTRA-PDL-META-BIT", 1153).
+layout_byte_spec(layout_region_bits_region_extra_pdl_meta_bit, 18, 1).
+cite_line(layout_region_bits_region_extra_pdl_meta_bit, "sys/cold/qcom.lisp", 89).
+layout_region_bit(layout_region_bits_region_representation_type, layout_region_bits, 3, "%%REGION-REPRESENTATION-TYPE", 1026).
+layout_byte_spec(layout_region_bits_region_representation_type, 16, 2).
+cite_line(layout_region_bits_region_representation_type, "sys/cold/qcom.lisp", 91).
+layout_region_bit(layout_region_bits_region_representation_type_list, layout_region_bits, 4, "%REGION-REPRESENTATION-TYPE-LIST", 0).
+cite_line(layout_region_bits_region_representation_type_list, "sys/cold/qcom.lisp", 92).
+layout_region_bit(layout_region_bits_region_representation_type_structure, layout_region_bits, 5, "%REGION-REPRESENTATION-TYPE-STRUCTURE", 1).
+cite_line(layout_region_bits_region_representation_type_structure, "sys/cold/qcom.lisp", 93).
+layout_region_bit(layout_region_bits_region_space_type, layout_region_bits, 6, "%%REGION-SPACE-TYPE", 580).
+layout_byte_spec(layout_region_bits_region_space_type, 9, 4).
+cite_line(layout_region_bits_region_space_type, "sys/cold/qcom.lisp", 96).
+layout_region_bit(layout_region_bits_region_space_free, layout_region_bits, 7, "%REGION-SPACE-FREE", 0).
+cite_line(layout_region_bits_region_space_free, "sys/cold/qcom.lisp", 97).
+layout_region_bit(layout_region_bits_region_space_old, layout_region_bits, 8, "%REGION-SPACE-OLD", 1).
+cite_line(layout_region_bits_region_space_old, "sys/cold/qcom.lisp", 98).
+layout_region_bit(layout_region_bits_region_space_new, layout_region_bits, 9, "%REGION-SPACE-NEW", 2).
+cite_line(layout_region_bits_region_space_new, "sys/cold/qcom.lisp", 99).
+layout_region_bit(layout_region_bits_region_space_new1, layout_region_bits, 10, "%REGION-SPACE-NEW1", 3).
+cite_line(layout_region_bits_region_space_new1, "sys/cold/qcom.lisp", 100).
+layout_region_bit(layout_region_bits_region_space_new2, layout_region_bits, 11, "%REGION-SPACE-NEW2", 4).
+cite_line(layout_region_bits_region_space_new2, "sys/cold/qcom.lisp", 101).
+layout_region_bit(layout_region_bits_region_space_new3, layout_region_bits, 12, "%REGION-SPACE-NEW3", 5).
+cite_line(layout_region_bits_region_space_new3, "sys/cold/qcom.lisp", 102).
+layout_region_bit(layout_region_bits_region_space_new4, layout_region_bits, 13, "%REGION-SPACE-NEW4", 6).
+cite_line(layout_region_bits_region_space_new4, "sys/cold/qcom.lisp", 103).
+layout_region_bit(layout_region_bits_region_space_new5, layout_region_bits, 14, "%REGION-SPACE-NEW5", 7).
+cite_line(layout_region_bits_region_space_new5, "sys/cold/qcom.lisp", 104).
+layout_region_bit(layout_region_bits_region_space_new6, layout_region_bits, 15, "%REGION-SPACE-NEW6", 8).
+cite_line(layout_region_bits_region_space_new6, "sys/cold/qcom.lisp", 105).
+layout_region_bit(layout_region_bits_region_space_static, layout_region_bits, 16, "%REGION-SPACE-STATIC", 9).
+cite_line(layout_region_bits_region_space_static, "sys/cold/qcom.lisp", 106).
+layout_region_bit(layout_region_bits_region_space_fixed, layout_region_bits, 17, "%REGION-SPACE-FIXED", 10).
+cite_line(layout_region_bits_region_space_fixed, "sys/cold/qcom.lisp", 107).
+layout_region_bit(layout_region_bits_region_space_extra_pdl, layout_region_bits, 18, "%REGION-SPACE-EXTRA-PDL", 11).
+cite_line(layout_region_bits_region_space_extra_pdl, "sys/cold/qcom.lisp", 110).
+layout_region_bit(layout_region_bits_region_space_copy, layout_region_bits, 19, "%REGION-SPACE-COPY", 12).
+cite_line(layout_region_bits_region_space_copy, "sys/cold/qcom.lisp", 111).
+layout_region_bit(layout_region_bits_region_scavenge_enable, layout_region_bits, 20, "%%REGION-SCAVENGE-ENABLE", 513).
+layout_byte_spec(layout_region_bits_region_scavenge_enable, 8, 1).
+cite_line(layout_region_bits_region_scavenge_enable, "sys/cold/qcom.lisp", 116).
+layout_region_bit(layout_region_bits_region_swapin_quantum, layout_region_bits, 21, "%%REGION-SWAPIN-QUANTUM", 5).
+layout_byte_spec(layout_region_bits_region_swapin_quantum, 0, 5).
+cite_line(layout_region_bits_region_swapin_quantum, "sys/cold/qcom.lisp", 118).
+
+% page_hash_fields
+source(layout_page_hash_fields, list, "PAGE-VALUES").
+cite_line(layout_page_hash_fields, "sys/cold/qcom.lisp", 802).
+layout_page_value(layout_page_hash_fields_pht1_virtual_page_number, layout_page_hash_fields, "%%PHT1-VIRTUAL-PAGE-NUMBER", 528).
+layout_byte_spec(layout_page_hash_fields_pht1_virtual_page_number, 8, 16).
+cite_line(layout_page_hash_fields_pht1_virtual_page_number, "sys/cold/qcom.lisp", 804).
+layout_microcode_field(layout_page_hash_fields_pht1_virtual_page_number_microcode, "PHT1-VIRTUAL-PAGE-NUMBER", 8, 16).
+cite_line(layout_page_hash_fields_pht1_virtual_page_number_microcode, "sys/ucadr/uc-page-fault.lisp", 63).
+layout_part(layout_page_hash_fields_pht1_virtual_page_number, microcode, layout_page_hash_fields_pht1_virtual_page_number_microcode).
+layout_page_value(layout_page_hash_fields_pht_dummy_virtual_address, layout_page_hash_fields, "%PHT-DUMMY-VIRTUAL-ADDRESS", 65535).
+cite_line(layout_page_hash_fields_pht_dummy_virtual_address, "sys/cold/qcom.lisp", 805).
+layout_page_value(layout_page_hash_fields_pht1_swap_status_code, layout_page_hash_fields, "%%PHT1-SWAP-STATUS-CODE", 3).
+layout_byte_spec(layout_page_hash_fields_pht1_swap_status_code, 0, 3).
+cite_line(layout_page_hash_fields_pht1_swap_status_code, "sys/cold/qcom.lisp", 807).
+layout_microcode_field(layout_page_hash_fields_pht1_swap_status_code_microcode, "PHT1-SWAP-STATUS-CODE", 0, 3).
+cite_line(layout_page_hash_fields_pht1_swap_status_code_microcode, "sys/ucadr/uc-page-fault.lisp", 64).
+layout_part(layout_page_hash_fields_pht1_swap_status_code, microcode, layout_page_hash_fields_pht1_swap_status_code_microcode).
+layout_page_value(layout_page_hash_fields_pht_swap_status_normal, layout_page_hash_fields, "%PHT-SWAP-STATUS-NORMAL", 1).
+cite_line(layout_page_hash_fields_pht_swap_status_normal, "sys/cold/qcom.lisp", 808).
+layout_page_value(layout_page_hash_fields_pht_swap_status_flushable, layout_page_hash_fields, "%PHT-SWAP-STATUS-FLUSHABLE", 2).
+cite_line(layout_page_hash_fields_pht_swap_status_flushable, "sys/cold/qcom.lisp", 809).
+layout_page_value(layout_page_hash_fields_pht_swap_status_prepage, layout_page_hash_fields, "%PHT-SWAP-STATUS-PREPAGE", 3).
+cite_line(layout_page_hash_fields_pht_swap_status_prepage, "sys/cold/qcom.lisp", 811).
+layout_page_value(layout_page_hash_fields_pht_swap_status_age_trap, layout_page_hash_fields, "%PHT-SWAP-STATUS-AGE-TRAP", 4).
+cite_line(layout_page_hash_fields_pht_swap_status_age_trap, "sys/cold/qcom.lisp", 812).
+layout_page_value(layout_page_hash_fields_pht_swap_status_wired, layout_page_hash_fields, "%PHT-SWAP-STATUS-WIRED", 5).
+cite_line(layout_page_hash_fields_pht_swap_status_wired, "sys/cold/qcom.lisp", 813).
+layout_page_value(layout_page_hash_fields_pht1_age, layout_page_hash_fields, "%%PHT1-AGE", 194).
+layout_byte_spec(layout_page_hash_fields_pht1_age, 3, 2).
+cite_line(layout_page_hash_fields_pht1_age, "sys/cold/qcom.lisp", 814).
+layout_microcode_field(layout_page_hash_fields_pht1_age_microcode, "PHT1-AGE", 3, 2).
+cite_line(layout_page_hash_fields_pht1_age_microcode, "sys/ucadr/uc-page-fault.lisp", 66).
+layout_part(layout_page_hash_fields_pht1_age, microcode, layout_page_hash_fields_pht1_age_microcode).
+layout_page_value(layout_page_hash_fields_pht1_modified_bit, layout_page_hash_fields, "%%PHT1-MODIFIED-BIT", 321).
+layout_byte_spec(layout_page_hash_fields_pht1_modified_bit, 5, 1).
+cite_line(layout_page_hash_fields_pht1_modified_bit, "sys/cold/qcom.lisp", 815).
+layout_microcode_field(layout_page_hash_fields_pht1_modified_bit_microcode, "PHT1-MODIFIED-BIT", 5, 1).
+cite_line(layout_page_hash_fields_pht1_modified_bit_microcode, "sys/ucadr/uc-page-fault.lisp", 68).
+layout_part(layout_page_hash_fields_pht1_modified_bit, microcode, layout_page_hash_fields_pht1_modified_bit_microcode).
+layout_page_value(layout_page_hash_fields_pht1_valid_bit, layout_page_hash_fields, "%%PHT1-VALID-BIT", 385).
+layout_byte_spec(layout_page_hash_fields_pht1_valid_bit, 6, 1).
+cite_line(layout_page_hash_fields_pht1_valid_bit, "sys/cold/qcom.lisp", 818).
+layout_microcode_field(layout_page_hash_fields_pht1_valid_bit_microcode, "PHT1-VALID-BIT", 6, 1).
+cite_line(layout_page_hash_fields_pht1_valid_bit_microcode, "sys/ucadr/uc-page-fault.lisp", 69).
+layout_part(layout_page_hash_fields_pht1_valid_bit, microcode, layout_page_hash_fields_pht1_valid_bit_microcode).
+layout_page_value(layout_page_hash_fields_pht1_scavenger_ws_flag, layout_page_hash_fields, "%%PHT1-SCAVENGER-WS-FLAG", 449).
+layout_byte_spec(layout_page_hash_fields_pht1_scavenger_ws_flag, 7, 1).
+cite_line(layout_page_hash_fields_pht1_scavenger_ws_flag, "sys/cold/qcom.lisp", 819).
+layout_page_value(layout_page_hash_fields_pht2_meta_bits, layout_page_hash_fields, "%%PHT2-META-BITS", 902).
+layout_byte_spec(layout_page_hash_fields_pht2_meta_bits, 14, 6).
+cite_line(layout_page_hash_fields_pht2_meta_bits, "sys/cold/qcom.lisp", 823).
+layout_microcode_field(layout_page_hash_fields_pht2_meta_bits_microcode, "PHT2-META-BITS", 14, 6).
+cite_line(layout_page_hash_fields_pht2_meta_bits_microcode, "sys/ucadr/uc-page-fault.lisp", 71).
+layout_part(layout_page_hash_fields_pht2_meta_bits, microcode, layout_page_hash_fields_pht2_meta_bits_microcode).
+layout_page_value(layout_page_hash_fields_pht2_map_status_code, layout_page_hash_fields, "%%PHT2-MAP-STATUS-CODE", 1283).
+layout_byte_spec(layout_page_hash_fields_pht2_map_status_code, 20, 3).
+cite_line(layout_page_hash_fields_pht2_map_status_code, "sys/cold/qcom.lisp", 824).
+layout_microcode_field(layout_page_hash_fields_pht2_map_status_code_microcode, "PHT2-MAP-STATUS-CODE", 20, 3).
+cite_line(layout_page_hash_fields_pht2_map_status_code_microcode, "sys/ucadr/uc-page-fault.lisp", 72).
+layout_part(layout_page_hash_fields_pht2_map_status_code, microcode, layout_page_hash_fields_pht2_map_status_code_microcode).
+layout_page_value(layout_page_hash_fields_pht_map_status_map_not_valid, layout_page_hash_fields, "%PHT-MAP-STATUS-MAP-NOT-VALID", 0).
+cite_line(layout_page_hash_fields_pht_map_status_map_not_valid, "sys/cold/qcom.lisp", 825).
+layout_page_value(layout_page_hash_fields_pht_map_status_meta_bits_only, layout_page_hash_fields, "%PHT-MAP-STATUS-META-BITS-ONLY", 1).
+cite_line(layout_page_hash_fields_pht_map_status_meta_bits_only, "sys/cold/qcom.lisp", 826).
+layout_page_value(layout_page_hash_fields_pht_map_status_read_only, layout_page_hash_fields, "%PHT-MAP-STATUS-READ-ONLY", 2).
+cite_line(layout_page_hash_fields_pht_map_status_read_only, "sys/cold/qcom.lisp", 827).
+layout_page_value(layout_page_hash_fields_pht_map_status_read_write_first, layout_page_hash_fields, "%PHT-MAP-STATUS-READ-WRITE-FIRST", 3).
+cite_line(layout_page_hash_fields_pht_map_status_read_write_first, "sys/cold/qcom.lisp", 828).
+layout_page_value(layout_page_hash_fields_pht_map_status_read_write, layout_page_hash_fields, "%PHT-MAP-STATUS-READ-WRITE", 4).
+cite_line(layout_page_hash_fields_pht_map_status_read_write, "sys/cold/qcom.lisp", 829).
+layout_page_value(layout_page_hash_fields_pht_map_status_pdl_buffer, layout_page_hash_fields, "%PHT-MAP-STATUS-PDL-BUFFER", 5).
+cite_line(layout_page_hash_fields_pht_map_status_pdl_buffer, "sys/cold/qcom.lisp", 830).
+layout_page_value(layout_page_hash_fields_pht_map_status_mar, layout_page_hash_fields, "%PHT-MAP-STATUS-MAR", 6).
+cite_line(layout_page_hash_fields_pht_map_status_mar, "sys/cold/qcom.lisp", 831).
+layout_page_value(layout_page_hash_fields_pht2_map_access_code, layout_page_hash_fields, "%%PHT2-MAP-ACCESS-CODE", 1410).
+layout_byte_spec(layout_page_hash_fields_pht2_map_access_code, 22, 2).
+cite_line(layout_page_hash_fields_pht2_map_access_code, "sys/cold/qcom.lisp", 832).
+layout_microcode_field(layout_page_hash_fields_pht2_map_access_code_microcode, "PHT2-MAP-ACCESS-CODE", 22, 2).
+cite_line(layout_page_hash_fields_pht2_map_access_code_microcode, "sys/ucadr/uc-page-fault.lisp", 73).
+layout_part(layout_page_hash_fields_pht2_map_access_code, microcode, layout_page_hash_fields_pht2_map_access_code_microcode).
+layout_page_value(layout_page_hash_fields_pht2_access_status_and_meta_bits, layout_page_hash_fields, "%%PHT2-ACCESS-STATUS-AND-META-BITS", 906).
+layout_byte_spec(layout_page_hash_fields_pht2_access_status_and_meta_bits, 14, 10).
+cite_line(layout_page_hash_fields_pht2_access_status_and_meta_bits, "sys/cold/qcom.lisp", 833).
+layout_microcode_field(layout_page_hash_fields_pht2_access_status_and_meta_bits_microcode, "PHT2-ACCESS-STATUS-AND-META-BITS", 14, 10).
+cite_line(layout_page_hash_fields_pht2_access_status_and_meta_bits_microcode, "sys/ucadr/uc-page-fault.lisp", 75).
+layout_part(layout_page_hash_fields_pht2_access_status_and_meta_bits, microcode, layout_page_hash_fields_pht2_access_status_and_meta_bits_microcode).
+layout_page_value(layout_page_hash_fields_pht2_access_and_status_bits, layout_page_hash_fields, "%%PHT2-ACCESS-AND-STATUS-BITS", 1284).
+layout_byte_spec(layout_page_hash_fields_pht2_access_and_status_bits, 20, 4).
+cite_line(layout_page_hash_fields_pht2_access_and_status_bits, "sys/cold/qcom.lisp", 834).
+layout_page_value(layout_page_hash_fields_pht2_physical_page_number, layout_page_hash_fields, "%%PHT2-PHYSICAL-PAGE-NUMBER", 14).
+layout_byte_spec(layout_page_hash_fields_pht2_physical_page_number, 0, 14).
+cite_line(layout_page_hash_fields_pht2_physical_page_number, "sys/cold/qcom.lisp", 835).
+layout_microcode_field(layout_page_hash_fields_pht2_physical_page_number_microcode, "PHT2-PHYSICAL-PAGE-NUMBER", 0, 14).
+cite_line(layout_page_hash_fields_pht2_physical_page_number_microcode, "sys/ucadr/uc-page-fault.lisp", 76).
+layout_part(layout_page_hash_fields_pht2_physical_page_number, microcode, layout_page_hash_fields_pht2_physical_page_number_microcode).
+layout_microcode_field(layout_page_hash_fields_microcode_only0, "PHT1-ALL-BUT-SWAP-STATUS-CODE", 3, 29).
+cite_line(layout_page_hash_fields_microcode_only0, "sys/ucadr/uc-page-fault.lisp", 65).
+layout_microcode_only(layout_page_hash_fields, layout_page_hash_fields_microcode_only0).
+layout_microcode_field(layout_page_hash_fields_microcode_only1, "PHT1-ALL-BUT-AGE-AND-SWAP-STATUS-CODE", 5, 27).
+cite_line(layout_page_hash_fields_microcode_only1, "sys/ucadr/uc-page-fault.lisp", 67).
+layout_microcode_only(layout_page_hash_fields, layout_page_hash_fields_microcode_only1).
+layout_microcode_field(layout_page_hash_fields_microcode_only2, "PHT2-MAP-ACCESS-AND-STATUS-CODE", 20, 4).
+cite_line(layout_page_hash_fields_microcode_only2, "sys/ucadr/uc-page-fault.lisp", 74).
+layout_microcode_only(layout_page_hash_fields, layout_page_hash_fields_microcode_only2).
+
+% page_hash_table
+layout_page_hash_table(layout_page_hash_table, 2, 128, 16384).
+status(layout_page_hash_table, derived).
+rule(layout_page_hash_table, "an entry has a word for each PHTn field prefix; the hash is the first byte field of the address XOR the second with the constant's bits cleared, ANDed with A-PHT-INDEX-MASK and less A-PHT-INDEX-LIMIT when not below it; a probe moves by probe_stride and wraps at A-PHT-INDEX-LIMIT; both registers are set at boot. Unverified when the stride differs from entry_words or the hash block lacks this shape (two byte fields, one constant, both registers); its ALU operations are not read").
+confirm(layout_page_hash_table, "E15: read A-PHT-INDEX-MASK, A-PHT-INDEX-LIMIT and %SYS-COM-PAGE-TABLE-SIZE after boot and compare %COMPUTE-PAGE-HASH with the rule").
+source(layout_page_hash_table_from0, list, "PAGE-VALUES").
+cite_line(layout_page_hash_table_from0, "sys/cold/qcom.lisp", 802).
+derived_from(layout_page_hash_table, layout_page_hash_table_from0).
+source(layout_page_hash_table_from1, name, "SPHT1").
+cite_line(layout_page_hash_table_from1, "sys/ucadr/uc-page-fault.lisp", 664).
+derived_from(layout_page_hash_table, layout_page_hash_table_from1).
+source(layout_page_hash_table_from2, name, "COMPUTE-PAGE-HASH").
+cite_line(layout_page_hash_table_from2, "sys/ucadr/uc-page-fault.lisp", 681).
+derived_from(layout_page_hash_table, layout_page_hash_table_from2).
+layout_value(layout_page_hash_table_probe_stride, 2).
+cite_line(layout_page_hash_table_probe_stride, "sys/ucadr/uc-page-fault.lisp", 666).
+layout_part(layout_page_hash_table, probe_stride, layout_page_hash_table_probe_stride).
+source(layout_page_hash_table_hash, block, "COMPUTE-PAGE-HASH").
+cite_line(layout_page_hash_table_hash, "sys/ucadr/uc-page-fault.lisp", 681).
+layout_part(layout_page_hash_table, hash, layout_page_hash_table_hash).
+layout_hash_byte(layout_page_hash_table_hash_byte_fields0, layout_page_hash_table_hash, 0, 14).
+layout_hash_byte_size(layout_page_hash_table_hash_byte_fields0, 10).
+cite_line(layout_page_hash_table_hash_byte_fields0, "sys/ucadr/uc-page-fault.lisp", 682).
+layout_hash_byte(layout_page_hash_table_hash_byte_fields1, layout_page_hash_table_hash, 1, 4).
+layout_hash_byte_size_less(layout_page_hash_table_hash_byte_fields1, "Q-POINTER-WIDTH", 4).
+cite_line(layout_page_hash_table_hash_byte_fields1, "sys/ucadr/uc-page-fault.lisp", 683).
+layout_hash_constant(layout_page_hash_table_hash_constants0, layout_page_hash_table_hash, 0, 15).
+cite_line(layout_page_hash_table_hash_constants0, "sys/ucadr/uc-page-fault.lisp", 684).
+layout_hash_register(layout_page_hash_table_hash, 0, "A-PHT-INDEX-MASK").
+layout_hash_register(layout_page_hash_table_hash, 1, "A-PHT-INDEX-LIMIT").
+layout_lookup_end(layout_page_hash_table_end, "first-invalid", "a lookup reads entries from the hash on and ends at the entry whose virtual page matches (found) or at the first entry whose PHT1-VALID-BIT is clear (absent; an insert takes that hole); it has no pass limit, so a table with no hole never ends. Deletion scans from the hole to the next invalid entry and moves into the hole each entry whose hash does not lie cyclically after the hole, making its place the new hole, so no hole splits a probe chain. A valid entry whose virtual page is all ones is a dummy naming no page (it holds a free frame) and always moves into the hole. The delete half is cited, not checked").
+cite_line(layout_page_hash_table_end, "sys/ucadr/uc-page-fault.lisp", 669).
+layout_part(layout_page_hash_table, end, layout_page_hash_table_end).
+source(layout_page_hash_table_end_delete, name, "PHTDEL3").
+cite_line(layout_page_hash_table_end_delete, "sys/ucadr/uc-page-fault.lisp", 988).
+layout_part(layout_page_hash_table_end, delete, layout_page_hash_table_end_delete).
+layout_memory_symbol(layout_page_hash_table_registers0, "A-V-PAGE-TABLE-AREA", "A-MEM", 254).
+cite_line(layout_page_hash_table_registers0, "sys/ubin/ucadr.sym", 1005).
+layout_pht_register(layout_page_hash_table, 0, layout_page_hash_table_registers0).
+layout_memory_symbol(layout_page_hash_table_registers1, "A-PHT-INDEX-MASK", "A-MEM", 197).
+cite_line(layout_page_hash_table_registers1, "sys/ubin/ucadr.sym", 909).
+layout_pht_register(layout_page_hash_table, 1, layout_page_hash_table_registers1).
+layout_memory_symbol(layout_page_hash_table_registers2, "A-PHT-INDEX-LIMIT", "A-MEM", 198).
+cite_line(layout_page_hash_table_registers2, "sys/ubin/ucadr.sym", 1948).
+layout_pht_register(layout_page_hash_table, 2, layout_page_hash_table_registers2).
+
+% physical_page_data
+layout_physical_page_data(layout_physical_page_data, 32, 8192, 2097152).
+status(layout_physical_page_data, derived).
+rule(layout_physical_page_data, "the word for a frame is indexed by its physical page number; pht_index is a page hash table word index, no_entry when the frame holds no hashed page; the cold-load size covers one word per frame").
+confirm(layout_physical_page_data, "E4: read PHYSICAL-PAGE-DATA after boot against the page hash table").
+source(layout_physical_page_data_from0, name, "FINDCORE1").
+cite_line(layout_physical_page_data_from0, "sys/ucadr/uc-page-fault.lisp", 756).
+derived_from(layout_physical_page_data, layout_physical_page_data_from0).
+source(layout_physical_page_data_from1, name, "PHTDEL6").
+cite_line(layout_physical_page_data_from1, "sys/ucadr/uc-page-fault.lisp", 1000).
+derived_from(layout_physical_page_data, layout_physical_page_data_from1).
+layout_field(layout_physical_page_data_pht_index, 0, 16).
+cite_line(layout_physical_page_data_pht_index, "sys/ucadr/uc-page-fault.lisp", 761).
+layout_part(layout_physical_page_data, pht_index, layout_physical_page_data_pht_index).
+layout_value(layout_physical_page_data_no_entry, 65535).
+cite_line(layout_physical_page_data_no_entry, "sys/ucadr/uc-page-fault.lisp", 763).
+layout_part(layout_physical_page_data, no_entry, layout_physical_page_data_no_entry).
+layout_field(layout_physical_page_data_gc_data, 16, 16).
+cite_line(layout_physical_page_data_gc_data, "sys/ucadr/uc-page-fault.lisp", 1012).
+layout_part(layout_physical_page_data, gc_data, layout_physical_page_data_gc_data).
+
+% map_loads
+source(layout_map_loads_reload, block, "PGF-RL").
+cite_line(layout_map_loads_reload, "sys/ucadr/uc-page-fault.lisp", 649).
+layout_map_reload(layout_map_loads_reload).
+status(layout_map_loads_reload, derived).
+rule(layout_map_loads_reload, "a reference that misses the level-2 map to a page whose entry is found with one of swap_statuses (the others first set it to normal and fall into the block) halts when the entry's map status is one of verify halting_map_statuses, and otherwise loads the map with the entry's second word through word, so the map's access, status and meta bits, among them the oldspace and extra-PDL meta bits, are the entry's entry_bits. Only this path is described: a meta-bit check on a page whose map is not loaded reads the region's bits").
+confirm(layout_map_loads_reload, "E6: read the level-2 map of a wired page and of a resident page after boot and compare them with wired map_bits and the entry's second word").
+derived_from(layout_map_loads_reload, layout_map_loads_reload_dispatch).
+derived_from(layout_map_loads_reload, layout_map_loads_reload_verify).
+derived_from(layout_map_loads_reload, layout_map_loads_reload_word).
+derived_from(layout_map_loads_reload, layout_map_loads_reload_map_bits).
+derived_from(layout_map_loads_reload, layout_map_loads_reload_entry_bits).
+layout_swap_status(layout_map_loads_reload, 1).
+layout_swap_status(layout_map_loads_reload, 5).
+source(layout_map_loads_reload_dispatch, dispatch, "D-PGF-PHT").
+cite_line(layout_map_loads_reload_dispatch, "sys/ucadr/uc-page-fault.lisp", 422).
+layout_part(layout_map_loads_reload, dispatch, layout_map_loads_reload_dispatch).
+source(layout_map_loads_reload_verify, dispatch, "D-SWAPAR").
+cite_line(layout_map_loads_reload_verify, "sys/ucadr/uc-page-fault.lisp", 647).
+layout_part(layout_map_loads_reload, verify, layout_map_loads_reload_verify).
+layout_halting_map_status(layout_map_loads_reload_verify, 0).
+layout_halting_map_status(layout_map_loads_reload_verify, 1).
+layout_halting_map_status(layout_map_loads_reload_verify, 7).
+layout_microcode_field(layout_map_loads_reload_word, "MAP-WRITE-SECOND-LEVEL-MAP", 0, 24).
+cite_line(layout_map_loads_reload_word, "sys/ucadr/uc-page-fault.lisp", 55).
+layout_part(layout_map_loads_reload, word, layout_map_loads_reload_word).
+layout_microcode_field(layout_map_loads_reload_map_bits, "MAP-ACCESS-STATUS-AND-META-BITS", 14, 10).
+cite_line(layout_map_loads_reload_map_bits, "sys/ucadr/uc-page-fault.lisp", 37).
+layout_part(layout_map_loads_reload, map_bits, layout_map_loads_reload_map_bits).
+layout_microcode_field(layout_map_loads_reload_entry_bits, "PHT2-ACCESS-STATUS-AND-META-BITS", 14, 10).
+cite_line(layout_map_loads_reload_entry_bits, "sys/ucadr/uc-page-fault.lisp", 75).
+layout_part(layout_map_loads_reload, entry_bits, layout_map_loads_reload_entry_bits).
+source(layout_map_loads_wired, block, "INIMAP3").
+cite_line(layout_map_loads_wired, "sys/ucadr/uc-cold-disk.lisp", 54).
+layout_wired_map(layout_map_loads_wired, 13434880, 3, 4, 52, 1, 1, 1, "at boot each page below the wired size (the word count %SYS-COM-WIRED-SIZE, which wired_size reads) is mapped to the frame of the same number with map_bits, decoded into the other fields; wired pages have no page hash table entry").
+layout_wired_byte_value(layout_map_loads_wired, "MAP-ACCESS-CODE", 3, 22).
+layout_wired_byte_value(layout_map_loads_wired, "MAP-META-BITS", 52, 14).
+layout_wired_byte_value(layout_map_loads_wired, "MAP-WRITE-ENABLE-SECOND-LEVEL-WRITE", 1, 25).
+source(layout_map_loads_wired_wired_size, block, "INITIAL-MAP").
+cite_line(layout_map_loads_wired_wired_size, "sys/ucadr/uc-cold-disk.lisp", 27).
+layout_part(layout_map_loads_wired, wired_size, layout_map_loads_wired_wired_size).
+
+% address_windows
+layout_address_windows(layout_address_windows, "DEFCONST").
+confirm(layout_address_windows, "E4: reference each window in usim and compare with the device it reaches").
+layout_window(layout_address_windows_a_memory_virtual_address, layout_address_windows, a_memory, "A-MEMORY-VIRTUAL-ADDRESS", 33291264, 33291264, 0, 25).
+cite_line(layout_address_windows_a_memory_virtual_address, "sys/cold/qcom.lisp", 328).
+layout_assign(layout_address_windows_a_memory_virtual_address_microcode, "LOWEST-A-MEM-VIRTUAL-ADDRESS", 33291264).
+cite_line(layout_address_windows_a_memory_virtual_address_microcode, "sys/ucadr/uc-cadr.lisp", 9).
+layout_part(layout_address_windows_a_memory_virtual_address, microcode, layout_address_windows_a_memory_virtual_address_microcode).
+layout_assign(layout_address_windows_a_memory_virtual_address_internal, "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS", 16514048).
+cite_line(layout_address_windows_a_memory_virtual_address_internal, "sys/ucadr/uc-cadr.lisp", 15).
+layout_part(layout_address_windows_a_memory_virtual_address, internal, layout_address_windows_a_memory_virtual_address_internal).
+layout_window(layout_address_windows_io_space_virtual_address, layout_address_windows, io_space, "IO-SPACE-VIRTUAL-ADDRESS", 33292288, 33292288, 0, 25).
+cite_line(layout_address_windows_io_space_virtual_address, "sys/cold/qcom.lisp", 329).
+layout_assign(layout_address_windows_io_space_virtual_address_microcode, "LOWEST-IO-SPACE-VIRTUAL-ADDRESS", 33292288).
+cite_line(layout_address_windows_io_space_virtual_address_microcode, "sys/ucadr/uc-cadr.lisp", 10).
+layout_part(layout_address_windows_io_space_virtual_address, microcode, layout_address_windows_io_space_virtual_address_microcode).
+layout_assign(layout_address_windows_io_space_virtual_address_internal, "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS", 16515072).
+cite_line(layout_address_windows_io_space_virtual_address_internal, "sys/ucadr/uc-cadr.lisp", 16).
+layout_part(layout_address_windows_io_space_virtual_address, internal, layout_address_windows_io_space_virtual_address_internal).
+layout_window(layout_address_windows_unibus_virtual_address, layout_address_windows, unibus, "UNIBUS-VIRTUAL-ADDRESS", 33423360, 33423360, 0, 25).
+cite_line(layout_address_windows_unibus_virtual_address, "sys/cold/qcom.lisp", 330).
+layout_assign(layout_address_windows_unibus_virtual_address_microcode, "LOWEST-UNIBUS-VIRTUAL-ADDRESS", 33423360).
+cite_line(layout_address_windows_unibus_virtual_address_microcode, "sys/ucadr/uc-cadr.lisp", 11).
+layout_part(layout_address_windows_unibus_virtual_address, microcode, layout_address_windows_unibus_virtual_address_microcode).
+layout_assign(layout_address_windows_unibus_virtual_address_internal, "INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS", 16646144).
+cite_line(layout_address_windows_unibus_virtual_address_internal, "sys/ucadr/uc-cadr.lisp", 17).
+layout_part(layout_address_windows_unibus_virtual_address, internal, layout_address_windows_unibus_virtual_address_internal).
+layout_window(layout_address_windows_multibus_virtual_address, layout_address_windows, multibus, "MULTIBUS-VIRTUAL-ADDRESS", 33423360, 33423360, 0, 25).
+cite_line(layout_address_windows_multibus_virtual_address, "sys/cold/qcom.lisp", 333).
+layout_memory_symbol(layout_address_windows_lowest_direct, "A-LOWEST-DIRECT-VIRTUAL-ADDRESS", "A-MEM", 136).
+cite_line(layout_address_windows_lowest_direct, "sys/ubin/ucadr.sym", 117).
+source(layout_address_windows_lowest_direct_initial, name, "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS").
+cite_line(layout_address_windows_lowest_direct_initial, "sys/ucadr/uc-parameters.lisp", 844).
+layout_lowest_direct(layout_address_windows_lowest_direct, 16514048, layout_address_windows_lowest_direct_initial).
+
+% state_registers
+layout_memory_symbol(layout_state_registers_a_qlpdlo, "A-QLPDLO", "A-MEM", 306).
+cite_line(layout_state_registers_a_qlpdlo, "sys/ubin/ucadr.sym", 969).
+layout_state_register(0, layout_state_registers_a_qlpdlo).
+layout_memory_symbol(layout_state_registers_a_qlpdlh, "A-QLPDLH", "A-MEM", 307).
+cite_line(layout_state_registers_a_qlpdlh, "sys/ubin/ucadr.sym", 596).
+layout_state_register(1, layout_state_registers_a_qlpdlh).
+layout_memory_symbol(layout_state_registers_a_qlbndo, "A-QLBNDO", "A-MEM", 303).
+cite_line(layout_state_registers_a_qlbndo, "sys/ubin/ucadr.sym", 1870).
+layout_state_register(2, layout_state_registers_a_qlbndo).
+layout_memory_symbol(layout_state_registers_a_qlbndh, "A-QLBNDH", "A-MEM", 304).
+cite_line(layout_state_registers_a_qlbndh, "sys/ubin/ucadr.sym", 1727).
+layout_state_register(3, layout_state_registers_a_qlbndh).
+layout_memory_symbol(layout_state_registers_a_v_constants_area, "A-V-CONSTANTS-AREA", "A-MEM", 265).
+cite_line(layout_state_registers_a_v_constants_area, "sys/ubin/ucadr.sym", 1113).
+layout_state_register(4, layout_state_registers_a_v_constants_area).
+layout_memory_symbol(layout_state_registers_a_v_nil, "A-V-NIL", "A-MEM", 98).
+cite_line(layout_state_registers_a_v_nil, "sys/ubin/ucadr.sym", 1134).
+layout_state_register(5, layout_state_registers_a_v_nil).
+layout_memory_symbol(layout_state_registers_a_v_true, "A-V-TRUE", "A-MEM", 99).
+cite_line(layout_state_registers_a_v_true, "sys/ubin/ucadr.sym", 1680).
+layout_state_register(6, layout_state_registers_a_v_true).
+layout_memory_symbol(layout_state_registers_a_localp, "A-LOCALP", "A-MEM", 283).
+cite_line(layout_state_registers_a_localp, "sys/ubin/ucadr.sym", 374).
+layout_state_register(7, layout_state_registers_a_localp).
+
+% a_memory_arrays
+source(layout_a_memory_arrays, list, "A-MEMORY-ARRAY-LOCATIONS").
+cite_line(layout_a_memory_arrays, "sys/cold/qcom.lisp", 1334).
+layout_a_memory_array(layout_a_memory_arrays_mouse_cursor_pattern, layout_a_memory_arrays, "MOUSE-CURSOR-PATTERN", 896).
+cite_line(layout_a_memory_arrays_mouse_cursor_pattern, "sys/cold/qcom.lisp", 1335).
+layout_a_memory_array(layout_a_memory_arrays_mouse_buttons_buffer, layout_a_memory_arrays, "MOUSE-BUTTONS-BUFFER", 928).
+cite_line(layout_a_memory_arrays_mouse_buttons_buffer, "sys/cold/qcom.lisp", 1336).
+layout_a_memory_array(layout_a_memory_arrays_mouse_x_scale_array, layout_a_memory_arrays, "MOUSE-X-SCALE-ARRAY", 960).
+cite_line(layout_a_memory_arrays_mouse_x_scale_array, "sys/cold/qcom.lisp", 1337).
+layout_a_memory_array(layout_a_memory_arrays_mouse_y_scale_array, layout_a_memory_arrays, "MOUSE-Y-SCALE-ARRAY", 976).
+cite_line(layout_a_memory_arrays_mouse_y_scale_array, "sys/cold/qcom.lisp", 1338).

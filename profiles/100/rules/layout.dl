@@ -1,0 +1,504 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% What must hold of layout.dl, the layout table: the System 100 constants
+% the runtime sizes its tables with, the virtual address space, the areas
+% and where the cold load puts the fixed ones, the system communication
+% words, the scratch pad, the region bits, the page hash table and its
+% entry fields, the physical page data, the level-2 map loads, the direct
+% address windows and the A-memory registers. profiles/100/README.md says
+% what each section holds and how the extractor reads it; the design of
+% facts and rules is docs/profile-datalog.md; the loader is
+% tools/lib/lm/layout.rb. Reading awklog: see the head of
+% rules/state-image.dl.
+%
+% Ids. A section is layout_<section>; an entry of a list is its section's
+% id and its name; a sub-object under key K of a fact F is F_K, the k-th
+% element of a list under K is F_K<k>, and the k-th element of a derived
+% fact's derived_from is F_from<k>. layout_part(F, K, P) joins F to the
+% fact P under its key K. A section headed by the release list it reads
+% is that list's source, and its entries name it in their list column.
+% Sizes and positions count words, bits within a 32-bit word, or pages.
+
+% ---- The facts ----
+
+% The DEFCONSTs the table uses, written as form (DEFCONST); a constant's
+% release name and value.
+#decl layout_constants(form: string) one.
+#decl layout_constant(id: symbol, name: string, value: 0..4294967295) lone per id, lone per name.
+
+% The virtual address space: pages of page_size words, numbered by
+% page_bits upward to mapped_bits, in pointers of pointer_bits.
+#decl layout_address_space(id: symbol, page_size: 1..65536, page_bits: 1..16, pointer_bits: 1..31,
+                           mapped_bits: 1..31, pages: 1..2147483648) one.
+
+% layout_part(Owner, Key, Part): the fact Part is what Owner's key Key
+% holds (a sub-object of the JSON record); layout_part_kind says which
+% keys each relation's facts have and what their parts are.
+#decl layout_part(owner: fact, key: symbol, part: fact) lone per (owner, key), lone per part.
+
+% AREA-LIST in order, number its index; the cold-load pages and region
+% size of an area the cold-load lists name; a fixed area (up to
+% last_fixed); the cold-load list of a set; an area on a set's list.
+#decl layout_area(id: symbol, list: source, number: 0..255, name: string)
+    lone per id, lone per number, lone per name.
+#decl layout_area_pages(area: layout_area, pages: 1..65536) lone per area.
+#decl layout_area_region_size(area: layout_area, words: 0..33554432) lone per area.
+#decl layout_fixed_area(area: layout_area).
+#decl layout_area_set(set: symbol, list: source) lone per set.
+#decl layout_area_in_set(area: layout_area, set: layout_area_set).
+
+% Where the cold load puts the fixed areas: each area's words from its
+% origin, and the origin of the first dynamic area.
+#decl layout_area_layout(id: symbol, dynamic_origin: 0..33554432) one.
+#decl layout_area_place(area: layout_area, origin: 0..33554432, words: 1..33554432) lone per area.
+
+% The system communication words: the ASSIGN-VALUES assignment of their
+% codes, and each word's code and value, its index in the area.
+#decl layout_assignment(id: symbol, shift: 0..31, init: 0..65535, delta: 1..65535) lone per id.
+#decl layout_sys_com_word(id: symbol, list: source, name: string, code: 0..65535, value: 0..65535)
+    lone per id, lone per name, lone per code.
+
+% The scratch pad: a word's index in its list, and its offset in the
+% scratch pad, for the pointers and parameters (SCRATCH-STORE-Q places
+% them; nothing places the temps).
+#decl layout_scratch_pad(id: symbol) one.
+#decl layout_scratch_word(id: symbol, list: source, name: string, index: 0..255)
+    lone per id, lone per (list, name), lone per (list, index).
+#decl layout_scratch_offset(word: layout_scratch_word, offset: 0..255) lone per word.
+
+% Q-REGION-BITS-VALUES in order; the byte specifier an entry of it or of
+% PAGE-VALUES is, size bits from bit position. A byte field is held four
+% ways, by what it belongs to: an entry's byte specifier (layout_byte_spec,
+% keyed by the entry), a cited field of its own (layout_field), a microcode
+% DEF-DATA-FIELD with its name (layout_microcode_field) and a hash byte
+% field with its order and possibly named width (layout_hash_byte).
+#decl layout_region_bit(id: symbol, list: source, ordinal: 0..255, name: string, value: 0..4294967295)
+    lone per id, lone per name, lone per ordinal.
+#decl layout_byte_spec(entry: fact, position: 0..31, size: 1..32) lone per entry.
+
+% PAGE-VALUES; a microcode DEF-DATA-FIELD (a page value's counterpart,
+% the map reload's fields); a PHT field the microcode has and the list
+% lacks.
+#decl layout_page_value(id: symbol, list: source, name: string, value: 0..4294967295)
+    lone per id, lone per name.
+#decl layout_microcode_field(id: symbol, name: string, position: 0..31, size: 1..32) lone per id.
+#decl layout_microcode_only(list: source, field: layout_microcode_field) lone per field.
+
+% The page hash table: entry_words words an entry, its cold-load size; a
+% cited value of its own (the probe stride, the no-entry index); the
+% hash's byte fields in order, each with a size or the named assembler
+% width less minus; its constants and registers in order; where a lookup
+% ends and the rule that says so.
+#decl layout_page_hash_table(id: symbol, entry_words: 1..16, cold_load_pages: 1..65536,
+                             cold_load_entries: 1..16777216) one.
+#decl layout_value(id: symbol, value: 0..4294967295) lone per id.
+#decl layout_hash_byte(id: symbol, hash: source, ordinal: 0..1, position: 0..31)
+    lone per id, lone per (hash, ordinal).
+#decl layout_hash_byte_size(byte: layout_hash_byte, size: 1..32) lone per byte.
+#decl layout_hash_byte_size_less(byte: layout_hash_byte, name: string, minus: 0..31) lone per byte.
+#decl layout_hash_constant(id: symbol, hash: source, ordinal: 0..0, value: 0..4294967295)
+    lone per id, lone per (hash, ordinal).
+#decl layout_hash_register(hash: source, ordinal: 0..1, name: string)
+    lone per (hash, ordinal), lone per (hash, name).
+#decl layout_lookup_end(id: symbol, ending: string, rule: string) lone per id.
+
+% A ucadr.sym symbol, an A-memory register: its memory and address
+% there. The page hash table's registers in order; the state registers
+% in order.
+#decl layout_memory_symbol(id: symbol, name: string, memory: string, value: 0..65535)
+    lone per id, lone per name, lone per value.
+#decl layout_pht_register(table: layout_page_hash_table, ordinal: 0..255, symbol: layout_memory_symbol)
+    lone per (table, ordinal), lone per symbol.
+#decl layout_state_register(ordinal: 0..255, symbol: layout_memory_symbol) lone per ordinal, lone per symbol.
+
+% The physical page data: its cold-load size; a cited byte field of its
+% word (pht_index, gc_data).
+#decl layout_physical_page_data(id: symbol, cold_load_pages: 1..65536, cold_load_frames: 1..16777216,
+                                cold_load_memory_words: 1..4294967296) one.
+#decl layout_field(id: symbol, position: 0..31, size: 1..32) lone per id.
+
+% The level-2 map loads: the reload block, the swap statuses that reach
+% it and the map statuses its verify dispatch halts at; the wired pages'
+% map word and its decoded fields, and the BYTE-VALUEs it is made of.
+% The reload is derived from its cited parts (dispatch, verify, word,
+% map_bits, entry_bits) and carries the experiment that confirms the map
+% loads; the wired map is read directly.
+#decl layout_map_reload(reload: source) one.
+#decl layout_swap_status(reload: layout_map_reload, status: 0..7).
+#decl layout_halting_map_status(verify: source, status: 0..7).
+#decl layout_wired_map(wired: source, map_bits: 0..4294967295, access_code: 0..3, status_code: 0..7,
+                       meta_bits: 0..63, representation_type: 0..3, extra_pdl_meta_bit: 0..1,
+                       oldspace_meta_bit: 0..1, rule: string) one.
+#decl layout_wired_byte_value(wired: layout_wired_map, field: string, value: 0..4294967295, position: 0..31)
+    lone per (wired, field).
+
+% The direct address windows (the DEFCONSTs form names): each window's
+% address, the literal and byte it is read from, and the microcode's
+% ASSIGNs of it (microcode) and of it below mapped_bits (internal);
+% A-LOWEST-DIRECT-VIRTUAL-ADDRESS, its initial value and the ASSIGN its
+% parameter form names (initial_form).
+#decl layout_address_windows(id: symbol, form: string) one.
+#decl layout_window(id: symbol, section: layout_address_windows, window: symbol, name: string,
+                    address: 0..4294967295, literal: 0..4294967295, position: 0..31, size: 1..32)
+    lone per id, lone per window.
+#decl layout_assign(id: symbol, name: string, value: 0..4294967295) lone per id.
+#decl layout_lowest_direct(symbol: layout_memory_symbol, initial: 0..4294967295, initial_form: source) one.
+
+% A-MEMORY-ARRAY-LOCATIONS.
+#decl layout_a_memory_array(id: symbol, list: source, name: string, value: 0..65535) lone per id, lone per name.
+
+% ---- Facts, evidence and texts, for rules/metadata.dl ----
+
+#decl layout_fact(name: symbol, relation: symbol) lone per name.
+layout_fact(I, layout_constant) :- layout_constant(I, _, _).
+layout_fact(I, layout_address_space) :- layout_address_space(I, _, _, _, _, _).
+layout_fact(I, layout_area) :- layout_area(I, _, _, _).
+layout_fact(I, layout_area_layout) :- layout_area_layout(I, _).
+layout_fact(I, layout_assignment) :- layout_assignment(I, _, _, _).
+layout_fact(I, layout_sys_com_word) :- layout_sys_com_word(I, _, _, _, _).
+layout_fact(I, layout_scratch_pad) :- layout_scratch_pad(I).
+layout_fact(I, layout_scratch_word) :- layout_scratch_word(I, _, _, _).
+layout_fact(I, layout_region_bit) :- layout_region_bit(I, _, _, _, _).
+layout_fact(I, layout_page_value) :- layout_page_value(I, _, _, _).
+layout_fact(I, layout_microcode_field) :- layout_microcode_field(I, _, _, _).
+layout_fact(I, layout_page_hash_table) :- layout_page_hash_table(I, _, _, _).
+layout_fact(I, layout_value) :- layout_value(I, _).
+layout_fact(I, layout_hash_byte) :- layout_hash_byte(I, _, _, _).
+layout_fact(I, layout_hash_constant) :- layout_hash_constant(I, _, _, _).
+layout_fact(I, layout_lookup_end) :- layout_lookup_end(I, _, _).
+layout_fact(I, layout_memory_symbol) :- layout_memory_symbol(I, _, _, _).
+layout_fact(I, layout_physical_page_data) :- layout_physical_page_data(I, _, _, _).
+layout_fact(I, layout_field) :- layout_field(I, _, _).
+layout_fact(I, layout_address_windows) :- layout_address_windows(I, _).
+layout_fact(I, layout_window) :- layout_window(I, _, _, _, _, _, _, _).
+layout_fact(I, layout_assign) :- layout_assign(I, _, _).
+layout_fact(I, layout_a_memory_array) :- layout_a_memory_array(I, _, _, _).
+fact(I, R) :- layout_fact(I, R).
+
+% The address windows section has no citation of its own; it rests on
+% its windows' (it carries the confirm of them all).
+evidenced(S) :- layout_address_windows(S, _), layout_window(W, S, _, _, _, _, _, _), evidenced(W).
+
+% The rules the data holds as text: the lookup end's and the wired map's.
+text(I, T) :- layout_lookup_end(I, _, T).
+text(I, T) :- layout_wired_map(I, _, _, _, _, _, _, _, T).
+
+% An extracted table guesses no value, and its derived facts are derived.
+no_default :: :- default(I, _), layout_fact(I, _).
+no_default_source :: :- default(I, _), source(I, _, _).
+
+% ---- Derived relations ----
+
+% two_to(Bits, Value): Value is 2 to the power Bits.
+#decl layout_two_to(bits: 0..32, value: 1..4294967296) lone per bits.
+layout_two_to(0, 1).
+layout_two_to(B + 1, V * 2) :- layout_two_to(B, V), B < 32.
+
+% A digit's value, for the word number of a %%PHTn- field.
+#decl layout_digit(digit: string, value: 1..9) lone per digit.
+layout_digit("1", 1).
+layout_digit("2", 2).
+layout_digit("3", 3).
+layout_digit("4", 4).
+layout_digit("5", 5).
+layout_digit("6", 6).
+layout_digit("7", 7).
+layout_digit("8", 8).
+layout_digit("9", 9).
+
+#decl layout_constant_value(name: string, value: 0..4294967295) lone per name.
+layout_constant_value(N, V) :- layout_constant(_, N, V).
+
+% The value a list entry gives its name.
+#decl layout_entry_value(entry: fact, value: 0..4294967295) lone per entry.
+layout_entry_value(I, V) :- layout_region_bit(I, _, _, _, V).
+layout_entry_value(I, V) :- layout_page_value(I, _, _, V).
+
+% A page value's byte specifier by name.
+#decl layout_page_field(name: string, position: 0..31, size: 1..32) lone per name.
+layout_page_field(N, P, S) :- layout_page_value(I, _, N, _), layout_byte_spec(I, P, S).
+
+% The entry word a %%PHTn- field lies in, numbered from 1.
+#decl layout_pht_word(field: layout_page_value, word: 1..9) lone per field.
+layout_pht_word(I, W) :- layout_page_value(I, _, N, _), layout_byte_spec(I, _, _), substr(N, 1, 5) = "%%PHT",
+                         substr(N, 7, 1) = "-", D = substr(N, 6, 1), layout_digit(D, W).
+
+% The release name a fact's derived_from cites as a list.
+#decl layout_derived_from_list(fact: fact, name: string).
+layout_derived_from_list(I, N) :- derived_from(I, S), source(S, list, N).
+
+% The area last_fixed names, by number.
+#decl layout_last_fixed(number: 0..255) one.
+layout_last_fixed(K) :- layout_part(L, last_fixed, S), layout_area(_, L, _, _), source(S, _, N),
+                        layout_area(_, _, K, N).
+
+% A fixed area's place, by area number.
+#decl layout_placed(number: 0..255, origin: 0..33554432, words: 1..33554432) lone per number.
+layout_placed(K, O, W) :- layout_area_place(A, O, W), layout_area(A, _, K, _).
+
+% A window the microcode assigns, and its address.
+#decl layout_routed(window: layout_window, address: 0..4294967295) lone per window.
+layout_routed(I, A) :- layout_window(I, _, _, _, A, _, _, _), layout_part(I, microcode, _).
+
+#decl layout_routed_address(address: 0..4294967295).
+layout_routed_address(A) :- layout_routed(_, A).
+
+% The names of the page hash table's registers; the entry words some
+% %%PHTn- field lies in.
+#decl layout_pht_register_name(name: string).
+layout_pht_register_name(N) :- layout_pht_register(_, _, S), layout_memory_symbol(S, N, _, _).
+#decl layout_pht_word_number(word: 1..9).
+layout_pht_word_number(W) :- layout_pht_word(_, W).
+
+% The keys a fact of relation Owner has, each holding a fact of relation
+% Part: the closed set of layout_part's joins.
+#decl layout_part_kind(owner: symbol, key: symbol, part: symbol) lone per (owner, key).
+layout_part_kind(source, last_fixed, source).
+layout_part_kind(source, sizes, source).
+layout_part_kind(source, region_sizes, source).
+layout_part_kind(source, assignment, layout_assignment).
+layout_part_kind(layout_scratch_pad, pointers, source).
+layout_part_kind(layout_scratch_pad, parameters, source).
+layout_part_kind(layout_scratch_pad, temps, source).
+layout_part_kind(layout_page_value, microcode, layout_microcode_field).
+layout_part_kind(layout_page_hash_table, probe_stride, layout_value).
+layout_part_kind(layout_page_hash_table, hash, source).
+layout_part_kind(layout_page_hash_table, end, layout_lookup_end).
+layout_part_kind(layout_lookup_end, delete, source).
+layout_part_kind(layout_physical_page_data, pht_index, layout_field).
+layout_part_kind(layout_physical_page_data, no_entry, layout_value).
+layout_part_kind(layout_physical_page_data, gc_data, layout_field).
+layout_part_kind(source, dispatch, source).
+layout_part_kind(source, verify, source).
+layout_part_kind(source, word, layout_microcode_field).
+layout_part_kind(source, map_bits, layout_microcode_field).
+layout_part_kind(source, entry_bits, layout_microcode_field).
+layout_part_kind(source, wired_size, source).
+layout_part_kind(layout_window, microcode, layout_assign).
+layout_part_kind(layout_window, internal, layout_assign).
+
+% A fact that only something else holds: a part, a microcode-only field,
+% a register, the lowest direct symbol.
+#decl layout_held(fact: fact).
+layout_held(P) :- layout_part(_, _, P).
+layout_held(F) :- layout_microcode_only(_, F).
+layout_held(S) :- layout_pht_register(_, _, S).
+layout_held(S) :- layout_state_register(_, S).
+layout_held(S) :- layout_lowest_direct(S, _, _).
+
+% The relations whose facts exist only as something's part.
+#decl layout_held_relation(relation: symbol).
+layout_held_relation(layout_assignment).
+layout_held_relation(layout_microcode_field).
+layout_held_relation(layout_value).
+layout_held_relation(layout_lookup_end).
+layout_held_relation(layout_field).
+layout_held_relation(layout_assign).
+layout_held_relation(layout_memory_symbol).
+
+% The constants and page fields these rules compare with by name.
+#decl layout_named_constant(name: string).
+layout_named_constant("PAGE-SIZE").
+layout_named_constant("%ADDRESS-SPACE-QUANTUM-SIZE").
+layout_named_constant("SCRATCH-PAD-PARAMETER-OFFSET").
+layout_named_constant("SIZE-OF-HARDWARE-A-MEMORY").
+#decl layout_named_page_field(name: string).
+layout_named_page_field("%%PHT1-VIRTUAL-PAGE-NUMBER").
+layout_named_page_field("%%PHT2-MAP-STATUS-CODE").
+
+% A fixed area's pages, one where the cold-load sizes leave it out.
+#decl layout_area_page_count(area: layout_area, pages: 1..65536) lone per area.
+layout_area_page_count(A, P) :- layout_area_pages(A, P).
+layout_area_page_count(A, 1) :- layout_area(A, _, _, _), not layout_area_pages(A, _).
+
+% A list of the scratch pad.
+#decl layout_scratch_list(list: source).
+layout_scratch_list(L) :- layout_part(P, _, L), layout_scratch_pad(P).
+
+% The lowest routed window address.
+#decl layout_window_base(address: 0..4294967295).
+layout_window_base(M) :- M = min(A) { layout_routed(_, A) }.
+
+% ---- Constraints ----
+
+% The address space: pages of 2^page_bits words, numbered by page_bits
+% up to mapped_bits, below the pointer's top bit; PAGE-SIZE agrees, and
+% so does the page hash table's virtual page number field, which starts
+% at page_bits and ends at mapped_bits (README.md).
+page_size :: :- layout_address_space(_, S, B, _, _, _), not layout_two_to(B, S).
+page_count :: :- layout_address_space(_, _, B, _, M, N), D = M - B, not layout_two_to(D, N).
+mapped_bits :: :- layout_address_space(_, _, B, P, M, _), M <= B.
+mapped_below_pointer :: :- layout_address_space(_, _, _, P, M, _), M >= P.
+page_size_constant :: :- layout_address_space(_, S, _, _, _, _), not layout_constant_value("PAGE-SIZE", S).
+virtual_page_field :: :- layout_address_space(_, _, B, _, M, _), D = M - B,
+                         not layout_page_field("%%PHT1-VIRTUAL-PAGE-NUMBER", B, D).
+virtual_page_fields :: :- layout_page_value(_, _, N, _), N != "%%PHT1-VIRTUAL-PAGE-NUMBER", length(N) = 26,
+                          substr(N, 1, 5) = "%%PHT", substr(N, 7, 20) = "-VIRTUAL-PAGE-NUMBER".
+
+% Joins: each part is of its key's relation, each held fact is held, and
+% every constant and page field these rules name exists.
+part_kind :: :- layout_part(O, K, P), fact(O, R), fact(P, T), not layout_part_kind(R, K, T).
+held :: :- layout_fact(I, R), layout_held_relation(R), not layout_held(I).
+named_constant :: :- layout_named_constant(N), not layout_constant_value(N, _).
+named_page_field :: :- layout_named_page_field(N), not layout_page_field(N, _, _).
+
+% The areas: numbered densely from 0; the fixed ones are those up to
+% last_fixed, each placed once, from 0 in number order with no gap, the
+% first dynamic area right after the last and at a multiple of
+% %ADDRESS-SPACE-QUANTUM-SIZE, so the last area is its pages padded by
+% less than a quantum (README.md); the layout is derived from
+% AREA-LIST.
+area_numbers :: :- layout_area(_, _, K, _), K > 0, J = K - 1, not layout_area(_, _, J, _).
+area_fixed :: :- layout_area(A, _, K, _), layout_last_fixed(L), K <= L, not layout_fixed_area(A).
+area_not_fixed :: :- layout_fixed_area(A), layout_area(A, _, K, _), layout_last_fixed(L), K > L.
+area_unplaced :: :- layout_fixed_area(A), not layout_area_place(A, _, _).
+area_placed :: :- layout_area_place(A, _, _), not layout_fixed_area(A).
+area_first :: :- layout_placed(0, O, _), O != 0.
+area_pages :: :- layout_area_place(A, _, W), layout_area(A, _, K, _), layout_last_fixed(L), K < L,
+                 layout_area_page_count(A, P), layout_constant_value("PAGE-SIZE", S), W != P * S.
+area_last_short :: :- layout_area_place(A, _, W), layout_area(A, _, L, _), layout_last_fixed(L),
+                      layout_area_page_count(A, P), layout_constant_value("PAGE-SIZE", S), W < P * S.
+area_last_padding :: :- layout_area_place(A, _, W), layout_area(A, _, L, _), layout_last_fixed(L),
+                        layout_area_page_count(A, P), layout_constant_value("PAGE-SIZE", S),
+                        layout_constant_value("%ADDRESS-SPACE-QUANTUM-SIZE", Q), W - P * S >= Q.
+area_follows :: :- layout_placed(K, O, W), J = K + 1, layout_placed(J, P, _), P != O + W.
+area_dynamic :: :- layout_area_layout(_, D), layout_last_fixed(L), layout_placed(L, O, W), D != O + W.
+area_quantum :: :- layout_area_layout(_, D), layout_constant_value("%ADDRESS-SPACE-QUANTUM-SIZE", Q), D mod Q != 0.
+area_list :: :- layout_area_layout(I, _), not layout_derived_from_list(I, "AREA-LIST").
+
+% The system communication words: a word's value is its code shifted by
+% the assignment, and lies in the area's first page.
+sys_com_value :: :- layout_sys_com_word(_, L, _, C, V), layout_part(L, assignment, A),
+                    layout_assignment(A, S, _, _), layout_two_to(S, F), V != C * F.
+sys_com_code :: :- layout_sys_com_word(_, L, _, C, _), layout_part(L, assignment, A),
+                   layout_assignment(A, _, I, D), (C - I) mod D != 0.
+sys_com_init :: :- layout_sys_com_word(_, L, _, C, _), layout_part(L, assignment, A),
+                   layout_assignment(A, _, I, _), C < I.
+sys_com_page :: :- layout_sys_com_word(_, _, _, _, V), layout_address_space(_, S, _, _, _, _), V >= S.
+
+% The scratch pad: each list indexed densely from 0; a pointer at its
+% index, a parameter at its index past SCRATCH-PAD-PARAMETER-OFFSET
+% (README.md).
+scratch_list :: :- layout_scratch_word(_, L, _, _), not layout_scratch_list(L).
+scratch_index :: :- layout_scratch_word(_, L, _, K), K > 0, J = K - 1, not layout_scratch_word(_, L, _, J).
+scratch_pointer :: :- layout_part(P, pointers, L), layout_scratch_pad(P), layout_scratch_word(I, L, _, K),
+                      not layout_scratch_offset(I, K).
+scratch_parameter :: :- layout_part(P, parameters, L), layout_scratch_pad(P), layout_scratch_word(I, L, _, K),
+                        layout_constant_value("SCRATCH-PAD-PARAMETER-OFFSET", B), J = K + B,
+                        not layout_scratch_offset(I, J).
+
+% Byte specifiers: the value of a %% entry is its PPSS, position * 64 +
+% size, and the byte lies in a 32-bit word.
+byte_value :: :- layout_byte_spec(I, P, S), layout_entry_value(I, V), V != P * 64 + S.
+byte_in_word :: :- layout_byte_spec(_, P, S), P + S > 32.
+field_in_word :: :- layout_microcode_field(_, _, P, S), P + S > 32.
+own_field_in_word :: :- layout_field(_, P, S), P + S > 32.
+
+% The region bits: ordered densely from 0; a byte specifier is named
+% %%REGION-, a value %REGION-.
+region_order :: :- layout_region_bit(_, _, K, _, _), K > 0, J = K - 1, not layout_region_bit(_, _, J, _, _).
+region_byte_name :: :- layout_region_bit(I, _, _, N, _), layout_byte_spec(I, _, _), substr(N, 1, 9) != "%%REGION-".
+region_value_name :: :- layout_region_bit(I, _, _, N, _), not layout_byte_spec(I, _, _), substr(N, 1, 8) != "%REGION-".
+
+% The page hash table: an entry has a word per PHTn prefix, so each
+% %%PHTn- field lies in word n of entry_words and the words are numbered
+% densely; a microcode counterpart is the same byte (README.md marks a
+% field unverified when they differ; the generator refuses either, and so
+% do these rules); the probe steps one entry; the cold load sizes the table in
+% pages of entries; a lookup ends at the first invalid entry.
+pht_word :: :- layout_pht_word(_, W), layout_page_hash_table(_, E, _, _), W > E.
+pht_words :: :- layout_page_hash_table(_, E, _, _), K = count { layout_pht_word_number(_) }, K != E.
+microcode_byte :: :- layout_part(I, microcode, M), layout_byte_spec(I, P, S), layout_microcode_field(M, _, Q, T),
+                     P != Q.
+microcode_size :: :- layout_part(I, microcode, M), layout_byte_spec(I, P, S), layout_microcode_field(M, _, Q, T),
+                     S != T.
+probe_stride :: :- layout_page_hash_table(T, E, _, _), layout_part(T, probe_stride, V), layout_value(V, S), S != E.
+pht_cold_load :: :- layout_page_hash_table(_, E, P, N), layout_address_space(_, S, _, _, _, _), N * E != P * S.
+lookup_end :: :- layout_lookup_end(_, E, _), E != "first-invalid".
+
+% The page hash: the page_hash_table rule's shape (two byte fields, one
+% constant, two distinct registers of the table), each byte field inside
+% the pointer, with one size, a named width being Q-POINTER-WIDTH.
+hash_bytes :: :- layout_part(_, hash, H), K = count { layout_hash_byte(_, H, _, _) }, K != 2.
+hash_constants :: :- layout_part(_, hash, H), K = count { layout_hash_constant(_, H, _, _) }, K != 1.
+hash_registers :: :- layout_part(_, hash, H), K = count { layout_hash_register(H, _, _) }, K != 2.
+hash_register :: :- layout_hash_register(_, _, N), not layout_pht_register_name(N).
+hash_size :: :- layout_hash_byte(B, _, _, _), not layout_hash_byte_size(B, _), not layout_hash_byte_size_less(B, _, _).
+hash_sizes :: :- layout_hash_byte_size(B, _), layout_hash_byte_size_less(B, _, _).
+hash_width :: :- layout_hash_byte_size_less(_, N, _), N != "Q-POINTER-WIDTH".
+hash_in_pointer :: :- layout_hash_byte_bits(_, P, S), layout_address_space(_, _, _, B, _, _), P + S > B.
+hash_empty :: :- layout_hash_byte_bits(_, _, S), S < 1.
+
+% A hash byte field's position and size in bits, its named width read as
+% the pointer's.
+#decl layout_hash_byte_bits(byte: layout_hash_byte, position: 0..31, size: -31..32) lone per byte.
+layout_hash_byte_bits(B, P, S) :- layout_hash_byte(B, _, _, P), layout_hash_byte_size(B, S).
+layout_hash_byte_bits(B, P, S) :- layout_hash_byte(B, _, _, P), layout_hash_byte_size_less(B, _, M),
+                                  layout_address_space(_, _, _, W, _, _), S = W - M.
+
+% The registers' ordinals are dense from 0: the header lists them in order.
+pht_register_order :: :- layout_pht_register(T, K, _), K > 0, J = K - 1, not layout_pht_register(T, J, _).
+state_register_order :: :- layout_state_register(K, _), K > 0, J = K - 1, not layout_state_register(J, _).
+
+% The A-memory registers are A-MEM symbols named A-, inside the A-memory.
+register_memory :: :- layout_memory_symbol(_, _, M, _), M != "A-MEM".
+register_name :: :- layout_memory_symbol(_, N, _, _), substr(N, 1, 2) != "A-".
+register_address :: :- layout_memory_symbol(_, _, _, V), layout_constant_value("SIZE-OF-HARDWARE-A-MEMORY", S), V >= S.
+
+% The physical page data: the cold load gives a word to each frame, the
+% frames cover the cold-load memory, and no_entry is pht_index all ones.
+ppd_frames :: :- layout_physical_page_data(_, P, F, _), layout_address_space(_, S, _, _, _, _), P * S != F.
+ppd_memory :: :- layout_physical_page_data(_, _, F, M), layout_address_space(_, S, _, _, _, _), M != F * S.
+ppd_no_entry :: :- layout_physical_page_data(D, _, _, _), layout_part(D, pht_index, I), layout_field(I, _, S),
+                   layout_part(D, no_entry, N), layout_value(N, V), layout_two_to(S, T), V != T - 1.
+
+% The map reload: the map's and the entry's access, status and meta bits
+% are one byte, which the written word covers from bit 0, unless the
+% reload is unverified (README.md); its verify dispatch halts at some map
+% status, each one the entry's map status field can hold.
+reload_position :: :- layout_reload_bits(R, P, _, Q, _), P != Q, not status(R, unverified).
+reload_size :: :- layout_reload_bits(R, _, S, _, T), S != T, not status(R, unverified).
+reload_word :: :- layout_map_reload(R), layout_part(R, word, W), layout_microcode_field(W, _, P, _), P != 0,
+                  not status(R, unverified).
+reload_covers :: :- layout_reload_bits(R, P, S, _, _), layout_part(R, word, W), layout_microcode_field(W, _, _, T),
+                    P + S > T, not status(R, unverified).
+halting_some :: :- layout_map_reload(R), layout_part(R, verify, V), not layout_halting_map_status(V, _).
+halting_status :: :- layout_halting_map_status(_, S), layout_page_field("%%PHT2-MAP-STATUS-CODE", _, W),
+                     layout_two_to(W, T), S >= T.
+
+% The map's bits (position P, size S) and the entry's (Q, T) of the reload R.
+#decl layout_reload_bits(reload: layout_map_reload, position: 0..31, size: 1..32, entry_position: 0..31,
+                         entry_size: 1..32) lone per reload.
+layout_reload_bits(R, P, S, Q, T) :- layout_map_reload(R), layout_part(R, map_bits, M), layout_part(R, entry_bits, E),
+                                     layout_microcode_field(M, _, P, S), layout_microcode_field(E, _, Q, T).
+
+% The address windows: each page aligned, above the paged space and
+% inside the pointer, at the byte of its literal. A window the microcode
+% assigns (routed) is its ASSIGN's value and its internal ASSIGN's
+% 2^mapped_bits below it; routed windows have distinct addresses and
+% there is one at least; a window the microcode does not assign has no
+% internal ASSIGN and shares a routed window's address, so leaving it
+% out drops no address.
+window_aligned :: :- layout_window(_, _, _, _, A, _, _, _), layout_address_space(_, S, _, _, _, _), A mod S != 0.
+window_above_mapped :: :- layout_window(_, _, _, _, A, _, _, _), layout_address_space(_, _, _, _, M, _),
+                          layout_two_to(M, T), A < T.
+window_in_pointer :: :- layout_window(_, _, _, _, A, _, _, _), layout_address_space(_, _, _, P, _, _),
+                        layout_two_to(P, T), A >= T.
+window_literal :: :- layout_window(_, _, _, _, A, L, P, S), layout_two_to(S, T), shr(L, P) mod T != A.
+window_microcode :: :- layout_window(I, _, _, _, A, _, _, _), layout_part(I, microcode, M), layout_assign(M, _, V),
+                       V != A.
+window_internal :: :- layout_window(I, _, _, _, A, _, _, _), layout_part(I, internal, N), layout_assign(N, _, V),
+                      layout_address_space(_, _, _, _, M, _), layout_two_to(M, T), V != A - T.
+window_no_internal :: :- layout_routed(I, _), not layout_part(I, internal, _).
+window_internal_alone :: :- layout_part(I, internal, _), not layout_part(I, microcode, _).
+window_shared :: :- layout_routed(I, A), layout_routed(J, A), I != J.
+window_unrouted :: :- layout_window(I, _, _, _, A, _, _, _), not layout_routed(I, _), not layout_routed_address(A).
+windows_routed :: :- layout_address_windows(_, _), not layout_window_base(_).
+
+% A-LOWEST-DIRECT-VIRTUAL-ADDRESS starts at the paged limit, the lowest
+% routed window below mapped_bits, and its parameter form names a window
+% ASSIGN of that value (README.md).
+lowest_direct :: :- layout_lowest_direct(_, V, _), layout_window_base(B), layout_address_space(_, _, _, _, M, _),
+                    layout_two_to(M, T), V != B - T.
+lowest_direct_form :: :- layout_lowest_direct(_, V, F), source(F, _, N), not layout_assign(_, N, V).
