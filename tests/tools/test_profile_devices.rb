@@ -73,8 +73,8 @@ class TestProfileDevices < Minitest::Test
   end
 
   # A disputed fact defaults to usim unless usim would be unsafe in the
-  # runtime, a deviation is pending, or the census shows the form unused; the basis says which and
-  # carries its evidence.
+  # runtime, the reference fork is to adopt a deviation, or the census shows
+  # the form unused; the basis says which and carries its evidence.
   def test_every_disputed_entry_names_the_basis_of_its_default
     entries.select { |_, entry| entry["discrepancy"] || entry["default_basis"] }.each do |where, entry|
       basis = entry["default_basis"]
@@ -231,8 +231,9 @@ class TestProfileDevices < Minitest::Test
 
   private
 
-  # A deviation departs from usim pending an owner decision: it gives usim's
-  # behaviour as its discrepancy and a TODO.md item names the entry.
+  # A deviation is a departure from usim that the reference fork is to adopt:
+  # it gives usim's behaviour as its discrepancy and a TODO.md item names the
+  # entry.
   def assert_deviation_is_tracked(where, entry)
     refute_empty entry["discrepancy"].to_s.strip, "#{where}: a deviation gives usim's behaviour as its discrepancy"
     name = entry.fetch("name") { where }
