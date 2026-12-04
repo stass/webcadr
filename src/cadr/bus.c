@@ -140,13 +140,13 @@ lm_cadr_physical_reset_frame(lm_cadr_physical_t *memory, uint32_t frame, bool pr
  */
 static lm_cadr_device_result_t
 placeholder_device(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value,
-                   uint32_t *detail)
+                   lm_cadr_access_t *access)
 {
 	(void)context;
 	(void)address;
 	(void)kind;
 	(void)value;
-	(void)detail;
+	(void)access;
 	return LM_CADR_DEVICE_UNIMPLEMENTED;
 }
 
@@ -374,7 +374,7 @@ routed_access(lm_cadr_t *m, lm_cadr_memory_t *memory, const route_t *route, uint
 		case ROUTE_DEVICE: {
 			const lm_cadr_device_slot_t *slot = &memory->devices[route->device];
 
-			result = slot->access(slot->context, address, kind, value, &access->detail);
+			result = slot->access(slot->context, address, kind, value, access);
 			break;
 		}
 		}
@@ -413,7 +413,7 @@ count_h19(lm_cadr_bus_histogram_t *histogram, uint32_t physical, lm_cadr_cycle_t
 /*
  * The bus access (8.7) of a read (*value out) or a write (*value in).
  * *access names the address and the direction before any route is taken,
- * so a device sets only its detail; a read starts from 0, so no device
+ * so a device sets only what its contract adds; a read starts from 0, so no device
  * can hand the guest a word it did not set.
  */
 static lm_cadr_bus_result_t

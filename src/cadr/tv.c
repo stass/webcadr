@@ -80,11 +80,11 @@ control_access(lm_cadr_tv_t *tv, uint32_t reg, lm_cadr_cycle_t kind, uint32_t *v
 
 static lm_cadr_device_result_t
 tv_access(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value,
-          uint32_t *detail)
+          lm_cadr_access_t *access)
 {
 	lm_cadr_tv_t *tv = context;
 
-	(void)detail;
+	(void)access;
 	if (address >= LM_CADR_XBUS_TV_MEMORY_FIRST && address <= LM_CADR_XBUS_TV_MEMORY_LAST)
 		return memory_access(tv, address - LM_CADR_XBUS_TV_MEMORY_FIRST, kind, value);
 	if (address >= LM_CADR_XBUS_TV_CONTROL_FIRST && address <= LM_CADR_XBUS_TV_CONTROL_LAST)

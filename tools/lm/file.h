@@ -33,9 +33,12 @@ bool lm_read_prefix(const char *path, uint8_t *bytes, size_t n, size_t *got);
 
 /*
  * Writes bytes[0, size) as a new file at path, as lm_create_private()
- * creates one. On a failed write the file is removed through the
- * directory it was created in, held open, never by resolving path again.
- * False on any failure.
+ * creates one: never over an existing file and never through a symbolic
+ * link at path. The bytes go to a temporary file beside it with an
+ * unpredictable name, which a hard link publishes at path once they are
+ * all written, so path names the whole file or nothing. The directory's
+ * file system must support hard links. False, with path left as it was,
+ * on any failure.
  */
 bool lm_write_private(const char *path, const uint8_t *bytes, size_t size);
 

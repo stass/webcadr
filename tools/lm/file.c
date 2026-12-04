@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/random.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -116,6 +117,28 @@ lm_read_prefix(const char *path, uint8_t *bytes, size_t n, size_t *got)
 	return true;
 }
 
+/*
+ * Creates a new owner-only file in dirfd named name, ".tmp." and 16
+ * random hexadecimal digits, and sets tmp to that name; -1, with errno
+ * set, when it cannot.
+ */
+static int
+create_temporary(int dirfd, const char *name, char *tmp, size_t size)
+{
+	uint8_t random[8];
+	int n;
+
+	if (getentropy(random, sizeof random) != 0)
+		return -1;
+	n = snprintf(tmp, size, "%s.tmp.%02x%02x%02x%02x%02x%02x%02x%02x", name, random[0], random[1], random[2],
+	             random[3], random[4], random[5], random[6], random[7]);
+	if (n < 0 || (size_t)n >= size) {
+		errno = ENAMETOOLONG;
+		return -1;
+	}
+	return openat(dirfd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
+}
+
 bool
 lm_write_private(const char *path, const uint8_t *bytes, size_t size)
 {
@@ -123,8 +146,7 @@ lm_write_private(const char *path, const uint8_t *bytes, size_t size)
 	const char *name = slash != NULL ? slash + 1 : path;
 	/* The directory part: "." for a bare name, "/" for /name. */
 	size_t length = slash == NULL ? 1 : slash == path ? 1 : (size_t)(slash - path);
-	char dir[4096];
-	struct stat created = {0}, now;
+	char dir[4096], tmp[4096];
 	int dirfd, fd = -1;
 	bool ok;
 
@@ -135,24 +157,32 @@ lm_write_private(const char *path, const uint8_t *bytes, size_t size)
 	memcpy(dir, slash == NULL ? "." : path, length);
 	dir[length] = '\0';
 	if ((dirfd = open(dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0 ||
-	    (fd = openat(dirfd, name, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600)) < 0) {
+	    (fd = create_temporary(dirfd, name, tmp, sizeof tmp)) < 0) {
 		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
 		if (dirfd >= 0)
 			close(dirfd);
 		return false;
 	}
-	ok = fstat(fd, &created) == 0 && write_all(fd, bytes, size);
+	/* The bytes reach the disk before the link does, so a crash cannot publish a short file. */
+	ok = write_all(fd, bytes, size) && fsync(fd) == 0;
 	if (!ok)
 		fprintf(stderr, "lm: %s: write failed\n", path);
-	ok = close(fd) == 0 && ok;
+	if (close(fd) != 0 && ok) {
+		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
+		ok = false;
+	}
+	/* Publishing by a link, which refuses an existing name, never replaces a file. */
+	if (ok && linkat(dirfd, tmp, dirfd, name, 0) != 0) {
+		fprintf(stderr, "lm: %s: %s\n", path, strerror(errno));
+		ok = false;
+	}
 	/*
-	 * Relative to the directory held open, and only while the name is
-	 * still the file this call created, so neither a renamed directory
-	 * nor a file put in its place is removed.
+	 * The path is now published or nothing is. Only the temporary name is
+	 * removed, relative to the directory held open, so the cleanup cannot
+	 * reach the path or a file another process put there.
 	 */
-	if (!ok && fstatat(dirfd, name, &now, AT_SYMLINK_NOFOLLOW) == 0 && now.st_dev == created.st_dev &&
-	    now.st_ino == created.st_ino)
-		(void)unlinkat(dirfd, name, 0);
+	if (unlinkat(dirfd, tmp, 0) != 0)
+		fprintf(stderr, "lm: %s/%s: %s\n", dir, tmp, strerror(errno));
 	close(dirfd);
 	return ok;
 }

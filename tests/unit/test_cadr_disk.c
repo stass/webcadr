@@ -576,14 +576,15 @@ LM_TEST(cadr_disk_store_failure_faults_naming_the_block_before_it_moves)
 	reg_write(REG_ADDRESS, 0);
 	reg_write(REG_DISK, DISK_ADDRESS(0, 1, 0, 0));
 	LM_CHECK(lm_cadr_memory_write(&machine, &memory, REG_START, 0, &access) == LM_CADR_BUS_FAULT);
-	LM_CHECK(access.detail == BLOCK_INDEX(1, 0, 0));
+	LM_CHECK(access.address == REG_START && access.write && access.detail == BLOCK_INDEX(1, 0, 0));
 	LM_CHECK(image_word(BLOCK_INDEX(1, 0, 0), 0) == BLOCK_INDEX(1, 0, 0) << 16);
 }
 
 /*
  * docs/state-contract.md 3.6: a transfer that reaches a partial image's
  * absent frame, by a page it reads into or writes from or by its CCW,
- * stops FAULT naming the block about to move, which does not move.
+ * stops FAULT naming the frame's access, its address and direction, with
+ * the block about to move, which does not move, as the detail.
  */
 LM_TEST(cadr_disk_transfer_to_an_absent_frame_faults_before_the_block_moves)
 {
@@ -597,7 +598,7 @@ LM_TEST(cadr_disk_transfer_to_an_absent_frame_faults_before_the_block_moves)
 	reg_write(REG_ADDRESS, 0);
 	reg_write(REG_DISK, DISK_ADDRESS(0, 0, 0, 1));
 	LM_CHECK(lm_cadr_memory_write(&machine, &memory, REG_START, 0, &access) == LM_CADR_BUS_FAULT);
-	LM_CHECK(access.detail == BLOCK_INDEX(0, 0, 2));
+	LM_CHECK(access.address == PAGE(4) && access.write && access.detail == BLOCK_INDEX(0, 0, 2));
 	LM_CHECK(page_holds_block(3, 1) && memory_words[PAGE(4)] == 0);
 	LM_CHECK((disk.state.flags & LM_CADR_DSKC_NONEXISTENT_MEMORY) == 0);
 
@@ -608,7 +609,8 @@ LM_TEST(cadr_disk_transfer_to_an_absent_frame_faults_before_the_block_moves)
 	reg_write(REG_ADDRESS, 0);
 	reg_write(REG_DISK, DISK_ADDRESS(0, 1, 0, 0));
 	LM_CHECK(lm_cadr_memory_write(&machine, &memory, REG_START, 0, &access) == LM_CADR_BUS_FAULT);
-	LM_CHECK(access.detail == BLOCK_INDEX(1, 0, 0) && writes == 0);
+	LM_CHECK(access.address == PAGE(3) && !access.write && access.detail == BLOCK_INDEX(1, 0, 0));
+	LM_CHECK(writes == 0);
 
 	(void)setup();
 	lm_cadr_physical_reset_frame(&memory.physical, 5, false);
@@ -616,7 +618,8 @@ LM_TEST(cadr_disk_transfer_to_an_absent_frame_faults_before_the_block_moves)
 	reg_write(REG_ADDRESS, PAGE(5));
 	reg_write(REG_DISK, DISK_ADDRESS(0, 0, 0, 1));
 	LM_CHECK(lm_cadr_memory_write(&machine, &memory, REG_START, 0, &access) == LM_CADR_BUS_FAULT);
-	LM_CHECK(access.detail == BLOCK_INDEX(0, 0, 1) && reads == 0);
+	LM_CHECK(access.address == PAGE(5) && !access.write && access.detail == BLOCK_INDEX(0, 0, 1));
+	LM_CHECK(reads == 0);
 	LM_CHECK((disk.state.flags & LM_CADR_DSKC_NONEXISTENT_MEMORY) == 0);
 }
 

@@ -6,9 +6,10 @@
  * lm state --rewrite IN OUT: the image read and written again by the
  * codec (lm/state_image.h), which must give the same bytes.
  *
- * The image is untrusted: its prefix is read first and lm_state_facts()
- * bounds the file before the whole of it is read, and the reader checks
- * every rule before anything is printed from it.
+ * The image is untrusted: the file, at most the largest image any
+ * machine can have, is read once, lm_state_facts() takes the bounds from
+ * those bytes, and the reader checks every rule before anything is
+ * printed from it.
  */
 
 #include "state.h"
@@ -41,30 +42,32 @@ state_free(state_t *s)
 	free(s->words);
 }
 
-/* Reads and checks the image at path into s; prints the problem and returns false otherwise. */
+/*
+ * Reads and checks the image at path into s; prints the problem and
+ * returns false otherwise. The file is read once, and the bounds the
+ * reader checks it against are the facts of those same bytes, so the
+ * memory sized from them is the image's.
+ */
 static bool
 state_read(const char *path, state_t *s)
 {
-	static uint8_t prefix[LM_STATE_PREFIX_BYTES];
 	size_t align = lm_cadr_fetch_align(), storage = (lm_cadr_fetch_size() + align - 1u) / align * align;
 	lm_state_facts_t facts;
 	lm_state_rule_t rule;
 	lm_cadr_fetch_t *fetch;
-	size_t n;
 
 	*s = (state_t){0};
-	if (!lm_read_prefix(path, prefix, sizeof prefix, &n))
+	if (!lm_read_file(path, lm_state_image_max(LM_STATE_MAX_FRAMES, LM_STATE_MAX_DISK_BLOCKS), &s->file))
 		return false;
-	if ((rule = lm_state_facts(prefix, n, UINT64_MAX, &facts)) != LM_STATE_OK) {
-		fprintf(stderr, "lm state: %s: rejected by rule %s\n", path, lm_state_rule_name(rule));
-		return false;
+	rule = lm_state_facts(s->file.bytes,
+	                      s->file.size < LM_STATE_PREFIX_BYTES ? s->file.size : LM_STATE_PREFIX_BYTES,
+	                      UINT64_MAX, &facts);
+	if (rule == LM_STATE_OK) {
+		rule = lm_state_image_read(s->file.bytes, s->file.size,
+		                           &(lm_state_bounds_t){.limit = facts.file_size, .frames = facts.frames,
+		                                                .disk_blocks = facts.disk_blocks},
+		                           &s->view);
 	}
-	if (!lm_read_file(path, facts.file_size, &s->file))
-		return false;
-	rule = lm_state_image_read(s->file.bytes, s->file.size,
-	                           &(lm_state_bounds_t){.limit = facts.file_size, .frames = facts.frames,
-	                                                .disk_blocks = facts.disk_blocks},
-	                           &s->view);
 	if (rule != LM_STATE_OK) {
 		fprintf(stderr, "lm state: %s: rejected by rule %s\n", path, lm_state_rule_name(rule));
 		state_free(s);

@@ -367,7 +367,11 @@ overlay and advances the disk's write generation. A base read that
 fails, a full overlay, or a block a partial state image (a fixture that
 records only some blocks, `microcode-engine.md` 6.2) does not hold stops
 the run `FAULT` naming the block, before that block moves; what moved
-before it stays moved. The controller never reports a host failure in
+before it stays moved. A CCW or page in a frame a partial state image
+does not hold stops the run `FAULT` naming the frame
+(`state-contract.md` 3.6), at the same point: the report's physical
+address and direction are the controller's access to the frame, and its
+detail the block about to move. The controller never reports a host failure in
 its status.
 
 ### 6.7 Completion and interrupts

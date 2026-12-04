@@ -28,10 +28,13 @@
  *
  * Stops. A START of a command code the controller does not model stops
  * UNIMPLEMENTED with the command word as its detail, decided before
- * anything changes. A block the store cannot read or write, or a CCW or
- * page in a frame a partial image left absent, stops FAULT with the
- * number of the block about to move as its detail, before that block
- * moves; what moved before it stays moved.
+ * anything changes. A block the store cannot read or write stops FAULT
+ * with the number of the block about to move as its detail. A CCW or
+ * page in a frame a partial image left absent stops FAULT naming the
+ * frame: the report's physical address and direction are the
+ * controller's access to it, and its detail the block about to move.
+ * Either stop comes before that block moves; what moved before it stays
+ * moved.
  */
 
 #ifndef LM_CADR_DISK_H

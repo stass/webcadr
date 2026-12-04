@@ -56,7 +56,7 @@ record_reset(void *context, lm_cadr_reset_t kind)
 }
 
 static lm_cadr_device_result_t
-record(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value, uint32_t *detail)
+record(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value, lm_cadr_access_t *access)
 {
 	recorder_t *r = context;
 
@@ -65,7 +65,7 @@ record(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value, u
 		/* A word left behind, which the bus must not hand the guest. */
 		if (kind == LM_CADR_CYCLE_READ)
 			*value = r->answer;
-		*detail = r->detail;
+		access->detail = r->detail;
 		return r->result;
 	}
 	r->address = address;

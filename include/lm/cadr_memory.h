@@ -165,12 +165,17 @@ typedef enum lm_cadr_device_result {
  * register). A device decides every stop before any change: on
  * UNDECODED or UNIMPLEMENTED it has changed nothing. On FAULT the machine
  * is no longer whole (engine 10) and what the device did before the
- * failure stays done. It sets *detail where the device contract names
- * one: the disk controller's command word, or the block a FAULT names.
+ * failure stays done. *access arrives naming this access, its physical
+ * address and direction, with detail 0, and is used only on a stop. The
+ * device sets access->detail where the device contract names one: the
+ * disk controller's command word, or the block a FAULT names. A FAULT at
+ * a partial image's absent frame names that frame instead: the device
+ * sets the address and direction to those of its own access to the
+ * frame (docs/state-contract.md 3.6).
  */
 typedef lm_cadr_device_result_t (*lm_cadr_device_fn_t)(void *context, uint32_t address,
                                                         lm_cadr_cycle_t kind, uint32_t *value,
-                                                        uint32_t *detail);
+                                                        lm_cadr_access_t *access);
 
 /* The two resets a device sees (device contract 5; 10.5). */
 typedef enum lm_cadr_reset {

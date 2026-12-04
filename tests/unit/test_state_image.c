@@ -314,6 +314,7 @@ LM_TEST(state_image_writer_reports_what_its_source_breaks)
 	size_t size = 0, written = 0;
 	uint8_t *image = read_seed("V", &size);
 	lm_state_view_t view;
+	uint64_t next_tick;
 
 	if (fetch == NULL || image == NULL || read_with(image, size, UINT64_MAX, &view) != LM_STATE_OK) {
 		LM_CHECK(false);
@@ -324,8 +325,14 @@ LM_TEST(state_image_writer_reports_what_its_source_breaks)
 	machine_a.source.blocks.record = reversed_block;
 	LM_CHECK(lm_state_image_write(&machine_a.source, out, sizeof out, &written) == LM_STATE_K3);
 	machine_a.source.blocks.record = view_block;
+	next_tick = machine_a.cpu.counts.next_tick;
 	machine_a.cpu.counts.next_tick = 1;
 	LM_CHECK(lm_state_image_write(&machine_a.source, out, sizeof out, &written) == LM_STATE_C3);
+	machine_a.cpu.counts.next_tick = next_tick;
+	LM_CHECK(lm_state_image_write(&machine_a.source, out, sizeof out, &written) == LM_STATE_OK);
+	/* An absent frame has no contents, so a complete image cannot record it as zero. */
+	lm_cadr_physical_reset_frame(&machine_a.memory, 2, false);
+	LM_CHECK(lm_state_image_write(&machine_a.source, out, sizeof out, &written) == LM_STATE_ESOURCE);
 out:
 	free(image);
 	free(fetch);

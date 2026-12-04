@@ -226,12 +226,12 @@ append_word(lm_cadr_chao_t *s, uint32_t word)
 
 static lm_cadr_device_result_t
 chaos_access(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value,
-             uint32_t *detail)
+             lm_cadr_access_t *access)
 {
 	lm_cadr_chaos_t *chaos = context;
 	lm_cadr_chao_t *s = &chaos->state;
 
-	(void)detail;
+	(void)access;
 	if (address < LM_CADR_UNIBUS_CHAOS_FIRST || address > LM_CADR_UNIBUS_CHAOS_LAST)
 		return LM_CADR_DEVICE_UNDECODED;
 	if (kind == LM_CADR_CYCLE_WRITE) {

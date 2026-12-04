@@ -221,18 +221,16 @@ pack_block(const uint32_t words[LM_CADR_PAGE_WORDS], uint8_t bytes[LM_CADR_DISK_
 typedef enum page_result {
 	PAGE_MOVED,
 	PAGE_NONEXISTENT, /* the page is outside the configured memory; nothing moved */
-	/*
-	 * The machine stops FAULT: the store failed the block, the page is in
-	 * a partial image's absent frame, or memory failed a present page.
-	 */
+	PAGE_ABSENT,      /* the page is in a partial image's absent frame; the machine stops FAULT */
+	/* The machine stops FAULT: the store failed the block, or memory failed a present page. */
 	PAGE_FAULT
 } page_result_t;
 
-/* A page that is not OK: outside the configured memory, or in an absent frame, which stops FAULT. */
+/* A page that is not OK: outside the configured memory, or in an absent frame. */
 static page_result_t
 page_not_ok(lm_cadr_physical_result_t answer)
 {
-	return answer == LM_CADR_PHYSICAL_NONEXISTENT ? PAGE_NONEXISTENT : PAGE_FAULT;
+	return answer == LM_CADR_PHYSICAL_NONEXISTENT ? PAGE_NONEXISTENT : PAGE_ABSENT;
 }
 
 /*
@@ -282,14 +280,29 @@ move_page(lm_cadr_disk_t *disk, uint32_t code, uint32_t page, uint32_t block)
 }
 
 /*
- * The transfer (6.6) of code over the CLP and the disk address. Answers
- * FAULT, with *detail the block, on a host failure or a CCW or page in an
- * absent frame, at once: the machine is not whole and the registers are
- * left as the failure found them. The
- * transfer's own errors are flags, and the command then completes.
+ * The FAULT of a disk access to a partial image's absent frame: the
+ * report names that access, at address and in the direction write, with
+ * the block about to move as its detail (docs/state-contract.md 3.6).
  */
 static lm_cadr_device_result_t
-transfer(lm_cadr_disk_t *disk, uint32_t code, uint32_t *detail)
+absent_frame(lm_cadr_access_t *access, uint32_t address, bool write, uint32_t block)
+{
+	access->address = address & LM_CADR_PHYSICAL_MASK;
+	access->write = write;
+	access->detail = block;
+	return LM_CADR_DEVICE_FAULT;
+}
+
+/*
+ * The transfer (6.6) of code over the CLP and the disk address. Answers
+ * FAULT at once on a host failure, with the block as access->detail, or
+ * on a CCW or page in an absent frame, naming that frame (absent_frame):
+ * the machine is not whole and the registers are left as the failure
+ * found them. The transfer's own errors are flags, and the command then
+ * completes.
+ */
+static lm_cadr_device_result_t
+transfer(lm_cadr_disk_t *disk, uint32_t code, lm_cadr_access_t *access)
 {
 	lm_cadr_dskc_t *s = &disk->state;
 	const lm_cadr_physical_t *physical = &disk->memory->physical;
@@ -312,10 +325,8 @@ transfer(lm_cadr_disk_t *disk, uint32_t code, uint32_t *detail)
 		page_result_t moved;
 
 		answer = lm_cadr_physical_read(physical, ccw_address, &ccw);
-		if (answer == LM_CADR_PHYSICAL_ABSENT) {
-			*detail = block;
-			return LM_CADR_DEVICE_FAULT;
-		}
+		if (answer == LM_CADR_PHYSICAL_ABSENT)
+			return absent_frame(access, ccw_address, false, block);
 		if (answer == LM_CADR_PHYSICAL_NONEXISTENT) {
 			s->flags |= LM_CADR_DSKC_NONEXISTENT_MEMORY | LM_CADR_DSKC_CCW_CYCLE;
 			s->memory_address = ccw_address;
@@ -323,8 +334,11 @@ transfer(lm_cadr_disk_t *disk, uint32_t code, uint32_t *detail)
 		}
 		page = ccw & CCW_PAGE_MASK;
 		moved = move_page(disk, code, page & LM_CADR_PHYSICAL_MASK, block);
+		/* A read from the disk writes the page; a write or a read-compare reads it. */
+		if (moved == PAGE_ABSENT)
+			return absent_frame(access, page, code == CODE_READ, block);
 		if (moved == PAGE_FAULT) {
-			*detail = block;
+			access->detail = block;
 			return LM_CADR_DEVICE_FAULT;
 		}
 		if (moved == PAGE_NONEXISTENT) {
@@ -371,7 +385,7 @@ supported(uint32_t code)
  * other command completes (test 3, 6.7).
  */
 static lm_cadr_device_result_t
-start(lm_cadr_disk_t *disk, uint32_t *detail)
+start(lm_cadr_disk_t *disk, lm_cadr_access_t *access)
 {
 	lm_cadr_dskc_t *s = &disk->state;
 	uint32_t code = s->command & COMMAND_CODE_MASK;
@@ -379,14 +393,14 @@ start(lm_cadr_disk_t *disk, uint32_t *detail)
 	if (!unit_0_selected(disk))
 		return LM_CADR_DEVICE_OK;
 	if (!supported(code)) {
-		*detail = s->command;
+		access->detail = s->command;
 		return LM_CADR_DEVICE_UNIMPLEMENTED;
 	}
 	switch (code) {
 	case CODE_READ:
 	case CODE_READ_COMPARE:
 	case CODE_WRITE:
-		if (transfer(disk, code, detail) == LM_CADR_DEVICE_FAULT)
+		if (transfer(disk, code, access) == LM_CADR_DEVICE_FAULT)
 			return LM_CADR_DEVICE_FAULT;
 		break;
 	case CODE_SEEK:
@@ -415,7 +429,7 @@ start(lm_cadr_disk_t *disk, uint32_t *detail)
 
 static lm_cadr_device_result_t
 disk_access(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value,
-            uint32_t *detail)
+            lm_cadr_access_t *access)
 {
 	lm_cadr_disk_t *disk = context;
 	uint32_t reg = address - LM_CADR_XBUS_DISK_CONTROLLER_FIRST;
@@ -440,7 +454,7 @@ disk_access(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *val
 		disk->state.disk_address = *value;
 		return LM_CADR_DEVICE_OK;
 	default:
-		return start(disk, detail);
+		return start(disk, access);
 	}
 }
 

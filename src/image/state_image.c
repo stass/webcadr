@@ -790,6 +790,22 @@ frame_recorded(const lm_state_source_t *s, uint32_t f)
 	    4u * LM_STATE_FRAME_WORDS);
 }
 
+/*
+ * A complete image has no absent frame: it would record one as zero, and
+ * the frame would come back present. Only a partial image can carry one.
+ */
+static bool
+frames_fit_image(const lm_state_source_t *s)
+{
+	if (s->partial)
+		return true;
+	for (uint32_t f = 0; f < s->memory->frames; f++) {
+		if (lm_cadr_physical_page(s->memory, f * LM_STATE_FRAME_WORDS) == LM_CADR_PHYSICAL_ABSENT)
+			return false;
+	}
+	return true;
+}
+
 static uint32_t
 recorded_frames(const lm_state_source_t *s)
 {
@@ -978,7 +994,7 @@ lm_state_image_write(const lm_state_source_t *s, uint8_t *out, size_t capacity, 
 
 	if (total > capacity)
 		return LM_STATE_ESPACE;
-	if ((s->blocks.count > 0 && s->blocks.record == NULL) || s->devs == NULL)
+	if ((s->blocks.count > 0 && s->blocks.record == NULL) || s->devs == NULL || !frames_fit_image(s))
 		return LM_STATE_ESOURCE;
 	zero(out, total);
 	for (uint32_t sec = 0; sec < LM_STATE_SECTIONS; sec++) {

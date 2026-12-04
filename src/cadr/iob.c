@@ -154,12 +154,12 @@ write_register(lm_cadr_iob_t *iob, uint32_t address, uint32_t value)
 
 static lm_cadr_device_result_t
 iob_access(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value,
-           uint32_t *detail)
+           lm_cadr_access_t *access)
 {
 	lm_cadr_iob_t *iob = context;
 	bool answered;
 
-	(void)detail;
+	(void)access;
 	if (address < LM_CADR_UNIBUS_IOB_FIRST || address > LM_CADR_UNIBUS_IOB_LAST)
 		return LM_CADR_DEVICE_UNDECODED;
 	if (kind == LM_CADR_CYCLE_READ)

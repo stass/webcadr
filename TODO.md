@@ -665,17 +665,6 @@ that falls outside or between its packages.
   reads another store passes the overlay checks against the wrong disk.
   Give the core the overlay it loads into (with S2.13's rewrite of the
   disk layer), so the loaded disk is the attached one by construction.
-- [Low] docs/state-contract.md 3.6, include/lm/cadr_disk.h: a disk
-  transfer whose CCW or page lies in an absent frame stops `FAULT` with
-  the block about to move as its detail, as a store failure does; the
-  contract says the stop names the frame. Either say in the contract
-  that the disk's report names the block, or give the device report a
-  way to name the frame (spec role).
-- [Low] src/image/state_image.c `frame_recorded`: a writer source with
-  `partial` false over memory holding absent frames writes them as
-  zero frames of a complete image. Only `lm_load_state` makes absent
-  frames and sets `partial` with them; refuse such a source in the
-  writer so no other host can.
 - [Low] include/lm/state_core.h: the save's 180 KB device-record
   scratch lives in `lm_state_core_t`; a writer that fills DEVS through
   a callback into its own payload would remove it.

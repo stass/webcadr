@@ -251,6 +251,8 @@ typedef struct lm_state_source {
 	/*
 	 * A complete image records every nonzero frame; a partial image every
 	 * frame present in memory (lm/cadr_memory.h), all-zero ones included.
+	 * Memory with an absent frame fails a complete image's write with
+	 * LM_STATE_ESOURCE.
 	 */
 	bool partial;
 	bool omit_imem;                     /* partial only */
