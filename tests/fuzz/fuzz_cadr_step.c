@@ -32,10 +32,13 @@
  *
  * With FLAG_ROUND_TRIP, when the first half of the slices ends BUDGET the
  * machine is saved, runs WINDOW steps, is loaded from the image and runs
- * them again; the steps' stops and the image after them must agree
- * (docs/state-contract.md 7). The rest of the slices then run on from the
- * loaded machine. A round trip saves three images of about 340 KB and
- * loads one, so such an input costs tens of times another. The PROM is the
+ * them again. The loaded machine must equal the saved one, and after the
+ * steps the stops, the image and the machine's state, compared directly
+ * and not through the image writer (snapshot_t), must agree, also at a
+ * terminal stop, which allows no image (docs/state-contract.md 7). The
+ * rest of the slices then run on from the loaded machine. A round trip
+ * saves three images of about 340 KB, loads one and copies three states of
+ * about 350 KB, so such an input costs tens of times another. The PROM is the
  * committed fixture, read at start-up from $LM_PROM or
  * tests/fixtures/100/microload/promh.mcr. The corpus is
  * tests/fuzz/cadr-step-seeds.
@@ -90,6 +93,36 @@ static uint8_t prom_image[LM_CADR_PROM_IMAGE_BYTES + 1u]; /* one more, to refuse
 static uint64_t prom[LM_CADR_PROM_WORDS];
 static size_t prom_count;
 static uint8_t start_image[IMAGE_LIMIT], image[IMAGE_LIMIT], uncut_image[IMAGE_LIMIT];
+
+/*
+ * The machine's architectural state, copied out of the rig for a direct
+ * comparison, so a writer or loader fault that the image comparison would
+ * repeat on both sides shows. What it leaves out is what docs/state-contract.md
+ * 6 says no image holds, and nothing else: the fetch source's generation
+ * and digest, T0's measurement structure, the stop record (the stops are
+ * compared as reports), the bus's work count and the host's keyboard queue.
+ * The time mode is compared: a load keeps it. Everything else of the processor,
+ * physical memory and the device models is here, so a field a later
+ * change adds to one of those structures is compared without an edit.
+ */
+typedef struct snapshot {
+	lm_cadr_t cpu;
+	uint64_t control_store[LM_CADR_CONTROL_STORE_WORDS];
+	uint32_t mode;
+	bool prom_disable_due;
+	uint32_t words[FRAMES * LM_STATE_FRAME_WORDS];
+	uint8_t absent[sizeof rig.memory.physical.absent];
+	lm_cadr_busi_t busi;
+	lm_cadr_dskc_t disk;
+	lm_cadr_iobd_t iob;
+	lm_cadr_tvds_t tv;
+	lm_cadr_chao_t chaos;
+	uint8_t blocks[DISK_BLOCKS][LM_DISK_BLOCK_BYTES];
+	uint64_t write_generation; /* the overlay's, which the image holds */
+	bool overlaid[DISK_BLOCKS]; /* the blocks it records, zero or not */
+} snapshot_t;
+
+static snapshot_t start_state, loaded_state, uncut_state, cut_state;
 
 /* A broken property, not a stop the machine may make. */
 static _Noreturn void
@@ -292,6 +325,37 @@ step(lm_cadr_stop_t *stop)
 	return status;
 }
 
+/*
+ * Copies the rig's architectural state into *s (snapshot_t), memset first
+ * so its padding is zero. The processor's own padding is compared as it
+ * stands: power-on and the loader set the fields of a zeroed structure
+ * alike on both sides.
+ */
+static void
+capture(snapshot_t *s)
+{
+	memset(s, 0, sizeof *s);
+	memcpy(&s->cpu, &rig.cpu, sizeof s->cpu);
+	memset(&s->cpu.stopped, 0, sizeof s->cpu.stopped);
+	for (uint32_t i = 0; i < LM_CADR_CONTROL_STORE_WORDS; i++)
+		s->control_store[i] = lm_cadr_fetch_control_word(fetch, i);
+	s->mode = lm_cadr_fetch_mode(fetch);
+	s->prom_disable_due = lm_cadr_fetch_prom_disable_due(fetch);
+	memcpy(s->words, rig.words, sizeof s->words);
+	memcpy(s->absent, rig.memory.physical.absent, sizeof s->absent);
+	memcpy(&s->busi, &rig.memory.busi, sizeof s->busi);
+	memcpy(&s->disk, &rig.disk.state, sizeof s->disk);
+	memcpy(&s->iob, &rig.iob.state, sizeof s->iob);
+	memcpy(&s->tv, &rig.tv.state, sizeof s->tv);
+	memcpy(&s->chaos, &rig.chaos.state, sizeof s->chaos);
+	for (uint32_t b = 0; b < DISK_BLOCKS; b++) {
+		if (!lm_disk_read_block(b, s->blocks[b]))
+			fail("a block of the disk cannot be read", "");
+		s->overlaid[b] = lm_disk_find_overlay(b) != NULL;
+	}
+	s->write_generation = lm_disk_write_generation();
+}
+
 /* Saves the machine to out; false when its stop refuses a save (FAULT, UNIMPLEMENTED). */
 static bool
 save(uint8_t *out, size_t *size)
@@ -307,10 +371,11 @@ save(uint8_t *out, size_t *size)
 
 /*
  * WINDOW steps, their stops in stops[]; the image after them in out when
- * the last stop allows a save. Returns the steps taken.
+ * the last stop allows a save, and the machine's state after them in
+ * *state whatever the last stop. Returns the steps taken.
  */
 static uint32_t
-window(lm_cadr_stop_t stops[WINDOW], uint8_t *out, size_t *size)
+window(lm_cadr_stop_t stops[WINDOW], uint8_t *out, size_t *size, snapshot_t *state)
 {
 	uint32_t n = 0;
 
@@ -323,6 +388,7 @@ window(lm_cadr_stop_t stops[WINDOW], uint8_t *out, size_t *size)
 	}
 	if (!save(out, size))
 		*size = 0;
+	capture(state);
 	return n;
 }
 
@@ -353,14 +419,20 @@ round_trip(void)
 
 	if (!save(start_image, &start_size))
 		fail("a machine stopped BUDGET cannot be saved", "");
+	capture(&start_state);
 	memset(uncut, 0, sizeof uncut);
 	memset(cut, 0, sizeof cut);
-	n = window(uncut, uncut_image, &uncut_size);
+	n = window(uncut, uncut_image, &uncut_size, &uncut_state);
 	reload(start_image, start_size);
-	k = window(cut, image, &cut_size);
+	capture(&loaded_state);
+	if (memcmp(&start_state, &loaded_state, sizeof loaded_state) != 0)
+		fail("a loaded machine differs from the machine saved", "");
+	k = window(cut, image, &cut_size, &cut_state);
 	if (k != n || memcmp(uncut, cut, sizeof uncut) != 0 || cut_size != uncut_size ||
 	    memcmp(image, uncut_image, cut_size) != 0)
 		fail("the steps after a load differ from the steps before it", "");
+	if (memcmp(&uncut_state, &cut_state, sizeof cut_state) != 0)
+		fail("the machine after a load differs from the machine without one", "");
 }
 
 int

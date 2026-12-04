@@ -7,10 +7,13 @@
 # one NAME.seed per input, into DIR, from the committed microload fixture
 # (tests/fixtures/100/microload): a power-on in the PROM; the whole
 # microload in deterministic time, whose digest has a record, entered at
-# its boundary DISPATCH so the run makes boundary work; and windows of it
-# at addresses across the control store, in interactive time from seeded
-# registers. Half of each kind is cut by a save and load. The largest seed
-# is about 106,000 bytes, so a run needs -max_len=131072.
+# its boundary DISPATCH so the run makes boundary work; the whole
+# microload again in interactive time, where a mutated word still runs
+# (deterministic time refuses a digest with no record before the first
+# step); and windows of it at addresses across the control store, in
+# interactive time from seeded registers. Half of each kind is cut by a
+# save and load. The largest seed is about 106,000 bytes, so a run needs
+# -max_len=131072.
 #
 #   tests/fuzz/cadr-step-seeds DIR
 
@@ -50,6 +53,8 @@ module CadrStepSeeds
       Seed.blank(name: "prom-cut", flags: DETERMINISTIC | PROM | ROUND_TRIP),
       Seed.blank(name: "microload", flags: DETERMINISTIC).with(**whole),
       Seed.blank(name: "microload-cut", flags: DETERMINISTIC | ROUND_TRIP).with(**whole, registers: REGISTERS),
+      Seed.blank(name: "microload-interactive", flags: 0).with(**whole),
+      Seed.blank(name: "microload-interactive-cut", flags: ROUND_TRIP).with(**whole, registers: REGISTERS),
       *WINDOW_STARTS.each_with_index.map { |start, i| window(control_store:, dispatch:, start:, index: i) }
     ]
   end
