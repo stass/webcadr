@@ -89,9 +89,11 @@ until a record run on the fork sets it.
    of a `CDR-NEXT` cons, likely from the menu code, meets the
    reference's macroinstruction fetch loading `VMA` before the
    instruction that reads it (E12,
-   The `b1` halt and the `b2` cursor). The session cannot pass until the
-   `TODO.md` item on that fetch is settled: fixed in the fork and T0, or,
-   if the CADR does the same, the session avoids the menu.
+   The `b1` halt and the `b2` cursor). The CADR loads `VMA` one step
+   later (`profiles/100/evidence/H17.md`), so this is the reference's
+   `advance_timing` deviation, not a System 100 defect, and the session
+   keeps the menu: it cannot pass until the fork and T0 adopt the
+   CADR's timing (the two `TODO.md` items on `advance_timing`).
 5. Pass: T0 in lockstep with the reference over the recorded log, and
    the final frame dump, showing the menu, equal to the reference's
    screen.

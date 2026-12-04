@@ -98,25 +98,45 @@ that falls outside or between its packages.
   the latch (E12, The `b1` halt and the `b2` cursor): the change is for
   observable results, not a cause of that halt; the dumps differ in the
   map-reload and PDL-fault meters and the map reuse pointer.
-- [High] usim fork (`uexec.c`, `advanceLC` and its callers on the
-  dispatch, jump and POPJ-bit paths) and T0 (the macroinstruction fetch on
-  SPC bit 14): a return whose popped address has bit 14, taken with
-  `XCT-NEXT`, loads `VMA` with the next instruction's address in the
-  returning step, before the delayed instruction runs. `QCDR-SB-1`'s
-  `CDR-NEXT` case (`uc-fctns.lisp` 74-78) reads `VMA` in that delayed
-  instruction, so a MISC `CDR-SAFE` or `CDR` to D-IGNORE (no return
-  address pushed, so the return pops the main loop's fetch) of a
-  `CDR-NEXT` cons leaves the instruction address plus one, data type
-  0, in `M-T`, and E12 run `b1` halts in `ILLOP`
-  (E12, The `b1` halt and the `b2` cursor). Specification role: settle
-  from the schematics (LC and VMA control for SPC bit 14 with the N bit)
-  whether the CADR loads `VMA` after the delayed instruction (the MISC
-  comment at `uc-macrocode.lisp` 494-495 suggests it does not, which
-  makes this a System 100 defect; unproven). If it does, fix the fork
-  and give T0 the same timing with a regression test (a MISC `CDR-SAFE`
-  to D-IGNORE of a `CDR-NEXT` cons, then a branch on `M-T`); if not,
-  record the defect in docs/compatibility.md and keep T0 as is. The S4.2 pointer session
-  (docs/todo-mouse.md section 2) waits on it.
+- [High] usim fork, deviation `advance_timing` (`cadr.json`
+  `instruction_stream`; evidence/H17.md): `advanceLC` (`uexec.c` at
+  `b25bfb7`, 209-261) runs in the step of a return through a bit-14 SPC
+  word (the DISPATCH return 919-926, the JUMP return 1025-1032, the POPJ
+  bit 1260-1272), so the delayed instruction of an `XCT-NEXT` return
+  reads the fetch address in `VMA`; the CADR advances at the end of the
+  next step. `QCDR-SB-1`'s `CDR-NEXT` delay slot (`uc-fctns.lisp` 74-79)
+  then computes the instruction address plus one, and E12 run `b1`
+  halts in `ILLOP` (E12, The `b1` halt and the `b2` cursor). Change: the
+  return keeps forcing bit 1 from need-fetch in its own step and records
+  an advance due; the next step makes it after its own effects, also
+  when inhibited (the early return at 1196-1201): LC incremented, and
+  with need-fetch `VMA` = old LC / 4, replacing a `VMA` that step wrote,
+  and the read started with MD due two steps later. A DISPATCH with bit
+  24 (905-908) advances at the end of its own step, one advance when
+  one is also due. Reset clears the due flag (lcc 3E12), and the flag
+  goes into the adapter's export. Tests: a
+  MISC `CDR-SAFE` to D-IGNORE of a `CDR-NEXT` cons followed by a branch
+  on `M-T` leaves the cdr (cons address plus one, list type) and takes
+  the branch; `b1`'s script runs past count 170,721,851 without the
+  halt. The S4.2 pointer session (docs/todo-mouse.md section 2) waits
+  on this item and the next.
+- [High] T0, instruction stream (machine contract 7.2 rule 3, 10.2, step
+  order steps 4, 6 and 7): implement the due advance as the contract
+  gives it, the CADR's timing (`advance_timing`). Add it to the state
+  contract's pending group as a `bits` bit, with the image version bump
+  and the resume test at the due step (state contract 1.3, the
+  resume-after-any-step row), and to the adapter's comparison. Vectors
+  (contract section 10, row 10.2): a cons read, then a return through a
+  bit-14 word with `XCT-NEXT` whose delayed instruction writes VMA plus
+  1 to an M location, leaving the cons address plus one;
+  the same without `XCT-NEXT` (advance in the inhibited step); need-fetch
+  clear (bit 1 forced, `VMA` unchanged); a `VMA` write in the due step
+  with a fetch (fetch address kept); a due advance in a DISPATCH with
+  `dispatch_advance_stream` (one advance); the two stops (LC written in
+  the due step; a memory cycle started there while the advance fetches),
+  both before the step has any effect; reset and the boot signal clearing
+  a due advance.
+  Lockstep with the fork waits on the fork item.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer

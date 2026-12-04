@@ -74,8 +74,9 @@ device holds it (engine 8.2).
 
 What one step leaves for the next (engine 3.2). Every item is
 provisional to the extent its `cadr.json` entry is: the group follows
-usim where the memo differs, and H5, H6a, H9c and H17 test whether the
-CADR delays anything else. A missing effect is a wrong model, which
+usim where the memo differs, except the stream advance, which follows
+the memo and the schematics (H17, `profiles/100/evidence/H17.md`), and
+H5, H6a and H9c test whether the CADR delays anything else. A missing effect is a wrong model, which
 lockstep finds; adding or removing an item changes the CPU record and
 therefore the image version.
 
@@ -85,6 +86,7 @@ therefore the image version.
 | `inhibit` | `bits` bit 0 | Engine 3.2; `cadr.json` `sequencing` `lookahead` |
 | OA register | u64, bits 25-0 the low half and bits 47-26 the high half, ORed into the next word that executes and cleared as that word takes it, before it executes | Engine 3.2, 3.6; `cadr.json` `sequencing` `oa_modification` (provisional; default usim's: an inhibited step leaves OA pending) |
 | A read's word due in MD | `md_due`, the number of step starts until the word replaces MD: 0 (none), 1 or 2; `md_word`, the word | Engine 3.4; `cadr.json` `memory_interface` `cycle_timing`, `refused_cycle` (provisional; default usim's: delivery at the start of the second step after the one that started the read, 0 for a refused read) |
+| A stream advance due in the next step | `bits` bit 4 | Engine 3.5; machine contract 10.2; `cadr.json` `instruction_stream` `advance_timing` (a `deviation`: the schematics' timing, not usim's) |
 | A control-store write due in the next step | `bits` bit 5; `cs_address` (14 bits); `cs_word` (48 bits) | Engine 3.2, 3.6; `cadr.json` `transfer_types` (usim's timing) |
 | A PROM-disable change due after the next step's fetch | `bits` bit 6. The mode register field holds the register as last written or as reset cleared it, so its bit 5 is the value the change brings, and the next step's fetch uses the opposite value, the one before the write or the reset | Engine 3.6, 3.7; `cadr.json` `reset_and_boot` `prom_exit` (provisional; default usim's) |
 
@@ -330,7 +332,7 @@ fetch source computes from the words loaded (engine 3.6).
 | 48 | u64 OA register | 47-0 |
 | 56 | u64 `cs_word` | 47-0 |
 | 64 | u32 flags: bit 0 partial image | bit 0 |
-| 68 | u32 `bits`: 0 `inhibit`, 1 need-fetch, 2 halt, 3 page-fault flag, 5 control-store write due, 6 PROM-disable change due | 6-5, 3-0 |
+| 68 | u32 `bits`: 0 `inhibit`, 1 need-fetch, 2 halt, 3 page-fault flag, 4 stream advance due, 5 control-store write due, 6 PROM-disable change due | 6-0 |
 | 72 | u32 Q | 31-0 |
 | 76 | u32 VMA | 31-0 |
 | 80 | u32 MD | 31-0 |

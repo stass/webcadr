@@ -192,7 +192,8 @@ lm_step:
         before any transfer, a call pushes unpc - 1 when N is set and unpc
         otherwise, after DISPATCH bit 25 with N has moved unpc back by one;
         a return, or the POPJ bit, sets unpc from the SPC stack, and a
-        main-loop return advances the instruction stream (3.5);
+        main-loop return makes a stream advance due in the next step,
+        which makes it at its end, executed or inhibited (3.5);
         a control-store write pushes unpc and pops it again, and
         makes the write due in the next step
     if write:  store its word at its address
@@ -321,14 +322,17 @@ parts:
 1. In the return itself, if need-fetch is clear, bit 1 of the return
    address is forced to one. That skips the two microinstructions that
    test for a fault and take a fetched word.
-2. In the same step the stream advances, after the step has read its
-   sources: LC goes up by 2 (by 1 in byte mode), and if a fetch was
-   needed VMA is loaded with the old LC divided by 4 and a read starts.
+2. At the end of the next step, executed or inhibited, after that
+   step's own effects, the stream advances: LC goes up by 2 (by 1 in
+   byte mode), and if a fetch was needed VMA is loaded with the old LC
+   divided by 4 and a read starts.
 
-Both parts happen in the return's own step, as usim makes them; the memo
-places part 2 in the following cycle, which is the discrepancy H17
-tests. A DISPATCH with bit 24 set advances the stream in its own step and
-alters no return address.
+So a microinstruction in the return's delay slot reads LC, VMA and MD as
+the return left them. This is the memo's timing and the schematics'
+(H17, `profiles/100/evidence/H17.md`); usim makes part 2 in the return's
+own step, a `deviation` the reference fork is to adopt (`cadr.json`
+`instruction_stream` `advance_timing`). A DISPATCH with bit 24 set
+advances the stream in its own step and alters no return address.
 Miscellaneous function 3 makes the rotator select the halfword LC names.
 H7 and H17 cover these rules.
 
@@ -667,7 +671,7 @@ would be unsafe in the runtime (4.2).
 | H14 | OA modification precedes a few per cent of executed instructions; microcode 323 never writes the control store after the PROM's load and writes dispatch memory rarely | T0 counters over the boot and a Listener session | T1 stays correct at any frequency; only its gain changes. If the microcode writes the control store after the load, each digest the boot passes through gets a microload record, and the build emits the control store at the Listener |
 | H15 | For the frequent macroinstructions a few microinstruction paths cover most executions | A per-opcode histogram of path digests from T0 over the boot and a compile workload | T2 is not built |
 | H16 | V8, SpiderMonkey and JavaScriptCore instantiate a module of the shape T1 emits for 16,384 instructions within the worker's start-up allowance, and optimise it | A spike with a synthetic module of that shape and size | T1 splits its functions further, or stays off in that engine |
-| H17 | The instruction-stream advance after a main-loop return happens in the return's own step, after that step's instruction has read its sources; bit 1 is forced in the return when no fetch is needed (3.5) | A microprogram that reads LC in the step after such a return, with and without need-fetch and with that step inhibited; usim's code as the cited source | usim's timing, as 3.5 gives it; the memo's following cycle is the discrepancy |
+| H17 | The instruction-stream advance after a main-loop return happens at the end of the next step, executed or inhibited, after that step's effects; bit 1 is forced in the return when no fetch is needed (3.5) | The CADR schematics (`profiles/100/evidence/H17.md`); a microprogram that returns through a bit-14 word with and without `XCT-NEXT` and reads LC, VMA and MD in the next step, with and without need-fetch, run on the reference fork once it adopts the timing; muir-sim as a cross-check | The schematics' and the memo's timing, as 3.5 gives it; usim's same-step advance is a `deviation` |
 | H18 | Microcode 323 and the PROM never read, as an M source, an SPC location the previous step wrote; they read a PDL-buffer location the previous step wrote only into M-GARBAGE (M location 0), the microcode's discard location; and they never read the map through MD (source 9, a map dispatch) in the step after a map write. usim returns the new word; on the CADR such a read returns the old one, because those memories have no pass-around. A started cycle and a map write are not such reads: each reaches the map a cycle after its step (machine contract 8.11). Over the G2 session the only such reads are 94 at control-store 14061 (`XFLOOR-2-A`), and over the S4.2 window-system session 363 there and 6 at 13506 (`POP-PP-J`, after `SFLPACK-P` returns 0.0); no observed word uses M-GARBAGE's value before the next write of location 0, one step after 13506 and six steps after 14061 on the session's path (`profiles/100/evidence/H18.md`) | The H18 count over the boot and the system sessions, with machine contract 8.11's uses; each count attributed to its executing address by the measurement file's `h18 SPACE ADDRESS COUNT` records ([lockstep](lockstep.md) 2) and that word found in the microcode source | usim's behaviour: T0 writes at once and the next step sees the write. The H18 count keeps the previous step's write marks and counts each step that makes such a read or map use. A step leaves at most one mark, so a step counts once (machine contract 2.4). M-GARBAGE after such a read holds the new word where the CADR holds the old one, a recorded discrepancy with no known reader |
 | H19 | Outside main memory the PROM, the microcode and Lisp reach only the bus addresses section 8 lists | A histogram of bus addresses from T0 over the boot and the system sessions | An address of a device usim models and section 8 does not stops where it is reached; an address no device claims answers as usim's bus does (8.1) |
 | H20 | A boot signal presents a keyboard word to the microcode: the loaded microcode's own code, from location 10, reads CSR bit 5 and the low six bits of the word, takes a cold boot (reload the band) for octal 046 or no word, and a warm boot (no band reload) for any other code, 062 for RETURN (`ukbd.lisp`, `nboot.text`). The I/O board schematic is not in the release tree; that a warm boot of the oracle and of T0 from one checkpoint agree is not compared (`profiles/100/evidence/H20.md`) | The warm-boot comparison of S4.6, which needs a usim fork change (state restore with export, or a clean boot at a boundary); the specification role reads `showmcr` output for a main-memory section of the MCR | usim's behaviour: the signal presents usim's word (077600046 cold, 077600062 warm) and runs the PROM; main memory is kept except word 777 and any MCR main-memory section; if the fork is not changed the default stands uncompared |
@@ -1366,7 +1370,7 @@ under its seed.
 | ALU, byte, Q | Every function, carry-in, output-bus control and byte mask against the generated tables and the H2 to H4 vectors | One table entry wrong: a carry-in ignored for ADD, a mask index off by one, the Q shift direction swapped |
 | Sequencing | H5 microprograms: SPC contents and the order of executed addresses for each transfer type, with and without N and POPJ; a JUMP that writes the word after itself: the old word executes in the next step, with or without N, and no transfer, forced return or inhibited step follows | N ignored; POPJ ignored; the call's return address off by one; OA not cleared after one instruction; the write made at the start of the completing step, so the new word executes there; the inhibited step after the write executed |
 | Memory and map | H6 and H7 microprograms: mapped read and write, both faults, map write and read-back, LC stepping across a word | The level-2 index built without the level-1 entry; a faulted write performed; need-fetch never set |
-| Delayed effects | H17 and H18 microprograms: the advance in a main-loop return's own step, with and without a fetch; a read's word reaching MD two steps after the start; a read that follows a PDL-buffer, SPC or map write | The advance made one step late; the forced bit 1 omitted; MD delivered at the next step; the write mark not kept, so the H18 count misses the read |
+| Delayed effects | H17 and H18 microprograms: the advance at the end of the step after a main-loop return, with and without a fetch; a read's word reaching MD two steps after the start; a read that follows a PDL-buffer, SPC or map write | The advance made in the return's own step; the forced bit 1 omitted; MD delivered at the next step; the write mark not kept, so the H18 count misses the read |
 | Images complete at every step | A run cut after every step, with a save and a load between, ends in the state of the uncut run, on the vectors and the fixtures | One pending field left out of the writer |
 | Fetch source | A word decoded while the PROM is enabled, then executed from the control store after PROM-disable; a word written and then executed; the same across a state load and a reset; a bus reset leaves the mode register and the generation as they were; the step after a write that disables the PROM decodes PROM location 6, and after the change completes location 6 executes the control store's word | The generation increment removed from each mutator in turn; the increment moved from the completion of a PROM-disable change to the write; a bus reset that clears PROM-disable |
 | Microload record | At the PROM's exit the lookup returns the `MCR1` record, whose key is the digest of the committed `MCR1` contents; after one word is written with the PROM disabled it returns nothing, and the boundary address and registers are not in force; it returns nothing while the PROM is enabled; a microprogram that rewrites every control-store word and meets no lookup point is charged no digest units | The digest kept across a generation change, so the lookup still returns the record; a lookup that succeeds with the PROM enabled; the digest computed before every step after a write, so the rewriting microprogram is charged for it |
