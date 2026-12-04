@@ -217,12 +217,15 @@ that falls outside or between its packages.
   a_memory_variables and meters (about 14,000 lines) are read by nothing
   kept. Decide whether tools still need them, else drop them from the
   extractor.
-- [Low] profiles/100/transport.json: its consumer
-  (`lm_transport_actions` in src/core/mem.c) is macro-level code; settle
-  whether it outlives the microcode engine before converting it to Datalog
-  (docs/profile-datalog.md 10).
+- [Low] profiles/100/transport.json, tools/gen-transport-table, the typed
+  access funnel in src/core/mem.c and include/lm/mem.h: the table is not
+  converted to Datalog; it is deleted with its generator, the typed funnel
+  and tests/unit/test_transport.c as part of plan S2.6a's rewrite of mem.c
+  (the microcode does transport; docs/microcode-engine.md A.1, A.2). The
+  extractor tools/lib/lm/profile/transport.rb may stay as tool input
+  (design.md section "Profiles"); decide then.
 - [Medium] profiles/100/*.json, rules/: convert `layout`, `fef`,
-  `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
+  `objects`, `isa` and `cadr` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
 - [Medium] tools/lib/lm/profile/layout.rb, profiles/100/layout.json: the
