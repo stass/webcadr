@@ -42,7 +42,18 @@ typedef struct recorder {
 	uint32_t answer;
 	lm_cadr_device_result_t result;
 	uint32_t detail;
+	unsigned resets;
+	lm_cadr_reset_t reset_kind;
 } recorder_t;
+
+static void
+record_reset(void *context, lm_cadr_reset_t kind)
+{
+	recorder_t *r = context;
+
+	r->resets++;
+	r->reset_kind = kind;
+}
 
 static lm_cadr_device_result_t
 record(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value, uint32_t *detail)
@@ -70,7 +81,7 @@ static void
 attach_everywhere(recorder_t *r)
 {
 	for (unsigned d = 0; d < LM_CADR_DEVICE_COUNT; d++)
-		LM_CHECK(lm_cadr_memory_attach(&memory, (lm_cadr_device_t)d, record, r));
+		LM_CHECK(lm_cadr_memory_attach(&memory, (lm_cadr_device_t)d, record, record_reset, r));
 }
 
 static lm_cadr_t *
@@ -165,7 +176,7 @@ LM_TEST(cadr_memory_refused_read_sets_page_fault_and_answers_zero)
 	LM_CHECK(lm_cadr_physical_store(&memory.physical, 2 * 256, 55));
 	LM_CHECK(cycle(m, 0x4000, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
 	LM_CHECK(m->page_fault && word == 0);
-	LM_CHECK(r.calls == 0 && memory.error_status == 0);
+	LM_CHECK(r.calls == 0 && memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_refused_write_leaves_memory_and_md)
@@ -203,7 +214,7 @@ LM_TEST(cadr_memory_mapped_read_of_nonexistent_memory_answers_all_ones)
 
 	map_page(m, 0x800, 0, ACCESS | WRITE | FRAMES);
 	LM_CHECK(cycle(m, 0x801, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
-	LM_CHECK(word == 0xffffffff && !m->page_fault && memory.error_status == 0);
+	LM_CHECK(word == 0xffffffff && !m->page_fault && memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_map_write_takes_level_1_first_and_ignores_bit_24)
@@ -280,7 +291,7 @@ LM_TEST(cadr_memory_a_memory_pages_reach_a_memory_and_not_m_memory)
 	LM_CHECK(m->a_memory[3 * 256 + 0xff] == 0xbeef);
 	LM_CHECK(cycle(m, (1u << 8) | 5, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
 	LM_CHECK(word == 0xcafe);
-	LM_CHECK(r.calls == 0 && memory.error_status == 0);
+	LM_CHECK(r.calls == 0 && memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_tv_page_reaches_tv_memory_by_vma_bits_14_0)
@@ -289,7 +300,7 @@ LM_TEST(cadr_memory_tv_page_reaches_tv_memory_by_vma_bits_14_0)
 	recorder_t tv = {.answer = 0x5a5a5a5a};
 	uint32_t word = 0;
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, &tv));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, &tv));
 	map_page(m, 0x3007a00, 1, ACCESS | WRITE | 036000u);
 	map_page(m, 0x3000000, 2, ACCESS | WRITE | 036000u);
 	LM_CHECK(cycle(m, 0x3007abc, LM_CADR_REQUEST_READ, &word) == LM_CADR_BUS_OK);
@@ -310,7 +321,7 @@ LM_TEST(cadr_memory_beyond_configured_memory_reads_all_ones_without_error)
 	write_physical(m, edge, 4);
 	LM_CHECK(read_physical(m, edge) == 0xffffffff);
 	LM_CHECK(read_physical(m, 016777777u) == 0xffffffff);
-	LM_CHECK(memory.error_status == 0);
+	LM_CHECK(memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_unclaimed_xbus_and_unibus_read_zero_and_set_their_nxm_bit)
@@ -318,37 +329,37 @@ LM_TEST(cadr_memory_unclaimed_xbus_and_unibus_read_zero_and_set_their_nxm_bit)
 	lm_cadr_t *m = fresh_machine();
 
 	LM_CHECK(read_physical(m, XBUS_UNCLAIMED) == 0);
-	LM_CHECK(memory.error_status == LM_CADR_ERROR_XBUS_NXM);
-	memory.error_status = 0;
+	LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_XBUS_NXM);
+	memory.busi.error_status = 0;
 	write_physical(m, 017377770u, 1); /* the second disk controller */
-	LM_CHECK(memory.error_status == LM_CADR_ERROR_XBUS_NXM);
+	LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_XBUS_NXM);
 
-	memory.error_status = 0;
+	memory.busi.error_status = 0;
 	LM_CHECK(read_physical(m, UNIBUS(0770000u)) == 0);
-	LM_CHECK(memory.error_status == LM_CADR_ERROR_UNIBUS_NXM);
-	memory.error_status = 0;
+	LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
+	memory.busi.error_status = 0;
 	write_physical(m, UNIBUS(0), 1);
-	LM_CHECK(memory.error_status == (UINT32_C(1) << 3));
+	LM_CHECK(memory.busi.error_status == (UINT32_C(1) << 3));
 
 	/* 137776 is unclaimed; 140000 opens the Unibus map's window. */
-	memory.error_status = 0;
+	memory.busi.error_status = 0;
 	LM_CHECK(read_physical(m, UNIBUS(0137776u)) == 0);
-	LM_CHECK(memory.error_status == LM_CADR_ERROR_UNIBUS_NXM);
+	LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
 }
 
 LM_TEST(cadr_memory_an_undecoded_device_address_answers_as_unclaimed)
 {
 	lm_cadr_t *m = fresh_machine();
-	recorder_t busi = {.result = LM_CADR_DEVICE_UNDECODED, .answer = 7};
+	recorder_t iob = {.result = LM_CADR_DEVICE_UNDECODED, .answer = 7};
 	recorder_t tv = {.result = LM_CADR_DEVICE_UNDECODED};
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_BUS_INTERFACE, record, &busi));
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, &tv));
-	LM_CHECK(read_physical(m, UNIBUS(0766046u)) == 0);
-	LM_CHECK(busi.calls == 1 && memory.error_status == LM_CADR_ERROR_UNIBUS_NXM);
-	memory.error_status = 0;
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, record_reset, &iob));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_TV, record, record_reset, &tv));
+	LM_CHECK(read_physical(m, UNIBUS(0764150u)) == 0);
+	LM_CHECK(iob.calls == 1 && memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
+	memory.busi.error_status = 0;
 	write_physical(m, 017377762u, 5);
-	LM_CHECK(tv.calls == 1 && memory.error_status == LM_CADR_ERROR_XBUS_NXM);
+	LM_CHECK(tv.calls == 1 && memory.busi.error_status == LM_CADR_ERROR_XBUS_NXM);
 }
 
 LM_TEST(cadr_memory_device_fault_and_detail_reach_the_step)
@@ -358,7 +369,7 @@ LM_TEST(cadr_memory_device_fault_and_detail_reach_the_step)
 	uint32_t value = 0;
 	lm_cadr_access_t access;
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_DISK, record, &disk));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_DISK, record, record_reset, &disk));
 	LM_CHECK(lm_cadr_memory_write(m, &memory, 017377777u, 9, &access) == LM_CADR_BUS_FAULT);
 	LM_CHECK(access.address == 017377777u && access.write && access.detail == 01234);
 	disk.result = LM_CADR_DEVICE_UNIMPLEMENTED;
@@ -366,22 +377,20 @@ LM_TEST(cadr_memory_device_fault_and_detail_reach_the_step)
 	LM_CHECK(lm_cadr_memory_read(m, &memory, 017377774u, &value, &access) ==
 	         LM_CADR_BUS_UNIMPLEMENTED);
 	LM_CHECK(access.address == 017377774u && !access.write && access.detail == 0777);
-	LM_CHECK(memory.error_status == 0);
+	LM_CHECK(memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_unibus_devices_see_byte_addresses_and_16_bit_registers)
 {
 	lm_cadr_t *m = fresh_machine();
 	recorder_t iob = {.answer = 0xffff1234};
-	recorder_t busi = {0};
 
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, &iob));
-	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_BUS_INTERFACE, record, &busi));
+	LM_CHECK(lm_cadr_memory_attach(&memory, LM_CADR_DEVICE_IOB, record, record_reset, &iob));
 	LM_CHECK(read_physical(m, UNIBUS(0764142u)) == 0x1234);
 	LM_CHECK(iob.address == 0764142u);
-	write_physical(m, UNIBUS(0766044u), 0xabcd5678);
-	LM_CHECK(busi.address == 0766044u && busi.written == 0x5678);
-	LM_CHECK(memory.error_status == 0);
+	write_physical(m, UNIBUS(0764176u), 0xabcd5678);
+	LM_CHECK(iob.address == 0764176u && iob.written == 0x5678);
+	LM_CHECK(memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_diagnostic_interface_answers_four_accesses)
@@ -393,7 +402,7 @@ LM_TEST(cadr_memory_diagnostic_interface_answers_four_accesses)
 	LM_CHECK(read_physical(m, UNIBUS(0766020u)) == 0174377u);
 	LM_CHECK(read_physical(m, UNIBUS(0766022u)) == 010u);
 	write_physical(m, UNIBUS(0766006u), 0x10001); /* bits 15-0 are 1 */
-	LM_CHECK(memory.error_status == 0);
+	LM_CHECK(memory.busi.error_status == 0);
 }
 
 LM_TEST(cadr_memory_interrupt_request_is_status_bit_14_or_15)
@@ -404,13 +413,13 @@ LM_TEST(cadr_memory_interrupt_request_is_status_bit_14_or_15)
 
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 0);
-	memory.interrupt_status = 0x3fff; /* every bit but 14 and 15 */
+	memory.busi.interrupt_status = 0x3fff; /* every bit but 14 and 15 */
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 0);
-	memory.interrupt_status = LM_CADR_INTERRUPT_XBUS;
+	memory.busi.interrupt_status = LM_CADR_INTERRUPT_XBUS;
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 1);
-	memory.interrupt_status = LM_CADR_INTERRUPT_UNIBUS;
+	memory.busi.interrupt_status = LM_CADR_INTERRUPT_UNIBUS;
 	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
 	LM_CHECK(value == 1);
 }
@@ -425,13 +434,13 @@ LM_TEST(cadr_memory_bus_reset_clears_error_status_and_keeps_the_rest)
 	map_page(m, 0x4000, 1, ACCESS | 2);
 	lm_cadr_fetch_write_mode(m->fetch, 044);
 	m->page_fault = true;
-	memory.error_status = LM_CADR_ERROR_XBUS_NXM | LM_CADR_ERROR_UNIBUS_NXM;
-	memory.interrupt_status = LM_CADR_INTERRUPT_UNIBUS | 0x44;
+	memory.busi.error_status = LM_CADR_ERROR_XBUS_NXM | LM_CADR_ERROR_UNIBUS_NXM;
+	memory.busi.interrupt_status = LM_CADR_INTERRUPT_UNIBUS | 0x44;
 	memory_words[3] = 9;
 	memcpy(&before, m, sizeof(before));
 	LM_CHECK(request(m, LM_CADR_REQUEST_BUS_RESET, &value, &access) == LM_CADR_BUS_OK);
-	LM_CHECK(memory.error_status == 0);
-	LM_CHECK(memory.interrupt_status == (LM_CADR_INTERRUPT_UNIBUS | 0x44));
+	LM_CHECK(memory.busi.error_status == 0);
+	LM_CHECK(memory.busi.interrupt_status == (LM_CADR_INTERRUPT_UNIBUS | 0x44));
 	LM_CHECK(memcmp(&before, m, sizeof(before)) == 0);
 	LM_CHECK(lm_cadr_fetch_mode(m->fetch) == 044 && memory_words[3] == 9);
 }
@@ -462,7 +471,8 @@ LM_TEST(cadr_memory_every_address_dependent_stop_leaves_state_unchanged)
 	    {017377774u, false, 0},       /* the placeholder disk */
 	    {017000400u, true, 0},        /* the placeholder TV */
 	    {UNIBUS(0764000u), false, 0}, /* the placeholder IOB */
-	    {UNIBUS(0766040u), true, 0},  /* the placeholder bus interface */
+	    {UNIBUS(0766100u), false, 0}, /* the debugger link */
+	    {UNIBUS(0766116u), true, 0},
 	};
 
 	for (size_t i = 0; i < sizeof(stops) / sizeof(stops[0]); i++) {
@@ -479,8 +489,8 @@ LM_TEST(cadr_memory_every_address_dependent_stop_leaves_state_unchanged)
 		m->md = stops[i].md;
 		m->vma = vma;
 		m->page_fault = true;
-		memory.error_status = 0;
-		memory.interrupt_status = 0;
+		memory.busi.error_status = 0;
+		memory.busi.interrupt_status = 0;
 		memcpy(&before, m, sizeof(before));
 		before.page_fault = false;
 
@@ -488,7 +498,7 @@ LM_TEST(cadr_memory_every_address_dependent_stop_leaves_state_unchanged)
 		                 &access) == LM_CADR_BUS_UNIMPLEMENTED);
 		LM_CHECK(memcmp(&before, m, sizeof(before)) == 0);
 		LM_CHECK(lm_cadr_fetch_mode(m->fetch) == 4);
-		LM_CHECK(memory.error_status == 0 && memory.interrupt_status == 0);
+		LM_CHECK(memory.busi.error_status == 0 && memory.busi.interrupt_status == 0);
 		LM_CHECK(memory_words[0] == 0x31);
 		LM_CHECK(access.address == stops[i].physical && access.write == stops[i].write);
 		LM_CHECK(access.detail == 0);
@@ -512,7 +522,7 @@ LM_TEST(cadr_memory_physical_store_checks_the_configured_memory_and_never_reache
 	/* Bits above 22 are dropped: the address is word 5. */
 	LM_CHECK(lm_cadr_physical_store(&memory.physical, (UINT32_C(1) << 22) | 5, 43));
 	LM_CHECK(memory_words[5] == 43);
-	LM_CHECK(r.calls == 0 && memory.error_status == 0 && lm_cadr_fetch_mode(fetch_source) == 0);
+	LM_CHECK(r.calls == 0 && memory.busi.error_status == 0 && lm_cadr_fetch_mode(fetch_source) == 0);
 }
 
 LM_TEST(cadr_memory_init_and_attach_refuse_bad_arguments)
@@ -527,6 +537,160 @@ LM_TEST(cadr_memory_init_and_attach_refuse_bad_arguments)
 	LM_CHECK(!lm_cadr_memory_init(&mem, NULL, LM_CADR_PAGE_WORDS, 1));
 	LM_CHECK(lm_cadr_memory_init(&mem, one_frame, LM_CADR_PAGE_WORDS, 1));
 	LM_CHECK(LM_CADR_FRAMES_MAX == 15360u);
-	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_COUNT, record, &r));
-	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, NULL, &r));
+	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_COUNT, record, record_reset, &r));
+	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, NULL, record_reset, &r));
+	LM_CHECK(!lm_cadr_memory_attach(&mem, LM_CADR_DEVICE_DISK, record, NULL, &r));
+}
+
+/* The bus interface model (device contract 3), attached by lm_cadr_memory_init. */
+
+LM_TEST(cadr_busi_status_reads_bit_1_and_a_write_takes_bits_0_and_10_to_13)
+{
+	lm_cadr_t *m = fresh_machine();
+
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == 2);
+	memory.busi.interrupt_status = LM_CADR_INTERRUPT_UNIBUS | 0x44;
+	write_physical(m, UNIBUS(0766040u), 0177777u);
+	LM_CHECK(memory.busi.interrupt_status == (LM_CADR_INTERRUPT_UNIBUS | 0x44 | 036001u));
+	LM_CHECK(read_physical(m, UNIBUS(0766040u)) == (LM_CADR_INTERRUPT_UNIBUS | 0x46 | 036001u));
+	write_physical(m, UNIBUS(0766040u), 0);
+	LM_CHECK(memory.busi.interrupt_status == (LM_CADR_INTERRUPT_UNIBUS | 0x44));
+	LM_CHECK(memory.busi.error_status == 0);
+}
+
+LM_TEST(cadr_busi_clear_register_write_takes_bits_2_to_9_and_15_and_reads_as_unclaimed)
+{
+	lm_cadr_t *m = fresh_machine();
+
+	memory.busi.interrupt_status =
+	    LM_CADR_INTERRUPT_XBUS | LM_CADR_INTERRUPT_UNIBUS | 036001u | 01774u;
+	write_physical(m, UNIBUS(0766042u), 0);
+	LM_CHECK(memory.busi.interrupt_status == (LM_CADR_INTERRUPT_XBUS | 036001u));
+	write_physical(m, UNIBUS(0766042u), 0177777u);
+	LM_CHECK(memory.busi.interrupt_status ==
+	         (LM_CADR_INTERRUPT_XBUS | LM_CADR_INTERRUPT_UNIBUS | 036001u | 01774u));
+	LM_CHECK(memory.busi.error_status == 0);
+	LM_CHECK(read_physical(m, UNIBUS(0766042u)) == 0);
+	LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
+}
+
+LM_TEST(cadr_busi_error_status_reads_its_bits_and_any_write_clears_it)
+{
+	lm_cadr_t *m = fresh_machine();
+
+	memory.busi.error_status = LM_CADR_ERROR_XBUS_NXM | LM_CADR_ERROR_UNIBUS_NXM;
+	LM_CHECK(read_physical(m, UNIBUS(0766044u)) == 011u);
+	write_physical(m, UNIBUS(0766044u), 011u);
+	LM_CHECK(memory.busi.error_status == 0);
+	LM_CHECK(read_physical(m, UNIBUS(0766044u)) == 0);
+}
+
+LM_TEST(cadr_busi_undecoded_addresses_answer_zero_and_set_unibus_nxm)
+{
+	static const uint32_t undecoded[] = {0766046u, 0766076u, 0766120u, 0766136u};
+
+	for (size_t i = 0; i < sizeof(undecoded) / sizeof(undecoded[0]); i++) {
+		lm_cadr_t *m = fresh_machine();
+
+		memory.busi.interrupt_status = 0x44;
+		LM_CHECK(read_physical(m, UNIBUS(undecoded[i])) == 0);
+		LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
+		memory.busi.error_status = 0;
+		write_physical(m, UNIBUS(undecoded[i]), 0177777u);
+		LM_CHECK(memory.busi.error_status == LM_CADR_ERROR_UNIBUS_NXM);
+		LM_CHECK(memory.busi.interrupt_status == 0x44);
+	}
+}
+
+LM_TEST(cadr_busi_debugger_link_stops_and_leaves_the_registers)
+{
+	lm_cadr_t *m = fresh_machine();
+	lm_cadr_access_t access;
+	uint32_t value = 0;
+
+	memory.busi = (lm_cadr_busi_t){.interrupt_status = 0x44, .error_status = 1};
+	for (uint32_t a = 0766100u; a <= 0766116u; a += 2) {
+		LM_CHECK(lm_cadr_memory_read(m, &memory, UNIBUS(a), &value, &access) ==
+		         LM_CADR_BUS_UNIMPLEMENTED);
+		LM_CHECK(lm_cadr_memory_write(m, &memory, UNIBUS(a), 0177777u, &access) ==
+		         LM_CADR_BUS_UNIMPLEMENTED);
+		LM_CHECK(access.address == UNIBUS(a) && access.write);
+	}
+	LM_CHECK(memory.busi.interrupt_status == 0x44 && memory.busi.error_status == 1);
+}
+
+LM_TEST(cadr_busi_unibus_interrupt_is_accepted_only_with_bit_10)
+{
+	(void)fresh_machine();
+
+	LM_CHECK(!lm_cadr_interrupt_raise_unibus(&memory, 0260u));
+	LM_CHECK(memory.busi.interrupt_status == 0);
+	memory.busi.interrupt_status = 02000u | 0270u | LM_CADR_INTERRUPT_UNIBUS;
+	LM_CHECK(lm_cadr_interrupt_raise_unibus(&memory, 0xffff0000u | 0260u | 3u));
+	LM_CHECK(memory.busi.interrupt_status == (02000u | 0260u | LM_CADR_INTERRUPT_UNIBUS));
+}
+
+LM_TEST(cadr_busi_xbus_latch_is_raised_and_cleared_by_the_funnel)
+{
+	lm_cadr_t *m = fresh_machine();
+	uint32_t value;
+	lm_cadr_access_t access;
+
+	lm_cadr_interrupt_raise_xbus(&memory);
+	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	LM_CHECK(request(m, LM_CADR_REQUEST_INTERRUPT, &value, &access) == LM_CADR_BUS_OK);
+	LM_CHECK(value == 1);
+	write_physical(m, UNIBUS(0766042u), 0); /* bit 14 is not the guest's to clear */
+	LM_CHECK(memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
+	lm_cadr_interrupt_clear_xbus(&memory);
+	LM_CHECK(memory.busi.interrupt_status == 0);
+}
+
+LM_TEST(cadr_memory_resets_reach_every_device_with_their_kind)
+{
+	lm_cadr_t *m = fresh_machine();
+	recorder_t devices[LM_CADR_DEVICE_COUNT] = {{0}};
+	uint32_t value;
+	lm_cadr_access_t access;
+
+	for (unsigned d = 0; d < LM_CADR_DEVICE_COUNT; d++)
+		LM_CHECK(lm_cadr_memory_attach(&memory, (lm_cadr_device_t)d, record, record_reset,
+		                               &devices[d]));
+	memory.busi = (lm_cadr_busi_t){.interrupt_status = 0x44, .error_status = 011u};
+	LM_CHECK(request(m, LM_CADR_REQUEST_BUS_RESET, &value, &access) == LM_CADR_BUS_OK);
+	for (unsigned d = 0; d < LM_CADR_DEVICE_COUNT; d++)
+		LM_CHECK(devices[d].resets == 1 && devices[d].reset_kind == LM_CADR_RESET_BUS);
+	LM_CHECK(memory.busi.interrupt_status == 0x44 && memory.busi.error_status == 0);
+	memory.busi.error_status = 1;
+	lm_cadr_memory_reset(&memory, LM_CADR_RESET_POWER_ON);
+	LM_CHECK(devices[LM_CADR_DEVICE_DISK].resets == 2);
+	LM_CHECK(devices[LM_CADR_DEVICE_DISK].reset_kind == LM_CADR_RESET_POWER_ON);
+	LM_CHECK(memory.busi.interrupt_status == 0 && memory.busi.error_status == 0);
+}
+
+LM_TEST(cadr_memory_h19_histogram_counts_bus_addresses_outside_main_memory)
+{
+	static lm_cadr_bus_histogram_t histogram;
+	lm_cadr_t *m = fresh_machine();
+	lm_cadr_access_t access;
+	uint32_t value;
+
+	for (size_t i = 0; i < LM_CADR_BUS_HISTOGRAM_SLOTS; i++)
+		histogram.slot[i] = (lm_cadr_bus_count_t){0};
+	(void)read_physical(m, UNIBUS(0766040u)); /* no histogram set: nothing counted */
+	memory.histogram = &histogram;
+	(void)read_physical(m, 5);                /* main memory is not counted */
+	(void)read_physical(m, 0x3fffff);         /* the top address has a slot */
+	(void)read_physical(m, UNIBUS(0766040u));
+	write_physical(m, UNIBUS(0766040u), 0);
+	write_physical(m, UNIBUS(0766040u), 0);
+	(void)lm_cadr_memory_read(m, &memory, UNIBUS(0766100u), &value, &access); /* a stop counts */
+	(void)read_physical(m, XBUS_UNCLAIMED | 0xc00000u); /* reduced to 22 bits */
+	LM_CHECK(histogram.slot[UNIBUS(0766040u) - LM_CADR_ADDR_XBUS_IO_FIRST].reads == 1);
+	LM_CHECK(histogram.slot[UNIBUS(0766040u) - LM_CADR_ADDR_XBUS_IO_FIRST].writes == 2);
+	LM_CHECK(histogram.slot[UNIBUS(0766100u) - LM_CADR_ADDR_XBUS_IO_FIRST].reads == 1);
+	LM_CHECK(histogram.slot[LM_CADR_BUS_HISTOGRAM_SLOTS - 1].reads == 1);
+	LM_CHECK(histogram.slot[XBUS_UNCLAIMED - LM_CADR_ADDR_XBUS_IO_FIRST].reads == 1);
+	LM_CHECK(histogram.slot[0].reads == 0 && histogram.slot[0].writes == 0);
+	LM_CHECK(LM_CADR_BUS_HISTOGRAM_SLOTS == 01000000u);
 }

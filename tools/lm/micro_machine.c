@@ -8,21 +8,101 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <unistd.h>
 
+#include "image.h"
+#include "lm/cadr_disk.h"
 #include "lm/cadr_memory.h"
+#include "lm/devices.h"
 
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
 #define MEMORY_FRAMES 8192u
 #define FRAME_WORDS 256u
+
+/*
+ * Blocks the write overlay holds: a full overlay stops the run FAULT
+ * (device contract 6.6 storage). The PROM and the boot write few blocks.
+ */
+#define OVERLAY_BLOCKS 8192u
+
+_Static_assert(LM_DISK_BLOCK_BYTES == LM_CADR_DISK_BLOCK_BYTES, "one block size");
 
 struct lm_micro_machine {
 	lm_cadr_t m;
 	lm_cadr_measure_t measure;
 	lm_cadr_memory_t memory;
 	lm_cadr_bus_t bus;
+	lm_cadr_disk_t disk;
 	void *fetch_storage;
 	uint32_t *words;
+	/* The disk: the image read through fd, the label, the kept layer's overlay. */
+	int fd;
+	lm_disk_t image;
+	lm_disk_label_t label;
+	uint32_t *slots;
+	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
 };
+
+/* The disk controller's block store over the kept disk layer (lm/devices.h). */
+static bool
+store_read(void *context, uint32_t block, uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
+{
+	(void)context;
+	return lm_disk_read_block(block, bytes);
+}
+
+static bool
+store_write(void *context, uint32_t block, const uint8_t bytes[LM_CADR_DISK_BLOCK_BYTES])
+{
+	(void)context;
+	return lm_disk_write_block(block, bytes);
+}
+
+/*
+ * Opens the disk image read-only, reads its label and attaches it to the
+ * kept disk layer with an in-memory write overlay, so the guest's writes
+ * never reach the file. The controller's geometry is the label's, and its
+ * block count the image's own.
+ */
+static bool
+attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	lm_cadr_disk_store_t store;
+
+	if (lm_image_open_quiet("lm micro-record", path, &vm->image, &vm->fd) != 0) {
+		snprintf(error, size, "%s: cannot open the disk image", path);
+		return false;
+	}
+	if (lm_image_read_label("lm micro-record", path, &vm->image, &vm->label) != 0) {
+		snprintf(error, size, "%s: the disk image's label is refused", path);
+		return false;
+	}
+	vm->slots = calloc(vm->label.blocks, sizeof vm->slots[0]);
+	vm->overlay = calloc(OVERLAY_BLOCKS, sizeof vm->overlay[0]);
+	if (vm->slots == NULL || vm->overlay == NULL) {
+		snprintf(error, size, "out of memory");
+		return false;
+	}
+	if (!lm_disk_attach(&(lm_disk_config_t){.label = &vm->label,
+	                                        .base = &vm->image,
+	                                        .slots = vm->slots,
+	                                        .overlay = vm->overlay,
+	                                        .capacity = OVERLAY_BLOCKS})) {
+		snprintf(error, size, "%s: the disk layer refuses the image", path);
+		return false;
+	}
+	store = (lm_cadr_disk_store_t){.read = store_read,
+	                               .write = store_write,
+	                               .cylinders = vm->label.cylinders,
+	                               .heads = vm->label.heads,
+	                               .blocks_per_track = vm->label.blocks_per_track,
+	                               .blocks = vm->image.blocks};
+	if (!lm_cadr_disk_init(&vm->disk, &vm->memory, &store)) {
+		snprintf(error, size, "%s: the image does not hold its geometry's blocks", path);
+		return false;
+	}
+	return true;
+}
 
 static bool
 read_prom(const char *path, uint64_t prom[LM_CADR_PROM_WORDS], size_t *count, char *error,
@@ -56,24 +136,17 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 	size_t words = (size_t)MEMORY_FRAMES * FRAME_WORDS;
 	lm_cadr_fetch_t *fetch;
 	lm_micro_machine_t *vm;
-	FILE *disk;
 
 	if (!read_prom(prom_path, prom, &count, error, size))
 		return NULL;
-	disk = fopen(disk_path, "rb");
-	if (disk == NULL) {
-		snprintf(error, size, "%s: cannot open the disk image", disk_path);
-		return NULL;
-	}
-	fclose(disk);
 
 	vm = calloc(1, sizeof *vm);
-	if (vm == NULL || (vm->fetch_storage = aligned_alloc(align, storage)) == NULL ||
-	    (vm->words = calloc(words, sizeof vm->words[0])) == NULL) {
-		lm_micro_machine_free(vm);
-		snprintf(error, size, "out of memory");
-		return NULL;
-	}
+	if (vm == NULL)
+		goto out_of_memory;
+	vm->fd = -1;
+	if ((vm->fetch_storage = aligned_alloc(align, storage)) == NULL ||
+	    (vm->words = calloc(words, sizeof vm->words[0])) == NULL)
+		goto out_of_memory;
 	fetch = lm_cadr_fetch_init(vm->fetch_storage, storage);
 	if (fetch == NULL || !lm_cadr_memory_init(&vm->memory, vm->words, words, MEMORY_FRAMES) ||
 	    !lm_cadr_power_on(&vm->m, fetch, &vm->measure, prom, count)) {
@@ -81,16 +154,30 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 		snprintf(error, size, "power-on failed");
 		return NULL;
 	}
+	if (!attach_disk(vm, disk_path, error, size)) {
+		lm_micro_machine_free(vm);
+		return NULL;
+	}
 	vm->bus = lm_cadr_memory_bus(&vm->memory);
 	return vm;
+
+out_of_memory:
+	lm_micro_machine_free(vm);
+	snprintf(error, size, "out of memory");
+	return NULL;
 }
 
 void
 lm_micro_machine_free(lm_micro_machine_t *vm)
 {
 	if (vm != NULL) {
+		lm_disk_detach();
+		if (vm->fd >= 0)
+			close(vm->fd);
 		free(vm->fetch_storage);
 		free(vm->words);
+		free(vm->slots);
+		free(vm->overlay);
 	}
 	free(vm);
 }

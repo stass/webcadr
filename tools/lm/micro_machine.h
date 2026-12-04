@@ -8,10 +8,13 @@
  * The machine `lm micro-record` runs: T0 powered on with the boot PROM
  * (lm_cadr_prom_read(), lm_cadr_power_on()), its memory side
  * (lm/cadr_memory.h) with the reference's 2048K words, and the run loop
- * one step at a time. No device model is attached: the memory side's
- * placeholders stop the step UNIMPLEMENTED at a device access (machine
- * contract 8.12). The disk image is checked to open; attaching it is the
- * disk controller's part.
+ * one step at a time. The memory side answers the bus interface itself;
+ * the disk controller (lm/cadr_disk.h) is attached over the disk image,
+ * read-only, through the kept disk layer (lm/devices.h) with an in-memory
+ * write overlay. The TV and the I/O board are the memory side's
+ * placeholders, which stop the step UNIMPLEMENTED at an access (machine
+ * contract 8.12). The disk layer is one per process, so one machine runs
+ * at a time.
  */
 
 #include <stdbool.h>

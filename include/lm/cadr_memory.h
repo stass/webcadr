@@ -4,8 +4,9 @@
 /*
  * The memory side of the CADR as T0 holds it (docs/machine-contract.md
  * section 8, 10.4-10.5): the map, the memory cycle, physical memory, the
- * bus access with its routing to the devices, and the diagnostic
- * interface. The step reaches all of it through the one callback of
+ * bus access with its routing to the devices, the diagnostic interface,
+ * the bus interface's registers (device contract 3) and the device slots
+ * with their resets and interrupt funnel. The step reaches all of it through the one callback of
  * lm/cadr_bus.h, which lm_cadr_memory_bus() binds.
  *
  * Data flow. A READ or WRITE request starts a cycle at VMA: the map turns
@@ -16,8 +17,8 @@
  * is the only path from a guest address to host memory: it reads and
  * writes physical memory through lm_cadr_physical_load() and
  * lm_cadr_physical_store(), answers nonexistent and unclaimed addresses
- * itself, and hands every device address to the device attached to its
- * range. A disk transfer reaches physical memory through the same load
+ * and the bus interface's range itself, and hands every other device
+ * address to the device attached to its range. A disk transfer reaches physical memory through the same load
  * and store and never through the bus access.
  *
  * Bounds. Physical memory is storage the host allocates and hands to
@@ -95,15 +96,22 @@ bool lm_cadr_physical_load(const lm_cadr_physical_t *memory, uint32_t address, u
 bool lm_cadr_physical_store(lm_cadr_physical_t *memory, uint32_t address, uint32_t word);
 
 /*
- * The devices of profiles/100/devices.json, by the cadr.json address
- * ranges each one names (8.7). The I/O board and the Chaosnet interface
- * share the Unibus range iob, so one model answers it.
+ * Whether every word of the page holding a 22-bit physical address is in
+ * the configured memory, so that a load or store of any of them succeeds.
+ */
+bool lm_cadr_physical_page_present(const lm_cadr_physical_t *memory, uint32_t address);
+
+/*
+ * The devices of profiles/100/devices.json a host attaches, by the
+ * cadr.json address ranges each one names (8.7). The I/O board and the
+ * Chaosnet interface share the Unibus range iob, so one model answers it.
+ * The bus interface (Unibus 766040-766136) is not a slot: the memory side
+ * holds its registers and answers its range itself.
  */
 typedef enum lm_cadr_device {
-	LM_CADR_DEVICE_TV,            /* Xbus TV memory and control registers */
-	LM_CADR_DEVICE_DISK,          /* Xbus disk controller */
-	LM_CADR_DEVICE_IOB,           /* Unibus 764000-764176: I/O board and Chaosnet interface */
-	LM_CADR_DEVICE_BUS_INTERFACE, /* Unibus 766040-766136 */
+	LM_CADR_DEVICE_TV,   /* Xbus TV memory and control registers */
+	LM_CADR_DEVICE_DISK, /* Xbus disk controller */
+	LM_CADR_DEVICE_IOB,  /* Unibus 764000-764176: I/O board and Chaosnet interface */
 	LM_CADR_DEVICE_COUNT
 } lm_cadr_device_t;
 
@@ -125,44 +133,120 @@ typedef enum lm_cadr_device_result {
  * device and the Unibus byte address for a Unibus device. For a write,
  * *value holds the data (Unibus: bits 15-0, the rest 0); for a read it
  * holds 0 and the device sets it (the bus keeps bits 15-0 of a Unibus
- * register). Unless it answers OK the device changes nothing: it decides
- * every stop before any change, and sets *detail where the device
- * contract names one (the disk controller's command word).
+ * register). A device decides every stop before any change: on
+ * UNDECODED or UNIMPLEMENTED it has changed nothing. On FAULT the machine
+ * is no longer whole (engine 10) and what the device did before the
+ * failure stays done. It sets *detail where the device contract names
+ * one: the disk controller's command word, or the block a FAULT names.
  */
 typedef lm_cadr_device_result_t (*lm_cadr_device_fn_t)(void *context, uint32_t address,
                                                         lm_cadr_cycle_t kind, uint32_t *value,
                                                         uint32_t *detail);
 
+/* The two resets a device sees (device contract 5; 10.5). */
+typedef enum lm_cadr_reset {
+	LM_CADR_RESET_POWER_ON, /* every register takes its power-on value */
+	LM_CADR_RESET_BUS       /* the bus reset: the device's own effect, often none */
+} lm_cadr_reset_t;
+
+typedef void (*lm_cadr_device_reset_fn_t)(void *context, lm_cadr_reset_t kind);
+
 typedef struct lm_cadr_device_slot {
 	lm_cadr_device_fn_t access;
+	lm_cadr_device_reset_fn_t reset;
 	void *context;
 } lm_cadr_device_slot_t;
 
 /*
- * The memory side: physical memory, the bus interface's two registers
- * (device contract 3), which the bus access, the bus reset and the
- * interrupt request reach and the bus interface model reads and writes,
- * and the device attached to each range.
+ * The bus interface's registers, the BUSI block of the device record
+ * (device contract 2, 3). Bit 1 of the interrupt status is not stored: a
+ * read sets it. Who changes what:
+ *
+ * - bit 14: the interrupt funnel below (the disk controller), power-on;
+ * - bit 15 and the vector in bits 9-2: the funnel sets them, the guest's
+ *   write of 766042 sets or clears them, power-on clears them;
+ * - bits 0 and 10-13: the guest's write of 766040, power-on;
+ * - the error status: the bus access sets its NXM bits, the guest's write
+ *   of 766044, the bus reset and power-on clear it.
+ */
+typedef struct lm_cadr_busi {
+	uint32_t interrupt_status; /* mask 177775 */
+	uint32_t error_status;     /* mask 11 */
+} lm_cadr_busi_t;
+
+/*
+ * The H19 measurement (engine 4.5): how often each bus address outside
+ * main memory was reached, by direction, stops included. Slot i counts
+ * physical address LM_CADR_ADDR_XBUS_IO_FIRST + i, so every 22-bit address
+ * at or above Xbus I/O has a slot. Not machine state: no step reads it.
+ */
+#define LM_CADR_BUS_HISTOGRAM_SLOTS (LM_CADR_ADDR_UNIBUS_LAST + 1u - LM_CADR_ADDR_XBUS_IO_FIRST)
+
+typedef struct lm_cadr_bus_count {
+	uint64_t reads;
+	uint64_t writes;
+} lm_cadr_bus_count_t;
+
+typedef struct lm_cadr_bus_histogram {
+	lm_cadr_bus_count_t slot[LM_CADR_BUS_HISTOGRAM_SLOTS];
+} lm_cadr_bus_histogram_t;
+
+/*
+ * The memory side: physical memory, the bus interface's registers, which
+ * the bus access, the resets, the interrupt funnel and the bus interface
+ * reach, the device attached to each range, and the H19 histogram the
+ * host may set (NULL: not measured). No field points into the structure
+ * itself, but attached devices and the bus binding name the structure
+ * they were given, so it must stay where it is while it runs.
  */
 typedef struct lm_cadr_memory {
 	lm_cadr_physical_t physical;
-	uint32_t interrupt_status;
-	uint32_t error_status;
+	lm_cadr_busi_t busi;
 	lm_cadr_device_slot_t devices[LM_CADR_DEVICE_COUNT];
+	lm_cadr_bus_histogram_t *histogram;
 } lm_cadr_memory_t;
 
 /*
  * Powers on memory over words, the host's storage for frames frames, and
- * zeroes it. Every device is the placeholder, which answers
- * LM_CADR_DEVICE_UNIMPLEMENTED at each access. Returns false, with
- * nothing changed, when words is NULL, frames is 0 or above
- * LM_CADR_FRAMES_MAX, or count is below frames * 256.
+ * zeroes it. The bus interface's registers take their power-on values;
+ * every device slot is the placeholder, which answers
+ * LM_CADR_DEVICE_UNIMPLEMENTED at each access. No histogram is set.
+ * Returns false, with nothing changed, when words is NULL, frames is 0 or
+ * above LM_CADR_FRAMES_MAX, or count is below frames * 256.
  */
 bool lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count, uint32_t frames);
 
-/* Attaches a device model to its ranges; false for an unknown device or a null access. */
+/*
+ * Attaches a device model to its ranges, with the reset entry the resets
+ * call; false for an unknown device or a null entry.
+ */
 bool lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
-                           lm_cadr_device_fn_t access, void *context);
+                           lm_cadr_device_fn_t access, lm_cadr_device_reset_fn_t reset,
+                           void *context);
+
+/*
+ * Resets the bus interface and then calls every slot's reset entry with
+ * kind, in slot order: the devices' power-on, or the bus reset of 10.5,
+ * which the BUS_RESET request makes. Neither reaches physical memory or
+ * the processor.
+ */
+void lm_cadr_memory_reset(lm_cadr_memory_t *memory, lm_cadr_reset_t kind);
+
+/*
+ * The interrupt funnel (device contract 4; 10.4): the one way a device
+ * changes interrupt-status bits 14 and 15.
+ *
+ * raise_xbus sets the Xbus latch, bit 14; clear_xbus clears it, which
+ * only the disk controller's command writes do. raise_unibus offers a
+ * Unibus interrupt with vector: with interrupt-status bit 10 set it is
+ * accepted, bits 9-2 take the vector's bits 9-2 and bit 15 is set,
+ * replacing any vector pending, and the result is true; with bit 10 clear
+ * nothing changes and the result is false. Bit 15 is cleared only by the
+ * guest's write of 766042 and by power-on.
+ */
+void lm_cadr_interrupt_raise_xbus(lm_cadr_memory_t *memory);
+void lm_cadr_interrupt_clear_xbus(lm_cadr_memory_t *memory);
+bool lm_cadr_interrupt_raise_unibus(lm_cadr_memory_t *memory, uint32_t vector);
 
 /* The step's interface to memory (lm/cadr_bus.h); memory must outlive it. */
 lm_cadr_bus_t lm_cadr_memory_bus(lm_cadr_memory_t *memory);

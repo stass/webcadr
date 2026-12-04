@@ -3,18 +3,21 @@
 
 /*
  * Physical memory, the bus access and the diagnostic interface
- * (docs/machine-contract.md 8.7, 8.8, 8.12). Each routing table lists its
- * ranges in the contract's order, and the first range that holds the
- * address decides; an address in none is unclaimed.
+ * (docs/machine-contract.md 8.7, 8.8, 8.12), the device slots with their
+ * resets (10.5), the bus interface model and the interrupt funnel
+ * (docs/device-contract.md 3-5), and the H19 histogram. Each routing
+ * table lists its ranges in the contract's order, and the first range
+ * that holds the address decides; an address in none is unclaimed.
  */
 
 #include "lm/cadr_memory.h"
 
 /* What a range of the Xbus I/O space or the Unibus reaches. */
 typedef enum route_kind {
-	ROUTE_DEVICE,     /* the device attached to the range */
-	ROUTE_DIAGNOSTIC, /* the processor's diagnostic interface (8.8) */
-	ROUTE_STOP        /* an address T0 does not model (8.12) */
+	ROUTE_DEVICE,        /* the device attached to the range */
+	ROUTE_DIAGNOSTIC,    /* the processor's diagnostic interface (8.8) */
+	ROUTE_BUS_INTERFACE, /* the bus interface (device contract 3) */
+	ROUTE_STOP           /* an address T0 does not model (8.12) */
 } route_kind_t;
 
 typedef struct route {
@@ -42,8 +45,8 @@ static const route_t unibus_routes[] = {
     DEVICE(LM_CADR_UNIBUS_IOB_FIRST, LM_CADR_UNIBUS_IOB_LAST, LM_CADR_DEVICE_IOB),
     OTHER(LM_CADR_UNIBUS_DIAGNOSTIC_INTERFACE_FIRST, LM_CADR_UNIBUS_DIAGNOSTIC_INTERFACE_LAST,
           ROUTE_DIAGNOSTIC),
-    DEVICE(LM_CADR_UNIBUS_BUS_INTERFACE_FIRST, LM_CADR_UNIBUS_BUS_INTERFACE_LAST,
-           LM_CADR_DEVICE_BUS_INTERFACE),
+    OTHER(LM_CADR_UNIBUS_BUS_INTERFACE_FIRST, LM_CADR_UNIBUS_BUS_INTERFACE_LAST,
+          ROUTE_BUS_INTERFACE),
     OTHER(LM_CADR_UNIBUS_UNIBUS_MAP_REGISTERS_FIRST, LM_CADR_UNIBUS_UNIBUS_MAP_REGISTERS_LAST,
           ROUTE_STOP),
     OTHER(LM_CADR_UNIBUS_TAPE_CONTROLLER_FIRST, LM_CADR_UNIBUS_TAPE_CONTROLLER_LAST, ROUTE_STOP),
@@ -90,7 +93,20 @@ lm_cadr_physical_store(lm_cadr_physical_t *memory, uint32_t address, uint32_t wo
 	return true;
 }
 
-/* The device every range has until a model is attached: it stops at each access. */
+/*
+ * Configured memory is the whole frames below frames * 256, so the page's
+ * first word decides for all of its words.
+ */
+bool
+lm_cadr_physical_page_present(const lm_cadr_physical_t *memory, uint32_t address)
+{
+	return (address & LM_CADR_PHYSICAL_MASK) / LM_CADR_PAGE_WORDS < memory->frames;
+}
+
+/*
+ * The device every range has until a model is attached: it stops at each
+ * access and holds no state for a reset to change.
+ */
 static lm_cadr_device_result_t
 placeholder_device(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value,
                    uint32_t *detail)
@@ -103,6 +119,78 @@ placeholder_device(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32
 	return LM_CADR_DEVICE_UNIMPLEMENTED;
 }
 
+static void
+placeholder_reset(void *context, lm_cadr_reset_t kind)
+{
+	(void)context;
+	(void)kind;
+}
+
+/*
+ * The bus interface (device contract 3; devices.json bus_interface): its
+ * registers by Unibus byte address, and the bits a write of each takes.
+ */
+#define BUSI_INTERRUPT_STATUS 0766040u
+#define BUSI_INTERRUPT_CLEAR 0766042u
+#define BUSI_ERROR_STATUS 0766044u
+#define BUSI_DEBUGGER_LINK_FIRST 0766100u
+#define BUSI_DEBUGGER_LINK_LAST 0766116u
+#define STATUS_WRITE_MASK 036001u  /* bits 0 and 10-13 */
+#define CLEAR_WRITE_MASK 0101774u  /* bits 2-9 and 15 */
+#define STATUS_READS_ONE 02u       /* bit 1, not stored */
+#define UNIBUS_ACCEPT 02000u       /* bit 10: Unibus interrupts are accepted */
+#define UNIBUS_VECTOR_MASK 01774u  /* bits 9-2 hold the accepted vector */
+#define ERROR_STATUS_MASK 011u     /* bits 0 and 3 */
+
+/*
+ * One access of 766040-766136. The debugger link stops (a host channel the
+ * guest never has); a read of the clear register and every address the
+ * interface leaves undecoded answer as unclaimed, 0 and Unibus NXM, which
+ * the bus access sets.
+ */
+static lm_cadr_device_result_t
+bus_interface_access(lm_cadr_busi_t *busi, uint32_t address, lm_cadr_cycle_t kind,
+                     uint32_t *value)
+{
+	if (address >= BUSI_DEBUGGER_LINK_FIRST && address <= BUSI_DEBUGGER_LINK_LAST)
+		return LM_CADR_DEVICE_UNIMPLEMENTED;
+	switch (address) {
+	case BUSI_INTERRUPT_STATUS:
+		if (kind == LM_CADR_CYCLE_READ)
+			*value = busi->interrupt_status | STATUS_READS_ONE;
+		else
+			busi->interrupt_status = (busi->interrupt_status & ~STATUS_WRITE_MASK) |
+			                         (*value & STATUS_WRITE_MASK);
+		return LM_CADR_DEVICE_OK;
+	case BUSI_INTERRUPT_CLEAR:
+		if (kind == LM_CADR_CYCLE_READ)
+			return LM_CADR_DEVICE_UNDECODED;
+		busi->interrupt_status =
+		    (busi->interrupt_status & ~CLEAR_WRITE_MASK) | (*value & CLEAR_WRITE_MASK);
+		return LM_CADR_DEVICE_OK;
+	case BUSI_ERROR_STATUS:
+		if (kind == LM_CADR_CYCLE_READ)
+			*value = busi->error_status & ERROR_STATUS_MASK;
+		else
+			busi->error_status = 0;
+		return LM_CADR_DEVICE_OK;
+	default:
+		return LM_CADR_DEVICE_UNDECODED;
+	}
+}
+
+/*
+ * Power-on zeroes both registers; the bus reset clears the error status
+ * and keeps the interrupt status (device contract 5).
+ */
+static void
+bus_interface_reset(lm_cadr_busi_t *busi, lm_cadr_reset_t kind)
+{
+	busi->error_status = 0;
+	if (kind == LM_CADR_RESET_POWER_ON)
+		busi->interrupt_status = 0;
+}
+
 bool
 lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count, uint32_t frames)
 {
@@ -112,18 +200,55 @@ lm_cadr_memory_init(lm_cadr_memory_t *memory, uint32_t *words, size_t count, uin
 	for (size_t i = 0; i < (size_t)frames * LM_CADR_PAGE_WORDS; i++)
 		words[i] = 0;
 	*memory = (lm_cadr_memory_t){.physical = {.words = words, .frames = frames}};
-	for (size_t i = 0; i < LM_CADR_DEVICE_COUNT; i++)
-		memory->devices[i] = (lm_cadr_device_slot_t){.access = placeholder_device};
+	bus_interface_reset(&memory->busi, LM_CADR_RESET_POWER_ON);
+	for (size_t i = 0; i < LM_CADR_DEVICE_COUNT; i++) {
+		memory->devices[i] =
+		    (lm_cadr_device_slot_t){.access = placeholder_device, .reset = placeholder_reset};
+	}
 	return true;
 }
 
 bool
 lm_cadr_memory_attach(lm_cadr_memory_t *memory, lm_cadr_device_t device,
-                      lm_cadr_device_fn_t access, void *context)
+                      lm_cadr_device_fn_t access, lm_cadr_device_reset_fn_t reset,
+                      void *context)
 {
-	if ((unsigned)device >= LM_CADR_DEVICE_COUNT || access == NULL)
+	if ((unsigned)device >= LM_CADR_DEVICE_COUNT || access == NULL || reset == NULL)
 		return false;
-	memory->devices[device] = (lm_cadr_device_slot_t){.access = access, .context = context};
+	memory->devices[device] =
+	    (lm_cadr_device_slot_t){.access = access, .reset = reset, .context = context};
+	return true;
+}
+
+void
+lm_cadr_memory_reset(lm_cadr_memory_t *memory, lm_cadr_reset_t kind)
+{
+	bus_interface_reset(&memory->busi, kind);
+	for (size_t i = 0; i < LM_CADR_DEVICE_COUNT; i++)
+		memory->devices[i].reset(memory->devices[i].context, kind);
+}
+
+void
+lm_cadr_interrupt_raise_xbus(lm_cadr_memory_t *memory)
+{
+	memory->busi.interrupt_status |= LM_CADR_INTERRUPT_XBUS;
+}
+
+void
+lm_cadr_interrupt_clear_xbus(lm_cadr_memory_t *memory)
+{
+	memory->busi.interrupt_status &= ~LM_CADR_INTERRUPT_XBUS;
+}
+
+bool
+lm_cadr_interrupt_raise_unibus(lm_cadr_memory_t *memory, uint32_t vector)
+{
+	lm_cadr_busi_t *busi = &memory->busi;
+
+	if ((busi->interrupt_status & UNIBUS_ACCEPT) == 0)
+		return false;
+	busi->interrupt_status = (busi->interrupt_status & ~UNIBUS_VECTOR_MASK) |
+	                         (vector & UNIBUS_VECTOR_MASK) | LM_CADR_INTERRUPT_UNIBUS;
 	return true;
 }
 
@@ -183,6 +308,9 @@ routed_access(lm_cadr_t *m, lm_cadr_memory_t *memory, const route_t *route, uint
 			return diagnostic_access(m, address, kind, value);
 		case ROUTE_STOP:
 			return LM_CADR_BUS_UNIMPLEMENTED;
+		case ROUTE_BUS_INTERFACE:
+			result = bus_interface_access(&memory->busi, address, kind, value);
+			break;
 		case ROUTE_DEVICE: {
 			const lm_cadr_device_slot_t *slot = &memory->devices[route->device];
 
@@ -196,7 +324,7 @@ routed_access(lm_cadr_t *m, lm_cadr_memory_t *memory, const route_t *route, uint
 		return LM_CADR_BUS_OK;
 	case LM_CADR_DEVICE_UNDECODED:
 		*value = 0;
-		memory->error_status |= nxm;
+		memory->busi.error_status |= nxm;
 		return LM_CADR_BUS_OK;
 	case LM_CADR_DEVICE_UNIMPLEMENTED:
 		return LM_CADR_BUS_UNIMPLEMENTED;
@@ -204,6 +332,22 @@ routed_access(lm_cadr_t *m, lm_cadr_memory_t *memory, const route_t *route, uint
 		break;
 	}
 	return LM_CADR_BUS_FAULT;
+}
+
+/*
+ * H19: one more access of a physical address at or above Xbus I/O. A
+ * 22-bit address there is below LM_CADR_ADDR_UNIBUS_LAST + 1, so its slot
+ * lies inside the histogram.
+ */
+static void
+count_h19(lm_cadr_bus_histogram_t *histogram, uint32_t physical, lm_cadr_cycle_t kind)
+{
+	lm_cadr_bus_count_t *count = &histogram->slot[physical - LM_CADR_ADDR_XBUS_IO_FIRST];
+
+	if (kind == LM_CADR_CYCLE_READ)
+		count->reads++;
+	else
+		count->writes++;
 }
 
 /*
@@ -231,6 +375,8 @@ bus_access(lm_cadr_t *m, lm_cadr_memory_t *memory, uint32_t physical, lm_cadr_cy
 			*value = NONEXISTENT_WORD;
 		return LM_CADR_BUS_OK;
 	}
+	if (memory->histogram != NULL)
+		count_h19(memory->histogram, physical, kind);
 	if (physical < LM_CADR_ADDR_UNIBUS_FIRST) {
 		return routed_access(m, memory,
 		                     find_route(xbus_routes, sizeof(xbus_routes) / sizeof(xbus_routes[0]),

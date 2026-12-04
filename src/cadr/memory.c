@@ -169,15 +169,12 @@ memory_call(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *va
 		*value = lm_cadr_map_lookup(m, m->md).l2;
 		return LM_CADR_BUS_OK;
 	case LM_CADR_REQUEST_INTERRUPT:
-		*value = (memory->interrupt_status &
+		*value = (memory->busi.interrupt_status &
 		          (LM_CADR_INTERRUPT_XBUS | LM_CADR_INTERRUPT_UNIBUS)) != 0;
 		return LM_CADR_BUS_OK;
 	case LM_CADR_REQUEST_BUS_RESET:
-		/*
-		 * 10.5: the bus interface's error status is cleared and its
-		 * interrupt status kept; every other device keeps its state.
-		 */
-		memory->error_status = 0;
+		/* 10.5: each device's reset entry gives its effect (device contract 5). */
+		lm_cadr_memory_reset(memory, LM_CADR_RESET_BUS);
 		return LM_CADR_BUS_OK;
 	case LM_CADR_REQUEST_NONE:
 		return LM_CADR_BUS_OK;
