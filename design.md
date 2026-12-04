@@ -474,11 +474,12 @@ Deterministic mode follows the reference and the discrepancy is recorded
 ### 8.1 Deterministic time
 
 Deterministic mode uses the reference's rule (`docs/reference.md`): virtual
-time advances one microsecond at each macroinstruction boundary and at
-each read of the microsecond clock; the 60 Hz tick is due at each multiple
-of 16,667 microseconds and is raised at the first boundary that reaches
-it; a logged input is delivered at the boundary its count names, when its
-device can take it. T0
+time advances one microsecond for each macroinstruction completed, at the
+boundary after it, and at each read of the microsecond clock; the 60 Hz
+tick is due at each multiple of 16,667 microseconds and is raised at the
+first boundary that reaches it, each multiple passed counting the
+60-cycle counter once; a logged input is delivered at the boundary its
+count names, when its device can take it. T0
 applies the rule before the boundary's DISPATCH executes, raising what is
 due in the device registers; the microcode takes the interrupt where it
 tests for one. A run is a pure function of the PROM, the disk, the
@@ -529,7 +530,7 @@ between slices. Stops are a closed set:
 |---|---|
 | `BUDGET` | The slice finished; resumable |
 | `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
-| `UNIMPLEMENTED` | A step reached hardware the engine does not model, or deterministic time met a control store with no microload record. The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted |
+| `UNIMPLEMENTED` | A step reached hardware the engine does not model, and the report names the micro-PC, the 48-bit word and the field or address. Or deterministic time met a control store with no microload record, and the report names the micro-PC and word; the host reads the digest from the fetch source ([engine](docs/microcode-engine.md) 10). Nothing is substituted |
 | `FAULT` | A runtime invariant failed, the block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable |
 
 A guest trap is not a stop: it is microcode. There is no idle stop. The

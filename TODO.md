@@ -17,15 +17,6 @@ that falls outside or between its packages.
   sets `npc` to the dispatch target, so the delivery would be lost.
   Inferred from the code, not run; confirm with a recorded keystroke at a
   boundary and the micro record across it.
-- [Medium] usim fork, `adapter.c` (`adapter_boundary`), triage: virtual
-  time does not advance at boundary 1 (`now` = count), where engine 9.1
-  advances it by one at every boundary. An image with `icount` >= 1 has
-  `vtime` = `icount` - 1 + clock reads, and one with `icount` 0 the clock
-  reads alone. Decide whether the fork or the engine's rule changes.
-- [Medium] usim fork, `adapter-events.c` (about 606-610), triage: a late
-  60 Hz tick is delivered as a burst of ticks, one per period passed,
-  where docs/state-contract.md 2.2 and engine 9.2 deliver one late tick
-  and move `next_tick` to the next multiple above `vtime`.
 - [Medium] usim fork (`dump.c`, `adapter-export.c`), triage: a pending OA
   modification (`oal`, `oah`) is in neither usim's dump nor the state
   image export, so an image cut between an OA write and the word it

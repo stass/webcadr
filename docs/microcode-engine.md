@@ -1041,30 +1041,41 @@ across a checkpoint, and loses it with the session.
 
 ### 9.1 Deterministic time
 
-Deterministic mode uses the reference's rule (`docs/reference.md`): virtual
-time advances one microsecond for each macroinstruction completed, counted
-at the boundary after it, and at each read of the microsecond clock. A
-boundary therefore advances it only when `icount` is not 0, so the first
-boundary from power-on advances nothing: the reference reads the clock one
-lower than a rule that counts every boundary from that boundary on
-(micro record, step 2,036,164); the 60 Hz tick is due at each multiple
-of 16,667 microseconds and is raised at the first boundary that reaches
-it, where each multiple passed counts the line clock once and the TV
-raises one interrupt (the reference's rule; interactive time raises one
-tick, 9.2); a logged input is delivered at the boundary its count names, when its
-device can take it. T0 applies the rule where the adapter does: before the
-boundary's DISPATCH executes it advances time, raises what is due in the
-device registers, and continues. The microcode then takes the interrupt
-where it tests for one, and reads the clock register when it wants the
-time.
+Deterministic mode uses the reference's rule (`docs/reference.md`; usim's
+`adapter_events_at_boundary`):
+
+* Virtual time advances one microsecond for each macroinstruction
+  completed, counted at the boundary after it, and one at each read of
+  the microsecond clock. A boundary therefore advances `vtime` only when
+  `icount` is not 0, and the first boundary from power-on advances
+  nothing. In a deterministic run from power-on, `vtime` at a boundary,
+  before the boundary's work, is the clock reads so far plus `icount` -
+  1, or the clock reads alone while `icount` is 0. The first clock read
+  after boundary 1 (step 2,036,164) therefore returns the number of
+  clock reads before it, as the reference's micro record shows.
+* The 60 Hz tick is due at each multiple of 16,667 microseconds and is
+  raised at the first boundary that reaches it. Each multiple `vtime` has
+  passed counts the 60-cycle counter once (modulo 65,536), the TV raises
+  one interrupt however many have passed, and `next_tick` moves to the
+  first multiple above `vtime`. A long `%BEEP`, for example, can pass
+  several multiples inside one macroinstruction. Interactive time counts
+  one tick instead (9.2).
+* The interval timer fires at the first boundary at which `vtime` has
+  reached `timer_due`.
+* A logged input is delivered at the boundary its count names, when its
+  device can take it.
+
+T0 applies the rule where the adapter does: before the boundary's
+DISPATCH executes it advances time, raises what is due in the device
+registers, and continues. The microcode then takes the interrupt where it
+tests for one, and reads the clock register when it wants the time.
 
 Deterministic mode needs a microload record, because its rule is stated
 on the record's boundary. With the PROM disabled, the run loop makes the
 lookup (3.6) before the first step of each generation, and stops
-`UNIMPLEMENTED` naming the digest when it returns no record. A
-deterministic machine therefore stops at the first control-store write
-that leaves an unrecorded microload; such a microload runs in interactive
-mode.
+`UNIMPLEMENTED` when it returns no record (10). A deterministic machine
+therefore stops at the first control-store write that leaves an
+unrecorded microload; such a microload runs in interactive mode.
 
 ### 9.2 Interactive time
 
@@ -1122,9 +1133,16 @@ Stops are a closed set:
 |---|---|
 | `BUDGET` | The slice finished; resumable |
 | `HALT` | The machine stopped itself: a JUMP with miscellaneous function 1 (H10). The report names the micro-PC |
-| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. Or deterministic time met a control store with no microload record (9.1). The report names the micro-PC, the 48-bit word and the field or address, or the digest. Nothing is substituted. Not resumable: `lm_run` returns the stop again until a boot signal or a load, and `lm_save_state` refuses the machine ([machine contract](machine-contract.md) 2.3, 8.12) |
+| `UNIMPLEMENTED` | A step reached hardware the engine does not model: a reserved field value, the address of a device usim models and this engine does not (8.1), a diagnostic register (3.3), a value usim exits on. The report names the micro-PC, the 48-bit word and the field or address. Or deterministic time met a control store with no microload record (9.1), reported as the paragraph below says. Nothing is substituted. Not resumable: `lm_run` returns the stop again until a boot signal or a load, and `lm_save_state` refuses the machine ([machine contract](machine-contract.md) 2.3, 8.12) |
 | `FAULT` | A runtime invariant failed, the host's block store failed, the overlay is full, or a partial image's absent frame or block was reached. Not resumable: `lm_run` returns the stop again, and `lm_save_state` and `lm_boot_signal` refuse the machine, whose state is not known to be whole (`docs/state-contract.md`, decision O4) |
 | `BOUNDARY` | A run asked to stop at boundaries reached one: the boundary's DISPATCH is the next step and none of the boundary's work is done (7.1). Resumable, and never returned for the first step of a call. The tools that trace, compare and cut fixtures ask for it; the worker does not |
+
+The `UNIMPLEMENTED` stop for a missing microload record names the
+micro-PC and word of the step it did not run, and no field or address.
+The stop record has no room for the control store's digest; the host
+reads it from the machine's fetch source with `lm_cadr_fetch_digest`
+(`include/lm/cadr.h`), which returns the digest the failed lookup
+computed.
 
 A guest trap is not a stop: it is microcode. There is no idle stop.
 

@@ -257,8 +257,10 @@ without `trace`) puts usim in deterministic mode, which makes a run a
 function of the disk, the configuration and the event log
 (`profiles/100/evidence/E14.md` lists every input and how it is held):
 
-- **Time is virtual.** Virtual time advances one microsecond at each
-  macroinstruction boundary and one microsecond at each read of the IOB
+- **Time is virtual.** Virtual time advances one microsecond for each
+  macroinstruction completed, at the boundary after it (the virtual time
+  at a boundary counts the instructions before it, so the first boundary
+  adds nothing), and one microsecond at each read of the IOB
   microsecond clock (its low word, 764120, which latches the high one).
   The reads let time pass inside a macroinstruction, so a microcode loop
   that waits on the clock (`BEEP-WAIT` in `%BEEP`,

@@ -133,18 +133,27 @@ measurement structure (engine 6.1), which is not machine state
 | `timer_due` | u64 | Virtual time the interval timer fires, 0 when not armed |
 | `events_delivered` | u64 | Logged inputs delivered |
 
+In a deterministic run from power-on, `vtime` at a boundary, before the
+boundary's work, is the clock reads so far plus `icount` - 1, or the
+clock reads alone while `icount` is 0: a boundary adds the microsecond
+of the macroinstruction before it, and the first boundary has none
+(engine 9.1).
+
 `next_tick` starts at 16,667 with `vtime` at 0. A tick sets it to
 (`vtime` div 16,667 + 1) x 16,667, the next multiple above `vtime`,
-whatever number of periods `vtime` has passed, so a late tick is one
-tick and not a burst (engine 9.2). `vtime` only grows, so `next_tick`
-is never more than 16,667 above it. Inside a macroinstruction `vtime`
-advances at each clock read while the tick waits for the next boundary
-(engine 9.1), and an interactive host advances `vtime` with its own
-clock (engine 9.2), so `next_tick` may lie at or below `vtime` in an
-image. The same holds for `timer_due`. Rule C3 checks what holds after
-every step. No rule relates `vtime` to `icount`: in interactive mode `vtime`
-follows the host's clock (engine 9.2), whatever number of boundaries
-have passed.
+whatever number of periods `vtime` has passed. What the periods passed
+count depends on the mode: deterministic time counts the 60-cycle
+counter once for each, modulo 65,536, and raises one TV interrupt, as
+the reference does (engine 9.1); interactive time counts one tick, so a
+slow host's late tick is one tick and not a burst (engine 9.2). `vtime`
+only grows, so `next_tick` is never more than 16,667 above it. Inside a
+macroinstruction `vtime` advances at each clock read while the tick
+waits for the next boundary (engine 9.1), and an interactive host
+advances `vtime` with its own clock (engine 9.2), so `next_tick` may lie
+at or below `vtime` in an image. The same holds for `timer_due`. Rule
+C3 checks what holds after every step. No reader rule relates `vtime`
+to `icount`: an interactive host's clock (engine 9.2) and an image
+loaded with other history give any pair.
 
 Every count, and DISK's write generation, is below 2^63 (rule C4). At
 one step per nanosecond that is about 290 years of running, and the bound
