@@ -69,7 +69,7 @@ class TestDatalog < Minitest::Test
 
   def test_a_facts_file_with_a_rule_or_constraint_is_refused
     ["item(b) :- item(a).\n", "clash :: :- item(a).\n", "#decl other(name: symbol).\n", "item(a). item(b) :- item(a).\n",
-     "derived(a).\n"]
+     "derived(a).\n", "item(b) { derived. }\n", "item(b) { item(X). }\n", "item(name: b) :- item(a).\n"]
       .each do |line|
         error = assert_raises(LM::Datalog::Error) { load("#decl item(name: symbol).\n", {}, facts: "item(a).\n#{line}") }
         assert_match(/t\.dl":2: a facts file holds only facts of item, ready and comments/, error.message)

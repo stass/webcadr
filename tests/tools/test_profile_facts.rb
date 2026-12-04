@@ -20,6 +20,10 @@ class TestProfileFacts < Minitest::Test
   SCHEMA = Facts::METADATA.merge("entry" => { id: Symbol, name: String, value: Integer },
                                  "mask" => { id: Symbol, value: LM::Datalog::Octal }).freeze
 
+  # A string longer than a line, with escapes, a percent sign and runs of
+  # spaces where the writer may cut it.
+  LONG = ((1..40).map { "word#{_1} \"q\" 100%  " }.join).freeze
+
   def write(sections, schema: SCHEMA, files: FILES) =
     Facts.write(table: "word", archive: ARCHIVE, files:, schema:, sections:)
 
@@ -45,34 +49,74 @@ class TestProfileFacts < Minitest::Test
       % System 100 release; do not edit. rules/word.dl and rules/metadata.dl
       % say what must hold of these facts; docs/profile-datalog.md is the design.
 
-      archive("sys-100-0.tar.gz", "#{'3' * 64}").
-      cited_file("sys/cold/qcom.lisp", "#{'a' * 64}").
-      cited_file("sys/io/disk.lisp", "#{'b' * 64}").
+      archive(name: "sys-100-0.tar.gz",
+          sha256: "#{'3' * 64}").
+      cited_file(file: "sys/cold/qcom.lisp",
+          sha256: "#{'a' * 64}").
+      cited_file(file: "sys/io/disk.lisp",
+          sha256: "#{'b' * 64}").
 
       % Q fields (sys/io/disk.lisp)
-      source(word_from0, name, "%%Q-POINTER").
-      cite_line(word_from0, "sys/io/disk.lisp", 54).
+      source(id: word_from0, kind: name, name: "%%Q-POINTER") {
+        cite_line(file: "sys/io/disk.lisp", line: 54).
+      }
 
-      entry(word_x, "X", 257058).
-      cite_line(word_x, "sys/cold/qcom.lisp", 7).
-      cite_line(word_x, "sys/io/disk.lisp", 9).
+      entry(id: word_x, name: "X", value: 257058) {
+        cite_line(file: "sys/cold/qcom.lisp", line: 7).
+        cite_line(file: "sys/io/disk.lisp", line: 9).
+      }
     DL
   end
 
   def test_writes_each_integer_in_its_columns_base
     text = write([section(entry(-5), entry(0o17), mask(-0o17), mask(0), mask(0o766042))])
-    assert_match(/^entry\(word_x, "X", -5\)\.\nentry\(word_x, "X", 15\)\.\nmask\(word_m, -0o17\)\.\n/, text)
-    assert_match(/^mask\(word_m, 0o0\)\.\nmask\(word_m, 0o766042\)\.$/, text)
+    assert_match(/^entry\(id: word_x, name: "X", value: -5\)\.\nentry\(id: word_x, name: "X", value: 15\)\.\n/, text)
+    assert_match(/^mask\(id: word_m, value: -0o17\)\.\nmask\(id: word_m, value: 0o0\)\.\n/, text)
+    assert_match(/^mask\(id: word_m, value: 0o766042\)\.$/, text)
+  end
+
+  def test_a_fact_wider_than_the_width_fills_its_arguments_and_cuts_a_long_string_at_spaces
+    lines = write([section(entry(1, name: LONG))]).lines(chomp: true).drop_while { !_1.start_with?("entry") }
+    assert_equal 'entry(id: word_x,', lines.first
+    assert(lines.all? { _1.size <= Facts::WIDTH }, lines.join("\n"))
+    literals = lines.drop(1).map { _1[/"(.*)"/, 1] }
+    assert(literals[0...-1].all? { _1.end_with?(" ") }, "every literal but the last ends after a space")
+    assert_equal LM::Profile::Facts.format_value(LONG, String, "x")[1...-1], literals.join
+    assert_equal "    value: 1).", lines.last
+  end
+
+  def test_a_word_longer_than_a_line_is_never_cut
+    word = "w" * 100
+    text = write([section(entry(1, name: "#{word} tail"))])
+    assert_includes text, %[\n    name: "#{word} "\n      "tail",\n    value: 1).\n]
+  end
+
+  def test_a_block_holds_the_facts_after_an_entity_that_name_it_and_no_other_entity
+    text = write([section(entry(1), Facts.cite(:word_x, { "file" => QCOM, "line" => 7 }),
+                          Facts.fact("status", fact: :word_x, status: :settled),
+                          mask(2), Facts.cite(:word_x, { "file" => QCOM, "line" => 8 }),
+                          entry(2), entry(3))])
+    assert_includes text, <<~DL
+      entry(id: word_x, name: "X", value: 1) {
+        cite_line(file: "sys/cold/qcom.lisp", line: 7).
+        status(status: settled).
+      }
+      mask(id: word_m, value: 0o2).
+      cite_line(fact: word_x, file: "sys/cold/qcom.lisp", line: 8).
+      entry(id: word_x, name: "X", value: 2).
+      entry(id: word_x, name: "X", value: 3).
+    DL
   end
 
   def test_escapes_quote_backslash_newline_tab_and_carriage_return
-    assert_includes write([section(entry(1, name: "a\"b\\c\nd\te\rf"))]), 'entry(word_x, "a\\"b\\\\c\\nd\\te\\rf", 1).'
+    assert_includes write([section(entry(1, name: "a\"b\\c\nd\te\rf"))]),
+                    'entry(id: word_x, name: "a\\"b\\\\c\\nd\\te\\rf", value: 1).'
   end
 
   # Every value the writer accepts reads back from awklog as written.
   def test_awklog_reads_back_every_value_the_writer_writes
-    names = ["a\"b\\c\nd\te\rf", "%%Q-POINTER", " ", "", "tail\\"]
-    values = [(2**53) - 1, -((2**53) - 1), 0o17, 0, 1]
+    names = ["a\"b\\c\nd\te\rf", "%%Q-POINTER", " ", "", "tail\\", LONG, "#{'w' * 120} #{'\\"' * 50} end"]
+    values = [(2**53) - 1, -((2**53) - 1), 0o17, 0, 1, 2, 3]
     rows = names.zip(values).each_with_index.map do |(name, value), index|
       Facts.fact("entry", id: :"word_x#{index}", name:, value:)
     end

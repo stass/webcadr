@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/word"
+require_relative "fact_text"
 
 # The checks Datalog makes of the word table: each constraint of
 # rules/word.dl, and each declaration that stands for a check, has a
@@ -15,7 +16,7 @@ class TestWordRules < Minitest::Test
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = File.read(File.join(PROFILE, "word.dl")).freeze
+  TEXT = FactText.flatten(File.read(File.join(PROFILE, "word.dl")), columns: FactText.profile_columns(PROFILE)).freeze
   CDR_CODE = 'named_value(word_field_q_cdr_code, word_q_fields, 0, "%%Q-CDR-CODE", 0o3602).'
   SIGN_BIT = '"%%Q-BOXED-SIGN-BIT", 0o3001)'
   HEADER_TYPE = '"%%HEADER-TYPE-FIELD", 0o2305)'

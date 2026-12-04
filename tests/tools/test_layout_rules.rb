@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/layout"
+require_relative "fact_text"
 
 # The checks Datalog makes of the layout table: each constraint of
 # rules/layout.dl, and each declaration that stands for a check, has a
@@ -15,7 +16,7 @@ class TestLayoutRules < Minitest::Test
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = File.read(File.join(PROFILE, "layout.dl")).freeze
+  TEXT = FactText.flatten(File.read(File.join(PROFILE, "layout.dl")), columns: FactText.profile_columns(PROFILE)).freeze
   RULES = File.read(File.join(PROFILE, "rules/layout.dl")).freeze
 
   # The line of layout.dl for relation whose columns name key (an id, or a

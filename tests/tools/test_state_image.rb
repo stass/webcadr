@@ -6,6 +6,7 @@ require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/state_image"
 require_relative "../../tools/lib/lm/state_samples"
+require_relative "fact_text"
 
 # The Ruby validator against the reader-rule samples of
 # docs/state-contract.md section 4: it accepts V, Vp and Vt, and rejects every
@@ -66,7 +67,8 @@ class TestStateImage < Minitest::Test
 
   def test_a_mask_widened_in_the_layout_lets_its_width_sample_through
     sample = SAMPLES.find { _1.name == "width-cpu-upc" }
-    facts = File.read(File.join(PROFILE, "state-image.dl"))
+    facts = FactText.flatten(File.read(File.join(PROFILE, "state-image.dl")),
+                             columns: FactText.profile_columns(PROFILE))
     assert_includes facts, "value(cpu, upc, 0o37777)."
     loose = Dir.mktmpdir do |dir|
       path = File.join(dir, "state-image.dl")

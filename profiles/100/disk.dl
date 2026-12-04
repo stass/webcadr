@@ -5,238 +5,400 @@
 % System 100 release; do not edit. rules/disk.dl and rules/metadata.dl
 % say what must hold of these facts; docs/profile-datalog.md is the design.
 
-archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
-cited_file("sys/cold/qcom.lisp", "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
-cited_file("sys/io/disk.lisp", "59b099c7e368aec1d690f99cf9d3ecd2c8477cfcde1f86376cf9633eee40c107").
-cited_file("sys/io/dledit.lisp", "874ed59ad54d887120d56d0481c1c3e75587951994bedbe7d02aec5e3fac652e").
-cited_file("sys/ucadr/uc-cold-disk.lisp", "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2").
-cited_file("sys/ucadr/uc-page-fault.lisp", "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962").
-cited_file("sys/ucadr/uc-parameters.lisp", "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50").
+archive(name: "sys-100-0.tar.gz",
+    sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file(file: "sys/cold/qcom.lisp",
+    sha256: "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+cited_file(file: "sys/io/disk.lisp",
+    sha256: "59b099c7e368aec1d690f99cf9d3ecd2c8477cfcde1f86376cf9633eee40c107").
+cited_file(file: "sys/io/dledit.lisp",
+    sha256: "874ed59ad54d887120d56d0481c1c3e75587951994bedbe7d02aec5e3fac652e").
+cited_file(file: "sys/ucadr/uc-cold-disk.lisp",
+    sha256: "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2").
+cited_file(file: "sys/ucadr/uc-page-fault.lisp",
+    sha256: "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962").
+cited_file(file: "sys/ucadr/uc-parameters.lisp",
+    sha256: "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50").
 
 % Constants, each cited where the release states it
-disk_value(disk_block_words, 256).
-cite_line(disk_block_words, "sys/cold/qcom.lisp", 788).
-disk_value(disk_halfwords_per_word, 2).
-cite_line(disk_halfwords_per_word, "sys/io/disk.lisp", 923).
-disk_value(disk_characters_per_word, 4).
-cite_line(disk_characters_per_word, "sys/io/disk.lisp", 897).
-disk_value(disk_label_pages, 3).
-cite_line(disk_label_pages, "sys/io/disk.lisp", 266).
-disk_value(disk_label_prom_words, 256).
-cite_line(disk_label_prom_words, "sys/io/dledit.lisp", 107).
-disk_value(disk_partition_first_word, 130).
-cite_line(disk_partition_first_word, "sys/io/dledit.lisp", 250).
-disk_value(disk_band_header_block, 1).
-cite_line(disk_band_header_block, "sys/io/disk.lisp", 1122).
-disk_value(disk_band_valid_size_floor, 8).
-cite_line(disk_band_valid_size_floor, "sys/io/disk.lisp", 1129).
-disk_value(disk_band_system_communication_address, 256).
-cite_line(disk_band_system_communication_address, "sys/ucadr/uc-cold-disk.lisp", 29).
-disk_value(disk_band_low_pages, 3).
-cite_line(disk_band_low_pages, "sys/ucadr/uc-cold-disk.lisp", 354).
-disk_value(disk_band_first_region, 3).
-cite_line(disk_band_first_region, "sys/ucadr/uc-cold-disk.lisp", 389).
-disk_value(disk_band_page_round, 255).
-cite_line(disk_band_page_round, "sys/ucadr/uc-cold-disk.lisp", 402).
-disk_value(disk_band_table_window_first_page, 7).
-cite_line(disk_band_table_window_first_page, "sys/ucadr/uc-parameters.lisp", 179).
-disk_value(disk_band_table_window_end_page, 16).
-cite_line(disk_band_table_window_end_page, "sys/ucadr/uc-cold-disk.lisp", 488).
-disk_value(disk_band_space_type_free, 0).
-cite_line(disk_band_space_type_free, "sys/cold/qcom.lisp", 97).
-disk_value(disk_band_incremental_base_data_block, 3).
-cite_line(disk_band_incremental_base_data_block, "sys/ucadr/uc-cold-disk.lisp", 479).
-disk_value(disk_band_incremental_bitmap_size_word, 8).
-cite_line(disk_band_incremental_bitmap_size_word, "sys/ucadr/uc-cold-disk.lisp", 481).
-disk_value(disk_band_incremental_base_free_pointers_block, 4).
-cite_line(disk_band_incremental_base_free_pointers_block, "sys/ucadr/uc-cold-disk.lisp", 483).
-disk_value(disk_band_incremental_bitmap_block, 5).
-cite_line(disk_band_incremental_bitmap_block, "sys/ucadr/uc-cold-disk.lisp", 485).
+disk_value(id: disk_block_words, value: 256) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 788).
+}
+disk_value(id: disk_halfwords_per_word, value: 2) {
+  cite_line(file: "sys/io/disk.lisp", line: 923).
+}
+disk_value(id: disk_characters_per_word, value: 4) {
+  cite_line(file: "sys/io/disk.lisp", line: 897).
+}
+disk_value(id: disk_label_pages, value: 3) {
+  cite_line(file: "sys/io/disk.lisp", line: 266).
+}
+disk_value(id: disk_label_prom_words, value: 256) {
+  cite_line(file: "sys/io/dledit.lisp", line: 107).
+}
+disk_value(id: disk_partition_first_word, value: 130) {
+  cite_line(file: "sys/io/dledit.lisp", line: 250).
+}
+disk_value(id: disk_band_header_block, value: 1) {
+  cite_line(file: "sys/io/disk.lisp", line: 1122).
+}
+disk_value(id: disk_band_valid_size_floor, value: 8) {
+  cite_line(file: "sys/io/disk.lisp", line: 1129).
+}
+disk_value(id: disk_band_system_communication_address, value: 256) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 29).
+}
+disk_value(id: disk_band_low_pages, value: 3) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 354).
+}
+disk_value(id: disk_band_first_region, value: 3) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 389).
+}
+disk_value(id: disk_band_page_round, value: 255) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 402).
+}
+disk_value(id: disk_band_table_window_first_page, value: 7) {
+  cite_line(file: "sys/ucadr/uc-parameters.lisp", line: 179).
+}
+disk_value(id: disk_band_table_window_end_page, value: 16) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 488).
+}
+disk_value(id: disk_band_space_type_free, value: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 97).
+}
+disk_value(id: disk_band_incremental_base_data_block, value: 3) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 479).
+}
+disk_value(id: disk_band_incremental_bitmap_size_word, value: 8) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 481).
+}
+disk_value(id: disk_band_incremental_base_free_pointers_block, value: 4) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 483).
+}
+disk_value(id: disk_band_incremental_bitmap_block, value: 5) {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 485).
+}
 
 % How the disk tools address a word
-disk_high_halfword(16, 16).
-disk_character_order(disk_character_order, low_byte_first).
-status(disk_character_order, derived).
-confirm(disk_character_order, "E11: the release disk image's word 0 reads as the check word with the first character in the low byte").
-rule(disk_character_order, "the characters of READ-DISK-LABEL's halfword tests, low byte first, spell the check word").
-disk_cited_text(disk_character_order_from0, "LABL").
-cite_line(disk_character_order_from0, "sys/io/disk.lisp", 880).
-derived_from(disk_character_order, disk_character_order_from0).
-disk_cited_halfword(disk_character_order_from1, 0).
-cite_line(disk_character_order_from1, "sys/io/disk.lisp", 873).
-derived_from(disk_character_order, disk_character_order_from1).
-disk_cited_halfword(disk_character_order_from2, 1).
-cite_line(disk_character_order_from2, "sys/io/disk.lisp", 874).
-derived_from(disk_character_order, disk_character_order_from2).
-disk_cited_halfword(disk_character_order_from3, 2).
-cite_line(disk_character_order_from3, "sys/io/disk.lisp", 875).
-derived_from(disk_character_order, disk_character_order_from3).
+disk_high_halfword(position: 16, size: 16).
+disk_character_order(id: disk_character_order, order: low_byte_first) {
+  status(status: derived).
+  confirm(text: "E11: the release disk image's word 0 reads as the check "
+        "word with the first character in the low byte").
+  rule(text: "the characters of READ-DISK-LABEL's halfword tests, low byte "
+        "first, spell the check word").
+}
+disk_cited_text(id: disk_character_order_from0, text: "LABL") {
+  cite_line(file: "sys/io/disk.lisp", line: 880).
+}
+derived_from(fact: disk_character_order, source: disk_character_order_from0).
+disk_cited_halfword(id: disk_character_order_from1, halfword: 0) {
+  cite_line(file: "sys/io/disk.lisp", line: 873).
+}
+derived_from(fact: disk_character_order, source: disk_character_order_from1).
+disk_cited_halfword(id: disk_character_order_from2, halfword: 1) {
+  cite_line(file: "sys/io/disk.lisp", line: 874).
+}
+derived_from(fact: disk_character_order, source: disk_character_order_from2).
+disk_cited_halfword(id: disk_character_order_from3, halfword: 2) {
+  cite_line(file: "sys/io/disk.lisp", line: 875).
+}
+derived_from(fact: disk_character_order, source: disk_character_order_from3).
 
 % The label editor's pack types (PACK-TYPES)
-source(disk_geometry, list, "PACK-TYPES").
-cite_line(disk_geometry, "sys/io/dledit.lisp", 347).
-disk_pack(disk_pack_trident_t_80, disk_geometry, 0, "Trident T-80", 815, 5, 17, 85, 69275).
-cite_line(disk_pack_trident_t_80, "sys/io/dledit.lisp", 348).
-rule(disk_pack_trident_t_80, "blocks_per_cylinder = heads * blocks_per_track (LE-INITIALIZE-LABEL); blocks = cylinders * blocks_per_cylinder").
-disk_pack(disk_pack_trident_t_300, disk_geometry, 1, "Trident T-300", 815, 19, 17, 323, 263245).
-cite_line(disk_pack_trident_t_300, "sys/io/dledit.lisp", 353).
-rule(disk_pack_trident_t_300, "blocks_per_cylinder = heads * blocks_per_track (LE-INITIALIZE-LABEL); blocks = cylinders * blocks_per_cylinder").
-disk_pack(disk_pack_fujitsu_eagle, disk_geometry, 2, "Fujitsu Eagle", 842, 20, 25, 500, 421000).
-cite_line(disk_pack_fujitsu_eagle, "sys/io/dledit.lisp", 360).
-rule(disk_pack_fujitsu_eagle, "blocks_per_cylinder = heads * blocks_per_track (LE-INITIALIZE-LABEL); blocks = cylinders * blocks_per_cylinder").
+source(id: disk_geometry, kind: list, name: "PACK-TYPES") {
+  cite_line(file: "sys/io/dledit.lisp", line: 347).
+}
+disk_pack(id: disk_pack_trident_t_80, list: disk_geometry, ordinal: 0,
+    name: "Trident T-80", cylinders: 815, heads: 5, blocks_per_track: 17,
+    blocks_per_cylinder: 85, blocks: 69275) {
+  cite_line(file: "sys/io/dledit.lisp", line: 348).
+  rule(text: "blocks_per_cylinder = heads * blocks_per_track "
+        "(LE-INITIALIZE-LABEL); blocks = cylinders * blocks_per_cylinder").
+}
+disk_pack(id: disk_pack_trident_t_300, list: disk_geometry, ordinal: 1,
+    name: "Trident T-300", cylinders: 815, heads: 19, blocks_per_track: 17,
+    blocks_per_cylinder: 323, blocks: 263245) {
+  cite_line(file: "sys/io/dledit.lisp", line: 353).
+  rule(text: "blocks_per_cylinder = heads * blocks_per_track "
+        "(LE-INITIALIZE-LABEL); blocks = cylinders * blocks_per_cylinder").
+}
+disk_pack(id: disk_pack_fujitsu_eagle, list: disk_geometry, ordinal: 2,
+    name: "Fujitsu Eagle", cylinders: 842, heads: 20, blocks_per_track: 25,
+    blocks_per_cylinder: 500, blocks: 421000) {
+  cite_line(file: "sys/io/dledit.lisp", line: 360).
+  rule(text: "blocks_per_cylinder = heads * blocks_per_track "
+        "(LE-INITIALIZE-LABEL); blocks = cylinders * blocks_per_cylinder").
+}
 
 % The label: its blocks, check word, READ-DISK-LABEL's tests and fields
-disk_label_blocks(disk_label_blocks).
-cite_line(disk_label_blocks, "sys/io/disk.lisp", 856).
-disk_label_block(0, 0).
-disk_label_block(1, 2).
-disk_label_block(2, 4).
-disk_label_check(disk_label_check, 0, 4, "LABL").
-cite_line(disk_label_check, "sys/io/disk.lisp", 880).
-disk_read_check(disk_read_check_0, 0, 16716).
-cite_line(disk_read_check_0, "sys/io/disk.lisp", 873).
-disk_read_check_characters(disk_read_check_0, "A", "L").
-disk_read_check(disk_read_check_1, 1, 19522).
-cite_line(disk_read_check_1, "sys/io/disk.lisp", 874).
-disk_read_check_characters(disk_read_check_1, "L", "B").
-disk_read_check(disk_read_check_2, 2, 1).
-cite_line(disk_read_check_2, "sys/io/disk.lisp", 875).
-disk_label_field(disk_label_field_check, check, 0, string).
-cite_line(disk_label_field_check, "sys/io/dledit.lisp", 371).
-disk_field_characters(disk_label_field_check, 4).
-disk_label_field(disk_label_field_version, version, 1, fixnum).
-cite_line(disk_label_field_version, "sys/io/dledit.lisp", 372).
-disk_field_written(disk_label_field_version, 1).
-disk_label_field(disk_label_field_cylinders, cylinders, 2, fixnum).
-cite_line(disk_label_field_cylinders, "sys/io/dledit.lisp", 373).
-disk_field_editor_name(disk_label_field_cylinders, "N-CYLINDERS").
-disk_label_field(disk_label_field_heads, heads, 3, fixnum).
-cite_line(disk_label_field_heads, "sys/io/dledit.lisp", 374).
-disk_field_editor_name(disk_label_field_heads, "N-HEADS").
-disk_label_field(disk_label_field_blocks_per_track, blocks_per_track, 4, fixnum).
-cite_line(disk_label_field_blocks_per_track, "sys/io/dledit.lisp", 375).
-disk_field_editor_name(disk_label_field_blocks_per_track, "N-BLOCKS-PER-TRACK").
-disk_label_field(disk_label_field_blocks_per_cylinder, blocks_per_cylinder, 5, fixnum).
-cite_line(disk_label_field_blocks_per_cylinder, "sys/io/dledit.lisp", 376).
-disk_label_field(disk_label_field_current_microload, current_microload, 6, string).
-cite_line(disk_label_field_current_microload, "sys/io/dledit.lisp", 377).
-disk_field_characters(disk_label_field_current_microload, 4).
-disk_field_editor_name(disk_label_field_current_microload, "CURRENT-MICROLOAD").
-disk_label_field(disk_label_field_current_band, current_band, 7, string).
-cite_line(disk_label_field_current_band, "sys/io/dledit.lisp", 378).
-disk_field_characters(disk_label_field_current_band, 4).
-disk_field_editor_name(disk_label_field_current_band, "CURRENT-BAND").
-disk_label_field(disk_label_field_drive_name, drive_name, 8, string).
-cite_line(disk_label_field_drive_name, "sys/io/dledit.lisp", 379).
-disk_field_characters(disk_label_field_drive_name, 32).
-disk_field_editor_name(disk_label_field_drive_name, "DRIVE-NAME").
-disk_label_field(disk_label_field_pack_name, pack_name, 16, string).
-cite_line(disk_label_field_pack_name, "sys/io/dledit.lisp", 380).
-disk_field_characters(disk_label_field_pack_name, 32).
-disk_field_editor_name(disk_label_field_pack_name, "PACK-NAME").
-disk_label_field(disk_label_field_comment, comment, 24, string).
-cite_line(disk_label_field_comment, "sys/io/dledit.lisp", 381).
-disk_field_characters(disk_label_field_comment, 96).
-disk_field_editor_name(disk_label_field_comment, "COMMENT").
-disk_label_field(disk_label_field_partition_count, partition_count, 128, fixnum).
-cite_line(disk_label_field_partition_count, "sys/io/dledit.lisp", 382).
-disk_field_editor_name(disk_label_field_partition_count, "N-PARTITIONS").
-disk_label_field(disk_label_field_words_per_partition, words_per_partition, 129, fixnum).
-cite_line(disk_label_field_words_per_partition, "sys/io/dledit.lisp", 383).
-disk_field_written(disk_label_field_words_per_partition, 7).
-disk_field_editor_name(disk_label_field_words_per_partition, "WORDS-PER-PART").
+disk_label_blocks(id: disk_label_blocks) {
+  cite_line(file: "sys/io/disk.lisp", line: 856).
+}
+disk_label_block(ordinal: 0, block: 0).
+disk_label_block(ordinal: 1, block: 2).
+disk_label_block(ordinal: 2, block: 4).
+disk_label_check(id: disk_label_check, word: 0, characters: 4, value: "LABL") {
+  cite_line(file: "sys/io/disk.lisp", line: 880).
+}
+disk_read_check(id: disk_read_check_0, halfword: 0, value: 16716) {
+  cite_line(file: "sys/io/disk.lisp", line: 873).
+  disk_read_check_characters(high: "A", low: "L").
+}
+disk_read_check(id: disk_read_check_1, halfword: 1, value: 19522) {
+  cite_line(file: "sys/io/disk.lisp", line: 874).
+  disk_read_check_characters(high: "L", low: "B").
+}
+disk_read_check(id: disk_read_check_2, halfword: 2, value: 1) {
+  cite_line(file: "sys/io/disk.lisp", line: 875).
+}
+disk_label_field(id: disk_label_field_check, field: check, word: 0,
+    kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 371).
+  disk_field_characters(characters: 4).
+}
+disk_label_field(id: disk_label_field_version, field: version, word: 1,
+    kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 372).
+  disk_field_written(value: 1).
+}
+disk_label_field(id: disk_label_field_cylinders, field: cylinders, word: 2,
+    kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 373).
+  disk_field_editor_name(name: "N-CYLINDERS").
+}
+disk_label_field(id: disk_label_field_heads, field: heads, word: 3,
+    kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 374).
+  disk_field_editor_name(name: "N-HEADS").
+}
+disk_label_field(id: disk_label_field_blocks_per_track, field: blocks_per_track,
+    word: 4, kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 375).
+  disk_field_editor_name(name: "N-BLOCKS-PER-TRACK").
+}
+disk_label_field(id: disk_label_field_blocks_per_cylinder,
+    field: blocks_per_cylinder, word: 5, kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 376).
+}
+disk_label_field(id: disk_label_field_current_microload,
+    field: current_microload, word: 6, kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 377).
+  disk_field_characters(characters: 4).
+  disk_field_editor_name(name: "CURRENT-MICROLOAD").
+}
+disk_label_field(id: disk_label_field_current_band, field: current_band,
+    word: 7, kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 378).
+  disk_field_characters(characters: 4).
+  disk_field_editor_name(name: "CURRENT-BAND").
+}
+disk_label_field(id: disk_label_field_drive_name, field: drive_name, word: 8,
+    kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 379).
+  disk_field_characters(characters: 32).
+  disk_field_editor_name(name: "DRIVE-NAME").
+}
+disk_label_field(id: disk_label_field_pack_name, field: pack_name, word: 16,
+    kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 380).
+  disk_field_characters(characters: 32).
+  disk_field_editor_name(name: "PACK-NAME").
+}
+disk_label_field(id: disk_label_field_comment, field: comment, word: 24,
+    kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 381).
+  disk_field_characters(characters: 96).
+  disk_field_editor_name(name: "COMMENT").
+}
+disk_label_field(id: disk_label_field_partition_count, field: partition_count,
+    word: 128, kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 382).
+  disk_field_editor_name(name: "N-PARTITIONS").
+}
+disk_label_field(id: disk_label_field_words_per_partition,
+    field: words_per_partition, word: 129, kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 383).
+  disk_field_written(value: 7).
+  disk_field_editor_name(name: "WORDS-PER-PART").
+}
 
 % The partition descriptors
-disk_partition_table(partition_count, words_per_partition).
-disk_partition_field(disk_partition_field_name, name, 0, string).
-cite_line(disk_partition_field_name, "sys/io/dledit.lisp", 257).
-disk_field_characters(disk_partition_field_name, 4).
-disk_field_editor_name(disk_partition_field_name, "PARTITION-NAME").
-disk_partition_field(disk_partition_field_start, start, 1, fixnum).
-cite_line(disk_partition_field_start, "sys/io/dledit.lisp", 259).
-disk_field_editor_name(disk_partition_field_start, "PARTITION-START").
-disk_partition_field(disk_partition_field_size, size, 2, fixnum).
-cite_line(disk_partition_field_size, "sys/io/dledit.lisp", 261).
-disk_field_editor_name(disk_partition_field_size, "PARTITION-SIZE").
-disk_partition_field(disk_partition_field_comment, comment, 3, string).
-cite_line(disk_partition_field_comment, "sys/io/dledit.lisp", 265).
-disk_field_editor_name(disk_partition_field_comment, "PARTITION-COMMENT").
-disk_field_to_end(disk_partition_field_comment, 3, 4).
+disk_partition_table(count_field: partition_count,
+    stride_field: words_per_partition).
+disk_partition_field(id: disk_partition_field_name, field: name, offset: 0,
+    kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 257).
+  disk_field_characters(characters: 4).
+  disk_field_editor_name(name: "PARTITION-NAME").
+}
+disk_partition_field(id: disk_partition_field_start, field: start, offset: 1,
+    kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 259).
+  disk_field_editor_name(name: "PARTITION-START").
+}
+disk_partition_field(id: disk_partition_field_size, field: size, offset: 2,
+    kind: fixnum) {
+  cite_line(file: "sys/io/dledit.lisp", line: 261).
+  disk_field_editor_name(name: "PARTITION-SIZE").
+}
+disk_partition_field(id: disk_partition_field_comment, field: comment,
+    offset: 3, kind: string) {
+  cite_line(file: "sys/io/dledit.lisp", line: 265).
+  disk_field_editor_name(name: "PARTITION-COMMENT").
+  disk_field_to_end(from_offset: 3, characters_per_word: 4).
+}
 
 % The band header and the band's data layout
-disk_header_word(disk_header_word_sys_com_band_format, 0, disk_header_word_sys_com_band_format_word, 8, low_halfword).
-cite_line(disk_header_word_sys_com_band_format, "sys/io/disk.lisp", 1125).
-source(disk_header_word_sys_com_band_format_word, name, "%SYS-COM-BAND-FORMAT").
-cite_line(disk_header_word_sys_com_band_format_word, "sys/cold/qcom.lisp", 163).
-disk_header_word(disk_header_word_sys_com_valid_size, 1, disk_header_word_sys_com_valid_size_word, 1, page_number).
-cite_line(disk_header_word_sys_com_valid_size, "sys/io/disk.lisp", 1128).
-source(disk_header_word_sys_com_valid_size_word, name, "%SYS-COM-VALID-SIZE").
-cite_line(disk_header_word_sys_com_valid_size_word, "sys/cold/qcom.lisp", 150).
-disk_header_word(disk_header_word_sys_com_highest_virtual_address, 2, disk_header_word_sys_com_highest_virtual_address_word, 25, page_number).
-cite_line(disk_header_word_sys_com_highest_virtual_address, "sys/io/disk.lisp", 1134).
-source(disk_header_word_sys_com_highest_virtual_address_word, name, "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS").
-cite_line(disk_header_word_sys_com_highest_virtual_address_word, "sys/cold/qcom.lisp", 205).
-disk_header_word(disk_header_word_sys_com_desired_microcode_version, 3, disk_header_word_sys_com_desired_microcode_version_word, 24, low_halfword).
-cite_line(disk_header_word_sys_com_desired_microcode_version, "sys/io/disk.lisp", 1136).
-source(disk_header_word_sys_com_desired_microcode_version_word, name, "%SYS-COM-DESIRED-MICROCODE-VERSION").
-cite_line(disk_header_word_sys_com_desired_microcode_version_word, "sys/cold/qcom.lisp", 196).
-disk_band_format(disk_band_format_compressed_format_p, "COMPRESSED-FORMAT-P", 512).
-cite_line(disk_band_format_compressed_format_p, "sys/io/disk.lisp", 1124).
-disk_band_format(disk_band_format_incremental_band_p, "INCREMENTAL-BAND-P", 513).
-cite_line(disk_band_format_incremental_band_p, "sys/io/disk.lisp", 1126).
-disk_page_number(disk_band_page_number, 0o77777777, 8, disk_band_page_number_shift).
-cite_line(disk_band_page_number, "sys/io/disk.lisp", 1095).
-source(disk_band_page_number_shift, name, "%%Q-POINTER-WITHIN-PAGE").
-cite_line(disk_band_page_number_shift, "sys/cold/qcom.lisp", 55).
-disk_band_layout(disk_band_layout_regionwise, regionwise, 512, "DISK-RESTORE-REGIONWISE").
-cite_line(disk_band_layout_regionwise, "sys/ucadr/uc-cold-disk.lisp", 339).
-disk_band_layout(disk_band_layout_incremental, incremental, 513, "DISK-RESTORE-INCREMENTAL").
-cite_line(disk_band_layout_incremental, "sys/ucadr/uc-cold-disk.lisp", 340).
-disk_bits(disk_band_page_field, 8, 16).
-cite_line(disk_band_page_field, "sys/ucadr/uc-page-fault.lisp", 81).
-disk_bits_name(disk_band_page_field, "VMA-PAGE-ADDR-PART").
-disk_bits(disk_band_pointer_field, 0, 25).
-cite_line(disk_band_pointer_field, "sys/cold/qcom.lisp", 54).
-disk_bits_name(disk_band_pointer_field, "%%Q-POINTER").
-disk_bits(disk_band_space_type, 9, 4).
-cite_line(disk_band_space_type, "sys/cold/qcom.lisp", 96).
-disk_area(disk_area_system_communication, system_communication, "SYSTEM-COMMUNICATION-AREA", 1).
-cite_line(disk_area_system_communication, "sys/cold/qcom.lisp", 223).
-disk_area(disk_area_microcode, microcode, "MICRO-CODE-SYMBOL-AREA", 3).
-cite_line(disk_area_microcode, "sys/cold/qcom.lisp", 225).
-disk_area(disk_area_origin, origin, "REGION-ORIGIN", 4).
-cite_line(disk_area_origin, "sys/cold/qcom.lisp", 228).
-disk_area(disk_area_length, length, "REGION-LENGTH", 5).
-cite_line(disk_area_length, "sys/cold/qcom.lisp", 229).
-disk_area(disk_area_bits, bits, "REGION-BITS", 6).
-cite_line(disk_area_bits, "sys/cold/qcom.lisp", 230).
-disk_area(disk_area_free_pointer, free_pointer, "REGION-FREE-POINTER", 7).
-cite_line(disk_area_free_pointer, "sys/cold/qcom.lisp", 231).
-disk_origin_pointer(disk_band_origin_pointer, "%SYS-COM-AREA-ORIGIN-PNTR", 0).
-cite_line(disk_band_origin_pointer, "sys/cold/qcom.lisp", 149).
-disk_space_kind(disk_space_kind_region_space_free, "%REGION-SPACE-FREE", 0).
-cite_line(disk_space_kind_region_space_free, "sys/cold/qcom.lisp", 97).
-disk_space_kind(disk_space_kind_region_space_old, "%REGION-SPACE-OLD", 1).
-cite_line(disk_space_kind_region_space_old, "sys/cold/qcom.lisp", 98).
-disk_space_kind(disk_space_kind_region_space_new, "%REGION-SPACE-NEW", 2).
-cite_line(disk_space_kind_region_space_new, "sys/cold/qcom.lisp", 99).
-disk_space_kind(disk_space_kind_region_space_new1, "%REGION-SPACE-NEW1", 3).
-cite_line(disk_space_kind_region_space_new1, "sys/cold/qcom.lisp", 100).
-disk_space_kind(disk_space_kind_region_space_new2, "%REGION-SPACE-NEW2", 4).
-cite_line(disk_space_kind_region_space_new2, "sys/cold/qcom.lisp", 101).
-disk_space_kind(disk_space_kind_region_space_new3, "%REGION-SPACE-NEW3", 5).
-cite_line(disk_space_kind_region_space_new3, "sys/cold/qcom.lisp", 102).
-disk_space_kind(disk_space_kind_region_space_new4, "%REGION-SPACE-NEW4", 6).
-cite_line(disk_space_kind_region_space_new4, "sys/cold/qcom.lisp", 103).
-disk_space_kind(disk_space_kind_region_space_new5, "%REGION-SPACE-NEW5", 7).
-cite_line(disk_space_kind_region_space_new5, "sys/cold/qcom.lisp", 104).
-disk_space_kind(disk_space_kind_region_space_new6, "%REGION-SPACE-NEW6", 8).
-cite_line(disk_space_kind_region_space_new6, "sys/cold/qcom.lisp", 105).
-disk_space_kind(disk_space_kind_region_space_static, "%REGION-SPACE-STATIC", 9).
-cite_line(disk_space_kind_region_space_static, "sys/cold/qcom.lisp", 106).
-disk_space_kind(disk_space_kind_region_space_fixed, "%REGION-SPACE-FIXED", 10).
-cite_line(disk_space_kind_region_space_fixed, "sys/cold/qcom.lisp", 107).
-disk_space_kind(disk_space_kind_region_space_extra_pdl, "%REGION-SPACE-EXTRA-PDL", 11).
-cite_line(disk_space_kind_region_space_extra_pdl, "sys/cold/qcom.lisp", 110).
-disk_space_kind(disk_space_kind_region_space_copy, "%REGION-SPACE-COPY", 12).
-cite_line(disk_space_kind_region_space_copy, "sys/cold/qcom.lisp", 111).
+disk_header_word(id: disk_header_word_sys_com_band_format, ordinal: 0,
+    listed_at: disk_header_word_sys_com_band_format_word, word: 8,
+    read: low_halfword) {
+  cite_line(file: "sys/io/disk.lisp", line: 1125).
+}
+source(id: disk_header_word_sys_com_band_format_word, kind: name,
+    name: "%SYS-COM-BAND-FORMAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 163).
+}
+disk_header_word(id: disk_header_word_sys_com_valid_size, ordinal: 1,
+    listed_at: disk_header_word_sys_com_valid_size_word, word: 1,
+    read: page_number) {
+  cite_line(file: "sys/io/disk.lisp", line: 1128).
+}
+source(id: disk_header_word_sys_com_valid_size_word, kind: name,
+    name: "%SYS-COM-VALID-SIZE") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 150).
+}
+disk_header_word(id: disk_header_word_sys_com_highest_virtual_address,
+    ordinal: 2,
+    listed_at: disk_header_word_sys_com_highest_virtual_address_word, word: 25,
+    read: page_number) {
+  cite_line(file: "sys/io/disk.lisp", line: 1134).
+}
+source(id: disk_header_word_sys_com_highest_virtual_address_word, kind: name,
+    name: "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 205).
+}
+disk_header_word(id: disk_header_word_sys_com_desired_microcode_version,
+    ordinal: 3,
+    listed_at: disk_header_word_sys_com_desired_microcode_version_word,
+    word: 24, read: low_halfword) {
+  cite_line(file: "sys/io/disk.lisp", line: 1136).
+}
+source(id: disk_header_word_sys_com_desired_microcode_version_word, kind: name,
+    name: "%SYS-COM-DESIRED-MICROCODE-VERSION") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 196).
+}
+disk_band_format(id: disk_band_format_compressed_format_p,
+    flag: "COMPRESSED-FORMAT-P", value: 512) {
+  cite_line(file: "sys/io/disk.lisp", line: 1124).
+}
+disk_band_format(id: disk_band_format_incremental_band_p,
+    flag: "INCREMENTAL-BAND-P", value: 513) {
+  cite_line(file: "sys/io/disk.lisp", line: 1126).
+}
+disk_page_number(id: disk_band_page_number, mask: 0o77777777, shift: 8,
+    shift_field: disk_band_page_number_shift) {
+  cite_line(file: "sys/io/disk.lisp", line: 1095).
+}
+source(id: disk_band_page_number_shift, kind: name,
+    name: "%%Q-POINTER-WITHIN-PAGE") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 55).
+}
+disk_band_layout(id: disk_band_layout_regionwise, layout: regionwise,
+    value: 512, label: "DISK-RESTORE-REGIONWISE") {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 339).
+}
+disk_band_layout(id: disk_band_layout_incremental, layout: incremental,
+    value: 513, label: "DISK-RESTORE-INCREMENTAL") {
+  cite_line(file: "sys/ucadr/uc-cold-disk.lisp", line: 340).
+}
+disk_bits(id: disk_band_page_field, position: 8, size: 16) {
+  cite_line(file: "sys/ucadr/uc-page-fault.lisp", line: 81).
+  disk_bits_name(name: "VMA-PAGE-ADDR-PART").
+}
+disk_bits(id: disk_band_pointer_field, position: 0, size: 25) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 54).
+  disk_bits_name(name: "%%Q-POINTER").
+}
+disk_bits(id: disk_band_space_type, position: 9, size: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 96).
+}
+disk_area(id: disk_area_system_communication, role: system_communication,
+    name: "SYSTEM-COMMUNICATION-AREA", region: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 223).
+}
+disk_area(id: disk_area_microcode, role: microcode,
+    name: "MICRO-CODE-SYMBOL-AREA", region: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 225).
+}
+disk_area(id: disk_area_origin, role: origin, name: "REGION-ORIGIN",
+    region: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 228).
+}
+disk_area(id: disk_area_length, role: length, name: "REGION-LENGTH",
+    region: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 229).
+}
+disk_area(id: disk_area_bits, role: bits, name: "REGION-BITS", region: 6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 230).
+}
+disk_area(id: disk_area_free_pointer, role: free_pointer,
+    name: "REGION-FREE-POINTER", region: 7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 231).
+}
+disk_origin_pointer(id: disk_band_origin_pointer,
+    name: "%SYS-COM-AREA-ORIGIN-PNTR", word: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 149).
+}
+disk_space_kind(id: disk_space_kind_region_space_free,
+    name: "%REGION-SPACE-FREE", value: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 97).
+}
+disk_space_kind(id: disk_space_kind_region_space_old, name: "%REGION-SPACE-OLD",
+    value: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 98).
+}
+disk_space_kind(id: disk_space_kind_region_space_new, name: "%REGION-SPACE-NEW",
+    value: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 99).
+}
+disk_space_kind(id: disk_space_kind_region_space_new1,
+    name: "%REGION-SPACE-NEW1", value: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 100).
+}
+disk_space_kind(id: disk_space_kind_region_space_new2,
+    name: "%REGION-SPACE-NEW2", value: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 101).
+}
+disk_space_kind(id: disk_space_kind_region_space_new3,
+    name: "%REGION-SPACE-NEW3", value: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 102).
+}
+disk_space_kind(id: disk_space_kind_region_space_new4,
+    name: "%REGION-SPACE-NEW4", value: 6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 103).
+}
+disk_space_kind(id: disk_space_kind_region_space_new5,
+    name: "%REGION-SPACE-NEW5", value: 7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 104).
+}
+disk_space_kind(id: disk_space_kind_region_space_new6,
+    name: "%REGION-SPACE-NEW6", value: 8) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 105).
+}
+disk_space_kind(id: disk_space_kind_region_space_static,
+    name: "%REGION-SPACE-STATIC", value: 9) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 106).
+}
+disk_space_kind(id: disk_space_kind_region_space_fixed,
+    name: "%REGION-SPACE-FIXED", value: 10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 107).
+}
+disk_space_kind(id: disk_space_kind_region_space_extra_pdl,
+    name: "%REGION-SPACE-EXTRA-PDL", value: 11) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 110).
+}
+disk_space_kind(id: disk_space_kind_region_space_copy,
+    name: "%REGION-SPACE-COPY", value: 12) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 111).
+}

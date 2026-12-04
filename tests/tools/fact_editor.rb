@@ -4,6 +4,7 @@
 
 require "minitest"
 require_relative "../../tools/lib/lm/profile/facts"
+require_relative "fact_text"
 
 # Edits a table's facts file by relation and column, for the negative cases
 # of its rules (docs/profile-datalog.md section 7). A case never edits a
@@ -11,10 +12,12 @@ require_relative "../../tools/lib/lm/profile/facts"
 # written (an octal column's 0o, a string's escapes) or on the values of
 # the rows it does not name.
 #
-# FactEditor.parse reads a facts file into lines: each fact a
-# LM::Profile::Facts::Fact with its values typed by the table's schema,
-# every other line as text. FactEditor.write writes them back with the
-# extractor's own formatting, so an unedited file comes back byte for byte.
+# FactEditor.parse reads a facts file into lines: each fact (a block's
+# facts written out, as FactText.flatten does) a LM::Profile::Facts::Fact
+# with its values typed by the table's schema, every comment and blank
+# line as text. FactEditor.write writes them back through the extractor's
+# own writer, LM::Profile::Facts.format_lines, blocks and all, so an
+# unedited file comes back byte for byte.
 #
 # Included in a test, the edits are lambdas from lines to lines, applied in
 # order by edited: set changes the named columns of the rows a match
@@ -22,23 +25,23 @@ require_relative "../../tools/lib/lm/profile/facts"
 # copy adds a changed copy of each, and add states a new fact with every
 # column. A match is a Hash of column names to patterns compared with ===,
 # so a value, a Range or a Regexp selects; every edit must select at least
-# one row. A line that starts like a fact but is not one the editor reads
-# (indented, or with a trailing comment) fails the parse, so no fact hides
-# from an edit. The including test defines fact_lines (its parsed file) and
+# one row. A fact the schema does not declare, or whose values its
+# columns do not read, fails the parse, so no fact hides from an edit. The including test defines fact_lines (its parsed file) and
 # fact_schema (its loader's SCHEMA).
 module FactEditor
   Fact = LM::Profile::Facts::Fact
   FACT_LINE = /\A(\w+)\((.*)\)\.\z/
   TOKEN = /"(?:[^"\\]|\\.)*"|[^,\s]+/
 
-  def self.parse(text, schema:) = text.lines(chomp: true).map { parse_line(_1, schema) }.freeze
+  def self.parse(text, schema:) =
+    FactText.flatten(text, columns: schema.transform_values { _1.keys.map(&:to_s) })
+            .lines(chomp: true).map { parse_line(_1, schema) }.freeze
 
-  def self.write(lines, schema:) =
-    lines.map { _1.is_a?(Fact) ? LM::Profile::Facts.format_fact(_1, schema) : _1 }.join("\n").then { "#{_1}\n" }
+  def self.write(lines, schema:) = LM::Profile::Facts.format_lines(lines, schema)
 
   def self.parse_line(line, schema)
     match = FACT_LINE.match(line)
-    return line unless match || line.match?(/\A\s*\w+\(/)
+    return line if line.empty? || line.start_with?("%")
     raise ArgumentError, "not a fact line the editor reads: #{line}" unless match
 
     columns = schema.fetch(match[1]) { raise ArgumentError, "no relation #{match[1]} in the schema: #{line}" }

@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/profile/facts"
+require_relative "fact_text"
 
 # The rules of rules/metadata.dl that only an extracted table's facts
 # exercise: release files cited by line, named sources, derived_from and
@@ -20,10 +21,11 @@ class TestMetadataRules < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   DOCUMENTS = File.join(PROFILE, "documents.dl")
   RULES = [File.join(PROFILE, "rules", "metadata.dl")].freeze
+  COLUMNS = FactText.profile_columns(PROFILE)
   # The relations documents.dl states.
   DOCUMENT_RELATIONS = %w[archive document release_file commit pin document_note cites_by].freeze
   Archive = Data.define(:name, :sha256)
-  ARCHIVE = File.read(DOCUMENTS).match(/^archive\("([^"]+)", "(\h{64})"\)\.$/)
+  ARCHIVE = FactText.flatten(File.read(DOCUMENTS), columns: COLUMNS).match(/^archive\("([^"]+)", "(\h{64})"\)\.$/)
                 .then { Archive.new(name: _1[1], sha256: _1[2]) }
   QCOM = "sys/cold/qcom.lisp"
   QCOM_SHA = "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3"
@@ -36,7 +38,7 @@ class TestMetadataRules < Minitest::Test
   # two named sources, one of which conflicts with a third. The derived
   # fact has no citation of its own, and a settled source names the
   # experiment that checks it, as README.md's extracted tables do.
-  TEXT = Facts.write(
+  TEXT = FactText.flatten(Facts.write(
     table: "test", archive: ARCHIVE, files: { QCOM => QCOM_SHA, UC => UC_SHA }, schema: Facts::METADATA,
     sections: [
       Facts::Section.new(comment: "Sources", facts: [
@@ -60,7 +62,7 @@ class TestMetadataRules < Minitest::Test
         Facts.fact("conflicts_with", fact: :test_from1, other: :test_other)
       ])
     ]
-  ).freeze
+  ), columns: COLUMNS).freeze
   SOURCE = 'source(test_from0, name, "PAGE-SIZE").'
   CITE = 'cite_line(test_from0, "sys/cold/qcom.lisp", 788).'
   CITED_FILE = %(cited_file("sys/cold/qcom.lisp", "#{QCOM_SHA}").).freeze

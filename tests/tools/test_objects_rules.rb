@@ -7,6 +7,7 @@ require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/objects_table"
 require_relative "../../tools/lib/lm/profile/objects_facts"
+require_relative "fact_text"
 
 # The checks Datalog makes of the objects table: each constraint of
 # rules/objects.dl, and each declaration that stands for a check the Ruby
@@ -17,7 +18,7 @@ class TestObjectsRules < Minitest::Test
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  LINES = File.readlines(File.join(PROFILE, "objects.dl"), chomp: true).freeze
+  LINES = FactText.flatten(File.read(File.join(PROFILE, "objects.dl")), columns: FactText.profile_columns(PROFILE)).lines(chomp: true).freeze
   RULES = File.read(File.join(PROFILE, "rules/objects.dl")).freeze
   SCHEMA = LM::ObjectsTable::SCHEMA
 

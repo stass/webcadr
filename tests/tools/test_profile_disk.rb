@@ -10,6 +10,7 @@ require_relative "../../tools/lib/lm/band"
 require_relative "../../tools/lib/lm/disk_label"
 require_relative "../../tools/lib/lm/profile/disk"
 require_relative "../../tools/lib/lm/profile/disk_facts"
+require_relative "fact_text"
 
 # Runs the disk extractor on invented miniatures of the constants file, the
 # disk tools and the label editor: the function and list names are the ones
@@ -157,10 +158,13 @@ class TestProfileDisk < Minitest::Test
     assert_equal P::Disk::ORDER, table.keys
   end
 
+  # The declared columns, to read written facts one per line (FactText).
+  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+
   # The extractor writes the record as facts (profiles/100/extract); a
   # value no fact holds would fail the write.
   def test_the_record_is_written_as_facts
-    facts = LM::Profile::DiskFacts.write(written_record)
+    facts = FactText.flatten(LM::Profile::DiskFacts.write(written_record), columns: COLUMNS)
     assert_includes facts, "disk_value(disk_block_words, 64).\n"
     assert_match(/^status\(disk_character_order, derived\)\.$/, facts)
   end

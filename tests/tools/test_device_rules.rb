@@ -6,6 +6,7 @@ require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/devices"
 require_relative "../../tools/lib/lm/state_layout"
+require_relative "fact_text"
 
 # The checks Datalog makes of the device table: each constraint of
 # rules/metadata.dl and rules/devices.dl, and each declaration that stands
@@ -17,8 +18,8 @@ class TestDeviceRules < Minitest::Test
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = { devices: File.read(File.join(PROFILE, "devices.dl")).freeze,
-           documents: File.read(File.join(PROFILE, "documents.dl")).freeze }.freeze
+  TEXT = { devices: FactText.flatten(File.read(File.join(PROFILE, "devices.dl")), columns: FactText.profile_columns(PROFILE)).freeze,
+           documents: FactText.flatten(File.read(File.join(PROFILE, "documents.dl")), columns: FactText.profile_columns(PROFILE)).freeze }.freeze
   USIM_CITES = ['cite_file(reg_tv_sync_address, usim, "tv.c", 282, 288).',
                 'cite_file(reg_tv_sync_address, usim, "tv.c", 327, 332).'].freeze
   SAFETY = "safety(reg_tv_sync_address, \"usim returns an uninitialised host word; the model returns 0 so no host " \

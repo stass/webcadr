@@ -5,6 +5,7 @@
 require "open3"
 require "set"
 require_relative "error"
+require_relative "datalog/facts_text"
 
 module LM
   # Runs the vendored awklog (vendor/awklog) on profile tables written as
@@ -24,10 +25,6 @@ module LM
     # The wrapper sets every other AWKLOG_ variable itself; these it would
     # take from the caller (AWKLOG_DUMP turns the export into a debug dump).
     CLEARED = %w[AWKLOG_LIBEXEC AWKLOG_STDERR AWKLOG_DUMP].to_h { [_1, nil] }.freeze
-    # A line a facts file may hold: blank, a comment, or one ground fact
-    # (its relation captured) whose arguments hold no parenthesis outside a
-    # string. A rule, a constraint, a query or a declaration does not match.
-    FACT_LINE = /\A(?:\s*(?:%.*)?|([a-z]\w*)(?:\((?:[^()"%]|"(?:[^"\\]|\\.)*")*\))?\.\s*(?:%.*)?)\z/
     ESCAPES = { "\\" => "\\", "t" => "\t", "n" => "\n", "r" => "\r", "e" => "" }.freeze
     # The column type of an integer the facts write in octal: an address,
     # a mask, a byte specifier or another bit pattern (docs/profile-datalog.md
@@ -100,14 +97,21 @@ module LM
       end
     end
 
+    # A facts file holds only facts (FactsText's grammar: no rule,
+    # constraint, query or declaration) and only of the stated relations.
+    # The error quotes the line the first offence starts on.
     def check_facts_only(path, stated)
-      File.foreach(path, chomp: true).with_index(1) do |text, number|
-        match = FACT_LINE.match(text)
-        next if match && (match[1].nil? || stated.include?(match[1]))
-
-        raise Error, "#{path.inspect}:#{number}: a facts file holds only facts of " \
-                     "#{stated.join(', ')} and comments: #{text.inspect}"
+      text = File.read(path)
+      line, reason = begin
+        FactsText.read(text).grep(FactsText::Stated).reject { stated.include?(_1.relation) }
+                 .first&.then { [_1.line, "#{_1.relation} is not a stated relation"] }
+      rescue FactsText::Error => e
+        [e.line, e.message]
       end
+      return unless line
+
+      raise Error, "#{path.inspect}:#{line}: a facts file holds only facts of #{stated.join(', ')} and comments: " \
+                   "#{text.lines.fetch(line - 1, '').chomp.inspect} (#{reason})"
     end
 
     # The export's blocks: a line "name/arity<TAB>count", the column names

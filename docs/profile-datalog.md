@@ -25,7 +25,7 @@ A converted table `T` is two files in `profiles/100/`:
 
 | File | Holds | Written by |
 |---|---|---|
-| `T.dl` | facts only: one fact per line, citations and marks | by hand for a hand-maintained table (`state-image`, `devices`, `cadr`); by the extractor (`profiles/100/extract`) for an extracted one |
+| `T.dl` | facts only, with their citations and marks, in the layout of section 2 | by hand for a hand-maintained table (`state-image`, `devices`, `cadr`); by the extractor (`profiles/100/extract`) for an extracted one |
 | `rules/T.dl` | `#decl` declarations, derived relations, labelled constraints | by hand; part of the profile's contract |
 
 The facts file holds no rule, constraint or declaration, and the rules file
@@ -41,9 +41,8 @@ data; this document is the design.
 
 ## 2. Writing a table as facts
 
-**One fact per line**, ending in `.`, in the order the JSON lists entries
-(awklog ignores the order; reviewers read it); nothing depends on the
-order of lines. Where list order carries meaning, it is a column of its
+**Facts in the order the JSON lists entries** (awklog ignores the
+order; reviewers read it); nothing depends on the order of facts. Where list order carries meaning, it is a column of its
 own: an ordinal, dense from 0, which a constraint requires, so it
 preserves the list's order and nothing more (state-image's section
 order, a device record's fields). A position that is a quantity is
@@ -56,9 +55,45 @@ contiguous extents by construction:
 `devs_start(D, 0, 0) :- devs_block(D, _, _).` and
 `devs_start(D, I + 1, W + C) :- devs_start(D, I, W), devs_field(D, I, _, C, _, _, _).` Nothing the sources never stated, such as a
 block's size, is written as a fact for a constraint to check the
-converter against. A long string stays
-on its line; awklog strings cannot span lines. `%` comments may head a
-group of facts and carry no data.
+converter against.
+
+**The layout.** Every facts file, extracted or hand-written, has the
+layout `LM::Profile::Facts` writes, in awklog's syntax for facts
+(`vendor/awklog/README`: named arguments, blocks, adjacent strings):
+
+```prolog
+fef_code(id: fef_header_words_entries0, section: fef_header_words, ordinal: 0,
+    name: "%FEFHI-IPC", code: 0, value: 0o0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 761).
+}
+```
+
+* Each fact names its arguments, in its declaration's column order.
+* A fact whose relation's first column is `id` is an entity. The facts
+  directly after it whose first value is that id, and that are no
+  entity themselves (its citations, its marks, its other rows by id),
+  stand in a block under it, each indented two columns and without
+  the id, which the block gives. A block only regroups adjacent facts,
+  so the file states the same rows in the same order as it would with
+  one fact per line; facts of one id that are not adjacent stay
+  outside the block.
+* A fact keeps to 80 columns where it can. One that does not fit
+  fills its arguments into lines indented four columns more than the
+  fact; a string too long for a line of its own is cut after a space
+  into adjacent literals, which awklog joins, each on a line indented
+  two columns more, and the next argument starts a line of its own. A
+  word is never cut, so a value with no space within reach (a long id)
+  runs past the width.
+* A comment is a line of its own; `%` comments may head a group of
+  facts and carry no data.
+
+A hand-written table is maintained in the same layout, with each
+value as its author wrote it (an address in octal, say).
+`LM::Datalog::FactsText` (`tools/lib/lm/datalog/facts_text.rb`) reads
+every facts file back: `LM::Datalog.load` refuses a facts file that
+holds anything but facts of its stated relations, and the rule tests
+edit a table through `FactText.flatten` (`tests/tools/fact_text.rb`),
+the same facts one per line, positional, with every comment in place.
 
 **Relations mirror the JSON sections.** A JSON list of records becomes one
 relation whose columns are the record's scalar keys, in a fixed order the
@@ -271,8 +306,8 @@ list. The writer:
   file's writer (a stage-A converter, section 9, writes the extractor's
   bytes, so it writes the same header), `archive(Name, Sha256)`, one
   `cited_file(File, Sha256)` per release file a `cite_line` names, sorted
-  by path, then the sections in the order given, one fact per line, each
-  fact's values in the schema's column order. The text is a function of
+  by path, then the sections in the order given, in the layout above,
+  each fact's arguments named in the schema's column order. The text is a function of
   the arguments alone; the extractor's walk of the release fixes the
   order, as it fixes the JSON's.
 * refuses a relation the schema lacks, a missing or extra column, and a
@@ -283,7 +318,7 @@ list. The writer:
   +-(2^53 - 1); a wider value is the table's to split or carry as a
   string.
 * writes a `String` quoted, with `\`, `"`, newline, tab and carriage
-  return escaped, so a fact stays on one line, and refuses any other
+  return escaped, so a literal stays on one line, and refuses any other
   control byte, DEL and any byte outside ASCII: awklog refuses the
   first two, `check-ascii` the third.
 * writes a `Symbol` bare and refuses one that is not a lowercase letter
@@ -295,12 +330,11 @@ list. The writer:
   id, which `lone per id` refuses; the table's conversion then names
   them apart.
 
-Only the writer knows the syntax (`format_fact` and `format_value` the
-facts, `header` and `format_section` the comments and the layout), so a
-change to it, such as named arguments or a block that groups one id's
-facts, is a change there and in no extractor. An extractor writes one record's
-facts together (its row, its citations, its marks), so such a block is
-a run of consecutive facts with one id.
+Only the writer writes the syntax (`format_lines`, `format_fact` and
+`format_value` the facts, `header` and `section_lines` the comments), so
+a change to the layout is a change there and in no extractor. An
+extractor writes one record's facts together (its row, its citations,
+its marks), so each record is one block.
 
 **Citations by line.** An extracted table cites release files, not
 documents. README.md's `citation`, `{file, line, sha256}`, is
@@ -589,8 +623,8 @@ update is a commit that changes the files and the digests together.
 
 Extracted tables stay reproducible from the pinned sources: the extractor
 writes `T.dl` through `LM::Profile::Facts` (section 2), whose text is a
-function of the facts it is given, one fact per line in the order the
-extractor walks the release.
+function of the facts it is given, in the order the extractor walks the
+release.
 
 ## 6. Error reporting
 
@@ -877,7 +911,7 @@ and the catalog.
 
 | | JSON form | Datalog form |
 |---|---|---|
-| data | `devices.json`, 4,254 lines, nested lists with optional keys | `devices.dl` (963 facts) and `documents.dl` (47 facts), one fact per line |
+| data | `devices.json`, 4,254 lines, nested lists with optional keys | `devices.dl` (963 facts) and `documents.dl` (47 facts) |
 | checks of the table itself | 15 of 22 Ruby tests, 219 code lines with the other 7 and the helpers | 55 labelled constraints and 52 declarations: `rules/metadata.dl` 104 lines (shared by every cited table), `rules/devices.dl` 70 lines |
 | checks against other files | 7 of the same Ruby tests | 7 Ruby tests, 78 code lines, on the loaded model (io.json, the cadr table's ranges, the usim pin, `TODO.md`, compatibility) |
 | loading | none for the tests (they read the JSON); 20 lines in `LM::StateLayout` | `LM::Devices`, 90 lines (four `Data` types, the column lists); `LM::StateLayout` reads the record from the same run; `LM::Datalog`'s id-to-fact check, 10 lines |
@@ -939,7 +973,7 @@ table under BWK awk.
 
 | | JSON form | Datalog form |
 |---|---|---|
-| data | `disk.json`, 850 lines, nested sections with second citations (`halfword_citation`, `word_citation`, `free_citation`) | `disk.dl`, 223 facts, one fact per line |
+| data | `disk.json`, 850 lines, nested sections with second citations (`halfword_citation`, `word_citation`, `free_citation`) | `disk.dl`, 223 facts |
 | checks of the table itself | 34 `raise` checks in `tools/gen-disk-layout`, 279 code lines with the writing | 64 labelled constraints and 57 declarations, `rules/disk.dl` 402 lines; the generator keeps 163 code lines that write the header, every C string literal through one check |
 | checks the readers keep | `LM::DiskLabel::Layout` and `LM::Band::Layout` check the Hash they are given | unchanged; each of their table checks also has a home in `rules/disk.dl` |
 | loading | `JSON.parse` in each reader | `LM::Disk`, 164 code lines (the constants by path, the column lists, the Hash the readers take); `LM::Profile::DiskFacts`, 197 code lines, the extractor's mapping, which fails on a key no fact holds |
@@ -953,6 +987,29 @@ against the digests `documents.dl` gives the release files both name;
 the check word's halfword tests are compared with its characters by
 code (`character_code`); and the checks the generator made only while
 writing the header run on every load, for every reader.
+
+**The facts layout.** Named arguments, blocks and cut strings (section
+2) trade lines for width. Lines of each facts file, one fact per line
+against the layout, and its longest line:
+
+| Table | Lines | Longest line |
+|---|---|---|
+| `cadr` | 2,370 to 4,057 | 964 to 87 |
+| `devices` | 1,114 to 2,124 | 1,641 to 80 |
+| `documents` | 111 to 144 | 240 to 80 |
+| `state-image` | 244 to 244 | 79 to 79 |
+| `word` | 402 to 745 | 137 to 80 |
+| `disk` | 242 to 404 | 147 to 80 |
+| `layout` | 841 to 1,552 | 680 to 80 |
+| `fef` | 963 to 1,667 | 297 to 80 |
+| `objects` | 551 to 943 | 465 to 80 |
+| `isa` | 1,295 to 1,682 | 393 to 80 |
+| all | 8,133 to 13,562 | |
+
+One line in all the tables passes 80 columns: it holds a `cadr` id of 78
+characters. A block costs a line for its `}`, and a fact with a single
+citation takes three lines where it took two; in return no line needs
+horizontal scrolling and every value stands next to its column's name.
 
 ## 11. Limits
 

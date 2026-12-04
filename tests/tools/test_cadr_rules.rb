@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/cadr"
+require_relative "fact_text"
 
 # The checks Datalog makes of the processor table: each constraint of
 # rules/cadr.dl, each shared rule of rules/metadata.dl that holds for a
@@ -15,7 +16,7 @@ class TestCadrRules < Minitest::Test
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = File.read(File.join(PROFILE, "cadr.dl")).freeze
+  TEXT = FactText.flatten(File.read(File.join(PROFILE, "cadr.dl")), columns: FactText.profile_columns(PROFILE)).freeze
 
   # cadr.dl's text with each [from, to] edit made: a String once, a Regexp
   # everywhere it matches; every from must occur.

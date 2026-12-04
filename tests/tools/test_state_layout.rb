@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/gen/state_layout"
+require_relative "fact_text"
 
 # The layout facts of state image version 3 and their generator: every
 # byte of a layout in exactly one field, the contract's tables in
@@ -16,7 +17,9 @@ class TestStateLayout < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   FACTS = File.join(PROFILE, "state-image.dl")
   RULES = File.join(PROFILE, "rules", "state-image.dl")
-  TEXT = File.read(FACTS).freeze
+  # The facts one per line (FactText), as the cases edit them.
+  COLUMNS = FactText.profile_columns(PROFILE)
+  TEXT = FactText.flatten(File.read(FACTS), columns: COLUMNS).freeze
   CONTRACT = File.read(File.expand_path("../../docs/state-contract.md", __dir__)).freeze
   MODEL = LM::StateLayout.load(PROFILE)
 
@@ -184,7 +187,7 @@ class TestStateLayout < Minitest::Test
   def test_an_odd_device_block_is_rejected
     Dir.mktmpdir do |dir|
       devices = File.join(dir, "devices.dl")
-      File.write(devices, File.read(File.join(PROFILE, "devices.dl"))
+      File.write(devices, FactText.flatten(File.read(File.join(PROFILE, "devices.dl")), columns: COLUMNS)
                                 .sub(/^devs_field\(disk_controller, 5, pad, .*\n/, "").sub("devs_reserved(disk_controller, pad).\n", ""))
       error = assert_raises(LM::Datalog::Error) { LM::StateLayout.load(PROFILE, devices:) }
       assert_match(/constraint devs_even violated: D=disk_controller/, error.message)

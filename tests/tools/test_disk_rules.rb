@@ -5,6 +5,7 @@
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/disk"
+require_relative "fact_text"
 
 # The checks Datalog makes of the disk table: each constraint of
 # rules/disk.dl, and each declaration that stands for a check, has a
@@ -14,7 +15,7 @@ class TestDiskRules < Minitest::Test
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TEXT = File.read(File.join(PROFILE, "disk.dl")).freeze
+  TEXT = FactText.flatten(File.read(File.join(PROFILE, "disk.dl")), columns: FactText.profile_columns(PROFILE)).freeze
 
   # disk.dl's text with each [from, to] edit made: a String once, a Regexp
   # everywhere it matches; every from must occur.

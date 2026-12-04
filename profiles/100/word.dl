@@ -5,398 +5,741 @@
 % System 100 release; do not edit. rules/word.dl and rules/metadata.dl
 % say what must hold of these facts; docs/profile-datalog.md is the design.
 
-archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
-cited_file("sys/cold/qcom.lisp", "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+archive(name: "sys-100-0.tar.gz",
+    sha256: "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file(file: "sys/cold/qcom.lisp",
+    sha256: "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
 
 % data_types: Q-DATA-TYPES
-source(word_data_types, list, "Q-DATA-TYPES").
-cite_line(word_data_types, "sys/cold/qcom.lisp", 10).
-assign_values(word_data_types_assignment, word_data_types, 0, 0, 1).
-cite_line(word_data_types_assignment, "sys/cold/qcom.lisp", 1432).
-enumerated(word_code_dtp_trap, word_data_types, "DTP-TRAP", 0).
-cite_line(word_code_dtp_trap, "sys/cold/qcom.lisp", 11).
-enumerated(word_code_dtp_null, word_data_types, "DTP-NULL", 1).
-cite_line(word_code_dtp_null, "sys/cold/qcom.lisp", 12).
-enumerated(word_code_dtp_free, word_data_types, "DTP-FREE", 2).
-cite_line(word_code_dtp_free, "sys/cold/qcom.lisp", 13).
-enumerated(word_code_dtp_symbol, word_data_types, "DTP-SYMBOL", 3).
-cite_line(word_code_dtp_symbol, "sys/cold/qcom.lisp", 14).
-enumerated(word_code_dtp_symbol_header, word_data_types, "DTP-SYMBOL-HEADER", 4).
-cite_line(word_code_dtp_symbol_header, "sys/cold/qcom.lisp", 15).
-enumerated(word_code_dtp_fix, word_data_types, "DTP-FIX", 5).
-cite_line(word_code_dtp_fix, "sys/cold/qcom.lisp", 16).
-enumerated(word_code_dtp_extended_number, word_data_types, "DTP-EXTENDED-NUMBER", 6).
-cite_line(word_code_dtp_extended_number, "sys/cold/qcom.lisp", 17).
-enumerated(word_code_dtp_header, word_data_types, "DTP-HEADER", 7).
-cite_line(word_code_dtp_header, "sys/cold/qcom.lisp", 18).
-enumerated(word_code_dtp_gc_forward, word_data_types, "DTP-GC-FORWARD", 8).
-cite_line(word_code_dtp_gc_forward, "sys/cold/qcom.lisp", 19).
-enumerated(word_code_dtp_external_value_cell_pointer, word_data_types, "DTP-EXTERNAL-VALUE-CELL-POINTER", 9).
-cite_line(word_code_dtp_external_value_cell_pointer, "sys/cold/qcom.lisp", 20).
-enumerated(word_code_dtp_one_q_forward, word_data_types, "DTP-ONE-Q-FORWARD", 10).
-cite_line(word_code_dtp_one_q_forward, "sys/cold/qcom.lisp", 21).
-enumerated(word_code_dtp_header_forward, word_data_types, "DTP-HEADER-FORWARD", 11).
-cite_line(word_code_dtp_header_forward, "sys/cold/qcom.lisp", 22).
-enumerated(word_code_dtp_body_forward, word_data_types, "DTP-BODY-FORWARD", 12).
-cite_line(word_code_dtp_body_forward, "sys/cold/qcom.lisp", 23).
-enumerated(word_code_dtp_locative, word_data_types, "DTP-LOCATIVE", 13).
-cite_line(word_code_dtp_locative, "sys/cold/qcom.lisp", 24).
-enumerated(word_code_dtp_list, word_data_types, "DTP-LIST", 14).
-cite_line(word_code_dtp_list, "sys/cold/qcom.lisp", 25).
-enumerated(word_code_dtp_u_entry, word_data_types, "DTP-U-ENTRY", 15).
-cite_line(word_code_dtp_u_entry, "sys/cold/qcom.lisp", 26).
-enumerated(word_code_dtp_fef_pointer, word_data_types, "DTP-FEF-POINTER", 16).
-cite_line(word_code_dtp_fef_pointer, "sys/cold/qcom.lisp", 27).
-enumerated(word_code_dtp_array_pointer, word_data_types, "DTP-ARRAY-POINTER", 17).
-cite_line(word_code_dtp_array_pointer, "sys/cold/qcom.lisp", 28).
-enumerated(word_code_dtp_array_header, word_data_types, "DTP-ARRAY-HEADER", 18).
-cite_line(word_code_dtp_array_header, "sys/cold/qcom.lisp", 29).
-enumerated(word_code_dtp_stack_group, word_data_types, "DTP-STACK-GROUP", 19).
-cite_line(word_code_dtp_stack_group, "sys/cold/qcom.lisp", 30).
-enumerated(word_code_dtp_closure, word_data_types, "DTP-CLOSURE", 20).
-cite_line(word_code_dtp_closure, "sys/cold/qcom.lisp", 31).
-enumerated(word_code_dtp_small_flonum, word_data_types, "DTP-SMALL-FLONUM", 21).
-cite_line(word_code_dtp_small_flonum, "sys/cold/qcom.lisp", 32).
-enumerated(word_code_dtp_select_method, word_data_types, "DTP-SELECT-METHOD", 22).
-cite_line(word_code_dtp_select_method, "sys/cold/qcom.lisp", 33).
-enumerated(word_code_dtp_instance, word_data_types, "DTP-INSTANCE", 23).
-cite_line(word_code_dtp_instance, "sys/cold/qcom.lisp", 34).
-enumerated(word_code_dtp_instance_header, word_data_types, "DTP-INSTANCE-HEADER", 24).
-cite_line(word_code_dtp_instance_header, "sys/cold/qcom.lisp", 35).
-enumerated(word_code_dtp_entity, word_data_types, "DTP-ENTITY", 25).
-cite_line(word_code_dtp_entity, "sys/cold/qcom.lisp", 36).
-enumerated(word_code_dtp_stack_closure, word_data_types, "DTP-STACK-CLOSURE", 26).
-cite_line(word_code_dtp_stack_closure, "sys/cold/qcom.lisp", 37).
-enumerated(word_code_dtp_self_ref_pointer, word_data_types, "DTP-SELF-REF-POINTER", 27).
-cite_line(word_code_dtp_self_ref_pointer, "sys/cold/qcom.lisp", 38).
-enumerated(word_code_dtp_character, word_data_types, "DTP-CHARACTER", 28).
-cite_line(word_code_dtp_character, "sys/cold/qcom.lisp", 39).
+source(id: word_data_types, kind: list, name: "Q-DATA-TYPES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 10).
+}
+assign_values(id: word_data_types_assignment, list: word_data_types, shift: 0,
+    init: 0, delta: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1432).
+}
+enumerated(id: word_code_dtp_trap, list: word_data_types, name: "DTP-TRAP",
+    code: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 11).
+}
+enumerated(id: word_code_dtp_null, list: word_data_types, name: "DTP-NULL",
+    code: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 12).
+}
+enumerated(id: word_code_dtp_free, list: word_data_types, name: "DTP-FREE",
+    code: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 13).
+}
+enumerated(id: word_code_dtp_symbol, list: word_data_types, name: "DTP-SYMBOL",
+    code: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 14).
+}
+enumerated(id: word_code_dtp_symbol_header, list: word_data_types,
+    name: "DTP-SYMBOL-HEADER", code: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 15).
+}
+enumerated(id: word_code_dtp_fix, list: word_data_types, name: "DTP-FIX",
+    code: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 16).
+}
+enumerated(id: word_code_dtp_extended_number, list: word_data_types,
+    name: "DTP-EXTENDED-NUMBER", code: 6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 17).
+}
+enumerated(id: word_code_dtp_header, list: word_data_types, name: "DTP-HEADER",
+    code: 7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 18).
+}
+enumerated(id: word_code_dtp_gc_forward, list: word_data_types,
+    name: "DTP-GC-FORWARD", code: 8) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 19).
+}
+enumerated(id: word_code_dtp_external_value_cell_pointer, list: word_data_types,
+    name: "DTP-EXTERNAL-VALUE-CELL-POINTER", code: 9) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 20).
+}
+enumerated(id: word_code_dtp_one_q_forward, list: word_data_types,
+    name: "DTP-ONE-Q-FORWARD", code: 10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 21).
+}
+enumerated(id: word_code_dtp_header_forward, list: word_data_types,
+    name: "DTP-HEADER-FORWARD", code: 11) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 22).
+}
+enumerated(id: word_code_dtp_body_forward, list: word_data_types,
+    name: "DTP-BODY-FORWARD", code: 12) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 23).
+}
+enumerated(id: word_code_dtp_locative, list: word_data_types,
+    name: "DTP-LOCATIVE", code: 13) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 24).
+}
+enumerated(id: word_code_dtp_list, list: word_data_types, name: "DTP-LIST",
+    code: 14) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 25).
+}
+enumerated(id: word_code_dtp_u_entry, list: word_data_types,
+    name: "DTP-U-ENTRY", code: 15) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 26).
+}
+enumerated(id: word_code_dtp_fef_pointer, list: word_data_types,
+    name: "DTP-FEF-POINTER", code: 16) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 27).
+}
+enumerated(id: word_code_dtp_array_pointer, list: word_data_types,
+    name: "DTP-ARRAY-POINTER", code: 17) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 28).
+}
+enumerated(id: word_code_dtp_array_header, list: word_data_types,
+    name: "DTP-ARRAY-HEADER", code: 18) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 29).
+}
+enumerated(id: word_code_dtp_stack_group, list: word_data_types,
+    name: "DTP-STACK-GROUP", code: 19) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 30).
+}
+enumerated(id: word_code_dtp_closure, list: word_data_types,
+    name: "DTP-CLOSURE", code: 20) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 31).
+}
+enumerated(id: word_code_dtp_small_flonum, list: word_data_types,
+    name: "DTP-SMALL-FLONUM", code: 21) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 32).
+}
+enumerated(id: word_code_dtp_select_method, list: word_data_types,
+    name: "DTP-SELECT-METHOD", code: 22) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 33).
+}
+enumerated(id: word_code_dtp_instance, list: word_data_types,
+    name: "DTP-INSTANCE", code: 23) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 34).
+}
+enumerated(id: word_code_dtp_instance_header, list: word_data_types,
+    name: "DTP-INSTANCE-HEADER", code: 24) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 35).
+}
+enumerated(id: word_code_dtp_entity, list: word_data_types, name: "DTP-ENTITY",
+    code: 25) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 36).
+}
+enumerated(id: word_code_dtp_stack_closure, list: word_data_types,
+    name: "DTP-STACK-CLOSURE", code: 26) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 37).
+}
+enumerated(id: word_code_dtp_self_ref_pointer, list: word_data_types,
+    name: "DTP-SELF-REF-POINTER", code: 27) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 38).
+}
+enumerated(id: word_code_dtp_character, list: word_data_types,
+    name: "DTP-CHARACTER", code: 28) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 39).
+}
 
 % cdr_codes: Q-CDR-CODES
-source(word_cdr_codes, list, "Q-CDR-CODES").
-cite_line(word_cdr_codes, "sys/cold/qcom.lisp", 42).
-assign_values(word_cdr_codes_assignment, word_cdr_codes, 0, 0, 1).
-cite_line(word_cdr_codes_assignment, "sys/cold/qcom.lisp", 1431).
-enumerated(word_code_cdr_normal, word_cdr_codes, "CDR-NORMAL", 0).
-cite_line(word_code_cdr_normal, "sys/cold/qcom.lisp", 43).
-enumerated(word_code_cdr_error, word_cdr_codes, "CDR-ERROR", 1).
-cite_line(word_code_cdr_error, "sys/cold/qcom.lisp", 44).
-enumerated(word_code_cdr_nil, word_cdr_codes, "CDR-NIL", 2).
-cite_line(word_code_cdr_nil, "sys/cold/qcom.lisp", 45).
-enumerated(word_code_cdr_next, word_cdr_codes, "CDR-NEXT", 3).
-cite_line(word_code_cdr_next, "sys/cold/qcom.lisp", 46).
+source(id: word_cdr_codes, kind: list, name: "Q-CDR-CODES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 42).
+}
+assign_values(id: word_cdr_codes_assignment, list: word_cdr_codes, shift: 0,
+    init: 0, delta: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1431).
+}
+enumerated(id: word_code_cdr_normal, list: word_cdr_codes, name: "CDR-NORMAL",
+    code: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 43).
+}
+enumerated(id: word_code_cdr_error, list: word_cdr_codes, name: "CDR-ERROR",
+    code: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 44).
+}
+enumerated(id: word_code_cdr_nil, list: word_cdr_codes, name: "CDR-NIL",
+    code: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 45).
+}
+enumerated(id: word_code_cdr_next, list: word_cdr_codes, name: "CDR-NEXT",
+    code: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 46).
+}
 
 % q_fields: Q-FIELD-VALUES
-source(word_q_fields, list, "Q-FIELD-VALUES").
-cite_line(word_q_fields, "sys/cold/qcom.lisp", 50).
-named_value(word_field_q_cdr_code, word_q_fields, 0, "%%Q-CDR-CODE", 0o3602).
-cite_line(word_field_q_cdr_code, "sys/cold/qcom.lisp", 51).
-named_value(word_field_q_boxed_sign_bit, word_q_fields, 1, "%%Q-BOXED-SIGN-BIT", 0o3001).
-cite_line(word_field_q_boxed_sign_bit, "sys/cold/qcom.lisp", 52).
-named_value(word_field_q_data_type, word_q_fields, 2, "%%Q-DATA-TYPE", 0o3105).
-cite_line(word_field_q_data_type, "sys/cold/qcom.lisp", 53).
-named_value(word_field_q_pointer, word_q_fields, 3, "%%Q-POINTER", 0o31).
-cite_line(word_field_q_pointer, "sys/cold/qcom.lisp", 54).
-named_value(word_field_q_pointer_within_page, word_q_fields, 4, "%%Q-POINTER-WITHIN-PAGE", 0o10).
-cite_line(word_field_q_pointer_within_page, "sys/cold/qcom.lisp", 55).
-named_value(word_field_q_typed_pointer, word_q_fields, 5, "%%Q-TYPED-POINTER", 0o36).
-cite_line(word_field_q_typed_pointer, "sys/cold/qcom.lisp", 56).
-named_value(word_field_q_all_but_typed_pointer, word_q_fields, 6, "%%Q-ALL-BUT-TYPED-POINTER", 0o3602).
-cite_line(word_field_q_all_but_typed_pointer, "sys/cold/qcom.lisp", 57).
-named_value(word_field_q_all_but_pointer, word_q_fields, 7, "%%Q-ALL-BUT-POINTER", 0o3107).
-cite_line(word_field_q_all_but_pointer, "sys/cold/qcom.lisp", 58).
-named_value(word_field_q_all_but_cdr_code, word_q_fields, 8, "%%Q-ALL-BUT-CDR-CODE", 0o36).
-cite_line(word_field_q_all_but_cdr_code, "sys/cold/qcom.lisp", 59).
-named_value(word_field_q_high_half, word_q_fields, 9, "%%Q-HIGH-HALF", 0o2020).
-cite_line(word_field_q_high_half, "sys/cold/qcom.lisp", 60).
-named_value(word_field_q_low_half, word_q_fields, 10, "%%Q-LOW-HALF", 0o20).
-cite_line(word_field_q_low_half, "sys/cold/qcom.lisp", 61).
-named_value(word_field_ch_font, word_q_fields, 11, "%%CH-FONT", 0o1010).
-cite_line(word_field_ch_font, "sys/cold/qcom.lisp", 62).
-named_value(word_field_ch_char, word_q_fields, 12, "%%CH-CHAR", 0o10).
-cite_line(word_field_ch_char, "sys/cold/qcom.lisp", 63).
-named_value(word_field_kbd_char, word_q_fields, 13, "%%KBD-CHAR", 0o10).
-cite_line(word_field_kbd_char, "sys/cold/qcom.lisp", 64).
-named_value(word_field_kbd_control_meta, word_q_fields, 14, "%%KBD-CONTROL-META", 0o2504).
-cite_line(word_field_kbd_control_meta, "sys/cold/qcom.lisp", 65).
-named_value(word_field_kbd_control, word_q_fields, 15, "%%KBD-CONTROL", 0o2501).
-cite_line(word_field_kbd_control, "sys/cold/qcom.lisp", 66).
-named_value(word_field_kbd_meta, word_q_fields, 16, "%%KBD-META", 0o2601).
-cite_line(word_field_kbd_meta, "sys/cold/qcom.lisp", 67).
-named_value(word_field_kbd_super, word_q_fields, 17, "%%KBD-SUPER", 0o2701).
-cite_line(word_field_kbd_super, "sys/cold/qcom.lisp", 68).
-named_value(word_field_kbd_hyper, word_q_fields, 18, "%%KBD-HYPER", 0o3001).
-cite_line(word_field_kbd_hyper, "sys/cold/qcom.lisp", 69).
-named_value(word_field_kbd_mouse, word_q_fields, 19, "%%KBD-MOUSE", 0o2401).
-cite_line(word_field_kbd_mouse, "sys/cold/qcom.lisp", 70).
-named_value(word_field_kbd_mouse_button, word_q_fields, 20, "%%KBD-MOUSE-BUTTON", 0o3).
-cite_line(word_field_kbd_mouse_button, "sys/cold/qcom.lisp", 71).
-named_value(word_field_kbd_mouse_n_clicks, word_q_fields, 21, "%%KBD-MOUSE-N-CLICKS", 0o303).
-cite_line(word_field_kbd_mouse_n_clicks, "sys/cold/qcom.lisp", 72).
-named_value(word_field_byte_specifier_position, word_q_fields, 22, "%%BYTE-SPECIFIER-POSITION", 0o627).
-cite_line(word_field_byte_specifier_position, "sys/cold/qcom.lisp", 73).
-named_value(word_field_byte_specifier_size, word_q_fields, 23, "%%BYTE-SPECIFIER-SIZE", 0o6).
-cite_line(word_field_byte_specifier_size, "sys/cold/qcom.lisp", 74).
+source(id: word_q_fields, kind: list, name: "Q-FIELD-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 50).
+}
+named_value(id: word_field_q_cdr_code, list: word_q_fields, ordinal: 0,
+    name: "%%Q-CDR-CODE", value: 0o3602) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 51).
+}
+named_value(id: word_field_q_boxed_sign_bit, list: word_q_fields, ordinal: 1,
+    name: "%%Q-BOXED-SIGN-BIT", value: 0o3001) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 52).
+}
+named_value(id: word_field_q_data_type, list: word_q_fields, ordinal: 2,
+    name: "%%Q-DATA-TYPE", value: 0o3105) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 53).
+}
+named_value(id: word_field_q_pointer, list: word_q_fields, ordinal: 3,
+    name: "%%Q-POINTER", value: 0o31) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 54).
+}
+named_value(id: word_field_q_pointer_within_page, list: word_q_fields,
+    ordinal: 4, name: "%%Q-POINTER-WITHIN-PAGE", value: 0o10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 55).
+}
+named_value(id: word_field_q_typed_pointer, list: word_q_fields, ordinal: 5,
+    name: "%%Q-TYPED-POINTER", value: 0o36) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 56).
+}
+named_value(id: word_field_q_all_but_typed_pointer, list: word_q_fields,
+    ordinal: 6, name: "%%Q-ALL-BUT-TYPED-POINTER", value: 0o3602) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 57).
+}
+named_value(id: word_field_q_all_but_pointer, list: word_q_fields, ordinal: 7,
+    name: "%%Q-ALL-BUT-POINTER", value: 0o3107) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 58).
+}
+named_value(id: word_field_q_all_but_cdr_code, list: word_q_fields, ordinal: 8,
+    name: "%%Q-ALL-BUT-CDR-CODE", value: 0o36) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 59).
+}
+named_value(id: word_field_q_high_half, list: word_q_fields, ordinal: 9,
+    name: "%%Q-HIGH-HALF", value: 0o2020) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 60).
+}
+named_value(id: word_field_q_low_half, list: word_q_fields, ordinal: 10,
+    name: "%%Q-LOW-HALF", value: 0o20) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 61).
+}
+named_value(id: word_field_ch_font, list: word_q_fields, ordinal: 11,
+    name: "%%CH-FONT", value: 0o1010) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 62).
+}
+named_value(id: word_field_ch_char, list: word_q_fields, ordinal: 12,
+    name: "%%CH-CHAR", value: 0o10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 63).
+}
+named_value(id: word_field_kbd_char, list: word_q_fields, ordinal: 13,
+    name: "%%KBD-CHAR", value: 0o10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 64).
+}
+named_value(id: word_field_kbd_control_meta, list: word_q_fields, ordinal: 14,
+    name: "%%KBD-CONTROL-META", value: 0o2504) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 65).
+}
+named_value(id: word_field_kbd_control, list: word_q_fields, ordinal: 15,
+    name: "%%KBD-CONTROL", value: 0o2501) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 66).
+}
+named_value(id: word_field_kbd_meta, list: word_q_fields, ordinal: 16,
+    name: "%%KBD-META", value: 0o2601) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 67).
+}
+named_value(id: word_field_kbd_super, list: word_q_fields, ordinal: 17,
+    name: "%%KBD-SUPER", value: 0o2701) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 68).
+}
+named_value(id: word_field_kbd_hyper, list: word_q_fields, ordinal: 18,
+    name: "%%KBD-HYPER", value: 0o3001) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 69).
+}
+named_value(id: word_field_kbd_mouse, list: word_q_fields, ordinal: 19,
+    name: "%%KBD-MOUSE", value: 0o2401) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 70).
+}
+named_value(id: word_field_kbd_mouse_button, list: word_q_fields, ordinal: 20,
+    name: "%%KBD-MOUSE-BUTTON", value: 0o3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 71).
+}
+named_value(id: word_field_kbd_mouse_n_clicks, list: word_q_fields, ordinal: 21,
+    name: "%%KBD-MOUSE-N-CLICKS", value: 0o303) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 72).
+}
+named_value(id: word_field_byte_specifier_position, list: word_q_fields,
+    ordinal: 22, name: "%%BYTE-SPECIFIER-POSITION", value: 0o627) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 73).
+}
+named_value(id: word_field_byte_specifier_size, list: word_q_fields,
+    ordinal: 23, name: "%%BYTE-SPECIFIER-SIZE", value: 0o6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 74).
+}
 
 % fixnum: derived from the pointer field
-fixnum(word_fixnum, 25, -16777216, 16777215).
-status(word_fixnum, derived).
-rule(word_fixnum, "two's complement in %%Q-POINTER, whose top bit is %%Q-BOXED-SIGN-BIT").
-confirm(word_fixnum, "E1: compare with MOST-POSITIVE-FIXNUM and MOST-NEGATIVE-FIXNUM read in the booted LOD2 world").
-source(word_fixnum_from0, name, "%%Q-POINTER").
-cite_line(word_fixnum_from0, "sys/cold/qcom.lisp", 54).
-derived_from(word_fixnum, word_fixnum_from0).
-source(word_fixnum_from1, name, "%%Q-BOXED-SIGN-BIT").
-cite_line(word_fixnum_from1, "sys/cold/qcom.lisp", 52).
-derived_from(word_fixnum, word_fixnum_from1).
+fixnum(id: word_fixnum, bits: 25, min: -16777216, max: 16777215) {
+  status(status: derived).
+  rule(text: "two's complement in %%Q-POINTER, whose top bit is "
+        "%%Q-BOXED-SIGN-BIT").
+  confirm(text: "E1: compare with MOST-POSITIVE-FIXNUM and "
+        "MOST-NEGATIVE-FIXNUM read in the booted LOD2 world").
+}
+source(id: word_fixnum_from0, kind: name, name: "%%Q-POINTER") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 54).
+}
+derived_from(fact: word_fixnum, source: word_fixnum_from0).
+source(id: word_fixnum_from1, kind: name, name: "%%Q-BOXED-SIGN-BIT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 52).
+}
+derived_from(fact: word_fixnum, source: word_fixnum_from1).
 
 % header_types: Q-HEADER-TYPES
-source(word_header_types, list, "Q-HEADER-TYPES").
-cite_line(word_header_types, "sys/cold/qcom.lisp", 340).
-assign_values(word_header_types_assignment, word_header_types, 0, 0, 1).
-cite_line(word_header_types_assignment, "sys/cold/qcom.lisp", 1433).
-enumerated(word_code_header_type_error, word_header_types, "%HEADER-TYPE-ERROR", 0).
-cite_line(word_code_header_type_error, "sys/cold/qcom.lisp", 341).
-enumerated(word_code_header_type_fef, word_header_types, "%HEADER-TYPE-FEF", 1).
-cite_line(word_code_header_type_fef, "sys/cold/qcom.lisp", 342).
-enumerated(word_code_header_type_array_leader, word_header_types, "%HEADER-TYPE-ARRAY-LEADER", 2).
-cite_line(word_code_header_type_array_leader, "sys/cold/qcom.lisp", 343).
-enumerated(word_code_header_type_unused, word_header_types, "%HEADER-TYPE-UNUSED", 3).
-cite_line(word_code_header_type_unused, "sys/cold/qcom.lisp", 344).
-enumerated(word_code_header_type_flonum, word_header_types, "%HEADER-TYPE-FLONUM", 4).
-cite_line(word_code_header_type_flonum, "sys/cold/qcom.lisp", 345).
-enumerated(word_code_header_type_complex, word_header_types, "%HEADER-TYPE-COMPLEX", 5).
-cite_line(word_code_header_type_complex, "sys/cold/qcom.lisp", 346).
-enumerated(word_code_header_type_bignum, word_header_types, "%HEADER-TYPE-BIGNUM", 6).
-cite_line(word_code_header_type_bignum, "sys/cold/qcom.lisp", 347).
-enumerated(word_code_header_type_rational, word_header_types, "%HEADER-TYPE-RATIONAL", 7).
-cite_line(word_code_header_type_rational, "sys/cold/qcom.lisp", 348).
-enumerated(word_code_header_type_fast_fef_fixed_args_no_locals, word_header_types, "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-NO-LOCALS", 8).
-cite_line(word_code_header_type_fast_fef_fixed_args_no_locals, "sys/cold/qcom.lisp", 349).
-enumerated(word_code_header_type_fast_fef_var_args_no_locals, word_header_types, "%HEADER-TYPE-FAST-FEF-VAR-ARGS-NO-LOCALS", 9).
-cite_line(word_code_header_type_fast_fef_var_args_no_locals, "sys/cold/qcom.lisp", 350).
-enumerated(word_code_header_type_fast_fef_fixed_args_with_locals, word_header_types, "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-WITH-LOCALS", 10).
-cite_line(word_code_header_type_fast_fef_fixed_args_with_locals, "sys/cold/qcom.lisp", 351).
-enumerated(word_code_header_type_fast_fef_var_args_with_locals, word_header_types, "%HEADER-TYPE-FAST-FEF-VAR-ARGS-WITH-LOCALS", 11).
-cite_line(word_code_header_type_fast_fef_var_args_with_locals, "sys/cold/qcom.lisp", 352).
+source(id: word_header_types, kind: list, name: "Q-HEADER-TYPES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 340).
+}
+assign_values(id: word_header_types_assignment, list: word_header_types,
+    shift: 0, init: 0, delta: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1433).
+}
+enumerated(id: word_code_header_type_error, list: word_header_types,
+    name: "%HEADER-TYPE-ERROR", code: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 341).
+}
+enumerated(id: word_code_header_type_fef, list: word_header_types,
+    name: "%HEADER-TYPE-FEF", code: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 342).
+}
+enumerated(id: word_code_header_type_array_leader, list: word_header_types,
+    name: "%HEADER-TYPE-ARRAY-LEADER", code: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 343).
+}
+enumerated(id: word_code_header_type_unused, list: word_header_types,
+    name: "%HEADER-TYPE-UNUSED", code: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 344).
+}
+enumerated(id: word_code_header_type_flonum, list: word_header_types,
+    name: "%HEADER-TYPE-FLONUM", code: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 345).
+}
+enumerated(id: word_code_header_type_complex, list: word_header_types,
+    name: "%HEADER-TYPE-COMPLEX", code: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 346).
+}
+enumerated(id: word_code_header_type_bignum, list: word_header_types,
+    name: "%HEADER-TYPE-BIGNUM", code: 6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 347).
+}
+enumerated(id: word_code_header_type_rational, list: word_header_types,
+    name: "%HEADER-TYPE-RATIONAL", code: 7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 348).
+}
+enumerated(id: word_code_header_type_fast_fef_fixed_args_no_locals,
+    list: word_header_types, name: "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-NO-LOCALS",
+    code: 8) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 349).
+}
+enumerated(id: word_code_header_type_fast_fef_var_args_no_locals,
+    list: word_header_types, name: "%HEADER-TYPE-FAST-FEF-VAR-ARGS-NO-LOCALS",
+    code: 9) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 350).
+}
+enumerated(id: word_code_header_type_fast_fef_fixed_args_with_locals,
+    list: word_header_types,
+    name: "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-WITH-LOCALS", code: 10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 351).
+}
+enumerated(id: word_code_header_type_fast_fef_var_args_with_locals,
+    list: word_header_types, name: "%HEADER-TYPE-FAST-FEF-VAR-ARGS-WITH-LOCALS",
+    code: 11) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 352).
+}
 
 % header_fields: HEADER-FIELD-VALUES
-source(word_header_fields, list, "HEADER-FIELD-VALUES").
-cite_line(word_header_fields, "sys/cold/qcom.lisp", 335).
-named_value(word_field_header_type_field, word_header_fields, 0, "%%HEADER-TYPE-FIELD", 0o2305).
-cite_line(word_field_header_type_field, "sys/cold/qcom.lisp", 335).
-named_value(word_field_header_rest_field, word_header_fields, 1, "%%HEADER-REST-FIELD", 0o23).
-cite_line(word_field_header_rest_field, "sys/cold/qcom.lisp", 335).
+source(id: word_header_fields, kind: list, name: "HEADER-FIELD-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 335).
+}
+named_value(id: word_field_header_type_field, list: word_header_fields,
+    ordinal: 0, name: "%%HEADER-TYPE-FIELD", value: 0o2305) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 335).
+}
+named_value(id: word_field_header_rest_field, list: word_header_fields,
+    ordinal: 1, name: "%%HEADER-REST-FIELD", value: 0o23) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 335).
+}
 
 % array_types: ARRAY-TYPES
-source(word_array_types, list, "ARRAY-TYPES").
-cite_line(word_array_types, "sys/cold/qcom.lisp", 639).
-assign_values(word_array_types_assignment, word_array_types, 19, 0, 1).
-cite_line(word_array_types_assignment, "sys/cold/qcom.lisp", 1420).
-enumerated(word_code_art_error, word_array_types, "ART-ERROR", 0).
-cite_line(word_code_art_error, "sys/cold/qcom.lisp", 640).
-enumerated(word_code_art_1b, word_array_types, "ART-1B", 1).
-cite_line(word_code_art_1b, "sys/cold/qcom.lisp", 641).
-enumerated(word_code_art_2b, word_array_types, "ART-2B", 2).
-cite_line(word_code_art_2b, "sys/cold/qcom.lisp", 642).
-enumerated(word_code_art_4b, word_array_types, "ART-4B", 3).
-cite_line(word_code_art_4b, "sys/cold/qcom.lisp", 643).
-enumerated(word_code_art_8b, word_array_types, "ART-8B", 4).
-cite_line(word_code_art_8b, "sys/cold/qcom.lisp", 644).
-enumerated(word_code_art_16b, word_array_types, "ART-16B", 5).
-cite_line(word_code_art_16b, "sys/cold/qcom.lisp", 645).
-enumerated(word_code_art_32b, word_array_types, "ART-32B", 6).
-cite_line(word_code_art_32b, "sys/cold/qcom.lisp", 646).
-enumerated(word_code_art_q, word_array_types, "ART-Q", 7).
-cite_line(word_code_art_q, "sys/cold/qcom.lisp", 647).
-enumerated(word_code_art_q_list, word_array_types, "ART-Q-LIST", 8).
-cite_line(word_code_art_q_list, "sys/cold/qcom.lisp", 648).
-enumerated(word_code_art_string, word_array_types, "ART-STRING", 9).
-cite_line(word_code_art_string, "sys/cold/qcom.lisp", 649).
-enumerated(word_code_art_stack_group_head, word_array_types, "ART-STACK-GROUP-HEAD", 10).
-cite_line(word_code_art_stack_group_head, "sys/cold/qcom.lisp", 650).
-enumerated(word_code_art_special_pdl, word_array_types, "ART-SPECIAL-PDL", 11).
-cite_line(word_code_art_special_pdl, "sys/cold/qcom.lisp", 651).
-enumerated(word_code_art_half_fix, word_array_types, "ART-HALF-FIX", 12).
-cite_line(word_code_art_half_fix, "sys/cold/qcom.lisp", 652).
-enumerated(word_code_art_reg_pdl, word_array_types, "ART-REG-PDL", 13).
-cite_line(word_code_art_reg_pdl, "sys/cold/qcom.lisp", 653).
-enumerated(word_code_art_float, word_array_types, "ART-FLOAT", 14).
-cite_line(word_code_art_float, "sys/cold/qcom.lisp", 654).
-enumerated(word_code_art_fps_float, word_array_types, "ART-FPS-FLOAT", 15).
-cite_line(word_code_art_fps_float, "sys/cold/qcom.lisp", 655).
-enumerated(word_code_art_fat_string, word_array_types, "ART-FAT-STRING", 16).
-cite_line(word_code_art_fat_string, "sys/cold/qcom.lisp", 656).
-enumerated(word_code_art_complex_float, word_array_types, "ART-COMPLEX-FLOAT", 17).
-cite_line(word_code_art_complex_float, "sys/cold/qcom.lisp", 657).
-enumerated(word_code_art_complex, word_array_types, "ART-COMPLEX", 18).
-cite_line(word_code_art_complex, "sys/cold/qcom.lisp", 658).
-enumerated(word_code_art_complex_fps_float, word_array_types, "ART-COMPLEX-FPS-FLOAT", 19).
-cite_line(word_code_art_complex_fps_float, "sys/cold/qcom.lisp", 659).
+source(id: word_array_types, kind: list, name: "ARRAY-TYPES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 639).
+}
+assign_values(id: word_array_types_assignment, list: word_array_types,
+    shift: 19, init: 0, delta: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 1420).
+}
+enumerated(id: word_code_art_error, list: word_array_types, name: "ART-ERROR",
+    code: 0) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 640).
+}
+enumerated(id: word_code_art_1b, list: word_array_types, name: "ART-1B",
+    code: 1) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 641).
+}
+enumerated(id: word_code_art_2b, list: word_array_types, name: "ART-2B",
+    code: 2) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 642).
+}
+enumerated(id: word_code_art_4b, list: word_array_types, name: "ART-4B",
+    code: 3) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 643).
+}
+enumerated(id: word_code_art_8b, list: word_array_types, name: "ART-8B",
+    code: 4) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 644).
+}
+enumerated(id: word_code_art_16b, list: word_array_types, name: "ART-16B",
+    code: 5) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 645).
+}
+enumerated(id: word_code_art_32b, list: word_array_types, name: "ART-32B",
+    code: 6) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 646).
+}
+enumerated(id: word_code_art_q, list: word_array_types, name: "ART-Q",
+    code: 7) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 647).
+}
+enumerated(id: word_code_art_q_list, list: word_array_types, name: "ART-Q-LIST",
+    code: 8) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 648).
+}
+enumerated(id: word_code_art_string, list: word_array_types, name: "ART-STRING",
+    code: 9) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 649).
+}
+enumerated(id: word_code_art_stack_group_head, list: word_array_types,
+    name: "ART-STACK-GROUP-HEAD", code: 10) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 650).
+}
+enumerated(id: word_code_art_special_pdl, list: word_array_types,
+    name: "ART-SPECIAL-PDL", code: 11) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 651).
+}
+enumerated(id: word_code_art_half_fix, list: word_array_types,
+    name: "ART-HALF-FIX", code: 12) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 652).
+}
+enumerated(id: word_code_art_reg_pdl, list: word_array_types,
+    name: "ART-REG-PDL", code: 13) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 653).
+}
+enumerated(id: word_code_art_float, list: word_array_types, name: "ART-FLOAT",
+    code: 14) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 654).
+}
+enumerated(id: word_code_art_fps_float, list: word_array_types,
+    name: "ART-FPS-FLOAT", code: 15) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 655).
+}
+enumerated(id: word_code_art_fat_string, list: word_array_types,
+    name: "ART-FAT-STRING", code: 16) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 656).
+}
+enumerated(id: word_code_art_complex_float, list: word_array_types,
+    name: "ART-COMPLEX-FLOAT", code: 17) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 657).
+}
+enumerated(id: word_code_art_complex, list: word_array_types,
+    name: "ART-COMPLEX", code: 18) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 658).
+}
+enumerated(id: word_code_art_complex_fps_float, list: word_array_types,
+    name: "ART-COMPLEX-FPS-FLOAT", code: 19) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 659).
+}
 
 % array_fields: ARRAY-FIELD-VALUES
-source(word_array_fields, list, "ARRAY-FIELD-VALUES").
-cite_line(word_array_fields, "sys/cold/qcom.lisp", 608).
-named_value(word_field_array_type_field, word_array_fields, 0, "%%ARRAY-TYPE-FIELD", 0o2305).
-cite_line(word_field_array_type_field, "sys/cold/qcom.lisp", 609).
-named_value(word_field_array_leader_bit, word_array_fields, 1, "%%ARRAY-LEADER-BIT", 0o2101).
-cite_line(word_field_array_leader_bit, "sys/cold/qcom.lisp", 610).
-named_value(word_field_array_displaced_bit, word_array_fields, 2, "%%ARRAY-DISPLACED-BIT", 0o2001).
-cite_line(word_field_array_displaced_bit, "sys/cold/qcom.lisp", 611).
-named_value(word_field_array_flag_bit, word_array_fields, 3, "%%ARRAY-FLAG-BIT", 0o1701).
-cite_line(word_field_array_flag_bit, "sys/cold/qcom.lisp", 612).
-named_value(word_field_array_number_dimensions, word_array_fields, 4, "%%ARRAY-NUMBER-DIMENSIONS", 0o1403).
-cite_line(word_field_array_number_dimensions, "sys/cold/qcom.lisp", 613).
-named_value(word_field_array_long_length_flag, word_array_fields, 5, "%%ARRAY-LONG-LENGTH-FLAG", 0o1301).
-cite_line(word_field_array_long_length_flag, "sys/cold/qcom.lisp", 614).
-named_value(word_field_array_named_structure_flag, word_array_fields, 6, "%%ARRAY-NAMED-STRUCTURE-FLAG", 0o1201).
-cite_line(word_field_array_named_structure_flag, "sys/cold/qcom.lisp", 615).
-named_value(word_field_array_index_length_if_short, word_array_fields, 7, "%%ARRAY-INDEX-LENGTH-IF-SHORT", 0o12).
-cite_line(word_field_array_index_length_if_short, "sys/cold/qcom.lisp", 616).
-named_value(word_value_array_max_short_index_length, word_array_fields, 8, "%ARRAY-MAX-SHORT-INDEX-LENGTH", 0o1777).
-cite_line(word_value_array_max_short_index_length, "sys/cold/qcom.lisp", 617).
+source(id: word_array_fields, kind: list, name: "ARRAY-FIELD-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 608).
+}
+named_value(id: word_field_array_type_field, list: word_array_fields,
+    ordinal: 0, name: "%%ARRAY-TYPE-FIELD", value: 0o2305) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 609).
+}
+named_value(id: word_field_array_leader_bit, list: word_array_fields,
+    ordinal: 1, name: "%%ARRAY-LEADER-BIT", value: 0o2101) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 610).
+}
+named_value(id: word_field_array_displaced_bit, list: word_array_fields,
+    ordinal: 2, name: "%%ARRAY-DISPLACED-BIT", value: 0o2001) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 611).
+}
+named_value(id: word_field_array_flag_bit, list: word_array_fields, ordinal: 3,
+    name: "%%ARRAY-FLAG-BIT", value: 0o1701) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 612).
+}
+named_value(id: word_field_array_number_dimensions, list: word_array_fields,
+    ordinal: 4, name: "%%ARRAY-NUMBER-DIMENSIONS", value: 0o1403) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 613).
+}
+named_value(id: word_field_array_long_length_flag, list: word_array_fields,
+    ordinal: 5, name: "%%ARRAY-LONG-LENGTH-FLAG", value: 0o1301) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 614).
+}
+named_value(id: word_field_array_named_structure_flag, list: word_array_fields,
+    ordinal: 6, name: "%%ARRAY-NAMED-STRUCTURE-FLAG", value: 0o1201) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 615).
+}
+named_value(id: word_field_array_index_length_if_short, list: word_array_fields,
+    ordinal: 7, name: "%%ARRAY-INDEX-LENGTH-IF-SHORT", value: 0o12) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 616).
+}
+named_value(id: word_value_array_max_short_index_length,
+    list: word_array_fields, ordinal: 8, name: "%ARRAY-MAX-SHORT-INDEX-LENGTH",
+    value: 0o1777) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 617).
+}
 
 % array_leader_fields: ARRAY-LEADER-FIELD-VALUES
-source(word_array_leader_fields, list, "ARRAY-LEADER-FIELD-VALUES").
-cite_line(word_array_leader_fields, "sys/cold/qcom.lisp", 620).
-named_value(word_value_array_leader_length, word_array_leader_fields, 0, "%ARRAY-LEADER-LENGTH", 0o777777).
-cite_line(word_value_array_leader_length, "sys/cold/qcom.lisp", 621).
-named_value(word_field_array_leader_length, word_array_leader_fields, 1, "%%ARRAY-LEADER-LENGTH", 0o22).
-cite_line(word_field_array_leader_length, "sys/cold/qcom.lisp", 622).
-named_value(word_field_array_leader_funcall_as_hash_table, word_array_leader_fields, 2, "%%ARRAY-LEADER-FUNCALL-AS-HASH-TABLE", 0o2201).
-cite_line(word_field_array_leader_funcall_as_hash_table, "sys/cold/qcom.lisp", 623).
+source(id: word_array_leader_fields, kind: list,
+    name: "ARRAY-LEADER-FIELD-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 620).
+}
+named_value(id: word_value_array_leader_length, list: word_array_leader_fields,
+    ordinal: 0, name: "%ARRAY-LEADER-LENGTH", value: 0o777777) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 621).
+}
+named_value(id: word_field_array_leader_length, list: word_array_leader_fields,
+    ordinal: 1, name: "%%ARRAY-LEADER-LENGTH", value: 0o22) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 622).
+}
+named_value(id: word_field_array_leader_funcall_as_hash_table,
+    list: word_array_leader_fields, ordinal: 2,
+    name: "%%ARRAY-LEADER-FUNCALL-AS-HASH-TABLE", value: 0o2201) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 623).
+}
 
 % array_misc: ARRAY-MISC-VALUES
-source(word_array_misc, list, "ARRAY-MISC-VALUES").
-cite_line(word_array_misc, "sys/cold/qcom.lisp", 626).
-named_value(word_value_array_dim_mult, word_array_misc, 0, "ARRAY-DIM-MULT", 0o10000).
-cite_line(word_value_array_dim_mult, "sys/cold/qcom.lisp", 627).
-named_value(word_value_array_dimension_shift, word_array_misc, 1, "ARRAY-DIMENSION-SHIFT", -0o14).
-cite_line(word_value_array_dimension_shift, "sys/cold/qcom.lisp", 628).
-named_value(word_value_array_type_shift, word_array_misc, 2, "ARRAY-TYPE-SHIFT", -0o23).
-cite_line(word_value_array_type_shift, "sys/cold/qcom.lisp", 629).
-named_value(word_value_array_leader_bit, word_array_misc, 3, "ARRAY-LEADER-BIT", 0o400000).
-cite_line(word_value_array_leader_bit, "sys/cold/qcom.lisp", 630).
-named_value(word_value_array_displaced_bit, word_array_misc, 4, "ARRAY-DISPLACED-BIT", 0o200000).
-cite_line(word_value_array_displaced_bit, "sys/cold/qcom.lisp", 631).
-named_value(word_value_array_long_length_flag, word_array_misc, 5, "ARRAY-LONG-LENGTH-FLAG", 0o4000).
-cite_line(word_value_array_long_length_flag, "sys/cold/qcom.lisp", 632).
-named_value(word_value_array_named_structure_flag, word_array_misc, 6, "ARRAY-NAMED-STRUCTURE-FLAG", 0o2000).
-cite_line(word_value_array_named_structure_flag, "sys/cold/qcom.lisp", 633).
+source(id: word_array_misc, kind: list, name: "ARRAY-MISC-VALUES") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 626).
+}
+named_value(id: word_value_array_dim_mult, list: word_array_misc, ordinal: 0,
+    name: "ARRAY-DIM-MULT", value: 0o10000) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 627).
+}
+named_value(id: word_value_array_dimension_shift, list: word_array_misc,
+    ordinal: 1, name: "ARRAY-DIMENSION-SHIFT", value: -0o14) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 628).
+}
+named_value(id: word_value_array_type_shift, list: word_array_misc, ordinal: 2,
+    name: "ARRAY-TYPE-SHIFT", value: -0o23) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 629).
+}
+named_value(id: word_value_array_leader_bit, list: word_array_misc, ordinal: 3,
+    name: "ARRAY-LEADER-BIT", value: 0o400000) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 630).
+}
+named_value(id: word_value_array_displaced_bit, list: word_array_misc,
+    ordinal: 4, name: "ARRAY-DISPLACED-BIT", value: 0o200000) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 631).
+}
+named_value(id: word_value_array_long_length_flag, list: word_array_misc,
+    ordinal: 5, name: "ARRAY-LONG-LENGTH-FLAG", value: 0o4000) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 632).
+}
+named_value(id: word_value_array_named_structure_flag, list: word_array_misc,
+    ordinal: 6, name: "ARRAY-NAMED-STRUCTURE-FLAG", value: 0o2000) {
+  cite_line(file: "sys/cold/qcom.lisp", line: 633).
+}
 
 % array_elements_per_q: ARRAY-ELEMENTS-PER-Q
-source(word_array_elements_per_q, list, "ARRAY-ELEMENTS-PER-Q").
-cite_line(word_array_elements_per_q, "sys/cold/qcom.lisp", 662).
-array_type_entry(word_elements_per_q_art_q, word_array_elements_per_q, 0, "ART-Q").
-cite_line(word_elements_per_q_art_q, "sys/cold/qcom.lisp", 663).
-array_type_value(word_elements_per_q_art_q, 1).
-array_type_entry(word_elements_per_q_art_string, word_array_elements_per_q, 1, "ART-STRING").
-cite_line(word_elements_per_q_art_string, "sys/cold/qcom.lisp", 664).
-array_type_value(word_elements_per_q_art_string, 4).
-array_type_entry(word_elements_per_q_art_1b, word_array_elements_per_q, 2, "ART-1B").
-cite_line(word_elements_per_q_art_1b, "sys/cold/qcom.lisp", 665).
-array_type_value(word_elements_per_q_art_1b, 32).
-array_type_entry(word_elements_per_q_art_2b, word_array_elements_per_q, 3, "ART-2B").
-cite_line(word_elements_per_q_art_2b, "sys/cold/qcom.lisp", 666).
-array_type_value(word_elements_per_q_art_2b, 16).
-array_type_entry(word_elements_per_q_art_4b, word_array_elements_per_q, 4, "ART-4B").
-cite_line(word_elements_per_q_art_4b, "sys/cold/qcom.lisp", 667).
-array_type_value(word_elements_per_q_art_4b, 8).
-array_type_entry(word_elements_per_q_art_8b, word_array_elements_per_q, 5, "ART-8B").
-cite_line(word_elements_per_q_art_8b, "sys/cold/qcom.lisp", 668).
-array_type_value(word_elements_per_q_art_8b, 4).
-array_type_entry(word_elements_per_q_art_16b, word_array_elements_per_q, 6, "ART-16B").
-cite_line(word_elements_per_q_art_16b, "sys/cold/qcom.lisp", 669).
-array_type_value(word_elements_per_q_art_16b, 2).
-array_type_entry(word_elements_per_q_art_32b, word_array_elements_per_q, 7, "ART-32B").
-cite_line(word_elements_per_q_art_32b, "sys/cold/qcom.lisp", 670).
-array_type_value(word_elements_per_q_art_32b, 1).
-array_type_entry(word_elements_per_q_art_q_list, word_array_elements_per_q, 8, "ART-Q-LIST").
-cite_line(word_elements_per_q_art_q_list, "sys/cold/qcom.lisp", 671).
-array_type_value(word_elements_per_q_art_q_list, 1).
-array_type_entry(word_elements_per_q_art_stack_group_head, word_array_elements_per_q, 9, "ART-STACK-GROUP-HEAD").
-cite_line(word_elements_per_q_art_stack_group_head, "sys/cold/qcom.lisp", 672).
-array_type_value(word_elements_per_q_art_stack_group_head, 1).
-array_type_entry(word_elements_per_q_art_special_pdl, word_array_elements_per_q, 10, "ART-SPECIAL-PDL").
-cite_line(word_elements_per_q_art_special_pdl, "sys/cold/qcom.lisp", 673).
-array_type_value(word_elements_per_q_art_special_pdl, 1).
-array_type_entry(word_elements_per_q_art_half_fix, word_array_elements_per_q, 11, "ART-HALF-FIX").
-cite_line(word_elements_per_q_art_half_fix, "sys/cold/qcom.lisp", 674).
-array_type_value(word_elements_per_q_art_half_fix, 2).
-array_type_entry(word_elements_per_q_art_reg_pdl, word_array_elements_per_q, 12, "ART-REG-PDL").
-cite_line(word_elements_per_q_art_reg_pdl, "sys/cold/qcom.lisp", 675).
-array_type_value(word_elements_per_q_art_reg_pdl, 1).
-array_type_entry(word_elements_per_q_art_float, word_array_elements_per_q, 13, "ART-FLOAT").
-cite_line(word_elements_per_q_art_float, "sys/cold/qcom.lisp", 676).
-array_type_value(word_elements_per_q_art_float, -2).
-array_type_entry(word_elements_per_q_art_fps_float, word_array_elements_per_q, 14, "ART-FPS-FLOAT").
-cite_line(word_elements_per_q_art_fps_float, "sys/cold/qcom.lisp", 677).
-array_type_value(word_elements_per_q_art_fps_float, 1).
-array_type_entry(word_elements_per_q_art_fat_string, word_array_elements_per_q, 15, "ART-FAT-STRING").
-cite_line(word_elements_per_q_art_fat_string, "sys/cold/qcom.lisp", 678).
-array_type_value(word_elements_per_q_art_fat_string, 2).
-array_type_entry(word_elements_per_q_art_complex_float, word_array_elements_per_q, 16, "ART-COMPLEX-FLOAT").
-cite_line(word_elements_per_q_art_complex_float, "sys/cold/qcom.lisp", 679).
-array_type_value(word_elements_per_q_art_complex_float, -4).
-array_type_entry(word_elements_per_q_art_complex, word_array_elements_per_q, 17, "ART-COMPLEX").
-cite_line(word_elements_per_q_art_complex, "sys/cold/qcom.lisp", 680).
-array_type_value(word_elements_per_q_art_complex, -2).
-array_type_entry(word_elements_per_q_art_complex_fps_float, word_array_elements_per_q, 18, "ART-COMPLEX-FPS-FLOAT").
-cite_line(word_elements_per_q_art_complex_fps_float, "sys/cold/qcom.lisp", 681).
-array_type_value(word_elements_per_q_art_complex_fps_float, -2).
+source(id: word_array_elements_per_q, kind: list,
+    name: "ARRAY-ELEMENTS-PER-Q") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 662).
+}
+array_type_entry(id: word_elements_per_q_art_q, list: word_array_elements_per_q,
+    ordinal: 0, array_type: "ART-Q") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 663).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_string,
+    list: word_array_elements_per_q, ordinal: 1, array_type: "ART-STRING") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 664).
+  array_type_value(value: 4).
+}
+array_type_entry(id: word_elements_per_q_art_1b,
+    list: word_array_elements_per_q, ordinal: 2, array_type: "ART-1B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 665).
+  array_type_value(value: 32).
+}
+array_type_entry(id: word_elements_per_q_art_2b,
+    list: word_array_elements_per_q, ordinal: 3, array_type: "ART-2B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 666).
+  array_type_value(value: 16).
+}
+array_type_entry(id: word_elements_per_q_art_4b,
+    list: word_array_elements_per_q, ordinal: 4, array_type: "ART-4B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 667).
+  array_type_value(value: 8).
+}
+array_type_entry(id: word_elements_per_q_art_8b,
+    list: word_array_elements_per_q, ordinal: 5, array_type: "ART-8B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 668).
+  array_type_value(value: 4).
+}
+array_type_entry(id: word_elements_per_q_art_16b,
+    list: word_array_elements_per_q, ordinal: 6, array_type: "ART-16B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 669).
+  array_type_value(value: 2).
+}
+array_type_entry(id: word_elements_per_q_art_32b,
+    list: word_array_elements_per_q, ordinal: 7, array_type: "ART-32B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 670).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_q_list,
+    list: word_array_elements_per_q, ordinal: 8, array_type: "ART-Q-LIST") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 671).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_stack_group_head,
+    list: word_array_elements_per_q, ordinal: 9,
+    array_type: "ART-STACK-GROUP-HEAD") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 672).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_special_pdl,
+    list: word_array_elements_per_q, ordinal: 10,
+    array_type: "ART-SPECIAL-PDL") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 673).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_half_fix,
+    list: word_array_elements_per_q, ordinal: 11, array_type: "ART-HALF-FIX") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 674).
+  array_type_value(value: 2).
+}
+array_type_entry(id: word_elements_per_q_art_reg_pdl,
+    list: word_array_elements_per_q, ordinal: 12, array_type: "ART-REG-PDL") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 675).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_float,
+    list: word_array_elements_per_q, ordinal: 13, array_type: "ART-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 676).
+  array_type_value(value: -2).
+}
+array_type_entry(id: word_elements_per_q_art_fps_float,
+    list: word_array_elements_per_q, ordinal: 14, array_type: "ART-FPS-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 677).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_elements_per_q_art_fat_string,
+    list: word_array_elements_per_q, ordinal: 15,
+    array_type: "ART-FAT-STRING") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 678).
+  array_type_value(value: 2).
+}
+array_type_entry(id: word_elements_per_q_art_complex_float,
+    list: word_array_elements_per_q, ordinal: 16,
+    array_type: "ART-COMPLEX-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 679).
+  array_type_value(value: -4).
+}
+array_type_entry(id: word_elements_per_q_art_complex,
+    list: word_array_elements_per_q, ordinal: 17, array_type: "ART-COMPLEX") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 680).
+  array_type_value(value: -2).
+}
+array_type_entry(id: word_elements_per_q_art_complex_fps_float,
+    list: word_array_elements_per_q, ordinal: 18,
+    array_type: "ART-COMPLEX-FPS-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 681).
+  array_type_value(value: -2).
+}
 
 % array_bits_per_element: ARRAY-BITS-PER-ELEMENT
-source(word_array_bits_per_element, list, "ARRAY-BITS-PER-ELEMENT").
-cite_line(word_array_bits_per_element, "sys/cold/qcom.lisp", 685).
-array_type_entry(word_bits_per_element_art_q, word_array_bits_per_element, 0, "ART-Q").
-cite_line(word_bits_per_element_art_q, "sys/cold/qcom.lisp", 686).
-array_type_entry(word_bits_per_element_art_string, word_array_bits_per_element, 1, "ART-STRING").
-cite_line(word_bits_per_element_art_string, "sys/cold/qcom.lisp", 687).
-array_type_value(word_bits_per_element_art_string, 8).
-array_type_entry(word_bits_per_element_art_1b, word_array_bits_per_element, 2, "ART-1B").
-cite_line(word_bits_per_element_art_1b, "sys/cold/qcom.lisp", 688).
-array_type_value(word_bits_per_element_art_1b, 1).
-array_type_entry(word_bits_per_element_art_2b, word_array_bits_per_element, 3, "ART-2B").
-cite_line(word_bits_per_element_art_2b, "sys/cold/qcom.lisp", 689).
-array_type_value(word_bits_per_element_art_2b, 2).
-array_type_entry(word_bits_per_element_art_4b, word_array_bits_per_element, 4, "ART-4B").
-cite_line(word_bits_per_element_art_4b, "sys/cold/qcom.lisp", 690).
-array_type_value(word_bits_per_element_art_4b, 4).
-array_type_entry(word_bits_per_element_art_8b, word_array_bits_per_element, 5, "ART-8B").
-cite_line(word_bits_per_element_art_8b, "sys/cold/qcom.lisp", 691).
-array_type_value(word_bits_per_element_art_8b, 8).
-array_type_entry(word_bits_per_element_art_16b, word_array_bits_per_element, 6, "ART-16B").
-cite_line(word_bits_per_element_art_16b, "sys/cold/qcom.lisp", 692).
-array_type_value(word_bits_per_element_art_16b, 16).
-array_type_entry(word_bits_per_element_art_32b, word_array_bits_per_element, 7, "ART-32B").
-cite_line(word_bits_per_element_art_32b, "sys/cold/qcom.lisp", 693).
-array_type_value(word_bits_per_element_art_32b, 24).
-array_type_entry(word_bits_per_element_art_q_list, word_array_bits_per_element, 8, "ART-Q-LIST").
-cite_line(word_bits_per_element_art_q_list, "sys/cold/qcom.lisp", 694).
-array_type_entry(word_bits_per_element_art_stack_group_head, word_array_bits_per_element, 9, "ART-STACK-GROUP-HEAD").
-cite_line(word_bits_per_element_art_stack_group_head, "sys/cold/qcom.lisp", 695).
-array_type_entry(word_bits_per_element_art_special_pdl, word_array_bits_per_element, 10, "ART-SPECIAL-PDL").
-cite_line(word_bits_per_element_art_special_pdl, "sys/cold/qcom.lisp", 696).
-array_type_entry(word_bits_per_element_art_half_fix, word_array_bits_per_element, 11, "ART-HALF-FIX").
-cite_line(word_bits_per_element_art_half_fix, "sys/cold/qcom.lisp", 697).
-array_type_value(word_bits_per_element_art_half_fix, 16).
-array_type_entry(word_bits_per_element_art_reg_pdl, word_array_bits_per_element, 12, "ART-REG-PDL").
-cite_line(word_bits_per_element_art_reg_pdl, "sys/cold/qcom.lisp", 698).
-array_type_entry(word_bits_per_element_art_float, word_array_bits_per_element, 13, "ART-FLOAT").
-cite_line(word_bits_per_element_art_float, "sys/cold/qcom.lisp", 699).
-array_type_value(word_bits_per_element_art_float, 32).
-array_type_entry(word_bits_per_element_art_fps_float, word_array_bits_per_element, 14, "ART-FPS-FLOAT").
-cite_line(word_bits_per_element_art_fps_float, "sys/cold/qcom.lisp", 700).
-array_type_value(word_bits_per_element_art_fps_float, 32).
-array_type_entry(word_bits_per_element_art_fat_string, word_array_bits_per_element, 15, "ART-FAT-STRING").
-cite_line(word_bits_per_element_art_fat_string, "sys/cold/qcom.lisp", 701).
-array_type_value(word_bits_per_element_art_fat_string, 16).
-array_type_entry(word_bits_per_element_art_complex_float, word_array_bits_per_element, 16, "ART-COMPLEX-FLOAT").
-cite_line(word_bits_per_element_art_complex_float, "sys/cold/qcom.lisp", 702).
-array_type_value(word_bits_per_element_art_complex_float, 32).
-array_type_entry(word_bits_per_element_art_complex, word_array_bits_per_element, 17, "ART-COMPLEX").
-cite_line(word_bits_per_element_art_complex, "sys/cold/qcom.lisp", 703).
-array_type_value(word_bits_per_element_art_complex, 32).
-array_type_entry(word_bits_per_element_art_complex_fps_float, word_array_bits_per_element, 18, "ART-COMPLEX-FPS-FLOAT").
-cite_line(word_bits_per_element_art_complex_fps_float, "sys/cold/qcom.lisp", 704).
-array_type_value(word_bits_per_element_art_complex_fps_float, 32).
+source(id: word_array_bits_per_element, kind: list,
+    name: "ARRAY-BITS-PER-ELEMENT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 685).
+}
+array_type_entry(id: word_bits_per_element_art_q,
+    list: word_array_bits_per_element, ordinal: 0, array_type: "ART-Q") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 686).
+}
+array_type_entry(id: word_bits_per_element_art_string,
+    list: word_array_bits_per_element, ordinal: 1, array_type: "ART-STRING") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 687).
+  array_type_value(value: 8).
+}
+array_type_entry(id: word_bits_per_element_art_1b,
+    list: word_array_bits_per_element, ordinal: 2, array_type: "ART-1B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 688).
+  array_type_value(value: 1).
+}
+array_type_entry(id: word_bits_per_element_art_2b,
+    list: word_array_bits_per_element, ordinal: 3, array_type: "ART-2B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 689).
+  array_type_value(value: 2).
+}
+array_type_entry(id: word_bits_per_element_art_4b,
+    list: word_array_bits_per_element, ordinal: 4, array_type: "ART-4B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 690).
+  array_type_value(value: 4).
+}
+array_type_entry(id: word_bits_per_element_art_8b,
+    list: word_array_bits_per_element, ordinal: 5, array_type: "ART-8B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 691).
+  array_type_value(value: 8).
+}
+array_type_entry(id: word_bits_per_element_art_16b,
+    list: word_array_bits_per_element, ordinal: 6, array_type: "ART-16B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 692).
+  array_type_value(value: 16).
+}
+array_type_entry(id: word_bits_per_element_art_32b,
+    list: word_array_bits_per_element, ordinal: 7, array_type: "ART-32B") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 693).
+  array_type_value(value: 24).
+}
+array_type_entry(id: word_bits_per_element_art_q_list,
+    list: word_array_bits_per_element, ordinal: 8, array_type: "ART-Q-LIST") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 694).
+}
+array_type_entry(id: word_bits_per_element_art_stack_group_head,
+    list: word_array_bits_per_element, ordinal: 9,
+    array_type: "ART-STACK-GROUP-HEAD") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 695).
+}
+array_type_entry(id: word_bits_per_element_art_special_pdl,
+    list: word_array_bits_per_element, ordinal: 10,
+    array_type: "ART-SPECIAL-PDL") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 696).
+}
+array_type_entry(id: word_bits_per_element_art_half_fix,
+    list: word_array_bits_per_element, ordinal: 11,
+    array_type: "ART-HALF-FIX") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 697).
+  array_type_value(value: 16).
+}
+array_type_entry(id: word_bits_per_element_art_reg_pdl,
+    list: word_array_bits_per_element, ordinal: 12, array_type: "ART-REG-PDL") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 698).
+}
+array_type_entry(id: word_bits_per_element_art_float,
+    list: word_array_bits_per_element, ordinal: 13, array_type: "ART-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 699).
+  array_type_value(value: 32).
+}
+array_type_entry(id: word_bits_per_element_art_fps_float,
+    list: word_array_bits_per_element, ordinal: 14,
+    array_type: "ART-FPS-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 700).
+  array_type_value(value: 32).
+}
+array_type_entry(id: word_bits_per_element_art_fat_string,
+    list: word_array_bits_per_element, ordinal: 15,
+    array_type: "ART-FAT-STRING") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 701).
+  array_type_value(value: 16).
+}
+array_type_entry(id: word_bits_per_element_art_complex_float,
+    list: word_array_bits_per_element, ordinal: 16,
+    array_type: "ART-COMPLEX-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 702).
+  array_type_value(value: 32).
+}
+array_type_entry(id: word_bits_per_element_art_complex,
+    list: word_array_bits_per_element, ordinal: 17, array_type: "ART-COMPLEX") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 703).
+  array_type_value(value: 32).
+}
+array_type_entry(id: word_bits_per_element_art_complex_fps_float,
+    list: word_array_bits_per_element, ordinal: 18,
+    array_type: "ART-COMPLEX-FPS-FLOAT") {
+  cite_line(file: "sys/cold/qcom.lisp", line: 704).
+  array_type_value(value: 32).
+}

@@ -6,239 +6,239 @@
 % format). What must hold of them is rules/state-image.dl, which also says
 % what each relation means; docs/profile-datalog.md is the design.
 
-image_version(3).
+image_version(version: 3).
 
 % The sections, in file order.
-section("IDNT", 0).
-section_layout("IDNT", idnt).
-section("CPU", 1).
-section_layout("CPU", cpu).
-section("AMEM", 2).
-section_layout("AMEM", amem).
-section("PDLB", 3).
-section_layout("PDLB", pdlb).
-section("MAPS", 4).
-section_layout("MAPS", maps).
-section("IMEM", 5).
-section_layout("IMEM", imem).
-optional_section("IMEM").
-section("DMEM", 6).
-section_layout("DMEM", dmem).
-optional_section("DMEM").
-section("PMEM", 7).
-section_layout("PMEM", pmem).
-section("DISK", 8).
-section_layout("DISK", disk).
-section("DEVS", 9).
-devs_section("DEVS").
-section("END", 10).
-section_layout("END", end).
+section(tag: "IDNT", ordinal: 0).
+section_layout(tag: "IDNT", layout: idnt).
+section(tag: "CPU", ordinal: 1).
+section_layout(tag: "CPU", layout: cpu).
+section(tag: "AMEM", ordinal: 2).
+section_layout(tag: "AMEM", layout: amem).
+section(tag: "PDLB", ordinal: 3).
+section_layout(tag: "PDLB", layout: pdlb).
+section(tag: "MAPS", ordinal: 4).
+section_layout(tag: "MAPS", layout: maps).
+section(tag: "IMEM", ordinal: 5).
+section_layout(tag: "IMEM", layout: imem).
+optional_section(tag: "IMEM").
+section(tag: "DMEM", ordinal: 6).
+section_layout(tag: "DMEM", layout: dmem).
+optional_section(tag: "DMEM").
+section(tag: "PMEM", ordinal: 7).
+section_layout(tag: "PMEM", layout: pmem).
+section(tag: "DISK", ordinal: 8).
+section_layout(tag: "DISK", layout: disk).
+section(tag: "DEVS", ordinal: 9).
+devs_section(tag: "DEVS").
+section(tag: "END", ordinal: 10).
+section_layout(tag: "END", layout: end).
 
 % Layout header.
-layout(header, 0).
-contract_table(header, 1).
-field(header, magic, 0, bytes, 1).
-byte_string(header, magic, 8).
-checked(header, magic, "F3").
-field(header, version, 8, u32, 1).
-checked(header, version, "F4").
-field(header, count, 12, u32, 1).
-checked(header, count, "F6").
-field(header, size, 16, u64, 1).
-checked(header, size, "F1").
-field(header, reserved, 24, u64, 1).
-checked(header, reserved, "F5").
+layout(name: header, ordinal: 0).
+contract_table(layout: header, table: 1).
+field(layout: header, name: magic, offset: 0, type: bytes, count: 1).
+byte_string(layout: header, name: magic, bytes: 8).
+checked(layout: header, name: magic, rule: "F3").
+field(layout: header, name: version, offset: 8, type: u32, count: 1).
+checked(layout: header, name: version, rule: "F4").
+field(layout: header, name: count, offset: 12, type: u32, count: 1).
+checked(layout: header, name: count, rule: "F6").
+field(layout: header, name: size, offset: 16, type: u64, count: 1).
+checked(layout: header, name: size, rule: "F1").
+field(layout: header, name: reserved, offset: 24, type: u64, count: 1).
+checked(layout: header, name: reserved, rule: "F5").
 
 % Layout section.
-layout(section, 1).
-contract_table(section, 2).
-field(section, tag, 0, bytes, 1).
-byte_string(section, tag, 4).
-checked(section, tag, "F10").
-field(section, reserved, 4, u32, 1).
-checked(section, reserved, "F9").
-field(section, length, 8, u64, 1).
-checked(section, length, "F7").
+layout(name: section, ordinal: 1).
+contract_table(layout: section, table: 2).
+field(layout: section, name: tag, offset: 0, type: bytes, count: 1).
+byte_string(layout: section, name: tag, bytes: 4).
+checked(layout: section, name: tag, rule: "F10").
+field(layout: section, name: reserved, offset: 4, type: u32, count: 1).
+checked(layout: section, name: reserved, rule: "F9").
+field(layout: section, name: length, offset: 8, type: u64, count: 1).
+checked(layout: section, name: length, rule: "F7").
 
 % Layout idnt.
-layout(idnt, 2).
-contract_table(idnt, 3).
-field(idnt, profile, 0, bytes, 1).
-byte_string(idnt, profile, 16).
-checked(idnt, profile, "I1").
-field(idnt, block_bytes, 16, u32, 1).
-checked(idnt, block_bytes, "I2").
-field(idnt, disk_blocks, 20, u32, 1).
-checked(idnt, disk_blocks, "I3").
-field(idnt, reserved, 24, u64, 1).
-reserved(idnt, reserved).
-field(idnt, disk_sha256, 32, bytes, 1).
-byte_string(idnt, disk_sha256, 32).
-any(idnt, disk_sha256).
-nested(idnt, band, 64, partition).
-nested(idnt, microload, 112, partition).
-field(idnt, prom_sha256, 160, bytes, 1).
-byte_string(idnt, prom_sha256, 32).
-checked(idnt, prom_sha256, "I5").
-field(idnt, imem_sha256, 192, bytes, 1).
-byte_string(idnt, imem_sha256, 32).
-checked(idnt, imem_sha256, "M2").
-field(idnt, dmem_sha256, 224, bytes, 1).
-byte_string(idnt, dmem_sha256, 32).
-checked(idnt, dmem_sha256, "M2").
+layout(name: idnt, ordinal: 2).
+contract_table(layout: idnt, table: 3).
+field(layout: idnt, name: profile, offset: 0, type: bytes, count: 1).
+byte_string(layout: idnt, name: profile, bytes: 16).
+checked(layout: idnt, name: profile, rule: "I1").
+field(layout: idnt, name: block_bytes, offset: 16, type: u32, count: 1).
+checked(layout: idnt, name: block_bytes, rule: "I2").
+field(layout: idnt, name: disk_blocks, offset: 20, type: u32, count: 1).
+checked(layout: idnt, name: disk_blocks, rule: "I3").
+field(layout: idnt, name: reserved, offset: 24, type: u64, count: 1).
+reserved(layout: idnt, name: reserved).
+field(layout: idnt, name: disk_sha256, offset: 32, type: bytes, count: 1).
+byte_string(layout: idnt, name: disk_sha256, bytes: 32).
+any(layout: idnt, name: disk_sha256).
+nested(layout: idnt, name: band, offset: 64, sub: partition).
+nested(layout: idnt, name: microload, offset: 112, sub: partition).
+field(layout: idnt, name: prom_sha256, offset: 160, type: bytes, count: 1).
+byte_string(layout: idnt, name: prom_sha256, bytes: 32).
+checked(layout: idnt, name: prom_sha256, rule: "I5").
+field(layout: idnt, name: imem_sha256, offset: 192, type: bytes, count: 1).
+byte_string(layout: idnt, name: imem_sha256, bytes: 32).
+checked(layout: idnt, name: imem_sha256, rule: "M2").
+field(layout: idnt, name: dmem_sha256, offset: 224, type: bytes, count: 1).
+byte_string(layout: idnt, name: dmem_sha256, bytes: 32).
+checked(layout: idnt, name: dmem_sha256, rule: "M2").
 
 % Layout partition.
-layout(partition, 3).
-contract_table(partition, 4).
-field(partition, name, 0, bytes, 1).
-byte_string(partition, name, 4).
-checked(partition, name, "I4").
-field(partition, first, 4, u32, 1).
-checked(partition, first, "I4").
-field(partition, length, 8, u32, 1).
-checked(partition, length, "I4").
-field(partition, reserved, 12, u32, 1).
-reserved(partition, reserved).
-field(partition, sha256, 16, bytes, 1).
-byte_string(partition, sha256, 32).
-any(partition, sha256).
+layout(name: partition, ordinal: 3).
+contract_table(layout: partition, table: 4).
+field(layout: partition, name: name, offset: 0, type: bytes, count: 1).
+byte_string(layout: partition, name: name, bytes: 4).
+checked(layout: partition, name: name, rule: "I4").
+field(layout: partition, name: first, offset: 4, type: u32, count: 1).
+checked(layout: partition, name: first, rule: "I4").
+field(layout: partition, name: length, offset: 8, type: u32, count: 1).
+checked(layout: partition, name: length, rule: "I4").
+field(layout: partition, name: reserved, offset: 12, type: u32, count: 1).
+reserved(layout: partition, name: reserved).
+field(layout: partition, name: sha256, offset: 16, type: bytes, count: 1).
+byte_string(layout: partition, name: sha256, bytes: 32).
+any(layout: partition, name: sha256).
 
 % Layout cpu.
-layout(cpu, 4).
-contract_table(cpu, 5).
-field(cpu, steps, 0, u64, 1).
-checked(cpu, steps, "C4").
-field(cpu, icount, 8, u64, 1).
-checked(cpu, icount, "C4").
-field(cpu, vtime, 16, u64, 1).
-checked(cpu, vtime, "C4").
-field(cpu, next_tick, 24, u64, 1).
-checked(cpu, next_tick, "C3").
-field(cpu, timer_due, 32, u64, 1).
-checked(cpu, timer_due, "C4").
-field(cpu, events_delivered, 40, u64, 1).
-checked(cpu, events_delivered, "C4").
-field(cpu, oa, 48, u64, 1).
-value(cpu, oa, 0o7777777777777777).
-field(cpu, cs_word, 56, u64, 1).
-value(cpu, cs_word, 0o7777777777777777).
-field(cpu, flags, 64, u32, 1).
-value(cpu, flags, 0o1).
-field(cpu, bits, 68, u32, 1).
-value(cpu, bits, 0o177).
-field(cpu, q, 72, u32, 1).
-value(cpu, q, 0o37777777777).
-field(cpu, vma, 76, u32, 1).
-value(cpu, vma, 0o37777777777).
-field(cpu, md, 80, u32, 1).
-value(cpu, md, 0o37777777777).
-field(cpu, md_word, 84, u32, 1).
-value(cpu, md_word, 0o37777777777).
-field(cpu, lc, 88, u32, 1).
-value(cpu, lc, 0o377777777).
-field(cpu, intctl, 92, u32, 1).
-value(cpu, intctl, 0o7400000000).
-field(cpu, upc, 96, u16, 1).
-value(cpu, upc, 0o37777).
-field(cpu, unpc, 98, u16, 1).
-value(cpu, unpc, 0o37777).
-field(cpu, cs_address, 100, u16, 1).
-value(cpu, cs_address, 0o37777).
-field(cpu, dispatch_constant, 102, u16, 1).
-value(cpu, dispatch_constant, 0o1777).
-field(cpu, pdl_pointer, 104, u16, 1).
-value(cpu, pdl_pointer, 0o1777).
-field(cpu, pdl_index, 106, u16, 1).
-value(cpu, pdl_index, 0o1777).
-field(cpu, spc_pointer, 108, u8, 1).
-value(cpu, spc_pointer, 0o37).
-field(cpu, md_due, 109, u8, 1).
-checked(cpu, md_due, "C1").
-field(cpu, mode, 110, u8, 1).
-value(cpu, mode, 0o377).
-field(cpu, reserved, 111, u8, 1).
-reserved(cpu, reserved).
-field(cpu, opc, 112, u16, 8).
-value(cpu, opc, 0o37777).
-field(cpu, spc, 128, u32, 32).
-value(cpu, spc, 0o1777777).
-field(cpu, m, 256, u32, 32).
-value(cpu, m, 0o37777777777).
+layout(name: cpu, ordinal: 4).
+contract_table(layout: cpu, table: 5).
+field(layout: cpu, name: steps, offset: 0, type: u64, count: 1).
+checked(layout: cpu, name: steps, rule: "C4").
+field(layout: cpu, name: icount, offset: 8, type: u64, count: 1).
+checked(layout: cpu, name: icount, rule: "C4").
+field(layout: cpu, name: vtime, offset: 16, type: u64, count: 1).
+checked(layout: cpu, name: vtime, rule: "C4").
+field(layout: cpu, name: next_tick, offset: 24, type: u64, count: 1).
+checked(layout: cpu, name: next_tick, rule: "C3").
+field(layout: cpu, name: timer_due, offset: 32, type: u64, count: 1).
+checked(layout: cpu, name: timer_due, rule: "C4").
+field(layout: cpu, name: events_delivered, offset: 40, type: u64, count: 1).
+checked(layout: cpu, name: events_delivered, rule: "C4").
+field(layout: cpu, name: oa, offset: 48, type: u64, count: 1).
+value(layout: cpu, name: oa, mask: 0o7777777777777777).
+field(layout: cpu, name: cs_word, offset: 56, type: u64, count: 1).
+value(layout: cpu, name: cs_word, mask: 0o7777777777777777).
+field(layout: cpu, name: flags, offset: 64, type: u32, count: 1).
+value(layout: cpu, name: flags, mask: 0o1).
+field(layout: cpu, name: bits, offset: 68, type: u32, count: 1).
+value(layout: cpu, name: bits, mask: 0o177).
+field(layout: cpu, name: q, offset: 72, type: u32, count: 1).
+value(layout: cpu, name: q, mask: 0o37777777777).
+field(layout: cpu, name: vma, offset: 76, type: u32, count: 1).
+value(layout: cpu, name: vma, mask: 0o37777777777).
+field(layout: cpu, name: md, offset: 80, type: u32, count: 1).
+value(layout: cpu, name: md, mask: 0o37777777777).
+field(layout: cpu, name: md_word, offset: 84, type: u32, count: 1).
+value(layout: cpu, name: md_word, mask: 0o37777777777).
+field(layout: cpu, name: lc, offset: 88, type: u32, count: 1).
+value(layout: cpu, name: lc, mask: 0o377777777).
+field(layout: cpu, name: intctl, offset: 92, type: u32, count: 1).
+value(layout: cpu, name: intctl, mask: 0o7400000000).
+field(layout: cpu, name: upc, offset: 96, type: u16, count: 1).
+value(layout: cpu, name: upc, mask: 0o37777).
+field(layout: cpu, name: unpc, offset: 98, type: u16, count: 1).
+value(layout: cpu, name: unpc, mask: 0o37777).
+field(layout: cpu, name: cs_address, offset: 100, type: u16, count: 1).
+value(layout: cpu, name: cs_address, mask: 0o37777).
+field(layout: cpu, name: dispatch_constant, offset: 102, type: u16, count: 1).
+value(layout: cpu, name: dispatch_constant, mask: 0o1777).
+field(layout: cpu, name: pdl_pointer, offset: 104, type: u16, count: 1).
+value(layout: cpu, name: pdl_pointer, mask: 0o1777).
+field(layout: cpu, name: pdl_index, offset: 106, type: u16, count: 1).
+value(layout: cpu, name: pdl_index, mask: 0o1777).
+field(layout: cpu, name: spc_pointer, offset: 108, type: u8, count: 1).
+value(layout: cpu, name: spc_pointer, mask: 0o37).
+field(layout: cpu, name: md_due, offset: 109, type: u8, count: 1).
+checked(layout: cpu, name: md_due, rule: "C1").
+field(layout: cpu, name: mode, offset: 110, type: u8, count: 1).
+value(layout: cpu, name: mode, mask: 0o377).
+field(layout: cpu, name: reserved, offset: 111, type: u8, count: 1).
+reserved(layout: cpu, name: reserved).
+field(layout: cpu, name: opc, offset: 112, type: u16, count: 8).
+value(layout: cpu, name: opc, mask: 0o37777).
+field(layout: cpu, name: spc, offset: 128, type: u32, count: 32).
+value(layout: cpu, name: spc, mask: 0o1777777).
+field(layout: cpu, name: m, offset: 256, type: u32, count: 32).
+value(layout: cpu, name: m, mask: 0o37777777777).
 
 % Layout amem.
-layout(amem, 5).
-field(amem, words, 0, u32, 1024).
-any(amem, words).
+layout(name: amem, ordinal: 5).
+field(layout: amem, name: words, offset: 0, type: u32, count: 1024).
+any(layout: amem, name: words).
 
 % Layout pdlb.
-layout(pdlb, 6).
-field(pdlb, words, 0, u32, 1024).
-any(pdlb, words).
+layout(name: pdlb, ordinal: 6).
+field(layout: pdlb, name: words, offset: 0, type: u32, count: 1024).
+any(layout: pdlb, name: words).
 
 % Layout maps.
-layout(maps, 7).
-field(maps, level_1, 0, u8, 2048).
-value(maps, level_1, 0o37).
-field(maps, level_2, 2048, u32, 1024).
-value(maps, level_2, 0o77777777).
+layout(name: maps, ordinal: 7).
+field(layout: maps, name: level_1, offset: 0, type: u8, count: 2048).
+value(layout: maps, name: level_1, mask: 0o37).
+field(layout: maps, name: level_2, offset: 2048, type: u32, count: 1024).
+value(layout: maps, name: level_2, mask: 0o77777777).
 
 % Layout imem.
-layout(imem, 8).
-field(imem, words, 0, u64, 16384).
-value(imem, words, 0o7777777777777777).
+layout(name: imem, ordinal: 8).
+field(layout: imem, name: words, offset: 0, type: u64, count: 16384).
+value(layout: imem, name: words, mask: 0o7777777777777777).
 
 % Layout dmem.
-layout(dmem, 9).
-field(dmem, words, 0, u32, 2048).
-value(dmem, words, 0o377777).
+layout(name: dmem, ordinal: 9).
+field(layout: dmem, name: words, offset: 0, type: u32, count: 2048).
+value(layout: dmem, name: words, mask: 0o377777).
 
 % Layout pmem.
-layout(pmem, 10).
-contract_table(pmem, 6).
-records(pmem, 16, frame).
-field(pmem, frame_words, 0, u32, 1).
-checked(pmem, frame_words, "P1").
-field(pmem, frames, 4, u32, 1).
-checked(pmem, frames, "P2").
-field(pmem, recorded, 8, u32, 1).
-checked(pmem, recorded, "P3").
-field(pmem, reserved, 12, u32, 1).
-reserved(pmem, reserved).
+layout(name: pmem, ordinal: 10).
+contract_table(layout: pmem, table: 6).
+records(layout: pmem, offset: 16, record: frame).
+field(layout: pmem, name: frame_words, offset: 0, type: u32, count: 1).
+checked(layout: pmem, name: frame_words, rule: "P1").
+field(layout: pmem, name: frames, offset: 4, type: u32, count: 1).
+checked(layout: pmem, name: frames, rule: "P2").
+field(layout: pmem, name: recorded, offset: 8, type: u32, count: 1).
+checked(layout: pmem, name: recorded, rule: "P3").
+field(layout: pmem, name: reserved, offset: 12, type: u32, count: 1).
+reserved(layout: pmem, name: reserved).
 
 % Layout frame.
-layout(frame, 11).
-field(frame, number, 0, u32, 1).
-checked(frame, number, "P4").
-field(frame, reserved, 4, u32, 1).
-reserved(frame, reserved).
-field(frame, words, 8, u32, 256).
-any(frame, words).
+layout(name: frame, ordinal: 11).
+field(layout: frame, name: number, offset: 0, type: u32, count: 1).
+checked(layout: frame, name: number, rule: "P4").
+field(layout: frame, name: reserved, offset: 4, type: u32, count: 1).
+reserved(layout: frame, name: reserved).
+field(layout: frame, name: words, offset: 8, type: u32, count: 256).
+any(layout: frame, name: words).
 
 % Layout disk.
-layout(disk, 12).
-contract_table(disk, 7).
-records(disk, 32, block).
-field(disk, block_bytes, 0, u32, 1).
-checked(disk, block_bytes, "K1").
-field(disk, recorded, 4, u32, 1).
-checked(disk, recorded, "K2").
-field(disk, generation, 8, u64, 1).
-checked(disk, generation, "C4").
-field(disk, overlay, 16, bytes, 1).
-byte_string(disk, overlay, 16).
-checked(disk, overlay, "K6").
+layout(name: disk, ordinal: 12).
+contract_table(layout: disk, table: 7).
+records(layout: disk, offset: 32, record: block).
+field(layout: disk, name: block_bytes, offset: 0, type: u32, count: 1).
+checked(layout: disk, name: block_bytes, rule: "K1").
+field(layout: disk, name: recorded, offset: 4, type: u32, count: 1).
+checked(layout: disk, name: recorded, rule: "K2").
+field(layout: disk, name: generation, offset: 8, type: u64, count: 1).
+checked(layout: disk, name: generation, rule: "C4").
+field(layout: disk, name: overlay, offset: 16, type: bytes, count: 1).
+byte_string(layout: disk, name: overlay, bytes: 16).
+checked(layout: disk, name: overlay, rule: "K6").
 
 % Layout block.
-layout(block, 13).
-field(block, number, 0, u32, 1).
-checked(block, number, "K3").
-field(block, reserved, 4, u32, 1).
-reserved(block, reserved).
-field(block, bytes, 8, u8, 1024).
-any(block, bytes).
+layout(name: block, ordinal: 13).
+field(layout: block, name: number, offset: 0, type: u32, count: 1).
+checked(layout: block, name: number, rule: "K3").
+field(layout: block, name: reserved, offset: 4, type: u32, count: 1).
+reserved(layout: block, name: reserved).
+field(layout: block, name: bytes, offset: 8, type: u8, count: 1024).
+any(layout: block, name: bytes).
 
 % Layout end.
-layout(end, 14).
-field(end, sha256, 0, bytes, 1).
-byte_string(end, sha256, 32).
-checked(end, sha256, "D1").
+layout(name: end, ordinal: 14).
+field(layout: end, name: sha256, offset: 0, type: bytes, count: 1).
+byte_string(layout: end, name: sha256, bytes: 32).
+checked(layout: end, name: sha256, rule: "D1").

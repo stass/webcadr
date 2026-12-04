@@ -7,6 +7,7 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/objects"
 require_relative "../../tools/lib/lm/profile/objects_facts"
+require_relative "fact_text"
 
 # Runs the objects extractor on invented miniatures of its six release
 # files. Only the identifiers the extractor looks for are real: the file
@@ -266,7 +267,10 @@ class TestProfileObjects < Minitest::Test
   # as its JSON text holds it: plain values.
   def written_record = JSON.parse(P.dump(P.document(table: "objects", archive: ARCHIVE, sections: extract)))
 
-  def write(record) = LM::Profile::ObjectsFacts.write(record)
+  # The declared columns, to read written facts one per line (FactText).
+  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+
+  def write(record) = FactText.flatten(LM::Profile::ObjectsFacts.write(record), columns: COLUMNS)
 
   def test_the_record_is_written_as_facts
     facts = write(written_record)

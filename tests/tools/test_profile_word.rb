@@ -5,6 +5,7 @@
 require "digest"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/word"
+require_relative "fact_text"
 
 # Runs the word extractor on an invented miniature of the constants file:
 # the list names are the ones the extractor looks for, the contents are made
@@ -155,10 +156,14 @@ class TestProfileWord < Minitest::Test
   end
 
   # The text profiles/100/extract writes as word.dl, from the miniature.
+  # The declared columns, to read written facts one per line (FactText).
+  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+
   def facts
     archive = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
     P::Facts.write(table: "word", archive:, files: { "sys/cold/mini.lisp" => Digest::SHA256.hexdigest(MINI) },
                    schema: P::Word::SCHEMA, sections: P::Word.facts(table))
+            .then { FactText.flatten(_1, columns: COLUMNS) }
   end
 
   def test_facts_name_the_archive_and_the_cited_file_and_write_deterministically

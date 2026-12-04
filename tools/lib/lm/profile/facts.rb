@@ -11,16 +11,20 @@ module LM
     # (docs/profile-datalog.md section 2, "Extracted tables"). An extractor
     # builds Fact values grouped in Sections, and write turns them into the
     # file: a fixed header, the archive and every release file the
-    # citations name, then the sections in the order given, one fact per
-    # line. Every value is checked against the table's schema and against
-    # what awklog and an ASCII source file can hold, so a value the facts
-    # cannot carry fails here, at extraction, and never reaches a run.
+    # citations name, then the sections in the order given. Each fact names
+    # its arguments, keeps to WIDTH columns where it can, and an entity's
+    # facts (a fact whose first column is id, and the facts directly after
+    # it whose first value is that id, other than another entity) are
+    # written as one block (format_lines). Every value is checked against
+    # the table's schema and against what awklog and an ASCII source file
+    # can hold, so a value the facts cannot carry fails here, at
+    # extraction, and never reaches a run.
     #
     # The schema has the shape LM::Datalog.load's columns take, so a
     # table's loader reads the relations with the same column lists its
-    # extractor writes. Only this module knows the syntax: format_fact and
-    # format_value the facts, header and format_section the comments and
-    # the layout.
+    # extractor writes. Only this module writes the syntax: format_lines,
+    # format_fact and format_value the facts, header and section_lines the
+    # comments; LM::Datalog::FactsText reads it back.
     module Facts
       # One fact: its relation and its values by column name.
       Fact = Data.define(:relation, :values)
@@ -38,6 +42,9 @@ module LM
         **Datalog::MARKS
       }.freeze
 
+      # The columns a fact's lines keep to where they can: a longer fact
+      # breaks between its arguments, a longer string into adjacent literals.
+      WIDTH = 80
       # awklog's exact integer range.
       INTEGER_LIMIT = (2**53) - 1
       # awklog reads a word of at most 65536 bytes.
@@ -88,25 +95,20 @@ module LM
 
         head = Section.new(comment: nil,
                            facts: [archived, *cited.map { fact("cited_file", file: _1, sha256: files.fetch(_1)) }])
-        body = [head, *sections].map { format_section(_1, schema) }
-        "#{header(about)}\n#{body.join("\n")}"
+        body = [head, *sections].map { section_lines(_1) }.inject { [*_1, "", *_2] }
+        format_lines([*header(about), "", *body], schema)
       end
 
       def extracted(table) = ["The #{symbol(table.to_sym)} table, written by profiles/100/extract from the",
                               "System 100 release; do not edit. rules/#{table}.dl and rules/metadata.dl",
                               "say what must hold of these facts; docs/profile-datalog.md is the design."]
 
-      def header(about) = <<~HEAD
-        % SPDX-License-Identifier: MIT
-        % Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
-        %
-        #{about.map { "% #{comment_text(_1)}".rstrip }.join("\n")}
-      HEAD
+      def header(about) = ["% SPDX-License-Identifier: MIT",
+                           "% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>",
+                           "%",
+                           *about.map { "% #{comment_text(_1)}".rstrip }]
 
-      def format_section(section, schema)
-        comment = section.comment&.then { "% #{comment_text(_1)}\n" }
-        "#{comment}#{section.facts.map { "#{format_fact(_1, schema)}\n" }.join}"
-      end
+      def section_lines(section) = [*section.comment&.then { "% #{comment_text(_1)}" }, *section.facts]
 
       def comment_text(text)
         return text if text.is_a?(String) && COMMENT.match?(text)
@@ -114,18 +116,25 @@ module LM
         raise ExtractError, "a facts comment is one line of printable ASCII: #{text.inspect}"
       end
 
-      # One fact as its line of a facts file, its values formatted by the
-      # schema's column types; the test cases' fact editor writes with it too.
-      def format_fact(fact, schema)
-        columns = schema.fetch(fact.relation) { raise ExtractError, "no relation #{fact.relation} in the schema" }
-        unless fact.values.keys.sort == columns.keys.sort
-          raise ExtractError, "#{fact.relation} has columns #{columns.keys.join(', ')}, " \
-                              "the fact gives #{fact.values.keys.join(', ')}"
-        end
+      # The text of a facts file whose lines are lines: a String is written
+      # as it is (a comment or a blank line), a Fact as format_fact writes
+      # it, except that a fact whose relation's first column is id heads a
+      # block of the facts directly after it whose first value is that id
+      # and whose own first column is not id:
+      #
+      #   fef_code(id: fef_header_words_entries0, table: fef_header_words,
+      #       index: 0, name: "%FEFHI-IPC", value: 0, code: 0o0) {
+      #     cite_line(file: "sys/cold/qcom.lisp", line: 761).
+      #   }
+      #
+      # Each fact inside is indented two columns and leaves out its first
+      # argument, which the block gives. A block only regroups adjacent
+      # lines, so the facts keep their order and the file states the same
+      # rows in the same order as one fact per line would.
+      def format_lines(lines, schema) = blocks(lines, schema).flat_map { format_block(_1, schema) }.join("\n") + "\n"
 
-        values = columns.map { |column, type| format_value(fact.values.fetch(column), type, "#{fact.relation}.#{column}") }
-        "#{fact.relation}(#{values.join(', ')})."
-      end
+      # One fact as the lines of a facts file, every argument named.
+      def format_fact(fact, schema) = layout(fact.relation, arguments(fact, schema), close: ".").join("\n")
 
       # A value as a facts file writes it in a column of type; where names
       # the column in an error. Public, so the rule tests edit facts as the
@@ -138,6 +147,102 @@ module LM
         in Symbol if type == Symbol then symbol(value).to_s
         else raise ExtractError, "#{where}: expected #{type.name}, got #{value.inspect}"
         end
+      end
+
+      # lines cut into blocks: a String alone, or a fact with the facts
+      # that follow it inside its block.
+      def blocks(lines, schema)
+        lines.each_with_object([]) do |line, all|
+          head = all.last&.first
+          if line.is_a?(Fact) && head.is_a?(Fact) && inside?(line, head, schema)
+            all.last << line
+          else
+            all << [line]
+          end
+        end
+      end
+
+      # Whether fact goes in the block head heads: head's first column is
+      # id, fact's first value is that id, and fact is no entity (its first
+      # column is not id) but one of head's.
+      def inside?(fact, head, schema) =
+        entity?(head, schema) && !entity?(fact, schema) &&
+        fact.values[schema.fetch(fact.relation, {}).keys.first] == head.values[:id]
+
+      def entity?(fact, schema) = schema.fetch(fact.relation, {}).keys.first == :id
+
+      def format_block(block, schema)
+        case block
+        in [String => text] then [text]
+        in [Fact => fact] then layout(fact.relation, arguments(fact, schema), close: ".")
+        in [Fact => head, *inner]
+          [*layout(head.relation, arguments(head, schema), close: " {"),
+           *inner.flat_map { layout(_1.relation, arguments(_1, schema).drop(1), close: ".", indent: "  ") },
+           "}"]
+        end
+      end
+
+      # A fact's arguments as "column: value", in the schema's column order.
+      def arguments(fact, schema)
+        columns = schema.fetch(fact.relation) { raise ExtractError, "no relation #{fact.relation} in the schema" }
+        unless fact.values.keys.sort == columns.keys.sort
+          raise ExtractError, "#{fact.relation} has columns #{columns.keys.join(', ')}, " \
+                              "the fact gives #{fact.values.keys.join(', ')}"
+        end
+
+        columns.map { |column, type| "#{column}: #{format_value(fact.values.fetch(column), type, "#{fact.relation}.#{column}")}" }
+      end
+
+      # A fact's lines: one when it fits in WIDTH columns; else its
+      # arguments filled into lines, each line after the first indented
+      # four columns more than the fact.
+      def layout(relation, arguments, close:, indent: "")
+        one = "#{indent}#{relation}#{"(#{arguments.join(', ')})" unless arguments.empty?}#{close}"
+        return [one] if one.size <= WIDTH || arguments.empty?
+
+        endings = [*Array.new(arguments.size - 1, ","), ")#{close}"]
+        arguments.zip(endings).each_with_object(["#{indent}#{relation}("]) do |(argument, ending), lines|
+          fill(lines, "#{argument}#{ending}", "#{indent}    ")
+        end
+      end
+
+      # Adds text, an argument and its ending, to lines: on the last line
+      # when it fits there and that line does not end a cut string, else on
+      # a line of its own. A string argument too long for a line of its own
+      # is cut into adjacent literals, the first on the opener's line when
+      # it is the first argument, each later one on a line indented two
+      # columns more.
+      def fill(lines, text, indent)
+        opener = lines.last.end_with?("(")
+        after_cut = lines.last.start_with?("#{indent}  \"")
+        joined = opener ? "#{lines.last}#{text}" : "#{lines.last} #{text}"
+        return lines[-1] = joined if joined.size <= WIDTH && !after_cut
+
+        literal = /\A(?<column>\w+: )"(?<body>.*)"(?<ending>[^"]*)\z/.match(text)
+        return lines << "#{indent}#{text}" if !literal || "#{indent}#{text}".size <= WIDTH
+
+        start = opener ? lines.pop : indent
+        first = "#{start}#{literal[:column]}"
+        rest = "#{indent}  "
+        units = literal[:body].scan(/\\.|./)
+        room = ->(prefix) { WIDTH - prefix.size - 2 - literal[:ending].size }
+        chunks = [cut(units, room.call(first))]
+        chunks << cut(units.drop(chunks.sum(&:size)), room.call(rest)) while chunks.sum(&:size) < units.size
+        texts = chunks.map { %("#{_1.join}") }
+        lines.push("#{first}#{texts.first}", *texts.drop(1).map { "#{rest}#{_1}" })
+        lines[-1] += literal[:ending]
+      end
+
+      # The longest run of units from the start that fits in room columns,
+      # ending after a space; a word longer than room is never cut, so it
+      # runs on to the first space after it, or to the end.
+      def cut(units, room)
+        used = 0
+        fits = units.take_while { (used += _1.size) <= room }
+        return fits if fits.size == units.size
+
+        space = fits.rindex(" ") || units.index(" ")
+        space ? units.first(space + 1) : units
       end
 
       def integer(value, where)
@@ -164,7 +269,8 @@ module LM
                             "underscores, and not #{RESERVED.join(', ')}"
       end
 
-      private_class_method :extracted, :header, :format_section, :comment_text, :integer,
+      private_class_method :extracted, :header, :section_lines, :comment_text, :blocks, :inside?,
+                           :entity?, :format_block, :arguments, :layout, :fill, :cut, :integer,
                            :string, :symbol
     end
   end

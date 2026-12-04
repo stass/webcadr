@@ -7,6 +7,7 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/isa"
 require_relative "../../tools/lib/lm/profile/isa_facts"
+require_relative "fact_text"
 
 # Runs the isa extractor on invented miniatures of its six source files:
 # the forms have the shapes the extractor reads, while the layout, values
@@ -469,7 +470,10 @@ class TestProfileIsa < Minitest::Test
   # plain values.
   def written_record(**) = JSON.parse(P.dump(P.document(table: "isa", archive: ARCHIVE, sections: table(**))))
 
-  def write(record) = LM::Profile::IsaFacts.write(record)
+  # The declared columns, to read written facts one per line (FactText).
+  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+
+  def write(record) = FactText.flatten(LM::Profile::IsaFacts.write(record), columns: COLUMNS)
 
   def test_the_record_is_written_as_facts
     facts = write(written_record)

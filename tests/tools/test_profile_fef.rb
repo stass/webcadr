@@ -7,6 +7,7 @@ require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/fef_facts"
+require_relative "fact_text"
 
 # Runs the fef extractor on invented miniatures of the files it reads:
 # the list, function and label names are the ones the extractor looks for or
@@ -607,7 +608,10 @@ class TestProfileFef < Minitest::Test
   # plain values.
   def written_record(**) = JSON.parse(P.dump(P.document(table: "fef", archive: ARCHIVE, sections: table(**))))
 
-  def write(record) = LM::Profile::FefFacts.write(record)
+  # The declared columns, to read written facts one per line (FactText).
+  COLUMNS = FactText.profile_columns(File.expand_path("../../profiles/100", __dir__))
+
+  def write(record) = FactText.flatten(LM::Profile::FefFacts.write(record), columns: COLUMNS)
 
   def test_the_record_is_written_as_facts
     facts = write(written_record)
