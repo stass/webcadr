@@ -21,7 +21,7 @@
  *
  * Bounds. Every register is a fixed field; the record's masks hold after
  * every operation. Host input is checked at the interface: a keyboard word
- * wider than 24 bits and a mouse count outside -4096 to 4096 (decimal) are
+ * wider than 24 bits and a mouse count outside -2048 to 2047 (decimal) are
  * refused with nothing changed.
  *
  * Stops. The addresses the contract stops at (764000-764076, 764114-764116,
@@ -71,8 +71,12 @@ typedef struct lm_cadr_iobd {
 #define LM_CADR_IOB_MOUSE_MIDDLE (UINT32_C(1) << 1)
 #define LM_CADR_IOB_MOUSE_HEAD (UINT32_C(1) << 2)
 
-/* The largest mouse count the host may offer, either sign (decimal). */
-#define LM_CADR_IOB_MOUSE_COUNT_MAX 4096
+/*
+ * A mouse count's range (decimal): what one TRACK-MOUSE reading carries
+ * as a 12-bit difference (device contract 7.3).
+ */
+#define LM_CADR_IOB_MOUSE_COUNT_MIN (-2048)
+#define LM_CADR_IOB_MOUSE_COUNT_MAX 2047
 
 /* Keyboard words the host queue holds (decimal). */
 #define LM_CADR_IOB_QUEUE_WORDS 64u
@@ -151,11 +155,20 @@ lm_cadr_iob_key_t lm_cadr_iob_deliver_key(lm_cadr_iob_t *iob);
 bool lm_cadr_iob_boot(lm_cadr_iob_t *iob, lm_cadr_boot_t kind);
 
 /*
- * Mouse motion (device contract 7.3): dx and dy are added to the 12-bit
- * counters modulo 4096, switches (the LM_CADR_IOB_MOUSE_ bits) replace
- * mouse_y bits 14-12, CSR bit 4 sets and, with CSR bit 1 set, vector 264
- * is raised. False, with nothing changed, under deterministic time, for a
- * count outside -4096 to 4096 or for a switch bit outside the three.
+ * A mouse event (mouse_input, device contract 7.3), under either time: dx
+ * and dy are added to the 12-bit counters modulo 4096, switches (the
+ * LM_CADR_IOB_MOUSE_ bits) replace mouse_y bits 14-12, CSR bit 4 sets and,
+ * with CSR bit 1 set, vector 264 is raised; an event that changes no
+ * counter or switch does all of this too. False, with nothing changed, for
+ * a count outside LM_CADR_IOB_MOUSE_COUNT_MIN to _MAX or a switch bit
+ * outside the three. The run loop delivers logged mouse events through it.
+ */
+bool lm_cadr_iob_take_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches);
+
+/*
+ * The host's mouse input under interactive time (device contract 7.3):
+ * lm_cadr_iob_take_mouse(). False, with nothing changed, under
+ * deterministic time, whose mouse events come only from the log.
  */
 bool lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches);
 

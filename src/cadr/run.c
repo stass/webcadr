@@ -164,6 +164,25 @@ lm_cadr_take_record(lm_cadr_t *m, lm_cadr_record_t *r)
 
 /* --- The boundary's work (engine 7.1, 9.1) -------------------------------- */
 
+/*
+ * Offers one logged event to the board: false when the board is busy with
+ * a keyboard word, so the event stays at the log's head. The counters take
+ * every mouse event; an event the board refuses, or of no known kind, is
+ * skipped and counted delivered (lm_cadr_run_t).
+ */
+static bool
+offer_event(lm_cadr_iob_t *iob, const lm_cadr_event_t *e)
+{
+	switch (e->kind) {
+	case LM_CADR_EVENT_KEY:
+		return lm_cadr_iob_offer_key(iob, e->word) != LM_CADR_IOB_KEY_BUSY;
+	case LM_CADR_EVENT_MOUSE:
+		(void)lm_cadr_iob_take_mouse(iob, e->dx, e->dy, e->switches);
+		return true;
+	}
+	return true;
+}
+
 /* The logged events that are due, in order, until the board is busy. */
 static void
 deliver_input(lm_cadr_t *m, const lm_cadr_run_t *run)
@@ -172,8 +191,7 @@ deliver_input(lm_cadr_t *m, const lm_cadr_run_t *run)
 
 	while (run->iob != NULL && c->events_delivered < run->log_count &&
 	       run->log[c->events_delivered].count <= c->icount) {
-		if (lm_cadr_iob_offer_key(run->iob, run->log[c->events_delivered].word) ==
-		    LM_CADR_IOB_KEY_BUSY)
+		if (!offer_event(run->iob, &run->log[c->events_delivered]))
 			return;
 		c->events_delivered++;
 	}

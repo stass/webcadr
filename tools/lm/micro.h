@@ -14,7 +14,7 @@
  *
  * --events LOG, for micro-record and boot (and lm trace), replays the
  *   reference's recorded event log LOG (docs/reference.md, Deterministic
- *   mode): the run loop delivers its keyboard words at their boundaries as
+ *   mode): the run loop delivers its keyboard words and mouse events at their boundaries as
  *   the reference does (lm_micro_machine_replay). A log holding anything
  *   else, or refused by the reader's checks, is refused before the run.
  *

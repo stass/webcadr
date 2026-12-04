@@ -356,12 +356,12 @@ decimal and do not decrease:
 | `N key NAME` | press and release the Space Cadet key `NAME` (`return`, `space`, `a`, ...; the fork's `sdl3-keyboard-cadet-scancodes.defs`) |
 | `N type TEXT` | press and release the key for each character of `TEXT`, up to the end of the line (letters, with Shift for capitals; digits; space and the punctuation that has its own key) |
 | `N chaos W...` | a received packet: the receive buffer's 16-bit words, octal |
-| `N mouse DX DY B` | specified, not taken: mouse motion `DX`, `DY` (decimal, -2048 to 2047) added to the I/O board's counters and the switches pressed `B` (0-7: 1 `MOUSE-L`, 2 middle, 4 `MOUSE-R`); `docs/device-contract.md` 7.3 gives its form and meaning |
+| `N mouse DX DY B` | mouse motion `DX`, `DY` (decimal, -2048 to 2047) added to the I/O board's counters and the switches pressed `B` (0-7: 1 `MOUSE-L`, 2 middle, 4 `MOUSE-R`); `docs/device-contract.md` 7.3 gives its form and meaning |
 
-The pinned fork and T0 refuse a `mouse` line as an unknown kind
-(`adapter-events.c` 309, `src/core/events.c`); `TODO.md` holds the fork's
-change and T0's, which keep the header at version 2, since a reader
-without the kind refuses a log that has it rather than misreading it.
+T0 takes a `mouse` line (`src/core/events.c`); the pinned fork refuses
+it as an unknown kind (`adapter-events.c` 309), and `TODO.md` holds the
+fork's change. The header stays at version 2, since a reader without the
+kind refuses a log that has it rather than misreading it.
 
 The guest reads the mouse only when `TRACK-MOUSE` runs, at an Xbus
 interrupt entry after a 60 Hz tick (device contract 7.3), so a script
@@ -408,8 +408,9 @@ macroinstruction only, or any other rule or tick); such a log must be
 recorded again. A script written by hand may omit the header.
 
 `lm boot`, `lm trace` and `lm micro-record` replay a log on T0 with
-`--events LOG`, delivering each `key CODE` word at its boundary as the
-reference does (`microcode-engine.md` 9.1). They refuse a log that holds
+`--events LOG`, delivering each `key CODE` word and each `mouse` event
+at its boundary as the reference does (`microcode-engine.md` 9.1;
+device contract 7.3). They refuse a log that holds
 a key name, `type` text, a `chaos` packet or a boot word, so a script is
 first replayed and recorded by the reference, which writes each key it
 delivers as `key CODE` (`tests/integration/test_replay_screen.rb` types a

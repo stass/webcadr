@@ -331,10 +331,43 @@ LM_TEST(cadr_iob_mouse_counts_wrap_at_12_bits_and_764104_clears_ready)
 	LM_CHECK(iob.state.csr == LM_CADR_IOB_CSR_MOUSE_READY);
 	LM_CHECK(reg_read(MOUSE_Y) == (07775u | 040000u));
 	LM_CHECK(iob.state.csr == 0);
-	LM_CHECK(lm_cadr_iob_mouse(&iob, 4096, 4, LM_CADR_IOB_MOUSE_TAIL));
-	LM_CHECK(iob.state.mouse_x == 5 && iob.state.mouse_y == (1u | 010000u));
-	LM_CHECK(lm_cadr_iob_mouse(&iob, -4096, 0, 0));
-	LM_CHECK(iob.state.mouse_x == 5 && iob.state.mouse_y == 1);
+	/* Y: 4093 + 2047 + 2047 - 4096 = 4091 (decimal), then + 5 wraps to 0; the switches are replaced. */
+	LM_CHECK(lm_cadr_iob_mouse(&iob, 2047, 2047, LM_CADR_IOB_MOUSE_TAIL));
+	LM_CHECK(lm_cadr_iob_mouse(&iob, -2048, 2047, LM_CADR_IOB_MOUSE_TAIL | LM_CADR_IOB_MOUSE_MIDDLE));
+	LM_CHECK(iob.state.mouse_x == 4 && iob.state.mouse_y == (07773u | 030000u));
+	LM_CHECK(lm_cadr_iob_mouse(&iob, -2048, 5, 0));
+	LM_CHECK(iob.state.mouse_x == 04004u && iob.state.mouse_y == 0);
+}
+
+LM_TEST(cadr_iob_mouse_event_that_changes_nothing_still_sets_ready)
+{
+	setup_board(false);
+	LM_CHECK(lm_cadr_iob_mouse(&iob, 0, 0, 0));
+	LM_CHECK(iob.state.csr == LM_CADR_IOB_CSR_MOUSE_READY);
+	LM_CHECK(iob.state.mouse_x == 0 && iob.state.mouse_y == 0);
+}
+
+LM_TEST(cadr_iob_mouse_raises_264_only_with_csr_bit_1)
+{
+	setup_board(false);
+	memory.busi.interrupt_status = ACCEPT_UNIBUS;
+	reg_write(CSR, LM_CADR_IOB_CSR_REMOTE_MOUSE | LM_CADR_IOB_CSR_KEYBOARD_ENABLE |
+	                   LM_CADR_IOB_CSR_CLOCK_ENABLE);
+	LM_CHECK(lm_cadr_iob_mouse(&iob, 3, 0, 0));
+	LM_CHECK(!interrupt_requested());
+	LM_CHECK(iob.state.mouse_x == 3 && (iob.state.csr & LM_CADR_IOB_CSR_MOUSE_READY) != 0);
+}
+
+LM_TEST(cadr_iob_take_mouse_is_the_device_under_either_time)
+{
+	setup_board(true);
+	LM_CHECK(lm_cadr_iob_take_mouse(&iob, -1, 1, LM_CADR_IOB_MOUSE_HEAD));
+	LM_CHECK(iob.state.mouse_x == 07777u && iob.state.mouse_y == (1u | 040000u) &&
+	         iob.state.csr == LM_CADR_IOB_CSR_MOUSE_READY);
+	LM_CHECK(!lm_cadr_iob_take_mouse(&iob, 2048, 0, 0));
+	LM_CHECK(!lm_cadr_iob_take_mouse(&iob, 0, -2049, 0));
+	LM_CHECK(!lm_cadr_iob_take_mouse(&iob, 0, 0, 010));
+	LM_CHECK(iob.state.mouse_x == 07777u && iob.state.mouse_y == (1u | 040000u));
 }
 
 LM_TEST(cadr_iob_mouse_interrupt_reaches_the_request_with_vector_264)
@@ -350,8 +383,10 @@ LM_TEST(cadr_iob_mouse_interrupt_reaches_the_request_with_vector_264)
 LM_TEST(cadr_iob_mouse_refuses_bad_input_and_deterministic_time)
 {
 	setup_board(false);
-	LM_CHECK(!lm_cadr_iob_mouse(&iob, 4097, 0, 0));
-	LM_CHECK(!lm_cadr_iob_mouse(&iob, 0, -4097, 0));
+	LM_CHECK(!lm_cadr_iob_mouse(&iob, 2048, 0, 0));
+	LM_CHECK(!lm_cadr_iob_mouse(&iob, -2049, 0, 0));
+	LM_CHECK(!lm_cadr_iob_mouse(&iob, 0, 2048, 0));
+	LM_CHECK(!lm_cadr_iob_mouse(&iob, 0, -2049, 0));
 	LM_CHECK(!lm_cadr_iob_mouse(&iob, 0, 0, 010));
 	LM_CHECK(records_equal(&iob.state, &(lm_cadr_iobd_t){0}));
 	setup_board(true);

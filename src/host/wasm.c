@@ -273,7 +273,7 @@ attach_disk(wasm_machine_t *v, uint32_t disk_blocks, uint32_t overlay_blocks)
 	return true;
 }
 
-/* The log's keyboard words, checked whole (lm/events.h); an empty log replays nothing. */
+/* The log's keyboard words and mouse events, checked whole (lm/events.h); an empty log replays nothing. */
 static bool
 read_log(wasm_machine_t *v, const uint8_t *bytes, size_t size)
 {

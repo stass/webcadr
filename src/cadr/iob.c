@@ -270,10 +270,10 @@ lm_cadr_iob_boot(lm_cadr_iob_t *iob, lm_cadr_boot_t kind)
 static bool
 mouse_count_valid(int32_t count)
 {
-	return count >= -LM_CADR_IOB_MOUSE_COUNT_MAX && count <= LM_CADR_IOB_MOUSE_COUNT_MAX;
+	return count >= LM_CADR_IOB_MOUSE_COUNT_MIN && count <= LM_CADR_IOB_MOUSE_COUNT_MAX;
 }
 
-/* A 12-bit counter plus a count in -4096 to 4096, modulo 4096. */
+/* A 12-bit counter plus a count in -2048 to 2047, modulo 4096. */
 static uint32_t
 counter_add(uint32_t counter, int32_t count)
 {
@@ -281,12 +281,11 @@ counter_add(uint32_t counter, int32_t count)
 }
 
 bool
-lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches)
+lm_cadr_iob_take_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches)
 {
 	lm_cadr_iobd_t *s = &iob->state;
 
-	if (iob->m->deterministic || !mouse_count_valid(dx) || !mouse_count_valid(dy) ||
-	    (switches & ~MOUSE_SWITCHES) != 0)
+	if (!mouse_count_valid(dx) || !mouse_count_valid(dy) || (switches & ~MOUSE_SWITCHES) != 0)
 		return false;
 	s->mouse_x = counter_add(s->mouse_x, dx);
 	s->mouse_y = counter_add(s->mouse_y, dy) | switches << MOUSE_SWITCH_SHIFT;
@@ -294,6 +293,12 @@ lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches)
 	if (s->csr & LM_CADR_IOB_CSR_MOUSE_ENABLE)
 		(void)lm_cadr_interrupt_raise_unibus(iob->memory, LM_CADR_IOB_VECTOR_MOUSE);
 	return true;
+}
+
+bool
+lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches)
+{
+	return !iob->m->deterministic && lm_cadr_iob_take_mouse(iob, dx, dy, switches);
 }
 
 void

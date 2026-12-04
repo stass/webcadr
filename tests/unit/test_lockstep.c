@@ -194,6 +194,50 @@ LM_TEST(lockstep_event_log_chaos_lines_hold_1_to_255_words)
 	    ev.words[1] == 4);
 }
 
+/* The line lm_event_log_parse refuses text at, or 0 when it accepts it. */
+static uint64_t
+refused_line(const char *text)
+{
+	static lm_event_log_t log;
+	uint64_t lineno;
+
+	return lm_event_log_parse((const uint8_t *)text, strlen(text), &log,
+	    &lineno) != NULL ? lineno : 0;
+}
+
+LM_TEST(lockstep_event_log_mouse_lines_take_7_3s_form_and_ranges)
+{
+	static lm_event_log_t log;
+	lm_event_t ev;
+	static const char *const refused[] = {
+	    "+5 0 0", "05 0 0", "-0 0 0", "2048 0 0", "-2049 0 0", "0 2048 0",
+	    "0 -05 0", "0 0 8", "0 0 07", "0 0 10", "0 0 -1", "0  0 0", "0 0 0 ",
+	    "0 0", "0 0 0 0", "0\t0 0", "- 0 0", "0 0 x", "1x 0 0", "0 0 ",
+	    "99999999999999999999999 0 0"};
+
+	LM_CHECK(parse_log("5 mouse -2048 2047 7\n6 mouse 0 0 0\n"
+	    "7 mouse 12 -1 4\n", &log) == NULL && log.events == 3);
+	LM_CHECK(log.source.next(log.source.ctx, 0, &ev) && ev.count == 5 &&
+	    ev.kind == LM_EVENT_MOUSE && ev.dx == -2048 && ev.dy == 2047 &&
+	    ev.switches == 7);
+	LM_CHECK(log.source.next(log.source.ctx, 1, &ev) &&
+	    ev.kind == LM_EVENT_MOUSE && ev.dx == 0 && ev.dy == 0 &&
+	    ev.switches == 0);
+	LM_CHECK(log.source.next(log.source.ctx, 2, &ev) && ev.count == 7 &&
+	    ev.dx == 12 && ev.dy == -1 && ev.switches == 4);
+
+	/* Each other spelling is refused, at its line. */
+	for (size_t i = 0; i < sizeof refused / sizeof refused[0]; i++) {
+		char text[128];
+
+		snprintf(text, sizeof text, "1 key 15\n2 mouse %s\n", refused[i]);
+		LM_CHECK(refused_line(text) == 2);
+	}
+	LM_CHECK(refused_line("1 mouse\n") == 1);
+	LM_CHECK(refused_line("1 mouse \n") == 1);
+	LM_CHECK(refused_line("1 mouse 0 0\n") == 1);
+}
+
 /* The rule lm_event_log_keys breaks on text, with the event's number in *index. */
 static const char *
 log_keys(const char *text, lm_cadr_event_t **events, size_t *count,
@@ -229,12 +273,30 @@ LM_TEST(lockstep_event_log_keys_are_the_run_loops_words_in_order)
 	    &events, &count, &index) == NULL);
 	LM_CHECK(count == 3 && events != NULL);
 	LM_CHECK(events[0].count == 150000000 && events[0].word == 076200121 &&
-	    events[0].reserved == 0);
+	    events[0].kind == LM_CADR_EVENT_KEY);
 	LM_CHECK(events[1].count == 150000000 && events[1].word == 076200521);
 	LM_CHECK(events[2].count == 150000002 && events[2].word == 077777777);
 	free(events);
 	LM_CHECK(log_keys("# nothing\n", &events, &count, &index) == NULL &&
 	    count == 0 && events == NULL);
+}
+
+LM_TEST(lockstep_event_log_keys_carry_mouse_events_in_log_order)
+{
+	lm_cadr_event_t *events;
+	size_t count;
+	uint64_t index;
+
+	LM_CHECK(log_keys("10 key 15\n10 mouse -2048 2047 5\n11 key 16\n",
+	    &events, &count, &index) == NULL);
+	LM_CHECK(count == 3 && events != NULL);
+	LM_CHECK(events[0].kind == LM_CADR_EVENT_KEY && events[0].word == 015);
+	LM_CHECK(events[1].kind == LM_CADR_EVENT_MOUSE && events[1].count == 10 &&
+	    events[1].dx == -2048 && events[1].dy == 2047 &&
+	    events[1].switches == 5);
+	LM_CHECK(events[2].kind == LM_CADR_EVENT_KEY && events[2].count == 11 &&
+	    events[2].word == 016);
+	free(events);
 }
 
 LM_TEST(lockstep_event_log_keys_refuse_what_the_run_loop_cannot_deliver)

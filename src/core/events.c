@@ -4,7 +4,7 @@
 /*
  * The event log reader (lm/events.h). The log is untrusted: its size and
  * line length are bounded, every byte is printable ASCII, and every line
- * is one of the four event forms with fields within their widths.
+ * is one of the five event forms with fields within their widths.
  * Provisional (docs/lockstep.md 2): key names and the words of one packet
  * are the event package's (plan S3.4); here any key name is accepted in
  * form, and only a key given by its code can be delivered. A chaos line
@@ -137,6 +137,42 @@ chaos(cursor_t *c, lm_event_t *ev, uint16_t words[LM_EVENT_CHAOS_MAX_WORDS])
 	return NULL;
 }
 
+/*
+ * A mouse count (docs/device-contract.md 7.3): `0|-?[1-9][0-9]*` within
+ * -2048 to 2047 (decimal), ending at a space or the line's end.
+ */
+static bool
+mouse_count(cursor_t *c, int32_t *out)
+{
+	bool negative = c->p < c->end && *c->p == '-';
+	cursor_t d = {c->p + (negative ? 1 : 0), c->end};
+	uint64_t v;
+
+	if (!decimal(&d, &v) || (d.p < d.end && *d.p != ' ') ||
+	    (negative && v == 0) || v > (negative ? 2048u : 2047u))
+		return false;
+	c->p = d.p;
+	*out = negative ? -(int32_t)v : (int32_t)v;
+	return true;
+}
+
+/* `mouse DX DY B`: two counts and one digit 0 to 7, single spaces. */
+static const char *
+mouse(cursor_t *c, lm_event_t *ev)
+{
+	if (!mouse_count(c, &ev->dx) || c->p == c->end || *c->p++ != ' ' ||
+	    !mouse_count(c, &ev->dy))
+		return "a mouse line's counts are not decimal within -2048 to "
+		    "2047";
+	if (c->p == c->end || *c->p++ != ' ')
+		return "a mouse line has no switches";
+	if (c->end - c->p != 1 || *c->p < '0' || *c->p > '7')
+		return "a mouse line's switches are not one digit 0 to 7";
+	ev->switches = (uint32_t)(*c->p - '0');
+	ev->kind = LM_EVENT_MOUSE;
+	return NULL;
+}
+
 /* One event line into *ev, a chaos event's words into words[]. */
 static const char *
 event(cursor_t *c, lm_event_t *ev, uint16_t words[LM_EVENT_CHAOS_MAX_WORDS])
@@ -153,7 +189,9 @@ event(cursor_t *c, lm_event_t *ev, uint16_t words[LM_EVENT_CHAOS_MAX_WORDS])
 	}
 	if (word(c, "chaos"))
 		return chaos(c, ev, words);
-	return "an event line is not key, type or chaos";
+	if (word(c, "mouse"))
+		return mouse(c, ev);
+	return "an event line is not key, type, chaos or mouse";
 }
 
 static bool
@@ -278,18 +316,29 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 	return NULL;
 }
 
-/* The rule the log's event ev breaks as a logged keyboard word, or NULL. */
+/*
+ * The log's event ev as the run loop's event into *out, or the rule it
+ * breaks.
+ */
 static const char *
-keyboard_rule(const lm_event_t *ev)
+run_event(const lm_event_t *ev, lm_cadr_event_t *out)
 {
 	switch (ev->kind) {
 	case LM_EVENT_KEY:
-		return ev->code == LM_CADR_BOOT_WORD_COLD ||
-		    ev->code == LM_CADR_BOOT_WORD_WARM
-		    ? "a boot word is not replayed" : NULL;
+		if (ev->code == LM_CADR_BOOT_WORD_COLD ||
+		    ev->code == LM_CADR_BOOT_WORD_WARM)
+			return "a boot word is not replayed";
+		*out = (lm_cadr_event_t){.count = ev->count,
+		    .kind = LM_CADR_EVENT_KEY, .word = ev->code};
+		return NULL;
+	case LM_EVENT_MOUSE:
+		*out = (lm_cadr_event_t){.count = ev->count,
+		    .kind = LM_CADR_EVENT_MOUSE, .dx = (int16_t)ev->dx,
+		    .dy = (int16_t)ev->dy, .switches = (uint8_t)ev->switches};
+		return NULL;
 	case LM_EVENT_CHAOS:
 		return "a chaos event: the run loop delivers keyboard words "
-		    "only";
+		    "and mouse events only";
 	case LM_EVENT_OTHER:
 		return "a key name or type text: only a recorded `key CODE` "
 		    "is replayed";
@@ -308,10 +357,9 @@ lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
 
 		*index = i;
 		rule = log->source.next(log->source.ctx, i, &ev)
-		    ? keyboard_rule(&ev) : "the event cannot be read";
+		    ? run_event(&ev, &events[i]) : "the event cannot be read";
 		if (rule != NULL)
 			return rule;
-		events[i] = (lm_cadr_event_t){.count = ev.count, .word = ev.code};
 	}
 	return NULL;
 }

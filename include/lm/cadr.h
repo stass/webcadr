@@ -602,14 +602,22 @@ struct lm_cadr_iob;
 struct lm_cadr_tv;
 
 /*
- * One logged keyboard word (engine 9.1; device contract 7.2): offered at
- * the first boundary whose icount, the boundaries dispatched before it,
- * is at least count, and at each boundary after while the board is busy.
+ * One logged event (engine 9.1; device contract 7.2, 7.3): offered at the
+ * first boundary whose icount, the boundaries dispatched before it, is at
+ * least count. A keyboard word is offered again at each boundary after
+ * while the board is busy; the counters take a mouse event at once.
  */
+typedef enum lm_cadr_event_kind {
+	LM_CADR_EVENT_KEY = 0, /* word, a keyboard word */
+	LM_CADR_EVENT_MOUSE    /* dx, dy and switches, a mouse event */
+} lm_cadr_event_kind_t;
+
 typedef struct lm_cadr_event {
 	uint64_t count;
-	uint32_t word;
-	uint32_t reserved; /* 0 */
+	lm_cadr_event_kind_t kind;
+	uint32_t word;     /* KEY: the keyboard word, within 24 bits */
+	int16_t dx, dy;    /* MOUSE: the counts, -2048 to 2047 (decimal) */
+	uint8_t switches;  /* MOUSE: the switches pressed, the LM_CADR_IOB_MOUSE_ bits */
 } lm_cadr_event_t;
 
 /*
@@ -621,9 +629,11 @@ typedef struct lm_cadr_event {
  * given the same one. With stop_at_boundary set the run returns BOUNDARY
  * at each boundary but one its call starts on.
  *
- * The builder of a log checks it once: each word is within 24 bits and
- * is not a boot word. The run skips a wider word unreported, and a boot
- * word would raise the boot signal inside the boundary's work.
+ * The builder of a log checks it once: each event is of a kind above,
+ * each word is within 24 bits and is not a boot word, and each mouse
+ * event is within its ranges. The run skips an event of another kind, a
+ * wider word and a mouse event out of range unreported, and a boot word
+ * would raise the boot signal inside the boundary's work.
  */
 typedef struct lm_cadr_run {
 	struct lm_cadr_iob *iob;
@@ -661,7 +671,8 @@ typedef struct lm_cadr_run {
  * (lm_cadr_tv_tick) and next_tick moves to the next multiple of
  * LM_CADR_TICK_US above vtime; the interval timer is
  * checked (lm_cadr_iob_timer); the log's due events are offered in order
- * until the board is busy.
+ * (lm_cadr_iob_offer_key, lm_cadr_iob_take_mouse) until the board is busy
+ * with a keyboard word.
  *
  * BOUNDARY is resumable and is decided before the budget and before any
  * of the boundary's work: stop->upc is the DISPATCH's address and

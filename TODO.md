@@ -701,14 +701,16 @@ that falls outside or between its packages.
 - [Medium] src/cadr/run.c `deliver_input`: the run loop trusts its
   `lm_cadr_run_t` `log` (include/lm/cadr.h states the rule): a word the
   board refuses (wider than 24 bits) is counted delivered with no
-  report, a boot word raises the boot signal inside the boundary's work,
-  and `reserved` and the count order are not checked. Only the tools'
+  report, as is a mouse event out of range or an event of no known
+  `kind`, a boot word raises the boot signal inside the boundary's work,
+  and the count order is not checked. Only the tools'
   reader (`lm_event_log_keys`) checks a log, so a second builder (the
   browser host) must repeat it. Stop the run with a precise report at
   the first such event as it becomes due, so the rule holds by
   construction.
-- [Medium] src/cadr/run.c `deliver_input`, tools/lm/events.c
-  `lm_event_log_keys`: the run loop delivers logged keyboard words only,
+- [Medium] src/cadr/run.c `deliver_input`, src/core/events.c
+  `lm_event_log_keys`: the run loop delivers logged keyboard words and
+  mouse events only,
   so `--events` refuses a log holding a `chaos` event, such as the TIME
   answer a `start_time` run records; the reference delivers words and
   packets as one ordered log (device contract 7.2). Give
@@ -862,15 +864,10 @@ that falls outside or between its packages.
 
 ## Planned features
 
-- [Medium] include/lm/events.h, src/core/events.c, include/lm/cadr.h,
-  src/cadr/iob.c: T0's event log has no `mouse` line, and the run loop
-  delivers keyboard words only. Parse the line as
-  docs/device-contract.md 7.3 gives it, carry it in the run loop's log
-  and deliver it at a boundary like a key (docs/todo-mouse.md section 2).
 - [Medium] tests/integration/test_s4_windows.rb: S4.2's scripted pointer
-  session (plan.md) cannot be written until both mouse items land;
+  session (plan.md) cannot be written until the fork's mouse item lands;
   test_s4_windows.rb drives the window system from the keyboard only.
-  docs/todo-mouse.md section 3 sketches it: home the cursor, move it,
+  docs/todo-mouse.md section 2 sketches it: home the cursor, move it,
   click the right button twice for the System menu, and compare in
   lockstep with the reference.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet

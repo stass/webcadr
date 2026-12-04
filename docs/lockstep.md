@@ -61,7 +61,7 @@ Notes on `lm boot`:
   repeat (at most 16) with B increasing and below `--boundaries`, and no
   two output files share a path. After `--load-state` the event log resumes
   at the image's event count. A boundary the run never reached is reported.
-* `--events LOG` replays the keyboard words of an event log
+* `--events LOG` replays the keyboard words and mouse events of an event log
   ([`reference.md`](reference.md), Deterministic mode) under deterministic
   time. `--interactive` uses the host's clock and is not a lockstep.
   `lm trace` and `lm micro-record` take `--events` too.

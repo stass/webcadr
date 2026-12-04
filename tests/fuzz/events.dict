@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+#
+# libFuzzer dictionary for fuzz-events: the event kinds and the edges of
+# their fields (docs/reference.md, Deterministic mode; device contract
+# 7.3 for the mouse line).
+
+"# usim adapter events 2: virtual time 1 us per macroinstruction and per clock read, 60 Hz tick every 16667 us\x0a"
+" key "
+" type "
+" chaos "
+" mouse "
+"-2048"
+"2047"
+"-2049"
+"2048"
+"-0"
+"77777777"
+"177777"
+"\x0a"

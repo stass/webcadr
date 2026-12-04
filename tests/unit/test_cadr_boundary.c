@@ -353,6 +353,69 @@ LM_TEST(cadr_boundary_delivers_logged_input_in_order_after_the_timer)
 	LM_CHECK(m->counts.events_delivered == 2 && iob.state.keyboard_word == 0102);
 }
 
+LM_TEST(cadr_boundary_delivers_logged_mouse_events_in_log_order_with_keys)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dx = 3, .dy = -1, .switches = 1},
+	    {.count = 0, .word = 0101},
+	    {.count = 0, .word = 0102},
+	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dx = 1, .dy = 1}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .log = log, .log_count = 4};
+
+	memory.busi.interrupt_status = ACCEPT_UNIBUS;
+	iob.state.csr = LM_CADR_IOB_CSR_MOUSE_ENABLE | LM_CADR_IOB_CSR_KEYBOARD_ENABLE;
+	m->counts.icount = 1;
+
+	/* The mouse event and the first key at one boundary; the held key keeps the last waiting. */
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 2 && iob.state.keyboard_word == 0101);
+	LM_CHECK(iob.state.mouse_x == 3 && iob.state.mouse_y == (07777u | 010000u));
+	LM_CHECK((iob.state.csr & LM_CADR_IOB_CSR_MOUSE_READY) != 0);
+	LM_CHECK((memory.busi.interrupt_status & VECTOR_BITS) == LM_CADR_IOB_VECTOR_KEYBOARD);
+
+	/* Read, the board takes the second key and the mouse event behind it. */
+	iob.state.csr &= ~(LM_CADR_IOB_CSR_KEYBOARD_READY | LM_CADR_IOB_CSR_MOUSE_READY);
+	place(m, BOUNDARY_UPC, 0, false);
+	LM_CHECK(run_with(m, &with, 1) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 4 && iob.state.keyboard_word == 0102);
+	LM_CHECK(iob.state.mouse_x == 4 && iob.state.mouse_y == 0);
+	LM_CHECK((iob.state.csr & LM_CADR_IOB_CSR_MOUSE_READY) != 0);
+}
+
+LM_TEST(cadr_boundary_skips_a_mouse_event_out_of_range_and_an_unknown_kind)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dx = 2048},
+	    {.count = 0, .kind = (lm_cadr_event_kind_t)7, .word = 0101},
+	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dy = 5}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .log = log, .log_count = 3};
+
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 3 && iob.state.keyboard_word == 0);
+	LM_CHECK(iob.state.mouse_x == 0 && iob.state.mouse_y == 5);
+}
+
+LM_TEST(cadr_boundary_resumes_the_log_at_events_delivered_after_a_mouse_event)
+{
+	lm_cadr_t *m = at_boundary(true, NULL, 0);
+	static const lm_cadr_event_t log[] = {
+	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dx = 100, .switches = 7},
+	    {.count = 0, .kind = LM_CADR_EVENT_MOUSE, .dx = -1, .dy = 2, .switches = 4}};
+	lm_cadr_run_t with = {.iob = &iob, .tv = &tv, .log = log, .log_count = 2};
+
+	/* As an image saved after the first event loads: its counters and the event count. */
+	iob.state.mouse_x = 100;
+	iob.state.mouse_y = 070000;
+	m->counts.events_delivered = 1;
+	m->counts.icount = 1;
+	LM_CHECK(run_with(m, &with, 1 + LM_CADR_DIGEST_UNITS) == LM_CADR_BUDGET);
+	LM_CHECK(m->counts.events_delivered == 2);
+	LM_CHECK(iob.state.mouse_x == 99 && iob.state.mouse_y == (2u | 040000u));
+}
+
 /* --- The record (engine 7.1) --------------------------------------------- */
 
 LM_TEST(cadr_boundary_record_reads_the_registers_the_microload_record_names)

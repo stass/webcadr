@@ -12,9 +12,10 @@
  * The source yields each event in turn: `key CODE` as a key event with
  * its code, which the keyboard delivers (docs/device-contract.md 3.2);
  * `chaos W...` as a chaos event with its 1 to 255 (decimal) words, which
- * the Chaosnet interface takes (13.6); `key NAME` and `type TEXT` as
- * events no device takes, so the first of them that becomes due stops
- * the run.
+ * the Chaosnet interface takes (13.6); `mouse DX DY B` as a mouse event
+ * with its counts and switches, which the I/O board takes (7.3); `key
+ * NAME` and `type TEXT` as events no device takes, so the first of them
+ * that becomes due stops the run.
  */
 
 #include <stdbool.h>
@@ -60,21 +61,21 @@ const char *lm_event_log_parse(const uint8_t *bytes, size_t size,
     lm_event_log_t *log, uint64_t *lineno);
 
 /*
- * The checked log's events as the run loop's logged keyboard words
- * (lm_cadr_run_t log), in order, into events, which holds log->events
- * entries (none for an empty log); the caller owns it.
+ * The checked log's events as the run loop's logged keyboard words and
+ * mouse events (lm_cadr_run_t log), in order, into events, which holds
+ * log->events entries (none for an empty log); the caller owns it.
  *
  * Returns NULL, or the rule an event breaks; then *index holds that
  * event's number, from 0, and the entries before it are filled.
  *
  * Refused: a chaos packet, a key given by name and type text, since the
- * run loop delivers keyboard codes only (a recording of the reference
- * holds each typed key as `key CODE`); and the boot words (device
- * contract 7.2), which would raise the boot signal inside a boundary's
- * work, where the reference's rule is not stated.
+ * run loop delivers keyboard codes and mouse events only (a recording of
+ * the reference holds each typed key as `key CODE`); and the boot words
+ * (device contract 7.2), which would raise the boot signal inside a
+ * boundary's work, where the reference's rule is not stated.
  *
  * The shortest event line is 8 bytes, so a 64 MB log makes at most about
- * 8.4 million events, 134 MB of array.
+ * 8.4 million events, 201 MB of array.
  */
 const char *lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t *events,
     uint64_t *index);

@@ -50,7 +50,7 @@ struct lm_micro_machine {
 	lm_disk_label_t label;
 	uint32_t *slots;
 	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
-	/* The replayed log's keyboard words (lm_micro_machine_replay). */
+	/* The replayed log's keyboard words and mouse events (lm_micro_machine_replay). */
 	lm_cadr_event_t *log;
 	size_t log_count;
 	/* The PROM image, which a load installs again. */

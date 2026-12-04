@@ -2,9 +2,9 @@
 
 The mouse event is specified in `docs/device-contract.md` 7.3 (the
 device and the `mouse` line) and `profiles/100/devices.json` iob
-`mouse_input`. Three pieces of work remain, in this order: the usim fork
-applies and records it, T0 replays it, and S4.2's scripted pointer
-session uses it. `TODO.md` summarises each.
+`mouse_input`. Two pieces of work remain, in this order: the usim fork
+applies and records it, and S4.2's scripted pointer session uses it.
+`TODO.md` summarises each.
 
 ## 1. The usim fork
 
@@ -47,32 +47,7 @@ Tests: a replayed log with mouse lines gives the same trace twice,
 recording a replay reproduces its mouse lines, and each malformed line
 is refused.
 
-## 2. T0
-
-Files: `include/lm/events.h`, `src/core/events.c`, `include/lm/cadr.h`,
-`src/cadr/iob.c`, `docs/lockstep.md`.
-
-T0's event log has no `mouse` line. Parse it exactly as 7.3 gives it
-(refuse `+5`, `05`, `-0`, 2048, a `B` of 8 or two digits), yield it as a
-mouse event, and let the log's run-loop array carry it:
-`lm_cadr_event_t` gains a kind (its `reserved` word) and the mouse's dx,
-dy and switches, and `lm_event_log_keys` builds keys and mouse events.
-The run loop delivers a due mouse event where it delivers a keyboard
-word, in log order; the counters always take it, so it waits only
-behind a key the board cannot take. It applies it through the same
-device function as `lm_cadr_iob_mouse`, which keeps refusing host input
-under deterministic time, and counts it in `events_delivered`. Narrow
-`mouse_count_valid` to -2048 to 2047 (device contract 7.2).
-`docs/lockstep.md` (`--events`) and `docs/reference.md` (the T0
-paragraph) then name mouse events.
-
-Tests: counters wrap, switches replace bits 14-12, CSR bit 4 sets on an
-event that changes nothing, 264 only with CSR bit 1, each refused
-spelling, a held key keeps a later mouse event waiting, and a state
-image saved after a mouse event resumes the log at the right event.
-Lockstep against the fork needs section 1.
-
-## 3. S4.2's scripted pointer session
+## 2. S4.2's scripted pointer session
 
 File: `tests/integration/test_s4_windows.rb` (plan.md S4.2, "a scripted
 pointer session passes"). Every count and spacing here is provisional
