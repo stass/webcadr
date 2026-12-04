@@ -118,7 +118,7 @@ octal(const char **p, unsigned bits, char end, uint32_t *out)
 }
 
 static const char *
-parse_i(const char *p, lm_trace_line_t *out)
+parse_i(const char *p, unsigned version, lm_trace_line_t *out)
 {
 	lm_record_t *r = &out->record;
 
@@ -127,14 +127,16 @@ parse_i(const char *p, lm_trace_line_t *out)
 	r->count = out->count;
 	if (!octal(&p, 32, ' ', &r->upc) || !octal(&p, 26, ' ', &r->pc) ||
 	    !octal(&p, 16, ' ', &r->inst) || !octal(&p, 24, ' ', &r->sp) ||
-	    !octal(&p, 32, ' ', &r->tos) || !octal(&p, 24, '\0', &r->fp))
+	    !octal(&p, 32, ' ', &r->tos) || !octal(&p, 24, version == 3 ? ' ' : '\0', &r->fp))
 		return "an I line is not `I count upc pc inst sp tos fp` "
 		    "with octal fields within their widths";
+	if (version == 3 && !decimal(&p, '\0', &out->step))
+		return "a version 3 I line does not end in a decimal step";
 	return NULL;
 }
 
 static const char *
-parse_d(const char *p, lm_trace_line_t *out)
+parse_d(const char *p, unsigned version, lm_trace_line_t *out)
 {
 	uint64_t h = 0;
 
@@ -148,8 +150,15 @@ parse_d(const char *p, lm_trace_line_t *out)
 		else
 			return "a D line's digest is not 16 lower-case hex digits";
 	}
-	if (*p != '\0')
+	if (version == 3) {
+		if (*p != ' ')
+			return "a version 3 D line's digest is not followed by a step";
+		p++;
+		if (!decimal(&p, '\0', &out->step))
+			return "a version 3 D line does not end in a decimal step";
+	} else if (*p != '\0') {
 		return "a D line's digest is not 16 lower-case hex digits";
+	}
 	out->digest = h;
 	return NULL;
 }
@@ -172,7 +181,7 @@ parse_x(const char *p, lm_trace_line_t *out)
 }
 
 const char *
-lm_trace_parse(const char *line, lm_trace_line_t *out)
+lm_trace_parse(const char *line, unsigned version, lm_trace_line_t *out)
 {
 	*out = (lm_trace_line_t){.kind = LM_TRACE_COMMENT};
 	if (line[0] == '#')
@@ -182,10 +191,10 @@ lm_trace_parse(const char *line, lm_trace_line_t *out)
 	switch (line[0]) {
 	case 'I':
 		out->kind = LM_TRACE_I;
-		return parse_i(line + 2, out);
+		return parse_i(line + 2, version, out);
 	case 'D':
 		out->kind = LM_TRACE_D;
-		return parse_d(line + 2, out);
+		return parse_d(line + 2, version, out);
 	case 'X':
 		out->kind = LM_TRACE_X;
 		return parse_x(line + 2, out);
@@ -243,10 +252,13 @@ lm_trace_next(lm_trace_reader_t *r, lm_trace_line_t *line,
 			return LM_TRACE_END;
 		}
 		if (r->lineno == 1) {
-			if (strcmp(buf, LM_TRACE_MAGIC_USIM) != 0 &&
-			    strcmp(buf, LM_TRACE_MAGIC_LM) != 0) {
-				*rule = "the first line is not \"" LM_TRACE_MAGIC_USIM
-				    "\" or \"" LM_TRACE_MAGIC_LM "\"";
+			if (strcmp(buf, LM_TRACE_MAGIC_USIM) == 0 || strcmp(buf, LM_TRACE_MAGIC_LM) == 0) {
+				r->version = 2;
+			} else if (strcmp(buf, LM_TRACE_MAGIC_USIM_3) == 0 ||
+			           strcmp(buf, LM_TRACE_MAGIC_LM_3) == 0) {
+				r->version = 3;
+			} else {
+				*rule = "the first line is not a version 2 or 3 trace header";
 				return LM_TRACE_REFUSED;
 			}
 			*line = (lm_trace_line_t){.kind = LM_TRACE_COMMENT};
@@ -254,7 +266,7 @@ lm_trace_next(lm_trace_reader_t *r, lm_trace_line_t *line,
 				return LM_TRACE_LINE;
 			continue;
 		}
-		if ((*rule = lm_trace_parse(buf, line)) != NULL)
+		if ((*rule = lm_trace_parse(buf, r->version, line)) != NULL)
 			return LM_TRACE_REFUSED;
 		if (line->kind == LM_TRACE_COMMENT) {
 			if (r->comments)
@@ -277,5 +289,86 @@ lm_trace_next(lm_trace_reader_t *r, lm_trace_line_t *line,
 			r->last_i = line->count;
 		}
 		return LM_TRACE_LINE;
+	}
+}
+
+/* --- Comparing two traces ------------------------------------------------- */
+
+/* The next I or D line, X lines skipped: a run's events are not compared. */
+static lm_trace_read_t
+next_record(lm_trace_reader_t *r, lm_trace_line_t *line, const char **rule)
+{
+	lm_trace_read_t got;
+
+	while ((got = lm_trace_next(r, line, rule)) == LM_TRACE_LINE && line->kind == LM_TRACE_X)
+		;
+	return got;
+}
+
+/* The first field in which two I or D lines differ, or NULL. */
+static const char *
+first_difference(const lm_trace_line_t *a, const lm_trace_line_t *b)
+{
+	const lm_record_t *x = &a->record, *y = &b->record;
+
+	if (a->kind != b->kind)
+		return "kind";
+	if (a->count != b->count)
+		return "count";
+	if (a->kind == LM_TRACE_I) {
+		if (x->upc != y->upc)
+			return "upc";
+		if (x->pc != y->pc)
+			return "pc";
+		if (x->inst != y->inst)
+			return "inst";
+		if (x->sp != y->sp)
+			return "sp";
+		if (x->tos != y->tos)
+			return "tos";
+		if (x->fp != y->fp)
+			return "fp";
+	} else if (a->digest != b->digest) {
+		return "digest";
+	}
+	return a->step != b->step ? "step" : NULL;
+}
+
+/* A reader's refusal, named by its path and line. */
+static lm_trace_verdict_t
+refused(lm_trace_diff_t *d, const lm_trace_reader_t *r, const char *rule)
+{
+	d->path = r->path;
+	d->lineno = r->lineno;
+	d->rule = rule;
+	return d->verdict = LM_TRACE_BAD;
+}
+
+lm_trace_verdict_t
+lm_trace_compare(lm_trace_reader_t *ref, lm_trace_reader_t *t0, lm_trace_diff_t *d)
+{
+	*d = (lm_trace_diff_t){.verdict = LM_TRACE_SAME};
+	for (;;) {
+		const char *rule;
+		lm_trace_read_t a = next_record(ref, &d->ref, &rule);
+
+		if (a == LM_TRACE_REFUSED)
+			return refused(d, ref, rule);
+
+		lm_trace_read_t b = next_record(t0, &d->t0, &rule);
+
+		if (b == LM_TRACE_REFUSED)
+			return refused(d, t0, rule);
+		if (ref->version != t0->version)
+			return refused(d, t0, "the traces are of different versions");
+		if (a == LM_TRACE_END && b == LM_TRACE_END)
+			return d->verdict;
+		if (a == LM_TRACE_END || b == LM_TRACE_END) {
+			d->ended = a == LM_TRACE_END ? ref : t0;
+			return d->verdict = LM_TRACE_SHORT;
+		}
+		if ((d->field = first_difference(&d->ref, &d->t0)) != NULL)
+			return d->verdict = LM_TRACE_DIFFER;
+		d->compared++;
 	}
 }

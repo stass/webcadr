@@ -60,7 +60,7 @@ static uint32_t
 read_clock(lm_cadr_iob_t *iob)
 {
 	iob->state.microsecond_latch = (uint32_t)iob->m->counts.vtime;
-	if (iob->host.deterministic)
+	if (iob->m->deterministic)
 		iob->m->counts.vtime++;
 	return iob->state.microsecond_latch & LOW_16;
 }
@@ -285,7 +285,7 @@ lm_cadr_iob_mouse(lm_cadr_iob_t *iob, int32_t dx, int32_t dy, uint32_t switches)
 {
 	lm_cadr_iobd_t *s = &iob->state;
 
-	if (iob->host.deterministic || !mouse_count_valid(dx) || !mouse_count_valid(dy) ||
+	if (iob->m->deterministic || !mouse_count_valid(dx) || !mouse_count_valid(dy) ||
 	    (switches & ~MOUSE_SWITCHES) != 0)
 		return false;
 	s->mouse_x = counter_add(s->mouse_x, dx);

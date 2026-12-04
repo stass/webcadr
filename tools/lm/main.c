@@ -11,6 +11,7 @@
 #include "disasm.h"
 #include "label.h"
 #include "micro.h"
+#include "trace.h"
 #include "ucensus.h"
 #include "lm/core.h"
 
@@ -25,6 +26,8 @@ usage(void)
 	    "       lm census IMAGE BAND\n"
 	    "       lm micro-record [--start N] --steps N [--digest K] PROM DISK OUT\n"
 	    "       lm micro-compare [--start N] REFERENCE T0\n"
+	    "       lm trace [--full N] [--interval K] --count N PROM DISK OUT\n"
+	    "       lm trace-compare REFERENCE T0\n"
 	    "       lm ucensus prom PROM\n"
 	    "       lm ucensus imem IMEM [COUNT]\n",
 	    stderr);
@@ -53,6 +56,10 @@ run(int argc, char **argv)
 		return lm_micro_record_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "micro-compare") == 0)
 		return lm_micro_compare_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "trace") == 0)
+		return lm_trace_main(argc, argv);
+	if (argc >= 2 && strcmp(argv[1], "trace-compare") == 0)
+		return lm_trace_compare_main(argc, argv);
 	if (argc >= 2 && strcmp(argv[1], "ucensus") == 0)
 		return lm_ucensus_main(argc - 2, argv + 2);
 	return usage();

@@ -19,6 +19,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "lm/cadr.h"
 
@@ -34,6 +35,16 @@ void lm_micro_machine_free(lm_micro_machine_t *vm);
  * when the step completed and the machine runs on.
  */
 lm_cadr_status_t lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop);
+
+/*
+ * The run loop for budget units with the machine's devices and no logged
+ * input (lm_cadr_run); with stop_at_boundary it stops BOUNDARY.
+ */
+lm_cadr_status_t lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
+                                      lm_cadr_stop_t *stop);
+
+/* The record of the boundary the machine stands at (lm_cadr_take_record). */
+lm_cadr_take_t lm_micro_machine_take_record(lm_micro_machine_t *vm, lm_cadr_record_t *r);
 
 /*
  * The machine, what its last completed step executed, and whether the

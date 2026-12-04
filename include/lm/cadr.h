@@ -37,14 +37,16 @@
 /*
  * Whether an operation completed or met something T0 does not implement;
  * a step can also halt the machine or find it no longer whole (FAULT).
- * Only the run loop returns BUDGET: its budget is spent (engine 9.3).
+ * Only the run loop returns BUDGET, its budget spent (engine 9.3), and
+ * BOUNDARY, a boundary reached by a run asked to stop at one (engine 7.1).
  */
 typedef enum lm_cadr_status {
 	LM_CADR_OK,
 	LM_CADR_UNIMPLEMENTED,
 	LM_CADR_HALT,
 	LM_CADR_FAULT,
-	LM_CADR_BUDGET
+	LM_CADR_BUDGET,
+	LM_CADR_BOUNDARY
 } lm_cadr_status_t;
 
 /* What a stop names (machine contract 2.3, 8.12). */
@@ -59,7 +61,8 @@ typedef enum lm_cadr_cause {
 	LM_CADR_CAUSE_S7_POPJ,            /* POPJ where it is forbidden */
 	LM_CADR_CAUSE_ACCESS,             /* `request` stopped at `access` */
 	LM_CADR_CAUSE_INVARIANT,          /* the step's own tables disagree */
-	LM_CADR_CAUSE_HALT                /* a JUMP with misc 1 */
+	LM_CADR_CAUSE_HALT,               /* a JUMP with misc 1 */
+	LM_CADR_CAUSE_NO_MICROLOAD        /* deterministic time, no record (engine 9.1) */
 } lm_cadr_cause_t;
 
 /*
@@ -195,8 +198,9 @@ bool lm_cadr_fetch_digest(lm_cadr_fetch_t *fetch, uint8_t digest[LM_SHA256_BYTES
 /*
  * The facts of one microload (engine 3.6, 7.1): where its macroinstruction
  * boundary is and which registers the boundary record reads, keyed by the
- * digest of the control store they hold for. They reach C only through
- * lm_cadr_fetch_lookup().
+ * digest of the control store they hold for. The records are generated
+ * from profiles/100/ucode.json `microloads` into a table private to
+ * src/cadr/fetch.c, so they reach C only through lm_cadr_fetch_lookup().
  */
 typedef struct lm_cadr_microload {
 	uint8_t digest[LM_SHA256_BYTES];
@@ -204,19 +208,18 @@ typedef struct lm_cadr_microload {
 	uint32_t a_pdl_virtual_address; /* the A address of the PDL buffer's virtual address */
 	uint32_t a_pdl_head;            /* the A address of the PDL buffer's head */
 	uint32_t m_ap;                  /* the M address of M-AP */
+	uint32_t m_inst_buffer;         /* the M address of M-INST-BUFFER */
 } lm_cadr_microload_t;
 
 /*
  * The one way to a microload's facts (engine 3.6): NULL while the next
- * fetch uses the PROM, with no digest computed; otherwise the first of
- * the count records whose digest equals the control store's, or NULL.
- * records may be NULL only when count is 0. *computed, when computed is
+ * fetch uses the PROM, with no digest computed; otherwise the record whose
+ * digest equals the control store's, or NULL. *computed, when computed is
  * non-NULL, says whether the lookup computed the digest
- * (lm_cadr_fetch_digest()).
+ * (lm_cadr_fetch_digest()), which the run loop charges. The answer is kept
+ * with the digest, so a lookup at an unchanged generation is one compare.
  */
-const lm_cadr_microload_t *lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch,
-                                                const lm_cadr_microload_t *records,
-                                                size_t count, bool *computed);
+const lm_cadr_microload_t *lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed);
 
 
 /*
@@ -289,6 +292,15 @@ typedef struct lm_cadr {
 	 * clear it.
 	 */
 	lm_cadr_stop_t stopped;
+
+	/*
+	 * Not machine state either (docs/state-contract.md 6): the time mode,
+	 * deterministic (engine 9.1) or interactive (9.2), set by the host
+	 * after power-on and kept across boot signals. The run loop reads it
+	 * at each boundary and the I/O board at each clock read and mouse
+	 * offer; nothing else holds a copy.
+	 */
+	bool deterministic;
 } lm_cadr_t;
 
 /* Every byte 0, the fetch source attached. */
@@ -571,11 +583,76 @@ typedef enum lm_cadr_boot {
  */
 bool lm_cadr_boot_signal(lm_cadr_t *m, lm_cadr_boot_t kind, uint32_t *keyboard_word);
 
+struct lm_cadr_iob;
+struct lm_cadr_tv;
+
 /*
- * The run loop (engine 9.3, 10): steps m until budget steps have run
- * (BUDGET), the machine halts (HALT) or a step stops (UNIMPLEMENTED,
- * FAULT), and returns stop->status. A BUDGET report sets nothing else;
- * any other is the step's (lm_step).
+ * One logged keyboard word (engine 9.1; device contract 7.2): offered at
+ * the first boundary whose icount, the boundaries dispatched before it,
+ * is at least count, and at each boundary after while the board is busy.
+ */
+typedef struct lm_cadr_event {
+	uint64_t count;
+	uint32_t word;
+	uint32_t reserved; /* 0 */
+} lm_cadr_event_t;
+
+/*
+ * What a run reaches besides the machine and its bus (engine 7.1, 9.1).
+ * iob and tv receive the deterministic deliveries; NULL is a device not
+ * attached, which receives none. log holds log_count events in count
+ * order (NULL only when log_count is 0); m->counts.events_delivered
+ * numbers the next, so the log is the whole session's and every call is
+ * given the same one. With stop_at_boundary set the run returns BOUNDARY
+ * at each boundary but one its call starts on.
+ */
+typedef struct lm_cadr_run {
+	struct lm_cadr_iob *iob;
+	struct lm_cadr_tv *tv;
+	const lm_cadr_event_t *log;
+	size_t log_count;
+	bool stop_at_boundary;
+} lm_cadr_run_t;
+
+/* The 60 Hz tick period in microseconds (docs/state-contract.md 1.4). */
+#define LM_CADR_TICK_US UINT64_C(16667)
+
+/* The budget units of a lookup that computes the digest (engine 9.3). */
+#define LM_CADR_DIGEST_UNITS UINT64_C(16384)
+
+/*
+ * The run loop (engine 7.1, 9, 10): steps m until the budget is spent
+ * (BUDGET), the machine halts (HALT), a step stops (UNIMPLEMENTED, FAULT)
+ * or, with run->stop_at_boundary, a boundary is reached (BOUNDARY), and
+ * returns stop->status. A step costs one budget unit and a lookup that
+ * computes the control store's digest LM_CADR_DIGEST_UNITS more, so a run
+ * may overrun its budget by those units.
+ *
+ * The next step is a boundary when it is not inhibited, its word is
+ * fetched from the control store, and that word after OA modification is
+ * a DISPATCH that does not write dispatch memory and whose dispatch
+ * address is the boundary of the record the lookup returns. A boundary's
+ * work, made just before its DISPATCH executes, adds one to icount and,
+ * in deterministic time, first makes the deliveries of engine 9.1 in this
+ * order: vtime advances by one unless icount is 0 (a microsecond per
+ * macroinstruction completed); when it has reached next_tick the line
+ * clock counts each period passed (lm_cadr_iob_tick), the TV ticks once
+ * (lm_cadr_tv_tick) and next_tick moves to the next multiple of
+ * LM_CADR_TICK_US above vtime; the interval timer is
+ * checked (lm_cadr_iob_timer); the log's due events are offered in order
+ * until the board is busy.
+ *
+ * BOUNDARY is resumable and is decided before the budget and before any
+ * of the boundary's work: stop->upc is the DISPATCH's address and
+ * stop->word its OA-modified word, and the call that resumes makes the
+ * work and executes the DISPATCH. It is never returned for the first step
+ * of a call. A BUDGET or BOUNDARY report sets nothing else; any other is
+ * the step's (lm_step).
+ *
+ * In deterministic time, with the PROM disabled, a control store whose
+ * digest has no record stops UNIMPLEMENTED with cause NO_MICROLOAD before
+ * the step (engine 9.1), naming the step's address and word; the digest
+ * is lm_cadr_fetch_digest()'s.
  *
  * UNIMPLEMENTED and FAULT are terminal (machine contract 2.3): the stop
  * becomes the stop record, and while it is set the run executes no step
@@ -585,6 +662,39 @@ bool lm_cadr_boot_signal(lm_cadr_t *m, lm_cadr_boot_t kind, uint32_t *keyboard_w
  * Every pointer is non-NULL, and stop is not &m->stopped.
  */
 lm_cadr_status_t lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
-                             uint64_t budget, lm_cadr_stop_t *stop);
+                             const lm_cadr_run_t *run, uint64_t budget, lm_cadr_stop_t *stop);
+
+/*
+ * The boundary record (engine 7.1; docs/reference.md, State and digest),
+ * in the adapter's fields: count is icount + 1, upc the DISPATCH's
+ * address, pc LC minus 2 (26 bits), inst the halfword of M-INST-BUFFER
+ * that pc bit 1 selects, sp and fp the PDL pointer and M-AP as virtual
+ * addresses (24 bits), tos the PDL buffer word at the pointer.
+ */
+typedef struct lm_cadr_record {
+	uint64_t count;
+	uint32_t upc;
+	uint32_t pc;
+	uint32_t inst;
+	uint32_t sp;
+	uint32_t tos;
+	uint32_t fp;
+} lm_cadr_record_t;
+
+typedef enum lm_cadr_take {
+	LM_CADR_TAKE_RECORD,       /* *r holds the record */
+	LM_CADR_TAKE_NOT_BOUNDARY, /* the next step is not a boundary */
+	LM_CADR_TAKE_SHAPE         /* a boundary whose DISPATCH has not the adapter's shape */
+} lm_cadr_take_t;
+
+/*
+ * Takes the record of the boundary m stands at, as at a BOUNDARY stop. It
+ * changes nothing but the fetch source's kept digest. The trace takes a
+ * record only from a DISPATCH of the adapter's shape (engine 7.1): the M
+ * source is M memory at the record's M-INST-BUFFER address, the
+ * miscellaneous function 3, word bit 4 set and interrupt-control bit 29
+ * clear.
+ */
+lm_cadr_take_t lm_cadr_take_record(lm_cadr_t *m, lm_cadr_record_t *r);
 
 #endif

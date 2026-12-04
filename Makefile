@@ -104,6 +104,7 @@ GENERATED += include/lm/interp_layout.h
 GENERATED += include/lm/state_layout.h
 GENERATED += include/lm/cadr_table.h
 GENERATED += src/cadr/alu_table.h
+GENERATED += src/cadr/microload_table.h
 GENERATED += tests/unit/cadr_alu_vectors.h
 GENERATED += profiles/100/catalog/catalog.json
 GENERATED += profiles/100/catalog/frequency.txt
@@ -228,6 +229,11 @@ $(BUILD)/gen/include/lm/cadr_table.h: FORCE
 $(BUILD)/gen/src/cadr/alu_table.h: FORCE
 	@mkdir -p $(@D)
 	$(RUBY) tools/gen-cadr-tables --alu-table profiles/100/cadr.json > $@.tmp
+	mv $@.tmp $@
+
+$(BUILD)/gen/src/cadr/microload_table.h: FORCE
+	@mkdir -p $(@D)
+	$(RUBY) tools/gen-microload-table profiles/100/ucode.json > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/tests/unit/cadr_alu_vectors.h: FORCE

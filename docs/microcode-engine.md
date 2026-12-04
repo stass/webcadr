@@ -1042,10 +1042,16 @@ across a checkpoint, and loses it with the session.
 ### 9.1 Deterministic time
 
 Deterministic mode uses the reference's rule (`docs/reference.md`): virtual
-time advances one microsecond at each macroinstruction boundary and at
-each read of the microsecond clock; the 60 Hz tick is due at each multiple
+time advances one microsecond for each macroinstruction completed, counted
+at the boundary after it, and at each read of the microsecond clock. A
+boundary therefore advances it only when `icount` is not 0, so the first
+boundary from power-on advances nothing: the reference reads the clock one
+lower than a rule that counts every boundary from that boundary on
+(micro record, step 2,036,164); the 60 Hz tick is due at each multiple
 of 16,667 microseconds and is raised at the first boundary that reaches
-it; a logged input is delivered at the boundary its count names, when its
+it, where each multiple passed counts the line clock once and the TV
+raises one interrupt (the reference's rule; interactive time raises one
+tick, 9.2); a logged input is delivered at the boundary its count names, when its
 device can take it. T0 applies the rule where the adapter does: before the
 boundary's DISPATCH executes it advances time, raises what is due in the
 device registers, and continues. The microcode then takes the interrupt

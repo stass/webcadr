@@ -67,14 +67,14 @@ setup_board(bool deterministic)
 	LM_CHECK(fetch_source != NULL);
 	lm_cadr_fetch_power_on(fetch_source);
 	lm_cadr_init(&machine, fetch_source);
+	machine.deterministic = deterministic;
 	LM_CHECK(lm_cadr_memory_init(&memory, memory_words, FRAMES * LM_CADR_PAGE_WORDS, FRAMES));
 	bus = lm_cadr_memory_bus(&memory);
 	clicks = 0;
 	click_time = 0;
 	LM_CHECK(lm_cadr_iob_init(&iob, &machine, &memory,
 	                          &(lm_cadr_iob_host_t){.click = count_click,
-	                                                .context = &clicks,
-	                                                .deterministic = deterministic}));
+	                                                .context = &clicks}));
 }
 
 static void

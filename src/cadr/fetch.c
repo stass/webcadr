@@ -17,6 +17,7 @@
 #include <stdalign.h>
 
 #include "lm/cadr.h"
+#include "microload_table.h"
 
 #define CS_MASK LM_CADR_INDEX_MASK(LM_CADR_CONTROL_STORE_INDEX_BITS)
 #define MODE_MASK UINT32_C(0xff)
@@ -37,11 +38,32 @@ struct lm_cadr_fetch {
 	/*
 	 * The control-store digest, valid while digest_generation equals the
 	 * generation. Init sets it 0, which no generation after init equals:
-	 * init powers the source on, which increments the generation.
+	 * init powers the source on, which increments the generation. record
+	 * is the lookup's answer for that digest, found when it is computed.
 	 */
 	uint64_t digest_generation;
 	uint8_t digest[LM_SHA256_BYTES];
+	const lm_cadr_microload_t *record;
 };
+
+static bool
+same_digest(const uint8_t *a, const uint8_t *b)
+{
+	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
+		if (a[i] != b[i])
+			return false;
+	return true;
+}
+
+/* The record of the generated table whose key is digest, or NULL. */
+static const lm_cadr_microload_t *
+find_record(const uint8_t digest[LM_SHA256_BYTES])
+{
+	for (size_t i = 0; i < sizeof microloads / sizeof microloads[0]; i++)
+		if (same_digest(microloads[i].digest, digest))
+			return &microloads[i];
+	return NULL;
+}
 
 /* The PROM-disable value the next fetch uses (11.2). */
 static bool
@@ -73,6 +95,7 @@ lm_cadr_fetch_init(void *storage, size_t size)
 
 	fetch->generation = 0;
 	fetch->digest_generation = 0;
+	fetch->record = NULL;
 	lm_cadr_fetch_power_on(fetch);
 	return fetch;
 }
@@ -205,34 +228,26 @@ lm_cadr_fetch_digest(lm_cadr_fetch_t *fetch, uint8_t digest[LM_SHA256_BYTES])
 		}
 		lm_sha256_final(&ctx, fetch->digest);
 		fetch->digest_generation = fetch->generation;
+		fetch->record = find_record(fetch->digest);
 	}
 	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
 		digest[i] = fetch->digest[i];
 	return compute;
 }
 
-static bool
-same_digest(const uint8_t *a, const uint8_t *b)
-{
-	for (size_t i = 0; i < LM_SHA256_BYTES; i++)
-		if (a[i] != b[i])
-			return false;
-	return true;
-}
-
 const lm_cadr_microload_t *
-lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, const lm_cadr_microload_t *records, size_t count,
-                     bool *computed)
+lm_cadr_fetch_lookup(lm_cadr_fetch_t *fetch, bool *computed)
 {
-	uint8_t digest[LM_SHA256_BYTES];
 	bool fresh = false;
 	const lm_cadr_microload_t *found = NULL;
 
 	if (prom_disable(fetch)) {
-		fresh = lm_cadr_fetch_digest(fetch, digest);
-		for (size_t i = 0; i < count && found == NULL; i++)
-			if (same_digest(records[i].digest, digest))
-				found = &records[i];
+		if (fetch->digest_generation != fetch->generation) {
+			uint8_t digest[LM_SHA256_BYTES];
+
+			fresh = lm_cadr_fetch_digest(fetch, digest);
+		}
+		found = fetch->record;
 	}
 	if (computed != NULL)
 		*computed = fresh;

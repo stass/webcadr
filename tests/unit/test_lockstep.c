@@ -64,39 +64,37 @@ LM_TEST(lockstep_trace_lines_parse_within_their_widths)
 	lm_trace_line_t l;
 
 	LM_CHECK(lm_trace_parse("I 52816 166 51524744 42401 634215 "
-	    "600000000 634205", &l) == NULL && l.kind == LM_TRACE_I &&
+	    "600000000 634205", 2, &l) == NULL && l.kind == LM_TRACE_I &&
 	    l.count == 52816 && l.record.pc == 051524744 &&
 	    l.record.inst == 042401 && l.record.tos == 0600000000);
-	LM_CHECK(lm_trace_parse("D 0 0123456789abcdef", &l) == NULL &&
+	LM_CHECK(lm_trace_parse("D 0 0123456789abcdef", 2, &l) == NULL &&
 	    l.kind == LM_TRACE_D && l.digest == UINT64_C(0x0123456789abcdef));
-	LM_CHECK(lm_trace_parse("X 7 tick", &l) == NULL && l.kind == LM_TRACE_X &&
+	LM_CHECK(lm_trace_parse("X 7 tick", 2, &l) == NULL && l.kind == LM_TRACE_X &&
 	    strcmp(l.event, "tick") == 0);
-	LM_CHECK(lm_trace_parse("# anything", &l) == NULL &&
+	LM_CHECK(lm_trace_parse("# anything", 2, &l) == NULL &&
 	    l.kind == LM_TRACE_COMMENT);
 	/* pc 26 bits, inst 16, sp and fp 24, tos 32. */
-	LM_CHECK(lm_trace_parse("I 1 0 400000000 0 0 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 200000 0 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 0 100000000 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 40000000000 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 37777777777 77777777", &l) == NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 0 100000000", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 0 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I 1 0 0 8 0 0 0", &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 400000000 0 0 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 200000 0 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 0 100000000 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 40000000000 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 37777777777 77777777", 2, &l) == NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 0 100000000", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 0 0 0 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 0 0 8 0 0 0", 2, &l) != NULL);
 	/* Counts: decimal, no sign, no leading zero, 64 bits. */
-	LM_CHECK(lm_trace_parse("I 01 0 0 0 0 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("I +1 0 0 0 0 0 0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("D 18446744073709551615 0000000000000000",
-	    &l) == NULL);
-	LM_CHECK(lm_trace_parse("D 18446744073709551616 0000000000000000",
-	    &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 01 0 0 0 0 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I +1 0 0 0 0 0 0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 18446744073709551615 0000000000000000", 2, &l) == NULL);
+	LM_CHECK(lm_trace_parse("D 18446744073709551616 0000000000000000", 2, &l) != NULL);
 	/* Digests: exactly 16 lower-case hex digits. */
-	LM_CHECK(lm_trace_parse("D 1 0123456789ABCDEF", &l) != NULL);
-	LM_CHECK(lm_trace_parse("D 1 0123456789abcdef0", &l) != NULL);
-	LM_CHECK(lm_trace_parse("D 1 0123456789abcde", &l) != NULL);
-	LM_CHECK(lm_trace_parse("X 1 keyboard", &l) != NULL);
-	LM_CHECK(lm_trace_parse("Q 1", &l) != NULL);
-	LM_CHECK(lm_trace_parse("", &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 1 0123456789ABCDEF", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 1 0123456789abcdef0", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 1 0123456789abcde", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("X 1 keyboard", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("Q 1", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("", 2, &l) != NULL);
 }
 
 /* Reads `text` as a trace to its end; the rule of a refusal, or NULL. */
@@ -236,3 +234,84 @@ LM_TEST(lockstep_event_log_chaos_lines_hold_1_to_255_words)
 	    ev.words[1] == 4);
 }
 
+
+LM_TEST(lockstep_trace_version_3_lines_end_in_the_step)
+{
+	lm_trace_line_t l;
+
+	LM_CHECK(lm_trace_parse("I 1 166 11537654 10 634010 34002327735 634010 2035603", 3, &l) == NULL &&
+	         l.kind == LM_TRACE_I && l.count == 1 && l.record.fp == 0634010 && l.step == 2035603);
+	LM_CHECK(lm_trace_parse("D 100000 0c53e7496c20f9b1 6415280", 3, &l) == NULL &&
+	         l.digest == UINT64_C(0x0c53e7496c20f9b1) && l.step == 6415280);
+	LM_CHECK(lm_trace_parse("X 0 device", 3, &l) == NULL && l.kind == LM_TRACE_X);
+
+	/* Version 3 needs the step; version 2 refuses it. */
+	LM_CHECK(lm_trace_parse("I 1 166 11537654 10 634010 34002327735 634010", 3, &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 1 0c53e7496c20f9b1", 3, &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 1 0c53e7496c20f9b1 01", 3, &l) != NULL);
+	LM_CHECK(lm_trace_parse("I 1 166 11537654 10 634010 34002327735 634010 5", 2, &l) != NULL);
+	LM_CHECK(lm_trace_parse("D 1 0c53e7496c20f9b1 5", 2, &l) != NULL);
+}
+
+static const char trace_v3[] =
+    "# usim adapter trace 3\n"
+    "# a comment\n"
+    "X 0 device\n"
+    "I 1 166 11537654 10 634010 34002327735 634010 2035603\n"
+    "I 2 166 11537656 142400 634014 4002330000 634010 2036388\n"
+    "X 2 tick\n"
+    "D 2 0123456789abcdef 2036388\n";
+
+/* Compares trace_v3 with t0, filling *d; the verdict. */
+static lm_trace_verdict_t
+compare_with(const char *t0_text, lm_trace_diff_t *d)
+{
+	FILE *a = fmemopen((void *)(uintptr_t)trace_v3, strlen(trace_v3), "r");
+	FILE *b = fmemopen((void *)(uintptr_t)t0_text, strlen(t0_text), "r");
+	lm_trace_reader_t ref = {.f = a, .path = "ref"}, t0 = {.f = b, .path = "t0"};
+	lm_trace_verdict_t v;
+
+	LM_CHECK(a != NULL && b != NULL);
+	v = lm_trace_compare(&ref, &t0, d);
+	fclose(a);
+	fclose(b);
+	return v;
+}
+
+LM_TEST(lockstep_trace_compare_finds_one_swapped_field)
+{
+	lm_trace_diff_t d;
+
+	/* The same records, an lm header and no X lines: the same. */
+	LM_CHECK(compare_with("# lm trace 3\n"
+	                      "I 1 166 11537654 10 634010 34002327735 634010 2035603\n"
+	                      "I 2 166 11537656 142400 634014 4002330000 634010 2036388\n"
+	                      "D 2 0123456789abcdef 2036388\n",
+	                      &d) == LM_TRACE_SAME &&
+	         d.compared == 3);
+
+	/* sp and fp of record 2 swapped. */
+	LM_CHECK(compare_with("# lm trace 3\n"
+	                      "I 1 166 11537654 10 634010 34002327735 634010 2035603\n"
+	                      "I 2 166 11537656 142400 634010 4002330000 634014 2036388\n"
+	                      "D 2 0123456789abcdef 2036388\n",
+	                      &d) == LM_TRACE_DIFFER &&
+	         strcmp(d.field, "sp") == 0 && d.compared == 1 && d.ref.count == 2);
+
+	/* Only the step differs. */
+	LM_CHECK(compare_with("# lm trace 3\n"
+	                      "I 1 166 11537654 10 634010 34002327735 634010 2035604\n",
+	                      &d) == LM_TRACE_DIFFER &&
+	         strcmp(d.field, "step") == 0);
+
+	/* T0 ends first. */
+	LM_CHECK(compare_with("# lm trace 3\n"
+	                      "I 1 166 11537654 10 634010 34002327735 634010 2035603\n",
+	                      &d) == LM_TRACE_SHORT &&
+	         strcmp(d.ended->path, "t0") == 0 && d.compared == 1);
+
+	/* A version 2 trace is refused against version 3. */
+	LM_CHECK(compare_with("# lm trace 2\nI 1 166 11537654 10 634010 34002327735 634010\n", &d) ==
+	             LM_TRACE_BAD &&
+	         strcmp(d.path, "t0") == 0);
+}

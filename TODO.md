@@ -144,10 +144,9 @@ that falls outside or between its packages.
   image, which is refused before the first boundary (M-AP holds no FEF), so
   states of the PROM and the cold boot cannot be exported yet. Write the
   version 3 export (engine 6.2, 7.5 change 1) and use it for `export_upc`.
-- [Medium] tools/lm/lockstep.c, tools/lib/lm/trace.rb: the trace readers
-  accept version 2 only, so a reference trace with `trace_steps = 1`
-  (version 3, a trailing `step` on D and I lines) cannot be compared yet.
-  Accept version 3, and have `lm trace` write the step too.
+- [Low] tools/lib/lm/trace.rb: the Ruby trace reader accepts version 2
+  only; tools/lm/lockstep.c reads version 3 (a trailing `step` on D and
+  I lines). Accept version 3 there too.
 - [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
   section, which version 3 requires (docs/state-contract.md 3.8), so no
   export loads with the device registers known. Write the record
@@ -597,30 +596,6 @@ that falls outside or between its packages.
   disk. A loaded image naming a persistent overlay has no attach path, and the IDNT digest is the release image's, not
   that image with the saved overlay applied (design 11.2); define how
   the host verifies its base and resumes its overlay's write generation.
-- [Medium] src/cadr/fetch.c `lm_cadr_fetch_lookup`: the caller passes
-  the microload records in, so code holding the array can read a
-  record's boundary without the lookup, and engine 3.6's "a fact of one
-  microload reaches C only through the lookup" holds by convention.
-  Generate the `MCR1` record of `profiles/100/ucode.json` `microloads`
-  into a table private to fetch.c and drop the parameter. A 431, A 432,
-  M 21 and M 31 are also constants of include/lm/state_layout.h
-  (`LM_AM_A_PDL_BUFFER_VIRTUAL_ADDRESS` and its neighbours), which hold
-  for microcode 323 only: boundary code takes them from the record.
-- [Medium] include/lm/cadr.h `lm_cadr_microload_t`, src/cadr/fetch.c:
-  the record has no field for the M address of `M-INST-BUFFER` (M 31),
-  which the boundary record reads for `inst` (engine 7.1;
-  `ucode.json` `microloads`; `profiles/100/evidence/H9.md` 5). Add it
-  beside `m_ap`; its other four fields are the table's.
-- [Medium] tests/unit/test_cadr_run.c: the control-store digest test
-  computes its expected value with the same little-endian serialisation
-  as fetch.c, so a wrong byte order in both passes. Compare
-  `lm_cadr_fetch_digest` over `tests/fixtures/100/microload/mcr1.imem`
-  with that file's `profiles/100/sources.lock` SHA-256 (engine 12's
-  microload-record row), which needs the unit runner to find the fixture.
-- [Low] src/cadr/run.c includes lm/state_image.h only for
-  `LM_STATE_TICK_US` (next_tick at power-on); the CADR core should not
-  depend on the image layer for one constant. Move the tick period to a
-  header both include.
 
 ### State image
 
@@ -699,33 +674,49 @@ that falls outside or between its packages.
   `..._dispatch_own_address_at_the_wrap_usim_default`) and the comment
   above `call` that names the reference's word. Until then lockstep
   diverges at the wrap, which no known word reaches.
-- [Medium] src/cadr/run.c `lm_cadr_run`, the `BOUNDARY` stop (engine 7.1
-  and section 10, machine contract decision 9; plan S2.7a): the run
-  loop makes no lookup (engine 3.6), tests no boundary and charges
-  nothing for a computed digest. Add the five-condition boundary test,
-  the boundary's work, the charge of 16,384 budget units when the
-  lookup computed the digest, and the stop for a run asked to stop at
-  boundaries: tested before the budget and never taken at the first
-  step of a call. Tests and seeds are the "Boundary stop" row of engine
-  section 12.
+- [Medium] src/cadr/run.c `deliver_input`: a logged word the board
+  refuses (wider than 24 bits) is consumed with no report, and
+  `lm_cadr_run_t` `log` is not checked (width, `reserved` 0, counts in
+  order). Check the log once where it is built (the `--events` reader)
+  and refuse a bad one there. A logged boot word is delivered inside the
+  boundary's work, so the counted DISPATCH runs inhibited; define what
+  the reference does or refuse boot words in a deterministic log.
+- [Medium] src/cadr/run.c `lm_cadr_take_record`: its lookup can compute
+  the digest uncharged, so a tool that calls it after a control-store
+  change shifts later slices' budget. Give fetch.c a lookup that answers
+  only from the kept digest and use it there, so every computing lookup
+  is the run loop's by construction.
+- [Medium] src/cadr/run.c: lm_cadr_run makes a lookup before any
+  non-misc-2 DISPATCH, not only one through a record's boundary address
+  (engine 3.6), so an interactive microprogram that rewrites the control
+  store and dispatches pays a digest each pass. Keep the set of record
+  boundary addresses in fetch.c and look up only for those. Make one
+  lookup per iteration for both the boundary and the time rule.
+- [Low] src/cadr/run.c `next_word` repeats lm_step's fetch and OA rule
+  (step.c, step 1-2); share one helper. The `NO_MICROLOAD` report ORs OA
+  into an inhibited step's word, which lm_step would not.
+- [Low] tools/lm/trace.c: no step limit when boundary `count` is never
+  reached; the final D line's step is the last record's, unconfirmed
+  against a reference run that exits between boundaries.
+- [Low] tools/lib/lm/gen/microload_table.rb: two entries with one digest
+  are not refused (the lookup takes the first).
+- [Medium] reference: T0 stops `UNIMPLEMENTED` at step 3,022,061
+  (boundary 20,463) writing Unibus 764140, the Chaosnet interface's CSR,
+  which T0 does not model (device contract 9); boundary records 1 to
+  20,462 equal the reference's (usim ef9d5d9). Lockstep goes no further
+  until the interface is modelled.
 
 ### Devices
 
-- [High] src/cadr/run.c: the run loop delivers no time to the devices.
-  Engine 9.1 advances `vtime` at each boundary DISPATCH, raises the 60 Hz
-  tick when `vtime` reaches `next_tick` (`lm_cadr_iob_tick`,
-  `lm_cadr_tv_tick`), checks the interval timer (`lm_cadr_iob_timer`) and
-  delivers logged keyboard words (`lm_cadr_iob_offer_key`); none of it is
-  called, so a lockstep run diverges at the first clock read after a
-  boundary or the first tick the reference raises. No plan package names
-  this work; it belongs before or with S3.4a.
-- [Medium] src/cadr/iob.c, src/cadr/run.c: the time mode has two owners.
-  The I/O board's host services carry `deterministic` (clock reads advance
-  `vtime`, mouse input refused) while engine 9.1 makes the mode the run's
-  (a microload with no record runs interactive); and the board holds its
-  own `lm_cadr_t` pointer for the counts. Keep the mode in one place the
-  board reads, and pass the machine to the device entry points
-  (`lm_cadr_device_fn_t`, tick, timer, offer) instead of storing it.
+- [Medium] tools/lm/trace.c, tools/lm/micro_machine.c: `lm trace` and
+  `lm micro-record` pass no event log to the run loop, which delivers
+  logged keyboard words (`lm_cadr_run_t` `log`); a replayed session
+  cannot be traced yet. Read the event log (tools/lm/events.c, its key
+  events) into `lm_cadr_event_t` and add `--events LOG`.
+- [Low] src/cadr/iob.c: the board holds its own `lm_cadr_t` pointer for
+  the counts and the time mode. Pass the machine to the device entry
+  points (`lm_cadr_device_fn_t`, tick, timer, offer) instead of storing
+  it.
 - [Medium] include/lm/cadr.h `lm_cadr_boot_signal`: public, it returns the
   boot word for the caller to forward, so a host that calls it instead of
   `lm_cadr_iob_boot` boots with no keyboard word and a warm boot becomes

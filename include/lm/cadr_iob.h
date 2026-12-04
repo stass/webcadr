@@ -80,13 +80,13 @@ typedef struct lm_cadr_iobd {
  * NULL, receives each speaker click with the virtual time it happened at;
  * it runs inside a bus access, so it must not call back into the machine
  * or the board.
- * deterministic selects the time rule (engine 9.1): a clock read then
- * advances the virtual time by one microsecond, and no mouse input is taken.
+ * The time mode is the machine's (lm_cadr_t deterministic): under
+ * deterministic time a clock read advances the virtual time by one
+ * microsecond, and no mouse input is taken.
  */
 typedef struct lm_cadr_iob_host {
 	void (*click)(void *context, uint64_t vtime);
 	void *context;
-	bool deterministic;
 } lm_cadr_iob_host_t;
 
 /*

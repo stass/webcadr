@@ -67,6 +67,7 @@ status_name(lm_cadr_status_t status)
 	switch (status) {
 	case LM_CADR_OK: return "OK";
 	case LM_CADR_BUDGET: return "BUDGET";
+	case LM_CADR_BOUNDARY: return "BOUNDARY";
 	case LM_CADR_UNIMPLEMENTED: return "UNIMPLEMENTED";
 	case LM_CADR_HALT: return "HALT";
 	case LM_CADR_FAULT: return "FAULT";
@@ -89,6 +90,7 @@ cause_name(lm_cadr_cause_t cause)
 	case LM_CADR_CAUSE_ACCESS: return "access";
 	case LM_CADR_CAUSE_INVARIANT: return "invariant";
 	case LM_CADR_CAUSE_HALT: return "halt";
+	case LM_CADR_CAUSE_NO_MICROLOAD: return "no microload record";
 	}
 	return "?";
 }

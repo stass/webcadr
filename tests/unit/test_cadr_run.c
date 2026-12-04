@@ -79,7 +79,7 @@ powered_on(const uint64_t *words, size_t count)
 static lm_cadr_status_t
 run(lm_cadr_t *m, uint64_t budget)
 {
-	return lm_cadr_run(m, &measure, &bus, budget, &stop);
+	return lm_cadr_run(m, &measure, &bus, &(lm_cadr_run_t){.iob = NULL}, budget, &stop);
 }
 
 static lm_cadr_status_t
@@ -415,39 +415,6 @@ LM_TEST(cadr_digest_is_the_sha256_of_the_control_store_kept_until_the_generation
 	lm_cadr_fetch_load_mode(m->fetch, 0, false);
 	LM_CHECK(lm_cadr_fetch_digest(m->fetch, again));
 	LM_CHECK(memcmp(got, again, sizeof(got)) == 0);
-}
-
-LM_TEST(cadr_lookup_returns_the_record_of_the_control_store_only_while_it_is_fetched)
-{
-	lm_cadr_t *m = powered_on(NULL, 0);
-	lm_cadr_microload_t records[2] = {{.boundary = 1}, {.boundary = 02300}};
-	bool computed = true;
-
-	lm_cadr_fetch_store(m->fetch, 9, 0x77);
-	lm_cadr_fetch_digest(m->fetch, records[1].digest);
-
-	/*
-	 * The PROM is enabled: nothing, and no digest computed. Storing the
-	 * same word again changes the generation, so a lookup that computed
-	 * the digest would say so.
-	 */
-	lm_cadr_fetch_store(m->fetch, 9, 0x77);
-	LM_CHECK(lm_cadr_fetch_lookup(m->fetch, records, 2, &computed) == NULL && !computed);
-
-	/* PROM-disable in force: the record whose key is the digest. */
-	lm_cadr_fetch_load_mode(m->fetch, PROM_DISABLE, false);
-	LM_CHECK(lm_cadr_fetch_lookup(m->fetch, records, 2, &computed) == &records[1] && computed);
-	LM_CHECK(lm_cadr_fetch_lookup(m->fetch, records, 2, &computed) == &records[1] && !computed);
-	LM_CHECK(lm_cadr_fetch_lookup(m->fetch, records, 1, NULL) == NULL);
-
-	/* One word written: no record, though the digest was kept before. */
-	lm_cadr_fetch_store(m->fetch, 10, 1);
-	LM_CHECK(lm_cadr_fetch_lookup(m->fetch, records, 2, &computed) == NULL && computed);
-
-	/* A PROM-disable change due: the next fetch uses the PROM. */
-	lm_cadr_fetch_store(m->fetch, 10, 0);
-	lm_cadr_fetch_load_mode(m->fetch, PROM_DISABLE, true);
-	LM_CHECK(lm_cadr_fetch_lookup(m->fetch, records, 2, &computed) == NULL && !computed);
 }
 
 /* Engine 4.5 H12: forms only OA modification builds */

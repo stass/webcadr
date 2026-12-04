@@ -166,8 +166,8 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 		return NULL;
 	}
 	/* The reference runs deterministic time and no audio (engine 9.1). */
-	if (!lm_cadr_iob_init(&vm->iob, &vm->m, &vm->memory,
-	                      &(lm_cadr_iob_host_t){.deterministic = true}) ||
+	vm->m.deterministic = true;
+	if (!lm_cadr_iob_init(&vm->iob, &vm->m, &vm->memory, &(lm_cadr_iob_host_t){.click = NULL}) ||
 	    !lm_cadr_tv_init(&vm->tv, &vm->memory)) {
 		lm_micro_machine_free(vm);
 		snprintf(error, size, "the device models refuse to attach");
@@ -198,9 +198,24 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 }
 
 lm_cadr_status_t
+lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
+                     lm_cadr_stop_t *stop)
+{
+	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .stop_at_boundary = stop_at_boundary};
+
+	return lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run, budget, stop);
+}
+
+lm_cadr_status_t
 lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop)
 {
-	return lm_cadr_run(&vm->m, &vm->measure, &vm->bus, 1, stop);
+	return lm_micro_machine_run(vm, 1, false, stop);
+}
+
+lm_cadr_take_t
+lm_micro_machine_take_record(lm_micro_machine_t *vm, lm_cadr_record_t *r)
+{
+	return lm_cadr_take_record(&vm->m, r);
 }
 
 const lm_cadr_t *

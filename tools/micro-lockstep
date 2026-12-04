@@ -6,13 +6,13 @@
 # section 5): records one window of steps from power-on on both machines
 # and compares the records.
 #
-#   tools/micro-lockstep [--start N] [--steps N] [--digest K] RUNDIR
+#   tools/micro-lockstep [--start N] [--steps N] [--digest K] [--stop-at B] RUNDIR
 #
 # The window is START (default 0) and STEPS (default 1352365, the PROM's
 # whole run: gate G1p); DIGEST (default 4096, 0 for S lines) is the digest
-# interval. The reference runs deterministically to its first
-# macroinstruction boundary, step 2035603, so the window must end before
-# it. RUNDIR must not exist; it receives usim/ (the reference's run, its
+# interval. Both machines run deterministic time from power-on; the
+# reference stops at boundary B (default 1, the first, at step 2035603), so
+# a window past that step needs a larger B. RUNDIR must not exist; it receives usim/ (the reference's run, its
 # record usim/micro.txt) and t0.txt (T0's record). The build of the
 # reference is found in $LM_REF (reference/build-usim.sh), the release disk
 # image beside it; lm is $LM (default build/native/lm).
@@ -32,9 +32,10 @@ lm=${LM:-$root/build/native/lm}
 start=0
 steps=1352365
 digest=4096
+stop_at=1
 
 usage() {
-  echo "usage: tools/micro-lockstep [--start N] [--steps N] [--digest K] RUNDIR" >&2
+  echo "usage: tools/micro-lockstep [--start N] [--steps N] [--digest K] [--stop-at B] RUNDIR" >&2
   exit 2
 }
 
@@ -52,6 +53,7 @@ while [ $# -gt 1 ]; do
     --start) start=$(count "$2") ;;
     --steps) steps=$(count "$2") ;;
     --digest) digest=$(count "$2") ;;
+    --stop-at) stop_at=$(count "$2") ;;
     *) break ;;
   esac
   shift 2
@@ -60,7 +62,7 @@ done
 run=$1
 case $run in -*) usage ;; esac
 [ "$steps" -gt 0 ] || usage
-[ $((start + steps)) -le 2035603 ] || { echo "micro-lockstep: the window ends past step 2035603" >&2; exit 2; }
+[ "$stop_at" -gt 0 ] || usage
 [ -n "${LM_REF:-}" ] || { echo "micro-lockstep: set LM_REF to the reference build" >&2; exit 2; }
 [ -x "$lm" ] || { echo "micro-lockstep: no lm at $lm (make native)" >&2; exit 2; }
 
@@ -73,7 +75,7 @@ micro = micro.txt
 micro_start = $start
 micro_steps = $steps
 micro_digest = $digest
-stop_at = 1
+stop_at = $stop_at
 EOF
 "$root/reference/run-usim.sh" "$run/usim" 300 "$run/adapter.ini" || exit 2
 
