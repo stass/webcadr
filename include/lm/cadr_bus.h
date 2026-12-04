@@ -13,10 +13,11 @@
  * - A READ answers with the word read (0 when refused, 8.3); the step
  *   puts it in flight and delivers it (8.4, 2.1 step 5). The memory side
  *   never touches the pending group.
- * - The memory side writes the page-fault flag (8.5), the map and
- *   devices, and of the fetch source only the mode register, through
- *   lm_cadr_fetch_write_mode() (8.8). VMA and MD are loaded by the step
- *   before it asks.
+ * - The memory side writes the page-fault flag (8.5), the map, physical
+ *   memory, A memory through the alias pages 35774-35777 (8.6), the bus
+ *   interface's registers and the devices, and of the fetch source only
+ *   the mode register, through lm_cadr_fetch_write_mode() (8.8). VMA and
+ *   MD are loaded by the step before it asks.
  * - The step keeps the H18 map mark (8.11): it knows which requests use
  *   the map.
  */

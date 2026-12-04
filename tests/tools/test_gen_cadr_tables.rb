@@ -100,6 +100,20 @@ class TestGenCadrTables < Minitest::Test
     assert_raises(LM::Error) { GEN.header(TABLE.merge("map" => map), profile: "100") }
   end
 
+  def test_address_ranges_become_octal_first_and_last_constants
+    assert_includes header, "#define LM_CADR_XBUS_DISK_CONTROLLER_FIRST 017377774u"
+    assert_includes header, "#define LM_CADR_XBUS_DISK_CONTROLLER_LAST 017377777u"
+    assert_includes header, "#define LM_CADR_UNIBUS_TAPE_CONTROLLER_FIRST 0772520u"
+    assert_includes header, "#define LM_CADR_ADDR_XBUS_MEMORY_FIRST 00u"
+  end
+
+  def test_an_address_range_that_is_not_octal_or_is_empty_is_rejected
+    [%w[17377774 17377779], %w[17377777 17377774], [17_377_774, "17377777"], %w[17377774]].each do |pair|
+      devices = TABLE["xbus_io_devices"].map { _1["name"] == "disk_controller" ? _1.merge("octal" => pair) : _1 }
+      assert_raises(LM::Error, pair.inspect) { GEN.header(TABLE.merge("xbus_io_devices" => devices), profile: "100") }
+    end
+  end
+
   def test_a_logical_function_with_the_carry_is_rejected
     assert_raises(LM::Error) { GEN.alu_rows(with_alu(1, result: "M & A + c")) }
   end

@@ -14,7 +14,9 @@ module LM
     # * header: include/lm/cadr_table.h, the sizes of the internal
     #   memories, the instruction fields with their decoder, every code
     #   table as named constants, and the bit fields of the dispatch-memory
-    #   word, the interrupt-control and mode registers and the map words;
+    #   word, the interrupt-control and mode registers and the map words,
+    #   and the first and last address of every range of the bus address
+    #   space, the Xbus I/O devices and the Unibus addresses;
     # * alu_table: src/cadr/alu_table.h, the 32 ALU functions as rows the
     #   ALU evaluates (AluRow);
     # * alu_vectors: tests/unit/cadr_alu_vectors.h, the expected result of
@@ -32,6 +34,8 @@ module LM
         %w[alu_functions ALU], %w[conditional_alu CALU], %w[byte_modes BYTE_MODE],
         %w[jump_conditions JCOND], %w[transfer_types XFER]
       ].freeze
+      # The address tables the bus access routes by: [table key, C prefix].
+      ADDRESS_TABLES = [%w[bus_address_space ADDR], %w[xbus_io_devices XBUS], %w[unibus_addresses UNIBUS]].freeze
       # Operands of the ALU vectors: zero, one, and both ends of both signs.
       EDGES = [0, 1, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff].freeze
       MASK32 = 0xffff_ffff
@@ -53,7 +57,7 @@ module LM
          "#ifndef #{guard}", "#define #{guard}", "", "#include <stdint.h>", "",
          define("LM_CADR_WORD_BITS", table.dig("word", "width")),
          "", *sizes(table), "", *field_defines(fields), "",
-         *code_defines(table), *bit_field_defines(table), "",
+         *code_defines(table), *bit_field_defines(table), *address_defines(table),
          *decoder(fields), "", "#endif", ""].join("\n")
       end
 
@@ -185,6 +189,31 @@ module LM
              [define("#{base}_POS", low), define("#{base}_SIZE", high - low + 1)]
            end, ""]
         end
+      end
+
+      # Each range as LM_CADR_<prefix>_<name>_FIRST and _LAST, octal C
+      # literals of the entry's octal pair.
+      def address_defines(table)
+        ADDRESS_TABLES.flat_map do |key, prefix|
+          [comment("#{key}: first and last address of each range."),
+           *table.fetch(key).flat_map do |entry|
+             where = "#{key} #{entry.fetch("name")}"
+             first, last = case entry.fetch("octal")
+                           in [String => low, String => high] then [octal(low, where), octal(high, where)]
+                           else raise LM::Error, "#{where}: octal is not a pair of addresses"
+                           end
+             raise LM::Error, "#{where}: range #{entry["octal"].join("-")} is empty" if first > last
+
+             base = "LM_CADR_#{prefix}_#{c_ident(entry.fetch("name"))}"
+             [define("#{base}_FIRST", format("0%ou", first)), define("#{base}_LAST", format("0%ou", last))]
+           end, ""]
+        end
+      end
+
+      def octal(text, where)
+        raise LM::Error, "#{where}: #{text.inspect} is not an octal address" unless text.match?(/\A[0-7]{1,8}\z/)
+
+        text.to_i(8)
       end
 
       def decoder(fields)

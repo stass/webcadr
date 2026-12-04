@@ -626,6 +626,13 @@ that falls outside or between its packages.
   read or write, that touches one stops with `FAULT` naming the block
   (docs/state-contract.md 3.7), as an absent frame does with
   `LM_MEM_ABSENT`.
+- [Medium] src/cadr/bus.c `lm_cadr_physical_load`, `lm_cadr_physical_store`:
+  T0's physical memory has no set of present frames, so a partial state
+  image's unrecorded frame reads as zero instead of stopping `FAULT`
+  (docs/state-contract.md 3.6). Add the set, and a `FAULT` result from
+  both routines, when the version 3 loader fills physical memory. That
+  loader fills `lm_cadr_physical_t`; the version 2 image code still loads
+  and saves src/core/mem.c's store, which T0 never reads, and goes with it.
 - [Low] Version 2 image code (`include/lm/state.h`, `state_image.h`,
   `devices.h`, `save.h`, `src/image/state_image.c`, `load.c`,
   `tools/lib/lm/state_image.rb`, `tools/state-image`,
@@ -676,6 +683,14 @@ that falls outside or between its packages.
   contract 5 step 2 (uc-stack-groups 186-188, 200-204).
 
 ### Devices
+
+- [Medium] include/lm/cadr_memory.h `lm_cadr_device_fn_t`: a device
+  model has no path to the bus interface's interrupt status, which the
+  INTERRUPT request reads (machine contract 10.4; device contract 4), and
+  the bus reset calls no device reset entry (10.5; today every device
+  keeps its state by default). Give the device slot a funnel to raise and
+  clear status bits 14 and 15 and a reset entry with S2.14, so
+  `interrupt_status` keeps one owner.
 
 - [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
 - [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
