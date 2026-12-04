@@ -92,11 +92,10 @@ lm_cadr_alu(uint32_t function, uint32_t c, uint32_t m, uint32_t a)
  * or the ordinary function (2, 3). For the divide step, bit 5 (the
  * function's bit 2) selects the remainder correction and bit 6 (bit 3) the
  * first step, which takes Q bit 0 as 1. The steps ignore the carry-in and
- * bit 7; add with carry-in 0 and subtract as the exact difference.
- *
- * cadr.json names no step with bits 5 and 6 both set (codes 13 and 29),
- * and the two modifiers can combine in more than one way, so that form is
- * unimplemented.
+ * bit 7, so codes 17, 21 and 25 are 1, 5 and 9; they add with carry-in 0
+ * and subtract as the exact difference. With bits 6 and 5 both set (codes
+ * 13 and 29) the first step's Q bit 0 meets the correction, which passes
+ * M through (machine contract 5.3; conditional_alu divide_bits_6_and_5).
  */
 #define CALU_STEP_MASK 3u
 #define CALU_MULTIPLY 0u
@@ -109,36 +108,27 @@ _Static_assert(LM_CADR_CALU_DIVIDE_STEP == CALU_DIVIDE, "divide step is code 1")
 _Static_assert(CALU_CORRECTION == 4u && CALU_FIRST == 8u,
                "correction and first step are instruction bits 5 and 6");
 
-lm_cadr_status_t
-lm_cadr_alu_conditional(uint32_t function, uint32_t c, uint32_t m, uint32_t a, uint32_t q,
-                        lm_cadr_alu_out_t *out)
+lm_cadr_alu_out_t
+lm_cadr_alu_conditional(uint32_t function, uint32_t c, uint32_t m, uint32_t a, uint32_t q)
 {
 	int64_t sm = sign_extend(m), sa = sign_extend(a);
 	bool q0 = (q & 1u) != 0;
 
 	switch (function & CALU_STEP_MASK) {
 	case CALU_MULTIPLY:
-		*out = from_exact(q0 ? sm + sa : sm);
-		return LM_CADR_OK;
+		return from_exact(q0 ? sm + sa : sm);
 	case CALU_DIVIDE: {
-		if ((function & CALU_FIRST) && (function & CALU_CORRECTION))
-			return LM_CADR_UNIMPLEMENTED;
-
 		bool subtract = q0 || (function & CALU_FIRST);
 
-		if (subtract && (function & CALU_CORRECTION)) {
-			*out = from_exact(sm);
-			return LM_CADR_OK;
-		}
+		if (subtract && (function & CALU_CORRECTION))
+			return from_exact(sm);
 		/* A negative A exchanges add and subtract. */
 		if (a & SIGN_BIT)
 			subtract = !subtract;
-		*out = from_exact(subtract ? sm - sa : sm + sa);
-		return LM_CADR_OK;
+		return from_exact(subtract ? sm - sa : sm + sa);
 	}
 	default:
-		*out = lm_cadr_alu(function, c, m, a);
-		return LM_CADR_OK;
+		return lm_cadr_alu(function, c, m, a);
 	}
 }
 
@@ -182,18 +172,16 @@ lm_cadr_q_next(uint32_t control, uint32_t q, uint32_t alu_value)
 	}
 }
 
-lm_cadr_status_t
-lm_cadr_alu_word(const lm_cadr_fields_t *f, uint32_t m, uint32_t a, uint32_t *q, uint32_t *bus)
+uint32_t
+lm_cadr_alu_word(const lm_cadr_fields_t *f, uint32_t m, uint32_t a, uint32_t *q)
 {
-	lm_cadr_alu_out_t alu;
+	lm_cadr_alu_out_t alu = f->alu_conditional
+	                            ? lm_cadr_alu_conditional(f->alu_function, f->carry_in, m, a, *q)
+	                            : lm_cadr_alu(f->alu_function, f->carry_in, m, a);
+	uint32_t bus = lm_cadr_output_bus(f->output_bus, alu, m, f->rotation, *q);
 
-	if (!f->alu_conditional)
-		alu = lm_cadr_alu(f->alu_function, f->carry_in, m, a);
-	else if (lm_cadr_alu_conditional(f->alu_function, f->carry_in, m, a, *q, &alu) != LM_CADR_OK)
-		return LM_CADR_UNIMPLEMENTED;
-	*bus = lm_cadr_output_bus(f->output_bus, alu, m, f->rotation, *q);
 	*q = lm_cadr_q_next(f->q_control, *q, alu.value);
-	return LM_CADR_OK;
+	return bus;
 }
 
 /*

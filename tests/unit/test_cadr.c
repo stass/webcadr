@@ -41,25 +41,19 @@ fresh_machine(void)
 	return &machine;
 }
 
-/* A conditional ALU form cadr.json defines. */
 static lm_cadr_alu_out_t
 cond(uint32_t function, uint32_t c, uint32_t m, uint32_t a, uint32_t q)
 {
-	lm_cadr_alu_out_t out = {0, 0};
-
-	LM_CHECK(lm_cadr_alu_conditional(function, c, m, a, q, &out) == LM_CADR_OK);
-	return out;
+	return lm_cadr_alu_conditional(function, c, m, a, q);
 }
 
-/* An ALU word's output bus, for a form cadr.json defines. */
 static uint32_t
 alu_word(const lm_cadr_fields_t *f, uint32_t m, uint32_t a, uint32_t *q)
 {
-	uint32_t bus = 0;
-
-	LM_CHECK(lm_cadr_alu_word(f, m, a, q, &bus) == LM_CADR_OK);
-	return bus;
+	return lm_cadr_alu_word(f, m, a, q);
 }
+
+static const uint32_t prom_disable = UINT32_C(1) << LM_CADR_MODE_PROMDISABLE_POS;
 
 static uint64_t
 field_bits(uint32_t value, int pos)
@@ -268,25 +262,34 @@ LM_TEST(cadr_divide_remainder_correction_keeps_m_or_adds_magnitude_usim_default)
 	LM_CHECK(cond(code, 0, 10, UINT32_C(0xfffffffd), 0).value == 13);
 }
 
-LM_TEST(cadr_divide_with_first_and_correction_bits_is_unimplemented)
+LM_TEST(cadr_divide_with_bits_6_and_5_passes_m_through_usim_default)
 {
-	/* Codes 13 and 29 set bits 5 and 6; cadr.json names no step for them. */
-	static const uint32_t codes[] = {13, 29};
-	lm_cadr_fields_t f = lm_cadr_decode(0);
-	uint32_t q = 5, bus = 6;
+	/* Codes 13 and 29: R = M and S its bit 31, whatever Q bit 0 and A are. */
+	static const uint32_t codes[] = {LM_CADR_CALU_DIVIDE_BITS_6_AND_5, 29};
 
-	for (size_t i = 0; i < COUNT(codes); i++) {
-		lm_cadr_alu_out_t out = {1, 1};
+	for (size_t i = 0; i < COUNT(codes); i++)
+		for (uint32_t q = 0; q < 2; q++)
+			for (size_t a = 0; a < COUNT(operands); a++) {
+				lm_cadr_alu_out_t out = cond(codes[i], 1, UINT32_C(0x80000010),
+				                             operands[a], q);
 
-		LM_CHECK(lm_cadr_alu_conditional(codes[i], 0, 10, 3, 0, &out) ==
-		         LM_CADR_UNIMPLEMENTED);
-		LM_CHECK(out.value == 1 && out.sign == 1);
-	}
-	f.alu_conditional = 1;
-	f.alu_function = 13;
-	f.q_control = LM_CADR_QCTL_LOAD_Q;
-	LM_CHECK(lm_cadr_alu_word(&f, 10, 3, &q, &bus) == LM_CADR_UNIMPLEMENTED);
-	LM_CHECK(q == 5 && bus == 6);
+				LM_CHECK(out.value == UINT32_C(0x80000010) && out.sign == 1);
+			}
+}
+
+LM_TEST(cadr_conditional_codes_17_21_25_are_codes_1_5_9_usim_default)
+{
+	static const uint32_t pairs[][2] = {{17, 1}, {21, 5}, {25, 9}};
+
+	for (size_t i = 0; i < COUNT(pairs); i++)
+		for (uint32_t q = 0; q < 2; q++)
+			for (size_t m = 0; m < COUNT(operands); m++)
+				for (size_t a = 0; a < COUNT(operands); a++) {
+					lm_cadr_alu_out_t x = cond(pairs[i][0], 1, operands[m], operands[a], q);
+					lm_cadr_alu_out_t y = cond(pairs[i][1], 0, operands[m], operands[a], q);
+
+					LM_CHECK(x.value == y.value && x.sign == y.sign);
+				}
 }
 
 LM_TEST(cadr_conditional_codes_2_and_3_are_the_ordinary_functions_usim_default)
@@ -382,14 +385,39 @@ LM_TEST(cadr_fetch_reads_the_prom_until_prom_disable_usim_default)
 	/* Every address above 511 reads 0 while the PROM is enabled. */
 	lm_cadr_fetch_store(m->fetch, 600, 5);
 	LM_CHECK(lm_cadr_fetch_word(m->fetch, 600) == 0);
-	lm_cadr_fetch_write_mode(m->fetch, UINT32_C(1) << LM_CADR_MODE_PROMDISABLE_POS);
+	lm_cadr_fetch_load_mode(m->fetch, prom_disable, false);
 	LM_CHECK(lm_cadr_fetch_word(m->fetch, 0) == 77);
 	LM_CHECK(lm_cadr_fetch_word(m->fetch, 600) == 5);
 	LM_CHECK(lm_cadr_fetch_word(m->fetch, 600 + LM_CADR_CONTROL_STORE_WORDS) == 5);
-	lm_cadr_fetch_reset(m->fetch);
-	LM_CHECK(lm_cadr_fetch_mode(m->fetch) == 0);
-	LM_CHECK(lm_cadr_fetch_word(m->fetch, 0) == prom[0]);
 	LM_CHECK(!lm_cadr_fetch_load_prom(m->fetch, prom, LM_CADR_PROM_WORDS + 1));
+}
+
+LM_TEST(cadr_fetch_reset_enables_the_prom_from_the_fetch_after_next_usim_default)
+{
+	lm_cadr_t *m = fresh_machine();
+	uint64_t prom[1] = {UINT64_C(0x123)};
+	uint64_t g;
+
+	LM_CHECK(lm_cadr_fetch_load_prom(m->fetch, prom, 1));
+	lm_cadr_fetch_store(m->fetch, 0, 77);
+	lm_cadr_fetch_load_mode(m->fetch, prom_disable, false);
+	g = lm_cadr_fetch_generation(m->fetch);
+	lm_cadr_fetch_reset(m->fetch);
+	/* 12.2: the next fetch is unchanged, so is the generation. */
+	LM_CHECK(lm_cadr_fetch_mode(m->fetch) == 0 && lm_cadr_fetch_prom_disable_due(m->fetch));
+	LM_CHECK(lm_cadr_fetch_word(m->fetch, 0) == 77 && lm_cadr_fetch_generation(m->fetch) == g);
+	lm_cadr_fetch_end_step(m->fetch, 0);
+	LM_CHECK(lm_cadr_fetch_word(m->fetch, 0) == prom[0]);
+	LM_CHECK(lm_cadr_fetch_generation(m->fetch) == g + 1);
+
+	/* Reset keeps whatever source the next fetch would have used. */
+	lm_cadr_fetch_load_mode(m->fetch, 0, true);
+	lm_cadr_fetch_reset(m->fetch);
+	LM_CHECK(lm_cadr_fetch_word(m->fetch, 0) == 77);
+	lm_cadr_fetch_load_mode(m->fetch, prom_disable, true);
+	lm_cadr_fetch_reset(m->fetch);
+	LM_CHECK(!lm_cadr_fetch_prom_disable_due(m->fetch));
+	LM_CHECK(lm_cadr_fetch_word(m->fetch, 0) == prom[0]);
 }
 
 LM_TEST(cadr_fetch_generation_grows_with_each_change_of_what_is_fetched)
@@ -404,37 +432,36 @@ LM_TEST(cadr_fetch_generation_grows_with_each_change_of_what_is_fetched)
 	LM_CHECK(lm_cadr_fetch_generation(f) == ++g);
 	LM_CHECK(lm_cadr_fetch_load_prom(f, NULL, 0));
 	LM_CHECK(lm_cadr_fetch_generation(f) == ++g);
+	/* A mode write changes nothing fetched until the change completes. */
 	lm_cadr_fetch_write_mode(f, disable);
-	LM_CHECK(lm_cadr_fetch_generation(f) == ++g);
-	/* A mode write that leaves PROM-disable alone fetches the same words. */
-	lm_cadr_fetch_write_mode(f, disable | 3u);
 	LM_CHECK(lm_cadr_fetch_generation(f) == g);
+	LM_CHECK(!lm_cadr_fetch_prom_disable_due(f));
+	lm_cadr_fetch_end_step(f, 0);
+	LM_CHECK(lm_cadr_fetch_generation(f) == g && lm_cadr_fetch_prom_disable_due(f));
+	lm_cadr_fetch_end_step(f, disable);
+	LM_CHECK(lm_cadr_fetch_generation(f) == ++g && !lm_cadr_fetch_prom_disable_due(f));
+	/* A mode write that leaves PROM-disable alone makes no change due. */
+	lm_cadr_fetch_write_mode(f, disable | 3u);
+	lm_cadr_fetch_end_step(f, disable);
+	LM_CHECK(lm_cadr_fetch_generation(f) == g && !lm_cadr_fetch_prom_disable_due(f));
 	LM_CHECK(lm_cadr_fetch_mode(f) == (disable | 3u));
-	lm_cadr_fetch_reset(f);
+	lm_cadr_fetch_load_mode(f, 0, true);
 	LM_CHECK(lm_cadr_fetch_generation(f) == ++g);
+	lm_cadr_fetch_reset(f);
+	LM_CHECK(lm_cadr_fetch_generation(f) == g);
 	lm_cadr_fetch_power_on(f);
 	LM_CHECK(lm_cadr_fetch_generation(f) == ++g);
-	/* Dispatch memory is not fetched from. */
-	lm_cadr_dispatch_store(f, 3, 1);
-	LM_CHECK(lm_cadr_fetch_generation(f) == g);
 }
 
 LM_TEST(cadr_fetch_store_keeps_48_bits_at_a_14_bit_address)
 {
 	lm_cadr_t *m = fresh_machine();
 
-	lm_cadr_fetch_write_mode(m->fetch, UINT32_C(1) << LM_CADR_MODE_PROMDISABLE_POS);
+	lm_cadr_fetch_load_mode(m->fetch, prom_disable, false);
 	lm_cadr_fetch_store(m->fetch, LM_CADR_CONTROL_STORE_WORDS + 9, ~UINT64_C(0));
 	LM_CHECK(lm_cadr_fetch_word(m->fetch, 9) == LM_CADR_WORD48_MASK);
 }
 
-LM_TEST(cadr_dispatch_store_keeps_bits_16_0_usim_default)
-{
-	lm_cadr_t *m = fresh_machine();
-
-	lm_cadr_dispatch_store(m->fetch, LM_CADR_DISPATCH_MEMORY_WORDS + 5, UINT32_C(0xffffffff));
-	LM_CHECK(lm_cadr_dispatch_read(m->fetch, 5) == UINT32_C(0x1ffff));
-}
 
 /* Functional sources and destinations */
 
@@ -443,7 +470,7 @@ read_source(lm_cadr_t *m, uint32_t code)
 {
 	uint32_t value = UINT32_C(0xdeadbeef);
 
-	LM_CHECK(lm_cadr_read_functional(m, code, 0x2345, &value) == LM_CADR_OK);
+	LM_CHECK(lm_cadr_read_functional(m, code, &value) == LM_CADR_OK);
 	return value;
 }
 
@@ -544,15 +571,18 @@ LM_TEST(cadr_vma_and_md_destinations_load_and_request_their_cycles)
 	}
 }
 
-LM_TEST(cadr_oa_destinations_or_into_the_pending_register_provisional)
+LM_TEST(cadr_oa_destinations_each_load_their_half_of_oa)
 {
 	lm_cadr_t *m = fresh_machine();
 
 	write_dest(m, LM_CADR_DEST_OA_REG_LOW, UINT32_C(0xffffffff));
-	write_dest(m, LM_CADR_DEST_OA_REG_HIGH, UINT32_C(0xff000001));
+	LM_CHECK(m->pending.oa == UINT64_C(0x3ffffff));
+	write_dest(m, LM_CADR_DEST_OA_REG_HIGH, UINT32_C(0xffffffff));
+	LM_CHECK(m->pending.oa == LM_CADR_WORD48_MASK);
 	write_dest(m, LM_CADR_DEST_OA_REG_HIGH, 2);
-	LM_CHECK(m->pending.oa_low == UINT32_C(0x3ffffff));
-	LM_CHECK(m->pending.oa_high == 3);
+	LM_CHECK(m->pending.oa == ((UINT64_C(2) << 26) | UINT64_C(0x3ffffff)));
+	write_dest(m, LM_CADR_DEST_OA_REG_LOW, 1);
+	LM_CHECK(m->pending.oa == ((UINT64_C(2) << 26) | 1u));
 }
 
 LM_TEST(cadr_register_sources_read_their_registers)
@@ -565,9 +595,13 @@ LM_TEST(cadr_register_sources_read_their_registers)
 	LM_CHECK(read_source(m, LM_CADR_MSRC_Q_R) == 0x51);
 }
 
-LM_TEST(cadr_opc_source_reads_the_executing_address_usim_default)
+LM_TEST(cadr_opc_source_reads_opc_slot_0_usim_default)
 {
-	LM_CHECK(read_source(fresh_machine(), LM_CADR_MSRC_C_OPC_BUFFER) == 0x2345);
+	lm_cadr_t *m = fresh_machine();
+
+	m->opc[0] = 0x2345;
+	m->opc[1] = 0x1111;
+	LM_CHECK(read_source(m, LM_CADR_MSRC_C_OPC_BUFFER) == 0x2345);
 }
 
 LM_TEST(cadr_reserved_sources_13_and_22_read_zero_usim_default)
@@ -589,7 +623,7 @@ LM_TEST(cadr_undefined_sources_and_destinations_and_source_4_are_unimplemented_u
 	for (size_t i = 0; i < COUNT(sources); i++) {
 		uint32_t value = 5;
 
-		LM_CHECK(lm_cadr_read_functional(m, sources[i], 0, &value) == LM_CADR_UNIMPLEMENTED);
+		LM_CHECK(lm_cadr_read_functional(m, sources[i], &value) == LM_CADR_UNIMPLEMENTED);
 		LM_CHECK(value == 5 && m->pdl_pointer == 7);
 	}
 	for (size_t i = 0; i < COUNT(dests); i++) {
@@ -612,6 +646,7 @@ LM_TEST(cadr_init_clears_the_machine_and_attaches_the_fetch_source)
 	LM_CHECK(lm_cadr_m(m, 32 + 3) == &m->m_memory[3]);
 	LM_CHECK(lm_cadr_map_2(m, 1024) == &m->map_2[0]);
 	LM_CHECK(lm_cadr_map_1(m, 2048 + 1) == &m->map_1[1]);
+	LM_CHECK(lm_cadr_dmem(m, 2048 + 5) == &m->dmem[5]);
 }
 
 LM_TEST(cadr_prom_ends_at_word_511_usim_default)

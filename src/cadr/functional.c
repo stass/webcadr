@@ -25,8 +25,8 @@
 #define LC_SOURCE_NEED_FETCH BIT(31)
 /* functional_destinations 14 and 15: OA bits 25-0 and 47-26. */
 #define OA_LOW_BITS 26
-#define OA_LOW_MASK LM_CADR_INDEX_MASK(OA_LOW_BITS)
-#define OA_HIGH_MASK LM_CADR_INDEX_MASK(LM_CADR_WORD_BITS - OA_LOW_BITS)
+#define OA_LOW_MASK ((UINT64_C(1) << OA_LOW_BITS) - 1u)
+#define OA_HIGH_MASK (LM_CADR_WORD48_MASK & ~OA_LOW_MASK)
 
 /* The interrupt-control bits the register keeps, 29-26. */
 #define IC_BYTE_MODE BIT(LM_CADR_IC_BYTE_MODE_POS)
@@ -52,7 +52,7 @@ spc_source(lm_cadr_t *m)
 }
 
 lm_cadr_status_t
-lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t this_pc, uint32_t *value)
+lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t *value)
 {
 	switch (code) {
 	case LM_CADR_MSRC_READ_I_ARG:
@@ -75,8 +75,8 @@ lm_cadr_read_functional(lm_cadr_t *m, uint32_t code, uint32_t this_pc, uint32_t 
 		*value = *lm_cadr_pdl(m, m->pdl_index);
 		return LM_CADR_OK;
 	case LM_CADR_MSRC_C_OPC_BUFFER:
-		/* usim returns the executing instruction's address (cadr.json opc). */
-		*value = this_pc & CS_MASK;
+		/* Slot 0, the executing instruction's address (cadr.json opc). */
+		*value = m->opc[0] & CS_MASK;
 		return LM_CADR_OK;
 	case LM_CADR_MSRC_Q_R:
 		*value = m->q;
@@ -169,10 +169,12 @@ lm_cadr_write_functional(lm_cadr_t *m, uint32_t code, uint32_t value, lm_cadr_re
 		*lm_cadr_spc(m, m->spc_pointer) = value & SPC_WORD_MASK;
 		return LM_CADR_OK;
 	case LM_CADR_DEST_OA_REG_LOW:
-		m->pending.oa_low |= value & OA_LOW_MASK;
+		/* Each loads its half (machine contract 7.8). */
+		m->pending.oa = (m->pending.oa & OA_HIGH_MASK) | (value & OA_LOW_MASK);
 		return LM_CADR_OK;
 	case LM_CADR_DEST_OA_REG_HIGH:
-		m->pending.oa_high |= value & OA_HIGH_MASK;
+		m->pending.oa = (m->pending.oa & OA_LOW_MASK) |
+		                (((uint64_t)value << OA_LOW_BITS) & OA_HIGH_MASK);
 		return LM_CADR_OK;
 	case LM_CADR_DEST_VMA:
 	case LM_CADR_DEST_VMA_START_READ:
