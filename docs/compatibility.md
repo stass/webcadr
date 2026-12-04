@@ -1,49 +1,168 @@
 # Compatibility
 
-What the runtime has been shown to do against the reference, the original microcode running in `usim` (plan.md section 7): each entry names the check, the command that makes it and the reference it was made against. Catalog status lives in `profiles/100/catalog/`; open gaps in `TODO.md`.
+What the runtime is shown to do against the reference, the original
+microcode 323 running in the pinned `usim` fork (`docs/reference.md`),
+and what no comparison can show. Each workload names the make target
+that checks it. Catalog status lives in `profiles/100/catalog/`; open
+work in `TODO.md`.
 
-No entry stands until the microcode engine runs; plan packages from S2.7 on add its checks.
+## Tested workloads
+
+Every workload starts from power-on with the release disk and the boot
+PROM and runs deterministic time (engine 9.1), and a session is a log
+of keys due at boundaries, so both machines see the same events at the same
+boundaries. In `check-replay-screen` and `check-g2` the reference records
+the log while it replays the script and T0 replays that log; `check-g2w`
+replays the committed log `tests/fixtures/100/typed-session.events`,
+the keys the reference delivered. None is part of `make check`. Each
+needs what `LM_REF` holds, the reference build
+(`reference/build-usim.sh`) or, for `check-g2w`, the release disk and
+Node, and prints a skip message without it.
+
+| Workload | What is equal | Target | Gate |
+|---|---|---|---|
+| The PROM's whole run, 1,352,365 steps from power-on | T0's micro record and the reference's, step by step (`tools/micro-lockstep`) | `check-micro-lockstep` | G1p |
+| The cold boot to the date prompt in Lisp Listener 1 | The screen at boundary 150,000,000, byte for byte (`tests/integration/test_boot_screen.rb`) | `check-boot-screen` | |
+| The typed session: a date typed and confirmed at the prompt, then `(expt 2 10)` at the Listener (`tests/integration/typed_session.rb`) | The screen at boundary 250,000,000, with the form's value on it, byte for byte; every logged key delivered; the same run without the form's keys gives a different screen (`tests/integration/test_replay_screen.rb`) | `check-replay-screen` | |
+| The typed session | The whole version 3 state image at boundaries 1, 160,010,000, 160,060,000 and 250,000,000, byte for byte; `lm state-diff` reports any difference (`tests/integration/test_g2_images.rb`) | `check-g2` | G2 |
+| The Wasm core under Node against native T0 on the typed session's log | The state images, the final screen and the record digest over every boundary, byte for byte (`tests/integration/test_g2w_images.rb`). By default the checkpoints are boundaries 1 and 2,000,000 and the log's first keys are moved to fall due from boundary 1,000,000; `LM_G2W_FULL=1` replays the log unchanged to `check-g2`'s checkpoints | `check-g2w` | G2w |
+
+`check-g2w` compares the Wasm core with native T0, and `check-g2` native
+T0 with the reference. With `LM_G2W_FULL=1` the checkpoints are the same
+and the committed log is the one `check-g2` records, so together they
+make the Wasm core's images the reference's; the default run shares only
+boundary 1 with `check-g2`.
+
+Behaviour outside these workloads is not compared: anything after
+boundary 250,000,000, any input other than the typed session, and any
+device use the session does not make (the mouse, Chaosnet, the serial
+interface, and disk transfers other than the boot's and the session's).
+
+## A boot signal on a running machine
+
+The reference's adapter numbers boundaries from one power-on and is given
+no boot signal inside a run (engine 5.2). A session that contains a boot
+signal is compared in lockstep up to the signal and not after it. No
+reference state exists for the machine after the signal: main memory is
+not cleared and time carries over, so it is not the machine a power-on
+boot gives, and its screen need not match one. After a signal the only
+check is functional: the machine reaches the Listener and runs the
+scripted session. No tested workload above contains a boot signal.
+
+## Warm boot
+
+`lm_boot_signal` takes cold or warm and presents usim's keyboard word to
+the I/O board: 077600046 for cold, 077600062 for warm. The release
+microcode reads bits 5-0 of the word and takes the cold boot (reload the
+current band) for octal 046 or for no word, and the warm boot (no band
+reload) for any other code (`profiles/100/evidence/H20.md`). A warm boot
+keeps main memory except physical word 777, which the microcode
+overwrites with a channel command word, and except any main-memory
+section of the microload, which the PROM loads on both paths (whether
+the 323 microload has one is unchecked; `showmcr` output answers it). The
+microcode does not check that the kept memory holds a valid world.
+
+The warm boot is unsupported while H20 is open: `lm_boot_signal` accepts
+it and the machine runs the microcode's warm path, but no comparison
+covers it and nothing here claims it matches usim or the CADR. The
+reference cannot restore a state and export images in one run, and the
+adapter is given no boot signal inside a run. The cold boot is the
+supported way to restart, and how the user recovers a machine stuck in a
+loop.
+
+## Microloads other than the release's
+
+The microload record (engine 3.6), and with it the macroinstruction
+boundary, deterministic mode, lockstep at boundaries and any compiled
+tier, exists only for the control store the release's `MCR1` gives,
+identified by its SHA-256 digest. Under any other control store the
+lookup finds no record and no compiled code:
+
+* The machine runs on T0, every step interpreted.
+* There are no macroinstruction boundaries, so nothing that counts or
+  compares at boundaries applies; only comparisons indexed by step, such
+  as the micro record (`lm micro`) or a state exported at a micro-PC
+  (engine 4.3), compare with the reference.
+* With the PROM disabled, deterministic mode stops `UNIMPLEMENTED` at the
+  first step of the new generation, so such a microload runs in
+  interactive mode only (engine 9.1).
+
+This covers a microprogram experiment (engine 4.3), another microload
+partition, and microcompiled functions the world loads into the control
+store. The PROM, while it is enabled, also runs on T0 with no record and
+no boundaries, in either mode; G1p compares its run by the micro record.
 
 ## Facts whose only source is usim
 
-These `profiles/100/devices.json` entries have status `oracle-only`: T0
-agrees with the reference on them by derivation, so that agreement says
-nothing about the CADR. Each names what would confirm it.
+A profile entry with status `oracle-only` takes its fact from usim's
+source alone. T0 agrees with the reference on it by derivation, so that
+agreement says nothing about the CADR (engine 4.2). Each is listed below
+with what would confirm it: the experiment its `confirm` field names, and
+the schematic sheet or other document that shows the hardware.
 
-| Entry | Confirmed by |
-|---|---|
-| `disk_controller` `power_on` | the disk controller schematic |
-| `reset_condition` | the disk controller schematic |
-| `transfer_memory_width` | the disk controller schematic (its Xbus address width) |
-| `transfer_bad_start` | the controller and Trident drive documentation |
-| `transfer_order` | the disk controller schematic |
-| `unassigned_low` | H19, the bus-address histogram |
-| `beeper` | H11: the I/O board schematic for the value a read drives |
-| `unassigned_114` | H19, the bus-address histogram |
-| `unassigned_130` | H19, the bus-address histogram |
-| `serial` | H19, the bus-address histogram |
-| `unassigned_high` | H19, the bus-address histogram |
-| `read_only_writes` | H11: the I/O board schematic |
-| `memory` | H11 and H19, as cadr.json tv_memory |
-| `sync_data` | H11: the TV sync schematic (sch ntvinc) |
-| `tv` `power_on` | H11: the TV schematic; the frame buffer's power-on contents are random on real memory |
-| `vertical_interrupt` | H11: the TV schematic for the flag's timing; lockstep compares the interrupt boundaries |
-| `display` | H11: the TV schematic; a frame-dump comparison at the Listener |
-| `obsolete_150` | H19, the bus-address histogram |
-| `obsolete_154` | H19, the bus-address histogram |
-| `chaos_interrupt` | H11: the Chaosnet interface's bus request logic |
+Sheets are named by their file in the CADR schematics index
+(`https://tumbleweed.nu/lm-3/schematics.html`, design.md reference 3) as
+`board/sheet`: `cadr` the processor, `cadr1` the CADR bus interface,
+`cadrio` the I/O board, `cadrdc` the disk controller, `cadrtv` the TV,
+`chaos` the Chaosnet interface. The index gives no sheet titles, so a
+sheet is chosen by its name and by the sheets usim's source cites; reading
+it confirms the choice along with the fact.
 
-These `profiles/100/cadr.json` entries have the same status.
+### `profiles/100/cadr.json`
 
-| Entry | Confirmed by |
-|---|---|
-| `conditional_alu` `decode` | schematic sheet 3D04, the decoder of the multiply and divide steps |
-| `conditional_alu` `carry` | the ALUC4 schematic sheet |
-| `conditional_alu` `divide_bits_6_and_5` | the ALUC4 schematic sheet |
-| `bus_access` `unclaimed_unibus` | H11 for the value read; H19, the bus-address histogram |
-| `unibus_addresses` `tape_controller` | H19, the bus-address histogram |
-| `xbus_io_devices` `tv_memory` | H11 and H19: the TV schematic and the bus-address histogram |
-| `xbus_io_devices` `color_tv_memory`, `color_tv_control` | H19, the bus-address histogram with the color TV off |
-| `xbus_io_devices` `tv_control` | H11: the TV schematic |
-| `xbus_io_devices` `prom_parity_fix_word` | H19; the bus interface schematic for the value read |
-| `reset_and_boot` `reset_fault_flag` | H9b: the comparison at the PROM's exit |
+| Entry | Experiment | Sheet |
+|---|---|---|
+| `conditional_alu` `decode` | H2, H3 | `cadr/source`, the 74S139 at 3D04 that decodes the multiply and divide steps (usim's citation); `cadr/aluc4` |
+| `conditional_alu` `divide_bits_6_and_5` | H3 | `cadr/aluc4` |
+| `conditional_alu` `carry` | H3 | `cadr/aluc4`, `cadr/alucry`; `cadr/ob` for the right-shift sign |
+| `bus_access` `unclaimed_unibus` | H11 for the value read; H19 for whether the boot reaches one | `cadr1/ubcyc`, `cadr1/reqtim`, `cadr1/ubd` |
+| `unibus_addresses` `tape_controller` | H19: the boot never reaches it | None: the index has no tape controller |
+| `xbus_io_devices` `tv_memory` | H11, H19 | `cadrtv/xbadr`, `cadrtv/nxbctl` |
+| `xbus_io_devices` `color_tv_memory` | H19 with the color TV off | None: the index identifies no color TV board; usim's `colortv.c` cites `cadrtv` sheets (`ntvinc`, `nsyadr`, `ramcol`, `synmod`) |
+| `xbus_io_devices` `color_tv_control` | H19, as `color_tv_memory` | None, as `color_tv_memory` |
+| `xbus_io_devices` `tv_control` | H11 | `cadrtv/nxbctl`, `cadrtv/synmod` (usim's citation) |
+| `xbus_io_devices` `prom_parity_fix_word` | H19: the only unclaimed Xbus I/O address the boot reaches | `cadr1/cxbus`, `cadr1/xa`, `cadr1/reqerr` for the value read |
+| `reset_and_boot` `reset_fault_flag` | H9b: a boot signal raised on a running oracle, with the micro record across it | `cadr/vctl2`, `cadr/init`, `cadr/flag` |
+
+### `profiles/100/devices.json`
+
+| Entry | Experiment | Sheet |
+|---|---|---|
+| `disk_controller` `power_on` | None: both engines start from the same state | `cadrdc/dcreg`, `cadrdc/dccmd`, `cadrdc/dcsts` |
+| `disk_controller` `reset_condition` | None: no release code issues the reset | `cadrdc/dccmd`, `cadrdc/dcreg` |
+| `disk_controller` `transfer_memory_width` | None: the observed CCW lists name pages below 2^22, which cannot show the width | `cadrdc/dcxbsa`, `cadrdc/dcxbus` (the width of the Xbus address) |
+| `disk_controller` `transfer_bad_start` | None | `cadrdc/dctrid`, `cadrdc/dcsts`; the Trident drive's documentation, not in the pinned sources |
+| `disk_controller` `transfer_order` | None | `cadrdc/dcccw`, `cadrdc/dcchan` |
+| `iob` `unassigned_low` | H19 | `cadrio/iobadr` |
+| `iob` `beeper` | H11 | `cadrio/iobkbd`, `cadrio/iobadr` |
+| `iob` `unassigned_114` | H19 | `cadrio/iobadr` |
+| `iob` `unassigned_130` | H19 | `cadrio/iobadr` |
+| `iob` `serial` | H19 | `cadrio/iobser` |
+| `iob` `unassigned_high` | H19 | `cadrio/iobadr` |
+| `iob` `read_only_writes` | H11 | `cadrio/iobadr`, `cadrio/iobkbd`, `cadrio/iobmse`, `cadrio/iobclk` |
+| `tv` `memory` | H11, H19, as `cadr.json` `tv_memory` | `cadrtv/xbadr`, `cadrtv/nxbctl` |
+| `tv` `sync_data` | H11 | `cadrtv/ntvinc`, `cadrtv/nsyadr` (usim's citations), `cadrtv/nsyram` |
+| `tv` `power_on` | H11 | `cadrtv/nsyreg`, `cadrtv/ntvinc`; the frame buffer's power-on contents are random on real memory |
+| `tv` `vertical_interrupt` | H11 | `cadrtv/nsyclk`, `cadrtv/nxbctl` |
+| `tv` `display` | H11; a frame dump of the CADR at the Listener | `cadrtv/nrashf`, `cadrtv/synmod` |
+| `chaosnet` `obsolete_150` | H19 | `chaos/qadadr` |
+| `chaosnet` `obsolete_154` | H19 | `chaos/qadadr` |
+| `chaosnet` `chaos_interrupt` | H11 | `chaos/qadint` |
+
+### Defaults taken from usim until an experiment answers
+
+These `cadr.json` entries have status `unverified`; their default is
+usim's behaviour, marked oracle-only, and T0 runs it. The experiment
+named settles each; if it cannot, the entry becomes oracle-only and the
+sheet is what remains.
+
+| Entry | Experiment | Sheet |
+|---|---|---|
+| `memory_interface` `cycle_timing` | H6a | `cadr/vctl1`, `cadr/vctl2`, `cadr/md` |
+| `memory_interface` `refused_cycle` | H6b | `cadr/vctl2`, `cadr/mds` |
+| `map` `map_data_fault_bits` | H6c | `cadr/vmemdr` |
+| `map` `map_data_bit_29` | H6c | `cadr/vmemdr`, the sheet that drives source 9 bit 29 (usim: tied high) |
+| `bus_access` `nonexistent_memory` | H6d | `cadr1/reqtim`, `cadr1/reqerr` |
+| `spy_registers` `Flag Register 1` | H19 | `cadr1/dbgin`, `cadr1/diag` |
+| `spy_registers` `Flag Register 2` | H19, then H11 | `cadr1/dbgin`, `cadr1/diag` |
+| `bus_interface_registers` `error_status` | H11, H6d | `cadr1/reqerr` |

@@ -4,6 +4,7 @@
 
 require "json"
 require "minitest/autorun"
+require_relative "compatibility_table"
 
 # Schema and consistency checks on the hand-written device table
 # profiles/100/devices.json: citations, the status rules of
@@ -98,12 +99,15 @@ class TestProfileDevices < Minitest::Test
     end
   end
 
+  # docs/compatibility.md lists each oracle-only entry, and nothing else,
+  # in its devices.json table with the sheet that would confirm it.
   def test_every_oracle_only_entry_cites_usim_and_is_listed_in_compatibility
-    listed = File.read(File.expand_path("../../docs/compatibility.md", __dir__))
-    entries.select { |_, entry| entry["status"] == "oracle-only" }.each do |where, entry|
-      assert entry["sources"].any? { _1["doc"] == "usim" }, where
-      assert_includes listed, "`#{entry["name"]}`", where
-    end
+    oracle_only = entries.select { |_, entry| entry["status"] == "oracle-only" }
+    oracle_only.each { |where, entry| assert entry["sources"].any? { _1["doc"] == "usim" }, where }
+    rows = CompatibilityTable.rows("`profiles/100/devices.json`")
+    refute_empty oracle_only
+    assert_equal oracle_only.map { |where, _| where.sub(".", " ") }.sort, rows.keys.sort
+    rows.each { |key, cells| assert(cells.size == 2 && !cells.last.empty?, "#{key}: no sheet") }
   end
 
   def test_every_discrepancy_is_unverified

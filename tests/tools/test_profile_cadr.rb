@@ -4,6 +4,7 @@
 
 require "json"
 require "minitest/autorun"
+require_relative "compatibility_table"
 
 # Schema and consistency checks on the hand-written processor table
 # profiles/100/cadr.json: field geometry, citations and the status rules of
@@ -284,7 +285,28 @@ class TestProfileCadr < Minitest::Test
     end
   end
 
+  # docs/compatibility.md lists each oracle-only entry, and each unverified
+  # entry whose default is usim's, in a table of its own kind with the
+  # sheet that would confirm it, and lists nothing else there.
+  def test_compatibility_lists_every_oracle_only_entry_with_its_sheet
+    assert_compatibility_rows("`profiles/100/cadr.json`") { _1["status"] == "oracle-only" }
+  end
+
+  def test_compatibility_lists_every_usim_default_with_its_sheet
+    assert_compatibility_rows("Defaults taken from usim") do
+      _1["status"] == "unverified" && _1["default"].include?("marked oracle-only")
+    end
+  end
+
   private
+
+  def assert_compatibility_rows(heading, &wanted)
+    keys = entries.filter_map { |where, entry| "#{where.sub(/\[\d+\]\z/, "")} #{entry["name"]}" if wanted.(entry) }
+    rows = CompatibilityTable.rows(heading)
+    refute_empty keys, heading
+    assert_equal keys.sort, rows.keys.sort, heading
+    rows.each { |key, cells| assert(cells.size == 2 && !cells.last.empty?, "#{key}: no sheet") }
+  end
 
   # A deviation is a departure from usim that the reference fork is to adopt:
   # it gives usim's behaviour as its discrepancy and a TODO.md item names the

@@ -153,6 +153,11 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
+- [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
+  schematics index (design.md reference 3) and its sheet images, which
+  compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
+  so the citations name an unpinned page. Pin the index and the cited
+  sheets with their digests.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and
