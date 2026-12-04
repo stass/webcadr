@@ -9,7 +9,7 @@
  * whose length is a multiple of 8; a partial image (CPU flags bit 0) may
  * omit IMEM, DMEM or both. END holds the SHA-256 of every byte before its
  * section header. Every layout comes from the generated lm/state_layout.h
- * (profiles/100/state-image.json and devices.json).
+ * (profiles/100/state-image.dl and devices.json).
  *
  * The reader takes the whole image in memory and treats it as untrusted.
  * It applies the reader rules of section 4 in the contract's order and

@@ -169,9 +169,13 @@ that falls outside or between its packages.
   they outlive the microcode engine before converting either to Datalog
   (docs/profile-datalog.md 10).
 - [Medium] Datalog profile pilots (docs/profile-datalog.md 9): convert
-  state-image.json, then devices.json, then cadr.json, each in its own
+  devices.json (the decision point), then cadr.json, each in its own
   change with `tools/lib/lm/datalog.rb`, byte-identical generated headers
-  and the negative tests kept in facts form.
+  and the negative tests kept in facts form. The devices conversion moves
+  `tools/lib/lm/state_layout.rb`'s odd-device-block check into
+  `rules/devices.dl`, and adds `tools/lib/lm/datalog.rb`'s check that
+  every row of an id-bearing relation feeds `fact` (design section 2),
+  which state-image, having no ids, does not need.
 - [Low] tools/gen-disk-layout: 36 structural checks and no
   `tests/tools/test_gen_disk_layout.rb`; add one.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
@@ -561,8 +565,7 @@ that falls outside or between its packages.
   every field, but nothing derives them from the layout file; a CPU field
   added to the layout and to only one list fails only that test.
 - [Low] tools/lib/lm/state_layout.rb: the model does not check that a
-  `value` field is u8 to u64, that a mask fits its type, or that a
-  `bounds` field has count 1; nothing breaks today.
+  device field with `bounds` has count 1; nothing breaks today.
 - [Low] docs/microcode-engine.md (kept-code list),
   profiles/100/README.md (the `state.json` description),
   docs/microcode-notes/*.md: still name src/image/load.c, save.c,
@@ -609,7 +612,7 @@ that falls outside or between its packages.
   image's digest kept from the writer) would allow longer ones.
 - [Low] tools/gen-state-layout, tools/lm/state_diff.c: `lm state-diff`
   prints a field as bytes when it is wider than 8 bytes or its name ends
-  in `name` (`is_bytes`); `state-image.json` already types those fields
+  in `name` (`is_bytes`); `state-image.dl` already types those fields
   `bytes`, but the generator drops the type. Emit it into
   `lm_state_field_t` and delete the name rule.
 - [Low] tools/lm/state.c `lm state --rewrite`: a partial image that

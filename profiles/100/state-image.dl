@@ -1,0 +1,244 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% State image version 3: the facts of its fixed layouts (docs/state-contract.md
+% sections 2 and 3; no release source, since the image is the project's
+% format). What must hold of them is rules/state-image.dl, which also says
+% what each relation means; docs/profile-datalog.md is the design.
+
+image_version(3).
+
+% The sections, in file order.
+section("IDNT", 0).
+section_layout("IDNT", idnt).
+section("CPU", 1).
+section_layout("CPU", cpu).
+section("AMEM", 2).
+section_layout("AMEM", amem).
+section("PDLB", 3).
+section_layout("PDLB", pdlb).
+section("MAPS", 4).
+section_layout("MAPS", maps).
+section("IMEM", 5).
+section_layout("IMEM", imem).
+optional_section("IMEM").
+section("DMEM", 6).
+section_layout("DMEM", dmem).
+optional_section("DMEM").
+section("PMEM", 7).
+section_layout("PMEM", pmem).
+section("DISK", 8).
+section_layout("DISK", disk).
+section("DEVS", 9).
+devs_section("DEVS").
+section("END", 10).
+section_layout("END", end).
+
+% Layout header.
+layout(header, 0).
+contract_table(header, 1).
+field(header, magic, 0, bytes, 1).
+byte_string(header, magic, 8).
+checked(header, magic, "F3").
+field(header, version, 8, u32, 1).
+checked(header, version, "F4").
+field(header, count, 12, u32, 1).
+checked(header, count, "F6").
+field(header, size, 16, u64, 1).
+checked(header, size, "F1").
+field(header, reserved, 24, u64, 1).
+checked(header, reserved, "F5").
+
+% Layout section.
+layout(section, 1).
+contract_table(section, 2).
+field(section, tag, 0, bytes, 1).
+byte_string(section, tag, 4).
+checked(section, tag, "F10").
+field(section, reserved, 4, u32, 1).
+checked(section, reserved, "F9").
+field(section, length, 8, u64, 1).
+checked(section, length, "F7").
+
+% Layout idnt.
+layout(idnt, 2).
+contract_table(idnt, 3).
+field(idnt, profile, 0, bytes, 1).
+byte_string(idnt, profile, 16).
+checked(idnt, profile, "I1").
+field(idnt, block_bytes, 16, u32, 1).
+checked(idnt, block_bytes, "I2").
+field(idnt, disk_blocks, 20, u32, 1).
+checked(idnt, disk_blocks, "I3").
+field(idnt, reserved, 24, u64, 1).
+reserved(idnt, reserved).
+field(idnt, disk_sha256, 32, bytes, 1).
+byte_string(idnt, disk_sha256, 32).
+any(idnt, disk_sha256).
+nested(idnt, band, 64, partition).
+nested(idnt, microload, 112, partition).
+field(idnt, prom_sha256, 160, bytes, 1).
+byte_string(idnt, prom_sha256, 32).
+checked(idnt, prom_sha256, "I5").
+field(idnt, imem_sha256, 192, bytes, 1).
+byte_string(idnt, imem_sha256, 32).
+checked(idnt, imem_sha256, "M2").
+field(idnt, dmem_sha256, 224, bytes, 1).
+byte_string(idnt, dmem_sha256, 32).
+checked(idnt, dmem_sha256, "M2").
+
+% Layout partition.
+layout(partition, 3).
+contract_table(partition, 4).
+field(partition, name, 0, bytes, 1).
+byte_string(partition, name, 4).
+checked(partition, name, "I4").
+field(partition, first, 4, u32, 1).
+checked(partition, first, "I4").
+field(partition, length, 8, u32, 1).
+checked(partition, length, "I4").
+field(partition, reserved, 12, u32, 1).
+reserved(partition, reserved).
+field(partition, sha256, 16, bytes, 1).
+byte_string(partition, sha256, 32).
+any(partition, sha256).
+
+% Layout cpu.
+layout(cpu, 4).
+contract_table(cpu, 5).
+field(cpu, steps, 0, u64, 1).
+checked(cpu, steps, "C4").
+field(cpu, icount, 8, u64, 1).
+checked(cpu, icount, "C4").
+field(cpu, vtime, 16, u64, 1).
+checked(cpu, vtime, "C4").
+field(cpu, next_tick, 24, u64, 1).
+checked(cpu, next_tick, "C3").
+field(cpu, timer_due, 32, u64, 1).
+checked(cpu, timer_due, "C4").
+field(cpu, events_delivered, 40, u64, 1).
+checked(cpu, events_delivered, "C4").
+field(cpu, oa, 48, u64, 1).
+value(cpu, oa, 0o7777777777777777).
+field(cpu, cs_word, 56, u64, 1).
+value(cpu, cs_word, 0o7777777777777777).
+field(cpu, flags, 64, u32, 1).
+value(cpu, flags, 0o1).
+field(cpu, bits, 68, u32, 1).
+value(cpu, bits, 0o157).
+field(cpu, q, 72, u32, 1).
+value(cpu, q, 0o37777777777).
+field(cpu, vma, 76, u32, 1).
+value(cpu, vma, 0o37777777777).
+field(cpu, md, 80, u32, 1).
+value(cpu, md, 0o37777777777).
+field(cpu, md_word, 84, u32, 1).
+value(cpu, md_word, 0o37777777777).
+field(cpu, lc, 88, u32, 1).
+value(cpu, lc, 0o377777777).
+field(cpu, intctl, 92, u32, 1).
+value(cpu, intctl, 0o7400000000).
+field(cpu, upc, 96, u16, 1).
+value(cpu, upc, 0o37777).
+field(cpu, unpc, 98, u16, 1).
+value(cpu, unpc, 0o37777).
+field(cpu, cs_address, 100, u16, 1).
+value(cpu, cs_address, 0o37777).
+field(cpu, dispatch_constant, 102, u16, 1).
+value(cpu, dispatch_constant, 0o1777).
+field(cpu, pdl_pointer, 104, u16, 1).
+value(cpu, pdl_pointer, 0o1777).
+field(cpu, pdl_index, 106, u16, 1).
+value(cpu, pdl_index, 0o1777).
+field(cpu, spc_pointer, 108, u8, 1).
+value(cpu, spc_pointer, 0o37).
+field(cpu, md_due, 109, u8, 1).
+checked(cpu, md_due, "C1").
+field(cpu, mode, 110, u8, 1).
+value(cpu, mode, 0o377).
+field(cpu, reserved, 111, u8, 1).
+reserved(cpu, reserved).
+field(cpu, opc, 112, u16, 8).
+value(cpu, opc, 0o37777).
+field(cpu, spc, 128, u32, 32).
+value(cpu, spc, 0o1777777).
+field(cpu, m, 256, u32, 32).
+value(cpu, m, 0o37777777777).
+
+% Layout amem.
+layout(amem, 5).
+field(amem, words, 0, u32, 1024).
+any(amem, words).
+
+% Layout pdlb.
+layout(pdlb, 6).
+field(pdlb, words, 0, u32, 1024).
+any(pdlb, words).
+
+% Layout maps.
+layout(maps, 7).
+field(maps, level_1, 0, u8, 2048).
+value(maps, level_1, 0o37).
+field(maps, level_2, 2048, u32, 1024).
+value(maps, level_2, 0o77777777).
+
+% Layout imem.
+layout(imem, 8).
+field(imem, words, 0, u64, 16384).
+value(imem, words, 0o7777777777777777).
+
+% Layout dmem.
+layout(dmem, 9).
+field(dmem, words, 0, u32, 2048).
+value(dmem, words, 0o377777).
+
+% Layout pmem.
+layout(pmem, 10).
+contract_table(pmem, 6).
+records(pmem, 16, frame).
+field(pmem, frame_words, 0, u32, 1).
+checked(pmem, frame_words, "P1").
+field(pmem, frames, 4, u32, 1).
+checked(pmem, frames, "P2").
+field(pmem, recorded, 8, u32, 1).
+checked(pmem, recorded, "P3").
+field(pmem, reserved, 12, u32, 1).
+reserved(pmem, reserved).
+
+% Layout frame.
+layout(frame, 11).
+field(frame, number, 0, u32, 1).
+checked(frame, number, "P4").
+field(frame, reserved, 4, u32, 1).
+reserved(frame, reserved).
+field(frame, words, 8, u32, 256).
+any(frame, words).
+
+% Layout disk.
+layout(disk, 12).
+contract_table(disk, 7).
+records(disk, 32, block).
+field(disk, block_bytes, 0, u32, 1).
+checked(disk, block_bytes, "K1").
+field(disk, recorded, 4, u32, 1).
+checked(disk, recorded, "K2").
+field(disk, generation, 8, u64, 1).
+checked(disk, generation, "C4").
+field(disk, overlay, 16, bytes, 1).
+byte_string(disk, overlay, 16).
+checked(disk, overlay, "K6").
+
+% Layout block.
+layout(block, 13).
+field(block, number, 0, u32, 1).
+checked(block, number, "K3").
+field(block, reserved, 4, u32, 1).
+reserved(block, reserved).
+field(block, bytes, 8, u8, 1024).
+any(block, bytes).
+
+% Layout end.
+layout(end, 14).
+field(end, sha256, 0, bytes, 1).
+byte_string(end, sha256, 32).
+checked(end, sha256, "D1").

@@ -3,24 +3,26 @@
 # frozen_string_literal: true
 
 require "json"
+require_relative "datalog"
 require_relative "error"
 
 module LM
   # The layout of state image version 3 (docs/state-contract.md 2 and 3),
-  # read from profiles/100/state-image.json and, for the device record,
-  # devices.json devs (device contract 2). Every reader takes its field
-  # tables from here: the C reader through the header gen/state_layout.rb
-  # writes, the Ruby validator and the sample builder directly.
+  # read from the facts profiles/100/state-image.dl and, for the device
+  # record, devices.json devs (device contract 2). Every reader takes its
+  # field tables from here: the C reader through the header
+  # gen/state_layout.rb writes, the Ruby validator and the sample builder
+  # directly.
   #
-  # Loading checks the layout file: every byte of a fixed layout lies in
-  # exactly one field, every device block is an even number of u32, and
-  # (check_contract) the contract's layout tables give the same offsets and
-  # widths as the file.
+  # Loading runs rules/state-image.dl over the facts (LM::Datalog), whose
+  # constraints check the layouts (each byte in exactly one field,
+  # alignment, masks and kinds; that file lists them all) and whose derived
+  # relations give their sizes and expansions. The loader checks
+  # that every device block is an even number of u32, and check_contract
+  # that the contract's layout tables give the same offsets and widths as
+  # the facts.
   module StateLayout
     class LayoutError < Error; end
-
-    KINDS = %w[value reserved checked any].freeze
-    TYPE_BYTES = { "u8" => 1, "u16" => 2, "u32" => 4, "u64" => 8 }.freeze
 
     # One field of a fixed layout: count elements of size bytes each, of
     # type u8 to u64 (an integer) or bytes (a byte string).
@@ -52,22 +54,103 @@ module LM
       def section(tag) = sections.find { _1.tag == tag }
     end
 
+    # The relations the loader reads from the export of state-image.dl
+    # under rules/state-image.dl, which checks them first, with their
+    # columns (docs/profile-datalog.md section 4). size, kind, lsize, top
+    # and flat are derived there; the rest are the facts.
+    COLUMNS = {
+      "image_version" => { version: Integer },
+      "section" => { tag: String, ordinal: Integer },
+      "section_layout" => { tag: String, layout: String },
+      "optional_section" => { tag: String },
+      "devs_section" => { tag: String },
+      "layout" => { name: String, ordinal: Integer },
+      "lsize" => { layout: String, bytes: Integer },
+      "contract_table" => { layout: String, table: Integer },
+      "records" => { layout: String, offset: Integer, record: String },
+      "field" => { layout: String, name: String, offset: Integer, type: String, count: Integer },
+      "size" => { layout: String, name: String, bytes: Integer },
+      "kind" => { layout: String, name: String, kind: String },
+      "value" => { layout: String, name: String, mask: Integer },
+      "checked" => { layout: String, name: String, rule: String },
+      "top" => { layout: String, name: String, offset: Integer, bytes: Integer },
+      "flat" => { layout: String, name: String, offset: Integer, leaf: String, field: String }
+    }.freeze
+
+    # The relations state-image.dl states; every other relation the loader
+    # reads is derived by the rules, so the facts cannot hold its rows.
+    STATED = %w[image_version section section_layout optional_section devs_section layout contract_table records
+                field byte_string nested value checked reserved any].freeze
+
     module_function
 
-    def load(profile_dir)
-      state = JSON.parse(File.read(File.join(profile_dir, "state-image.json")))
-      devices = JSON.parse(File.read(File.join(profile_dir, "devices.json")))
-      build(state:, devices:)
+    # The model of profile_dir. A test passes facts, an edited copy of
+    # state-image.dl, or devices, an edited devices.json.
+    def load(profile_dir, facts: File.join(profile_dir, "state-image.dl"),
+             devices: JSON.parse(File.read(File.join(profile_dir, "devices.json"))))
+      relations = Datalog.load(facts: [facts], rules: [File.join(profile_dir, "rules", "state-image.dl")],
+                               stated: STATED, columns: COLUMNS)
+      build(relations:, devices:)
     end
 
-    def build(state:, devices:)
-      raw = state.fetch("layouts")
-      layouts = raw.keys.to_h { [_1, layout(_1, raw)] }
-      sections = state.fetch("sections").map do |s|
-        Section.new(tag: s.fetch("tag"), layout: s["layout"], optional: s.fetch("optional", false),
-                    devices: s.key?("devices"))
+    # The model of the checked relations (COLUMNS) and devices.json. Each
+    # layout's members (top) and expanded fields (flat) name the field
+    # rows they stand for, which leaf_fields turns into Fields.
+    def build(relations:, devices:)
+      leaves = leaf_fields(relations)
+      bytes = column(relations, "lsize", :layout, :bytes)
+      tables = column(relations, "contract_table", :layout, :table)
+      records = relations.fetch("records").to_h { [_1[:layout], Records.new(offset: _1[:offset], layout: _1[:record])] }
+      members = relations.fetch("top").group_by { _1[:layout] }
+      expansions = relations.fetch("flat").group_by { _1[:layout] }
+      layouts = relations.fetch("layout").sort_by { _1[:ordinal] }.to_h do |row|
+        name = row[:name]
+        layout = Layout.new(name:, fields: expanded(expansions.fetch(name), leaves), bytes: bytes.fetch(name),
+                            records: records[name], table: tables[name], top: top_fields(members.fetch(name), leaves))
+        [name, layout]
       end
-      Model.new(version: state.fetch("version"), sections:, layouts:, devs: devs(devices))
+      Model.new(version: relations.fetch("image_version").first[:version], sections: sections(relations), layouts:,
+                devs: devs(devices))
+    end
+
+    # The value column of relation name's rows, by the value of key.
+    def column(relations, name, key, value) = relations.fetch(name).to_h { [_1[key], _1[value]] }
+
+    # Every field as its own layout states it, by [layout, name]; mask and
+    # rule are nil unless the field is of kind value or checked.
+    def leaf_fields(relations)
+      by_field = ->(name, value) { relations.fetch(name).to_h { [[_1[:layout], _1[:name]], _1[value]] } }
+      size, kind, mask, rule = { "size" => :bytes, "kind" => :kind, "value" => :mask, "checked" => :rule }
+                               .map { |name, value| by_field.(name, value) }
+      relations.fetch("field").to_h do |f|
+        key = [f[:layout], f[:name]]
+        [key, Field.new(name: f[:name], type: f[:type], offset: f[:offset], size: size.fetch(key), count: f[:count],
+                        kind: kind.fetch(key), mask: mask[key], rule: rule[key])]
+      end
+    end
+
+    # A layout's expanded fields in offset order: each is the leaf field
+    # it stands for, renamed and moved to its place in the layout.
+    def expanded(rows, leaves) =
+      rows.sort_by { _1[:offset] }.map { leaves.fetch([_1[:leaf], _1[:field]]).with(name: _1[:name], offset: _1[:offset]) }
+
+    # A layout's members in offset order: a field as itself, a nested
+    # layout as one Field of type and kind "layout" spanning its bytes.
+    def top_fields(rows, leaves) =
+      rows.sort_by { _1[:offset] }.map do |m|
+        leaves.fetch([m[:layout], m[:name]]) do
+          Field.new(name: m[:name], type: "layout", offset: m[:offset], size: m[:bytes], count: 1, kind: "layout",
+                    mask: nil, rule: nil)
+        end
+      end
+
+    def sections(relations)
+      layouts = column(relations, "section_layout", :tag, :layout)
+      optional, devs = %w[optional_section devs_section].map { |name| relations.fetch(name).map { _1[:tag] } }
+      relations.fetch("section").sort_by { _1[:ordinal] }.map do |s|
+        Section.new(tag: s[:tag], layout: layouts[s[:tag]], optional: optional.include?(s[:tag]),
+                    devices: devs.include?(s[:tag]))
+      end
     end
 
     # Checks the contract's layout tables (sections 2 and 3) against the
@@ -82,57 +165,6 @@ module LM
       end
 
       documented.zip(tables).each { |layout, rows| check_table(layout, rows) }
-    end
-
-    def layout(name, raw, seen = [])
-      raise LayoutError, "layout #{name} contains itself" if seen.include?(name)
-
-      spec = raw.fetch(name) { raise LayoutError, "no layout #{name}" }
-      top = spec.fetch("fields").map { top_field(_1, raw, seen + [name]) }
-      fields = top.flat_map { |f, nested| nested ? prefixed(nested, f) : [f] }
-      records = spec["records"]&.then { Records.new(offset: _1.fetch("offset"), layout: _1.fetch("layout")) }
-      bytes = records ? records.offset : fields.map { _1.range.end }.max
-      check_coverage(name, fields, bytes)
-      Layout.new(name:, fields:, bytes:, records:, table: spec["table"], top: top.map(&:first))
-    end
-
-    # A top-level field, and the nested layout it stands for, if any.
-    def top_field(spec, raw, seen)
-      name = spec.fetch("name")
-      if spec.key?("layout")
-        nested = layout(spec.fetch("layout"), raw, seen)
-        field = Field.new(name:, type: "layout", offset: spec.fetch("offset"), size: nested.bytes, count: 1,
-                          kind: "layout", mask: nil, rule: nil)
-        return [field, nested]
-      end
-
-      kind = spec.fetch("kind")
-      raise LayoutError, "field #{name}: unknown kind #{kind}" unless KINDS.include?(kind)
-
-      [Field.new(name:, type: spec.fetch("type"), offset: spec.fetch("offset"), size: type_bytes(spec),
-                 count: spec.fetch("count", 1),
-                 kind:, mask: kind == "value" ? Integer(spec.fetch("mask"), 8) : nil, rule: spec["rule"]),
-       nil]
-    end
-
-    def type_bytes(spec) =
-      spec.fetch("type") == "bytes" ? spec.fetch("bytes") : TYPE_BYTES.fetch(spec.fetch("type"))
-
-    def prefixed(nested, field) =
-      nested.fields.map { _1.with(name: "#{field.name}_#{_1.name}", offset: _1.offset + field.offset) }
-
-    # Every byte of 0...bytes in exactly one field.
-    def check_coverage(name, fields, bytes)
-      owners = Array.new(bytes) { [] }
-      fields.each do |f|
-        raise LayoutError, "layout #{name}: field #{f.name} ends past byte #{bytes}" if f.range.end > bytes
-
-        f.range.each { owners[_1] << f.name }
-      end
-      owners.each_with_index do |names, at|
-        raise LayoutError, "layout #{name}: byte #{at} is in no field" if names.empty?
-        raise LayoutError, "layout #{name}: byte #{at} is in #{names.join(' and ')}" if names.size > 1
-      end
     end
 
     def devs(devices)
@@ -196,7 +228,7 @@ module LM
       end
     end
 
-    private_class_method :layout, :top_field, :type_bytes, :prefixed, :check_coverage, :devs, :devs_fields,
+    private_class_method :build, :column, :leaf_fields, :expanded, :top_fields, :sections, :devs, :devs_fields,
                          :offset_tables, :row_cells, :check_table, :cell_width
   end
 end

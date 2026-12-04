@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+require "open3"
+require_relative "error"
+
+module LM
+  # Runs the vendored awklog (vendor/awklog) on profile tables written as
+  # Datalog and reads back the relations it exports (docs/profile-datalog.md
+  # section 4). One run checks every declaration and constraint of the
+  # files and exports every declared relation, or exports nothing; a run
+  # that fails raises Error with awklog's report.
+  module Datalog
+    class Error < LM::Error; end
+
+    VENDOR = File.expand_path("../../../vendor/awklog", __dir__)
+    # Always the vendored wrapper, by its own path, never an ambient AWKLOG
+    # or a PATH lookup: tests/tools/test_awklog.rb checks these files.
+    AWKLOG = File.join(VENDOR, "awklog")
+    AWKLOG_AWK = File.join(VENDOR, "awklog.awk")
+    STANDARD = %w[-T -W -E -F tsv].freeze
+    # The wrapper sets every other AWKLOG_ variable itself; these it would
+    # take from the caller (AWKLOG_DUMP turns the export into a debug dump).
+    CLEARED = %w[AWKLOG_LIBEXEC AWKLOG_STDERR AWKLOG_DUMP].to_h { [_1, nil] }.freeze
+    # A line a facts file may hold: blank, a comment, or one ground fact
+    # (its relation captured) whose arguments hold no parenthesis outside a
+    # string. A rule, a constraint, a query or a declaration does not match.
+    FACT_LINE = /\A(?:\s*(?:%.*)?|([a-z]\w*)(?:\((?:[^()"%]|"(?:[^"\\]|\\.)*")*\))?\.\s*(?:%.*)?)\z/
+    ESCAPES = { "\\" => "\\", "t" => "\t", "n" => "\n", "r" => "\r", "e" => "" }.freeze
+    CELL = {
+      Integer => ->(cell) { cell.match?(/\A-?\d+\z/) ? Integer(cell, 10) : raise(Error, "not an integer: #{cell}") },
+      String => ->(cell) { unescape(cell) },
+      Symbol => ->(cell) { unescape(cell).to_sym }
+    }.freeze
+
+    # One exported relation: its column names and its rows as cell strings
+    # (a relation without columns has one empty row when true).
+    Relation = Data.define(:columns, :rows)
+
+    module_function
+
+    # The relations columns names, from one run over the facts files and
+    # the rules files: for each name, its rows as hashes from column to
+    # value. columns gives each relation's columns in order with their Ruby
+    # type (Integer, String or Symbol); a relation the export lacks, or
+    # whose columns differ, fails. stated names the relations the facts
+    # files may state; a facts file holding anything else (a rule, or a
+    # row of a relation the rules derive and negate) fails, so no facts
+    # file can switch a constraint off.
+    def load(facts:, rules:, stated:, columns:, awk: ENV.fetch("AWK", "awk"))
+      facts.each { check_facts_only(_1, stated) }
+      relations = parse(export(facts + rules, awk:))
+      columns.to_h { |name, types| [name, typed(name, relations, types)] }
+    end
+
+    # The tsv export of files under the standard invocation and flags (such
+    # as -D naive), run by awk. The environment is set here, so the ambient
+    # one cannot substitute an unpinned engine.
+    def export(files, awk: ENV.fetch("AWK", "awk"), flags: [])
+      environment = { "AWK" => awk, "AWKLOG_AWK" => AWKLOG_AWK }.merge(CLEARED)
+      paths = files.map { File.expand_path(_1) } # absolute, so none reads as an option
+      out, err, status = Open3.capture3(environment, [AWKLOG, AWKLOG], *STANDARD, *flags, *paths)
+      raise Error, "awklog rejected #{files.map(&:inspect).join(' ')}:\n#{err}" unless status.success?
+
+      out
+    end
+
+    def check_facts_only(path, stated)
+      File.foreach(path, chomp: true).with_index(1) do |text, number|
+        match = FACT_LINE.match(text)
+        next if match && (match[1].nil? || stated.include?(match[1]))
+
+        raise Error, "#{path.inspect}:#{number}: a facts file holds only facts of " \
+                     "#{stated.join(', ')} and comments: #{text.inspect}"
+      end
+    end
+
+    # The export's blocks: a line "name/arity<TAB>count", the column names
+    # (absent for a relation without columns, whose one row is true or
+    # false), then count rows. No row is an empty line; blank lines only
+    # separate blocks.
+    def parse(text)
+      lines = text.lines(chomp: true).reject(&:empty?)
+      relations = {}
+      until lines.empty?
+        name, arity, count = block_head(lines.shift)
+        block = lines.shift(arity.zero? ? 1 : count + 1)
+        raise Error, "the export ends inside #{name}" unless block.size == (arity.zero? ? 1 : count + 1)
+
+        relations[name] = arity.zero? ? truth(name, count, block.first) : relation(name, arity, block)
+      end
+      relations
+    end
+
+    def block_head(line)
+      match = line.match(%r{\A([a-z]\w*)/(\d+)\t(\d+)\z}) or raise Error, "not a relation's first line: #{line.inspect}"
+      [match[1], Integer(match[2], 10), Integer(match[3], 10)]
+    end
+
+    def truth(name, count, line)
+      case [count, line]
+      in [1, "true"] then Relation.new(columns: [], rows: [[]])
+      in [0, "false"] then Relation.new(columns: [], rows: [])
+      else raise Error, "#{name}/0 has count #{count} and the row #{line.inspect}"
+      end
+    end
+
+    def relation(name, arity, block)
+      columns, *rows = block.map { _1.split("\t", -1) }
+      bad = [columns, *rows].find { _1.size != arity }
+      raise Error, "#{name}/#{arity} has a row of #{bad.size} cells" if bad
+
+      Relation.new(columns:, rows:)
+    end
+
+    def typed(name, relations, types)
+      relation = relations.fetch(name) { raise Error, "the export has no relation #{name}" }
+      expected = types.keys.map(&:to_s)
+      unless relation.columns == expected
+        raise Error, "#{name} has columns #{relation.columns.join(', ')}, the loader expects #{expected.join(', ')}"
+      end
+
+      converters = types.values.map { CELL.fetch(_1) }
+      relation.rows.map { |row| types.keys.zip(converters, row).to_h { |key, convert, cell| [key, convert.(cell)] } }
+    end
+
+    def unescape(cell) =
+      cell.gsub(/\\(.?)/) { ESCAPES.fetch(Regexp.last_match(1)) { raise Error, "bad escape in #{cell.inspect}" } }
+
+    private_class_method :check_facts_only, :parse, :block_head, :truth, :relation, :typed, :unescape
+  end
+end

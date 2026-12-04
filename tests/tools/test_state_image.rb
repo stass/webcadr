@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require "minitest/autorun"
+require "tmpdir"
 require_relative "../../tools/lib/lm/state_image"
 require_relative "../../tools/lib/lm/state_samples"
 
@@ -65,10 +66,13 @@ class TestStateImage < Minitest::Test
 
   def test_a_mask_widened_in_the_layout_lets_its_width_sample_through
     sample = SAMPLES.find { _1.name == "width-cpu-upc" }
-    raw = JSON.parse(File.read(File.join(PROFILE, "state-image.json")))
-    upc = raw["layouts"]["cpu"]["fields"].find { _1["name"] == "upc" }
-    upc["mask"] = "177777"
-    loose = LM::StateLayout.build(state: raw, devices: JSON.parse(File.read(File.join(PROFILE, "devices.json"))))
+    facts = File.read(File.join(PROFILE, "state-image.dl"))
+    assert_includes facts, "value(cpu, upc, 0o37777)."
+    loose = Dir.mktmpdir do |dir|
+      path = File.join(dir, "state-image.dl")
+      File.write(path, facts.sub("value(cpu, upc, 0o37777).", "value(cpu, upc, 0o177777)."))
+      LM::StateLayout.load(PROFILE, facts: path)
+    end
     assert_equal :accepted, verdict(sample.bytes, loose)
   end
 end

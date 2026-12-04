@@ -267,8 +267,10 @@ fails rather than write output from a malformed one. The set:
   size rule, and a string packing other than a byte a character.
 * `include/lm/state_layout.h`, which `tools/gen-state-layout`
   (`tools/lib/lm/gen/state_layout.rb`, over the model of
-  `tools/lib/lm/state_layout.rb`) writes from
-  `profiles/100/state-image.json` and `profiles/100/devices.json` `devs`:
+  `tools/lib/lm/state_layout.rb`) writes from the facts
+  `profiles/100/state-image.dl`, checked by
+  `profiles/100/rules/state-image.dl` (run by the vendored awklog with
+  `$(AWK)`), and `profiles/100/devices.json` `devs`:
   the offset, element count and mask of every field of state image
   version 3, a field table per layout, the section table and the device
   record's blocks and fields, which the C reader and writer take. The Ruby
@@ -416,7 +418,7 @@ lands.
 | `src/image/disk.c`, `tools/lm/label.c`, `tools/lm/image.c` | `lm-tests disk_...`, `make check-release-disk` | `make check`, a `fuzz-disk-label` run |
 | `src/isa/fef.c`, `tools/lm/disasm.c` | `lm-tests fef_...`, `LM=build/native/lm ruby tests/integration/test_lm_disasm.rb` | `make check`, a `fuzz-fef` run |
 | `src/image/band.c`, `tools/lm/band.c` | `lm-tests band_...`, `make check-release-disk` | `make check`, a `fuzz-band` run |
-| `src/image/state_image.c`, `src/image/state_core.c`, `tools/lm/cut.c`, `tools/lm/state.c`, `src/core/sha256.c`, `profiles/100/state-image.json`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... state_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
+| `src/image/state_image.c`, `src/image/state_core.c`, `tools/lm/cut.c`, `tools/lm/state.c`, `src/core/sha256.c`, `profiles/100/state-image.dl`, `profiles/100/rules/state-image.dl`, `tools/lib/lm/state_*.rb` | `LM_STATE_IMAGE_SEEDS=DIR lm-tests state_image_... state_... sha256_...` (DIR from `tests/fuzz/state-image-seeds DIR`), `ruby tests/tools/test_state_image.rb`, `ruby tests/tools/test_state_layout.rb` | `make check`, `make check-seeded`, a `fuzz-state-image` run |
 | `src/core/objects.c` | `lm-tests objects_...`, `LM=build/native/lm ruby tests/integration/test_lm_census.rb` | `make check`, a `fuzz-objects` run |
 | `tests/unit/` runner or registry | `make check-unit` | `make check` |
 | `profiles/100/`, `tools/gen-*` | `make generate check-generated`, the matching `tests/tools/test_profile_*.rb`, `test_gen_*.rb` or `test_decode_tables.rb`, and `make check-unit` when the decoder tables change | `make check` |

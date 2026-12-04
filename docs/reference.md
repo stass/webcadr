@@ -408,7 +408,7 @@ likely in the guest's keyboard buffer), while one word or one
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set
 together) write a state image, version 3 ([state
 contract](state-contract.md), [device contract](device-contract.md)
-section 2, `profiles/100/state-image.json`), at boundary N: the Nth
+section 2, `profiles/100/state-image.dl`), at boundary N: the Nth
 macroinstruction is about to be dispatched and N - 1 have completed, so
 `export_at = 1` is the first macroinstruction of the boot. The image is
 the machine between two steps: the one before the step that executes the

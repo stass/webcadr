@@ -216,9 +216,10 @@ $(BUILD)/gen/include/lm/objects_table.h: FORCE
 	$(RUBY) tools/gen-objects-table profiles/100/objects.json profiles/100/layout.json > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/state_layout.h: FORCE
+$(BUILD)/gen/include/lm/state_layout.h: profiles/100/state-image.dl profiles/100/rules/state-image.dl \
+		profiles/100/devices.json FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/cadr_table.h: FORCE
@@ -294,11 +295,11 @@ check-asan:
 # read the state-image samples, which are written fresh for each run.
 check-unit: $(TEST_BIN) $(LM_BIN)
 	rm -rf $(O)/state-image-seeds
-	$(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
+	AWK="$(AWK)" $(RUBY) tests/fuzz/state-image-seeds $(O)/state-image-seeds
 	LM_STATE_IMAGE_SEEDS=$(O)/state-image-seeds $(TEST_BIN)
 	@out=`$(LM_BIN) --version` && case "$$out" in "lm "*) ;; \
 		*) echo "lm --version printed '$$out'" >&2; exit 1;; esac
-	LM=$(LM_BIN) $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+	LM=$(LM_BIN) AWK="$(AWK)" $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		tests/integration/test_lm_label.rb tests/integration/test_lm_disasm.rb \
 		tests/integration/test_lm_band.rb tests/integration/test_lm_census.rb \
 		tests/integration/test_lm_micro.rb tests/integration/test_lm_ucensus.rb \
@@ -389,7 +390,7 @@ check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded
 	@$(SEEDED)/cut-seeded tests/fixtures/100/microload/promh.mcr $(CUT_SEEDED_STEPS); \
 	if [ $$? -ne 1 ]; then echo "check-seeded: the cut harness did not catch MD left out" >&2; exit 1; fi
 	rm -rf $(SEEDED)/state-image-samples
-	$(RUBY) tests/fuzz/state-image-seeds $(SEEDED)/state-image-samples
+	AWK="$(AWK)" $(RUBY) tests/fuzz/state-image-seeds $(SEEDED)/state-image-samples
 	@uncaught=; for rule in `cut -d' ' -f2 $(SEEDED)/state-image-samples/MANIFEST | sort -u`; do \
 		$(SEEDED)/state-image-seeded $(SEEDED)/state-image-samples $$rule 2>/dev/null; status=$$?; \
 		if [ $$status -eq 0 ]; then uncaught="$$uncaught $$rule"; \
@@ -397,7 +398,7 @@ check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded
 	done; \
 	if [ -n "$$uncaught" ]; then echo "check-seeded: C reader: not caught:$$uncaught" >&2; exit 1; fi; \
 	echo "check-seeded: C reader: every seed caught"
-	$(RUBY) tests/seeded/state_image_seeded.rb
+	AWK="$(AWK)" $(RUBY) tests/seeded/state_image_seeded.rb
 
 # Gate G1p: tools/micro-lockstep records the PROM's whole run, 1,352,365
 # steps from power-on, on T0 and on the reference in LM_REF, and requires

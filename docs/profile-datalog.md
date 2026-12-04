@@ -109,10 +109,11 @@ relations once into a relation of its own, `devices_fact(Id, Relation)`
 for devices, and derives `fact(Id, R) :- devices_fact(Id, R).`; a rule
 that holds for one table only ranges over that table's relation. Which
 relations feed it is a list a maintainer writes, so the loader checks it
-by construction: every exported relation whose first column is named
-`id` must appear in `fact`'s `Relation` column, or the load fails, so a
-new id-bearing relation left out cannot pass `cited` or a table-only
-rule unseen. Mark and citation relations are joined by id but are not
+by construction: every row `(Id)` of every exported relation `R` whose
+first column is named `id` must have the row `fact(Id, R)`, or the load
+fails, so a new id-bearing relation left out, or fed only in part,
+cannot pass `cited` or a table-only rule unseen; an empty relation
+needs no row. Mark and citation relations are joined by id but are not
 facts: their first column is named `fact` and typed by `fact`
 (`#decl status(fact: fact, status: status_kind) lone per fact`), so the
 check passes over them. A relation keyed by a natural key that nothing
@@ -235,18 +236,19 @@ constraint, `label :: :- body.`, whose label names the property in the
 violation report. The catalogue below uses state-image's derived
 relations: `size(L, N, Bytes)` is an element's width from its type,
 `top(L, N, Offset, Bytes)` a top-level field or nested layout with its
-whole extent, `lsize(L, Bytes)` a layout's stated size and `type(T,
-Bytes)` the closed table of integer types; `word` and `bits` are cadr's
-words and their bit fields.
+whole extent, `lsize(L, Bytes)` a layout's size (its records' offset,
+or else its fields' furthest end, since state-image states no size) and
+`width(T, Bytes)` the closed table of integer types; `word` and `bits`
+are cadr's words and their bit fields.
 
 | Property | Constraint (state-image spelling) |
 |---|---|
 | an id or key names one row | `lone per id` on each id-bearing relation and on `fact(Id, Relation)` (section 2); `lone per (layout, name)` on a natural key |
 | no two fields overlap | `no_overlap :: :- top(L, A, OA, BA), top(L, B, OB, _), A != B, OA <= OB, OB < OA + BA.` |
 | no byte is in no field | `starts_at_zero`, `no_gap` and `fills`, defined in the example below |
-| widths sum to the word | a stated size per layout or word (`lsize(L, Bytes) one per layout`, `word_bits`) and `fills`: the last field ends there |
-| alignment | `aligned :: :- field(L, N, O, T, _), type(T, S), O mod S != 0.` |
-| a mask fits its type | `mask_fits :: :- value(L, N, M), size(L, N, S), S <= 4, M >= shl(1, 8 * S).` (a u64 mask is bounded by its declared interval) |
+| widths sum to the word | a size per layout or word (`lsize(L, Bytes) one per layout`, `word_bits`) and `fills`: the last field ends there |
+| alignment | `aligned :: :- flat(L, N, O, Leaf, F), field(Leaf, F, _, T, _), width(T, S), O mod S != 0.`, over the expansion, so a nested layout at an odd offset fails too |
+| a mask fits its type | `mask_fits :: :- value(L, N, M), size(L, N, S), shr(M, min(8 * S, 53)) != 0, MO = oct(M, 1).` (`shr` counts at most 53 bits, so a u64 mask is bounded by its declared interval) |
 | a device block is an even number of u32 | `devs_even :: :- devs_block(T, _), W = sum(C) { devs_field(T, _, _, C) }, W mod 2 != 0.` |
 | a mask is the OR of its fields | `mask_or :: :- word(W, M), M != bor(F) { bits(W, _, F) }.` |
 | a code range is covered once | a declared range relation (`code(0..N-1)`, derived by a bounded recursive rule) and `#decl entry(code: code, ...) one per code` |
@@ -309,18 +311,22 @@ A layout with no members has no `end` row, so `max` has no group and
 
 Checks that need the layout's expansion (a nested layout's fields carry
 its name as prefix and its offset added) are derived relations, so the
-generators read the expansion instead of computing it again. Expanded
-names are strings, and the recursion is guarded, since a layout that
-contains itself would otherwise build ever longer names until awklog's
-string limit stops the run with no constraint reported:
+generators read the expansion instead of computing it again. A row of
+`flat(L, Name, Offset, Leaf, Field)` places field `Field` of layout
+`Leaf` at `Offset` of `L` under its expanded name, so the loader takes
+the field's type, size, kind and mask from the leaf's own rows and the
+expansion carries only what nesting changes. Expanded names are strings,
+and the recursion is guarded, since a layout that contains itself would
+otherwise build ever longer names until awklog's string limit stops the
+run with no constraint reported:
 
 ```prolog
 contains(L, Sub) :- nested(L, _, _, Sub).
 contains(L, Sub) :- contains(L, M), nested(M, _, _, Sub).
 no_cycle :: :- contains(L, L).
-flat(L, cat(N), O, S, C) :- field(L, N, O, _, C), size(L, N, S).
-flat(L, cat(N, "_", M), O + P, S, C) :-
-    nested(L, N, O, Sub), not contains(Sub, Sub), flat(Sub, M, P, S, C).
+flat(L, cat(N), O, L, N) :- field(L, N, O, _, _).
+flat(L, cat(N, "_", M), O + P, Leaf, F) :-
+    nested(L, N, O, Sub), not contains(Sub, Sub), flat(Sub, M, P, Leaf, F).
 ```
 
 A check against prose stays in Ruby: state-image's comparison of its
@@ -364,9 +370,15 @@ one whose digest `tests/tools/test_awklog.rb` checks. The Makefile sets
 neither the environment nor `MAKEFLAGS=-e` can replace it, and passes
 only `AWK` to the tools. The module runs the wrapper with
 `Open3.capture3` and an environment it sets itself: `AWK` from the
-build, `AWKLOG_AWK` the vendored `awklog.awk`, and `AWKLOG_LIBEXEC` and
-`AWKLOG_STDERR` removed, so the ambient environment cannot substitute an
-unpinned engine. It raises `LM::Datalog::Error` with awklog's standard error
+build, `AWKLOG_AWK` the vendored `awklog.awk`, and `AWKLOG_LIBEXEC`,
+`AWKLOG_STDERR` and `AWKLOG_DUMP` (a test switch of the engine's that
+turns the export into a dump) removed, so the ambient environment cannot
+substitute an unpinned engine or change its output. A loader names its
+facts files apart from its rules files, and the relations its facts may
+state, and the module refuses a facts file with a line that is not
+blank, a comment or one ground fact of those relations: a rule, or a row
+of a derived relation, there could add rows to a relation the rules
+negate (`section_body`, `top`) and switch a constraint off unseen. It raises `LM::Datalog::Error` with awklog's standard error
 when the status is not 0, and parses the export into relations. A loader
 names the columns it expects for each relation it reads, with their Ruby
 type (`Integer`, `String`, `Symbol`); the reader checks the exported
@@ -380,7 +392,7 @@ byte-identical, which `make check-generated` enforces against the
 committed copies.
 
 Ad-hoc questions use the same files without `-W`, which would refuse every
-derived relation the query leaves unread: `vendor/awklog/awklog -s -q 'flat(L, N, O, S, C)?'
+derived relation the query leaves unread: `vendor/awklog/awklog -s -q 'flat(L, N, O, Leaf, F)?'
 profiles/100/state-image.dl profiles/100/rules/state-image.dl`.
 
 The Makefile rule of each generated header lists the facts and rules files
@@ -405,14 +417,16 @@ line in a fixed order.
 Every error names a file, a line and the property:
 
 * A fact of the wrong type or outside its interval is reported at the
-  fact: `state-image.dl:41:1: error: field(cpu, q, 72, u32, 0): 0 is
-  outside 1..65536 (column count)`. Every such fact is reported before the
+  fact: `state-image.dl:129:1: error: field(cpu, q, 72, u32, 0): 0 is
+  outside 1..16777215 (column count)`. Every such fact is reported before the
   run stops.
 * A violated constraint is reported once per violating row, at its label's
   line, with the row's variables:
-  `rules/state-image.dl:35:1: error: constraint no_overlap violated:
+  `rules/state-image.dl:161:1: error: constraint no_overlap violated:
   L=cpu, A=bits, OA=68, BA=4, B=q, OB=70`. Every constraint runs and every
-  violation is listed.
+  violation is listed, once the declarations of the derived relations
+  hold: a derived row that breaks one stops the run at its stratum, before
+  the constraints, and that declaration's report stands alone.
 * awklog writes integers in decimal. A constraint over a mask binds the
   octal spelling as a variable of its own (`MO = oct(M, 1)`), so the report
   shows the value as the source wrote it.
@@ -450,7 +464,7 @@ things, and each has a guard:
 
 The tool tests also run each converted table under `-D naive` and `-I`,
 awklog's reference evaluator and unindexed joins, and require the same
-export; that costs under 0.3 s for state-image. awklog's own suite checks the two
+export; that costs about 0.7 s for state-image under BWK awk. awklog's own suite checks the two
 evaluators against each other under four awks.
 
 **Residual.** Neither guard establishes that new rows are right. Once
@@ -493,27 +507,28 @@ files keep their notice (`vendor/awklog/LICENSE`).
 
 ## 8. Performance
 
-Provisional: measured once, on macOS, with a scratch conversion of
-`state-image.json` that is not committed (208 facts, 17 declarations, 11
-rules, 14 constraints; the query or export of the 81 expanded fields).
-The state-image pilot commits its facts and rules and replaces these
-figures with reproducible ones.
+Measured on macOS (Apple silicon) with the committed
+`profiles/100/state-image.dl` and `rules/state-image.dl` (204 facts, 22
+declarations, 18 rules, 17 constraints; 477 derived rows, the 81
+expanded fields among them), wall time, median of five runs:
 
-| Run | BWK awk | mawk | gawk |
+| Run | BWK awk 20200816 | mawk 1.3.4 | gawk |
 |---|---|---|---|
-| check and `-s -F tsv` query, the table as is | 0.16 s | 0.10 s | 0.13 s |
-| check and `-T -W -E -F tsv` export | 0.17 s | | |
-| the export under `-D naive`; under `-I` | 0.17 s; 0.29 s | | |
-| check and query, the same facts repeated 25 times (4,850 facts, 9,225 derived) | 3.2 s | 1.9 s | 2.1 s |
+| check and `-T -W -E -F tsv` export | 0.21 s | 0.12 s | 0.17 s |
+| the export under `-D naive` | 0.22 s | 0.12 s | 0.17 s |
+| the export under `-I` | 0.45 s | 0.28 s | 0.32 s |
+| check and export, the facts repeated 25 times (5,076 facts, 11,925 derived) | 4.3 s | 2.4 s | 2.9 s |
 
-The query output is byte-identical under the three awks, and the export
-under the default engine, `-D naive` and `-I`. The 81 expanded fields
-equal the Ruby loader's, which takes 0.12 s, Ruby start-up included.
-Broken copies of the facts (a field moved onto its neighbour, a mask
-wider than its type, a field narrowed to leave a gap) draw `no_overlap`,
-`no_gap`, `aligned`, `mask_fits` and `fills`, and nothing else. The
-25-fold run used 26,833 of awklog's default 2,097,152 cells and 91,079
-steps, so the default limits hold with a wide margin.
+`LM::StateLayout.load`, Ruby start-up and the BWK awk run included,
+takes 0.29 s; Ruby alone starts in 0.08 s. The export is byte-identical
+under the three awks, `-D naive` and `-I`, which
+`tests/tools/test_state_layout.rb` checks with every awk on `PATH`. The
+single table uses 2,139 of awklog's default 2,097,152 cells and 5,267
+steps; the 25-fold copy (every layout, tag, table and ordinal renamed
+per copy, the ordinal intervals widened) uses 51,315 cells and 186,666
+steps, so the default limits hold with a wide margin. Each constraint
+has a hand-broken copy of the facts in `tests/tools/test_state_layout.rb`
+that draws its label.
 
 Provisional: `devices.json` (4,198 JSON lines) and `cadr.json` (1,327
 lines, but dense) are expected to land between the two rows, a second or
