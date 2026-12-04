@@ -222,7 +222,7 @@ that falls outside or between its packages.
   tool-only disassembler and census) are macro-level code; settle whether
   they outlive the microcode engine before converting either to Datalog
   (docs/profile-datalog.md 10).
-- [Medium] profiles/100/*.json, rules/: convert `word`, `disk`, `layout`,
+- [Medium] profiles/100/*.json, rules/: convert `disk`, `layout`,
   `fef`, `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
@@ -456,7 +456,7 @@ that falls outside or between its packages.
   checks and reads in one `case`, and the array targets are listed in
   three places (`KINDS`, `UNBOXED_ARRAYS`, `BOXED_ARRAY_TARGETS`).
 - [Medium] profiles/100/objects.json: `array_types[].elements_per_q` and
-  `strings.elements_per_q` repeat word.json's `array_elements_per_q`, and
+  `strings.elements_per_q` repeat word.dl's `word_array_elements_per_q`, and
   `fixed_areas` repeats what layout.json and disk.json give; cite or
   cross-check one source. tools/object-walk copies `band_bytes` from
   tools/band-decode; move it into tools/lib/lm.
@@ -552,12 +552,14 @@ that falls outside or between its packages.
 
 ### Core words
 
-- [Low] tools/lib/lm/gen/word_table.rb: `lm_array_elements_per_q` and
-  `lm_array_bits_per_element` hold 0 both where word.json has `null` and
-  where it has no row, and the generator accepts a defined array type with
-  no row (ART-ERROR has none). A dropped row thus becomes a silent 0 that a
-  length computation may divide by. Require a row for every defined type
-  except an explicitly named one, or emit a separate "has entry" table.
+- [Low] tools/lib/lm/gen/word_table.rb, profiles/100/rules/word.dl:
+  `lm_array_elements_per_q` and `lm_array_bits_per_element` hold 0 both
+  where word.dl gives NIL (an `array_type_entry` without an
+  `array_type_value`) and where it has no row, and the rules accept a
+  defined array type with no row (ART-ERROR has none). A dropped row thus
+  becomes a silent 0 that a length computation may divide by. Require a
+  row for every defined type except an explicitly named one, or emit a
+  separate "has entry" table.
 
 ### Guest memory
 

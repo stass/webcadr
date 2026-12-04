@@ -152,7 +152,7 @@ module LM
       # the M source the byte is taken from. (Function 2 would make the
       # word a dispatch-memory write and not a dispatch.)
       HALFWORD_BY_LC = 3
-      # A virtual address fits the pointer field (word.json %%Q-POINTER).
+      # A virtual address fits the pointer field (word.dl %%Q-POINTER).
       POINTER_BITS = 25
 
       A_VARIABLES = "A-MEMORY-LOCATION-NAMES"

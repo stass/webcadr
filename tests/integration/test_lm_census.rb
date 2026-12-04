@@ -35,7 +35,7 @@ class TestLmCensus < Minitest::Test
   SECOND = CODE + 19   # the second FEF, named by a list
   FAST = CODE + 31     # a fast-FEF header, where the walk stops
   RUNAWAY = CODE + 506 # a FEF whose last word is on page 16
-  # Word layout (profiles/100/word.json, fef.json).
+  # Word layout (profiles/100/word.dl, fef.json).
   DTP_SYMBOL = 3
   DTP_SYMBOL_HEADER = 4
   DTP_FIX = 5

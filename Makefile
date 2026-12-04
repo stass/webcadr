@@ -176,14 +176,16 @@ $(WASM_CORE): $(WASM_OBJS) $(W)/sources.list
 # Generated files. The rules always run, so a check never trusts an old
 # output.
 
-$(BUILD)/gen/src/core/profile_id.h: FORCE
+$(BUILD)/gen/src/core/profile_id.h: profiles/100/word.dl profiles/100/documents.dl profiles/100/rules/word.dl \
+		profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-profile-id profiles/100 > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-profile-id profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/word_table.h: FORCE
+$(BUILD)/gen/include/lm/word_table.h: profiles/100/word.dl profiles/100/documents.dl profiles/100/rules/word.dl \
+		profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-word-table profiles/100/word.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-word-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/disk_layout.h: FORCE

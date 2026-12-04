@@ -328,8 +328,8 @@ reads that only take a page fault, with no transport (182-183,
 word the array pointer addresses is read as a header read through the
 transporter (`TRANSPORT-HEADER`, 801), and h is the address it was
 finally read from, after any forwarding (802); the header must be a
-`DTP-ARRAY-HEADER` (ILLOP otherwise); with d its `%%ARRAY-NUMBER-DIMENSIONS` field (`word.json`
-`array_fields`), `O` = h + d, plus 1 when d is 0, plus 1 when
+`DTP-ARRAY-HEADER` (ILLOP otherwise); with d its `%%ARRAY-NUMBER-DIMENSIONS` field (`word.dl`
+`word_array_fields`), `O` = h + d, plus 1 when d is 0, plus 1 when
 `%%ARRAY-LONG-LENGTH-FLAG` is set; `S` is `%%ARRAY-INDEX-LENGTH-IF-SHORT`,
 or, with the flag set, the pointer field of word h + 1, a plain read
 with no transport (819-822). Both PDL arrays

@@ -23,7 +23,7 @@ Citations name files of the System 100 release by path and line:
 Numbers are octal unless marked decimal; misc numbers in catalog ids are
 decimal, as in the catalog. Error-table addresses are octal I-memory
 addresses of `ucode.json` `error_table` (`sys/ubin/ucadr.tbl`). Word
-fields are `word.json`'s: pointer bits 0-24, data type bits 25-29, CDR
+fields are `word.dl`'s: pointer bits 0-24, data type bits 25-29, CDR
 code bits 30-31; "typed pointer" is bits 0-29. State fields are those of
 `docs/state-contract.md`; A-memory addresses are `state.json`'s.
 

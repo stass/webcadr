@@ -5,6 +5,7 @@
 require "json"
 require "minitest/autorun"
 require_relative "compatibility_table"
+require_relative "../../tools/lib/lm/word"
 
 # Schema and consistency checks on the hand-written processor table
 # profiles/100/cadr.json: field geometry, citations and the status rules of
@@ -23,10 +24,10 @@ class TestProfileCadr < Minitest::Test
                 pdl_buffer physical_memory prom spc_stack].freeze
 
   def test_header_names_the_table_and_the_archive_of_the_other_tables
-    word = JSON.parse(File.read(File.join(PROFILE, "word.json")))
+    archive = LM::Word.load(PROFILE).archive
 
     assert_equal "cadr", TABLE["table"]
-    assert_equal word["archive"], TABLE["archive"]
+    assert_equal archive.transform_keys(&:to_s), TABLE["archive"]
   end
 
   def test_every_field_lies_inside_the_48_bit_word

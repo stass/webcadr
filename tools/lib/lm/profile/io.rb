@@ -303,7 +303,7 @@ module LM
                        .map { _1.fetch("name") }.select { _1.start_with?(KBD_FIELD_PREFIX) }
         raise ExtractError, "#{constants.path}: no #{KBD_FIELD_PREFIX} fields" if names.empty?
 
-        { "table" => "word", "section" => "q_fields", "names" => names }
+        { "table" => "word", "list" => "word_q_fields", "names" => names }
       end
 
       # The interrupt handler's tests, read from three spans of its code:

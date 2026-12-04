@@ -5,7 +5,11 @@
 
 # Writes to standard output the C header that names the profile the core is
 # built from: the profile directory's name and the release archive every
-# table in it was extracted from. All tables must name the same archive.
+# table in it was extracted from. All tables must name the same archive:
+# every JSON table, and the word table's facts, whose load requires
+# documents.dl's archive (rules/metadata.dl declares one), the archive
+# every facts table loaded with documents.dl shares. Runs the vendored
+# awklog with $AWK.
 #
 #   tools/gen-profile-id profiles/100 > src/core/profile_id.h
 #
@@ -14,6 +18,7 @@
 
 require "json"
 require_relative "lib/lm/error"
+require_relative "lib/lm/word"
 
 module GenProfileId
   Archive = Data.define(:name, :sha256)
@@ -24,11 +29,12 @@ module GenProfileId
     tables = Dir.glob(File.join(dir, "*.json")).sort
     raise LM::Error, "#{dir}: no profile tables" if tables.empty?
 
-    header(profile: File.basename(dir), archive: common_archive(tables))
+    archives = tables.to_h { [_1, archive_of(_1)] }.merge(File.join(dir, "word.dl") => facts_archive(dir))
+    header(profile: File.basename(dir), archive: common_archive(archives))
   end
 
-  def common_archive(tables)
-    archives = tables.to_h { [_1, archive_of(_1)] }
+  # archives maps each table's path to the archive it names.
+  def common_archive(archives)
     distinct = archives.values.uniq
     return distinct.first if distinct.one?
 
@@ -43,6 +49,8 @@ module GenProfileId
       raise LM::Error, "#{path}: missing or malformed archive header"
     end
   end
+
+  def facts_archive(dir) = LM::Word.load(dir).archive.then { Archive.new(name: _1[:name], sha256: _1[:sha256].downcase) }
 
   def header(profile:, archive:)
     raise LM::Error, "bad profile name #{profile.inspect}" unless profile.match?(/\A[A-Za-z0-9._-]+\z/)

@@ -30,7 +30,7 @@ so the reader can find the routine; the labels are the names the `isa`
 and `transport` tables already use. Numbers are octal unless marked
 decimal. State fields are those of `docs/state-contract.md` section 2.1
 (`fef`, `pc`, `ap`, `ipmark`, `sp`, `t`); word fields are those of
-`profiles/100/word.json`.
+`profiles/100/word.dl`.
 
 The contract covers the address modes of `isa.json` `address_modes`
 (one-word and extended), the store side of the same addresses, the four
@@ -49,7 +49,7 @@ continues from it.
 A word is 32 bits: the CDR code in bits 30-31, the data type in bits
 25-29, the pointer in bits 0-24 (uc-parameters 92-103). The **typed
 pointer** of a word is its bits 0-29, with the CDR code bits zero
-(`Q-TYPED-POINTER`). CDR codes: `CDR-NEXT` 3, `CDR-NIL` 2 (`word.json`).
+(`Q-TYPED-POINTER`). CDR codes: `CDR-NEXT` 3, `CDR-NIL` 2 (`word.dl`).
 
 An address formed from a word adds to the whole word on the CADR; only
 the address bits reach memory. The runtime forms every address as
@@ -1924,9 +1924,9 @@ the same routine through S2.7.
 ### 13.2 Fixnums and their values
 
 A fixnum is a word of data type `DTP-FIX` whose 25-bit pointer field is
-a two's-complement integer (`word.json` `fixnum`: 25 bits, from
+a two's-complement integer (`word.dl` `fixnum`: 25 bits, from
 -16777216 to 16777215 decimal, -100000000 to 77777777 octal; its top bit
-is `%%Q-BOXED-SIGN-BIT`). `word.json` derives the width and marks it for
+is `%%Q-BOXED-SIGN-BIT`). `word.dl` derives the width and marks it for
 confirmation by E1 (13.11, AU1).
 
 The **value** of an operand on the fixnum path is its pointer field
@@ -1974,7 +1974,7 @@ The numeric routines dispatch on the data type of each operand, CDR
 code ignored: `D-NUMARG` for a one-operand routine and for the word
 operand of LDB and DPB, `D-NUMARG1` for the first of two and `D-FIXNUM-NUMARG2` for
 the second when the first was a fixnum (uc-arith 1439-1543). The three
-tables sort the data types (`word.json` `data_types`, codes decimal) the
+tables sort the data types (`word.dl` `word_data_types`, codes decimal) the
 same way:
 
 | Class | Data types | What happens |
@@ -2343,7 +2343,7 @@ instruction has destination D-IGNORE.
 
 ### 13.11 Unverified points
 
-* **AU1. Fixnum width.** `word.json` derives 25 bits and marks the value
+* **AU1. Fixnum width.** `word.dl` derives 25 bits and marks the value
   for E1 (`MOST-POSITIVE-FIXNUM` and `MOST-NEGATIVE-FIXNUM` in the booted
   world). Every range in this section follows it. If E1 disagrees, the
   table changes and the rules here follow it unchanged.
@@ -3733,12 +3733,12 @@ delivery's. A restart continues as 13.5 says for a misc row.
 
 An array object is reached through a `DTP-ARRAY-POINTER` (17) or a
 `DTP-STACK-GROUP` (19) word, whose pointer addresses the array's header
-word, of data type `DTP-ARRAY-HEADER` (18). Its fields (`word.json`
-`array_fields`; position and size):
+word, of data type `DTP-ARRAY-HEADER` (18). Its fields (`word.dl`
+`word_array_fields`; position and size):
 
 | Field | Bits | Meaning here |
 |---|---|---|
-| `%%ARRAY-TYPE-FIELD` | 19, 5 | the array type, `word.json` `array_types` (16.8) |
+| `%%ARRAY-TYPE-FIELD` | 19, 5 | the array type, `word.dl` `word_array_types` (16.8) |
 | `%%ARRAY-LEADER-BIT` | 17, 1 | the array has a leader |
 | `%%ARRAY-DISPLACED-BIT` | 16, 1 | the data is elsewhere (below) |
 | `%%ARRAY-FLAG-BIT` | 15, 1 | not read by these rows |
@@ -3748,8 +3748,8 @@ word, of data type `DTP-ARRAY-HEADER` (18). Its fields (`word.json`
 | `%%ARRAY-INDEX-LENGTH-IF-SHORT` | 0, 10 | the index length when not long |
 
 The words around a header at location `L`: the leader's length word at
-`L - 1`, whose bits 0-17 (`%%ARRAY-LEADER-LENGTH`, `word.json`
-`array_leader_fields`) are the number of leader elements, and leader
+`L - 1`, whose bits 0-17 (`%%ARRAY-LEADER-LENGTH`, `word.dl`
+`word_array_leader_fields`) are the number of leader elements, and leader
 element `i` at `L - 2 - i`; after the header, the long index length (if
 the flag is set) and, for rank `n` above 1, the dimension words, then
 the data (or, for a displaced array, the displacement words).
@@ -3836,8 +3836,8 @@ at `E + floor(q / n)`, `n` elements per word, at bit `(q mod n) * b`,
 | 0, 20-31 | `ART-ERROR` and the unused codes | none | trap `BAD-ARRAY-TYPE M-B` (16.9) |
 
 For example element `q` of an `ART-8B` array is bits `8 * (q mod 4)` to
-`8 * (q mod 4) + 7` of the word at `E + floor(q / 4)`. The `word.json`
-columns `array_elements_per_q` and `array_bits_per_element` agree with
+`8 * (q mod 4) + 7` of the word at `E + floor(q / 4)`. The `word.dl`
+lists `word_array_elements_per_q` and `word_array_bits_per_element` agree with
 `n` and `b`, except that an `ART-32B` element is the word's 25-bit
 pointer field read as a fixnum (`QB32RY`, uc-array 1245-1249). The
 element read is the instruction's last memory access before the
@@ -4272,7 +4272,7 @@ reading the words at 131400 octal plus `i` and each symbol's word 2. The runtime
 time; it does not assume these contents.
 
 **Character comparison** (`XCHAR-EQUAL-IGNORE-CASE`, uc-string 24-31).
-For two 8-bit codes `c1` and `c2` (`%%CH-CHAR`, bits 0-7, `word.json`):
+For two 8-bit codes `c1` and `c2` (`%%CH-CHAR`, bits 0-7, `word.dl`):
 they **match ignoring case** when `c1 XOR c2` is 40 and `c1` is a letter,
 101 to 132 or 141 to 172 (`A`-`Z`, `a`-`z`). Only `c1` is tested; with the
 XOR of 40 that makes `c2` the same letter in the other case.
@@ -5912,7 +5912,7 @@ error-table entries are named by their I-memory address in octal, and
 `uc-tr` (`sys/ucadr/uc-transporter.lisp`), `uc-pf` (`sys/ucadr/uc-page-fault.lisp`),
 `uc-sa` (`sys/ucadr/uc-storage-allocation.lisp`), `uc-par`
 (`sys/ucadr/uc-parameters.lisp`) and `defmic` (`sys/cold/defmic.lisp`).
-Data-type codes are `word.json` `data_types` (decimal).
+Data-type codes are `word.dl` `word_data_types` (decimal).
 
 ### 19.1 Rows
 
@@ -6274,7 +6274,7 @@ not an array). Nothing is read. Pops 1.
 2. `DTP-EXTENDED-NUMBER` (6): `t` := `T`, then `TRANSPORT-HEADER` read
    at `pointer(x)` giving `h` (its data type is not checked). `T` if
    `h`'s `%%HEADER-TYPE-FIELD` (bits 19-23, qcom 335) is
-   `%HEADER-TYPE-BIGNUM` (6, `word.json` `Q-HEADER-TYPES`), else `NIL`.
+   `%HEADER-TYPE-BIGNUM` (6, `word.dl` `Q-HEADER-TYPES`), else `NIL`.
 3. Any other data type: `NIL`.
 
 Pops 1. A `TRANS-TRAP` in the header read runs 18.B5's protocol, with
@@ -6907,7 +6907,7 @@ runs the `GET` and `NTH` walks from microcode. Conventions are section
 with the octal `DEFMIC` number after them, error-table entries are named
 by their I-memory address in octal, citations without a file are
 `uc-fctns` (`sys/ucadr/uc-fctns.lisp`), and data-type codes are
-`word.json` `data_types` (decimal).
+`word.dl` `word_data_types` (decimal).
 
 ### 20.1 Rows
 
@@ -7378,8 +7378,8 @@ value) and the two TV rows
 `%DRAW-CHAR` and `%DRAW-RECTANGLE`. Conventions are section 19's: misc
 numbers are the catalog's (decimal) with the octal `DEFMIC` number after
 them, error-table entries are named by their I-memory address in octal
-(`ucode.json` `error_table`), and data-type codes are `word.json`
-`data_types` (decimal). Routine line numbers are of the file each row
+(`ucode.json` `error_table`), and data-type codes are `word.dl`
+`word_data_types` (decimal). Routine line numbers are of the file each row
 names. Addresses, offsets and word values are octal; bit numbers, bit
 counts and other counts are decimal.
 

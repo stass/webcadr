@@ -7,9 +7,10 @@ require_relative "error"
 
 module LM
   # Reads objects out of a band's memory with the objects table
-  # (profiles/100/objects.json), the word table's fields and names
-  # (word.json) and the FEF name word (fef.json): the regions of an area,
-  # the object boundaries in a region, and a symbol's print name.
+  # (profiles/100/objects.json), the word table's fields and names (the
+  # LM::Word model of word.dl) and the FEF name word (fef.json): the
+  # regions of an area, the object boundaries in a region, and a symbol's
+  # print name.
   #
   # Memory is a callable from a virtual address to its 32-bit word that
   # raises ObjectError when the band does not hold the address. The words
@@ -56,11 +57,11 @@ module LM
                   :fef_name_word, :string_type, :per_word, :list_forward_words
 
       def initialize(objects:, word:, fef:)
-        fields = word.values_at("q_fields", "header_fields", "array_fields").flat_map { _1.fetch("entries") }
-                     .select { _1.key?("position") }.to_h { [_1.fetch("name"), Field.from(_1)] }
+        # rules/word.dl has checked that every field of the word table lies in a word.
+        fields = word.fields.transform_values { Field.new(position: _1.position, size: _1.size) }
         @field = ->(name) { fields.fetch(name) { raise ObjectError, "word table lacks #{name}" } }
         @pointer, @data_type, @cdr_code = @field.call("%%Q-POINTER"), @field.call("%%Q-DATA-TYPE"), @field.call("%%Q-CDR-CODE")
-        @types = word.dig("data_types", "entries").to_h { [_1.fetch("name"), _1.fetch("code")] }
+        @types = word.codes(:word_data_types)
         lists = objects.fetch("region_lists")
         @end_bit = Field.from(lists.fetch("end_bit"))
         @area_table, @thread_table = lists.fetch("area_table").fetch("area"), lists.fetch("thread_table").fetch("area")

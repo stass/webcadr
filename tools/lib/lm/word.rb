@@ -17,7 +17,8 @@ module LM
   # The model holds what include/lm/word_table.h (LM::Gen::WordTable) and
   # the object walker (LM::Objects::Layout) read: each list of the table by
   # its fact id (word_data_types, ...) with its release name and citation,
-  # and the fixnum range, plus the exported citation and mark relations.
+  # and the fixnum range. Only a model load returns is checked data; one
+  # built by hand, as tests do, is not.
   module Word
     Citation = Data.define(:file, :line)
     # A DEFCONST list of the release: its fact id, its name and where it is defined.
@@ -25,8 +26,8 @@ module LM
       def heading = "#{name} (#{citation.file}:#{citation.line})"
     end
     # Names in code order, from 0; field is the byte specifier the codes
-    # are stored in, shift the ASSIGN-VALUES shift of the values.
-    Enumeration = Data.define(:list, :field, :shift, :names)
+    # are stored in.
+    Enumeration = Data.define(:list, :field, :names)
     # A byte specifier (a name starting %%): position and size in a word.
     Field = Data.define(:name, :position, :size)
     # A named value that is not a byte specifier.
@@ -39,7 +40,7 @@ module LM
     # The derived fixnum range, with its derivation rule and the experiment
     # that confirms it.
     Fixnum = Data.define(:bits, :min, :max, :rule, :confirm)
-    Model = Data.define(:archive, :lists, :fixnum, :metadata) do
+    Model = Data.define(:archive, :lists, :fixnum) do
       def list(id) = lists.fetch(id) { raise Error, "the word table has no list #{id}" }
 
       # Every byte specifier of the table by name.
@@ -61,9 +62,6 @@ module LM
       "fixnum" => { id: Symbol, bits: Integer, min: Integer, max: Integer }
     }.freeze
     SCHEMA = Profile::Facts::METADATA.merge(RELATIONS).freeze
-
-    # The citation and mark relations as the model's metadata holds them.
-    METADATA = Profile::Facts::METADATA.keys.freeze
 
     # The relations the model is built from: the stated ones and those the
     # rules derive or state (rules/word.dl).
@@ -98,21 +96,21 @@ module LM
     def build(relations)
       kinds = relations.fetch("word_list").to_h { [_1[:list], _1[:kind]] }
       lists = kinds.to_h { |id, kind| [id, send(READERS.fetch(kind), relations, list(relations, id))] }
-      Model.new(archive: relations.fetch("archive").first, lists:, fixnum: fixnum(relations),
-                metadata: METADATA.to_h { [_1, relations.fetch(_1)] })
+      Model.new(archive: relations.fetch("archive").first, lists:, fixnum: fixnum(relations))
     end
 
     def list(relations, id)
       name = relations.fetch("source").find { _1[:id] == id }.fetch(:name)
       cite = relations.fetch("cite_line").select { _1[:fact] == id }.min_by { _1[:line] }
+      raise Error, "list #{id} cites no line of a release file" unless cite
+
       List.new(id:, name:, citation: Citation.new(file: cite[:file], line: cite[:line]))
     end
 
     def enumeration(relations, list)
       field = relations.fetch("stored_in").find { _1[:list] == list.id }.fetch(:field)
-      shift = relations.fetch("assign_values").find { _1[:list] == list.id }.fetch(:shift)
       names = relations.fetch("enumerated").select { _1[:list] == list.id }.sort_by { _1[:code] }.map { _1[:name] }
-      Enumeration.new(list:, field:, shift:, names:)
+      Enumeration.new(list:, field:, names:)
     end
 
     def constants(relations, list)

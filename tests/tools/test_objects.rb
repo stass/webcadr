@@ -5,16 +5,18 @@
 require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/objects"
+require_relative "../../tools/lib/lm/word"
 
-# Reads invented memory with the profile's objects, word and fef tables:
-# every address, region number, length and character below is made up.
+# Reads invented memory with the profile's objects, word (as LM::Word
+# loads it) and fef tables: every address, region number, length and
+# character below is made up.
 class TestObjects < Minitest::Test
   O = LM::Objects
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TABLES = %w[objects word fef].to_h { [_1, JSON.parse(File.read(File.join(PROFILE, "#{_1}.json")))] }.freeze
-  LAYOUT = O::Layout.new(objects: TABLES["objects"], word: TABLES["word"], fef: TABLES["fef"])
-  CODES = TABLES["word"].values_at("data_types", "header_types", "array_types", "cdr_codes")
-                        .flat_map { _1.fetch("entries") }.to_h { [_1.fetch("name"), _1.fetch("code")] }.freeze
+  TABLES = %w[objects fef].to_h { [_1, JSON.parse(File.read(File.join(PROFILE, "#{_1}.json")))] }.freeze
+  WORD = LM::Word.load(PROFILE)
+  LAYOUT = O::Layout.new(objects: TABLES["objects"], word: WORD, fef: TABLES["fef"])
+  CODES = %i[word_data_types word_header_types word_array_types word_cdr_codes].map { WORD.codes(_1) }.reduce(:merge).freeze
   STRUCTURE = 1
   LIST = 0
 
@@ -183,14 +185,13 @@ class TestObjects < Minitest::Test
   end
   def copy(name) = JSON.parse(JSON.generate(TABLES.fetch(name)))
 
-  def build_layout(objects: TABLES["objects"], word: TABLES["word"]) = O::Layout.new(objects:, word:, fef: TABLES["fef"])
+  def build_layout(objects: TABLES["objects"], word: WORD) = O::Layout.new(objects:, word:, fef: TABLES["fef"])
 
-  def test_word_fields_outside_a_32_bit_word_are_refused
-    [{ "size" => 1_000_000_000 }, { "position" => -1 }, { "position" => 30 }, { "size" => "8" }, { "size" => 0 }].each do |bad|
-      word = copy("word").tap { |t| t.dig("q_fields", "entries").find { _1["name"] == "%%Q-POINTER" }.merge!(bad) }
-      error = assert_raises(O::ObjectError) { build_layout(word:) }
-      assert_match(/%%Q-POINTER/, error.message)
-    end
+  def test_a_word_table_without_the_pointer_field_is_refused
+    fields = WORD.list(:word_q_fields)
+    lists = WORD.lists.merge(word_q_fields: fields.with(entries: fields.entries.reject { _1.name == "%%Q-POINTER" }))
+    error = assert_raises(O::ObjectError) { build_layout(word: WORD.with(lists:)) }
+    assert_match(/word table lacks %%Q-POINTER/, error.message)
   end
 
   def test_packing_values_are_checked_when_the_layout_is_built

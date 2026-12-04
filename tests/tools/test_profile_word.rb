@@ -154,15 +154,31 @@ class TestProfileWord < Minitest::Test
     refuse(MINI.sub("ARRAY-TYPES 10.)", "ARRAY-TYPES 10. 0 1 2)"), /unexpected ASSIGN-VALUES arguments/)
   end
 
-  def test_document_has_the_archive_header_and_dumps_deterministically
+  # The text profiles/100/extract writes as word.dl, from the miniature.
+  def facts
     archive = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
-    document = P.document(table: "word", archive:, sections: table)
-    assert_equal ["table", "archive", *P::Word::ORDER], document.keys
-    assert_equal({ "name" => "a.tar.gz", "sha256" => "0" * 64 }, document.fetch("archive"))
-    dumped = P.dump(document)
-    assert_equal dumped, P.dump(P.document(table: "word", archive:, sections: table))
-    assert dumped.end_with?("}\n")
-    assert dumped.ascii_only?
+    P::Facts.write(table: "word", archive:, files: { "sys/cold/mini.lisp" => Digest::SHA256.hexdigest(MINI) },
+                   schema: P::Word::SCHEMA, sections: P::Word.facts(table))
+  end
+
+  def test_facts_name_the_archive_and_the_cited_file_and_write_deterministically
+    text = facts
+    assert_includes text, %(\narchive("a.tar.gz", "#{"0" * 64}").\n) +
+                          %(cited_file("sys/cold/mini.lisp", "#{Digest::SHA256.hexdigest(MINI)}").\n)
+    assert_equal text, facts
+    assert text.ascii_only?
+  end
+
+  def test_facts_give_each_list_a_section_in_order
+    assert_equal P::Word::ORDER, facts.scan(/^% ([a-z_]+): /).flatten
+  end
+
+  def test_facts_state_codes_byte_specifiers_and_the_fixnum_with_their_citations
+    text = facts
+    assert_includes text, %(enumerated(word_code_dtp_b, word_data_types, "DTP-B", 1).\n) +
+                          %(cite_line(word_code_dtp_b, "sys/cold/mini.lisp", 4).\n)
+    assert_includes text, %(named_value(word_field_q_tag, word_q_fields, 0, "%%Q-TAG", 0o1702).\n)
+    assert_includes text, %(fixnum(word_fixnum, 15, -16384, 16383).\nstatus(word_fixnum, derived).\n)
   end
 
   # The layout is the project's own (LM::JsonText), not the json gem's

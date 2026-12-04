@@ -25,7 +25,7 @@ release file), `uc-parameters` `sys/ucadr/uc-parameters.lisp`,
 `uc-alloc` `sys/ucadr/uc-storage-allocation.lisp`, `uc-array`
 `sys/ucadr/uc-array.lisp`, `defmic` `sys/cold/defmic.lisp`, `rat`
 `sys/sys2/rat.lisp`. Microcode labels are given so the reader can find
-the routine. Word fields are those of `profiles/100/word.json`; number
+the routine. Word fields are those of `profiles/100/word.dl`; number
 fields are those of `profiles/100/objects.json` `numbers`. State fields
 are those of `docs/state-contract.md` section 2.1. Error-table entries
 are named as in `docs/microcode-notes/instruction-contract.md` section 13: I-memory
@@ -85,8 +85,8 @@ integers from `NEGATIVE-SETZ` to `POSITIVE-SETZ` - 1. A `DTP-CHARACTER`
 word is a fixnum to every routine here, as in 13.3.
 
 **Extended number.** A `DTP-EXTENDED-NUMBER` word points at a header,
-a `DTP-HEADER` word whose header type (bits 19-23, `word.json`
-`header_types`) says which: `%HEADER-TYPE-FLONUM` (4),
+a `DTP-HEADER` word whose header type (bits 19-23, `word.dl`
+`word_header_types`) says which: `%HEADER-TYPE-FLONUM` (4),
 `%HEADER-TYPE-COMPLEX` (5), `%HEADER-TYPE-BIGNUM` (6),
 `%HEADER-TYPE-RATIONAL` (7). The header's rest field is bits 0-18
 (`HEADER-REST-FIELD`, uc-arith 558).

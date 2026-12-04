@@ -884,6 +884,16 @@ settling what every extracted table needs once (section 2, "Extracted
 tables"); each conversion still states its before and after in its
 commit message by the measure above.
 
+**Each conversion, measured.** Code lines as above, counted once the
+table's switch-over has landed; the shared `rules/metadata.dl` is counted
+with `devices`, the first table to use it; load times are one load of the
+table under BWK awk.
+
+| Table | Ruby removed | Datalog added | Loader | Negative cases | Load |
+|---|---|---|---|---|---|
+| `devices` | 141 lines of checks | 174 lines: 55 constraints, 52 declarations | `LM::Devices`, 90 lines | 61 tests, about 190 lines | 0.65 s |
+| `word` | `LM::Gen::WordTable` from 146 lines (reading and checking the JSON) to 77 (emitting the checked model); 12 of its 25 tests | `rules/word.dl`, 109 lines: 35 constraints, 23 declarations | `LM::Word`, 82 lines | 44 tests, 107 lines | 0.37 s |
+
 ## 11. Limits
 
 * Integers are exact within +-(2^53 - 1); wider values are split or

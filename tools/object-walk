@@ -17,12 +17,14 @@
 #   tools/object-walk IMAGE [BAND [AREA [NAMES]]]
 #
 # BAND defaults to the label's current band, AREA to
-# MACRO-COMPILED-PROGRAM, NAMES (how many FEF names to print) to 8.
+# MACRO-COMPILED-PROGRAM, NAMES (how many FEF names to print) to 8. Reads
+# the word table through the vendored awklog, run with $AWK.
 
 require "json"
 require_relative "lib/lm/band"
 require_relative "lib/lm/disk_label"
 require_relative "lib/lm/objects"
+require_relative "lib/lm/word"
 
 PROFILE = File.expand_path("../profiles/100", __dir__)
 table = ->(name) { JSON.parse(File.read(File.join(PROFILE, "#{name}.json"))) }
@@ -77,7 +79,7 @@ def walk_region(memory, layout, extent) =
 begin
   abort "usage: tools/object-walk IMAGE [BAND [AREA [NAMES]]]" unless (1..4).cover?(ARGV.size)
   disk = table.call("disk")
-  layout = LM::Objects::Layout.new(objects: table.call("objects"), word: table.call("word"), fef: table.call("fef"))
+  layout = LM::Objects::Layout.new(objects: table.call("objects"), word: LM::Word.load(PROFILE), fef: table.call("fef"))
   areas = table.call("layout").dig("areas", "entries").to_h { [_1.fetch("name"), _1.fetch("number")] }
   bits = LM::Objects::Field.from(table.call("layout").dig("region_bits", "entries")
                                       .find { _1.fetch("name") == "%%REGION-REPRESENTATION-TYPE" })

@@ -63,10 +63,16 @@ def extract(name, extractor, archive)
   files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
   tables = profile_tables(extractor, archive)
   sections = extractor.extract(*files, **tables)
-  # A table written as Datalog facts too (docs/profile-datalog.md section 9);
-  # both texts are made before either is written.
-  outputs = { "#{name}.json" => LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:)) }
-  if extractor.respond_to?(:facts)
+  # A table with facts is written as Datalog facts, T.dl, and as T.json only
+  # while the profile still holds that file: until its switch-over
+  # (docs/profile-datalog.md section 9) deletes it. Every text is made
+  # before any is written.
+  facts = extractor.respond_to?(:facts)
+  outputs = {}
+  if !facts || File.exist?(File.join(PROFILE, "#{name}.json"))
+    outputs["#{name}.json"] = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
+  end
+  if facts
     outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: files.to_h { [_1.path, _1.sha256] },
                                                     schema: extractor::SCHEMA, sections: extractor.facts(sections))
   end

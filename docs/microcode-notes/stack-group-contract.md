@@ -27,7 +27,7 @@ fields are those of `docs/state-contract.md` section 2.1; `A n` (and
 `M n`, the same word for n below 40) is the
 word at A-memory address n of the machine's A-memory (`lm_t`
 `a_memory`; its words 0-37 are the M-memory); word fields are those of
-`profiles/100/word.json`. Steps, traps and stops are given in the order
+`profiles/100/word.dl`. Steps, traps and stops are given in the order
 the microcode takes them, as in `docs/microcode-notes/instruction-contract.md`.
 
 ## 1. Rows and scope
@@ -115,7 +115,7 @@ word as follows (uc-stack-groups 30-150 and 215-355; `sg.json`
 `saved_state`). "Index" means a regular- or special-PDL position as a
 `DTP-FIX` whose pointer field is the offset from the PDL array's data
 origin, `QLPDLO` or `QLBNDO` below; a negative index is the pointer
-field's two's complement in 25 bits (the pointer field, `word.json`).
+field's two's complement in 25 bits (the pointer field, `word.dl`).
 
 | Leader word | Written on leave | Read on entry |
 |---|---|---|

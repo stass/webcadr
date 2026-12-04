@@ -74,8 +74,8 @@ module LM
       end
 
       # The facts of word.dl, one section per list in ORDER, from the
-      # sections extract returns (word.json's shape). An entry or section
-      # key the mapping does not name fails.
+      # sections extract returns. An entry or section key the mapping does
+      # not name fails.
       def facts(sections)
         ORDER.map do |key|
           section = sections.fetch(key)

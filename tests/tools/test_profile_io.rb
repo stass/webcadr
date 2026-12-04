@@ -156,6 +156,7 @@ class TestProfileIo < Minitest::Test
 
   def test_keyboard_fields_refer_to_the_word_table
     assert_equal %w[%%KBD-ALPHA %%KBD-BETA], table.dig("keyboard_fields", "names")
+    assert_equal({ "table" => "word", "list" => "word_q_fields" }, table.fetch("keyboard_fields").except("names"))
   end
 
   def test_interrupts_give_status_fields_vectors_and_xbus_sources

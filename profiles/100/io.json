@@ -881,7 +881,7 @@
   },
   "keyboard_fields": {
     "table": "word",
-    "section": "q_fields",
+    "list": "word_q_fields",
     "names": [
       "%%KBD-CHAR",
       "%%KBD-CONTROL-META",

@@ -208,7 +208,7 @@ fails rather than write output from a malformed one. The set:
   archive header of `profiles/100/*.json` and which names the profile in
   `lm --version`.
 * `include/lm/word_table.h`, which `tools/gen-word-table` writes from
-  `profiles/100/word.json`: data types, CDR codes, header and array types,
+  `profiles/100/word.dl`: data types, CDR codes, header and array types,
   word, header and array fields, the fixnum range and array element sizes.
   `include/lm/word.h` builds and reads words with it. The header states
   its naming rule and how entries the table marks unverified appear.

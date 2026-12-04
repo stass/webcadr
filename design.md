@@ -180,7 +180,7 @@ The E items are the guest-side experiments. Each note is
 
 | ID | Statement | Status | Bearing on this design |
 |---|---|---|---|
-| E1 | Word fields: 25-bit pointer (top bit the fixnum sign), 5-bit datatype, 2 CDR-code bits; paged virtual addresses are 24 bits | Extracted (`word.json`); confirmation on objects in `LOD2` open | Tools only |
+| E1 | Word fields: 25-bit pointer (top bit the fixnum sign), 5-bit datatype, 2 CDR-code bits; paged virtual addresses are 24 bits | Extracted (`word.dl`); confirmation on objects in `LOD2` open | Tools only |
 | E2 | Macroinstructions are 16 bits with the fields `isa.json` gives | Extracted; comparison with the guest's `DISASSEMBLE` open | The disassembler and the divergence report |
 | E3 | Microcode 323 has one macroinstruction boundary | Settled: every boundary in 10^6 is the opcode dispatch | The lockstep boundary (13.1) and the `ucode` record |
 | E4, E6 to E10 | How the microcode pages, boots, traps, collects, reaches its variables and computes numbers | Notes | Background; the microcode does this work and no runtime code depends on them |

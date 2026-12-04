@@ -16,12 +16,15 @@ deterministic: running it twice gives byte-identical files.
 
 ## Format
 
-One pretty-printed JSON file per table, `<table>.json`, with keys in a fixed
-order. The header names the table and the archive the facts come from:
+A table converted to Datalog (docs/profile-datalog.md), such as `word`, is
+written as facts, `<table>.dl`, by section 2 of that document ("Extracted
+tables"). Every other table is one pretty-printed JSON file,
+`<table>.json`, with keys in a fixed order. Its header names the table and
+the archive the facts come from:
 
 ```json
 {
-  "table": "word",
+  "table": "fef",
   "archive": { "name": "sys-100-0.tar.gz", "sha256": "..." },
   ...sections...
 }
@@ -894,4 +897,4 @@ The counts come from `evidence/S0.11-histogram.txt`, written by
 | `state-image.dl` | `docs/state-contract.md` 2 and 3 (no release source: the image is the project's format) | Datalog facts (docs/profile-datalog.md), checked by `rules/state-image.dl`: the fixed layouts of state image version 3, every field's offset, type, element count and kind (`value` with its mask, `reserved`, `checked` with its rule, or `any`), nested layouts, record lists and the section order; `tools/gen-state-layout` checks the layouts against the contract's tables and writes `include/lm/state_layout.h` |
 | `transport.json` | `sys/cold/qcom.lisp`, `sys/ucadr/uc-parameters.lisp`, `sys/ucadr/uc-transporter.lisp`, `sys/ucadr/uc-page-fault.lisp`, `sys/ucadr/uc-stack-closure.lisp`, `sys/ucadr/uc-cadr.lisp` | transport dispatch index (derived), unused data-type count (derived), map meta bits, I-ARG bits, access kinds, the dispatches on data type and map bit, handler rules and continuations, forward addresses, old-space dispatches, data-type classes (derived), outcome of every access kind for every data type (derived), direct-address outcome (derived) |
 | `ucode.json` | `sys/ubin/ucadr.sym`, `sys/ubin/ucadr.tbl`, `sys/cold/qcom.lisp`, `sys/cold/coldut.lisp`, `sys/sys2/usymld.lisp`, `sys/sys/cadrlp.lisp`; `sources.lock` (the committed `MCR1` control-store contents' digest) | microcode and error-table versions, symbol-file layout, A-memory virtual address (derived), value-cell forwarding, A- and M-memory variables and meters with their indexes and virtual addresses (derived), other forwarded names, named microcode symbols, the `MCR1` microload record, error-table entries with restart addresses |
-| `word.json` | `sys/cold/qcom.lisp` | data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |
+| `word.dl` | `sys/cold/qcom.lisp` | Datalog facts (docs/profile-datalog.md), checked by `rules/word.dl` and `rules/metadata.dl`; a list's fact id is `word_` and its section name (`word_data_types`). Data types, CDR codes, word fields, fixnum range (derived), header types and fields, array types, array header and leader fields, array element sizes |
