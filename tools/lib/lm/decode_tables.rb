@@ -34,11 +34,6 @@ module LM
 
     CITATION_KEYS = %i[citation citations advance_citation load_citation].freeze
 
-    # A branch's pc_advance and addend: decode_branch adds both to a
-    # displacement of at most 16 bits in int32_t, so each is held to a
-    # halfword offset and the sum cannot overflow.
-    HALFWORD_OFFSETS = (-(1 << 15)...(1 << 15))
-
     Field = Data.define(:position, :size) do
       def mask = (1 << size) - 1
     end
@@ -47,7 +42,6 @@ module LM
     # mode, its index rule and whether it is unverified. Fields in the order
     # of lm_isa_mode_run_t (src/isa/decode.c).
     ModeRun = Data.define(:reg_from, :reg_to, :off_from, :off_to, :mode, :whole, :minus, :unverified) do
-      def cells = (reg_from..reg_to).to_a.product((off_from..off_to).to_a)
       def to_c = "{#{to_h.values.join(", ")}}"
     end
 
@@ -63,54 +57,40 @@ module LM
       length = instruction_length(isa:, fields:, ops:)
       header(profile:, body: [
         field_macros(fields), form_table(isa:, fields:, ops:), length_macros(length),
-        extended_address(isa:, fields:, length:), branch_macros(isa:, fields:, length:),
+        extended_address(isa:, length:), branch_macros(isa:, length:),
         misc_macros(isa:, fields:, ops:), name_tables(ops), mode_tables(isa, fields), misc_table(misc, ops)
       ])
     end
 
     private
 
-    # The disassembler's fields of the instruction and second halfword.
+    # The disassembler's fields of the instruction and second halfword. The
+    # rules hold the word 16 bits wide, the wide opcode the narrow one
+    # widened by a bit, and the register the top of the displacement.
     def fields(isa)
       read = ->(variable, word) { disassembler_field(isa, variable:, word:) }
       opcode = fetch(isa, :operations, :opcode)
-      check_fields(
+      {
         op_narrow: field_of(opcode[:narrow]), op_wide: field_of(opcode[:wide]),
         subop: read.("SUBOP", "WD"), dest: read.("DEST", "WD"), disp: read.("DISP", "WD"),
-        reg: read.("REG", "WD"), ext_reg: read.("REG", "SECOND-WORD"),
-        width: fetch(isa, :instruction, :bits), widen_below: integer(opcode[:below], "operations opcode below")
-      )
+        reg: read.("REG", "WD"), ext_reg: read.("REG", "SECOND-WORD"), widen_below: opcode[:below]
+      }
     end
 
-    def disassembler_field(isa, variable:, word:)
-      found = fetch(isa, :disassembler_fields, :entries).select do
+    # The rules hold one read of each of these fields.
+    def disassembler_field(isa, variable:, word:) =
+      field_of(fetch(isa, :disassembler_fields, :entries).find do
         _1 in {function: "DISASSEMBLE-INSTRUCTION", variable: ^variable, word: ^word}
-      end
-      raise Error, "disassembler_fields: expected one #{variable} of #{word}, found #{found.size}" unless found.one?
+      end)
 
-      field_of(found.first)
-    end
-
-    # A field of a 16-bit halfword.
+    # A field of the instruction word; the rules hold it inside the word.
     def field_of(hash)
       case hash
-      in {position: Integer => position, size: Integer => size} if position >= 0 && size.positive? && position + size <= 16
+      in {position: Integer => position, size: Integer => size}
         Field.new(position:, size:)
       else
         raise Error, "malformed field #{hash.inspect}"
       end
-    end
-
-    def check_fields(fields)
-      raise Error, "instruction width #{fields[:width]} is not 16" unless fields[:width] == 16
-
-      narrow, wide, reg, disp = fields.values_at(:op_narrow, :op_wide, :reg, :disp)
-      unless wide.position == narrow.position && wide.size == narrow.size + 1
-        raise Error, "the wide opcode must extend the narrow one by one bit"
-      end
-      raise Error, "the register must be the top of the displacement" unless
-        reg.position + reg.size == disp.position + disp.size && reg.position > disp.position
-      fields
     end
 
     # The clauses of DISASSEMBLE-INSTRUCTION, in the order the disassembler
@@ -205,7 +185,6 @@ module LM
                   when: {variable: "DISP", position: Integer, size: Integer, test: "=", value: Integer => value} => test},
           **nil}
         name_field = Field.new(position:, size:)
-        raise Error, "misc array names: #{names.size} names for a #{size}-bit field" unless names.size == 1 << size
         raise Error, "misc array names field passes the bound #{below}" unless (below - 1) >> position <= name_field.mask
 
         {below:, name_field:, names: names.map { name(_1) }, index: field_of(index), add:,
@@ -322,30 +301,30 @@ module LM
       end
     end
 
+    # A dispatch section's entries in value order. The rules give each value
+    # of the section's field one entry; count is the size of the
+    # disassembler's field the C indexes the table by.
     def dispatch(isa, section, count:)
       entries = fetch(isa, section, :entries)
-      raise Error, "#{section}: expected #{count} entries" unless entries.map { _1[:value] } == (0...count).to_a
-      raise Error, "#{section}: malformed entry" unless entries.all? { _1[:entry] in [String, *] }
+      raise Error, "#{section}: #{entries.size} entries for #{count} values" unless entries.size == count
 
       entries.map { _1[:entry] }
     end
 
+    # The clauses of FEF-INSTRUCTION-LENGTH. The rules hold their OP the
+    # narrow opcode and their DISP the displacement, each marker a value of
+    # it.
     def instruction_length(isa:, fields:, ops:)
-      narrow = fields[:op_narrow]
-      disp = fields[:disp]
       case fetch(isa, :instruction_length, :entries)
-      in [{when: [{variable: "OP", test: "=", value: Integer => long_op, **op1},
-                  {variable: "DISP", test: "=", value: Integer => long_marker, **disp1}], halfwords: 2},
-          {when: [{variable: "OP", test: "<", value: Integer => ext_below, **op2},
-                  {variable: "DISP", test: "=", value: Integer => ext_marker, **disp2}], halfwords: 2},
+      in [{when: [{variable: "OP", test: "=", value: Integer => long_op},
+                  {variable: "DISP", test: "=", value: Integer => long_marker}], halfwords: 2},
+          {when: [{variable: "OP", test: "<", value: Integer => ext_below},
+                  {variable: "DISP", test: "=", value: Integer => ext_marker}], halfwords: 2},
           {when: [], halfwords: 1}]
-        [op1, op2].each { raise Error, "instruction_length: OP is not the narrow opcode" unless field_of(_1) == narrow }
-        [disp1, disp2].each { raise Error, "instruction_length: DISP is not the displacement" unless field_of(_1) == disp }
         raise Error, "instruction_length: the long form is not the branch" unless long_op == ops[:branch][:op]
         # decode.c tells the long branch from an extended address by form;
         # that matches the table's narrow-opcode test only above the widening.
         raise Error, "instruction_length: the branch opcode is below the widening bound" if long_op < fields[:widen_below]
-        raise Error, "instruction_length: markers out of range" unless [long_marker, ext_marker].all? { _1 <= disp.mask }
 
         {long_op:, long_marker:, ext_below:, ext_marker:}
       else
@@ -359,41 +338,30 @@ module LM
 
     # The extended address: applies to every two-halfword instruction but
     # the branch, and replaces REG and DISP by the second halfword's
-    # register and assembled offset.
-    def extended_address(isa:, fields:, length:)
+    # register and assembled offset. The rules hold its OP test the narrow
+    # opcode, its register the second word's REG and its pc_advance 1.
+    def extended_address(isa:, length:)
       ext = fetch(isa, :extended_address)
       long_op = length[:long_op]
-      case ext[:when]
-      in [{variable: "ILEN", test: "=", value: 2}, {variable: "OP", test: "/=", value: ^long_op, **op}]
-        raise Error, "extended_address: OP is not the narrow opcode" unless field_of(op) == fields[:op_narrow]
-      else
+      unless ext[:when] in [{variable: "ILEN", test: "=", value: 2}, {variable: "OP", test: "/=", value: ^long_op}]
         raise Error, "extended_address: expected the two-halfword, non-branch condition"
       end
-      raise Error, "extended_address: register field differs from the disassembler's" unless
-        field_of(ext[:register]) == fields[:ext_reg]
-      raise Error, "extended_address: pc_advance is not 1" unless ext[:pc_advance] == 1
 
       macros(LM_ISA_EXTENDED_OFFSET_BITS: ext[:offset_bits]) + "\n" +
         c_array("lm_isa_extended_offset", "lm_isa_piece_t", rows: offset_pieces(ext).map { "{#{_1.join(", ")}}" })
     end
 
-    # The second halfword's offset fields; together they fill offset_bits
-    # (at most 16) without overlapping.
-    def offset_pieces(ext)
-      bits = integer(ext[:offset_bits], "offset_bits")
-      pieces = Array(ext[:offset]).map do
+    # The second halfword's offset fields; the rules hold that together they
+    # fill offset_bits without overlapping.
+    def offset_pieces(ext) =
+      ext[:offset].map do
         case _1
-        in {offset_position: Integer => at} if at >= 0
+        in {offset_position: Integer => at}
           field_of(_1).then { |f| [f.position, f.size, at] }
         else
           raise Error, "extended_address: malformed offset field #{_1.inspect}"
         end
       end
-      covered = pieces.flat_map { |_, size, at| (at...at + size).to_a }
-      raise Error, "extended_address: offset fields do not fill #{bits} bits" unless
-        bits <= 16 && covered.sort == (0...bits).to_a
-      pieces
-    end
 
     def field_macros(fields) =
       macros(**{
@@ -405,10 +373,13 @@ module LM
 
     # Short displacements turn negative from the microcode's bound; values
     # between the microcode's and the disassembler's bounds are unverified.
-    def branch_macros(isa:, fields:, length:)
+    # The rules hold the bound within the displacement, the second word's
+    # sign bit its top bit, and each target's pc_advance and addend small
+    # enough that decode_branch's int32_t sum cannot overflow.
+    def branch_macros(isa:, length:)
       sign = fetch(isa, :branch_displacement)
-      micro = integer(sign.dig(:microcode, :negative_from), "branch_displacement microcode")
-      disasm = integer(sign.dig(:disassembler, :negative_from), "branch_displacement disassembler")
+      micro = sign.dig(:microcode, :negative_from)
+      disasm = sign.dig(:disassembler, :negative_from)
       low, high = sign[:status] == "unverified" ? [micro, disasm].minmax : [micro, micro]
       long = fetch(isa, :long_branch)
       case long
@@ -416,13 +387,6 @@ module LM
           short_target: {pc_advance: Integer => short_advance, addend: Integer => short_addend},
           long_target: {pc_advance: Integer => long_advance, addend: Integer => long_addend}}
         raise Error, "long_branch: marker differs from instruction_length" unless marker == length[:long_marker]
-        raise Error, "branch_displacement: bound outside the displacement" unless micro.between?(1, fields[:disp].mask + 1)
-        raise Error, "long_branch: negative_from outside the second word" unless long_negative.between?(1, 1 << 16)
-
-        { "short_target pc_advance" => short_advance, "short_target addend" => short_addend,
-          "long_target pc_advance" => long_advance, "long_target addend" => long_addend }.each do |name, value|
-          raise Error, "long_branch: #{name} #{value} outside a halfword offset" unless HALFWORD_OFFSETS.cover?(value)
-        end
 
         macros(LM_ISA_BRANCH_NEGATIVE_FROM: micro, LM_ISA_BRANCH_UNVERIFIED_FROM: low,
                LM_ISA_BRANCH_UNVERIFIED_BELOW: high, LM_ISA_LONG_NEGATIVE_FROM: long_negative,
@@ -434,16 +398,15 @@ module LM
       end
     end
 
+    # misc is the misc clause's opcode in place. The rules hold misc1 plus
+    # the extension misc with the tested sub-opcode bit set, and the
+    # extension one past the displacement.
     def misc_macros(isa:, fields:, ops:)
       enc = fetch(isa, :misc_encoding)
       ext = enc[:derived_from]&.find { _1 in {tested: "SUBOP", variable: "DISP"} }
       case [enc, ext]
-      in [{misc: Integer => misc, misc1: Integer => misc1, extension: Integer => extension},
-          {mask: Integer => mask, added: ^extension}]
+      in [{misc: Integer => misc, extension: Integer => extension}, {mask: Integer => mask}]
         raise Error, "misc_encoding: misc is not the misc opcode" unless misc == ops[:misc][:op] << fields[:op_narrow].position
-        raise Error, "misc_encoding: misc1 + extension is not misc with the sub-opcode bit" unless
-          misc1 + extension == misc + (mask << fields[:subop].position)
-        raise Error, "misc_encoding: extension is not one past the displacement" unless extension == fields[:disp].mask + 1
 
         array = ops[:misc][:array]
         macros(LM_ISA_MISC_EXT_SUBOP_MASK: mask, LM_ISA_MISC_EXTENSION: extension, LM_ISA_MISC_ARRAY_BELOW: array[:below],
@@ -477,20 +440,13 @@ module LM
     end
 
     # One-word and extended operand modes as runs of registers and offsets.
-    # Every register and offset falls in exactly one run.
+    # The rules hold that every register and offset falls in exactly one
+    # run of each list.
     def mode_tables(isa, fields)
-      offset_bits = fields[:reg].position - fields[:disp].position
       modes = fetch(isa, :address_modes)
-      unless modes[:mask] in {when: [{variable: "REG", test: ">=", value: Integer}, {variable: "SECOND-WORD", test: "null"}],
-                              mask: ^((1 << offset_bits) - 1)}
-        raise Error, "address_modes: the mask is not the one-word offset field"
-      end
-
-      context = {labels: dispatch(isa, :registers, count: 8), reg7: fetch(isa, :register_7)}
-      ext_bits = integer(fetch(isa, :extended_address)[:offset_bits], "offset_bits")
-      tables = {one_word: offset_bits, extended: ext_bits}.map do |key, bits|
-        runs = Array(modes[key]).map { mode_run(_1, extended: key == :extended, **context) }
-        check_coverage(runs, key:, offsets: 1 << bits)
+      context = {labels: dispatch(isa, :registers, count: 1 << fields[:reg].size), reg7: fetch(isa, :register_7)}
+      tables = %i[one_word extended].map do |key|
+        runs = modes[key].map { mode_run(_1, extended: key == :extended, **context) }
         c_array("lm_isa_modes_#{key}", "lm_isa_mode_run_t", rows: runs.map(&:to_c))
       end
       names = c_array("lm_isa_mode_names", "char *const", rows: MODES.map { |label, c| "[#{c}] = #{c_string(label)}" })
@@ -503,7 +459,7 @@ module LM
       case run
       in {registers: {from: Integer => rf, to: Integer => rt}, offsets: {from: Integer => of, to: Integer => ot},
           index: {of: "displacement" | "offset" => index_of, minus: Integer => minus}} if
-          rf <= rt && rt < 8 && of <= ot && minus <= of && !(extended && index_of == "displacement")
+          !(extended && index_of == "displacement")
         label = run[:undefined] ? nil : (run[:name] || single_label(labels[rf..rt]))
         mode = label ? MODES.fetch(label) { raise Error, "address_modes: unknown mode #{label}" } : "LM_AMODE_UNDEFINED"
         ModeRun.new(reg_from: rf, reg_to: rt, off_from: of, off_to: ot, mode:, whole: index_of == "displacement",
@@ -526,12 +482,6 @@ module LM
     # themselves are unverified.
     def mode_unverified?(register:, minus:, reg7:) =
       register == reg7[:register] && (reg7[:status] == "unverified" || minus != 0)
-
-    def check_coverage(runs, key:, offsets:)
-      expected = (0...8).to_a.product((0...offsets).to_a)
-      raise Error, "address_modes #{key}: runs do not cover each register and offset once" unless
-        runs.flat_map(&:cells).sort == expected
-    end
 
     # misc.json grouped by number. Aliases (same instruction, arguments
     # and rest arguments) become one row named by the instruction. A
@@ -589,12 +539,6 @@ module LM
       keys.reduce(table) do |node, key|
         node.is_a?(Hash) && node.key?(key) ? node[key] : raise(Error, "missing #{keys.join(".")}")
       end
-    end
-
-    def integer(value, what)
-      raise Error, "#{what}: #{value.inspect} is not an integer" unless value.is_a?(Integer)
-
-      value
     end
 
     def name(value)

@@ -8,17 +8,30 @@
 #
 #   tools/gen-decode-tables profiles/100 > src/isa/decode_tables.h
 #
+# It reads PROFILE-DIR/isa.dl (LM::Isa, which runs the vendored awklog with
+# $AWK) and PROFILE-DIR/misc.json.
+#
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
 require "json"
 require_relative "lib/lm/decode_tables"
+require_relative "lib/lm/isa"
+
+# The table with Symbol keys, the shape LM::DecodeTables reads.
+symbolized = lambda do |value|
+  case value
+  when Hash then value.to_h { |key, inner| [key.to_sym, symbolized.(inner)] }
+  when Array then value.map(&symbolized)
+  else value
+  end
+end
 
 abort "usage: tools/gen-decode-tables PROFILE-DIR" unless ARGV.size == 1
 dir = ARGV.first
 begin
-  read = ->(table) { JSON.parse(File.read(File.join(dir, "#{table}.json")), symbolize_names: true) }
-  print LM::DecodeTables.call(isa: read.("isa"), misc: read.("misc"), profile: File.basename(dir))
+  misc = JSON.parse(File.read(File.join(dir, "misc.json")), symbolize_names: true)
+  print LM::DecodeTables.call(isa: symbolized.(LM::Isa.load(dir).table), misc:, profile: File.basename(dir))
 rescue LM::Error, JSON::ParserError, SystemCallError => e
   abort "gen-decode-tables: #{e.message}"
 end

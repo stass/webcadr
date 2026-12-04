@@ -11,14 +11,16 @@ require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/decode_tables"
 require_relative "../../tools/lib/lm/catalog/build"
 
-# Transitional (docs/profile-datalog.md section 9, step A1): isa.json and
-# its facts form isa.dl say the same. The converter writes the committed
-# isa.dl; the table the loader rebuilds from the facts equals isa.json
-# (a list of bare citations compared as a set); both generators that read
-# the table write the same bytes from either; every citation, named
-# source and mark of the JSON, mapped here independently of the
-# converter, is a row of the export and the export holds no other; and
-# every check of the table has its home.
+# Transitional (docs/profile-datalog.md section 9, stages A1 and A2):
+# isa.json and its facts form isa.dl say the same. The converter writes
+# the committed isa.dl; the table the loader rebuilds from the facts
+# equals isa.json (a list of bare citations compared as a set); both
+# generators that read the table write the same bytes from either, and
+# the committed outputs are what they write from the facts, the catalog
+# naming isa.dl and its digest as its input; every citation, named source
+# and mark of the JSON, mapped here independently of the converter, is a
+# row of the export and the export holds no other; and every check of
+# the table has its home.
 class TestIsaConversion < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROFILE = File.join(ROOT, "profiles/100")
@@ -52,6 +54,21 @@ class TestIsaConversion < Minitest::Test
     assert_equal from_json, LM::JsonText.call(LM::Catalog::Build.call(isa: MODEL.table, **inputs))
   end
 
+  # The committed outputs are the generators' from isa.dl. The catalog
+  # differs from the JSON form's (the test above) only in its isa input.
+  def test_the_generators_write_the_committed_outputs_from_the_facts
+    { %w[tools/gen-decode-tables] => "src/isa/decode_tables.h",
+      %w[tools/gen-catalog] => "profiles/100/catalog/catalog.json",
+      %w[tools/gen-catalog --frequency] => "profiles/100/catalog/frequency.txt" }.each do |tool, committed|
+      out, err, status = Open3.capture3(RbConfig.ruby, File.join(ROOT, tool.first), *tool.drop(1), PROFILE)
+      assert status.success?, err
+      assert_equal File.read(File.join(ROOT, committed)), out, "#{committed} is not what #{tool.join(" ")} writes"
+    end
+    inputs = JSON.parse(File.read(File.join(PROFILE, "catalog/catalog.json"))).fetch("inputs")
+    assert_equal({ "input" => "isa.dl", "sha256" => Digest::SHA256.file(File.join(PROFILE, "isa.dl")).hexdigest },
+                 inputs.first)
+  end
+
   def test_every_citation_source_and_mark_of_the_json_is_exported_and_no_other
     expected = json_metadata
     metadata = MODEL.metadata
@@ -69,17 +86,29 @@ class TestIsaConversion < Minitest::Test
 
   # Each check of the isa data the generators (tools/lib/lm/decode_tables.rb,
   # tools/lib/lm/catalog/decoder.rb) and the extractor's tests
-  # (tests/tools/test_profile_isa.rb) make, and each rule profiles/100/
-  # README.md states of the table, with the constraints that hold it now.
+  # (tests/tools/test_profile_isa.rb) rely on, and each rule profiles/100/
+  # README.md states of the table, with the constraints that hold it now;
+  # the generators do not repeat them. tests/tools/test_isa_rules.rb has a
+  # negative case for each. The checks that rest on the rules'
+  # declarations (integer columns, fields of 1 to 32 bits from bit 0 to 31,
+  # offset positions from 0, one dispatch entry per value, the branch
+  # targets' pc_advance 0..2 and addend -2..2) have cases there too.
+  #
   # The checks that stay in the generators are their recognition of the
   # disassembler's clause forms (the main, sub-opcode, branch, misc and
   # register-selected clauses decode_tables.rb matches, the operation
-  # names, the misc ranges and their order, the mode names it maps to C),
-  # what they emit, and misc.json.
+  # names, the misc ranges and their order, the mode names it maps to C,
+  # the long form's opcode and marker in its length clause), the dispatch
+  # tables' sizes against the disassembler's fields the C indexes them by,
+  # the microcode's traps against the forms, the misc encoding's opcode
+  # against the misc clause's, the fallback clause's shape, what they
+  # emit, and misc.json. The address-mode mask's conditions (REG >= and
+  # SECOND-WORD null) are checked nowhere: nothing reads them.
   HOMES = {
     "the instruction width is 16, the end of the highest field read from the word" =>
       %w[instruction_wide instruction_reached instruction_sixteen],
-    "a field the disassembler reads lies inside the word it reads" => %w[instruction_wide field_of_variable field_of_value],
+    "a field the disassembler reads lies inside the word it reads" =>
+      %w[instruction_wide field_word field_of_variable field_of_value],
     "one OP and one REG of each word (expected one VAR of WORD)" => %w[opcode_narrow opcode_wide extended_register single_read],
     "the wide opcode extends the narrow one by one bit, the bound fits the narrow field" =>
       %w[opcode_widen opcode_widen_bit opcode_below],
@@ -96,7 +125,8 @@ class TestIsaConversion < Minitest::Test
          when_value when_values when_values_dense when_in_field],
     "clause lists end in one unconditional clause (the last clause is an undefined fallback)" =>
       %w[clause_open_last clause_closed_end operations_fallback case_owner],
-    "instruction_length tests the fields FEF-INSTRUCTION-LENGTH reads (OP narrow, DISP)" => %w[length_field length_word],
+    "instruction_length tests the fields FEF-INSTRUCTION-LENGTH reads (OP narrow, DISP), markers within DISP" =>
+      %w[length_field length_word length_opcode length_displacement when_in_field],
     "LAP symbols split into the instruction's fields; a repeated one is unverified" =>
       %w[lap_field lap_field_width lap_fields_all lap_field_value lap_repeated],
     "branch conditions give their sub-opcode" => %w[condition_field condition_value condition_held],
@@ -104,8 +134,9 @@ class TestIsaConversion < Minitest::Test
     "branch_displacement compares the microcode bit with the disassembler extension; unverified when they differ" =>
       %w[displacement_field displacement_parts displacement_disassembler micro_bound micro_in_displacement micro_label
          micro_load disassembler_bound disassembler_bound_eq disassembler_sign displacement_agree],
-    "misc_encoding: misc the misc opcode, misc1 + extension the next, extension one past DISP (no extension)" =>
-      %w[misc_tested misc_added misc_mask_bit misc_mask_field misc_extension misc_opcode misc1_opcode],
+    "misc_encoding: misc and misc1 + extension cited opcodes, misc1 + extension misc with the tested bit, extension one past DISP (no extension)" =>
+      %w[misc_tested misc_added misc_mask_bit misc_mask_field misc_extension misc_opcode misc1_opcode
+         misc_next],
     "required destinations' codes are their destinations' field values" =>
       %w[required_code required_code_named required_code_listed],
     "name lists: indexed by a variable read, 2^size names for a bit field (no name at index, unknown variable)" =>

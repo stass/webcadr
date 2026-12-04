@@ -271,11 +271,18 @@ that falls outside or between its packages.
   does not read back (a fast type, a dispatch entry, a field list's
   header) is accepted and lost. The mapping never writes either; a
   hand-edited fef.dl could.
-- [Medium] tools/gen-decode-tables, tools/gen-catalog: stage A2 of the isa
-  conversion: read the table through LM::Isa (the Hash it rebuilds), and
-  write the negative cases of rules/isa.dl's constraints against the
-  facts; gen-catalog's input digest then names isa.dl, which changes
-  catalog.json's `inputs`.
+- [Medium] profiles/100/rules/isa.dl: `field_of_variable` and
+  `field_of_value` accept a tested field inside any read of its variable
+  (`isa_inside`), in any function and word, not the read the condition's
+  function makes: OP is read 9,4 and 9,5, so a narrow OP test at bit 10
+  passes on the wide read. Join the condition to its own function's read
+  (the length clauses' OP and DISP are pinned by `length_opcode` and
+  `length_displacement`).
+- [Medium] profiles/100/rules/isa.dl, tools/lib/lm/catalog/decoder.rb: an
+  extra opcode cited in `misc_encoding`'s derived_from loads, and the
+  catalog decoder (`misc_clause?`) then reads that opcode as MISC. Require
+  every cited opcode word to be `misc` or `misc1 + extension`, or have the
+  decoder take its misc opcodes from those two words.
 - [Medium] profiles/100/rules/layout.dl: the wired map word (`map_bits`)
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with

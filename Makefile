@@ -194,9 +194,10 @@ $(BUILD)/gen/include/lm/disk_layout.h: profiles/100/disk.dl profiles/100/documen
 	AWK="$(AWK)" $(RUBY) tools/gen-disk-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/src/isa/decode_tables.h: FORCE
+$(BUILD)/gen/src/isa/decode_tables.h: profiles/100/isa.dl profiles/100/documents.dl \
+		profiles/100/rules/isa.dl profiles/100/rules/metadata.dl profiles/100/misc.json FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/address_layout.h: profiles/100/layout.dl profiles/100/documents.dl \
@@ -251,14 +252,16 @@ $(BUILD)/gen/tests/unit/cadr_alu_vectors.h: profiles/100/cadr.dl profiles/100/do
 	AWK="$(AWK)" $(RUBY) tools/gen-cadr-tables --alu-vectors profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/catalog/catalog.json: FORCE
+$(BUILD)/gen/profiles/100/catalog/catalog.json: profiles/100/isa.dl profiles/100/documents.dl \
+		profiles/100/rules/isa.dl profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-catalog profiles/100 > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-catalog profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/profiles/100/catalog/frequency.txt: FORCE
+$(BUILD)/gen/profiles/100/catalog/frequency.txt: profiles/100/isa.dl profiles/100/documents.dl \
+		profiles/100/rules/isa.dl profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-catalog --frequency profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 # The rows come from the catalog this run generates, not the committed

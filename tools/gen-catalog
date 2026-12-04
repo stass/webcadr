@@ -7,7 +7,9 @@
 # or with --frequency its rows ordered by dynamic count
 # (tools/lib/lm/catalog/build.rb). It reads, in the profile directory:
 #
-#   isa.json, misc.json          the tables the rows are decoded from
+#   isa.dl, misc.json            the tables the rows are decoded from (isa.dl
+#                                through LM::Isa, which runs the vendored
+#                                awklog with $AWK)
 #   catalog/contracts.json       the hand-written fields of each row
 #   evidence/S0.11-histogram.txt the instruction words of a traced run
 #                                (tools/trace-histogram)
@@ -22,9 +24,10 @@
 require "json"
 require "digest"
 require_relative "lib/lm/catalog/build"
+require_relative "lib/lm/isa"
 
 INPUTS = {
-  "isa" => "isa.json", "misc" => "misc.json", "contracts" => "catalog/contracts.json",
+  "isa" => "isa.dl", "misc" => "misc.json", "contracts" => "catalog/contracts.json",
   "histogram" => "evidence/S0.11-histogram.txt"
 }.freeze
 
@@ -33,9 +36,9 @@ args = frequency ? ARGV.drop(1) : ARGV
 abort "usage: tools/gen-catalog [--frequency] PROFILE-DIR" unless args.size == 1
 begin
   bytes = INPUTS.transform_values { File.binread(File.join(args.first, _1)) }
-  json = %w[isa misc contracts].to_h { [_1.to_sym, JSON.parse(bytes.fetch(_1))] }
+  json = %w[misc contracts].to_h { [_1.to_sym, JSON.parse(bytes.fetch(_1))] }
   catalog = LM::Catalog::Build.call(
-    **json, histogram: LM::Catalog::Histogram.parse(bytes.fetch("histogram")),
+    isa: LM::Isa.load(args.first).table, **json, histogram: LM::Catalog::Histogram.parse(bytes.fetch("histogram")),
     digests: INPUTS.to_h { |name, file| [file, Digest::SHA256.hexdigest(bytes.fetch(name))] }
   )
   print frequency ? LM::Catalog::Frequency.call(catalog) : "#{LM::JsonText.call(catalog)}\n"

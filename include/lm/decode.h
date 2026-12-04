@@ -10,7 +10,7 @@
  * microcode traps on as LM_OP_INVALID.
  *
  * Every name, number and field layout comes from the generated tables
- * (src/isa/decode_tables.h, from profiles/100/isa.json and misc.json). A
+ * (src/isa/decode_tables.h, from profiles/100/isa.dl and misc.json). A
  * decode that used a fact the tables mark unverified sets `unverified`.
  */
 

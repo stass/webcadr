@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "../bit_field"
 require_relative "../error"
 
 module LM
@@ -54,13 +53,15 @@ module LM
         "<=" => ->(a, b) { a <= b }, ">=" => ->(a, b) { a >= b }
       }.freeze
 
-      # isa: the parsed isa table (string keys).
+      # isa: the isa table LM::Isa loads (string keys), checked by its
+      # rules: the opcode dispatch's field is a field with one entry per
+      # value, every field lies inside its word, every condition has the
+      # value its test needs, and misc_encoding states its extension.
       def initialize(isa)
         @operations = isa.fetch("operations")
         @fields = word_fields(isa.fetch("disassembler_fields").fetch("entries"))
         dispatch = isa.fetch("opcodes")
-        @dispatch_field = isa.fetch("fields").fetch("entries").find { _1["name"] == dispatch.fetch("field") } or
-          raise TableError, "no field #{dispatch.fetch('field')}"
+        @dispatch_field = isa.fetch("fields").fetch("entries").find { _1["name"] == dispatch.fetch("field") }
         @groups = dispatch.fetch("entries").to_h { [_1.fetch("value"), _1.fetch("entry")] }
         @misc = misc_extension(isa.fetch("misc_encoding"))
       rescue KeyError => e
@@ -103,8 +104,7 @@ module LM
       # The misc extension: the misc opcodes, and the bit of the tested
       # variable that adds `added` to DISP.
       def misc_extension(encoding)
-        rule = encoding.fetch("derived_from").find { _1.key?("tested") } or
-          raise TableError, "misc_encoding has no extension"
+        rule = encoding.fetch("derived_from").find { _1.key?("tested") }
         {opcodes: encoding.fetch("derived_from").filter_map { _1["opcode"] }, tested: rule.fetch("tested"),
          mask: rule.fetch("mask"), variable: rule.fetch("variable"), added: rule.fetch("added")}
       end
@@ -116,14 +116,7 @@ module LM
         @fields.transform_values { ldb(word, _1) }.merge("WD" => word, "OP" => op)
       end
 
-      # Every field the tables give is read here, so this one check keeps
-      # each shift and mask inside a 32-bit word.
-      def ldb(value, field)
-        position, size = field.fetch("position"), field.fetch("size")
-        raise TableError, "field #{field} is not inside a word" unless BitField.valid?(position, size)
-
-        (value >> position) & ((1 << size) - 1)
-      end
+      def ldb(value, field) = (value >> field.fetch("position")) & ((1 << field.fetch("size")) - 1)
 
       def select(clauses, vars) = clauses.find { |c| c.fetch("when").all? { holds?(_1, vars) } }
 
@@ -131,9 +124,7 @@ module LM
         value = operand(condition, vars)
         test = condition["test"]
         return condition.fetch("values").include?(value) if test == "in"
-        raise TableError, "unknown condition #{condition}" unless TESTS.key?(test) && condition["value"].is_a?(Integer)
-
-        TESTS.fetch(test).call(value, condition["value"])
+        TESTS.fetch(test) { raise TableError, "unknown condition #{condition}" }.call(value, condition.fetch("value"))
       end
 
       # A condition's or index's operand: a variable, or a field of one.
@@ -144,7 +135,7 @@ module LM
       end
 
       # The microcode's dispatch entry for the word's M-INST-OP.
-      def dispatch(word) = @groups.fetch(ldb(word, @dispatch_field)) { raise TableError, "no dispatch entry for #{word}" }
+      def dispatch(word) = @groups.fetch(ldb(word, @dispatch_field))
 
       def misc_clause?(clause) =
         clause.fetch("when").any? { _1["variable"] == "OP" && _1["test"] == "=" && @misc[:opcodes].include?(_1["value"]) }

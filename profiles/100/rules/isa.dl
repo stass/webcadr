@@ -302,7 +302,8 @@ isa_long_marker(V) :- isa_length(I, _, 2), isa_when(I, K, "DISP", "="), isa_when
 
 % Address modes: the cells each covers, and each list's top offset.
 #decl isa_mode_cells(mode: isa_address_mode, list: isa_mode_list, cells: 1..16777216).
-isa_mode_cells(I, L, (R2 - R1 + 1) * (O2 - O1 + 1)) :- isa_address_mode(I, L, _, R1, R2, O1, O2, _, _).
+isa_mode_cells(I, L, (R2 - R1 + 1) * (O2 - O1 + 1)) :- isa_address_mode(I, L, _, R1, R2, O1, O2, _, _),
+    R1 <= R2, O1 <= O2.
 #decl isa_mode_top(list: isa_mode_list, top: 0..65535) lone per list.
 isa_mode_top(one_word, M) :- isa_address_mask(_, M).
 isa_mode_top(extended, T - 1) :- isa_extended_address(_, _, _, B, _, _), isa_two_to(B, T).
@@ -348,9 +349,12 @@ when_in_field :: :- isa_when_value(O, K, V), isa_when_bits(O, K, _, S), isa_two_
 field_of_variable :: :- isa_word_bits(V, P, S), not isa_inside(V, P, S).
 field_of_value :: :- isa_value_bits(V, P, S), not isa_inside(V, P, S).
 
-% Fields lie within the 32-bit M-INST-BUFFER; the instruction word's
-% width is the end of the highest field the disassembler reads from WD.
+% The disassembler's fields lie within the instruction word; its
+% width is the end of the highest field it reads from WD.
 instruction_wide :: :- isa_instruction(_, B), isa_ldb(_, _, _, _, _, P, S), P + S > B.
+% A dispatch section's field, which the catalog decoder reads from the word,
+% lies within 32 bits (a field M-INST-BUFFER does not dispatch on may not).
+field_word :: :- isa_dispatch_field(_, F), isa_field(_, _, F, P, S), P + S > 32.
 instruction_reached :: :- isa_instruction(_, B), not isa_word_end(B).
 instruction_sixteen :: :- isa_instruction(_, B), B != 16.
 % The destination byte specifier is the M-INST-DEST field and the DEST
@@ -382,6 +386,12 @@ clause_closed_end :: :- isa_clause(L, O, K, I), isa_when(I, _, _, _), J = K + 1,
 length_field :: :- isa_length(I, _, _), isa_when(I, K, V, _), isa_when_word(I, K, W), isa_when_bits(I, K, P, S),
     not isa_variable("FEF-INSTRUCTION-LENGTH", V, W, P, S).
 length_word :: :- isa_length(I, _, _), isa_when(I, K, _, _), not isa_when_word(I, K, _).
+% Its OP is the narrow opcode and its DISP the displacement, the fields
+% the decoder reads for them.
+length_opcode :: :- isa_length(I, _, _), isa_when(I, K, "OP", _), isa_operations_opcode(_, _, P, S, _, _, _),
+    not isa_when_bits(I, K, P, S).
+length_displacement :: :- isa_length(I, _, _), isa_when(I, K, "DISP", _), isa_displacement(P, S),
+    not isa_when_bits(I, K, P, S).
 
 % A LAP symbol's value holds each of its field values in place (the
 % fields overlap, so each is read back out of the value).
@@ -437,6 +447,9 @@ isa_bit_of(M, S) :- isa_two_to(B, M), isa_two_to(S, _), S > 0, B < S.
 misc_extension :: :- isa_misc_encoding(_, _, _, E), isa_displacement(_, S), isa_two_to(S, N), E != N.
 misc_opcode :: :- isa_misc_encoding(I, M, _, _), not isa_misc_word(I, M).
 misc1_opcode :: :- isa_misc_encoding(I, _, M, E), W = M + E, not isa_misc_word(I, W).
+% misc1 plus the extension is misc with the tested bit set in place.
+misc_next :: :- isa_misc_encoding(I, M, M1, E), isa_misc_mask(I, T, K), isa_disasm_field(T, P, _), isa_two_to(P, N),
+    M1 + E != M + K * N.
 
 % A required destination code is a value of the destination field.
 required_code :: :- isa_required_code(_, _, C), isa_destination_field(_, _, _, _, S), isa_two_to(S, N), C >= N.
@@ -483,7 +496,8 @@ operations_fallback :: :- isa_operation(I, K), J = K + 1, not isa_operation(_, J
 
 % DISASSEMBLE-ADDRESS: the one-word mask is the offset below the register
 % field; each list's modes cover every register and offset once.
-mask_offset :: :- isa_address_mask(_, M), isa_register_field(P, _), isa_two_to(P, N), M != N - 1.
+mask_offset :: :- isa_address_mask(_, M), isa_register_field(P, _), isa_displacement(Q, _), J = P - Q, isa_two_to(J, N),
+    M != N - 1.
 mode_registers :: :- isa_address_mode(_, _, _, A, B, _, _, _, _), A > B.
 mode_offsets :: :- isa_address_mode(_, _, _, _, _, A, B, _, _), A > B.
 mode_register_range :: :- isa_address_mode(_, _, _, _, B, _, _, _, _), isa_register_field(_, S), isa_two_to(S, N), B >= N.
@@ -526,8 +540,8 @@ extended_offset_overlap_end :: :- isa_offset_field(A, J, _, _, Q), isa_offset_fi
     R < Q, Q < R + T.
 extended_offset_word :: :- isa_offset_field(_, _, P, S, _), isa_instruction(_, B), P + S > B.
 extended_advance :: :- isa_extended_address(_, _, _, _, A, _), A != 1.
-extended_op :: :- isa_extended_address(A, _, _, _, _, _), isa_when(A, K, "OP", _), isa_when_bits(A, K, P, S),
-    not isa_operations_opcode(_, _, P, S, _, _, _).
+extended_op :: :- isa_extended_address(A, _, _, _, _, _), isa_when(A, K, "OP", _), isa_operations_opcode(_, _, P, S, _, _, _),
+    not isa_when_bits(A, K, P, S).
 
 % The long branch: its marker is a DISP value a two-halfword length clause
 % tests, sign-extended over the displacement; the second word is the

@@ -148,7 +148,7 @@ static void decode_address(lm_op_t *op, unsigned disp, bool extended)
 
 	op->offset = (uint16_t)(extended ? disp :
 	    field(disp, 0, LM_ISA_REG_POS - LM_ISA_DISP_POS));
-	/* The generator checked that the runs cover every register and offset. */
+	/* rules/isa.dl holds that the runs cover every register and offset. */
 	for (i = 0; i < nruns; i++) {
 		const lm_isa_mode_run_t *run = &runs[i];
 		if (op->reg < run->reg_from || op->reg > run->reg_to ||

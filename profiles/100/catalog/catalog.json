@@ -6,8 +6,8 @@
   },
   "inputs": [
     {
-      "input": "isa.json",
-      "sha256": "0f4835e5c168def6eb114fb49c6a76e5d2d3663602367121f062080a70d97f1a"
+      "input": "isa.dl",
+      "sha256": "342ad99bfdbee7978103372aeda7fe12ac1ba125ce7b24b56b3318ea739c8eda"
     },
     {
       "input": "misc.json",

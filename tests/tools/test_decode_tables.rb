@@ -160,12 +160,9 @@ class TestDecodeTables < Minitest::Test
     assert_refused(/opcode 15: microcode/, isa: changed { _1[:opcodes][:entries][15][:entry] = ["GO"] })
   end
 
-  def test_rejects_mode_runs_that_overlap_or_leave_gaps
-    assert_refused(/cover each register/, isa: changed { _1[:address_modes][:one_word][0][:offsets][:to] = 62 })
-    assert_refused(/cover each register/, isa: changed { _1[:address_modes][:extended][4][:registers][:from] = 6 })
+  def test_rejects_unknown_modes_and_displacement_indexes_of_extended_runs
     assert_refused(/unknown mode/, isa: changed { _1[:address_modes][:one_word][2][:name] = "HEAP" })
     assert_refused(/malformed run/, isa: changed { _1[:address_modes][:extended][0][:index][:of] = "displacement" })
-    assert_refused(/malformed run/, isa: changed { _1[:address_modes][:one_word][5][:index][:minus] = 33 })
   end
 
   def test_rejects_unmarked_conflicts_and_disagreeing_aliases
@@ -178,20 +175,10 @@ class TestDecodeTables < Minitest::Test
   end
 
   def test_rejects_inconsistent_layouts
-    assert_refused(/malformed field/, isa: changed { _1[:disassembler_fields][:entries][1][:size] = 3 })
-    assert_refused(/misc_encoding/, isa: changed { _1[:misc_encoding][:misc1] += 1 })
     assert_refused(/marker differs/, isa: changed { _1[:long_branch][:displacement][:value] = 510 })
-    assert_refused(/do not fill/, isa: changed { _1[:extended_address][:offset][1][:size] = 3 })
-    assert_refused(/malformed field/, isa: changed { _1[:extended_address][:offset][1][:position] = 15 })
     assert_refused(/two forms share/, isa: changed { _1[:operations][:entries][3][:when][0][:value] = 9 })
     assert_refused(/no entries/, misc: changed(MISC) { _1[:instructions][:entries].clear })
     assert_refused(/missing instruction_length/, isa: changed { _1.delete(:instruction_length) })
-  end
-
-  def test_rejects_branch_arithmetic_outside_its_bounds
-    assert_refused(/long_branch: short_target addend/, isa: changed { _1[:long_branch][:short_target][:addend] = 2_147_483_647 })
-    assert_refused(/long_branch: long_target pc_advance/, isa: changed { _1[:long_branch][:long_target][:pc_advance] = -40_000 })
-    assert_refused(/long_branch: negative_from/, isa: changed { _1[:long_branch][:second_word][:negative_from] = 70_000 })
   end
 
   def test_rejects_bad_names

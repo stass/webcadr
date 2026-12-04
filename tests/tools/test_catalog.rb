@@ -6,6 +6,7 @@ require "json"
 require "stringio"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/catalog/build"
+require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/trace_histogram"
 
 # The catalog decoder and builder, run on the committed System 100 isa and
@@ -19,7 +20,7 @@ module CatalogFixture
 
   def table(name) = JSON.parse(File.read(File.join(PROFILE, "#{name}.json")))
 
-  ISA = table("isa")
+  ISA = LM::Isa.load(PROFILE).table
   MISC = table("misc")
   DECODER = LM::Catalog::Decoder.new(ISA)
 
@@ -35,7 +36,7 @@ module CatalogFixture
 
   def build(contracts: {}, histogram: histogram(["000000 0 0"], boot: 0, listener: 0)) =
     LM::Catalog::Build.call(isa: ISA, misc: MISC, contracts: {"table" => "catalog-contracts", "rows" => contracts},
-                            histogram:, digests: {"isa.json" => "0" * 64})
+                            histogram:, digests: {"isa.dl" => "0" * 64})
 end
 
 class TestCatalogDecoder < Minitest::Test
@@ -112,13 +113,6 @@ class TestCatalogDecoder < Minitest::Test
     assert_raises(LM::Catalog::TableError) { LM::Catalog::Decoder.new(isa).decode(word(op: 2)) }
   end
 
-  def test_fields_outside_a_32_bit_word_are_refused
-    [{ "position" => -1 }, { "size" => 33 }, { "size" => "4" }, { "position" => 1_000_000_000 }].each do |bad|
-      isa = JSON.parse(JSON.generate(ISA))
-      isa.dig("disassembler_fields", "entries").find { _1["word"] == "WD" && _1["variable"] != "OP" }.merge!(bad)
-      assert_raises(LM::Catalog::TableError) { LM::Catalog::Decoder.new(isa).decode(word(op: 2)) }
-    end
-  end
 end
 
 class TestCatalogBuild < Minitest::Test
