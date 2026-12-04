@@ -113,6 +113,36 @@ lm_disk_write_generation(void)
 	return disk.write_generation;
 }
 
+uint32_t
+lm_disk_blocks(void)
+{
+	return disk.blocks;
+}
+
+uint32_t
+lm_disk_overlay_used(void)
+{
+	return disk.used;
+}
+
+uint32_t
+lm_disk_overlay_capacity(void)
+{
+	return disk.capacity;
+}
+
+bool
+lm_disk_reset_overlay(uint64_t write_generation, bool partial)
+{
+	if (!disk.attached)
+		return false;
+	for (uint32_t b = 0; b < disk.blocks; b++)
+		disk.slots[b] = partial ? SLOT_ABSENT : SLOT_BASE;
+	disk.used = 0;
+	disk.write_generation = write_generation;
+	return true;
+}
+
 const uint8_t *
 lm_disk_find_overlay(uint32_t block)
 {

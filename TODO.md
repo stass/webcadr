@@ -628,18 +628,63 @@ that falls outside or between its packages.
   the text says, and treats "n frame records" and the section header's
   "The payload" rows as the record list and the end. Say so in the
   text (spec role).
-- [Medium] src/cadr/disk.c, S2.3b: absent disk blocks of a partial state
-  image. The version 3 reader delivers DISK's block records
-  (`lm_state_view_block`), but the disk model has no set of present
-  blocks; when the loader lands, a partial image's unrecorded blocks are
-  absent and a transfer, read or write, that touches one stops `FAULT`
-  naming the block (docs/state-contract.md 3.7).
 - [Medium] src/cadr/bus.c `lm_cadr_physical_load`, `lm_cadr_physical_store`:
   T0's physical memory has no set of present frames, so a partial state
   image's unrecorded frame reads as zero instead of stopping `FAULT`
   (docs/state-contract.md 3.6). Add the set, and a `FAULT` result from
   both routines, when the version 3 loader fills physical memory. That
   loader fills `lm_cadr_physical_t`.
+
+- [Medium] src/image/state_core.c, Makefile check-seeded: the seeded
+  failures of the load refusals (docs/state-contract.md 7, Load
+  refusals: each refusal removed in turn from `lm_load_state`, and a
+  loader that writes the recorded blocks before checking the overlay's
+  capacity) are not built; tests/unit/test_state_core.c checks every
+  refusal and the before-and-after comparison only against the real
+  loader.
+- [Medium] tests/integration, S2.3b: no gated test round-trips the
+  oracle's version 3 exports. Add one that, when LM_REF holds a build
+  that writes version 3, exports at a boundary and at a PROM address,
+  runs `lm state --rewrite` and `lm cut --steps 0 --load-state` over
+  each export (both must give its bytes back), and compares
+  `lm boot --save-state` at the same point with the export byte for
+  byte; it skips without one.
+- [Low] src/image/state_core.c, tools/lm/cut.c: a load stores every word
+  of physical memory and a save scans it, and each harness step saves
+  twice and loads once, hashing every image: about 10 ms a step from
+  power-on and 1 s a step from a booted image of 23 MB. The harness
+  windows stay short; a faster path (a store of whole frames, the
+  image's digest kept from the writer) would allow longer ones.
+- [Low] tools/lm/state.c `lm state --rewrite`: a partial image that
+  omits IMEM or DMEM is refused, since the writer hashes the machine's
+  control store; take the contents to supply (`lm_state_view_supply`)
+  as options when a fixture needs it.
+- [Low] docs/state-contract.md 5: `lm_load_state` also takes the sizes
+  of what it is given, `lm_load_state(core, image, size, limit, prom,
+  prom_size, imem, imem_size, dmem, dmem_size)`, IMEM and DMEM in their
+  sections' encoding; and it refuses an image that records its own
+  blocks (zero identifier) while the core's overlay is persistent, as
+  `overlay-generation`, which section 5 does not list. Say both in the
+  contract (spec role).
+- [Medium] docs/state-contract.md 7, tests/seeded: besides the load
+  refusals, these section 7 seeds are not built: the facts reader that
+  skips P2, each save refusal removed, and Resume after any step at
+  each pending item's step in the H17 and H18 microprograms with its
+  two seeds (a loader that drops the pending control-store write or the
+  pending PROM-disable change). The cut harness's seed leaves MD out of
+  the writer (plan S2.3b), not `md_word`.
+- [Medium] include/lm/state_core.h, src/image/state_core.c: the core
+  checks and rewrites the process's kept disk layer (`lm_disk_*`), not
+  the store its disk controller was given, so a host whose controller
+  reads another store passes the overlay checks against the wrong disk.
+  Give the core the overlay it loads into (with S2.13's rewrite of the
+  disk layer), so the loaded disk is the attached one by construction.
+- [Low] include/lm/state_core.h: the save's 180 KB device-record
+  scratch lives in `lm_state_core_t`; a writer that fills DEVS through
+  a callback into its own payload would remove it.
+- [Low] tools/lm/state.c `state_read`: the prefix is read with `fopen`,
+  which blocks on a FIFO, before `lm_read_file` refuses anything but a
+  regular file; open it the way `lm_read_file` does.
 
 ### Machine description and load
 
@@ -756,14 +801,6 @@ that falls outside or between its packages.
   `chaosnet` `registers`. Give cadr.json a `chaosnet` range (specification
   role) so the route comes from the generated table, or have
   tests/tools/test_profile_devices.rb check the constants.
-- [Low] src/cadr/chaos.c, include/lm/cadr_chaos.h: the interface's held
-  request is presented at its own events and at the guest's writes of
-  766040 and 766042, which keeps "held with interrupt-status bit 10 set
-  implies bit 15 set". A state image whose BUSI and CHAO blocks break
-  that (bit 10 set, bit 15 clear, the request held) is accepted, and the
-  request then waits for the next such event. When the version 3 loader
-  restores DEVS (S2.3b), present every slot's request after the restore
-  (`lm_cadr_interrupt_present`) or reject the combination.
 
 - [Medium] Chaosnet reception can stop for good (`docs/device-contract.md` 9.2): a reset or receiver clear with a packet unread leaves `receive_empty` clear, and a host packet over 377 words leaves words unread. Decide whether the host bounds packets to the Chaosnet maximum or the clear steps set `receive_empty` (a usim deviation visible only in that state).
 - [Medium] src/dev/disk.c, docs/device-contract.md 9: design 10.2's
@@ -777,11 +814,12 @@ that falls outside or between its packages.
 - [Low] src/core/mem.c, include/lm/mem.h: the engine has its own
   physical store, `lm_cadr_physical_t` (include/lm/cadr_memory.h,
   src/cadr/memory.c), beside the kept memory layer, where plan S2.13
-  has the store rewritten in place. The image codec, the kept lockstep
-  tools and their unit tests still use the kept layer. Delete
-  src/core/mem.c and include/lm/mem.h with the version 3 loader
-  (S2.3b), which removes the last use, so the tree has one physical
-  store.
+  has the store rewritten in place. The version 3 loader does not use
+  the kept layer, but the kept device layer (src/dev, whose disk overlay
+  the loader and the tools use), include/lm/interp.h, include/lm/state.h,
+  tools/lm/lockstep.c and their unit tests still include it. Delete
+  src/core/mem.c and include/lm/mem.h with the rewrite that removes the
+  last of these, so the tree has one physical store.
 - [Medium] src/core/mem.c `lm_mem_set_device`, src/dev/devices.c: a device
   installed with `LM_DEVICE_READS_PURE` (the X-bus handler) is trusted:
   the funnel does not stop a handler that writes from inside such a read.

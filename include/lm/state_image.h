@@ -70,10 +70,25 @@ typedef enum lm_state_rule {
 	LM_STATE_V1, LM_STATE_V2, LM_STATE_V3, LM_STATE_V4,
 	LM_STATE_ESPACE,  /* writer: the output buffer is too small */
 	LM_STATE_ESOURCE, /* writer: the source gave no record or an invalid one */
+	/* The load and save refusals of section 5 (lm/state_core.h), named as their samples. */
+	LM_STATE_PROM_OTHER,         /* the PROM image is not the profile's */
+	LM_STATE_IMEM_MISSING,       /* IMEM omitted and not supplied */
+	LM_STATE_IMEM_OTHER,         /* IMEM supplied with other contents */
+	LM_STATE_DMEM_MISSING,
+	LM_STATE_DMEM_OTHER,
+	LM_STATE_FRAMES_OTHER,       /* another configured frame count (decision O1) */
+	LM_STATE_DISK_OTHER,         /* another base disk */
+	LM_STATE_OVERLAY_GENERATION, /* another overlay, or it at another generation */
+	LM_STATE_OVERLAY_CAPACITY,   /* more blocks than the overlay holds */
+	LM_STATE_OVERLAY_NOT_EMPTY,  /* the overlay holds blocks already */
+	LM_STATE_STOPPED,            /* save: the machine stopped FAULT or UNIMPLEMENTED */
 	LM_STATE_RULES
 } lm_state_rule_t;
 
-/* The rule's identifier, such as "F7"; "OK" for LM_STATE_OK. */
+/*
+ * The rule's identifier, such as "F7", or the refusal's sample name, such
+ * as "prom-other"; "OK" for LM_STATE_OK.
+ */
 const char *lm_state_rule_name(lm_state_rule_t rule);
 
 #ifdef LM_STATE_SEEDED
@@ -82,6 +97,8 @@ const char *lm_state_rule_name(lm_state_rule_t rule);
  * reader then lets that rule's samples through, or reports another rule.
  */
 extern lm_state_rule_t lm_state_seed_skip;
+/* When set, the writer leaves MD out of the CPU record, writing 0 (the cut harness's seed). */
+extern bool lm_state_seed_drop_md;
 #endif
 
 /*
@@ -90,6 +107,36 @@ extern lm_state_rule_t lm_state_seed_skip;
  * it far below 2^63.
  */
 uint64_t lm_state_image_max(uint32_t frames, uint32_t disk_blocks);
+
+/*
+ * The prefix lm_state_facts() reads: the header and every section up to
+ * PMEM's fixed part in a complete image (section 5).
+ */
+#define LM_STATE_PREFIX_BYTES 154416u
+_Static_assert(LM_STATE_PREFIX_BYTES == LM_STATE_HEADER_SIZE + 8u * 16u + LM_STATE_IDNT_SIZE +
+                   LM_STATE_CPU_SIZE + LM_STATE_AMEM_SIZE + LM_STATE_PDLB_SIZE + LM_STATE_MAPS_SIZE +
+                   LM_STATE_IMEM_SIZE + LM_STATE_DMEM_SIZE + LM_STATE_PMEM_SIZE,
+               "the header, eight section headers and the payloads up to PMEM's fixed part");
+
+/* What an image's prefix says, untrusted until the whole image is read. */
+typedef struct lm_state_facts {
+	uint64_t file_size;   /* the header's, at most the limit (rule F2) */
+	uint32_t frames;      /* the configured frames, 1 to LM_STATE_MAX_FRAMES */
+	uint32_t disk_blocks; /* 1 to LM_STATE_MAX_DISK_BLOCKS */
+	bool partial;         /* CPU flags bit 0 */
+	bool imem;            /* IMEM present */
+	bool dmem;            /* DMEM present */
+} lm_state_facts_t;
+
+/*
+ * Reads prefix[0, size), the first min(file length, LM_STATE_PREFIX_BYTES)
+ * bytes of an image, and applies the rules whose fields it reads (section
+ * 5: F1 to F10, L1, L2, R1, W1, I2, I3, P1, P2), F2 against the smaller of
+ * limit and the absolute maximum. On LM_STATE_OK fills *out; on any other
+ * result *out is untouched.
+ */
+lm_state_rule_t lm_state_facts(const uint8_t *prefix, size_t size, uint64_t limit,
+    lm_state_facts_t *out);
 
 /* The loading machine, which bounds rule F2. */
 typedef struct lm_state_bounds {
@@ -150,6 +197,19 @@ const uint8_t *lm_state_view_frame(const lm_state_view_t *view, uint32_t i, uint
 const uint8_t *lm_state_view_block(const lm_state_view_t *view, uint32_t i, uint32_t *number);
 /* The device record, LM_STATE_DEVS_BYTES as DEVS holds it. */
 const uint8_t *lm_state_view_devs(const lm_state_view_t *view);
+
+/*
+ * Supplies a partial image's omitted IMEM or DMEM, in the section's
+ * encoding, for a load (section 5): each omitted section's contents must
+ * be given, LM_STATE_IMEM_MISSING or LM_STATE_DMEM_MISSING otherwise, and
+ * be the section's length and hold its widths and hash to IDNT's digest, LM_STATE_IMEM_OTHER
+ * or LM_STATE_DMEM_OTHER otherwise. On LM_STATE_OK the view reads the
+ * supplied contents as the section's, so they must outlive it; on any
+ * other result the view is unchanged. A present section ignores its
+ * argument.
+ */
+lm_state_rule_t lm_state_view_supply(lm_state_view_t *view, const uint8_t *imem,
+    size_t imem_size, const uint8_t *dmem, size_t dmem_size);
 
 /*
  * Fills the processor from CPU, AMEM, PDLB, MAPS and, when present, IMEM

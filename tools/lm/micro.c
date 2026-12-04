@@ -245,6 +245,8 @@ typedef struct boot_options {
 	uint64_t boundaries; /* 0: no boundary to stop at */
 	const char *screen;  /* NULL: no screen dump */
 	const char *events;  /* NULL: no event log replayed */
+	const char *load;    /* NULL: the run starts at power-on */
+	const char *save;    /* NULL: no state image saved at the stop */
 	bool interactive;
 	const char *prom, *disk;
 } boot_options_t;
@@ -252,7 +254,9 @@ typedef struct boot_options {
 /*
  * At least one of --steps and --boundaries, each a positive count; every
  * option at most once; --events only under deterministic time, which
- * delivers it.
+ * delivers it. --load-state starts the run from a state image instead of
+ * power-on; --boundaries counts from power-on either way, --steps from
+ * the run's start. --save-state saves the machine where the run stopped.
  */
 static bool
 parse_boot_options(int argc, char **argv, boot_options_t *o)
@@ -282,6 +286,10 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 			o->screen = argv[i];
 		} else if (strcmp(name, "--events") == 0 && o->events == NULL) {
 			o->events = argv[i];
+		} else if (strcmp(name, "--load-state") == 0 && o->load == NULL) {
+			o->load = argv[i];
+		} else if (strcmp(name, "--save-state") == 0 && o->save == NULL) {
+			o->save = argv[i];
 		} else {
 			return false;
 		}
@@ -354,12 +362,14 @@ lm_boot_main(int argc, char **argv)
 
 	if (!parse_boot_options(argc, argv, &o)) {
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
-		      "[--events LOG | --interactive] PROM DISK\n",
+		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT] PROM DISK\n",
 		      stderr);
 		return 2;
 	}
 	vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof error);
-	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
+	/* The log is replayed from power-on; a loaded image's event count says where it resumes. */
+	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error)) ||
+	    (o.load != NULL && !lm_micro_machine_load_state(vm, o.load, error, sizeof error))) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
 		return 2;
@@ -382,6 +392,11 @@ lm_boot_main(int argc, char **argv)
 	       lm_micro_machine_tv(vm)->mode);
 	if (screen != NULL)
 		dumped = lm_tv_dump(screen, lm_micro_machine_tv(vm), LM_CADR_TV_REFERENCE_HEIGHT);
+	if (o.save != NULL && !lm_micro_machine_save_state(vm, o.save, error, sizeof error)) {
+		fprintf(stderr, "lm boot: %s\n", error);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
 	lm_micro_machine_free(vm);
 	if (!dumped) {
 		/*

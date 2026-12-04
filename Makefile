@@ -79,7 +79,8 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 # micro-record machine (tools/lm).
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
 	tools/lm/events.c tools/lm/tv_dump.c tools/lm/file.c \
-	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c
+	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c \
+	tools/lm/cut.c tests/unit/small_disk.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)
@@ -374,7 +375,19 @@ $(SEEDED)/state-image-seeded: tests/seeded/state_image_seeded.c $(CORE_SRCS) \
 	$(CC) $(WARNINGS) -O1 -DLM_STATE_SEEDED -Iinclude -o $@ \
 		tests/seeded/state_image_seeded.c $(CORE_SRCS)
 
-check-seeded: $(SEEDED)/state-image-seeded
+# The cut harness's seed: the writer leaves MD out, and the harness must
+# find the difference within the first CUT_SEEDED_STEPS steps after power-on.
+CUT_SEEDED_STEPS := 100
+CUT_SEEDED_SRCS := tests/seeded/cut_seeded.c tests/unit/small_disk.c tools/lm/cut.c \
+	tools/lm/micro_machine.c tools/lm/image.c tools/lm/file.c tools/lm/events.c
+$(SEEDED)/cut-seeded: $(CUT_SEEDED_SRCS) $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h tools/lm/*.h tests/unit/*.h)
+	@mkdir -p $(@D)
+	$(CC) $(WARNINGS) -O1 -DLM_STATE_SEEDED -Iinclude -o $@ $(CUT_SEEDED_SRCS) $(CORE_SRCS)
+
+check-seeded: $(SEEDED)/state-image-seeded $(SEEDED)/cut-seeded
+	@$(SEEDED)/cut-seeded tests/fixtures/100/microload/promh.mcr $(CUT_SEEDED_STEPS); \
+	if [ $$? -ne 1 ]; then echo "check-seeded: the cut harness did not catch MD left out" >&2; exit 1; fi
 	rm -rf $(SEEDED)/state-image-samples
 	$(RUBY) tests/fuzz/state-image-seeds $(SEEDED)/state-image-samples
 	@uncaught=; for rule in `cut -d' ' -f2 $(SEEDED)/state-image-samples/MANIFEST | sort -u`; do \

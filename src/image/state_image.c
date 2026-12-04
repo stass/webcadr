@@ -25,9 +25,12 @@ _Static_assert(LM_STATE_FRAME_WORDS == LM_CADR_PAGE_WORDS, "a frame is a page");
 
 #ifdef LM_STATE_SEEDED
 lm_state_rule_t lm_state_seed_skip;
+bool lm_state_seed_drop_md;
 #define BROKEN(rule, cond) ((rule) != lm_state_seed_skip && (cond))
+#define WRITTEN_MD(m) (lm_state_seed_drop_md ? 0u : (m)->md)
 #else
 #define BROKEN(rule, cond) (cond)
+#define WRITTEN_MD(m) ((m)->md)
 #endif
 
 /* Every rule is checked here, so a seeded build can leave out any one. */
@@ -49,6 +52,9 @@ static const char *const rule_names[LM_STATE_RULES] = {
 	"F12", "D1", "L1", "L2", "R1", "W1", "I1", "I2", "I3", "I4", "I5", "C1",
 	"C2", "C3", "C4", "M1", "M2", "P1", "P2", "P3", "P4", "P5", "P6", "K1",
 	"K2", "K3", "K4", "K5", "K6", "V1", "V2", "V3", "V4", "ESPACE", "ESOURCE",
+	"prom-other", "imem-missing", "imem-other", "dmem-missing", "dmem-other",
+	"frames-other", "disk-other", "overlay-generation", "overlay-capacity",
+	"overlay-not-empty", "stopped",
 };
 
 const char *
@@ -475,6 +481,132 @@ lm_state_image_read(const uint8_t *image, size_t size, const lm_state_bounds_t *
 	return LM_STATE_OK;
 }
 
+/* ---- The facts of a prefix (section 5) ---- */
+
+/*
+ * The framing rules over the sections up to PMEM, which must lie inside
+ * the prefix b[0, size): every payload before PMEM whole, and PMEM's
+ * section header and fixed part.
+ */
+static lm_state_rule_t
+prefix_framing(const uint8_t *b, size_t size, uint64_t limit, lm_state_view_t *v)
+{
+	uint64_t max = lm_state_image_max(LM_STATE_MAX_FRAMES, LM_STATE_MAX_DISK_BLOCKS);
+	uint64_t file, at = LM_STATE_HEADER_SIZE;
+	uint32_t count, expect = 0;
+
+	REJECT_IF(F1, size < LM_STATE_HEADER_SIZE);
+	file = get64(b + LM_STATE_HEADER_SIZE_AT);
+	if (limit < max)
+		max = limit;
+	REJECT_IF(F2, file > max);
+	REJECT_IF(F1, size != (file < LM_STATE_PREFIX_BYTES ? file : LM_STATE_PREFIX_BYTES));
+	REJECT_IF(F3, !same(b + LM_STATE_HEADER_MAGIC_AT, "LMSTATE", 8));
+	REJECT_IF(F4, get32(b + LM_STATE_HEADER_VERSION_AT) != LM_STATE_IMAGE_VERSION);
+	REJECT_IF(F5, get64(b + LM_STATE_HEADER_RESERVED_AT) != 0);
+	count = get32(b + LM_STATE_HEADER_COUNT_AT);
+	REJECT_IF(F6, count < LM_STATE_SECTIONS - 2 || count > LM_STATE_SECTIONS);
+	/* PMEM is at most the ninth section and never optional: the loop reaches it or fails F10. */
+	for (uint32_t i = 0; i < count; i++) {
+		const uint8_t *h = b + at;
+		uint64_t length;
+		int s;
+
+		REJECT_IF(F7, size - at < SECTION_HEADER_BYTES);
+		length = get64(h + LM_STATE_SECTION_LENGTH_AT);
+		/* size <= file, so the payload lies inside the file when it lies inside the prefix. */
+		REJECT_IF(F7, length > file - at - SECTION_HEADER_BYTES);
+		REJECT_IF(F8, length % 8 != 0);
+		REJECT_IF(F9, get32(h + LM_STATE_SECTION_RESERVED_AT) != 0);
+		s = next_section(expect, h + LM_STATE_SECTION_TAG_AT);
+		REJECT_IF(F10, s < 0);
+		v->payload[s] = h + SECTION_HEADER_BYTES;
+		v->length[s] = length;
+		if (s == (int)LM_STATE_SECTION_PMEM) {
+			REJECT_IF(L2, length < LM_STATE_PMEM_SIZE);
+			REJECT_IF(F7, size - at - SECTION_HEADER_BYTES < LM_STATE_PMEM_SIZE);
+			return LM_STATE_OK;
+		}
+		REJECT_IF(F7, length > size - at - SECTION_HEADER_BYTES);
+		expect = (uint32_t)s + 1;
+		at += SECTION_HEADER_BYTES + length;
+	}
+	return LM_STATE_F10; /* unreachable: F6 leaves at least PMEM's place */
+}
+
+lm_state_rule_t
+lm_state_facts(const uint8_t *prefix, size_t size, uint64_t limit, lm_state_facts_t *out)
+{
+	lm_state_view_t v = { 0 };
+	const uint8_t *idnt, *pmem;
+	uint32_t blocks, frames;
+
+	TRY(prefix_framing(prefix, size, limit, &v));
+	for (uint32_t s = 0; s < LM_STATE_SECTION_PMEM; s++)
+		if (v.payload[s] != NULL)
+			TRY(fixed(&v, s));
+	TRY(fixed(&v, LM_STATE_SECTION_PMEM));
+	idnt = v.payload[LM_STATE_SECTION_IDNT];
+	REJECT_IF(I2, get32(idnt + LM_STATE_IDNT_BLOCK_BYTES_AT) != LM_STATE_BLOCK_BYTES);
+	blocks = get32(idnt + LM_STATE_IDNT_DISK_BLOCKS_AT);
+	REJECT_IF(I3, blocks == 0 || blocks > LM_STATE_MAX_DISK_BLOCKS);
+	pmem = v.payload[LM_STATE_SECTION_PMEM];
+	REJECT_IF(P1, get32(pmem + LM_STATE_PMEM_FRAME_WORDS_AT) != LM_STATE_FRAME_WORDS);
+	frames = get32(pmem + LM_STATE_PMEM_FRAMES_AT);
+	REJECT_IF(P2, frames == 0 || frames > LM_STATE_MAX_FRAMES);
+	*out = (lm_state_facts_t){
+		.file_size = get64(prefix + LM_STATE_HEADER_SIZE_AT),
+		.frames = frames,
+		.disk_blocks = blocks,
+		.partial = lm_state_view_partial(&v),
+		.imem = v.payload[LM_STATE_SECTION_IMEM] != NULL,
+		.dmem = v.payload[LM_STATE_SECTION_DMEM] != NULL,
+	};
+	return LM_STATE_OK;
+}
+
+/* ---- Supplying an omitted IMEM or DMEM (section 5) ---- */
+
+/* Whether contents for section s hold its widths and hash to IDNT's digest at digest_at. */
+static bool
+supplied_matches(const lm_state_view_t *v, uint32_t s, const uint8_t *contents, size_t size,
+    uint32_t digest_at)
+{
+	const lm_state_section_layout_t *l = &lm_state_sections[s];
+	uint8_t sum[LM_SHA256_BYTES];
+
+	if (size != l->bytes || fields(contents, l->fields, l->nfields) != LM_STATE_OK)
+		return false;
+	lm_sha256(contents, l->bytes, sum);
+	return same(sum, v->payload[LM_STATE_SECTION_IDNT] + digest_at, LM_SHA256_BYTES);
+}
+
+lm_state_rule_t
+lm_state_view_supply(lm_state_view_t *v, const uint8_t *imem, size_t imem_size, const uint8_t *dmem,
+    size_t dmem_size)
+{
+	bool need_imem = v->payload[LM_STATE_SECTION_IMEM] == NULL;
+	bool need_dmem = v->payload[LM_STATE_SECTION_DMEM] == NULL;
+
+	if (need_imem && imem == NULL)
+		return LM_STATE_IMEM_MISSING;
+	if (need_imem && !supplied_matches(v, LM_STATE_SECTION_IMEM, imem, imem_size, LM_STATE_IDNT_IMEM_SHA256_AT))
+		return LM_STATE_IMEM_OTHER;
+	if (need_dmem && dmem == NULL)
+		return LM_STATE_DMEM_MISSING;
+	if (need_dmem && !supplied_matches(v, LM_STATE_SECTION_DMEM, dmem, dmem_size, LM_STATE_IDNT_DMEM_SHA256_AT))
+		return LM_STATE_DMEM_OTHER;
+	if (need_imem) {
+		v->payload[LM_STATE_SECTION_IMEM] = imem;
+		v->length[LM_STATE_SECTION_IMEM] = LM_STATE_IMEM_SIZE;
+	}
+	if (need_dmem) {
+		v->payload[LM_STATE_SECTION_DMEM] = dmem;
+		v->length[LM_STATE_SECTION_DMEM] = LM_STATE_DMEM_SIZE;
+	}
+	return LM_STATE_OK;
+}
+
 /* ---- Reading an accepted view ---- */
 
 bool
@@ -761,7 +893,7 @@ put_cpu(uint8_t *p, const lm_state_source_t *s)
 	put(p + LM_STATE_CPU_BITS_AT, bits, 4);
 	put(p + LM_STATE_CPU_Q_AT, m->q, 4);
 	put(p + LM_STATE_CPU_VMA_AT, m->vma, 4);
-	put(p + LM_STATE_CPU_MD_AT, m->md, 4);
+	put(p + LM_STATE_CPU_MD_AT, WRITTEN_MD(m), 4);
 	put(p + LM_STATE_CPU_MD_WORD_AT, m->pending.md_word, 4);
 	put(p + LM_STATE_CPU_LC_AT, m->lc, 4);
 	put(p + LM_STATE_CPU_INTCTL_AT, m->interrupt_control, 4);

@@ -29,6 +29,7 @@
 
 #include "lm/cadr.h"
 #include "lm/cadr_tv.h"
+#include "lm/state_core.h"
 
 typedef struct lm_micro_machine lm_micro_machine_t;
 
@@ -84,5 +85,32 @@ lm_cadr_take_t lm_micro_machine_take_record(lm_micro_machine_t *vm, lm_cadr_reco
 const lm_cadr_t *lm_micro_machine_cadr(const lm_micro_machine_t *vm);
 const lm_cadr_executed_t *lm_micro_machine_executed(const lm_micro_machine_t *vm);
 bool lm_micro_machine_interrupt(lm_micro_machine_t *vm);
+
+/*
+ * Saves the machine as a version 3 state image at path, a new private
+ * file, or loads one into it (lm/state_core.h). A load's image must be of
+ * this machine's memory and of the attached disk image, with the disk's
+ * overlay empty (lm_micro_machine_discard_overlay); a partial image is
+ * refused, since the tool supplies no control store or dispatch memory.
+ * The first save or load hashes the disk image. False, with a message in
+ * error, on any failure; a refused load changes nothing.
+ */
+bool lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
+bool lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size);
+
+/* Empties the disk overlay, the guest's writes since power-on dropped, as a fresh machine's. */
+void lm_micro_machine_discard_overlay(lm_micro_machine_t *vm);
+
+/*
+ * The machine as lm_load_state() and lm_save_state() take it, its identity
+ * computed; NULL, with a message in error, when it cannot be.
+ */
+lm_state_core_t *lm_micro_machine_core(lm_micro_machine_t *vm, char *error, size_t size);
+
+/* The PROM image the machine was powered on with, LM_CADR_PROM_IMAGE_BYTES long. */
+const uint8_t *lm_micro_machine_prom(const lm_micro_machine_t *vm);
+
+/* The host's bound on a state image of this machine (rule F2): its largest image. */
+uint64_t lm_micro_machine_state_limit(const lm_micro_machine_t *vm);
 
 #endif

@@ -212,6 +212,23 @@ bool lm_disk_write_block(uint32_t block,
 uint64_t lm_disk_write_generation(void);
 
 /*
+ * The attached disk's blocks, the overlay blocks it holds and the most it
+ * can hold; each 0 when no disk is attached. A state image's load checks
+ * them before it changes anything (docs/state-contract.md 5).
+ */
+uint32_t lm_disk_blocks(void);
+uint32_t lm_disk_overlay_used(void);
+uint32_t lm_disk_overlay_capacity(void);
+
+/*
+ * Empties the overlay and starts it again as lm_disk_attach() does, with
+ * write_generation and partial (every block then absent until recorded),
+ * for a state image's load. False, changing nothing, when no disk is
+ * attached.
+ */
+bool lm_disk_reset_overlay(uint64_t write_generation, bool partial);
+
+/*
  * The overlay copy of `block`, the bytes a state image records for it, or
  * NULL when it has none (or no disk is attached).
  */

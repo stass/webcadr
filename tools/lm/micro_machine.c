@@ -9,6 +9,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <unistd.h>
 
 #include "events.h"
@@ -20,6 +21,8 @@
 #include "lm/cadr_memory.h"
 #include "lm/cadr_tv.h"
 #include "lm/devices.h"
+#include "lm/disk.h"
+#include "lm/state_core.h"
 
 /* The reference's memory, 2048K words ([memory] size in reference/run-usim.sh). */
 #define MEMORY_FRAMES 8192u
@@ -50,6 +53,11 @@ struct lm_micro_machine {
 	/* The replayed log's keyboard words (lm_micro_machine_replay). */
 	lm_cadr_event_t *log;
 	size_t log_count;
+	/* The PROM image, which a load installs again. */
+	uint8_t prom[LM_CADR_PROM_IMAGE_BYTES];
+	/* The machine as a state image sees it; its identity once computed (identify). */
+	lm_state_core_t core;
+	bool identified;
 };
 
 /* The disk controller's block store over the kept disk layer (lm/devices.h). */
@@ -122,11 +130,14 @@ attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 	return true;
 }
 
+/*
+ * Reads the PROM image into image, which holds one byte more than the
+ * profile's image to show a file that is too long, and its words into prom.
+ */
 static bool
-read_prom(const char *path, uint64_t prom[LM_CADR_PROM_WORDS], size_t *count, char *error,
-          size_t size)
+read_prom(const char *path, uint8_t image[LM_CADR_PROM_IMAGE_BYTES + 1u],
+          uint64_t prom[LM_CADR_PROM_WORDS], size_t *count, char *error, size_t size)
 {
-	static uint8_t image[LM_CADR_PROM_IMAGE_BYTES + 1u];
 	FILE *f = fopen(path, "rb");
 	size_t n;
 
@@ -135,7 +146,7 @@ read_prom(const char *path, uint64_t prom[LM_CADR_PROM_WORDS], size_t *count, ch
 		return false;
 	}
 	/* One byte more than the image shows a file that is too long. */
-	n = fread(image, 1, sizeof image, f);
+	n = fread(image, 1, LM_CADR_PROM_IMAGE_BYTES + 1u, f);
 	fclose(f);
 	if (!lm_cadr_prom_read(image, n, prom, count)) {
 		snprintf(error, size, "%s: not the profile's PROM image (size or SHA-256)", path);
@@ -147,6 +158,7 @@ read_prom(const char *path, uint64_t prom[LM_CADR_PROM_WORDS], size_t *count, ch
 lm_micro_machine_t *
 lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *error, size_t size)
 {
+	static uint8_t image[LM_CADR_PROM_IMAGE_BYTES + 1u];
 	uint64_t prom[LM_CADR_PROM_WORDS];
 	size_t count, align = lm_cadr_fetch_align();
 	/* aligned_alloc takes a whole number of alignments. */
@@ -155,7 +167,7 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 	lm_cadr_fetch_t *fetch;
 	lm_micro_machine_t *vm;
 
-	if (!read_prom(prom_path, prom, &count, error, size))
+	if (!read_prom(prom_path, image, prom, &count, error, size))
 		return NULL;
 
 	vm = calloc(1, sizeof *vm);
@@ -187,6 +199,10 @@ lm_micro_machine_power_on(const char *prom_path, const char *disk_path, char *er
 		return NULL;
 	}
 	vm->bus = lm_cadr_memory_bus(&vm->memory);
+	/* lm_cadr_prom_read accepted it: the profile's image, LM_CADR_PROM_IMAGE_BYTES long. */
+	memcpy(vm->prom, image, LM_CADR_PROM_IMAGE_BYTES);
+	vm->core = (lm_state_core_t){.cpu = &vm->m, .measure = &vm->measure, .memory = &vm->memory,
+	                             .disk = &vm->disk, .iob = &vm->iob, .tv = &vm->tv, .chaos = &vm->chaos};
 	return vm;
 
 out_of_memory:
@@ -304,4 +320,137 @@ lm_micro_machine_interrupt(lm_micro_machine_t *vm)
 	return vm->bus.call(vm->bus.context, &vm->m, LM_CADR_REQUEST_INTERRUPT, &value, &access) ==
 	           LM_CADR_BUS_OK &&
 	       value != 0;
+}
+
+/*
+ * The partition the label's current band or microload names, as IDNT
+ * records it: its name, place and the SHA-256 of its blocks in the base
+ * image. False when the label names no partition it holds.
+ */
+static bool
+current_partition(const lm_micro_machine_t *vm, lm_disk_string_t current, lm_state_partition_t *out)
+{
+	const lm_disk_label_t *label = &vm->label;
+
+	for (uint32_t i = 0; i < label->partition_count; i++) {
+		const lm_disk_partition_t *p = &label->partitions[i];
+
+		if (p->name.length == 0 || p->name.length > LM_STATE_NAME_BYTES ||
+		    current.length != p->name.length ||
+		    memcmp(lm_disk_string(label, p->name), lm_disk_string(label, current), current.length) != 0)
+			continue;
+		*out = (lm_state_partition_t){.first = p->start, .length = p->size};
+		memcpy(out->name, lm_disk_string(label, p->name), p->name.length);
+		return lm_disk_sha256(&vm->image, p->start, p->size, out->sha256);
+	}
+	return false;
+}
+
+/*
+ * What the host declares about what it attached (lm/state_core.h): the
+ * base disk image's blocks and SHA-256, the current band and microload,
+ * and the PROM's digest. Computed once, at the first save or load, since
+ * it reads the whole disk image.
+ */
+lm_state_core_t *
+lm_micro_machine_core(lm_micro_machine_t *vm, char *error, size_t size)
+{
+	lm_state_identity_t *id = &vm->core.identity;
+
+	if (vm->identified)
+		return &vm->core;
+	id->disk_blocks = vm->label.blocks;
+	memcpy(id->prom_sha256, lm_cadr_prom_sha256, LM_SHA256_BYTES);
+	if (!lm_disk_sha256(&vm->image, 0, vm->image.blocks, id->disk_sha256)) {
+		snprintf(error, size, "cannot read the disk image to hash it");
+		return NULL;
+	}
+	if (!current_partition(vm, vm->label.current_band, &id->band) ||
+	    !current_partition(vm, vm->label.current_microload, &id->microload)) {
+		snprintf(error, size, "the disk label's current band or microload names no partition");
+		return NULL;
+	}
+	vm->identified = true;
+	return &vm->core;
+}
+
+const uint8_t *
+lm_micro_machine_prom(const lm_micro_machine_t *vm)
+{
+	return vm->prom;
+}
+
+uint64_t
+lm_micro_machine_state_limit(const lm_micro_machine_t *vm)
+{
+	return lm_state_image_max(MEMORY_FRAMES, vm->label.blocks);
+}
+
+bool
+lm_micro_machine_save_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	lm_state_core_t *core = lm_micro_machine_core(vm, error, size);
+	uint64_t total;
+	uint8_t *image;
+	size_t written = 0;
+	lm_state_rule_t rule;
+	FILE *f;
+	bool ok;
+
+	if (core == NULL)
+		return false;
+	total = lm_save_state_size(core);
+	if (total > SIZE_MAX || (image = malloc((size_t)total)) == NULL) {
+		snprintf(error, size, "out of memory");
+		return false;
+	}
+	if ((rule = lm_save_state(core, image, (size_t)total, &written)) != LM_STATE_OK) {
+		snprintf(error, size, "the state is not saved: %s", lm_state_rule_name(rule));
+		free(image);
+		return false;
+	}
+	if ((f = lm_create_private(path)) == NULL) {
+		snprintf(error, size, "cannot create %s", path);
+		free(image);
+		return false;
+	}
+	ok = fwrite(image, 1, written, f) == written;
+	ok = fclose(f) == 0 && ok;
+	free(image);
+	if (!ok) {
+		/* Just created, never over an existing file: a partial image is not left behind. */
+		unlink(path);
+		snprintf(error, size, "write error on %s", path);
+	}
+	return ok;
+}
+
+bool
+lm_micro_machine_load_state(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	lm_state_core_t *core = lm_micro_machine_core(vm, error, size);
+	uint64_t limit = lm_micro_machine_state_limit(vm);
+	lm_file_bytes_t file;
+	lm_state_rule_t rule;
+
+	if (core == NULL)
+		return false;
+	if (!lm_read_file(path, limit, &file)) {
+		snprintf(error, size, "cannot read the state image %s, or it is larger than this machine's", path);
+		return false;
+	}
+	rule = lm_load_state(core, file.bytes, file.size, limit, vm->prom, LM_CADR_PROM_IMAGE_BYTES, NULL, 0, NULL, 0);
+	free(file.bytes);
+	if (rule != LM_STATE_OK) {
+		snprintf(error, size, "%s: the state image is refused: %s", path, lm_state_rule_name(rule));
+		return false;
+	}
+	return true;
+}
+
+void
+lm_micro_machine_discard_overlay(lm_micro_machine_t *vm)
+{
+	(void)vm;
+	(void)lm_disk_reset_overlay(0, false);
 }

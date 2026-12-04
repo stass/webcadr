@@ -8,9 +8,11 @@
 
 #include "band.h"
 #include "census.h"
+#include "cut.h"
 #include "disasm.h"
 #include "label.h"
 #include "micro.h"
+#include "state.h"
 #include "trace.h"
 #include "ucensus.h"
 #include "lm/core.h"
@@ -27,7 +29,10 @@ usage(void)
 	    "       lm micro-record [--start N] --steps N [--digest K] [--events LOG] PROM DISK OUT\n"
 	    "       lm micro-compare [--start N] REFERENCE T0\n"
 	    "       lm boot [--steps N] [--boundaries B] [--screen OUT] [--events LOG | --interactive]\n"
-	    "               PROM DISK\n"
+	    "               [--load-state IN] [--save-state OUT] PROM DISK\n"
+	    "       lm state IMAGE\n"
+	    "       lm state --rewrite IN OUT\n"
+	    "       lm cut [--start N] --steps N [--events LOG] [--load-state IN] PROM DISK\n"
 	    "       lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT\n"
 	    "       lm trace-compare REFERENCE T0\n"
 	    "       lm ucensus prom PROM\n"
@@ -58,6 +63,10 @@ run(int argc, char **argv)
 		return lm_micro_record_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "micro-compare") == 0)
 		return lm_micro_compare_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "state") == 0)
+		return lm_state_main(argc - 2, argv + 2);
+	if (argc >= 2 && strcmp(argv[1], "cut") == 0)
+		return lm_cut_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "boot") == 0)
 		return lm_boot_main(argc - 2, argv + 2);
 	if (argc >= 2 && strcmp(argv[1], "trace") == 0)
