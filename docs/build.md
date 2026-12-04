@@ -76,6 +76,8 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `LM_SOURCES` | `var/sources` | the directory `tools/fetch` fills with the pinned release artifacts, which `check-microload-fixtures` reads |
 | `LM_REF` | empty | the reference build of `reference/build-usim.sh`, which `check-micro-lockstep` and the lockstep tests run |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
+| `AWK` | `awk` | the POSIX awk `$(AWKLOG)` runs under (BWK awk, mawk and gawk all serve) |
+| `AWKLOG` | `vendor/awklog/awklog` | the vendored Datalog interpreter ([profile-datalog.md](profile-datalog.md)); always the vendored copy, whose digests `tests/tools/test_awklog.rb` checks |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wsign-conversion

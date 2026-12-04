@@ -128,12 +128,16 @@ pinned sources and write plain data tables; each entry carries the source
 file, line and digest it came from. C headers and documentation are
 generated from the profile, reproducibly (`check-generated`). The profile
 holds facts (names, numbers, layouts) and cites their source; it contains
-no source text.
+no source text. The validation-heavy tables are Datalog facts with their
+checks as declarations and constraints, run by the vendored awklog at
+build time; the rest are JSON ([profile tables as Datalog
+facts](docs/profile-datalog.md)).
 
 | Table | Content | Used by |
 |---|---|---|
 | `cadr` | microinstruction fields, functional sources and destinations, ALU function table, byte mask rule, jump conditions, transfer types, map layout, bus map, microload file format | T0, the tiers, `tools/uasm` |
 | `devices` | device register semantics, interrupts, bus reset, the device record's fields | devices, the state image |
+| `state-image` | the fixed layouts of state image version 3 ([state contract](docs/state-contract.md) 2 and 3) | the state image reader and writer, `lm state`, the state tools |
 | `io` | device register addresses and layouts, interrupt assignments, display geometry | devices |
 | `ucode` | one record per microload, keyed by the SHA-256 of its control store: the boundary dispatch address and the registers the boundary record reads; Lisp-visible microcode variables and error-table entries | the run loop through the fetch source's lookup (4.2); tools |
 | `disk` | label format, partition table, band header, block geometry | disk attach, `lm label`, band reader |

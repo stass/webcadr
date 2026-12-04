@@ -1,0 +1,28 @@
+awklog, a stratified Datalog interpreter in portable AWK
+========================================================
+
+This directory is a vendored copy of awklog, a build tool: the profile
+tables written as Datalog facts (docs/profile-datalog.md) are checked and
+queried with it. It is never part of the runtime and never shipped.
+
+  upstream   github.com/stass/awklog (the author's repository)
+  commit     c1cafac59e6bb05806285c3ceb342a930e22756a
+  licence    BSD-2-Clause, Copyright (c) 2026 Stanislav Sedov (LICENSE)
+  files      awklog (POSIX sh wrapper), awklog.awk (the engine), LICENSE
+
+The three files are the upstream files at that commit, unmodified, with
+their git modes (awklog executable). Their SHA-256 digests, which
+tests/tools/test_awklog.rb checks:
+
+f4c8a7a59db23a34c63fdcb2913a86ae69cacfe454aaeda969792de2f04d39ce  awklog
+2a7a0f91cb622b75f126fa2b4146db8f0092f04fec72c3d35c9496a8c75d02e1  awklog.awk
+83ecd7c66d2e181f17110bbeeb1ff515f2327c044b172d5749435cb0a8dbd1a9  LICENSE
+
+The language reference is the upstream README.md at the same commit; it is
+not copied here. awklog runs under any POSIX awk (upstream tests BWK awk,
+mawk and gawk). The build runs it as `$(AWKLOG)` with the awk `$(AWK)`
+names (docs/build.md).
+
+To update: copy the three files from a new upstream commit unchanged,
+update the commit and the digests above, and rerun `make check-tools` and
+`make check-generated`.

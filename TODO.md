@@ -158,6 +158,22 @@ that falls outside or between its packages.
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
   so the citations name an unpinned page. Pin the index and the cited
   sheets with their digests.
+- [Low] profiles/100/ucode.json: the kept build reads only
+  `microloads.entries` (gen-microload-table); symbols, error_table,
+  a_memory_variables and meters (about 14,000 lines) are read by nothing
+  kept. Decide whether tools still need them, else drop them from the
+  extractor.
+- [Low] profiles/100/transport.json, isa.json: their consumers
+  (`lm_transport_actions` in src/core/mem.c; src/isa decode tables for the
+  tool-only disassembler and census) are macro-level code; settle whether
+  they outlive the microcode engine before converting either to Datalog
+  (docs/profile-datalog.md 10).
+- [Medium] Datalog profile pilots (docs/profile-datalog.md 9): convert
+  state-image.json, then devices.json, then cadr.json, each in its own
+  change with `tools/lib/lm/datalog.rb`, byte-identical generated headers
+  and the negative tests kept in facts form.
+- [Low] tools/gen-disk-layout: 36 structural checks and no
+  `tests/tools/test_gen_disk_layout.rb`; add one.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and
