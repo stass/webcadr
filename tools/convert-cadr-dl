@@ -184,7 +184,7 @@ module ConvertCadr
   def octal(text, where)
     raise Error, "#{where}: #{text.inspect} is not octal" unless text.is_a?(String) && text.match?(/\A[0-7]+\z/)
 
-    Facts::Octal.new(value: Integer(text, 8))
+    Integer(text, 8)
   end
 
   def field(entry, r)

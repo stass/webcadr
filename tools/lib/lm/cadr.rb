@@ -97,9 +97,9 @@ module LM
       "cadr_register_width" => { entry: Symbol, width: Integer },
       "cadr_bit_field" => { owner: Symbol, position: Integer, name: String, high: Integer, low: Integer },
       "cadr_bit_field_meaning" => { owner: Symbol, name: String, meaning: String },
-      "cadr_address_range" => { entry: Symbol, first: Integer, last: Integer },
+      "cadr_address_range" => { entry: Symbol, first: Datalog::Octal, last: Datalog::Octal },
       "cadr_range_owner" => { entry: Symbol, text: String },
-      "cadr_register_address" => { entry: Symbol, address: Integer },
+      "cadr_register_address" => { entry: Symbol, address: Datalog::Octal },
       "cadr_spy_access" => { entry: Symbol, access: Symbol }
     }.freeze
 
