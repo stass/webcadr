@@ -2,7 +2,6 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/gen/state_layout"
@@ -19,7 +18,6 @@ class TestStateLayout < Minitest::Test
   RULES = File.join(PROFILE, "rules", "state-image.dl")
   TEXT = File.read(FACTS).freeze
   CONTRACT = File.read(File.expand_path("../../docs/state-contract.md", __dir__)).freeze
-  DEVICES = JSON.parse(File.read(File.join(PROFILE, "devices.json"))).freeze
   MODEL = LM::StateLayout.load(PROFILE)
 
   # The facts with each [from, to] edit made; every from must occur.
@@ -181,10 +179,16 @@ class TestStateLayout < Minitest::Test
                  rejection(["field(cpu, reserved, 111, u8, 1).\nreserved(cpu, reserved).", "top(cpu, reserved, 111, 1)."]))
   end
 
+  # The device record is read in the same run: an odd block in
+  # devices.dl fails the state-image load (rules/devices.dl devs_even).
   def test_an_odd_device_block_is_rejected
-    devices = JSON.parse(JSON.generate(DEVICES))
-    devices["devices"].find { _1["name"] == "disk_controller" }["devs_fields"].pop
-    assert_raises(LM::StateLayout::LayoutError) { LM::StateLayout.load(PROFILE, devices:) }
+    Dir.mktmpdir do |dir|
+      devices = File.join(dir, "devices.dl")
+      File.write(devices, File.read(File.join(PROFILE, "devices.dl"))
+                                .sub(/^devs_field\(disk_controller, 5, pad, .*\n/, "").sub("devs_reserved(disk_controller, pad).\n", ""))
+      error = assert_raises(LM::Datalog::Error) { LM::StateLayout.load(PROFILE, devices:) }
+      assert_match(/constraint devs_even violated: D=disk_controller/, error.message)
+    end
   end
 
   def test_a_contract_offset_the_facts_do_not_hold_is_rejected

@@ -2,25 +2,29 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
+require "set"
 require_relative "datalog"
+require_relative "devices"
 require_relative "error"
 
 module LM
   # The layout of state image version 3 (docs/state-contract.md 2 and 3),
   # read from the facts profiles/100/state-image.dl and, for the device
-  # record, devices.json devs (device contract 2). Every reader takes its
+  # record, the devs relations of profiles/100/devices.dl (device contract
+  # 2). Every reader takes its
   # field tables from here: the C reader through the header
   # gen/state_layout.rb writes, the Ruby validator and the sample builder
   # directly.
   #
-  # Loading runs rules/state-image.dl over the facts (LM::Datalog), whose
-  # constraints check the layouts (each byte in exactly one field,
-  # alignment, masks and kinds; that file lists them all) and whose derived
-  # relations give their sizes and expansions. The loader checks
-  # that every device block is an even number of u32, and check_contract
-  # that the contract's layout tables give the same offsets and widths as
-  # the facts.
+  # Loading runs rules/state-image.dl over the facts in one run with the
+  # device table (LM::Devices names its files), whose constraints check the
+  # layouts (each byte in exactly one field, alignment, masks and kinds;
+  # that file lists them all) and the device record (rules/devices.dl:
+  # every block an even number of u32, masks within their widths, bounds
+  # within their buffers), and whose derived relations give the layouts'
+  # sizes and expansions and the record fields' words. check_contract
+  # checks that the contract's layout tables give the same offsets and
+  # widths as the facts.
   module StateLayout
     class LayoutError < Error; end
 
@@ -57,7 +61,8 @@ module LM
     # The relations the loader reads from the export of state-image.dl
     # under rules/state-image.dl, which checks them first, with their
     # columns (docs/profile-datalog.md section 4). size, kind, lsize, top
-    # and flat are derived there; the rest are the facts.
+    # and flat are derived there, devs_start in rules/devices.dl; the rest
+    # are the facts.
     COLUMNS = {
       "image_version" => { version: Integer },
       "section" => { tag: String, ordinal: Integer },
@@ -74,7 +79,14 @@ module LM
       "value" => { layout: String, name: String, mask: Integer },
       "checked" => { layout: String, name: String, rule: String },
       "top" => { layout: String, name: String, offset: Integer, bytes: Integer },
-      "flat" => { layout: String, name: String, offset: Integer, leaf: String, field: String }
+      "flat" => { layout: String, name: String, offset: Integer, leaf: String, field: String },
+      "devs_record" => { version: Integer, reserved_words: Integer, design: String, statement: String },
+      "devs_block" => { device: String, tag: String, ordinal: Integer },
+      "devs_field" => { device: String, ordinal: Integer, name: String, count: Integer, width: Integer, mask: Integer,
+                        rule: String },
+      "devs_start" => { device: String, ordinal: Integer, word: Integer },
+      "devs_reserved" => { device: String, field: String },
+      "devs_bound" => { device: String, field: String, buffer: String, max: Integer }
     }.freeze
 
     # The relations state-image.dl states; every other relation the loader
@@ -85,18 +97,19 @@ module LM
     module_function
 
     # The model of profile_dir. A test passes facts, an edited copy of
-    # state-image.dl, or devices, an edited devices.json.
+    # state-image.dl, or devices, an edited copy of devices.dl.
     def load(profile_dir, facts: File.join(profile_dir, "state-image.dl"),
-             devices: JSON.parse(File.read(File.join(profile_dir, "devices.json"))))
-      relations = Datalog.load(facts: [facts], rules: [File.join(profile_dir, "rules", "state-image.dl")],
-                               stated: STATED, columns: COLUMNS)
-      build(relations:, devices:)
+             devices: File.join(profile_dir, "devices.dl"))
+      relations = Datalog.load(facts: [facts, *Devices.facts(profile_dir, devices:)],
+                               rules: [File.join(profile_dir, "rules", "state-image.dl"), *Devices.rules(profile_dir)],
+                               stated: STATED + Devices::STATED, columns: COLUMNS)
+      build(relations)
     end
 
-    # The model of the checked relations (COLUMNS) and devices.json. Each
-    # layout's members (top) and expanded fields (flat) name the field
-    # rows they stand for, which leaf_fields turns into Fields.
-    def build(relations:, devices:)
+    # The model of the checked relations (COLUMNS). Each layout's members
+    # (top) and expanded fields (flat) name the field rows they stand for,
+    # which leaf_fields turns into Fields.
+    def build(relations)
       leaves = leaf_fields(relations)
       bytes = column(relations, "lsize", :layout, :bytes)
       tables = column(relations, "contract_table", :layout, :table)
@@ -110,7 +123,7 @@ module LM
         [name, layout]
       end
       Model.new(version: relations.fetch("image_version").first[:version], sections: sections(relations), layouts:,
-                devs: devs(devices))
+                devs: devs(relations))
     end
 
     # The value column of relation name's rows, by the value of key.
@@ -167,26 +180,22 @@ module LM
       documented.zip(tables).each { |layout, rows| check_table(layout, rows) }
     end
 
-    def devs(devices)
-      spec = devices.fetch("devs")
-      by_name = devices.fetch("devices").to_h { [_1.fetch("name"), _1] }
-      blocks = spec.fetch("blocks").map do |b|
-        device = by_name.fetch(b.fetch("device"))
-        block = DevsBlock.new(tag: b.fetch("tag"), device: device.fetch("name"),
-                              fields: devs_fields(device.fetch("devs_fields")))
-        raise LayoutError, "device block #{block.tag} is an odd number of u32" if block.words.odd?
-
-        block
+    # The device record: its blocks in payload order, each with its fields
+    # in block order at the words devs_start derives.
+    def devs(relations)
+      words = relations.fetch("devs_start").to_h { [[_1[:device], _1[:ordinal]], _1[:word]] }
+      reserved = relations.fetch("devs_reserved").to_set { [_1[:device], _1[:field]] }
+      bounds = relations.fetch("devs_bound").to_h { [[_1[:device], _1[:field]], { "buffer" => _1[:buffer], "max" => _1[:max] }] }
+      fields = relations.fetch("devs_field").group_by { _1[:device] }
+      blocks = relations.fetch("devs_block").sort_by { _1[:ordinal] }.map do |b|
+        device = b[:device]
+        DevsBlock.new(tag: b[:tag], device:, fields: fields.fetch(device, []).sort_by { _1[:ordinal] }.map do |f|
+          key = [device, f[:name]]
+          DevsField.new(name: f[:name], word: words.fetch([device, f[:ordinal]]), count: f[:count], mask: f[:mask],
+                        reserved: reserved.include?(key), bounds: bounds[key])
+        end)
       end
-      Devs.new(version: spec.fetch("version"), blocks:)
-    end
-
-    def devs_fields(specs)
-      words = specs.map { _1.fetch("count", 1) }.each_with_object([0]) { |n, acc| acc << (acc.last + n) }
-      specs.zip(words).map do |f, word|
-        DevsField.new(name: f.fetch("name"), word:, count: f.fetch("count", 1), mask: Integer(f.fetch("mask"), 8),
-                      reserved: f.fetch("reserved", false), bounds: f["bounds"])
-      end
+      Devs.new(version: relations.fetch("devs_record").first[:version], blocks:)
     end
 
     # The rows of every table whose first header cell is Offset, between
@@ -228,7 +237,7 @@ module LM
       end
     end
 
-    private_class_method :build, :column, :leaf_fields, :expanded, :top_fields, :sections, :devs, :devs_fields,
+    private_class_method :build, :column, :leaf_fields, :expanded, :top_fields, :sections, :devs,
                          :offset_tables, :row_cells, :check_table, :cell_width
   end
 end

@@ -217,7 +217,8 @@ $(BUILD)/gen/include/lm/objects_table.h: FORCE
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/state_layout.h: profiles/100/state-image.dl profiles/100/rules/state-image.dl \
-		profiles/100/devices.json FORCE
+		profiles/100/devices.dl profiles/100/documents.dl profiles/100/rules/devices.dl \
+		profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
 	AWK="$(AWK)" $(RUBY) tools/gen-state-layout profiles/100 docs/state-contract.md > $@.tmp
 	mv $@.tmp $@

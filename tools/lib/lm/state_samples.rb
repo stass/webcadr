@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require_relative "state_layout"
 
 module LM

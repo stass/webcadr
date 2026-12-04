@@ -1,0 +1,1114 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% The device table: register semantics for the microinstruction
+% emulator, and the device record DEVS (docs/device-contract.md,
+% docs/microcode-engine.md 6.2). What must hold of these facts, and
+% what each relation means, is rules/devices.dl with
+% rules/metadata.dl; docs/profile-datalog.md is the design.
+%
+% Scope: Device register semantics for the microinstruction emulator:
+% what each register reads and accepts, its power-on and bus-reset
+% values, the interrupts it raises and the fields it contributes to the
+% state image's device record (DEVS). It covers the device record's
+% framing, the bus interface, interrupts as devices raise them, bus
+% reset, the disk controller, the I/O board, the TV and the Chaosnet
+% interface. Bit layouts cadr.json already gives
+% (bus_interface_registers, unibus_map, tv_page_rule) are referenced,
+% not repeated. Xbus addresses are physical word addresses; Unibus
+% addresses are Unibus byte addresses; both octal.
+
+% ---- The device record ----
+devs_record(1, 1, "docs/microcode-engine.md 6.2", "The DEVS payload is little-endian: a u32 record version, a reserved u32 that is 0, then one block per entry of blocks, in that order. A block is a 4-byte ASCII tag, a u32 byte length and the block's fields: each field is one u32, or count consecutive u32 where the field gives a count, in the order the device's devs_fields list them. The byte length is 4 times the number of u32 the fields hold. Every block holds an even number of u32, its tag and length words included: a device whose fields would leave it odd ends with a reserved field (reserved true, mask 0). The payload is therefore a whole number of 8-byte units, as the state image's sections require. A reader rejects a version other than 1, a nonzero reserved word or reserved field, a missing, extra or reordered block, a tag or length other than the table's, a field with a bit set outside its mask, a field that breaks its rule, an index field above its bounds, and bytes after the last block. Every field is always present: the record holds a value for every register (microcode-engine.md 8.2).").
+devs_block(bus_interface, "BUSI", 0).
+devs_block(disk_controller, "DSKC", 1).
+devs_block(iob, "IOBD", 2).
+devs_block(tv, "TVDS", 3).
+devs_block(chaosnet, "CHAO", 4).
+
+% ---- Device bus_interface ----
+device(bus_interface, unibus).
+device_cadr(bus_interface, "unibus_addresses", "bus_interface").
+device_cadr(bus_interface, "unibus_addresses", "unibus_map_registers").
+device_io(bus_interface, "unibus_interface").
+
+% Device record fields of bus_interface, in block order.
+devs_field(bus_interface, 0, interrupt_status, 1, 16, 0o177775, "Bit 1 is clear: the register reads it as 1 by construction and does not store it.").
+devs_field(bus_interface, 1, error_status, 1, 16, 0o11, "Only bits 0 and 3 can be set.").
+
+% ---- bus_interface registers ----
+
+register(reg_bus_interface_interrupt_status, bus_interface, interrupt_status, 0o766040, 16, "The stored register with bit 1 (local enable) set: the bus interface arbitrates the Unibus.", "Bits 0 and 10-13 (mask 36001) take the written bits; the others keep theirs. A Unibus device holding an interrupt request then presents it again (interrupts unibus_acceptance).", "power_on", "bus_reset bus_interface").
+register_io(reg_bus_interface_interrupt_status, "INTERRUPT-STATUS-HARDWARE-VIRTUAL-ADDRESS").
+register_io(reg_bus_interface_interrupt_status, "INTERRUPT-CONTROL-HARDWARE-VIRTUAL-ADDRESS").
+register_layout(reg_bus_interface_interrupt_status, "cadr.json bus_interface_registers interrupt_status").
+statement(reg_bus_interface_interrupt_status, "The interrupt status register.").
+register_devs(reg_bus_interface_interrupt_status, interrupt_status).
+cite_section(reg_bus_interface_interrupt_status, memo, "The Bus Interface", 1455, 1499).
+cite_file(reg_bus_interface_interrupt_status, usim, "bus-interface.c", 131, 138).
+cite_file(reg_bus_interface_interrupt_status, usim, "bus-interface.c", 184, 191).
+
+register(reg_bus_interface_interrupt_clear, bus_interface, interrupt_clear, 0o766042, 16, "0, and Unibus NXM is set in the error status, as at an undecoded address.", "Bits 2-9 and 15 (mask 101774) of the interrupt status take the written bits; the others keep theirs. A Unibus device holding an interrupt request then presents it again.", "none: no state of its own", "none: no state of its own").
+register_io(reg_bus_interface_interrupt_clear, "CLEAR-INTERRUPT-HARDWARE-VIRTUAL-ADDRESS").
+statement(reg_bus_interface_interrupt_clear, "The write-side alias of the interrupt status register that changes the vector and the Unibus-interrupt bit.").
+cite_section(reg_bus_interface_interrupt_clear, memo, "The Bus Interface", 1497, 1503).
+cite_file(reg_bus_interface_interrupt_clear, usim, "bus-interface.c", 127, 177).
+cite_file(reg_bus_interface_interrupt_clear, usim, "bus-interface.c", 193, 200).
+cite_file(reg_bus_interface_interrupt_clear, usim, "bus-adaptor.c", 462, 476).
+status(reg_bus_interface_interrupt_clear, unverified).
+discrepancy(reg_bus_interface_interrupt_clear, "The memo documents only the write of 766042 and calls the undocumented locations of 766040-766136 duplicates of others, without saying which; usim decodes no read of 766042 and answers it as an undecoded address. usim's read leaves the returned word unwritten, so the guest reads an undefined value (host residue).").
+confirm(reg_bus_interface_interrupt_clear, "H19: the bus-address histogram shows whether anything reads 766042; the bus interface schematic settles the hardware answer; lockstep cannot compare the value of such a read").
+default(reg_bus_interface_interrupt_clear, "A read returns 0 and sets Unibus NXM.").
+default_basis(reg_bus_interface_interrupt_clear, safety).
+safety(reg_bus_interface_interrupt_clear, "usim's read returns uninitialised host memory; the runtime never exposes host residue, so the value is fixed at 0 (the NXM bit is usim's).").
+
+register(reg_bus_interface_error_status, bus_interface, error_status, 0o766044, 16, "The accumulated bits: 0 Xbus NXM, 3 Unibus NXM; bit 5 (Unibus map error) is never set, since every Unibus-map access stops; the other bits read 0.", "Clears every bit; the data is ignored.", "power_on", "bus_reset bus_interface").
+register_layout(reg_bus_interface_error_status, "cadr.json bus_interface_registers error_status").
+statement(reg_bus_interface_error_status, "The accumulated error status of the processor's bus cycles. The layout and the disputed power-up and reset behaviour are cadr.json's entry.").
+register_devs(reg_bus_interface_error_status, error_status).
+cite_section(reg_bus_interface_error_status, memo, "The Bus Interface", 1419, 1442).
+cite_file(reg_bus_interface_error_status, usim, "bus-interface.c", 142, 146).
+cite_file(reg_bus_interface_error_status, usim, "bus-interface.c", 202, 211).
+cite_lines(reg_bus_interface_error_status, uc_cold_disk, 14, 16).
+
+register(reg_bus_interface_undecoded_low, bus_interface, undecoded_low, 0o766046, 16, "0, and Unibus NXM is set in the error status.", "Dropped, and Unibus NXM is set in the error status.", "none", "none").
+register_last(reg_bus_interface_undecoded_low, 0o766076).
+statement(reg_bus_interface_undecoded_low, "Bus-interface addresses between the error status and the debugger link.").
+cite_section(reg_bus_interface_undecoded_low, memo, "The Bus Interface", 1502, 1503).
+cite_file(reg_bus_interface_undecoded_low, usim, "bus-interface.c", 172, 175).
+cite_file(reg_bus_interface_undecoded_low, usim, "bus-interface.c", 295, 298).
+cite_file(reg_bus_interface_undecoded_low, usim, "bus-adaptor.c", 462, 476).
+status(reg_bus_interface_undecoded_low, unverified).
+discrepancy(reg_bus_interface_undecoded_low, "The memo: locations of 766040-766136 it does not mention are duplicates of other locations. usim decodes none of them: a read gives 0, a write is dropped, and each sets Unibus NXM. usim's read leaves the returned word unwritten, so the guest reads an undefined value (host residue).").
+confirm(reg_bus_interface_undecoded_low, "H19: the bus-address histogram shows whether anything reaches these addresses; lockstep cannot compare the value of such a read").
+default(reg_bus_interface_undecoded_low, "A read returns 0 and sets Unibus NXM; a write is dropped and sets Unibus NXM.").
+default_basis(reg_bus_interface_undecoded_low, safety).
+safety(reg_bus_interface_undecoded_low, "usim's read returns uninitialised host memory; the runtime never exposes host residue, so the value is fixed at 0 (the NXM bit is usim's).").
+
+register(reg_bus_interface_debugger_link, bus_interface, debugger_link, 0o766100, 16, "Stops UNIMPLEMENTED naming the address.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_bus_interface_debugger_link, 0o766116).
+statement(reg_bus_interface_debugger_link, "The debugger link: data, debuggee status, modifier and address registers through which one machine reaches another machine's buses.").
+cite_section(reg_bus_interface_debugger_link, memo, "The Bus Interface", 1386, 1412).
+cite_file(reg_bus_interface_debugger_link, usim, "bus-interface.c", 148, 170).
+cite_file(reg_bus_interface_debugger_link, usim, "bus-interface.c", 213, 293).
+status(reg_bus_interface_debugger_link, unverified).
+confirm(reg_bus_interface_debugger_link, "H19: the bus-address histogram over the boot and the system sessions shows no access").
+default(reg_bus_interface_debugger_link, "Any access stops UNIMPLEMENTED naming the address, as the tape controller's does.").
+default_basis(reg_bus_interface_debugger_link, safety).
+safety(reg_bus_interface_debugger_link, "The link reaches a second machine over a host channel (usim's lashup socket); the runtime gives the guest no host capability below the device registers (microcode-engine.md 8.3).").
+
+register(reg_bus_interface_undecoded_high, bus_interface, undecoded_high, 0o766120, 16, "0, and Unibus NXM is set in the error status.", "Dropped, and Unibus NXM is set in the error status.", "none", "none").
+register_last(reg_bus_interface_undecoded_high, 0o766136).
+statement(reg_bus_interface_undecoded_high, "Bus-interface addresses above the debugger link.").
+cite_section(reg_bus_interface_undecoded_high, memo, "The Bus Interface", 1502, 1503).
+cite_file(reg_bus_interface_undecoded_high, usim, "bus-interface.c", 172, 175).
+cite_file(reg_bus_interface_undecoded_high, usim, "bus-interface.c", 295, 298).
+cite_file(reg_bus_interface_undecoded_high, usim, "bus-adaptor.c", 462, 476).
+status(reg_bus_interface_undecoded_high, unverified).
+discrepancy(reg_bus_interface_undecoded_high, "The memo: locations of 766040-766136 it does not mention are duplicates of other locations. usim decodes none of them: a read gives 0, a write is dropped, and each sets Unibus NXM. usim's read leaves the returned word unwritten, so the guest reads an undefined value (host residue).").
+confirm(reg_bus_interface_undecoded_high, "H19: the bus-address histogram shows whether anything reaches these addresses; lockstep cannot compare the value of such a read").
+default(reg_bus_interface_undecoded_high, "A read returns 0 and sets Unibus NXM; a write is dropped and sets Unibus NXM.").
+default_basis(reg_bus_interface_undecoded_high, safety).
+safety(reg_bus_interface_undecoded_high, "usim's read returns uninitialised host memory; the runtime never exposes host residue, so the value is fixed at 0 (the NXM bit is usim's).").
+
+register(reg_bus_interface_unibus_map_registers, bus_interface, unibus_map_registers, 0o766140, 16, "Stops UNIMPLEMENTED naming the address.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_bus_interface_unibus_map_registers, 0o766176).
+register_io(reg_bus_interface_unibus_map_registers, "UNIBUS-MAP-VIRTUAL-BASE-ADDRESS").
+register_layout(reg_bus_interface_unibus_map_registers, "cadr.json unibus_map").
+statement(reg_bus_interface_unibus_map_registers, "The sixteen Unibus map registers.").
+cite_section(reg_bus_interface_unibus_map_registers, memo, "The Bus Interface", 1505, 1537).
+cite_file(reg_bus_interface_unibus_map_registers, usim, "bus-adaptor.c", 384, 387).
+status(reg_bus_interface_unibus_map_registers, unverified).
+discrepancy(reg_bus_interface_unibus_map_registers, "usim keeps the sixteen registers, and a Unibus cycle through a map entry that is not valid, or a write through one without write permit, sets error-status bit 5 (bus-adaptor.c 251-262). The engine never sets bit 5 (error_status), so the two differ only once the guest reaches the map, which H19 is to show. The fork's state image export refuses a nonzero map register and error-status bit 5, both outside the DEVS record, so no image carries map state.").
+confirm(reg_bus_interface_unibus_map_registers, "H19: the bus-address histogram shows whether the PROM, the microcode or Lisp reach the Unibus map").
+default(reg_bus_interface_unibus_map_registers, "Any access stops UNIMPLEMENTED (microcode-engine.md 3.3), so the map registers hold no state and Unibus map error is never set.").
+default_basis(reg_bus_interface_unibus_map_registers, safety).
+safety(reg_bus_interface_unibus_map_registers, "The map lets a Unibus cycle reach any Xbus word, the processor's MD included (cadr.json unibus_map md_path); until H19 shows the guest uses it, the engine does not open that path.").
+
+% ---- bus_interface behaviour ----
+
+behaviour(beh_bus_interface_power_on, bus_interface, power_on).
+statement(beh_bus_interface_power_on, "At power-on the interrupt status and the error status are 0.").
+cite_section(beh_bus_interface_power_on, memo, "The Bus Interface", 1419, 1422).
+cite_section(beh_bus_interface_power_on, memo, "The Bus Interface", 1461, 1494).
+cite_file(beh_bus_interface_power_on, usim, "bus-interface.c", 27, 27).
+cite_file(beh_bus_interface_power_on, usim, "ucode.c", 121, 130).
+status(beh_bus_interface_power_on, unverified).
+discrepancy(beh_bus_interface_power_on, "The memo: bit 0 powers up 0 and bit 15 clears on power-up, but bits 10-13 and the error status are not reset by power-up, so their power-on values are undefined. usim starts both registers at 0.").
+confirm(beh_bus_interface_power_on, "H11: no lockstep can show it, since both engines start from the same state; the bus interface schematic would").
+default(beh_bus_interface_power_on, "usim's: both registers 0.").
+default_basis(beh_bus_interface_power_on, usim).
+
+behaviour(beh_bus_interface_error_sources, bus_interface, error_sources).
+statement(beh_bus_interface_error_sources, "Error bits are set only by the processor's own bus cycles: bit 0 by an Xbus I/O address no device claims (cadr.json bus_access nonexistent_memory), bit 3 by an unclaimed Unibus address (cadr.json bus_access unclaimed_unibus) or an undecoded bus-interface address, bit 5 by a refused Unibus-map cycle, which the engine never performs. A disk controller transfer that meets nonexistent memory sets the controller's status, not the bus interface's.").
+cite_section(beh_bus_interface_error_sources, memo, "The Bus Interface", 1424, 1440).
+cite_file(beh_bus_interface_error_sources, usim, "bus-interface.c", 96, 124).
+cite_file(beh_bus_interface_error_sources, usim, "main-memory.c", 66, 98).
+
+% ---- Device disk_controller ----
+device(disk_controller, xbus).
+device_cadr(disk_controller, "xbus_io_devices", "disk_controller").
+device_io(disk_controller, "disk").
+
+% Device record fields of disk_controller, in block order.
+devs_field(disk_controller, 0, command, 1, 32, 0o37777777777, "0 when flags bit 0 (reset condition) is set.").
+devs_field(disk_controller, 1, clp, 1, 32, 0o37777777777, "0 when flags bit 0 is set.").
+devs_field(disk_controller, 2, disk_address, 1, 32, 0o37777777777, "0 when flags bit 0 is set.").
+devs_field(disk_controller, 3, flags, 1, 8, 0o277, "ccw_cycle implies nonexistent_memory; reset_condition implies bits 1-4 clear. Bit 6 (unit 0 fault) is never set: no unit is read-only and a host storage failure stops the run.").
+devs_bit(disk_controller, flags, 0, reset_condition).
+devs_bit(disk_controller, flags, 1, interrupt_request).
+devs_bit(disk_controller, flags, 2, read_compare_difference).
+devs_bit(disk_controller, flags, 3, ccw_cycle).
+devs_bit(disk_controller, flags, 4, nonexistent_memory).
+devs_bit(disk_controller, flags, 5, unit0_seek_error).
+devs_bit(disk_controller, flags, 6, unit0_fault).
+devs_bit(disk_controller, flags, 7, unit0_attention).
+devs_field(disk_controller, 4, memory_address, 1, 32, 0o37777777777, "Unit 0's last memory reference; any value.").
+devs_field(disk_controller, 5, pad, 1, 32, 0o0, "Reserved: 0. Pads the block to an even number of u32 (devs statement).").
+devs_reserved(disk_controller, pad).
+
+% ---- disk_controller registers ----
+
+register(reg_disk_controller_status_command, disk_controller, status_command, 0o17377774, 32, "The status word (status_word); 0 in the reset condition (reset_condition).", "The command (command_write).", "power_on", "bus_reset disk_controller").
+register_io(reg_disk_controller_status_command, "DISK-REGS-ADDRESS-BASE").
+statement(reg_disk_controller_status_command, "Register 0: status when read, command when written.").
+register_devs(reg_disk_controller_status_command, command).
+register_devs(reg_disk_controller_status_command, flags).
+cite_section(reg_disk_controller_status_command, memo, "The Disk Controller", 2156, 2167).
+cite_lines(reg_disk_controller_status_command, disk, 12, 20).
+cite_lines(reg_disk_controller_status_command, disk, 163, 176).
+cite_file(reg_disk_controller_status_command, usim, "disk-controller.c", 724, 739).
+cite_file(reg_disk_controller_status_command, usim, "disk-controller.c", 769, 813).
+
+register(reg_disk_controller_address_clp, disk_controller, address_clp, 0o17377775, 32, "The selected unit's memory address: unit 0's last memory reference (transfer), 0 for units 1-7; 0 in the reset condition. All 32 bits as the transfer computed them.", "The CLP: all 32 bits are stored. Dropped in the reset condition. The CLP is not readable.", "power_on", "bus_reset disk_controller").
+statement(reg_disk_controller_address_clp, "Register 1: the memory address when read, the command list pointer (CLP) when written.").
+register_devs(reg_disk_controller_address_clp, clp).
+register_devs(reg_disk_controller_address_clp, memory_address).
+cite_section(reg_disk_controller_address_clp, memo, "The Disk Controller", 2296, 2309).
+cite_lines(reg_disk_controller_address_clp, disk, 126, 131).
+cite_lines(reg_disk_controller_address_clp, disk, 258, 267).
+cite_file(reg_disk_controller_address_clp, usim, "disk-controller.c", 741, 747).
+cite_file(reg_disk_controller_address_clp, usim, "disk-controller.c", 815, 821).
+status(reg_disk_controller_address_clp, unverified).
+discrepancy(reg_disk_controller_address_clp, "The documents: memory-address bits 23-22 give the controller type (0 Trident), bits 31-24 read as garbage and bits 21-0 hold the address; CLP bits 31-24 are ignored. usim returns the address the transfer computed in all 32 bits (bits 23-22 are 0 unless a CCW or the CLP set them) and keeps all 32 bits of the CLP.").
+confirm(reg_disk_controller_address_clp, "H11: lockstep over the boot compares every read of this register; the controller schematic settles bits 31-22").
+default(reg_disk_controller_address_clp, "usim's: the memory address reads back as computed, all 32 bits; the CLP keeps all 32 bits.").
+default_basis(reg_disk_controller_address_clp, usim).
+
+register(reg_disk_controller_disk_address, disk_controller, disk_address, 0o17377776, 32, "The register as stored: the value last written, or the final address a transfer left; 0 in the reset condition.", "All 32 bits are stored. Dropped in the reset condition.", "power_on", "bus_reset disk_controller").
+statement(reg_disk_controller_disk_address, "Register 2: the disk address, read and written. Bits 30-28 unit, 27-16 cylinder, 15-8 head, 7-0 block (sector). Bits 30-28 select the unit the status, memory address and commands refer to.").
+register_devs(reg_disk_controller_disk_address, disk_address).
+cite_section(reg_disk_controller_disk_address, memo, "The Disk Controller", 2310, 2332).
+cite_lines(reg_disk_controller_disk_address, disk, 133, 146).
+cite_lines(reg_disk_controller_disk_address, disk, 276, 280).
+cite_file(reg_disk_controller_disk_address, usim, "disk-controller.c", 222, 229).
+cite_file(reg_disk_controller_disk_address, usim, "disk-controller.c", 749, 754).
+cite_file(reg_disk_controller_disk_address, usim, "disk-controller.c", 823, 831).
+
+register(reg_disk_controller_ecc_start, disk_controller, ecc_start, 0o17377777, 32, "0: no ECC error occurs, since the block store has no media errors.", "START: runs the command in the command register over the CLP and the disk address (start); the data is ignored. Dropped in the reset condition.", "none: no state of its own", "none: no state of its own").
+statement(reg_disk_controller_ecc_start, "Register 3: the error-correction register when read, START when written.").
+cite_section(reg_disk_controller_ecc_start, memo, "The Disk Controller", 2333, 2349).
+cite_section(reg_disk_controller_ecc_start, memo, "The Disk Controller", 2509, 2513).
+cite_lines(reg_disk_controller_ecc_start, disk, 147, 158).
+cite_lines(reg_disk_controller_ecc_start, disk, 282, 285).
+cite_file(reg_disk_controller_ecc_start, usim, "disk-controller.c", 756, 762).
+cite_file(reg_disk_controller_ecc_start, usim, "disk-controller.c", 833, 838).
+
+% ---- disk_controller behaviour ----
+
+behaviour(beh_disk_controller_units, disk_controller, units).
+statement(beh_disk_controller_units, "The controller has units 0-7, selected by disk-address bits 30-28. Unit 0 is the attached disk and is on-line; units 1-7 are off-line and never change: their status shows only not-on-line (bit 9) and their memory address reads 0. Unit 0's geometry (cylinders, heads, blocks per track) is its drive type's, which the attach takes from the label and requires to equal the oracle configuration's drive type (disk.json; the release disk is a T-300: 815 cylinders, 19 heads, 17 blocks per track), and the attach requires the image to hold every block of that geometry, as usim requires a pack of exactly that size. No unit is read-only.").
+cite_section(beh_disk_controller_units, memo, "The Disk Controller", 2148, 2164).
+cite_lines(beh_disk_controller_units, disk, 133, 135).
+cite_lines(beh_disk_controller_units, disk, 276, 280).
+cite_file(beh_disk_controller_units, usim, "disk-controller.c", 43, 47).
+cite_file(beh_disk_controller_units, usim, "disk-unit.c", 49, 56).
+cite_file(beh_disk_controller_units, usim, "disk-unit.c", 318, 331).
+cite_file(beh_disk_controller_units, usim, "disk-unit.h", 18, 45).
+status(beh_disk_controller_units, unverified).
+discrepancy(beh_disk_controller_units, "The documents: the 1-unit controller ignores disk-address bits 30-28 and always uses unit 0. usim models the 8-unit controller with only unit 0 attached, so an address with a nonzero unit selects an off-line unit. usim takes the geometry from its configured drive type, not the label; the attach's check makes the two agree.").
+confirm(beh_disk_controller_units, "H11: lockstep over the boot; the PROM, the microcode and Lisp's units 0-7 path use unit 0 only, so a difference appears only at a nonzero unit").
+default(beh_disk_controller_units, "usim's: eight units, unit 0 on-line, units 1-7 off-line.").
+default_basis(beh_disk_controller_units, usim).
+
+behaviour(beh_disk_controller_power_on, disk_controller, power_on).
+statement(beh_disk_controller_power_on, "At power-on the command, CLP and disk address are 0, every flag of the flags field is clear, the controller is not active, and unit 0 is at cylinder 0, head 0, block 0 with memory address 0.").
+cite_file(beh_disk_controller_power_on, usim, "disk-controller.c", 162, 171).
+cite_file(beh_disk_controller_power_on, usim, "disk-controller.c", 666, 669).
+cite_file(beh_disk_controller_power_on, usim, "disk-unit.c", 355, 360).
+status(beh_disk_controller_power_on, oracle_only).
+confirm(beh_disk_controller_power_on, "The controller schematic; no lockstep can show it, since both engines start from the same state").
+default(beh_disk_controller_power_on, "usim's values.").
+default_basis(beh_disk_controller_power_on, usim).
+
+behaviour(beh_disk_controller_status_word, disk_controller, status_word).
+statement(beh_disk_controller_status_word, "The status word, from the flags field and the selected unit: bit 22 read-compare difference, 21 CCW cycle, 20 nonexistent memory, 10 seek error (selected unit), 9 not on-line (selected unit), 6 fault (selected unit), 3 interrupt request, 2 attention (selected unit), 1 any attention (unit 0's attention), 0 not active, which is 1. In the reset condition the whole word reads 0 instead (reset_condition). Every other bit reads 0: the block counter (31-24), internal and memory parity, header compare, header and data ECC, overrun, transfer aborted, start-block and timeout errors, not on-cylinder, read-only, no unit selected and multiple units selected.").
+cite_section(beh_disk_controller_status_word, memo, "The Disk Controller", 2167, 2295).
+cite_lines(beh_disk_controller_status_word, disk, 19, 125).
+cite_file(beh_disk_controller_status_word, usim, "disk-controller.c", 173, 220).
+status(beh_disk_controller_status_word, unverified).
+discrepancy(beh_disk_controller_status_word, "The documents: bits 31-24 count the selected unit's rotational position; bit 0 is 0 while a command runs; bit 8 is set during a seek; transfer aborted (bit 13) accompanies every error that stops a transfer, nonexistent memory and seek error included. usim has no rotation or seek time and never sets bits 31-23, 19-11, 8, 5 or 4.").
+confirm(beh_disk_controller_status_word, "H11: lockstep over the boot compares every status read; the PROM and the microcode mask the status with their error masks, so bit 13 or 8 would change their path").
+default(beh_disk_controller_status_word, "usim's: the bits listed, every other bit 0.").
+default_basis(beh_disk_controller_status_word, usim).
+
+behaviour(beh_disk_controller_command_write, disk_controller, command_write).
+statement(beh_disk_controller_command_write, "A write of register 0. A value of 0 stores command 0, leaves the reset condition and drops the Xbus interrupt line (interrupts xbus_line). A value of exactly 16 resets the controller (reset_condition). Any other value is dropped in the reset condition; otherwise it is stored as the command, and when its bits 11 and 10 are both clear the Xbus interrupt line drops. Only bits 3-0 (the command code), 8 (fault clear), 9 (recalibrate), 10 (attention interrupt enable) and 11 (done interrupt enable) have an effect; the enables are bits of the stored command. A command write leaves the error flags and status bit 3 as they were.").
+cite_section(beh_disk_controller_command_write, memo, "The Disk Controller", 2350, 2416).
+cite_lines(beh_disk_controller_command_write, disk, 159, 213).
+cite_lines(beh_disk_controller_command_write, disk, 246, 252).
+cite_file(beh_disk_controller_command_write, usim, "disk-controller.c", 774, 813).
+cite_lines(beh_disk_controller_command_write, uc_disk, 156, 161).
+status(beh_disk_controller_command_write, unverified).
+discrepancy(beh_disk_controller_command_write, "The documents: writing the command register resets the error flags, and Reset is command code 16 in bits 3-0. usim clears no flag at a command write (a transfer clears them when it starts) and resets only at a write of exactly 16, so 16 with other bits set is an ordinary command that START cannot run.").
+confirm(beh_disk_controller_command_write, "H11: lockstep over the boot; the microcode clears the enables after every completion (DISK-COMPLETION-OK) and never writes 16").
+default(beh_disk_controller_command_write, "usim's, as stated.").
+default_basis(beh_disk_controller_command_write, usim).
+
+behaviour(beh_disk_controller_reset_condition, disk_controller, reset_condition).
+statement(beh_disk_controller_reset_condition, "A write of 16 to register 0 clears the command, the CLP and the disk address, clears the interrupt request, read-compare difference, CCW cycle and nonexistent memory flags, and enters the reset condition: every register reads 0 and every write other than 0 or 16 to register 0 is dropped, START included, until a write of 0 leaves it. The reset leaves unit 0's seek error, fault, attention and memory address and the Xbus interrupt line as they were.").
+cite_section(beh_disk_controller_reset_condition, memo, "The Disk Controller", 2464, 2471).
+cite_lines(beh_disk_controller_reset_condition, disk, 246, 252).
+cite_file(beh_disk_controller_reset_condition, usim, "disk-controller.c", 152, 171).
+cite_file(beh_disk_controller_reset_condition, usim, "disk-controller.c", 724, 731).
+cite_file(beh_disk_controller_reset_condition, usim, "disk-controller.c", 782, 803).
+cite_file(beh_disk_controller_reset_condition, usim, "disk-controller.c", 815, 838).
+status(beh_disk_controller_reset_condition, oracle_only).
+confirm(beh_disk_controller_reset_condition, "The controller schematic; the PROM, the microcode and the release's Lisp disk code issue no reset").
+default(beh_disk_controller_reset_condition, "usim's, as stated.").
+default_basis(beh_disk_controller_reset_condition, usim).
+
+behaviour(beh_disk_controller_start, disk_controller, start).
+statement(beh_disk_controller_start, "A START write runs the command in bits 3-0 of the command register on the selected unit, completely, before the write's step ends (timing). Codes 0 (read), 10 (read-compare) and 11 (write) run a transfer (transfer). Code 4 (seek) moves the unit to the disk address's cylinder, head and block, or, when any of them lies outside the geometry, sets seek error and leaves the unit where it was; it sets the unit's attention in both cases. Code 5 clears attention (at ease); then, when command bit 9 is set, it recalibrates (the unit moves to cylinder 0, head 0, block 0, seek error and fault clear, attention set); then, when bit 8 is set, it clears the fault. Code 6 (offset clear) changes nothing. Seek, at ease, recalibrate and fault clear leave the disk-address register as it was. Every command ends with the completion of done_interrupt. Unit 0's seek error, fault and attention change only as these commands and the transfer state: a seek or transfer that succeeds leaves them as they were.").
+cite_section(beh_disk_controller_start, memo, "The Disk Controller", 2417, 2477).
+cite_lines(beh_disk_controller_start, disk, 210, 257).
+cite_file(beh_disk_controller_start, usim, "disk-controller.c", 442, 540).
+cite_file(beh_disk_controller_start, usim, "disk-controller.c", 555, 623).
+cite_lines(beh_disk_controller_start, promh, 637, 664).
+cite_lines(beh_disk_controller_start, uc_disk, 255, 270).
+
+behaviour(beh_disk_controller_start_offline, disk_controller, start_offline).
+statement(beh_disk_controller_start_offline, "A START while the selected unit is off-line (units 1-7) does nothing: no flag, register or interrupt changes, and no completion follows. The command code is not examined, so a code that stops on unit 0 (unsupported_commands) does not stop here.").
+cite_section(beh_disk_controller_start_offline, memo, "The Disk Controller", 2249, 2252).
+cite_lines(beh_disk_controller_start_offline, disk, 88, 90).
+cite_file(beh_disk_controller_start_offline, usim, "disk-controller.c", 547, 552).
+status(beh_disk_controller_start_offline, unverified).
+discrepancy(beh_disk_controller_start_offline, "The documents: an off-line unit is an error that stops the transfer, so the command completes with bit 9 set and raises the done interrupt when enabled. usim ignores the START, so a program waiting for the completion waits for ever.").
+confirm(beh_disk_controller_start_offline, "H11: lockstep; no observed path starts a command on units 1-7").
+default(beh_disk_controller_start_offline, "usim's: the START is ignored.").
+default_basis(beh_disk_controller_start_offline, usim).
+
+behaviour(beh_disk_controller_unsupported_commands, disk_controller, unsupported_commands).
+statement(beh_disk_controller_unsupported_commands, "A START on the on-line unit, outside the reset condition, whose command code is not 0, 4, 5, 6, 10 or 11 stops UNIMPLEMENTED naming the command word: read-all (2), write-all (13), the reserved codes ending in 7, and 1, 3, 12, 14, 15 and 16 with other bits set.").
+cite_section(beh_disk_controller_unsupported_commands, memo, "The Disk Controller", 2424, 2436).
+cite_section(beh_disk_controller_unsupported_commands, memo, "The Disk Controller", 2460, 2463).
+cite_lines(beh_disk_controller_unsupported_commands, disk, 218, 228).
+cite_lines(beh_disk_controller_unsupported_commands, disk, 243, 245).
+cite_file(beh_disk_controller_unsupported_commands, usim, "disk-controller.c", 575, 586).
+cite_file(beh_disk_controller_unsupported_commands, usim, "disk-controller.c", 625, 627).
+status(beh_disk_controller_unsupported_commands, unverified).
+discrepancy(beh_disk_controller_unsupported_commands, "The documents define read-all and write-all (formatting) and say a reserved code hangs the controller until a timeout error. usim exits on all of them.").
+confirm(beh_disk_controller_unsupported_commands, "H19: the bus-address histogram with the command words written shows no such START; formatting is outside the system sessions").
+default(beh_disk_controller_unsupported_commands, "Stop UNIMPLEMENTED naming the command word, as usim stops.").
+default_basis(beh_disk_controller_unsupported_commands, usim).
+
+behaviour(beh_disk_controller_transfer, disk_controller, transfer).
+statement(beh_disk_controller_transfer, "A transfer on unit 0 seeks to the disk address; if that fails (transfer_bad_start) no CCW is read. Otherwise it clears the read-compare difference, CCW cycle and nonexistent memory flags and processes CCWs i = 0, 1, ...: CCW i is the word at the CLP plus i (transfer_ccw_list); bits 23-8 give the page's address, bits 31-24 and 7-1 are ignored, bit 0 set means another CCW follows. Read moves the current block into the page, write moves the page into the block, read-compare compares them and sets read-compare difference when any word differs, without stopping. After a CCW with bit 0 set the block advances: the block number, then the head, then the cylinder, each wrapping to 0 when it reaches the geometry's count (transfer_end_of_disk). When the transfer ends the disk-address register holds unit 0's position: unit, cylinder, head and block of the last block the transfer reached, bit 31 and the field gaps 0. The memory address holds the address of the last memory reference: the last word of the last page moved, or the failing address (transfer_nxm). On read and read-compare the block is taken from the store before the page is checked; on write the page is checked before the block is stored.").
+cite_section(beh_disk_controller_transfer, memo, "The Disk Controller", 2296, 2332).
+cite_section(beh_disk_controller_transfer, memo, "The Disk Controller", 2478, 2500).
+cite_lines(beh_disk_controller_transfer, disk, 126, 146).
+cite_lines(beh_disk_controller_transfer, disk, 258, 275).
+cite_file(beh_disk_controller_transfer, usim, "disk-controller.c", 254, 420).
+cite_file(beh_disk_controller_transfer, usim, "disk-unit.c", 101, 182).
+cite_lines(beh_disk_controller_transfer, uc_disk, 49, 101).
+cite_lines(beh_disk_controller_transfer, promh, 687, 731).
+
+behaviour(beh_disk_controller_transfer_ccw_list, disk_controller, transfer_ccw_list).
+statement(beh_disk_controller_transfer_ccw_list, "CCW i is read at CLP + (i mod 65536): the offset is 16 bits wide and is added to the whole CLP, so a carry out of bit 15 reaches the higher bits, and after 65536 CCWs the list starts again at the CLP.").
+cite_section(beh_disk_controller_transfer_ccw_list, memo, "The Disk Controller", 2478, 2485).
+cite_lines(beh_disk_controller_transfer_ccw_list, disk, 258, 267).
+cite_file(beh_disk_controller_transfer_ccw_list, usim, "disk-controller.c", 264, 271).
+cite_file(beh_disk_controller_transfer_ccw_list, usim, "disk-controller.c", 366, 379).
+status(beh_disk_controller_transfer_ccw_list, unverified).
+discrepancy(beh_disk_controller_transfer_ccw_list, "The documents: only CLP bits 15-0 count, so the list wraps within its 65536-word block and a carry never reaches bit 16. usim adds a 16-bit offset to the whole CLP, so a list that crosses a 65536-word boundary continues past it.").
+confirm(beh_disk_controller_transfer_ccw_list, "H11: lockstep; the microcode's CCW lists lie in physical page 0 (uc-parameters DISK-SWAP-*-CCW-*), the PROM's at 777, so neither crosses a boundary").
+default(beh_disk_controller_transfer_ccw_list, "usim's: CLP + (i mod 65536).").
+default_basis(beh_disk_controller_transfer_ccw_list, usim).
+
+behaviour(beh_disk_controller_transfer_memory_width, disk_controller, transfer_memory_width).
+statement(beh_disk_controller_transfer_memory_width, "The controller's memory references take the address modulo 2^22 (decimal): bits 31-22 of the CCW address and of a page address are ignored, and the reference reaches physical memory only, never an I/O address. A reference whose page is at or above the configured memory is nonexistent memory (transfer_nxm). Only the reference is reduced: the memory-address register reports the unreduced value (CLP plus offset in 32 bits, or CCW bits 23-8 plus 0-377).").
+cite_file(beh_disk_controller_transfer_memory_width, usim, "main-memory.c", 66, 78).
+cite_file(beh_disk_controller_transfer_memory_width, usim, "main-memory.c", 134, 168).
+status(beh_disk_controller_transfer_memory_width, oracle_only).
+confirm(beh_disk_controller_transfer_memory_width, "The controller schematic (the width of its Xbus address); the observed CCW lists name pages below 2^22").
+default(beh_disk_controller_transfer_memory_width, "usim's: the address modulo 2^22, bounded by the configured memory.").
+default_basis(beh_disk_controller_transfer_memory_width, usim).
+
+behaviour(beh_disk_controller_transfer_nxm, disk_controller, transfer_nxm).
+statement(beh_disk_controller_transfer_nxm, "A CCW fetch, or a page of a CCW, outside the configured memory sets nonexistent memory (bit 20) and ends the transfer; a failed CCW fetch also leaves CCW cycle (bit 21) set. The memory address is the failing CCW's address, or the first address of the failing page. No word of the failing page moves. The disk address then holds unit 0's position, the block whose CCW or page failed.").
+cite_section(beh_disk_controller_transfer_nxm, memo, "The Disk Controller", 2190, 2198).
+cite_lines(beh_disk_controller_transfer_nxm, disk, 40, 46).
+cite_file(beh_disk_controller_transfer_nxm, usim, "disk-controller.c", 268, 278).
+cite_file(beh_disk_controller_transfer_nxm, usim, "disk-controller.c", 293, 326).
+cite_file(beh_disk_controller_transfer_nxm, usim, "disk-controller.c", 340, 364).
+cite_lines(beh_disk_controller_transfer_nxm, uc_disk, 195, 205).
+cite_file(beh_disk_controller_transfer_nxm, usim, "disk-controller.c", 386, 421).
+cite_lines(beh_disk_controller_transfer_nxm, disk, 142, 145).
+
+behaviour(beh_disk_controller_transfer_end_of_disk, disk_controller, transfer_end_of_disk).
+statement(beh_disk_controller_transfer_end_of_disk, "When the block after a CCW with bit 0 set would lie past the last cylinder, unit 0's seek error is set and the transfer ends before the next CCW is read; the disk address holds the last block moved, which is where the failed advance leaves unit 0.").
+cite_section(beh_disk_controller_transfer_end_of_disk, memo, "The Disk Controller", 2213, 2216).
+cite_lines(beh_disk_controller_transfer_end_of_disk, disk, 61, 62).
+cite_file(beh_disk_controller_transfer_end_of_disk, usim, "disk-controller.c", 366, 379).
+cite_file(beh_disk_controller_transfer_end_of_disk, usim, "disk-unit.c", 144, 163).
+status(beh_disk_controller_transfer_end_of_disk, unverified).
+discrepancy(beh_disk_controller_transfer_end_of_disk, "The documents: continuing a transfer past the end of the disk gives a header ECC error (bit 17). usim reports a seek error (bit 10).").
+confirm(beh_disk_controller_transfer_end_of_disk, "H11: lockstep; no observed transfer reaches the last block").
+default(beh_disk_controller_transfer_end_of_disk, "usim's: seek error.").
+default_basis(beh_disk_controller_transfer_end_of_disk, usim).
+
+behaviour(beh_disk_controller_transfer_bad_start, disk_controller, transfer_bad_start).
+statement(beh_disk_controller_transfer_bad_start, "When the disk address's cylinder, head or block lies outside the geometry, unit 0's seek error is set and no CCW is read: the disk-address register, the memory address and the read-compare difference, CCW cycle and nonexistent memory flags keep their values. The command still completes.").
+cite_file(beh_disk_controller_transfer_bad_start, usim, "disk-controller.c", 385, 420).
+cite_file(beh_disk_controller_transfer_bad_start, usim, "disk-unit.c", 101, 142).
+status(beh_disk_controller_transfer_bad_start, oracle_only).
+confirm(beh_disk_controller_transfer_bad_start, "The controller and Trident documentation; the microcode retries a seek error with recalibrates and then gives up (uc-disk DISK-COMPLETION-RETRY)").
+default(beh_disk_controller_transfer_bad_start, "usim's, as stated.").
+default_basis(beh_disk_controller_transfer_bad_start, usim).
+
+behaviour(beh_disk_controller_transfer_order, disk_controller, transfer_order).
+statement(beh_disk_controller_transfer_order, "Each page moves whole before the next CCW is read, so a read can replace CCWs later in its own list and the transfer uses the replaced words. Read-compare compares the whole block with the whole page.").
+cite_file(beh_disk_controller_transfer_order, usim, "disk-controller.c", 231, 252).
+cite_file(beh_disk_controller_transfer_order, usim, "disk-controller.c", 267, 337).
+status(beh_disk_controller_transfer_order, oracle_only).
+confirm(beh_disk_controller_transfer_order, "The controller schematic: the hardware moves word by word, interleaving the next CCW fetch with the data").
+default(beh_disk_controller_transfer_order, "usim's: page by page, the next CCW read after the page moves.").
+default_basis(beh_disk_controller_transfer_order, usim).
+
+behaviour(beh_disk_controller_block_format, disk_controller, block_format).
+statement(beh_disk_controller_block_format, "A block is one page: 256 (decimal) 32-bit words, 1024 bytes, each word stored low-order byte first, in page order.").
+cite_section(beh_disk_controller_block_format, memo, "The Disk Controller", 2515, 2533).
+cite_lines(beh_disk_controller_block_format, disk, 290, 306).
+cite_file(beh_disk_controller_block_format, usim, "disk-unit.c", 44, 47).
+cite_file(beh_disk_controller_block_format, usim, "disk-unit.c", 58, 99).
+
+behaviour(beh_disk_controller_done_interrupt, disk_controller, done_interrupt).
+statement(beh_disk_controller_done_interrupt, "Every command START runs (not one on an off-line unit) completes inside the START write. At completion, when command bit 11 is set, the controller sets its interrupt request (status bit 3) and raises the Xbus interrupt line (interrupts xbus_line). Status bit 3 then stays set until a controller reset (reset_condition); the line drops at a command write with bits 11 and 10 clear (command_write). Setting bit 11 while the controller is idle raises nothing.").
+cite_section(beh_disk_controller_done_interrupt, memo, "The Disk Controller", 2280, 2282).
+cite_section(beh_disk_controller_done_interrupt, memo, "The Disk Controller", 2372, 2376).
+cite_lines(beh_disk_controller_done_interrupt, disk, 113, 114).
+cite_lines(beh_disk_controller_done_interrupt, disk, 177, 180).
+cite_file(beh_disk_controller_done_interrupt, usim, "disk-controller.c", 115, 160).
+cite_lines(beh_disk_controller_done_interrupt, uc_interrupt, 328, 331).
+cite_lines(beh_disk_controller_done_interrupt, uc_disk, 106, 127).
+status(beh_disk_controller_done_interrupt, unverified).
+discrepancy(beh_disk_controller_done_interrupt, "The documents: the done interrupt is an idle interrupt, requested for as long as the controller is not active and bit 11 is set, and status bit 3 shows whether the controller is requesting now. usim raises it once at each completion, keeps status bit 3 set until a controller reset, and drops the line only at a command write.").
+confirm(beh_disk_controller_done_interrupt, "H11: lockstep over the boot's disk transfers comparing the interrupt status and the disk status at each read").
+default(beh_disk_controller_done_interrupt, "usim's, as stated.").
+default_basis(beh_disk_controller_done_interrupt, usim).
+
+behaviour(beh_disk_controller_attention_interrupt, disk_controller, attention_interrupt).
+statement(beh_disk_controller_attention_interrupt, "The controller never raises an attention interrupt: command bit 10 only keeps the Xbus line up at a command write (command_write).").
+cite_section(beh_disk_controller_attention_interrupt, memo, "The Disk Controller", 2377, 2384).
+cite_lines(beh_disk_controller_attention_interrupt, disk, 181, 187).
+cite_file(beh_disk_controller_attention_interrupt, usim, "disk-controller.c", 631, 640).
+cite_file(beh_disk_controller_attention_interrupt, usim, "disk-unit.c", 171, 176).
+status(beh_disk_controller_attention_interrupt, unverified).
+discrepancy(beh_disk_controller_attention_interrupt, "The documents: with bit 10 set, any attention requests an interrupt while the controller is idle, until an at-ease or until bit 10 clears. usim raises it only for an attention that arrives while the controller is idle, and every attention it models arises inside a command.").
+confirm(beh_disk_controller_attention_interrupt, "H11: lockstep; the PROM and the microcode never set bit 10").
+default(beh_disk_controller_attention_interrupt, "usim's: no attention interrupt.").
+default_basis(beh_disk_controller_attention_interrupt, usim).
+
+behaviour(beh_disk_controller_timing, disk_controller, timing).
+statement(beh_disk_controller_timing, "A command takes no time: it completes inside the START write's bus cycle, outside the reset condition the not-active bit never reads 0, and no seek, rotation or recalibrate delay exists. Under deterministic time a command charges no virtual time. The work of one START is bounded by the disk's block count; the run loop's budget charges each block moved, so one microinstruction cannot buy unbounded host work.").
+cite_section(beh_disk_controller_timing, memo, "The Disk Controller", 2472, 2477).
+cite_lines(beh_disk_controller_timing, disk, 253, 257).
+cite_file(beh_disk_controller_timing, usim, "disk-controller.c", 422, 440).
+cite_file(beh_disk_controller_timing, usim, "disk-controller.c", 695, 708).
+status(beh_disk_controller_timing, unverified).
+discrepancy(beh_disk_controller_timing, "The documents: transfers and seeks take disk time, the not-active bit reads 0 meanwhile, and a recalibrate briefly takes the drive off-line. usim's oracle build (without WITH_NONBLOCKING_DISKIO) completes every command at once.").
+confirm(beh_disk_controller_timing, "H11: lockstep over the boot; the PROM and the microcode poll bit 0 and so tolerate either").
+default(beh_disk_controller_timing, "usim's: synchronous completion.").
+default_basis(beh_disk_controller_timing, usim).
+
+behaviour(beh_disk_controller_storage, disk_controller, storage).
+statement(beh_disk_controller_storage, "Unit 0's blocks are the host's: a read takes the block as last written or else the base image's, a write stores the block in the write overlay and advances the disk's write generation. A base read that fails, a full overlay, or a block a partial state image (a fixture that records only some blocks) does not hold stops the run (FAULT naming the block) before that block moves; pages and blocks moved before it stay moved. The controller never reports such a failure in its status.").
+cite_file(beh_disk_controller_storage, usim, "disk-unit.c", 58, 99).
+cite_file(beh_disk_controller_storage, usim, "disk-unit.c", 318, 349).
+status(beh_disk_controller_storage, unverified).
+confirm(beh_disk_controller_storage, "Not a lockstep question: usim's memory-mapped pack cannot fail").
+default(beh_disk_controller_storage, "Stop FAULT naming the block.").
+default_basis(beh_disk_controller_storage, safety).
+safety(beh_disk_controller_storage, "A status the hardware would never produce for a host storage failure would mislead the guest's error recovery, which treats a fault as fatal and may rewrite blocks (microcode-engine.md 8.2: the engine never fabricates a controller status).").
+
+% ---- Device iob ----
+device(iob, unibus).
+device_cadr(iob, "unibus_addresses", "iob").
+device_io(iob, "clock").
+device_io(iob, "mouse").
+device_io(iob, "beeper").
+
+% Device record fields of iob, in block order.
+devs_field(iob, 0, csr, 1, 16, 0o77, "Bits 15-6 are 0: the model never sets clock ready.").
+devs_field(iob, 1, keyboard_word, 1, 24, 0o77777777, "Any value.").
+devs_field(iob, 2, mouse_y, 1, 16, 0o77777, "Bits 11-0 the Y counter, 14-12 head, middle and tail; bit 15 is 0.").
+devs_field(iob, 3, mouse_x, 1, 16, 0o7777, "Bits 11-0 the X counter; the raw encoder bits are 0.").
+devs_field(iob, 4, microsecond_latch, 1, 32, 0o37777777777, "Any value.").
+devs_field(iob, 5, line_clock, 1, 16, 0o177777, "Any value.").
+
+% ---- iob registers ----
+
+register(reg_iob_unassigned_low, iob, unassigned_low, 0o764000, 16, "Stops UNIMPLEMENTED naming the address.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_iob_unassigned_low, 0o764076).
+statement(reg_iob_unassigned_low, "I/O board addresses below the keyboard that no register occupies.").
+cite_file(reg_iob_unassigned_low, usim, "iob.c", 300, 301).
+cite_file(reg_iob_unassigned_low, usim, "iob.c", 385, 386).
+cite_file(reg_iob_unassigned_low, usim, "bus-adaptor.c", 369, 373).
+status(reg_iob_unassigned_low, oracle_only).
+confirm(reg_iob_unassigned_low, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_iob_unassigned_low, "A stop, where usim ends the process (errx).").
+default_basis(reg_iob_unassigned_low, usim).
+
+register(reg_iob_keyboard_low, iob, keyboard_low, 0o764100, 16, "Bits 15-0 of keyboard_word; clears CSR bit 5 (keyboard ready).", "Dropped; no error bit is set (read_only_writes).", "power_on", "bus_reset").
+statement(reg_iob_keyboard_low, "The low 16 bits of the last keyboard word taken (keyboard_input).").
+register_devs(reg_iob_keyboard_low, keyboard_word).
+register_devs(reg_iob_keyboard_low, csr).
+cite_lines(reg_iob_keyboard_low, iob, 59, 72).
+cite_file(reg_iob_keyboard_low, usim, "iob.c", 146, 152).
+cite_file(reg_iob_keyboard_low, usim, "iob.c", 310, 312).
+
+register(reg_iob_keyboard_high, iob, keyboard_high, 0o764102, 16, "Bits 23-16 of keyboard_word in bits 7-0; bits 15-8 read 0. CSR bit 5 is unchanged. The microcode reads this word before 764100 (uc-interrupt 120-128).", "Dropped; no error bit is set (read_only_writes).", "power_on", "bus_reset").
+statement(reg_iob_keyboard_high, "The high bits of the last keyboard word taken.").
+register_devs(reg_iob_keyboard_high, keyboard_word).
+cite_lines(reg_iob_keyboard_high, iob, 74, 75).
+cite_file(reg_iob_keyboard_high, usim, "iob.c", 153, 159).
+cite_lines(reg_iob_keyboard_high, uc_interrupt, 120, 128).
+status(reg_iob_keyboard_high, unverified).
+discrepancy(reg_iob_keyboard_high, "iob.text: bits 8-15 are random. usim returns the word shifted right 16, so they read 0 for a 24-bit word.").
+confirm(reg_iob_keyboard_high, "H11: the I/O board schematic; the microcode keeps only bits 7-0 of this word in Lisp's buffer, so lockstep cannot see bits 15-8 differ").
+default(reg_iob_keyboard_high, "usim's: bits 15-8 read 0.").
+default_basis(reg_iob_keyboard_high, usim).
+
+register(reg_iob_mouse_y, iob, mouse_y, 0o764104, 16, "Bits 11-0 the Y counter, 12 tail, 13 middle, 14 head switch (1 pressed), 15 zero: the stored mouse_y. Clears CSR bit 4 (mouse ready).", "Dropped; no error bit is set (read_only_writes).", "power_on", "bus_reset").
+register_io(reg_iob_mouse_y, "MOUSE-HARDWARE-VIRTUAL-ADDRESS").
+statement(reg_iob_mouse_y, "The mouse's Y counter and switches.").
+register_devs(reg_iob_mouse_y, mouse_y).
+register_devs(reg_iob_mouse_y, csr).
+cite_lines(reg_iob_mouse_y, iob, 82, 91).
+cite_file(reg_iob_mouse_y, usim, "iob.c", 160, 167).
+cite_lines(reg_iob_mouse_y, uc_track_mouse, 137, 182).
+
+register(reg_iob_mouse_x, iob, mouse_x, 0o764106, 16, "Bits 11-0 the X counter; bits 15-12, the raw encoder inputs, read 0. CSR bit 4 is unchanged.", "Dropped; no error bit is set (read_only_writes).", "power_on", "bus_reset").
+statement(reg_iob_mouse_x, "The mouse's X counter and raw encoder inputs.").
+register_devs(reg_iob_mouse_x, mouse_x).
+cite_lines(reg_iob_mouse_x, iob, 93, 95).
+cite_file(reg_iob_mouse_x, usim, "iob.c", 168, 175).
+cite_file(reg_iob_mouse_x, usim, "iob.c", 111, 134).
+status(reg_iob_mouse_x, unverified).
+discrepancy(reg_iob_mouse_x, "iob.text: bits 12-15 carry the raw X and Y encoder inputs. usim keeps only the 12-bit counter in the register, so they read 0 (iob.c 115-116, 127).").
+confirm(reg_iob_mouse_x, "H11: the I/O board schematic; the microcode's TRACK-MOUSE reads only the counters and the switches (uc-track-mouse 137-182)").
+default(reg_iob_mouse_x, "usim's: bits 15-12 read 0.").
+default_basis(reg_iob_mouse_x, usim).
+
+register(reg_iob_beeper, iob, beeper, 0o764110, 16, "0. The reference is a speaker click, reported to the host's audio service with the virtual time.", "Data ignored. The reference is a speaker click, as a read.", "none: the speaker level is not readable and not in the record", "none").
+register_io(reg_iob_beeper, "BEEP-HARDWARE-VIRTUAL-ADDRESS").
+statement(reg_iob_beeper, "The keyboard speaker: any reference complements its audio output.").
+cite_lines(reg_iob_beeper, iob, 77, 78).
+cite_file(reg_iob_beeper, usim, "iob.c", 203, 219).
+cite_file(reg_iob_beeper, usim, "iob.c", 322, 336).
+status(reg_iob_beeper, oracle_only).
+confirm(reg_iob_beeper, "H11: the I/O board schematic for the value a read drives").
+default(reg_iob_beeper, "usim's: a read gives 0.").
+default_basis(reg_iob_beeper, usim).
+
+register(reg_iob_csr, iob, csr, 0o764112, 16, "The stored csr: bits 5-0. Bit 6 and bits 15-7 read 0.", "Bits 3-0 take the written bits; bits 5-4 keep theirs. Setting an enable while its ready bit is set raises nothing (iob_interrupts).", "power_on", "bus_reset").
+statement(reg_iob_csr, "The I/O board command/status register: bit 0 remote mouse enable, 1 mouse interrupt enable, 2 keyboard interrupt enable, 3 clock interrupt enable, 4 mouse ready, 5 keyboard ready, 6 clock ready.").
+register_devs(reg_iob_csr, csr).
+cite_lines(reg_iob_csr, iob, 35, 55).
+cite_file(reg_iob_csr, usim, "iob.c", 223, 227).
+cite_file(reg_iob_csr, usim, "iob.c", 337, 340).
+status(reg_iob_csr, unverified).
+discrepancy(reg_iob_csr, "iob.text: clock ready (bit 6) sets when the interval timer finishes and clears at a write of 764124; bits 8-15 are random. usim never sets bit 6, and bits 15-7 read 0.").
+confirm(reg_iob_csr, "H11: the I/O board schematic; H19 shows whether the microcode or Lisp reads bit 6").
+default(reg_iob_csr, "usim's: bit 6 is always 0 and bits 15-7 read 0.").
+default_basis(reg_iob_csr, usim).
+
+register(reg_iob_unassigned_114, iob, unassigned_114, 0o764114, 16, "Stops UNIMPLEMENTED naming the address.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_iob_unassigned_114, 0o764116).
+statement(reg_iob_unassigned_114, "Two I/O board addresses between the CSR and the clock that no register occupies.").
+cite_file(reg_iob_unassigned_114, usim, "iob.c", 300, 301).
+cite_file(reg_iob_unassigned_114, usim, "iob.c", 385, 386).
+status(reg_iob_unassigned_114, oracle_only).
+confirm(reg_iob_unassigned_114, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_iob_unassigned_114, "A stop, where usim ends the process (errx).").
+default_basis(reg_iob_unassigned_114, usim).
+
+register(reg_iob_clock_low, iob, clock_low, 0o764120, 16, "Copies the virtual time's low 32 bits into microsecond_latch and returns the latch's bits 15-0; under deterministic time the read then advances the virtual time by one microsecond (clock_time).", "Dropped; no error bit is set (read_only_writes).", "power_on", "bus_reset").
+register_io(reg_iob_clock_low, "MICROSECOND-CLOCK-HARDWARE-VIRTUAL-ADDRESS").
+register_io(reg_iob_clock_low, "MICROSECOND-CLOCK-PHYSICAL-ADDRESS").
+statement(reg_iob_clock_low, "The low half of the microsecond clock.").
+register_devs(reg_iob_clock_low, microsecond_latch).
+cite_lines(reg_iob_clock_low, iob, 24, 28).
+cite_file(reg_iob_clock_low, usim, "iob.c", 231, 236).
+cite_file(reg_iob_clock_low, usim, "adapter-events.c", 551, 558).
+
+register(reg_iob_clock_high, iob, clock_high, 0o764122, 16, "Bits 31-16 of microsecond_latch; nothing else changes.", "Dropped; no error bit is set (read_only_writes).", "power_on", "bus_reset").
+statement(reg_iob_clock_high, "The high half of the microsecond clock as last latched.").
+register_devs(reg_iob_clock_high, microsecond_latch).
+cite_lines(reg_iob_clock_high, iob, 29, 33).
+cite_file(reg_iob_clock_high, usim, "iob.c", 237, 241).
+
+register(reg_iob_interval_timer, iob, interval_timer, 0o764124, 16, "line_clock (line_clock).", "Arms the interval timer for 16 x n microseconds (n the written 16 bits), replacing an armed one: the CPU section's timer_due becomes the virtual time plus 16 x n. CSR bit 6 is unchanged. When the virtual time reaches timer_due the timer disarms and raises vector 274 whatever CSR bit 3 holds (iob_interrupts).", "power_on", "bus_reset").
+statement(reg_iob_interval_timer, "Read, the 60-cycle counter; written, the interval timer.").
+register_devs(reg_iob_interval_timer, line_clock).
+cite_lines(reg_iob_interval_timer, iob, 11, 22).
+cite_file(reg_iob_interval_timer, usim, "iob.c", 243, 247).
+cite_file(reg_iob_interval_timer, usim, "iob.c", 347, 365).
+cite_file(reg_iob_interval_timer, usim, "adapter-events.c", 576, 580).
+cite_file(reg_iob_interval_timer, usim, "adapter-events.c", 734, 738).
+cite_lines(reg_iob_interval_timer, uc_interrupt, 52, 54).
+cite_lines(reg_iob_interval_timer, uc_interrupt, 265, 270).
+status(reg_iob_interval_timer, unverified).
+discrepancy(reg_iob_interval_timer, "iob.text: a write clears clock ready (CSR bit 6), which sets again when the interval ends and only then interrupts to 274, if CSR bit 3 is set. usim leaves bit 6 alone and raises 274 at the end of the interval whatever bit 3 holds.").
+confirm(reg_iob_interval_timer, "H11: the I/O board schematic; lockstep over a workload that arms the timer (the microcode's timed-output path, uc-interrupt 265-270)").
+default(reg_iob_interval_timer, "usim's, as stated.").
+default_basis(reg_iob_interval_timer, usim).
+
+register(reg_iob_gpio, iob, gpio, 0o764126, 16, "0; no error bit is set.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+statement(reg_iob_gpio, "The general-purpose input and output lines.").
+cite_lines(reg_iob_gpio, iob, 3, 7).
+cite_file(reg_iob_gpio, usim, "iob.c", 249, 253).
+cite_file(reg_iob_gpio, usim, "iob.c", 385, 386).
+status(reg_iob_gpio, unverified).
+discrepancy(reg_iob_gpio, "iob.text: a read gives the 16 input lines and a write sets 16 output lines. usim reads 0 and ends the process at a write.").
+confirm(reg_iob_gpio, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_iob_gpio, "usim's read of 0; a write stops, where usim ends the process.").
+default_basis(reg_iob_gpio, usim).
+
+register(reg_iob_unassigned_130, iob, unassigned_130, 0o764130, 16, "Stops UNIMPLEMENTED naming the address.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_iob_unassigned_130, 0o764136).
+statement(reg_iob_unassigned_130, "I/O board addresses between the clock and the Chaosnet interface that no register occupies.").
+cite_file(reg_iob_unassigned_130, usim, "iob.c", 300, 301).
+cite_file(reg_iob_unassigned_130, usim, "iob.c", 385, 386).
+status(reg_iob_unassigned_130, oracle_only).
+confirm(reg_iob_unassigned_130, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_iob_unassigned_130, "A stop, where usim ends the process (errx).").
+default_basis(reg_iob_unassigned_130, usim).
+
+register(reg_iob_serial, iob, serial, 0o764160, 16, "0; no error bit is set.", "Dropped; no error bit is set.", "none", "none").
+register_last(reg_iob_serial, 0o764166).
+statement(reg_iob_serial, "The serial interface (io1/serial.lisp drives it); not modelled.").
+cite_file(reg_iob_serial, usim, "iob.c", 284, 290).
+cite_file(reg_iob_serial, usim, "iob.c", 379, 384).
+status(reg_iob_serial, oracle_only).
+confirm(reg_iob_serial, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_iob_serial, "usim's: reads give 0, writes are dropped.").
+default_basis(reg_iob_serial, usim).
+
+register(reg_iob_unassigned_high, iob, unassigned_high, 0o764170, 16, "0; no error bit is set.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_iob_unassigned_high, 0o764176).
+statement(reg_iob_unassigned_high, "The last I/O board addresses, undocumented.").
+cite_file(reg_iob_unassigned_high, usim, "iob.c", 292, 298).
+cite_file(reg_iob_unassigned_high, usim, "iob.c", 385, 386).
+status(reg_iob_unassigned_high, oracle_only).
+confirm(reg_iob_unassigned_high, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_iob_unassigned_high, "usim's read of 0; a write stops, where usim ends the process.").
+default_basis(reg_iob_unassigned_high, usim).
+
+% ---- iob behaviour ----
+
+behaviour(beh_iob_power_on, iob, power_on).
+statement(beh_iob_power_on, "At power-on csr, keyboard_word, mouse_y, mouse_x, microsecond_latch and line_clock are 0 and the interval timer is disarmed (timer_due 0).").
+cite_lines(beh_iob_power_on, iob, 37, 55).
+cite_file(beh_iob_power_on, usim, "iob.c", 37, 42).
+cite_file(beh_iob_power_on, usim, "iob.c", 78, 78).
+status(beh_iob_power_on, unverified).
+discrepancy(beh_iob_power_on, "iob.text: CSR bits 0-3 power up 0 and bits 4-6 (the ready bits) power up random; the other registers' power-on values are not given. usim's -w warm start presets keyboard_word to the boot code 062 and sets CSR bit 5 before the first boot (iob.c 439-448), so that the first PROM run takes the warm path; the oracle runs cold boots only (reference/run-usim.sh never passes -w, and the state image export refuses a warm boot), and the record's power-on values are the cold boot's.").
+confirm(beh_iob_power_on, "H11: the I/O board schematic; lockstep from power-on compares the record").
+default(beh_iob_power_on, "usim's: every register 0.").
+default_basis(beh_iob_power_on, usim).
+
+behaviour(beh_iob_keyboard_input, iob, keyboard_input).
+statement(beh_iob_keyboard_input, "A keyboard word is 24 bits (iob.text's 24-clock character). Taking a word w: if w is a boot word (boot_word) the boot signal is raised first (microcode-engine.md 3.7); then keyboard_word becomes w, CSR bit 5 is set, and if CSR bit 2 is set vector 260 is raised. The host offers its queued words one at a time, only while CSR bit 5 is clear, at a boundary under deterministic time and between slices otherwise; a word not taken stays in the host's queue, outside the record.").
+cite_lines(beh_iob_keyboard_input, iob, 59, 65).
+cite_lines(beh_iob_keyboard_input, iob, 159, 175).
+cite_file(beh_iob_keyboard_input, usim, "iob.c", 84, 105).
+cite_file(beh_iob_keyboard_input, usim, "adapter-events.c", 450, 472).
+cite_file(beh_iob_keyboard_input, usim, "adapter-events.c", 474, 485).
+status(beh_iob_keyboard_input, unverified).
+discrepancy(beh_iob_keyboard_input, "iob.text: the register holds the last character typed when several arrive before a read, so a later key replaces an unread one. usim's keyboard queues and offers the next word only after the guest has read the last.").
+confirm(beh_iob_keyboard_input, "Not observable in lockstep (both sides take the logged words at the same boundaries); H11 for the hardware").
+default(beh_iob_keyboard_input, "usim's: the host queues and offers a word only while CSR bit 5 is clear.").
+default_basis(beh_iob_keyboard_input, usim).
+
+behaviour(beh_iob_boot_word, iob, boot_word).
+statement(beh_iob_boot_word, "lm_boot_signal (microcode-engine.md 5.2) takes usim's boot word, 077600046 for cold and 077600062 for warm, through keyboard_input at once, whatever CSR bit 5 holds; the boot signal therefore precedes the word, which the loaded microcode reads from location 10 (profiles/100/evidence/H20.md). A host keyboard word equal to either is taken the same way when CSR bit 5 is clear.").
+cite_lines(beh_iob_boot_word, iob, 187, 191).
+cite_file(beh_iob_boot_word, usim, "iob.c", 84, 99).
+cite_file(beh_iob_boot_word, usim, "sdl3-keyboard.c", 380, 396).
+cite_lines(beh_iob_boot_word, uc_cadr, 64, 81).
+status(beh_iob_boot_word, unverified).
+discrepancy(beh_iob_boot_word, "usim queues the boot word with the other keys, so it takes effect only once the guest has read every earlier word; the keyboard hardware recognises the boot keys itself (iob.text 187-191). usim's word also differs from the firmware's in bits 10-17 (H20).").
+confirm(beh_iob_boot_word, "H20's warm-boot comparison (S4.6)").
+default(beh_iob_boot_word, "The word is taken at once, whatever CSR bit 5 holds.").
+default_basis(beh_iob_boot_word, safety).
+safety(beh_iob_boot_word, "The boot signal is the user's recovery from a stuck machine (microcode-engine.md 5.2); gating it on the guest reading its keyboard would let a hung guest refuse the host's reset.").
+
+behaviour(beh_iob_mouse_input, iob, mouse_input).
+statement(beh_iob_mouse_input, "A mouse event carries a signed X count dx and Y count dy, each -2048 to 2047 (decimal), and the switch state b, 0 to 7 (bit 0 tail, 1 middle, 2 head; 1 pressed). The device adds dx and dy to the 12-bit X and Y counters modulo 4096 (decimal), sets mouse_y bits 14-12 to b, sets CSR bit 4 and, if CSR bit 1 is set, raises vector 264; every event does all of this, one that changes nothing included: a convention, since the board sets bit 4 only for a change (iob 46-47); a logged event is a change by definition, and System 100 does not read CSR bit 4 for the mouse. Events feed the counters whatever CSR bit 0 (remote mouse) holds; the one Lisp write of 764112 in a boot stores 4, leaving bits 0 and 1 clear (profiles/100/evidence/E12.md), and the release's other writes read it first and keep the bits they do not set (serial.lisp 359). The guest polls: TRACK-MOUSE, from the 60-cycle work of the Xbus interrupt handler (uc-interrupt 320), reads 764104 then 764106, records a change of bits 14-12 in its buttons buffer, and moves the cursor by each counter's 12-bit difference since its last reading, bit 11 the sign, scaled by speed (uc-track-mouse 137-280); derived from those lines and the default scale factors, a positive dx moves the cursor right and a positive dy down. Lisp reads bits 14-12 as buttons 0-2, MOUSE-L, MOUSE-M and MOUSE-R. Under interactive time the host offers events between slices; under deterministic time they come only from the event log as mouse lines (docs/reference.md), delivered at a boundary in log order with keyboard words and packets, and the counters take every event.").
+cite_lines(beh_iob_mouse_input, iob, 37, 47).
+cite_lines(beh_iob_mouse_input, iob, 80, 95).
+cite_lines(beh_iob_mouse_input, uc_track_mouse, 137, 280).
+cite_lines(beh_iob_mouse_input, uc_interrupt, 320, 320).
+cite_lines(beh_iob_mouse_input, mouse_lisp, 120, 135).
+cite_lines(beh_iob_mouse_input, mouse_lisp, 222, 236).
+cite_lines(beh_iob_mouse_input, mouse_lisp, 803, 806).
+cite_lines(beh_iob_mouse_input, rddefs, 212, 217).
+cite_lines(beh_iob_mouse_input, serial, 348, 359).
+cite_file(beh_iob_mouse_input, usim, "iob.c", 111, 134).
+cite_file(beh_iob_mouse_input, usim, "adapter-events.c", 40, 50).
+cite_file(beh_iob_mouse_input, usim, "adapter-events.c", 61, 65).
+cite_file(beh_iob_mouse_input, usim, "adapter-events.c", 439, 446).
+status(beh_iob_mouse_input, unverified).
+discrepancy(beh_iob_mouse_input, "iob.text: the board sets CSR bit 4 when the counters or switches change (iob 46-47). usim sets it at every event, one that changes nothing included (iob.c 111-134), the convention the statement gives; a logged event is a change by definition, and System 100 does not read CSR bit 4 for the mouse. The documents do not say whether the counters take motion while CSR bit 0 (remote mouse) is set; usim feeds them whatever bit 0 holds.").
+confirm(beh_iob_mouse_input, "H11: the I/O board schematic shows whether the board sets CSR bit 4 for an event that changes nothing and whether CSR bit 0 stops the counters; System 100 never reads CSR bit 4 for the mouse, so no lockstep shows the first. The S4.2 pointer session in lockstep with the reference: its micro records show TRACK-MOUSE reading the counters and moving A-MOUSE-X and A-MOUSE-Y, and its screens show the cursor and the menu it clicks for. No release source found enables vector 264 for the mouse (the serial channel uses 264); a register trace of the CSR writes over a session would show whether any sets bit 1 or bit 0.").
+default(beh_iob_mouse_input, "usim's: every event sets CSR bit 4, and the counters take events whatever CSR bit 0 holds.").
+default_basis(beh_iob_mouse_input, usim).
+
+behaviour(beh_iob_iob_interrupts, iob, iob_interrupts).
+statement(beh_iob_iob_interrupts, "The I/O board raises a Unibus interrupt only at an event: vector 260 when a keyboard word is taken with CSR bit 2 set, 264 when mouse input arrives with CSR bit 1 set, 274 when the interval timer expires. It holds no request: an interrupt the bus interface does not accept (interrupt-status bit 10 clear) is lost, and a write of 766040 or 766042 presents nothing again.").
+cite_lines(beh_iob_iob_interrupts, iob, 46, 53).
+cite_file(beh_iob_iob_interrupts, usim, "iob.c", 100, 104).
+cite_file(beh_iob_iob_interrupts, usim, "iob.c", 129, 131).
+cite_file(beh_iob_iob_interrupts, usim, "adapter-events.c", 734, 738).
+cite_file(beh_iob_iob_interrupts, usim, "ucode.c", 133, 162).
+status(beh_iob_iob_interrupts, unverified).
+discrepancy(beh_iob_iob_interrupts, "iob.text: each ready bit 'causes interrupt', which on a Unibus device is a request held while the ready bit and its enable are set. usim raises each once, at the event.").
+confirm(beh_iob_iob_interrupts, "H11: the I/O board schematic; lockstep over keyboard input with the keyboard enable toggled").
+default(beh_iob_iob_interrupts, "usim's: edge at the event, not held.").
+default_basis(beh_iob_iob_interrupts, usim).
+
+behaviour(beh_iob_line_clock, iob, line_clock).
+statement(beh_iob_line_clock, "line_clock increments by one, modulo 65536 (decimal), at each 60 Hz tick (microcode-engine.md 9).").
+cite_lines(beh_iob_line_clock, iob, 17, 22).
+cite_file(beh_iob_line_clock, usim, "usim.c", 125, 141).
+cite_file(beh_iob_line_clock, usim, "adapter-events.c", 719, 733).
+
+behaviour(beh_iob_clock_time, iob, clock_time).
+statement(beh_iob_clock_time, "The microsecond clock reads the virtual time of microcode-engine.md 9: under deterministic time a read of 764120 returns the time before it advances by one microsecond, so two reads in one macroinstruction differ; under interactive time it follows the host's monotonic clock.").
+cite_lines(beh_iob_clock_time, iob, 24, 33).
+cite_file(beh_iob_clock_time, usim, "adapter-events.c", 11, 22).
+cite_file(beh_iob_clock_time, usim, "adapter-events.c", 551, 558).
+cite_file(beh_iob_clock_time, usim, "iob.c", 231, 236).
+
+behaviour(beh_iob_read_only_writes, iob, read_only_writes).
+statement(beh_iob_read_only_writes, "A write of 764100-764106, 764120 or 764122 is dropped and sets no error bit; a read has no side effect other than the ones the register entries give.").
+cite_file(beh_iob_read_only_writes, usim, "iob.c", 310, 321).
+cite_file(beh_iob_read_only_writes, usim, "iob.c", 341, 346).
+status(beh_iob_read_only_writes, oracle_only).
+confirm(beh_iob_read_only_writes, "H11: the I/O board schematic").
+default(beh_iob_read_only_writes, "usim's: dropped without an error bit.").
+default_basis(beh_iob_read_only_writes, usim).
+
+% ---- Device tv ----
+device(tv, xbus).
+device_cadr(tv, "xbus_io_devices", "tv_memory").
+device_cadr(tv, "xbus_io_devices", "tv_control").
+device_io(tv, "tv").
+device_io(tv, "run_lights").
+
+% Device record fields of tv, in block order.
+devs_field(tv, 0, mode, 1, 32, 0o37777777777, "Any value.").
+devs_field(tv, 1, sync_pointer, 1, 12, 0o7777, "Any value; it indexes sync_ram, whose 4096 entries (decimal) the mask covers.").
+devs_bound(tv, sync_pointer, sync_ram, 4095).
+devs_field(tv, 2, vertical_spacing, 1, 32, 0o37777777777, "Any value.").
+devs_field(tv, 3, sync_ram, 4096, 8, 0o377, "Any value.").
+devs_field(tv, 4, memory, 32768, 32, 0o37777777777, "Any value; word i is the frame buffer at 17000000 + i.").
+devs_field(tv, 5, pad, 1, 32, 0o0, "Reserved: 0. Pads the block to an even number of u32 (devs statement).").
+devs_reserved(tv, pad).
+
+% ---- tv registers ----
+
+register(reg_tv_memory, tv, memory, 0o17000000, 32, "The word at the address's offset from 17000000.", "Stores the word; the host's display shows it (display).", "power_on", "bus_reset").
+register_last(reg_tv_memory, 0o17077777).
+statement(reg_tv_memory, "The frame buffer: 100000 words (32768 decimal) of 32 bits. The microcode's run lights (io.json DISK-RUN-LIGHT-VIRTUAL-ADDRESS, 17051763) are a word of it. A virtual page mapped to physical page 36000 reaches it by cadr.json's tv_page_rule.").
+register_devs(reg_tv_memory, memory).
+cite_file(reg_tv_memory, usim, "bus-adaptor.c", 71, 78).
+cite_file(reg_tv_memory, usim, "tv.c", 222, 231).
+status(reg_tv_memory, oracle_only).
+confirm(reg_tv_memory, "H11 and H19, as cadr.json tv_memory").
+default(reg_tv_memory, "usim's: a 32-bit store of 100000 words.").
+default_basis(reg_tv_memory, usim).
+
+register(reg_tv_mode, tv, mode, 0o17377760, 32, "The stored mode, all 32 bits.", "All 32 bits are stored, bit 4 included: writing bit 4 clear clears the flag, as the microcode's handler does (uc-interrupt 307-312), and writing it set with bit 3 clear raises nothing.", "power_on", "bus_reset").
+register_io(reg_tv_mode, "TV-REGS-ADDRESS-BASE").
+statement(reg_tv_mode, "The TV mode register: bits 1-0 clock mode, 2 black on white, 3 interrupt enable, 4 vertical flag (set at each frame; with bit 3, the interrupt request).").
+register_devs(reg_tv_mode, mode).
+cite_file(reg_tv_mode, usim, "tv.c", 21, 39).
+cite_file(reg_tv_mode, usim, "tv.c", 260, 267).
+cite_file(reg_tv_mode, usim, "tv.c", 292, 315).
+cite_lines(reg_tv_mode, uc_interrupt, 307, 312).
+status(reg_tv_mode, unverified).
+discrepancy(reg_tv_mode, "The schematic makes bits 7-5 read-only status (cadrtv/nxbctl 74LS244 F11: VSYNC, HSYNC, SYNC PROM ENB), as usim's notes say (tv.c 21-39); usim's code stores and returns whatever was written.").
+confirm(reg_tv_mode, "The schematic gives bits 3-0 (cadrtv/nxbctl F12), bit 4 (E14) and bits 7-5 (F11) (E12); what a read gives in bits 31-8 was not traced. Lockstep against the reference can show only whether a guest read depends on bits 7-5, not what the CADR returns").
+default(reg_tv_mode, "usim's code: every bit reads as written.").
+default_basis(reg_tv_mode, usim).
+
+register(reg_tv_sync_data, tv, sync_data, 0o17377761, 32, "With vertical_spacing bit 7 set, sync_ram[sync_pointer]; otherwise 0.", "With vertical_spacing bit 7 set, sync_ram[sync_pointer] takes the written bits 7-0; otherwise dropped. The sync RAM does not change the display.", "power_on", "bus_reset").
+statement(reg_tv_sync_data, "The sync RAM's data port, addressed by sync_pointer.").
+register_devs(reg_tv_sync_data, sync_ram).
+register_devs(reg_tv_sync_data, sync_pointer).
+register_devs(reg_tv_sync_data, vertical_spacing).
+cite_file(reg_tv_sync_data, usim, "tv.c", 104, 109).
+cite_file(reg_tv_sync_data, usim, "tv.c", 269, 280).
+cite_file(reg_tv_sync_data, usim, "tv.c", 317, 325).
+status(reg_tv_sync_data, oracle_only).
+confirm(reg_tv_sync_data, "H11: the TV sync schematic (sch ntvinc)").
+default(reg_tv_sync_data, "usim's, as stated.").
+default_basis(reg_tv_sync_data, usim).
+
+register(reg_tv_sync_address, tv, sync_address, 0o17377762, 32, "0, and Xbus NXM is set in the error status.", "sync_pointer takes the written bits 11-0.", "power_on", "bus_reset").
+statement(reg_tv_sync_address, "The sync RAM address register.").
+register_devs(reg_tv_sync_address, sync_pointer).
+cite_file(reg_tv_sync_address, usim, "tv.c", 282, 288).
+cite_file(reg_tv_sync_address, usim, "tv.c", 327, 332).
+status(reg_tv_sync_address, unverified).
+discrepancy(reg_tv_sync_address, "The register is write-only (tv.c 282); usim's read sets Xbus NXM and leaves the bus word uninitialised.").
+confirm(reg_tv_sync_address, "H11: the TV control schematic; H19 shows whether the guest reads it").
+default(reg_tv_sync_address, "A read gives 0 with Xbus NXM.").
+default_basis(reg_tv_sync_address, safety).
+safety(reg_tv_sync_address, "usim returns an uninitialised host word; the model returns 0 so no host residue reaches the guest.").
+
+register(reg_tv_vertical_spacing, tv, vertical_spacing, 0o17377763, 32, "0, and Xbus NXM is set in the error status.", "All 32 bits are stored.", "power_on", "bus_reset").
+statement(reg_tv_vertical_spacing, "The vertical spacing register; bit 7 set disables the sync PROM and opens the sync RAM.").
+register_devs(reg_tv_vertical_spacing, vertical_spacing).
+cite_file(reg_tv_vertical_spacing, usim, "tv.c", 104, 109).
+cite_file(reg_tv_vertical_spacing, usim, "tv.c", 282, 288).
+cite_file(reg_tv_vertical_spacing, usim, "tv.c", 334, 337).
+status(reg_tv_vertical_spacing, unverified).
+discrepancy(reg_tv_vertical_spacing, "Write-only; usim's read sets Xbus NXM and leaves the bus word uninitialised.").
+confirm(reg_tv_vertical_spacing, "H11: the TV control schematic; H19 shows whether the guest reads it").
+default(reg_tv_vertical_spacing, "A read gives 0 with Xbus NXM.").
+default_basis(reg_tv_vertical_spacing, safety).
+safety(reg_tv_vertical_spacing, "usim returns an uninitialised host word; the model returns 0 so no host residue reaches the guest.").
+
+register(reg_tv_undecoded, tv, undecoded, 0o17377764, 32, "0, and Xbus NXM is set in the error status.", "Dropped, and Xbus NXM is set.", "none", "none").
+register_last(reg_tv_undecoded, 0o17377767).
+statement(reg_tv_undecoded, "The rest of the TV control range (the color register of other machines).").
+cite_file(reg_tv_undecoded, usim, "tv.c", 285, 288).
+cite_file(reg_tv_undecoded, usim, "tv.c", 339, 342).
+cite_file(reg_tv_undecoded, usim, "bus-adaptor.c", 93, 100).
+status(reg_tv_undecoded, unverified).
+discrepancy(reg_tv_undecoded, "usim's read sets Xbus NXM and leaves the bus word uninitialised.").
+confirm(reg_tv_undecoded, "H11: the TV control schematic; H19").
+default(reg_tv_undecoded, "A read gives 0 with Xbus NXM; a write is dropped with Xbus NXM.").
+default_basis(reg_tv_undecoded, safety).
+safety(reg_tv_undecoded, "usim returns an uninitialised host word; the model returns 0 so no host residue reaches the guest.").
+
+% ---- tv behaviour ----
+
+behaviour(beh_tv_power_on, tv, power_on).
+statement(beh_tv_power_on, "At power-on mode, sync_pointer, vertical_spacing, every sync_ram byte and every memory word are 0.").
+cite_file(beh_tv_power_on, usim, "tv.c", 87, 102).
+cite_file(beh_tv_power_on, usim, "tv.c", 209, 220).
+status(beh_tv_power_on, oracle_only).
+confirm(beh_tv_power_on, "H11: the TV schematic; the frame buffer's power-on contents are random on real memory").
+default(beh_tv_power_on, "usim's: all 0 (its tv_reset is never called; the static stores start 0).").
+default_basis(beh_tv_power_on, usim).
+
+behaviour(beh_tv_vertical_interrupt, tv, vertical_interrupt).
+statement(beh_tv_vertical_interrupt, "At each 60 Hz tick (microcode-engine.md 9) the TV sets mode bit 4, the vertical flag, whatever bit 3 holds; if mode bit 3 is set it also raises the Xbus interrupt (interrupts xbus_line: interrupt-status bit 14 latches). The microcode's Xbus entry INTRX0, reached for every Xbus interrupt (the disk controller's included) and, while the PDP-11 arbitrates the Unibus, when no Unibus channel is ready (uc-interrupt 68, 289), finds bit 4, writes the mode back with bit 4 clear, and runs its 60-cycle work (uc-interrupt 307-327), so with bit 3 clear that work runs at the next such entry after a tick. On the CADR the flag is set by the sync program's clear-TVMA function once per frame (schematic cadrtv/nsyreg C04 TVMA CLR L into cadrtv/nxbctl E14 -SET) and the request is bit 3 AND the flag (nxbctl D10 74S08, SEND INTR to XBUS.INTR L on cadrtv/xbdata F14), held as a level; the model raises the request at the tick and latches it (xbus_line).").
+cite_file(beh_tv_vertical_interrupt, usim, "tv.c", 158, 176).
+cite_file(beh_tv_vertical_interrupt, usim, "usim.c", 125, 141).
+cite_file(beh_tv_vertical_interrupt, usim, "ucode.c", 175, 184).
+cite_file(beh_tv_vertical_interrupt, usim, "adapter-events.c", 719, 733).
+cite_lines(beh_tv_vertical_interrupt, uc_interrupt, 307, 327).
+
+behaviour(beh_tv_display, tv, display).
+statement(beh_tv_display, "The host's display shows the memory as lines of 768 pixels (decimal), 24 words each, from word 0; pixel i of the screen is bit i mod 32 of word i / 32, bit 0 leftmost. A 1 bit is white on black, or black on white when mode bit 2 is set. The screen height is the host's configuration: 896 lines for the CPT monitor, 963 for usim's 'other' (decimal), which the oracle uses. The display reads the memory and changes nothing.").
+cite_file(beh_tv_display, usim, "tv.c", 50, 66).
+cite_file(beh_tv_display, usim, "tv.c", 177, 207).
+cite_file(beh_tv_display, usim, "tv.c", 298, 313).
+cite_file(beh_tv_display, usim, "tv.c", 355, 374).
+status(beh_tv_display, oracle_only).
+confirm(beh_tv_display, "H11: the TV schematic; a frame-dump comparison at the Listener").
+default(beh_tv_display, "usim's layout.").
+default_basis(beh_tv_display, usim).
+
+% ---- Device chaosnet ----
+device(chaosnet, unibus).
+device_cadr(chaosnet, "unibus_addresses", "iob").
+device_io(chaosnet, "chaosnet").
+
+% Device record fields of chaosnet, in block order.
+devs_field(chaosnet, 0, csr, 1, 16, 0o113767, "Bits 3, 11, 13 and 14 are 0: bits 3 and 13 act and are not stored, lost count and CRC error are never set. Bit 15 is set whenever receive_size is nonzero (it can stay set with receive_size 0).").
+devs_field(chaosnet, 1, host_address, 1, 16, 0o177777, "Any value.").
+devs_field(chaosnet, 2, receive_size, 1, 13, 0o17777, "At most 10000 (4096 decimal), receive_buffer's length.").
+devs_bound(chaosnet, receive_size, receive_buffer, 4096).
+devs_field(chaosnet, 3, receive_pointer, 1, 13, 0o17777, "At most 10000 (4096 decimal); when receive_size is nonzero, at most receive_size, and equal to it exactly when receive_empty is set.").
+devs_bound(chaosnet, receive_pointer, receive_buffer, 4096).
+devs_field(chaosnet, 4, transmit_pointer, 1, 12, 0o7777, "At most 7776 (4094 decimal), so the two words a transmission appends stay inside transmit_buffer.").
+devs_bound(chaosnet, transmit_pointer, transmit_buffer, 4094).
+devs_field(chaosnet, 5, flags, 1, 1, 0o1, "Bit 0 receive_empty: the guest has read every word of the last packet, or none arrived; the device takes a packet from the host only while it is set.").
+devs_bit(chaosnet, flags, 0, receive_empty).
+devs_field(chaosnet, 6, receive_buffer, 4096, 16, 0o177777, "Any value.").
+devs_field(chaosnet, 7, transmit_buffer, 4096, 16, 0o177777, "Any value.").
+
+% ---- chaosnet registers ----
+
+register(reg_chaosnet_csr, chaosnet, csr, 0o764140, 16, "The stored csr.", "With v the written bits: bits 3, 7, 11, 14 and 15 keep their values and every other bit takes v's (mask 033567 written). Then, in order: (1) if bit 13 is now set, receive_pointer, receive_size and transmit_pointer become 0, bits 13 and 15 clear and bit 7 sets; (2) if v bit 3 is set, receive_pointer and receive_size become 0 and bit 15 clears; (3) if v bit 7 or bit 8 is set, transmit_pointer becomes 0, bit 6 clears and bit 7 sets; (4) if bit 4 is set: when receive_empty is set, receive_pointer and receive_size become 0 (bit 15 unchanged); then if receive_size is nonzero reading restarts: receive_pointer 0, bit 15 set, the request presented; (5) if bit 5 is set, bit 7 sets; (6) the interrupt request is presented (chaos_interrupt). Bits 0-2, 8-10 and 12 stay as written; bit 6 stays as written unless step 3 clears it.", "power_on", "bus_reset").
+register_io(reg_chaosnet_csr, "CHAOS-CSR-ADDRESS").
+statement(reg_chaosnet_csr, "The command/status register: bit 0 timer interrupt enable (no effect), 1 loopback, 2 match any destination, 3 receiver clear, 4 receive interrupt enable, 5 transmit interrupt enable, 6 transmit aborted, 7 transmit done, 8 transmitter clear, 12-9 lost count, 13 reset, 14 CRC error, 15 receive done.").
+register_devs(reg_chaosnet_csr, csr).
+register_devs(reg_chaosnet_csr, receive_pointer).
+register_devs(reg_chaosnet_csr, receive_size).
+register_devs(reg_chaosnet_csr, transmit_pointer).
+register_devs(reg_chaosnet_csr, flags).
+cite_lines(reg_chaosnet_csr, iob, 99, 139).
+cite_file(reg_chaosnet_csr, usim, "uch11.c", 225, 312).
+cite_file(reg_chaosnet_csr, usim, "uch11-backend.h", 8, 21).
+status(reg_chaosnet_csr, unverified).
+discrepancy(reg_chaosnet_csr, "iob.text: bits 3, 8 and 13 are write-only actions; transmit aborted (bit 6) is read-only and sets on a collision; lost count counts aborted receptions; CRC error reports a bad packet. usim stores bits 8-10 and 12 as written so they read back, lets the guest write bit 6, never counts lost packets (its read adds lost count shifted into bits 9-12 masked with 017, which is always 0) and never sets CRC error.").
+confirm(reg_chaosnet_csr, "H11: the Chaosnet interface schematic; lockstep over a Chaosnet workload. Which written bits stick rests on CHAOS_CSR_LOST_COUNT: uch11-backend.h 18 gives bit 11 alone, so bits 9, 10 and 12 stay as written, but usim's build also includes headers under chaos/, which the licence rule keeps unread, so whether one of them defines the value otherwise is unchecked. An oracle run that writes 017000 to the CSR and reads it back, with no packet moving, settles it without reading chaos/.").
+default(reg_chaosnet_csr, "usim's, as stated.").
+default_basis(reg_chaosnet_csr, usim).
+
+register(reg_chaosnet_host_address_transmit, chaosnet, host_address_transmit, 0o764142, 16, "host_address.", "If transmit_pointer is below 7776 (4094 decimal), transmit_buffer[transmit_pointer] takes the word and transmit_pointer advances; otherwise the word is dropped. Either way csr bit 7 (transmit done) clears; bit 6 is unchanged.", "power_on", "bus_reset").
+statement(reg_chaosnet_host_address_transmit, "Read, this interface's host number; written, the transmit buffer.").
+register_devs(reg_chaosnet_host_address_transmit, host_address).
+register_devs(reg_chaosnet_host_address_transmit, transmit_buffer).
+register_devs(reg_chaosnet_host_address_transmit, transmit_pointer).
+register_devs(reg_chaosnet_host_address_transmit, csr).
+cite_lines(reg_chaosnet_host_address_transmit, iob, 141, 141).
+cite_lines(reg_chaosnet_host_address_transmit, iob, 153, 153).
+cite_lines(reg_chaosnet_host_address_transmit, iob, 120, 124).
+cite_file(reg_chaosnet_host_address_transmit, usim, "uch11.c", 216, 223).
+cite_file(reg_chaosnet_host_address_transmit, usim, "iob.c", 259, 262).
+cite_file(reg_chaosnet_host_address_transmit, usim, "iob.c", 370, 373).
+status(reg_chaosnet_host_address_transmit, unverified).
+discrepancy(reg_chaosnet_host_address_transmit, "iob.text: storing the first word of a packet also clears transmit aborted; the hardware buffer's length is not given. usim leaves bit 6 alone and drops words past 4094 (decimal), keeping room for the source and check words.").
+confirm(reg_chaosnet_host_address_transmit, "H11: the Chaosnet interface schematic").
+default(reg_chaosnet_host_address_transmit, "usim's, as stated.").
+default_basis(reg_chaosnet_host_address_transmit, usim).
+
+register(reg_chaosnet_receive_buffer, chaosnet, receive_buffer, 0o764144, 16, "If receive_pointer is below receive_size: receive_buffer[receive_pointer], receive_pointer advances, and receive_empty sets when it reaches receive_size. Otherwise 0, csr bit 15 (receive done) clears and receive_size becomes 0; receive_pointer is unchanged.", "Dropped; no error bit is set.", "power_on", "bus_reset").
+statement(reg_chaosnet_receive_buffer, "The receive buffer's read port.").
+register_devs(reg_chaosnet_receive_buffer, receive_buffer).
+register_devs(reg_chaosnet_receive_buffer, receive_pointer).
+register_devs(reg_chaosnet_receive_buffer, receive_size).
+register_devs(reg_chaosnet_receive_buffer, flags).
+register_devs(reg_chaosnet_receive_buffer, csr).
+cite_lines(reg_chaosnet_receive_buffer, iob, 143, 143).
+cite_lines(reg_chaosnet_receive_buffer, iob, 138, 139).
+cite_file(reg_chaosnet_receive_buffer, usim, "uch11.c", 194, 214).
+cite_file(reg_chaosnet_receive_buffer, usim, "iob.c", 263, 266).
+cite_file(reg_chaosnet_receive_buffer, usim, "iob.c", 374, 378).
+status(reg_chaosnet_receive_buffer, unverified).
+discrepancy(reg_chaosnet_receive_buffer, "iob.text: receive done clears only at power-up and at a write of CSR bit 3 or 13. usim clears it at a read past the packet's end.").
+confirm(reg_chaosnet_receive_buffer, "H11: the Chaosnet interface schematic; lockstep over received packets").
+default(reg_chaosnet_receive_buffer, "usim's, as stated.").
+default_basis(reg_chaosnet_receive_buffer, usim).
+
+register(reg_chaosnet_bit_count, chaosnet, bit_count, 0o764146, 16, "16 x receive_size - 1 (decimal) when receive_size is nonzero, else 7777. It does not count down as words are read.", "Dropped; no error bit is set.", "power_on", "bus_reset").
+statement(reg_chaosnet_bit_count, "The receive bit count.").
+register_devs(reg_chaosnet_bit_count, receive_size).
+cite_lines(reg_chaosnet_bit_count, iob, 145, 145).
+cite_file(reg_chaosnet_bit_count, usim, "uch11.c", 117, 133).
+cite_file(reg_chaosnet_bit_count, usim, "uch11.c", 185, 192).
+cite_lines(reg_chaosnet_bit_count, uc_chaos, 23, 28).
+status(reg_chaosnet_bit_count, unverified).
+discrepancy(reg_chaosnet_bit_count, "iob.text: the count of bits remaining, which falls as words are read. usim keeps the packet's count minus one until the packet is gone, and 7777 with none.").
+confirm(reg_chaosnet_bit_count, "H11: the Chaosnet interface schematic; the microcode reads the count before the words (uc-chaos 23-28), where both readings agree").
+default(reg_chaosnet_bit_count, "usim's, as stated.").
+default_basis(reg_chaosnet_bit_count, usim).
+
+register(reg_chaosnet_obsolete_150, chaosnet, obsolete_150, 0o764150, 16, "0; no error bit is set.", "Dropped; no error bit is set.", "none", "none").
+statement(reg_chaosnet_obsolete_150, "An obsolete Chaosnet address.").
+cite_lines(reg_chaosnet_obsolete_150, iob, 155, 157).
+cite_file(reg_chaosnet_obsolete_150, usim, "iob.c", 271, 273).
+cite_file(reg_chaosnet_obsolete_150, usim, "iob.c", 374, 378).
+status(reg_chaosnet_obsolete_150, oracle_only).
+confirm(reg_chaosnet_obsolete_150, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_chaosnet_obsolete_150, "usim's: 0 and dropped.").
+default_basis(reg_chaosnet_obsolete_150, usim).
+
+register(reg_chaosnet_transmit, chaosnet, transmit, 0o764152, 16, "host_address, and the packet is sent (transmit).", "Dropped; no error bit is set.", "power_on", "bus_reset").
+statement(reg_chaosnet_transmit, "Read to start a transmission.").
+register_devs(reg_chaosnet_transmit, host_address).
+register_devs(reg_chaosnet_transmit, transmit_buffer).
+register_devs(reg_chaosnet_transmit, transmit_pointer).
+register_devs(reg_chaosnet_transmit, receive_buffer).
+register_devs(reg_chaosnet_transmit, receive_size).
+register_devs(reg_chaosnet_transmit, receive_pointer).
+register_devs(reg_chaosnet_transmit, flags).
+register_devs(reg_chaosnet_transmit, csr).
+cite_lines(reg_chaosnet_transmit, iob, 147, 151).
+cite_file(reg_chaosnet_transmit, usim, "iob.c", 274, 278).
+cite_file(reg_chaosnet_transmit, usim, "uch11.c", 168, 183).
+
+register(reg_chaosnet_obsolete_154, chaosnet, obsolete_154, 0o764154, 16, "0; no error bit is set.", "Stops UNIMPLEMENTED naming the address.", "none", "none").
+register_last(reg_chaosnet_obsolete_154, 0o764156).
+statement(reg_chaosnet_obsolete_154, "Obsolete Chaosnet addresses.").
+cite_lines(reg_chaosnet_obsolete_154, iob, 155, 157).
+cite_file(reg_chaosnet_obsolete_154, usim, "iob.c", 279, 282).
+cite_file(reg_chaosnet_obsolete_154, usim, "iob.c", 385, 386).
+status(reg_chaosnet_obsolete_154, oracle_only).
+confirm(reg_chaosnet_obsolete_154, "H19: the bus-address histogram over the boot and the system sessions shows whether the guest reaches it").
+default(reg_chaosnet_obsolete_154, "usim's read of 0; a write stops, where usim ends the process.").
+default_basis(reg_chaosnet_obsolete_154, usim).
+
+% ---- chaosnet behaviour ----
+
+behaviour(beh_chaosnet_power_on, chaosnet, power_on).
+statement(beh_chaosnet_power_on, "At power-on csr is 0, receive_empty is set, the pointers, receive_size and both buffers are 0, and host_address is the host's configuration, fixed for the session (lockstep requires the oracle's, which usim takes from its host table entry for its configured name).").
+cite_lines(beh_chaosnet_power_on, iob, 104, 139).
+cite_file(beh_chaosnet_power_on, usim, "uch11.c", 41, 57).
+cite_file(beh_chaosnet_power_on, usim, "uch11.c", 355, 360).
+cite_file(beh_chaosnet_power_on, usim, "uch11.c", 395, 395).
+status(beh_chaosnet_power_on, unverified).
+discrepancy(beh_chaosnet_power_on, "iob.text: transmit done powers up 1. usim's csr starts 0, so transmit done is clear until the first reset, clear or transmit enable.").
+confirm(beh_chaosnet_power_on, "H11: the Chaosnet interface schematic; the microcode resets the interface before use").
+default(beh_chaosnet_power_on, "usim's: csr 0.").
+default_basis(beh_chaosnet_power_on, usim).
+
+behaviour(beh_chaosnet_chaos_interrupt, chaosnet, chaos_interrupt).
+statement(beh_chaosnet_chaos_interrupt, "The interface holds an interrupt request while csr bits 15 and 4, or bits 7 and 5, are both set. It presents the request, vector 270, only when interrupt-status bit 15 is clear, and does so after every csr write, a reception, a transmission, and every write of 766040 or 766042 (interrupts unibus_acceptance). The microcode ends its handler by recomputing the enables (uc-chaos 83-110).").
+cite_lines(beh_chaosnet_chaos_interrupt, iob, 118, 119).
+cite_lines(beh_chaosnet_chaos_interrupt, iob, 138, 139).
+cite_file(beh_chaosnet_chaos_interrupt, usim, "uch11.c", 136, 159).
+cite_file(beh_chaosnet_chaos_interrupt, usim, "bus-interface.c", 184, 200).
+cite_lines(beh_chaosnet_chaos_interrupt, uc_chaos, 83, 110).
+status(beh_chaosnet_chaos_interrupt, oracle_only).
+confirm(beh_chaosnet_chaos_interrupt, "H11: the Chaosnet interface's bus request logic").
+default(beh_chaosnet_chaos_interrupt, "usim's level request, presented as stated.").
+default_basis(beh_chaosnet_chaos_interrupt, usim).
+
+behaviour(beh_chaosnet_receive, chaosnet, receive).
+statement(beh_chaosnet_receive, "The host offers a received packet of 1 to 10000 words (4096 decimal), its data followed by the destination, source and CRC words; the device takes it only while receive_empty is set, whatever csr holds. Taking it: receive_buffer[0..n-1] holds the words, receive_size is n, receive_empty clears, receive_pointer is 0, csr bit 15 sets and the request is presented. A packet not taken stays with the host, outside the record. The host refuses a packet of another length at its interface.").
+cite_lines(beh_chaosnet_receive, iob, 108, 117).
+cite_file(beh_chaosnet_receive, usim, "adapter-events.c", 450, 472).
+cite_file(beh_chaosnet_receive, usim, "uch11.c", 117, 134).
+cite_file(beh_chaosnet_receive, usim, "uch11-local.c", 432, 479).
+status(beh_chaosnet_receive, unverified).
+discrepancy(beh_chaosnet_receive, "iob.text: the interface itself takes only packets for its host number or for host 0 (or any with match any destination), aborts one that arrives while the buffer is full and counts it in lost count. usim's peer filters by destination before offering, and offers only into an empty buffer. Live usim's local backend also offers only while the buffer is empty and CSR bit 4 (receive enable) is set (uch11-local.c 441-454); deterministic replay, the reference for lockstep, delivers whenever the buffer is empty, whatever the CSR holds (adapter-events.c 458-466), as stated. A reset or receiver clear (CSR bits 13, 3) with a packet unread leaves receive_size 0 and receive_empty clear, after which usim offers no further packet until a loopback or self-addressed one; the microcode's word count is bits 11-4 of the bit count, so a packet over 255 words (decimal) leaves words unread and reaches that state.").
+confirm(beh_chaosnet_receive, "Not observable in lockstep, where both take the logged packets at the same boundaries; H11 for the hardware").
+default(beh_chaosnet_receive, "usim's: the host filters and queues; the device takes a packet only when empty.").
+default_basis(beh_chaosnet_receive, usim).
+
+behaviour(beh_chaosnet_transmit, chaosnet, transmit).
+statement(beh_chaosnet_transmit, "A read of 764152 sends: with p = transmit_pointer, transmit_buffer[p] becomes host_address and transmit_buffer[p+1] the check word (check_word); the packet is words 0 to p+1. Then: if csr bit 1 (loopback) is set, or else if transmit_buffer[2] (the header's destination, chsncp 495-510) equals host_address, the packet is received at once whatever the receive state (receive_buffer takes it, receive_size p+2, receive_empty clear, receive_pointer 0, csr bit 15 set). Otherwise the packet goes to the host's network service, which drops it when no peer is attached. Finally transmit_pointer becomes 0, csr bit 7 sets and the request is presented. The transmission takes no time.").
+cite_lines(beh_chaosnet_transmit, iob, 104, 106).
+cite_lines(beh_chaosnet_transmit, iob, 147, 151).
+cite_file(beh_chaosnet_transmit, usim, "uch11.c", 168, 183).
+cite_file(beh_chaosnet_transmit, usim, "uch11-local.c", 283, 310).
+cite_lines(beh_chaosnet_transmit, chsncp, 495, 510).
+status(beh_chaosnet_transmit, unverified).
+discrepancy(beh_chaosnet_transmit, "iob.text: transmission waits for the cable, may abort on a collision (transmit aborted), and a loopback packet goes through the receiver's normal acceptance. usim completes every transmission at once, never aborts, and its loopback and self-addressed paths overwrite the receive buffer.").
+confirm(beh_chaosnet_transmit, "H11: the Chaosnet interface schematic; lockstep over a workload that sends to the machine itself").
+default(beh_chaosnet_transmit, "usim's, as stated.").
+default_basis(beh_chaosnet_transmit, usim).
+
+behaviour(beh_chaosnet_check_word, chaosnet, check_word).
+statement(beh_chaosnet_check_word, "The check word over the packet's words 0 to p (p+1 words, the source included) is the ones' complement of the end-around-carry sum of the words with their bytes swapped, as usim computes it on a little-endian host.").
+cite_lines(beh_chaosnet_check_word, iob, 147, 151).
+cite_file(beh_chaosnet_check_word, usim, "uch11.c", 91, 115).
+cite_file(beh_chaosnet_check_word, usim, "uch11.c", 177, 179).
+status(beh_chaosnet_check_word, unverified).
+discrepancy(beh_chaosnet_check_word, "iob.text: the interface appends a CRC word. usim appends this checksum instead.").
+confirm(beh_chaosnet_check_word, "H11: the CRC generator on the schematic; only loopback and self-addressed packets show the word to the guest").
+default(beh_chaosnet_check_word, "usim's checksum.").
+default_basis(beh_chaosnet_check_word, usim).
+
+% ---- interrupts ----
+
+interrupt(irq_processor_request, processor_request).
+statement(irq_processor_request, "The processor's interrupt request is the OR of interrupt-status bits 14 (Xbus) and 15 (Unibus) (cadr.json interrupt_control request). The microcode's handler reads the interrupt status, services a Unibus interrupt by its vector when bit 15 is set and the Xbus devices otherwise: the TV's flag first, then, while a disk command is outstanding, the disk's status bit 3. It clears bit 15 by writing 0 to 766042 and re-enables acceptance by writing 6000 to 766040.").
+cite_section(irq_processor_request, memo, "The Bus Interface", 1486, 1490).
+cite_file(irq_processor_request, usim, "ucode.c", 124, 130).
+cite_lines(irq_processor_request, uc_interrupt, 56, 70).
+cite_lines(irq_processor_request, uc_interrupt, 177, 183).
+cite_lines(irq_processor_request, uc_interrupt, 307, 332).
+cite_lines(irq_processor_request, uc_cold_disk, 757, 759).
+
+interrupt(irq_unibus_acceptance, unibus_acceptance).
+statement(irq_unibus_acceptance, "A Unibus device raises an interrupt with its vector. When interrupt-status bit 10 is set the bus interface accepts it at once: bits 9-2 take the vector's bits 9-2 and bit 15 is set, replacing any vector still pending. When bit 10 is clear the request is not accepted; whether the device keeps it and presents it again at the next write of 766040 or 766042 is the device's (its own contract). Bits 0, 11 and 12-13 have no effect, and no device has priority over another.").
+cite_section(irq_unibus_acceptance, memo, "The Bus Interface", 1455, 1499).
+cite_file(irq_unibus_acceptance, usim, "ucode.c", 132, 174).
+cite_file(irq_unibus_acceptance, usim, "bus-interface.c", 184, 200).
+status(irq_unibus_acceptance, unverified).
+discrepancy(irq_unibus_acceptance, "The memo: the bus interface arbitrates the Unibus, so disable-grant (bit 0) and the level (bits 12-13) gate which requests are granted, and interrupt-stops-grants (bit 11) sets bit 0 on acceptance so that no second interrupt is accepted before the first is serviced. usim ignores bits 0, 11 and 12-13 and overwrites a pending vector.").
+confirm(irq_unibus_acceptance, "H11: lockstep over a session with keyboard, mouse, clock and Chaosnet interrupts close together; the microcode writes 6000 (bit 11 set) after each service, so the two differ only when a second interrupt arrives before the first is serviced").
+default(irq_unibus_acceptance, "usim's, as stated.").
+default_basis(irq_unibus_acceptance, usim).
+
+interrupt(irq_xbus_line, xbus_line).
+statement(irq_xbus_line, "Interrupt-status bit 14 is a latch: it is set when an Xbus device raises its interrupt (the disk controller at a completion, done_interrupt; the TV by its own contract) and cleared only by a write of 0 to the disk controller's command register, or by a command write accepted outside the reset condition with bits 11 and 10 clear (a write of 16 leaves it). A device clearing its own request flag does not clear it.").
+cite_section(irq_xbus_line, memo, "The Bus Interface", 1483, 1490).
+cite_file(irq_xbus_line, usim, "ucode.c", 176, 194).
+cite_file(irq_xbus_line, usim, "disk-controller.c", 115, 128).
+cite_file(irq_xbus_line, usim, "tv.c", 158, 176).
+cite_file(irq_xbus_line, usim, "tv.c", 291, 314).
+status(irq_xbus_line, unverified).
+discrepancy(irq_xbus_line, "The memo: bit 14 is the Xbus interrupt-request line itself, read-only, so it reads 1 exactly while some Xbus device requests. usim latches it, sets it at each device's assertion and clears it only at a disk command write with both enables clear, so it can stay set after the TV's request is serviced. For the TV (vertical_interrupt) the CADR requests exactly while mode bits 3 and 4 are both set, however they were set and whatever clears them, while the model latches a request only at a tick with bit 3 set and drops it only at a disk command write. For example, a mode write that sets bit 3 while bit 4 is set, or bit 4 while bit 3 is set, requests at once on the CADR and nothing in the model until the next tick; a mode write or bus reset that clears bit 3 or bit 4 after a request ends the CADR's request but leaves bit 14 set; and a disk command write that clears bit 14 while bits 3 and 4 are still set leaves the CADR requesting. Every difference needs bit 3, which nothing in a boot sets (E12).").
+confirm(irq_xbus_line, "H11: lockstep over the boot and a session, comparing the interrupt status at each read and the microcode's interrupt entries").
+default(irq_xbus_line, "usim's latch.").
+default_basis(irq_xbus_line, usim).
+
+% ---- bus_reset ----
+
+bus_reset(rst_trigger, trigger).
+statement(rst_trigger, "A bus reset happens at every write of interrupt control with bit 28 set (cadr.json interrupt_control bus_reset gives the dispute and its default). It reaches the bus interface and every device; it does not reach the processor's mode register, main memory or the processor.").
+cite_section(rst_trigger, memo, "Interrupts and Sequence Breaks", 1769, 1772).
+cite_file(rst_trigger, usim, "uexec.c", 382, 393).
+cite_file(rst_trigger, usim, "bus-interface.c", 302, 320).
+cite_file(rst_trigger, usim, "main-memory.c", 170, 173).
+cite_lines(rst_trigger, uc_cold_disk, 10, 16).
+cite_lines(rst_trigger, promh, 355, 362).
+
+bus_reset(rst_bus_interface, bus_interface).
+statement(rst_bus_interface, "A bus reset clears the error status and leaves the interrupt status as it was.").
+cite_section(rst_bus_interface, memo, "The Bus Interface", 1419, 1422).
+cite_section(rst_bus_interface, memo, "Interrupts and Sequence Breaks", 1769, 1772).
+cite_file(rst_bus_interface, usim, "bus-interface.c", 302, 310).
+status(rst_bus_interface, unverified).
+discrepancy(rst_bus_interface, "The memo: a bus reset resets the bus interface without saying which bits; the error status is not cleared by power-up. usim clears the error status (and the debugger link's state, which the engine does not model) and leaves the interrupt status unchanged.").
+confirm(rst_bus_interface, "H11: the bus interface schematic; lockstep compares the registers after the PROM's and the microcode's resets").
+default(rst_bus_interface, "usim's, as stated.").
+default_basis(rst_bus_interface, usim).
+
+bus_reset(rst_disk_controller, disk_controller).
+statement(rst_disk_controller, "A bus reset leaves the disk controller and unit 0 unchanged.").
+cite_section(rst_disk_controller, memo, "The Bus Interface", 1654, 1657).
+cite_file(rst_disk_controller, usim, "disk-controller.c", 845, 848).
+status(rst_disk_controller, unverified).
+discrepancy(rst_disk_controller, "The memo: the Xbus reset line resets all devices. usim's disk controller ignores the bus reset.").
+confirm(rst_disk_controller, "H11: the controller schematic for XBUS.INIT; lockstep compares the controller's registers after the microcode's reset (each boot resets the bus before its first disk command)").
+default(rst_disk_controller, "usim's: no effect.").
+default_basis(rst_disk_controller, usim).
+
+bus_reset(rst_iob, iob).
+statement(rst_iob, "A bus reset leaves the I/O board unchanged.").
+cite_section(rst_iob, memo, "Interrupts and Sequence Breaks", 1769, 1772).
+cite_file(rst_iob, usim, "iob.c", 433, 436).
+cite_file(rst_iob, usim, "bus-interface.c", 302, 320).
+status(rst_iob, unverified).
+discrepancy(rst_iob, "The memo resets the busses, which on the Unibus is INIT to every device; iob.text gives no reset values. usim's I/O board ignores the bus reset.").
+confirm(rst_iob, "H11: the I/O board, TV and Chaosnet schematics for the reset line; lockstep compares the record after the microcode's reset").
+default(rst_iob, "usim's: no effect.").
+default_basis(rst_iob, usim).
+
+bus_reset(rst_tv, tv).
+statement(rst_tv, "A bus reset clears mode bit 4, the vertical flag, and leaves the rest of the TV unchanged, its memory included. On the CADR XBUS INIT clears the flag (schematic cadrtv/nxbctl E14 -CLR from RESET L, cadrtv/xbdata F15 XBUS INIT IN), while mode bits 3-0 (nxbctl F12) and the vertical spacing (cadrtv/ntvinc A07) clear only at power reset (E12); that the processor bus reset drives XBUS INIT rests on the memo (trigger).").
+cite_section(rst_tv, memo, "The Bus Interface", 1654, 1657).
+cite_file(rst_tv, usim, "tv.c", 376, 383).
+
+bus_reset(rst_chaosnet, chaosnet).
+statement(rst_chaosnet, "A bus reset leaves the Chaosnet interface unchanged; csr bit 13 is its own reset.").
+cite_section(rst_chaosnet, memo, "Interrupts and Sequence Breaks", 1769, 1772).
+cite_lines(rst_chaosnet, iob, 131, 133).
+cite_file(rst_chaosnet, usim, "bus-interface.c", 302, 320).
+status(rst_chaosnet, unverified).
+discrepancy(rst_chaosnet, "The memo resets the busses, which on the Unibus is INIT to every device. usim's interface has no bus reset (the I/O board's, which would reach it, is empty).").
+confirm(rst_chaosnet, "H11: the I/O board, TV and Chaosnet schematics for the reset line; lockstep compares the record after the microcode's reset").
+default(rst_chaosnet, "usim's: no effect.").
+default_basis(rst_chaosnet, usim).

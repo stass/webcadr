@@ -1,0 +1,220 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# One-off converter of profiles/100/devices.json to the facts files
+# profiles/100/devices.dl and profiles/100/documents.dl
+# (docs/profile-datalog.md section 9, step 1). Every JSON key maps to a
+# relation; a key with no mapping stops the conversion, so nothing is
+# dropped in silence.
+#
+#   tools/convert-devices-dl PROFILE-DIR
+
+require "json"
+
+module ConvertDevices
+  class Error < StandardError; end
+
+  HEADER = <<~DL
+    % SPDX-License-Identifier: MIT
+    % Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+    %
+  DL
+
+  # The prefix of each cited list's fact ids, and the relation its rows are.
+  KINDS = { "registers" => ["reg", "register"], "behaviour" => ["beh", "behaviour"],
+            "interrupts" => ["irq", "interrupt"], "bus_reset" => ["rst", "bus_reset"] }.freeze
+  REGISTER_ROW = %w[name address width read write power_on bus_reset].freeze
+  TEXT_MARKS = %w[statement confirm default safety census discrepancy].freeze
+  STATUSES = { "unverified" => "unverified", "oracle-only" => "oracle_only" }.freeze
+
+  module_function
+
+  def call(profile_dir)
+    table = JSON.parse(File.read(File.join(profile_dir, "devices.json")))
+    expect_keys(table, %w[table archive scope documents devs devices interrupts bus_reset], "the table")
+    raise Error, "not the devices table" unless table["table"] == "devices"
+
+    File.write(File.join(profile_dir, "documents.dl"), documents(table))
+    File.write(File.join(profile_dir, "devices.dl"), devices(table))
+  end
+
+  def documents(table)
+    forms = cited_forms(table)
+    archive = table.fetch("archive")
+    expect_keys(archive, %w[name sha256], "archive")
+    lines = [HEADER + <<~DL.chomp, "", fact("archive", str(archive["name"]), str(archive["sha256"]))]
+      % The documents the profile tables cite, each once, with the form its
+      % citations take (rules/metadata.dl says what must hold of them), and
+      % the release archive the release files come from.
+    DL
+    table.fetch("documents").each do |name, doc|
+      expect_keys(doc, %w[title file sha256 pin commit], "document #{name}")
+      lines << ""
+      lines << fact("document", sym(name), str(doc.fetch("title")))
+      lines << fact("release_file", sym(name), str(doc["file"]), str(doc["sha256"])) if doc["file"] || doc["sha256"]
+      lines << fact("commit", sym(name), str(doc["commit"])) if doc["commit"]
+      lines << fact("pin", sym(name), str(doc["pin"])) if doc["pin"]
+      lines << fact("cites_by", sym(name), forms.fetch(name, "lines"))
+    end
+    "#{lines.join("\n")}\n"
+  end
+
+  # The one form each document's citations take: section, file or lines.
+  def cited_forms(table)
+    entries(table).flat_map { |_, _, entry| entry.fetch("sources") }.group_by { _1.fetch("doc") }.to_h do |doc, cites|
+      forms = cites.map { form(_1) }.uniq
+      raise Error, "#{doc} is cited in forms #{forms.join(', ')}" unless forms.size == 1
+
+      [doc, forms.first]
+    end
+  end
+
+  def form(cite)
+    expect_keys(cite, %w[doc section file lines], "citation #{cite}")
+    raise Error, "#{cite}: a section and a file" if cite["section"] && cite["file"]
+
+    (cite["section"] && "section") || (cite["file"] && "file") || "lines"
+  end
+
+  def devices(table)
+    header = HEADER + <<~DL.chomp
+      % The device table: register semantics for the microinstruction
+      % emulator, and the device record DEVS (docs/device-contract.md,
+      % docs/microcode-engine.md 6.2). What must hold of these facts, and
+      % what each relation means, is rules/devices.dl with
+      % rules/metadata.dl; docs/profile-datalog.md is the design.
+      %
+      #{wrap("Scope: " + table.fetch("scope"))}
+    DL
+    [header, devs(table.fetch("devs")), *table.fetch("devices").map { device(_1) },
+     *%w[interrupts bus_reset].map { |list| cited_list(list, table.fetch(list)) }].join("\n\n") + "\n"
+  end
+
+  def devs(spec)
+    expect_keys(spec, %w[design version statement blocks reserved_words], "devs")
+    ["% ---- The device record ----",
+     fact("devs_record", spec.fetch("version"), spec.fetch("reserved_words"), str(spec.fetch("design")),
+          str(spec.fetch("statement"))),
+     *spec.fetch("blocks").each_with_index.map do |block, ordinal|
+       expect_keys(block, %w[tag device], "devs block")
+       fact("devs_block", sym(block.fetch("device")), str(block.fetch("tag")), ordinal)
+     end].join("\n")
+  end
+
+  def device(spec)
+    expect_keys(spec, %w[name bus cadr io_devices registers behaviour devs_fields], "device")
+    name = spec.fetch("name")
+    lines = ["% ---- Device #{name} ----", fact("device", sym(name), sym(spec.fetch("bus")))]
+    spec.fetch("cadr").each do |ref|
+      expect_keys(ref, %w[section name], "#{name} cadr")
+      lines << fact("device_cadr", sym(name), str(ref.fetch("section")), str(ref.fetch("name")))
+    end
+    spec.fetch("io_devices").each { lines << fact("device_io", sym(name), str(_1)) }
+    lines << "" << "% Device record fields of #{name}, in block order."
+    spec.fetch("devs_fields").each_with_index { |field, ordinal| lines.concat(devs_field(name, field, ordinal)) }
+    [lines.join("\n"), cited_list("registers", spec.fetch("registers"), device: name),
+     cited_list("behaviour", spec.fetch("behaviour"), device: name)].join("\n\n")
+  end
+
+  def devs_field(device, spec, ordinal)
+    expect_keys(spec, %w[name width mask rule count reserved bits bounds], "#{device} devs field")
+    name = spec.fetch("name")
+    lines = [fact("devs_field", sym(device), ordinal, sym(name), spec.fetch("count", 1), spec.fetch("width"),
+                  octal(spec.fetch("mask")), str(spec.fetch("rule")))]
+    lines << fact("devs_reserved", sym(device), sym(name)) if spec["reserved"] == true
+    raise Error, "#{name}: reserved is not true" if spec.key?("reserved") && spec["reserved"] != true
+
+    spec.fetch("bits", []).each do |bit|
+      expect_keys(bit, %w[bit name], "#{name} bit")
+      lines << fact("devs_bit", sym(device), sym(name), bit.fetch("bit"), sym(bit.fetch("name")))
+    end
+    if (bounds = spec["bounds"])
+      expect_keys(bounds, %w[buffer max], "#{name} bounds")
+      lines << fact("devs_bound", sym(device), sym(name), sym(bounds.fetch("buffer")), bounds.fetch("max"))
+    end
+    lines
+  end
+
+  def cited_list(list, entries, device: nil)
+    prefix, relation = KINDS.fetch(list)
+    title = device ? "% ---- #{device} #{list} ----" : "% ---- #{list} ----"
+    [title, *entries.map { entry(prefix:, relation:, device:, spec: _1) }].join("\n\n")
+  end
+
+  def entry(prefix:, relation:, device:, spec:)
+    name = spec.fetch("name")
+    id = [prefix, device, name].compact.join("_")
+    main = case relation
+           in "register" then [sym(id), sym(device), sym(name), octal(spec.fetch("address")), spec.fetch("width"),
+                               *%w[read write power_on bus_reset].map { str(spec.fetch(_1)) }]
+           in "behaviour" then [sym(id), sym(device), sym(name)]
+           in "interrupt" | "bus_reset" then [sym(id), sym(name)]
+           end
+    row_keys = relation == "register" ? REGISTER_ROW : %w[name]
+    marks = spec.reject { |key, _| row_keys.include?(key) }.flat_map { |key, value| mark(id, relation, key, value) }
+    [fact(relation, *main), *marks].join("\n")
+  end
+
+  def mark(id, relation, key, value)
+    case [key, value]
+    in [String => k, String] if TEXT_MARKS.include?(k) then [fact(k, sym(id), str(value))]
+    in ["sources", Array] then value.map { citation(id, _1) }
+    in ["status", String] then [fact("status", sym(id), STATUSES.fetch(value))]
+    in ["default_basis", String] then [fact("default_basis", sym(id), sym(value))]
+    in ["last", String] if relation == "register" then [fact("register_last", sym(id), octal(value))]
+    in ["io", Array] if relation == "register" then value.map { fact("register_io", sym(id), str(_1)) }
+    in ["layout", String] if relation == "register" then [fact("register_layout", sym(id), str(value))]
+    in ["devs", Array] if relation == "register" then value.map { fact("register_devs", sym(id), sym(_1)) }
+    else raise Error, "#{id}: no relation for the key #{key}"
+    end
+  end
+
+  def citation(id, cite)
+    first, last = cite.fetch("lines")
+    raise Error, "#{id}: #{cite}" unless cite["lines"].size == 2
+
+    doc = sym(cite.fetch("doc"))
+    case form(cite)
+    in "section" then fact("cite_section", sym(id), doc, str(cite["section"]), first, last)
+    in "file" then fact("cite_file", sym(id), doc, str(cite["file"]), first, last)
+    in "lines" then fact("cite_lines", sym(id), doc, first, last)
+    end
+  end
+
+  # [list, device, entry] for every cited entry.
+  def entries(table) =
+    table.fetch("devices").flat_map { |d| %w[registers behaviour].flat_map { |l| d.fetch(l).map { [l, d["name"], _1] } } } +
+    %w[interrupts bus_reset].flat_map { |l| table.fetch(l).map { [l, nil, _1] } }
+
+  def expect_keys(hash, allowed, where)
+    extra = hash.keys - allowed
+    raise Error, "#{where}: no relation for the keys #{extra.join(', ')}" unless extra.empty?
+  end
+
+  def wrap(text) = text.scan(/\S.{0,68}(?=\s|\z)/).map { "% #{_1}" }.join("\n")
+
+  def fact(relation, *args) = "#{relation}(#{args.join(', ')})."
+
+  def sym(name)
+    raise Error, "not a symbol: #{name.inspect}" unless name.match?(/\A[a-z][A-Za-z0-9_]*\z/)
+
+    name
+  end
+
+  def str(text)
+    raise Error, "not a one-line ASCII string: #{text.inspect}" unless text.is_a?(String) && text.ascii_only? &&
+                                                                     !text.match?(/[\\"\x00-\x1f]/)
+
+    "\"#{text}\""
+  end
+
+  def octal(text)
+    raise Error, "not octal: #{text.inspect}" unless text.match?(/\A[0-7]+\z/)
+
+    "0o#{text}"
+  end
+end
+
+ConvertDevices.call(ARGV.fetch(0)) if $PROGRAM_NAME == __FILE__

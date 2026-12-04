@@ -1,0 +1,69 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% The documents the profile tables cite, each once, with the form its
+% citations take (rules/metadata.dl says what must hold of them), and
+% the release archive the release files come from.
+
+archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+
+document(memo, "AI Memo 528, The CADR Microprocessor (release copy)").
+release_file(memo, "sys/doc/cadr.text", "31b3788fe5a0c468ae058232b03d5c75f2d543ab7986038f5693e75e1e5152c1").
+cites_by(memo, section).
+
+document(disk, "Programming the disk controller").
+release_file(disk, "sys/doc/disk.text", "7e79abe9df8563dcc5c5289ddd5b8feeef2245cda453345ea3bb3c63ab3387c4").
+cites_by(disk, lines).
+
+document(promh, "CADR PROM microcode source").
+release_file(promh, "sys/ucadr/promh.text", "305d367e86b17029075a327c42157ab76415f0ad9b32fad571e722d94c187072").
+cites_by(promh, lines).
+
+document(uc_cadr, "Microcode hardware assignments").
+release_file(uc_cadr, "sys/ucadr/uc-cadr.lisp", "6d5ff406ff821168eb1b1b95ff931c6aa372f1d6cb22ea82c891068bca9d3d18").
+cites_by(uc_cadr, lines).
+
+document(uc_disk, "Microcode disk routines").
+release_file(uc_disk, "sys/ucadr/uc-disk.lisp", "90a6e8175115d4e1bae0eacab6cc499dd7a6f47dd7a7b0b40b6d27d4326ca61d").
+cites_by(uc_disk, lines).
+
+document(uc_interrupt, "Microcode interrupt handler").
+release_file(uc_interrupt, "sys/ucadr/uc-interrupt.lisp", "41fb86623bb304da41cdbe529c49b5d996415bac3080b5a0d43f4eb2d1b9c435").
+cites_by(uc_interrupt, lines).
+
+document(uc_cold_disk, "Microcode cold boot").
+release_file(uc_cold_disk, "sys/ucadr/uc-cold-disk.lisp", "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2").
+cites_by(uc_cold_disk, lines).
+
+document(iob, "Programming documentation on the I/O board").
+release_file(iob, "sys/doc/iob.text", "a7ec7e7f03a8745d42e92cbeaf4097643c6831a778427548d70d8187af86b6c1").
+cites_by(iob, lines).
+
+document(uc_chaos, "Microcode Chaosnet interrupt handler").
+release_file(uc_chaos, "sys/ucadr/uc-chaos.lisp", "6f74c15b8998c08d3f24c7556ece4354f95bea98fade535310719b4d63f2e730").
+cites_by(uc_chaos, lines).
+
+document(uc_track_mouse, "Microcode mouse tracking").
+release_file(uc_track_mouse, "sys/ucadr/uc-track-mouse.lisp", "38ca491fe7e8b0fc760492ff2fda0375da9f887434fed04fcadcbff6f3bbf459").
+cites_by(uc_track_mouse, lines).
+
+document(chsncp, "Chaosnet NCP (packet layout)").
+release_file(chsncp, "sys/network/chaos/chsncp.lisp", "5eff2295f6cf9c62d8e54f534a76d5da523260cb00e46369d83dd18e793f3f7c").
+cites_by(chsncp, lines).
+
+document(mouse_lisp, "Lisp mouse handling").
+release_file(mouse_lisp, "sys/window/mouse.lisp", "711b95e6c5c56f62ef7f6520fe7f1d21aac2f59b1514dae12967a5cf5ba5eeab").
+cites_by(mouse_lisp, lines).
+
+document(rddefs, "Reader definitions (character names)").
+release_file(rddefs, "sys/io/rddefs.lisp", "9bf50a19a9c21d2385246b5ba5f4ca704bfc27e37e5dd9fb00bbc7e745e811bb").
+cites_by(rddefs, lines).
+
+document(serial, "Serial interface").
+release_file(serial, "sys/io1/serial.lisp", "5aeef843a550770981a487673372aabfa7156a5299966e79d99f33035f00277b").
+cites_by(serial, lines).
+
+document(usim, "usim, the reference simulator (project fork)").
+commit(usim, "b25bfb7194071fc1429bf6ccd37c8fc1bb529930").
+pin(usim, "reference/usim.pin").
+cites_by(usim, file).

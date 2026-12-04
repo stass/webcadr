@@ -3,6 +3,7 @@
 # frozen_string_literal: true
 
 require "open3"
+require "set"
 require_relative "error"
 
 module LM
@@ -51,6 +52,7 @@ module LM
     def load(facts:, rules:, stated:, columns:, awk: ENV.fetch("AWK", "awk"))
       facts.each { check_facts_only(_1, stated) }
       relations = parse(export(facts + rules, awk:))
+      check_ids_are_facts(relations)
       columns.to_h { |name, types| [name, typed(name, relations, types)] }
     end
 
@@ -64,6 +66,20 @@ module LM
       raise Error, "awklog rejected #{files.map(&:inspect).join(' ')}:\n#{err}" unless status.success?
 
       out
+    end
+
+    # Every row of a relation whose first column is named id is a fact: its
+    # id has the row fact(id, relation) (docs/profile-datalog.md section 2),
+    # so a cited relation a rules file leaves out of fact, which would
+    # escape every constraint over fact, fails here.
+    def check_ids_are_facts(relations)
+      named = relations.fetch("fact", Relation.new(columns: [], rows: [])).rows.to_set
+      relations.each do |name, relation|
+        next unless relation.columns.first == "id"
+
+        missing = relation.rows.find { !named.include?([_1.first, name]) }
+        raise Error, "#{name}(#{missing.first}, ...) has no row fact(#{missing.first}, #{name})" if missing
+      end
     end
 
     def check_facts_only(path, stated)
@@ -128,6 +144,6 @@ module LM
     def unescape(cell) =
       cell.gsub(/\\(.?)/) { ESCAPES.fetch(Regexp.last_match(1)) { raise Error, "bad escape in #{cell.inspect}" } }
 
-    private_class_method :check_facts_only, :parse, :block_head, :truth, :relation, :typed, :unescape
+    private_class_method :check_ids_are_facts, :check_facts_only, :parse, :block_head, :truth, :relation, :typed, :unescape
   end
 end
