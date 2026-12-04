@@ -597,7 +597,7 @@ that falls outside or between its packages.
 - [Low] tools/lib/lm/state_layout.rb: the model does not check that a
   `value` field is u8 to u64, that a mask fits its type, or that a
   `bounds` field has count 1; nothing breaks today.
-- [Low] docs/microcode-engine.md (kept-code list), docs/lockstep.md 3,
+- [Low] docs/microcode-engine.md (kept-code list),
   profiles/100/README.md (the `state.json` description),
   docs/microcode-notes/*.md: still name src/image/load.c, save.c,
   load_disk.c, tools/lm/checkpoint.c or `state.json`, which the version 3
@@ -688,6 +688,25 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Low] design.md 799-800, 828-831, docs/microcode-engine.md 1165, 1361, 1612:
+  name `lm run`, `lm compare` (T0 from a state image against a reference
+  trace) and `lm trace --micro`, which do not exist; the tree has
+  `lm trace-compare` and `lm micro-record`. Decide whether tracing from a
+  state image is still the target, and edit the design in place (spec role).
+- [Low] tools/lm/events.h, events.c, lockstep.h, lockstep.c, include/lm/interp.h,
+  include/lm/mem.h, tests/unit/test_lockstep.c, test_resident.c,
+  tests/fuzz/fuzz_events.c, fuzz_trace.c: comments cite sections of
+  docs/lockstep.md (2.1, 3, 4, 5.3, 9) that docs/lockstep.md does not have;
+  so do docs/microcode-notes/boot-contract.md (lines 9, 28, 418) and
+  pager-contract.md (604). Point them at docs/lockstep.md 2 and 3 (the commands, the trace and
+  the event log limits) or at reference.md.
+- [Low] tools/lm/trace.c, tools/lm/cut.c, tools/lm/state.c: no test checks
+  the text `lm trace` writes (exit 0), runs `lm trace-compare`, runs the
+  `lm cut` command line or checks the summary `lm state IMAGE` prints, and
+  none compares an `lm trace` with the reference's trace
+  (docs/lockstep.md 5 and 7). Add reference-gated cases beside
+  test_boot_screen.rb: boundary 1 needs the release disk, not the blank
+  disk of test_lm_micro.rb.
 - [Low] `vtime` at a `stop_at` boundary: `lm boot --boundaries 150000000`
   stops with `vtime` 150742998 (icount 149999999, 743000 clock reads),
   while the reference's log at the same stop says `virtual time

@@ -339,7 +339,7 @@ and S3.5i pair.
 | `docs/machine-contract.md` | The step, each instruction class, memory cycles, the instruction stream, the fetch source, reset | S2.1 |
 | `docs/micro-record.md` | The micro record format and the fork's micro trace | S2.10 |
 | `docs/device-contract.md` | Device registers, the device record's layout, each device's reset | S2.2 |
-| `docs/lockstep.md` | `lm run`, `lm trace`, `lm compare`; the boundary record and the micro record; narrowing a divergence; the roles of engine 4.4 | S2.7d |
+| `docs/lockstep.md` | The lockstep commands (`lm boot`, `lm trace`, `lm trace-compare`, `lm micro-record`, `lm micro-compare`, `lm state-diff`, `lm cut`); the boundary trace and the micro record; narrowing a divergence; the roles of engine 4.4 | S2.7d |
 | `docs/fixtures.md` | Version 3 fixture windows, the builder, how a fixture runs | S2.8 |
 | `docs/compatibility.md` | Oracle-only facts, tested workloads, known gaps and limits | S3.8 |
 | `docs/microcode-notes/` | The instruction, numbers, callee, nonlocal-exit, stack-group, allocator, pager and boot contracts, kept as notes that specify no code | S2.0b |

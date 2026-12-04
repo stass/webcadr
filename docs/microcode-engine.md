@@ -608,8 +608,9 @@ contract has right. Telling which usually means reading what the
 microcode does at that address, which the implementation role may not do.
 The work is split in three:
 
-1. **Locating** is mechanical and open to both roles. `lm compare` and
-   the micro record (7.3) give the first differing step: its count, its
+1. **Locating** is mechanical and open to both roles. `lm state-diff` and
+   `lm trace-compare` bracket the divergence; `lm micro-compare` and the
+   micro record (7.3) give the first differing step: its count, its
    address, the raw 48-bit word executed, that word's fields as
    `cadr.json` decodes them, and the state values that differ. The
    implementation role may see all of these (decision O9): an executed
@@ -886,8 +887,8 @@ word's `m_address` is the record's `M-INST-BUFFER` address (M 31 for
 microcode 323); the miscellaneous function is 3; word bit 4 is 1; and
 interrupt-control bit 29 is 0. At a boundary of any other shape the
 trace ends with a report naming the step and the word, as the
-adapter's run does. Digests and the three commands
-are as `docs/lockstep.md` defines them.
+adapter's run does. The digest, the trace lines and the commands that
+write and compare them are as `docs/lockstep.md` defines them.
 
 ### 7.2 What is compared
 
@@ -907,7 +908,7 @@ window of steps, which may start at power-on: for each step its count,
 address and the next two, the 48-bit word executed after OA modification,
 the destination and value an ALU or BYTE step wrote, and the sequencing,
 PDL, SPC, memory-interface and interrupt registers after it. A digest per
-N steps covers runs too long to record line by line. `lm trace --micro`
+N steps covers runs too long to record line by line. `lm micro-record`
 writes the same record, and the first differing line is the divergence.
 Section 4.4 says who reads the result.
 
