@@ -61,6 +61,20 @@ class TestDiskRules < Minitest::Test
     assert_match(/outside 0\.\.4294967295/, rejection(["disk_value(disk_band_header_block, 1).",
                                                        "disk_value(disk_band_header_block, -1)."]))
 
+  def test_a_block_of_two_to_the_sixteen_words_is_rejected =
+    assert_violates("constant_range", ["disk_value(disk_block_words, 256).", "disk_value(disk_block_words, 65536)."])
+
+  def test_an_empty_block_is_rejected =
+    assert_violates("constant_range", ["disk_value(disk_block_words, 256).", "disk_value(disk_block_words, 0)."])
+
+  def test_a_header_block_past_two_to_the_sixteen_is_rejected =
+    assert_violates("constant_range", ["disk_value(disk_band_header_block, 1).",
+                                       "disk_value(disk_band_header_block, 65536)."])
+
+  def test_a_first_descriptor_word_past_two_to_the_sixteen_is_rejected =
+    assert_violates("constant_range", ["disk_value(disk_partition_first_word, 130).",
+                                       "disk_value(disk_partition_first_word, 65537)."])
+
   def test_three_halfwords_a_word_are_rejected =
     assert_violates("encoding_halfwords", ["disk_value(disk_halfwords_per_word, 2).", "disk_value(disk_halfwords_per_word, 3)."])
 
@@ -90,6 +104,21 @@ class TestDiskRules < Minitest::Test
 
   def test_a_pack_name_with_a_backslash_is_rejected =
     assert_violates("c_string_safe", ['"Trident T-80"', '"Trident\\\\T-80"'])
+
+  def test_a_space_kind_name_with_a_quote_is_rejected =
+    assert_violates("c_string_safe", ['"%REGION-SPACE-OLD"', '"%REGION\\"OLD"'])
+
+  def test_a_label_block_past_two_to_the_sixteen_is_rejected =
+    assert_match(/outside 0\.\.65536/, rejection([/^disk_label_block\(0, \d+\)\./, "disk_label_block(0, 65537)."]))
+
+  def test_a_pack_name_with_a_tab_is_rejected =
+    assert_violates("c_string_printable", ['"Trident T-80"', '"Trident\\tT-80"'])
+
+  def test_a_pack_name_outside_ascii_is_rejected =
+    assert_violates("c_string_printable", ['"Trident T-80"', "\"Trident T-80\u00e9\""])
+
+  def test_a_pack_name_past_the_printable_check_is_rejected =
+    assert_violates("c_string_length", ['"Trident T-80"', "\"#{'T' * 65}\""])
 
   # ---- The label ----
   def test_label_pages_unlike_its_blocks_are_rejected =
@@ -139,6 +168,18 @@ class TestDiskRules < Minitest::Test
   def test_a_label_without_a_version_field_is_rejected =
     assert_violates("version_field", ["(disk_label_field_version, version, 1, fixnum)",
                                       "(disk_label_field_version, edition, 1, fixnum)"])
+
+  def test_a_label_without_its_version_test_is_rejected =
+    assert_violates("version_tested", without("disk_read_check_2"))
+
+  def test_a_label_without_its_check_word_tests_is_rejected =
+    assert_violates("check_tested", without("disk_read_check_0"))
+
+  def test_a_label_without_its_high_check_word_test_is_rejected =
+    assert_violates("check_high_tested", without("disk_read_check_1"))
+
+  def test_a_pack_name_with_a_trigraph_is_rejected =
+    assert_violates("c_string_safe", ['"Trident T-80"', '"Trident ??/T-80"'])
 
   def test_a_test_of_another_word_is_rejected =
     assert_violates("read_check_word", ["disk_read_check(disk_read_check_2, 2, 1).", "disk_read_check(disk_read_check_2, 6, 1)."])
@@ -198,6 +239,9 @@ class TestDiskRules < Minitest::Test
   # ---- The band header ----
   def test_a_header_word_the_reader_does_not_read_is_rejected =
     assert_violates("header_word_unread", ['"%SYS-COM-BAND-FORMAT")', '"%SYS-COM-BAND-FORMATS")'])
+
+  def test_two_header_words_of_one_name_are_rejected =
+    assert_violates("header_word_twice", ['"%SYS-COM-HIGHEST-VIRTUAL-ADDRESS")', '"%SYS-COM-VALID-SIZE")'])
 
   def test_a_missing_header_word_is_rejected =
     assert_violates("header_word_missing", without("disk_header_word_sys_com_desired_microcode_version(_word)?"))

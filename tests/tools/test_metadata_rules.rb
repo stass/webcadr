@@ -62,6 +62,8 @@ class TestMetadataRules < Minitest::Test
   SOURCE = 'source(test_from0, name, "PAGE-SIZE").'
   CITE = 'cite_line(test_from0, "sys/cold/qcom.lisp", 788).'
   CITED_FILE = %(cited_file("sys/cold/qcom.lisp", "#{QCOM_SHA}").).freeze
+  # A cited file documents.dl does not list, so its digest is checked alone.
+  UC_CITED_FILE = %(cited_file("#{UC}", "#{UC_SHA}").).freeze
 
   def load(text)
     Dir.mktmpdir do |dir|
@@ -112,10 +114,11 @@ class TestMetadataRules < Minitest::Test
   def test_a_cited_file_outside_sys_is_rejected =
     assert_violates("release_path", [%("#{QCOM}"), %("#{QCOM.sub('sys/', 'src/')}")])
 
-  def test_a_short_digest_is_rejected = assert_violates("digest_length", [CITED_FILE, CITED_FILE.sub("a380", "a38")])
+  def test_a_short_digest_is_rejected =
+    assert_violates("digest_length", [UC_CITED_FILE, UC_CITED_FILE.sub("bbbb", "bbb")])
 
   def test_a_digest_with_a_byte_that_is_not_lowercase_hex_is_rejected =
-    assert_violates("digest_hex", [CITED_FILE, CITED_FILE.sub("a380", "A380")])
+    assert_violates("digest_hex", [UC_CITED_FILE, UC_CITED_FILE.sub("bbbb", "Bbbb")])
 
   def test_one_file_with_two_digests_is_rejected =
     assert_match(/cited_file: 2 rows for file=.* \(lone per file\)/,

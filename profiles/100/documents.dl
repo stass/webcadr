@@ -35,6 +35,18 @@ document(uc_cold_disk, "Microcode cold boot").
 release_file(uc_cold_disk, "sys/ucadr/uc-cold-disk.lisp", "e3bd8ec79584232bad6b91d273f6e74dc8fe13d9812e8963a344fc1b69dad5a2").
 cites_by(uc_cold_disk, lines).
 
+document(qcom, "Cold-load communication area and band constants").
+release_file(qcom, "sys/cold/qcom.lisp", "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+cites_by(qcom, lines).
+
+document(disk_io, "Disk label and partition routines").
+release_file(disk_io, "sys/io/disk.lisp", "59b099c7e368aec1d690f99cf9d3ecd2c8477cfcde1f86376cf9633eee40c107").
+cites_by(disk_io, lines).
+
+document(dledit, "Disk label editor").
+release_file(dledit, "sys/io/dledit.lisp", "874ed59ad54d887120d56d0481c1c3e75587951994bedbe7d02aec5e3fac652e").
+cites_by(dledit, lines).
+
 document(iob, "Programming documentation on the I/O board").
 release_file(iob, "sys/doc/iob.text", "a7ec7e7f03a8745d42e92cbeaf4097643c6831a778427548d70d8187af86b6c1").
 cites_by(iob, lines).

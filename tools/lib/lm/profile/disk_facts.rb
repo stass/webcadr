@@ -18,11 +18,18 @@ module LM
       MARKS = %w[status confirm default default_basis safety census discrepancy rule statement note].freeze
 
       # The record's values, read by path; every path read is remembered so
-      # unread asks for the values no mapping took.
+      # unread asks for the values no mapping took. Only a scalar (a leaf)
+      # counts as read: reading a Hash or Array reads none of its keys, so a
+      # key a mapping does not name stays unread and fails the write. An
+      # optional key holding null writes no fact; a required one fails.
       class Record
+        # The digest of each release file the citations read name.
+        attr_reader :files
+
         def initialize(document)
           @document = document
           @read = Set.new
+          @files = {}
         end
 
         def [](*path)
@@ -35,7 +42,17 @@ module LM
 
         def key?(*path, key) = @document.dig(*path)&.key?(key)
 
-        def unread = leaves(@document, []).reject { |leaf| leaf.each_index.any? { @read.include?(leaf[0.._1]) } }
+        # The citation at path ({"file", "line", "sha256"}), its file's
+        # digest kept; a file cited with two digests fails.
+        def citation(*path)
+          file, line, sha256 = %w[file line sha256].map { self[*path, _1] }
+          raise ExtractError, "disk: #{path.join('.')} is not a citation" unless [file, line, sha256].all?
+
+          @files.merge!(file => sha256) { |_, a, b| a == b ? a : raise(ExtractError, "disk: #{file} has two digests") }
+          { "file" => file, "line" => line }
+        end
+
+        def unread = leaves(@document, []).reject { @read.include?(_1) }
 
         private
 
@@ -52,29 +69,18 @@ module LM
       # The text of disk.dl for document, the disk table's record.
       def write(document)
         record = Record.new(document)
-        archive = LM::Disk::Archive.new(**record["archive"].transform_keys(&:to_sym))
+        table = record["table"]
+        raise ExtractError, "disk: the record is of table #{table.inspect}" unless table == "disk"
+
+        archive = LM::Disk::Archive.new(**LM::Disk::Archive.members.to_h { [_1, record["archive", _1.to_s]] })
         sections = sections(record)
-        record.unread.then { raise ExtractError, "disk: no fact holds #{_1.map { |p| p.join('.') }.join(', ')}" if _1.any? }
-        Facts.write(table: "disk", archive:,
-                    files: files(document), schema: LM::Disk::COLUMNS, sections:)
+        unread = record.unread
+        raise ExtractError, "disk: no fact holds #{unread.map { _1.join('.') }.join(', ')}" if unread.any?
+
+        Facts.write(table: "disk", archive:, files: record.files, schema: LM::Disk::COLUMNS, sections:)
       end
 
-      # Every release file a citation names, with its digest.
-      def files(value) =
-        case value
-        in Hash if value.keys.sort == %w[file line sha256] then value.values_at("file", "sha256").then { [_1].to_h }
-        in Hash then digests(value.values)
-        in Array then digests(value)
-        else {}
-        end
-
-      def digests(values) =
-        values.map { files(_1) }.reduce({}) do |all, more|
-          all.merge(more) { |file, a, b| a == b ? a : raise(ExtractError, "disk: #{file} has two digests") }
-        end
-
       def sections(record)
-        record["table"]
         [Facts::Section.new(comment: "Constants, each cited where the release states it", facts: constants(record)),
          Facts::Section.new(comment: "How the disk tools address a word", facts: word_encoding(record)),
          Facts::Section.new(comment: "The label editor's pack types (PACK-TYPES)", facts: geometry(record)),
@@ -86,7 +92,8 @@ module LM
 
       # The fact of relation with id, its citation at path and its marks.
       def cited(record, relation, id, citation, **values) =
-        [Facts.fact(relation, id:, **values), Facts.cite(id, record[*citation]), *marks(record, id, citation[0...-1])]
+        [Facts.fact(relation, id:, **values), Facts.cite(id, record.citation(*citation)),
+         *marks(record, id, citation[0...-1])]
 
       def marks(record, id, path) =
         MARKS.select { record.key?(*path, _1) }.map do |key|
@@ -100,7 +107,7 @@ module LM
 
       def constants(record) =
         LM::Disk::CONSTANTS.flat_map do |id, (value, citation)|
-          [Facts.fact("disk_value", id:, value: record[*value]), Facts.cite(id, record[*citation])]
+          [Facts.fact("disk_value", id:, value: record[*value]), Facts.cite(id, record.citation(*citation))]
         end
 
       # The character order is derived from cited values: the check word and
@@ -115,7 +122,8 @@ module LM
                   else
                     Facts.fact("disk_cited_halfword", id: from, halfword: record[*element, "halfword"])
                   end
-          [value, Facts.cite(from, record[*element, "citation"]), Facts.fact("derived_from", fact: id, source: from)]
+          [value, Facts.cite(from, record.citation(*element, "citation")),
+           Facts.fact("derived_from", fact: id, source: from)]
         end
         [Facts.fact("disk_high_halfword", position: record["word_encoding", "high_halfword", "position"],
                                           size: record["word_encoding", "high_halfword", "size"]),
@@ -126,7 +134,7 @@ module LM
       def geometry(record)
         list = :disk_geometry
         [Facts.fact("source", id: list, kind: :list, name: record["geometry", "list"]),
-         Facts.cite(list, record["geometry", "citation"]),
+         Facts.cite(list, record.citation("geometry", "citation")),
          *record.each_index("geometry", "entries").flat_map do |entry|
            name = record[*entry, "name"]
            cited(record, "disk_pack", Facts.id(:disk_pack, name), [*entry, "citation"],
@@ -137,7 +145,7 @@ module LM
 
       def label(record)
         blocks = :disk_label_blocks
-        [Facts.fact("disk_label_blocks", id: blocks), Facts.cite(blocks, record["label", "blocks_citation"]),
+        [Facts.fact("disk_label_blocks", id: blocks), Facts.cite(blocks, record.citation("label", "blocks_citation")),
          *record.each_index("label", "blocks").map { Facts.fact("disk_label_block", ordinal: _1.last, block: record[*_1]) },
          *cited(record, "disk_label_check", :disk_label_check, %w[label check citation],
                 **%w[word characters value].to_h { [_1.to_sym, record["label", "check", _1]] }),
@@ -219,7 +227,8 @@ module LM
         [*cited(record, "disk_header_word", id, [*path, "citation"], ordinal: path.last, listed_at:,
                                                                      word: record[*path, "word"],
                                                                      read: record[*path, "read"].to_sym),
-         Facts.fact("source", id: listed_at, kind: :name, name:), Facts.cite(listed_at, record[*path, "word_citation"])]
+         Facts.fact("source", id: listed_at, kind: :name, name:),
+         Facts.cite(listed_at, record.citation(*path, "word_citation"))]
       end
 
       # The page number: the mask and shift, the shift cited apart where the
@@ -230,7 +239,7 @@ module LM
         [*cited(record, "disk_page_number", :disk_band_page_number, [*path, "citation"],
                 mask: Facts::Octal.new(value: record[*path, "mask"]), shift: record[*path, "shift"], shift_field:),
          Facts.fact("source", id: shift_field, kind: :name, name: record[*path, "shift_field"]),
-         Facts.cite(shift_field, record[*path, "shift_citation"])]
+         Facts.cite(shift_field, record.citation(*path, "shift_citation"))]
       end
 
       def bits(record, id, path)
@@ -240,7 +249,7 @@ module LM
          *name]
       end
 
-      private_class_method :files, :digests, :sections, :cited, :marks, :constants, :word_encoding, :geometry, :label,
+      private_class_method :sections, :cited, :marks, :constants, :word_encoding, :geometry, :label,
                            :read_check, :field, :partition_table, :band, :header_word, :page_number, :bits
     end
   end

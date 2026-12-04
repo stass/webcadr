@@ -75,14 +75,16 @@ def extract(name, extractor, archive)
   # (docs/profile-datalog.md section 9) deletes it. Every text is made
   # before any is written.
   mapping = FACTS[name]
-  facts = mapping || extractor.respond_to?(:facts)
+  own_facts = extractor.respond_to?(:facts)
+  raise LM::Error, "#{name}: both a mapping and its extractor write facts" if mapping && own_facts
+
   json = LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:))
   outputs = {}
-  outputs["#{name}.json"] = json if !facts || File.exist?(File.join(PROFILE, "#{name}.json"))
+  outputs["#{name}.json"] = json if !(mapping || own_facts) || File.exist?(File.join(PROFILE, "#{name}.json"))
   if mapping
     # A mapping reads the record as its JSON text holds it: plain values.
     outputs["#{name}.dl"] = mapping.write(JSON.parse(json))
-  elsif facts
+  elsif own_facts
     outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: files.to_h { [_1.path, _1.sha256] },
                                                     schema: extractor::SCHEMA, sections: extractor.facts(sections))
   end

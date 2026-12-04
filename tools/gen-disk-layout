@@ -69,7 +69,7 @@ module GenDiskLayout
   def packs(types) = [
     "/* The label editor's pack types: X(name, cylinders, heads, blocks per track, blocks per cylinder, blocks). */",
     "#define LM_DISK_PACK_TYPES(X) \\",
-    *types.map { "\tX(\"#{_1['name']}\", #{_1.values_at(*PACK_COLUMNS).join(', ')}) \\" },
+    *types.map { "\tX(#{literal(_1['name'])}, #{_1.values_at(*PACK_COLUMNS).join(', ')}) \\" },
     "",
     define("LM_DISK_PACK_TYPE_COUNT", types.size),
     "/* The largest pack, in blocks: the most any label can describe. */",
@@ -166,7 +166,7 @@ module GenDiskLayout
       define("LM_BAND_SPACE_TYPE_FREE", space["free"]),
       "/* Region space types: X(name, value). */",
       "#define LM_BAND_SPACE_TYPES(X) \\",
-      *space.fetch("kinds").map { "\tX(\"#{_1['name']}\", #{_1['value']}) \\" },
+      *space.fetch("kinds").map { "\tX(#{literal(_1['name'])}, #{_1['value']}) \\" },
       "",
       "/* The region number of each area in band.areas, by role. */",
       *BAND_AREAS.map { define("LM_BAND_#{_1.upcase}_REGION", areas.fetch(_1)) }
@@ -187,6 +187,17 @@ module GenDiskLayout
     "#define #{name} #{value}"
   end
 
+  # Every C string literal the header holds. The rules check each name the
+  # table gives (c_string_printable, c_string_safe, c_string_length); this
+  # refuses any text written as a literal that is not printable ASCII of
+  # at most 64 bytes, or that holds a quote, a backslash or a trigraph.
+  def literal(text)
+    raise LM::Error, "#{text.inspect} is not a safe C string literal" unless
+      text.is_a?(String) && text.match?(/\A[ !#-\[\]-~]{0,64}\z/) && !text.include?("??")
+
+    "\"#{text}\""
+  end
+
   def header(source:, lines:)
     <<~C
       /* SPDX-License-Identifier: MIT */
@@ -204,9 +215,12 @@ module GenDiskLayout
   end
 end
 
-abort "usage: tools/gen-disk-layout PROFILE-DIR" unless ARGV.size == 1
-begin
-  print GenDiskLayout.call(ARGV.first)
-rescue LM::Error, KeyError, SystemCallError => e
-  abort "gen-disk-layout: #{e.message}"
+# Run as a command; a test loads the module alone.
+if $PROGRAM_NAME == __FILE__
+  abort "usage: tools/gen-disk-layout PROFILE-DIR" unless ARGV.size == 1
+  begin
+    print GenDiskLayout.call(ARGV.first)
+  rescue LM::Error, KeyError, SystemCallError => e
+    abort "gen-disk-layout: #{e.message}"
+  end
 end

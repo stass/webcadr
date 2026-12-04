@@ -217,7 +217,7 @@ cite_file(reg_disk_controller_ecc_start, usim, "disk-controller.c", 833, 838).
 % ---- disk_controller behaviour ----
 
 behaviour(beh_disk_controller_units, disk_controller, units).
-statement(beh_disk_controller_units, "The controller has units 0-7, selected by disk-address bits 30-28. Unit 0 is the attached disk and is on-line; units 1-7 are off-line and never change: their status shows only not-on-line (bit 9) and their memory address reads 0. Unit 0's geometry (cylinders, heads, blocks per track) is its drive type's, which the attach takes from the label and requires to equal the oracle configuration's drive type (disk.json; the release disk is a T-300: 815 cylinders, 19 heads, 17 blocks per track), and the attach requires the image to hold every block of that geometry, as usim requires a pack of exactly that size. No unit is read-only.").
+statement(beh_disk_controller_units, "The controller has units 0-7, selected by disk-address bits 30-28. Unit 0 is the attached disk and is on-line; units 1-7 are off-line and never change: their status shows only not-on-line (bit 9) and their memory address reads 0. Unit 0's geometry (cylinders, heads, blocks per track) is its drive type's, which the attach takes from the label and requires to equal the oracle configuration's drive type (disk.dl; the release disk is a T-300: 815 cylinders, 19 heads, 17 blocks per track), and the attach requires the image to hold every block of that geometry, as usim requires a pack of exactly that size. No unit is read-only.").
 cite_section(beh_disk_controller_units, memo, "The Disk Controller", 2148, 2164).
 cite_lines(beh_disk_controller_units, disk, 133, 135).
 cite_lines(beh_disk_controller_units, disk, 276, 280).

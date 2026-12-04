@@ -899,10 +899,10 @@ table under BWK awk.
 | | JSON form | Datalog form |
 |---|---|---|
 | data | `disk.json`, 850 lines, nested sections with second citations (`halfword_citation`, `word_citation`, `free_citation`) | `disk.dl`, 223 facts, one fact per line |
-| checks of the table itself | 34 `raise` checks in `tools/gen-disk-layout`, 279 code lines with the writing | 57 labelled constraints and 54 declarations, `rules/disk.dl` 232 lines; the generator keeps 156 code lines that only write the header |
+| checks of the table itself | 34 `raise` checks in `tools/gen-disk-layout`, 279 code lines with the writing | 64 labelled constraints and 57 declarations, `rules/disk.dl` 402 lines; the generator keeps 163 code lines that write the header, every C string literal through one check |
 | checks the readers keep | `LM::DiskLabel::Layout` and `LM::Band::Layout` check the Hash they are given | unchanged; each of their table checks also has a home in `rules/disk.dl` |
-| loading | `JSON.parse` in each reader | `LM::Disk`, 165 lines (the constants by path, the column lists, the Hash the readers take); `LM::Profile::DiskFacts`, 196 lines, the extractor's mapping, which fails on a key no fact holds |
-| negative cases | none | 69 tests, 190 code lines |
+| loading | `JSON.parse` in each reader | `LM::Disk`, 164 code lines (the constants by path, the column lists, the Hash the readers take); `LM::Profile::DiskFacts`, 197 code lines, the extractor's mapping, which fails on a key no fact holds |
+| negative cases | none | 83 tests, 220 code lines |
 | run time | Ruby only | 2.0 s per load with `documents.dl` (BWK awk), inside the 5 s budget |
 
 The readers keep the JSON's shape: the loader rebuilds it without the

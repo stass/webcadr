@@ -160,11 +160,29 @@ class TestProfileDisk < Minitest::Test
   # The extractor writes the record as facts (profiles/100/extract); a
   # value no fact holds would fail the write.
   def test_the_record_is_written_as_facts
-    record = JSON.parse(JSON.generate({ "table" => "disk", "archive" => { "name" => "a.tar.gz", "sha256" => "0" * 64 },
-                                        **table }))
-    facts = LM::Profile::DiskFacts.write(record)
+    facts = LM::Profile::DiskFacts.write(written_record)
     assert_includes facts, "disk_value(disk_block_words, 64).\n"
     assert_match(/^status\(disk_character_order, derived\)\.$/, facts)
+  end
+
+  def written_record = JSON.parse(JSON.generate({ "table" => "disk",
+                                                  "archive" => { "name" => "a.tar.gz", "sha256" => "0" * 64 }, **table }))
+
+  def test_a_key_inside_a_citation_no_fact_holds_fails_the_write
+    record = written_record.tap { _1.dig("block", "citation")["note"] = "dropped" }
+    error = assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record) }
+    assert_match(/no fact holds block\.citation\.note/, error.message)
+  end
+
+  def test_a_key_inside_to_end_no_fact_holds_fails_the_write
+    record = written_record
+    record.dig("partition_table", "fields").find { _1.key?("to_end") }.fetch("to_end")["note"] = "dropped"
+    assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record) }
+  end
+
+  def test_a_record_of_another_table_fails_the_write
+    record = written_record.merge("table" => "word")
+    assert_raises(P::ExtractError) { LM::Profile::DiskFacts.write(record) }
   end
 
   def test_block_size_is_page_size

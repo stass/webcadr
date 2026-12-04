@@ -128,16 +128,17 @@ module LM
     def word_encoding(relations)
       high = relations.fetch("disk_high_halfword").first
       order = relations.fetch("disk_character_order").first
-      status = relations.fetch("status").find { _1[:fact] == order[:id] }
+      # order_derived requires the status.
+      status = relations.fetch("status").find { _1[:fact] == order[:id] }.fetch(:status)
       { "word_encoding" => { "high_halfword" => { "position" => high[:position], "size" => high[:size] },
-                             "character_order" => { "status" => status&.fetch(:status)&.to_s,
-                                                     "value" => order[:order].to_s }.compact } }
+                             "character_order" => { "status" => status.to_s, "value" => order[:order].to_s } } }
     end
 
     def geometry(relations)
+      # no_pack requires a pack.
       packs = relations.fetch("disk_pack").sort_by { _1[:ordinal] }
-      { "geometry" => { "list" => source_name(relations, packs.first&.fetch(:list)),
-                        "entries" => packs.map { _1.slice(*PACK).transform_keys(&:to_s) } }.compact }
+      { "geometry" => { "list" => source_name(relations, packs.first.fetch(:list)),
+                        "entries" => packs.map { _1.slice(*PACK).transform_keys(&:to_s) } } }
     end
     PACK = %i[name cylinders heads blocks_per_track blocks_per_cylinder blocks].freeze
 
@@ -205,7 +206,7 @@ module LM
 
     def sorted(relations, relation, key, &) = relations.fetch(relation).sort_by { _1[key] }.map(&)
 
-    def source_name(relations, id) = relations.fetch("source").find { _1[:id] == id }&.fetch(:name)
+    def source_name(relations, id) = relations.fetch("source").find { _1[:id] == id }.fetch(:name)
 
     # value under the keys of path, as nested Hashes.
     def nest(path, value) = path.reverse.reduce(value) { |inner, key| { key => inner } }
@@ -214,7 +215,7 @@ module LM
     # of the fragments, not of the facts.
     def merge(one, other) =
       one.merge(other) do |key, a, b|
-        raise ArgumentError, "disk table key #{key} given twice" unless a.is_a?(Hash) && b.is_a?(Hash)
+        raise LM::Error, "disk table key #{key} given twice" unless a.is_a?(Hash) && b.is_a?(Hash)
 
         merge(a, b)
       end

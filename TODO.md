@@ -283,6 +283,28 @@ that falls outside or between its packages.
   `PHT2-MAP-ACCESS-AND-STATUS-CODE` are the same bits under two names and
   are not paired. The control- and dispatch-memory sizes in `constants`
   have no layout consumer.
+- [Low] profiles/100/rules/disk.dl, tools/lib/lm/profile/disk.rb: checks
+  neither form makes. Fixed descriptor fields may overlap; nothing ties the
+  version test to the high halfword or to the label's `written` value;
+  `disk_read_check_characters` may sit on a test that is not of the check
+  word; `disk_cited_text` and `disk_cited_halfword` are not tied to the
+  check word and tests they mirror.
+- [Low] tools/lib/lm/disk.rb, profiles/100/rules/disk.dl: descriptor
+  field order is not checked (the loader sorts the fields by offset), and
+  the loader takes `geometry.list` from the first pack's list rather than
+  checking every pack names one list.
+- [Low] profiles/100/extract, tools/lib/lm/profile/disk_facts.rb: two
+  ways write T.dl: disk's record mapping (`FACTS`, digests collected from
+  its citations) and an extractor's own `facts` (word, layout; digests of
+  the source files read). Give `LM::Profile::Disk` a `facts` over
+  `DiskFacts` and check each citation's digest against the source files,
+  removing `FACTS` and `Record#files`.
+- [Low] tools/gen-disk-layout: the module lives in the script behind a
+  `$PROGRAM_NAME` guard so its test can load it; move it to
+  `tools/lib/lm/gen/disk_layout.rb` like the other generators.
+- [Low] profiles/100/rules/disk.dl: `disk_partition_table` names its count
+  and stride fields by symbol; typing those columns by the label field ids
+  would let a declaration make the check `partition_count_field` makes.
 - [Low] tools/lib/lm/profile/ucode.rb: the error-table annotation names
   (`ANNOTATIONS`) are written by hand from ASSURE-TABLE-PROCESSED; read
   the names from that function's `SELECTQ` in `sys/eh/eh.lisp` and cite it
@@ -1059,10 +1081,6 @@ the cursor, move it,
   headers for partitions named `LOD...`, the release disk's naming. The
   table does not say how the system tells a band partition from others;
   extract that rule and use it instead of the prefix.
-- [Low] tools/gen-disk-layout: no `tests/tools` test feeds it altered
-  tables to exercise its refusals (word encoding, check word against
-  READ-DISK-LABEL's tests, field overlap, band read rules, band page
-  layout, space types, layouts and areas).
 - [Low] compiler, browser host (design 9.3 at 52fa4de, E13): rerun the E13 spike in the
   installed Safari once "Allow remote automation" is enabled in its Developer
   settings (`safaridriver` refuses a session until then); run a long
