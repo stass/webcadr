@@ -17,10 +17,39 @@ class TestLayoutRules < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   TEXT = File.read(File.join(PROFILE, "layout.dl")).freeze
   RULES = File.read(File.join(PROFILE, "rules/layout.dl")).freeze
+
+  # The line of layout.dl for relation whose columns name key (an id, or a
+  # quoted name); exactly one line must. Cases built from it do not depend on
+  # how layout.dl spells its integers.
+  def self.fact(relation, key)
+    lines = TEXT.lines(chomp: true).grep(/\A#{relation}\(.*#{Regexp.escape(key)}[,)]/)
+    raise "#{relation} #{key}: #{lines.size} lines" unless lines.size == 1
+    lines.first
+  end
+
+  # The columns of a fact line, the id first.
+  def self.columns(line) = line[/\((.*)\)\.\z/, 1].scan(/"[^"]*"|[^,\s]+/)
+
+  # The line with its columns replaced: a hash of column index to new value.
+  def self.with_columns(line, replacements)
+    cols = columns(line).each_with_index.map { replacements.fetch(_2, _1) }
+    "#{line[/\A\w+/]}(#{cols.join(", ")})."
+  end
+
   ADDRESS_SPACE = "layout_address_space(layout_address_space, 256, 8, 25, 24, 65536)."
-  RESIDENT_PLACE = "layout_area_place(layout_areas_resident_symbol_area, 0, 256)."
-  SYS_COM_PLACE = "layout_area_place(layout_areas_system_communication_area, 256, 256)."
-  INIT_LIST_PLACE = "layout_area_place(layout_areas_init_list_area, 229376, 65536)."
+  AREA_LAYOUT = fact("layout_area_layout", "layout_area_layout")
+  PHT2_STATUS_VALUE = fact("layout_page_value", '"%%PHT2-MAP-STATUS-CODE"')
+  PHT2_STATUS_FIELD = fact("layout_microcode_field", '"PHT2-MAP-STATUS-CODE"')
+  UNIBUS = fact("layout_window", '"UNIBUS-VIRTUAL-ADDRESS"')
+  UNIBUS_MICROCODE = fact("layout_assign", '"LOWEST-UNIBUS-VIRTUAL-ADDRESS"')
+  UNIBUS_INTERNAL = fact("layout_assign", '"INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS"')
+  IO_SPACE = fact("layout_window", '"IO-SPACE-VIRTUAL-ADDRESS"')
+  IO_SPACE_MICROCODE = fact("layout_assign", '"LOWEST-IO-SPACE-VIRTUAL-ADDRESS"')
+  IO_SPACE_INTERNAL = fact("layout_assign", '"INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS"')
+  LOWEST_DIRECT = fact("layout_lowest_direct", "layout_address_windows_lowest_direct")
+  RESIDENT_PLACE = fact("layout_area_place", "layout_areas_resident_symbol_area")
+  SYS_COM_PLACE = fact("layout_area_place", "layout_areas_system_communication_area")
+  INIT_LIST_PLACE = fact("layout_area_place", "layout_areas_init_list_area")
   WORKING_STORAGE_PAGES = "layout_area_pages(layout_areas_working_storage_area, 256)."
   ASSIGNMENT = "layout_assignment(layout_system_communication_assignment, 0, 0, 1)."
   POINTER_WIDTH = '"%SYS-COM-POINTER-WIDTH", 26, 26)'
@@ -34,11 +63,12 @@ class TestLayoutRules < Minitest::Test
   INDEX_LIMIT = 'layout_hash_register(layout_page_hash_table_hash, 1, "A-PHT-INDEX-LIMIT").'
   SIZE_LESS = 'layout_hash_byte_size_less(layout_page_hash_table_hash_byte_fields1, "Q-POINTER-WIDTH", 4).'
   THIRD_PHT_REGISTER = "layout_pht_register(layout_page_hash_table, 2,"
-  LOCALP = 'layout_memory_symbol(layout_state_registers_a_localp, "A-LOCALP", "A-MEM", 283).'
+  INDEX_LIMIT_SYMBOL = fact("layout_memory_symbol", '"A-PHT-INDEX-LIMIT"')
+  LOCALP = fact("layout_memory_symbol", '"A-LOCALP"')
   PPD = "layout_physical_page_data(layout_physical_page_data, 32, 8192, 2097152)."
   MAP_BITS = '"MAP-ACCESS-STATUS-AND-META-BITS", 14, 10)'
   RELOAD_WORD = '"MAP-WRITE-SECOND-LEVEL-MAP", 0, 24)'
-  MULTIBUS = '"MULTIBUS-VIRTUAL-ADDRESS", 33423360, 33423360, 0, 25)'
+  MULTIBUS = fact("layout_window", '"MULTIBUS-VIRTUAL-ADDRESS"')
 
   # layout.dl's text with each [from, to] edit made; every from must occur.
   def edited(edits) =
@@ -66,6 +96,14 @@ class TestLayoutRules < Minitest::Test
 
   # An edit that adds the line after the line after.
   def adding(line, after:) = ["#{after}\n", "#{after}\n#{line}\n"]
+
+  def fact(relation, key) = self.class.fact(relation, key)
+
+  # The integer in a column of a fact line.
+  def number(line, column) = Integer(self.class.columns(line)[column])
+
+  # An edit that replaces columns of the line (column index to new value).
+  def setting(line, columns) = [line, self.class.with_columns(line, columns)]
 
   # An edit of the text: its from becomes to.
   def changing(text, from, to)
@@ -123,13 +161,16 @@ class TestLayoutRules < Minitest::Test
 
   def test_two_page_values_of_one_name_are_rejected =
     assert_match(/layout_page_value: 2 rows for name="%PHT-SWAP-STATUS-NORMAL"/,
-                 rejection(['"%PHT-SWAP-STATUS-FLUSHABLE", 2)', '"%PHT-SWAP-STATUS-NORMAL", 2)']))
+                 rejection(setting(fact("layout_page_value", '"%PHT-SWAP-STATUS-FLUSHABLE"'),
+                                  2 => '"%PHT-SWAP-STATUS-NORMAL"')))
 
   def test_two_hash_byte_fields_at_one_ordinal_are_rejected =
     assert_match(/layout_hash_byte: 2 rows for .*ordinal=1/, rejection(changing(HASH_BYTE0, "0, 14)", "1, 14)")))
 
-  def test_two_registers_at_one_address_are_rejected =
-    assert_match(/layout_memory_symbol: 2 rows for value=306 /, rejection(changing(LOCALP, "283)", "306)")))
+  def test_two_registers_at_one_address_are_rejected
+    taken = number(INDEX_LIMIT_SYMBOL, 3)
+    assert_match(/layout_memory_symbol: 2 rows for value=#{taken} /, rejection(setting(LOCALP, 3 => taken)))
+  end
 
   def test_two_page_hash_table_registers_at_one_ordinal_are_rejected =
     assert_match(/layout_pht_register: 2 rows for .*ordinal=1/, rejection(changing(THIRD_PHT_REGISTER, "2,", "1,")))
@@ -170,7 +211,7 @@ class TestLayoutRules < Minitest::Test
 
   def test_two_memory_symbols_of_one_name_are_rejected =
     assert_match(/layout_memory_symbol: 2 rows for name="A-V-PAGE-TABLE-AREA"/,
-                 rejection(['"A-PHT-INDEX-MASK", "A-MEM", 197)', '"A-V-PAGE-TABLE-AREA", "A-MEM", 197)']))
+                 rejection(setting(fact("layout_memory_symbol", '"A-PHT-INDEX-MASK"'), 1 => '"A-V-PAGE-TABLE-AREA"')))
 
   def test_one_hash_register_named_twice_is_rejected =
     assert_match(/layout_hash_register: 2 rows for .*name="A-PHT-INDEX-MASK"/,
@@ -224,7 +265,8 @@ class TestLayoutRules < Minitest::Test
     assert_violates("named_constant", ['"SCRATCH-PAD-PARAMETER-OFFSET", 16)', '"SCRATCH-PAD-PARAMETER-BASE", 16)'])
 
   def test_a_missing_named_page_field_is_rejected =
-    assert_violates("named_page_field", ['"%%PHT2-MAP-STATUS-CODE", 1283)', '"%%PHT2-MAP-STATUS-CODES", 1283)'])
+    assert_violates("named_page_field",
+                    setting(fact("layout_page_value", '"%%PHT2-MAP-STATUS-CODE"'), 2 => '"%%PHT2-MAP-STATUS-CODES"'))
 
   # ---- Areas ----
 
@@ -245,23 +287,22 @@ class TestLayoutRules < Minitest::Test
                                           after: INIT_LIST_PLACE))
 
   def test_a_first_area_away_from_zero_is_rejected =
-    assert_violates("area_first", changing(RESIDENT_PLACE, "0, 256", "256, 256"))
+    assert_violates("area_first", setting(RESIDENT_PLACE, 1 => 256))
 
   def test_a_fixed_area_other_than_its_pages_is_rejected =
-    assert_violates("area_pages", changing(SYS_COM_PLACE, "256, 256", "256, 512"))
+    assert_violates("area_pages", setting(SYS_COM_PLACE, 2 => 512))
 
   def test_a_last_fixed_area_short_of_its_pages_is_rejected =
-    assert_violates("area_last_short", changing(INIT_LIST_PLACE, "65536)", "32768)"))
+    assert_violates("area_last_short", setting(INIT_LIST_PLACE, 2 => 32_768))
 
   def test_a_last_fixed_area_padded_by_a_quantum_is_rejected =
-    assert_violates("area_last_padding", changing(INIT_LIST_PLACE, "65536)", "73728)"))
+    assert_violates("area_last_padding", setting(INIT_LIST_PLACE, 2 => 73_728))
 
   def test_a_gap_between_fixed_areas_is_rejected =
-    assert_violates("area_follows", changing(SYS_COM_PLACE, "256, 256", "512, 256"))
+    assert_violates("area_follows", setting(SYS_COM_PLACE, 1 => 512))
 
   def test_a_dynamic_origin_away_from_the_last_fixed_area_is_rejected =
-    assert_violates("area_dynamic", ["layout_area_layout(layout_area_layout, 294912).",
-                                     "layout_area_layout(layout_area_layout, 311296)."])
+    assert_violates("area_dynamic", setting(AREA_LAYOUT, 1 => number(AREA_LAYOUT, 1) + 16_384))
 
   def test_a_dynamic_origin_off_the_quantum_is_rejected =
     assert_violates("area_quantum", ['"%ADDRESS-SPACE-QUANTUM-SIZE", 16384)', '"%ADDRESS-SPACE-QUANTUM-SIZE", 16385)'])
@@ -394,7 +435,7 @@ class TestLayoutRules < Minitest::Test
     assert_violates("register_name", changing(LOCALP, '"A-LOCALP"', '"LOCALP"'))
 
   def test_a_register_past_the_a_memory_is_rejected =
-    assert_violates("register_address", changing(LOCALP, "283)", "1024)"))
+    assert_violates("register_address", setting(LOCALP, 3 => 1024))
 
   # ---- Physical page data ----
 
@@ -427,31 +468,29 @@ class TestLayoutRules < Minitest::Test
   # Narrows the map status field to two bits, past which status 7 lies.
   def test_a_halting_status_the_map_status_field_cannot_hold_is_rejected =
     assert_violates("halting_status",
-                    changing("layout_byte_spec(layout_page_hash_fields_pht2_map_status_code, 20, 3).", "3)", "2)"),
-                    ['"%%PHT2-MAP-STATUS-CODE", 1283)', '"%%PHT2-MAP-STATUS-CODE", 1282)'],
-                    ['"PHT2-MAP-STATUS-CODE", 20, 3)', '"PHT2-MAP-STATUS-CODE", 20, 2)'])
+                    setting(fact("layout_byte_spec", "layout_page_hash_fields_pht2_map_status_code"), 2 => 2),
+                    setting(PHT2_STATUS_VALUE, 3 => number(PHT2_STATUS_VALUE, 3) - 1),
+                    setting(PHT2_STATUS_FIELD, 3 => 2))
 
   # ---- Address windows ----
 
   def test_a_window_off_a_page_is_rejected =
-    assert_violates("window_aligned", changing(MULTIBUS, "33423360, 33423360", "33423488, 33423488"))
+    assert_violates("window_aligned", setting(MULTIBUS, 4 => number(MULTIBUS, 4) + 128, 5 => number(MULTIBUS, 4) + 128))
 
   def test_a_window_in_the_paged_space_is_rejected =
-    assert_violates("window_above_mapped", changing(MULTIBUS, "33423360, 33423360", "16776960, 16776960"))
+    assert_violates("window_above_mapped", setting(MULTIBUS, 4 => 16_776_960, 5 => 16_776_960))
 
   def test_a_window_past_the_pointer_is_rejected =
-    assert_violates("window_in_pointer", changing(MULTIBUS, "33423360, 33423360, 0, 25", "33554432, 33554432, 0, 26"))
+    assert_violates("window_in_pointer", setting(MULTIBUS, 4 => 33_554_432, 5 => 33_554_432, 7 => 26))
 
   def test_a_window_other_than_its_literal_is_rejected =
-    assert_violates("window_literal", changing(MULTIBUS, "33423360, 33423360", "33423360, 33423361"))
+    assert_violates("window_literal", setting(MULTIBUS, 5 => number(MULTIBUS, 4) + 1))
 
   def test_a_microcode_assign_other_than_its_window_is_rejected =
-    assert_violates("window_microcode", ['"LOWEST-UNIBUS-VIRTUAL-ADDRESS", 33423360)',
-                                         '"LOWEST-UNIBUS-VIRTUAL-ADDRESS", 33423616)'])
+    assert_violates("window_microcode", setting(UNIBUS_MICROCODE, 2 => number(UNIBUS_MICROCODE, 2) + 256))
 
   def test_an_internal_assign_other_than_its_window_below_mapped_bits_is_rejected =
-    assert_violates("window_internal", ['"INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS", 16646144)',
-                                        '"INTERNAL-LOWEST-UNIBUS-VIRTUAL-ADDRESS", 16646400)'])
+    assert_violates("window_internal", setting(UNIBUS_INTERNAL, 2 => number(UNIBUS_INTERNAL, 2) + 256))
 
   def test_a_routed_window_without_internal_assign_is_rejected =
     assert_violates("window_no_internal",
@@ -466,14 +505,12 @@ class TestLayoutRules < Minitest::Test
   # Moves the IO space window, with its ASSIGNs, onto the Unibus window.
   def test_two_routed_windows_at_one_address_are_rejected =
     assert_violates("window_shared",
-                    ['"IO-SPACE-VIRTUAL-ADDRESS", 33292288, 33292288,',
-                     '"IO-SPACE-VIRTUAL-ADDRESS", 33423360, 33423360,'],
-                    ['"LOWEST-IO-SPACE-VIRTUAL-ADDRESS", 33292288)', '"LOWEST-IO-SPACE-VIRTUAL-ADDRESS", 33423360)'],
-                    ['"INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS", 16515072)',
-                     '"INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS", 16646144)'])
+                    setting(IO_SPACE, 4 => number(UNIBUS, 4), 5 => number(UNIBUS, 5)),
+                    setting(IO_SPACE_MICROCODE, 2 => number(UNIBUS_MICROCODE, 2)),
+                    setting(IO_SPACE_INTERNAL, 2 => number(UNIBUS_INTERNAL, 2)))
 
   def test_an_unrouted_window_at_its_own_address_is_rejected =
-    assert_violates("window_unrouted", changing(MULTIBUS, "33423360, 33423360", "33292544, 33292544"))
+    assert_violates("window_unrouted", setting(MULTIBUS, 4 => 33_292_544, 5 => 33_292_544))
 
   def test_windows_none_routed_are_rejected =
     assert_violates("windows_routed", [/^layout_part\(layout_address_windows_\w+, microcode, .*\n/, ""])
@@ -481,8 +518,7 @@ class TestLayoutRules < Minitest::Test
   # ---- Lowest direct address ----
 
   def test_a_lowest_direct_address_other_than_the_paged_limit_is_rejected =
-    assert_violates("lowest_direct", ["layout_lowest_direct(layout_address_windows_lowest_direct, 16514048,",
-                                      "layout_lowest_direct(layout_address_windows_lowest_direct, 16514304,"])
+    assert_violates("lowest_direct", setting(LOWEST_DIRECT, 1 => number(LOWEST_DIRECT, 1) + 256))
 
   def test_a_lowest_direct_form_naming_another_value_is_rejected =
     assert_violates("lowest_direct_form", ['name, "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS")',
