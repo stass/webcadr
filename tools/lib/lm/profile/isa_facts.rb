@@ -7,9 +7,10 @@ require_relative "../isa"
 
 module LM
   module Profile
-    # The isa table's record, as LM::Profile::Isa extracts it and isa.json
-    # holds it, written as the facts isa.dl by docs/profile-datalog.md
-    # section 2's mapping:
+    # The isa table's record, as LM::Profile::Isa extracts it and
+    # profiles/100/extract reads it back from its JSON text (plain values),
+    # written as the facts isa.dl by docs/profile-datalog.md section 2's
+    # mapping:
     #
     # * every list a relation with an ordinal, and every citation a
     #   cite_line;
@@ -25,14 +26,14 @@ module LM
     # each derives from its cited parts. A conflicts_with element is a
     # cited name, such as destination_field's M-INST-DEST; an entry the
     # extractor marks as repeated (a fields or lap_symbols name defined
-    # twice) has no mapping and fails (TODO.md). Every JSON key is taken
-    # by name; a key no rule below takes fails, so nothing is dropped in
-    # silence. rules/isa.dl declares the relations.
+    # twice) has no mapping and fails (TODO.md). Every key of the record
+    # is taken by name; a key no rule below takes fails, so nothing is
+    # dropped in silence. rules/isa.dl declares the relations.
     module IsaFacts
       Facts = Profile::Facts
 
-      # A JSON object read key by key: take returns a key's value and marks it
-      # used; done fails on a key nothing took.
+      # An object of the record read key by key: take returns a key's
+      # value and marks it used; done fails on a key nothing took.
       class Record
         def initialize(hash, where)
           raise ExtractError, "isa #{where}: not an object" unless hash.is_a?(Hash)
@@ -81,7 +82,7 @@ module LM
 
       module_function
 
-      # The text of isa.dl for document, the table as isa.json holds it.
+      # The text of isa.dl for document, the record as plain values.
       def write(document)
         table = Record.new(document, "table")
         name = table.take("table")

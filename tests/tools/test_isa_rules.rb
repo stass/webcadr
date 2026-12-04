@@ -2,9 +2,11 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "json"
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/isa"
+require_relative "../../tools/lib/lm/profile/isa_facts"
 
 # The checks Datalog makes of the isa table: each constraint of
 # rules/isa.dl, and each declaration that holds what a generator relies on
@@ -65,6 +67,40 @@ class TestIsaRules < Minitest::Test
 
   def test_the_table_loads
     assert_equal 16, LM::Isa.load(PROFILE).table.dig("instruction", "bits")
+  end
+
+  # The table the loader rebuilds is the extractor's record: the
+  # extractor's mapping writes it back as isa.dl, every fact and citation.
+  # Facts are a set, and the loader gives a list of bare citations sorted
+  # (LM::Isa), so the lines are compared in sorted order. The table holds
+  # plain values, as the record's JSON text would: the readers compare
+  # them with Strings.
+  def test_the_extractors_mapping_of_the_loaded_table_writes_isa_dl
+    table = LM::Isa.load(PROFILE).table
+    assert_equal TEXT.lines.sort, LM::Profile::IsaFacts.write(table).lines.sort
+    assert_equal JSON.parse(JSON.generate(table)), table
+  end
+
+  def test_a_loaded_model_is_frozen_and_its_class_private
+    model = LM::Isa.load(PROFILE)
+    assert Ractor.shareable?(model)
+    assert_raises(NameError) { LM::Isa::Model }
+    assert_raises(NoMethodError) { model.with(table: {}) }
+  end
+
+  # The marks the extractor gives a destination field that is not
+  # M-INST-DEST (profiles/100/README.md), written by the mapping, pass the
+  # rules and come back as they were written.
+  def test_a_destination_field_in_conflict_with_m_inst_dest_is_written_and_rebuilt
+    table = JSON.parse(JSON.generate(LM::Isa.load(PROFILE).table))
+    dest = table.dig("fields", "entries").find { _1["name"] == "M-INST-DEST" }
+    table["destination_field"].merge!("status" => "unverified", "conflicts_with" => [dest.slice("name", "citation")],
+                                      "confirm" => "E2")
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "isa.dl")
+      File.write(path, LM::Profile::IsaFacts.write(table))
+      assert_equal table, LM::Isa.load(PROFILE, isa: path).table
+    end
   end
 
   def test_the_editor_writes_every_fact_back_as_it_reads

@@ -103,8 +103,8 @@ typedef struct lm_op {
 } lm_op_t;
 
 /*
- * The opcode as the guest disassembler reads it (isa.json
- * operations.opcode, the catalog's `encoding.opcode`): the narrow field,
+ * The opcode as the guest disassembler reads it (isa.dl
+ * isa_operations_opcode, the catalog's `encoding.opcode`): the narrow field,
  * widened when it is below the widening bound.
  */
 unsigned lm_insn_opcode(uint16_t word);

@@ -19,12 +19,23 @@ module LM
   # tools/gen-catalog (LM::Catalog) read: the readers interpret the
   # disassembler's clause grammar (operations, address_modes) and read the
   # citations the catalog carries as evidence, so the loader rebuilds that
-  # grammar rather than a model of each form. One equivalence differs from
-  # the JSON: a list of bare citations (register_7's `citations`,
-  # long_branch's `instruction_length`) is a set, so it comes sorted by
-  # file and line. metadata holds the exported metadata relations.
+  # grammar rather than a model of each form. It is the record the
+  # extractor (LM::Profile::Isa) reads from the release and
+  # LM::Profile::IsaFacts writes as the facts, except that a list of bare
+  # citations (register_7's `citations`, long_branch's
+  # `instruction_length`) is a set, so it comes sorted by file and line.
+  # metadata holds the exported metadata relations, as every loaded
+  # table's model does.
+  #
+  # Callers build a model through load: Model is private and has no
+  # public with. Reader stays public for the tests of the loader's own
+  # guards, which build tables past the rules. A loaded model is deeply
+  # frozen, so no reader changes the table the rules checked.
   module Isa
-    Model = Data.define(:table, :metadata)
+    Model = Data.define(:table, :metadata) do
+      private :with
+    end
+    private_constant :Model
 
     I = Integer
     S = String
@@ -125,8 +136,10 @@ module LM
     def load(profile_dir, **files)
       relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
                                columns: SCHEMA)
-      Model.new(table: Reader.new(relations).table,
-                metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      Ractor.make_shareable(
+        Model.new(table: Reader.new(relations).table,
+                  metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      )
     end
 
     # Rebuilds the table's Hash from the checked relations. Every lookup

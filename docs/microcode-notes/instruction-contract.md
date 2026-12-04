@@ -32,7 +32,7 @@ decimal. State fields are those of `docs/state-contract.md` section 2.1
 (`fef`, `pc`, `ap`, `ipmark`, `sp`, `t`); word fields are those of
 `profiles/100/word.dl`.
 
-The contract covers the address modes of `isa.json` `address_modes`
+The contract covers the address modes of `isa.dl` `isa_address_mode`
 (one-word and extended), the store side of the same addresses, the four
 destination codes, and what `t` means to the conditional branches.
 Section 11 gives the branches themselves (S2.6), section 12 the data
@@ -518,7 +518,7 @@ slice's budget in proportion (design 11.2) and are not counted.
 ## 4. Operand fetch
 
 The register field selects the routine through the dispatch `QADCM1`
-(uc-macrocode 129-137; `isa.json` `registers`). MOVE uses `QADCM4`
+(uc-macrocode 129-137; `isa.dl` `isa_dispatch` section `isa_registers`). MOVE uses `QADCM4`
 (155-162) and ND1 and ND2 use `QADCM5` (142-149): the same routines,
 `QADCM4` entering with the 6-bit offset already loaded, which for
 register 0 equals the 9-bit displacement because the register bits are
@@ -637,7 +637,7 @@ The address is bounded by the regular PDL as section 1 says.
 
 ### 4.5 PDL-POP (register 7, offset 77)
 
-`QADPDL`, `QADPDL1` (uc-macrocode 256-259; `isa.json` `register_7`
+`QADPDL`, `QADPDL1` (uc-macrocode 256-259; `isa.dl` `isa_bounds`
 `pop`).
 
 * Read: raw, the word at `sp`.
@@ -702,7 +702,7 @@ not stop `UNIMPLEMENTED`.
 
 An instruction of the MAIN, ND1, ND2 or ND3 groups whose first halfword
 has the displacement 776 (register 7, offset 76) is two halfwords long
-(`isa.json` `instruction_length`), and the second halfword carries a
+(`isa.dl` `isa_length`), and the second halfword carries a
 register and a 10-bit offset (`extended_address`). The compiler emits
 this, as the source `EXTEND`, for a LOCAL or ARG index above 77
 (`defmic` 609; `sys/sys/qcp2.lisp` 2168-2190; `sys/sys/qclap.lisp`
@@ -758,7 +758,7 @@ trapped on, so a store into an unbound special succeeds.
 ### 6.1 Codes
 
 The destination is two bits (`%%MACRO-DEST-FIELD`, `defmic` 614;
-`isa.json` `destination_field`). The compiler's names and their codes
+`isa.dl` `isa_destination_field`). The compiler's names and their codes
 (`defmic` 616-625, in units of 40000 octal of the instruction word):
 
 | Code | Names | Delivery | Changes |
@@ -822,7 +822,7 @@ operation (`D-MISC-DEST`, uc-macrocode 501, 506-512), with the same four
 outcomes: code 0 runs the operation and leaves its result in `t`; code
 1 pushes the typed pointer of the result with `CDR-NEXT`
 (`M-T-TO-STACK`, 516-520); code 2 enters `QMDDR` (S2.7) and code 3
-`QMDDL` (6.5). The instructions of `isa.json` `required_destinations`
+`QMDDL` (6.5). The instructions of `isa.dl` `isa_required`
 accept only the codes listed there, because they rely on how the
 dispatch leaves the micro-stack; their own rows (S2.4 onwards) state
 what they do with another code.
@@ -851,7 +851,7 @@ phase left it; code 2 and an activation leave it to S2.7.
 
 The contract for the branches (S2.6), on `t` as the previous
 instruction left it (`QBRNL` to `QBRNNP`, uc-macrocode 567-597;
-`isa.json` `branch_conditions`):
+`isa.dl` `isa_branch_condition`):
 
 * **NIL test** (`NILIND`): true when bits 0-29 of `t` equal the typed
   pointer of `NIL` (`A-V-NIL`, a constant of the booted world). The CDR
@@ -1011,10 +1011,10 @@ The branch group is opcode 14 (`QIBRN`, uc-macrocode 529-530; the
 microcode's opcode table sends 14 and 34 there, uc-macrocode 103 and
 119). The sub-opcode, bits 13-15 of the first halfword
 (`M-INST-SUB-OPCODE`, uc-parameters 520; the decoder's `sub`), selects
-the kind through the dispatch `BRDTAB` (uc-macrocode 537-544; `isa.json`
-`branches`). A branch has no source address and no destination: it
-reads `t` and, for two kinds, pops the stack; it never changes `t`, and
-it neither traps nor allocates.
+the kind through the dispatch `BRDTAB` (uc-macrocode 537-544; `isa.dl`
+`isa_dispatch` section `isa_branches`). A branch has no source address
+and no destination: it reads `t` and, for two kinds, pops the stack; it
+never changes `t`, and it neither traps nor allocates.
 
 ### 11.1 Kinds
 
@@ -1089,7 +1089,7 @@ as that distance less 2 (`QB2`, qclap 1116, 1125-1132).
 
 The decoder and the microcode both read `D` = 400 as -400 (target
 `P - 377`); the guest disassembler reads it as +400 (`disass` 85;
-`isa.json` `branch_displacement`), and the decoder marks such a branch
+`isa.dl` `isa_branch_displacement`), and the decoder marks such a branch
 `unverified`. The contract follows the microcode (section 11.8, BU1). The
 compiler never emits it: it refuses a short distance of 0 or of more
 than 376 in magnitude (qclap 1129), so its short displacements lie in
@@ -1231,7 +1231,7 @@ The FEF's start PC is 40 and its limit PC 2000; NIL is `SYMBOL 400000`;
   boot and Listener session for a taken branch whose target lies outside
   its FEF's start and limit PC; if one fires, the contract must say what
   runs there. Default: stop.
-* **BU3. The long branch's targets.** `isa.json` `long_branch` derives
+* **BU3. The long branch's targets.** `isa.dl` `isa_long_branch` derives
   the marker from the microcode and the targets and sign from the
   disassembler; section 11.2 reads the same targets and sign from
   `QBRLZ1`. Experiment: the lockstep over a boot and Listener session
@@ -3080,7 +3080,7 @@ ids.
 The other `UNBIND-n` counts: `UNBIND-1` 74 and 9, `UNBIND-2` 25 and 1,
 `UNBIND-3` 0 and 3, `UNBIND-10` 0 and 1; the rest 0. The disassembler
 prints `UNBIND-n` as `UNBIND` with the count of bindings it undoes, the
-misc number minus 177 octal (`isa.json`, `sys/sys2/disass.lisp` 105):
+misc number minus 177 octal (`isa.dl`, `sys/sys2/disass.lisp` 105):
 `UNBIND-0` undoes one binding (15.7).
 
 ### 15.2 The special PDL

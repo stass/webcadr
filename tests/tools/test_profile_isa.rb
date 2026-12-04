@@ -3,8 +3,10 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/isa"
+require_relative "../../tools/lib/lm/profile/isa_facts"
 
 # Runs the isa extractor on invented miniatures of its six source files:
 # the forms have the shapes the extractor reads, while the layout, values
@@ -14,6 +16,7 @@ class TestProfileIsa < Minitest::Test
   P = LM::Profile
   I = LM::Profile::Isa
   Member = Data.define(:path, :bytes, :sha256)
+  ARCHIVE = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
 
   # The layout is invented: a 4-bit opcode at bit 8, an 8-bit address, a
   # 2-bit register at bit 6, a 2-bit destination at bit 12 and a 2-bit
@@ -457,5 +460,40 @@ class TestProfileIsa < Minitest::Test
   def test_every_source_must_be_read
     error = assert_raises(P::ExtractError) { I.extract(*TEXTS.except(I::LOADER).map { file(_1, _2) }) }
     assert_match(/#{I::LOADER} was not read/, error.message)
+  end
+
+  # ---- The record written as facts ----
+
+  # The extractor writes its record as facts isa.dl (profiles/100/extract,
+  # LM::Profile::IsaFacts), reading the record as its JSON text holds it:
+  # plain values.
+  def written_record(**) = JSON.parse(P.dump(P.document(table: "isa", archive: ARCHIVE, sections: table(**))))
+
+  def write(record) = LM::Profile::IsaFacts.write(record)
+
+  def test_the_record_is_written_as_facts
+    facts = write(written_record)
+    assert_includes facts, "isa_instruction(isa_instruction, 16).\n"
+    assert_includes facts, "isa_destination_field(isa_destination_field, \"%%MACRO-DEST-FIELD\", 770, 12, 2).\n"
+  end
+
+  # A destination field that is not M-INST-DEST is written with the
+  # conflict as a cited name (docs/profile-datalog.md section 2).
+  def test_a_destination_field_in_conflict_is_written_with_its_conflict_as_a_cited_name
+    facts = write(written_record(**edit(I::DEFMIC, "1402)", "1302)")))
+    assert_includes facts, "status(isa_destination_field, unverified).\n"
+    assert_includes facts, "source(isa_destination_field_conflict0, name, \"M-INST-DEST\").\n"
+    assert_includes facts, "conflicts_with(isa_destination_field, isa_destination_field_conflict0).\n"
+  end
+
+  def test_a_key_no_rule_takes_fails_the_write
+    record = written_record.tap { _1.dig("register_7", "handler")["unit"] = "words" }
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/isa register_7\.handler: no rule takes "unit"/, error.message)
+  end
+
+  def test_a_table_not_named_isa_fails_the_write
+    error = assert_raises(P::ExtractError) { write(written_record.merge("table" => "misc")) }
+    assert_match(/isa: the table is "misc"/, error.message)
   end
 end

@@ -45,7 +45,8 @@ module LM
       def to_c = "{#{to_h.values.join(", ")}}"
     end
 
-    # isa and misc are the parsed tables (JSON with symbolized names).
+    # isa and misc are the tables with Symbol keys: LM::Isa's, and misc.json
+    # parsed with symbolized names.
     # Citations are dropped first: they document a fact, they do not
     # change its shape.
     def call(isa:, misc:, profile:)

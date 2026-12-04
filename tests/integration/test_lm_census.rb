@@ -114,7 +114,7 @@ class TestLmCensus < Minitest::Test
 
   def halves(even, odd) = (odd << 16) | even
 
-  # MOVE D-PDL FEF|2 and MISC 201 to D-PDL (isa.json, misc_encoding).
+  # MOVE D-PDL FEF|2 and MISC 201 to D-PDL (isa.dl, isa_misc_encoding).
   MOVE = (1 << 14) | (2 << 9) | 2
   MISC = (1 << 14) | (13 << 9) | 201
 

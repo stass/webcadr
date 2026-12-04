@@ -235,8 +235,7 @@ that falls outside or between its packages.
   (the microcode does transport; docs/microcode-engine.md A.1, A.2). The
   extractor tools/lib/lm/profile/transport.rb may stay as tool input
   (design.md section "Profiles"); decide then.
-- [Medium] profiles/100/*.json, rules/: convert `fef` and
-  `isa` to Datalog facts, in
+- [Medium] profiles/100/*.json, rules/: convert `fef` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
 - [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
@@ -423,7 +422,7 @@ that falls outside or between its packages.
   disassembler prints none (a `(RETURN)` after UNBIND and PDL-POP with
   destination 0, `(SETQ DEST NIL)` in the FLOOR clauses). This is
   display, not decoding; record it if E2's disassembly comparison needs it.
-- [Medium] profiles/100/isa.json: the mapped instance-variable index
+- [Medium] profiles/100/isa.dl: the mapped instance-variable index
   disagrees between sources: the disassembler names mapped variable
   offset - 40 octal (`address_modes`), while QADPDLT-MAPPED indexes
   SELF's mapping table with the offset itself (sys/ucadr/uc-macrocode.lisp
@@ -462,7 +461,7 @@ that falls outside or between its packages.
   misc-number offsets (ASETI, UNBIND, POPPDL) and destinations as
   instruction words, which reads oddly; consider decoding only opcode
   symbols.
-- [Low] profiles/100/isa.json: the opcode, register and branch dispatch
+- [Low] profiles/100/isa.dl: the opcode, register and branch dispatch
   tables leave out the START-DISPATCH default flags that the microcode
   assembler adds to every entry (QADCM1's is P-BIT, so every register
   entry is a call). `Profile.dispatch` returns them as `default`; record
@@ -611,7 +610,7 @@ that falls outside or between its packages.
   and index from the second, so a stop report or a disassembly names it
   AR-1. The microcode runs AREFI-NEW from the first halfword alone; decode
   it so.
-- [Low] src/isa/decode.c: `required_destinations` (isa.json) is not
+- [Low] src/isa/decode.c: `isa_required` (isa.dl) is not
   applied: a misc instruction with a destination its entry does not allow
   decodes legal.
 

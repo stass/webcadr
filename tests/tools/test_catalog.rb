@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "digest"
 require "json"
 require "stringio"
 require "minitest/autorun"
@@ -173,6 +174,19 @@ class TestCatalogBuild < Minitest::Test
     assert_match(/\A  1 +5 +5 +0 +unverified +QICAR CAR/, lines[0])
     assert_match(/\A  2 +1 /, lines[1])
     assert_match(/\A  - +0 /, lines[2])
+  end
+
+  # The committed catalog names its inputs, the isa table first as
+  # isa.dl, each with the digest of the committed file: check-generated
+  # compares only bytes, which a regeneration from a wrong input would
+  # still match.
+  def test_the_committed_catalog_names_each_input_with_its_digest
+    inputs = table("catalog/catalog").fetch("inputs")
+    assert_equal %w[isa.dl misc.json catalog/contracts.json evidence/S0.11-histogram.txt], inputs.map { _1.fetch("input") }
+    inputs.each do |input|
+      assert_equal Digest::SHA256.file(File.join(PROFILE, input.fetch("input"))).hexdigest, input.fetch("sha256"),
+                   input.fetch("input")
+    end
   end
 end
 
