@@ -61,6 +61,19 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  def test_a_t0_record_cut_short_compares_incomplete
+    Dir.mktmpdir do |dir|
+      _, err, status = record(dir, "--steps", "50")
+      assert status.success?, err
+      full = File.join(dir, "t0.txt")
+      short = File.join(dir, "short.txt")
+      File.write(short, File.readlines(full).take_while { !_1.start_with?("S 30 ") }.join)
+      out, _, status = lm("micro-compare", full, short)
+      assert_equal 1, status.exitstatus
+      assert_match(/\Athe T0 record is incomplete: .*agree to step 29$/, out)
+    end
+  end
+
   def test_an_existing_file_or_link_is_never_overwritten
     Dir.mktmpdir do |dir|
       File.write(File.join(dir, "t0.txt"), "kept")
