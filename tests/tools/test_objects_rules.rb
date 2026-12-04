@@ -2,9 +2,11 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "json"
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/objects_table"
+require_relative "../../tools/lib/lm/profile/objects_facts"
 
 # The checks Datalog makes of the objects table: each constraint of
 # rules/objects.dl, and each declaration that stands for a check the Ruby
@@ -115,6 +117,23 @@ class TestObjectsRules < Minitest::Test
     assert_equal %w[representation list_words first_word header_types array_types], model.dispatches
     assert_equal %w[list structure continue end symbol header header_forward body_forward array instance
                     fef leader constant bignum elements], model.kinds
+  end
+
+  # The table the loader rebuilds is the extractor's record: the
+  # extractor's mapping writes it back as objects.dl, every fact and
+  # citation in place. It holds plain values, as the record's JSON text
+  # would: the readers compare them with Strings.
+  def test_the_extractors_mapping_of_the_loaded_table_writes_objects_dl
+    table = LM::ObjectsTable.load(PROFILE).table
+    assert_equal File.read(File.join(PROFILE, "objects.dl")), LM::Profile::ObjectsFacts.write(table)
+    assert_equal JSON.parse(JSON.generate(table)), table
+  end
+
+  def test_a_loaded_model_is_frozen_and_its_class_private
+    model = LM::ObjectsTable.load(PROFILE)
+    assert Ractor.shareable?(model)
+    assert_raises(NameError) { LM::ObjectsTable::Model }
+    assert_raises(NoMethodError) { model.with(table: {}) }
   end
 
   def test_the_editor_writes_back_every_unchanged_fact_as_it_was

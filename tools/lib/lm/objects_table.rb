@@ -15,20 +15,29 @@ module LM
   # needs, the symbol's words and cells, the string packing, the number
   # fields), so the readers take the table as checked.
   #
-  # The model's table is the table as one String-keyed Hash, the shape
-  # objects.json has: tools/gen-objects-table (LM::Gen::ObjectsTable) and
-  # LM::Objects::Layout (tools/object-walk) read the dispatches, sizes and
-  # values by key, so the loader rebuilds that shape, citations included,
-  # rather than a model of each section that both readers would have to be
-  # rewritten for. dispatches and kinds are the rules' closed vocabularies,
-  # so the readers keep no lists of their own: the size dispatches in the
-  # table's order, and the size kinds in the order of the header's
-  # lm_obj_kind_t. metadata holds the exported metadata relations.
+  # The model's table is the table as one String-keyed Hash, the shape of
+  # the record the extractor (LM::Profile::Objects) reads from the release
+  # and LM::Profile::ObjectsFacts writes as the facts:
+  # tools/gen-objects-table (LM::Gen::ObjectsTable) and LM::Objects::Layout
+  # (tools/object-walk) read the dispatches, sizes and values by key, so
+  # the loader rebuilds that shape, citations included, rather than a model
+  # of each section that both readers would have to be rewritten for.
+  # dispatches and kinds are the rules' closed vocabularies, so the readers
+  # keep no lists of their own: the size dispatches in the table's order,
+  # and the size kinds in the order of the header's lm_obj_kind_t.
+  # metadata holds the exported metadata relations.
+  #
+  # The tree builds a model only through load: Model is private and has
+  # no public with, so no caller names a table of its own. A loaded model
+  # is deeply frozen, so no reader changes the table the rules checked.
   #
   # Named ObjectsTable since LM::Objects is the object walker that reads
   # this table.
   module ObjectsTable
-    Model = Data.define(:table, :dispatches, :kinds, :metadata)
+    Model = Data.define(:table, :dispatches, :kinds, :metadata) do
+      private :with
+    end
+    private_constant :Model
 
     I = Integer
     S = String
@@ -100,7 +109,7 @@ module LM
 
     module_function
 
-    # The keys of a cited record of relation, in the JSON: its columns but
+    # The keys of a cited record of relation, in the table: its columns but
     # the id and the ordinal, which the facts add.
     def record_columns(relation) = TABLE.fetch(relation).keys - %i[id ordinal]
 
@@ -115,8 +124,11 @@ module LM
       relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
                                columns: { **SCHEMA, **VOCABULARY })
       dispatches = names(relations.fetch("objects_section"))
-      Model.new(table: Reader.new(relations, dispatches:).table, dispatches:,
-                kinds: names(relations.fetch("objects_kind")), metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      Ractor.make_shareable(
+        Model.new(table: Reader.new(relations, dispatches:).table, dispatches:,
+                  kinds: names(relations.fetch("objects_kind")),
+                  metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      )
     end
 
     # The names of a vocabulary's rows, in ordinal order.
@@ -170,7 +182,7 @@ module LM
         found.first.then { { "file" => _1[:file], "line" => _1[:line], "sha256" => @digests.fetch(_1[:file]) } }
       end
 
-      # The cited record of fact id of relation, as the JSON holds it.
+      # The cited record of fact id of relation, as the table holds it.
       def record(relation, id) =
         @facts[relation].fetch(id).slice(*ObjectsTable.record_columns(relation)).transform_keys(&:to_s)
                         .merge("citation" => citation(id))

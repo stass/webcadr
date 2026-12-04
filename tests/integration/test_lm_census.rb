@@ -25,7 +25,7 @@ class TestLmCensus < Minitest::Test
   NEW = 2              # %REGION-SPACE-NEW
   STRUCTURE = 1 << 16  # %REGION-REPRESENTATION-TYPE-STRUCTURE in REGION-BITS
   AREA = 38            # MACRO-COMPILED-PROGRAM (layout.dl areas)
-  END_BIT = 1 << 24    # the region lists' end bit (objects.json region_lists)
+  END_BIT = 1 << 24    # the region lists' end bit (objects.dl objects_region_lists_end_bit)
   THREAD_PAGE = 11     # region 12, REGION-LIST-THREAD
   AREA_PAGE = 12       # region 14, AREA-REGION-LIST
   LIST_PAGE = 13       # region 9: three lists

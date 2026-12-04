@@ -3,8 +3,10 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/objects"
+require_relative "../../tools/lib/lm/profile/objects_facts"
 
 # Runs the objects extractor on invented miniatures of its six release
 # files. Only the identifiers the extractor looks for are real: the file
@@ -19,6 +21,7 @@ class TestProfileObjects < Minitest::Test
   P = LM::Profile
   X = P::Objects
   Member = Data.define(:path, :bytes, :sha256)
+  ARCHIVE = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
 
   CONSTANTS = <<~LISP
     ; -*- Base:8 -*-
@@ -254,5 +257,53 @@ class TestProfileObjects < Minitest::Test
     dispatch = "(SINFSA-8B INHIBIT-XCT-NEXT-BIT) (R-BIT) (ILLOP INHIBIT-XCT-NEXT-BIT P-BIT) " \
                "(SINFSA-8B INHIBIT-XCT-NEXT-BIT)"
     assert_raises(P::ExtractError) { extract(allocation(array_dispatch: dispatch)) }
+  end
+
+  # ---- The record written as facts ----
+
+  # The extractor writes its record as facts objects.dl
+  # (profiles/100/extract, LM::Profile::ObjectsFacts), reading the record
+  # as its JSON text holds it: plain values.
+  def written_record = JSON.parse(P.dump(P.document(table: "objects", archive: ARCHIVE, sections: extract)))
+
+  def write(record) = LM::Profile::ObjectsFacts.write(record)
+
+  def test_the_record_is_written_as_facts
+    facts = write(written_record)
+    assert_includes facts, "objects_dispatch(objects_first_word, first_word, 3).\n"
+    assert_includes facts, "objects_executes_next(objects_first_word_3).\n"
+    assert_includes facts, "objects_symbol_words(objects_symbol_words, 7).\n"
+  end
+
+  def test_a_key_no_rule_takes_fails_the_write
+    record = written_record.tap { _1["strings"]["packing"] = 4 }
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/strings: no rule takes packing/, error.message)
+  end
+
+  def test_executes_next_on_an_illegal_entry_fails_the_write
+    record = written_record
+    record.dig("first_word", "entries").find { _1["action"] == "illegal" }["executes_next"] = false
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/executes_next goes with a legal action/, error.message)
+  end
+
+  def test_a_legal_entry_whose_executes_next_is_null_fails_the_write
+    record = written_record.tap { _1.dig("list_words", "entries", 1)["executes_next"] = nil }
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/executes_next is nil, not true or false/, error.message)
+  end
+
+  def test_dispatch_entries_out_of_value_order_fail_the_write
+    record = written_record.tap { _1.dig("list_words", "entries").reverse! }
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/list_words: entry 0 is .*, not value 0/, error.message)
+  end
+
+  def test_array_words_without_elements_per_q_fail_the_write
+    record = written_record
+    record.dig("array_types", "entries").find { _1.key?("words") }.delete("elements_per_q")
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/words and elements_per_q go together/, error.message)
   end
 end

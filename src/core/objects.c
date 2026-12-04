@@ -4,7 +4,7 @@
 /*
  * The object walker (lm/objects.h): region lists, object sizes and print
  * names, each step a rule of the generated objects table
- * (lm/objects_table.h, from profiles/100/objects.json). The size of an
+ * (lm/objects_table.h, from profiles/100/objects.dl). The size of an
  * object follows the microcode's STRUCTURE-INFO dispatches: on the
  * region's representation type, then in a list region on each word's
  * CDR code, in a structure region on the first word's data type and from

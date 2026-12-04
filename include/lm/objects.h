@@ -3,7 +3,7 @@
 
 /*
  * Reading a band object by object, from the objects table
- * (profiles/100/objects.json, generated as lm/objects_table.h): an area's
+ * (profiles/100/objects.dl, generated as lm/objects_table.h): an area's
  * regions from the region lists, the extent of the object starting at an
  * address of a region, and a symbol's print name.
  *

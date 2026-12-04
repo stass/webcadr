@@ -26,7 +26,7 @@ release file), `uc-parameters` `sys/ucadr/uc-parameters.lisp`,
 `sys/ucadr/uc-array.lisp`, `defmic` `sys/cold/defmic.lisp`, `rat`
 `sys/sys2/rat.lisp`. Microcode labels are given so the reader can find
 the routine. Word fields are those of `profiles/100/word.dl`; number
-fields are those of `profiles/100/objects.json` `numbers`. State fields
+fields are those of `profiles/100/objects.dl` `objects_number_field`. State fields
 are those of `docs/state-contract.md` section 2.1. Error-table entries
 are named as in `docs/microcode-notes/instruction-contract.md` section 13: I-memory
 address in octal, name and arguments as `ucode.json` `error_table`
@@ -76,8 +76,8 @@ there (section 7.6), because it needs the bignum GCD.
 
 ## 2. Representations
 
-`objects.json` `numbers` carries the fields and constants below
-(`fields`, `constants`), each with its citation in uc-arith.
+`objects.dl` carries the fields and constants below
+(`objects_number_field`, `objects_number_constant`), each with its citation in uc-arith.
 
 **Fixnum.** Instruction contract 13.2. `NEGATIVE-SETZ` is -2^24 and
 `POSITIVE-SETZ` is 2^24 (uc-parameters 127-128); the fixnums are the
@@ -99,7 +99,7 @@ are bits 0-30, bit 31 is 0, and it has no data type or CDR code. The
 value is `(-1)^sign * sum(digit_i * 2^(31*(i-1)))`. A **canonical**
 bignum has `n` >= 1, a non-zero top digit, and a value outside the
 fixnum range; every bignum this contract makes is canonical (section
-5.1). The object is `n + 1` words (`objects.json` `sizes`, kind
+5.1). The object is `n + 1` words (`objects.dl` `objects_size`, kind
 `bignum`). The header word carries CDR code 0.
 
 **Flonum.** Header type 4, two words. The header holds

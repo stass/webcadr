@@ -8,7 +8,7 @@ require_relative "../objects_table"
 module LM
   module Profile
     # The objects table's record, as LM::Profile::Objects extracts it and
-    # objects.json holds it, written as the facts objects.dl by
+    # LM::ObjectsTable rebuilds it, written as the facts objects.dl by
     # docs/profile-datalog.md section 2's mapping ("Extracted tables"):
     #
     # * region_lists is a section without a header whose own value, its
