@@ -64,7 +64,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "ef9d5d9a241cda9dafee617d824d3250449d5a9b"
+      "commit": "e5236178e9b1c28ba7fdafae6f97bee30fcc770d"
     }
   },
   "devs": {
@@ -439,6 +439,7 @@
             }
           ],
           "status": "unverified",
+          "discrepancy": "usim keeps the sixteen registers, and a Unibus cycle through a map entry that is not valid, or a write through one without write permit, sets error-status bit 5 (bus-adaptor.c 251-262). The engine never sets bit 5 (error_status), so the two differ only once the guest reaches the map, which H19 is to show. The fork's state image export refuses a nonzero map register and error-status bit 5, both outside the DEVS record, so no image carries map state.",
           "confirm": "H19: the bus-address histogram shows whether the PROM, the microcode or Lisp reach the Unibus map",
           "default": "Any access stops UNIMPLEMENTED (microcode-engine.md 3.3), so the map registers hold no state and Unibus map error is never set.",
           "default_basis": "safety",
@@ -2408,7 +2409,7 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "iob.text: CSR bits 0-3 power up 0 and bits 4-6 (the ready bits) power up random; the other registers' power-on values are not given.",
+          "discrepancy": "iob.text: CSR bits 0-3 power up 0 and bits 4-6 (the ready bits) power up random; the other registers' power-on values are not given. usim's -w warm start presets keyboard_word to the boot code 062 and sets CSR bit 5 before the first boot (iob.c 440-449), so that the first PROM run takes the warm path; the oracle runs cold boots only (reference/run-usim.sh never passes -w, and the state image export refuses a warm boot), and the record's power-on values are the cold boot's.",
           "confirm": "H11: the I/O board schematic; lockstep from power-on compares the record",
           "default": "usim's: every register 0.",
           "default_basis": "usim"
@@ -2555,7 +2556,7 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "usim's SDL3 mouse writes the cursor position straight into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leaves the I/O board counters 0, setting only the switches and CSR bit 4. The documents give 12-bit counter registers; a host write into internal memory bypasses the bus access and the microcode, a path the runtime gives no host service (microcode-engine.md 8.3), and the oracle ignores the mouse under deterministic time, so lockstep cannot see the difference.",
+          "discrepancy": "usim's SDL3 mouse writes the cursor position straight into A memory (A-MOUSE-X, A-MOUSE-Y, A-MOUSE-WAKEUP) and leaves the I/O board counters 0, setting only the switches and CSR bit 4. Its counter encoding masks a count with hex 7777 where octal 7777 is meant (iob.c 125-126), which would drop counter bits 3, 7 and 11 and pass bits 12-14; it is latent while the SDL3 build passes counts of 0. The documents give 12-bit counter registers; a host write into internal memory bypasses the bus access and the microcode, a path the runtime gives no host service (microcode-engine.md 8.3), and the oracle ignores the mouse under deterministic time, so lockstep cannot see the difference.",
           "confirm": "An interactive test: the cursor follows host motion at the Listener; the counter direction against TRACK-MOUSE's sign is provisional until it does",
           "default": "The documents' counters.",
           "default_basis": "deviation"
@@ -3246,7 +3247,7 @@
           ],
           "status": "unverified",
           "discrepancy": "iob.text: bits 3, 8 and 13 are write-only actions; transmit aborted (bit 6) is read-only and sets on a collision; lost count counts aborted receptions; CRC error reports a bad packet. usim stores bits 8-10 and 12 as written so they read back, lets the guest write bit 6, never counts lost packets (its read adds lost count shifted into bits 9-12 masked with 017, which is always 0) and never sets CRC error.",
-          "confirm": "H11: the Chaosnet interface schematic; lockstep over a Chaosnet workload",
+          "confirm": "H11: the Chaosnet interface schematic; lockstep over a Chaosnet workload. Which written bits stick rests on CHAOS_CSR_LOST_COUNT: uch11-backend.h 18 gives bit 11 alone, so bits 9, 10 and 12 stay as written, but usim's build also includes headers under chaos/, which the licence rule keeps unread, so whether one of them defines the value otherwise is unchecked. An oracle run that writes 017000 to the CSR and reads it back, with no packet moving, settles it without reading chaos/.",
           "default": "usim's, as stated.",
           "default_basis": "usim"
         },
@@ -3684,7 +3685,7 @@
             }
           ],
           "status": "unverified",
-          "discrepancy": "iob.text: the interface itself takes only packets for its host number or for host 0 (or any with match any destination), aborts one that arrives while the buffer is full and counts it in lost count. usim's peer filters by destination before offering, and offers only into an empty buffer. A reset or receiver clear (CSR bits 13, 3) with a packet unread leaves receive_size 0 and receive_empty clear, after which usim offers no further packet until a loopback or self-addressed one; the microcode's word count is bits 11-4 of the bit count, so a packet over 255 words (decimal) leaves words unread and reaches that state.",
+          "discrepancy": "iob.text: the interface itself takes only packets for its host number or for host 0 (or any with match any destination), aborts one that arrives while the buffer is full and counts it in lost count. usim's peer filters by destination before offering, and offers only into an empty buffer. Live usim's local backend also offers only while the buffer is empty and CSR bit 4 (receive enable) is set (uch11-local.c 441-454); deterministic replay, the reference for lockstep, delivers whenever the buffer is empty, whatever the CSR holds (adapter-events.c 384-392), as stated. A reset or receiver clear (CSR bits 13, 3) with a packet unread leaves receive_size 0 and receive_empty clear, after which usim offers no further packet until a loopback or self-addressed one; the microcode's word count is bits 11-4 of the bit count, so a packet over 255 words (decimal) leaves words unread and reaches that state.",
           "confirm": "Not observable in lockstep, where both take the logged packets at the same boundaries; H11 for the hardware",
           "default": "usim's: the host filters and queues; the device takes a packet only when empty.",
           "default_basis": "usim"
@@ -3999,8 +4000,8 @@
           "doc": "usim",
           "file": "uexec.c",
           "lines": [
-            352,
-            363
+            382,
+            393
           ]
         },
         {

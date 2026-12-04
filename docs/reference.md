@@ -43,6 +43,7 @@ conversion, with history, of the upstream fossil repository
 | Wrap the micro-PC modulo 2^14 for a call's return address | A call with N pushes its return address reduced modulo 2^14, with bits 18-14 zero; a DISPATCH with bit 25 and N reduces the decremented next-fetch address, so a FALL-THROUGH fetches inside the control store (machine contract 7.2, 7.4) |
 | Declare the unit-test stubs from usim.h | The stubs take their declarations from the header they replace |
 | Take boundary images before the boundary's deliveries | The state image export and the fixture windows' images are the machine before the boundary's deliveries (State image export, Fixture windows below); the window table is searched by binary search |
+| Write state image version 3 at an export | State image export below: the export and the fixture windows write version 3, the machine between two steps with its pending group, PDL buffer and device registers (`adapter-devs.c`), and `export_upc` exports before the first boundary; reset clears, and a mode-register write records, the whole mode byte |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
 revisions and licenses.
@@ -380,14 +381,19 @@ likely in the guest's keyboard buffer), while one word or one
 ### State image export
 
 `export_at = N` and `export_file = FILE` in the `[adapter]` section (set
-together) write a state image, version 2 (design 10.3,
-`docs/state-contract.md` section 2.2 at the git tag `macro-interpreter`),
-at boundary N: the Nth
+together) write a state image, version 3 ([state
+contract](state-contract.md), [device contract](device-contract.md)
+section 2, `profiles/100/state-image.json`), at boundary N: the Nth
 macroinstruction is about to be dispatched and N - 1 have completed, so
-`export_at = 1` is the first macroinstruction of the boot. The run
-continues; add `stop_at = N` to stop there. The export only reads the
-machine, so the trace of a run with an export equals one without
-(`profiles/100/evidence/S0.7.md`).
+`export_at = 1` is the first macroinstruction of the boot. The image is
+the machine between two steps: the one before the step that executes the
+boundary's `OPDTB` DISPATCH. The adapter learns of the boundary inside
+that step, so the image takes the pending group (micro-PC and the address
+after it, OA, a due MD word, a control-store write) the step found as it
+started. The run continues; add `stop_at = N` to stop there. The export
+only reads the machine, so in deterministic mode a run with an export
+takes the same path as one without (compared for the version 2 exporter,
+`profiles/100/evidence/S0.7.md`); in live mode the export's wall time shifts the host clock.
 
 At a boundary the adapter writes its images (this export and the fixture
 windows' entry and exit images) and marks the windows' touch logs
@@ -397,37 +403,50 @@ therefore the machine before any of the boundary's work, the one T0
 stops at with `BOUNDARY` (machine contract decision 9), and a run
 resumed from it makes that boundary's deliveries itself.
 
-The image holds the identity (profile, `%MICROCODE-VERSION-NUMBER`, SHA-256
-of the disk before its first write and of the band and microload the label
-names as current), the MACH registers of that contract's section 2.2, the 1024
-A-memory words (M-memory is not recorded: it equals A 0-37), every
-non-zero physical frame with the live PDL buffer words written into their
-frames (found through the guest's page hash table; the machine's own buffer
-and tables are untouched), and every disk block written since the run
-started. In MACH, `fef` is the PDL buffer word `M-AP` indexes (the frame's
-`%LP-FEF`), and `pc` is the halfword index, within that FEF, of the byte
-address `LOCATION-COUNTER` - 2; `ap`, `ipmark` (`A-IPMARK`) and
-`sp` are converted to virtual addresses like `sp` in the trace. In
-deterministic mode `vtime` is the virtual time of the rule above as it
+The image has the eleven sections of the state contract, in order: IDNT
+(the identity, state contract 3.1), CPU (the registers, the pending
+group, the counts, the SPC stack and M-memory), AMEM, PDLB (the PDL
+buffer as the machine holds it, not flushed into memory), MAPS, IMEM,
+DMEM, PMEM (every nonzero physical frame as the machine holds it), DISK
+(every block written since the run started, as it is at the export),
+DEVS (the device registers of the device contract) and END (the SHA-256
+of everything before it). The disk's base identity is taken before its
+first write. Fields usim has no counterpart for hold the contract's
+stated value: OPC slots 1-7 are 0, since usim keeps one OPC register.
+The mode register is kept whole for the image (the byte last written to
+766012, 0 after a reset); usim itself uses only its PROM-disable bit.
+Bits usim keeps that the hardware register does not hold are dropped:
+LC's copies of interrupt control and need-fetch (fields of their own),
+interrupt control outside bits 29-26, SPC bits above 18 and
+dispatch-memory bits above 16.
+
+In deterministic mode `vtime` is the virtual time of the rule above as it
 stands before the boundary's own advance: the clock reads plus the
 instruction count less one, or the clock reads alone at instruction
-count 0, and `next_tick`, `timer_due` and
-`events_delivered` come from the event layer, with flags bit 0 set;
-outside deterministic mode all four are zero and bit 0 is clear. An
-export is never a partial image (flags bit 1 clear).
+count 0, and `next_tick`, `timer_due` and `events_delivered` come from the
+event layer. Live mode keeps no virtual time, so its image holds the
+power-on values: `vtime` 0, `next_tick` 16667, no timer due and no events
+delivered.
 
-The export refuses a boundary the contract cannot represent (sections
-1.2, 1.3, 2 and 3): interrupt control with bit 27 (interrupts enabled)
-clear or bit 29 (byte mode) set, a nonzero `A-DISK-BUSY` (a disk transfer
-in progress), an M-memory word 0-37 that differs from its A-memory
-shadow, an `A-QLBNDP` above 24 bits, `M-AP`, `A-IPMARK` and the PDL
-buffer pointer not live PDL buffer words in the order
-`ap <= ipmark <= sp`, a word at `M-AP` that is not a `DTP-FEF-POINTER` or
-has bit 24 set, a FEF whose header page is not resident, and a byte
-address that is not a halfword inside that FEF. A refusal exits 1 with a
-report naming the check and writes no file. One disk, unit 0, is
-supported, and a warm boot is refused. The
-file is written as `FILE.tmp`, created readable by its owner only because
+The export refuses the following, exiting 1 with a report and writing no
+file:
+
+* a usim built without SDL3: only that build has the I/O board registers
+  DEVS records;
+* a warm boot: only a cold boot has a base disk and a count that starts
+  at boot;
+* a disk in a unit other than 0, or no disk in unit 0;
+* a disk image whose size is not a whole number of blocks, whose block 0
+  is not a label, or whose label lists a partition running past the disk
+  or names as current a partition it does not list;
+* a device field with a bit set outside its mask in the device contract:
+  a Unibus-map error in error-status bit 5, a disk fault in flags bit 6, a
+  keyboard code above 24 bits;
+* a nonzero Unibus map register, or a disk transfer in progress;
+* no memory or more than 15360 frames (memory lies below the Xbus I/O
+  space at 17000000), or a disk of more than 421000 blocks.
+
+The file is written as `FILE.tmp`, created readable by its owner only because
 memory holds what was typed, and renamed to `FILE` when complete; a run
 that ends before boundary N exits 1 saying no image was written. The
 `usim.state` dump `run-usim.sh` also asks for holds the same memory but is
@@ -447,20 +466,21 @@ tools/state-image "$LM_REF/runs/first/first.lmstate"
 ```
 
 `export_upc = ADDR` (octal, an I-memory address below 40000) replaces
-`export_at`: the image is written after the step that makes the next step
-execute I-memory word ADDR for the first time in the run, a step the
+`export_at`: the image is written between steps, the first time in the
+run that the next step to execute is I-memory word ADDR, a step the
 inhibit flag skips not counting, with the boundaries dispatched so far as
-its instruction count. The image is version 2, so the refusals above
-apply: at the `OPDTB` dispatch (`export_upc = 166`) it is byte-identical
-to the `export_at = 1` image of the same run, but at an address before the
-first boundary it is refused (M-AP holds no FEF yet). States before the
-first boundary need the version 3 image ([engine](microcode-engine.md)
-6.2).
+its instruction count. A version 3 image holds any state between steps,
+so states before the first boundary export and validate; the trigger is
+an I-memory word, so a state of the PROM run cannot be chosen. At the `OPDTB`
+dispatch (`export_upc = 166`) the image is byte-identical to the
+`export_at = 1` image of the same run: the state between steps and the
+state the DISPATCH's step found as it started agree. A run that never
+reaches ADDR exits 1 saying no image was written.
 
-`tools/state-image IMAGE` validates a version 2 image (header, section
-order, every length, count and reserved field, the MACH rules of section
-6.2, record order, geometry against the profile, the closing SHA-256) and
-prints a summary; a malformed image exits 1 with the first problem found.
+`tools/state-image IMAGE` validates a version 3 image (state contract
+sections 2 to 4: framing, every section's layout and rules, the closing
+SHA-256) and prints a summary; a malformed image exits 1 with the first
+problem found.
 
 ### Fixture windows
 
@@ -473,7 +493,7 @@ one's M, at most 256 windows, NAME of 1 to 40 characters from `a-z`, `0-9`
 and `-`, used once; single spaces, LF line ends, nothing else. A malformed
 file stops usim at start, naming the line where one is at fault. For each window the adapter
 writes full records for boundaries N to M, `NAME.entry.lmstate` at N,
-`NAME.exit.lmstate` at M (version 2 images, both taken before the
+`NAME.exit.lmstate` at M (version 3 images, both taken before the
 boundary's deliveries, like
 `export_at`), and `NAME.frames`: the header `# usim adapter frames 1`, a
 line `window N M`, then the decimal number of every physical frame

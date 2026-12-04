@@ -17,11 +17,6 @@ that falls outside or between its packages.
   sets `npc` to the dispatch target, so the delivery would be lost.
   Inferred from the code, not run; confirm with a recorded keystroke at a
   boundary and the micro record across it.
-- [Medium] usim fork (`dump.c`, `adapter-export.c`), triage: a pending OA
-  modification (`oal`, `oah`) is in neither usim's dump nor the state
-  image export, so an image cut between an OA write and the word it
-  modifies does not resume as the run did. The boundary images are cut
-  where none is pending; say so, or record it.
 - [Medium] usim fork, E4: no run records the addresses the guest reaches
   through the direct-address paths, so whether anything touches the gap
   (76776000-76777777, 100000000-176775777 octal), the 24-bit A-memory
@@ -91,9 +86,20 @@ that falls outside or between its packages.
   handler, so the tick stops and vector 274 is never raised. Give the
   interval timer its own deadline.
 - [Low] usim fork: the SDL3 mouse encoding in `iob_set_mouse_ready` masks
-  coordinates with `0x7777` where the other backends use `07777`;
+  coordinates with `0x7777` where the other backends use `07777` (`iob.c`
+  125-126; latent while the SDL3 build passes counts of 0);
   `cold_boot_scancode`/`warm_boot_scancode` (`sdl3-keyboard.c`) use `<`
   where `<<` is meant; `uch11_get_csr` masks the lost count to 0.
+- [Low] usim fork, triage: which Chaosnet CSR bits a write leaves as
+  written rests on `CHAOS_CSR_LOST_COUNT`, which `uch11-backend.h` gives as
+  bit 11 while usim also includes headers under `chaos/` that the licence
+  rule keeps unread (`profiles/100/devices.json` chaos `csr`). Write 017000
+  to the CSR in an oracle run with no packet moving and read it back; the
+  bits of 9-12 that do not stick are the mask.
+- [Low] usim fork (`adapter-export.c` `adapter_export_after_step`):
+  `export_upc` triggers only on an I-memory word, so no state of the PROM
+  run can be exported, while engine 7.5 asks for an image at a micro-PC.
+  Accept a PROM address too (the fetch source then selects it).
 - [High] usim fork (upstream code): `chaos_poll_udp` (`uch11-udp.c`) does not
   reject datagrams shorter than the CHUDP header plus the hardware trailer
   before `memmove(..., ret - sizeof header)`; a short datagram to the bound
@@ -131,23 +137,9 @@ that falls outside or between its packages.
 - [Low] usim fork (`dump.c`): `save_state` creates `usim.state`, a full
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
-- [Medium] usim fork (`adapter-export.c`): `export_upc` writes a version 2
-  image, which is refused before the first boundary (M-AP holds no FEF), so
-  states of the PROM and the cold boot cannot be exported yet. Write the
-  version 3 export (engine 6.2, 7.5 change 1) and use it for `export_upc`.
 - [Low] tools/lib/lm/trace.rb: the Ruby trace reader accepts version 2
   only; tools/lm/lockstep.c reads version 3 (a trailing `step` on D and
   I lines). Accept version 3 there too.
-- [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
-  section, which version 3 requires (docs/state-contract.md 3.8), so no
-  export loads with the device registers known. Write the record
-  `profiles/100/devices.json` `devs` frames (docs/device-contract.md
-  section 2) from the reference's device registers, refusing an export
-  whose state the reader would reject (for example Chaosnet buffers over
-  their bounds).
-- [Low] usim fork (`adapter-export.c`): a stack page swapped out while its
-  words are still in the PDL buffer stops the export; writing those words
-  into the disk copy would remove the limit if a run ever meets one.
 
 - [Medium] usim fork (`adapter-windows.c`): window output names
   (`NAME.entry.lmstate`, `NAME.exit.lmstate`, `NAME.frames`) are not
