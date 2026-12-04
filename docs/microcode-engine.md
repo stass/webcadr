@@ -900,7 +900,7 @@ agreeing with `io.json`), an interrupt request and a reset.
 | Mouse | Unibus 764104, 764106 | Two registers; the microcode tracks |
 | Clock, beeper | Unibus 764120-764124, 764110 | The microsecond latch, the 60-cycle counter and interval timer, the click |
 | Chaosnet | Unibus 764140-764156 | Registers and the interrupt request |
-| Bus interface | Unibus 766040-766044, Unibus map 766140-766176 | Interrupt status and vector, error status; the 16 Unibus map registers (`cadr.json` `unibus_map`), modelled as usim models them |
+| Bus interface | Unibus 766040-766044 | Interrupt status and vector, error status |
 
 The disk is synchronous: a transfer completes inside the step that starts
 it, as the oracle's does, so no step waits on storage and the core needs
