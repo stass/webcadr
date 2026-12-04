@@ -1,0 +1,67 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes the corpus of the T0 fuzz target (tests/fuzz/fuzz_cadr_step.c),
+# one NAME.seed per input, into DIR, from the committed microload fixture
+# (tests/fixtures/100/microload): a power-on in the PROM; the whole
+# microload in deterministic time, whose digest has a record, entered at
+# its boundary DISPATCH so the run makes boundary work; and windows of it
+# at addresses across the control store, in interactive time from seeded
+# registers. Half of each kind is cut by a save and load. The largest seed
+# is about 106,000 bytes, so a run needs -max_len=131072.
+#
+#   tests/fuzz/cadr-step-seeds DIR
+
+require "fileutils"
+
+module CadrStepSeeds
+  FIXTURES = File.expand_path("../fixtures/100/microload", __dir__)
+  DETERMINISTIC = 1
+  PROM = 2
+  ROUND_TRIP = 4
+  # The boundary DISPATCH's address in MCR1 (tests/unit/test_cadr_boundary.c).
+  BOUNDARY_UPC = 0o166
+  REGISTERS = 0x9e37_79b9_0000_0001
+  WINDOW_WORDS = 256
+  WINDOW_STARTS = (0...16_384).step(1024).to_a.freeze
+
+  # One input in the target's layout (fuzz_cadr_step.c).
+  Seed = Data.define(:name, :flags, :first, :registers, :dmem, :address, :words) do
+    def self.blank(name:, flags:) =
+      new(name:, flags:, first: 0, registers: 0, dmem: [], address: 0, words: [])
+
+    def bytes =
+      [flags, first, registers, dmem.size, address].pack("CvQ<vv") +
+      dmem.pack("V*") +
+      words.map { [_1].pack("Q<").byteslice(0, 6) }.join
+  end
+
+  module_function
+
+  def read_imem = File.binread(File.join(FIXTURES, "mcr1.imem")).unpack("Q<*")
+  def read_dmem = File.binread(File.join(FIXTURES, "mcr1.dmem")).unpack("V*")
+
+  def seeds(control_store:, dispatch:)
+    whole = { first: BOUNDARY_UPC, dmem: dispatch, words: control_store }
+    [
+      Seed.blank(name: "prom", flags: DETERMINISTIC | PROM),
+      Seed.blank(name: "prom-cut", flags: DETERMINISTIC | PROM | ROUND_TRIP),
+      Seed.blank(name: "microload", flags: DETERMINISTIC).with(**whole),
+      Seed.blank(name: "microload-cut", flags: DETERMINISTIC | ROUND_TRIP).with(**whole, registers: REGISTERS),
+      *WINDOW_STARTS.each_with_index.map { |start, i| window(control_store:, dispatch:, start:, index: i) }
+    ]
+  end
+
+  def window(control_store:, dispatch:, start:, index:) =
+    Seed.new(name: format("window-%05o", start), flags: index.odd? ? ROUND_TRIP : 0, first: start,
+             registers: REGISTERS + index, dmem: dispatch, address: start,
+             words: control_store[start, WINDOW_WORDS])
+end
+
+dir = ARGV.fetch(0) { abort "usage: tests/fuzz/cadr-step-seeds DIR" }
+FileUtils.mkdir_p(dir)
+CadrStepSeeds.seeds(control_store: CadrStepSeeds.read_imem, dispatch: CadrStepSeeds.read_dmem).each do |seed|
+  File.binwrite(File.join(dir, "#{seed.name}.seed"), seed.bytes)
+end

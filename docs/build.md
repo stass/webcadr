@@ -318,6 +318,7 @@ libFuzzer, from the core sources:
 | `build/fuzz/fuzz-fef` | a FEF address and words for the FEF reader and disassembler (`tests/fuzz/fuzz_fef.c`) |
 | `build/fuzz/fuzz-state-image` | a state image, read as given and with its size field and END digest repaired, in a machine of 4 frames and a disk of 8 blocks with a host limit of 1 MiB; an accepted image must read into a machine and be written back byte for byte (`tests/fuzz/fuzz_state_image.c`); seeds from `tests/fuzz/state-image-seeds DIR`, the base images and reader-rule samples of `docs/state-contract.md` 4, of about 340,000 bytes each, so a run needs `-max_len=1048576` |
 | `build/fuzz/fuzz-objects` | region-table address and count, an area, a region number, an address, a symbol, a print-name capacity, a visit to stop at and a hand-built region, then a sparse memory of address and word segments, for the object walker (`tests/fuzz/fuzz_objects.c`); seeds from `tests/fuzz/objects-seeds DIR`; traps on an error code a function cannot return, a region out of range or visited twice, a stopped walk not reported as stopped, an object of no words or past the free pointer, or a print name written past its length or buffer |
+| `build/fuzz/fuzz-cadr-step` | flags (deterministic time, start in the PROM, a save and load mid-run), the first address, a register seed, dispatch-memory words and control-store words, for T0's run loop in four slices of 512 budget units, so a computed control-store digest costs a slice rather than the run, in a machine of 4 frames with every device model and a disk of 8 blocks reading as zeros (`tests/fuzz/fuzz_cadr_step.c`); every stop is a valid outcome; traps on a save refused to a machine that may be saved, a saved image that does not load, or a window of 16 steps after the load that differs from the same steps before it; seeds from `tests/fuzz/cadr-step-seeds DIR`, from the committed microload fixture |
 
 Run a target with finite limits, for example
 `build/fuzz/fuzz-band -max_total_time=600 -rss_limit_mb=2048 -timeout=10
@@ -328,7 +329,12 @@ its seeds, for example `tests/fuzz/objects-seeds CORPUS_DIR`, then
 largest seed, or libFuzzer truncates it: the state image seeds are about
 340,000 bytes, so `fuzz-state-image` runs with `tests/fuzz/state-image-seeds
 CORPUS_DIR`, then `build/fuzz/fuzz-state-image -max_total_time=600
--max_len=1048576 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`.
+-max_len=1048576 -rss_limit_mb=2048 -timeout=10 CORPUS_DIR`. `fuzz-cadr-step`
+reads the committed PROM fixture from `$LM_PROM` or, by default, the path
+relative to the repository root, so it runs from the root: after
+`tests/fuzz/cadr-step-seeds CORPUS_DIR`, `build/fuzz/fuzz-cadr-step
+-max_total_time=600 -max_len=131072 -rss_limit_mb=2048 -timeout=10
+CORPUS_DIR`.
 
 ## Reproducibility
 
@@ -365,6 +371,7 @@ lands.
 |---|---|---|
 | `src/core/`, `include/lm/` | `make check-unit` (or `lm-tests NAME...`), `make check-wasm` | `make check` |
 | `src/isa/`, `src/prim/`, `src/image/`, `src/dev/` | `make check-unit` with the affected tests | `make check` |
+| `src/cadr/` | `make check-unit` with the affected `cadr_...` tests | `make check`, a `fuzz-cadr-step` run |
 | `src/jit/` | `make check-unit`, `make check-wasm` | `make check` |
 | `src/host/wasm.c`, `src/host/wasm-imports.txt` | `make check-wasm` | `make check` |
 | `tools/lm/` | `make check-unit` | `make check` |

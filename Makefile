@@ -453,7 +453,8 @@ F := $(BUILD)/fuzz
 FUZZ_CFLAGS := $(WARNINGS) -O1 -g -fno-omit-frame-pointer \
 	-fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all -Iinclude
 FUZZ_TARGETS := $(F)/fuzz-disk-label $(F)/fuzz-fef $(F)/fuzz-band \
-	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events
+	$(F)/fuzz-state-image $(F)/fuzz-objects $(F)/fuzz-trace $(F)/fuzz-events \
+	$(F)/fuzz-cadr-step
 
 fuzz: $(FUZZ_TARGETS)
 
@@ -476,6 +477,11 @@ $(F)/fuzz-state-image: tests/fuzz/fuzz_state_image.c $(CORE_SRCS) \
 		$(wildcard include/lm/*.h src/core/*.h)
 	@mkdir -p $(@D)
 	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_state_image.c $(CORE_SRCS)
+
+$(F)/fuzz-cadr-step: tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS) \
+		$(wildcard include/lm/*.h src/core/*.h src/cadr/*.h)
+	@mkdir -p $(@D)
+	$(FUZZ_CC) $(FUZZ_CFLAGS) -o $@ tests/fuzz/fuzz_cadr_step.c $(CORE_SRCS)
 
 $(F)/fuzz-trace: tests/fuzz/fuzz_trace.c tools/lm/lockstep.c \
 		tools/lm/lockstep.h $(CORE_SRCS) \
