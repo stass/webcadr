@@ -85,9 +85,13 @@ until a record run on the fork sets it.
    `sys/io/rddefs.lisp` 214-217), on which `ESSENTIAL-MOUSE
    :MOUSE-BUTTONS` calls the System menu (`mouse.lisp` 803-806).
    In the reference at fork `b25bfb7` the menu appears and the machine
-   then halts in `ILLOP` (E12 run `b1`); the session cannot pass until
-   that halt is explained and, if it is the model's latched Xbus request,
-   the level-request change in `TODO.md` lands.
+   then halts in `ILLOP` (E12 run `b1`): a MISC `CDR-SAFE` to D-IGNORE
+   of a `CDR-NEXT` cons, likely from the menu code, meets the
+   reference's macroinstruction fetch loading `VMA` before the
+   instruction that reads it (E12,
+   The `b1` halt and the `b2` cursor). The session cannot pass until the
+   `TODO.md` item on that fetch is settled: fixed in the fork and T0, or,
+   if the CADR does the same, the session avoids the menu.
 5. Pass: T0 in lockstep with the reference over the recorded log, and
    the final frame dump, showing the menu, equal to the reference's
    screen.

@@ -82,18 +82,31 @@ that falls outside or between its packages.
   the TV level holds leaves it set; a bus reset clearing bit 4 drops
   the TV's part. Update `devices.json` `tv` `vertical_interrupt` and
   `interrupts` `xbus_line`, and contract sections 2, 3 (the 766040
-  read), 4, 5 (bus reset), 6.7 and 8.2, in the same change.
-- [High] `profiles/100/evidence/E12.md` (Idle mouse tracking, run `b1`;
-  `/Volumes/Optaine/lispm/s43-idle/`): after
-  `(si:setup-cpt)` and the v1 mouse lines the System menu appears and the
-  reference halts in `ILLOP` from `QBRAT`'s data-type dispatch at count
-  170,721,851; runs without the clicks do not halt. Specification-role
-  diagnosis: a micro record from count 170,400,000 (the first press) to
-  the halt, with the interrupt-status and TV mode at each `INTR` entry
-  (sampled, since the latched request makes the entries many), shows whether the
-  latched request above or something else puts a bad data type in
-  `M-T`. The S4.2 pointer session (docs/todo-mouse.md section 2) waits
-  on it.
+  read), 4, 5 (bus reset), 6.7 and 8.2, in the same change. A fork
+  build with this rule (`/Volumes/Optaine/lispm/s44-level/level.patch`)
+  runs E12's `b1`, `b2` and `b3` to the same macroinstruction results as
+  the latch (E12, The `b1` halt and the `b2` cursor): the change is for
+  observable results, not a cause of that halt; the dumps differ in the
+  map-reload and PDL-fault meters and the map reuse pointer.
+- [High] usim fork (`uexec.c`, `advanceLC` and its callers on the
+  dispatch, jump and POPJ-bit paths) and T0 (the macroinstruction fetch on
+  SPC bit 14): a return whose popped address has bit 14, taken with
+  `XCT-NEXT`, loads `VMA` with the next instruction's address in the
+  returning step, before the delayed instruction runs. `QCDR-SB-1`'s
+  `CDR-NEXT` case (`uc-fctns.lisp` 74-78) reads `VMA` in that delayed
+  instruction, so a MISC `CDR-SAFE` or `CDR` to D-IGNORE (no return
+  address pushed, so the return pops the main loop's fetch) of a
+  `CDR-NEXT` cons leaves the instruction address plus one, data type
+  0, in `M-T`, and E12 run `b1` halts in `ILLOP`
+  (E12, The `b1` halt and the `b2` cursor). Specification role: settle
+  from the schematics (LC and VMA control for SPC bit 14 with the N bit)
+  whether the CADR loads `VMA` after the delayed instruction (the MISC
+  comment at `uc-macrocode.lisp` 494-495 suggests it does not, which
+  makes this a System 100 defect; unproven). If it does, fix the fork
+  and give T0 the same timing with a regression test (a MISC `CDR-SAFE`
+  to D-IGNORE of a `CDR-NEXT` cons, then a branch on `M-T`); if not,
+  record the defect in docs/compatibility.md and keep T0 as is. The S4.2 pointer session
+  (docs/todo-mouse.md section 2) waits on it.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer
