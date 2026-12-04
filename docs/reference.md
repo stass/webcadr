@@ -361,6 +361,14 @@ is not exactly that line (a version-1 log, one microsecond per
 macroinstruction only, or any other rule or tick); such a log must be
 recorded again. A script written by hand may omit the header.
 
+`lm boot`, `lm trace` and `lm micro-record` replay a log on T0 with
+`--events LOG`, delivering each `key CODE` word at its boundary as the
+reference does (`microcode-engine.md` 9.1). They refuse a log that holds
+a key name, `type` text, a `chaos` packet or a boot word, so a script is
+first replayed and recorded by the reference, which writes each key it
+delivers as `key CODE` (`tests/integration/test_replay_screen.rb` types a
+date and a form this way).
+
 The keyboard device takes a character as soon as the guest has moved the
 previous one to its own buffer, so a long `type` line arrives faster than
 the Listener reads it. A 200-character line typed at once reached the

@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "fileutils"
 require "minitest/autorun"
 require "open3"
 require "tmpdir"
@@ -114,7 +115,8 @@ class TestLmMicro < Minitest::Test
       screen = File.join(dir, "screen.pbm")
       out, err, status = boot(dir, "--steps", "50", "--screen", screen)
       assert status.success?, err
-      assert_equal ["stop BUDGET: none, upc 0, word 0", "steps 50", "icount 0", "vtime 0", "tv mode 0"],
+      assert_equal ["stop BUDGET: none, upc 0, word 0", "steps 50", "icount 0", "vtime 0", "events 0",
+                    "tv mode 0"],
                    out.lines(chomp: true)
       text = File.binread(screen)
       assert_equal ["P1\n768 963\n", 750_160], [text[0, 11], text.bytesize]
@@ -156,7 +158,8 @@ class TestLmMicro < Minitest::Test
     Dir.mktmpdir do |dir|
       [[], %w[--steps 0], %w[--boundaries 0], %w[--boundaries 1 --boundaries 2], %w[--steps 1 --steps 2],
        %w[--steps 1x], %w[--interactive --interactive --steps 1], %w[--steps 1 --screen a --screen b],
-       %w[--start 1 --steps 1]].each do |options|
+       %w[--start 1 --steps 1], %w[--steps 1 --events a --events b],
+       %w[--steps 1 --events a --interactive]].each do |options|
         _, err, status = boot(dir, *options)
         assert_equal 2, status.exitstatus, options.join(" ")
         assert_match(/\Ausage: lm boot/, err)
@@ -166,6 +169,63 @@ class TestLmMicro < Minitest::Test
       _, err, status = lm("boot", "--steps", "1", disk(dir), disk(dir))
       assert_equal 2, status.exitstatus
       assert_match(/not the profile's PROM image/, err)
+    end
+  end
+
+  # The commands that replay an event log, each with options that run a few steps.
+  def replaying(dir, log)
+    {
+      "boot" => ["boot", "--steps", "50", "--events", log, PROM, disk(dir)],
+      "trace" => ["trace", "--events", log, "--count", "1", PROM, disk(dir), File.join(dir, "trace.txt")],
+      "micro-record" => ["micro-record", "--steps", "50", "--events", log, PROM, disk(dir),
+                         File.join(dir, "record.txt")]
+    }
+  end
+
+  # Each command's exit status on a blank disk, which never reaches a boundary:
+  # the step budgets are spent, and the trace stops before its count.
+  REPLAY_STATUS = { "boot" => 0, "trace" => 1, "micro-record" => 0 }.freeze
+
+  def test_a_recorded_keyboard_log_is_taken_by_each_command
+    Dir.mktmpdir do |dir|
+      log = File.join(dir, "events.log")
+      File.write(log, "# usim adapter events 2: virtual time 1 us per macroinstruction and per clock " \
+                      "read, 60 Hz tick every 16667 us\n150000000 key 76200121\n150000002 key 76200521\n")
+      replaying(dir, log).each do |name, args|
+        out, err, status = lm(*args)
+        refute_match(/event/, err, name)
+        assert_equal REPLAY_STATUS.fetch(name), status.exitstatus, "#{name}: #{err}"
+        assert_includes out.lines, "events 0\n" if name == "boot"
+      end
+    end
+  end
+
+  RefusedLog = Data.define(:text, :error)
+
+  def test_an_event_log_the_run_loop_cannot_deliver_is_refused_before_the_run
+    Dir.mktmpdir do |dir|
+      [
+        RefusedLog.new(text: nil, error: /cannot read the event log/),
+        RefusedLog.new(text: "6 key 15\n5 key 15\n", error: /a count decreases/),
+        RefusedLog.new(text: "5 key return\n", error: /key name/),
+        RefusedLog.new(text: "5 type 12/2/86\n", error: /type text/),
+        RefusedLog.new(text: "5 key 15\n6 chaos 1 2\n", error: /chaos/),
+        RefusedLog.new(text: "5 key 77600046\n", error: /boot word/),
+        RefusedLog.new(text: "# usim adapter events 1: virtual time 1 us per macroinstruction\n5 key 15\n",
+                       error: /not this version/),
+        RefusedLog.new(text: "5 key 100000000\n", error: /within 24 bits/)
+      ].each do |refused|
+        log = File.join(dir, "bad.log")
+        FileUtils.rm_f(log)
+        File.write(log, refused.text) if refused.text
+        replaying(dir, log).each do |name, args|
+          out, err, status = lm(*args)
+          assert_equal [2, ""], [status.exitstatus, out], "#{name} #{refused.error}"
+          assert_match refused.error, err, name
+        end
+      end
+      refute File.exist?(File.join(dir, "trace.txt"))
+      refute File.exist?(File.join(dir, "record.txt"))
     end
   end
 end

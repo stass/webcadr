@@ -605,6 +605,10 @@ typedef struct lm_cadr_event {
  * numbers the next, so the log is the whole session's and every call is
  * given the same one. With stop_at_boundary set the run returns BOUNDARY
  * at each boundary but one its call starts on.
+ *
+ * The builder of a log checks it once: each word is within 24 bits and
+ * is not a boot word. The run skips a wider word unreported, and a boot
+ * word would raise the boot signal inside the boundary's work.
  */
 typedef struct lm_cadr_run {
 	struct lm_cadr_iob *iob;

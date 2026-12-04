@@ -6,7 +6,7 @@
  * docs/reference.md, Trace file): the version 3 boundary trace of T0 from
  * power-on, and its comparison with the reference adapter's.
  *
- *   lm trace [--full N] [--interval K] --count N PROM DISK OUT
+ *   lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT
  *   lm trace-compare REFERENCE T0
  *
  * lm trace runs the machine of lm micro-record in deterministic time,
@@ -14,7 +14,8 @@
  * `full` boundaries (default all), a D line every `interval` boundaries
  * (default 1000000) and one at the end, as the adapter does, and ends at
  * boundary `count` or at the first stop. It writes no X lines: the run's
- * events are not compared. The exit status is 0 when boundary `count`
+ * events are not compared. With --events the run replays the event
+ * log's keyboard words (micro_machine.h). The exit status is 0 when boundary `count`
  * was reached, 1 when the run stopped before it, 2 on a refused argument.
  *
  * lm trace-compare exits 0 when the traces' I and D lines are equal, 1
@@ -36,6 +37,7 @@
 
 typedef struct options {
 	uint64_t full, interval, count;
+	const char *events; /* NULL: no event log replayed */
 	const char *prom, *disk, *out;
 } options_t;
 
@@ -62,6 +64,13 @@ parse_options(int argc, char **argv, options_t *o)
 
 	*o = (options_t){.full = UINT64_MAX, .interval = LM_TRACE_INTERVAL};
 	for (; i + 1 < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
+		if (strcmp(argv[i], "--events") == 0) {
+			if (o->events != NULL)
+				return false;
+			o->events = argv[i + 1];
+			continue;
+		}
+
 		uint64_t *field = strcmp(argv[i], "--full") == 0       ? &o->full
 		                  : strcmp(argv[i], "--interval") == 0 ? &o->interval
 		                  : strcmp(argv[i], "--count") == 0    ? &o->count
@@ -151,11 +160,13 @@ lm_trace_main(int argc, char **argv)
 	bool reached;
 
 	if (!parse_options(argc, argv, &o)) {
-		fputs("usage: lm trace [--full N] [--interval K] --count N PROM DISK OUT\n", stderr);
+		fputs("usage: lm trace [--full N] [--interval K] [--events LOG] --count N PROM DISK OUT\n", stderr);
 		return 2;
 	}
-	if ((vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof(error))) == NULL) {
+	if ((vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof(error))) == NULL ||
+	    (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
 		fprintf(stderr, "lm trace: %s\n", error);
+		lm_micro_machine_free(vm);
 		return 2;
 	}
 	if ((w.out = lm_create_private(o.out)) == NULL) {

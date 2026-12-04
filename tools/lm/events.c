@@ -15,6 +15,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "events.h"
@@ -260,5 +261,54 @@ lm_event_log_parse(const uint8_t *bytes, size_t size, lm_event_log_t *log,
 		last = ev.count;
 		log->events++;
 	}
+	return NULL;
+}
+
+/* The rule the log's event ev breaks as a logged keyboard word, or NULL. */
+static const char *
+keyboard_rule(const lm_event_t *ev)
+{
+	switch (ev->kind) {
+	case LM_EVENT_KEY:
+		return ev->code == LM_CADR_BOOT_WORD_COLD ||
+		    ev->code == LM_CADR_BOOT_WORD_WARM
+		    ? "a boot word is not replayed" : NULL;
+	case LM_EVENT_CHAOS:
+		return "a chaos event: the run loop delivers keyboard words "
+		    "only";
+	case LM_EVENT_OTHER:
+		return "a key name or type text: only a recorded `key CODE` "
+		    "is replayed";
+	}
+	return "an event of no known kind";
+}
+
+const char *
+lm_event_log_keys(lm_event_log_t *log, lm_cadr_event_t **events, size_t *count,
+    uint64_t *index)
+{
+	lm_cadr_event_t *out = NULL;
+
+	*events = NULL;
+	*count = 0;
+	*index = 0;
+	if (log->events > 0 &&
+	    (out = calloc((size_t)log->events, sizeof out[0])) == NULL)
+		return "out of memory";
+	for (uint64_t i = 0; i < log->events; i++) {
+		lm_event_t ev;
+		const char *rule;
+
+		*index = i;
+		rule = log->source.next(log->source.ctx, i, &ev)
+		    ? keyboard_rule(&ev) : "the event cannot be read";
+		if (rule != NULL) {
+			free(out);
+			return rule;
+		}
+		out[i] = (lm_cadr_event_t){.count = ev.count, .word = ev.code};
+	}
+	*events = out;
+	*count = (size_t)log->events;
 	return NULL;
 }

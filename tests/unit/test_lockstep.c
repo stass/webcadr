@@ -234,6 +234,65 @@ LM_TEST(lockstep_event_log_chaos_lines_hold_1_to_255_words)
 	    ev.words[1] == 4);
 }
 
+/* The rule lm_event_log_keys breaks on text, with the event's number in *index. */
+static const char *
+log_keys(const char *text, lm_cadr_event_t **events, size_t *count,
+    uint64_t *index)
+{
+	static lm_event_log_t log;
+
+	if (parse_log(text, &log) != NULL)
+		return "the log is refused";
+	return lm_event_log_keys(&log, events, count, index);
+}
+
+LM_TEST(lockstep_event_log_keys_are_the_run_loops_words_in_order)
+{
+	lm_cadr_event_t *events;
+	size_t count;
+	uint64_t index;
+
+	LM_CHECK(log_keys(LM_EVENTS_HEADER "\n150000000 key 76200121\n"
+	    "# c\n150000000 key 76200521\n150000002 key 77777777\n",
+	    &events, &count, &index) == NULL);
+	LM_CHECK(count == 3 && events != NULL);
+	LM_CHECK(events[0].count == 150000000 && events[0].word == 076200121 &&
+	    events[0].reserved == 0);
+	LM_CHECK(events[1].count == 150000000 && events[1].word == 076200521);
+	LM_CHECK(events[2].count == 150000002 && events[2].word == 077777777);
+	free(events);
+	LM_CHECK(log_keys("# nothing\n", &events, &count, &index) == NULL &&
+	    count == 0 && events == NULL);
+}
+
+LM_TEST(lockstep_event_log_keys_refuse_what_the_run_loop_cannot_deliver)
+{
+	/* Not NULL and not 0, so a refusal is seen to clear them. */
+	lm_cadr_event_t *events = (lm_cadr_event_t *)&events;
+	size_t count = 1;
+	uint64_t index;
+	const char *rule;
+
+	/* Only a recording turns names and text into codes. */
+	rule = log_keys("1 key 15\n2 key return\n", &events, &count, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "key name") != NULL &&
+	    index == 1 && events == NULL && count == 0);
+	rule = log_keys("1 type 12/2/86\n", &events, &count, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "type") != NULL && index == 0);
+	rule = log_keys("1 key 15\n1 key 16\n3 chaos 1 2\n", &events, &count,
+	    &index);
+	LM_CHECK(rule != NULL && strstr(rule, "chaos") != NULL && index == 2);
+	/* The boot words (device contract 7.2), and a word just past them. */
+	rule = log_keys("1 key 77600046\n", &events, &count, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "boot word") != NULL);
+	rule = log_keys("1 key 15\n2 key 77600062\n", &events, &count, &index);
+	LM_CHECK(rule != NULL && strstr(rule, "boot word") != NULL &&
+	    index == 1);
+	LM_CHECK(log_keys("1 key 77600047\n", &events, &count, &index) ==
+	    NULL && count == 1);
+	free(events);
+}
+
 
 LM_TEST(lockstep_trace_version_3_lines_end_in_the_step)
 {

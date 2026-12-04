@@ -664,13 +664,22 @@ that falls outside or between its packages.
   stop boundary, and state the stop point's `vtime` in engine 9.1 so a
   state comparison at a `stop_at` boundary knows which to expect.
 
-- [Medium] src/cadr/run.c `deliver_input`: a logged word the board
-  refuses (wider than 24 bits) is consumed with no report, and
-  `lm_cadr_run_t` `log` is not checked (width, `reserved` 0, counts in
-  order). Check the log once where it is built (the `--events` reader)
-  and refuse a bad one there. A logged boot word is delivered inside the
-  boundary's work, so the counted DISPATCH runs inhibited; define what
-  the reference does or refuse boot words in a deterministic log.
+- [Medium] src/cadr/run.c `deliver_input`: the run loop trusts its
+  `lm_cadr_run_t` `log` (include/lm/cadr.h states the rule): a word the
+  board refuses (wider than 24 bits) is counted delivered with no
+  report, a boot word raises the boot signal inside the boundary's work,
+  and `reserved` and the count order are not checked. Only the tools'
+  reader (`lm_event_log_keys`) checks a log, so a second builder (the
+  browser host) must repeat it. Stop the run with a precise report at
+  the first such event as it becomes due, so the rule holds by
+  construction.
+- [Medium] src/cadr/run.c `deliver_input`, tools/lm/events.c
+  `lm_event_log_keys`: the run loop delivers logged keyboard words only,
+  so `--events` refuses a log holding a `chaos` event, such as the TIME
+  answer a `start_time` run records; the reference delivers words and
+  packets as one ordered log (device contract 7.2). Give
+  `lm_cadr_event_t` a packet kind offered to the Chaosnet interface while
+  `receive_empty` is set, with the word-blocks-packet order.
 - [Medium] src/cadr/run.c `lm_cadr_take_record`: its lookup can compute
   the digest uncharged, so a tool that calls it after a control-store
   change shifts later slices' budget. Give fetch.c a lookup that answers
@@ -716,11 +725,6 @@ that falls outside or between its packages.
   bus appears, have each bus call report its work through an
   out-parameter that `lm_step` sums, so any wrapper passes it on by
   returning the inner result.
-- [Medium] tools/lm/trace.c, tools/lm/micro_machine.c: `lm trace` and
-  `lm micro-record` pass no event log to the run loop, which delivers
-  logged keyboard words (`lm_cadr_run_t` `log`); a replayed session
-  cannot be traced yet. Read the event log (tools/lm/events.c, its key
-  events) into `lm_cadr_event_t` and add `--events LOG`.
 - [Low] src/cadr/iob.c: the board holds its own `lm_cadr_t` pointer for
   the counts and the time mode. Pass the machine to the device entry
   points (`lm_cadr_device_fn_t`, tick, timer, offer) instead of storing

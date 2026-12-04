@@ -115,7 +115,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen fuzz FORCE
 
 all: native wasm
 
@@ -406,6 +406,9 @@ check-micro-lockstep: $(LM_BIN)
 # message, without it.
 check-boot-screen: $(LM_BIN)
 	LM=$(LM_BIN) $(RUBY) tests/integration/test_boot_screen.rb
+
+check-replay-screen: $(LM_BIN)
+	LM=$(LM_BIN) $(RUBY) tests/integration/test_replay_screen.rb
 
 # tools/extract-microload --check: rebuilds the PROM and MCR1 fixtures of
 # tests/fixtures/100/microload from the pinned release artifacts in

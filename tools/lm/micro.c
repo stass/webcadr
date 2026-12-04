@@ -19,6 +19,7 @@
 typedef struct options {
 	uint64_t start, steps, digest;
 	bool has_steps;
+	const char *events;       /* record: the event log replayed, or NULL */
 	int first;                /* the first operand in argv */
 } options_t;
 
@@ -38,7 +39,10 @@ parse_count(const char *text, uint64_t *value)
 	return true;
 }
 
-/* Parses the options of argv; `record` allows --steps and --digest. */
+/*
+ * Parses the options of argv; `record` allows --steps, --digest and
+ * --events. A count given twice takes the last; --events is refused twice.
+ */
 static bool
 parse_options(int argc, char **argv, bool record, options_t *o)
 {
@@ -48,6 +52,12 @@ parse_options(int argc, char **argv, bool record, options_t *o)
 	for (; i + 1 < argc && strncmp(argv[i], "--", 2) == 0; i += 2) {
 		uint64_t *target = NULL;
 
+		if (record && strcmp(argv[i], "--events") == 0) {
+			if (o->events != NULL)
+				return false;
+			o->events = argv[i + 1];
+			continue;
+		}
 		if (strcmp(argv[i], "--start") == 0)
 			target = &o->start;
 		else if (record && strcmp(argv[i], "--steps") == 0)
@@ -161,13 +171,15 @@ lm_micro_record_main(int argc, char **argv)
 
 	if (!parse_options(argc, argv, true, &o) || argc - o.first != 3 || !o.has_steps ||
 	    o.steps == 0 || o.start > UINT64_MAX - o.steps) {
-		fputs("usage: lm micro-record [--start N] --steps N [--digest K] PROM DISK OUT\n",
+		fputs("usage: lm micro-record [--start N] --steps N [--digest K] [--events LOG] "
+		      "PROM DISK OUT\n",
 		      stderr);
 		return 2;
 	}
 	vm = lm_micro_machine_power_on(argv[o.first], argv[o.first + 1], error, sizeof error);
-	if (vm == NULL) {
+	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
 		fprintf(stderr, "lm micro-record: %s\n", error);
+		lm_micro_machine_free(vm);
 		return 2;
 	}
 	out = lm_create_private(argv[o.first + 2]);
@@ -232,11 +244,16 @@ typedef struct boot_options {
 	uint64_t steps;      /* 0: no step limit */
 	uint64_t boundaries; /* 0: no boundary to stop at */
 	const char *screen;  /* NULL: no screen dump */
+	const char *events;  /* NULL: no event log replayed */
 	bool interactive;
 	const char *prom, *disk;
 } boot_options_t;
 
-/* At least one of --steps and --boundaries, each a positive count; every option at most once. */
+/*
+ * At least one of --steps and --boundaries, each a positive count; every
+ * option at most once; --events only under deterministic time, which
+ * delivers it.
+ */
 static bool
 parse_boot_options(int argc, char **argv, boot_options_t *o)
 {
@@ -263,11 +280,14 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 				return false;
 		} else if (strcmp(name, "--screen") == 0 && o->screen == NULL) {
 			o->screen = argv[i];
+		} else if (strcmp(name, "--events") == 0 && o->events == NULL) {
+			o->events = argv[i];
 		} else {
 			return false;
 		}
 	}
-	if (argc - i != 2 || (o->steps == 0 && o->boundaries == 0))
+	if (argc - i != 2 || (o->steps == 0 && o->boundaries == 0) ||
+	    (o->interactive && o->events != NULL))
 		return false;
 	o->prom = argv[i];
 	o->disk = argv[i + 1];
@@ -333,14 +353,15 @@ lm_boot_main(int argc, char **argv)
 	bool dumped = true;
 
 	if (!parse_boot_options(argc, argv, &o)) {
-		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] [--interactive] "
-		      "PROM DISK\n",
+		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
+		      "[--events LOG | --interactive] PROM DISK\n",
 		      stderr);
 		return 2;
 	}
 	vm = lm_micro_machine_power_on(o.prom, o.disk, error, sizeof error);
-	if (vm == NULL) {
+	if (vm == NULL || (o.events != NULL && !lm_micro_machine_replay(vm, o.events, error, sizeof error))) {
 		fprintf(stderr, "lm boot: %s\n", error);
+		lm_micro_machine_free(vm);
 		return 2;
 	}
 	/* Created before the run, so a long run never ends at a refused file. */
@@ -355,8 +376,10 @@ lm_boot_main(int argc, char **argv)
 	m = lm_micro_machine_cadr(vm);
 	printf("stop %s: ", status_name(status));
 	print_stop_detail(stdout, &stop);
-	printf("steps %" PRIu64 "\nicount %" PRIu64 "\nvtime %" PRIu64 "\ntv mode %" PRIo32 "\n",
-	       m->counts.steps, m->counts.icount, m->counts.vtime, lm_micro_machine_tv(vm)->mode);
+	printf("steps %" PRIu64 "\nicount %" PRIu64 "\nvtime %" PRIu64 "\nevents %" PRIu64
+	       "\ntv mode %" PRIo32 "\n",
+	       m->counts.steps, m->counts.icount, m->counts.vtime, m->counts.events_delivered,
+	       lm_micro_machine_tv(vm)->mode);
 	if (screen != NULL)
 		dumped = lm_tv_dump(screen, lm_micro_machine_tv(vm), LM_CADR_TV_REFERENCE_HEIGHT);
 	lm_micro_machine_free(vm);

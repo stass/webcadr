@@ -5,11 +5,14 @@
 
 #include "micro_machine.h"
 
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
 
+#include "events.h"
+#include "file.h"
 #include "image.h"
 #include "lm/cadr_chaos.h"
 #include "lm/cadr_disk.h"
@@ -44,6 +47,9 @@ struct lm_micro_machine {
 	lm_disk_label_t label;
 	uint32_t *slots;
 	uint8_t (*overlay)[LM_DISK_BLOCK_BYTES];
+	/* The replayed log's keyboard words (lm_micro_machine_replay). */
+	lm_cadr_event_t *log;
+	size_t log_count;
 };
 
 /* The disk controller's block store over the kept disk layer (lm/devices.h). */
@@ -76,11 +82,11 @@ attach_disk(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
 {
 	lm_cadr_disk_store_t store;
 
-	if (lm_image_open_quiet("lm micro-record", path, &vm->image, &vm->fd) != 0) {
+	if (lm_image_open_quiet("lm", path, &vm->image, &vm->fd) != 0) {
 		snprintf(error, size, "%s: cannot open the disk image", path);
 		return false;
 	}
-	if (lm_image_read_label("lm micro-record", path, &vm->image, &vm->label) != 0) {
+	if (lm_image_read_label("lm", path, &vm->image, &vm->label) != 0) {
 		snprintf(error, size, "%s: the disk image's label is refused", path);
 		return false;
 	}
@@ -200,15 +206,47 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 		free(vm->words);
 		free(vm->slots);
 		free(vm->overlay);
+		free(vm->log);
 	}
 	free(vm);
+}
+
+bool
+lm_micro_machine_replay(lm_micro_machine_t *vm, const char *path, char *error, size_t size)
+{
+	lm_file_bytes_t file;
+	lm_event_log_t log;
+	lm_cadr_event_t *events = NULL;
+	size_t count = 0;
+	uint64_t at;
+	const char *rule;
+
+	if (vm->log != NULL || vm->m.counts.steps != 0 || !vm->m.deterministic) {
+		snprintf(error, size, "an event log is replayed once, from power-on, in deterministic time");
+		return false;
+	}
+	if (!lm_read_file(path, LM_EVENTS_MAX_BYTES, &file)) {
+		snprintf(error, size, "cannot read the event log %s", path);
+		return false;
+	}
+	if ((rule = lm_event_log_parse(file.bytes, file.size, &log, &at)) != NULL)
+		snprintf(error, size, "%s line %" PRIu64 ": %s", path, at, rule);
+	else if ((rule = lm_event_log_keys(&log, &events, &count, &at)) != NULL)
+		snprintf(error, size, "%s event %" PRIu64 " (from 0): %s", path, at, rule);
+	free(file.bytes);
+	if (rule != NULL)
+		return false;
+	vm->log = events;
+	vm->log_count = count;
+	return true;
 }
 
 lm_cadr_status_t
 lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_boundary,
                      lm_cadr_stop_t *stop)
 {
-	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .stop_at_boundary = stop_at_boundary};
+	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count,
+	                     .stop_at_boundary = stop_at_boundary};
 
 	return lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run, budget, stop);
 }
