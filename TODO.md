@@ -662,6 +662,13 @@ that falls outside or between its packages.
   passes if host time is delivered only once, before the first run. Check
   that vtime rises between each saved checkpoint and the stop, or drive a
   controlled clock, so each resume is shown to deliver.
+- [Medium] tools/lm/micro.c, src/cadr/step.c, src/cadr/bus.c: the S4
+  sessions cannot collect the H18 counts or the H19 histogram plan S4
+  asks of each, which S4.8 needs: T0 keeps the H18 count in its measure
+  (`count_h18`) but `lm boot` does not print it, and no tool attaches a
+  bus histogram (`lm_cadr_memory_t.histogram` stays NULL) or prints one.
+  `lm boot` needs an option that does both, so `check-g2` and
+  `check-s4-errors` can record them.
 - [Low] design.md 799-800, 828-831, docs/microcode-engine.md 1165, 1361, 1612:
   name `lm run`, `lm compare` (T0 from a state image against a reference
   trace) and `lm trace --micro`, which do not exist; the tree has

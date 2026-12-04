@@ -1,0 +1,94 @@
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+require "fileutils"
+require "open3"
+
+# A scripted session run in lockstep with the reference
+# (docs/reference.md, Deterministic mode and State image export): the
+# reference replays a script once per checkpoint, in parallel, each run
+# exporting a version 3 state image at its checkpoint and stopping
+# there, the run to the last checkpoint recording the keys it delivers;
+# lm boot replays that log on T0 in one run to the last checkpoint,
+# saving an image at each earlier one (--save-state-at) and at its stop
+# (--save-state). Shared by test_g2_images.rb and test_s4_errors.rb,
+# which include it in a Minitest::Test: its methods make Minitest
+# assertions and read LM (the lm binary) and LM_REF (the reference build
+# and the release disk) from the environment. The reference's disk
+# copies are always removed.
+module LockstepSession
+  ROOT = File.expand_path("../..", __dir__)
+  PROM = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
+  DIFF_LINES = 40
+
+  private
+
+  # Runs the reference once per checkpoint in dir, replaying script, in
+  # threads, and asserts, once all have ended, that each succeeded and
+  # stopped at its checkpoint; returns each run's directory, holding state.lmstate (the image at its
+  # checkpoint), usim.pbm (the screen there) and events.log.
+  def reference_exports(dir, script, checkpoints, seconds:)
+    # Every run has ended before any result is taken, so none outlives a failure.
+    ended = Queue.new
+    threads = checkpoints.map do |b|
+      Thread.new do
+        export(File.join(dir, "usim-#{b}"), script, b, seconds)
+      ensure
+        ended << b
+      end.tap { _1.report_on_exception = false }
+    end
+    checkpoints.size.times { ended.pop }
+    checkpoints.zip(threads.map(&:value)).map { |b, (run, output, success)| check_export(run, output, success, b) }
+  end
+
+  # Runs the reference in run (a new directory) to boundary b replaying the
+  # script, recording the keys it delivers and exporting state.lmstate at
+  # b; returns run, the run's output and whether it succeeded. It asserts
+  # nothing, so it can run in a thread.
+  def export(run, script, b, seconds)
+    ini = "#{run}.ini"
+    File.write(ini, "[adapter]\nreplay = #{script}\nrecord = events.log\n" \
+                    "export_at = #{b}\nexport_file = state.lmstate\nstop_at = #{b}\n")
+    output, status = Open3.capture2e(File.join(ROOT, "reference", "run-usim.sh"), run, seconds.to_s, ini)
+    [run, output, status.success?]
+  ensure
+    FileUtils.rm_f(File.join(run, "disk-sys-100-0.img"))
+  end
+
+  def check_export(run, output, success, b)
+    assert success, output
+    # The wall-time limit also ends a run successfully: require the stop_at stop.
+    assert_match(/^adapter: stopping after #{b} macroinstructions$/, File.read(File.join(run, "usim.log")))
+    run
+  end
+
+  # Runs lm boot replaying log to the last checkpoint, saving t0-B.lmstate
+  # at each, and the last screen to screen when given; every logged key
+  # must have been delivered. Returns the images.
+  def boot(dir, log, checkpoints, steps:, screen: nil)
+    images = checkpoints.map { File.join(dir, "t0-#{_1}.lmstate") }
+    saves = checkpoints.zip(images)[0...-1].flat_map { ["--save-state-at", "#{_1}:#{_2}"] }
+    out, err, status = Open3.capture3(ENV.fetch("LM"), "boot", "--boundaries", checkpoints.last.to_s,
+                                      "--steps", steps.to_s, "--events", log, *saves,
+                                      "--save-state", images.last, *(screen ? ["--screen", screen] : []),
+                                      PROM, File.join(ENV.fetch("LM_REF"), "disk-sys-100-0.img"))
+    assert_equal 0, status.exitstatus, err
+    assert_match(/\Astop BOUNDARY: /, out)
+    assert_includes out.lines, "icount #{checkpoints.last - 1}\n"
+    keys = File.readlines(log).grep_v(/\A#/).size
+    assert_includes out.lines, "events #{keys}\n"
+    images
+  end
+
+  # One report, with lm state-diff's output, per checkpoint whose
+  # reference image (in its run directory) and T0 image differ.
+  def image_reports(checkpoints, reference, t0) =
+    checkpoints.zip(reference, t0).filter_map do |b, run, image|
+      ref_image = File.join(run, "state.lmstate")
+      next if File.binread(ref_image) == File.binread(image)
+
+      out, = Open3.capture2e(ENV.fetch("LM"), "state-diff", "--max", DIFF_LINES.to_s, ref_image, image)
+      "boundary #{b}: #{ref_image} (A) and #{image} (B) differ:\n#{out}"
+    end
+end

@@ -267,4 +267,5 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | The cold boot's screen against the reference's, and `lm boot`'s `vtime` against the reference log's | `tests/integration/test_boot_screen.rb` (reference) |
 | A typed session replayed to the reference's screen | `tests/integration/test_replay_screen.rb` (reference) |
 | The whole images at four checkpoints, `--save-state-at`, `lm state-diff` | `tests/integration/test_g2_images.rb`, `make check-g2` (reference) |
+| The error-handler session's whole images at three checkpoints and its last screen | `tests/integration/test_s4_errors.rb`, `make check-s4-errors` (reference) |
 
