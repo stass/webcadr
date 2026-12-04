@@ -1223,7 +1223,7 @@ LM_TEST(cadr_step_h18_marks_destinations_8_and_10_and_reads_5_and_1)
 LM_TEST(cadr_step_h18_counts_a_map_use_right_after_a_map_write)
 {
 	uint64_t map_write = alu(LM_CADR_ALU_SETA, F(A_SOURCE, 1) | dest_f(LM_CADR_DEST_VMA_WRITE_MAP));
-	uint64_t read = alu(LM_CADR_ALU_SETZ, dest_f(LM_CADR_DEST_VMA_START_READ));
+	uint64_t read = alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_MEMORY_MAP_DATA));
 	uint32_t enables[] = {UINT32_C(1) << 25, UINT32_C(1) << 26, 0};
 
 	for (size_t i = 0; i < COUNT(enables); i++) {
@@ -1238,23 +1238,89 @@ LM_TEST(cadr_step_h18_counts_a_map_use_right_after_a_map_write)
 		LM_CHECK(measure.h18 == (enables[i] != 0 ? 1u : 0u) && !measure.marks.map_marked);
 	}
 
-	/* A step between clears the mark; source 9 is a use. */
+	/* A map dispatch reads the map through MD in its own step: a use. */
 	lm_cadr_t *m = machine_at(10);
 
 	m->a_memory[1] = UINT32_C(1) << 25;
+	set_dmem(m, 0x20, dmem(LM_CADR_XFER_BRANCH, 0, 70));
+	set_dmem(m, 0x21, dmem(LM_CADR_XFER_BRANCH, 0, 71));
 	put(m, 10, map_write);
-	put(m, 12, alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_MEMORY_MAP_DATA)));
+	put(m, 11, dispatch(0x20, F(M_ADDRESS, 1) | F(DISPATCH_LENGTH, 1) | F(DISPATCH_MAP, 1)));
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(measure.h18 == 1);
+
+	/* A step between clears the mark. */
+	m = machine_at(10);
+
+	m->a_memory[1] = UINT32_C(1) << 25;
+	put(m, 10, map_write);
+	put(m, 12, read);
 	step_ok(m);
 	step_ok(m);
 	step_ok(m);
 	LM_CHECK(measure.h18 == 0);
+}
+
+/*
+ * 8.11: a map write and a started cycle are not uses. Each reaches the map
+ * in the cycle after its step, when the previous step's write has landed
+ * (the PROM's CLEAR-LEVEL-2-MAP loop; PHYS-MEM-READ).
+ */
+LM_TEST(cadr_step_h18_does_not_count_a_level_2_write_right_after_a_map_write)
+{
+	uint64_t level_1 = alu(LM_CADR_ALU_SETA, F(A_SOURCE, 1) | dest_f(LM_CADR_DEST_VMA_WRITE_MAP));
+	uint64_t level_2 = alu(LM_CADR_ALU_SETA, F(A_SOURCE, 2) | dest_f(LM_CADR_DEST_VMA_WRITE_MAP));
+	lm_cadr_t *m = machine_at(10);
+
+	m->a_memory[1] = UINT32_C(1) << 26;
+	m->a_memory[2] = UINT32_C(1) << 25;
+	put(m, 10, level_1);
+	put(m, 11, level_2);
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(measure.h18 == 0);
+	LM_CHECK(measure.marks.map_marked);
+
+	/* A cycle started next maps its address a cycle later too (PHYS-MEM-READ). */
 	m = machine_at(10);
+	m->a_memory[2] = UINT32_C(1) << 25;
+	put(m, 10, level_2);
+	put(m, 11, alu(LM_CADR_ALU_SETZ, dest_f(LM_CADR_DEST_VMA_START_READ)));
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(measure.h18 == 0);
+}
+
+/*
+ * Engine 4.5: with counts by address attached, a count goes to the
+ * executing word's address in the space it came from: a PDL read at
+ * control-store address 11, a map use at PROM address 1.
+ */
+LM_TEST(cadr_step_h18_counts_by_the_executing_address_and_its_space)
+{
+	static lm_cadr_h18_counts_t by_address;
+	static uint64_t prom[LM_CADR_PROM_WORDS];
+	lm_cadr_t *m = machine_at(10);
+
+	put(m, 10, alu(LM_CADR_ALU_SETO, dest_f(LM_CADR_DEST_C_PDL_BUFFER_POINTER_PUSH)));
+	put(m, 11, alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_C_PDL_BUFFER_POINTER)));
+	measure.h18_by_address = &by_address;
+	step_ok(m);
+	step_ok(m);
+	LM_CHECK(measure.h18 == 1 && by_address.control[11] == 1 && by_address.prom[11] == 0);
+
+	prom[0] = alu(LM_CADR_ALU_SETA, F(A_SOURCE, 1) | dest_f(LM_CADR_DEST_VMA_WRITE_MAP));
+	prom[1] = alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_MEMORY_MAP_DATA));
+	m = machine_at(0);
+	LM_CHECK(lm_cadr_fetch_load_prom(m->fetch, prom, COUNT(prom)));
+	lm_cadr_fetch_load_mode(fetch_source, 0, false);
 	m->a_memory[1] = UINT32_C(1) << 25;
-	put(m, 10, map_write);
-	put(m, 11, alu(LM_CADR_ALU_SETM, msrc(LM_CADR_MSRC_MEMORY_MAP_DATA)));
+	measure.h18_by_address = &by_address;
 	step_ok(m);
 	step_ok(m);
-	LM_CHECK(measure.h18 == 1);
+	LM_CHECK(measure.h18 == 1 && measure.executed.prom);
+	LM_CHECK(by_address.prom[1] == 1 && by_address.control[1] == 0 && by_address.control[11] == 1);
 }
 
 /* 6.1, 7.4, 7.5: the remaining DISPATCH and POPJ cases */

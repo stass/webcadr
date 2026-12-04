@@ -288,8 +288,8 @@ saved_already(const boot_options_t *o, const char *path)
  * the run's start. --save-state saves the machine where the run stopped.
  * --save-state-at B:OUT, repeatable with B increasing and below
  * --boundaries (--save-state saves the stop itself), saves it at boundary
- * B on the way. --measure OUT writes the H18 count and the H19 histogram
- * at the stop. No two output files share a path.
+ * B on the way. --measure OUT writes the H18 count, total and by executing
+ * address, and the H19 histogram at the stop. No two output files share a path.
  */
 static bool
 parse_boot_options(int argc, char **argv, boot_options_t *o)

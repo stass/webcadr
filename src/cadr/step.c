@@ -93,19 +93,21 @@ report_access(lm_cadr_stop_t *stop, lm_cadr_request_t request, const lm_cadr_acc
 	stop->access = *access;
 }
 
-/* 8.11: the requests that use the map. */
+/*
+ * 8.11: the requests that read the map through MD in the step's own cycle
+ * (source 9, a map dispatch). A started cycle and a map write reach the
+ * map a cycle later, when the previous step's write has landed.
+ */
 static bool
-uses_map(const lm_cadr_t *m, lm_cadr_request_t request)
+uses_map(lm_cadr_request_t request)
 {
 	switch (request) {
-	case LM_CADR_REQUEST_READ:
-	case LM_CADR_REQUEST_WRITE:
 	case LM_CADR_REQUEST_MAP_DATA:
 	case LM_CADR_REQUEST_MAP_LEVEL_2:
 		return true;
+	case LM_CADR_REQUEST_READ:
+	case LM_CADR_REQUEST_WRITE:
 	case LM_CADR_REQUEST_MAP_WRITE:
-		/* A level-2 write reads level 1 for its index. */
-		return (m->vma & VMA_MAP_LEVEL_2) != 0;
 	case LM_CADR_REQUEST_NONE:
 	case LM_CADR_REQUEST_BUS_RESET:
 	case LM_CADR_REQUEST_INTERRUPT:
@@ -124,7 +126,7 @@ bus_request(step_t *s, lm_cadr_request_t request, uint32_t *value)
 	uint32_t answer = 0;
 	lm_cadr_access_t access = {0};
 
-	if (uses_map(s->m, request))
+	if (uses_map(request))
 		s->map_used = true;
 	switch (s->bus->call(s->bus->context, s->m, request, &answer, &access)) {
 	case LM_CADR_BUS_OK:
@@ -380,6 +382,19 @@ rotation_count(const lm_cadr_t *m, const lm_cadr_fields_t *f)
 
 /* Sources (2.2, 4.1) */
 
+_Static_assert(UPC_MASK + 1u == LM_CADR_CONTROL_STORE_WORDS, "`this` indexes a slot of lm_cadr_h18_counts_t");
+
+/* Adds one to the H18 count and, when the host attached them, to the executing address's. */
+static void
+add_h18(const step_t *s)
+{
+	lm_cadr_h18_counts_t *by_address = s->measure->h18_by_address;
+
+	s->measure->h18++;
+	if (by_address != NULL)
+		(s->executed.prom ? by_address->prom : by_address->control)[s->pc]++;
+}
+
 /*
  * The H18 count (2.4): a read of the word the previous step wrote. It is
  * taken before the read because a pop moves the pointer it reads at.
@@ -409,7 +424,7 @@ count_h18(step_t *s)
 		break;
 	}
 	if (stale)
-		s->measure->h18++;
+		add_h18(s);
 }
 
 static bool
@@ -766,7 +781,7 @@ step(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus, lm_cadr
 
 	/* 10. Marks and what the step executed replace the previous step's (2.4, 8.11). */
 	if (s.map_used && measure->marks.map_marked)
-		measure->h18++;
+		add_h18(&s);
 	measure->marks = s.marks;
 	measure->executed = s.executed;
 

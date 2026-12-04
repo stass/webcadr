@@ -71,7 +71,8 @@ Notes on `lm boot`:
   and `./out`) pass the check, and the second output to be created is
   refused when it is created: the screen and the measurement before the
   run, an image when it is saved. No file is overwritten.
-* `--measure OUT` writes the run's H18 count and H19 bus histogram
+* `--measure OUT` writes the run's H18 count, total and by executing
+  address, and H19 bus histogram
   ([engine](microcode-engine.md) 4.5) as the measurement file below,
   whatever ended the run. Neither count is machine state and no step reads
   one, so the run's output lines, screen and images are those of the
@@ -82,19 +83,20 @@ one space, counts in decimal:
 
 | Line | Record |
 |---|---|
-| 1 | `# lm-measure 1` |
+| 1 | `# lm-measure 2` |
 | 2 | `steps FROM TO`: the step counts from power-on where the measurement starts and where the run stopped; it covers steps `FROM` to `TO - 1`. A step that stops before it completes is not in the step count, but its access is counted (`h19`). `FROM` is 0 from power-on and the image's step count after `--load-state` |
 | 3 | `h18 COUNT`: the H18 count over that span: the reads of a PDL-buffer or SPC location the previous step wrote, and the map uses in the step after a map write (machine contract 2.4, 8.11) |
-| 4 on | `h19 ADDRESS READS WRITES`, one for each physical bus address at or above Xbus I/O (17000000) the span reached, in increasing address order, `ADDRESS` as eight octal digits; an access that stopped the run is counted. Addresses the span never reached have no record |
+| 4 on | `h18 SPACE ADDRESS COUNT`, one for each executing address the span counted, `SPACE` `prom` for a word fetched from the PROM and `control` for one from the control store, `ADDRESS` (`this`) as five octal digits, the `prom` records first, each space in increasing address order. The counts sum to the `h18 COUNT` of line 3. Addresses with a count of 0 have no record |
+| then | `h19 ADDRESS READS WRITES`, one for each physical bus address at or above Xbus I/O (17000000) the span reached, in increasing address order, `ADDRESS` as eight octal digits; an access that stopped the run is counted. Addresses the span never reached have no record |
 | last | `end`; a file without it was cut short and is not a measurement |
 
 S4.8 closes H18 and H19 from these files. Each S4 session (and the boot
 and session of gate G2) runs its `lm boot` once more with `--measure`, to
 the same last boundary, and keeps the file with the session's other run
-data outside the repository. S4.8 reads the `h18` records (H18 holds
-where each is 0; a count that is not is attributed to its executing
-addresses by an instrumented run, as `profiles/100/evidence/H18.md` does,
-and engine 4.5 gives what T0 does) and takes the union of the `h19`
+data outside the repository. S4.8 reads the `h18 COUNT` record (H18 holds
+where it is 0; a count that is not is attributed by the
+`h18 SPACE ADDRESS COUNT` records, as `profiles/100/evidence/H18.md` does, and engine 4.5 gives
+what T0 does) and takes the union of the `h19`
 addresses, which H19 needs to lie within the addresses engine section 8
 lists. The file holds addresses and counts, no guest
 words. Files of one session whose spans do not overlap may be added record
@@ -294,7 +296,7 @@ tests also run through `make check-micro-lockstep`, `check-boot-screen`,
 | Micro record writer, digest, reader refusals, compare outcomes, the second pass | `tests/unit/test_micro_record.c` (`micro_writer_*`, `micro_digest_equals_the_ruby_readers`, `micro_reader_refuses_malformed_records`, `micro_compare_*`) |
 | `lm micro-record`, `lm micro-compare` on the PROM | `tests/integration/test_lm_micro.rb` (`test_record_of_the_first_steps_is_complete_and_owner_only`, `test_digest_record_compares_same_with_itself`, `test_a_t0_record_cut_short_compares_incomplete`, `test_an_existing_file_or_link_is_never_overwritten`, `test_another_prom_image_and_bad_usage_are_refused`) |
 | `lm boot`: budget, screen, interactive time, saves, loads, refusals | `tests/integration/test_lm_micro.rb` (`test_boot_*`; the saves at boundaries need the release disk) |
-| `lm boot --measure`: the file's records, the start after a load, a run and its images unchanged, refusals | `tests/unit/test_micro_machine.c` (`micro_measure_file_lists_the_counted_bus_addresses_in_order`, `micro_machine_measure_counts_from_its_start`); `tests/integration/test_lm_micro.rb` (`test_boot_measure_*`; the images need the release disk) |
+| `lm boot --measure`: the file's records, the start after a load, a run and its images unchanged, refusals | `tests/unit/test_micro_machine.c` (`micro_measure_file_lists_the_counted_bus_addresses_in_order`, `micro_machine_measure_counts_from_its_start`), `tests/unit/test_cadr_step.c` (`cadr_step_h18_counts_by_the_executing_address_and_its_space`); `tests/integration/test_lm_micro.rb` (`test_boot_measure_*`; the images need the release disk) |
 | `lm state-diff` | `tests/integration/test_lm_state_diff.rb` |
 | `lm state IMAGE` summary and refusals, `lm state --rewrite`, refusal of a non-regular file | `tests/integration/test_lm_state.rb` |
 | The cut harness (the library `lm cut` runs) | `tests/unit/test_state_core.c`; `make check-seeded` shows it catches a state left out of the image |

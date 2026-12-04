@@ -664,22 +664,6 @@ that falls outside or between its packages.
   spec-role fact naming the state word that counts flips would let it
   assert the count rises at 192000000 and again at 238000000 in the
   reference's images.
-- [Medium] src/cadr/step.c `uses_map`, tests/unit/test_cadr_step.c: the
-  H18 map rule counts a started cycle and a level-2 map write as uses,
-  which machine contract 8.11 excludes, so `lm boot --measure` reports
-  65,916 for the G2 session where the contract's rule gives 94
-  (`profiles/100/evidence/H18.md`). Return true for
-  `LM_CADR_REQUEST_MAP_DATA` and `LM_CADR_REQUEST_MAP_LEVEL_2` only, bring
-  the 8.11 unit tests to the contract's test row (the level-2 write and
-  the started read after a map write count 0, the map dispatch counts 1),
-  and remeasure the G2 session (implementation role).
-- [Medium] tools/lm/measure.c, src/cadr/step.c, docs/lockstep.md: S4.8
-  attributes a non-zero H18 count to its executing addresses, which only
-  an uncommitted instrument does (`profiles/100/evidence/H18.md`), so the
-  restated H18 test cannot be reproduced from the tree. Write the count
-  per executing address (an `h18 ADDRESS COUNT` record for each, with
-  PROM and control-store addresses told apart) or commit an attribution
-  tool; the owner chooses (spec role, then implementation role).
 - [Low] tests/integration/test_lm_micro.rb
   `test_boot_delivers_host_time_when_it_resumes_after_saving_an_image`:
   passes if host time is delivered only once, before the first run. Check

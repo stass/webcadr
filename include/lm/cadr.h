@@ -501,9 +501,23 @@ typedef struct lm_cadr_executed {
 	uint32_t out;             /* the value it wrote */
 } lm_cadr_executed_t;
 
+/*
+ * The H18 count by the executing word's address (engine 4.5), which the
+ * host may attach to the measurement structure (NULL: not counted). A
+ * count goes to prom[this] for a word fetched from the PROM, to
+ * control[this] for one from the control store; `this` is any 14-bit
+ * address in either, a PROM-mode address past the PROM's words included.
+ * The slots sum to what h18 counted since the host cleared both.
+ */
+typedef struct lm_cadr_h18_counts {
+	uint64_t prom[LM_CADR_CONTROL_STORE_WORDS];
+	uint64_t control[LM_CADR_CONTROL_STORE_WORDS];
+} lm_cadr_h18_counts_t;
+
 typedef struct lm_cadr_measure {
 	lm_cadr_marks_t marks;
 	uint64_t h18;             /* steps the CADR would see a stale word or map */
+	lm_cadr_h18_counts_t *h18_by_address;
 	/*
 	 * H12: for each form, the executed words that have it only through
 	 * OA modification: the word as modified has it, the fetched word not.

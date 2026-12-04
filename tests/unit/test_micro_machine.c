@@ -96,28 +96,41 @@ LM_TEST(micro_machine_overlay_holds_a_write_to_every_block)
 }
 
 /*
- * The measurement file: the header, the steps and h18 records, then one
- * h19 record for each counted address in address order, the first and
- * last slots included and an empty slot left out.
+ * The measurement file: the header, the steps and h18 total records, an
+ * h18 record for each counted PROM address, then control-store address,
+ * then one h19 record for each counted bus address, each group in address
+ * order, the first and last slots included and an empty slot left out.
  */
 LM_TEST(micro_measure_file_lists_the_counted_bus_addresses_in_order)
 {
 	static lm_cadr_bus_histogram_t histogram;
+	static lm_cadr_h18_counts_t by_address;
 	char *text = NULL;
 	size_t size = 0;
 	FILE *out = open_memstream(&text, &size);
-	lm_measure_t measure = {.from = 7, .to = 2036388, .h18 = 65700, .histogram = &histogram};
+	lm_measure_t measure = {
+		.from = 7, .to = 2036388, .h18 = 65700, .h18_by_address = &by_address, .histogram = &histogram};
 
 	LM_CHECK(out != NULL);
 	if (out == NULL)
 		return;
+	by_address.prom[01000] = 6;
+	by_address.prom[0] = 1;
+	by_address.control[LM_CADR_CONTROL_STORE_WORDS - 1u] = 2;
+	by_address.control[014061] = UINT64_MAX;
+	by_address.control[0] = 65691;
 	histogram.slot[LM_CADR_BUS_HISTOGRAM_SLOTS - 1u] = (lm_cadr_bus_count_t){.reads = 1};
 	histogram.slot[017377774u - LM_CADR_ADDR_XBUS_IO_FIRST] = (lm_cadr_bus_count_t){.reads = 471, .writes = 574};
 	histogram.slot[0] = (lm_cadr_bus_count_t){.writes = UINT64_MAX};
 	LM_CHECK(lm_measure_write(out, &measure));
-	LM_CHECK(text != NULL && strcmp(text, "# lm-measure 1\n"
+	LM_CHECK(text != NULL && strcmp(text, "# lm-measure 2\n"
 	                                      "steps 7 2036388\n"
 	                                      "h18 65700\n"
+	                                      "h18 prom 00000 1\n"
+	                                      "h18 prom 01000 6\n"
+	                                      "h18 control 00000 65691\n"
+	                                      "h18 control 14061 18446744073709551615\n"
+	                                      "h18 control 37777 2\n"
 	                                      "h19 17000000 0 18446744073709551615\n"
 	                                      "h19 17377774 471 574\n"
 	                                      "h19 17777777 1 0\n"
@@ -125,12 +138,24 @@ LM_TEST(micro_measure_file_lists_the_counted_bus_addresses_in_order)
 	free(text);
 }
 
+/* The H18 counts by address summed over both spaces; 0 when none are attached. */
+static uint64_t
+h18_by_address_sum(const lm_measure_t *measure)
+{
+	uint64_t sum = 0;
+
+	for (uint32_t i = 0; measure->h18_by_address != NULL && i < LM_CADR_CONTROL_STORE_WORDS; i++)
+		sum += measure->h18_by_address->prom[i] + measure->h18_by_address->control[i];
+	return sum;
+}
+
 /*
  * lm_micro_machine_measure() starts both counts at the machine's next
  * step. The PROM, run from step 1000 to its halt on this disk (about
- * step 1030000), counts H18 reads and reaches the bus; a second start
- * counts from zero again with a cleared histogram. Before a start there
- * is no histogram.
+ * step 1030000), reaches the bus and counts no H18 step: its map writes
+ * and started cycles are not map uses (machine contract 8.11). A second
+ * start counts from zero again with a cleared histogram and cleared
+ * counts by address. Before a start there are neither.
  */
 LM_TEST(micro_machine_measure_counts_from_its_start)
 {
@@ -150,20 +175,22 @@ LM_TEST(micro_machine_measure_counts_from_its_start)
 	LM_CHECK(vm != NULL);
 	if (vm == NULL)
 		return;
-	LM_CHECK(lm_micro_machine_measured(vm).histogram == NULL);
+	LM_CHECK(lm_micro_machine_measured(vm).histogram == NULL && lm_micro_machine_measured(vm).h18_by_address == NULL);
 	LM_CHECK(lm_micro_machine_run(vm, 1000, false, &stop) == LM_CADR_BUDGET);
 	LM_CHECK(lm_micro_machine_measure(vm));
 	LM_CHECK(lm_micro_machine_run(vm, 2000000, false, &stop) == LM_CADR_HALT);
 	halted = lm_micro_machine_cadr(vm)->counts.steps;
 	measure = lm_micro_machine_measured(vm);
-	LM_CHECK(measure.from == 1000 && measure.to == halted && measure.h18 > 0 && measure.histogram != NULL);
+	LM_CHECK(measure.from == 1000 && measure.to == halted && measure.h18 == 0 && measure.histogram != NULL);
 	for (uint32_t i = 0; measure.histogram != NULL && i < LM_CADR_BUS_HISTOGRAM_SLOTS; i++)
 		reached += measure.histogram->slot[i].reads != 0 || measure.histogram->slot[i].writes != 0;
 	LM_CHECK(reached > 0);
+	LM_CHECK(measure.h18_by_address != NULL && h18_by_address_sum(&measure) == measure.h18);
 	LM_CHECK(lm_micro_machine_measure(vm));
 	measure = lm_micro_machine_measured(vm);
 	for (uint32_t i = 0; measure.histogram != NULL && i < LM_CADR_BUS_HISTOGRAM_SLOTS; i++)
 		counted += measure.histogram->slot[i].reads != 0 || measure.histogram->slot[i].writes != 0;
 	LM_CHECK(measure.from == halted && measure.to == halted && measure.h18 == 0 && counted == 0);
+	LM_CHECK(measure.h18_by_address != NULL && h18_by_address_sum(&measure) == 0);
 	lm_micro_machine_free(vm);
 }
