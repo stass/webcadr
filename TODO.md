@@ -654,6 +654,11 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Low] tests/integration/test_lm_micro.rb
+  `test_boot_delivers_host_time_when_it_resumes_after_saving_an_image`:
+  passes if host time is delivered only once, before the first run. Check
+  that vtime rises between each saved checkpoint and the stop, or drive a
+  controlled clock, so each resume is shown to deliver.
 - [Low] design.md 799-800, 828-831, docs/microcode-engine.md 1165, 1361, 1612:
   name `lm run`, `lm compare` (T0 from a state image against a reference
   trace) and `lm trace --micro`, which do not exist; the tree has
