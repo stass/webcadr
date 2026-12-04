@@ -11,8 +11,9 @@ module LM
     # TransportTable). Its public functions are exactly that shared set:
     # entries, find_field, fetch_field, find_note and heading read a
     # profile table; c_name, c_int, comment, field_block, check_unique and
-    # render_block build the C text. Everything else is private. c_name
-    # implements the naming rule LM::Gen::WordTable states.
+    # render_block build the C text, field_defines a byte field's defines.
+    # Everything else is private. c_name implements the naming rule
+    # LM::Gen::WordTable states.
     module Emit
       WORD_BITS = 32
       # INT32_MIN is left out: its literal is not an int in C.
@@ -123,8 +124,7 @@ module LM
       def render_block(block) =
         [comment(block.comment), *(block.note && comment(block.note)), *block.items.flat_map { render_item(_1) }].join("\n")
 
-      private
-
+      # The _POS, _SIZE and _MASK defines of a byte field.
       def field_defines(field, note)
         base = c_name(field.name)
         mask = ((1 << field.size) - 1) << field.position
@@ -132,6 +132,8 @@ module LM
          Define.new(name: "#{base}_SIZE", value: field.size.to_s, note:),
          Define.new(name: "#{base}_MASK", value: format("0x%08xu", mask), note:)]
       end
+
+      private
 
       def render_item(item)
         case item

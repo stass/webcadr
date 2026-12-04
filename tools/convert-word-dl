@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+# frozen_string_literal: true
+
+# Writes profiles/100/word.dl from profiles/100/word.json through the facts
+# writer, by the mapping the extractor uses (LM::Profile::Word.facts;
+# docs/profile-datalog.md section 9, step 1).
+#
+#   tools/convert-word-dl > profiles/100/word.dl
+
+require "json"
+require_relative "lib/lm/profile/word"
+
+PROFILE = File.expand_path("../profiles/100", __dir__)
+
+table = JSON.parse(File.read(File.join(PROFILE, "word.json")))
+archive = Data.define(:name, :sha256).new(**table.fetch("archive").transform_keys(&:to_sym))
+citations = table.values.grep(Hash).flat_map do |section|
+  [section["citation"], section.dig("assignment", "citation"), *section.fetch("derived_from", []).map { _1["citation"] },
+   *section.fetch("entries", []).map { _1["citation"] }]
+end
+files = citations.compact.to_h { [_1.fetch("file"), _1.fetch("sha256")] }
+print LM::Profile::Facts.write(table: "word", archive:, files:, schema: LM::Profile::Word::SCHEMA,
+                               sections: LM::Profile::Word.facts(table))

@@ -15,6 +15,7 @@
 require "json"
 require "optparse"
 require_relative "../../tools/lib/lm/profile/disk"
+require_relative "../../tools/lib/lm/profile/facts"
 require_relative "../../tools/lib/lm/profile/fef"
 require_relative "../../tools/lib/lm/profile/io"
 require_relative "../../tools/lib/lm/profile/isa"
@@ -61,9 +62,19 @@ end
 def extract(name, extractor, archive)
   files = extractor::SOURCES.map { |path, options| LM::Profile.read(archive.fetch(path), **options) }
   tables = profile_tables(extractor, archive)
-  document = LM::Profile.document(table: name, archive:, sections: extractor.extract(*files, **tables))
-  path = File.join(PROFILE, "#{name}.json")
-  LM::Sources.staged(path) { _1.write(LM::Profile.dump(document)) }
+  sections = extractor.extract(*files, **tables)
+  # A table written as Datalog facts too (docs/profile-datalog.md section 9);
+  # both texts are made before either is written.
+  outputs = { "#{name}.json" => LM::Profile.dump(LM::Profile.document(table: name, archive:, sections:)) }
+  if extractor.respond_to?(:facts)
+    outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: files.to_h { [_1.path, _1.sha256] },
+                                                    schema: extractor::SCHEMA, sections: extractor.facts(sections))
+  end
+  outputs.each { |file, text| write_table(File.join(PROFILE, file), text) }
+end
+
+def write_table(path, text)
+  LM::Sources.staged(path) { _1.write(text) }
   puts "wrote #{path}"
 end
 
