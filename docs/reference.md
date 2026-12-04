@@ -30,6 +30,13 @@ conversion, with history, of the upstream fossil repository
 | Let deterministic time pass at clock reads; deterministic TIME | Deterministic mode below: clock reads advance virtual time, the local TIME server answers `start_time`, TIME and UPTIME answers are 4 bytes |
 | Check the event log header, tighten start_time, name the accepted bit | Deterministic mode below: replay refuses a recorded log whose header differs from this build's, `start_time` is parsed exactly and ignored with a warning in live mode |
 | Say what this fork changes, .gitignore | A note at the top of `README.md`; build output ignored |
+| Add fixture windows | Fixture windows below (`adapter-windows.c`) |
+| Write state image version 2 | State image export below |
+| Count microinstruction steps; put them on D and I trace lines | Trace file below: `trace_steps` |
+| Add the micro record | Micro record below (`adapter-micro.c`) |
+| Export a state image at the first arrival at a micro-PC | State image export below: `export_upc` |
+| Tighten the micro record's ends, modes and description | Micro record below; the trace and the record are created owner-only |
+| Record no word for an inhibited step; mask IC and SPC to the hardware | Micro record below |
 
 The fork has no public URL yet; `reference/usim.pin` records its upstream
 revisions and licenses.
@@ -185,7 +192,8 @@ reference/run-usim.sh "$LM_REF/runs/trace" 120 adapter.ini
 (default 1000000) how often a digest line is written; `trace_full`
 (default 0) how many leading instructions get a full record; `stop_at`
 (default 0, never) the instruction count at which the adapter stops the
-machine, which then writes its state file and screenshot as at SIGTERM.
+machine, which then writes its state file and screenshot as at SIGTERM;
+`trace_steps` (default 0) set to 1 adds step counts (Trace file, below).
 
 **Boundary.** Microcode 323 dispatches every macroinstruction with one
 microinstruction: a DISPATCH on the opcode field of `M-INST-BUFFER` through
@@ -225,7 +233,15 @@ interval timer's interrupt), `input` (a key or Chaosnet packet delivered),
 and `pending` (an interrupt request is pending after the boundary just
 dispatched). An `X` line belongs to the gap between records it sits in,
 not to its count: events of the instruction before `I N` sit just before
-`I N` with count N - 1. The lines are complete only in deterministic mode. Traces are run data: keep them outside the repository
+`I N` with count N - 1.
+
+With `trace_steps = 1` the trace is version 3: the header's first line is
+`# usim adapter trace 3`, and each `D` and `I` line ends in one more
+decimal field, `step`, the microinstruction steps completed since power-on
+when the line was written (`docs/micro-record.md` section 1 defines the
+step). On an `I` line that is the number of the dispatch step itself. The
+rest of the trace is as in version 2, which is what a run without the
+setting writes. The lines are complete only in deterministic mode. Traces are run data: keep them outside the repository
 (`/Volumes/Optaine/lispm/traces` on the development machine).
 
 ### Deterministic mode: record and replay
@@ -392,6 +408,17 @@ reference/run-usim.sh "$LM_REF/runs/first" 60 adapter.ini
 tools/state-image "$LM_REF/runs/first/first.lmstate"
 ```
 
+`export_upc = ADDR` (octal, an I-memory address below 40000) replaces
+`export_at`: the image is written after the step that makes the next step
+execute I-memory word ADDR for the first time in the run, a step the
+inhibit flag skips not counting, with the boundaries dispatched so far as
+its instruction count. The image is version 2, so the refusals above
+apply: at the `OPDTB` dispatch (`export_upc = 166`) it is byte-identical
+to the `export_at = 1` image of the same run, but at an address before the
+first boundary it is refused (M-AP holds no FEF yet). States before the
+first boundary need the version 3 image ([engine](microcode-engine.md)
+6.2).
+
 `tools/state-image IMAGE` validates a version 2 image (header, section
 order, every length, count and reserved field, the MACH rules of section
 6.2, record order, geometry against the profile, the closing SHA-256) and
@@ -420,6 +447,48 @@ reported at exit, which then has status 1. Each window writes two whole
 exports of 22.7 to 23.6 MB (the DISK section grows with the blocks
 written), so 256 windows take about 12 GB until `lm fixture` cuts them
 down.
+
+### Micro record
+
+`micro = FILE` in the `[adapter]` section writes the micro record of
+`docs/micro-record.md`, version 1: the processor's state after each
+microinstruction step of a window. `micro_start` (default 0, power-on) is
+the window's first step, `micro_steps` (default 0, to the end of the run)
+its length, and `micro_digest` (default 0) replaces the `S` lines by a
+digest line every that many steps. A window the run does not finish (a
+bounded one cut short, or one whose start the run never reaches) is
+reported at exit, which then has status 1. The record, like the trace, is
+created owner-only. The record only
+reads the machine; in deterministic mode two runs write byte-identical
+records (`tests/tools/test_micro_record.rb` checks the first 300 steps
+when `LM_REF` holds a build). The record carries the executed microcode words, so like
+traces it is run data, kept outside the repository.
+
+```sh
+cat >adapter.ini <<EOF
+[adapter]
+record = events.log
+micro = micro.txt
+micro_steps = 2035604
+stop_at = 1
+EOF
+reference/run-usim.sh "$LM_REF/runs/prom" 60 adapter.ini
+```
+
+In the deterministic System 100 cold boot (PROM `promh.mcr`, the release
+disk) this records:
+
+| Step | Event |
+|---|---|
+| 0 | power-on: inhibited, `upc` 0, `word` 0, `fault` set |
+| 1 | the PROM's first instruction, at 0 |
+| 1352363 | the PROM writes PROM-disable (`promdisabled` first set; the step is PROM 523) |
+| 1352364 | the last PROM step: the word already fetched from the PROM (at 6) still executes |
+| 1352365 | the first I-memory step, at 7 |
+| 2035603 | the first boundary, the `OPDTB` dispatch at 166 (`I 1` of a version 3 trace) |
+
+The PROM thus runs 1352365 steps, 0 to 1352364, and the microcode it
+loads then runs 683238 steps to the first macroinstruction.
 
 ## Known issues
 

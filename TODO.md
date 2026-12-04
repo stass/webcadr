@@ -117,6 +117,14 @@ that falls outside or between its packages.
 - [Low] usim fork (`dump.c`): `save_state` creates `usim.state`, a full
   memory dump that holds typed input, with mode 0666 (umask applied), while
   the event log and state images are owner-only. Create it 0600.
+- [Medium] usim fork (`adapter-export.c`): `export_upc` writes a version 2
+  image, which is refused before the first boundary (M-AP holds no FEF), so
+  states of the PROM and the cold boot cannot be exported yet. Write the
+  version 3 export (engine 6.2, 7.5 change 1) and use it for `export_upc`.
+- [Medium] tools/lm/lockstep.c, tools/lib/lm/trace.rb: the trace readers
+  accept version 2 only, so a reference trace with `trace_steps = 1`
+  (version 3, a trailing `step` on D and I lines) cannot be compared yet.
+  Accept version 3, and have `lm trace` write the step too.
 - [Medium] usim fork (`adapter-export.c`): the state image has no DEVS
   section, which version 3 requires (docs/state-contract.md 3.8), so no
   export loads with the device registers known. Write the record

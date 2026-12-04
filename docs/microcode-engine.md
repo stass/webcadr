@@ -821,14 +821,14 @@ hardware.
 
 A divergence is first bracketed between two boundaries
 (`docs/lockstep.md`). Inside one macroinstruction it is found with a micro
-record the adapter writes for a window of boundaries: for each step its
-count, address, the 48-bit word executed after OA modification, and the
-value written to the output bus. `lm trace --micro` writes the same
-record, and the first differing line is the divergence. Whether the oracle
-can expose the output bus cheaply is provisional; with addresses alone the
-divergence is located at the first step where control differs, and the
-images at the two boundaries bound the search. Section 4.4 says who reads
-the result.
+record ([`docs/micro-record.md`](micro-record.md)) the adapter writes for a
+window of steps, which may start at power-on: for each step its count,
+address and the next two, the 48-bit word executed after OA modification,
+the destination and value an ALU or BYTE step wrote, and the sequencing,
+PDL, SPC, memory-interface and interrupt registers after it. A digest per
+N steps covers runs too long to record line by line. `lm trace --micro`
+writes the same record, and the first differing line is the divergence.
+Section 4.4 says who reads the result.
 
 ### 7.4 Fixtures
 
