@@ -654,8 +654,7 @@ that falls outside or between its packages.
   evidence, or drop them from 14.1.
 - [Medium] `src/host/wasm.c` and `tools/lm/micro_machine.c` each assemble
   the same machine (memory size, Chaosnet address, the order of the
-  device inits, deterministic time, the overlay, the run-to-boundary
-  loop of `lm_wasm_run` and `boot_run`). `check-g2w` catches a
+  device inits, deterministic time, the overlay). `check-g2w` catches a
   divergence, but one owner in the core, taking caller-owned buffers,
   would leave each host only its allocation and I/O; S5.1's worker is
   the third host and the moment to do it.

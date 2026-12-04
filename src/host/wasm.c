@@ -64,6 +64,8 @@ LM_WASM_EXPORT("lm_create")
 bool lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, const uint8_t *log,
                     size_t log_size, uint32_t overlay_blocks);
 LM_WASM_EXPORT("lm_run") int32_t lm_wasm_run(uint64_t steps, uint64_t boundary);
+LM_WASM_EXPORT("lm_digest") uint64_t lm_wasm_digest(void);
+LM_WASM_EXPORT("lm_digest_records") uint64_t lm_wasm_digest_records(void);
 LM_WASM_EXPORT("lm_steps") uint64_t lm_wasm_steps(void);
 LM_WASM_EXPORT("lm_icount") uint64_t lm_wasm_icount(void);
 LM_WASM_EXPORT("lm_vtime") uint64_t lm_wasm_vtime(void);
@@ -101,6 +103,7 @@ typedef struct wasm_machine {
 	lm_cadr_event_t *log;
 	size_t log_count;
 	lm_cadr_stop_t stop;
+	lm_cadr_record_digest_t digest;
 	/* The machine as a state image sees it; its identity once computed. */
 	lm_state_core_t core;
 	bool identified;
@@ -388,6 +391,7 @@ lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, cons
 		return fail("not the profile's PROM image (size or SHA-256)", "");
 	if ((v = heap_alloc(sizeof *v, 16u)) == NULL)
 		return fail("out of memory for the machine", "");
+	v->digest = LM_CADR_RECORD_DIGEST_INIT;
 	if (!assemble(v, count, disk_blocks, log, log_size, overlay_blocks)) {
 		lm_disk_detach();
 		return false;
@@ -401,12 +405,11 @@ lm_wasm_create(const uint8_t *prom, size_t prom_size, uint32_t disk_blocks, cons
  * Runs the machine as lm boot does: until it has taken `steps` steps
  * (BUDGET), it stands at boundary `boundary` (BOUNDARY), or it stops. A
  * boundary is numbered by its record count, icount + 1, as the
- * reference's stop_at counts; `boundary` 0 runs to no boundary. Each call
- * of the run loop (lm_cadr_run) is given the steps left, and a step costs
- * at least one budget unit, so no call oversteps; a call that ends early,
- * on device work's units or at an earlier boundary, is followed by
- * another. Returns the stop's status (lm_cadr_status_t), whose cause and
- * address lm_stop_cause and lm_stop_upc give; -1 with no machine.
+ * reference's stop_at counts; `boundary` 0 runs to no boundary. The run
+ * folds the record of every boundary it passes into the machine's record
+ * digest (lm_cadr_run_to), which lm_digest gives. Returns the stop's
+ * status (lm_cadr_status_t), whose cause and address lm_stop_cause and
+ * lm_stop_upc give; -1 with no machine.
  */
 int32_t
 lm_wasm_run(uint64_t steps, uint64_t boundary)
@@ -416,22 +419,25 @@ lm_wasm_run(uint64_t steps, uint64_t boundary)
 
 	if (vm == NULL)
 		return -1;
-	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count,
-	                      .stop_at_boundary = boundary != 0};
-	for (;;) {
-		uint64_t before = vm->m.counts.steps;
-		lm_cadr_status_t status = lm_cadr_run(&vm->m, &vm->measure, &vm->bus, &run, left, &vm->stop);
+	run = (lm_cadr_run_t){.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count};
+	return (int32_t)lm_cadr_run_to(&vm->m, &vm->measure, &vm->bus, &run, boundary, &left, &vm->digest,
+	                               &vm->stop);
+}
 
-		left -= vm->m.counts.steps - before;
-		if (status == LM_CADR_BOUNDARY && vm->m.counts.icount + 1u >= boundary)
-			return (int32_t)status;
-		if (status != LM_CADR_BOUNDARY && status != LM_CADR_BUDGET)
-			return (int32_t)status;
-		if (left == 0) {
-			vm->stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
-			return LM_CADR_BUDGET;
-		}
-	}
+/*
+ * The record digest of the machine's runs since power-on (lm_cadr_run_to)
+ * and the records it folds; 0 with no machine.
+ */
+uint64_t
+lm_wasm_digest(void)
+{
+	return vm != NULL ? vm->digest.value : 0;
+}
+
+uint64_t
+lm_wasm_digest_records(void)
+{
+	return vm != NULL ? vm->digest.records : 0;
 }
 
 /* The machine's counts (lm_cadr_counts_t) and the TV's mode register; 0 with no machine. */

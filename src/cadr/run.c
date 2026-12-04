@@ -318,3 +318,57 @@ lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
 	*stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
 	return LM_CADR_BUDGET;
 }
+
+/* --- The record digest and the run to a boundary --------------------------- */
+
+#define RECORD_DIGEST_PRIME UINT64_C(0x100000001b3)
+
+static uint64_t
+fold32(uint64_t h, uint32_t v)
+{
+	for (unsigned i = 0; i < 4; i++) {
+		h ^= (v >> (8u * i)) & 0xffu;
+		h *= RECORD_DIGEST_PRIME;
+	}
+	return h;
+}
+
+uint64_t
+lm_cadr_record_digest_fold(uint64_t digest, const lm_cadr_record_t *r)
+{
+	digest = fold32(digest, r->pc);
+	digest = fold32(digest, r->sp);
+	digest = fold32(digest, r->tos);
+	return fold32(digest, r->fp);
+}
+
+lm_cadr_status_t
+lm_cadr_run_to(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
+               const lm_cadr_run_t *run, uint64_t boundary, uint64_t *left,
+               lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
+{
+	lm_cadr_run_t each = *run;
+
+	each.stop_at_boundary = true;
+	for (;;) {
+		uint64_t before = m->counts.steps;
+		lm_cadr_status_t status = lm_cadr_run(m, measure, bus, &each, *left, stop);
+		lm_cadr_record_t r;
+
+		*left -= m->counts.steps - before;
+		if (status == LM_CADR_BOUNDARY) {
+			if (lm_cadr_take_record(m, &r) == LM_CADR_TAKE_RECORD) {
+				digest->value = lm_cadr_record_digest_fold(digest->value, &r);
+				digest->records++;
+			}
+			if (boundary != 0 && m->counts.icount + 1u >= boundary)
+				return status;
+		} else if (status != LM_CADR_BUDGET) {
+			return status;
+		}
+		if (*left == 0) {
+			*stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
+			return LM_CADR_BUDGET;
+		}
+	}
+}

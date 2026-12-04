@@ -17,7 +17,11 @@ require_relative "typed_session"
 # each saves a state image at every checkpoint and dumps the screen at the
 # last. Every pair of images, the screens and the counts each run prints
 # must be equal byte for byte; the native images are the reference's by
-# check-g2. By default the checkpoints are the first boundary and boundary
+# check-g2. Each run also prints its record digest (docs/reference.md,
+# State and digest) folded over every boundary from power-on, at each
+# checkpoint and at the stop, so a divergence between checkpoints that
+# leaves equal images is caught too: the digests must be equal and count
+# every boundary. By default the checkpoints are the first boundary and boundary
 # 2,000,000, about 10 s a run, and the session's first keys are moved to
 # fall due from boundary 1,000,000, so the log's keys reach the keyboard
 # before the run ends (the guest need not read them; both machines must
@@ -34,7 +38,7 @@ class TestG2wImages < Minitest::Test
   EARLY_FROM = 1_000_000
   EARLY_KEYS = 8
   FULL = [1, 160_010_000, 160_060_000, TypedSession::BOUNDARY].freeze
-  COUNTS = /\A(steps|icount|vtime|events|tv mode) /
+  COUNTS = /\A(steps|icount|vtime|events|tv mode|boundary [0-9]+ digest|digest) /
   DIFF_LINES = 40
 
   # A run's files and what it printed and returned.
@@ -53,7 +57,7 @@ class TestG2wImages < Minitest::Test
     native, wasm = { "native" => native_command(disk), "wasm" => wasm_command(disk) }
                    .map { |name, command| Thread.new { boot(dir, name, command, checkpoints, log) } }
                    .map(&:value)
-    [native, wasm].each { check_run(_1, checkpoints.last) }
+    [native, wasm].each { check_run(_1, checkpoints) }
     refute_includes native.out.lines, "events 0\n"
     assert_equal native.out.lines.grep(COUNTS), wasm.out.lines.grep(COUNTS)
     reports = checkpoints.zip(native.images, wasm.images).filter_map { |b, n, w| difference(b, n, w) }
@@ -101,10 +105,15 @@ class TestG2wImages < Minitest::Test
     Run.new(name:, images:, screen:, out:, err:, status:)
   end
 
-  def check_run(run, last)
+  # Exits 0 at the last checkpoint, having printed a digest of every
+  # boundary at each checkpoint: B records at checkpoint B.
+  def check_run(run, checkpoints)
     assert_equal 0, run.status.exitstatus, "#{run.name}: #{run.err}"
-    assert_match(/\Astop BOUNDARY: /, run.out)
-    assert_includes run.out.lines, "icount #{last - 1}\n"
+    assert_match(/^stop BOUNDARY: /, run.out)
+    assert_includes run.out.lines, "icount #{checkpoints.last - 1}\n"
+    digests = run.out.lines.grep(/digest/).map { _1.sub(/digest \h{16} /, "digest X ") }
+    expected = checkpoints[0...-1].map { "boundary #{_1} digest X records #{_1}\n" }
+    assert_equal [*expected, "digest X records #{checkpoints.last}\n"], digests, run.name
   end
 
   def difference(boundary, native, wasm)

@@ -2,7 +2,7 @@
 /* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
 
 /*
- * The boundary record, its digest and the trace text (docs/lockstep.md 3).
+ * The boundary record and the trace text (docs/lockstep.md 3).
  * The trace is untrusted: every line is bounded, every field checked
  * against its width, and a message names the rule, never the line's bytes.
  */
@@ -17,25 +17,6 @@
 #include "lockstep.h"
 
 #define PC_MASK ((UINT32_C(1) << 26) - 1u)
-
-static uint64_t
-fold32(uint64_t h, uint32_t v)
-{
-	for (unsigned i = 0; i < 4; i++) {
-		h ^= (v >> (8u * i)) & 0xffu;
-		h *= LM_DIGEST_PRIME;
-	}
-	return h;
-}
-
-uint64_t
-lm_digest_fold(uint64_t digest, const lm_record_t *r)
-{
-	digest = fold32(digest, r->pc);
-	digest = fold32(digest, r->sp);
-	digest = fold32(digest, r->tos);
-	return fold32(digest, r->fp);
-}
 
 bool
 lm_record_take(const lm_t *vm, lm_record_t *r, lm_vaddr_t *va,

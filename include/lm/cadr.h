@@ -717,4 +717,44 @@ typedef enum lm_cadr_take {
  */
 lm_cadr_take_t lm_cadr_take_record(lm_cadr_t *m, lm_cadr_record_t *r);
 
+/*
+ * The record digest (docs/reference.md, State and digest): FNV-1a 64 from
+ * LM_CADR_RECORD_DIGEST_BASIS over pc, sp, tos and fp of each record in
+ * order, each 32-bit little-endian. The reference's trace and `lm trace`
+ * write it in their D lines; lm_cadr_run_to keeps it for a run.
+ */
+#define LM_CADR_RECORD_DIGEST_BASIS UINT64_C(0xcbf29ce484222325)
+
+/* `digest` with the record r folded in. */
+uint64_t lm_cadr_record_digest_fold(uint64_t digest, const lm_cadr_record_t *r);
+
+/* A run's record digest: the records folded, and how many. */
+typedef struct lm_cadr_record_digest {
+	uint64_t value;
+	uint64_t records;
+} lm_cadr_record_digest_t;
+
+#define LM_CADR_RECORD_DIGEST_INIT ((lm_cadr_record_digest_t){.value = LM_CADR_RECORD_DIGEST_BASIS})
+
+/*
+ * Runs m until it has taken *left steps (BUDGET), it stands at boundary
+ * `boundary` (BOUNDARY), or it stops; *left is what remains. A boundary
+ * is numbered by its record count, icount + 1, as the reference's
+ * stop_at counts; `boundary` 0 runs to no boundary. The run stops at
+ * every boundary (run's stop_at_boundary is ignored) and folds its record
+ * into *digest, so the digest covers every boundary the run passes but
+ * the one it starts on, which an earlier run or a loaded image stood at;
+ * the digest is the caller's, not machine state, so a state image does
+ * not carry it. A host runs through this function to keep the digest
+ * lm boot and the Wasm host print. A boundary whose DISPATCH has not the
+ * adapter's shape (lm_cadr_take_record) is neither folded nor counted. Stopping changes no state (engine 7.1), so the run
+ * leaves the state one lm_cadr_run call would. Each call of the run loop
+ * is given the steps left, and a step costs at least one budget unit, so
+ * no call oversteps; a call that ends early, on device work's units or at
+ * an earlier boundary, is followed by another.
+ */
+lm_cadr_status_t lm_cadr_run_to(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
+                                const lm_cadr_run_t *run, uint64_t boundary, uint64_t *left,
+                                lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop);
+
 #endif

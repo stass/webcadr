@@ -361,38 +361,28 @@ typedef struct boot_clock {
 /*
  * Runs vm until it has taken the *left steps (BUDGET), it stands at
  * boundary `boundary` (BOUNDARY), or it stops; *left is what remains. A
- * boundary is numbered by its record count, icount + 1, as the
- * reference's stop_at counts; `boundary` 0 runs to no boundary. A call's
- * budget is the steps left, and a step costs at least one unit, so no
- * call oversteps; a call that ends early on device work's units is
- * followed by another. Under interactive time the host's time is
- * delivered after each return of the run loop, at most INTERACTIVE_SLICE
- * steps apart: the virtual time at the boot's start plus the host time
- * since then, one clock every call of the boot shares, so time spent
- * between calls (saving an image) is delivered too.
+ * boundary is numbered by its record count, icount + 1; `boundary` 0
+ * runs to no boundary. The run folds the record of every boundary it
+ * passes into *digest (lm_cadr_run_to). Under interactive time the host's
+ * time is delivered every INTERACTIVE_SLICE steps: the virtual time at
+ * the boot's start plus the host time since then, one clock every call of
+ * the boot shares, so time spent between calls (saving an image) is
+ * delivered too.
  */
 static lm_cadr_status_t
 boot_run(lm_micro_machine_t *vm, const boot_options_t *o, const boot_clock_t *clock, uint64_t boundary,
-         uint64_t *left, lm_cadr_stop_t *stop)
+         uint64_t *left, lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
 {
-	const lm_cadr_t *m = lm_micro_machine_cadr(vm);
-
 	for (;;) {
-		uint64_t before = m->counts.steps;
-		uint64_t budget = o->interactive && *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
-		lm_cadr_status_t status = lm_micro_machine_run(vm, budget, boundary != 0, stop);
+		uint64_t slice = o->interactive && *left > INTERACTIVE_SLICE ? INTERACTIVE_SLICE : *left;
+		uint64_t rest = slice;
+		lm_cadr_status_t status = lm_micro_machine_run_to(vm, boundary, &rest, digest, stop);
 
-		*left -= m->counts.steps - before;
-		if (status == LM_CADR_BOUNDARY && m->counts.icount + 1u >= boundary)
+		*left -= slice - rest;
+		if (status != LM_CADR_BUDGET || *left == 0)
 			return status;
-		if (status != LM_CADR_BOUNDARY && status != LM_CADR_BUDGET)
-			return status;
-		if (*left == 0) {
-			*stop = (lm_cadr_stop_t){.status = LM_CADR_BUDGET};
-			return LM_CADR_BUDGET;
-		}
-		if (o->interactive)
-			lm_micro_machine_advance_time(vm, clock->vtime + (monotonic_us() - clock->start));
+		/* Only under interactive time: a deterministic run's one slice is *left. */
+		lm_micro_machine_advance_time(vm, clock->vtime + (monotonic_us() - clock->start));
 	}
 }
 
@@ -412,6 +402,7 @@ lm_boot_main(int argc, char **argv)
 	size_t missed = 0;
 	bool at_boundary = false; /* the last run stopped at a boundary: the machine stands at icount + 1 */
 	bool ended = false;       /* the last run ended: BUDGET or a stop */
+	lm_cadr_record_digest_t digest = LM_CADR_RECORD_DIGEST_INIT;
 
 	if (!parse_boot_options(argc, argv, &o)) {
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
@@ -471,7 +462,7 @@ lm_boot_main(int argc, char **argv)
 		const save_at_t *at = &o.saves[k];
 
 		if (!ended && !(at_boundary && m->counts.icount + 1u >= at->boundary)) {
-			status = boot_run(vm, &o, &clock, at->boundary, &left, &stop);
+			status = boot_run(vm, &o, &clock, at->boundary, &left, &digest, &stop);
 			at_boundary = status == LM_CADR_BOUNDARY;
 			ended = !at_boundary;
 		}
@@ -479,7 +470,12 @@ lm_boot_main(int argc, char **argv)
 			missed++;
 			fprintf(stderr, "lm boot: the run did not stand at boundary %" PRIu64 ": %s not written\n",
 			        at->boundary, at->path);
-		} else if (!lm_micro_machine_save_state(vm, at->path, error, sizeof error)) {
+			continue;
+		}
+		/* The digest of the run so far, which a host replaying the same log prints alike. */
+		printf("boundary %" PRIu64 " digest %016" PRIx64 " records %" PRIu64 "\n", at->boundary,
+		       digest.value, digest.records);
+		if (!lm_micro_machine_save_state(vm, at->path, error, sizeof error)) {
 			fprintf(stderr, "lm boot: %s\n", error);
 			if (screen != NULL)
 				fclose(screen);
@@ -488,13 +484,14 @@ lm_boot_main(int argc, char **argv)
 		}
 	}
 	if (!ended && !(at_boundary && o.boundaries != 0 && m->counts.icount + 1u >= o.boundaries))
-		status = boot_run(vm, &o, &clock, o.boundaries, &left, &stop);
+		status = boot_run(vm, &o, &clock, o.boundaries, &left, &digest, &stop);
 	printf("stop %s: ", status_name(status));
 	print_stop_detail(stdout, &stop);
 	printf("steps %" PRIu64 "\nicount %" PRIu64 "\nvtime %" PRIu64 "\nevents %" PRIu64
 	       "\ntv mode %" PRIo32 "\n",
 	       m->counts.steps, m->counts.icount, m->counts.vtime, m->counts.events_delivered,
 	       lm_micro_machine_tv(vm)->mode);
+	printf("digest %016" PRIx64 " records %" PRIu64 "\n", digest.value, digest.records);
 	if (screen != NULL)
 		dumped = lm_tv_dump(screen, lm_micro_machine_tv(vm), LM_CADR_TV_REFERENCE_HEIGHT);
 	if (o.save != NULL && !lm_micro_machine_save_state(vm, o.save, error, sizeof error)) {

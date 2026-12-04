@@ -380,3 +380,136 @@ LM_TEST(cadr_boundary_record_reads_the_registers_the_microload_record_names)
 	m->interrupt_control = UINT32_C(1) << 29;
 	LM_CHECK(lm_cadr_take_record(m, &r) == LM_CADR_TAKE_SHAPE);
 }
+
+/* --- The record digest (docs/reference.md, State and digest) ------------- */
+
+/* FNV-1a 64 over `n` bytes, the textbook loop. */
+static uint64_t
+fnv_bytes(uint64_t h, const uint8_t *p, size_t n)
+{
+	for (size_t i = 0; i < n; i++)
+		h = (h ^ p[i]) * UINT64_C(0x100000001b3);
+	return h;
+}
+
+static void
+le32(uint8_t *p, uint32_t v)
+{
+	for (unsigned i = 0; i < 4; i++)
+		p[i] = (uint8_t)(v >> (8u * i));
+}
+
+static const lm_cadr_record_t digest_records[3] = {
+	{.count = 1, .upc = 7, .pc = 01234567, .inst = 0177777, .sp = 0634215, .tos = 030600000005u,
+	    .fp = 0634205},
+	{.count = 2, .pc = 01234571, .sp = 0634216, .tos = 0xdeadbeefu, .fp = 0634205},
+	{.count = 3, .pc = 01234573, .sp = 0634215, .tos = 0, .fp = 0634177},
+};
+
+static uint64_t
+digest_of(const lm_cadr_record_t *r, size_t n)
+{
+	uint64_t h = LM_CADR_RECORD_DIGEST_BASIS;
+
+	for (size_t i = 0; i < n; i++)
+		h = lm_cadr_record_digest_fold(h, &r[i]);
+	return h;
+}
+
+LM_TEST(cadr_record_digest_is_fnv1a_over_pc_sp_tos_fp_little_endian)
+{
+	uint8_t bytes[48];
+
+	for (unsigned i = 0; i < 3; i++) {
+		le32(bytes + 16 * i + 0, digest_records[i].pc);
+		le32(bytes + 16 * i + 4, digest_records[i].sp);
+		le32(bytes + 16 * i + 8, digest_records[i].tos);
+		le32(bytes + 16 * i + 12, digest_records[i].fp);
+	}
+	LM_CHECK(LM_CADR_RECORD_DIGEST_BASIS == UINT64_C(0xcbf29ce484222325));
+	LM_CHECK(digest_of(digest_records, 3) == fnv_bytes(UINT64_C(0xcbf29ce484222325), bytes, sizeof bytes));
+}
+
+LM_TEST(cadr_record_digest_changes_with_one_field_of_one_record)
+{
+	uint64_t h = digest_of(digest_records, 3);
+
+	/* One bit of each digested field of the middle record, in turn. */
+	for (unsigned field = 0; field < 4; field++) {
+		lm_cadr_record_t r[3] = {digest_records[0], digest_records[1], digest_records[2]};
+		uint32_t *f[4] = {&r[1].pc, &r[1].sp, &r[1].tos, &r[1].fp};
+
+		*f[field] ^= UINT32_C(1) << (5u + field);
+		LM_CHECK(digest_of(r, 3) != h);
+	}
+	/* The order of the records counts too. */
+	lm_cadr_record_t swapped[3] = {digest_records[1], digest_records[0], digest_records[2]};
+
+	LM_CHECK(digest_of(swapped, 3) != h);
+}
+
+static lm_cadr_status_t
+run_to(lm_cadr_t *m, uint64_t boundary, uint64_t *left, lm_cadr_record_digest_t *d)
+{
+	return lm_cadr_run_to(m, &measure, &bus, &(lm_cadr_run_t){.iob = &iob, .tv = &tv}, boundary, left, d,
+	                      &stop);
+}
+
+LM_TEST(cadr_run_to_folds_the_record_of_each_boundary_it_stops_at)
+{
+	lm_cadr_t *m = at_boundary(false, NULL, 0);
+	lm_cadr_record_digest_t d = LM_CADR_RECORD_DIGEST_INIT;
+	lm_cadr_record_t r;
+	uint64_t left = 100;
+
+	/* An inhibited step at 166 that comes back to 166: boundary 1 is the second step. */
+	place(m, BOUNDARY_UPC, 0, true);
+	LM_CHECK(run_to(m, 1, &left, &d) == LM_CADR_BOUNDARY && left == 99);
+	LM_CHECK(lm_cadr_take_record(m, &r) == LM_CADR_TAKE_RECORD && r.count == 1);
+	LM_CHECK(d.records == 1 && d.value == lm_cadr_record_digest_fold(LM_CADR_RECORD_DIGEST_BASIS, &r));
+
+	/* Standing there, a run of one step executes the boundary and folds nothing more. */
+	left = 1;
+	LM_CHECK(run_to(m, 0, &left, &d) == LM_CADR_BUDGET && left == 0 && m->counts.icount == 1);
+	LM_CHECK(d.records == 1);
+}
+
+LM_TEST(cadr_run_to_folds_no_boundary_of_another_shape)
+{
+	lm_cadr_t *m = at_boundary(false, NULL, 0);
+	lm_cadr_record_digest_t d = LM_CADR_RECORD_DIGEST_INIT;
+	uint64_t left = 100;
+
+	place(m, BOUNDARY_UPC, 0, true);
+	m->interrupt_control = UINT32_C(1) << 29;
+	LM_CHECK(run_to(m, 1, &left, &d) == LM_CADR_BOUNDARY);
+	LM_CHECK(d.records == 0 && d.value == LM_CADR_RECORD_DIGEST_BASIS);
+}
+
+LM_TEST(cadr_run_to_folds_a_boundary_below_its_target_and_runs_on)
+{
+	lm_cadr_t *m = at_boundary(false, NULL, 0);
+	lm_cadr_record_digest_t d = LM_CADR_RECORD_DIGEST_INIT;
+	uint64_t left = 2;
+
+	/* Boundary 5 (icount 4) after the inhibited step, below target 6: folded, then executed. */
+	place(m, BOUNDARY_UPC, 0, true);
+	m->counts.icount = 4;
+	LM_CHECK(run_to(m, 6, &left, &d) == LM_CADR_BUDGET && left == 0);
+	LM_CHECK(d.records == 1 && m->counts.steps == 2 && m->counts.icount == 5);
+}
+
+LM_TEST(cadr_run_to_folds_the_boundary_its_steps_end_at)
+{
+	lm_cadr_t *m = at_boundary(false, NULL, 0);
+	lm_cadr_record_digest_t d = LM_CADR_RECORD_DIGEST_INIT;
+	lm_cadr_record_t r;
+	uint64_t left = 1;
+
+	/* The one step ends at boundary 1, which is tested before the budget and folded. */
+	place(m, BOUNDARY_UPC, 0, true);
+	LM_CHECK(run_to(m, 0, &left, &d) == LM_CADR_BUDGET && left == 0 && stop.status == LM_CADR_BUDGET);
+	LM_CHECK(lm_cadr_take_record(m, &r) == LM_CADR_TAKE_RECORD);
+	LM_CHECK(d.records == 1 && d.value == lm_cadr_record_digest_fold(LM_CADR_RECORD_DIGEST_BASIS, &r));
+	LM_CHECK(m->counts.steps == 1 && m->counts.icount == 0);
+}

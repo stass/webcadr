@@ -6,9 +6,11 @@
 // replays an event log in deterministic time, saves state images at
 // boundaries and at the stop, and dumps the screen, as `lm boot` does with
 // the same options, so the two runs' files can be compared byte for byte.
-// It prints the counts in lm boot's lines, the stop with its cause number
-// and address only (not lm boot's access detail), and the run's speed on
-// stderr.
+// It prints the counts and the record digest in lm boot's lines (the
+// digest at each image saved on the way and at the stop), the stop with
+// its cause number and address only (not lm boot's access detail), and
+// the run's speed on stderr. The PROM, the event log and the disk must be
+// regular files, the first two no larger than the core accepts.
 //
 //   node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG]
 //       [--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT]
@@ -20,14 +22,19 @@
 // that fills it stops FAULT. An output file is created, never replaced.
 // No npm dependencies.
 
-import { closeSync, fstatSync, lstatSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, constants, fstatSync, lstatSync, openSync, readFileSync, readSync, writeFileSync } from "node:fs";
 
 const BLOCK_BYTES = 1024;
+// The core's limits (include/lm/cadr.h LM_CADR_PROM_IMAGE_BYTES,
+// include/lm/events.h LM_EVENTS_MAX_BYTES), checked here before a read.
+const PROM_BYTES = 20480;
 const EVENTS_MAX_BYTES = 64 * 1024 * 1024;
 const STATUS = ["OK", "UNIMPLEMENTED", "HALT", "FAULT", "BUDGET", "BOUNDARY"];
 const BUDGET = 4;
 const BOUNDARY = 5;
 const UINT64_MAX = (1n << 64n) - 1n;
+// Non-blocking, so a FIFO is refused as not a regular file rather than waited on.
+const OPEN_INPUT = constants.O_RDONLY | constants.O_NONBLOCK;
 const USAGE =
   "usage: node tools/wasm-boot.mjs [--steps N] [--boundaries B] [--events LOG] " +
   "[--save-state-at B:OUT ...] [--save-state OUT] [--screen OUT] [--overlay-blocks N] MODULE PROM DISK";
@@ -93,8 +100,10 @@ function parseOptions(argv) {
 
 // The disk image, read-only, and the import that serves its blocks into the core's memory.
 function openDisk(path, memory) {
-  const fd = openSync(path, "r");
-  const size = fstatSync(fd).size;
+  const fd = openSync(path, OPEN_INPUT);
+  const stat = fstatSync(fd);
+  if (!stat.isFile()) die(`${path}: not a regular file`);
+  const size = stat.size;
   if (size % BLOCK_BYTES !== 0) die(`${path}: not a whole number of ${BLOCK_BYTES}-byte blocks`);
   const blocks = size / BLOCK_BYTES;
   if (blocks > 0xffffffff) die(`${path}: too large`);
@@ -116,6 +125,31 @@ function openDisk(path, memory) {
     return 0;
   };
   return { fd, blocks, read };
+}
+
+// The whole of a regular file of at most `limit` bytes, refused by its
+// size before anything is read; a file that grows meanwhile is read to
+// the size it had.
+function readBounded(path, limit, what) {
+  let fd;
+  try {
+    fd = openSync(path, OPEN_INPUT);
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) die(`${path}: not a regular file`);
+    if (stat.size > limit) die(`${path}: ${what} is larger than ${limit} bytes`);
+    const bytes = new Uint8Array(stat.size);
+    let done = 0;
+    while (done < bytes.length) {
+      const got = readSync(fd, bytes, done, bytes.length - done, done);
+      if (got <= 0) break;
+      done += got;
+    }
+    return bytes.subarray(0, done);
+  } catch (error) {
+    die(`${path}: ${error.message}`);
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
 }
 
 function readCString(memory, address) {
@@ -156,9 +190,8 @@ const { instance } = await WebAssembly.instantiate(readFileSync(o.module), {
 });
 core = instance.exports;
 
-const prom = readFileSync(o.prom);
-const log = o.events !== undefined ? readFileSync(o.events) : new Uint8Array(0);
-if (log.length > EVENTS_MAX_BYTES) die(`${o.events}: the event log is larger than 64 MB`);
+const prom = readBounded(o.prom, PROM_BYTES, "the PROM image");
+const log = o.events !== undefined ? readBounded(o.events, EVENTS_MAX_BYTES, "the event log") : new Uint8Array(0);
 const overlay = o.overlay !== 0 ? o.overlay : disk.blocks;
 if (!core.lm_create(place(core, prom), prom.length, disk.blocks, place(core, log), log.length, overlay))
   die(readCString(core.memory, core.lm_error() >>> 0));
@@ -179,6 +212,12 @@ const run = (boundary) => {
   atBoundary = status === BOUNDARY;
   ended = !atBoundary;
 };
+// The record digest of the run so far, as lm boot prints it; an i64 export
+// reaches JavaScript signed.
+const digest = () => {
+  const value = BigInt.asUintN(64, core.lm_digest()).toString(16).padStart(16, "0");
+  return `digest ${value} records ${core.lm_digest_records()}`;
+};
 const standsAt = (boundary) => atBoundary && core.lm_icount() + 1n >= boundary;
 for (const at of o.saves) {
   if (!ended && !standsAt(at.boundary)) run(at.boundary);
@@ -186,6 +225,7 @@ for (const at of o.saves) {
     missed++;
     console.error(`wasm-boot: the run did not stand at boundary ${at.boundary}: ${at.path} not written`);
   } else {
+    console.log(`boundary ${at.boundary} ${digest()}`);
     saveState(core, at.path);
   }
 }
@@ -196,6 +236,7 @@ const name = STATUS[status] ?? `status ${status}`;
 console.log(`stop ${name}: cause ${core.lm_stop_cause()} upc ${core.lm_stop_upc().toString(8)}`);
 console.log(`steps ${core.lm_steps()}\nicount ${core.lm_icount()}\nvtime ${core.lm_vtime()}`);
 console.log(`events ${core.lm_events_delivered()}\ntv mode ${core.lm_tv_mode().toString(8)}`);
+console.log(digest());
 const steps = core.lm_steps();
 console.error(`wasm-boot: ${steps} steps in ${seconds.toFixed(1)} s, ${(Number(steps) / seconds / 1e6).toFixed(2)} M steps/s`);
 if (o.screen !== undefined) {

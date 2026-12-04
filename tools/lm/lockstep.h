@@ -6,7 +6,7 @@
 
 /*
  * The engine side of the lockstep differential (docs/lockstep.md): the
- * boundary record and its digest (section 3) and the trace text the
+ * boundary record (section 3) and the trace text the
  * reference's adapter and `lm trace` write (sections 3 and 9). Pure but
  * for lm_record_take, which peeks guest memory and changes nothing, and
  * the trace reader, which reads a stream.
@@ -28,13 +28,6 @@ typedef struct lm_record {
 	uint32_t tos;     /* the word at sp */
 	uint32_t fp;      /* ap */
 } lm_record_t;
-
-/* FNV-1a 64-bit (section 3). */
-#define LM_DIGEST_BASIS UINT64_C(0xcbf29ce484222325)
-#define LM_DIGEST_PRIME UINT64_C(0x100000001b3)
-
-/* `digest` folded over pc, sp, tos and fp of r, each 32-bit little-endian. */
-uint64_t lm_digest_fold(uint64_t digest, const lm_record_t *r);
 
 /*
  * Takes the record of the boundary vm stands at: count, pc, sp and fp from

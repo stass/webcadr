@@ -105,17 +105,14 @@ write_d(writer_t *w)
 static void
 write_record(writer_t *w, const options_t *o, const lm_cadr_record_t *c, uint64_t step)
 {
-	lm_record_t r = {.count = c->count, .upc = c->upc, .pc = c->pc, .inst = c->inst,
-	                 .sp = c->sp, .tos = c->tos, .fp = c->fp};
-
-	w->digest = lm_digest_fold(w->digest, &r);
-	w->count = r.count;
+	w->digest = lm_cadr_record_digest_fold(w->digest, c);
+	w->count = c->count;
 	w->step = step;
-	if (r.count <= o->full)
+	if (c->count <= o->full)
 		fprintf(w->out, "I %" PRIu64 " %" PRIo32 " %" PRIo32 " %" PRIo32 " %" PRIo32 " %" PRIo32
 		        " %" PRIo32 " %" PRIu64 "\n",
-		        r.count, r.upc, r.pc, r.inst, r.sp, r.tos, r.fp, step);
-	if (r.count % o->interval == 0)
+		        c->count, c->upc, c->pc, c->inst, c->sp, c->tos, c->fp, step);
+	if (c->count % o->interval == 0)
 		write_d(w);
 }
 
@@ -156,7 +153,7 @@ lm_trace_main(int argc, char **argv)
 	options_t o;
 	char error[256];
 	lm_micro_machine_t *vm;
-	writer_t w = {.digest = LM_DIGEST_BASIS};
+	writer_t w = {.digest = LM_CADR_RECORD_DIGEST_BASIS};
 	bool reached;
 
 	if (!parse_options(argc, argv, &o)) {

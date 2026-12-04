@@ -116,7 +116,7 @@ class TestLmMicro < Minitest::Test
       out, err, status = boot(dir, "--steps", "50", "--screen", screen)
       assert status.success?, err
       assert_equal ["stop BUDGET: none, upc 0, word 0", "steps 50", "icount 0", "vtime 0", "events 0",
-                    "tv mode 0"],
+                    "tv mode 0", "digest cbf29ce484222325 records 0"],
                    out.lines(chomp: true)
       text = File.binread(screen)
       assert_equal ["P1\n768 963\n", 750_160], [text[0, 11], text.bytesize]

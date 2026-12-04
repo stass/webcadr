@@ -269,6 +269,15 @@ lm_micro_machine_run(lm_micro_machine_t *vm, uint64_t budget, bool stop_at_bound
 }
 
 lm_cadr_status_t
+lm_micro_machine_run_to(lm_micro_machine_t *vm, uint64_t boundary, uint64_t *left,
+                        lm_cadr_record_digest_t *digest, lm_cadr_stop_t *stop)
+{
+	lm_cadr_run_t run = {.iob = &vm->iob, .tv = &vm->tv, .log = vm->log, .log_count = vm->log_count};
+
+	return lm_cadr_run_to(&vm->m, &vm->measure, &vm->bus, &run, boundary, left, digest, stop);
+}
+
+lm_cadr_status_t
 lm_micro_machine_step(lm_micro_machine_t *vm, lm_cadr_stop_t *stop)
 {
 	return lm_micro_machine_run(vm, 1, false, stop);

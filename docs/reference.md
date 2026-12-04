@@ -492,7 +492,15 @@ refused. `lm boot --save-state-at B:OUT`, repeatable, saves T0's image at
 boundary B on the way to the run's stop (B below `--boundaries`;
 `--save-state` saves the stop), the same machine an export at
 `export_at = B` takes; `make check-g2` compares the two at gate G2's
-checkpoints.
+checkpoints. `lm boot` folds the record of every boundary it passes into
+the digest of State and digest (`lm_cadr_run_to`), and prints
+`boundary B digest H records N` at each image saved on the way and
+`digest H records N` at the stop: from power-on, with every boundary of
+the adapter's shape, N is the boundary count and H the digest of the D
+line for that count. After `--load-state` the digest covers only the
+boundaries run since the load, since a state image does not carry it.
+`tools/wasm-boot.mjs` prints the same lines, which `make check-g2w`
+compares.
 
 ### Fixture windows
 

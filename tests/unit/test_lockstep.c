@@ -3,8 +3,8 @@
 
 /*
  * The lockstep pieces of tools/lm (docs/lockstep.md 2 and 3): the
- * digest against a byte-wise FNV-1a written here, the trace line parser
- * and stream reader, and the event log reader.
+ * trace line parser and stream reader, and the event log reader. The
+ * record digest is the core's (tests/unit/test_cadr_boundary.c).
  */
 
 #include <stdbool.h>
@@ -18,46 +18,6 @@
 #include "lm/address_layout.h"
 #include "lm/pht.h"
 #include "lm_test.h"
-
-/* FNV-1a 64 over `n` bytes, the textbook loop. */
-static uint64_t
-fnv_bytes(uint64_t h, const uint8_t *p, size_t n)
-{
-	for (size_t i = 0; i < n; i++)
-		h = (h ^ p[i]) * UINT64_C(0x100000001b3);
-	return h;
-}
-
-static void
-le32(uint8_t *p, uint32_t v)
-{
-	for (unsigned i = 0; i < 4; i++)
-		p[i] = (uint8_t)(v >> (8u * i));
-}
-
-LM_TEST(lockstep_digest_is_fnv1a_over_pc_sp_tos_fp_little_endian)
-{
-	const lm_record_t r[2] = {
-		{.count = 1, .pc = 01234567, .inst = 0177777, .sp = 0634215,
-		    .tos = 030600000005u, .fp = 0634205, .upc = 7},
-		{.count = 2, .pc = 01234571, .sp = 0634216, .tos = 0xdeadbeefu,
-		    .fp = 0634205},
-	};
-	uint8_t bytes[32];
-	uint64_t h = LM_DIGEST_BASIS;
-
-	for (unsigned i = 0; i < 2; i++) {
-		le32(bytes + 16 * i + 0, r[i].pc);
-		le32(bytes + 16 * i + 4, r[i].sp);
-		le32(bytes + 16 * i + 8, r[i].tos);
-		le32(bytes + 16 * i + 12, r[i].fp);
-		h = lm_digest_fold(h, &r[i]);
-	}
-	LM_CHECK(LM_DIGEST_BASIS == UINT64_C(0xcbf29ce484222325));
-	LM_CHECK(h == fnv_bytes(UINT64_C(0xcbf29ce484222325), bytes, 32));
-	bytes[9] ^= 1;
-	LM_CHECK(h != fnv_bytes(UINT64_C(0xcbf29ce484222325), bytes, 32));
-}
 
 LM_TEST(lockstep_trace_lines_parse_within_their_widths)
 {
