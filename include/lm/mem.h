@@ -511,7 +511,7 @@ lm_mem_status_t lm_mem_write_typed(lm_vaddr_t va, lm_access_kind_t kind,
 
 /*
  * Code fetch: the 16-bit halfword at `pc` of the FEF at `fef`, when pc is
- * below limit_pc (fef.json instruction_fetch). The caller derives limit_pc
+ * below limit_pc (fef.dl fef_instruction_fetch). The caller derives limit_pc
  * from the FEF; LM_MEM_CODE_BOUND otherwise. lm_run's fetch before a
  * boundary passes UINT32_MAX, as the CADR's fetch checks no bound
  * (lm/interp.h, lm_run).

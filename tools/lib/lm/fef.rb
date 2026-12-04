@@ -15,17 +15,24 @@ module LM
   # location, entry words and dispatches, the boxed layout and the
   # fast-FEF evidence), so the readers take the table as checked.
   #
-  # The model's table is the table as one nested Hash with String keys,
-  # the shape fef.json holds: tools/gen-fef-layout and
+  # The model's table is the table as one nested Hash with String keys:
+  # the record the extractor (LM::Profile::Fef) builds from the release and
+  # LM::Profile::FefFacts writes as the facts. tools/gen-fef-layout and
   # tools/gen-address-layout read it whole, citations and marks included
   # (a section's heading names its list and citation, an entry's comment
   # its status and confirm), and LM::Objects reads the header words. Each
   # list comes back in its ordinal order. metadata holds the exported
-  # metadata relations.
+  # metadata relations, as every loaded table's model does.
+  #
+  # Callers build a model through load: Model and Reader are private and
+  # Model has no public with. A loaded model is deeply frozen, so no
+  # reader changes the table the rules checked.
   module Fef
     Model = Data.define(:table, :metadata) do
-      # A fresh copy of the table with Symbol keys, the shape the C
-      # generators read (LM::Gen::FefLayout, LM::Gen::AddressLayout).
+      private :with
+
+      # A fresh, unfrozen copy of the table with Symbol keys, the shape the
+      # C generators read (LM::Gen::FefLayout, LM::Gen::AddressLayout).
       def symbolized_table = symbolized(table)
 
       private def symbolized(value)
@@ -37,6 +44,7 @@ module LM
         end
       end
     end
+    private_constant :Model
 
     I = Integer
     O = Datalog::Octal
@@ -131,8 +139,10 @@ module LM
     def load(profile_dir, **files)
       relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
                                columns: SCHEMA)
-      Model.new(table: Reader.new(relations).table,
-                metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      Ractor.make_shareable(
+        Model.new(table: Reader.new(relations).table,
+                  metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+      )
     end
 
     # Rebuilds the table's Hash from the checked relations. Every lookup
@@ -194,7 +204,7 @@ module LM
 
       def strings(hash) = hash.to_h { |key, value| [key.to_s, value.is_a?(Symbol) ? value.to_s : value] }
 
-      # The values of row but those named, as JSON keys.
+      # The values of row but those named, with String keys.
       def data(row, *dropped) = strings(row.except(:id, :ordinal, *dropped))
 
       def cited_data(row, *dropped) = data(row, *dropped).merge("citation" => citation(row[:id]))
@@ -391,5 +401,6 @@ module LM
           { **cited_data(row, :list), "label" => find("fef_reference_label", :reference, row[:id])&.dig(:label) }
         end
     end
+    private_constant :Reader
   end
 end

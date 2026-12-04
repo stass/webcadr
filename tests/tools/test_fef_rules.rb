@@ -2,9 +2,11 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "json"
 require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/fef"
+require_relative "../../tools/lib/lm/profile/fef_facts"
 require_relative "fact_editor"
 
 # The checks Datalog makes of the fef table: each constraint of
@@ -30,6 +32,49 @@ class TestFefRules < Minitest::Test
 
   def test_the_table_loads
     assert_equal 6, LM::Fef.load(PROFILE).table.dig("header_length", "words")
+  end
+
+  # The table the loader rebuilds is the extractor's record: the
+  # extractor's mapping writes it back as fef.dl, byte for byte. The table
+  # holds plain values, as the record's JSON text would.
+  def test_the_extractors_mapping_of_the_loaded_table_writes_fef_dl
+    table = LM::Fef.load(PROFILE).table
+    assert_equal TEXT, LM::Profile::FefFacts.write(table)
+    assert_equal JSON.parse(JSON.generate(table)), table
+  end
+
+  # A loaded model is deeply frozen and built only through load;
+  # symbolized_table gives the generators an unfrozen copy.
+  def test_a_loaded_model_is_frozen_and_its_class_private
+    model = LM::Fef.load(PROFILE)
+    assert Ractor.shareable?(model)
+    assert_raises(NameError) { LM::Fef::Model }
+    assert_raises(NoMethodError) { model.with(table: {}) }
+    refute_predicate model.symbolized_table.dig(:limit_pc, :rule), :frozen?
+  end
+
+  # Shapes the release does not produce, as the extractor would write them,
+  # pass the rules and come back as written: a compiler mention of the name
+  # field, a call-microcode header-type read before the first label, and
+  # walkers that disagree.
+  def test_the_optional_shapes_are_written_and_rebuilt
+    table = JSON.parse(JSON.generate(LM::Fef.load(PROFILE).table))
+    describe = table.dig("adl_entry_words", "derived_from", 1)
+    table["adl_entry_words"].merge!("status" => "unverified", "conflicts_with" => [
+                                      { "name" => describe.fetch("name"), "options" => %w[FEF-INI-PNTR],
+                                        "line" => describe.dig("citation", "line") }
+                                    ])
+    table.dig("adl_entry_words", "name_word")["compiler_mentions"] = [describe.fetch("citation")]
+    table["fast_fef"].merge!("status" => "unverified", "use" => "unknown",
+                             "call_microcode_header_type_reads" => [
+                               { "name" => table.dig("fast_fef", "field"), "label" => nil,
+                                 "citation" => table.dig("microcode_references", "entries", 0, "citation") }
+                             ])
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "fef.dl")
+      File.write(path, LM::Profile::FefFacts.write(table))
+      assert_equal table, LM::Fef.load(PROFILE, fef: path).table
+    end
   end
 
   def test_the_editor_writes_every_fact_back_as_it_reads

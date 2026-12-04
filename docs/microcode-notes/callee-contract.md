@@ -932,7 +932,7 @@ pointer of the word at `sp`. The routine pops neither.
      `g`, by the transporting read (section 3 step 4 reads the same
      word raw).
    * `DTP-FEF-POINTER`: `ai` := the word at `g` + `%FEFHI-FAST-ARG-OPT`
-     (`fef.json`), by the transporting read.
+     (`fef.dl`), by the transporting read.
    * `DTP-ARRAY-POINTER`, `DTP-STACK-GROUP`, `DTP-NULL`, `DTP-FIX`,
      `DTP-EXTENDED-NUMBER`, `DTP-LOCATIVE`, `DTP-LIST`,
      `DTP-SMALL-FLONUM`, `DTP-SELECT-METHOD`, `DTP-INSTANCE`,
@@ -946,7 +946,7 @@ pointer of the word at `sp`. The routine pops neither.
    The walk's reads add to the instruction's work count (1.1, CE1),
    as the activation of step 5 does.
    `rest` := bit 21 (`%%ARG-DESC-QUOTED-REST`) or bit 20
-   (`%%ARG-DESC-EVALED-REST`) of `ai` (`fef.json`); no other bit of `ai`
+   (`%%ARG-DESC-EVALED-REST`) of `ai` (`fef.dl`); no other bit of `ai`
    is used.
 2. **Open the block.** `lm_ucall_open(vm)`.
 3. **Lexpr call** (`UAPFX`, 2079-2085), when `rest`: the entry state

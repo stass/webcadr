@@ -40,7 +40,7 @@ module LM
 
       module_function
 
-      # The text of fef.dl for document, the fef table as its JSON holds it.
+      # The text of fef.dl for document, the record as plain values.
       def write(document) = Mapping.new(document).call
 
       # One walk of one document: the facts in section order and the digest
@@ -56,7 +56,7 @@ module LM
         end
 
         def call
-          keys!(@document, %w[table archive] + SECTIONS.keys, [], "fef")
+          keys!(@document, %w[table archive] + SECTIONS.keys, [], "record")
           raise ExtractError, "fef: the record is the #{@document['table'].inspect} table" unless @document["table"] == "fef"
 
           archive = @document["archive"].then { Archive.new(name: _1.fetch("name"), sha256: _1.fetch("sha256")) }
@@ -79,7 +79,8 @@ module LM
           extra = hash.keys - required - optional
           return if missing.empty? && extra.empty?
 
-          raise ExtractError, "fef: #{where}: missing #{missing.join(', ')}; unmapped #{extra.join(', ')}"
+          problems = [("missing #{missing.join(', ')}" if missing.any?), ("unmapped #{extra.join(', ')}" if extra.any?)]
+          raise ExtractError, "fef: #{where}: #{problems.compact.join('; ')}"
         end
 
         def cite(id, citation)

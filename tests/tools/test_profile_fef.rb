@@ -3,8 +3,10 @@
 # frozen_string_literal: true
 
 require "digest"
+require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/profile/fef"
+require_relative "../../tools/lib/lm/profile/fef_facts"
 
 # Runs the fef extractor on invented miniatures of the files it reads:
 # the list, function and label names are the ones the extractor looks for or
@@ -13,6 +15,7 @@ class TestProfileFef < Minitest::Test
   P = LM::Profile
   F = LM::Profile::Fef
   Member = Data.define(:path, :bytes, :sha256)
+  ARCHIVE = Data.define(:name, :sha256).new(name: "a.tar.gz", sha256: "0" * 64)
 
   CONSTANTS = <<~LISP
     ;-*- Mode:LISP; Package:SYSTEM-INTERNALS; Base:8; Readtable:ZL -*-
@@ -595,5 +598,36 @@ class TestProfileFef < Minitest::Test
            storage: STORAGE.sub("(INFO-FEF) (P-BIT ILLOP) (P-BIT ILLOP)", "(INFO-FEF) (REPEAT 2 (P-BIT ILLOP))"))
     refuse(/nothing dispatches on %%HEADER-TYPE-FIELD to D-SINFSH/, storage: STORAGE.sub("MD D-SINFSH)", "MD D-OTHER)"))
     refuse(/Q-HEADER-TYPES names no FAST-FEF type/, constants: CONSTANTS.gsub("%HT-FAST-FEF-", "%HT-SLOW-"))
+  end
+
+  # ---- The record written as facts ----
+
+  # The extractor writes its record as facts fef.dl (profiles/100/extract,
+  # LM::Profile::FefFacts), reading the record as its JSON text holds it:
+  # plain values.
+  def written_record(**) = JSON.parse(P.dump(P.document(table: "fef", archive: ARCHIVE, sections: table(**))))
+
+  def write(record) = LM::Profile::FefFacts.write(record)
+
+  def test_the_record_is_written_as_facts
+    facts = write(written_record)
+    assert_includes facts, "archive(\"a.tar.gz\", \"#{"0" * 64}\").\n"
+    assert_match(/^fef_header_length\(fef_header_length, \d+\)\.$/, facts)
+  end
+
+  def test_a_key_no_mapping_names_fails_the_write
+    record = written_record.tap { _1.dig("limit_pc", "length")["unit"] = "words" }
+    error = assert_raises(P::ExtractError) { write(record) }
+    assert_match(/fef: limit_pc\.length: unmapped unit\z/, error.message)
+  end
+
+  def test_a_record_missing_a_section_fails_the_write
+    error = assert_raises(P::ExtractError) { write(written_record.except("boxed_layout")) }
+    assert_match(/fef: record: missing boxed_layout\z/, error.message)
+  end
+
+  def test_a_table_not_named_fef_fails_the_write
+    error = assert_raises(P::ExtractError) { write(written_record.merge("table" => "isa")) }
+    assert_match(/fef: the record is the "isa" table/, error.message)
   end
 end

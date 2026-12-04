@@ -260,7 +260,10 @@ LM_TEST(fef_open_checks_the_adl_entry_reads_despite_no_adl)
 	LM_CHECK(open_with(im, 01000) == LM_FEF_OK);
 }
 
-/* ADL entry codes (fef.json adl_arg_syntax, adl_init_options). */
+/*
+ * ADL entry codes (fef.dl fef_code, sections fef_adl_arg_syntax and
+ * fef_adl_init_options).
+ */
 #define SYNTAX_REQ 0u
 #define SYNTAX_OPT 1u /* FEF-ARG-OPT */
 #define SYNTAX_AUX 3u /* FEF-ARG-AUX */

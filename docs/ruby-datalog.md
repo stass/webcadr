@@ -27,8 +27,9 @@ between the two languages:
   in the loader's column list (`COLUMNS`, `TABLE`, `METADATA` and `STATED`
   in `tools/lib/lm/devices.rb`, `layout.rb`, `cadr.rb`; about 70 lines in
   the layout loader).
-* **Negative tests edit facts as text and spawn a process per case.** Each
-  of `tests/tools/test_*_rules.rb` has its own fact editor. The device
+* **Negative tests edit facts as text and spawn a process per case.** Most
+  of `tests/tools/test_*_rules.rb` have their own fact editor (fef and isa
+  share `tests/tools/fact_editor.rb`). The device
   table's 61 cases take 58 s of CPU (profile-datalog.md section 8).
 * **Violations are text on standard error.** `assert_violates` matches a
   label in the message, so a case whose edit also breaks something else

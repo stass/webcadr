@@ -4,7 +4,7 @@
 /*
  * The FEF reader and disassembler (include/lm/fef.h). Every fact about the
  * layout comes from include/lm/fef_layout.h, which tools/gen-fef-layout
- * generates from profiles/100/fef.json and refuses to write when the
+ * generates from profiles/100/fef.dl and refuses to write when the
  * table's start PC, fetch or limit rule differs from the one implemented
  * here. Every address and PC computation is checked before it is made:
  * the FEF lies inside the virtual address space, so word addr + i for
@@ -50,8 +50,8 @@ static int read_word(const lm_word_reader_t *reader, uint32_t vaddr, lm_q_t *out
 }
 
 /*
- * The header type: FEF, a fast-FEF type (unused in System 100, fef.json
- * fast_fef: the microcode stops on one), or anything else.
+ * The header type: FEF, a fast-FEF type (unused in System 100, fef.dl
+ * fef_fast_fef: the microcode stops on one), or anything else.
  */
 static lm_fef_error_t check_header_type(lm_q_t header)
 {
@@ -71,7 +71,7 @@ static lm_fef_error_t check_header_type(lm_q_t header)
 }
 
 /*
- * The limit PC (fef.json limit_pc): twice the length, less one when the
+ * The limit PC (fef.dl fef_limit_pc): twice the length, less one when the
  * halfword before that, the odd half of the last word, is zero.
  */
 static uint32_t limit_pc(uint32_t length, lm_q_t last)
@@ -83,7 +83,7 @@ static uint32_t limit_pc(uint32_t length, lm_q_t last)
 	return limit;
 }
 
-/* Whether an init word follows the ADL entry (fef.json adl_entry_words). */
+/* Whether an init word follows the ADL entry (fef.dl fef_adl_entry_words). */
 static bool adl_has_init(lm_q_t entry)
 {
 	uint32_t syntax = LM_FIELD_GET(entry, FEF_ARG_SYNTAX);
@@ -106,7 +106,7 @@ static lm_fef_error_t adl_word(const lm_fef_t *f, uint32_t code, uint32_t *at,
 }
 
 /*
- * The ADL walk (fef.json adl_location, adl_entry_words): from the origin,
+ * The ADL walk (fef.dl fef_adl_location, fef_adl_entry_words): from the origin,
  * length entries, each one word, then a name word and an init word when
  * the entry calls for them, every word before the word that holds the
  * start PC. That word lies inside the FEF, so f->addr + at never

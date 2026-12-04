@@ -7,63 +7,22 @@ require "minitest/autorun"
 require "tmpdir"
 require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/profile/isa_facts"
+require_relative "fact_editor"
 
 # The checks Datalog makes of the isa table: each constraint of
-# rules/isa.dl, and each declaration that holds what a generator relies on
-# check, has a broken copy of isa.dl that draws it (docs/profile-datalog.md
-# section 7). The shared metadata constraints have theirs in
-# test_device_rules.rb and test_metadata_rules.rb.
-#
-# A case edits facts by relation and column, never by their spelling in
-# the file, so it does not depend on how a value is written or on the
-# values of the rows it does not name: set changes the named columns of
-# the rows a match selects, drop removes them, copy adds a changed copy of
-# each, and add states a new fact. A match is a Hash of column names to
-# patterns compared with ===, so a value, a Range or a Regexp selects.
-# Every edit must select at least one row.
+# rules/isa.dl, and each declaration that holds a check a generator relies
+# on, has a broken copy of isa.dl that draws it (docs/profile-datalog.md
+# section 7). The cases edit facts by relation and column (FactEditor).
+# The shared metadata constraints have theirs in test_device_rules.rb and
+# test_metadata_rules.rb.
 class TestIsaRules < Minitest::Test
+  include FactEditor
   parallelize_me!
 
   PROFILE = File.expand_path("../../profiles/100", __dir__)
   TEXT = File.read(File.join(PROFILE, "isa.dl")).freeze
   RULES = File.read(File.join(PROFILE, "rules/isa.dl")).freeze
-
-  # One fact line of isa.dl: its relation and its values by column.
-  Fact = Data.define(:relation, :values) do
-    def to_s = "#{relation}(#{values.values.map { format(_1) }.join(", ")})."
-
-    private def format(value)
-      case value
-      when Symbol, Integer then value.to_s
-      when String then "\"#{value.gsub(/["\\]/) { "\\#{_1}" }.gsub("\n", "\\n").gsub("\t", "\\t")}\""
-      else raise ArgumentError, "no fact value: #{value.inspect}"
-      end
-    end
-  end
-
-  FACT_LINE = /\A(\w+)\((.*)\)\.\z/
-  TOKEN = /"(?:[^"\\]|\\.)*"|[^,\s]+/
-  ESCAPES = { "n" => "\n", "t" => "\t", "r" => "\r" }.freeze
-
-  def self.value_of(token)
-    case token
-    when /\A"(.*)"\z/m then Regexp.last_match(1).gsub(/\\(.)/) { ESCAPES.fetch(Regexp.last_match(1), Regexp.last_match(1)) }
-    when /\A-?\d+\z/ then Integer(token, 10)
-    else token.to_sym
-    end
-  end
-
-  # The lines of isa.dl, each fact as a Fact and every other line as text.
-  LINES = TEXT.lines(chomp: true).map do |line|
-    match = FACT_LINE.match(line)
-    next line unless match
-
-    columns = LM::Isa::SCHEMA.fetch(match[1]).keys
-    tokens = match[2].scan(TOKEN)
-    raise "isa.dl: #{line} has #{tokens.size} values for #{columns.size} columns" unless tokens.size == columns.size
-
-    Fact.new(relation: match[1], values: columns.zip(tokens.map { value_of(_1) }).to_h)
-  end.freeze
+  LINES = FactEditor.parse(TEXT, schema: LM::Isa::SCHEMA)
 
   def test_the_table_loads
     assert_equal 16, LM::Isa.load(PROFILE).table.dig("instruction", "bits")
@@ -104,7 +63,7 @@ class TestIsaRules < Minitest::Test
   end
 
   def test_the_editor_writes_every_fact_back_as_it_reads
-    assert_equal TEXT, "#{LINES.map(&:to_s).join("\n")}\n"
+    assert_equal TEXT, FactEditor.write(LINES, schema: LM::Isa::SCHEMA)
   end
 
   # ---- Facts and evidence ----
@@ -661,9 +620,15 @@ def test_a_misc_base_not_the_lap_symbol_misc_is_rejected =
 
   # ---- Declarations the generators rely on ----
 
-  def test_a_string_where_an_integer_belongs_is_rejected =
-    assert_match(/column below holds integers, not the string "16"/,
-                 rejection(set("isa_operations_opcode", { id: :isa_operations_opcode }, below: "16")))
+  # The editor writes a fact only as its schema types it, so the case
+  # writes its line with the column retyped and puts it in as text.
+  def test_a_string_where_an_integer_belongs_is_rejected
+    retyped = { "isa_operations_opcode" => LM::Isa::SCHEMA.fetch("isa_operations_opcode").merge(below: String) }
+    edit = editing("isa_operations_opcode", { id: :isa_operations_opcode }) do |fact|
+      [LM::Profile::Facts.format_fact(fact.with(values: fact.values.merge(below: "16")), retyped)]
+    end
+    assert_match(/column below holds integers, not the string "16"/, rejection(edit))
+  end
 
   def test_a_field_of_no_bits_is_rejected =
     assert_match(/0 is outside 1\.\.32 \(column size\)/,
@@ -696,11 +661,13 @@ def test_a_misc_base_not_the_lap_symbol_misc_is_rejected =
 
   private
 
+  def fact_lines = LINES
+  def fact_schema = LM::Isa::SCHEMA
+
   def rejection(*edits)
-    lines = edits.reduce(LINES) { |all, edit| edit.call(all) }
     Dir.mktmpdir do |dir|
       path = File.join(dir, "isa.dl")
-      File.write(path, "#{lines.map(&:to_s).join("\n")}\n")
+      File.write(path, edited(*edits))
       assert_raises(LM::Datalog::Error) { LM::Isa.load(PROFILE, isa: path) }.message
     end
   end
@@ -722,45 +689,9 @@ def test_a_misc_base_not_the_lap_symbol_misc_is_rejected =
     { second_word: part.(:short_target), short_target: part.(:second_word) }
   end
 
-  def selects?(line, relation, match) =
-    line.is_a?(Fact) && line.relation == relation && match.all? { |column, pattern| pattern === line.values.fetch(column) }
-
-  # An edit that applies change to each line the match selects and fails
-  # when it selects none.
-  def editing(relation, match, &change)
-    lambda do |lines|
-      assert lines.any? { selects?(_1, relation, match) }, "no #{relation} row matches #{match}"
-      lines.flat_map { selects?(_1, relation, match) ? change.call(_1) : [_1] }
-    end
-  end
-
-  # The selected rows with the columns changed: a column to a value, or
-  # to a Proc of its old value.
-  def set(relation, match, **changes) =
-    editing(relation, match) { [changed(_1, changes)] }
-
-  # The selected rows removed.
-  def drop(relation, match) = editing(relation, match) { [] }
-
-  # Each selected row kept, followed by a copy changed as set changes it.
-  def copy(relation, match, **changes) =
-    editing(relation, match) { [_1, changed(_1, changes)] }
-
-  def changed(fact, changes)
-    values = changes.to_h { |column, change| [column, change.is_a?(Proc) ? change.call(fact.values.fetch(column)) : change] }
-    fact.with(values: fact.values.merge(values))
-  end
-
   # The selected rows with the values of two columns exchanged.
   def swapped(relation, match, column, other) =
     editing(relation, match) { [changed(_1, column => _1.values.fetch(other), other => _1.values.fetch(column))] }
-
-  # The value of column in the first row of isa.dl the match selects.
-  def value_at(relation, match, column)
-    fact = LINES.find { selects?(_1, relation, match) }
-    assert fact, "no #{relation} row matches #{match}"
-    fact.values.fetch(column)
-  end
 
   # A column of the field DISASSEMBLE-INSTRUCTION reads variable from in
   # the instruction word.
@@ -774,12 +705,5 @@ def test_a_misc_base_not_the_lap_symbol_misc_is_rejected =
                  .map { _1.values.slice(:owner, :ordinal) }
     [set("isa_ldb", { function: "FEF-INSTRUCTION-LENGTH", variable: }, size: :succ.to_proc),
      *tests.map { set("isa_when_bits", _1, size: :succ.to_proc) }]
-  end
-
-  # A new fact of relation with every column given.
-  def add(relation, **values)
-    columns = LM::Isa::SCHEMA.fetch(relation).keys
-    assert_equal columns, values.keys, "#{relation} takes #{columns}"
-    ->(lines) { [*lines, Fact.new(relation:, values:)] }
   end
 end

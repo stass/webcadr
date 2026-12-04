@@ -211,13 +211,12 @@ that falls outside or between its packages.
   docs/ruby-datalog.md (section 10): write Strata's language reference,
   build the engine and its tests, port `devices` and `layout` with their
   loaders and rules tests, and measure against profile-datalog.md section
-  10. Start after the isa, fef and objects conversions land. Two items
-  wait on its outcome: the shared rules-test harness (today each table's
-  `assert_violates` only checks that its label appears, so a case whose
-  edit also breaks something else still passes) and adopting awklog's
-  named arguments, blocks, `matches` and `distinct`. If E1 wins, both
-  come with the migration (section 11); if it loses, both are done on
-  awklog as section 10 says.
+  10. Two items wait on its outcome: the shared rules-test harness
+  (today each table's `assert_violates` only checks that its label
+  appears, so a case whose edit also breaks something else still passes)
+  and adopting awklog's named arguments, blocks, `matches` and
+  `distinct`. If E1 wins, both come with the migration (section 11); if
+  it loses, both are done on awklog as section 10 says.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
@@ -235,9 +234,6 @@ that falls outside or between its packages.
   (the microcode does transport; docs/microcode-engine.md A.1, A.2). The
   extractor tools/lib/lm/profile/transport.rb may stay as tool input
   (design.md section "Profiles"); decide then.
-- [Medium] profiles/100/*.json, rules/: convert `fef` to Datalog facts, in
-  the order and by the steps of docs/profile-datalog.md 9, the extracted
-  tables through LM::Profile::Facts by section 2's mapping.
 - [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
   tools/lib/lm/profile/isa_facts.rb, rules/isa.dl (`lap_repeated`): the
   extractor keeps a fields or lap_symbols name defined twice, marked
@@ -251,15 +247,6 @@ that falls outside or between its packages.
   of a record's `derived_from` and `conflicts_with` elements is carried
   only by their ids' `from<k>` and `conflict<k>` suffixes; give them an
   ordinal if a reader comes to depend on it.
-- [Medium] profiles/100/fef.json, tests/tools/test_fef_conversion.rb:
-  stage B of the fef conversion: delete fef.json, the extractor's JSON
-  output of it and the transitional test; the tests that still read
-  fef.json (test_objects; the comments of test_layout_conversion and
-  test_lm_census) move to
-  LM::Fef, and the "Generated ... from" lines of fef_layout.h and
-  address_layout.h (and the comments citing `fef.json` in src/isa/fef.c,
-  include/lm/fef.h, include/lm/mem.h, tests/unit/test_fef.c and
-  tools/lib/lm/fef.rb) name fef.dl.
 - [Medium] profiles/100/rules/fef.dl: an accessor of a field the fef
   table does not define (`FEF-LENGTH` reads `%%Q-POINTER`, from the word
   table) has its byte checked only to fit the word, so a wrong position or
@@ -280,9 +267,6 @@ that falls outside or between its packages.
   witnesses' `source` names (`FAST_OPTION_FIELDS`, the walkers and
   emitters); the generator reads none of them. `HEADER_TYPES` and
   `FAST_FEF_FIELDS` are not stated as facts at all.
-- [Low] tests/tools/test_isa_rules.rb: edits isa.dl through its own copy
-  of the schema-driven fact editor; use tests/tools/fact_editor.rb, which
-  test_fef_rules.rb shares.
 - [Low] profiles/100/rules/fef.dl: annotation rows are not tied to the
   records they annotate (`fef_init_option_holds` to an init option,
   `fef_source_label`/`_role`/`_syntax` to a derived_from source,

@@ -8,7 +8,7 @@
  * builds freestanding.
  *
  * Every word read is untrusted. lm_fef_open checks a FEF's header against
- * the fef table (include/lm/fef_layout.h, from profiles/100/fef.json)
+ * the fef table (include/lm/fef_layout.h, from profiles/100/fef.dl)
  * before anything else may use it, and the other functions take only an
  * lm_fef_t that lm_fef_open accepted. A FEF is read in place: nothing is
  * copied out of it but the header facts in lm_fef_t, and every later word
@@ -50,7 +50,7 @@ typedef enum lm_fef_error {
 	LM_FEF_EDATA_TYPE,   /* the first word is not a DTP-HEADER */
 	LM_FEF_EHEADER_TYPE, /* the header type is not %HEADER-TYPE-FEF */
 	LM_FEF_EFAST_FEF,    /* a fast-FEF header type, which System 100 does
-	                        not use (fef.json fast_fef) */
+	                        not use (fef.dl fef_fast_fef) */
 	LM_FEF_ESHORT,       /* the length leaves no word after the fixed
 	                        header */
 	LM_FEF_EEXTENT,      /* the FEF runs past the last virtual address */
@@ -85,7 +85,7 @@ typedef struct lm_fef {
 	uint8_t  local_block_length; /* %%FEFHI-MS-LOCAL-BLOCK-LENGTH */
 
 	/*
-	 * The ADL (fef.json adl_location), read and walked (adl_read) unless
+	 * The ADL (fef.dl fef_adl_location), read and walked (adl_read) unless
 	 * both NO-ADL and FAST-ARG are set; entry by the ADL
 	 * (docs/microcode-notes/instruction-contract.md 14.6) reads it whenever
 	 * FAST-ARG is clear: its origin, in words from the FEF's first word
@@ -128,7 +128,7 @@ lm_fef_error_t lm_fef_open(lm_word_reader_t reader, uint32_t addr,
 lm_fef_error_t lm_fef_open_code(lm_word_reader_t reader, uint32_t addr,
     lm_fef_t *fef);
 
-/* One ADL entry and the words after it (fef.json adl_entry_words). */
+/* One ADL entry and the words after it (fef.dl fef_adl_entry_words). */
 typedef struct lm_fef_adl_entry {
 	uint32_t number;   /* 0 for the first entry */
 	uint32_t index;    /* the entry's word index in the FEF */

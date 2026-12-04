@@ -2,8 +2,8 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require "json"
 require "minitest/autorun"
+require_relative "../../tools/lib/lm/fef"
 require_relative "../../tools/lib/lm/objects"
 require_relative "../../tools/lib/lm/objects_table"
 require_relative "../../tools/lib/lm/word"
@@ -14,10 +14,10 @@ require_relative "../../tools/lib/lm/word"
 class TestObjects < Minitest::Test
   O = LM::Objects
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TABLES = %w[fef].to_h { [_1, JSON.parse(File.read(File.join(PROFILE, "#{_1}.json")))] }.freeze
+  FEF = LM::Fef.load(PROFILE).table
   OBJECTS = LM::ObjectsTable.load(PROFILE)
   WORD = LM::Word.load(PROFILE)
-  LAYOUT = O::Layout.new(objects: OBJECTS, word: WORD, fef: TABLES["fef"])
+  LAYOUT = O::Layout.new(objects: OBJECTS, word: WORD, fef: FEF)
   CODES = %i[word_data_types word_header_types word_array_types word_cdr_codes].map { WORD.codes(_1) }.reduce(:merge).freeze
   STRUCTURE = 1
   LIST = 0
@@ -186,7 +186,7 @@ class TestObjects < Minitest::Test
     assert_equal "(GLUE FROB #<#{code("DTP-FIX")} 11>)", O.function_name(memory(words), LAYOUT, fef: 4000)
   end
 
-  def build_layout(word: WORD) = O::Layout.new(objects: OBJECTS, word:, fef: TABLES["fef"])
+  def build_layout(word: WORD) = O::Layout.new(objects: OBJECTS, word:, fef: FEF)
 
   def test_a_word_table_without_the_pointer_field_is_refused
     fields = WORD.list(:word_q_fields)
