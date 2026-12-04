@@ -50,6 +50,11 @@
       "file": "sys/ucadr/uc-page-fault.lisp",
       "sha256": "11724698d46eaa92092b8bf165209a9a9e0b2113bdb412439bdc57db3aff7962"
     },
+    "qwmcr": {
+      "title": "CADR microassembler: MCR file writer",
+      "file": "sys/sys/qwmcr.lisp",
+      "sha256": "b6ec6e0f92d39c9c81a931ba889f5abf829b381daa84ded7c04cd04204f30521"
+    },
     "iob": {
       "title": "I/O board register summary",
       "file": "sys/doc/iob.text",
@@ -71,76 +76,106 @@
       {"doc": "memo", "section": "Overview", "lines": [184, 184]}
     ]
   },
+  "sizes": [
+    {"name": "control_store", "words": 16384, "word_bits": 48,
+     "sources": [{"doc": "memo", "section": "Overview", "lines": [82, 82]}, {"doc": "memo", "section": "Overview", "lines": [90, 91]}, {"doc": "usim", "file": "uexec.c", "lines": [50, 50]}]},
+    {"name": "dispatch_memory", "words": 2048, "word_bits": 18,
+     "note": "17 data bits and the parity bit 17 (dispatch_memory parity).",
+     "sources": [{"doc": "memo", "section": "Control", "lines": [580, 580]}, {"doc": "memo", "section": "The DISPATCH Instruction", "lines": [743, 744]}, {"doc": "mcrdoc", "lines": [18, 21]}, {"doc": "usim", "file": "uexec.c", "lines": [60, 60]}]},
+    {"name": "a_memory", "words": 1024, "word_bits": 32,
+     "sources": [{"doc": "memo", "section": "Sources", "lines": [225, 226]}, {"doc": "usim", "file": "uexec.c", "lines": [52, 52]}]},
+    {"name": "m_memory", "words": 32, "word_bits": 32,
+     "note": "The same memory as A locations 0-31 for writes (dest_m_address).",
+     "sources": [{"doc": "memo", "section": "Sources", "lines": [227, 228]}, {"doc": "usim", "file": "uexec.c", "lines": [56, 56]}]},
+    {"name": "pdl_buffer", "words": 1024, "word_bits": 32,
+     "sources": [{"doc": "memo", "section": "The PDL BUFFER Memory", "lines": [3729, 3731]}, {"doc": "usim", "file": "uexec.c", "lines": [62, 62]}]},
+    {"name": "spc_stack", "words": 32, "word_bits": 19,
+     "sources": [{"doc": "memo", "section": "The SPC Stack", "lines": [3665, 3666]}, {"doc": "usim", "file": "uexec.c", "lines": [64, 66]}]},
+    {"name": "map_level_1", "words": 2048, "word_bits": 5,
+     "sources": [{"doc": "memo", "section": "Accessing Memory", "lines": [955, 965]}, {"doc": "usim", "file": "uvmem.c", "lines": [90, 91]}]},
+    {"name": "map_level_2", "words": 1024, "word_bits": 24,
+     "sources": [{"doc": "memo", "section": "Accessing Memory", "lines": [957, 960]}, {"doc": "usim", "file": "uvmem.c", "lines": [95, 96]}]},
+    {"name": "physical_memory", "words": 4194304, "word_bits": 32,
+     "note": "The 22-bit physical word address space, devices included (bus_address_space).",
+     "sources": [{"doc": "memo", "section": "Overview", "lines": [93, 94]}, {"doc": "memo", "section": "The Bus Interface", "lines": [1361, 1361]}]}
+  ],
   "classes": [
     {"name": "ALU", "code": 0, "sources": [{"doc": "memo", "section": "Overview", "lines": [191, 191]}, {"doc": "usim", "file": "uexec.c", "lines": [1187, 1217]}]},
     {"name": "JUMP", "code": 1, "sources": [{"doc": "memo", "section": "Overview", "lines": [191, 191]}, {"doc": "usim", "file": "uexec.c", "lines": [1187, 1217]}]},
     {"name": "DISPATCH", "code": 2, "sources": [{"doc": "memo", "section": "Overview", "lines": [191, 191]}, {"doc": "usim", "file": "uexec.c", "lines": [1187, 1217]}]},
     {"name": "BYTE", "code": 3, "sources": [{"doc": "memo", "section": "Overview", "lines": [191, 191]}, {"doc": "usim", "file": "uexec.c", "lines": [1187, 1217]}]}
   ],
+  "fields_note": "default_value is the field's value in a word that does not set it, as the release assembler fills it; class_default_values overrides it for the classes it names. 0 means neither the hardware nor the assembler supplies another value. table lists the code tables the field's values come from, each with the field values that select it (when).",
   "fields": [
     {
-      "name": "unused_47", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [47, 47],
+      "name": "unused_47", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [47, 47], "default_value": 0,
       "meaning": "unused; programs leave it zero",
       "sources": [{"doc": "memo", "section": "Overview", "lines": [185, 185]}]
     },
     {
-      "name": "statistics", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [46, 46],
+      "name": "statistics", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [46, 46], "default_value": 0,
       "meaning": "counts the instruction in the statistics counter; T0 stops on it (design 3.3)",
       "sources": [{"doc": "memo", "section": "Overview", "lines": [186, 189]}, {"doc": "usim", "file": "uexec.c", "lines": [1185, 1185]}]
     },
     {
-      "name": "ilong", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [45, 45],
+      "name": "ilong", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [45, 45], "default_value": 0,
       "meaning": "1 lengthens the clock cycle; no architectural effect",
-      "sources": [{"doc": "memo", "section": "Overview", "lines": [190, 190]}, {"doc": "cadsym", "lines": [75, 75]}]
+      "class_default_values": {"DISPATCH": 1},
+      "default_note": "The assembler sets I-LONG in every DISPATCH word.",
+      "sources": [{"doc": "memo", "section": "Overview", "lines": [190, 190]}, {"doc": "cadsym", "lines": [75, 75]}, {"doc": "cadrlp", "lines": [1363, 1365]}]
     },
     {
-      "name": "opcode", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [44, 43],
+      "name": "opcode", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [44, 43], "default_value": 0,
       "meaning": "instruction class: 0 ALU, 1 JUMP, 2 DISPATCH, 3 BYTE",
+      "table": [{"name": "classes"}],
       "sources": [{"doc": "memo", "section": "Overview", "lines": [191, 191]}, {"doc": "usim", "file": "uexec.c", "lines": [1187, 1187]}]
     },
     {
-      "name": "popj", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [42, 42],
+      "name": "popj", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [42, 42], "default_value": 0,
       "meaning": "return from a microsubroutine after one more instruction (see sequencing popj_bit)",
       "sources": [{"doc": "memo", "section": "Overview", "lines": [192, 193]}, {"doc": "cadsym", "lines": [255, 255]}, {"doc": "usim", "file": "uexec.c", "lines": [1191, 1191]}]
     },
     {
-      "name": "a_source", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [41, 32],
+      "name": "a_source", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [41, 32], "default_value": 0,
       "meaning": "A-memory address read onto the A bus; in DISPATCH it is also the dispatch constant",
       "shares": ["dispatch_constant"],
-      "sources": [{"doc": "memo", "section": "Sources", "lines": [238, 238]}, {"doc": "cadsym", "lines": [10, 10]}, {"doc": "usim", "file": "uexec.c", "lines": [1192, 1198]}]
+      "class_default_values": {"BYTE": 2},
+      "default_note": "The assembler gives a BYTE word without an A source A location 2, which by its convention holds 0, so a load byte merges into zero; the program must load that location.",
+      "sources": [{"doc": "memo", "section": "Sources", "lines": [238, 238]}, {"doc": "memo", "section": "Sources", "lines": [264, 270]}, {"doc": "cadsym", "lines": [10, 10]}, {"doc": "cadrlp", "lines": [163, 166]}, {"doc": "cadrlp", "lines": [1345, 1347]}, {"doc": "usim", "file": "uexec.c", "lines": [1192, 1198]}]
     },
     {
-      "name": "m_source", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [31, 26],
+      "name": "m_source", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [31, 26], "default_value": 0,
       "meaning": "M bus source: bit 31 selects a functional source, bits 30-26 the M-memory address or functional source number",
       "shares": ["m_functional", "m_address"],
       "sources": [{"doc": "memo", "section": "Sources", "lines": [239, 243]}, {"doc": "cadsym", "lines": [4, 5]}, {"doc": "usim", "file": "uexec.c", "lines": [1193, 1197]}]
     },
     {
-      "name": "m_functional", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [31, 31],
-      "meaning": "0: M-memory word; 1: functional source (table m_sources)",
+      "name": "m_functional", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [31, 31], "default_value": 0,
+      "meaning": "0: M-memory word; 1: functional source",
       "shares": ["m_source"],
       "sources": [{"doc": "memo", "section": "Sources", "lines": [240, 243]}, {"doc": "usim", "file": "uexec.c", "lines": [1193, 1197]}]
     },
     {
-      "name": "m_address", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [30, 26],
+      "name": "m_address", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [30, 26], "default_value": 0,
       "meaning": "M-memory address, or functional source number when m_functional is 1",
+      "table": [{"name": "m_sources", "when": {"m_functional": 1}}],
       "shares": ["m_source"],
       "sources": [{"doc": "memo", "section": "Sources", "lines": [240, 243]}, {"doc": "usim", "file": "uexec.c", "lines": [1194, 1197]}]
     },
     {
-      "name": "destination", "classes": ["ALU", "BYTE"], "bits": [25, 14],
+      "name": "destination", "classes": ["ALU", "BYTE"], "bits": [25, 14], "default_value": 0,
       "meaning": "result destination; split by dest_a_select",
       "shares": ["dest_a_select", "dest_unused_24", "dest_a_address", "dest_functional", "dest_m_address"],
       "sources": [{"doc": "memo", "section": "Destinations", "lines": [282, 293]}, {"doc": "usim", "file": "uexec.c", "lines": [467, 479]}]
     },
     {
-      "name": "dest_a_select", "classes": ["ALU", "BYTE"], "bits": [25, 25],
+      "name": "dest_a_select", "classes": ["ALU", "BYTE"], "bits": [25, 25], "default_value": 0,
       "meaning": "1: write A memory at dest_a_address only; 0: write the functional destination and M memory (and its A-memory copy) at dest_m_address",
       "shares": ["destination"],
       "sources": [{"doc": "memo", "section": "Destinations", "lines": [284, 297]}, {"doc": "usim", "file": "uexec.c", "lines": [471, 478]}]
     },
     {
-      "name": "dest_unused_24", "classes": ["ALU", "BYTE"], "bits": [24, 24],
+      "name": "dest_unused_24", "classes": ["ALU", "BYTE"], "bits": [24, 24], "default_value": 0,
       "meaning": "unused in both destination forms",
       "shares": ["destination"],
       "sources": [{"doc": "memo", "section": "Destinations", "lines": [286, 290]}, {"doc": "usim", "file": "uexec.c", "lines": [471, 473]}, {"doc": "usim", "file": "uexec.c", "lines": [307, 310]}, {"doc": "usim", "file": "uexec.c", "lines": [461, 461]}, {"doc": "usim", "file": "ucode.h", "lines": [63, 63]}],
@@ -153,41 +188,45 @@
       "safety": "usim indexes its 1,024-word A memory with bits 24-14, so a word with bits 25 and 24 set writes outside the array; the runtime stops instead. No word of the PROM or MCR1 has the form (census)."
     },
     {
-      "name": "dest_a_address", "classes": ["ALU", "BYTE"], "bits": [23, 14],
+      "name": "dest_a_address", "classes": ["ALU", "BYTE"], "bits": [23, 14], "default_value": 0,
       "meaning": "A-memory write address when dest_a_select is 1",
       "shares": ["destination", "dest_functional", "dest_m_address"],
       "sources": [{"doc": "memo", "section": "Destinations", "lines": [294, 295]}, {"doc": "cadsym", "lines": [12, 12]}]
     },
     {
-      "name": "dest_functional", "classes": ["ALU", "BYTE"], "bits": [23, 19],
-      "meaning": "functional destination number when dest_a_select is 0 (table functional_destinations)",
+      "name": "dest_functional", "classes": ["ALU", "BYTE"], "bits": [23, 19], "default_value": 0,
+      "meaning": "functional destination number when dest_a_select is 0",
+      "table": [{"name": "functional_destinations", "when": {"dest_a_select": 0}}],
       "shares": ["destination", "dest_a_address"],
       "sources": [{"doc": "memo", "section": "Destinations", "lines": [296, 297]}, {"doc": "cadsym", "lines": [9, 9]}, {"doc": "usim", "file": "uexec.c", "lines": [310, 310]}]
     },
     {
-      "name": "dest_m_address", "classes": ["ALU", "BYTE"], "bits": [18, 14],
+      "name": "dest_m_address", "classes": ["ALU", "BYTE"], "bits": [18, 14], "default_value": 0,
       "meaning": "M-memory write address when dest_a_select is 0; A memory at the same address is written too",
       "shares": ["destination", "dest_a_address"],
       "sources": [{"doc": "memo", "section": "Destinations", "lines": [327, 336]}, {"doc": "cadsym", "lines": [13, 13]}, {"doc": "usim", "file": "uexec.c", "lines": [476, 477]}]
     },
     {
-      "name": "output_bus", "classes": ["ALU"], "bits": [13, 12],
-      "meaning": "output bus selector (table output_bus)",
-      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [379, 385]}, {"doc": "cadsym", "lines": [17, 17]}, {"doc": "usim", "file": "uexec.c", "lines": [510, 533]}]
+      "name": "output_bus", "classes": ["ALU"], "bits": [13, 12], "default_value": 1,
+      "meaning": "output bus selector",
+      "table": [{"name": "output_bus"}],
+      "default_note": "The assembler gives an ALU word without an output selector OUTPUT-SELECTOR-NORMAL.",
+      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [379, 385]}, {"doc": "cadsym", "lines": [17, 17]}, {"doc": "cadrlp", "lines": [1325, 1327]}, {"doc": "usim", "file": "uexec.c", "lines": [510, 533]}]
     },
     {
-      "name": "misc", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [11, 10],
-      "meaning": "miscellaneous function (table misc_functions)",
+      "name": "misc", "classes": ["ALU", "JUMP", "DISPATCH", "BYTE"], "bits": [11, 10], "default_value": 0,
+      "meaning": "miscellaneous function",
+      "table": [{"name": "misc_functions"}],
       "sources": [{"doc": "memo", "section": "Overview", "lines": [194, 200]}, {"doc": "cadsym", "lines": [69, 73]}]
     },
     {
-      "name": "alu_unused_9", "classes": ["ALU"], "bits": [9, 9],
+      "name": "alu_unused_9", "classes": ["ALU"], "bits": [9, 9], "default_value": 0,
       "meaning": "unused",
       "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [386, 386]}, {"doc": "usim", "file": "uexec.c", "lines": [772, 772]}]
     },
     {
-      "name": "alu_conditional", "classes": ["ALU"], "bits": [8, 8],
-      "meaning": "1 selects the conditional (multiply/divide) decode of alu_function (table conditional_alu)",
+      "name": "alu_conditional", "classes": ["ALU"], "bits": [8, 8], "default_value": 0,
+      "meaning": "1 selects the conditional (multiply/divide) decode of alu_function",
       "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [387, 395]}, {"doc": "cadsym", "lines": [291, 298]}, {"doc": "usim", "file": "uexec.c", "lines": [733, 757]}],
       "status": "unverified",
       "discrepancy": "The memo heads the field IR<8-4> but then gives the operation code as IR<7-3> with IR<8> as the conditional bit. cadsym puts the operation field at bit 3 (ALU-OP 1_3) and usim decodes bits 8-3; both agree with the second reading.",
@@ -196,109 +235,133 @@
       "default_basis": "usim"
     },
     {
-      "name": "alu_function", "classes": ["ALU"], "bits": [7, 3],
-      "meaning": "ALU operation code (table alu_functions), or the conditional code when alu_conditional is 1",
-      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [388, 395]}, {"doc": "cadsym", "lines": [16, 16]}, {"doc": "usim", "file": "uexec.c", "lines": [772, 772]}]
+      "name": "alu_function", "classes": ["ALU"], "bits": [7, 3], "default_value": 0,
+      "meaning": "ALU operation code, or the conditional code when alu_conditional is 1",
+      "table": [{"name": "alu_functions", "when": {"alu_conditional": 0}}, {"name": "conditional_alu", "when": {"alu_conditional": 1}}],
+      "default_note": "The assembler picks the operation of an ALU word without one from its operands (SETA with only an A source, SETM with only an M source, SETZ with neither); the table gives 0 (SETZ), which needs no operand.",
+      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [388, 395]}, {"doc": "cadsym", "lines": [16, 16]}, {"doc": "cadrlp", "lines": [1328, 1341]}, {"doc": "usim", "file": "uexec.c", "lines": [772, 772]}]
     },
     {
-      "name": "carry_in", "classes": ["ALU"], "bits": [2, 2],
+      "name": "carry_in", "classes": ["ALU"], "bits": [2, 2], "default_value": 0,
       "meaning": "carry into the low end of the ALU",
       "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [396, 396]}, {"doc": "cadsym", "lines": [31, 32]}, {"doc": "usim", "file": "uexec.c", "lines": [538, 538]}]
     },
     {
-      "name": "q_control", "classes": ["ALU"], "bits": [1, 0],
-      "meaning": "Q register operation (table q_control)",
+      "name": "q_control", "classes": ["ALU"], "bits": [1, 0], "default_value": 0,
+      "meaning": "Q register operation",
+      "table": [{"name": "q_control"}],
       "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [397, 403]}, {"doc": "cadsym", "lines": [41, 43]}, {"doc": "usim", "file": "uexec.c", "lines": [483, 508]}]
     },
     {
-      "name": "byte_mr", "classes": ["BYTE"], "bits": [13, 13],
+      "name": "byte_mr", "classes": ["BYTE"], "bits": [13, 13], "default_value": 0,
       "meaning": "mask rotate: 1 rotates the mask by the rotation count",
+      "shares": ["byte_mode"],
       "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [477, 477]}, {"doc": "cadsym", "lines": [29, 29]}, {"doc": "usim", "file": "uexec.c", "lines": [1035, 1044]}]
     },
     {
-      "name": "byte_sr", "classes": ["BYTE"], "bits": [12, 12],
+      "name": "byte_sr", "classes": ["BYTE"], "bits": [12, 12], "default_value": 1,
       "meaning": "source rotate: 1 rotates the M source by the rotation count",
+      "shares": ["byte_mode"],
       "note": "The assembler's symbols hold this bit inverted and it flips it when it emits a BYTE word, so in the word itself 1 means rotate, as the memo states.",
-      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [478, 478]}, {"doc": "cadsym", "lines": [27, 28]}, {"doc": "cadrlp", "lines": [138, 139]}, {"doc": "usim", "file": "uexec.c", "lines": [1045, 1065]}]
+      "default_note": "Because of the inversion, a BYTE word that names no mode gets SR 1: an LDB.",
+      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [478, 478]}, {"doc": "cadsym", "lines": [27, 28]}, {"doc": "cadrlp", "lines": [138, 139]}, {"doc": "cadrlp", "lines": [1349, 1351]}, {"doc": "usim", "file": "uexec.c", "lines": [1045, 1065]}]
     },
     {
-      "name": "byte_length_minus_1", "classes": ["BYTE"], "bits": [9, 5],
+      "name": "byte_mode", "classes": ["BYTE"], "bits": [13, 12], "default_value": 1,
+      "meaning": "byte mode: byte_mr and byte_sr as one code, MR the high bit",
+      "table": [{"name": "byte_modes"}],
+      "shares": ["byte_mr", "byte_sr"],
+      "default_note": "LDB, as byte_sr's default gives.",
+      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [477, 478]}, {"doc": "cadsym", "lines": [257, 260]}, {"doc": "cadrlp", "lines": [1349, 1351]}]
+    },
+    {
+      "name": "byte_length_minus_1", "classes": ["BYTE"], "bits": [9, 5], "default_value": 0,
       "meaning": "byte length minus one (0 is a one-bit byte)",
       "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [479, 479]}, {"doc": "cadsym", "lines": [6, 7]}, {"doc": "usim", "file": "uexec.c", "lines": [1011, 1011]}]
     },
     {
-      "name": "rotation", "classes": ["BYTE", "DISPATCH"], "bits": [4, 0],
+      "name": "rotation", "classes": ["BYTE", "DISPATCH"], "bits": [4, 0], "default_value": 0,
       "meaning": "left rotation count of the M source and/or mask; replaced under misc function 3 (instruction_stream lc_rotate_halfword)",
       "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [480, 480]}, {"doc": "memo", "section": "The DISPATCH Instruction", "lines": [718, 718]}, {"doc": "cadsym", "lines": [8, 8]}, {"doc": "usim", "file": "uexec.c", "lines": [784, 784]}]
     },
     {
-      "name": "jump_new_pc", "classes": ["JUMP"], "bits": [25, 12],
+      "name": "jump_new_pc", "classes": ["JUMP"], "bits": [25, 12], "default_value": 0,
       "meaning": "transfer address (14 bits); for a control-store write, the address written",
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [763, 763]}, {"doc": "cadsym", "lines": [14, 14]}, {"doc": "usim", "file": "uexec.c", "lines": [938, 938]}]
     },
     {
-      "name": "jump_r", "classes": ["JUMP"], "bits": [9, 9],
-      "meaning": "R bit of the transfer type (table transfer_types)",
+      "name": "jump_r", "classes": ["JUMP"], "bits": [9, 9], "default_value": 0,
+      "meaning": "R bit of the transfer type (jump_transfer)",
+      "shares": ["jump_transfer"],
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [764, 764]}, {"doc": "cadsym", "lines": [45, 45]}, {"doc": "usim", "file": "uexec.c", "lines": [939, 939]}]
     },
     {
-      "name": "jump_p", "classes": ["JUMP"], "bits": [8, 8],
-      "meaning": "P bit of the transfer type (table transfer_types)",
+      "name": "jump_p", "classes": ["JUMP"], "bits": [8, 8], "default_value": 0,
+      "meaning": "P bit of the transfer type (jump_transfer)",
+      "shares": ["jump_transfer"],
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [765, 765]}, {"doc": "cadsym", "lines": [46, 46]}, {"doc": "usim", "file": "uexec.c", "lines": [940, 940]}]
     },
     {
-      "name": "jump_n", "classes": ["JUMP"], "bits": [7, 7],
+      "name": "jump_transfer", "classes": ["JUMP"], "bits": [9, 8], "default_value": 0,
+      "meaning": "transfer type: jump_r and jump_p as one code, R the high bit",
+      "table": [{"name": "transfer_types"}],
+      "shares": ["jump_r", "jump_p"],
+      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [764, 765]}, {"doc": "cadsym", "lines": [45, 46]}, {"doc": "usim", "file": "uexec.c", "lines": [939, 940]}]
+    },
+    {
+      "name": "jump_n", "classes": ["JUMP"], "bits": [7, 7], "default_value": 0,
       "meaning": "N bit: a taken transfer inhibits the following instruction",
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [766, 766]}, {"doc": "cadsym", "lines": [47, 47]}, {"doc": "usim", "file": "uexec.c", "lines": [941, 941]}]
     },
     {
-      "name": "jump_invert", "classes": ["JUMP"], "bits": [6, 6],
+      "name": "jump_invert", "classes": ["JUMP"], "bits": [6, 6], "default_value": 0,
       "meaning": "1 inverts the jump condition",
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [767, 767]}, {"doc": "cadsym", "lines": [49, 49]}, {"doc": "usim", "file": "uexec.c", "lines": [942, 942]}]
     },
     {
-      "name": "jump_test_kind", "classes": ["JUMP"], "bits": [5, 5],
+      "name": "jump_test_kind", "classes": ["JUMP"], "bits": [5, 5], "default_value": 0,
       "meaning": "0: test a bit of the rotated M source; 1: test an internal condition",
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [768, 768]}, {"doc": "cadsym", "lines": [51, 67]}, {"doc": "usim", "file": "uexec.c", "lines": [902, 910]}]
     },
     {
-      "name": "jump_test", "classes": ["JUMP"], "bits": [4, 0],
-      "meaning": "rotation count of the M source when jump_test_kind is 0; condition number (table jump_conditions) when it is 1",
+      "name": "jump_test", "classes": ["JUMP"], "bits": [4, 0], "default_value": 0,
+      "meaning": "rotation count of the M source when jump_test_kind is 0; condition number when it is 1",
+      "table": [{"name": "jump_conditions", "when": {"jump_test_kind": 1}}],
       "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [769, 778]}, {"doc": "usim", "file": "uexec.c", "lines": [903, 911]}]
     },
     {
-      "name": "dispatch_constant", "classes": ["DISPATCH"], "bits": [41, 32],
+      "name": "dispatch_constant", "classes": ["DISPATCH"], "bits": [41, 32], "default_value": 0,
       "meaning": "loaded into the dispatch-constant register; also the A address of a dispatch-memory write",
       "shares": ["a_source"],
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [708, 708]}, {"doc": "usim", "file": "uexec.c", "lines": [790, 790]}]
     },
     {
-      "name": "dispatch_push_own_address", "classes": ["DISPATCH"], "bits": [25, 25],
+      "name": "dispatch_push_own_address", "classes": ["DISPATCH"], "bits": [25, 25], "default_value": 0,
       "meaning": "with N set, a CALL pushes the dispatch instruction's own address instead of the address of the inhibited instruction",
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [710, 712]}, {"doc": "cadsym", "lines": [25, 25]}, {"doc": "usim", "file": "uexec.c", "lines": [788, 788]}]
     },
     {
-      "name": "dispatch_advance_stream", "classes": ["DISPATCH"], "bits": [24, 24],
+      "name": "dispatch_advance_stream", "classes": ["DISPATCH"], "bits": [24, 24], "default_value": 0,
       "meaning": "advance the instruction stream in this instruction",
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [713, 713]}, {"doc": "cadsym", "lines": [24, 24]}, {"doc": "usim", "file": "uexec.c", "lines": [789, 789]}]
     },
     {
-      "name": "dispatch_unused_23", "classes": ["DISPATCH"], "bits": [23, 23],
+      "name": "dispatch_unused_23", "classes": ["DISPATCH"], "bits": [23, 23], "default_value": 0,
       "meaning": "unused",
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [714, 714]}, {"doc": "usim", "file": "uexec.c", "lines": [787, 787]}]
     },
     {
-      "name": "dispatch_address", "classes": ["DISPATCH"], "bits": [22, 12],
+      "name": "dispatch_address", "classes": ["DISPATCH"], "bits": [22, 12], "default_value": 0,
       "meaning": "11-bit dispatch-memory base address",
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [715, 715]}, {"doc": "cadsym", "lines": [15, 15]}, {"doc": "usim", "file": "uexec.c", "lines": [787, 787]}]
     },
     {
-      "name": "dispatch_map", "classes": ["DISPATCH"], "bits": [9, 8],
+      "name": "dispatch_map", "classes": ["DISPATCH"], "bits": [9, 8], "default_value": 0,
       "meaning": "nonzero: the low bit of the dispatch address comes from level-2 map bits of the address in MD (table dispatch, map_select, records how)",
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [716, 716]}, {"doc": "cadsym", "lines": [466, 467]}, {"doc": "usim", "file": "uexec.c", "lines": [786, 786]}]
     },
     {
-      "name": "dispatch_length", "classes": ["DISPATCH"], "bits": [7, 5],
+      "name": "dispatch_length", "classes": ["DISPATCH"], "bits": [7, 5], "default_value": 0,
       "meaning": "number of bits (not minus one) taken from the rotated M source, 0 to 7",
       "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [717, 717]}, {"doc": "cadsym", "lines": [6, 7]}, {"doc": "usim", "file": "uexec.c", "lines": [785, 785]}]
     }
@@ -306,13 +369,9 @@
   "misc_functions": [
     {"code": 0, "name": "normal", "effect": "none",
      "sources": [{"doc": "memo", "section": "Overview", "lines": [195, 195]}]},
-    {"code": 1, "name": "HALT-CONS", "effect": "the memo calls it not used; the assembler names it HALT-CONS; usim halts the machine when a JUMP carries it and ignores it in other classes",
-     "sources": [{"doc": "memo", "section": "Overview", "lines": [196, 196]}, {"doc": "cadsym", "lines": [73, 73]}, {"doc": "usim", "file": "uexec.c", "lines": [947, 950]}, {"doc": "usim", "file": "uexec.c", "lines": [799, 805]}, {"doc": "usim", "file": "uexec.c", "lines": [1042, 1044]}],
-     "status": "unverified",
-     "discrepancy": "Memo: not used. cadsym: HALT-CONS. usim: halt on JUMP only.",
-     "confirm": "H10 and H12: the microload census shows whether the PROM or microcode 323 uses misc function 1, and in which class",
-     "default": "usim's behaviour: a JUMP with misc function 1 sets the halt, its transfer still completes, and T0 stops HALT after the step; in ALU, BYTE and DISPATCH misc function 1 has no effect, as usim decodes it only in JUMP.",
-     "default_basis": "usim"},
+    {"code": 1, "name": "HALT-CONS", "effect": "a JUMP carrying it halts the machine after the JUMP's step, whose transfer still completes; in ALU, BYTE and DISPATCH it has no effect. It is the machine's only halt: the H12 census (evidence/H12-census.md) finds it only in JUMP words, among them MCR1's ILLOP (19) and XHALT (112).",
+     "note": "The memo calls misc function 1 not used; the assembler names it HALT-CONS, and usim halts on it in a JUMP only. The machine takes usim's rule.",
+     "sources": [{"doc": "memo", "section": "Overview", "lines": [196, 196]}, {"doc": "cadsym", "lines": [73, 73]}, {"doc": "usim", "file": "uexec.c", "lines": [947, 950]}, {"doc": "usim", "file": "uexec.c", "lines": [799, 805]}, {"doc": "usim", "file": "uexec.c", "lines": [1042, 1044]}]},
     {"code": 2, "name": "WRITE-DISPATCH-RAM", "effect": "in a DISPATCH, write dispatch memory instead of dispatching (table dispatch, write); no effect named for other classes",
      "sources": [{"doc": "memo", "section": "Overview", "lines": [197, 197]}, {"doc": "cadsym", "lines": [72, 72]}, {"doc": "usim", "file": "uexec.c", "lines": [799, 803]}]},
     {"code": 3, "name": "INSTRUCTION-STREAM", "effect": "the rotation field of a BYTE, DISPATCH or bit-testing JUMP is modified by LC (instruction_stream lc_rotate_halfword)",
@@ -327,7 +386,7 @@
      "sources": [{"doc": "memo", "section": "Sources", "lines": [246, 246]}, {"doc": "cadsym", "lines": [309, 311]}, {"doc": "usim", "file": "uexec.c", "lines": [245, 246]}]},
     {"code": 3, "name": "PDL-BUFFER-INDEX", "value": "PDL index in bits 9-0",
      "sources": [{"doc": "memo", "section": "Sources", "lines": [247, 247]}, {"doc": "cadsym", "lines": [312, 314]}, {"doc": "usim", "file": "uexec.c", "lines": [247, 248]}]},
-    {"code": 4, "name": "(illegal) PDL by index, pointer decrement", "value": "the PDL word at the index; the PDL pointer is decremented",
+    {"code": 4, "name": "illegal_4", "value": "the PDL word at the index; the PDL pointer is decremented",
      "sources": [{"doc": "memo", "section": "Sources", "lines": [261, 262]}, {"doc": "usim", "file": "uexec.c", "lines": [304, 304]}],
      "status": "unverified",
      "discrepancy": "The memo gives the function; usim has no case for it and exits.",
@@ -351,7 +410,7 @@
      "sources": [{"doc": "memo", "section": "The Instruction-Stream Feature", "lines": [1091, 1125]}, {"doc": "cadsym", "lines": [331, 333]}, {"doc": "usim", "file": "uexec.c", "lines": [278, 279]}, {"doc": "usim", "file": "uexec.c", "lines": [384, 385]}]},
     {"code": 12, "name": "MICRO-STACK-PNTR-AND-DATA-POP", "value": "as source 1, then the SPC stack is popped",
      "sources": [{"doc": "memo", "section": "Sources", "lines": [255, 255]}, {"doc": "cadsym", "lines": [334, 337]}, {"doc": "usim", "file": "uexec.c", "lines": [280, 284]}]},
-    {"code": 13, "name": "(reserved)", "value": "reserved for expansion (octal 15); usim reads 0",
+    {"code": 13, "name": "reserved_13", "value": "reserved for expansion (octal 15); usim reads 0",
      "sources": [{"doc": "memo", "section": "Sources", "lines": [260, 261]}, {"doc": "usim", "file": "uexec.c", "lines": [285, 287]}],
      "status": "unverified",
      "confirm": "H12: the microload census shows whether any word reads source 13 (octal 15)",
@@ -361,7 +420,7 @@
      "sources": [{"doc": "memo", "section": "Sources", "lines": [256, 256]}, {"doc": "memo", "section": "The PDL BUFFER Memory", "lines": [3738, 3744]}, {"doc": "cadsym", "lines": [359, 362]}, {"doc": "usim", "file": "uexec.c", "lines": [288, 293]}]},
     {"code": 21, "name": "C-PDL-BUFFER-POINTER", "value": "the PDL word addressed by the pointer",
      "sources": [{"doc": "memo", "section": "Sources", "lines": [257, 257]}, {"doc": "cadsym", "lines": [355, 358]}, {"doc": "usim", "file": "uexec.c", "lines": [294, 298]}]},
-    {"code": 22, "name": "(unlisted)", "value": "not listed by the memo (octal 26); usim reads 0",
+    {"code": 22, "name": "reserved_22", "value": "not listed by the memo (octal 26); usim reads 0",
      "sources": [{"doc": "memo", "section": "Sources", "lines": [260, 260]}, {"doc": "usim", "file": "uexec.c", "lines": [299, 301]}],
      "status": "unverified",
      "confirm": "H12: the microload census shows whether any word reads source 22 (octal 26)",
@@ -412,7 +471,7 @@
   ],
   "functional_destinations_note": "Codes are decimal (the memo writes octal: 8 is 10, 16 is 20, 24 is 30). Codes 3-7 are reserved, 20-23 and 28-31 unlisted; usim warns and ignores them. T0 stops UNIMPLEMENTED on them (design 3.3).",
   "output_bus": [
-    {"code": 0, "name": "byte extractor (illegal in ALU)", "effect": "usim gives the M source rotated left by bits 4-0, unmasked",
+    {"code": 0, "name": "byte_extractor", "effect": "usim gives the M source rotated left by bits 4-0, unmasked",
      "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [380, 380]}, {"doc": "usim", "file": "uexec.c", "lines": [514, 517]}],
      "status": "unverified",
      "discrepancy": "The memo names the byte extractor output without saying what an ALU word's other bits make the extractor do; usim returns the rotated M source with no mask or merge.",
@@ -464,22 +523,22 @@
     {"code": 13, "name": "ORCM", "kind": "logical", "result": "~M | A", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [430, 430]}, {"doc": "memo", "section": "ALU Operations", "lines": [3065, 3065]}, {"doc": "cadsym", "lines": [277, 277]}, {"doc": "usim", "file": "uexec.c", "lines": [668, 670]}]},
     {"code": 14, "name": "ORCB", "kind": "logical", "result": "~M | ~A", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [431, 431]}, {"doc": "cadsym", "lines": [278, 278]}, {"doc": "usim", "file": "uexec.c", "lines": [671, 673]}]},
     {"code": 15, "name": "SETO", "kind": "logical", "result": "all ones", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [432, 432]}, {"doc": "cadsym", "lines": [279, 279]}, {"doc": "usim", "file": "uexec.c", "lines": [674, 676]}]},
-    {"code": 16, "name": null, "kind": "arithmetic", "result": "-1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [416, 416]}, {"doc": "usim", "file": "uexec.c", "lines": [548, 552]}]},
-    {"code": 17, "name": null, "kind": "arithmetic", "result": "(M & A) - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [417, 417]}, {"doc": "usim", "file": "uexec.c", "lines": [553, 557]}]},
-    {"code": 18, "name": null, "kind": "arithmetic", "result": "(M & ~A) - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [418, 418]}, {"doc": "usim", "file": "uexec.c", "lines": [558, 562]}]},
-    {"code": 19, "name": null, "kind": "arithmetic", "result": "M - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [419, 419]}, {"doc": "usim", "file": "uexec.c", "lines": [563, 567]}]},
-    {"code": 20, "name": null, "kind": "arithmetic", "result": "(M | ~A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [420, 420]}, {"doc": "usim", "file": "uexec.c", "lines": [568, 572]}]},
-    {"code": 21, "name": null, "kind": "arithmetic", "result": "(M | ~A) + (M & A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [421, 421]}, {"doc": "usim", "file": "uexec.c", "lines": [573, 577]}]},
-    {"code": 22, "name": "SUB (c=1), M-A-1 (c=0)", "kind": "arithmetic", "result": "M - A - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [422, 423]}, {"doc": "cadsym", "lines": [282, 286]}, {"doc": "usim", "file": "uexec.c", "lines": [578, 580]}]},
-    {"code": 23, "name": null, "kind": "arithmetic", "result": "(M | ~A) + M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [424, 424]}, {"doc": "usim", "file": "uexec.c", "lines": [581, 585]}]},
-    {"code": 24, "name": null, "kind": "arithmetic", "result": "(M | A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [425, 425]}, {"doc": "usim", "file": "uexec.c", "lines": [586, 590]}]},
-    {"code": 25, "name": "ADD (c=0), M+A+1 (c=1)", "kind": "arithmetic", "result": "M + A + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [426, 426]}, {"doc": "cadsym", "lines": [281, 281]}, {"doc": "cadsym", "lines": [287, 287]}, {"doc": "usim", "file": "uexec.c", "lines": [591, 593]}]},
-    {"code": 26, "name": null, "kind": "arithmetic", "result": "(M | A) + (M & ~A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [427, 427]}, {"doc": "usim", "file": "uexec.c", "lines": [594, 598]}]},
-    {"code": 27, "name": null, "kind": "arithmetic", "result": "(M | A) + M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [428, 428]}, {"doc": "usim", "file": "uexec.c", "lines": [599, 603]}]},
-    {"code": 28, "name": "M+1 (c=1)", "kind": "arithmetic", "result": "M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [429, 429]}, {"doc": "cadsym", "lines": [285, 285]}, {"doc": "usim", "file": "uexec.c", "lines": [604, 608]}]},
-    {"code": 29, "name": null, "kind": "arithmetic", "result": "M + (M & A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [430, 430]}, {"doc": "usim", "file": "uexec.c", "lines": [609, 613]}]},
-    {"code": 30, "name": null, "kind": "arithmetic", "result": "M + (M & ~A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [431, 431]}, {"doc": "usim", "file": "uexec.c", "lines": [614, 618]}]},
-    {"code": 31, "name": "M+M (c=0), M+M+1 (c=1)", "kind": "arithmetic", "result": "M + M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [432, 432]}, {"doc": "cadsym", "lines": [284, 284]}, {"doc": "cadsym", "lines": [288, 288]}, {"doc": "usim", "file": "uexec.c", "lines": [619, 621]}]}
+    {"code": 16, "name": "unnamed_16", "kind": "arithmetic", "result": "-1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [416, 416]}, {"doc": "usim", "file": "uexec.c", "lines": [548, 552]}]},
+    {"code": 17, "name": "unnamed_17", "kind": "arithmetic", "result": "(M & A) - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [417, 417]}, {"doc": "usim", "file": "uexec.c", "lines": [553, 557]}]},
+    {"code": 18, "name": "unnamed_18", "kind": "arithmetic", "result": "(M & ~A) - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [418, 418]}, {"doc": "usim", "file": "uexec.c", "lines": [558, 562]}]},
+    {"code": 19, "name": "unnamed_19", "kind": "arithmetic", "result": "M - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [419, 419]}, {"doc": "usim", "file": "uexec.c", "lines": [563, 567]}]},
+    {"code": 20, "name": "unnamed_20", "kind": "arithmetic", "result": "(M | ~A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [420, 420]}, {"doc": "usim", "file": "uexec.c", "lines": [568, 572]}]},
+    {"code": 21, "name": "unnamed_21", "kind": "arithmetic", "result": "(M | ~A) + (M & A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [421, 421]}, {"doc": "usim", "file": "uexec.c", "lines": [573, 577]}]},
+    {"code": 22, "name": "M-A-1", "note": "The assembler also names this code SUB-M+1, and with carry_in 1 SUB.", "kind": "arithmetic", "result": "M - A - 1 + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [422, 423]}, {"doc": "cadsym", "lines": [282, 286]}, {"doc": "usim", "file": "uexec.c", "lines": [578, 580]}]},
+    {"code": 23, "name": "unnamed_23", "kind": "arithmetic", "result": "(M | ~A) + M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [424, 424]}, {"doc": "usim", "file": "uexec.c", "lines": [581, 585]}]},
+    {"code": 24, "name": "unnamed_24", "kind": "arithmetic", "result": "(M | A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [425, 425]}, {"doc": "usim", "file": "uexec.c", "lines": [586, 590]}]},
+    {"code": 25, "name": "ADD", "note": "The assembler names this code with carry_in 1 M+A+1.", "kind": "arithmetic", "result": "M + A + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [426, 426]}, {"doc": "cadsym", "lines": [281, 281]}, {"doc": "cadsym", "lines": [287, 287]}, {"doc": "usim", "file": "uexec.c", "lines": [591, 593]}]},
+    {"code": 26, "name": "unnamed_26", "kind": "arithmetic", "result": "(M | A) + (M & ~A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [427, 427]}, {"doc": "usim", "file": "uexec.c", "lines": [594, 598]}]},
+    {"code": 27, "name": "unnamed_27", "kind": "arithmetic", "result": "(M | A) + M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [428, 428]}, {"doc": "usim", "file": "uexec.c", "lines": [599, 603]}]},
+    {"code": 28, "name": "unnamed_28", "note": "The assembler names this code only with carry_in 1, as M+1.", "kind": "arithmetic", "result": "M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [429, 429]}, {"doc": "cadsym", "lines": [285, 285]}, {"doc": "usim", "file": "uexec.c", "lines": [604, 608]}]},
+    {"code": 29, "name": "unnamed_29", "kind": "arithmetic", "result": "M + (M & A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [430, 430]}, {"doc": "usim", "file": "uexec.c", "lines": [609, 613]}]},
+    {"code": 30, "name": "unnamed_30", "kind": "arithmetic", "result": "M + (M & ~A) + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [431, 431]}, {"doc": "usim", "file": "uexec.c", "lines": [614, 618]}]},
+    {"code": 31, "name": "M+M", "note": "The assembler names this code with carry_in 1 M+M+1.", "kind": "arithmetic", "result": "M + M + c", "sources": [{"doc": "memo", "section": "The ALU Instruction", "lines": [432, 432]}, {"doc": "cadsym", "lines": [284, 284]}, {"doc": "cadsym", "lines": [288, 288]}, {"doc": "usim", "file": "uexec.c", "lines": [619, 621]}]}
   ],
   "alu_mode_bit": {
     "statement": "alu_function bit 4 (instruction bit 7) clear selects the logical functions (codes 0-15), set the arithmetic ones (16-31).",
@@ -513,7 +572,7 @@
      "default_basis": "usim"}
   ],
   "byte_modes": [
-    {"mr": 0, "sr": 0, "name": "(no useful operation)", "statement": "Memo: a subset of the other modes: mask at position 0 of the given length, M not rotated, merged into A. usim writes 0.",
+    {"code": 0, "mr": 0, "sr": 0, "name": "unnamed_0", "statement": "Memo: a subset of the other modes: mask at position 0 of the given length, M not rotated, merged into A. usim writes 0.",
      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [451, 451]}, {"doc": "usim", "file": "uexec.c", "lines": [1046, 1049]}],
      "status": "unverified",
      "discrepancy": "The memo's general rule gives (M & mask) | (A & ~mask) with the mask at index 0; usim outputs 0.",
@@ -521,11 +580,11 @@
      "confirm": "H4: vectors over the four MR and SR combinations",
      "default": "usim's behaviour: the output is 0.",
      "default_basis": "usim"},
-    {"mr": 0, "sr": 1, "name": "LDB", "statement": "M rotated left by the rotation count; mask of length L at position 0; result (rotated M & mask) | (A & ~mask).",
+    {"code": 1, "mr": 0, "sr": 1, "name": "LDB", "statement": "M rotated left by the rotation count; mask of length L at position 0; result (rotated M & mask) | (A & ~mask).",
      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [454, 457]}, {"doc": "memo", "section": "The BYTE Instruction", "lines": [483, 491]}, {"doc": "cadsym", "lines": [257, 257]}, {"doc": "usim", "file": "uexec.c", "lines": [1050, 1055]}]},
-    {"mr": 1, "sr": 0, "name": "SELECTIVE-DEPOSIT", "statement": "M not rotated; mask of length L at the rotation count; result (M & mask) | (A & ~mask).",
+    {"code": 2, "mr": 1, "sr": 0, "name": "SELECTIVE-DEPOSIT", "statement": "M not rotated; mask of length L at the rotation count; result (M & mask) | (A & ~mask).",
      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [460, 461]}, {"doc": "cadsym", "lines": [259, 260]}, {"doc": "usim", "file": "uexec.c", "lines": [1056, 1059]}]},
-    {"mr": 1, "sr": 1, "name": "DPB", "statement": "M rotated left by the rotation count; mask of length L at the rotation count; result (rotated M & mask) | (A & ~mask).",
+    {"code": 3, "mr": 1, "sr": 1, "name": "DPB", "statement": "M rotated left by the rotation count; mask of length L at the rotation count; result (rotated M & mask) | (A & ~mask).",
      "sources": [{"doc": "memo", "section": "The BYTE Instruction", "lines": [464, 466]}, {"doc": "cadsym", "lines": [258, 258]}, {"doc": "usim", "file": "uexec.c", "lines": [1060, 1065]}]}
   ],
   "byte_mask": [
@@ -541,7 +600,7 @@
   "jump_conditions": [
     {"name": "bit_test", "statement": "jump_test_kind 0: the M source rotated left by jump_test; the condition is bit 0 of the result (rotation 1 tests bit 31).",
      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [784, 787]}, {"doc": "cadsym", "lines": [67, 67]}, {"doc": "usim", "file": "uexec.c", "lines": [902, 909]}]},
-    {"code": 0, "name": "(illegal) low bit of shifter output", "statement": "Memo: bit 0 of the shifter output. usim exits on it.",
+    {"code": 0, "name": "illegal_0", "statement": "Memo: bit 0 of the shifter output. usim exits on it.",
      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [771, 771]}, {"doc": "usim", "file": "uexec.c", "lines": [912, 913]}, {"doc": "usim", "file": "uexec.c", "lines": [932, 932]}],
      "status": "unverified",
      "census": "H12: no word of the PROM or MCR1 has this form (evidence/H12-census.md)",
@@ -600,15 +659,15 @@
      "default_basis": "usim"}
   ],
   "transfer_types": [
-    {"p": 0, "r": 0, "name": "BRANCH", "statement": "the next PC is the target",
+    {"code": 0, "r": 0, "p": 0, "name": "BRANCH", "statement": "the next PC is the target",
      "sources": [{"doc": "memo", "section": "Control", "lines": [634, 634]}, {"doc": "usim", "file": "uexec.c", "lines": [995, 998]}]},
-    {"p": 1, "r": 0, "name": "CALL", "statement": "push the return address (sequencing call_return_address), software bits 18-14 zero; then branch",
+    {"code": 1, "r": 0, "p": 1, "name": "CALL", "statement": "push the return address (sequencing call_return_address), software bits 18-14 zero; then branch",
      "sources": [{"doc": "memo", "section": "Control", "lines": [636, 637]}, {"doc": "memo", "section": "The SPC Stack", "lines": [3687, 3689]}, {"doc": "usim", "file": "uexec.c", "lines": [981, 986]}]},
-    {"p": 0, "r": 1, "name": "RETURN", "statement": "ignore the target; pop the SPC stack; the next PC is the popped bits 13-0; popped bit 14 set starts an instruction-stream advance (instruction_stream)",
+    {"code": 2, "r": 1, "p": 0, "name": "RETURN", "statement": "ignore the target; pop the SPC stack; the next PC is the popped bits 13-0; popped bit 14 set starts an instruction-stream advance (instruction_stream)",
      "sources": [{"doc": "memo", "section": "Control", "lines": [639, 639]}, {"doc": "memo", "section": "The SPC Stack", "lines": [3692, 3696]}, {"doc": "usim", "file": "uexec.c", "lines": [987, 994]}]},
-    {"p": 1, "r": 1, "name": "FALL-THROUGH (DISPATCH)", "statement": "no transfer; the N bit still inhibits the next instruction",
+    {"code": 3, "r": 1, "p": 1, "name": "FALL-THROUGH", "classes": ["DISPATCH"], "statement": "no transfer; the N bit still inhibits the next instruction",
      "sources": [{"doc": "memo", "section": "Control", "lines": [641, 641]}, {"doc": "memo", "section": "Control", "lines": [662, 666]}, {"doc": "usim", "file": "uexec.c", "lines": [875, 878]}]},
-    {"p": 1, "r": 1, "name": "I-MEM-WRITE (JUMP)", "statement": "when the condition holds: behave as CALL to the target; in the following cycle write control-store word target with A bits 15-0 as word bits 47-32 and M bits 31-0 as bits 31-0, and perform a RETURN; one extra cycle (design 3.2)",
+    {"code": 3, "r": 1, "p": 1, "name": "WRITE-I-MEM", "classes": ["JUMP"], "statement": "when the condition holds: behave as CALL to the target; in the following cycle write control-store word target with A bits 15-0 as word bits 47-32 and M bits 31-0 as bits 31-0, and perform a RETURN; one extra cycle (design 3.2)",
      "sources": [{"doc": "memo", "section": "The JUMP Instruction", "lines": [799, 822]}, {"doc": "cadsym", "lines": [235, 235]}, {"doc": "usim", "file": "uexec.c", "lines": [960, 974]}, {"doc": "usim", "file": "uexec.c", "lines": [1201, 1201]}, {"doc": "usim", "file": "uexec.c", "lines": [1072, 1107]}],
      "status": "unverified",
      "discrepancy": "The memo makes the write conditional and places it one cycle later with a forced return. usim writes at once, unconditionally, pushes and pops the SPC stack in the same step and continues without a forced return or extra cycle.",
@@ -665,6 +724,9 @@
       {"name": "r", "bits": [16, 16]},
       {"name": "parity", "bits": [17, 17]}
     ],
+    "parity": {"bit": 17, "covers": [16, 0], "sense": "odd",
+               "statement": "Bit 17 makes the number of one bits in bits 17-0 odd: it is 1 when bits 16-0 hold an even number of ones. The assembler's writer computes it so, and every dispatch word of the PROM image (all 2,048 are 0 with parity 1) and of MCR1 satisfies it. usim neither checks nor computes it.",
+               "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [743, 744]}, {"doc": "mcrdoc", "lines": [18, 21]}, {"doc": "qwmcr", "lines": [52, 67]}, {"doc": "promh", "lines": [340, 340]}, {"doc": "prom_image", "bytes": [3656, 11847]}]},
     "sources": [{"doc": "memo", "section": "The DISPATCH Instruction", "lines": [702, 703]}, {"doc": "memo", "section": "The DISPATCH Instruction", "lines": [743, 744]}, {"doc": "usim", "file": "uexec.c", "lines": [860, 863]}]
   },
   "sequencing": [

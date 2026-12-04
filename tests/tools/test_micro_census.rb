@@ -74,8 +74,8 @@ class TestMicroCensus < Minitest::Test
     mcr1 = Census::Population.new(name: "MCR1", words: [[7, word("JUMP", jump_test_kind: 1, jump_test: 7)]])
     report = Census.report(CADR, [prom, mcr1], dmem: [0x1_c000, 0], preamble: "Synthetic.\n")
 
-    assert_includes report, "| m_sources / (unlisted) | unverified | functional M source 22 | 1 | 0 | PROM 1 |\n"
-    assert_includes report, "| functional 22 (unlisted) [unverified] | 1 | 0 |\n"
+    assert_includes report, "| m_sources / reserved_22 | unverified | functional M source 22 | 1 | 0 | PROM 1 |\n"
+    assert_includes report, "| functional 22 reserved_22 [unverified] | 1 | 0 |\n"
     assert_includes report, "| r 0, p 0, n 0 | 1 |\n| r 1, p 1, n 1 | 1 |\n"
     assert_match(/### Forms no word of PROM or MCR1 has\n\n.*\* pdl_buffer \/ push_and_pop/m, report)
     assert_equal report, Census.report(CADR, [prom, mcr1], dmem: [0x1_c000, 0], preamble: "Synthetic.\n")

@@ -17,8 +17,10 @@ microload partition holds it. `--read` lists what a microload loads, one
 address and word in octal).
 
 The assembler knows no field of its own. Classes, class codes, field
-names and bit ranges, the dispatch-memory word and the code tables are
-read from `cadr.json` when it runs (`tools/lib/lm/uasm/instruction_set.rb`).
+names, bit ranges, defaults and table links, the dispatch-memory word and
+its parity rule, the code tables and the memory sizes are read from
+`cadr.json` when it runs (`tools/lib/lm/uasm/instruction_set.rb`,
+`tools/lib/lm/microload.rb`).
 
 ## Syntax
 
@@ -39,9 +41,18 @@ next instruction's address, not the data's.
 `CLASS` is a name from `cadr.json` `classes` (`alu`, `jump`, `dispatch`,
 `byte`; case ignored); it sets the `opcode` field. Each `field` is a
 `cadr.json` field name (lower case, as written there) that lists the
-class; a field not given is 0.
+class. A field not given, and sharing no bit with a field given, takes
+its default for the class (`default_value`, or `class_default_values`
+where it names the class): the value the release assembler fills. An ALU
+word gets `output_bus` 1 (OUTPUT-SELECTOR-NORMAL), a BYTE word `byte_sr`
+1 (an LDB) and `a_source` 2, a DISPATCH word `ilong` 1; every other field
+defaults to 0. Giving a field, even as 0, overrides the default of every
+field that shares a bit with it. The release assembler also picks an ALU
+word's operation from its operands (SETA or SETM); uasm does not, so an
+ALU word without `alu_function` is SETZ.
 A `.dmem` field is a name from `dispatch_memory.fields`; the parity bit is
-computed (odd parity over the word) and may not be given.
+computed by `dispatch_memory.parity` (odd parity over bits 17-0, so it is
+1 when bits 16-0 hold an even number of ones) and may not be given.
 
 A value is one of:
 
@@ -52,14 +63,15 @@ A value is one of:
   code table `TABLE`, such as `alu_functions.SETM`,
   `functional_destinations.VMA-START-READ` or
   `jump_conditions.JUMP-ALWAYS`. Table and entry names are matched
-  exactly, case included. Entries without a code, or whose name has
-  blanks, are written as numbers. The code is only a number: it goes in
-  the field the table describes, which the source must name, and any
-  selector bit is set separately (a functional source is
-  `m_functional=1 m_address=m_sources.VMA`, not `m_source=m_sources.VMA`).
+  exactly, case included; every coded entry has a name. In a
+  `field=value` the table must be one the field's `table` member links,
+  so the code goes in the field the table describes, which the source
+  must name. Any selector bit the link's `when` gives is set separately
+  (a functional source is `m_functional=1 m_address=m_sources.VMA`, not
+  `m_source=m_sources.VMA`).
 
 ```
-start:  alu m_source=3 dest_a_select=1 dest_a_address=20 alu_function=alu_functions.SETM output_bus=1
+start:  alu m_source=3 dest_a_select=1 dest_a_address=20 alu_function=alu_functions.SETM
         jump jump_new_pc=start jump_test_kind=1 jump_test=jump_conditions.JUMP-ALWAYS
         .dmem 5 target=start n=1
         .a 32 0o17 0xffff
@@ -70,8 +82,9 @@ The assembler writes bits, not meanings: fields that alias one another
 accepted, and setting two that cover a common bit is an error. Other
 errors are a field or class `cadr.json` does not define, a field of
 another class, a value too wide for its field, an unknown label or table
-entry, a label bound twice, and a location loaded twice or outside its
-memory. Each names the line.
+entry, a table entry in a field not linked to its table, a label bound
+twice, and a location loaded twice or outside its memory (main memory is
+the 22-bit physical word space). Each names the line.
 
 ## Layout
 

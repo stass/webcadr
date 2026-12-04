@@ -43,7 +43,7 @@ module LM
     Line = Data.define(:number, :label, :head, :args)
 
     LABEL = /\A[A-Za-z_][\w-]*\z/
-    TABLE_ENTRY = /\A(\w+)\.([\w-]+)\z/
+    TABLE_ENTRY = /\A(\w+)\.([\w+-]+)\z/
     ASSIGNMENT = /\A([a-z_][a-z0-9_]*)=(\S+)\z/
     DIRECTIVES = %w[.org .a .dmem .mem].freeze
 
@@ -128,9 +128,16 @@ module LM
 
       def instruction(line)
         klass = @set.find_class(line.head) || raise(FieldError.new("unknown class #{line.head}", line: line.number))
-        opcode = @set.opcode
-        fields = assignments(line.args, line:) { |name| class_field(klass, name, line:) }
-        word([[opcode, @set.class_code(klass)], *fields], line:)
+        given = [[@set.opcode, @set.class_code(klass)], *assignments(line.args, line:) { |name| class_field(klass, name, line:) }]
+        word(given, line:) | defaults(klass, given.map(&:first))
+      end
+
+      # The default bits of class klass's fields that no given field
+      # touches. Fields that share bits agree on their defaults there
+      # (tests/tools/test_profile_cadr.rb), so the order does not matter.
+      def defaults(klass, given)
+        taken = given.map(&:mask).reduce(0, :|)
+        @set.class_fields(klass).reject { (_1.mask & taken).nonzero? }.map { _1.place(_1.defaults.fetch(klass)) }.reduce(0, :|)
       end
 
       def class_field(klass, name, line:)
@@ -140,8 +147,8 @@ module LM
         field
       end
 
-      # A dispatch-memory word: the named fields, and the parity bit set so
-      # that the word has an odd number of one bits.
+      # A dispatch-memory word: the named fields, and the parity bit the
+      # table's parity rule gives them.
       def dispatch_word(line)
         parity = @set.parity_field
         fields = assignments(line.args.drop(1), line:) do |name|
@@ -150,7 +157,7 @@ module LM
           @set.dispatch_fields[name] || raise(FieldError.new("unknown dispatch-memory field #{name}", line: line.number))
         end
         data = word(fields, line:)
-        data | parity.place(data.digits(2).sum.even? ? 1 : 0)
+        data | parity.place(@set.parity(data))
       end
 
       # The [field, value] pairs of name=value tokens, each field found by
@@ -158,7 +165,8 @@ module LM
       def assignments(tokens, line:)
         tokens.map do |token|
           name, text = token.match(ASSIGNMENT)&.captures || raise(ParseError.new("expected field=value, got #{token}", line: line.number))
-          [yield(name), value(text, line:)]
+          field = yield(name)
+          [field, value(text, line:, field:)]
         end
       end
 
@@ -182,7 +190,7 @@ module LM
 
         values.each.with_index(first) do |word, at|
           unless (0...Microload::WORD_LIMIT).cover?(word)
-            raise ValueError.new("word #{word} does not fit 32 bits", line: line.number)
+            raise ValueError.new("word #{word} does not fit #{Microload::WORD_LIMIT.bit_length - 1} bits", line: line.number)
           end
 
           store(kind:, address: at, word:, line:)
@@ -203,25 +211,27 @@ module LM
         memory[address] = word
       end
 
-      # Main memory has no size of its own here; its addresses are words of
-      # the microload.
       def in_memory(kind:, address:, line:)
-        size = Microload::SIZES.fetch(kind, Microload::WORD_LIMIT)
+        size = Microload::SIZES.fetch(kind)
         return if (0...size).cover?(address)
 
         raise AddressError.new("#{kind} address #{address} outside 0..#{size - 1}", line: line.number)
       end
 
       # A number, a label, or table.NAME: the code of entry NAME of a
-      # cadr.json code table.
-      def value(text, line:)
-        find_number(text, line:) || find_table_code(text, line:) || label(text, line:)
+      # cadr.json code table, which must be one of field's tables when the
+      # value goes in a field.
+      def value(text, line:, field: nil)
+        find_number(text, line:) || find_table_code(text, line:, field:) || label(text, line:)
       end
 
-      def find_table_code(text, line:)
+      def find_table_code(text, line:, field:)
         table, name = text.match(TABLE_ENTRY)&.captures
         return nil unless table
 
+        if field && !field.tables.include?(table)
+          raise ValueError.new("field #{field.name} takes no code from table #{table}", line: line.number)
+        end
         @set.find_code(table, name) || raise(ValueError.new("no single entry #{name} in table #{table}", line: line.number))
       end
 

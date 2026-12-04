@@ -91,7 +91,7 @@ module LM
 
       def transfer(r, p, klass)
         types = @cadr.fetch("transfer_types").select { _1["r"] == r && _1["p"] == p }
-        named = types.find { _1["name"].include?(klass) } || types.first
+        named = types.find { _1.fetch("classes", [klass]).include?(klass) }
         "r #{r} p #{p} #{named.fetch("name")}"
       end
     end
@@ -128,21 +128,21 @@ module LM
           Check.new(["misc_functions", "HALT-CONS"], "#{klass} with misc function 1",
                     ->(w) { w["class"] == klass && w["misc"] == code.("misc_functions", "HALT-CONS") })
         end,
-        *["(illegal) PDL by index, pointer decrement", "(reserved)", "(unlisted)"].map do |name|
+        *%w[illegal_4 reserved_13 reserved_22].map do |name|
           Check.new(["m_sources", name], "functional M source #{code.("m_sources", name)}", ->(w) { functional.(w, "m_sources", name) })
         end,
         Check.new(["m_sources_note", nil], "functional M source not in cadr.json", unlisted_source),
         Check.new(["functional_destinations_note", nil], "functional destination not in cadr.json",
                   ->(w) { w["dest_a_select"]&.zero? && unlisted?(tables, "functional_destinations", w["dest_functional"]) }),
-        *["byte extractor (illegal in ALU)", "OUTPUT-SELECTOR-RIGHTSHIFT-1", "OUTPUT-SELECTOR-LEFTSHIFT-1"].map do |name|
+        *%w[byte_extractor OUTPUT-SELECTOR-RIGHTSHIFT-1 OUTPUT-SELECTOR-LEFTSHIFT-1].map do |name|
           Check.new(["output_bus", name], "ALU with output bus #{code.("output_bus", name)}",
                     ->(w) { w["class"] == "ALU" && w["output_bus"] == code.("output_bus", name) })
         end,
-        Check.new(["output_bus", "byte extractor (illegal in ALU)"], "the all-zero word (an ALU word with output bus 0)",
+        Check.new(["output_bus", "byte_extractor"], "the all-zero word (an ALU word with output bus 0)",
                   ->(w) { w.except("class").values.all?(&:zero?) }),
-        Check.new(["output_bus", "byte extractor (illegal in ALU)"], "ALU with output bus 0, other than the all-zero word",
+        Check.new(["output_bus", "byte_extractor"], "ALU with output bus 0, other than the all-zero word",
                   ->(w) { w["class"] == "ALU" && w["output_bus"].zero? && !w.except("class").values.all?(&:zero?) }),
-        Check.new(["byte_modes", "(no useful operation)"], "BYTE with MR 0 and SR 0",
+        Check.new(["byte_modes", "unnamed_0"], "BYTE with MR 0 and SR 0",
                   ->(w) { w["class"] == "BYTE" && w["byte_mr"].zero? && w["byte_sr"].zero? }),
         *[0, 1, 2, 5, 6].map do |c|
           Check.new(["jump_conditions", tables.name_of("jump_conditions", c)], "JUMP on condition #{c}", ->(w) { condition.(w, ->(t) { t == c }) })
@@ -150,7 +150,7 @@ module LM
         Check.new(["jump_conditions", "codes_8_to_31"], "JUMP on a condition 8-31", ->(w) { condition.(w, ->(t) { t >= 8 }) }),
         Check.new(["jump_conditions", "lc_rotate_jump"], "bit-testing JUMP with misc function 3",
                   ->(w) { jump.(w) && w["jump_test_kind"].zero? && w["misc"] == code.("misc_functions", "INSTRUCTION-STREAM") }),
-        Check.new(["transfer_types", "I-MEM-WRITE (JUMP)"], "JUMP with R 1 and P 1 (control-store write)", imem_write),
+        Check.new(["transfer_types", "WRITE-I-MEM"], "JUMP with R 1 and P 1 (control-store write)", imem_write),
         Check.new(["dispatch", "map_select"], "DISPATCH with a nonzero map select",
                   ->(w) { dispatch.(w) && w["dispatch_map"].positive? }),
         Check.new(["dispatch", "map_select"], "DISPATCH with a nonzero map select and a nonzero length",

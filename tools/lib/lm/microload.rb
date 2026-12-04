@@ -2,6 +2,7 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
+require "json"
 require_relative "error"
 
 module LM
@@ -35,21 +36,30 @@ module LM
   module Microload
     class FormatError < Error; end
 
-    IMEM_WORDS = 16_384
-    DMEM_WORDS = 2_048
-    AMEM_WORDS = 1_024
+    # The memory sizes of profiles/100/cadr.json (its sizes table): words and
+    # word width of each memory a load fills.
+    MEMORIES = JSON.parse(File.read(File.expand_path("../../../profiles/100/cadr.json", __dir__)))
+                   .fetch("sizes").to_h { [_1.fetch("name"), _1.slice("words", "word_bits").freeze] }.freeze
+
+    IMEM_WORDS = MEMORIES.fetch("control_store").fetch("words")
+    DMEM_WORDS = MEMORIES.fetch("dispatch_memory").fetch("words")
+    AMEM_WORDS = MEMORIES.fetch("a_memory").fetch("words")
+    MAIN_WORDS = MEMORIES.fetch("physical_memory").fetch("words")
     BLOCK_WORDS = 256
     # A microload partition is 148 blocks; this leaves room and still bounds
     # what a hostile stream can make the reader allocate.
     MAX_STREAM_WORDS = 1_024 * BLOCK_WORDS
     MAX_SECTIONS = 64
-    IMEM_HIGH_LIMIT = 1 << 16
-    DMEM_LIMIT = 1 << 18
-    IMEM_WORD_LIMIT = 1 << 48
+    # A stream word is 32 bits, a property of the format; a control-store
+    # word takes two, its high bits in the first.
     WORD_LIMIT = 1 << 32
+    DMEM_LIMIT = 1 << MEMORIES.fetch("dispatch_memory").fetch("word_bits")
+    IMEM_WORD_LIMIT = 1 << MEMORIES.fetch("control_store").fetch("word_bits")
+    IMEM_HIGH_LIMIT = IMEM_WORD_LIMIT / WORD_LIMIT
     TYPES = { 1 => :imem, 2 => :dmem, 3 => :main, 4 => :amem }.freeze
-    SIZES = { imem: IMEM_WORDS, dmem: DMEM_WORDS, amem: AMEM_WORDS }.freeze
-    LIMITS = { imem: IMEM_WORD_LIMIT, dmem: DMEM_LIMIT, amem: WORD_LIMIT, main: WORD_LIMIT }.freeze
+    SIZES = { imem: IMEM_WORDS, dmem: DMEM_WORDS, amem: AMEM_WORDS, main: MAIN_WORDS }.freeze
+    LIMITS = { imem: IMEM_WORD_LIMIT, dmem: DMEM_LIMIT, amem: 1 << MEMORIES.fetch("a_memory").fetch("word_bits"),
+               main: 1 << MEMORIES.fetch("physical_memory").fetch("word_bits") }.freeze
 
     # An I-, D- or A-memory section: kind :imem, :dmem or :amem, the first
     # address and the words loaded from it on.
@@ -162,7 +172,7 @@ module LM
 
     private_class_method def check_image(image)
       image.to_h.each do |kind, memory|
-        size = SIZES.fetch(kind, WORD_LIMIT)
+        size = SIZES.fetch(kind)
         memory.each do |address, word|
           raise FormatError, "#{kind} address #{address} outside 0..#{size - 1}" unless (0...size).cover?(address)
           raise FormatError, "#{kind} word #{word} at #{address} exceeds its width" unless (0...LIMITS.fetch(kind)).cover?(word)
@@ -218,13 +228,13 @@ module LM
     end
 
     private_class_method def imem_word(high, low, at:)
-      raise FormatError, "word #{at}: control-store high half #{high} exceeds 16 bits" unless high < IMEM_HIGH_LIMIT
+      raise FormatError, "word #{at}: control-store high half #{high} exceeds #{IMEM_HIGH_LIMIT.bit_length - 1} bits" unless high < IMEM_HIGH_LIMIT
 
       (high << 32) | low
     end
 
     private_class_method def dmem_word(word, at:)
-      raise FormatError, "word #{at}: dispatch word #{word} exceeds 18 bits" unless word < DMEM_LIMIT
+      raise FormatError, "word #{at}: dispatch word #{word} exceeds #{DMEM_LIMIT.bit_length - 1} bits" unless word < DMEM_LIMIT
 
       word
     end

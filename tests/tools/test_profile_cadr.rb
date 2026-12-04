@@ -14,6 +14,11 @@ class TestProfileCadr < Minitest::Test
   WORD_BITS = (0..47)
   STATUSES = [nil, "unverified", "oracle-only"].freeze
   BASES = %w[usim unused safety documents_agree].freeze
+  # A code-table entry name: the assembler's mnemonic, or a stable
+  # lower-case one such as reserved_13.
+  SYMBOL = /\A[A-Za-z][A-Za-z0-9_+-]*\z/
+  MEMORIES = %w[a_memory control_store dispatch_memory m_memory map_level_1 map_level_2
+                pdl_buffer physical_memory spc_stack].freeze
 
   def test_header_names_the_table_and_the_archive_of_the_other_tables
     word = JSON.parse(File.read(File.join(PROFILE, "word.json")))
@@ -65,16 +70,85 @@ class TestProfileCadr < Minitest::Test
     assert_equal (0..31).to_a, TABLE["alu_functions"].map { _1["code"] }
   end
 
+  # A code is unique within its table among the entries of one class (the
+  # transfer types give code 3 a meaning in JUMP and another in DISPATCH).
   def test_codes_are_unique_within_each_code_table
-    %w[m_sources functional_destinations output_bus q_control].each do |section|
-      codes = TABLE[section].map { _1["code"] }
-      assert_equal codes.uniq, codes, section
+    code_tables.each do |section, coded|
+      keys = coded.map { [_1["code"], _1["classes"]] }
+      assert_equal keys.uniq, keys, section
     end
   end
 
-  def test_dispatch_memory_fields_tile_the_18_bit_entry
+  def test_every_code_table_entry_has_a_symbol_like_name
+    code_tables.each do |section, coded|
+      coded.each { assert_match SYMBOL, _1["name"].to_s, "#{section} #{_1["code"]}" }
+    end
+  end
+
+  def test_two_bit_codes_join_their_bit_values
+    { "byte_modes" => %w[mr sr], "transfer_types" => %w[r p] }.each do |section, (high, low)|
+      TABLE[section].each { assert_equal (_1[high] << 1) | _1[low], _1["code"], "#{section} #{_1["name"]}" }
+    end
+  end
+
+  def test_every_field_has_a_default_that_fits_it
+    fields.each do |field|
+      assert_kind_of Integer, field["default_value"], field["name"]
+      field.fetch("class_default_values", {}).each_key { assert_includes field["classes"], _1, field["name"] }
+      defaults(field).each_value { assert (0...(1 << width(field))).cover?(_1), field["name"] }
+    end
+  end
+
+  # Fields that share bits agree on the default of those bits, so a word
+  # gets the same bits whichever of them fills it.
+  def test_overlapping_fields_agree_on_their_defaults
+    class_names.each do |klass|
+      fields.select { _1["classes"].include?(klass) }.combination(2).select { overlap?(*_1) }.each do |a, b|
+        shared = mask(a) & mask(b)
+        assert_equal placed_default(a, klass) & shared, placed_default(b, klass) & shared, "#{klass}: #{a["name"]} #{b["name"]}"
+      end
+    end
+  end
+
+  def test_every_table_link_names_a_code_table_whose_codes_fit_the_field
+    by_name = fields.to_h { [_1["name"], _1] }
+    tables = code_tables.to_h
+    fields.select { _1.key?("table") }.each do |field|
+      field["table"].each do |link|
+        coded = tables.fetch(link["name"]) { flunk "#{field["name"]}: #{link["name"]} is not a code table" }
+        coded.each { assert_operator _1["code"], :<, 1 << width(field), "#{field["name"]}: #{link["name"]} #{_1["name"]}" }
+        link.fetch("when", {}).each do |selector, value|
+          other = by_name.fetch(selector) { flunk "#{field["name"]}: unknown selector #{selector}" }
+          assert_empty field["classes"] - other["classes"], "#{field["name"]}: #{selector}"
+          assert_operator value, :<, 1 << width(other), "#{field["name"]}: #{selector}"
+        end
+      end
+    end
+  end
+
+  def test_sizes_name_every_memory_and_match_the_words_they_hold
+    sizes = TABLE["sizes"].to_h { [_1["name"], _1] }
+
+    assert_equal MEMORIES, sizes.keys.sort
+    sizes.each_value { assert [_1["words"], _1["word_bits"]].all? { |n| n.is_a?(Integer) && n.positive? }, _1["name"] }
+    assert_equal TABLE["word"]["width"], sizes["control_store"]["word_bits"]
+    assert_equal TABLE["dispatch_memory"]["entries"], sizes["dispatch_memory"]["words"]
+    assert_equal 1 << 14, sizes["control_store"]["words"], "a 14-bit micro-PC addresses the control store"
+  end
+
+  def test_dispatch_memory_fields_tile_the_entry
     bits = TABLE["dispatch_memory"]["fields"].flat_map { |f| (f["bits"][1]..f["bits"][0]).to_a }
-    assert_equal (0..17).to_a, bits.sort
+    assert_equal (0...TABLE["sizes"].find { _1["name"] == "dispatch_memory" }["word_bits"]).to_a, bits.sort
+  end
+
+  def test_dispatch_parity_covers_every_other_bit_of_the_entry
+    parity = TABLE["dispatch_memory"]["parity"]
+    field = TABLE["dispatch_memory"]["fields"].find { _1["name"] == "parity" }
+
+    assert_equal [parity["bit"], parity["bit"]], field["bits"]
+    assert_equal "odd", parity["sense"]
+    assert_equal [parity["bit"] - 1, 0], parity["covers"]
+    refute_empty parity["sources"]
   end
 
   def test_every_entry_cites_at_least_one_source
@@ -203,6 +277,24 @@ class TestProfileCadr < Minitest::Test
   private
 
   def fields = TABLE["fields"]
+
+  def class_names = TABLE["classes"].map { _1["name"] }
+
+  # Every list section with an entry carrying a code, and its coded entries.
+  def code_tables =
+    TABLE.filter_map do |key, value|
+      coded = value.is_a?(Array) ? value.select { _1.is_a?(Hash) && _1["code"].is_a?(Integer) } : []
+      [key, coded] unless coded.empty?
+    end
+
+  def width(field) = field["bits"][0] - field["bits"][1] + 1
+
+  def mask(field) = ((1 << width(field)) - 1) << field["bits"][1]
+
+  # The field's default in each of its classes.
+  def defaults(field) = field["classes"].to_h { [_1, field.fetch("class_default_values", {}).fetch(_1, field["default_value"])] }
+
+  def placed_default(field, klass) = defaults(field).fetch(klass) << field["bits"][1]
 
   def shares(field) = field.fetch("shares", [])
 

@@ -26,22 +26,33 @@ class TestUasm < Minitest::Test
   def opcode_bits(klass) = TABLE["classes"].find { _1["name"] == klass }["code"] << TABLE["fields"].find { _1["name"] == "opcode" }["bits"].last
   def ones(high, low) = ((1 << (high - low + 1)) - 1) << low
 
+  # The default bits cadr.json gives class klass's fields, leaving out the
+  # fields that touch a bit of mask.
+  def default_bits(klass, mask: 0)
+    table_fields(klass).map do |field|
+      high, low = field["bits"]
+      next 0 if (ones(high, low) & mask).nonzero?
+
+      field.fetch("class_default_values", {}).fetch(klass, field["default_value"]) << low
+    end.reduce(0, :|)
+  end
+
   def test_every_field_of_every_class_is_encoded_at_its_bit_range
     TABLE["classes"].map { _1["name"] }.each do |klass|
       table_fields(klass).each do |field|
         high, low = field["bits"]
         all = (1 << (high - low + 1)) - 1
+        rest = opcode_bits(klass) | default_bits(klass, mask: ones(high, low))
         [1, all].each do |value|
-          assert_equal opcode_bits(klass) | (value << low), word("#{klass} #{field["name"]}=#{value}"),
-                       "#{klass} #{field["name"]}=#{value}"
+          assert_equal rest | (value << low), word("#{klass} #{field["name"]}=#{value}"), "#{klass} #{field["name"]}=#{value}"
         end
-        assert_equal ones(high, low), word("#{klass} #{field["name"]}=#{all}") ^ opcode_bits(klass), field["name"]
+        assert_equal ones(high, low), word("#{klass} #{field["name"]}=#{all}") ^ rest, field["name"]
       end
     end
   end
 
-  def test_every_class_sets_its_code_in_the_opcode_field_and_nothing_else
-    TABLE["classes"].each { assert_equal opcode_bits(_1["name"]), word(_1["name"].downcase) }
+  def test_every_class_sets_its_code_in_the_opcode_field_and_its_defaults
+    TABLE["classes"].each { assert_equal opcode_bits(_1["name"]) | default_bits(_1["name"]), word(_1["name"].downcase) }
   end
 
   def test_every_dispatch_memory_field_is_encoded_with_odd_parity
@@ -62,9 +73,47 @@ class TestUasm < Minitest::Test
       .org 0o100
       there: dispatch misc=misc_functions.INSTRUCTION-STREAM
     SRC
-    assert_equal opcode_bits("ALU") | (3 << 3) | 3, image.imem.fetch(0)
+    assert_equal opcode_bits("ALU") | (1 << 12) | (3 << 3) | 3, image.imem.fetch(0)
     assert_equal opcode_bits("JUMP") | (64 << 12) | (1 << 5) | 7, image.imem.fetch(1)
-    assert_equal opcode_bits("DISPATCH") | (3 << 10), image.imem.fetch(64)
+    assert_equal opcode_bits("DISPATCH") | (1 << 45) | (3 << 10), image.imem.fetch(64)
+  end
+
+  def test_unset_fields_take_the_assemblers_defaults
+    assert_equal opcode_bits("ALU") | (1 << 12), word("alu")
+    assert_equal opcode_bits("ALU"), word("alu output_bus=0")
+    assert_equal opcode_bits("ALU") | (2 << 12), word("alu output_bus=output_bus.OUTPUT-SELECTOR-RIGHTSHIFT-1")
+    assert_equal opcode_bits("BYTE") | (2 << 32) | (1 << 12), word("byte")
+    assert_equal opcode_bits("BYTE") | (2 << 32) | (3 << 12), word("byte byte_mode=byte_modes.DPB")
+    assert_equal opcode_bits("BYTE") | (2 << 32) | (3 << 12), word("byte byte_mr=1")
+    assert_equal opcode_bits("BYTE") | (7 << 32) | (2 << 12), word("byte a_source=7 byte_mr=1 byte_sr=0")
+    assert_equal opcode_bits("DISPATCH") | (1 << 45), word("dispatch")
+    assert_equal opcode_bits("DISPATCH"), word("dispatch ilong=0")
+  end
+
+  def test_every_code_table_name_resolves_in_the_fields_linked_to_it
+    alu = opcode_bits("ALU") | (1 << 12)
+    assert_equal alu | (31 << 3), word("alu alu_function=alu_functions.M+M")
+    assert_equal alu | (9 << 3), word("alu alu_function=conditional_alu.DIVIDE-FIRST-STEP alu_conditional=1") & ~(1 << 8)
+    assert_equal opcode_bits("JUMP") | (3 << 8), word("jump jump_transfer=transfer_types.WRITE-I-MEM")
+    assert_equal opcode_bits("ALU") | (1 << 12) | (1 << 31) | (13 << 26), word("alu m_functional=1 m_address=m_sources.reserved_13")
+  end
+
+  def test_dispatch_parity_follows_the_tables_rule
+    assert_equal (1 << 17) | 3, assemble(".dmem 0 target=3").dmem.fetch(0)
+    assert_equal 7, assemble(".dmem 0 target=7").dmem.fetch(0)
+  end
+
+  # The committed PROM image, listed by --read and written back by the
+  # microload writer, gives the same bytes.
+  def test_prom_image_reencodes_to_the_same_bytes
+    prom = File.join(ROOT, "tests/fixtures/100/microload/promh.mcr")
+    listing, err, status = Open3.capture3(File.join(ROOT, "tools/uasm"), "--read", prom)
+    assert status.success?, err
+
+    memories = listing.lines.map(&:split).group_by(&:first)
+                      .transform_values { |rows| rows.to_h { |_, address, word| [Integer(address, 8), Integer(word, 8)] } }
+    image = Microload::Image.new(**%i[imem dmem amem main].to_h { [_1, memories.fetch(_1.to_s, {})] })
+    assert_equal File.binread(prom), Microload.file_bytes(Microload.stream(image))
   end
 
   def test_program_round_trips_through_both_microload_encodings
@@ -110,6 +159,8 @@ class TestUasm < Minitest::Test
       "alu q_control=1 q_control=2" => [Uasm::OverlapError, 1, /q_control overlaps/],
       "\njump jump_new_pc=nowhere" => [Uasm::ValueError, 2, /unknown label nowhere/],
       "alu alu_function=alu_functions.NOPE" => [Uasm::ValueError, 1, /no single entry NOPE/],
+      "alu output_bus=q_control.LOAD-Q" => [Uasm::ValueError, 1, /output_bus takes no code from table q_control/],
+      ".mem 4194304 1" => [Uasm::AddressError, 1, /main address 4194304/],
       "alu alu_function=12x" => [Uasm::ParseError, 1, /bad number 12x/],
       "alu a_source" => [Uasm::ParseError, 1, /expected field=value/],
       "x: alu\nx: alu" => [Uasm::AddressError, 2, /bound twice/],
@@ -170,7 +221,7 @@ class TestUasm < Minitest::Test
 
       listing, err, status = Open3.capture3(File.join(ROOT, "tools/uasm"), "--read", output)
       assert status.success?, err
-      assert_equal ["imem 0 #{(1 << 42).to_s(8)}", "amem 5 17"], listing.lines.map(&:chomp)
+      assert_equal ["imem 0 #{((1 << 42) | (1 << 12)).to_s(8)}", "amem 5 17"], listing.lines.map(&:chomp)
 
       File.write(source, "alu popj=2\n")
       _, err, status = Open3.capture3(File.join(ROOT, "tools/uasm"), "-o", output, source)

@@ -825,8 +825,8 @@ placement.
 It differs from the extracted tables in three ways:
 
 * `documents` names every source the entries cite: the release copy of AI
-  Memo 528 (`memo`), the release microassembler and its symbols (`cadrlp`,
-  `cadsym`), each with its archive path and digest, and usim at the commit
+  Memo 528 (`memo`), the release microassembler, its symbols and its MCR
+  writer (`cadrlp`, `cadsym`, `qwmcr`), each with its archive path and digest, and usim at the commit
   `reference/usim.pin` pins. Each entry's `sources` lists citations
   `{"doc", "lines": [first, last]}`, with `section` for the memo and `file`
   for usim. A document marked `binary` (the PROM image) is cited by
@@ -856,7 +856,25 @@ It differs from the extracted tables in three ways:
 
 A field's `bits` is `[high, low]` inside 0-47. Fields of one class do not
 overlap unless both name each other in `shares` (a field and its sub-fields,
-or the A source and the dispatch constant). A register entry with `width`
+or the A source and the dispatch constant). Every field has
+`default_value`, its value in a word that does not set it as the release
+assembler (`cadrlp`) fills it, 0 where neither the hardware nor the
+assembler supplies another; `class_default_values` overrides it for the
+classes it names, and `default_note` says where the assembler's rule is
+richer than one value. Fields that share bits agree on their defaults
+there. A field whose values are codes has `table`, a list of links
+`{"name": TABLE}`, each with `when` when other fields' values select that
+table (`{"m_functional": 1}`). A code table is a list section whose
+entries carry `code`; every coded entry has a symbol-like `name`, the
+assembler's mnemonic where it has one, else a stable lower-case name
+(`reserved_13` for a reserved or unlisted code, `illegal_4` for one the
+memo marks illegal, `unnamed_16` for a defined but unnamed one). The
+byte modes and transfer types carry `code` beside their bit values, MR
+and R the high bit; a code with a class-specific meaning lists `classes`.
+`sizes` gives each memory's `words` and `word_bits` (control store,
+dispatch memory, A and M memory, PDL buffer, SPC stack, both map levels
+and the physical word space), and `dispatch_memory.parity` the bit, the
+bits it covers and its sense. A register entry with `width`
 lists every bit in `bit_fields`, unused ones included, so its fields tile
 the register. The ranges of `bus_address_space` tile the 22-bit physical
 word addresses; device ranges lie inside their window and do not overlap.
