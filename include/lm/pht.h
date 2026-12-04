@@ -3,7 +3,7 @@
 
 /*
  * The guest's page hash table as a lookup reads it (design.md 4.3,
- * layout.json page_hash_table): entries of LM_PHT_ENTRY_WORDS words, the
+ * layout.dl page_hash_table): entries of LM_PHT_ENTRY_WORDS words, the
  * first at word index 0, in a table of `limit` words. A lookup of a page
  * starts at the page's hash and moves LM_PHT_PROBE_STRIDE words at a time,
  * wrapping at the limit, until it reaches a valid entry naming the page
@@ -78,7 +78,7 @@ uint32_t lm_pht_next(const lm_pht_t *t, uint32_t index);
 
 /*
  * A virtual page field of all ones marks a dummy entry: valid, holding a
- * free frame, naming no page (layout.json page_hash_table end). A lookup
+ * free frame, naming no page (layout.dl page_hash_table end). A lookup
  * steps over it as it does over another page's entry; the dummy page lies
  * past the paged limit, so no caller looks it up, and the search does not
  * match it even then.
@@ -94,7 +94,7 @@ typedef enum lm_pht_end {
 } lm_pht_end_t;
 
 /*
- * Looks up `page` as the guest does (layout.json page_hash_table end):
+ * Looks up `page` as the guest does (layout.dl page_hash_table end):
  * reads entries from lm_pht_hash() on, stepped by lm_pht_next(), and ends
  * at the first valid entry naming the page (LM_PHT_FOUND) or at the first
  * entry whose valid bit is clear (LM_PHT_ABSENT, the hole an insert would

@@ -157,6 +157,10 @@ class TestMetadataRules < Minitest::Test
     assert_match(/test_missing is not a value of fact \(column other\)/,
                  rejection(adding("conflicts_with(test_from1, test_missing).")))
 
+  # README.md: an entry that conflicts with others is marked unverified.
+  def test_a_conflict_on_a_fact_that_is_not_unverified_is_rejected =
+    assert_violates("conflicted", adding("conflicts_with(test_pages, test_other)."))
+
   def test_a_derived_source_without_its_sources_is_rejected =
     assert_violates("derived_sources", without("derived_from(test_pages, test_from0)."),
                     without("derived_from(test_pages, test_from1)."))

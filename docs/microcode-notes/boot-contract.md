@@ -56,7 +56,7 @@ read is in place before them. `lm_boot` runs in five phases:
    and B2's main-memory section fill frames; B7 (after B4) and B8 (after
    B2, for word 3377) write the store; B9 reads `REGION-ORIGIN` and
    `REGION-LENGTH` from frames B4 and B6 filled, which B8 does not touch,
-   and its refusal makes B8's `layout.json` constants the world's.
+   and its refusal makes B8's `layout.dl` constants the world's.
 2. **Declarations and devices**: the page hash table (`T`, `K`, `L` of
    B8 and the wired size of B6) to the funnel; the paging partition
    (B11's offset and size) to the pager, which the disk layer and the
@@ -93,7 +93,7 @@ read is in place before them. `lm_boot` runs in five phases:
 * The disk image: untrusted. Its label is read with the checks of
   `profiles/100/disk.dl` (as `lm label` does).
 * The configured frame count `n`: exactly 8192, the size of
-  `PHYSICAL-PAGE-DATA` (8192 words, one per frame; `layout.json`
+  `PHYSICAL-PAGE-DATA` (8192 words, one per frame; `layout.dl`
   `area_layout`). Any other count is refused (provisional, section 10,
   P1): below 8192 the microcode's frame classification (B8 item 4)
   frees frames inside the wired range while B6 has filled them with
@@ -210,7 +210,7 @@ word 403 (`%SYS-COM-PAGE-TABLE-SIZE`) := fixnum `L`, the table size of B8
 `1200100000`, which `LOD2` already holds.
 
 **B8. Page hash table and physical-page data.** The areas are fixed by
-`layout.json` `area_layout`: `PAGE-TABLE-AREA` at `T` = 5400, 100000
+`layout.dl` `area_layout`: `PAGE-TABLE-AREA` at `T` = 5400, 100000
 words; `PHYSICAL-PAGE-DATA` at `P` = 105400; `ADDRESS-SPACE-MAP` at
 125400; `REGION-GC-POINTER` at 126000; `REGION-ORIGIN` at 3400.
 (`uc-cold-disk` 581-641, `XCPPG1` `uc-page-fault` 1320-1336.)
@@ -254,13 +254,13 @@ where the physical-page data begins, and the first loop's bound,
 address is system-communication word 400, `%SYS-COM-AREA-ORIGIN-PNTR`).
 `A-V-FIRST-UNFIXED-AREA` (A 426) := fixnum of (`INIT-LIST-AREA`'s
 origin + its `REGION-LENGTH`), rounded up to a multiple of the address
-space quantum; it must equal `layout.json` `area_layout` `dynamic_origin`
+space quantum; it must equal `layout.dl` `area_layout` `dynamic_origin`
 (1100000). `A-V-MISC-BASE` (A 427) :=
 `A-V-MICRO-CODE-SYMBOL-AREA` - 200 = fixnum 1200 (`uc-cold-disk`
 690-691). None of these is in the compared A-memory set; `lm_boot`
 uses them for B8, the page-table declaration and the constants origin
 (section 7), and refuses a world whose fixed-area origins differ from
-`layout.json` `area_layout` (generated as `LM_AREA_ORIGIN_<name>` and
+`layout.dl` `area_layout` (generated as `LM_AREA_ORIGIN_<name>` and
 `LM_DYNAMIC_ORIGIN`, `include/lm/address_layout.h`), since the
 runtime's memory layout is built from that table.
 

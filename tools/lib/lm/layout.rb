@@ -66,7 +66,7 @@ module LM
     LookupEnd = Data.define(:id, :value, :delete, :rule)
     # A ucadr.sym symbol: its memory and its address there.
     MemorySymbol = Data.define(:id, :name, :memory, :value)
-    PageHashTable = Data.define(:id, :entry_words, :probe_stride, :cold_load_pages, :cold_load_entries, :hash, :end,
+    PageHashTable = Data.define(:id, :entry_words, :probe_stride, :cold_load_pages, :cold_load_entries, :page_hash, :end,
                                 :registers)
     PhysicalPageData = Data.define(:id, :pht_index, :no_entry, :gc_data, :cold_load_pages, :cold_load_frames,
                                    :cold_load_memory_words)
@@ -167,6 +167,10 @@ module LM
     }.freeze
     METADATA = Profile::Facts::METADATA.merge(DOCUMENTS).freeze
 
+    # The relations the model's metadata holds: METADATA's and the value a
+    # named source in a conflicts_with gives.
+    EXPORTED = [*METADATA.keys, "layout_source_value"].freeze
+
     # The relations documents.dl and layout.dl state; every other relation
     # is derived by the rules, so the facts cannot hold its rows.
     STATED = [*SCHEMA.keys, *%w[document release_file commit pin document_note cites_by cite_lines cite_section
@@ -190,7 +194,7 @@ module LM
     def build(relations) = Reader.new(relations).model
 
     # Builds the model from the exported relations. Each section's reader
-    # follows the relations the converter writes for it (rules/layout.dl
+    # follows the relations the extractor writes for it (rules/layout.dl
     # declares them).
     class Reader
       def initialize(relations)
@@ -203,7 +207,7 @@ module LM
         Model.new(archive: rows("archive").first, constants:, address_space:, areas:, area_layout:,
                   system_communication:, scratch_pad:, region_bits:, page_hash_fields:, page_hash_table:,
                   physical_page_data:, map_reload:, wired_map:, address_windows:, state_registers:,
-                  a_memory_arrays:, metadata: METADATA.keys.to_h { [_1, rows(_1)] })
+                  a_memory_arrays:, metadata: EXPORTED.to_h { [_1, rows(_1)] })
       end
 
       private
@@ -314,7 +318,7 @@ module LM
       def page_hash_table
         table = one("layout_page_hash_table")
         id = table[:id]
-        PageHashTable.new(**table, probe_stride: values.fetch(part(id, :probe_stride)), hash: page_hash(part(id, :hash)),
+        PageHashTable.new(**table, probe_stride: values.fetch(part(id, :probe_stride)), page_hash: page_hash(part(id, :hash)),
                                    end: lookup_end(part(id, :end)),
                                    registers: rows("layout_pht_register").select { _1[:table] == id }
                                                                          .sort_by { _1[:ordinal] }

@@ -7,10 +7,12 @@
 # sources. The source archive is read from the fetch directory and verified
 # against sources.lock before use; see README.md for the table format.
 #
-#   profiles/100/extract [--sources DIR] [TABLE...]
+#   profiles/100/extract [--sources DIR] [--check] [TABLE...]
 #
 # DIR defaults to $LM_SOURCES, else ./var/sources (where tools/fetch puts
-# the artifacts). With no TABLE every table is regenerated.
+# the artifacts). With no TABLE every table is regenerated. With --check
+# nothing is written: it fails unless each committed table is what it
+# would write (`make check-profile-tables`).
 
 require "json"
 require "optparse"
@@ -91,7 +93,7 @@ def extract(name, extractor, archive)
     outputs["#{name}.dl"] = LM::Profile::Facts.write(table: name, archive:, files: files.to_h { [_1.path, _1.sha256] },
                                                     schema: extractor::SCHEMA, sections: extractor.facts(sections))
   end
-  outputs.each { |file, text| write_table(File.join(PROFILE, file), text) }
+  outputs
 end
 
 def write_table(path, text)
@@ -99,18 +101,36 @@ def write_table(path, text)
   puts "wrote #{path}"
 end
 
+# The committed tables are what the extractor writes, byte for byte.
+def check_tables(outputs)
+  stale = outputs.reject do |file, text|
+    path = File.join(PROFILE, file)
+    File.exist?(path) && File.binread(path) == text.b
+  end
+  raise LM::Error, "not what extract writes: #{stale.keys.join(", ")}" unless stale.empty?
+
+  puts "extract --check: #{outputs.keys.join(", ")} match"
+end
+
 begin
   dir = ENV.fetch("LM_SOURCES", File.join(ROOT, "var/sources"))
+  check = false
   OptionParser.new do |o|
-    o.banner = "usage: profiles/100/extract [--sources DIR] [TABLE...]"
+    o.banner = "usage: profiles/100/extract [--sources DIR] [--check] [TABLE...]"
     o.on("--sources DIR", "directory holding the fetched artifacts") { dir = _1 }
+    o.on("--check", "compare with the committed tables instead of writing them") { check = true }
   end.parse!
   names = ARGV.empty? ? TABLES.keys : TABLES.keys & ARGV
   unknown = ARGV - TABLES.keys
   raise OptionParser::InvalidArgument, "unknown table #{unknown.join(", ")}" unless unknown.empty?
 
   source = archive(dir)
-  names.each { extract(_1, TABLES.fetch(_1), source) }
+  outputs = names.map { extract(_1, TABLES.fetch(_1), source) }.reduce({}, :merge)
+  if check
+    check_tables(outputs)
+  else
+    outputs.each { |file, text| write_table(File.join(PROFILE, file), text) }
+  end
 rescue LM::Error, SystemCallError, JSON::ParserError, OptionParser::ParseError => e
   warn "extract: #{e.message}"
   exit 1

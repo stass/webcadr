@@ -157,7 +157,7 @@ module LM
       module_function
 
       # The facts of layout.dl from the sections extract returns
-      # (layout.json's shape), by LayoutFacts.
+      # (Hashes and Arrays of plain values), by LayoutFacts.
       def facts(sections) = LayoutFacts.call(sections, order: ORDER)
 
       # The table's sections, in a fixed order, from the files in SOURCES.

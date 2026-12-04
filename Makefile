@@ -120,7 +120,7 @@ GENERATED += profiles/100/evidence/H12-census.md
 .PHONY: check check-dev check-native check-asan check-unit check-wasm check-ascii \
 	check-symbols
 .PHONY: check-generated check-tools check-repro check-release-disk
-.PHONY: check-seeded check-microload-fixtures check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep fuzz FORCE
+.PHONY: check-seeded check-microload-fixtures check-profile-tables check-micro-lockstep check-boot-screen check-replay-screen check-g2 check-g2w check-s4-errors check-s4-gc check-s4-windows check-mouse-lockstep fuzz FORCE
 
 all: native wasm
 
@@ -496,6 +496,17 @@ check-microload-fixtures:
 		$(RUBY) tools/extract-microload --sources "$(LM_SOURCES)" --check; \
 	else \
 		echo "check-microload-fixtures: skipped: no release artifacts in $(LM_SOURCES) (set LM_SOURCES)"; \
+	fi
+
+# profiles/100/extract --check: extracts every profile table from the
+# pinned source archive in LM_SOURCES and requires the committed tables to
+# match byte for byte. Not part of check: the archive is not in the
+# repository. Skipped, with a message, when it is absent.
+check-profile-tables:
+	@if [ -f "$(LM_SOURCES)/sys-100-0.tar.gz" ]; then \
+		$(RUBY) profiles/100/extract --sources "$(LM_SOURCES)" --check; \
+	else \
+		echo "check-profile-tables: skipped: no source archive in $(LM_SOURCES) (set LM_SOURCES)"; \
 	fi
 
 # libFuzzer targets, built with ASan and UBSan from the core sources. They

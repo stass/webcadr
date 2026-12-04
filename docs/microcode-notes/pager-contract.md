@@ -22,7 +22,7 @@ indexes (state contract 1).
 
 ## 1. Fields and values
 
-Field positions are the generated layout's (`layout.json`
+Field positions are the generated layout's (`layout.dl`
 `page_hash_fields`, `physical_page_data`, `region_bits`); the names here
 are the microcode's.
 
@@ -412,7 +412,7 @@ list names, starting at partition page `p0`:
 `SEARCH-PAGE-HASH-TABLE` (`pf` 661-673) is `lm_pht_search` (include/lm/pht.h)
 on the page's bits 8-23, over the declared table. It ends at the entry
 naming the page (found) or at the first entry whose valid bit is clear
-(absent; the hole an insert takes); the hash is `layout.json`
+(absent; the hole an insert takes); the hash is `layout.dl`
 `page_hash_table` `hash`. `LM_PHT_NO_HOLE` and `LM_PHT_PAST_LIMIT` stop
 H9.
 
@@ -430,7 +430,7 @@ H9.
 
 ### 10.3 Delete
 
-`COREFOUND2` to `PHTDELX` (`pf` 972-1033; `layout.json` `page_hash_table`
+`COREFOUND2` to `PHTDELX` (`pf` 972-1033; `layout.dl` `page_hash_table`
 `end` `delete`), hole `h` := the deleted entry's index:
 
 1. PHT1 at `h` := 1200000000 (invalid). PHT2 at `h` + 1 is not written.
@@ -521,7 +521,7 @@ it (bit 31 is outside `Q-TYPED-POINTER`).
 
 ### 12.3 `%COMPUTE-PAGE-HASH` (MISC 363, `XCPH`, `pf` 675-688)
 
-Argument: an address; returns the `layout.json` hash of bits 0-24 of its
+Argument: an address; returns the `layout.dl` hash of bits 0-24 of its
 pointer as a fixnum (bit 24 enters the hash's bit 20, which the mask
 removes for any table below 2^20 words). Writes nothing.
 

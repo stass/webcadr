@@ -807,8 +807,8 @@ An extracted table `T` converts by these steps:
    of `T.json` (`profiles/100/extract`, `Facts.write` in place of
    `LM::Profile.document` and `dump`), and its output from the pinned
    archive must equal the converter's `T.dl` byte for byte, which retires
-   the converter. The test that the committed table is what the
-   extractor writes moves from `T.json` to `T.dl`.
+   the converter. `make check-profile-tables` (`extract --check`) holds
+   the committed `T.dl` to what the extractor writes from the archive.
 4. **Switch-over.** As step 3 above: `T.json`, its JSON loader, its Ruby
    checks, the transitional test and the converter are deleted together;
    every other reader moves to the loader.
@@ -926,6 +926,7 @@ table under BWK awk.
 |---|---|---|---|---|---|
 | `devices` | 141 lines of checks | 174 lines: 55 constraints, 52 declarations | `LM::Devices`, 90 lines | 61 tests, about 190 lines | 0.65 s |
 | `word` | `LM::Gen::WordTable` from 146 lines (reading and checking the JSON) to 77 (emitting the checked model); 12 of its 25 tests | `rules/word.dl`, 109 lines: 35 constraints, 23 declarations | `LM::Word`, 82 lines | 44 tests, 107 lines | 0.37 s |
+| `layout` | `LM::Gen::AddressLayout` from 576 lines (reading and checking the JSON) to 428, `LM::Gen::ObjectsTable` from 212 to 206; 16 of `test_gen_address_layout.rb`'s 32 tests; `layout.json` (2,943 lines) becomes `layout.dl` (806 facts) | `rules/layout.dl`, 299 lines: 84 constraints, 70 declarations | `LM::Layout`, 290 lines; `LM::Profile::LayoutFacts`, 352 lines, the extractor's mapping, which fails on a key no fact holds | 115 tests, 382 lines | 0.66 s |
 
 **The disk table.** Measured the same way:
 

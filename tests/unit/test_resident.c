@@ -256,7 +256,7 @@ LM_TEST(peek_reads_wired_and_resident_words_and_changes_nothing)
 
 /*
  * The map reload halts (ILLOP) on an entry whose map status is 0, 1 or 7
- * (layout.json map_loads reload verify halting_map_statuses), whatever
+ * (layout.dl map_loads reload verify halting_map_statuses), whatever
  * the swap status that reached it; status 6 is neither loaded by the
  * fill nor a halt, and stays the pager's fault.
  */

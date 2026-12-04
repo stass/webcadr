@@ -35,8 +35,8 @@ meets it and what it does then.
 
 **Area and region tables.** Each table is a fixed area of 400 words,
 indexed by area or region number 0-377 (`SIZE-OF-AREA-ARRAYS`, decimal
-255, is the largest index; `layout.json` `constants`). Origins are
-`layout.json` `area_layout`; the microcode reaches each through an
+255, is the largest index; `layout.dl` `constants`). Origins are
+`layout.dl` `area_layout`; the microcode reaches each through an
 `A-V-` register holding the origin (`GET-AREA-ORIGINS`, uc-sa 858-878),
 which the runtime derives from the layout:
 
@@ -44,7 +44,7 @@ which the runtime derives from the layout:
 |---|---|---|---|
 | `REGION-ORIGIN` | 3400 | region | fixnum: first address |
 | `REGION-LENGTH` | 4000 | region | fixnum: words |
-| `REGION-BITS` | 4400 | region | fixnum: `layout.json` `region_bits` fields |
+| `REGION-BITS` | 4400 | region | fixnum: `layout.dl` `region_bits` fields |
 | `REGION-FREE-POINTER` | 5000 | region | fixnum: words allocated, relative to the origin |
 | `ADDRESS-SPACE-MAP` | 125400 | quantum | four 8-bit bytes per word: the region number owning each quantum, 0 for free space or a fixed area |
 | `REGION-GC-POINTER` | 126000 | region | fixnum: the scavenger's position |
@@ -54,7 +54,7 @@ which the runtime derives from the layout:
 | `AREA-REGION-SIZE` | 130400 | area | fixnum: the usual size of a new region |
 | `AREA-MAXIMUM-SIZE` | 131000 | area | fixnum: the area's limit, 37777777 for none |
 
-Region bit fields used here (`layout.json` `region_bits`): space type
+Region bit fields used here (`layout.dl` `region_bits`): space type
 bits 9-12 (FREE 0, OLD 1, NEW 2, NEW1-NEW6 3-10, STATIC 11, FIXED 12,
 EXTRA-PDL 13, COPY 14), scavenge enable bit 8, representation type bits
 16-17 (LIST 0, STRUCTURE 1), extra-PDL meta bit 18 (0 means the region
@@ -65,7 +65,7 @@ its byte is byte `q mod 4` (bits `8*(q mod 4)` up) of map word `q div 4`
 (`ADDRESS-SPACE-MAP-WORD-INDEX-BYTE`, `-BYTE-NUMBER-BYTE`, `-BYTE-MROT`,
 uc-parameters 112-122; `ADDRESS-SPACE-MAP-LOOKUP`, uc-sa 780-787).
 Dynamic regions lie at or above `A-V-FIRST-UNFIXED-AREA`, 1100000
-(`layout.json` `area_layout` `dynamic_origin`; uc-sa 869-878).
+(`layout.dl` `area_layout` `dynamic_origin`; uc-sa 869-878).
 
 All table words are read and written raw through the funnel (design
 4.5). Tables at or above the wired size (126000) can fault; a fault is
@@ -249,7 +249,7 @@ The allocation then resumes at step C on region `r` (the jump to
    search never passes 77777400; reaching it traps
    `VIRTUAL-MEMORY-OVERFLOW` (error table 5022; no restart).
 4. `r` = pointer of the system communication word
-   `%SYS-COM-FREE-REGION/#-LIST` (`layout.json`
+   `%SYS-COM-FREE-REGION/#-LIST` (`layout.dl`
    `system_communication`); 0 traps `REGION-TABLE-OVERFLOW` (5033; no
    restart). The word is replaced by `REGION-LIST-THREAD[r]`. A free
    region number above 377 stops.
@@ -262,7 +262,7 @@ The allocation then resumes at step C on region `r` (the jump to
 
 `EXTRA-PDL-AREA` is area 24 (decimal 20), a fixed area at 132400 of
 45400 words with one region, region 24, of space type EXTRA-PDL and
-representation STRUCTURE (`layout.json` `area_layout`; E8). The
+representation STRUCTURE (`layout.dl` `area_layout`; E8). The
 microcode conses a number in the area spec `A-NUM-CNSADF` (`SCONS-T`,
 uc-sa 196); `lm_alloc` takes that spec from the number primitives as
 any other. Lisp sets `NUMBER-CONS-AREA` to the extra-PDL area on every
@@ -433,7 +433,7 @@ The bignum routines shrink their result with `UN-CONS` (uc-sa
    address-space map byte of `a`'s quantum when it is not 0. A byte of
    0 below `A-V-FIRST-UNFIXED-AREA` is a fixed area: `r` is the number
    of the fixed area with the largest origin at or below `a`
-   (`layout.json` `area_layout`; a fixed area's region number is its
+   (`layout.dl` `area_layout`; a fixed area's region number is its
    area number), so a bignum in the extra PDL is region 24. A byte of 0
    at or above it is free space, and the runtime stops. If `r` is the
    scavenger's region, its count (`scav`) becomes 0.

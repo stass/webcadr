@@ -4811,7 +4811,7 @@
       "status": "specified"
     },
     "MISC 363": {
-      "contract": "docs/microcode-notes/pager-contract.md section 12.3: the page hash (layout.json page_hash_table hash) of the argument's pointer, as a fixnum",
+      "contract": "docs/microcode-notes/pager-contract.md section 12.3: the page hash (layout.dl page_hash_table hash) of the argument's pointer, as a fixnum",
       "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
       "state_read": [
         "sp",

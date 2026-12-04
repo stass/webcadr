@@ -15,7 +15,7 @@
     },
     {
       "input": "catalog/contracts.json",
-      "sha256": "83fc51983b5494b92dce7b5fea9a64c2b44bfb3a03f77093c738016d53c5b044"
+      "sha256": "904e23dbc1155cd5e6579f26db2721bc0dd7c8a07e6d416bb3ef595a1d639d9f"
     },
     {
       "input": "evidence/S0.11-histogram.txt",
@@ -16835,7 +16835,7 @@
       "arguments": 1,
       "rest_arguments": null,
       "call_entry": true,
-      "contract": "docs/microcode-notes/pager-contract.md section 12.3: the page hash (layout.json page_hash_table hash) of the argument's pointer, as a fixnum",
+      "contract": "docs/microcode-notes/pager-contract.md section 12.3: the page hash (layout.dl page_hash_table hash) of the argument's pointer, as a fixnum",
       "stack_effect": "pops 1; deliver: D-IGNORE 0, D-PDL pushes 1, D-LAST pushes 1 then S2.7, D-RETURN S2.7",
       "state_read": [
         "sp",

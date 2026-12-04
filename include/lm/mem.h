@@ -8,7 +8,7 @@
  *
  * Addresses. lm_vaddr_of() turns a word's pointer field into a virtual
  * address. The funnel routes a virtual address before any table lookup,
- * with the layout generated from profiles/100/layout.json and io.json into
+ * with the layout generated from profiles/100/layout.dl and io.json into
  * lm/address_layout.h (design.md 4.3):
  *
  *   [0, LM_PAGED_LIMIT)               paged: xlate[va >> LM_PAGE_BITS]
@@ -45,7 +45,7 @@
  * a paged page first fills the entry from the guest's tables, without
  * disk traffic, and goes on. A page below the wired size is in the frame
  * of the same number, read/write, with neither flag (the boot's wired map
- * has both meta bits set, layout.json map_loads `wired`). Any other page
+ * has both meta bits set, layout.dl map_loads `wired`). Any other page
  * is looked up in the declared page hash table (lm/pht.h lm_pht_search(),
  * hashed with the declared mask); the entry it finds is used when its swap
  * status is normal or wired and its map status is read-only or

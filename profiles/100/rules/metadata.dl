@@ -216,6 +216,8 @@ derived_sources :: :- status(I, derived), not derived_from(I, _).
 % A discrepancy is on an unverified fact, which names the basis of its
 % default.
 disputed :: :- discrepancy(I, _), not status(I, unverified).
+% A fact that conflicts with another source is kept as read, unverified.
+conflicted :: :- conflicts_with(I, _), not status(I, unverified).
 disputed_basis :: :- discrepancy(I, _), not default_basis(I, _).
 
 % Each basis carries its evidence: a safety reason with the safety basis

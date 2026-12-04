@@ -189,7 +189,7 @@ The E items are the guest-side experiments. Each note is
 | E12 | Which device registers Lisp itself touches, and which paths the interrupt microcode buffers | Observed for the IOB and Chaosnet CSRs, mouse register 1, the microsecond clock | Devices are modelled at register level in any case (7.2) |
 | E13 | A module instantiated in the worker installs over stub slots in the core's function table | Settled in Node and in Playwright's Chromium, Firefox and WebKit; the installed Safari is open | T1 linking (9.3) |
 | E14 | usim replays deterministically from a recorded event log | Settled; the fork records and replays mouse events too (`check-mouse-lockstep`) | Lockstep (13.1) |
-| E15 | Physical memory size is a configuration value | Open until H6d closes: the microcode sizes memory by probing; the cold-load sizes are extracted (`layout.json`) | Configured memory (7.1) |
+| E15 | Physical memory size is a configuration value | Open until H6d closes: the microcode sizes memory by probing; the cold-load sizes are extracted (`layout.dl`) | Configured memory (7.1) |
 
 ## 4. The processor
 

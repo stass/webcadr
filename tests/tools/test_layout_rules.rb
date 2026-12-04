@@ -77,14 +77,17 @@ class TestLayoutRules < Minitest::Test
       from.is_a?(Regexp) ? text.gsub(from, to) : text.sub(from, to)
     end
 
-  # The error loading the edited facts raises.
-  def rejection(*edits)
+  # The model the edited facts load to.
+  def loaded(*edits)
     Dir.mktmpdir do |dir|
       path = File.join(dir, "layout.dl")
       File.write(path, edited(edits))
-      assert_raises(LM::Datalog::Error) { LM::Layout.load(PROFILE, layout: path) }.message
+      LM::Layout.load(PROFILE, layout: path)
     end
   end
+
+  # The error loading the edited facts raises.
+  def rejection(*edits) = assert_raises(LM::Datalog::Error) { loaded(*edits) }.message
 
   def assert_violates(label, *edits) = assert_match(/constraint #{label} violated/, rejection(*edits))
 
@@ -96,6 +99,15 @@ class TestLayoutRules < Minitest::Test
 
   # An edit that adds the line after the line after.
   def adding(line, after:) = ["#{after}\n", "#{after}\n#{line}\n"]
+
+  # An edit that appends the lines to layout.dl.
+  def appending(*lines) = [/\z/, lines.map { "#{_1}\n" }.join]
+
+  # The rows that mark a fact that has no status as unverified and in
+  # conflict with other, the part of it that holds the disagreeing value,
+  # with a confirm, as the extractor writes them.
+  def disputed(id, other) =
+    appending("status(#{id}, unverified).", %(confirm(#{id}, "E15").), "conflicts_with(#{id}, #{other}).")
 
   def fact(relation, key) = self.class.fact(relation, key)
 
@@ -523,6 +535,52 @@ class TestLayoutRules < Minitest::Test
   def test_a_lowest_direct_form_naming_another_value_is_rejected =
     assert_violates("lowest_direct_form", ['name, "INTERNAL-LOWEST-A-MEM-VIRTUAL-ADDRESS")',
                                            'name, "INTERNAL-LOWEST-IO-SPACE-VIRTUAL-ADDRESS")'])
+
+  # ---- Conflicts ----
+
+  # The rows the extractor writes when two sources disagree
+  # (test_profile_layout.rb): the fact is unverified and conflicts with the
+  # other source. An area layout the builder places elsewhere loads; a page
+  # value, a window or a probe stride that disagrees with the microcode or
+  # the entry size is refused by the rule it breaks, unverified or not.
+  def test_an_area_layout_in_conflict_with_the_builder_loads
+    model = loaded(changing("status(layout_area_layout, derived).", "derived", "unverified"),
+                   appending('source(layout_area_layout_conflict0, name, "SYSTEM-COMMUNICATION-AREA").',
+                             'cite_line(layout_area_layout_conflict0, "sys/cold/qcom.lisp", 221).',
+                             "layout_source_value(layout_area_layout_conflict0, 17).",
+                             "conflicts_with(layout_area_layout, layout_area_layout_conflict0)."))
+    assert_equal [{ fact: :layout_area_layout, other: :layout_area_layout_conflict0 }],
+                 model.metadata.fetch("conflicts_with")
+    assert_equal [{ source: :layout_area_layout_conflict0, value: 17 }], model.metadata.fetch("layout_source_value")
+  end
+
+  # These cases call assert_refused, not assert_violates: each constraint
+  # has its one assert_violates case above (test_every_constraint_has_a_case).
+  def test_a_page_value_in_conflict_with_the_microcode_is_still_refused
+    pht1 = "layout_page_hash_fields_pht1_virtual_page_number"
+    microcode = fact("layout_microcode_field", '"PHT1-VIRTUAL-PAGE-NUMBER"')
+    assert_refused("microcode_byte", conflict: [disputed(pht1, "#{pht1}_microcode")],
+                                     value: setting(microcode, 2 => number(microcode, 2) + 1))
+  end
+
+  def test_a_window_in_conflict_with_the_microcode_is_still_refused
+    window = "layout_address_windows_unibus_virtual_address"
+    assert_refused("window_internal", conflict: [disputed(window, "#{window}_internal")],
+                                      value: setting(UNIBUS_INTERNAL, 2 => number(UNIBUS_INTERNAL, 2) + 1))
+  end
+
+  def test_a_probe_stride_in_conflict_with_the_entry_size_is_still_refused
+    conflict = [changing("status(layout_page_hash_table, derived).", "derived", "unverified"),
+                appending("conflicts_with(layout_page_hash_table, layout_page_hash_table_probe_stride).")]
+    assert_refused("probe_stride", conflict:, value: changing(PROBE_STRIDE, "2)", "3)"))
+  end
+
+  # The conflict rows load by themselves; with the value edit too, the
+  # load is refused by label's constraint alone.
+  def assert_refused(label, conflict:, value:)
+    loaded(*conflict)
+    assert_equal [label], rejection(*conflict, value).scan(/constraint (\w+) violated/).flatten.uniq
+  end
 
   # ---- Coverage ----
 

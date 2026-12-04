@@ -83,7 +83,7 @@ _Static_assert(LM_MAP_OLDSPACE_META_BIT >= LM_PHT_META_BITS_POS &&
     LM_MAP_EXTRA_PDL_META_BIT >= LM_PHT_META_BITS_POS &&
     LM_MAP_EXTRA_PDL_META_BIT < LM_PHT_META_BITS_POS + LM_PHT_META_BITS_SIZE,
     "the map meta bits the typed accesses read are an entry's meta bits, "
-    "at their map bit numbers (layout.json region_bits)");
+    "at their map bit numbers (layout.dl region_bits)");
 _Static_assert(LM_PHT_FRAME_SIZE + LM_PAGE_BITS <= 32,
     "a frame an entry names has a 32-bit store index");
 
@@ -218,7 +218,7 @@ backed(uint32_t page, lm_xlate_t entry)
 
 /*
  * The virtual page that page hash table entry `slot` (slot < the declared
- * entries) names at the call (layout.json page_hash_fields); any 16-bit value,
+ * entries) names at the call (layout.dl page_hash_fields); any 16-bit value,
  * since the guest writes the table.
  */
 static uint32_t
