@@ -40,7 +40,7 @@
    one image codec and one memory layer throughout, and each is rewritten
    in place by the package that changes it: S2.3a turns the state image
    reader and writer, in C and in Ruby, from version 2's sections to
-   version 3's, and S2.6a turns the physical store into the bus access.
+   version 3's, and S2.13 turns the physical store into the bus access.
    No code reads a version 2 image after S2.3a.
 
 No time estimates are given. The effort is dominated by the number of
@@ -52,7 +52,7 @@ flowchart LR
     D -. S0.14a .-> S0[S0 Evidence and oracle]
     S0 --> S2
     S1[S1 Foundations] --> S2
-    S2 --> S3[S3 Boot to Listener]
+    S2 -- G1p --> S3[S3 Boot to Listener]
     S3 --> S4[S4 Whole system]
     S3 -- G2w --> S5[S5 Browser]
     S4 -- G3 --> S5
@@ -65,7 +65,8 @@ flowchart LR
 | Gate | Observable result | Does not establish |
 |---|---|---|
 | G0 | Reference boots reproducibly; deterministic trace and state export; the E register closed or defaulted | Anything about our engine |
-| G1 | T0 reproduces every experiment vector and runs every regenerated fixture window to an equal exit image; the census finds no unhandled form | A boot |
+| G1p | T0 runs the boot PROM from power-on to its exit in micro-record lockstep with the oracle: every step's upc and recorded state equal, natively | Anything past the PROM |
+| G1 | T0 reproduces every experiment vector of S0.15d to S0.15g and runs every regenerated fixture window to an equal exit image; the census finds no unhandled form | A boot |
 | G2 | Native: the boot of `LOD2` from power-on reaches the Listener and runs a scripted session in lockstep, with whole images equal at checkpoints; ASan and UBSan once on the integrated tree | Error handling, collection, saving, Wasm |
 | G2w | The Wasm core under Node runs the G2 replay with equal digests and an equal final image | A browser host |
 | G3 | Native workstation: window system, Zmacs, compiler, error handler, forced collection, local files, `DISK-SAVE` and reboot | Browser, speed |
@@ -101,17 +102,17 @@ the hardware facts and H experiments the processor is built from.
 | S0.12b | `cadr.json`, part 2: the microload file format, the map, memory cycles, the bus map, interrupt control. Device register addresses and layouts belong to `io.json` (S2.2) | Spec | S0.12a | Same; a fact whose only source is usim is marked oracle-only |
 | S0.13 | The PROM image and the `MCR1` control-store and dispatch-memory contents committed under `tests/fixtures` with the AGPL notice and their `sources.lock` digests (O2); the microload census over both (H12); `docs/build.md` says which tests need them | Spec | S0.12b | `make check` verifies the fixtures' digests; a sorted, diffable report of forms by count lists every word outside engine 3.3's forms by address |
 | S0.14a | `docs/state-contract.md` rewritten: the elements of engine 3.1 with their widths, the framing and reader rules stated in full, the version 3 sections and the CPU record (engine 6.2) | Spec | S0.12a, S0.12b, S2.0b | Reviewed against engine 3.1 and 6.2; every reader rule names the sample that S2.3a's readers must reject |
-| S0.14b | Fork: the version 3 export and the cumulative step count on `D` and `I` trace lines (engine 7.5, changes 1 and 2) | Spec | S0.14a, S2.3a | An export at the first macroinstruction validates with `tools/state-image`; two runs give identical output |
-| S0.14c | Fork: the micro record for a window and the export at the first arrival of the micro-PC at an address (engine 7.5, changes 3 and 4); the S0.7 images exported again in version 3; `docs/reference.md` describes the four changes | Spec | S0.14b | Two runs give identical output; both exports validate |
+| S0.14b | Fork: the version 3 export (engine 7.5, change 1) | Spec | S0.14a, S2.3a | An export at the first macroinstruction validates with `tools/state-image`; two runs give identical output |
+| S0.14c | Fork: the S0.7 images exported again in version 3; `docs/reference.md` describes the fork's changes | Spec | S0.14b, S2.10 | Two runs give identical output; the exports validate |
 | S0.15a | `tools/uasm`: assemble a microprogram into a microload in the format `cadr.json` records | Impl | S0.12b | Minitest encodes every field of every instruction class as `cadr.json` states; a written microload reads back to the same words |
-| S0.15b | Scratch-disk builder: a copy of the release disk carrying a microload in an empty partition (`MCR2` to `MCR8`) that the label names current; a trivial microprogram booted on the oracle to its end address (engine 4.3) | Spec | S0.14c, S0.15a | The trivial program's result words come back in the export, or the PROM is shown not to load it |
+| S0.15b | Scratch-disk builder: a copy of the release disk carrying a microload in an empty partition (`MCR2` to `MCR8`) that the label names current; a trivial microprogram booted on the oracle to its end address (engine 4.3) | Spec | S0.14b, S0.15a, S2.10 | The trivial program's result words come back in the export, or the PROM is shown not to load it |
 | S0.15c | *(conditional: the PROM does not load S0.15b's microload)* Fork: an option that loads a microload file in place of the PROM's load; S0.15d to S0.15g then run on it | Spec | S0.15b | The trivial program reaches its end address from the file; two runs give identical output |
 | S0.15d | Experiments H2, H3, H4: ALU, multiply and divide steps, Q, BYTE | Spec | S0.12a, S0.15b | One evidence note and one vector set (source, assembled words, result words) per experiment; `cadr.json` and engine 4.5 updated in place |
 | S0.15e | Experiment H5: calls, returns, DISPATCH and POPJ, the control-store write, OA | Spec | S0.15b | Same |
 | S0.15f | Experiments H6a to H6d and H7: memory cycles, refused cycles, map bits, nonexistent memory, need-fetch | Spec | S0.12b, S0.15b | Same |
 | S0.15g | Experiments H8 and H17: interrupt conditions, the instruction-stream advance after a main-loop return | Spec | S0.12b, S0.15b | Same |
-| S0.16a | H1 and H13, the oracle's side: the cumulative count at each boundary over the boot and the count at boundary 1 | Spec | S0.14b | Evidence notes; T0's side of H1 is compared in every S3 lockstep run and closed in S3.9; H13's profile is S6.1 |
-| S0.16b | H9a to H9c: the PROM image format, reset and boot-signal facts, the fetch after PROM-disable; the `MCR1` microload record in the `ucode` table (engine 3.6) | Spec | S0.13, S0.14c | Evidence notes; the `ucode` table holds the record keyed by the digest of the committed `MCR1` contents, its boundary address and registers cited; the comparison at the PROM's exit is the first milestone of S3.5 |
+| S0.16a | H1 and H13, the oracle's side: the cumulative count at each boundary over the boot and the count at boundary 1 | Spec | S2.10 | Evidence notes; T0's side of H1 is compared in every S3 lockstep run and closed in S3.9; H13's profile is S6.1 |
+| S0.16b | H9a to H9c: the PROM image format, reset and boot-signal facts, the fetch after PROM-disable; the `MCR1` microload record in the `ucode` table (engine 3.6) | Spec | S0.13, S2.10 | Evidence notes; the `ucode` table holds the record keyed by the digest of the committed `MCR1` contents, its boundary address and registers cited; the comparison at the PROM's exit is G1p |
 | S0.16c | H20: where the boot character is held, which code reads it and what a boot that keeps the world clears, from `iob.text`, `nboot.text`, the I/O board schematic and the microcode's boot entry | Spec | S0.3 | Evidence note; the warm-boot comparison is S4.6, and without it the default of engine 4.5 applies |
 
 **Gate G0.** If E3 or E14 fall back, section 1's lockstep method is revised
@@ -134,7 +135,10 @@ before the engine packages of S2 start.
 
 ### S2: the processor
 
-S2.0a and S2.0b need no S0 package and come first. S0.14a waits for
+S2.0a and S2.0b need no S0 package and come first. The machine contract
+(S2.1a, S2.1b) is written from `cadr.json` as it stands, and the first
+milestone is G1p: T0 executes the boot PROM from power-on to its exit in
+step-by-step agreement with the oracle's micro record. S0.14a waits for
 S2.0b, and S0.14b for S2.3a, whose readers validate the fork's version 3
 exports. From S2.3b on, every vector and fixture an S2 package passes also
 runs under the cut-at-every-step harness: the run is cut after each step,
@@ -144,41 +148,45 @@ saved and loaded, and ends in the uncut run's state (engine 12).
 |---|---|---|---|---|
 | S2.0a | O1: the git tag `macro-interpreter` on the last commit that builds the macroinstruction interpreter; then the interpreter deleted: `src/core/interp.c`, `op_*.c`, `numbers.c`, `alloc.c`, `pager.c`, `pager_disk.c`, `region.c`, `boot_entry.c`, `a_memory.c` and `src/image/boot.c`, with their unit tests and fuzz targets, the committed version 2 fixture windows and their runners, the `lm` commands that drive the interpreter, the generators and tools only it uses, the device code only its operations call, and the physical store's paths only it reaches; `docs/build.md` follows. Kept (engine A.2): the disk label and band reader, `src/isa` as tool code, the disk transfer and overlay, the state image framing and its version 2 sections in C and Ruby until S2.3a, the physical store under the kept device paths, the device code S3.1 to S3.3 rewrite, the Wasm host exports, the `lm` CLI with `label`, `band`, `disasm` and `census`, and the lockstep comparison library (`lm compare` returns in S2.7c), and `src/core/pht.c`, which stays until S2.6a removes it because `lm_load` reaches `lm_pht_search` through `localp_derived` and `lm_mem_peek`, the Ruby tools and extractors, the fuzz and seed harnesses of kept parsers | Impl | | `make check-dev` passes at the tagged commit and after the deletion; no source, build file or test names a removed file |
 | S2.0b | The eight contracts (instruction, numbers, callee, nonlocal exit, stack group, allocator, pager, boot) moved to `docs/microcode-notes/`, each headed by one line saying it specifies no code and that microcode 323 implements what it describes (O1); links to them follow. The parts of `docs/state-contract.md`, `device-contract.md`, `lockstep.md`, `fixtures.md` and `compatibility.md` that describe only removed code deleted, engine A.3 naming those of the state and device contracts. Deleted from `TODO.md`: every item whose component is code or a contract removed here, by category: the major initiatives on interpreter packages; the Interpreter, Boot and Guest memory bugs; State image items on the classification and version 2's loader words; Devices items on the removed device sections; Profile extractor and Decoder items whose only consumer was removed (catalog implementation status, `contracts.json`); security residuals on the work budget, the handler rules and clock-read counts; planned features in removed files. An item that also names a kept component is reworded to it | Spec | S2.0a | No document outside `docs/microcode-notes/` describes removed code as present; nothing links to a moved contract's old path; every `TODO.md` item names a component that exists |
-| S2.1a | `docs/machine-contract.md`, part 1: state (engine 3.1), one step (3.2), the four instruction classes, functional sources and destinations, ALU, BYTE and Q, with the facts of `cadr.json` | Spec | S0.15d, S0.15e | Reviewed against S0.12 and the H2 to H5 notes; every clause cites its fact |
-| S2.1b | `docs/machine-contract.md`, part 2: memory cycles and the map, the PDL buffer, the instruction stream and interrupts, the fetch source and its generation, the mode register, reset and the boot signal | Spec | S2.1a, S0.15f, S0.15g, S0.16b | Reviewed against S0.12 to S0.16 |
+| S2.1a | `docs/machine-contract.md`, part 1: state (engine 3.1), one step (3.2), the four instruction classes, functional sources and destinations, ALU, BYTE and Q, with the facts of `cadr.json` | Spec | S0.12a, S0.12b | Reviewed against S0.12; every clause cites its fact |
+| S2.1b | `docs/machine-contract.md`, part 2: memory cycles and the map, the PDL buffer, the instruction stream and interrupts, the fetch source and its generation, the mode register, reset and the boot signal | Spec | S2.1a, S0.12b | Reviewed against S0.12; a fact the follow-up experiments settle is updated in place |
 | S2.2a | `docs/device-contract.md` at register level, part 1, with the device table `profiles/100/devices.json` (register semantics; addresses agree with `io.json` and `cadr.json`): the device record's layout, the bus interface, interrupts, bus reset, the disk controller | Spec | S0.12b, S2.0b | Reviewed; every register cites its source |
 | S2.2b | `docs/device-contract.md` and `devices.json`, part 2: IOB (keyboard, mouse, clock, beeper), TV, Chaosnet interface | Spec | S2.2a | Same |
-| S2.3a | The machine structure of engine 3.1 replaces the interpreter's; the state image reader and writer in C and the validator `tools/state-image` in Ruby turned from version 2's sections to version 3's; libFuzzer target on the C reader; `make check-seeded` with the reader-rule seeds | Impl | S0.14a, S2.0a | Every reader rule, the PROM check included, has a rejected sample that both readers reject; with one rule's check removed from either reader, `make check-seeded` sees that rule's test fail; nothing reads version 2; the fuzz target builds |
-| S2.3b | Loading and saving version 3 images; `lm state`; the cut-at-every-step harness | Impl | S2.3a, S0.14c | Round-trips the oracle's version 3 exports; malformed images rejected; the harness passes at zero steps over each export, and fails with one CPU field left out of the writer |
-| S2.4a | Decode with tables generated from `cadr.json` (engine 3.8); the step function's skeleton in `src/cadr`; the ALU class and the output-bus shifts | Impl | S2.1a, S2.3b | H2 vectors pass; the seeds of engine 12's ALU row are caught |
-| S2.4b | BYTE, Q, the multiply and divide steps | Impl | S2.4a | H3 and H4 vectors pass; seeds caught (mask index off by one, Q shift direction swapped) |
-| S2.5a | JUMP, DISPATCH, the SPC stack, POPJ, OA modification; the counter of forms that arise only after OA modification (H12) | Impl | S2.4a | H5 sequencing vectors pass; the seeds of engine 12's sequencing row are caught |
-| S2.5b | The fetch source: control-store and dispatch-memory writes, the mode register, reset, the generation, the control-store digest and the lookup of the microload record | Impl | S2.5a, S2.1b | H5 write vectors, the fetch-source and the microload-record tests of engine 12 pass, with their seeds caught |
-| S2.6a | The physical store rewritten in place as the store and bus access (engine 8.1); the map; memory cycles; the histogram of bus addresses reached (H19) | Impl | S2.5a, S2.1b | H6a to H6d vectors pass; an unclaimed address answers as engine 8.1 gives; seeds caught (level-2 index without the level-1 entry, a faulted write performed) |
-| S2.6b | PDL buffer, instruction stream, interrupt control; the H18 count | Impl | S2.6a | H7, H8 and H17 vectors pass; the H18 count records a vector that reads a word the previous step wrote; seeds caught |
-| S2.7a | Run loop, budget (engine 9.3), stops (engine 10), the boundary record (engine 7.1); `lm run` and `lm trace` on version 3 | Impl | S2.4b, S2.5b, S2.6b | A budget cuts a run at the step it names; each stop reason is reached by a test |
-| S2.7b | `lm trace --micro`: the micro record | Impl | S2.7a, S0.14c | Over a vector it equals the oracle's micro record; with one field of the record swapped, the comparison fails |
-| S2.7c | `lm compare` and narrowing to a step (engine 7.3); the libFuzzer target that runs T0 from arbitrary control store and state for a bounded number of steps | Impl | S2.7b | A seeded wrong step is located to its step; the target builds, and the coordinator's run of its iteration budget is clean |
-| S2.7d | `docs/lockstep.md` rewritten: the commands, the boundary and micro records, narrowing, the roles of engine 4.4 | Impl | S2.7c | Reviewed; every command and record it describes has a test |
-| S2.8 | Fixture builder and runner for version 3 windows; windows built and committed; `docs/fixtures.md` rewritten | Impl | S2.7c | Every window passes, also under the cut-at-every-step harness; an exit image with one register, one map entry or one memory word changed is caught; a run that executes no steps fails on the boundary count |
-| S2.9 | T0 census: every control-store word of the PROM and `MCR1` decodes to a handler | Impl | S2.4b, S2.5b, S2.6b, S0.13 | Passes on both; a microload with one word changed to a reserved functional source is reported at that address |
+| S2.10 | Fork: micro trace: the cumulative step count on `D` and `I` trace lines, the micro record for a window, and the export at the first arrival of the micro-PC at an address (engine 7.5, changes 2 to 4), with the record format in `docs/micro-record.md` | Spec | S0.2, S0.12b, S0.13 | Two runs give identical output; the micro record of the PROM from power-on to its exit is produced and matches `docs/micro-record.md`; the step count reads back at each boundary |
+| S2.11 | Core 1: machine structure, decode, ALU, BYTE, Q: the machine structure of engine 3.1; decode with tables generated from `cadr.json` (engine 3.8); the step function's skeleton in `src/cadr`; the ALU class and the output-bus shifts; BYTE, Q, the multiply and divide steps | Impl | S0.12a, S0.12b | Unit tests cover each `cadr.json` clause of these classes; seeds caught (mask index off by one, Q shift direction swapped, the seeds of engine 12's ALU row) |
+| S2.12 | Core 2: `lm_step`, sequencing, fetch source, dispatch, SPC, OA: JUMP, DISPATCH, the SPC stack, POPJ, OA modification; the counter of forms that arise only after OA modification (H12); the fetch source: control-store and dispatch-memory writes, the mode register, reset, the generation, the control-store digest and the lookup of the microload record | Impl | S2.11, S2.1a | Unit tests cover each `cadr.json` clause of sequencing and the fetch source, with the fetch-source and microload-record tests of engine 12; seeds caught (the seeds of engine 12's sequencing row) |
+| S2.13 | Core 3: memory cycles, map, PDL buffer, bus access, unclaimed addresses: the physical store rewritten in place as the store and bus access (engine 8.1); the map; memory cycles; the PDL buffer and the instruction stream; the histogram of bus addresses reached (H19) and the H18 count | Impl | S2.11, S2.1b | Unit tests cover each `cadr.json` clause of memory cycles and the map; an unclaimed address answers as engine 8.1 gives; the H18 count records a step that reads a word the previous step wrote; seeds caught (level-2 index without the level-1 entry, a faulted write performed) |
+| S2.14 | Core 4: disk controller and bus interface registers: the bus interface, interrupt control and bus reset, rewritten in place at register level; the disk controller registers over the kept transfer and overlay, one budget unit per block moved | Impl | S2.13, S2.2a | Register tests (H11's cited part); a bus reset leaves the mode register and the generation as they were; a transfer moves the blocks the test names; with the CCW bound removed, the test's out-of-range list fails to stop; seeds caught (a register at the wrong address, an interrupt not latched) |
+| S2.15 | Micro lockstep runner: `lm_power_on` and the PROM image reader; the run loop, budget (engine 9.3) and stops (engine 10); `lm run --micro` against the fork's micro record, with the first divergence report of engine 4.4 | Impl | S2.12, S2.10 | A PROM image of the wrong size or digest is refused; a budget cuts a run at the step it names; each stop reason is reached by a test; a seeded wrong step is reported at its step with the differing upc or field |
 
-**Gate G1.**
+**Gate G1p.** T0 runs the PROM from power-on to its exit in micro-record lockstep with the oracle, natively: every step's upc and recorded state are equal. Needs S2.11 to S2.15.
+
+The packages below follow G1p. The S0.15 and S0.16 experiments settle facts that lockstep cannot reach and gate no S2 package.
+
+| ID | Package | Role | Needs | Done when |
+|---|---|---|---|---|
+| S2.3a | The state image reader and writer in C and the validator `tools/state-image` in Ruby turned from version 2's sections to version 3's; libFuzzer target on the C reader; `make check-seeded` with the reader-rule seeds | Impl | S0.14a, S2.0a, S2.11 | Every reader rule, the PROM check included, has a rejected sample that both readers reject; with one rule's check removed from either reader, `make check-seeded` sees that rule's test fail; nothing reads version 2; the fuzz target builds |
+| S2.3b | Loading and saving version 3 images; `lm state`; the cut-at-every-step harness | Impl | S2.3a, S0.14c | Round-trips the oracle's version 3 exports; malformed images rejected; the harness passes at zero steps over each export, and fails with one CPU field left out of the writer |
+| S2.7a | The boundary record (engine 7.1); `lm trace` on version 3 over the run loop of S2.15 | Impl | S2.15 | The boundary record equals the oracle's over a version 3 export; with one field swapped, the comparison fails |
+| S2.7c | `lm compare` and narrowing to a step (engine 7.3); the libFuzzer target that runs T0 from arbitrary control store and state for a bounded number of steps | Impl | S2.7a | A seeded wrong step is located to its step; the target builds, and the coordinator's run of its iteration budget is clean |
+| S2.7d | `docs/lockstep.md` rewritten: the commands, the boundary and micro records, narrowing, the roles of engine 4.4 | Impl | S2.7c | Reviewed; every command and record it describes has a test |
+| S2.8 | Fixture builder and runner for version 3 windows; windows built and committed; `docs/fixtures.md` rewritten | Impl | S2.7c, S2.3b | Every window passes, also under the cut-at-every-step harness; an exit image with one register, one map entry or one memory word changed is caught; a run that executes no steps fails on the boundary count |
+| S2.9 | T0 census: every control-store word of the PROM and `MCR1` decodes to a handler | Impl | S2.11, S2.12, S2.13, S0.13 | Passes on both; a microload with one word changed to a reserved functional source is reported at that address |
+
+**Gate G1.** Closes S2. S3 starts at G1p; G2 needs G1.
 
 ### S3: boot to the Listener
 
-The lockstep loop's first milestone is the PROM's exit: the state there
-equals the oracle's export (H9a, H9b; H9c by the micro record). Every
+The lockstep loop's first milestone is G1p, the PROM's exit; the state
+there equals the oracle's export (H9a, H9b; H9c by the micro record). Every
 lockstep run also compares T0's cumulative step count at each boundary
 with the oracle's (H1). S3.5s and S3.5i repeat until G2.
 
 | ID | Package | Role | Needs | Done when |
 |---|---|---|---|---|
-| S3.1 | Bus interface, interrupts and bus reset, rewritten in place at register level | Impl | G1, S2.2a | Register tests (H11's cited part); a bus reset leaves the mode register and the generation as they were; seeds caught (a register at the wrong address, an interrupt not latched) |
-| S3.2 | Disk controller registers over the kept transfer and overlay; one budget unit per block moved | Impl | S3.1 | Register tests; a transfer moves the blocks the test names; with the CCW bound removed, the test's out-of-range list fails to stop |
-| S3.3a | IOB (keyboard, mouse, clock, beeper) and TV registers, over the kept TV memory and dump | Impl | S3.1, S2.2b | Register tests, each interrupt reaching JUMP condition 5 |
-| S3.3b | Chaosnet interface registers | Impl | S3.1, S2.2b | Register tests; buffer lengths and indexes are checked, not masked |
-| S3.4a | `lm_power_on`, the PROM image reader, `lm_boot_signal`, `lm boot` | Impl | G1, S3.2, S3.3a, S3.3b, S0.16b | `lm boot` runs from power-on under lockstep and reports the first divergence or the PROM's exit; a PROM image of the wrong size or digest is refused; a boot signal on a machine stopped `FAULT` is refused |
+| S3.3a | IOB (keyboard, mouse, clock, beeper) and TV registers, over the kept TV memory and dump | Impl | S2.14, S2.2b | Register tests, each interrupt reaching JUMP condition 5 |
+| S3.3b | Chaosnet interface registers | Impl | S2.14, S2.2b | Register tests; buffer lengths and indexes are checked, not masked |
+| S3.4a | `lm_boot_signal`, `lm boot` | Impl | G1p, S3.3a, S3.3b, S0.16b | `lm boot` continues the lockstep run past the PROM's exit and reports the first divergence or the first macroinstruction; a boot signal on a machine stopped `FAULT` is refused |
 | S3.4b | *(conditional: S3.5s records that H9a fails)* The loader of engine 5.3, with a libFuzzer target over its microload parsing | Impl | S3.5s | The state at the first macroinstruction is compared with the oracle's and every differing word is listed by name; malformed microloads are rejected |
 | S3.5s | *(repeat)* Locate the first divergence of the lockstep boot from power-on and diagnose it (engine 4.4, steps 1 and 2) | Spec | S3.4a, or the previous S3.5i | A vector that fails on the engine as it stands, with the change to `cadr.json` or a contract and its citation, or the contract clause the vector shows |
 | S3.5i | *(repeat)* Fix the divergence from that output alone (engine 4.4, step 3) | Impl | its S3.5s | The vector fails before the fix and passes after, and the first divergence is at a later step |
@@ -319,13 +327,14 @@ and S3.5i pair.
 | Document | Content | Written in |
 |---|---|---|
 | `profiles/100/sources.lock` | Artifact URL, digest, license, role | S0.1; the committed fixtures in S0.13 |
-| `docs/reference.md`, `docs/source-map.md` | Oracle build and use, the fork's four changes; where evidence lives in the release | S0.2, S0.3; S0.14c |
+| `docs/reference.md`, `docs/source-map.md` | Oracle build and use, the fork's changes; where evidence lives in the release | S0.2, S0.3; S0.14c, S2.10 |
 | `profiles/100/evidence/` | One note per E and H experiment, with its vectors | S0.8 to S0.10, S0.15, S0.16, S3.9, S4.8, S6.3a, S6.8 |
 | `profiles/100/cadr.json` | Processor facts with citations: the microinstruction, the map, memory cycles, the bus map, interrupt control, the microload format | S0.12 |
 | `profiles/100/io.json` | Device register addresses and layouts, interrupt assignments, display geometry | S2.2 |
 | `docs/build.md` | Build, test, `check-seeded`, sanitizer and fuzz commands; which tests need the microload; the module build and its reproducibility check | S1.1, S0.13, S2.0a, S2.3a, S6.4a |
 | `docs/state-contract.md` | The elements of engine 3.1 with their widths; the framing, the version 3 sections and CPU record | S0.14a |
 | `docs/machine-contract.md` | The step, each instruction class, memory cycles, the instruction stream, the fetch source, reset | S2.1 |
+| `docs/micro-record.md` | The micro record format and the fork's micro trace | S2.10 |
 | `docs/device-contract.md` | Device registers, the device record's layout, each device's reset | S2.2 |
 | `docs/lockstep.md` | `lm run`, `lm trace`, `lm compare`; the boundary record and the micro record; narrowing a divergence; the roles of engine 4.4 | S2.7d |
 | `docs/fixtures.md` | Version 3 fixture windows, the builder, how a fixture runs | S2.8 |
