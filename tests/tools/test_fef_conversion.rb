@@ -11,6 +11,7 @@ require_relative "../../tools/lib/lm/gen/fef_layout"
 require_relative "../../tools/lib/lm/gen/address_layout"
 require_relative "../../tools/lib/lm/layout"
 require_relative "../../tools/lib/lm/objects"
+require_relative "../../tools/lib/lm/objects_table"
 require_relative "../../tools/lib/lm/word"
 
 # Transitional (docs/profile-datalog.md section 9, step A1): fef.json and
@@ -49,7 +50,7 @@ class TestFefConversion < Minitest::Test
   end
 
   def test_the_object_layout_reads_the_same_name_word_from_either_form
-    inputs = { objects: read_json("objects.json"), word: LM::Word.load(PROFILE) }
+    inputs = { objects: LM::ObjectsTable.load(PROFILE), word: LM::Word.load(PROFILE) }
     from_json = LM::Objects::Layout.new(fef: JSON_TABLE, **inputs)
     assert_equal from_json.fef_name_word, LM::Objects::Layout.new(fef: MODEL.table, **inputs).fef_name_word
   end

@@ -2,12 +2,11 @@
 # Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
 # frozen_string_literal: true
 
-require_relative "bit_field"
 require_relative "error"
 
 module LM
   # Reads objects out of a band's memory with the objects table
-  # (profiles/100/objects.json), the word table's fields and names (the
+  # (LM::ObjectsTable, profiles/100/objects.dl), the word table's fields and names (the
   # LM::Word model of word.dl) and the FEF name word (fef.json): the
   # regions of an area, the object boundaries in a region, and a symbol's
   # print name.
@@ -22,22 +21,13 @@ module LM
   module Objects
     class ObjectError < Error; end
 
-    # A byte field of a word; from refuses a table entry whose field is not
-    # inside a 32-bit word.
+    # A byte field of a word; from takes an objects table field, which
+    # rules/objects.dl has checked lies inside a 32-bit word.
     Field = Data.define(:position, :size) do
-      def self.from(entry)
-        position, size = entry.fetch("position"), entry.fetch("size")
-        raise ObjectError, "field #{entry["name"]} (#{position}, #{size}) is not inside a word" unless
-          BitField.valid?(position, size)
-
-        new(position:, size:)
-      end
+      def self.from(entry) = new(position: entry.fetch("position"), size: entry.fetch("size"))
 
       def of(word) = (word >> position) & ((1 << size) - 1)
     end
-
-    # Characters a string's word packs: one byte each, so at most four.
-    STRING_PACKING = 1..4
 
     # An object a region walk found: its address, size kind (the objects
     # table's, or the header type's name for a header) and words.
@@ -50,9 +40,6 @@ module LM
 
     # The facts a reader uses, gathered from the tables once.
     class Layout
-      # The objects table sections that dispatch on a value.
-      DISPATCHES = %w[representation list_words first_word header_types array_types].freeze
-
       attr_reader :pointer, :data_type, :cdr_code, :end_bit, :area_table, :thread_table,
                   :fef_name_word, :string_type, :per_word, :list_forward_words
 
@@ -62,20 +49,17 @@ module LM
         @field = ->(name) { fields.fetch(name) { raise ObjectError, "word table lacks #{name}" } }
         @pointer, @data_type, @cdr_code = @field.call("%%Q-POINTER"), @field.call("%%Q-DATA-TYPE"), @field.call("%%Q-CDR-CODE")
         @types = word.codes(:word_data_types)
-        lists = objects.fetch("region_lists")
+        # rules/objects.dl has checked the objects table: one size entry of
+        # kind list, every legal array type packing a nonzero count, and
+        # strings packing four characters a word.
+        table = objects.table
+        lists = table.fetch("region_lists")
         @end_bit = Field.from(lists.fetch("end_bit"))
         @area_table, @thread_table = lists.fetch("area_table").fetch("area"), lists.fetch("thread_table").fetch("area")
-        @dispatch = DISPATCHES.to_h { [_1, objects.fetch(_1)] }
-        @sizes = objects.dig("sizes", "entries").to_h { [[_1.fetch("dispatch"), _1.fetch("target")], _1] }
-        list = @sizes.values.find { _1.fetch("kind") == "list" }
-        raise ObjectError, "objects table sizes no list region" unless list
-
-        @list_forward_words = list.fetch("forward_words")
-        @string_type, @per_word = objects.fetch("strings").values_at("array_type", "elements_per_q")
-        raise ObjectError, "strings pack #{@per_word.inspect} characters per word" unless
-          @per_word.is_a?(Integer) && STRING_PACKING.cover?(@per_word)
-
-        check_packing(@dispatch.fetch("array_types"))
+        @dispatch = objects.dispatches.to_h { [_1, table.fetch(_1)] }
+        @sizes = table.dig("sizes", "entries").to_h { [[_1.fetch("dispatch"), _1.fetch("target")], _1] }
+        @list_forward_words = @sizes.values.find { _1.fetch("kind") == "list" }.fetch("forward_words")
+        @string_type, @per_word = table.fetch("strings").values_at("array_type", "elements_per_q")
         @fef_name_word = fef.dig("header_words", "entries").find { _1.fetch("name") == "%FEFHI-FCTN-NAME" }&.fetch("code")
         raise ObjectError, "fef table lacks %FEFHI-FCTN-NAME" unless @fef_name_word
       end
@@ -92,18 +76,6 @@ module LM
         raise ObjectError, "#{section} value #{value} (#{entry["name"]}) is illegal" if entry.fetch("action") == "illegal"
 
         @sizes.fetch([table.fetch("dispatch"), entry["target"]]).merge("name" => entry["name"], "entry" => entry)
-      end
-
-      private
-
-      # Every legal array type packs n > 0 elements per word or n < 0 words
-      # per element; a missing, zero or non-integer value would leave the
-      # size of its arrays undefined.
-      def check_packing(array_types)
-        bad = array_types.fetch("entries").find do
-          _1.fetch("action") != "illegal" && !(_1["elements_per_q"].is_a?(Integer) && _1["elements_per_q"].nonzero?)
-        end
-        raise ObjectError, "array type #{bad["name"]} packs #{bad["elements_per_q"].inspect} per word" if bad
       end
     end
 

@@ -38,12 +38,15 @@ module LM
       SIZE_KEYS = %w[dispatch target kind rule citation].freeze
       ENTRY_KEYS = %w[value name action citation].freeze
       ENTRY_OPTIONAL = %w[target executes_next words elements_per_q].freeze
+      # The document's size dispatches, in the order the facts write them;
+      # rules/objects.dl's objects_section requires each one's facts.
+      DISPATCHES = %w[representation list_words first_word header_types array_types].freeze
 
       module_function
 
       def write(document)
         expect(document, "objects", %w[table archive region_lists sizes symbol strings numbers] +
-                                    ObjectsTable::DISPATCHES)
+                                    DISPATCHES)
         raise ExtractError, "objects: the table is #{document["table"].inspect}" unless document["table"] == "objects"
 
         expect(document["archive"], "objects archive", %w[name sha256])
@@ -53,7 +56,7 @@ module LM
 
       def sections(document) = [
         Facts::Section.new(comment: "Region lists", facts: region_lists(document["region_lists"])),
-        *ObjectsTable::DISPATCHES.map do |section|
+        *DISPATCHES.map do |section|
           Facts::Section.new(comment: "The #{section} dispatch", facts: dispatch(section, document[section]))
         end,
         Facts::Section.new(comment: "Sizes", facts: sizes(document["sizes"])),

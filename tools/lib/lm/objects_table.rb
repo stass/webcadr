@@ -20,12 +20,15 @@ module LM
   # LM::Objects::Layout (tools/object-walk) read the dispatches, sizes and
   # values by key, so the loader rebuilds that shape, citations included,
   # rather than a model of each section that both readers would have to be
-  # rewritten for. metadata holds the exported metadata relations.
+  # rewritten for. dispatches and kinds are the rules' closed vocabularies,
+  # so the readers keep no lists of their own: the size dispatches in the
+  # table's order, and the size kinds in the order of the header's
+  # lm_obj_kind_t. metadata holds the exported metadata relations.
   #
   # Named ObjectsTable since LM::Objects is the object walker that reads
   # this table.
   module ObjectsTable
-    Model = Data.define(:table, :metadata)
+    Model = Data.define(:table, :dispatches, :kinds, :metadata)
 
     I = Integer
     S = String
@@ -71,13 +74,18 @@ module LM
 
     SCHEMA = { **TABLE, **Profile::Facts::METADATA }.freeze
 
+    # The closed vocabularies rules/objects.dl states, which the loader
+    # reads but no facts file may state.
+    VOCABULARY = {
+      "objects_section" => { name: Y, ordinal: I },
+      "objects_kind" => { name: Y, ordinal: I }
+    }.freeze
+
     # The relations documents.dl and objects.dl state; every other relation
     # is derived by the rules, so the facts cannot hold its rows.
     STATED = [*%w[document release_file commit pin document_note cites_by cite_lines cite_section cite_file
                   cite_bytes], *SCHEMA.keys].freeze
 
-    # The size dispatches, in the table's order.
-    DISPATCHES = %w[representation list_words first_word header_types array_types].freeze
     # A size entry's optional counts, each a relation of its own.
     SIZE_COUNTS = { "forward_words" => "objects_size_forward_words", "words" => "objects_size_words",
                     "boxed" => "objects_size_boxed", "unboxed" => "objects_size_unboxed",
@@ -105,18 +113,24 @@ module LM
 
     def load(profile_dir, **files)
       relations = Datalog.load(facts: facts(profile_dir, **files), rules: rules(profile_dir), stated: STATED,
-                               columns: SCHEMA)
-      Model.new(table: Reader.new(relations).table,
-                metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
+                               columns: { **SCHEMA, **VOCABULARY })
+      dispatches = names(relations.fetch("objects_section"))
+      Model.new(table: Reader.new(relations, dispatches:).table, dispatches:,
+                kinds: names(relations.fetch("objects_kind")), metadata: Profile::Facts::METADATA.keys.to_h { [_1, relations.fetch(_1)] })
     end
+
+    # The names of a vocabulary's rows, in ordinal order.
+    def names(rows) = rows.sort_by { _1[:ordinal] }.map { _1[:name].to_s }.freeze
+    private_class_method :names
 
     # Rebuilds the table's Hash from the checked relations. Every lookup is
     # by id or owner; the rules guarantee each row a lookup needs (one row
     # of each one-row relation, a part for every key, a citation for every
     # cited fact).
     class Reader
-      def initialize(relations)
+      def initialize(relations, dispatches:)
         @relations = relations
+        @dispatches = dispatches
         @digests = rows("cited_file").to_h { [_1[:file], _1[:sha256]] }
         @citations = rows("cite_line").group_by { _1[:fact] }
         @sources = by("source", :id)
@@ -127,7 +141,7 @@ module LM
       def table = {
         "table" => "objects", "archive" => one("archive").transform_keys(&:to_s),
         "region_lists" => region_lists,
-        **DISPATCHES.to_h { [_1, dispatch(_1)] },
+        **@dispatches.to_h { [_1, dispatch(_1)] },
         "sizes" => sizes, "symbol" => symbol, "strings" => strings, "numbers" => numbers
       }
 
@@ -214,6 +228,16 @@ module LM
           "entries" => ordered(rows("objects_size")).map { size(_1) } }
       end
 
+      # A size entry from its row and the rows keyed by its id. For example
+      #   objects_size(Z, 14, "D-SINFSH", bignum, "...").
+      #   objects_size_target(Z, "SINF-BIG").
+      #   objects_size_plus(Z, 1).                        (SIZE_COUNTS)
+      #   objects_size_part(Z, length_field, Z_length_field).  (SIZE_PARTS)
+      #   objects_field(Z_length_field, "...", P, S).  with its cite_line
+      # give {"dispatch" => "D-SINFSH", "target" => "SINF-BIG",
+      # "kind" => "bignum", "rule" => "...", "plus" => 1,
+      # "length_field" => {"name", "position", "size", "citation"},
+      # "citation" => Z's}.
       def size(row)
         id = row[:id]
         counts = SIZE_COUNTS.to_h { |key, relation| [key, column(relation, key: :size, owner: id, name: :words)] }

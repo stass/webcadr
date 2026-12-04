@@ -36,13 +36,14 @@ class TestObjectsConversion < Minitest::Test
     assert_equal JSON_TABLE.keys.sort, MODEL.table.keys.sort
   end
 
-  # gen-objects-table reads the table with symbol keys; the header it
-  # writes from the rebuilt table is the one it writes from the JSON.
-  def test_the_generator_writes_the_same_header_from_either_form
+  # gen-objects-table writes the committed header from the facts, and the
+  # same header from the JSON table in their place.
+  def test_the_generator_writes_the_committed_header_from_either_form
     layout = LM::Layout.load(PROFILE)
-    from_json, from_facts = [JSON.generate(JSON_TABLE), JSON.generate(MODEL.table)].map do
-      LM::Gen::ObjectsTable.call(JSON.parse(_1, symbolize_names: true), layout, profile: "100")
+    from_json, from_facts = [MODEL.with(table: JSON_TABLE), MODEL].map do
+      LM::Gen::ObjectsTable.call(_1, layout, profile: "100")
     end
+    assert_equal File.read(File.join(ROOT, "include/lm/objects_table.h")), from_facts
     assert_equal from_json, from_facts
   end
 
@@ -83,18 +84,19 @@ class TestObjectsConversion < Minitest::Test
     assert_raises(LM::Profile::ExtractError) { LM::Profile::ObjectsFacts.write(table) }
   end
 
-  # Each check the Ruby readers make of objects.json (tools/lib/lm/gen/
+  # Each check the Ruby readers made of objects.json (tools/lib/lm/gen/
   # objects_table.rb, LM::Objects::Layout) and each rule the extractor and
   # profiles/100/README.md state of the table, with the constraints that
-  # hold it. The size kinds, actions and word kinds the readers accept
-  # and the ranges they check (a dispatch's bits, an elements_per_q, a word
-  # count, a field's position and size, the packing of 1 to 4 characters)
-  # rest on rules/objects.dl's declarations. Checks that stay in Ruby are
-  # those against other tables: the representation dispatch's width
-  # against layout's %%REGION-REPRESENTATION-TYPE, the area C names, the
-  # word table's fields and the fef table's %FEFHI-FCTN-NAME; and those
-  # the extractor makes of the release sources (REPEAT counts, the
-  # instruction after a dispatch that sizes its entries).
+  # hold it; tests/tools/test_objects_rules.rb draws each one. The size
+  # kinds, actions and word kinds the readers accept and the ranges they
+  # checked (a dispatch's bits, an elements_per_q, a word count, a field's
+  # position and size, the packing of 1 to 4 characters) rest on
+  # rules/objects.dl's declarations. Checks that stay in Ruby are those
+  # against other tables: the representation dispatch's width against
+  # layout's %%REGION-REPRESENTATION-TYPE, the area C names, the word
+  # table's fields and the fef table's %FEFHI-FCTN-NAME; and those the
+  # extractor makes of the release sources (REPEAT counts, the instruction
+  # after a dispatch that sizes its entries).
   HOMES = {
     "every dispatch the walker follows is held" => %w[dispatch_held],
     "a dispatch of B bits has the entries 0 to 2^B - 1" => %w[entry_range entry_count],
@@ -115,6 +117,7 @@ class TestObjectsConversion < Minitest::Test
     "an entry's name is used once in its dispatch, so a name finds one entry" => %w[entry_name],
     "every cited sub-object is read, every source of its kind" => %w[part_joined site_kind dispatch_kind],
     "lists keep their order" => %w[ordinal_dense],
+    "a record has one citation, sizes and strings their confirm" => %w[cited_once confirmed],
     "a number's name makes a C macro name" => %w[c_name_length c_name_byte]
   }.freeze
 
@@ -149,7 +152,7 @@ class TestObjectsConversion < Minitest::Test
   # cites its fact, each dispatch header and site is a named source, and
   # the two confirms are on their sections.
   def json_metadata
-    cites, sources = [region_metadata, *T::DISPATCHES.map { dispatch_metadata(_1) }].transpose.map { _1.flatten(1) }
+    cites, sources = [region_metadata, *MODEL.dispatches.map { dispatch_metadata(_1) }].transpose.map { _1.flatten(1) }
     cites += sizes_cites + symbol_cites + numbers_cites
     cites << cite(:objects_strings, section("strings").fetch("citation"))
     {

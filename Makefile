@@ -216,8 +216,9 @@ $(BUILD)/gen/include/lm/transport_table.h: FORCE
 	$(RUBY) tools/gen-transport-table profiles/100/transport.json > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.json profiles/100/layout.dl profiles/100/documents.dl \
-		profiles/100/rules/metadata.dl profiles/100/rules/layout.dl FORCE
+$(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.dl profiles/100/rules/objects.dl \
+		profiles/100/layout.dl profiles/100/documents.dl profiles/100/rules/metadata.dl \
+		profiles/100/rules/layout.dl FORCE
 	@mkdir -p $(@D)
 	AWK="$(AWK)" $(RUBY) tools/gen-objects-table profiles/100 > $@.tmp
 	mv $@.tmp $@

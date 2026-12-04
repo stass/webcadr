@@ -125,6 +125,9 @@ module LM
         "#{fact.relation}(#{values.join(', ')})."
       end
 
+      # A value as a facts file writes it in a column of type; where names
+      # the column in an error. Public, so the rule tests edit facts as the
+      # writer spells them.
       def format_value(value, type, where)
         case value
         in Integer if type == Integer then integer(value, where).to_s
@@ -159,7 +162,7 @@ module LM
                             "underscores, and not #{RESERVED.join(', ')}"
       end
 
-      private_class_method :extracted, :header, :format_section, :comment_text, :format_fact, :format_value, :integer,
+      private_class_method :extracted, :header, :format_section, :comment_text, :format_fact, :integer,
                            :string, :symbol
     end
   end

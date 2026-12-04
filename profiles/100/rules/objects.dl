@@ -23,29 +23,32 @@
 % ---- Closed vocabularies ----
 
 % The size dispatches, and the size kinds each one's entries may reach:
-% the cases the walkers implement (LM::Gen::ObjectsTable's KINDS).
-#decl objects_section(name: symbol).
-objects_section(representation).
-objects_section(list_words).
-objects_section(first_word).
-objects_section(header_types).
-objects_section(array_types).
-#decl objects_kind(name: symbol).
-objects_kind(list).
-objects_kind(structure).
-objects_kind(continue).
-objects_kind(end).
-objects_kind(symbol).
-objects_kind(header).
-objects_kind(header_forward).
-objects_kind(body_forward).
-objects_kind(array).
-objects_kind(instance).
-objects_kind(fef).
-objects_kind(leader).
-objects_kind(constant).
-objects_kind(bignum).
-objects_kind(elements).
+% the cases the walkers implement. The readers take these lists from the
+% loader's model (LM::ObjectsTable), so they are stated only here. A
+% dispatch's ordinal is its place in the table and in objects_table.h; a
+% kind's is its place in the header's lm_obj_kind_t, after ILLEGAL.
+#decl objects_section(name: symbol, ordinal: 0..4) lone per name, lone per ordinal.
+objects_section(representation, 0).
+objects_section(list_words, 1).
+objects_section(first_word, 2).
+objects_section(header_types, 3).
+objects_section(array_types, 4).
+#decl objects_kind(name: symbol, ordinal: 0..14) lone per name, lone per ordinal.
+objects_kind(list, 0).
+objects_kind(structure, 1).
+objects_kind(continue, 2).
+objects_kind(end, 3).
+objects_kind(symbol, 4).
+objects_kind(header, 5).
+objects_kind(header_forward, 6).
+objects_kind(body_forward, 7).
+objects_kind(array, 8).
+objects_kind(instance, 9).
+objects_kind(fef, 10).
+objects_kind(leader, 11).
+objects_kind(constant, 12).
+objects_kind(bignum, 13).
+objects_kind(elements, 14).
 #decl objects_section_kind(section: objects_section, kind: objects_kind) lone per kind.
 objects_section_kind(representation, list).
 objects_section_kind(representation, structure).
@@ -228,12 +231,25 @@ text(I, T) :- objects_number_constant(I, _, T, _).
 
 % ordinal(List, Owner, Ordinal): the ordinals of each ordered list.
 #decl objects_ordinal(list: symbol, owner: symbol, ordinal: 0..1279).
+objects_ordinal(sections, objects_sections, K) :- objects_section(_, K).
+objects_ordinal(kinds, objects_kinds, K) :- objects_kind(_, K).
 objects_ordinal(sites, objects_region_lists, K) :- objects_site(_, K, _).
 objects_ordinal(site_symbols, S, K) :- objects_site_symbol(S, K, _).
 objects_ordinal(sizes, objects_sizes, K) :- objects_size(_, K, _, _, _).
 objects_ordinal(cells, objects_symbol, K) :- objects_cell(_, K, _, _).
 objects_ordinal(fields, objects_numbers, K) :- objects_number_field(_, K, _, _, _).
 objects_ordinal(constants, objects_numbers, K) :- objects_number_constant(_, K, _, _).
+
+% The facts and sources the loader rebuilds with their one line citation
+% (every fact but sizes, which rests on its entries), and the sections
+% it rebuilds with their confirm.
+#decl objects_cited(fact: symbol).
+objects_cited(I) :- objects_fact(I, R), R != objects_sizes.
+objects_cited(S) :- objects_site(S, _, _).
+objects_cited(S) :- objects_dispatch(S, _, _).
+#decl objects_confirmed(fact: fact).
+objects_confirmed(I) :- objects_sizes(I).
+objects_confirmed(I) :- objects_strings(I, _, _, _).
 
 % The facts that are sub-objects of a section or a size entry.
 #decl objects_part_fact(fact: fact).
@@ -248,8 +264,9 @@ objects_entry_in(E, S, D) :- objects_entry(E, H, _, _), objects_dispatch(H, S, _
 
 % reaches(Entry, Size): the size entry a legal entry reaches: a go
 % entry's by its dispatch table and target, a return's by its dispatch
-% table alone.
-#decl objects_reaches(entry: objects_entry, size: objects_size) lone per entry.
+% table alone. size_target_unique and size_return_unique below make it
+% at most one.
+#decl objects_reaches(entry: objects_entry, size: objects_size).
 objects_reaches(E, Z) :- objects_entry(E, _, _, go), objects_entry_in(E, _, D), objects_entry_target(E, T),
     objects_size(Z, _, D, _, _), objects_size_target(Z, T).
 objects_reaches(E, Z) :- objects_entry(E, _, _, return), objects_entry_in(E, _, D),
@@ -298,6 +315,12 @@ ordinal_dense :: :- objects_ordinal(L, O, K), K > 0, J = K - 1, not objects_ordi
 region_key :: :- objects_region_key(K, _), not objects_region_part(K, _).
 region_part :: :- objects_region_part(K, P), objects_region_key(K, R), not objects_fact(P, R).
 
+% A cited record has one line citation and a confirmed section its
+% confirm, the shape the loader rebuilds (rules/metadata.dl admits other
+% citation forms and several citations).
+cited_once :: :- objects_cited(F), C = count { cite_line(F, _, _) }, C != 1.
+confirmed :: :- objects_confirmed(F), not confirm(F, _).
+
 % Every sub-object is some key's part, so no cited record goes unread;
 % a site is named by its label and a dispatch by its dispatch table.
 part_joined :: :- objects_part_fact(P), not objects_region_part(_, P), not objects_size_part(_, _, P).
@@ -315,7 +338,7 @@ c_name_byte :: :- objects_c_name(_, N), byte_position(P), P <= length(N), C = su
 
 % Size dispatches: each section is held, and a dispatch on a field of B
 % bits has exactly the entries 0 to 2^B - 1.
-dispatch_held :: :- objects_section(S), not objects_dispatch(_, S, _).
+dispatch_held :: :- objects_section(S, _), not objects_dispatch(_, S, _).
 entry_range :: :- objects_entry(_, H, V, _), objects_dispatch(H, _, B), objects_two_to(B, N), V >= N.
 entry_count :: :- objects_dispatch(H, _, B), objects_two_to(B, N), C = count { objects_entry(_, H, _, _) }, C != N.
 entry_name :: :- objects_entry_name(A, N), objects_entry_name(B, N), A != B, objects_entry(A, H, _, _),

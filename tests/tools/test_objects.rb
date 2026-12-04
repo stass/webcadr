@@ -5,17 +5,19 @@
 require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/objects"
+require_relative "../../tools/lib/lm/objects_table"
 require_relative "../../tools/lib/lm/word"
 
-# Reads invented memory with the profile's objects, word (as LM::Word
-# loads it) and fef tables: every address, region number, length and
-# character below is made up.
+# Reads invented memory with the profile's objects (as LM::ObjectsTable
+# loads it), word (as LM::Word loads it) and fef tables: every address,
+# region number, length and character below is made up.
 class TestObjects < Minitest::Test
   O = LM::Objects
   PROFILE = File.expand_path("../../profiles/100", __dir__)
-  TABLES = %w[objects fef].to_h { [_1, JSON.parse(File.read(File.join(PROFILE, "#{_1}.json")))] }.freeze
+  TABLES = %w[fef].to_h { [_1, JSON.parse(File.read(File.join(PROFILE, "#{_1}.json")))] }.freeze
+  OBJECTS = LM::ObjectsTable.load(PROFILE)
   WORD = LM::Word.load(PROFILE)
-  LAYOUT = O::Layout.new(objects: TABLES["objects"], word: WORD, fef: TABLES["fef"])
+  LAYOUT = O::Layout.new(objects: OBJECTS, word: WORD, fef: TABLES["fef"])
   CODES = %i[word_data_types word_header_types word_array_types word_cdr_codes].map { WORD.codes(_1) }.reduce(:merge).freeze
   STRUCTURE = 1
   LIST = 0
@@ -71,7 +73,7 @@ class TestObjects < Minitest::Test
   # One object of each kind, laid out from 1000, with an instance
   # descriptor at 5000 whose size word holds 3.
   def structure_words
-    size_word = TABLES.dig("objects", "sizes", "entries").find { _1["kind"] == "instance" }.dig("size_word", "word")
+    size_word = OBJECTS.table.dig("sizes", "entries").find { _1["kind"] == "instance" }.dig("size_word", "word")
     objects = [
       [word("DTP-SYMBOL-HEADER", 7000), 0, 0, 0, 0],
       [header("%HEADER-TYPE-FEF"), word("DTP-FIX", 4), 0, 0],
@@ -183,9 +185,8 @@ class TestObjects < Minitest::Test
     words[4000 + name_word] = word("DTP-LIST", 4500)
     assert_equal "(GLUE FROB #<#{code("DTP-FIX")} 11>)", O.function_name(memory(words), LAYOUT, fef: 4000)
   end
-  def copy(name) = JSON.parse(JSON.generate(TABLES.fetch(name)))
 
-  def build_layout(objects: TABLES["objects"], word: WORD) = O::Layout.new(objects:, word:, fef: TABLES["fef"])
+  def build_layout(word: WORD) = O::Layout.new(objects: OBJECTS, word:, fef: TABLES["fef"])
 
   def test_a_word_table_without_the_pointer_field_is_refused
     fields = WORD.list(:word_q_fields)
@@ -194,15 +195,13 @@ class TestObjects < Minitest::Test
     assert_match(/word table lacks %%Q-POINTER/, error.message)
   end
 
-  def test_packing_values_are_checked_when_the_layout_is_built
-    [0, 5, "4"].each do |bad|
-      objects = copy("objects").tap { _1["strings"]["elements_per_q"] = bad }
-      assert_raises(O::ObjectError) { build_layout(objects:) }
-    end
-    [0, "8", 2.5, nil].each do |bad|
-      objects = copy("objects")
-      objects.dig("array_types", "entries").find { _1.key?("elements_per_q") }["elements_per_q"] = bad
-      assert_raises(O::ObjectError) { build_layout(objects:) }
+  # The layout reads the dispatches the model names (rules/objects.dl's
+  # objects_section); the table's checks are the rules' constraints
+  # (tests/tools/test_objects_rules.rb).
+  def test_the_layout_sizes_a_legal_value_of_every_dispatch
+    OBJECTS.dispatches.each do |section|
+      legal = OBJECTS.table.dig(section, "entries").find { _1["action"] != "illegal" }
+      assert_equal legal["name"], LAYOUT.size_of(section, legal["value"])["name"], section
     end
   end
 end

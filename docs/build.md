@@ -273,15 +273,19 @@ fails rather than write output from a malformed one. The set:
   not implement, or whose direct-address rule is not the map-bit-set
   outcome at or above `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`.
 * `include/lm/objects_table.h`, which `tools/gen-objects-table`
-  (`tools/lib/lm/gen/objects_table.rb`) writes from
-  `profiles/100/objects.json` and `layout.dl`: the size dispatches of
-  STRUCTURE-INFO as rule arrays with each size kind's values, the
-  region-list encoding, REGION-BITS' representation type, the area
-  numbers, and the symbol and string layout that the object walker
-  (`src/core/objects.c`) reads. The generator refuses a size kind the
+  (`tools/lib/lm/gen/objects_table.rb`) writes from the facts
+  `profiles/100/objects.dl`, checked by `profiles/100/rules/objects.dl`,
+  and `layout.dl` (both run by the vendored awklog with `$(AWK)`): the
+  size dispatches of STRUCTURE-INFO as rule arrays with each size kind's
+  values, the region-list encoding, REGION-BITS' representation type,
+  the area numbers, and the symbol and string layout that the object
+  walker (`src/core/objects.c`) reads. The rules refuse a size kind the
   walker does not implement, a dispatch that reaches another dispatch's
   kind or does not cover its field, a symbol layout that differs from its
-  size rule, and a string packing other than a byte a character.
+  size rule, and a string packing other than a byte a character; the
+  generator refuses a representation dispatch of another width than
+  layout's `%%REGION-REPRESENTATION-TYPE` and an area name that is not
+  a C name.
 * `include/lm/state_layout.h`, which `tools/gen-state-layout`
   (`tools/lib/lm/gen/state_layout.rb`, over the model of
   `tools/lib/lm/state_layout.rb`) writes from the facts

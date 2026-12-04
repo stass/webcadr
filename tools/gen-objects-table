@@ -10,21 +10,22 @@
 #
 #   tools/gen-objects-table profiles/100 > include/lm/objects_table.h
 #
-# It reads PROFILE-DIR/objects.json and PROFILE-DIR/layout.dl (LM::Layout,
-# which runs the vendored awklog with $AWK).
+# It reads PROFILE-DIR/objects.dl (LM::ObjectsTable) and
+# PROFILE-DIR/layout.dl (LM::Layout), which run the vendored awklog with
+# $AWK.
 #
 # The header is committed; `make generate` rewrites it and `make check`
 # fails while it differs from this script's output.
 
-require "json"
 require_relative "lib/lm/gen/objects_table"
 require_relative "lib/lm/layout"
+require_relative "lib/lm/objects_table"
 
 abort "usage: tools/gen-objects-table PROFILE-DIR" unless ARGV.size == 1
 profile_dir = ARGV.first
 begin
-  objects = JSON.parse(File.read(File.join(profile_dir, "objects.json")), symbolize_names: true)
-  print LM::Gen::ObjectsTable.call(objects, LM::Layout.load(profile_dir), profile: File.basename(File.expand_path(profile_dir)))
-rescue LM::Error, JSON::ParserError, SystemCallError => e
+  print LM::Gen::ObjectsTable.call(LM::ObjectsTable.load(profile_dir), LM::Layout.load(profile_dir),
+                                   profile: File.basename(File.expand_path(profile_dir)))
+rescue LM::Error, SystemCallError => e
   abort "gen-objects-table: #{e.message}"
 end
