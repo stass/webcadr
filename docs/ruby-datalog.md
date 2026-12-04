@@ -7,7 +7,7 @@ columns. It checks and serves the profile tables
 ([profile tables as Datalog facts](profile-datalog.md)) and is written to
 stand alone, so it can later be published as a gem.
 
-"Strata" is a working name (section 13). Everything this document says
+The engine is named Strata (section 13). Everything this document says
 about Strata's own speed and size is **provisional** until experiment E1
 (section 10) has run; each such value says so, and says what happens if
 E1 does not confirm it.
@@ -707,30 +707,30 @@ residual, that no guard proves a new row right, is unchanged.
   line of CLAUDE.md. It is written from this design and its own
   reference; no awklog source is copied into it.
 
-## 13. Open decisions
+## 13. Decisions
 
-1. **The name.** "Strata" is a working name; whether the gem name is
-   free is unchecked. The file suffix stays `.dl`, though no other
-   Datalog engine reads the files. *Recommendation:* settle the name
-   before the first table moves; keep `.dl`.
-2. **The integer range.** Magnitude below 2^64 holds every 64-bit word,
-   signed or unsigned, so a mask needs no splitting. The alternatives are
-   awklog's 2^53 - 1 (no gain in Ruby) and unbounded integers with a bit
-   limit (one more limit to explain). *Recommendation:* below 2^64.
-3. **The statement words.** `head if body.` and `forbid label if body.`
-   read as sentences beside Ruby-style values; `head :- body.` is what a
-   Datalog reader expects. *Recommendation:* `if` and `forbid`.
-4. **The rows of a violation.** `Violation#rows` (the rows a `forbid`'s
-   atoms matched, for the least match in row order) lets a test assert
-   that a violation is about the row it edited and gives each row's
-   source line, at one array per violation. *Recommendation:* keep it.
-5. **E1's thresholds.** Section 10 asks for "not slower, a column named
-   once, no process per case". The owner may want a margin (loads at
-   least twice as fast, say) to justify owning an engine.
-   *Recommendation:* the stated gates, with the engine's size reported
-   beside them.
+The owner settled these; each states its reason so a later change can
+weigh it.
+
+1. **The name is Strata**, and the file suffix stays `.dl`, though no
+   other Datalog engine reads the files.
+2. **Integers have magnitude below 2^64.** That holds every 64-bit word,
+   signed or unsigned, so a mask needs no splitting. awklog's 2^53 - 1
+   gains nothing in Ruby, and unbounded integers would need one more
+   limit to explain.
+3. **Statements read `head if body.` and `forbid label if body.`** The
+   form is Ruby's modifier `if`, which a reader of the Ruby-literal
+   values already parses, and `:-` would lex as the Ruby symbol `:-` in a
+   language whose symbols are written `:name`.
+4. **A violation keeps its rows.** `Violation#rows` holds the rows a
+   `forbid`'s atoms matched, for the least match in row order, so a test
+   can assert a violation is about the row it edited and each row gives
+   its source line, at one array per violation.
+5. **E1's gates are those of section 10:** models equal, headers
+   byte-identical, a column named once, no process per case, not slower;
+   the engine's size is reported beside them.
 6. **A fact stated twice is always a finding**, not an opt-in per
-   relation. *Recommendation:* always; no table needs to restate a row.
+   relation; no table needs to restate a row.
 
 ## 14. Risks
 

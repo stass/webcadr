@@ -207,22 +207,17 @@ that falls outside or between its packages.
 
 ### Profile extractors
 
-- [Medium] tests/tools/test_*_rules.rb: each table's negative tests carry
-  their own fact editor and an `assert_violates` that only checks the
-  expected label appears in the error, so a case whose edit also breaks
-  something else still passes. Write one shared harness: a fact editor
-  driven by `awklog -d`'s schema (edit by relation and id, failing when an
-  edit selects no row) and an assertion that every stderr line is a
-  violation of the expected label(s); move every rules test onto it and
-  fix the cases it exposes. awklog leaves `#expect` out until such a
-  harness has covered a few tables (upstream's reasoning, 2026-12-04).
-- [Low] profiles/100/*.dl, tools/lib/lm/profile/facts.rb, the loaders:
-  adopt awklog's named arguments, fact blocks, joined string literals,
-  `matches` and `distinct` (vendored at fa9948d): the facts writer emits
-  named arguments in blocks and wraps long strings; hand tables (cadr,
-  devices) are rewritten once; byte-by-byte tag, digest and name checks
-  become `matches`; loaders take their column lists from `awklog -d`.
-  After the conversions in flight land.
+- [Medium] tools/lib/strata, tests/tools/strata: experiment E1 of
+  docs/ruby-datalog.md (section 10): write Strata's language reference,
+  build the engine and its tests, port `devices` and `layout` with their
+  loaders and rules tests, and measure against profile-datalog.md section
+  10. Start after the isa, fef and objects conversions land. Two items
+  wait on its outcome: the shared rules-test harness (today each table's
+  `assert_violates` only checks that its label appears, so a case whose
+  edit also breaks something else still passes) and adopting awklog's
+  named arguments, blocks, `matches` and `distinct`. If E1 wins, both
+  come with the migration (section 11); if it loses, both are done on
+  awklog as section 10 says.
 - [Low] profiles/100/sources.lock, docs/compatibility.md: the CADR
   schematics index (design.md reference 3) and its sheet images, which
   compatibility.md cites as `board/sheet`, have no `sources.lock` entry,
