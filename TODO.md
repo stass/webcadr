@@ -55,11 +55,45 @@ that falls outside or between its packages.
   for the run; give replay a sink instead of a backend.
 - [Low] E12 (`profiles/100/evidence/E12.md`, Open): the 60-cycle handler
   (the Chaosnet retry, the disk idle count, `TRACK-MOUSE`, the
-  sequence-break clock) and the
-  microcode mouse path are unobserved; the fork runs them because it sets
-  the TV vertical flag at every tick, so a watched run (method in E12)
-  over a boot and session would observe them and settle the mouse and
-  clock rows; the S4.2 pointer session is such a run for the mouse.
+  sequence-break clock) and the microcode mouse path run at an idle
+  Listener only after `(si:setup-cpt)` sets the TV's interrupt enable
+  (E12, Idle mouse tracking); a watched run (method in E12) of such a
+  session would observe them and settle the mouse and clock rows; the
+  S4.2 pointer session is such a run for the mouse.
+- [High] usim fork (`tv.c`, `ucode.c`) and T0 (the TV and bus-interface
+  devices; `devices.json` `tv` `vertical_interrupt`, `interrupts`
+  `xbus_line`; docs/device-contract.md 4, 8.2): the TV's Xbus request
+  is latched into interrupt-status bit 14 at a tick and falls only at a
+  disk command write, where the CADR requests exactly while mode bits 3
+  and 4 are both set (E12, TV frame interrupt: the schematics). Once
+  `(si:setup-cpt)` sets bit 3, as any mouse session must, every
+  `INTRX0` that clears bit 4 leaves the model interrupting again at each
+  interrupt check until a disk command write that clears it (a write of
+  0, or one with bits 11 and 10 clear; contract 4). Make bit 14 the
+  request line, computed where it is read (the 766040 read and the
+  processor's interrupt check) rather than stored: a disk-owned latch
+  with `xbus_line`'s set and clear rules, OR the TV's level, mode bit 3
+  AND bit 4. Do it in the fork (`set_interrupt_status_reg` caches the
+  request in `interrupt_pending_flag`, `ucode.c` 126-131) and in T0
+  together; the disk latch becomes its own field of the device record
+  (contract 2, the `BUSI` `interrupt_status` mask; a
+  docs/state-contract.md format note). Tests: a mode write clearing bit
+  4 drops bit 14 with no disk request held; a disk command write while
+  the TV level holds leaves it set; a bus reset clearing bit 4 drops
+  the TV's part. Update `devices.json` `tv` `vertical_interrupt` and
+  `interrupts` `xbus_line`, and contract sections 2, 3 (the 766040
+  read), 4, 5 (bus reset), 6.7 and 8.2, in the same change.
+- [High] `profiles/100/evidence/E12.md` (Idle mouse tracking, run `b1`;
+  `/Volumes/Optaine/lispm/s43-idle/`): after
+  `(si:setup-cpt)` and the v1 mouse lines the System menu appears and the
+  reference halts in `ILLOP` from `QBRAT`'s data-type dispatch at count
+  170,721,851; runs without the clicks do not halt. Specification-role
+  diagnosis: a micro record from count 170,400,000 (the first press) to
+  the halt, with the interrupt-status and TV mode at each `INTR` entry
+  (sampled, since the latched request makes the entries many), shows whether the
+  latched request above or something else puts a bad data type in
+  `M-T`. The S4.2 pointer session (docs/todo-mouse.md section 2) waits
+  on it.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer
@@ -871,9 +905,11 @@ that falls outside or between its packages.
 ## Planned features
 
 - [Medium] tests/integration/test_s4_windows.rb: S4.2's scripted pointer
-  session (plan.md) cannot be written until the fork's mouse item lands;
+  session (plan.md) cannot be written until the fork's mouse item lands
+  and the E12 run `b1` halt is explained;
   test_s4_windows.rb drives the window system from the keyboard only.
-  docs/todo-mouse.md section 2 sketches it: home the cursor, move it,
+  docs/todo-mouse.md section 2 sketches it: run `(si:setup-cpt)`, home
+  the cursor, move it,
   click the right button twice for the System menu, and compare in
   lockstep with the reference.
 - [Low] tools/lm/micro_machine.c, include/lm/cadr_chaos.h: no Chaosnet

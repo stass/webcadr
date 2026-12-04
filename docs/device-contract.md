@@ -502,7 +502,12 @@ microcode.
 The guest polls the counters. The 60-cycle work of the Xbus interrupt
 handler calls `TRACK-MOUSE` (`uc-interrupt` 320), so it runs at an
 interrupt entry after a tick, not at every tick (section 8.2;
-`profiles/100/evidence/E12.md`). Unless the cursor is disabled
+`profiles/100/evidence/E12.md`). At an idle Listener the only such entry
+is the TV's frame interrupt, which needs mode bit 3; System 100 sets it
+only in `SI:SETUP-CPT` (called directly, by `TV:SET-TV-SPEED`, or by
+`LISP-REINITIALIZE` from the user), never in a boot, so after a boot the
+counters are read only at disk completions until the guest runs
+`(si:setup-cpt)` (E12, Idle mouse tracking). Unless the cursor is disabled
 (`A-MOUSE-CURSOR-STATE` 0, `uc-track-mouse` 137-139) it reads 764104
 and then 764106 (140-148). When bits 12-14 differ from its last reading
 it sets `A-MOUSE-WAKEUP` and appends the microsecond clock,
@@ -649,7 +654,8 @@ arbitrates the Unibus, when no Unibus channel is ready (`uc-interrupt`
 its 60-cycle work: Chaosnet retry, disk idle time, mouse tracking and
 the sequence-break clock (`uc-interrupt` 307-327). Nothing in a boot
 sets bit 3 (E12), so that work runs at the next such entry after a
-tick.
+tick. `SI:SETUP-CPT` sets bits 3 and 2 of the main TV's mode (E12, Idle
+mouse tracking), after which the frame interrupt itself enters `INTRX0`.
 
 On the CADR the sync program sets the flag once per frame, and the
 request is bit 3 and the flag, held as a level (schematic sheets
@@ -664,7 +670,11 @@ nothing in the model until the next tick; a mode write or a bus reset
 that clears bit 3 or bit 4 after a request ends the CADR's request but
 leaves bit 14 set; and a disk command write that clears bit 14 while
 bits 3 and 4 are still set leaves the CADR requesting. Every difference
-needs bit 3, which nothing in a boot sets (E12).
+needs bit 3, which nothing in a boot sets and `(si:setup-cpt)` does
+(E12), so a session that uses the mouse reaches the second and third:
+after each `INTRX0` that clears bit 4 the CADR stops requesting, while
+the model's bit 14 stays set until a disk command write that clears it
+(section 4).
 
 ### 8.3 Display, power-on and bus reset
 
