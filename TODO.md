@@ -45,24 +45,22 @@ that falls outside or between its packages.
 - [Medium] usim fork: in replay the local Chaosnet backend still queues
   answers to the guest's requests that are never polled, so its queue grows
   for the run; give replay a sink instead of a backend.
-- [High] usim fork (`tv.c`) and src/cadr/tv.c: adopt the CADR's TV
-  vertical flag, two deviations (`vertical_interrupt`, `bus_reset` `tv`;
-  E12, TV frame interrupt: the schematics). The CADR sets mode bit 4 at
-  every frame whatever bit 3 holds and raises the Xbus interrupt only
-  while bit 3 is also set; a bus reset clears bit 4 and nothing else. usim
-  sets bit 4 only with bit 3 set, so `INTRX0` never finds it and the
-  60-cycle work (`TRACK-MOUSE`, the disk idle count, the sequence-break
-  clock, the Chaosnet wake-up after a transmit abort) never runs in the
-  reference. Fork change: `tv_assert_interrupt` sets bit 4 at every tick
-  and calls `assert_xbus_interrupt` only when bit 3 is set;
-  `tv_bus_reset` clears bit 4. T0's `lm_cadr_tv_tick` and bus reset
-  change the same way in the same landing, since lockstep compares them
-  (with include/lm/cadr_tv.h and tests/unit/test_cadr_tv.c, which state
-  and test the current behaviour). The change starts the 60-cycle work,
-  the sequence-break clock included, in every reference run, so the
-  lockstep sessions (G2, S4.2, S4.3), the H18/H19 measurements and the
-  Listener checkpoint are re-recorded after it, and the E12 mouse and
-  clock observations re-run.
+- [High] usim fork (`tv.c`): adopt the CADR's TV vertical flag, two
+  deviations (`vertical_interrupt`, `bus_reset` `tv`; E12, TV frame
+  interrupt: the schematics), which T0's src/cadr/tv.c already follows.
+  The CADR sets mode bit 4 at every frame whatever bit 3 holds and raises
+  the Xbus interrupt only while bit 3 is also set; a bus reset clears bit
+  4 and nothing else. usim sets bit 4 only with bit 3 set, so `INTRX0`
+  never finds it and the 60-cycle work (`TRACK-MOUSE`, the disk idle
+  count, the sequence-break clock, the Chaosnet wake-up after a transmit
+  abort) never runs in the reference. Fork change: `tv_assert_interrupt`
+  sets bit 4 at every tick and calls `assert_xbus_interrupt` only when bit
+  3 is set; `tv_bus_reset` clears bit 4. Until the fork adopts it, the
+  lockstep sessions diverge from T0 at the first Xbus interrupt entry
+  after a tick. The change starts the 60-cycle work, the sequence-break
+  clock included, in every reference run, so the lockstep sessions (G2,
+  S4.2, S4.3), the H18/H19 measurements and the Listener checkpoint are
+  re-recorded after it, and the E12 mouse and clock observations re-run.
 - [Medium] usim fork: only the Chaosnet interface holds its interrupt
   request until the bus interface is free. Every other device
   (`assert_unibus_interrupt` for keyboard 260, mouse 264, interval timer

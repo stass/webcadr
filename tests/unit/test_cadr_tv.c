@@ -191,29 +191,72 @@ LM_TEST(cadr_tv_tick_with_enable_sets_the_flag_and_reaches_the_request)
 	reg_write(MODE, LM_CADR_TV_MODE_INTERRUPT_ENABLE);
 	LM_CHECK(tv.state.mode == LM_CADR_TV_MODE_INTERRUPT_ENABLE);
 	LM_CHECK(interrupt_requested());
+	/* With the latch taken, the next tick raises again. */
+	memory.busi.interrupt_status = 0;
+	lm_cadr_tv_tick(&tv);
+	LM_CHECK(memory.busi.interrupt_status & LM_CADR_INTERRUPT_XBUS);
 }
 
-LM_TEST(cadr_tv_tick_without_enable_and_a_guest_flag_raise_nothing)
+LM_TEST(cadr_tv_tick_without_enable_sets_the_flag_and_raises_nothing)
 {
 	setup();
-	reg_write(MODE, LM_CADR_TV_MODE_VERTICAL);
-	LM_CHECK(!interrupt_requested());
+	reg_write(MODE, LM_CADR_TV_MODE_BLACK_ON_WHITE);
 	lm_cadr_tv_tick(&tv);
+	LM_CHECK(tv.state.mode == (LM_CADR_TV_MODE_BLACK_ON_WHITE | LM_CADR_TV_MODE_VERTICAL));
+	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!interrupt_requested());
+}
+
+LM_TEST(cadr_tv_flag_stays_set_until_the_guest_writes_it_clear)
+{
+	setup();
+	lm_cadr_tv_tick(&tv);
+	lm_cadr_tv_tick(&tv);
+	LM_CHECK(reg_read(MODE) == LM_CADR_TV_MODE_VERTICAL);
 	LM_CHECK(tv.state.mode == LM_CADR_TV_MODE_VERTICAL);
+	reg_write(MODE, 0);
+	LM_CHECK(tv.state.mode == 0);
 	LM_CHECK(memory.busi.interrupt_status == 0);
 }
 
-LM_TEST(cadr_tv_power_on_clears_every_field_and_bus_reset_none)
+LM_TEST(cadr_tv_guest_write_of_the_flag_raises_nothing)
 {
 	setup();
-	tv.state.mode = 1;
+	reg_write(MODE, LM_CADR_TV_MODE_VERTICAL);
+	LM_CHECK(tv.state.mode == LM_CADR_TV_MODE_VERTICAL);
+	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!interrupt_requested());
+	/* The request is the tick's, not the level of bits 3 and 4 (8.2). */
+	reg_write(MODE, LM_CADR_TV_MODE_INTERRUPT_ENABLE | LM_CADR_TV_MODE_VERTICAL);
+	LM_CHECK(memory.busi.interrupt_status == 0);
+	LM_CHECK(!interrupt_requested());
+}
+
+LM_TEST(cadr_tv_bus_reset_clears_only_the_flag)
+{
+	/* Every mode bit but the flag, bits 3-0 among them. */
+	uint32_t others = ~LM_CADR_TV_MODE_VERTICAL;
+
+	setup();
+	tv.state.mode = UINT32_MAX;
 	tv.state.sync_pointer = 2;
 	tv.state.vertical_spacing = 3;
 	tv.state.sync_ram[07777] = 4;
 	tv.state.memory[077777] = 5;
 	lm_cadr_memory_reset(&memory, LM_CADR_RESET_BUS);
-	LM_CHECK(tv.state.mode == 1 && tv.state.sync_pointer == 2 && tv.state.vertical_spacing == 3 &&
+	LM_CHECK(tv.state.mode == others);
+	LM_CHECK(tv.state.sync_pointer == 2 && tv.state.vertical_spacing == 3 &&
 	         tv.state.sync_ram[07777] == 4 && tv.state.memory[077777] == 5);
+}
+
+LM_TEST(cadr_tv_power_on_clears_every_field)
+{
+	setup();
+	tv.state.mode = LM_CADR_TV_MODE_VERTICAL | 1u;
+	tv.state.sync_pointer = 2;
+	tv.state.vertical_spacing = 3;
+	tv.state.sync_ram[07777] = 4;
+	tv.state.memory[077777] = 5;
 	lm_cadr_memory_reset(&memory, LM_CADR_RESET_POWER_ON);
 	LM_CHECK(record_is_zero());
 }

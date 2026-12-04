@@ -10,10 +10,10 @@
  * through the bus access, which hands both ranges to lm_cadr_tv_t's slot;
  * a map entry naming physical page 36000 reaches the memory through the
  * same bus access (tv_page_rule). The host tells the TV of each 60 Hz tick
- * (lm_cadr_tv_tick()), at which, with mode bit 3 set, the TV sets mode
- * bit 4 and raises the Xbus interrupt through the funnel of
- * lm/cadr_memory.h. The host's display reads state.memory and state.mode
- * bit 2 and changes nothing (display).
+ * (lm_cadr_tv_tick()), at which the TV sets mode bit 4, the vertical
+ * flag, and, with mode bit 3 set, raises the Xbus interrupt through the
+ * funnel of lm/cadr_memory.h. The host's display reads state.memory and
+ * state.mode bit 2 and changes nothing (display).
  *
  * Bounds. The memory is a fixed array exactly as long as its address
  * range, indexed by the address's offset after the range check; the sync
@@ -48,7 +48,8 @@
  * The TVDS block of the device record (device contract 2; devices.json
  * tv devs_fields), in its order; the pad field is the record's. The guest
  * changes every field through the registers; the tick sets mode bit 4;
- * power-on clears every field; the bus reset changes nothing.
+ * power-on clears every field; the bus reset clears mode bit 4 and
+ * nothing else.
  */
 typedef struct lm_cadr_tvds {
 	uint32_t mode;                                      /* 32 bits */
@@ -72,8 +73,9 @@ typedef struct lm_cadr_tv {
 bool lm_cadr_tv_init(lm_cadr_tv_t *tv, lm_cadr_memory_t *memory);
 
 /*
- * One 60 Hz tick (vertical_interrupt): with mode bit 3 set, mode bit 4
- * sets and the Xbus interrupt is raised; with bit 3 clear nothing changes.
+ * One 60 Hz tick (vertical_interrupt): mode bit 4 sets whatever bit 3
+ * holds, and stays set until the guest writes it clear or a bus reset
+ * clears it; with mode bit 3 set the Xbus interrupt is also raised.
  */
 void lm_cadr_tv_tick(lm_cadr_tv_t *tv);
 

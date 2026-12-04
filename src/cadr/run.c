@@ -198,7 +198,7 @@ boundary_work(lm_cadr_t *m, const lm_cadr_run_t *run)
 
 		/*
 		 * Every period vtime has passed is one count of the line
-		 * clock, but the TV raises one interrupt (docs/reference.md,
+		 * clock, but the TV ticks once (docs/reference.md,
 		 * Deterministic mode). line_clock counts modulo 65536, so the
 		 * periods past that need no call.
 		 */

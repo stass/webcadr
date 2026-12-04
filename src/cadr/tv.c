@@ -93,17 +93,19 @@ tv_access(void *context, uint32_t address, lm_cadr_cycle_t kind, uint32_t *value
 }
 
 /*
- * Power-on clears every field (power_on); the bus reset changes nothing
- * (bus_reset). The arrays are cleared in place: the structure is too
- * large for a temporary.
+ * Power-on clears every field (power_on); the bus reset clears mode bit
+ * 4, the vertical flag, and nothing else (bus_reset tv). The arrays are
+ * cleared in place: the structure is too large for a temporary.
  */
 static void
 tv_reset(void *context, lm_cadr_reset_t kind)
 {
 	lm_cadr_tvds_t *s = &((lm_cadr_tv_t *)context)->state;
 
-	if (kind != LM_CADR_RESET_POWER_ON)
+	if (kind != LM_CADR_RESET_POWER_ON) {
+		s->mode &= ~LM_CADR_TV_MODE_VERTICAL;
 		return;
+	}
 	s->mode = 0;
 	s->sync_pointer = 0;
 	s->vertical_spacing = 0;
@@ -126,10 +128,9 @@ lm_cadr_tv_init(lm_cadr_tv_t *tv, lm_cadr_memory_t *memory)
 void
 lm_cadr_tv_tick(lm_cadr_tv_t *tv)
 {
-	if (tv->state.mode & LM_CADR_TV_MODE_INTERRUPT_ENABLE) {
-		tv->state.mode |= LM_CADR_TV_MODE_VERTICAL;
+	tv->state.mode |= LM_CADR_TV_MODE_VERTICAL;
+	if (tv->state.mode & LM_CADR_TV_MODE_INTERRUPT_ENABLE)
 		lm_cadr_interrupt_raise_xbus(tv->memory);
-	}
 }
 
 /* --- The screen as a PBM (display) ---------------------------------------- */
