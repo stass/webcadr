@@ -63,7 +63,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "f8a487566001c5332a29be8bef4d7ea48c894034"
+      "commit": "f4df0e77cc4114ef30ceb89e7aa7373e90cbe2eb"
     }
   },
   "word": {
@@ -1194,7 +1194,7 @@
        {"name": "not_stored_low", "bits": [25, 0], "meaning": "ignored by the write"}],
      "sources": [{"doc": "memo", "section": "Interrupts and Sequence Breaks", "lines": [1763, 1773]}, {"doc": "usim", "file": "uexec.c", "lines": [331, 385]}]},
     {"name": "request", "statement": "The interrupt request is the OR of interrupt-status bit 14 (Xbus) and bit 15 (Unibus). JUMP conditions 5 and 6 see it only while interrupt_enable is set; condition 6 also sees sequence_break regardless of the enable.",
-     "sources": [{"doc": "memo", "section": "The Bus Interface", "lines": [1488, 1490]}, {"doc": "memo", "section": "Interrupts and Sequence Breaks", "lines": [1765, 1768]}, {"doc": "usim", "file": "ucode.c", "lines": [124, 129]}, {"doc": "usim", "file": "uexec.c", "lines": [920, 928]}],
+     "sources": [{"doc": "memo", "section": "The Bus Interface", "lines": [1488, 1490]}, {"doc": "memo", "section": "Interrupts and Sequence Breaks", "lines": [1765, 1768]}, {"doc": "usim", "file": "ucode.c", "lines": [126, 131]}, {"doc": "usim", "file": "uexec.c", "lines": [920, 928]}],
      "status": "unverified",
      "confirm": "H8: a microprogram with a device raising a request",
      "default": "The memo.",
@@ -1262,7 +1262,7 @@
     {"name": "prom_image", "statement": "sys/ubin/promh.mcr (20,480 bytes) is a microload: type 1 at 0 with 454 instructions, type 2 at 0 with 2048 words, type 3 with 4 blocks at relative block 16 and address 1400 (octal), type 4 at 0 with 1024 words; zero padding to byte 16,384 (block 16, blocks being 1,024 bytes) and the four blocks. The 454-instruction count agrees with promh.locs's I-MEM 706 (octal).",
      "sources": [{"doc": "prom_image", "bytes": [0, 20479]}, {"doc": "promh_locs", "lines": [2, 5]}]},
     {"name": "prom_load", "statement": "The PROM hardware holds control-memory words only. usim loads the image's first section (type 1) into its PROM, refusing one that does not fit 512 words, and ignores the rest of the file.",
-     "sources": [{"doc": "memo", "section": "The Diagnostic Interface", "lines": [2062, 2063]}, {"doc": "usim", "file": "ucode.c", "lines": [88, 118]}],
+     "sources": [{"doc": "memo", "section": "The Diagnostic Interface", "lines": [2062, 2063]}, {"doc": "usim", "file": "ucode.c", "lines": [90, 120]}],
      "status": "unverified",
      "discrepancy": "That the hardware PROM's contents are exactly the image's type-1 words, and that the other sections are assembler output the hardware never sees, is usim's reading; no document says how the PROM chips were programmed from the file.",
      "confirm": "H9a: parse the image; boot T0 and the oracle from power-on and compare at the PROM's exit",

@@ -44,7 +44,7 @@
     "usim": {
       "title": "usim, the reference simulator (project fork)",
       "pin": "reference/usim.pin",
-      "commit": "f8a487566001c5332a29be8bef4d7ea48c894034"
+      "commit": "f4df0e77cc4114ef30ceb89e7aa7373e90cbe2eb"
     }
   },
   "devs": {
@@ -445,8 +445,8 @@
               "doc": "usim",
               "file": "ucode.c",
               "lines": [
-                119,
-                128
+                121,
+                130
               ]
             }
           ],
@@ -1710,8 +1710,8 @@
           "doc": "usim",
           "file": "ucode.c",
           "lines": [
-            122,
-            128
+            124,
+            130
           ]
         },
         {
@@ -1760,8 +1760,8 @@
           "doc": "usim",
           "file": "ucode.c",
           "lines": [
-            130,
-            172
+            132,
+            174
           ]
         },
         {
@@ -1795,8 +1795,8 @@
           "doc": "usim",
           "file": "ucode.c",
           "lines": [
-            174,
-            192
+            176,
+            194
           ]
         },
         {
