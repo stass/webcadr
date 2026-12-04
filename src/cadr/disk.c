@@ -313,7 +313,7 @@ transfer(lm_cadr_disk_t *disk, uint32_t code, uint32_t *detail)
 			s->memory_address = page;
 			break;
 		}
-		disk->blocks_moved++;
+		disk->memory->work++;
 		s->memory_address = page + PAGE_LAST_WORD;
 		if ((ccw & CCW_MORE) == 0)
 			break;

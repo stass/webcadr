@@ -233,6 +233,13 @@ time_rule_holds(lm_cadr_t *m, bool *computed)
 	       lm_cadr_fetch_lookup(m->fetch, computed) != NULL;
 }
 
+/* The bus side's device work so far (lm/cadr_bus.h); 0 for a bus without any. */
+static uint64_t
+bus_work(const lm_cadr_bus_t *bus)
+{
+	return bus->work != NULL ? *bus->work : 0;
+}
+
 lm_cadr_status_t
 lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
             const lm_cadr_run_t *run, uint64_t budget, lm_cadr_stop_t *stop)
@@ -279,9 +286,11 @@ lm_cadr_run(lm_cadr_t *m, lm_cadr_measure_t *measure, const lm_cadr_bus_t *bus,
 		if (boundary != NULL)
 			boundary_work(m, run);
 
+		/* A step costs one unit and each unit of device work it did (9.3). */
+		uint64_t work = bus_work(bus);
 		lm_cadr_status_t status = lm_step(m, measure, bus, stop);
 
-		spent++;
+		spent += 1 + (bus_work(bus) - work);
 		if (status == LM_CADR_UNIMPLEMENTED || status == LM_CADR_FAULT)
 			m->stopped = *stop;
 		if (status != LM_CADR_OK)

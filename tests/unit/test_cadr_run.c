@@ -50,7 +50,7 @@ stub_call(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *valu
 	return results[request];
 }
 
-static const lm_cadr_bus_t bus = {stub_call, NULL};
+static const lm_cadr_bus_t bus = {.call = stub_call};
 static uint64_t fetch_storage[18560];
 static lm_cadr_fetch_t *fetch_source;
 static lm_cadr_t machine;

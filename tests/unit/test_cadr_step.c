@@ -118,7 +118,7 @@ set_dmem(lm_cadr_t *m, uint32_t address, uint32_t value)
 	*lm_cadr_dmem(m, address) = value;
 }
 
-static const lm_cadr_bus_t bus = {stub_call, &stub};
+static const lm_cadr_bus_t bus = {.call = stub_call, .context = &stub};
 static uint64_t fetch_storage[18432];
 static lm_cadr_fetch_t *fetch_source;
 static lm_cadr_t machine;

@@ -624,9 +624,11 @@ typedef struct lm_cadr_run {
  * The run loop (engine 7.1, 9, 10): steps m until the budget is spent
  * (BUDGET), the machine halts (HALT), a step stops (UNIMPLEMENTED, FAULT)
  * or, with run->stop_at_boundary, a boundary is reached (BOUNDARY), and
- * returns stop->status. A step costs one budget unit and a lookup that
- * computes the control store's digest LM_CADR_DIGEST_UNITS more, so a run
- * may overrun its budget by those units.
+ * returns stop->status. A step costs one budget unit, one more for each
+ * unit of device work it adds to bus->work (a disk block moved or
+ * compared), and a lookup that computes the control store's digest
+ * LM_CADR_DIGEST_UNITS more. A step always completes, so a run may
+ * overrun its budget by those units; it takes no step once they are spent.
  *
  * The next step is a boundary when it is not inhibited, its word is
  * fetched from the control store, and that word after OA modification is

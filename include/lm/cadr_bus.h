@@ -63,12 +63,16 @@ typedef struct lm_cadr_access {
 /*
  * The step calls `call` once per request with *value 0 and *access
  * zeroed. *value is used only when the result is LM_CADR_BUS_OK, *access
- * only when it is not.
+ * only when it is not. work, when not NULL, is the count of host work
+ * units the bus side's devices have done inside its calls; the run loop
+ * charges each step what the step added to it (engine 9.3). NULL is a
+ * bus whose calls do no such work.
  */
 typedef struct lm_cadr_bus {
 	lm_cadr_bus_result_t (*call)(void *context, lm_cadr_t *m, lm_cadr_request_t request,
 	                             uint32_t *value, lm_cadr_access_t *access);
 	void *context;
+	const uint64_t *work;
 } lm_cadr_bus_t;
 
 #endif

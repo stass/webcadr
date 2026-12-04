@@ -94,15 +94,14 @@ typedef struct lm_cadr_disk_store {
 
 /*
  * The controller: its device-record state, the memory side it moves
- * pages through and raises interrupts on, and its store. blocks_moved
- * counts the blocks every transfer has moved or compared, for the run
- * loop's budget (6.10); no reset changes it and it is not machine state.
+ * pages through and raises interrupts on, and its store. Each block a
+ * transfer moves or compares adds one to the memory side's work count,
+ * which the run loop charges to the step's budget (6.10).
  */
 typedef struct lm_cadr_disk {
 	lm_cadr_dskc_t state;
 	lm_cadr_memory_t *memory;
 	lm_cadr_disk_store_t store;
-	uint64_t blocks_moved;
 } lm_cadr_disk_t;
 
 /*

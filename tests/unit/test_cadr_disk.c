@@ -286,7 +286,7 @@ LM_TEST(cadr_disk_read_moves_a_block_into_a_page_and_interrupts_at_completion)
 	memory_words[0777] = PAGE(3); /* the PROM's one-CCW list */
 	run(CMD_DONE_ENABLE | CMD_READ, 0777, UINT32_C(1) << 31 | DISK_ADDRESS(0, 1, 1, 2));
 	LM_CHECK(page_holds_block(3, BLOCK_INDEX(1, 1, 2)));
-	LM_CHECK(reads == 1 && disk.blocks_moved == 1);
+	LM_CHECK(reads == 1 && memory.work == 1);
 	LM_CHECK(reg_read(REG_DISK) == DISK_ADDRESS(0, 1, 1, 2)); /* bit 31 cleared */
 	LM_CHECK(reg_read(REG_ADDRESS) == PAGE(3) + 0377);
 	LM_CHECK(reg_read(REG_STATUS) == (ST_NOT_ACTIVE | ST_INTERRUPT));
@@ -313,7 +313,7 @@ LM_TEST(cadr_disk_transfer_advances_block_then_head_then_cylinder)
 	LM_CHECK(page_holds_block(6, BLOCK_INDEX(1, 0, 1)));
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 1, 0, 1));
 	LM_CHECK(disk.state.memory_address == PAGE(6) + 0377);
-	LM_CHECK(disk.blocks_moved == 3 && disk.state.flags == 0);
+	LM_CHECK(memory.work == 3 && disk.state.flags == 0);
 }
 
 LM_TEST(cadr_disk_read_can_replace_later_ccws_of_its_own_list)
@@ -335,7 +335,7 @@ LM_TEST(cadr_disk_write_stores_a_page_into_a_block_low_byte_first)
 		memory_words[PAGE(7) + w] = 0xa0b0c000u | w;
 	memory_words[0] = PAGE(7);
 	run(CMD_DONE_ENABLE | CMD_WRITE, 0, DISK_ADDRESS(0, 2, 0, 1));
-	LM_CHECK(writes == 1 && reads == 0 && disk.blocks_moved == 1);
+	LM_CHECK(writes == 1 && reads == 0 && memory.work == 1);
 	LM_CHECK(image[BLOCK_INDEX(2, 0, 1)][0] == 0x00 && image[BLOCK_INDEX(2, 0, 1)][3] == 0xa0);
 	for (uint32_t w = 0; w < LM_CADR_PAGE_WORDS; w++)
 		LM_CHECK(image_word(BLOCK_INDEX(2, 0, 1), w) == (0xa0b0c000u | w));
@@ -368,7 +368,7 @@ LM_TEST(cadr_disk_ccw_fetch_outside_memory_sets_nxm_and_ccw_cycle)
 	LM_CHECK(reg_read(REG_STATUS) == (ST_NOT_ACTIVE | ST_INTERRUPT | ST_NXM | ST_CCW_CYCLE));
 	LM_CHECK(disk.state.memory_address == (0x80000000u | PAGE(FRAMES))); /* unreduced */
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 1, 0, 0));
-	LM_CHECK(reads == 0 && disk.blocks_moved == 0);
+	LM_CHECK(reads == 0 && memory.work == 0);
 	LM_CHECK(memory.busi.error_status == 0 && memory.busi.interrupt_status == LM_CADR_INTERRUPT_XBUS);
 	/* A failing CCW address is reported with all 32 bits of the CLP. */
 	run(CMD_READ, 0xffffffffu, DISK_ADDRESS(0, 0, 0, 0));
@@ -383,7 +383,7 @@ LM_TEST(cadr_disk_page_outside_memory_sets_nxm_and_moves_nothing)
 	run(CMD_READ, 0, DISK_ADDRESS(0, 0, 0, 0));
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_NONEXISTENT_MEMORY);
 	LM_CHECK(disk.state.memory_address == (0x00c00000u | PAGE(FRAMES)));
-	LM_CHECK(reads == 1 && disk.blocks_moved == 0); /* a read takes the block first */
+	LM_CHECK(reads == 1 && memory.work == 0); /* a read takes the block first */
 	run(CMD_WRITE, 0, DISK_ADDRESS(0, 0, 0, 0));
 	LM_CHECK(writes == 0 && disk.state.flags == LM_CADR_DSKC_NONEXISTENT_MEMORY);
 	/* A page whose reduced address is inside memory moves; the register keeps bits 23-22. */
@@ -419,7 +419,7 @@ LM_TEST(cadr_disk_transfer_ends_at_the_last_block_with_seek_error)
 	memory_words[1] = PAGE(4);
 	run(CMD_READ, 0, DISK_ADDRESS(0, CYLINDERS - 1, HEADS - 1, SECTORS - 1));
 	LM_CHECK(page_holds_block(3, BLOCKS - 1) && memory_words[PAGE(4)] == 0);
-	LM_CHECK(disk.state.flags == LM_CADR_DSKC_SEEK_ERROR && disk.blocks_moved == 1);
+	LM_CHECK(disk.state.flags == LM_CADR_DSKC_SEEK_ERROR && memory.work == 1);
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, CYLINDERS - 1, HEADS - 1, SECTORS - 1));
 	LM_CHECK(disk.state.memory_address == PAGE(3) + 0377);
 }
@@ -431,7 +431,7 @@ LM_TEST(cadr_disk_a_ccw_list_never_moves_more_than_the_disk)
 	for (uint32_t w = 0; w < LM_CADR_PAGE_WORDS; w++)
 		memory_words[PAGE(1) + w] = PAGE(2) | CCW_MORE;
 	run(CMD_READ_COMPARE, PAGE(1), DISK_ADDRESS(0, 0, 0, 0));
-	LM_CHECK(disk.blocks_moved == BLOCKS && reads == BLOCKS);
+	LM_CHECK(memory.work == BLOCKS && reads == BLOCKS);
 	LM_CHECK(disk.state.flags == (LM_CADR_DSKC_SEEK_ERROR | LM_CADR_DSKC_READ_COMPARE_DIFFERENCE));
 }
 
@@ -457,7 +457,7 @@ LM_TEST(cadr_disk_seek_at_ease_and_recalibrate_change_unit_0_flags)
 	run(CMD_AT_EASE | CMD_RECALIBRATE, 0, DISK_ADDRESS(0, 1, 1, 1));
 	LM_CHECK(disk.state.flags == (LM_CADR_DSKC_INTERRUPT_REQUEST | LM_CADR_DSKC_ATTENTION));
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 1, 1, 1));
-	LM_CHECK(reads == 0 && writes == 0 && disk.blocks_moved == 0);
+	LM_CHECK(reads == 0 && writes == 0 && memory.work == 0);
 }
 
 LM_TEST(cadr_disk_off_line_unit_ignores_start_and_reads_not_on_line)
@@ -607,7 +607,7 @@ LM_TEST(cadr_disk_ccw_fetch_takes_the_low_22_bits_of_the_clp)
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_NONEXISTENT_MEMORY);
 	LM_CHECK(disk.state.memory_address == PAGE(FRAMES));
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 0, 0, 2)); /* reached, not moved */
-	LM_CHECK(disk.blocks_moved == 2);
+	LM_CHECK(memory.work == 2);
 	/* A valid prefix and then a CCW outside memory. */
 	(void)setup();
 	memory_words[PAGE(FRAMES) - 1] = PAGE(5) | CCW_MORE;
@@ -647,7 +647,7 @@ LM_TEST(cadr_disk_ccw_offset_wraps_at_65536)
 		big[w] = PAGE(1) | CCW_MORE;
 	/* CCW 65536 is read at the CLP again, not at 65536, which is outside memory. */
 	run(CMD_READ_COMPARE, 0, DISK_ADDRESS(0, 0, 0, 0));
-	LM_CHECK(disk.blocks_moved == 2u * 0400u * 0400u);
+	LM_CHECK(memory.work == 2u * 0400u * 0400u);
 	LM_CHECK(disk.state.flags == (LM_CADR_DSKC_SEEK_ERROR | LM_CADR_DSKC_READ_COMPARE_DIFFERENCE));
 	LM_CHECK(disk.state.disk_address == DISK_ADDRESS(0, 1, 0377, 0377));
 }
@@ -687,4 +687,73 @@ LM_TEST(cadr_disk_never_raises_an_attention_interrupt)
 	run(CMD_ATTENTION_ENABLE | CMD_AT_EASE | CMD_RECALIBRATE, 0, 0);
 	LM_CHECK(disk.state.flags == LM_CADR_DSKC_ATTENTION);
 	LM_CHECK(memory.busi.interrupt_status == 0);
+}
+
+/* The run loop's charge for a transfer (6.10; engine 9.3). */
+
+#define F(field, value) ((uint64_t)(value) << LM_CADR_F_##field##_POS)
+
+/* Writes MD, and so START through the bus below, then loops at 1. */
+static const uint64_t start_then_loop[] = {
+    F(OPCODE, LM_CADR_CLASS_ALU) | F(OUTPUT_BUS, LM_CADR_OBUS_OUTPUT_SELECTOR_NORMAL) |
+        F(ALU_FUNCTION, LM_CADR_ALU_SETZ) | F(DEST_FUNCTIONAL, LM_CADR_DEST_MD_START_WRITE),
+    F(OPCODE, LM_CADR_CLASS_JUMP) | F(JUMP_TRANSFER, LM_CADR_XFER_BRANCH) | F(JUMP_NEW_PC, 1) |
+        F(JUMP_TEST_KIND, 1) | F(JUMP_TEST, LM_CADR_JCOND_JUMP_ALWAYS),
+};
+
+static lm_cadr_measure_t measure;
+static unsigned bus_writes;
+
+/* A bus that sends each write to the START register, unmapped. */
+static lm_cadr_bus_result_t
+write_starts(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *value,
+             lm_cadr_access_t *access)
+{
+	(void)context;
+	(void)value;
+	if (request != LM_CADR_REQUEST_WRITE)
+		return LM_CADR_BUS_OK;
+	bus_writes++;
+	return lm_cadr_memory_write(m, &memory, REG_START, 0, access);
+}
+
+/*
+ * Runs start_then_loop with budget over a read of three blocks set up
+ * for the first step's START; returns the steps the run took.
+ */
+static uint64_t
+steps_within(uint64_t budget, lm_cadr_status_t *status)
+{
+	const lm_cadr_bus_t bus = {.call = write_starts, .work = &memory.work};
+	lm_cadr_stop_t stop;
+
+	(void)setup();
+	LM_CHECK(lm_cadr_power_on(&machine, fetch_source, &measure, start_then_loop, 2));
+	memory_words[PAGE(1) + 0] = PAGE(4) | CCW_MORE;
+	memory_words[PAGE(1) + 1] = PAGE(5) | CCW_MORE;
+	memory_words[PAGE(1) + 2] = PAGE(6);
+	reg_write(REG_STATUS, CMD_READ);
+	reg_write(REG_ADDRESS, PAGE(1));
+	reg_write(REG_DISK, DISK_ADDRESS(0, 0, 0, 0));
+	bus_writes = 0;
+	*status = lm_cadr_run(&machine, &measure, &bus, &(lm_cadr_run_t){.iob = NULL}, budget, &stop);
+	return machine.counts.steps;
+}
+
+LM_TEST(cadr_disk_start_costs_its_step_one_unit_per_block_moved)
+{
+	lm_cadr_status_t status;
+
+	/*
+	 * The first step executes the power-on pipeline's empty word and the
+	 * second word 0, the START, which costs 1 + 3 units: it completes past
+	 * a smaller budget and no step follows it until the units are spent.
+	 */
+	LM_CHECK(steps_within(1, &status) == 1 && status == LM_CADR_BUDGET && bus_writes == 0);
+	LM_CHECK(steps_within(2, &status) == 2 && status == LM_CADR_BUDGET);
+	LM_CHECK(bus_writes == 1 && memory.work == 3 && page_holds_block(6, 2));
+	LM_CHECK(steps_within(5, &status) == 2 && status == LM_CADR_BUDGET);
+	/* Every step after it costs one unit. */
+	LM_CHECK(steps_within(7, &status) == 4 && status == LM_CADR_BUDGET);
+	LM_CHECK(bus_writes == 1 && memory.work == 3);
 }

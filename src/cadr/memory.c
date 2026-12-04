@@ -185,5 +185,5 @@ memory_call(void *context, lm_cadr_t *m, lm_cadr_request_t request, uint32_t *va
 lm_cadr_bus_t
 lm_cadr_memory_bus(lm_cadr_memory_t *memory)
 {
-	return (lm_cadr_bus_t){.call = memory_call, .context = memory};
+	return (lm_cadr_bus_t){.call = memory_call, .context = memory, .work = &memory->work};
 }

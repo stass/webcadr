@@ -198,12 +198,19 @@ typedef struct lm_cadr_bus_histogram {
  * host may set (NULL: not measured). No field points into the structure
  * itself, but attached devices and the bus binding name the structure
  * they were given, so it must stay where it is while it runs.
+ *
+ * work counts the host work units the attached devices have done inside
+ * bus accesses: one for each block a disk transfer moves or compares
+ * (device contract 6.10). The bus binding names it, so the run loop
+ * charges each step what the step added (engine 9.3). It only grows; no
+ * reset changes it and it is not machine state.
  */
 typedef struct lm_cadr_memory {
 	lm_cadr_physical_t physical;
 	lm_cadr_busi_t busi;
 	lm_cadr_device_slot_t devices[LM_CADR_DEVICE_COUNT];
 	lm_cadr_bus_histogram_t *histogram;
+	uint64_t work;
 } lm_cadr_memory_t;
 
 /*
