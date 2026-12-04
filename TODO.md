@@ -660,6 +660,12 @@ that falls outside or between its packages.
 
 ### Run loop and lockstep
 
+- [Low] tests/unit/test_cadr_boundary.c
+  `cadr_boundary_resumes_the_log_at_events_delivered_after_a_mouse_event`
+  assigns the counters and the event index instead of saving and loading a
+  state image, so it cannot catch an image that loses the switch bits or
+  replays a delivered mouse event. Save into a fresh machine, load, and
+  compare the resumed delivery with an uninterrupted run.
 - [Low] tests/integration/test_s4_gc.rb: the session shows its two flips
   only on the reference's screens, read when the script was written; the
   test checks T0 against the reference, not that a flip happened, so a
