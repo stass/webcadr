@@ -85,7 +85,7 @@ LM_OBJS   := $(LM_SRCS:%.c=$(O)/%.o)
 TEST_TOOL_SRCS := tools/lm/lockstep.c \
 	tools/lm/tv_dump.c tools/lm/file.c \
 	tools/lm/micro_record.c tools/lm/micro_machine.c tools/lm/image.c \
-	tools/lm/cut.c tests/unit/small_disk.c
+	tools/lm/cut.c tools/lm/measure.c tests/unit/small_disk.c
 TEST_OBJS := $(TEST_SRCS:%.c=$(O)/%.o) $(O)/tests/unit/runner.o \
 	$(TEST_TOOL_SRCS:%.c=$(O)/%.o)
 WASM_OBJS := $(WASM_SRCS:%.c=$(W)/%.o)

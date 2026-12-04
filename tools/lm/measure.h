@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: MIT */
+/* Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com> */
+
+#ifndef LM_TOOL_MEASURE_H
+#define LM_TOOL_MEASURE_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+
+#include "lm/cadr_memory.h"
+
+/*
+ * What lm boot --measure collects over a run (engine 4.5 H18 and H19):
+ * the run's first and last step counts, counted from power-on, the H18
+ * count and the bus histogram over the steps between them.
+ */
+typedef struct lm_measure {
+	uint64_t from;
+	uint64_t to;
+	uint64_t h18;
+	const lm_cadr_bus_histogram_t *histogram;
+} lm_measure_t;
+
+/*
+ * Writes the measurement file (docs/lockstep.md 2, The measurement file)
+ * to out, a file lm_create_private() created: the header, the steps and
+ * h18 records, then one h19 record for each bus address the histogram
+ * counted, in increasing address order, and the end record, whose
+ * absence marks a file cut short. measure->histogram is not NULL. out is
+ * closed in every case. False when a write or the close fails.
+ */
+bool lm_measure_write(FILE *out, const lm_measure_t *measure);
+
+#endif

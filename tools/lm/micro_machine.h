@@ -30,6 +30,7 @@
 #include "lm/cadr.h"
 #include "lm/cadr_tv.h"
 #include "lm/state_core.h"
+#include "measure.h"
 
 typedef struct lm_micro_machine lm_micro_machine_t;
 
@@ -89,6 +90,20 @@ lm_cadr_take_t lm_micro_machine_take_record(lm_micro_machine_t *vm, lm_cadr_reco
 const lm_cadr_t *lm_micro_machine_cadr(const lm_micro_machine_t *vm);
 const lm_cadr_executed_t *lm_micro_machine_executed(const lm_micro_machine_t *vm);
 bool lm_micro_machine_interrupt(lm_micro_machine_t *vm);
+
+/*
+ * The measurement of lm boot --measure (engine 4.5 H18 and H19).
+ * lm_micro_machine_measure() starts it at the machine's next step: it
+ * attaches a cleared bus histogram to the memory side and sets the H18
+ * count to zero. Neither is machine state and no step reads them, so a
+ * measured run leaves the state an unmeasured one does. A run that
+ * loads an image starts it after the load, so its span starts at the
+ * image's step count. False when the histogram cannot be allocated.
+ * lm_micro_machine_measured() gives what was counted from that start to
+ * the last step taken; its histogram is NULL when none was started.
+ */
+bool lm_micro_machine_measure(lm_micro_machine_t *vm);
+lm_measure_t lm_micro_machine_measured(const lm_micro_machine_t *vm);
 
 /*
  * Saves the machine as a version 3 state image at path, a new private

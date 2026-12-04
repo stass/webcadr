@@ -186,6 +186,90 @@ class TestLmMicro < Minitest::Test
     end
   end
 
+  # The records of a measurement file (docs/lockstep.md 2), checked for its shape.
+  def measure_records(path)
+    text = File.binread(path)
+    assert text.ascii_only?
+    assert_equal 0o600, File.stat(path).mode & 0o777
+    header, steps, h18, *h19, last = text.lines(chomp: true)
+    assert_equal ["# lm-measure 1", "end"], [header, last]
+    assert_match(/\Ah18 \d+\z/, h18)
+    addresses = h19.map { _1[/\Ah19 (1[7][0-7]{6}) (\d+) (\d+)\z/, 1] || flunk("bad record #{_1}") }
+    assert_equal addresses.sort.uniq, addresses
+    { steps: steps.split.drop(1).map(&:to_i), h18: h18.split[1].to_i, h19: h19 }
+  end
+
+  # On this disk the PROM halts at about step 1,030,000, having reached the
+  # bus. The disk names no band, so no image can be saved: the release-disk
+  # test below compares the images.
+  def test_boot_measure_writes_counts_without_changing_the_run
+    Dir.mktmpdir do |dir|
+      screen = ->(name) { File.join(dir, "#{name}.pbm") }
+      measure = File.join(dir, "measure.txt")
+      plain, _, status = boot(dir, "--steps", "2000000", "--screen", screen.("plain"))
+      assert_equal 1, status.exitstatus
+      assert_match(/\Astop HALT: /, plain)
+      out, _, status = boot(dir, "--steps", "2000000", "--screen", screen.("measured"), "--measure", measure)
+      assert_equal 1, status.exitstatus
+      assert_equal [plain, File.binread(screen.("plain"))], [out, File.binread(screen.("measured"))]
+      records = measure_records(measure)
+      assert_equal [0, plain[/^steps (\d+)$/, 1].to_i], records[:steps]
+      assert_operator records[:h18], :>, 0
+      refute_empty records[:h19]
+    end
+  end
+
+  def test_boot_measure_refuses_an_existing_file_a_link_and_a_shared_path
+    Dir.mktmpdir do |dir|
+      kept = File.join(dir, "kept.txt")
+      File.write(kept, "keep")
+      screen = File.join(dir, "screen.pbm")
+      out, err, status = boot(dir, "--steps", "50", "--screen", screen, "--measure", kept)
+      assert_equal [2, "", "lm boot: #{kept}: exists\n", "keep"], [status.exitstatus, out, err, File.read(kept)]
+      refute File.exist?(screen)
+      link = File.join(dir, "link.txt")
+      File.symlink(File.join(dir, "absent.txt"), link)
+      assert_equal 2, boot(dir, "--steps", "50", "--measure", link)[2].exitstatus
+      refute File.exist?(File.join(dir, "absent.txt"))
+      path = File.join(dir, "m.txt")
+      [%w[--measure a --measure b], ["--screen", path, "--measure", path], ["--measure", path, "--save-state", path],
+       ["--measure", path, "--save-state-at", "1:#{path}"], %w[--measure]].each do |options|
+        _, err, status = boot(dir, "--steps", "50", *options)
+        assert_equal 2, status.exitstatus, options.join(" ")
+        assert_match(/\Ausage: lm boot/, err)
+      end
+      refute File.exist?(path)
+    end
+  end
+
+  # With the release disk the boot reaches the bus: the measured run saves
+  # the same image and prints the same lines, and after --load-state the
+  # measurement counts from the image's step.
+  def test_boot_measure_counts_the_bus_and_leaves_the_images_alike
+    release = release_disk
+
+    Dir.mktmpdir do |dir|
+      path = ->(name) { File.join(dir, name) }
+      run = ->(*options) { lm("boot", *options, PROM, release) }
+      plain, err, status = run.("--boundaries", "2", "--save-state", path.("plain.lmstate"))
+      assert status.success?, err
+      out, err, status = run.("--boundaries", "2", "--save-state", path.("measured.lmstate"),
+                              "--measure", path.("boot.txt"))
+      assert status.success?, err
+      assert_equal plain, out
+      assert File.binread(path.("plain.lmstate")) == File.binread(path.("measured.lmstate"))
+      records = measure_records(path.("boot.txt"))
+      steps = out[/^steps (\d+)$/, 1].to_i
+      assert_equal [0, steps], records[:steps]
+      refute_empty records[:h19]
+
+      out, err, status = run.("--load-state", path.("plain.lmstate"), "--steps", "1000", "--measure", path.("on.txt"))
+      assert status.success?, err
+      assert_equal [steps, steps + 1000], measure_records(path.("on.txt"))[:steps]
+      assert_includes out.lines, "steps #{steps + 1000}\n"
+    end
+  end
+
   # The release disk in LM_REF (reference/build-usim.sh); the test skips without it.
   def release_disk
     File.join(ENV.fetch("LM_REF", ""), "disk-sys-100-0.img").tap do |path|

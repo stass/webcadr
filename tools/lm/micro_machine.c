@@ -58,6 +58,8 @@ struct lm_micro_machine {
 	/* The machine as a state image sees it; its identity once computed (identify). */
 	lm_state_core_t core;
 	bool identified;
+	/* The step count where lm_micro_machine_measure() started the measurement. */
+	uint64_t measured_from;
 };
 
 /* The disk controller's block store over the kept disk layer (lm/devices.h). */
@@ -220,6 +222,7 @@ lm_micro_machine_free(lm_micro_machine_t *vm)
 		free(vm->slots);
 		free(vm->overlay);
 		free(vm->log);
+		free(vm->memory.histogram);
 	}
 	free(vm);
 }
@@ -313,6 +316,25 @@ const lm_cadr_t *
 lm_micro_machine_cadr(const lm_micro_machine_t *vm)
 {
 	return &vm->m;
+}
+
+bool
+lm_micro_machine_measure(lm_micro_machine_t *vm)
+{
+	if (vm->memory.histogram == NULL &&
+	    (vm->memory.histogram = calloc(1, sizeof *vm->memory.histogram)) == NULL)
+		return false;
+	memset(vm->memory.histogram, 0, sizeof *vm->memory.histogram);
+	vm->measure.h18 = 0;
+	vm->measured_from = vm->m.counts.steps;
+	return true;
+}
+
+lm_measure_t
+lm_micro_machine_measured(const lm_micro_machine_t *vm)
+{
+	return (lm_measure_t){.from = vm->measured_from, .to = vm->m.counts.steps, .h18 = vm->measure.h18,
+	                      .histogram = vm->memory.histogram};
 }
 
 const lm_cadr_executed_t *

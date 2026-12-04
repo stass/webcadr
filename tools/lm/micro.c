@@ -14,6 +14,7 @@
 
 #include "file.h"
 #include "micro_machine.h"
+#include "measure.h"
 #include "micro_record.h"
 #include "tv_dump.h"
 
@@ -243,6 +244,7 @@ typedef struct boot_options {
 	const char *events;  /* NULL: no event log replayed */
 	const char *load;    /* NULL: the run starts at power-on */
 	const char *save;    /* NULL: no state image saved at the stop */
+	const char *measure; /* NULL: no measurement file */
 	save_at_t saves[MAX_SAVES]; /* images saved on the way, boundaries increasing */
 	size_t nsaves;
 	bool interactive;
@@ -265,11 +267,12 @@ parse_save_at(const char *text, save_at_t *out)
 	return lm_parse_count(digits, &out->boundary) && out->boundary != 0;
 }
 
-/* True when path is among the files the options write so far: the images and the screen. */
+/* True when path is among the files the options write so far: the images, the screen and the measurement. */
 static bool
 saved_already(const boot_options_t *o, const char *path)
 {
-	if ((o->save != NULL && strcmp(o->save, path) == 0) || (o->screen != NULL && strcmp(o->screen, path) == 0))
+	if ((o->save != NULL && strcmp(o->save, path) == 0) || (o->screen != NULL && strcmp(o->screen, path) == 0) ||
+	    (o->measure != NULL && strcmp(o->measure, path) == 0))
 		return true;
 	for (size_t k = 0; k < o->nsaves; k++)
 		if (strcmp(o->saves[k].path, path) == 0)
@@ -285,7 +288,8 @@ saved_already(const boot_options_t *o, const char *path)
  * the run's start. --save-state saves the machine where the run stopped.
  * --save-state-at B:OUT, repeatable with B increasing and below
  * --boundaries (--save-state saves the stop itself), saves it at boundary
- * B on the way. No two output files share a path.
+ * B on the way. --measure OUT writes the H18 count and the H19 histogram
+ * at the stop. No two output files share a path.
  */
 static bool
 parse_boot_options(int argc, char **argv, boot_options_t *o)
@@ -315,6 +319,10 @@ parse_boot_options(int argc, char **argv, boot_options_t *o)
 			if (saved_already(o, argv[i]))
 				return false;
 			o->screen = argv[i];
+		} else if (strcmp(name, "--measure") == 0 && o->measure == NULL) {
+			if (saved_already(o, argv[i]))
+				return false;
+			o->measure = argv[i];
 		} else if (strcmp(name, "--events") == 0 && o->events == NULL) {
 			o->events = argv[i];
 		} else if (strcmp(name, "--load-state") == 0 && o->load == NULL) {
@@ -412,7 +420,9 @@ lm_boot_main(int argc, char **argv)
 	lm_cadr_status_t status;
 	const lm_cadr_t *m;
 	FILE *screen = NULL;
+	FILE *measure_file = NULL;
 	bool dumped = true;
+	bool measure_written = true;
 	uint64_t left;
 	boot_clock_t clock;
 	size_t missed = 0;
@@ -429,7 +439,7 @@ lm_boot_main(int argc, char **argv)
 	if (!parse_boot_options(argc, argv, &o)) {
 		fputs("usage: lm boot [--steps N] [--boundaries B] [--screen OUT] "
 		      "[--events LOG | --interactive] [--load-state IN] [--save-state OUT]\n"
-		      "               [--save-state-at B:OUT ...] PROM DISK\n",
+		      "               [--save-state-at B:OUT ...] [--measure OUT] PROM DISK\n",
 		      stderr);
 		return 2;
 	}
@@ -444,10 +454,11 @@ lm_boot_main(int argc, char **argv)
 	/*
 	 * An image is created when it is saved, never over an existing file:
 	 * one that exists already, or a path that cannot be looked up, is
-	 * refused now rather than at its boundary.
+	 * refused now rather than at its boundary. The measurement's path is
+	 * checked with them, so one that exists leaves no screen file behind.
 	 */
-	for (size_t k = 0; k <= o.nsaves; k++) {
-		const char *path = k < o.nsaves ? o.saves[k].path : o.save;
+	for (size_t k = 0; k <= o.nsaves + 1u; k++) {
+		const char *path = k < o.nsaves ? o.saves[k].path : k == o.nsaves ? o.save : o.measure;
 		struct stat st;
 
 		if (path == NULL)
@@ -462,6 +473,22 @@ lm_boot_main(int argc, char **argv)
 	/* Created before the run, so a long run never ends at a refused file. */
 	if (o.screen != NULL && (screen = lm_create_private(o.screen)) == NULL) {
 		fprintf(stderr, "lm boot: cannot create %s\n", o.screen);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	if (o.measure != NULL && (measure_file = lm_create_private(o.measure)) == NULL) {
+		fprintf(stderr, "lm boot: cannot create %s\n", o.measure);
+		if (screen != NULL)
+			fclose(screen);
+		lm_micro_machine_free(vm);
+		return 2;
+	}
+	/* Started after the replay and the load, so its span starts at the loaded step count. */
+	if (measure_file != NULL && !lm_micro_machine_measure(vm)) {
+		fprintf(stderr, "lm boot: out of memory for the measurement %s\n", o.measure);
+		fclose(measure_file);
+		if (screen != NULL)
+			fclose(screen);
 		lm_micro_machine_free(vm);
 		return 2;
 	}
@@ -500,6 +527,8 @@ lm_boot_main(int argc, char **argv)
 			fprintf(stderr, "lm boot: %s\n", error);
 			if (screen != NULL)
 				fclose(screen);
+			if (measure_file != NULL)
+				fclose(measure_file);
 			lm_micro_machine_free(vm);
 			return 2;
 		}
@@ -519,6 +548,11 @@ lm_boot_main(int argc, char **argv)
 	printf("digest %016" PRIx64 " records %" PRIu64 "\n", digest.value, digest.records);
 	if (screen != NULL)
 		dumped = lm_tv_dump(screen, lm_micro_machine_tv(vm), LM_CADR_TV_REFERENCE_HEIGHT);
+	if (measure_file != NULL) {
+		lm_measure_t measure = lm_micro_machine_measured(vm);
+
+		measure_written = lm_measure_write(measure_file, &measure);
+	}
 	if (o.save != NULL && !lm_micro_machine_save_state(vm, o.save, error, sizeof error)) {
 		fprintf(stderr, "lm boot: %s\n", error);
 		lm_micro_machine_free(vm);
@@ -531,6 +565,11 @@ lm_boot_main(int argc, char **argv)
 		 * so removing it by name could remove that one.
 		 */
 		fprintf(stderr, "lm boot: write error on %s\n", o.screen);
+		return 2;
+	}
+	if (!measure_written) {
+		/* As the screen's: the partial file stays. */
+		fprintf(stderr, "lm boot: write error on %s\n", o.measure);
 		return 2;
 	}
 	if (missed > 0)
