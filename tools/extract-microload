@@ -15,14 +15,13 @@
 # leaves them (default $LM_SOURCES, else ./var/sources); both are verified
 # against the lock before use.
 
-require "json"
 require "optparse"
+require_relative "lib/lm/disk"
 require_relative "lib/lm/microload_fixtures"
 require_relative "lib/lm/source_archive"
 
 ROOT = File.expand_path("..", __dir__)
 LOCK = File.join(ROOT, "profiles/100/sources.lock")
-DISK_TABLE = File.join(ROOT, "profiles/100/disk.json")
 Fixtures = LM::MicroloadFixtures
 
 def artifact(lock, name) =
@@ -31,7 +30,7 @@ def artifact(lock, name) =
 def build(lock, sources:)
   prom = LM::SourceArchive.open(artifact(lock, Fixtures::ARCHIVE), dir: sources).fetch(Fixtures::PROM_MEMBER).bytes
   disk = LM::SourceArchive.verified_bytes(artifact(lock, Fixtures::DISK), dir: sources)
-  partition, partition_input = Fixtures.partition(disk, table: JSON.parse(File.read(DISK_TABLE)))
+  partition, partition_input = Fixtures.partition(disk, table: LM::Disk.load(File.join(ROOT, "profiles/100")).table)
   Fixtures.files(prom:, partition:, partition_input:)
 end
 

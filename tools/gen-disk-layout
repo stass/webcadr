@@ -7,72 +7,53 @@
 # band-header reader (src/image/disk.c) and band decoder (src/image/band.c)
 # use, from a profile's disk table:
 #
-#   tools/gen-disk-layout profiles/100/disk.json > include/lm/disk_layout.h
+#   tools/gen-disk-layout profiles/100 > include/lm/disk_layout.h
 #
 # The header is committed; `make generate` rewrites it and `make check`
-# fails while it differs from this script's output. The script also checks
-# the table's internal consistency (the pack geometry rule, the check word
-# against READ-DISK-LABEL's halfword tests, every field inside the label)
-# and refuses a table whose shape the C reader does not implement, such as
-# another character order, another way of reading a band header word or
-# another band page layout (a page that is not a block, a field wider than
-# a word, a set of layouts or areas other than the decoder's).
+# fails while it differs from this script's output. The table is read by
+# LM::Disk, whose rules (profiles/100/rules/disk.dl) check its consistency
+# and the shape the C reader implements (a word of four characters low
+# byte first, the four band header words and how each is read, a page that
+# is one block, every field within a word, the decoder's layouts and
+# areas), so this script only writes it out.
 
-require "json"
-require_relative "lib/lm/error"
+require_relative "lib/lm/disk"
 
 module GenDiskLayout
-  PackType = Data.define(:name, :cylinders, :heads, :blocks_per_track, :blocks_per_cylinder, :blocks)
-  Field = Data.define(:field, :word, :kind, :characters)
-
-  # The band header words the reader decodes, and how it reads each one.
+  # The band header words the reader decodes, by macro name.
   BAND_WORDS = {
-    "%SYS-COM-BAND-FORMAT" => ["FORMAT", "low_halfword"],
-    "%SYS-COM-VALID-SIZE" => ["VALID_SIZE", "page_number"],
-    "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS" => ["HIGHEST_VIRTUAL_ADDRESS", "page_number"],
-    "%SYS-COM-DESIRED-MICROCODE-VERSION" => ["DESIRED_MICROCODE_VERSION", "low_halfword"]
+    "%SYS-COM-BAND-FORMAT" => "FORMAT",
+    "%SYS-COM-VALID-SIZE" => "VALID_SIZE",
+    "%SYS-COM-HIGHEST-VIRTUAL-ADDRESS" => "HIGHEST_VIRTUAL_ADDRESS",
+    "%SYS-COM-DESIRED-MICROCODE-VERSION" => "DESIRED_MICROCODE_VERSION"
   }.freeze
 
-  BAND_FLAGS = {"COMPRESSED-FORMAT-P" => "COMPRESSED", "INCREMENTAL-BAND-P" => "INCREMENTAL"}.freeze
+  BAND_FLAGS = { "COMPRESSED-FORMAT-P" => "COMPRESSED", "INCREMENTAL-BAND-P" => "INCREMENTAL" }.freeze
 
-  # Printable ASCII except " and \, so a name is a C string literal as is.
-  C_STRING_SAFE = /\A[ !#-\[\]-~]+\z/
+  # The band layouts the decoder (src/image/band.c) implements, by role,
+  # and the region-table areas it reads, by role.
+  BAND_LAYOUTS = %w[regionwise incremental].freeze
+  BAND_AREAS = %w[system_communication microcode origin length bits free_pointer].freeze
 
   module_function
 
-  def call(path)
-    table = JSON.parse(File.read(path), symbolize_names: true)
-    raise LM::Error, "#{path}: not the disk table" unless table[:table] == "disk"
-
+  def call(profile_dir)
+    table = LM::Disk.load(profile_dir).table
     # Named from the profile directory on, so the header does not depend on
     # how the path was spelled.
-    source = File.join("profiles", File.basename(File.dirname(File.expand_path(path))), File.basename(path))
-    header(source:, lines: sections(table))
+    header(source: File.join("profiles", File.basename(File.expand_path(profile_dir)), "disk.dl"),
+           lines: sections(table))
   end
 
   def sections(table)
-    bytes_per_word = word_encoding(table.fetch(:word_encoding))
-    block_words = Integer(table.dig(:block, :words))
+    bytes_per_word = table.dig("word_encoding", "characters_per_word")
+    block_words = table.dig("block", "words")
     [
       block(block_words:, bytes_per_word:),
-      packs(table.dig(:geometry, :entries).map { pack(_1) }),
-      label(table:, block_words:, bytes_per_word:),
-      band(table.fetch(:band), block_words:)
+      packs(table.dig("geometry", "entries")),
+      label(table:, block_words:),
+      band(table.fetch("band"))
     ].flatten
-  end
-
-  # The reader takes word w's characters from bytes 4w to 4w+3 of an image
-  # stored least significant byte first, which is the table's character
-  # order only when that order is low byte first.
-  def word_encoding(encoding)
-    case encoding
-    in {halfwords_per_word: 2, high_halfword: {position: 16, size: 16},
-        characters_per_word: 4, character_order: {value: "low_byte_first"}}
-      4
-    else
-      raise LM::Error, "word encoding #{encoding.except(:halfword_citation, :character_citation).inspect} " \
-                       "is not the 32-bit, two-halfword, low-byte-first one the reader implements"
-    end
   end
 
   def block(block_words:, bytes_per_word:) = [
@@ -83,127 +64,50 @@ module GenDiskLayout
     ""
   ]
 
-  def pack(entry)
-    pack = PackType.new(**entry.slice(*PackType.members))
-    raise LM::Error, "pack type #{pack.name}: blocks per cylinder is not heads * blocks per track" unless
-      pack.blocks_per_cylinder == pack.heads * pack.blocks_per_track
-    raise LM::Error, "pack type #{pack.name}: blocks is not cylinders * blocks per cylinder" unless
-      pack.blocks == pack.cylinders * pack.blocks_per_cylinder
-    raise LM::Error, "pack type name #{pack.name.inspect} is not printable ASCII without \" and \\" unless
-      pack.name.match?(C_STRING_SAFE)
-
-    pack
-  end
+  PACK_COLUMNS = %w[cylinders heads blocks_per_track blocks_per_cylinder blocks].freeze
 
   def packs(types) = [
     "/* The label editor's pack types: X(name, cylinders, heads, blocks per track, blocks per cylinder, blocks). */",
     "#define LM_DISK_PACK_TYPES(X) \\",
-    *types.map { "\tX(\"#{_1.name}\", #{_1.cylinders}, #{_1.heads}, #{_1.blocks_per_track}, #{_1.blocks_per_cylinder}, #{_1.blocks}) \\" },
+    *types.map { "\tX(\"#{_1['name']}\", #{_1.values_at(*PACK_COLUMNS).join(', ')}) \\" },
     "",
     define("LM_DISK_PACK_TYPE_COUNT", types.size),
     "/* The largest pack, in blocks: the most any label can describe. */",
-    define("LM_DISK_MAX_BLOCKS", types.map(&:blocks).max),
+    define("LM_DISK_MAX_BLOCKS", types.map { _1["blocks"] }.max),
     ""
   ]
 
-  def label(table:, block_words:, bytes_per_word:)
-    spec = table.fetch(:label)
-    blocks = spec.fetch(:blocks)
-    raise LM::Error, "label blocks #{blocks} do not number label.pages" unless blocks.size == spec[:pages]
-
-    words = blocks.size * block_words
-    fields = spec.fetch(:fields).map { Field.new(characters: nil, **_1.slice(:field, :word, :kind, :characters)) }
-    descriptors = table.fetch(:partition_table)
-    first = Integer(descriptors.dig(:first_word, :word))
-    check_fields(fields:, below: first, bytes_per_word:)
-    check_word_tests(spec:, bytes_per_word:)
+  def label(table:, block_words:)
+    spec = table.fetch("label")
+    blocks = spec.fetch("blocks")
+    checks = spec.fetch("read_checks").map { "X(#{_1['halfword']}, #{_1['value']})" }
     [
       "/* The label: blocks X(block), read in order as one array of words. */",
-      "#define LM_DISK_LABEL_BLOCKS(X) #{blocks.map { "X(#{Integer(_1)})" }.join(" ")}",
+      "#define LM_DISK_LABEL_BLOCKS(X) #{blocks.map { "X(#{_1})" }.join(' ')}",
       define("LM_DISK_LABEL_BLOCK_COUNT", blocks.size),
-      define("LM_DISK_LABEL_WORDS", words),
+      define("LM_DISK_LABEL_WORDS", blocks.size * block_words),
       "/* READ-DISK-LABEL's tests: X(halfword, value), halfword h being word h / 2's low (even h) or high half. */",
-      "#define LM_DISK_LABEL_READ_CHECKS(X) #{read_checks(spec).map { "X(#{_1[:halfword]}, #{_1[:value]})" }.join(" ")}",
+      "#define LM_DISK_LABEL_READ_CHECKS(X) #{checks.join(' ')}",
       "/* Label fields: a fixnum is a whole word; a string is CHARS characters from its word on. */",
-      *fields.flat_map { field_defines("LM_DISK_LABEL_#{_1.field.upcase}", _1, :WORD) },
+      *spec.fetch("fields").flat_map { field_defines("LM_DISK_LABEL_#{_1['field'].upcase}", _1, _1["word"], :WORD) },
       "",
-      *partition_table(descriptors:, fields:, first:, words:)
+      *partition_table(table.fetch("partition_table"), words: blocks.size * block_words)
     ]
   end
 
-  def check_fields(fields:, below:, bytes_per_word:)
-    fields.map { span(_1, bytes_per_word) }.sort_by(&:first).each_cons(2) do |(a, a_end), (b, _)|
-      raise LM::Error, "label fields at words #{a} and #{b} overlap" if b < a_end
-    end
-    fields.each do |field|
-      _, last = span(field, bytes_per_word)
-      raise LM::Error, "label field #{field.field} runs into the partition table" if last > below
-    end
-  end
-
-  def span(field, bytes_per_word)
-    case field
-    in {kind: "fixnum", word:} then [word, word + 1]
-    in {kind: "string", word:, characters: Integer => chars} if chars.positive? && (chars % bytes_per_word).zero?
-      [word, word + (chars / bytes_per_word)]
-    else raise LM::Error, "label field #{field.field}: unsupported kind or size"
-    end
-  end
-
-  # READ-DISK-LABEL compares the check word's two halfwords with numbers;
-  # those numbers must be the check characters read low byte first.
-  def check_word_tests(spec:, bytes_per_word:)
-    check = spec.fetch(:check)
-    raise LM::Error, "check word is not #{bytes_per_word} ASCII characters" unless
-      check[:characters] == bytes_per_word && check[:value].match?(/\A[ -~]{#{bytes_per_word}}\z/)
-
-    value = check[:value].bytes.each_with_index.sum { |byte, i| byte << (8 * i) }
-    read_checks(spec).select { _1[:halfword] / 2 == check[:word] }.each do |test|
-      half = (value >> (16 * (test[:halfword] % 2))) & 0xffff
-      raise LM::Error, "read check of halfword #{test[:halfword]} is not the check word #{check[:value]}" unless half == test[:value]
-    end
-  end
-
-  # The reader reports a failed test of the check word as a bad check word
-  # and any other as a bad version, so each test must be of one of the two.
-  def read_checks(spec)
-    words = [spec.dig(:check, :word), version_word(spec)]
-    spec.fetch(:read_checks).each do |test|
-      valid = case test
-              in {halfword: Integer => h, value: Integer => v} then words.include?(h / 2) && (0..0xffff).cover?(v)
-              else false
-              end
-      raise LM::Error, "read check #{test} is not a halfword test of the check or version word" unless valid
-    end
-  end
-
-  def version_word(spec) = spec.fetch(:fields).find { _1[:field] == "version" }&.fetch(:word) ||
-                           raise(LM::Error, "label has no version field")
-
-  def partition_table(descriptors:, fields:, first:, words:)
-    names = fields.map(&:field)
-    raise LM::Error, "partition count or stride field missing from the label" unless
-      descriptors.values_at(:count_field, :stride_field).all? { names.include?(_1) }
-
-    parts = descriptors.fetch(:fields)
-    raise LM::Error, "descriptor fields are not name, start, size and comment" unless
-      parts.map { _1[:field] } == %w[name start size comment]
-
-    parts.last => {kind: "string", to_end: {from_offset: Integer => from}}
-    *fixed, comment = parts.map { Field.new(characters: nil, word: _1[:offset], **_1.slice(:field, :kind, :characters)) }
-    raise LM::Error, "the descriptor comment does not start where it runs to the end from" unless comment.word == from
-    raise LM::Error, "a fixed descriptor field lies past the comment" unless
-      from.positive? && fixed.all? { span(_1, 4).last <= from }
-
+  # The descriptor's fields are the fixed ones in offset order, then the
+  # comment, which runs to the descriptor's end.
+  def partition_table(descriptors, words:)
+    first = descriptors.dig("first_word", "word")
+    *fixed, comment = descriptors.fetch("fields")
+    from = comment.dig("to_end", "from_offset")
     room = words - first
-    raise LM::Error, "no room for a descriptor after label word #{first}" unless room >= from
-
     [
       "/* Partition descriptors: from label word FIRST_WORD, one every words_per_partition words, */",
       "/* in the TABLE_WORDS words to the end of the label. */",
       define("LM_DISK_PARTITION_FIRST_WORD", first),
       define("LM_DISK_PARTITION_TABLE_WORDS", room),
-      *fixed.flat_map { field_defines("LM_DISK_PARTITION_#{_1.field.upcase}", _1, :OFFSET) },
+      *fixed.flat_map { field_defines("LM_DISK_PARTITION_#{_1['field'].upcase}", _1, _1["offset"], :OFFSET) },
       "/* The comment runs from this offset to the end of the descriptor. */",
       define("LM_DISK_PARTITION_COMMENT_OFFSET", from),
       "/* A descriptor holds at least the fixed fields and fits in the label after FIRST_WORD. */",
@@ -215,132 +119,67 @@ module GenDiskLayout
   end
 
   # The word (a descriptor field's offset) of a field, and a string's length.
-  def field_defines(prefix, field, suffix)
-    span(field, 4)
-    [define("#{prefix}_#{suffix}", field.word),
-     *(field.kind == "string" ? [define("#{prefix}_CHARS", field.characters)] : [])]
-  end
+  def field_defines(prefix, field, place, suffix) =
+    [define("#{prefix}_#{suffix}", place),
+     *(field["kind"] == "string" ? [define("#{prefix}_CHARS", field["characters"])] : [])]
 
-  def band(spec, block_words:)
-    words = spec.fetch(:words).to_h { [_1[:name], _1] }
-    raise LM::Error, "band words #{words.keys} are not #{BAND_WORDS.keys}" unless words.keys.sort == BAND_WORDS.keys.sort
-
-    formats = spec.fetch(:formats).to_h { [_1[:flag], Integer(_1[:value])] }
-    raise LM::Error, "band formats #{formats.keys} are not #{BAND_FLAGS.keys}" unless formats.keys.sort == BAND_FLAGS.keys.sort
-
-    page = spec.fetch(:page_number)
+  def band(spec)
+    words = spec.fetch("words").to_h { [_1["name"], _1["word"]] }
+    formats = spec.fetch("formats").to_h { [_1["flag"], _1["value"]] }
+    page = spec.fetch("page_number")
     [
       "/* A band's header: system-communication words in block HEADER_BLOCK of its partition. */",
-      define("LM_BAND_HEADER_BLOCK", Integer(spec.dig(:header_block, :block))),
-      *BAND_WORDS.map { |name, (macro, read)| band_word(words.fetch(name), macro:, read:, block_words:) },
+      define("LM_BAND_HEADER_BLOCK", spec.dig("header_block", "block")),
+      *BAND_WORDS.map { |name, macro| define("LM_BAND_#{macro}_WORD", words.fetch(name)) },
       *BAND_FLAGS.map { |flag, macro| define("LM_BAND_FORMAT_#{macro}", formats.fetch(flag)) },
       "/* A page number is (word & MASK) >> SHIFT. */",
-      define("LM_BAND_PAGE_NUMBER_MASK", Integer(page[:mask])),
-      define("LM_BAND_PAGE_NUMBER_SHIFT", Integer(page[:shift])),
+      define("LM_BAND_PAGE_NUMBER_MASK", page["mask"]),
+      define("LM_BAND_PAGE_NUMBER_SHIFT", page["shift"]),
       "/* A valid size at or below the floor is unset. */",
-      define("LM_BAND_VALID_SIZE_FLOOR", Integer(spec.dig(:valid_size_floor, :value))),
+      define("LM_BAND_VALID_SIZE_FLOOR", spec.dig("valid_size_floor", "value")),
       "",
-      *band_layout(spec, block_words:)
+      *band_layout(spec)
     ]
   end
 
-  # The band layouts the decoder (src/image/band.c) implements, by role,
-  # and the region-table areas it reads, by role.
-  BAND_LAYOUTS = %w[regionwise incremental].freeze
-  BAND_AREAS = %w[system_communication microcode origin length bits free_pointer].freeze
-
-  # The page layout docs/band-format.md describes: a page is a block, the
-  # page field sits directly above the word-in-page bits, rounding is to
-  # whole pages, and every field fits a word.
-  def band_layout(spec, block_words:)
-    page = spec.fetch(:page_field)
-    pointer = spec.fetch(:pointer_field)
-    space = spec.fetch(:space_type)
-    window = spec.fetch(:table_window)
-    raise LM::Error, "page_field does not start at the page-number shift" unless page[:position] == spec.dig(:page_number, :shift)
-    raise LM::Error, "a page of 2^#{page[:position]} words is not a block" unless 1 << Integer(page[:position]) == block_words
-    raise LM::Error, "page_round does not round up to whole pages" unless spec.dig(:page_round, :value) == block_words - 1
-    raise LM::Error, "table window #{window} is empty or starts before the low pages" unless
-      window[:first_page] < window[:end_page] && window[:first_page] >= spec.dig(:low_pages, :value)
-    [page, pointer, space].each { check_bit_field(_1) }
-
+  # The page layout docs/band-format.md describes.
+  def band_layout(spec)
+    window = spec.fetch("table_window")
+    space = spec.fetch("space_type")
+    layouts = spec.fetch("layouts").to_h { [_1["layout"], _1["value"]] }
+    areas = spec.fetch("areas").to_h { [_1["role"], _1["region"]] }
     [
       "/* Band layouts: a format word equal to one of these, else a page image. */",
-      *band_layouts(spec.fetch(:layouts)),
+      *BAND_LAYOUTS.map { define("LM_BAND_LAYOUT_#{_1.upcase}", layouts.fetch(_1)) },
       "/* The layout numbers docs/band-format.md names. */",
-      define("LM_BAND_LOW_PAGES", Integer(spec.dig(:low_pages, :value))),
-      define("LM_BAND_FIRST_REGION", Integer(spec.dig(:first_region, :value))),
-      define("LM_BAND_PAGE_ROUND", Integer(spec.dig(:page_round, :value))),
-      define("LM_BAND_TABLE_WINDOW_FIRST_PAGE", Integer(window[:first_page])),
-      define("LM_BAND_TABLE_WINDOW_END_PAGE", Integer(window[:end_page])),
-      define("LM_BAND_ORIGIN_POINTER_WORD", Integer(spec.dig(:origin_pointer, :word))),
-      define("LM_BAND_SYSTEM_COMMUNICATION_ADDRESS", Integer(spec.dig(:system_communication_address, :value))),
+      define("LM_BAND_LOW_PAGES", spec.dig("low_pages", "value")),
+      define("LM_BAND_FIRST_REGION", spec.dig("first_region", "value")),
+      define("LM_BAND_PAGE_ROUND", spec.dig("page_round", "value")),
+      define("LM_BAND_TABLE_WINDOW_FIRST_PAGE", window["first_page"]),
+      define("LM_BAND_TABLE_WINDOW_END_PAGE", window["end_page"]),
+      define("LM_BAND_ORIGIN_POINTER_WORD", spec.dig("origin_pointer", "word")),
+      define("LM_BAND_SYSTEM_COMMUNICATION_ADDRESS", spec.dig("system_communication_address", "value")),
       "/* Fields: a value is (word >> POSITION) & ((1 << SIZE) - 1). */",
-      *bit_field_defines("LM_BAND_PAGE_FIELD", page),
-      *bit_field_defines("LM_BAND_POINTER_FIELD", pointer),
+      *bit_field_defines("LM_BAND_PAGE_FIELD", spec.fetch("page_field")),
+      *bit_field_defines("LM_BAND_POINTER_FIELD", spec.fetch("pointer_field")),
       *bit_field_defines("LM_BAND_SPACE_TYPE", space),
-      define("LM_BAND_SPACE_TYPE_FREE", Integer(space[:free])),
+      define("LM_BAND_SPACE_TYPE_FREE", space["free"]),
       "/* Region space types: X(name, value). */",
       "#define LM_BAND_SPACE_TYPES(X) \\",
-      *space_kinds(space).map { "\tX(\"#{_1[:name]}\", #{_1[:value]}) \\" },
+      *space.fetch("kinds").map { "\tX(\"#{_1['name']}\", #{_1['value']}) \\" },
       "",
       "/* The region number of each area in band.areas, by role. */",
-      *band_areas(spec.fetch(:areas))
+      *BAND_AREAS.map { define("LM_BAND_#{_1.upcase}_REGION", areas.fetch(_1)) }
     ]
-  end
-
-  def check_bit_field(spec)
-    fits = case spec
-           in {position: Integer => p, size: Integer => s} then p >= 0 && s.positive? && p + s <= 32
-           else false
-           end
-    raise LM::Error, "field #{spec.except(:citation)} does not fit a 32-bit word" unless fits
   end
 
   def bit_field_defines(prefix, spec) = [
-    define("#{prefix}_POSITION", Integer(spec[:position])),
-    define("#{prefix}_SIZE", Integer(spec[:size]))
+    define("#{prefix}_POSITION", spec["position"]),
+    define("#{prefix}_SIZE", spec["size"])
   ]
 
-  def band_layouts(layouts)
-    # The roles as listed, so a repeated one fails the comparison.
-    roles = layouts.map { _1[:layout] }
-    raise LM::Error, "band layouts #{roles} are not #{BAND_LAYOUTS}" unless roles.sort == BAND_LAYOUTS.sort
-
-    by_role = layouts.to_h { [_1[:layout], Integer(_1[:value])] }
-
-    BAND_LAYOUTS.map { define("LM_BAND_LAYOUT_#{_1.upcase}", by_role.fetch(_1)) }
-  end
-
-  def space_kinds(space)
-    kinds = space.fetch(:kinds)
-    kinds.each do |kind|
-      raise LM::Error, "space type #{kind[:name].inspect} is not printable ASCII without \" and \\" unless kind[:name].match?(C_STRING_SAFE)
-      raise LM::Error, "space type #{kind[:name]} = #{kind[:value]} does not fit the field" unless
-        (0...(1 << space[:size])).cover?(kind[:value])
-    end
-    raise LM::Error, "space type values repeat" unless kinds.map { _1[:value] }.uniq.size == kinds.size
-    raise LM::Error, "no space type is the free value #{space[:free]}" unless kinds.any? { _1[:value] == space[:free] }
-
-    kinds
-  end
-
-  def band_areas(areas)
-    roles = areas.map { _1[:role] }
-    raise LM::Error, "band areas #{roles} are not #{BAND_AREAS}" unless roles.sort == BAND_AREAS.sort
-
-    by_role = areas.to_h { [_1[:role], Integer(_1[:region])] }
-
-    BAND_AREAS.map { define("LM_BAND_#{_1.upcase}_REGION", by_role.fetch(_1)) }
-  end
-
-  def band_word(entry, macro:, read:, block_words:)
-    raise LM::Error, "#{entry[:name]} is read as #{entry[:read]}, not #{read}" unless entry[:read] == read
-    raise LM::Error, "#{entry[:name]} lies past the header block" unless Integer(entry[:word]) < block_words
-
-    define("LM_BAND_#{macro}_WORD", Integer(entry[:word]))
-  end
-
+  # The rules bound every value the table states; a value the header
+  # derives (a product or a difference) is checked here.
   def define(name, value)
     raise LM::Error, "#{name} = #{value.inspect} is not a non-negative 32-bit integer" unless
       value.is_a?(Integer) && (0..0xffffffff).cover?(value)
@@ -365,9 +204,9 @@ module GenDiskLayout
   end
 end
 
-abort "usage: tools/gen-disk-layout DISK-TABLE" unless ARGV.size == 1
+abort "usage: tools/gen-disk-layout PROFILE-DIR" unless ARGV.size == 1
 begin
   print GenDiskLayout.call(ARGV.first)
-rescue LM::Error, JSON::ParserError, KeyError, ArgumentError, TypeError, NoMatchingPatternError, SystemCallError => e
+rescue LM::Error, KeyError, SystemCallError => e
   abort "gen-disk-layout: #{e.message}"
 end

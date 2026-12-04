@@ -274,6 +274,11 @@ class TestDiskRules < Minitest::Test
   def test_a_table_of_another_release_is_rejected =
     assert_match(/archive/, rejection(['archive("sys-100-0.tar.gz", "349e5fc0', 'archive("sys-100-0.tar.gz", "449e5fc0']))
 
+  def test_every_constraint_has_a_negative_case
+    labels = File.read(File.join(PROFILE, "rules/disk.dl")).scan(/^(\w+) :: /).flatten.uniq
+    assert_empty labels.reject { File.read(__FILE__).include?("assert_violates(\"#{_1}\"") }
+  end
+
   private
 
   def without_line(line) = [line + "\n", ""]

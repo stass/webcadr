@@ -4,7 +4,7 @@
 /*
  * The band decoder: turns a band partition into the virtual pages it
  * carries, as docs/band-format.md states, with the numbers of the `band`
- * section of profiles/100/disk.json (generated into lm/disk_layout.h). It
+ * section of profiles/100/disk.dl (generated into lm/disk_layout.h). It
  * reads through lm_disk_t, does no I/O or allocation of its own and builds
  * freestanding. The band is untrusted: every table read, region and block
  * is bounded before it is used, and a refusal names the first rule broken.

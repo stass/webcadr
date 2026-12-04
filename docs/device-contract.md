@@ -218,7 +218,7 @@ The controller has units 0-7, selected by disk-address bits 30-28
 (`units`). Unit 0 is the attached disk and is on-line; units 1-7 are
 off-line and never change. Unit 0's geometry (cylinders, heads, blocks
 per track) is its drive type's, which the attach takes from the label
-(`disk.json`; the release disk is a T-300: 815 cylinders, 19 heads, 17
+(`disk.dl`; the release disk is a T-300: 815 cylinders, 19 heads, 17
 blocks per track, decimal) and requires to equal the drive type the
 oracle is configured with, since usim takes it from that configuration. The attach refuses an image that does not
 hold every block of that geometry, so every block a seek accepts exists.

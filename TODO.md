@@ -222,8 +222,8 @@ that falls outside or between its packages.
   tool-only disassembler and census) are macro-level code; settle whether
   they outlive the microcode engine before converting either to Datalog
   (docs/profile-datalog.md 10).
-- [Medium] profiles/100/*.json, rules/: convert `disk`, `layout`,
-  `fef`, `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
+- [Medium] profiles/100/*.json, rules/: convert `layout`, `fef`,
+  `objects`, `transport`, `isa` and `cadr` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
 - [Medium] tools/lib/lm/profile/layout.rb, profiles/100/layout.json: the
@@ -239,8 +239,6 @@ that falls outside or between its packages.
   is not related to its `byte_values` or to its decoded access, status and
   meta fields, so a contradicting word loads; state it field by field with
   `shr` (awklog has no sum reducer).
-- [Low] tools/gen-disk-layout: 36 structural checks and no
-  `tests/tools/test_gen_disk_layout.rb`; add one.
 - [Medium] tools/lib/lm/profile/io.rb, profiles/100/io.json: the io table
   does not read the main screen geometry (width, height, locations per
   line, buffer length: marked unverified) or the Lisp-side mouse, clock and
@@ -457,7 +455,7 @@ that falls outside or between its packages.
   three places (`KINDS`, `UNBOXED_ARRAYS`, `BOXED_ARRAY_TARGETS`).
 - [Medium] profiles/100/objects.json: `array_types[].elements_per_q` and
   `strings.elements_per_q` repeat word.dl's `word_array_elements_per_q`, and
-  `fixed_areas` repeats what layout.json and disk.json give; cite or
+  `fixed_areas` repeats what layout.json and disk.dl give; cite or
   cross-check one source. tools/object-walk copies `band_bytes` from
   tools/band-decode; move it into tools/lib/lm.
 - [Low] tools/object-walk: a region's used words (free pointer) are not
@@ -1047,7 +1045,7 @@ the cursor, move it,
   values are not type-checked (for example `allocates` should be a
   boolean); add per-field checks when the first contracts are written.
 
-- [Medium] src/image/disk.c, profiles/100/disk.json: band pages in the
+- [Medium] src/image/disk.c, profiles/100/disk.dl: band pages in the
   compressed (512) and incremental (513) formats are not decoded;
   `lm_band_check_page_format` reports them as unsupported. `LOD2` is
   compressed, so direct boot needs this. Needs a specification-role table
@@ -1057,7 +1055,7 @@ the cursor, move it,
   docs/band-format.md describes the layout, but no incremental band has
   been checked against data (E11 open item). Decode them once `usim` has
   saved one and E11 records it.
-- [Low] tools/lm/label.c, profiles/100/disk.json: `lm label` prints band
+- [Low] tools/lm/label.c, profiles/100/disk.dl: `lm label` prints band
   headers for partitions named `LOD...`, the release disk's naming. The
   table does not say how the system tells a band partition from others;
   extract that rule and use it instead of the prefix.

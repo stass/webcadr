@@ -4,7 +4,7 @@
 # frozen_string_literal: true
 
 # Decodes a band of a raw disk image into its virtual pages with only the
-# layout in profiles/100/disk.json (evidence E11 part 2) and checks the
+# layout in profiles/100/disk.dl (evidence E11 part 2) and checks the
 # result: the blocks the layout consumes against the header's valid size
 # and the partition, the regions' extent against the header's highest
 # virtual page, and the system-communication area where the table places
@@ -15,11 +15,11 @@
 #
 # BAND defaults to the label's current band.
 
-require "json"
 require_relative "lib/lm/band"
+require_relative "lib/lm/disk"
 require_relative "lib/lm/disk_label"
 
-TABLE = File.expand_path("../profiles/100/disk.json", __dir__)
+PROFILE = File.expand_path("../profiles/100", __dir__)
 
 Check = Data.define(:name, :passed, :detail)
 
@@ -85,7 +85,7 @@ end
 
 begin
   abort "usage: tools/band-decode IMAGE [BAND]" unless (1..2).cover?(ARGV.size)
-  table = JSON.parse(File.read(TABLE))
+  table = LM::Disk.load(PROFILE).table
   File.open(ARGV.first, "rb") do |io|
     label = LM::DiskLabel.read(io, size: io.size, table:)
     name = ARGV[1] || label.fields.fetch("current_band")
@@ -94,7 +94,7 @@ begin
     report(name, part, image, table)
     exit 1 unless checks(image, part, table).all?(&:passed)
   end
-rescue LM::Error, SystemCallError, JSON::ParserError => e
+rescue LM::Error, SystemCallError => e
   warn "band-decode: #{e.message}"
   exit 1
 end

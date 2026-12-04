@@ -52,11 +52,11 @@ module LM
       # The text of disk.dl for document, the disk table's record.
       def write(document)
         record = Record.new(document)
-        archive = Disk::Archive.new(**record["archive"].transform_keys(&:to_sym))
+        archive = LM::Disk::Archive.new(**record["archive"].transform_keys(&:to_sym))
         sections = sections(record)
         record.unread.then { raise ExtractError, "disk: no fact holds #{_1.map { |p| p.join('.') }.join(', ')}" if _1.any? }
         Facts.write(table: "disk", archive:,
-                    files: files(document), schema: Disk::COLUMNS, sections:)
+                    files: files(document), schema: LM::Disk::COLUMNS, sections:)
       end
 
       # Every release file a citation names, with its digest.
@@ -99,7 +99,7 @@ module LM
         end
 
       def constants(record) =
-        Disk::CONSTANTS.flat_map do |id, (value, citation)|
+        LM::Disk::CONSTANTS.flat_map do |id, (value, citation)|
           [Facts.fact("disk_value", id:, value: record[*value]), Facts.cite(id, record[*citation])]
         end
 
@@ -194,7 +194,7 @@ module LM
           cited(record, "disk_band_layout", Facts.id(:disk_band_layout, layout), [*_1, "citation"],
                 layout: layout.to_sym, value: record[*_1, "value"], label: record[*_1, "label"])
         end,
-        *Disk::BIT_FIELDS.flat_map { |id, path| bits(record, id, path) },
+        *LM::Disk::BIT_FIELDS.flat_map { |id, path| bits(record, id, path) },
         *record.each_index("band", "areas").flat_map do
           role = record[*_1, "role"]
           cited(record, "disk_area", Facts.id(:disk_area, role), [*_1, "citation"], role: role.to_sym,

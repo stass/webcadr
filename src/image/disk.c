@@ -3,7 +3,7 @@
 
 /*
  * The disk label and band-header reader (include/lm/disk.h). The layout
- * comes from lm/disk_layout.h, generated from profiles/100/disk.json.
+ * comes from lm/disk_layout.h, generated from profiles/100/disk.dl.
  *
  * Validation order, each step relying only on the ones before it:
  *   1. the label blocks lie on the disk and read;
@@ -142,7 +142,7 @@ halfword_at(const uint8_t *bytes, uint32_t h)
 	return (h % 2 == 0) ? low_halfword(word) : word >> 16;
 }
 
-/* disk.json band.page_number: (word AND mask) shifted right by shift. */
+/* The disk table's band.page_number: (word AND mask) shifted right by shift. */
 static uint32_t
 page_number(uint32_t word)
 {

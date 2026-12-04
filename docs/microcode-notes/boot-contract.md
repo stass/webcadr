@@ -91,7 +91,7 @@ read is in place before them. `lm_boot` runs in five phases:
 ## 2. Inputs and refusals
 
 * The disk image: untrusted. Its label is read with the checks of
-  `profiles/100/disk.json` (as `lm label` does).
+  `profiles/100/disk.dl` (as `lm label` does).
 * The configured frame count `n`: exactly 8192, the size of
   `PHYSICAL-PAGE-DATA` (8192 words, one per frame; `layout.json`
   `area_layout`). Any other count is refused (provisional, section 10,

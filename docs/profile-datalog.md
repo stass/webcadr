@@ -894,6 +894,25 @@ table under BWK awk.
 | `devices` | 141 lines of checks | 174 lines: 55 constraints, 52 declarations | `LM::Devices`, 90 lines | 61 tests, about 190 lines | 0.65 s |
 | `word` | `LM::Gen::WordTable` from 146 lines (reading and checking the JSON) to 77 (emitting the checked model); 12 of its 25 tests | `rules/word.dl`, 109 lines: 35 constraints, 23 declarations | `LM::Word`, 82 lines | 44 tests, 107 lines | 0.37 s |
 
+**The disk table.** Measured the same way:
+
+| | JSON form | Datalog form |
+|---|---|---|
+| data | `disk.json`, 850 lines, nested sections with second citations (`halfword_citation`, `word_citation`, `free_citation`) | `disk.dl`, 223 facts, one fact per line |
+| checks of the table itself | 34 `raise` checks in `tools/gen-disk-layout`, 279 code lines with the writing | 57 labelled constraints and 54 declarations, `rules/disk.dl` 232 lines; the generator keeps 156 code lines that only write the header |
+| checks the readers keep | `LM::DiskLabel::Layout` and `LM::Band::Layout` check the Hash they are given | unchanged; each of their table checks also has a home in `rules/disk.dl` |
+| loading | `JSON.parse` in each reader | `LM::Disk`, 165 lines (the constants by path, the column lists, the Hash the readers take); `LM::Profile::DiskFacts`, 196 lines, the extractor's mapping, which fails on a key no fact holds |
+| negative cases | none | 69 tests, 190 code lines |
+| run time | Ruby only | 2.0 s per load with `documents.dl` (BWK awk), inside the 5 s budget |
+
+The readers keep the JSON's shape: the loader rebuilds it without the
+citations, so the readers changed only where they read the table. What
+the move gains: every value cites its line by `cite_line`, checked
+against the digests `documents.dl` gives the release files both name;
+the check word's halfword tests are compared with its characters by
+code (`character_code`); and the checks the generator made only while
+writing the header run on every load, for every reader.
+
 ## 11. Limits
 
 * Integers are exact within +-(2^53 - 1); wider values are split or

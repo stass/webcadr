@@ -188,9 +188,10 @@ $(BUILD)/gen/include/lm/word_table.h: profiles/100/word.dl profiles/100/document
 	AWK="$(AWK)" $(RUBY) tools/gen-word-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/disk_layout.h: FORCE
+$(BUILD)/gen/include/lm/disk_layout.h: profiles/100/disk.dl profiles/100/documents.dl \
+		profiles/100/rules/disk.dl profiles/100/rules/metadata.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-disk-layout profiles/100/disk.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-disk-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/src/isa/decode_tables.h: FORCE

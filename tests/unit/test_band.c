@@ -26,7 +26,7 @@
 #define REGIONS 256u
 #define ORIGIN_TABLE PAGE_ADDRESS(LM_BAND_TABLE_WINDOW_FIRST_PAGE)
 
-/* Space types (disk.json band.space_type.kinds). */
+/* Space types (the disk table's band.space_type.kinds). */
 #define FREE 0u
 #define NEW 2u
 #define STATIC 9u

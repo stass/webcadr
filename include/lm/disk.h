@@ -5,13 +5,13 @@
  * The disk label and band-header reader. It reads a disk through a
  * caller-supplied block-read function, so it does no I/O of its own and
  * builds freestanding. Everything it reads is untrusted: every field is
- * validated against the layout in profiles/100/disk.json (generated into
+ * validated against the layout in profiles/100/disk.dl (generated into
  * lm/disk_layout.h) before it is returned, and a failure names the first
  * rule broken.
  *
  * A disk image stores each 32-bit word in four bytes, least significant
  * first (profiles/100/evidence/E11.md); a word's characters are its bytes in
- * that order, the first character in the low byte (disk.json
+ * that order, the first character in the low byte (disk.dl
  * word_encoding.character_order).
  */
 
@@ -75,7 +75,7 @@ const char *lm_disk_strerror(lm_disk_error_t error);
 
 /*
  * A string field: `length` characters from byte `offset` of the label's
- * bytes, with trailing NULs dropped (disk.json label.fields). A field has a
+ * bytes, with trailing NULs dropped (the disk table's label.fields). A field has a
  * fixed width and no terminator, so a string that fills its field is whole
  * and a NUL inside one is kept. Read it with lm_disk_string().
  */
@@ -100,7 +100,7 @@ typedef struct lm_disk_partition {
 } lm_disk_partition_t;
 
 typedef struct lm_disk_label {
-	/* The label blocks, in disk.json label.blocks order. */
+	/* The label blocks, in the disk table's label.blocks order. */
 	uint8_t bytes[LM_DISK_LABEL_WORDS * LM_DISK_BYTES_PER_WORD];
 
 	uint32_t version;
@@ -130,7 +130,7 @@ typedef struct lm_disk_label {
  * contents of `label` other than bad_partition are unspecified.
  *
  * Two rules go beyond what READ-DISK-LABEL tests, as input validation: the
- * geometry must be one of the pack types disk.json lists (so a label never
+ * geometry must be one of the pack types disk.dl lists (so a label never
  * describes more than the largest pack), and every partition must lie
  * within both that pack and `disk`; one partition out of range rejects the
  * whole label.
@@ -156,7 +156,7 @@ bool lm_disk_sha256(const lm_disk_t *disk, uint32_t first, uint32_t count,
     uint8_t digest[LM_SHA256_BYTES]);
 
 /*
- * The system-communication words disk.json band.words lists. `format` is
+ * The system-communication words the disk table's band.words lists. `format` is
  * the format word's low halfword, as DESCRIBE-PARTITION reads it; the
  * band decoder (lm/band.h) also reads the whole word.
  */

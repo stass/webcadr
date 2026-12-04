@@ -9,6 +9,7 @@ require "stringio"
 require_relative "../../tools/lib/lm/band"
 require_relative "../../tools/lib/lm/disk_label"
 require_relative "../../tools/lib/lm/profile/disk"
+require_relative "../../tools/lib/lm/profile/disk_facts"
 
 # Runs the disk extractor on invented miniatures of the constants file, the
 # disk tools and the label editor: the function and list names are the ones
@@ -154,6 +155,16 @@ class TestProfileDisk < Minitest::Test
 
   def test_sections_come_in_a_fixed_order
     assert_equal P::Disk::ORDER, table.keys
+  end
+
+  # The extractor writes the record as facts (profiles/100/extract); a
+  # value no fact holds would fail the write.
+  def test_the_record_is_written_as_facts
+    record = JSON.parse(JSON.generate({ "table" => "disk", "archive" => { "name" => "a.tar.gz", "sha256" => "0" * 64 },
+                                        **table }))
+    facts = LM::Profile::DiskFacts.write(record)
+    assert_includes facts, "disk_value(disk_block_words, 64).\n"
+    assert_match(/^status\(disk_character_order, derived\)\.$/, facts)
   end
 
   def test_block_size_is_page_size

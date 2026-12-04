@@ -3,7 +3,7 @@
 A band is a LOD partition holding a saved virtual memory (design.md
 section 5.3). This contract states how its blocks map to virtual pages,
 so that a loader can rebuild the virtual memory image from the partition
-alone. The numbers are in the `band` section of `profiles/100/disk.json`,
+alone. The numbers are in the `band` section of `profiles/100/disk.dl`,
 each with its citation; this document names them by their keys and cites
 the release for the rules that are not single values. The runtime decoder
 `src/image/band.c` (`include/lm/band.h`) and the specification-role tools

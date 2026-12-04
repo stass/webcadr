@@ -3,10 +3,10 @@
 # frozen_string_literal: true
 
 require "digest"
-require "json"
 require "minitest/autorun"
 require "stringio"
 require "zlib"
+require_relative "../../tools/lib/lm/disk"
 require_relative "../../tools/lib/lm/microload"
 require_relative "../../tools/lib/lm/microload_fixtures"
 require_relative "../../tools/lib/lm/sources"
@@ -16,7 +16,7 @@ require_relative "../../tools/lib/lm/sources"
 # tests/fixtures/100/microload.
 class TestMicroload < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
-  DISK_TABLE = JSON.parse(File.read(File.join(ROOT, "profiles/100/disk.json"))).freeze
+  DISK_TABLE = LM::Disk.load(File.join(ROOT, "profiles/100")).table
   Microload = LM::Microload
   Fixtures = LM::MicroloadFixtures
 
@@ -155,7 +155,7 @@ class TestMicroload < Minitest::Test
 
   def gzip(bytes) = StringIO.new.tap { |io| Zlib::GzipWriter.wrap(io) { _1.write(bytes) } }.string
 
-  # A 1024-byte-block image with the label of profiles/100/disk.json in
+  # A 1024-byte-block image with the label of profiles/100/disk.dl in
   # block 0 and one partition, MCR1, of two blocks at start holding STREAM.
   def disk(start: 8)
     label = Array.new(256, 0)

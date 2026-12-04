@@ -22,6 +22,7 @@
 
 require "json"
 require_relative "lib/lm/band"
+require_relative "lib/lm/disk"
 require_relative "lib/lm/disk_label"
 require_relative "lib/lm/objects"
 require_relative "lib/lm/word"
@@ -47,7 +48,7 @@ end
 Extent = Data.define(:number, :origin, :limit, :representation)
 
 # The band's region tables, read through memory: a table's address is the
-# pointer in its own region's REGION-ORIGIN entry (disk.json's areas).
+# pointer in its own region's REGION-ORIGIN entry (the disk table's band.areas).
 class Regions
   def initialize(memory, disk:, layout:, bits:)
     band = disk.fetch("band")
@@ -78,7 +79,7 @@ def walk_region(memory, layout, extent) =
 
 begin
   abort "usage: tools/object-walk IMAGE [BAND [AREA [NAMES]]]" unless (1..4).cover?(ARGV.size)
-  disk = table.call("disk")
+  disk = LM::Disk.load(PROFILE).table
   layout = LM::Objects::Layout.new(objects: table.call("objects"), word: LM::Word.load(PROFILE), fef: table.call("fef"))
   areas = table.call("layout").dig("areas", "entries").to_h { [_1.fetch("name"), _1.fetch("number")] }
   bits = LM::Objects::Field.from(table.call("layout").dig("region_bits", "entries")

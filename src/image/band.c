@@ -110,7 +110,7 @@ bit_field(uint32_t word, uint32_t position, uint32_t size)
 	    ((UINT64_C(1) << size) - 1));
 }
 
-/* disk.json band.pointer_field: how the tables' addresses are read. */
+/* The disk table's band.pointer_field: how the tables' addresses are read. */
 static uint32_t
 pointer(uint32_t word)
 {
@@ -137,7 +137,7 @@ typedef enum named_layout {
 	NAMED_INCREMENTAL,
 } named_layout_t;
 
-/* The restore's reading: the whole word against disk.json band.layouts. */
+/* The restore's reading: the whole word against the disk table's band.layouts. */
 static named_layout_t
 restore_layout(uint32_t word)
 {
