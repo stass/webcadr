@@ -696,6 +696,13 @@ that falls outside or between its packages.
 - [Medium] reference: plan S0.2's "boot reproduced on a second checkout"
   needs the usim fork to be reachable from another machine; it has no
   public URL yet (`reference/usim.pin`).
+- [Medium] docs/device-contract.md 2.1, docs/state-contract.md 3.8: the
+  device record keeps buffer words past each buffer's length (stale
+  Chaosnet packets, TV and keyboard residue), so a shared state image can
+  carry earlier network traffic. If the guest cannot read past a length
+  (device contract 9), the writer zeroes those words and the reader rejects
+  nonzero ones, by construction; otherwise state which words are guest
+  visible and keep only those.
 
 ## Planned features
 
