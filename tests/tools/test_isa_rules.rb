@@ -85,6 +85,11 @@ class TestIsaRules < Minitest::Test
   def test_a_derivation_from_another_record_is_rejected =
     assert_violates("derived_target", add("derived_from", fact: :isa_instruction, source: :isa_long_branch))
 
+  def test_a_conflict_with_a_record_not_a_source_is_rejected =
+    assert_violates("conflict_target", add("status", fact: :isa_destination_field, status: :unverified),
+                    add("confirm", fact: :isa_destination_field, text: "E2"),
+                    add("conflicts_with", fact: :isa_destination_field, other: :isa_field_m_inst_dest))
+
   def test_a_derived_record_not_derived_from_a_part_is_rejected =
     assert_violates("derived_parts", drop("derived_from", { fact: :isa_register_7, source: :isa_register_7_handler }))
 
@@ -158,6 +163,23 @@ class TestIsaRules < Minitest::Test
 
   def test_a_destination_field_not_m_inst_dest_is_rejected =
     assert_violates("destination_field", set("isa_field", { name: "M-INST-DEST" }, size: :succ.to_proc))
+
+  # The extractor's mark of that disagreement (README.md), citing the
+  # field, admits it; one citing another line does not. The wider field
+  # still breaks the rules that decode through it.
+  def test_a_destination_field_naming_m_inst_dest_in_conflicts_with_is_admitted
+    conflict = :isa_destination_field_conflict0
+    marked = lambda do |cited|
+      rejection(set("isa_field", { name: "M-INST-DEST" }, size: :succ.to_proc),
+                add("status", fact: :isa_destination_field, status: :unverified),
+                add("confirm", fact: :isa_destination_field, text: "E2"),
+                add("source", id: conflict, kind: :name, name: "M-INST-DEST"),
+                copy("cite_line", { fact: cited }, fact: conflict),
+                add("conflicts_with", fact: :isa_destination_field, other: conflict))
+    end
+    refute_match(/constraint destination_field violated/, marked.(:isa_field_m_inst_dest))
+    assert_match(/constraint destination_field violated/, marked.(:isa_destination_field))
+  end
 
   def test_a_destination_field_not_the_disassemblers_dest_is_rejected =
     assert_violates("destination_ldb", set("isa_ldb", { variable: "DEST" }, size: :succ.to_proc))

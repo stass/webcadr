@@ -221,6 +221,8 @@ no_oracle_only :: :- status(I, oracle_only), isa_fact(I, _).
 derived_target :: :- derived_from(F, S), isa_fact(F, _), not source(S, _, _), not isa_from_opcode(S, _),
     not isa_part(F, _, S).
 derived_parts :: :- status(F, derived), isa_part(F, _, P), not derived_from(F, P).
+% A conflicts_with row names a named source.
+conflict_target :: :- conflicts_with(F, C), isa_fact(F, _), not source(C, _, _).
 
 % The relation of the part each key of a record's relation names; a
 % record has a part under each key its relation lists.
@@ -376,9 +378,15 @@ field_word :: :- isa_dispatch_field(_, F), isa_field(_, _, F, P, S), P + S > 32.
 instruction_reached :: :- isa_instruction(_, B), not isa_word_end(B).
 instruction_sixteen :: :- isa_instruction(_, B), B != 16.
 % The destination byte specifier is the M-INST-DEST field and the DEST
-% the disassembler reads.
+% the disassembler reads. A specifier that is not that field lists it,
+% cited where the field is, in conflicts_with (profiles/100/README.md).
+#decl isa_destination_names_inst_dest(fact: isa_destination_field).
+isa_destination_names_inst_dest(D) :- conflicts_with(D, C), source(C, name, "M-INST-DEST"),
+                                      isa_field(F, _, "M-INST-DEST", _, _), cite_line(F, File, L),
+                                      cite_line(C, File, L).
 destination_byte :: :- isa_destination_field(_, _, V, P, S), V != P * 64 + S.
-destination_field :: :- isa_destination_field(_, _, _, P, S), not isa_field(_, _, "M-INST-DEST", P, S).
+destination_field :: :- isa_destination_field(D, _, _, P, S), not isa_field(_, _, "M-INST-DEST", P, S),
+                        not isa_destination_names_inst_dest(D).
 destination_ldb :: :- isa_destination_field(_, _, _, P, S), not isa_disasm_field("DEST", P, S).
 
 % A dispatch section's field is a field; it has one entry per value of

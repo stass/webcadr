@@ -220,8 +220,21 @@ module LM
         status = rows("status").find { _1[:fact] == id }
         texts = %w[rule confirm].to_h { |name| [name, rows(name).find { _1[:fact] == id }&.dig(:text)] }.compact
         from = derived_from(id)
+        conflicts = conflicts_with(id)
         { **(status ? { "status" => status[:status].to_s } : {}), **texts,
-          **(from.empty? ? {} : { "derived_from" => from }) }
+          **(from.empty? ? {} : { "derived_from" => from }),
+          **(conflicts.empty? ? {} : { "conflicts_with" => conflicts }) }
+      end
+
+      # The conflicts_with elements a record states, each a cited name, in
+      # order (their ids end in conflict<k>).
+      def conflicts_with(id) =
+        rows("conflicts_with").select { _1[:fact] == id }.map { _1[:other] }
+                              .sort_by { _1.to_s[/conflict(\d+)\z/, 1].to_i }.map { conflict_element(_1) }
+
+      def conflict_element(id)
+        @sources.fetch(id) { raise Error, "isa: conflicts_with names #{id}, not a source" }
+        source_header(id)
       end
 
       # The derived_from elements a record states, in order (their ids end

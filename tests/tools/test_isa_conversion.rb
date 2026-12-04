@@ -7,20 +7,23 @@ require "json"
 require "minitest/autorun"
 require "open3"
 require "rbconfig"
+require "tmpdir"
 require_relative "../../tools/lib/lm/isa"
 require_relative "../../tools/lib/lm/decode_tables"
 require_relative "../../tools/lib/lm/catalog/build"
+require_relative "../../tools/lib/lm/profile/isa_facts"
 
-# Transitional (docs/profile-datalog.md section 9, stages A1 and A2):
-# isa.json and its facts form isa.dl say the same. The converter writes
-# the committed isa.dl; the table the loader rebuilds from the facts
-# equals isa.json (a list of bare citations compared as a set); both
-# generators that read the table write the same bytes from either, and
-# the committed outputs are what they write from the facts, the catalog
-# naming isa.dl and its digest as its input; every citation, named source
-# and mark of the JSON, mapped here independently of the converter, is a
-# row of the export and the export holds no other; and every check of
-# the table has its home.
+# Transitional (docs/profile-datalog.md section 9, stages A1 to A3):
+# isa.json and its facts form isa.dl say the same. The extractor's
+# mapping (LM::Profile::IsaFacts) of isa.json writes the committed
+# isa.dl; the table the loader rebuilds from the facts equals isa.json (a
+# list of bare citations compared as a set); both generators that read
+# the table write the same bytes from either, and the committed outputs
+# are what they write from the facts, the catalog naming isa.dl and its
+# digest as its input; every citation, named source and mark of the
+# JSON, mapped here independently of the mapping, is a row of the export
+# and the export holds no other; and every check of the table has its
+# home.
 class TestIsaConversion < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROFILE = File.join(ROOT, "profiles/100")
@@ -29,11 +32,31 @@ class TestIsaConversion < Minitest::Test
   SOURCE_KINDS = %w[name list block dispatch label variable form].freeze
   CITATION_SETS = %w[citations instruction_length].freeze
 
-  def test_the_converter_writes_the_committed_facts
-    out, err, status = Open3.capture3(RbConfig.ruby, File.join(ROOT, "tools/convert-isa-dl"),
-                                      File.join(PROFILE, "isa.json"))
-    assert status.success?, err
-    assert_equal File.read(File.join(PROFILE, "isa.dl")), out, "isa.dl is not what isa.json converts to"
+  def test_the_extractor_mapping_writes_the_committed_facts
+    assert_equal File.read(File.join(PROFILE, "isa.dl")), LM::Profile::IsaFacts.write(JSON_TABLE),
+                 "isa.dl is not what isa.json maps to"
+  end
+
+  # The marks the extractor gives a destination field that is not
+  # M-INST-DEST (README.md) map and rebuild; test_isa_rules has the
+  # disagreement they admit.
+  def test_a_destination_field_naming_m_inst_dest_in_conflicts_with_maps_and_rebuilds
+    table = JSON.parse(JSON.generate(JSON_TABLE))
+    dest = table.dig("fields", "entries").find { _1["name"] == "M-INST-DEST" }
+    table["destination_field"].merge!("status" => "unverified", "conflicts_with" => [dest.slice("name", "citation")],
+                                      "confirm" => "E2")
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "isa.dl")
+      File.write(path, LM::Profile::IsaFacts.write(table))
+      assert_equal citation_sets_sorted(table), LM::Isa.load(PROFILE, isa: path).table
+    end
+  end
+
+  def test_a_key_no_mapping_names_is_refused
+    table = JSON.parse(JSON.generate(JSON_TABLE))
+    table.dig("register_7", "handler")["unit"] = "words"
+    error = assert_raises(LM::Profile::ExtractError) { LM::Profile::IsaFacts.write(table) }
+    assert_match(/isa register_7\.handler: no rule takes "unit"/, error.message)
   end
 
   def test_the_table_rebuilt_from_the_facts_equals_the_json
@@ -153,7 +176,8 @@ class TestIsaConversion < Minitest::Test
     "the long branch against instruction_length and the microcode, its second word and sign" =>
       %w[long_marker long_sign long_second_word long_negative long_sign_extension long_constant long_from long_label],
     "a record has each part its relation lists, of the relation its key names" => %w[part_kind part_present],
-    "an extracted table guesses no value" => %w[no_default no_default_source no_oracle_only derived_target derived_parts]
+    "an extracted table guesses no value" => %w[no_default no_default_source no_oracle_only derived_target derived_parts],
+    "a conflicting entry lists each conflict as a cited name (README.md)" => %w[conflict_target]
   }.freeze
 
   def test_every_check_of_the_isa_data_has_its_home

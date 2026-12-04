@@ -239,16 +239,19 @@ that falls outside or between its packages.
   `objects`, `isa` and `cadr` to Datalog facts, in
   the order and by the steps of docs/profile-datalog.md 9, the extracted
   tables through LM::Profile::Facts by section 2's mapping.
-- [Medium] profiles/100/isa.json, tools/convert-isa-dl: `register_7` and
-  `long_branch` are derived but name no `derived_from`; the converter
-  derives each from its cited parts (docs/profile-datalog.md 2), and the
-  extractor must write the same when it writes isa.dl (A3). The extractor
-  must also map `conflicts_with` on `destination_field` (README.md), which
-  the committed table lacks and the converter refuses; rules/isa.dl's
-  `destination_field` must then admit a disagreement that names it. The
-  order of a record's `derived_from` elements is carried only by their
-  ids' `from<k>` suffix; give it an ordinal if a reader comes to depend
-  on it.
+- [Low] tools/lib/lm/profile/isa.rb (`mark_repeated`),
+  tools/lib/lm/profile/isa_facts.rb, rules/isa.dl (`lap_repeated`): the
+  extractor keeps a fields or lap_symbols name defined twice, marked
+  unverified with `conflicts_with` `{name, line}`; the mapping refuses
+  it, while `lap_repeated` states it is kept. The pinned sources define
+  none twice. Pick one policy: have the extractor refuse a repeated name
+  and delete `mark_repeated` and `lap_repeated` (`isa_field` is already
+  `lone per name`), or map the lap_symbols marks by section 2's
+  `{name, line}` row.
+- [Low] tools/lib/lm/profile/isa_facts.rb, tools/lib/lm/isa.rb: the order
+  of a record's `derived_from` and `conflicts_with` elements is carried
+  only by their ids' `from<k>` and `conflict<k>` suffixes; give them an
+  ordinal if a reader comes to depend on it.
 - [Medium] tools/gen-fef-layout, tools/gen-address-layout,
   tools/lib/lm/objects.rb (tools/object-walk), Makefile: stage A2 of the fef
   conversion: read the table through LM::Fef (the Hash it rebuilds), drop
