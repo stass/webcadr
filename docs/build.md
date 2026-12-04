@@ -77,7 +77,7 @@ can be missed; a script that edits and rebuilds in quick succession runs
 | `LM_REF` | empty | the reference build of `reference/build-usim.sh`, which `check-micro-lockstep` and the lockstep tests run |
 | `NODE`, `RUBY` | `node`, `ruby` | interpreters for the Wasm self-test and the Ruby tools |
 | `AWK` | `awk` | the POSIX awk `$(AWKLOG)` runs under (BWK awk, mawk and gawk all serve) |
-| `AWKLOG` | `vendor/awklog/awklog` | the vendored Datalog interpreter ([profile-datalog.md](profile-datalog.md)); always the vendored copy, whose digests `tests/tools/test_awklog.rb` checks |
+| `AWKLOG` | `$(CURDIR)/vendor/awklog/awklog`, fixed | the vendored Datalog interpreter ([profile-datalog.md](profile-datalog.md)); set with `override`, so neither the environment nor `MAKEFLAGS=-e` replaces it, and the tools run the vendored path themselves; `tests/tools/test_awklog.rb` checks the digests of the files it runs. `AWK` and the `PATH` that finds it are trusted toolchain inputs |
 
 All C is compiled as C17 with `-Wall -Wextra -Wpedantic -Wshadow
 -Wstrict-prototypes -Wmissing-prototypes -Wconversion -Wsign-conversion

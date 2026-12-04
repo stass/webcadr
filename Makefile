@@ -23,7 +23,9 @@ RUBY       ?= ruby
 NM         ?= nm
 AWK        ?= awk
 # The vendored Datalog interpreter (vendor/awklog/README), run with $(AWK).
-AWKLOG     := vendor/awklog/awklog
+# Set with override so neither the environment nor MAKEFLAGS=-e can replace
+# it: tests/tools/test_awklog.rb checks the digests of these files.
+override AWKLOG := $(CURDIR)/vendor/awklog/awklog
 
 # Apple's ar and ld record file modification times unless this is set;
 # other toolchains ignore it.
@@ -327,7 +329,7 @@ check-symbols: $(CORE_LIB)
 		{ echo "unprefixed core symbols:" $$bad >&2; exit 1; }
 
 check-tools:
-	AWK="$(AWK)" AWKLOG="$(AWKLOG)" $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
+	AWK="$(AWK)" $(RUBY) -e 'ARGV.each { require File.expand_path(_1) }' \
 		$(wildcard tests/tools/test_*.rb)
 
 # Builds everything twice from clean, in two build directories of the same

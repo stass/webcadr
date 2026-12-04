@@ -27,7 +27,7 @@ A converted table `T` is two files in `profiles/100/`:
 
 The facts file holds no rule, constraint or declaration, and the rules file
 no fact about the machine, only closed vocabularies (the integer types and
-their widths, the citation bases). A table whose checks read another
+their widths, the citation forms and the bases of defaults). A table whose checks read another
 table's facts names both facts files on the command line (section 4): the
 files of one run are one program, so relation names are unique across the
 profile. A collision is a `declared twice` error the first time two
@@ -39,11 +39,21 @@ data; this document is the design.
 ## 2. Writing a table as facts
 
 **One fact per line**, ending in `.`, in the order the JSON lists entries
-(awklog ignores the order; reviewers read it). Where list order carries
-meaning (state-image's section order, the word a device-record field
-starts at), the order is a column of its own, an ordinal or the word
-itself, and a constraint requires it dense from 0; nothing depends on the
-order of lines. A long string stays
+(awklog ignores the order; reviewers read it); nothing depends on the
+order of lines. Where list order carries meaning, it is a column of its
+own: an ordinal, dense from 0, which a constraint requires, so it
+preserves the list's order and nothing more (state-image's section
+order, a device record's fields). A position that is a quantity is
+never stored as an ordinal: the word a device-record field starts at is
+not dense, since a field of `count` words starting at word `W` occupies
+`W` to `W + count - 1`, so a four-word buffer at word 1 puts the next
+field at word 5. devices.json states only the order and the counts, so
+the facts do the same, and the start words are a derived relation,
+contiguous extents by construction:
+`start(D, 0, 0) :- devs_block(D, _).` and
+`start(D, I + 1, W + C) :- start(D, I, W), devs_field(D, I, _, C).` Nothing the sources never stated, such as a
+block's size, is written as a fact for a constraint to check the
+converter against. A long string stays
 on its line; awklog strings cannot span lines. `%` comments may head a
 group of facts and carry no data.
 
@@ -83,47 +93,137 @@ nested(idnt, band, 64, partition).
   need case rules; strings need none.
 * Symbols are the project's own vocabulary: fact ids, layout and field
   names the project defines, kinds, integer types (`u8` to `u64`), status
-  marks and citation bases.
+  marks, citation forms and the bases of defaults.
 
 **Fact ids.** A relation whose rows are cited or marked has an `id` first
 column, a symbol unique across the table, so citations and marks are
 relations joined by id rather than one citation relation per fact
-relation. Uniqueness is a declaration: every id-bearing relation feeds
-`fact(Id, Relation)`, declared `lone per id`. A relation keyed by a
-natural key that nothing cites (state-image's `(layout, name)`) has no id
-column.
+relation. Uniqueness is two declarations. Each id-bearing relation
+declares its own id column unique (`#decl register(id: symbol, ...) lone
+per id`), so two rows of one relation with one id fail. Every id-bearing
+relation also feeds `fact(Id, Relation)`, declared `lone per id`, so one
+id in two relations fails. The projection alone is not enough: two rows
+`register(irq, ...)` project to the one row `fact(irq, register)`, which
+`lone per id` accepts. Each table's rules file feeds its id-bearing
+relations once into a relation of its own, `devices_fact(Id, Relation)`
+for devices, and derives `fact(Id, R) :- devices_fact(Id, R).`; a rule
+that holds for one table only ranges over that table's relation. Which
+relations feed it is a list a maintainer writes, so the loader checks it
+by construction: every exported relation whose first column is named
+`id` must appear in `fact`'s `Relation` column, or the load fails, so a
+new id-bearing relation left out cannot pass `cited` or a table-only
+rule unseen. Mark and citation relations are joined by id but are not
+facts: their first column is named `fact` and typed by `fact`
+(`#decl status(fact: fact, status: status_kind) lone per fact`), so the
+check passes over them. A relation keyed by a natural key that nothing
+cites (state-image's `(layout, name)`) has no id column; its key is
+declared unique the same way (`lone per (layout, name)`).
 
 **Citations** are relations joined by fact id. The documents a table cites
-are declared once, with the digest, instead of on every citation:
+are declared once, with the digest or commit, instead of on every
+citation. A document also declares the one form its citations take, which
+replaces the JSON `binary` flag and the per-document key rules:
 
 ```prolog
-document(memo, "AI Memo 528, The CADR Microprocessor (release copy)", "sys/doc/cadr.text", "31b3...").
+document(memo, "AI Memo 528, The CADR Microprocessor (release copy)").
+release_file(memo, "sys/doc/cadr.text", "31b3...").
+cites_by(memo, section).
+document(prom_image, "Assembled PROM microload").
+release_file(prom_image, "sys/ubin/promh.mcr", "2c66...").
+cites_by(prom_image, bytes).
+document(usim, "usim").
+commit(usim, "9f0c...").
+cites_by(usim, file).
 cite_section(cs_size, memo, "Overview", 82, 82).
 cite_file(cs_size, usim, "uexec.c", 52, 52).
+cite_bytes(boot_entry, prom_image, 0, 11).
 ```
 
-A JSON `lines` pair is the `first` and `last` columns; a citation of a
-release file by line and digest (README.md's `citation` form) is
-`cite_line(Id, File, Line)` with the file's digest in `document`. The rule
-file requires every id-bearing fact to have at least one citation unless a
-mark explains why not.
+| Form | Relation | Range |
+|---|---|---|
+| `lines` | `cite_lines(Id, Doc, First, Last)` | 1-based lines, `First` and `Last` declared `1..10000000` |
+| `section` (the memo) | `cite_section(Id, Doc, Section, First, Last)` | 1-based lines, with the section's title |
+| `file` (usim) | `cite_file(Id, Doc, File, First, Last)` | 1-based lines of the named source file |
+| `bytes` (a binary document, the PROM image) | `cite_bytes(Id, Doc, First, Last)` | 0-based byte offsets, declared `0..10000000` |
 
-**Marks** are relations joined by fact id:
+A derived `cites(Id, Doc, Form, First, Last)` unites the four, and the
+rules require `First <= Last` and the document's declared form
+(`cites_form :: :- cites(_, D, F, _, _), not cites_by(D, F).`), so a
+memo citation without a section, a usim citation without a file and a
+byte citation of a text document all fail. `cites_by` is `one per doc`
+over `document`. A citation of a release file by line and digest
+(README.md's `citation` form, in the extracted tables) is
+`cite_line(Id, File, Line)`, its `File` typed by a relation of the
+release files the table cites, each with its digest.
+
+A document's other keys: `pin` (the file that pins usim's commit) is
+`pin(Doc, "reference/usim.pin")`, `lone per doc`; `note` is
+`document_note(Doc, "text")`.
+
+**Shared metadata.** The documents, the metadata relations and their
+constraints are the same for every table, so they are not repeated per
+table: `profiles/100/documents.dl` holds every document once, and
+`rules/metadata.dl` declares the citation and mark relations, `fact`,
+the `status_kind` and `basis` vocabularies and the constraints of the
+table below. Every run names both once, whatever tables it holds, so a
+two-table run (devices with cadr) declares nothing twice. Fact ids are
+unique across the profile, which `fact`'s `lone per id` checks in every
+run that holds two tables; a table whose natural names could collide
+prefixes its ids (`cadr_`, `dev_`). A rule that holds for one table only
+(devices' basis on every unproven entry) lives in that table's rules
+file and names that table's relations.
+
+**Marks** are relations joined by fact id, one relation per JSON key, so
+no key is folded into another and each can be checked on its own:
 
 | JSON | Facts |
 |---|---|
-| `"status": "unverified"`, `"confirm"` | `unverified(Id, "confirm text")` |
-| `"status": "oracle-only"`, `"confirm"` | `oracle_only(Id, "confirm text")` |
-| `"status": "derived"`, `"rule"`, `"derived_from"` | `derived(Id, "rule text")`, `derived_from(Id, OtherId)` per source fact |
-| `"default"`, `"default_basis"` | `default(Id, "default text", Basis)`, `Basis` a declared symbol (`safety`, `usim`, ...) |
-| `"discrepancy"` | `discrepancy(Id, "text")` |
-| `"conflicts_with"` | `conflicts_with(Id, OtherId)` |
+| `"status"` | `status(Id, S)`, `lone per fact`; `S` typed by the shared `status_kind` (`unverified`, `oracle_only`, `derived`); a table that admits fewer forbids the rest in its own rules |
+| `"confirm"` | `confirm(Id, "text")`, `lone per fact` |
+| a derived fact's `"rule"`, `"derived_from"` | `rule(Id, "text")`, `lone per fact`; `derived_from(Id, OtherId)` per source fact. A `rule` key that is not a derivation is data of its record, not a mark: a device field's prose rule is a column of `devs_field`'s row, state-image's checked-kind rule id is `checked`'s column |
+| `"default"` | `default(Id, "text")`, `lone per fact` |
+| `"default_basis"` | `default_basis(Id, Basis)`, `lone per fact`; `Basis` typed by the closed `basis` (`usim`, `unused`, `safety`, `deviation`, `documents_agree`). A relation of its own, since cadr has unproven entries with a default and no basis (`tape_controller`) |
+| `"safety"` | `safety(Id, "reason")`, `lone per fact` |
+| `"census"` | `census(Id, "text")`, `lone per fact` |
+| `"discrepancy"` | `discrepancy(Id, "text")`, `lone per fact` |
+| `"conflicts_with"` | neither pilot has one; an extracted table's names an entry with a line or a citation (`fef.json`), and its relation is designed when that table converts |
 | `"statement"`, `"doc"`, `"note"` prose | `statement(Id, "text")`, `note(Id, "text")` |
 
-The marks' rules become constraints: an unverified or oracle-only fact has
-a confirm text and a default with a basis; a derived fact names at least
-one source fact, each of which exists; a conflict names a fact of the
-table. A mark is never inferred from the absence of another.
+A mark is never inferred from the absence of another. Every metadata rule
+the JSON tables enforce today (`tests/tools/test_profile_cadr.rb`,
+`tests/tools/test_profile_devices.rb`, profiles/100/README.md) has one
+home after conversion:
+
+| Rule | Home |
+|---|---|
+| every id-bearing fact cites at least one source | constraint `cited`: `:- fact(Id, _), not cites(Id, _, _, _, _), not cite_line(Id, _, _).` |
+| a citation names a known document, in its declared form, `First <= Last`, lines from 1 and bytes from 0 | domain-typed `Doc` column, `cites_form`, intervals, and `range_order :: :- cites(Id, _, _, A, B), A > B.` |
+| every document but usim names a release file under `sys/` and a 64-digit hex digest | `release_file` and `commit` each `lone per doc`; `two_sources :: :- release_file(D, _, _), commit(D, _).` and `no_source :: :- document(D, _), not release_file(D, _, _), not commit(D, _).`; `release_path :: :- release_file(_, F, _), substr(F, 1, 4) != "sys/".`, and the digest's length 64 with every byte in a closed `hex_digit` vocabulary |
+| usim's commit is `reference/usim.pin`'s | Ruby, on the exported metadata: the pin is a file outside the profile |
+| names are unique within each list | `lone per` on the list's key (`lone per (device, name)`) |
+| a status is one of the table's statuses | `status`'s domain-typed column |
+| cadr and devices have no derived facts | `no_derived :: :- status(Id, derived), devices_fact(Id, _).` in `rules/devices.dl`, and the same over `cadr_fact` in cadr's |
+| every fact with a status has a confirm | `confirm_needed :: :- status(Id, _), not confirm(Id, _).` |
+| an unverified or oracle-only fact has a default | `default_needed :: :- status(Id, S), S != derived, not default(Id, _).` |
+| every unproven fact names the basis of its default | devices only, in `rules/devices.dl`: `basis_needed :: :- status(Id, _), devices_fact(Id, _), not default_basis(Id, _).`; cadr has oracle-only entries without a basis |
+| a disputed fact (a discrepancy or a basis) has a basis in the closed set | `disputed_basis :: :- discrepancy(Id, _), not default_basis(Id, _).`; the set is `default_basis`'s domain |
+| a derived fact has a rule and at least one source fact, each of which exists | `derived_rule :: :- status(Id, derived), not rule(Id, _).`, the same for `derived_from`, and `derived_from`'s second column typed by `fact` |
+| a settled fact (no status) carries no confirm, default, basis, discrepancy or safety | `settled :: :- confirm(Id, _), not status(Id, _).` and one per relation |
+| every discrepancy is on an unverified fact | `disputed :: :- discrepancy(Id, _), not status(Id, unverified).` devices' rule; cadr's data meets it and adopts it |
+| a safety reason goes with the safety basis, and only with it | `safety_basis :: :- default_basis(Id, safety), not safety(Id, _).` and its converse |
+| a usim-based default has a usim citation | `usim_basis :: :- default_basis(Id, usim), not cite_file(Id, usim, _, _, _).` |
+| an unused-based default has a census | `unused_basis :: :- default_basis(Id, unused), not census(Id, _).` |
+| `documents_agree` has no discrepancy | `agree_basis :: :- default_basis(Id, documents_agree), discrepancy(Id, _).` |
+| a deviation gives usim's behaviour as its discrepancy | `deviation_basis :: :- default_basis(Id, deviation), not discrepancy(Id, _).` |
+| a deviation's entry is named by a `TODO.md` line | Ruby, on the exported metadata: `TODO.md` is prose |
+| an oracle-only fact cites usim | `oracle_usim :: :- status(Id, oracle_only), not cite_file(Id, usim, _, _, _).` |
+| an oracle-only fact is named in `docs/compatibility.md` | Ruby, on the exported metadata: prose |
+| `census` marks exactly the entries whose form no loaded word has | `tools/ucode-census`, reading the exported `census` and `status` relations once cadr converts (section 9) |
+| a conflict names a fact of the table | `conflicts_with`'s second column typed by `fact` |
+| every required text (confirm, default, rule, safety, census, discrepancy) is not blank | `text(Id, T)` unites them; `blank :: :- text(Id, T), length(T) = 0.` and `blank_edge :: :- text(Id, T), E = substr(T, 1, 1), blank_byte(E).` with the same for the last byte, `blank_byte` the closed set `" "`, `"\t"`, `"\n"`, `"\r"`; so a text is non-empty and trimmed, which is stricter than Ruby's `strip.empty?` and implies it |
+
+A JSON key that has no row in this mapping makes the converter fail, so no
+metadata is dropped in silence.
 
 ## 3. Checks as declarations and constraints
 
@@ -141,8 +241,9 @@ words and their bit fields.
 
 | Property | Constraint (state-image spelling) |
 |---|---|
+| an id or key names one row | `lone per id` on each id-bearing relation and on `fact(Id, Relation)` (section 2); `lone per (layout, name)` on a natural key |
 | no two fields overlap | `no_overlap :: :- top(L, A, OA, BA), top(L, B, OB, _), A != B, OA <= OB, OB < OA + BA.` |
-| no byte is in no field | `no_gap :: :- top(L, _, O, B), E = O + B, lsize(L, S), E < S, not top(L, _, E, _).` with `starts_at_zero` and `fills` for the two ends |
+| no byte is in no field | `starts_at_zero`, `no_gap` and `fills`, defined in the example below |
 | widths sum to the word | a stated size per layout or word (`lsize(L, Bytes) one per layout`, `word_bits`) and `fills`: the last field ends there |
 | alignment | `aligned :: :- field(L, N, O, T, _), type(T, S), O mod S != 0.` |
 | a mask fits its type | `mask_fits :: :- value(L, N, M), size(L, N, S), S <= 4, M >= shl(1, 8 * S).` (a u64 mask is bounded by its declared interval) |
@@ -151,6 +252,60 @@ words and their bit fields.
 | a code range is covered once | a declared range relation (`code(0..N-1)`, derived by a bounded recursive rule) and `#decl entry(code: code, ...) one per code` |
 | a reference resolves | a domain-typed column, or `known :: :- ref(_, X), not entry(X, _).` across tables |
 | exactly one kind | `one_kind :: :- field(L, N, _, _, _), K = count { kind(L, N, _) }, K != 1.` |
+
+**Worked example: a layout is tiled.** Every helper a constraint above
+names is an ordinary derived relation or labelled constraint in the rules
+file; nothing is built in. This complete program checks that each
+layout's members cover its bytes exactly; it runs as is under the
+standard invocation (section 4):
+
+```prolog
+#decl layout(name: symbol).
+#decl lsize(layout: layout, bytes: 1..65536) one per layout.
+#decl top(layout: layout, name: symbol, offset: 0..65535, bytes: 1..65536)
+    lone per (layout, name).
+
+layout(ok).
+lsize(ok, 8).
+layout(gap).
+lsize(gap, 8).
+layout(late).
+lsize(late, 8).
+layout(short).
+lsize(short, 8).
+top(ok, a, 0, 4).
+top(ok, b, 4, 4).
+top(gap, a, 0, 2).
+top(gap, b, 4, 4).
+top(late, a, 2, 6).
+top(short, a, 0, 4).
+
+% end(L, E): some member of L ends just before byte E.
+end(L, E) :- top(L, _, O, B), E = O + B.
+
+% The first member starts at byte 0.
+starts_at_zero :: :- lsize(L, _), not top(L, _, 0, _).
+% Every member that ends inside the layout is followed by one at that byte.
+no_gap :: :- end(L, E), lsize(L, S), E < S, not top(L, _, E, _).
+% The last member ends at the stated size.
+fills :: :- lsize(L, S), M = max(E) { end(L, E) }, M != S.
+```
+
+With `no_overlap`, the three constraints say the members tile `0` to
+`S - 1`: the first starts at 0, each member that ends early is followed
+by one starting where it ends, and the furthest end is the size. The run
+reports every violating row, each prefixed with the file and line of
+the constraint, and exports nothing:
+
+```text
+error: constraint starts_at_zero violated: L=late
+error: constraint no_gap violated: L=gap, E=2, S=8
+error: constraint no_gap violated: L=short, E=4, S=8
+error: constraint fills violated: L=short, S=8, M=4
+```
+
+A layout with no members has no `end` row, so `max` has no group and
+`fills` draws nothing; `starts_at_zero` reports it.
 
 Checks that need the layout's expansion (a nested layout's fields carry
 its name as prefix and its offset added) are derived relations, so the
@@ -178,15 +333,22 @@ runs it on the model the Datalog run returns.
 One awklog run per loader call checks the table and exports it:
 
 ```sh
-$(AWKLOG) -T -E -F tsv profiles/100/T.dl profiles/100/rules/T.dl [U.dl rules/U.dl ...]
+vendor/awklog/awklog -T -W -E -F tsv profiles/100/T.dl profiles/100/rules/T.dl [U.dl rules/U.dl ...]
 ```
 
 A table whose checks read table `U` names both of `U`'s files, so `U`'s
-declarations type its facts and `U`'s constraints run in this run too.
+declarations type its facts and `U`'s constraints run in this run too. A
+table with citations or marks also names `profiles/100/documents.dl` and
+`profiles/100/rules/metadata.dl`, once per run (section 2).
 
 * `-T` requires a declaration for every relation a fact states, so a
-  misspelt relation is an error, not an empty relation. (`-W` adds
-  nothing here: under `-E` every declared relation counts as read.)
+  misspelt fact relation is an error, not an empty relation.
+* `-W` makes every warning an error. Without it a rule or constraint
+  that reads an undefined predicate (a misspelt `feild/3`) draws only a
+  warning and reads it as empty, so the constraint can never fire and
+  the run passes with the check silently gone. `-W` also refuses a
+  literal whose constant can only make it always true or always false.
+`tests/tools/test_awklog.rb` keeps the misspelt-predicate case.
 * `-E` writes every declared relation, sorted by value, as count-headed
   tsv blocks (name and arity with the row count, then the column names,
   then the rows). A run that fails any declaration or constraint writes no
@@ -194,7 +356,13 @@ declarations type its facts and `U`'s constraints run in this run too.
 * The rows of each relation come out sorted as `-s` sorts them, on every
   awk, so the export is a pure function of the files.
 
-`tools/lib/lm/datalog.rb` (one small module) runs the wrapper with
+`tools/lib/lm/datalog.rb` (one small module) runs the vendored wrapper
+by its path in the tree, resolved from the module's own location, never
+from an `AWKLOG` variable or a `PATH` lookup, so the file it runs is the
+one whose digest `tests/tools/test_awklog.rb` checks. The Makefile sets
+`override AWKLOG := $(CURDIR)/vendor/awklog/awklog` for its own uses, so
+neither the environment nor `MAKEFLAGS=-e` can replace it, and passes
+only `AWK` to the tools. The module runs the wrapper with
 `Open3.capture3` and an environment it sets itself: `AWK` from the
 build, `AWKLOG_AWK` the vendored `awklog.awk`, and `AWKLOG_LIBEXEC` and
 `AWKLOG_STDERR` removed, so the ambient environment cannot substitute an
@@ -211,7 +379,8 @@ unchanged. The generators keep emitting C; the generated headers stay
 byte-identical, which `make check-generated` enforces against the
 committed copies.
 
-Ad-hoc questions use the same files: `$(AWKLOG) -s -q 'flat(L, N, O, S, C)?'
+Ad-hoc questions use the same files without `-W`, which would refuse every
+derived relation the query leaves unread: `vendor/awklog/awklog -s -q 'flat(L, N, O, S, C)?'
 profiles/100/state-image.dl profiles/100/rules/state-image.dl`.
 
 The Makefile rule of each generated header lists the facts and rules files
@@ -258,7 +427,12 @@ reader raises with that text verbatim; it never parses diagnostics.
 
 awklog is a build tool like Ruby: it decides whether a table is accepted
 and what the loaders see, never what the runtime does except through the
-generated headers. An engine bug can do two things, and each has a guard:
+generated headers. The vendored files are pinned (section 5); the awk
+that runs them (`AWK`), the `PATH` that resolves it and the `/bin/sh`
+that runs the wrapper are trusted toolchain inputs, like `CC` and
+`RUBY`: the build names them and does not verify them, and a faulty awk
+is one more way to the engine bugs below. An engine bug can do two
+things, and each has a guard:
 
 1. **Accept a bad table** (a constraint that should fire does not). Every
    negative test of the Ruby checks a conversion replaces is kept as a
@@ -268,17 +442,54 @@ generated headers. An engine bug can do two things, and each has a guard:
    Ruby check of section 3), plus a case per new constraint. Section 8
    lists the violations a scratch conversion's constraints draw on
    hand-broken copies.
-2. **Return wrong rows.** The generated headers must stay byte-identical
-   (`check-generated`), the C unit tests consume those headers, and the
-   loader's model is compared with the JSON loader's model at conversion
-   (section 9). After conversion the headers are the guard.
+2. **Return wrong rows.** At conversion the loader's model and the
+   complete metadata are compared with the JSON loader's (section 9),
+   and the generated headers must stay byte-identical. After conversion
+   `check-generated` keeps unchanged inputs producing unchanged headers,
+   so an engine change that alters the rows of an unchanged table fails.
 
 The tool tests also run each converted table under `-D naive` and `-I`,
 awklog's reference evaluator and unindexed joins, and require the same
 export; that costs under 0.3 s for state-image. awklog's own suite checks the two
-evaluators against each other under four awks. Its licence is BSD-2-Clause
-by the project's author; the vendored files keep their notice
-(`vendor/awklog/LICENSE`).
+evaluators against each other under four awks.
+
+**Residual.** Neither guard establishes that new rows are right. Once
+`make generate` rewrites a header for an edited table, `check-generated`
+shows only that the header is reproducible from the facts, not that the
+engine read them correctly, and the header and every Ruby consumer of the
+model (the sample builder included) see the same rows, so they agree
+with each other whatever the engine did. The engine-mode comparison
+shares the parser, the store, the declaration checks and the export
+between its runs, so it covers the join and fixpoint code only. An engine
+error that touches a value no test fixes, such as a mask no negative case
+or vector states, can therefore reach a header unnoticed.
+
+What closes that residual is checks whose expected values come from the
+sources or another program, not from the facts through awklog. These
+stay after conversion:
+
+* the reference lockstep (`check-micro-lockstep`, gate G1p): the PROM's
+  run on T0 against usim running the original microcode, which diverges
+  when a `cadr` field or code table T0 decodes by is wrong; it needs
+  `LM_REF` and is not part of `check`;
+* the Ruby checks against other files, which read the model awklog
+  returns but compare it with text awklog never sees: state-image's
+  layouts against the [state contract](state-contract.md) tables;
+  devices' register addresses against `io.json`'s placement and, until
+  `cadr` converts, against `cadr.json`'s ranges; the usim commit against
+  `reference/usim.pin`; deviations against `TODO.md` and oracle-only
+  entries against `docs/compatibility.md`; and `tools/ucode-census`,
+  which recomputes the census marks from the microload fixtures;
+* the C unit tests that state expected values of their own and run
+  the code compiled against the headers;
+* the negative cases of the first guard above, whose expected
+  violations are written by hand.
+
+A table edit that changes a header is reviewed as a header change, with
+those checks run, not accepted because `check-generated` passes.
+
+awklog's licence is BSD-2-Clause by the project's author; the vendored
+files keep their notice (`vendor/awklog/LICENSE`).
 
 ## 8. Performance
 
@@ -320,8 +531,22 @@ Each table converts in its own change:
    the loader's checks and the table's prose rules.
 2. A transitional test loads the model both ways and requires them equal
    (`==` on the `Data` values), and the generated headers are byte-identical.
-3. The JSON file, its Ruby checks and the transitional test are deleted in
-   the same change; the negative tests move to the facts form (section 7).
+   The model holds only what the generators read; the loader also returns
+the exported metadata relations, which the Ruby checks section 2 keeps
+read. The test compares the complete metadata: it maps every JSON entry's citations
+   and marks to the rows section 2 gives them, independently of the
+   converter, and requires that set equal to the export's citation and
+   mark relations, so a dropped `safety`, `census`, `confirm` or byte
+   citation fails. Every Ruby metadata check the JSON tests make is
+   matched to its home in section 2's table, and each Datalog home has a
+   negative case.
+3. Only once the transitional test and those negative cases pass are the
+   JSON file, its Ruby checks and the transitional test deleted, in the
+   same change; the negative tests move to the facts form (section 7) and
+   the checks section 2 leaves in Ruby read the exported metadata. Every
+   other reader of the JSON file moves to the loader in the same change;
+   for `cadr` those are `tools/ucode-census`, `tools/lib/lm/micro_census.rb`,
+   `tools/lib/lm/microload.rb` and `tools/uasm`.
    The three pilot tables have no extractor; for a later, extracted table
    the extractor writes `T.dl`.
 
@@ -329,11 +554,15 @@ The order:
 
 1. **`state-image`.** Small, no citations, the clearest set of layout
    checks (coverage, overlap, kinds, masks), one generator
-   (`gen-state-layout`) and two Ruby consumers. It proves the reader, the
-   Makefile wiring and the error path.
+   (`gen-state-layout`) and two Ruby consumers. It tests the wiring: the
+   reader, the Makefile rules and the error path. It decides nothing
+   about the move, since a table this small cannot show the cost of
+   metadata at scale.
 2. **`devices`.** The device registers and the device record's fields:
    citations and marks at scale (67 marked entries), masks, the `devs`
-   fields state-image reads, so it also proves a two-table run.
+   fields state-image reads, so it also proves a two-table run. This is
+   the decision point (section 10): the move goes on only if this
+   conversion removes more mechanism than it adds.
 3. **`cadr`.** Microinstruction fields, bit ranges, functional sources
    and destinations, the ALU table: the bit-field width and OR checks,
    code coverage, and three generator outputs (`cadr_table.h`,
@@ -350,14 +579,32 @@ is deleted, not converted.
 
 | Class | Tables |
 |---|---|
-| Datalog: the pilots, in order | `state-image`, `devices`, `cadr` |
-| Datalog after the pilots, each on its own measured merit | `word`, `disk`, `layout`, `fef`, `objects`, `transport`, `isa` |
+| Datalog: the pilots, in order (`cadr` only past the decision point) | `state-image`, `devices`, `cadr` |
+| Datalog after the pilots, if `devices` passes the decision point, each on its own merit | `word`, `disk`, `layout`, `fef`, `objects`, `transport`, `isa` |
 | JSON: reference data | `io`, `misc`, `ucode` |
 
-Each later table converts only if its pilot-style change deletes more
-Ruby checking than it adds rules; `transport` and `isa` first need the
-question whether their kept consumers outlive the macro-level code
-(`TODO.md`).
+A conversion is weighed by the whole mechanism it adds against the whole
+mechanism it removes (CLAUDE.md, "Weigh mechanism against what it
+buys"), not by Ruby lines against rules. It adds the declarations; the
+normalised relations (one per optional key and per kind, section 2);
+the loader's column lists and the export parsing; the metadata joins
+and their constraints; the cross-table ownership a two-table run brings
+(which rules file declares a shared relation, which runs name both
+tables); and a cache under `$(BUILD)` if the run exceeds its budget
+(section 8). It removes the Ruby checks and their helpers, the JSON
+loader's validation and the lookups the checks build. A maintainer's
+model is the measure: concepts, files and obligations before and after,
+stated in the conversion's commit message.
+
+The decision point is the `devices` conversion. `state-image` tests the
+wiring and settles nothing. `devices` carries the metadata that makes
+most of the cost, so the move to `cadr` and the later tables proceeds
+only if the `devices` change removes more mechanism than it adds by
+that comparison. If it does not, `devices` stays JSON, the move stops
+there, this document records the stop, and the owner decides whether
+`state-image` keeps its conversion. Each later table is weighed the same
+way on its own; `transport` and `isa` first need the question whether
+their kept consumers outlive the macro-level code (`TODO.md`).
 
 ## 11. Limits
 
