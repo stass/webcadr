@@ -818,6 +818,9 @@ sections summarise), `machine-contract.md` (the hardware facts of the step),
 [`micro-record.md`](docs/micro-record.md), [`fixtures.md`](docs/fixtures.md),
 [`reference.md`](docs/reference.md),
 [`compatibility.md`](docs/compatibility.md),
+[`profile-datalog.md`](docs/profile-datalog.md),
+[`ruby-datalog.md`](docs/ruby-datalog.md) (the Ruby Datalog engine that
+is to replace awklog),
 [`build.md`](docs/build.md). T1 and T2 each get a design document before
 they are built.
 
