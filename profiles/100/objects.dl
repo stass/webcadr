@@ -1,0 +1,551 @@
+% SPDX-License-Identifier: MIT
+% Copyright (c) 2026 Stanislav Sedov <stas@deglitch.com>
+%
+% The objects table, written by profiles/100/extract from the
+% System 100 release; do not edit. rules/objects.dl and rules/metadata.dl
+% say what must hold of these facts; docs/profile-datalog.md is the design.
+
+archive("sys-100-0.tar.gz", "349e5fc0ea25cdfcfd594c72ffc061b0c1f7ead65d567c4c57c743d1171b7a2d").
+cited_file("sys/cold/coldut.lisp", "7f5d92f5423f3292ba2a9e858f9848d3fecf79294324be75ab4dc928da06d204").
+cited_file("sys/cold/qcom.lisp", "a380e21ef307d8393f408bda9319631a743d1963edd322e8c8d5369d7f12eae3").
+cited_file("sys/ucadr/uc-arith.lisp", "491e9e546801f8d05376933f38c688e954847d0671752cc0ac43a43e985187ae").
+cited_file("sys/ucadr/uc-fctns.lisp", "5f100044ada1380b1416ee9d00ada5996b2bab2ddae973312232c9c47e9aabde").
+cited_file("sys/ucadr/uc-parameters.lisp", "0aba5bad659ddd59581ef12f48bbbfafa4798fba9790ac132d2c5b47fae22c50").
+cited_file("sys/ucadr/uc-storage-allocation.lisp", "d549e550ebc6bb25fde8a516030e732ab0d770330388090c8d5587cdb03a0b31").
+
+% Region lists
+objects_region_lists("AREA-REGION-LIST, indexed by area number, holds the area's first region number; REGION-LIST-THREAD, indexed by region number, holds the next region number of the same area. A word whose end_bit is set ends the chain (its number field then holds the area number, an AREA-REGION-LIST word with it set means the area has no region); otherwise its number field is the region number").
+objects_region_part(area_table, objects_region_lists_area_table).
+objects_area_table(objects_region_lists_area_table, "AREA-REGION-LIST", 14).
+cite_line(objects_region_lists_area_table, "sys/cold/qcom.lisp", 244).
+objects_region_part(thread_table, objects_region_lists_thread_table).
+objects_area_table(objects_region_lists_thread_table, "REGION-LIST-THREAD", 12).
+cite_line(objects_region_lists_thread_table, "sys/cold/qcom.lisp", 241).
+objects_region_part(end_bit, objects_region_lists_end_bit).
+objects_field(objects_region_lists_end_bit, "BOXED-SIGN-BIT", 24, 1).
+cite_line(objects_region_lists_end_bit, "sys/ucadr/uc-parameters.lisp", 125).
+objects_region_part(number, objects_region_lists_number).
+objects_field(objects_region_lists_number, "Q-POINTER", 0, 25).
+cite_line(objects_region_lists_number, "sys/ucadr/uc-parameters.lisp", 97).
+objects_region_part(fixed_areas, objects_region_lists_fixed_areas).
+objects_fixed_areas(objects_region_lists_fixed_areas, "the cold-load builder's CREATE-AREAS gives fixed area i the single region i, so a fixed area's table starts at the i-th REGION-ORIGIN entry").
+cite_line(objects_region_lists_fixed_areas, "sys/cold/coldut.lisp", 383).
+source(objects_region_lists_sites0, label, "LCONS0").
+cite_line(objects_region_lists_sites0, "sys/ucadr/uc-storage-allocation.lisp", 261).
+objects_site(objects_region_lists_sites0, 0, "first region").
+objects_site_symbol(objects_region_lists_sites0, 0, "JUMP-IF-BIT-SET").
+objects_site_symbol(objects_region_lists_sites0, 1, "BOXED-SIGN-BIT").
+source(objects_region_lists_sites1, label, "RCONS0").
+cite_line(objects_region_lists_sites1, "sys/ucadr/uc-storage-allocation.lisp", 636).
+objects_site(objects_region_lists_sites1, 1, "next region").
+objects_site_symbol(objects_region_lists_sites1, 0, "JUMP-IF-BIT-CLEAR-XCT-NEXT").
+objects_site_symbol(objects_region_lists_sites1, 1, "BOXED-SIGN-BIT").
+
+% The representation dispatch
+source(objects_representation, dispatch, "D-SINF").
+cite_line(objects_representation, "sys/ucadr/uc-storage-allocation.lisp", 1231).
+objects_dispatch(objects_representation, representation, 2).
+objects_entry(objects_representation_0, objects_representation, 0, go).
+cite_line(objects_representation_0, "sys/ucadr/uc-storage-allocation.lisp", 1231).
+objects_entry_name(objects_representation_0, "%REGION-REPRESENTATION-TYPE-LIST").
+objects_entry_target(objects_representation_0, "SINFL").
+objects_executes_next(objects_representation_0).
+objects_entry(objects_representation_1, objects_representation, 1, go).
+cite_line(objects_representation_1, "sys/ucadr/uc-storage-allocation.lisp", 1232).
+objects_entry_name(objects_representation_1, "%REGION-REPRESENTATION-TYPE-STRUCTURE").
+objects_entry_target(objects_representation_1, "SINFS").
+objects_executes_next(objects_representation_1).
+objects_entry(objects_representation_2, objects_representation, 2, illegal).
+cite_line(objects_representation_2, "sys/ucadr/uc-storage-allocation.lisp", 1233).
+objects_entry(objects_representation_3, objects_representation, 3, illegal).
+cite_line(objects_representation_3, "sys/ucadr/uc-storage-allocation.lisp", 1234).
+
+% The list_words dispatch
+source(objects_list_words, dispatch, "D-SINFL").
+cite_line(objects_list_words, "sys/ucadr/uc-storage-allocation.lisp", 1238).
+objects_dispatch(objects_list_words, list_words, 2).
+objects_entry(objects_list_words_0, objects_list_words, 0, go).
+cite_line(objects_list_words_0, "sys/ucadr/uc-storage-allocation.lisp", 1238).
+objects_entry_name(objects_list_words_0, "CDR-NORMAL").
+objects_entry_target(objects_list_words_0, "SINFL0").
+objects_executes_next(objects_list_words_0).
+objects_entry(objects_list_words_1, objects_list_words, 1, return).
+cite_line(objects_list_words_1, "sys/ucadr/uc-storage-allocation.lisp", 1239).
+objects_entry_name(objects_list_words_1, "CDR-ERROR").
+objects_entry(objects_list_words_2, objects_list_words, 2, return).
+cite_line(objects_list_words_2, "sys/ucadr/uc-storage-allocation.lisp", 1240).
+objects_entry_name(objects_list_words_2, "CDR-NIL").
+objects_entry(objects_list_words_3, objects_list_words, 3, go).
+cite_line(objects_list_words_3, "sys/ucadr/uc-storage-allocation.lisp", 1241).
+objects_entry_name(objects_list_words_3, "CDR-NEXT").
+objects_entry_target(objects_list_words_3, "SINFL0").
+objects_executes_next(objects_list_words_3).
+
+% The first_word dispatch
+source(objects_first_word, dispatch, "D-SINFS").
+cite_line(objects_first_word, "sys/ucadr/uc-storage-allocation.lisp", 1266).
+objects_dispatch(objects_first_word, first_word, 5).
+objects_entry(objects_first_word_0, objects_first_word, 0, illegal).
+cite_line(objects_first_word_0, "sys/ucadr/uc-storage-allocation.lisp", 1266).
+objects_entry_name(objects_first_word_0, "DTP-TRAP").
+objects_entry(objects_first_word_1, objects_first_word, 1, illegal).
+cite_line(objects_first_word_1, "sys/ucadr/uc-storage-allocation.lisp", 1267).
+objects_entry_name(objects_first_word_1, "DTP-NULL").
+objects_entry(objects_first_word_2, objects_first_word, 2, illegal).
+cite_line(objects_first_word_2, "sys/ucadr/uc-storage-allocation.lisp", 1268).
+objects_entry_name(objects_first_word_2, "DTP-FREE").
+objects_entry(objects_first_word_3, objects_first_word, 3, illegal).
+cite_line(objects_first_word_3, "sys/ucadr/uc-storage-allocation.lisp", 1269).
+objects_entry_name(objects_first_word_3, "DTP-SYMBOL").
+objects_entry(objects_first_word_4, objects_first_word, 4, return).
+cite_line(objects_first_word_4, "sys/ucadr/uc-storage-allocation.lisp", 1270).
+objects_entry_name(objects_first_word_4, "DTP-SYMBOL-HEADER").
+objects_executes_next(objects_first_word_4).
+objects_entry(objects_first_word_5, objects_first_word, 5, illegal).
+cite_line(objects_first_word_5, "sys/ucadr/uc-storage-allocation.lisp", 1271).
+objects_entry_name(objects_first_word_5, "DTP-FIX").
+objects_entry(objects_first_word_6, objects_first_word, 6, illegal).
+cite_line(objects_first_word_6, "sys/ucadr/uc-storage-allocation.lisp", 1272).
+objects_entry_name(objects_first_word_6, "DTP-EXTENDED-NUMBER").
+objects_entry(objects_first_word_7, objects_first_word, 7, go).
+cite_line(objects_first_word_7, "sys/ucadr/uc-storage-allocation.lisp", 1273).
+objects_entry_name(objects_first_word_7, "DTP-HEADER").
+objects_entry_target(objects_first_word_7, "SINFSH").
+objects_entry(objects_first_word_8, objects_first_word, 8, illegal).
+cite_line(objects_first_word_8, "sys/ucadr/uc-storage-allocation.lisp", 1274).
+objects_entry_name(objects_first_word_8, "DTP-GC-FORWARD").
+objects_entry(objects_first_word_9, objects_first_word, 9, illegal).
+cite_line(objects_first_word_9, "sys/ucadr/uc-storage-allocation.lisp", 1275).
+objects_entry_name(objects_first_word_9, "DTP-EXTERNAL-VALUE-CELL-POINTER").
+objects_entry(objects_first_word_10, objects_first_word, 10, illegal).
+cite_line(objects_first_word_10, "sys/ucadr/uc-storage-allocation.lisp", 1276).
+objects_entry_name(objects_first_word_10, "DTP-ONE-Q-FORWARD").
+objects_entry(objects_first_word_11, objects_first_word, 11, go).
+cite_line(objects_first_word_11, "sys/ucadr/uc-storage-allocation.lisp", 1277).
+objects_entry_name(objects_first_word_11, "DTP-HEADER-FORWARD").
+objects_entry_target(objects_first_word_11, "SINFS-HFWD").
+objects_entry(objects_first_word_12, objects_first_word, 12, go).
+cite_line(objects_first_word_12, "sys/ucadr/uc-storage-allocation.lisp", 1278).
+objects_entry_name(objects_first_word_12, "DTP-BODY-FORWARD").
+objects_entry_target(objects_first_word_12, "SINFS-BFWD").
+objects_entry(objects_first_word_13, objects_first_word, 13, illegal).
+cite_line(objects_first_word_13, "sys/ucadr/uc-storage-allocation.lisp", 1279).
+objects_entry_name(objects_first_word_13, "DTP-LOCATIVE").
+objects_entry(objects_first_word_14, objects_first_word, 14, illegal).
+cite_line(objects_first_word_14, "sys/ucadr/uc-storage-allocation.lisp", 1280).
+objects_entry_name(objects_first_word_14, "DTP-LIST").
+objects_entry(objects_first_word_15, objects_first_word, 15, illegal).
+cite_line(objects_first_word_15, "sys/ucadr/uc-storage-allocation.lisp", 1281).
+objects_entry_name(objects_first_word_15, "DTP-U-ENTRY").
+objects_entry(objects_first_word_16, objects_first_word, 16, illegal).
+cite_line(objects_first_word_16, "sys/ucadr/uc-storage-allocation.lisp", 1282).
+objects_entry_name(objects_first_word_16, "DTP-FEF-POINTER").
+objects_entry(objects_first_word_17, objects_first_word, 17, illegal).
+cite_line(objects_first_word_17, "sys/ucadr/uc-storage-allocation.lisp", 1283).
+objects_entry_name(objects_first_word_17, "DTP-ARRAY-POINTER").
+objects_entry(objects_first_word_18, objects_first_word, 18, go).
+cite_line(objects_first_word_18, "sys/ucadr/uc-storage-allocation.lisp", 1284).
+objects_entry_name(objects_first_word_18, "DTP-ARRAY-HEADER").
+objects_entry_target(objects_first_word_18, "SINFSA").
+objects_entry(objects_first_word_19, objects_first_word, 19, illegal).
+cite_line(objects_first_word_19, "sys/ucadr/uc-storage-allocation.lisp", 1285).
+objects_entry_name(objects_first_word_19, "DTP-STACK-GROUP").
+objects_entry(objects_first_word_20, objects_first_word, 20, illegal).
+cite_line(objects_first_word_20, "sys/ucadr/uc-storage-allocation.lisp", 1286).
+objects_entry_name(objects_first_word_20, "DTP-CLOSURE").
+objects_entry(objects_first_word_21, objects_first_word, 21, illegal).
+cite_line(objects_first_word_21, "sys/ucadr/uc-storage-allocation.lisp", 1287).
+objects_entry_name(objects_first_word_21, "DTP-SMALL-FLONUM").
+objects_entry(objects_first_word_22, objects_first_word, 22, illegal).
+cite_line(objects_first_word_22, "sys/ucadr/uc-storage-allocation.lisp", 1288).
+objects_entry_name(objects_first_word_22, "DTP-SELECT-METHOD").
+objects_entry(objects_first_word_23, objects_first_word, 23, illegal).
+cite_line(objects_first_word_23, "sys/ucadr/uc-storage-allocation.lisp", 1289).
+objects_entry_name(objects_first_word_23, "DTP-INSTANCE").
+objects_entry(objects_first_word_24, objects_first_word, 24, go).
+cite_line(objects_first_word_24, "sys/ucadr/uc-storage-allocation.lisp", 1290).
+objects_entry_name(objects_first_word_24, "DTP-INSTANCE-HEADER").
+objects_entry_target(objects_first_word_24, "SINFSI").
+objects_entry(objects_first_word_25, objects_first_word, 25, illegal).
+cite_line(objects_first_word_25, "sys/ucadr/uc-storage-allocation.lisp", 1291).
+objects_entry_name(objects_first_word_25, "DTP-ENTITY").
+objects_entry(objects_first_word_26, objects_first_word, 26, illegal).
+cite_line(objects_first_word_26, "sys/ucadr/uc-storage-allocation.lisp", 1292).
+objects_entry_name(objects_first_word_26, "DTP-STACK-CLOSURE").
+objects_entry(objects_first_word_27, objects_first_word, 27, illegal).
+cite_line(objects_first_word_27, "sys/ucadr/uc-storage-allocation.lisp", 1293).
+objects_entry_name(objects_first_word_27, "DTP-SELF-REF-POINTER").
+objects_entry(objects_first_word_28, objects_first_word, 28, illegal).
+cite_line(objects_first_word_28, "sys/ucadr/uc-storage-allocation.lisp", 1294).
+objects_entry_name(objects_first_word_28, "DTP-CHARACTER").
+objects_entry(objects_first_word_29, objects_first_word, 29, illegal).
+cite_line(objects_first_word_29, "sys/ucadr/uc-storage-allocation.lisp", 1295).
+objects_entry(objects_first_word_30, objects_first_word, 30, illegal).
+cite_line(objects_first_word_30, "sys/ucadr/uc-storage-allocation.lisp", 1295).
+objects_entry(objects_first_word_31, objects_first_word, 31, illegal).
+cite_line(objects_first_word_31, "sys/ucadr/uc-storage-allocation.lisp", 1295).
+
+% The header_types dispatch
+source(objects_header_types, dispatch, "D-SINFSH").
+cite_line(objects_header_types, "sys/ucadr/uc-storage-allocation.lisp", 1355).
+objects_dispatch(objects_header_types, header_types, 5).
+objects_entry(objects_header_types_0, objects_header_types, 0, illegal).
+cite_line(objects_header_types_0, "sys/ucadr/uc-storage-allocation.lisp", 1355).
+objects_entry_name(objects_header_types_0, "%HEADER-TYPE-ERROR").
+objects_entry(objects_header_types_1, objects_header_types, 1, go).
+cite_line(objects_header_types_1, "sys/ucadr/uc-storage-allocation.lisp", 1356).
+objects_entry_name(objects_header_types_1, "%HEADER-TYPE-FEF").
+objects_entry_target(objects_header_types_1, "SINF-FEF").
+objects_entry(objects_header_types_2, objects_header_types, 2, go).
+cite_line(objects_header_types_2, "sys/ucadr/uc-storage-allocation.lisp", 1357).
+objects_entry_name(objects_header_types_2, "%HEADER-TYPE-ARRAY-LEADER").
+objects_entry_target(objects_header_types_2, "SINF-AL").
+objects_entry(objects_header_types_3, objects_header_types, 3, illegal).
+cite_line(objects_header_types_3, "sys/ucadr/uc-storage-allocation.lisp", 1358).
+objects_entry_name(objects_header_types_3, "%HEADER-TYPE-UNUSED").
+objects_entry(objects_header_types_4, objects_header_types, 4, go).
+cite_line(objects_header_types_4, "sys/ucadr/uc-storage-allocation.lisp", 1359).
+objects_entry_name(objects_header_types_4, "%HEADER-TYPE-FLONUM").
+objects_entry_target(objects_header_types_4, "SINF-FLO").
+objects_entry(objects_header_types_5, objects_header_types, 5, go).
+cite_line(objects_header_types_5, "sys/ucadr/uc-storage-allocation.lisp", 1360).
+objects_entry_name(objects_header_types_5, "%HEADER-TYPE-COMPLEX").
+objects_entry_target(objects_header_types_5, "SINF-BRAT").
+objects_entry(objects_header_types_6, objects_header_types, 6, go).
+cite_line(objects_header_types_6, "sys/ucadr/uc-storage-allocation.lisp", 1361).
+objects_entry_name(objects_header_types_6, "%HEADER-TYPE-BIGNUM").
+objects_entry_target(objects_header_types_6, "SINF-BIG").
+objects_entry(objects_header_types_7, objects_header_types, 7, go).
+cite_line(objects_header_types_7, "sys/ucadr/uc-storage-allocation.lisp", 1362).
+objects_entry_name(objects_header_types_7, "%HEADER-TYPE-RATIONAL").
+objects_entry_target(objects_header_types_7, "SINF-BRAT").
+objects_entry(objects_header_types_8, objects_header_types, 8, illegal).
+cite_line(objects_header_types_8, "sys/ucadr/uc-storage-allocation.lisp", 1363).
+objects_entry_name(objects_header_types_8, "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-NO-LOCALS").
+objects_entry(objects_header_types_9, objects_header_types, 9, illegal).
+cite_line(objects_header_types_9, "sys/ucadr/uc-storage-allocation.lisp", 1364).
+objects_entry_name(objects_header_types_9, "%HEADER-TYPE-FAST-FEF-VAR-ARGS-NO-LOCALS").
+objects_entry(objects_header_types_10, objects_header_types, 10, illegal).
+cite_line(objects_header_types_10, "sys/ucadr/uc-storage-allocation.lisp", 1365).
+objects_entry_name(objects_header_types_10, "%HEADER-TYPE-FAST-FEF-FIXED-ARGS-WITH-LOCALS").
+objects_entry(objects_header_types_11, objects_header_types, 11, illegal).
+cite_line(objects_header_types_11, "sys/ucadr/uc-storage-allocation.lisp", 1366).
+objects_entry_name(objects_header_types_11, "%HEADER-TYPE-FAST-FEF-VAR-ARGS-WITH-LOCALS").
+objects_entry(objects_header_types_12, objects_header_types, 12, illegal).
+cite_line(objects_header_types_12, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_13, objects_header_types, 13, illegal).
+cite_line(objects_header_types_13, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_14, objects_header_types, 14, illegal).
+cite_line(objects_header_types_14, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_15, objects_header_types, 15, illegal).
+cite_line(objects_header_types_15, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_16, objects_header_types, 16, illegal).
+cite_line(objects_header_types_16, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_17, objects_header_types, 17, illegal).
+cite_line(objects_header_types_17, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_18, objects_header_types, 18, illegal).
+cite_line(objects_header_types_18, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_19, objects_header_types, 19, illegal).
+cite_line(objects_header_types_19, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_20, objects_header_types, 20, illegal).
+cite_line(objects_header_types_20, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_21, objects_header_types, 21, illegal).
+cite_line(objects_header_types_21, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_22, objects_header_types, 22, illegal).
+cite_line(objects_header_types_22, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_23, objects_header_types, 23, illegal).
+cite_line(objects_header_types_23, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_24, objects_header_types, 24, illegal).
+cite_line(objects_header_types_24, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_25, objects_header_types, 25, illegal).
+cite_line(objects_header_types_25, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_26, objects_header_types, 26, illegal).
+cite_line(objects_header_types_26, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_27, objects_header_types, 27, illegal).
+cite_line(objects_header_types_27, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_28, objects_header_types, 28, illegal).
+cite_line(objects_header_types_28, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_29, objects_header_types, 29, illegal).
+cite_line(objects_header_types_29, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_30, objects_header_types, 30, illegal).
+cite_line(objects_header_types_30, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+objects_entry(objects_header_types_31, objects_header_types, 31, illegal).
+cite_line(objects_header_types_31, "sys/ucadr/uc-storage-allocation.lisp", 1367).
+
+% The array_types dispatch
+source(objects_array_types, dispatch, "D-SINFSA").
+cite_line(objects_array_types, "sys/ucadr/uc-storage-allocation.lisp", 1501).
+objects_dispatch(objects_array_types, array_types, 5).
+objects_entry(objects_array_types_0, objects_array_types, 0, illegal).
+cite_line(objects_array_types_0, "sys/ucadr/uc-storage-allocation.lisp", 1502).
+objects_entry_name(objects_array_types_0, "ART-ERROR").
+objects_entry(objects_array_types_1, objects_array_types, 1, go).
+cite_line(objects_array_types_1, "sys/ucadr/uc-storage-allocation.lisp", 1503).
+objects_entry_name(objects_array_types_1, "ART-1B").
+objects_entry_target(objects_array_types_1, "SINFSA-1B").
+objects_array_entry(objects_array_types_1, unboxed, 32).
+objects_entry(objects_array_types_2, objects_array_types, 2, go).
+cite_line(objects_array_types_2, "sys/ucadr/uc-storage-allocation.lisp", 1504).
+objects_entry_name(objects_array_types_2, "ART-2B").
+objects_entry_target(objects_array_types_2, "SINFSA-2B").
+objects_array_entry(objects_array_types_2, unboxed, 16).
+objects_entry(objects_array_types_3, objects_array_types, 3, go).
+cite_line(objects_array_types_3, "sys/ucadr/uc-storage-allocation.lisp", 1505).
+objects_entry_name(objects_array_types_3, "ART-4B").
+objects_entry_target(objects_array_types_3, "SINFSA-4B").
+objects_array_entry(objects_array_types_3, unboxed, 8).
+objects_entry(objects_array_types_4, objects_array_types, 4, go).
+cite_line(objects_array_types_4, "sys/ucadr/uc-storage-allocation.lisp", 1506).
+objects_entry_name(objects_array_types_4, "ART-8B").
+objects_entry_target(objects_array_types_4, "SINFSA-8B").
+objects_array_entry(objects_array_types_4, unboxed, 4).
+objects_entry(objects_array_types_5, objects_array_types, 5, go).
+cite_line(objects_array_types_5, "sys/ucadr/uc-storage-allocation.lisp", 1507).
+objects_entry_name(objects_array_types_5, "ART-16B").
+objects_entry_target(objects_array_types_5, "SINFSA-16B").
+objects_array_entry(objects_array_types_5, unboxed, 2).
+objects_entry(objects_array_types_6, objects_array_types, 6, go).
+cite_line(objects_array_types_6, "sys/ucadr/uc-storage-allocation.lisp", 1508).
+objects_entry_name(objects_array_types_6, "ART-32B").
+objects_entry_target(objects_array_types_6, "SINFSA-32B").
+objects_array_entry(objects_array_types_6, unboxed, 1).
+objects_entry(objects_array_types_7, objects_array_types, 7, return).
+cite_line(objects_array_types_7, "sys/ucadr/uc-storage-allocation.lisp", 1509).
+objects_entry_name(objects_array_types_7, "ART-Q").
+objects_executes_next(objects_array_types_7).
+objects_array_entry(objects_array_types_7, boxed, 1).
+objects_entry(objects_array_types_8, objects_array_types, 8, return).
+cite_line(objects_array_types_8, "sys/ucadr/uc-storage-allocation.lisp", 1510).
+objects_entry_name(objects_array_types_8, "ART-Q-LIST").
+objects_executes_next(objects_array_types_8).
+objects_array_entry(objects_array_types_8, boxed, 1).
+objects_entry(objects_array_types_9, objects_array_types, 9, go).
+cite_line(objects_array_types_9, "sys/ucadr/uc-storage-allocation.lisp", 1511).
+objects_entry_name(objects_array_types_9, "ART-STRING").
+objects_entry_target(objects_array_types_9, "SINFSA-8B").
+objects_array_entry(objects_array_types_9, unboxed, 4).
+objects_entry(objects_array_types_10, objects_array_types, 10, return).
+cite_line(objects_array_types_10, "sys/ucadr/uc-storage-allocation.lisp", 1512).
+objects_entry_name(objects_array_types_10, "ART-STACK-GROUP-HEAD").
+objects_executes_next(objects_array_types_10).
+objects_array_entry(objects_array_types_10, boxed, 1).
+objects_entry(objects_array_types_11, objects_array_types, 11, go).
+cite_line(objects_array_types_11, "sys/ucadr/uc-storage-allocation.lisp", 1513).
+objects_entry_name(objects_array_types_11, "ART-SPECIAL-PDL").
+objects_entry_target(objects_array_types_11, "SINF-BNDPDL").
+objects_executes_next(objects_array_types_11).
+objects_array_entry(objects_array_types_11, boxed, 1).
+objects_entry(objects_array_types_12, objects_array_types, 12, go).
+cite_line(objects_array_types_12, "sys/ucadr/uc-storage-allocation.lisp", 1514).
+objects_entry_name(objects_array_types_12, "ART-HALF-FIX").
+objects_entry_target(objects_array_types_12, "SINFSA-16B").
+objects_array_entry(objects_array_types_12, unboxed, 2).
+objects_entry(objects_array_types_13, objects_array_types, 13, go).
+cite_line(objects_array_types_13, "sys/ucadr/uc-storage-allocation.lisp", 1515).
+objects_entry_name(objects_array_types_13, "ART-REG-PDL").
+objects_entry_target(objects_array_types_13, "SINF-REGPDL").
+objects_executes_next(objects_array_types_13).
+objects_array_entry(objects_array_types_13, boxed, 1).
+objects_entry(objects_array_types_14, objects_array_types, 14, go).
+cite_line(objects_array_types_14, "sys/ucadr/uc-storage-allocation.lisp", 1516).
+objects_entry_name(objects_array_types_14, "ART-FLOAT").
+objects_entry_target(objects_array_types_14, "SINFSA-FLOAT").
+objects_array_entry(objects_array_types_14, unboxed, -2).
+objects_entry(objects_array_types_15, objects_array_types, 15, go).
+cite_line(objects_array_types_15, "sys/ucadr/uc-storage-allocation.lisp", 1517).
+objects_entry_name(objects_array_types_15, "ART-FPS-FLOAT").
+objects_entry_target(objects_array_types_15, "SINFSA-32B").
+objects_array_entry(objects_array_types_15, unboxed, 1).
+objects_entry(objects_array_types_16, objects_array_types, 16, go).
+cite_line(objects_array_types_16, "sys/ucadr/uc-storage-allocation.lisp", 1518).
+objects_entry_name(objects_array_types_16, "ART-FAT-STRING").
+objects_entry_target(objects_array_types_16, "SINFSA-16B").
+objects_array_entry(objects_array_types_16, unboxed, 2).
+objects_entry(objects_array_types_17, objects_array_types, 17, go).
+cite_line(objects_array_types_17, "sys/ucadr/uc-storage-allocation.lisp", 1519).
+objects_entry_name(objects_array_types_17, "ART-COMPLEX-FLOAT").
+objects_entry_target(objects_array_types_17, "SINFSA-CPLXFL").
+objects_array_entry(objects_array_types_17, unboxed, -4).
+objects_entry(objects_array_types_18, objects_array_types, 18, go).
+cite_line(objects_array_types_18, "sys/ucadr/uc-storage-allocation.lisp", 1520).
+objects_entry_name(objects_array_types_18, "ART-COMPLEX").
+objects_entry_target(objects_array_types_18, "SINFSA-CPLX").
+objects_array_entry(objects_array_types_18, boxed, -2).
+objects_entry(objects_array_types_19, objects_array_types, 19, go).
+cite_line(objects_array_types_19, "sys/ucadr/uc-storage-allocation.lisp", 1521).
+objects_entry_name(objects_array_types_19, "ART-COMPLEX-FPS-FLOAT").
+objects_entry_target(objects_array_types_19, "SINFSA-CPLX-FPSFL").
+objects_array_entry(objects_array_types_19, unboxed, -2).
+objects_entry(objects_array_types_20, objects_array_types, 20, illegal).
+cite_line(objects_array_types_20, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_21, objects_array_types, 21, illegal).
+cite_line(objects_array_types_21, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_22, objects_array_types, 22, illegal).
+cite_line(objects_array_types_22, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_23, objects_array_types, 23, illegal).
+cite_line(objects_array_types_23, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_24, objects_array_types, 24, illegal).
+cite_line(objects_array_types_24, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_25, objects_array_types, 25, illegal).
+cite_line(objects_array_types_25, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_26, objects_array_types, 26, illegal).
+cite_line(objects_array_types_26, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_27, objects_array_types, 27, illegal).
+cite_line(objects_array_types_27, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_28, objects_array_types, 28, illegal).
+cite_line(objects_array_types_28, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_29, objects_array_types, 29, illegal).
+cite_line(objects_array_types_29, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_30, objects_array_types, 30, illegal).
+cite_line(objects_array_types_30, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+objects_entry(objects_array_types_31, objects_array_types, 31, illegal).
+cite_line(objects_array_types_31, "sys/ucadr/uc-storage-allocation.lisp", 1522).
+
+% Sizes
+objects_sizes(objects_sizes).
+confirm(objects_sizes, "S1.8: walk LOD2's regions with these sizes; every structure region must end at its free pointer").
+objects_size(objects_sizes_d_sinf_sinfl, 0, "D-SINF", list, "the region holds CDR-coded list words, measured by list_words").
+cite_line(objects_sizes_d_sinf_sinfl, "sys/ucadr/uc-storage-allocation.lisp", 1250).
+objects_size_target(objects_sizes_d_sinf_sinfl, "SINFL").
+objects_size_forward_words(objects_sizes_d_sinf_sinfl, 2).
+objects_size(objects_sizes_d_sinf_sinfs, 1, "D-SINF", structure, "the region holds structures, measured from their first word by first_word").
+cite_line(objects_sizes_d_sinf_sinfs, "sys/ucadr/uc-storage-allocation.lisp", 1261).
+objects_size_target(objects_sizes_d_sinf_sinfs, "SINFS").
+objects_size(objects_sizes_d_sinfl_sinfl0, 2, "D-SINFL", continue, "the next word belongs to the same object").
+cite_line(objects_sizes_d_sinfl_sinfl0, "sys/ucadr/uc-storage-allocation.lisp", 1249).
+objects_size_target(objects_sizes_d_sinfl_sinfl0, "SINFL0").
+objects_size(objects_sizes_d_sinfl_return, 3, "D-SINFL", end, "this word is the object's last").
+cite_line(objects_sizes_d_sinfl_return, "sys/ucadr/uc-storage-allocation.lisp", 1250).
+objects_size(objects_sizes_d_sinfs_return, 4, "D-SINFS", symbol, "a symbol: `words` boxed words (LENGTH-OF-ATOM-HEAD)").
+cite_line(objects_sizes_d_sinfs_return, "sys/ucadr/uc-storage-allocation.lisp", 1261).
+objects_size_words(objects_sizes_d_sinfs_return, 5).
+objects_size(objects_sizes_d_sinfs_sinfsh, 5, "D-SINFS", header, "measured by the header type, header_types").
+cite_line(objects_sizes_d_sinfs_sinfsh, "sys/ucadr/uc-storage-allocation.lisp", 1351).
+objects_size_target(objects_sizes_d_sinfs_sinfsh, "SINFSH").
+objects_size(objects_sizes_d_sinfs_sinfs_hfwd, 6, "D-SINFS", header_forward, "a forwarded structure: this word and each following word, up to the first that is not a DTP-BODY-FORWARD pointing at it or the region's free pointer").
+cite_line(objects_sizes_d_sinfs_sinfs_hfwd, "sys/ucadr/uc-storage-allocation.lisp", 1307).
+objects_size_target(objects_sizes_d_sinfs_sinfs_hfwd, "SINFS-HFWD").
+objects_size(objects_sizes_d_sinfs_sinfs_bfwd, 7, "D-SINFS", body_forward, "a forwarded structure whose first words lie below its header (an array leader): the words from here up to the DTP-HEADER-FORWARD it points at, which must lie above, then that word's header_forward words").
+cite_line(objects_sizes_d_sinfs_sinfs_bfwd, "sys/ucadr/uc-storage-allocation.lisp", 1300).
+objects_size_target(objects_sizes_d_sinfs_sinfs_bfwd, "SINFS-BFWD").
+objects_size(objects_sizes_d_sinfs_sinfsa, 8, "D-SINFS", array, "an array: its header words (the header, a long-length word when %%ARRAY-LONG-LENGTH-FLAG is set, and one word per dimension past the first, so %%ARRAY-NUMBER-DIMENSIONS plus the flag), then its data as array_types gives for the index length (%%ARRAY-INDEX-LENGTH-IF-SHORT, or the long-length word's pointer); a displaced array (%%ARRAY-DISPLACED-BIT) has index-length boxed words whatever its type").
+cite_line(objects_sizes_d_sinfs_sinfsa, "sys/ucadr/uc-storage-allocation.lisp", 1396).
+objects_size_target(objects_sizes_d_sinfs_sinfsa, "SINFSA").
+objects_size(objects_sizes_d_sinfs_sinfsi, 9, "D-SINFS", instance, "an instance: the pointer field of the word size_word words past its header's pointer (the instance descriptor) is its size, all boxed").
+cite_line(objects_sizes_d_sinfs_sinfsi, "sys/ucadr/uc-storage-allocation.lisp", 1341).
+objects_size_target(objects_sizes_d_sinfs_sinfsi, "SINFSI").
+objects_size_part(objects_sizes_d_sinfs_sinfsi, size_word, objects_sizes_d_sinfs_sinfsi_size_word).
+objects_word(objects_sizes_d_sinfs_sinfsi_size_word, "%INSTANCE-DESCRIPTOR-SIZE", 2).
+cite_line(objects_sizes_d_sinfs_sinfsi_size_word, "sys/cold/qcom.lisp", 1357).
+objects_size(objects_sizes_d_sinfsh_sinf_fef, 10, "D-SINFSH", fef, "a FEF: pc_field of the header is its boxed words; the pointer field of the word length_word words past the header is its total length").
+cite_line(objects_sizes_d_sinfsh_sinf_fef, "sys/ucadr/uc-storage-allocation.lisp", 1384).
+objects_size_target(objects_sizes_d_sinfsh_sinf_fef, "SINF-FEF").
+objects_size_part(objects_sizes_d_sinfsh_sinf_fef, length_word, objects_sizes_d_sinfsh_sinf_fef_length_word).
+objects_word(objects_sizes_d_sinfsh_sinf_fef_length_word, "%FEFHI-STORAGE-LENGTH", 1).
+cite_line(objects_sizes_d_sinfsh_sinf_fef_length_word, "sys/cold/qcom.lisp", 762).
+objects_size_part(objects_sizes_d_sinfsh_sinf_fef, pc_field, objects_sizes_d_sinfsh_sinf_fef_pc_field).
+objects_field(objects_sizes_d_sinfsh_sinf_fef_pc_field, "%%FEFH-PC-IN-WORDS", 1, 14).
+cite_line(objects_sizes_d_sinfsh_sinf_fef_pc_field, "sys/cold/qcom.lisp", 732).
+objects_size(objects_sizes_d_sinfsh_sinf_al, 11, "D-SINFSH", leader, "an array leader: length_field of the header is the words before the array header, all boxed; the array follows as first_word's array").
+cite_line(objects_sizes_d_sinfsh_sinf_al, "sys/ucadr/uc-storage-allocation.lisp", 1391).
+objects_size_target(objects_sizes_d_sinfsh_sinf_al, "SINF-AL").
+objects_size_part(objects_sizes_d_sinfsh_sinf_al, length_field, objects_sizes_d_sinfsh_sinf_al_length_field).
+objects_field(objects_sizes_d_sinfsh_sinf_al_length_field, "%%ARRAY-LEADER-LENGTH", 0, 18).
+cite_line(objects_sizes_d_sinfsh_sinf_al_length_field, "sys/cold/qcom.lisp", 622).
+objects_size(objects_sizes_d_sinfsh_sinf_flo, 12, "D-SINFSH", constant, "a flonum: unboxed words").
+cite_line(objects_sizes_d_sinfsh_sinf_flo, "sys/ucadr/uc-storage-allocation.lisp", 1371).
+objects_size_target(objects_sizes_d_sinfsh_sinf_flo, "SINF-FLO").
+objects_size_unboxed(objects_sizes_d_sinfsh_sinf_flo, 2).
+objects_size(objects_sizes_d_sinfsh_sinf_brat, 13, "D-SINFSH", constant, "a complex or rational: boxed words").
+cite_line(objects_sizes_d_sinfsh_sinf_brat, "sys/ucadr/uc-storage-allocation.lisp", 1375).
+objects_size_target(objects_sizes_d_sinfsh_sinf_brat, "SINF-BRAT").
+objects_size_boxed(objects_sizes_d_sinfsh_sinf_brat, 3).
+objects_size(objects_sizes_d_sinfsh_sinf_big, 14, "D-SINFSH", bignum, "a bignum: the header's `length_field` plus `plus` unboxed words").
+cite_line(objects_sizes_d_sinfsh_sinf_big, "sys/ucadr/uc-storage-allocation.lisp", 1379).
+objects_size_target(objects_sizes_d_sinfsh_sinf_big, "SINF-BIG").
+objects_size_plus(objects_sizes_d_sinfsh_sinf_big, 1).
+objects_size_part(objects_sizes_d_sinfsh_sinf_big, length_field, objects_sizes_d_sinfsh_sinf_big_length_field).
+objects_field(objects_sizes_d_sinfsh_sinf_big_length_field, "BIGNUM-HEADER-LENGTH", 0, 18).
+cite_line(objects_sizes_d_sinfsh_sinf_big_length_field, "sys/ucadr/uc-arith.lisp", 2452).
+objects_size(objects_sizes_d_sinfsa_sinfsa_1b, 15, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_1b, "sys/ucadr/uc-storage-allocation.lisp", 1415).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_1b, "SINFSA-1B").
+objects_size(objects_sizes_d_sinfsa_sinfsa_2b, 16, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_2b, "sys/ucadr/uc-storage-allocation.lisp", 1419).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_2b, "SINFSA-2B").
+objects_size(objects_sizes_d_sinfsa_sinfsa_4b, 17, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_4b, "sys/ucadr/uc-storage-allocation.lisp", 1423).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_4b, "SINFSA-4B").
+objects_size(objects_sizes_d_sinfsa_sinfsa_8b, 18, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_8b, "sys/ucadr/uc-storage-allocation.lisp", 1427).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_8b, "SINFSA-8B").
+objects_size(objects_sizes_d_sinfsa_sinfsa_16b, 19, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_16b, "sys/ucadr/uc-storage-allocation.lisp", 1431).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_16b, "SINFSA-16B").
+objects_size(objects_sizes_d_sinfsa_sinfsa_32b, 20, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_32b, "sys/ucadr/uc-storage-allocation.lisp", 1435).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_32b, "SINFSA-32B").
+objects_size(objects_sizes_d_sinfsa_return, 21, "D-SINFSA", elements, "one boxed word per element").
+cite_line(objects_sizes_d_sinfsa_return, "sys/ucadr/uc-storage-allocation.lisp", 1405).
+objects_size(objects_sizes_d_sinfsa_sinf_bndpdl, 22, "D-SINFSA", elements, "one boxed word per element; the words past the PDL pointer change only the boxed count, not the size").
+cite_line(objects_sizes_d_sinfsa_sinf_bndpdl, "sys/ucadr/uc-storage-allocation.lisp", 1462).
+objects_size_target(objects_sizes_d_sinfsa_sinf_bndpdl, "SINF-BNDPDL").
+objects_size(objects_sizes_d_sinfsa_sinf_regpdl, 23, "D-SINFSA", elements, "one boxed word per element; the words past the PDL pointer change only the boxed count, not the size").
+cite_line(objects_sizes_d_sinfsa_sinf_regpdl, "sys/ucadr/uc-storage-allocation.lisp", 1458).
+objects_size_target(objects_sizes_d_sinfsa_sinf_regpdl, "SINF-REGPDL").
+objects_size(objects_sizes_d_sinfsa_sinfsa_float, 24, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_float, "sys/ucadr/uc-storage-allocation.lisp", 1450).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_float, "SINFSA-FLOAT").
+objects_size(objects_sizes_d_sinfsa_sinfsa_cplxfl, 25, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_cplxfl, "sys/ucadr/uc-storage-allocation.lisp", 1439).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_cplxfl, "SINFSA-CPLXFL").
+objects_size(objects_sizes_d_sinfsa_sinfsa_cplx, 26, "D-SINFSA", elements, "boxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_cplx, "sys/ucadr/uc-storage-allocation.lisp", 1444).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_cplx, "SINFSA-CPLX").
+objects_size(objects_sizes_d_sinfsa_sinfsa_cplx_fpsfl, 27, "D-SINFSA", elements, "unboxed words by elements_per_q").
+cite_line(objects_sizes_d_sinfsa_sinfsa_cplx_fpsfl, "sys/ucadr/uc-storage-allocation.lisp", 1449).
+objects_size_target(objects_sizes_d_sinfsa_sinfsa_cplx_fpsfl, "SINFSA-CPLX-FPSFL").
+
+% Symbol and strings
+objects_symbol_words(objects_symbol_words, 5).
+cite_line(objects_symbol_words, "sys/cold/qcom.lisp", 952).
+objects_symbol_builder(objects_symbol_builder).
+cite_line(objects_symbol_builder, "sys/cold/coldut.lisp", 602).
+objects_cell(objects_symbol_cells_print_name, 0, print_name, 0).
+cite_line(objects_symbol_cells_print_name, "sys/ucadr/uc-fctns.lisp", 1999).
+objects_cell_rule(objects_symbol_cells_print_name, "the pointer field of word 0 (DTP-SYMBOL-HEADER) is the address of the print name's array header, an ART-STRING").
+objects_cell(objects_symbol_cells_value, 1, value, 1).
+cite_line(objects_symbol_cells_value, "sys/ucadr/uc-fctns.lisp", 2101).
+objects_cell(objects_symbol_cells_function, 2, function, 2).
+cite_line(objects_symbol_cells_function, "sys/ucadr/uc-fctns.lisp", 2111).
+objects_cell(objects_symbol_cells_property_list, 3, property_list, 3).
+cite_line(objects_symbol_cells_property_list, "sys/ucadr/uc-fctns.lisp", 2115).
+objects_cell(objects_symbol_cells_package, 4, package, 4).
+cite_line(objects_symbol_cells_package, "sys/ucadr/uc-fctns.lisp", 2119).
+objects_strings(objects_strings, "ART-STRING", 4, "characters fill a word from its least significant byte: character i of the string is byte i mod elements_per_q of data word i div elements_per_q").
+cite_line(objects_strings, "sys/cold/coldut.lisp", 573).
+confirm(objects_strings, "S1.8: the print names of LOD2's FEF names read as symbol names").
+
+% Numbers
+objects_number_field(objects_numbers_bignum_header_sign, 0, "BIGNUM-HEADER-SIGN", 18, 1).
+cite_line(objects_numbers_bignum_header_sign, "sys/ucadr/uc-arith.lisp", 2451).
+objects_number_field(objects_numbers_bignum_header_length, 1, "BIGNUM-HEADER-LENGTH", 0, 18).
+cite_line(objects_numbers_bignum_header_length, "sys/ucadr/uc-arith.lisp", 2452).
+objects_number_field(objects_numbers_header_flonum_exponent, 2, "HEADER-FLONUM-EXPONENT", 8, 11).
+cite_line(objects_numbers_header_flonum_exponent, "sys/ucadr/uc-arith.lisp", 563).
+objects_number_field(objects_numbers_header_flonum_high_mantissa, 3, "HEADER-FLONUM-HIGH-MANTISSA", 0, 8).
+cite_line(objects_numbers_header_flonum_high_mantissa, "sys/ucadr/uc-arith.lisp", 564).
+objects_number_field(objects_numbers_flonum_header_high_mantissa, 4, "FLONUM-HEADER-HIGH-MANTISSA", 24, 8).
+cite_line(objects_numbers_flonum_header_high_mantissa, "sys/ucadr/uc-arith.lisp", 565).
+objects_number_field(objects_numbers_flonum_header_low_mantissa, 5, "FLONUM-HEADER-LOW-MANTISSA", 0, 24).
+cite_line(objects_numbers_flonum_header_low_mantissa, "sys/ucadr/uc-arith.lisp", 566).
+objects_number_field(objects_numbers_small_flonum_exponent, 6, "SMALL-FLONUM-EXPONENT", 17, 8).
+cite_line(objects_numbers_small_flonum_exponent, "sys/ucadr/uc-arith.lisp", 575).
+objects_number_field(objects_numbers_flonum_small_mantissa_field, 7, "FLONUM-SMALL-MANTISSA-FIELD", 14, 17).
+cite_line(objects_numbers_flonum_small_mantissa_field, "sys/ucadr/uc-arith.lisp", 578).
+objects_number_constant(objects_numbers_flonum_exponent_excess, 0, "FLONUM-EXPONENT-EXCESS", 1024).
+cite_line(objects_numbers_flonum_exponent_excess, "sys/ucadr/uc-arith.lisp", 604).
+objects_number_constant(objects_numbers_small_flonum_exponent_offset, 1, "SMALL-FLONUM-EXPONENT-OFFSET", 896).
+cite_line(objects_numbers_small_flonum_exponent_offset, "sys/ucadr/uc-arith.lisp", 576).
+objects_number_constant(objects_numbers_small_flonum_max_exponent, 2, "SMALL-FLONUM-MAX-EXPONENT", 255).
+cite_line(objects_numbers_small_flonum_max_exponent, "sys/ucadr/uc-arith.lisp", 577).
