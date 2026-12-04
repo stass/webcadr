@@ -199,9 +199,10 @@ $(BUILD)/gen/src/isa/decode_tables.h: FORCE
 	$(RUBY) tools/gen-decode-tables profiles/100 > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/address_layout.h: FORCE
+$(BUILD)/gen/include/lm/address_layout.h: profiles/100/layout.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/layout.dl profiles/100/io.json profiles/100/fef.json FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-address-layout profiles/100/layout.json profiles/100/io.json profiles/100/fef.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-address-layout profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/fef_layout.h: FORCE
@@ -214,9 +215,10 @@ $(BUILD)/gen/include/lm/transport_table.h: FORCE
 	$(RUBY) tools/gen-transport-table profiles/100/transport.json > $@.tmp
 	mv $@.tmp $@
 
-$(BUILD)/gen/include/lm/objects_table.h: FORCE
+$(BUILD)/gen/include/lm/objects_table.h: profiles/100/objects.json profiles/100/layout.dl profiles/100/documents.dl \
+		profiles/100/rules/metadata.dl profiles/100/rules/layout.dl FORCE
 	@mkdir -p $(@D)
-	$(RUBY) tools/gen-objects-table profiles/100/objects.json profiles/100/layout.json > $@.tmp
+	AWK="$(AWK)" $(RUBY) tools/gen-objects-table profiles/100 > $@.tmp
 	mv $@.tmp $@
 
 $(BUILD)/gen/include/lm/state_layout.h: profiles/100/state-image.dl profiles/100/rules/state-image.dl \

@@ -7,8 +7,8 @@ require_relative "../error"
 module LM
   module Gen
     # Turns a profile's objects table (profiles/*/objects.json), with the
-    # region-bits fields and area numbers of its layout table
-    # (layout.json), into include/lm/objects_table.h: the C data the core's
+    # region-bits fields and area numbers of its layout table (the
+    # LM::Layout model of layout.dl), into include/lm/objects_table.h: the C data the core's
     # object walker (src/core/objects.c) reads.
     #
     # Each size dispatch becomes an array of lm_obj_rule_t indexed by the
@@ -38,7 +38,6 @@ module LM
 
       def call(objects, layout, profile:)
         raise LM::Error, "not an objects table" unless objects in {table: "objects"}
-        raise LM::Error, "not a layout table" unless layout in {table: "layout"}
 
         sizes = size_entries(objects)
         rules = DISPATCH_KINDS.to_h { |name, kinds| [name, dispatch(objects, name:, kinds:, sizes:)] }
@@ -183,24 +182,21 @@ module LM
       end
 
       def areas(layout, representations)
-        bits = Array(layout.dig(:region_bits, :entries)).find { _1[:name] == "%%REGION-REPRESENTATION-TYPE" }
-        pos, size = field(bits, "%%REGION-REPRESENTATION-TYPE")
-        raise LM::Error, "the representation dispatch is not #{size} bits" unless representations == 1 << size
-        list = layout.dig(:areas, :entries)
-        raise LM::Error, "layout: no areas" unless list.is_a?(Array) && !list.empty?
+        bits = layout.region_bits.entries.find { _1.name == "%%REGION-REPRESENTATION-TYPE" }&.byte or
+          raise LM::Error, "layout: no %%REGION-REPRESENTATION-TYPE field"
+        raise LM::Error, "the representation dispatch is not #{bits.size} bits" unless representations == 1 << bits.size
 
         ["/* REGION-BITS' representation type (layout.json region_bits) */",
-         define("REPRESENTATION_POS", pos), define("REPRESENTATION_SIZE", size),
+         define("REPRESENTATION_POS", bits.position), define("REPRESENTATION_SIZE", bits.size),
          "/* Area numbers (layout.json areas) */",
-         *list.map { area(_1) }]
+         *layout.areas.entries.map { area(_1) }]
       end
 
+      # An area's number as LM_AREA_<name>; the name must make a C name.
       def area(entry)
-        case entry
-        in {name: /\A[A-Z][A-Z0-9-]*\z/ => name, number: Integer => number} if number.between?(0, 255)
-          "#define LM_AREA_#{name.tr("-", "_")} #{number}"
-        else raise LM::Error, "area #{entry.inspect}"
-        end
+        raise LM::Error, "area #{entry.name.inspect} is not a C name" unless entry.name.match?(/\A[A-Z][A-Z0-9-]*\z/)
+
+        "#define LM_AREA_#{entry.name.tr("-", "_")} #{entry.number}"
       end
 
       def kind_values(sizes)

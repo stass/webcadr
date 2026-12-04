@@ -24,6 +24,7 @@ require "json"
 require_relative "lib/lm/band"
 require_relative "lib/lm/disk"
 require_relative "lib/lm/disk_label"
+require_relative "lib/lm/layout"
 require_relative "lib/lm/objects"
 require_relative "lib/lm/word"
 
@@ -81,9 +82,10 @@ begin
   abort "usage: tools/object-walk IMAGE [BAND [AREA [NAMES]]]" unless (1..4).cover?(ARGV.size)
   disk = LM::Disk.load(PROFILE).table
   layout = LM::Objects::Layout.new(objects: table.call("objects"), word: LM::Word.load(PROFILE), fef: table.call("fef"))
-  areas = table.call("layout").dig("areas", "entries").to_h { [_1.fetch("name"), _1.fetch("number")] }
-  bits = LM::Objects::Field.from(table.call("layout").dig("region_bits", "entries")
-                                      .find { _1.fetch("name") == "%%REGION-REPRESENTATION-TYPE" })
+  layout_table = LM::Layout.load(PROFILE)
+  areas = layout_table.areas.entries.to_h { [_1.name, _1.number] }
+  bits = LM::Objects::Field.new(**layout_table.region_bits.entries
+                                              .find { _1.name == "%%REGION-REPRESENTATION-TYPE" }.byte.to_h)
   area_name = ARGV[2] || "MACRO-COMPILED-PROGRAM"
   area = areas.fetch(area_name) { raise LM::Objects::ObjectError, "no area #{area_name}" }
   names = Integer(ARGV[3] || "8", 10)

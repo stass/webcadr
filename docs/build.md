@@ -224,15 +224,22 @@ fails rather than write output from a malformed one. The set:
   `misc.json`: the instruction decoder's field layout, names, address-mode
   runs and misc table.
 * `include/lm/address_layout.h`, which `tools/gen-address-layout` writes
-  from `profiles/100/layout.json`, the `windows` aliases of
+  from `profiles/100/layout.dl` (through `LM::Layout`, whose rules
+  `profiles/100/rules/layout.dl` check the table), the `windows` aliases of
   `profiles/100/io.json` and the `instruction_fetch` rule of
   `profiles/100/fef.json`: the page geometry, the paged space, the gap,
   the direct windows and their 24-bit forms the access funnel
   (`src/core/mem.c`) routes with, the M-memory size, the page hash table
-  entry size, and the halfword a code fetch selects. It refuses windows
-  whose constant and microcode addresses disagree, windows that are
-  unaligned, overlap or lie outside the pointer, and an alias that is not
-  a routed window with bit `mapped_bits` clear.
+  entry size, and the halfword a code fetch selects. The rules refuse
+  windows whose constant and microcode addresses disagree, windows that
+  are unaligned, overlap or lie outside the pointer. The generator
+  refuses what it picks by name and emits: an entry it names that the
+  table lacks, an M-memory that does not fit the `a_memory` window, a
+  valid bit wider than one bit, a status code its field cannot hold, a
+  halting map status the resident fill loads, names that collide in C or
+  text that cannot be a C comment, an alias that is not a routed window
+  with bit `mapped_bits` clear, and a halfword rule other than the two
+  16-bit halves of a word.
 * `include/lm/fef_layout.h`, which `tools/gen-fef-layout`
   (`tools/lib/lm/gen/fef_layout.rb`) writes from `profiles/100/fef.json`:
   the FEF header word indexes and fields, the start PC, halfword fetch and
@@ -262,7 +269,7 @@ fails rather than write output from a malformed one. The set:
   outcome at or above `A-LOWEST-DIRECT-VIRTUAL-ADDRESS`.
 * `include/lm/objects_table.h`, which `tools/gen-objects-table`
   (`tools/lib/lm/gen/objects_table.rb`) writes from
-  `profiles/100/objects.json` and `layout.json`: the size dispatches of
+  `profiles/100/objects.json` and `layout.dl`: the size dispatches of
   STRUCTURE-INFO as rule arrays with each size kind's values, the
   region-list encoding, REGION-BITS' representation type, the area
   numbers, and the symbol and string layout that the object walker

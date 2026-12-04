@@ -8,13 +8,14 @@ require "open3"
 require "rbconfig"
 require_relative "../../tools/lib/lm/layout"
 
-# Transitional (docs/profile-datalog.md section 9, step A1): layout.json
-# and its facts form layout.dl say the same. The converter writes the
-# committed layout.dl; the model the loader builds from the facts equals
-# the one built here from the JSON; every citation, named source and mark
-# of the JSON, mapped here independently of the converter, is a row of
-# the export and the export holds no other; and every check the
-# generators make of the layout data has its home.
+# Transitional (docs/profile-datalog.md section 9, steps A1 and A2):
+# layout.json and its facts form layout.dl say the same. The converter
+# writes the committed layout.dl; the model the loader builds from the
+# facts equals the one built here from the JSON; every citation, named
+# source and mark of the JSON, mapped here independently of the
+# converter, is a row of the export and the export holds no other; the
+# generators, which read the facts, write the committed headers; and
+# every check the generators made of the layout data has its home.
 class TestLayoutConversion < Minitest::Test
   ROOT = File.expand_path("../..", __dir__)
   PROFILE = File.join(ROOT, "profiles/100")
@@ -36,6 +37,16 @@ class TestLayoutConversion < Minitest::Test
     assert_equal (L::Model.members - [:metadata]).sort, json_model.keys.sort
   end
 
+  # The headers the generators write from the facts are the committed
+  # ones, which `make check-generated` holds to the generators' output.
+  def test_the_generators_write_the_committed_headers_from_the_facts
+    { "gen-address-layout" => "address_layout.h", "gen-objects-table" => "objects_table.h" }.each do |tool, header|
+      out, err, status = Open3.capture3(RbConfig.ruby, File.join(ROOT, "tools", tool), PROFILE)
+      assert status.success?, err
+      assert_equal File.read(File.join(ROOT, "include/lm", header)), out, "#{tool} does not write #{header}"
+    end
+  end
+
   def test_every_citation_source_and_mark_of_the_json_is_exported_and_no_other
     expected = json_metadata
     L::METADATA.each_key do |name|
@@ -45,14 +56,17 @@ class TestLayoutConversion < Minitest::Test
     end
   end
 
-  # Each check the generators make of layout.json (tools/lib/lm/gen/
+  # Each check the generators made of layout.json (tools/lib/lm/gen/
   # address_layout.rb, objects_table.rb) and each rule profiles/100/
-  # README.md states of the table, with the constraint that holds it now.
-  # The checks that stay in the generators (A2 moves them onto the
-  # model) are those of what a generator emits: the entries it picks by
-  # name (the M-memory, the status codes and their disjointness from the
-  # halting statuses, the valid and frame fields, the allocator's words
-  # and constants), C names and comments, and io.json and fef.json.
+  # README.md states of the table, with the constraints that hold it;
+  # test_layout_rules.rb breaks each. The checks that stay in the
+  # generators, on the model, are those of what a generator emits: the
+  # entries it picks by name (the M-memory, the status codes and their
+  # disjointness from the halting statuses, the valid and frame fields,
+  # the allocator's words and constants), C names and comments, and
+  # io.json and fef.json (test_gen_address_layout.rb). The range checks
+  # the generators made rest on rules/layout.dl's declarations, which
+  # test_layout_rules.rb also breaks.
   HOMES = {
     "address_space page geometry" => %w[page_size page_count mapped_bits mapped_below_pointer],
     "address_space PAGE-SIZE" => %w[page_size_constant],

@@ -5,12 +5,14 @@
 require "json"
 require "minitest/autorun"
 require_relative "../../tools/lib/lm/gen/objects_table"
+require_relative "../../tools/lib/lm/layout"
 
 # Runs the objects-table generator on the profile's objects and layout
 # tables, and checks that it refuses tables the object walker
 # (src/core/objects.c) does not implement.
 class TestGenObjectsTable < Minitest::Test
   PROFILE = File.expand_path("../../profiles/100", __dir__)
+  LAYOUT = LM::Layout.load(PROFILE)
 
   def test_generates_the_dispatches_and_values_of_the_profile
     out = generate
@@ -55,27 +57,39 @@ class TestGenObjectsTable < Minitest::Test
   end
 
   def test_refuses_a_representation_field_of_another_width
-    assert_refused(/representation dispatch/, layout_edit: lambda { |layout|
-      layout[:region_bits][:entries].find { _1[:name] == "%%REGION-REPRESENTATION-TYPE" }[:size] = 3
-    }) { nil }
+    bits = LAYOUT.region_bits
+    entries = bits.entries.map do |entry|
+      entry.name == "%%REGION-REPRESENTATION-TYPE" ? entry.with(byte: entry.byte.with(size: 3)) : entry
+    end
+    assert_refused(/representation dispatch/, layout: LAYOUT.with(region_bits: bits.with(entries:))) { nil }
+  end
+
+  def test_refuses_a_layout_without_the_representation_field
+    bits = LAYOUT.region_bits
+    entries = bits.entries.reject { _1.name == "%%REGION-REPRESENTATION-TYPE" }
+    assert_refused(/no %%REGION-REPRESENTATION-TYPE field/, layout: LAYOUT.with(region_bits: bits.with(entries:))) { nil }
+  end
+
+  def test_refuses_an_area_name_that_is_not_a_c_name
+    areas = LAYOUT.areas
+    entries = [areas.entries.first.with(name: "BAD NAME"), *areas.entries.drop(1)]
+    assert_refused(/area "BAD NAME" is not a C name/, layout: LAYOUT.with(areas: areas.with(entries:))) { nil }
   end
 
   private
 
   def load(name) = JSON.parse(File.read(File.join(PROFILE, name)), symbolize_names: true)
 
-  def generate(objects = load("objects.json"), layout = load("layout.json")) =
+  def generate(objects = load("objects.json"), layout = LAYOUT) =
     LM::Gen::ObjectsTable.call(objects, layout, profile: "100")
 
   # The rule lines of array `name`, in index order.
   def rules(out, name) =
     out[/lm_obj_#{name}_rules\[\d+\] = \{\n(.*?)\n\};/m, 1].lines(chomp: true).map(&:strip)
 
-  def assert_refused(message, layout_edit: nil)
+  def assert_refused(message, layout: LAYOUT)
     objects = load("objects.json")
-    layout = load("layout.json")
     yield objects
-    layout_edit&.call(layout)
     error = assert_raises(LM::Error) { generate(objects, layout) }
     assert_match message, error.message
   end

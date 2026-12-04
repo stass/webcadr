@@ -404,9 +404,9 @@ region_value_name :: :- layout_region_bit(I, _, _, N, _), not layout_byte_spec(I
 % The page hash table: an entry has a word per PHTn prefix, so each
 % %%PHTn- field lies in word n of entry_words and the words are numbered
 % densely; a microcode counterpart is the same byte (README.md marks a
-% field unverified when they differ; the generator refuses either, and so
-% do these rules); the probe steps one entry; the cold load sizes the table in
-% pages of entries; a lookup ends at the first invalid entry.
+% field unverified when they differ, and these rules refuse either); the
+% probe steps one entry; the cold load sizes the table in pages of
+% entries; a lookup ends at the first invalid entry.
 pht_word :: :- layout_pht_word(_, W), layout_page_hash_table(_, E, _, _), W > E.
 pht_words :: :- layout_page_hash_table(_, E, _, _), K = count { layout_pht_word_number(_) }, K != E.
 microcode_byte :: :- layout_part(I, microcode, M), layout_byte_spec(I, P, S), layout_microcode_field(M, _, Q, T),
